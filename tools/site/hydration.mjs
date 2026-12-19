@@ -5286,6 +5286,7 @@ async function checkGridPage(contextId, ctx, page, url) {
   }
   problems.push(...(await checkGridCard(contextId, ctx, url)));
   problems.push(...(await checkGridBroken(contextId, ctx, url)));
+  problems.push(...(await checkGridNoGl(contextId, ctx, url)));
   // O aviso de desempenho do driver quando o teste de imagem lê o canvas (drawImage): vem da prova, não da página.
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   return problems;
@@ -5457,6 +5458,81 @@ async function checkGridFita(page, say0, STATE) {
   const free = await tick();
   if (JSON.stringify(free.pecas_cm[sel]) === JSON.stringify(before.pecas_cm[sel])) say(`livre no Tick ${free.tick - 1}, a peça não andou a ordem guardada`);
   await same('depois dos Ticks');
+  await checkGridFitaEvents(page, say, STATE, { fita, same, row, declare, toggle, tick, weapons, dom });
+}
+
+/**
+ * Os eventos da mesa na fita (tarefa G017), num relógio recomeçado no Tick 1, em P/G/R:
+ * - a Investida com arma a distância é recusada com o motivo, e a corpo a corpo entra;
+ * - o espelho de 2 Ticks no Preparo empurra o Golpe; desistir no Tick 5 deixa a peça livre;
+ * - a ação fora de hora (mover 2,5 m) na Recuperação vira 3 Ticks de Dívida depois dela, e a segunda é recusada;
+ * - a queda com 3 Ticks de Recuperação; o sem alvo fora do Golpe é recusado;
+ * - Delete e Escape com o foco na fita não mexem na peça escolhida nem nas ordens.
+ */
+async function checkGridFitaEvents(page, say, STATE, { fita, same, row, declare, toggle, tick, weapons, dom }) {
+  await toggle();
+  let f = await toggle();
+  if (f.modo !== 'P/G/R' || f.tick !== 1) { say(`os eventos: o relógio não recomeçou em P/G/R no Tick 1 (${f.modo}, ${f.tick})`); return; }
+  const EVENTS = ['mover', 'desvio', 'outra', 'espelho', 'limiar', 'desistir', 'sem alvo', 'queda'];
+  const event = async (piece, kind, amount = 0) => {
+    await page.eval(`(() => { const q = (id) => document.getElementById(id); q('grid-fita-peca').value = '${piece}'; q('grid-fita-evento').selectedIndex = ${EVENTS.indexOf(kind)}; q('grid-fita-quanto').value = '${amount}'; q('grid-fita-aplicar').click(); return true; })()`);
+    return fita();
+  };
+  const at = (g, p, t) => g.colunas.find((c) => c.tick === t)?.celulas[p]?.[0];
+  const from = (g, p, t0, n) => Array.from({ length: n }, (_, k) => at(g, p, t0 + k) ?? '-');
+  // a Investida: a arma a distância é recusada, a corpo a corpo entra
+  const ranged = weapons.find((w) => w.distancia && w.linha);
+  const charge = (on) => page.eval(`document.getElementById('grid-fita-investida').checked = ${on}`);
+  if (!ranged) say('os eventos: nenhuma arma a distância na lista');
+  else {
+    await charge(true);
+    const r = await declare(3, ranged.nome);
+    if (!r.aviso.includes('a Investida é só corpo a corpo')) say(`a Investida de ${ranged.nome} não foi recusada pelo motivo: "${r.aviso}"`);
+    if (at(r, 3, 1) !== '') say('a Investida recusada mudou a fita');
+    const ok = await declare(3, 'Ação de teste');
+    if (at(ok, 3, 1) !== 'P') say(`a Investida corpo a corpo não entrou: "${ok.aviso}"`);
+    await charge(false);
+  }
+  // o espelho no Preparo
+  await declare(0, 'Ação de teste');
+  await declare(2, 'Ação de teste');
+  f = await event(2, 'espelho', 2);
+  if (!f.aviso.includes('aceitou o espelho no Tick 1')) say(`o espelho: "${f.aviso}"`);
+  if (JSON.stringify(from(f, 2, 1, 9)) !== JSON.stringify([...'PPPPPGRR', ''])) say(`o espelho de 2 no Preparo deu ${JSON.stringify(from(f, 2, 1, 9))}`);
+  for (let k = 0; k < 4; k++) await tick();
+  f = await fita();
+  if (f.tick !== 5) { say(`os eventos: depois de 4 Ticks o relógio está no ${f.tick}`); return; }
+  // desistir no Preparo empurrado: livre já no Tick 5
+  f = await event(2, 'desistir');
+  if (at(f, 2, 5) !== '') say(`a desistência no Tick 5 deixou ${at(f, 2, 5)}: "${f.aviso}"`);
+  // a ação fora de hora na Recuperação vira Dívida
+  f = await event(0, 'mover', 2.5);
+  if (JSON.stringify(from(f, 0, 3, 8)) !== JSON.stringify([...'PGRRDDD', ''])) say(`mover 2,5 m na Recuperação deu ${JSON.stringify(from(f, 0, 3, 8))}: "${f.aviso}"`);
+  const second = await event(0, 'outra', 1);
+  if (!second.aviso.includes('recusou a ação fora de hora (outra): é uma ação fora de hora por ação')) say(`a segunda ação fora de hora: "${second.aviso}"`);
+  if (JSON.stringify(second.colunas) !== JSON.stringify(f.colunas)) say('a ação fora de hora recusada mudou a fita');
+  // o sem alvo fora do Golpe é recusado
+  const nt = await event(0, 'sem alvo');
+  if (!/recusou o sem alvo: .+\./.test(nt.aviso)) say(`o sem alvo na Recuperação: "${nt.aviso}"`);
+  // a queda
+  await declare(1, 'Ação de teste');
+  f = await event(1, 'queda', 3);
+  if (JSON.stringify(from(f, 1, 5, 4)) !== JSON.stringify(['Q', 'Q', 'Q', ''])) say(`a queda de 3 Ticks deu ${JSON.stringify(from(f, 1, 5, 4))}: "${f.aviso}"`);
+  const q = f.colunas.find((c) => c.tick === 5)?.celulas[1];
+  if (q && q[1] !== 0) say(`na Recuperação da queda a Defesa é ${q[1]} (é 0)`);
+  const classes = await page.eval("(() => { const g = document.getElementById('grid-fita-grade'); return [g.querySelectorAll('td.fita-divida').length, g.querySelectorAll('td.fita-queda').length]; })()");
+  if (classes[0] < 3 || classes[1] < 3) say(`a tabela tem ${classes[0]} células de Dívida e ${classes[1]} de queda`);
+  await same('com os eventos');
+  // Delete e Escape com o foco na fita: a peça escolhida e as ordens ficam
+  const s0 = await page.eval(STATE);
+  await page.eval("document.querySelector('#grid-fita-grade td[tabindex=\"0\"]').focus()");
+  for (const [key, code] of [['Delete', 46], ['Backspace', 8], ['Escape', 27]]) {
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
+  }
+  const s1 = await page.eval(STATE);
+  if (s1.selecionada !== s0.selecionada) say(`com o foco na fita, uma tecla soltou a peça escolhida (${s0.selecionada} virou ${s1.selecionada})`);
+  if (JSON.stringify(s1.planos) !== JSON.stringify(s0.planos)) say('com o foco na fita, uma tecla mexeu nas ordens');
 }
 
 /**
@@ -5990,6 +6066,37 @@ async function checkGridBroken(contextId, ctx, url) {
     const text = await page.eval(ERR);
     if (text !== 'O mapa não abriu: tipo errado') say(`a mensagem é ${JSON.stringify(text)}, e não "O mapa não abriu: tipo errado"`);
     if (await page.eval('!!window.centelhaGrid')) say('com o mapa quebrado, o desenho ligou assim mesmo');
+  } finally {
+    await page.close();
+    ctx.opened.splice(ctx.opened.indexOf(page), 1);
+  }
+  return problems;
+}
+
+/**
+ * Sem WebGL2 (`?webgl=0`, a página faz de conta que o navegador não o abriu; tarefa G017): o aviso diz que a fita
+ * segue funcionando, a tabela tem uma linha por peça, declarar põe o Preparo e o botão Tick anda o relógio.
+ */
+async function checkGridNoGl(contextId, ctx, url) {
+  const problems = [];
+  const say = (m) => problems.push(`grid, sem WebGL2: ${m}`);
+  const { page } = await openWithIslands(contextId, ctx, `${url}?webgl=0`);
+  try {
+    const ERR = "(() => { const e = document.getElementById('grid-erro'); return e && !e.hidden ? e.textContent : null; })()";
+    await until(page, ERR, 15000);
+    const text = await page.eval(ERR);
+    if (!text || !text.includes('não abriu o WebGL2') || !text.includes('A fita do tempo, abaixo, funciona sem ele')) say(`o aviso é ${JSON.stringify(text)}`);
+    if (await page.eval('!!window.centelhaGrid')) say('o desenho ligou assim mesmo');
+    const DOM = "(() => { const g = document.getElementById('grid-fita-grade'); return { linhas: g.querySelectorAll('tbody tr').length, pecas: document.getElementById('grid-fita-peca').options.length, c: g.querySelector('td[data-p=\"0\"][data-t=\"1\"]')?.textContent ?? null, tick: document.getElementById('grid-tick-n').textContent, aviso: document.getElementById('grid-fita-aviso').textContent }; })()";
+    let d = await page.eval(DOM);
+    if (d.linhas < 1 || d.linhas !== d.pecas) say(`a tabela tem ${d.linhas} linhas para ${d.pecas} peças`);
+    const i = await page.eval("JSON.parse(document.getElementById('grid-dados').textContent).armas.findIndex((w) => w.nome === 'Ação de teste')");
+    await page.eval(`(() => { const q = (id) => document.getElementById(id); q('grid-fita-peca').value = '0'; q('grid-fita-acao').value = '${i}'; q('grid-fita-declarar').click(); return true; })()`);
+    d = await page.eval(DOM);
+    if (d.c !== 'P') say(`declarar não pôs o Preparo no Tick 1 ("${d.c}", aviso "${d.aviso}")`);
+    await page.eval("document.getElementById('grid-tick').click()");
+    d = await page.eval(DOM);
+    if (d.tick !== 'Tick 2') say(`o botão Tick deu "${d.tick}"`);
   } finally {
     await page.close();
     ctx.opened.splice(ctx.opened.indexOf(page), 1);

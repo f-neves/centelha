@@ -72,6 +72,8 @@ pub(crate) struct Config {
     /// A cena: a sala de teste (padrão), a de carga (`cena=carga`, a da medida) ou a sala com o mapa quebrado
     /// (`cena=quebrada`, a prova da mensagem de erro).
     pub(crate) stage: Stage,
+    /// `webgl=0`: a página faz de conta que o navegador não abriu o WebGL2 (a prova da fita sem o tabuleiro).
+    pub(crate) no_gl: bool,
 }
 
 /// Qual cena a página abre.
@@ -124,6 +126,7 @@ fn config(search: &str) -> Config {
         tiles: get("mapa") == "ladrilhos",
         test_card: get("teste") == "cartao",
         short: get("medir") == "curto",
+        no_gl: get("webgl") == "0",
         stage: match get("cena").as_str() {
             "carga" => Stage::Load,
             "quebrada" => Stage::Broken,
@@ -259,8 +262,6 @@ struct App {
     side: Option<centelha_grid::Side>,
     /// As ordens guardadas, por peça, até o Tick.
     plans: Plans,
-    /// A fita do tempo (G016): o relógio do motor, as ações do catálogo e os controles.
-    fita: fita::FitaUi,
     anim: Option<Anim>,
     /// Quantas ordens a pessoa deu.
     orders: u32,
@@ -274,7 +275,6 @@ struct App {
     /// A origem da área desenhada: o centro da Explosão ou a frente de quem lança (R70), de onde o muro tapa.
     area_origin: Option<centelha_grid::Point>,
     area_dirty: bool,
-    tick_el: Option<Element>,
     /// "Saltar para baixo" ligado: a régua e a ordem de ir saltam a descida que barra (G011).
     jump: bool,
     jump_el: Option<Element>,
@@ -387,6 +387,12 @@ pub fn start() {
         cam.distance = (p.height * 0.5) / libm::tanf(radians(FOV_DEG) * 0.5) / 0.8;
     }
 
+    // a fita do tempo antes do desenho: o relógio não depende do tabuleiro (G017)
+    fita::start(
+        &doc,
+        weapons,
+        scene.pieces.iter().map(|p| p.name.clone()).collect(),
+    );
     let t1 = perf.now();
     let (ctx, software) = match context(&canvas, cfg) {
         Some(c) => c,
@@ -397,6 +403,7 @@ pub fn start() {
                 ));
                 e.set_hidden(false);
             }
+            fita::without_board(&doc, error_el.as_ref());
             return;
         }
     };
@@ -446,8 +453,6 @@ pub fn start() {
     let bands = (0..scene.pieces.len())
         .map(|i| elevation::band(&scene, &board, i))
         .collect();
-    let names: Vec<String> = scene.pieces.iter().map(|p| p.name.clone()).collect();
-    let fita_ui = fita::FitaUi::new(&doc, weapons, &names);
     let app = App {
         cfg,
         win: win.clone(),
@@ -504,7 +509,6 @@ pub fn start() {
         route_dirty: false,
         side: None,
         plans: Vec::new(),
-        fita: fita_ui,
         anim: None,
         orders: 0,
         plans_dirty: false,
@@ -514,7 +518,6 @@ pub fn start() {
         area_hits: Vec::new(),
         area_origin: None,
         area_dirty: false,
-        tick_el: by_id(&doc, ids::TICK_N),
         jump: false,
         jump_el: by_id(&doc, ids::JUMP),
         plummet_el: by_id(&doc, ids::PLUMMET),
@@ -536,12 +539,9 @@ pub fn start() {
     with(|a| {
         a.read_size();
         a.show_quality();
-        let names = a.names();
-        a.fita.render(&names);
         a.request();
     });
     wire(&doc, &canvas);
-    fita::wire(&doc);
     measure::observe_long_frames();
     expose(&win);
     load(cfg);
@@ -572,6 +572,9 @@ fn context(canvas: &HtmlCanvasElement, cfg: Config) -> Option<(G, bool)> {
         a.set_fail_if_major_performance_caveat(fail);
         a
     };
+    if cfg.no_gl {
+        return None;
+    }
     for fail in [true, false] {
         if let Ok(Some(c)) = canvas.get_context_with_context_options("webgl2", &attrs(fail))
             && let Ok(g) = c.dyn_into::<G>()
@@ -731,12 +734,18 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     if let Some(win) = web_sys::window() {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
-            // nos campos da página (a Rajada, o Mirar, as listas), as teclas são do campo
+            // nos campos da página (a Rajada, o Mirar, as listas), as teclas são do campo; dentro da fita (as
+            // células e os botões), também: Delete e Escape lá não mexem nas ordens nem na peça escolhida
             let typing = e
                 .target()
                 .and_then(|t| t.dyn_into::<Element>().ok())
                 .is_some_and(|el| {
                     matches!(el.tag_name().as_str(), "INPUT" | "SELECT" | "TEXTAREA")
+                        || el
+                            .closest(&format!("#{}", ids::FITA))
+                            .ok()
+                            .flatten()
+                            .is_some()
                 });
             if typing {
                 return;
@@ -1006,7 +1015,7 @@ impl App {
         if self.scene.selected != piece {
             self.scene.selected = piece;
             if let Some(i) = piece {
-                self.fita.pick(i);
+                fita::with_fita(|f| f.pick(i));
             }
             self.refresh_side();
             self.dirty_inst = true;
@@ -1219,28 +1228,6 @@ impl App {
         self.request();
     }
 
-    /// Os nomes das peças, na ordem da cena (as linhas da fita).
-    fn names(&self) -> Vec<String> {
-        self.scene.pieces.iter().map(|p| p.name.clone()).collect()
-    }
-
-    /// O número do Tick de agora na barra, do relógio.
-    fn show_tick(&self) {
-        if let Some(el) = &self.tick_el {
-            el.set_text_content(Some(&format!("Tick {}", self.fita.fita.clock().tick())));
-        }
-    }
-
-    /// O botão do sistema de tempo: o relógio recomeça no Tick 1.
-    fn toggle_fita(&mut self) {
-        if self.anim.is_some() {
-            return;
-        }
-        let names = self.names();
-        self.fita.toggle(&names);
-        self.show_tick();
-    }
-
     /// Tira a ordem da peça escolhida.
     fn drop_order(&mut self) {
         if let Some(i) = self.scene.selected
@@ -1256,15 +1243,14 @@ impl App {
         if self.anim.is_some() {
             return;
         }
-        let (moves, refused) = ticks::run(
-            &self.scene,
-            &self.board,
-            &mut self.plans,
-            &mut self.fita.fita,
-        );
-        self.show_tick();
-        let names = self.names();
-        self.fita.render(&names);
+        let (scene, board, plans) = (&self.scene, &self.board, &mut self.plans);
+        let Some((moves, refused)) = fita::with_fita(|f| {
+            let out = ticks::run(scene, board, plans, &mut f.fita);
+            f.render();
+            out
+        }) else {
+            return;
+        };
         if !refused.is_empty() {
             // a ordem recusada segue guardada: o caminho fantasma volta a aparecer
             self.plans_dirty = true;
@@ -2046,7 +2032,7 @@ impl App {
             .map(|p| format!("[{},{}]", p.dir.0, p.dir.1))
             .collect::<Vec<_>>()
             .join(",");
-        let fita = self.fita.state();
+        let fita = fita::with_fita(|f| f.state()).unwrap_or_else(|| "null".to_owned());
         let plans = self
             .plans
             .iter()
@@ -2252,7 +2238,7 @@ impl App {
             self.orders,
             fixed(self.route_ms.0, 2),
             fixed(self.route_ms.1, 2),
-            self.fita.fita.clock().tick(),
+            fita::with_fita(|f| f.fita.clock().tick()).unwrap_or(0),
             self.vision.last_sees,
             self.vision.last_clear,
             fixed(self.vision_ms, 1),

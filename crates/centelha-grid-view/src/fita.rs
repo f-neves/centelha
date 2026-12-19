@@ -235,7 +235,7 @@ pub fn phase_class(p: TimingPhase) -> &'static str {
         TimingPhase::Blow(_) => "fita-golpe",
         TimingPhase::Recovery => "fita-recuperacao",
         TimingPhase::Debt => "fita-divida",
-        TimingPhase::FallRest => "fita-recuperacao fita-queda",
+        TimingPhase::FallRest => "fita-queda",
         TimingPhase::Idle => "fita-livre",
     }
 }

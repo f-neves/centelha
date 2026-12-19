@@ -168,8 +168,23 @@ pub fn GridPage(base: String, data: GridData) -> impl IntoView {
                 <label>"Ação " <select id=ids::FITA_ACTION>{options}</select></label>
                 <label>"Rajada " <input type="number" id=ids::FITA_FLURRY min="1" max="9" value="1" inputmode="numeric"/></label>
                 <label>"Mirar " <input type="number" id=ids::FITA_AIM min="0" max="9" value="0" inputmode="numeric"/></label>
+                <label><input type="checkbox" id=ids::FITA_CHARGE/>" Investida"</label>
                 <button type="button" class="btn" id=ids::FITA_DECLARE>"Declarar"</button>
                 <button type="button" class="btn" id=ids::FITA_MODE aria-pressed="false">"Tempo simplificado"</button>
+            </div>
+            <div class="grid-fita-barra" role="group" aria-label="Eventos da mesa, de teste">
+                <label>"Evento " <select id=ids::FITA_EVENT>
+                    <option>"Ação fora de hora: mover (metros)"</option>
+                    <option>"Ação fora de hora: desvio de área (metros)"</option>
+                    <option>"Ação fora de hora: outra (Ticks)"</option>
+                    <option>"Atrasar a ação, o espelho (Ticks)"</option>
+                    <option>"A ação caiu, o limiar"</option>
+                    <option>"Desistir"</option>
+                    <option>"Sem alvo"</option>
+                    <option>"Queda (Ticks de Recuperação)"</option>
+                </select></label>
+                <label>"Quanto " <input type="number" id=ids::FITA_AMOUNT min="0" max="99" step="0.5" value="2"/></label>
+                <button type="button" class="btn" id=ids::FITA_EVENT_GO>"Aplicar"</button>
             </div>
             <p class="grid-fita-aviso" id=ids::FITA_MSG role="status"></p>
             <div class="fita-rolagem" id=ids::FITA_GRID></div>
@@ -178,10 +193,14 @@ pub fn GridPage(base: String, data: GridData) -> impl IntoView {
                 "Cada linha é uma peça e cada coluna um Tick; a coluna marcada é o Tick de agora. "
                 <span class="fita-chip fita-preparo">"P"</span>" Preparo, "
                 <span class="fita-chip fita-golpe">"G"</span>" Golpe, "
-                <span class="fita-chip fita-recuperacao">"R"</span>" Recuperação; a célula vazia é livre. "
+                <span class="fita-chip fita-recuperacao">"R"</span>" Recuperação, "
+                <span class="fita-chip fita-divida">"D"</span>" Dívida (o preço da ação fora de hora), "
+                <span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda; a célula vazia é livre. "
                 "Tudo vem do relógio do motor: a fase de cada Tick e a Defesa que ela cobra. "
                 "Passe o ponteiro ou o foco numa célula para ler a Defesa da peça naquele Tick; com o foco na fita, as setas andam pelas células. "
                 "Declarar põe a ação na peça a partir do Tick de agora; o motor recusa quem não está livre e a arma sem linha no livro, e diz por quê. "
+                "Os eventos da mesa são controles de teste: numa mesa de verdade eles chegam pela rede, de quem age fora de hora, de quem perde o alvo ou de quem cai. Cada um vale para a peça escolhida, no Tick de agora, e o motor recusa o que a fase não permite, com o motivo. "
+                "A Investida gasta o Preparo correndo e é só corpo a corpo. "
                 "O botão Tick anda o relógio com as ordens de movimento: no Golpe e na Recuperação a peça não anda, e o registro diz por quê. "
                 "O botão do tempo troca entre P/G/R e o tempo simplificado e recomeça o relógio no Tick 1."
             </p>

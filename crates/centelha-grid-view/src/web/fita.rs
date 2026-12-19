@@ -1,5 +1,11 @@
-//! A fita do tempo na página (G016): os controles de declarar, o botão do sistema de tempo e a tabela da fita.
-//! A conta é toda do [`crate::fita`] (o relógio do motor); aqui só se lê a página e se escreve o HTML.
+//! A fita do tempo na página (G016 e G017): os controles de declarar, os eventos da mesa, o botão do sistema de
+//! tempo e a tabela da fita. A conta é toda do [`crate::fita`] (o relógio do motor); aqui só se lê a página e se
+//! escreve o HTML.
+//!
+//! A fita tem o próprio estado, fora do desenho: o relógio não depende do tabuleiro, então sem WebGL2 ela segue
+//! funcionando (declarar, os eventos, o Tick sem ordens de movimento e o sistema de tempo).
+
+use std::cell::RefCell;
 
 use js_sys::{Array, Reflect};
 use wasm_bindgen::JsCast;
@@ -8,13 +14,23 @@ use web_sys::{Document, Element, HtmlElement, HtmlInputElement, HtmlSelectElemen
 
 use centelha_grid::clock::Mode;
 
-use super::{App, by_id, listen, with};
-use crate::fita::{self as tape, Declaration, Fita, Weapon};
+use super::{by_id, listen, with};
+use crate::fita::{self as tape, Declaration, Fita, TableEvent, Weapon};
 use crate::ids;
+
+thread_local! {
+    static FITA: RefCell<Option<FitaUi>> = const { RefCell::new(None) };
+}
+
+/// Mexe na fita. Nenhuma função chamada daqui chama `with_fita` de novo; o desenho (`with`) pode chamar esta.
+pub(super) fn with_fita<R>(f: impl FnOnce(&mut FitaUi) -> R) -> Option<R> {
+    FITA.with(|a| a.try_borrow_mut().ok()?.as_mut().map(f))
+}
 
 /// Os elementos da fita e o que a tela guarda dela.
 pub(super) struct FitaUi {
     pub(super) fita: Fita,
+    names: Vec<String>,
     weapons: Vec<Weapon>,
     /// A célula que entra na ordem do Tab: (peça, Tick).
     focus: (usize, u32),
@@ -23,14 +39,20 @@ pub(super) struct FitaUi {
     action: Option<HtmlSelectElement>,
     flurry: Option<HtmlInputElement>,
     aim: Option<HtmlInputElement>,
+    charge: Option<HtmlInputElement>,
+    event: Option<HtmlSelectElement>,
+    amount: Option<HtmlInputElement>,
     mode: Option<Element>,
     msg: Option<Element>,
     guard: Option<Element>,
-    /// O último aviso escrito (o motivo da recusa, ou a ação aceita).
-    pub(super) said: String,
+    tick_el: Option<Element>,
+    log_el: Option<Element>,
+    /// O último aviso escrito (o motivo da recusa, ou o que o relógio aceitou).
+    said: String,
 }
 
-/// As ações do bloco de dados (`armas`): o nome, a linha `[P, G, R]` ou a recusa, e o teto da Rajada.
+/// As ações do bloco de dados (`armas`): o nome, a linha `[P, G, R]` ou a recusa, o teto da Rajada, a distância
+/// e a recarga.
 pub(super) fn weapons(data: &JsValue) -> Vec<Weapon> {
     let Ok(list) = Reflect::get(data, &JsValue::from_str("armas")) else {
         return Vec::new();
@@ -70,10 +92,35 @@ pub(super) fn weapons(data: &JsValue) -> Vec<Weapon> {
         .collect()
 }
 
+/// O número de um campo pelo navegador (`valueAsNumber`): o pacote não leva o parse de número do Rust.
+fn number(i: Option<&HtmlInputElement>) -> Option<f64> {
+    i.map(HtmlInputElement::value_as_number)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+/// O evento escolhido na lista, com o número do campo: metros para mover e desviar, Ticks para o resto. A ordem
+/// é a das opções da página (`grid_page.rs`).
+fn table_event(index: i32, n: f64) -> Option<TableEvent> {
+    let cm = (n * 100.0).round() as i32;
+    let ticks = n.round() as u32;
+    Some(match index {
+        0 => TableEvent::OffBeatMove { cm },
+        1 => TableEvent::AreaDodge { cm },
+        2 => TableEvent::OffBeatOther { ticks },
+        3 => TableEvent::Delay { ticks },
+        4 => TableEvent::Dropped,
+        5 => TableEvent::GiveUp,
+        6 => TableEvent::NoTarget,
+        7 => TableEvent::Fall { rest: ticks },
+        _ => return None,
+    })
+}
+
 impl FitaUi {
-    pub(super) fn new(doc: &Document, weapons: Vec<Weapon>, names: &[String]) -> Self {
-        let piece =
-            by_id(doc, ids::FITA_PIECE).and_then(|e| e.dyn_into::<HtmlSelectElement>().ok());
+    fn new(doc: &Document, weapons: Vec<Weapon>, names: Vec<String>) -> Self {
+        let select = |id: &str| by_id(doc, id).and_then(|e| e.dyn_into::<HtmlSelectElement>().ok());
+        let input = |id: &str| by_id(doc, id).and_then(|e| e.dyn_into::<HtmlInputElement>().ok());
+        let piece = select(ids::FITA_PIECE);
         if let Some(sel) = &piece {
             for (i, name) in names.iter().enumerate() {
                 if let Ok(opt) = doc.create_element("option") {
@@ -83,20 +130,24 @@ impl FitaUi {
                 }
             }
         }
-        let input = |id: &str| by_id(doc, id).and_then(|e| e.dyn_into::<HtmlInputElement>().ok());
         Self {
             fita: Fita::new(Mode::Pgr, names.len()),
+            names,
             weapons,
             focus: (0, 1),
             grid: by_id(doc, ids::FITA_GRID),
             piece,
-            action: by_id(doc, ids::FITA_ACTION)
-                .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok()),
+            action: select(ids::FITA_ACTION),
             flurry: input(ids::FITA_FLURRY),
             aim: input(ids::FITA_AIM),
+            charge: input(ids::FITA_CHARGE),
+            event: select(ids::FITA_EVENT),
+            amount: input(ids::FITA_AMOUNT),
             mode: by_id(doc, ids::FITA_MODE),
             msg: by_id(doc, ids::FITA_MSG),
             guard: by_id(doc, ids::FITA_GUARD),
+            tick_el: by_id(doc, ids::TICK_N),
+            log_el: by_id(doc, ids::LOG),
             said: String::new(),
         }
     }
@@ -108,6 +159,12 @@ impl FitaUi {
         }
     }
 
+    fn chosen(&self) -> Option<usize> {
+        self.piece
+            .as_ref()
+            .and_then(|s| usize::try_from(s.selected_index()).ok())
+    }
+
     fn say(&mut self, text: String) {
         if let Some(el) = &self.msg {
             el.set_text_content(Some(&text));
@@ -115,23 +172,26 @@ impl FitaUi {
         self.said = text;
     }
 
-    /// Reescreve a tabela com a janela de agora. Se o foco estava numa célula, ele volta para a mesma (ou para a
-    /// do Tick de agora, se ela saiu da janela).
-    pub(super) fn render(&mut self, names: &[String]) {
+    /// Reescreve a tabela com a janela de agora e o número do Tick na barra. Se o foco estava numa célula, ele
+    /// volta para a mesma (ou para a do Tick de agora, se ela saiu da janela).
+    pub(super) fn render(&mut self) {
+        let now = self.fita.clock().tick();
+        if let Some(el) = &self.tick_el {
+            el.set_text_content(Some(&format!("Tick {now}")));
+        }
         let Some(grid) = &self.grid else { return };
         let cols = self.fita.window();
-        let now = self.fita.clock().tick();
         let (p, t) = self.focus;
         let inside = cols.iter().any(|c| c.tick == t);
         self.focus = (
-            p.min(names.len().saturating_sub(1)),
+            p.min(self.names.len().saturating_sub(1)),
             if inside { t } else { now },
         );
         let had_focus = web_sys::window()
             .and_then(|w| w.document())
             .and_then(|d| d.active_element())
             .is_some_and(|a| grid.contains(Some(&a)));
-        grid.set_inner_html(&tape::html(names, &cols, now, self.focus));
+        grid.set_inner_html(&tape::html(&self.names, &cols, now, self.focus));
         if had_focus {
             self.focus_cell();
         }
@@ -147,7 +207,7 @@ impl FitaUi {
             .ok()
     }
 
-    /// O foco na célula guardada. O `focusin` que ele dispara roda dentro do `with` e não alcança a tela: a
+    /// O foco na célula guardada. O `focusin` que ele dispara roda dentro do `with_fita` e não alcança a tela: a
     /// Defesa é escrita aqui mesmo.
     fn focus_cell(&self) {
         if let Some(c) = self.cell(self.focus) {
@@ -164,12 +224,13 @@ impl FitaUi {
     }
 
     /// As setas, Home e End movem o foco pela tabela (a célula em foco é a única no Tab).
-    fn key(&mut self, e: &KeyboardEvent, rows: usize) {
+    fn key(&mut self, e: &KeyboardEvent) {
         let cols = self.fita.window();
         let (Some(first), Some(last)) = (cols.first().map(|c| c.tick), cols.last().map(|c| c.tick))
         else {
             return;
         };
+        let rows = self.names.len();
         let (p, t) = self.focus;
         let next = match e.key().as_str() {
             "ArrowRight" => (p, (t + 1).min(last)),
@@ -192,32 +253,24 @@ impl FitaUi {
     }
 
     /// Declara a ação escolhida na peça escolhida, no Tick de agora.
-    fn declare(&mut self, names: &[String]) {
-        let piece = self
-            .piece
-            .as_ref()
-            .and_then(|s| usize::try_from(s.selected_index()).ok());
+    fn declare(&mut self) {
         let action = self
             .action
             .as_ref()
             .and_then(|s| usize::try_from(s.selected_index()).ok());
-        // os números pelo navegador (`valueAsNumber`, `parseInt`): o pacote não leva o parse de inteiro do Rust
-        let num = |i: &Option<HtmlInputElement>, none: u32| {
-            i.as_ref()
-                .map(HtmlInputElement::value_as_number)
-                .filter(|v| v.is_finite() && *v >= 0.0)
-                .map(|v| v as u32)
-                .unwrap_or(none)
-        };
         let d = Declaration {
-            flurry: num(&self.flurry, 1).max(1),
-            aim: num(&self.aim, 0),
+            flurry: number(self.flurry.as_ref()).map_or(1, |v| (v as u32).max(1)),
+            aim: number(self.aim.as_ref()).map_or(0, |v| v as u32),
+            charge: self.charge.as_ref().is_some_and(HtmlInputElement::checked),
         };
-        let (Some(p), Some(w)) = (piece, action.and_then(|a| self.weapons.get(a).cloned())) else {
+        let (Some(p), Some(w)) = (
+            self.chosen(),
+            action.and_then(|a| self.weapons.get(a).cloned()),
+        ) else {
             self.say("Escolha a peça e a ação.".into());
             return;
         };
-        let name = names.get(p).cloned().unwrap_or_default();
+        let name = self.names.get(p).cloned().unwrap_or_default();
         let tick = self.fita.clock().tick();
         let text = match self.fita.declare(p, &w, d) {
             Ok(t) => format!(
@@ -230,16 +283,34 @@ impl FitaUi {
             Err(why) => format!("{name} não declarou {}: {why}.", w.name),
         };
         self.say(text);
-        self.render(names);
+        self.render();
+    }
+
+    /// Aplica o evento da mesa escolhido na peça escolhida, no Tick de agora.
+    fn event(&mut self) {
+        let e = self.event.as_ref().map(HtmlSelectElement::selected_index);
+        let n = number(self.amount.as_ref()).unwrap_or(0.0);
+        let (Some(p), Some(e)) = (self.chosen(), e.and_then(|i| table_event(i, n))) else {
+            self.say("Escolha a peça e o evento.".into());
+            return;
+        };
+        let name = self.names.get(p).cloned().unwrap_or_default();
+        let tick = self.fita.clock().tick();
+        let text = match self.fita.event(p, e) {
+            Ok(()) => format!("{name}: o relógio aceitou {} no Tick {tick}.", e.name()),
+            Err(why) => format!("{name}: o relógio recusou {}: {why}.", e.name()),
+        };
+        self.say(text);
+        self.render();
     }
 
     /// Troca o sistema de tempo e recomeça o relógio no Tick 1, com todas as peças livres.
-    pub(super) fn toggle(&mut self, names: &[String]) {
+    fn toggle(&mut self) {
         let mode = match self.fita.clock().mode() {
             Mode::Pgr => Mode::Simplified,
             Mode::Simplified => Mode::Pgr,
         };
-        self.fita = Fita::new(mode, names.len());
+        self.fita = Fita::new(mode, self.names.len());
         if let Some(b) = &self.mode {
             let on = if mode == Mode::Simplified {
                 "true"
@@ -252,7 +323,23 @@ impl FitaUi {
             "O relógio recomeçou no Tick 1, com o tempo {}.",
             tape::mode_name(mode)
         ));
-        self.render(names);
+        self.render();
+    }
+
+    /// O Tick sem o tabuleiro (sem WebGL2): o relógio anda sem ordens de movimento.
+    fn tick_alone(&mut self) {
+        let none = std::collections::BTreeMap::new();
+        let paces = std::collections::BTreeMap::new();
+        self.fita.step(
+            &none,
+            &std::collections::BTreeMap::new(),
+            centelha_grid::tick::Field::default(),
+            &paces,
+        );
+        if let Some(el) = &self.log_el {
+            el.set_text_content(Some(""));
+        }
+        self.render();
     }
 
     /// O estado para a prova: o Tick, o sistema e, por peça e Tick da janela, a fase e a Defesa do relógio.
@@ -298,21 +385,27 @@ fn json_str(s: &str) -> String {
     o
 }
 
-/// Liga os botões e a tabela da fita.
-pub(super) fn wire(doc: &Document) {
-    let click = |id: &str, f: fn(&mut App)| {
+/// Liga a fita: monta o estado com as peças da cena, escreve a tabela e liga os botões e o teclado. Roda antes do
+/// desenho, então a fita funciona também sem WebGL2.
+pub(super) fn start(doc: &Document, weapons: Vec<Weapon>, names: Vec<String>) {
+    let mut ui = FitaUi::new(doc, weapons, names);
+    ui.render();
+    FITA.with(|a| *a.borrow_mut() = Some(ui));
+    let click = |id: &str, f: fn(&mut FitaUi)| {
         if let Some(b) = by_id(doc, id) {
             let t: &web_sys::EventTarget = b.as_ref();
             listen(t, "click", true, move |_: web_sys::Event| {
-                with(f);
+                // durante a animação do Tick, o relógio fica como está
+                if with(|a| a.anim.is_some()) == Some(true) {
+                    return;
+                }
+                with_fita(f);
             });
         }
     };
-    click(ids::FITA_DECLARE, |a| {
-        let names = a.names();
-        a.fita.declare(&names);
-    });
-    click(ids::FITA_MODE, App::toggle_fita);
+    click(ids::FITA_DECLARE, FitaUi::declare);
+    click(ids::FITA_EVENT_GO, FitaUi::event);
+    click(ids::FITA_MODE, FitaUi::toggle);
     let Some(grid) = by_id(doc, ids::FITA_GRID) else {
         return;
     };
@@ -324,7 +417,7 @@ pub(super) fn wire(doc: &Document) {
     };
     listen(t, "mouseover", true, move |e: web_sys::Event| {
         if let Some(c) = at(&e) {
-            with(|a| a.fita.show(&c));
+            with_fita(|f| f.show(&c));
         }
     });
     listen(t, "focusin", true, move |e: web_sys::Event| {
@@ -336,18 +429,31 @@ pub(super) fn wire(doc: &Document) {
             };
             let p = int("data-p").map(|v| v as usize);
             let k = int("data-t").map(|v| v as u32);
-            with(|a| {
+            with_fita(|f| {
                 if let (Some(p), Some(k)) = (p, k) {
-                    a.fita.focus = (p, k);
+                    f.focus = (p, k);
                 }
-                a.fita.show(&c);
+                f.show(&c);
             });
         }
     });
     listen(t, "keydown", false, |e: KeyboardEvent| {
-        with(|a| {
-            let rows = a.scene.pieces.len();
-            a.fita.key(&e, rows);
-        });
+        with_fita(|f| f.key(&e));
     });
+}
+
+/// Sem WebGL2: o botão Tick anda só o relógio, e o aviso diz que a fita segue funcionando.
+pub(super) fn without_board(doc: &Document, error: Option<&HtmlElement>) {
+    if let Some(e) = error {
+        let text = e.text_content().unwrap_or_default();
+        e.set_text_content(Some(&format!(
+            "{text} A fita do tempo, abaixo, funciona sem ele: o botão Tick anda o relógio sem ordens de movimento."
+        )));
+    }
+    if let Some(b) = by_id(doc, ids::TICK) {
+        let t: &web_sys::EventTarget = b.as_ref();
+        listen(t, "click", true, |_: web_sys::Event| {
+            with_fita(FitaUi::tick_alone);
+        });
+    }
 }

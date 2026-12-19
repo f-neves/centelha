@@ -3684,7 +3684,9 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .fita-grade td.fita-passado { border-style: dashed; opacity: 1; }
 .fita-grade td:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 .fita-grade td.fita-fora { color: var(--ink-soft); }
-.fita-grade td.fita-queda { border-style: dotted; border-width: 2px; }
+/* G017: a Dívida (borda de perigo cheia, já das partes do ensaio) e a Recuperação da queda (fundo de perigo e
+   borda pontilhada), cada uma com a sua cor */
+.fita-queda { background: color-mix(in srgb, var(--perigo) 24%, var(--panel)); border: 2px dotted var(--perigo); }
 
 /* O ensaio de papel da fita do tempo (grid/fita/, tarefa G006): estático; os botões de Tick são rádios, e o
    quadro de cada Tick aparece pelo rádio marcado. */
