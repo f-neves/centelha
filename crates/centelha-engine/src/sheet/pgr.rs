@@ -55,23 +55,12 @@ pub(super) fn catalog_class(catalog: &Catalog, id_or_name: Option<&str>) -> Opti
     )
 }
 
-#[expect(
-    clippy::float_cmp,
-    reason = "repete o `===` ou `!==` do TypeScript sobre números do JavaScript"
-)]
 pub(super) fn anatomy_with(
     rules: &SheetRules,
     w: &Value,
     class_of: impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
 ) -> Anatomy {
-    let ticks = w
-        .get("ticks")
-        .filter(|x| !x.is_null())
-        .map(|x| jv::to_number(Some(x)));
-    let speed = ticks.unwrap_or(5.0);
-    let id = text(w, "id").filter(|s| !s.is_empty());
-    let name_or_id = id.or_else(|| text(w, "nome"));
-    let class = class_of(name_or_id, ticks, text(w, "classe"));
+    let (class, speed, id) = weapon_keys(w, class_of);
     let mut a = timeline::anatomy(
         rules,
         &AnatomyInput {
@@ -82,37 +71,81 @@ pub(super) fn anatomy_with(
             blows: None,
         },
     );
-    let reform = rules.combat.pgr.as_ref().and_then(|p| p.reform.as_ref());
-    let empty: Vec<PgrRow> = Vec::new();
-    let group: Vec<&PgrRow> = match (class, reform) {
-        (TimeClass::Light | TimeClass::Medium | TimeClass::Polearm | TimeClass::Heavy, Some(r)) => {
-            r.melee.iter().collect()
-        }
-        (TimeClass::Thrown, Some(r)) => r.shot.iter().filter(|c| is_throw_row(&c.id)).collect(),
-        (TimeClass::Ranged, Some(r)) => r.shot.iter().filter(|c| !is_throw_row(&c.id)).collect(),
-        (TimeClass::Art, Some(r)) => r.art.iter().flat_map(|a| a.grades.iter()).collect(),
-        _ => empty.iter().collect(),
-    };
-    let row = if class == TimeClass::Art {
-        // as linhas da Arte não citam armas: a Velocidade do grau é a chave
-        group.iter().find(|c| c.speed == speed)
-    } else {
-        group
-            .iter()
-            .find(|c| c.speed == speed && id.is_some_and(|i| c.weapons.iter().any(|x| x == i)))
-            .or_else(|| {
-                group
-                    .iter()
-                    .find(|c| c.id != "punhos" && !c.weapons.is_empty() && c.speed == speed)
-            })
-    };
-    if let Some(c) = row {
+    if let Some(c) = book_row(rules, class, speed, id) {
         a.windup = c.windup;
         a.blows = c.blow;
         a.recovery = c.recovery;
         a.cycle = c.speed;
     }
     a
+}
+
+/// A linha da tabela do livro (`combate.pgr.reforma`) de uma arma da ficha, se houver: a que cita a arma pelo
+/// id com a mesma Velocidade; senão, a única Velocidade do grupo da classe. É a linha que a
+/// [`sheet_anatomy`] põe por cima da régua do motor.
+pub fn sheet_book_row<'r>(
+    rules: &'r SheetRules,
+    weapons: &[Weapon],
+    w: &Value,
+) -> Option<&'r PgrRow> {
+    let (class, speed, id) = weapon_keys(w, |name, ticks, explicit| {
+        timeline::time_class(weapons, name, ticks, explicit)
+    });
+    book_row(rules, class, speed, id)
+}
+
+/// A classe de tempo, a Velocidade (`ticks`, 5 sem ela) e o id de uma arma da ficha.
+fn weapon_keys(
+    w: &Value,
+    class_of: impl Fn(Option<&str>, Option<f64>, Option<&str>) -> TimeClass,
+) -> (TimeClass, f64, Option<&str>) {
+    let ticks = w
+        .get("ticks")
+        .filter(|x| !x.is_null())
+        .map(|x| jv::to_number(Some(x)));
+    let id = text(w, "id").filter(|s| !s.is_empty());
+    let name_or_id = id.or_else(|| text(w, "nome"));
+    let class = class_of(name_or_id, ticks, text(w, "classe"));
+    (class, ticks.unwrap_or(5.0), id)
+}
+
+#[expect(
+    clippy::float_cmp,
+    reason = "repete o `===` do TypeScript sobre números do JavaScript"
+)]
+fn book_row<'r>(
+    rules: &'r SheetRules,
+    class: TimeClass,
+    speed: f64,
+    id: Option<&str>,
+) -> Option<&'r PgrRow> {
+    let reform = rules.combat.pgr.as_ref().and_then(|p| p.reform.as_ref())?;
+    let group: Vec<&PgrRow> = match class {
+        TimeClass::Light | TimeClass::Medium | TimeClass::Polearm | TimeClass::Heavy => {
+            reform.melee.iter().collect()
+        }
+        TimeClass::Thrown => reform.shot.iter().filter(|c| is_throw_row(&c.id)).collect(),
+        TimeClass::Ranged => reform
+            .shot
+            .iter()
+            .filter(|c| !is_throw_row(&c.id))
+            .collect(),
+        TimeClass::Art => reform.art.iter().flat_map(|a| a.grades.iter()).collect(),
+        _ => Vec::new(),
+    };
+    if class == TimeClass::Art {
+        // as linhas da Arte não citam armas: a Velocidade do grau é a chave
+        return group.iter().find(|c| c.speed == speed).copied();
+    }
+    group
+        .iter()
+        .find(|c| c.speed == speed && id.is_some_and(|i| c.weapons.iter().any(|x| x == i)))
+        .or_else(|| {
+            group
+                .iter()
+                .find(|c| c.id != "punhos" && !c.weapons.is_empty() && c.speed == speed)
+        })
+        .copied()
 }
 
 /// Uma linha a mais de uma arma: a do item extra que a muda.

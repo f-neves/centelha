@@ -277,7 +277,10 @@ dependencies = [
 name = "centelha-grid"
 version = "0.1.0"
 dependencies = [
+ "centelha-data",
+ "centelha-engine",
  "proptest",
+ "serde_json",
  "twox-hash",
 ]
 
