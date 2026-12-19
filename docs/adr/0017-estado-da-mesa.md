@@ -37,6 +37,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
      - a direção;
      - dono: `Owner::Master` ou `Owner::Player(membro)`;
      - os passos da ficha (`Pace`) e as chaves da ordem de declaração (`DeclareKey`), que o Mestre dá ao pôr a peça.
+   - O nome e a arte da peça não são estado do `Board`: ficam numa tabela ao lado, no servidor, fora do formato do motor. Na frente 3, a projeção filtra essa tabela também.
    - `Role`: `Master` ou `Player(membro)`. Na função, vem do JWT, nunca do corpo do pedido.
    - `Intent`, o que o navegador pede:
      - `Place` e `Remove`;
