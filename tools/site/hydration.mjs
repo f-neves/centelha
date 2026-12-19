@@ -5528,8 +5528,8 @@ async function checkGridFitaEntry(page, say0, STATE, { fita, same, declare, togg
   const g = await declare(4, 'Ação de teste');
   if (!g?.aviso.endsWith('não declarou Ação de teste: a peça ainda não entrou na luta.')) say(`declarar antes da entrada: "${g?.aviso}"`);
   // a ordem do Tick 1: o bloco de entrada (só a peça 0) antes de quem já está na luta
-  const order = await page.eval("document.getElementById('grid-fita-ordem').textContent");
-  if (!order.startsWith(`Ordem de declaração no Tick 1: ${names[0]}, `) || !order.includes('A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem.')) say(`a ordem de declaração é "${order}"`);
+  const order = await page.eval("document.getElementById('grid-fita-ordem').parentElement.textContent");
+  if (!order.startsWith(`Ordem de declaração no Tick 1: ${names[0]}, `) || !order.endsWith('. A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem.')) say(`a ordem de declaração é "${order}"`);
   // no Tick 3, a peça 4 entra e declara com −2d6, que vale até o Golpe
   await tick();
   await tick();

@@ -157,7 +157,8 @@ fn GridFita(actions: Vec<String>) -> impl IntoView {
             <p class="grid-fita-aviso" id=ids::FITA_MSG role="status"></p>
             <div class="fita-rolagem" id=ids::FITA_GRID></div>
             <p class="grid-fita-defesa" id=ids::FITA_GUARD role="status"></p>
-            <p class="grid-fita-ordem" id=ids::FITA_ORDER role="status"></p>
+            <p class="grid-fita-ordem"><span id=ids::FITA_ORDER role="status"></span>
+                " A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem."</p>
             <FitaLegenda/>
         </section>
     }

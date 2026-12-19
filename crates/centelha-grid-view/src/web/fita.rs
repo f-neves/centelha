@@ -306,18 +306,22 @@ impl FitaUi {
             return;
         }
         self.fita = Fita::entering(mode, self.names.len(), base, &rolls);
-        let who: Vec<String> = rolls
-            .iter()
-            .filter_map(|&(p, _)| {
-                let e = self.fita.clock().entry(u32::try_from(p).ok()?)?;
-                Some(tape::entry_text(self.names.get(p)?, e.tick, e.steps))
-            })
-            .collect();
+        let mut text = String::from("O relógio recomeçou no Tick 1, com a entrada pelo Tick base ");
+        text.push_str(&base.to_string());
+        let mut sep = ": ";
+        for &(p, _) in &rolls {
+            let e = u32::try_from(p)
+                .ok()
+                .and_then(|id| self.fita.clock().entry(id));
+            if let (Some(e), Some(name)) = (e, self.names.get(p)) {
+                text.push_str(sep);
+                text.push_str(&tape::entry_text(name, e.tick, e.steps));
+                sep = "; ";
+            }
+        }
+        text.push('.');
         self.entry = Some((base, rolls));
-        self.say(format!(
-            "O relógio recomeçou no Tick 1, com a entrada pelo Tick base {base}: {}.",
-            who.join("; ")
-        ));
+        self.say(text);
         self.render();
     }
 

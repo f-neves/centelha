@@ -537,9 +537,13 @@ pub fn guard_text(g: i32) -> String {
     }
 }
 
-/// Os dados de contrapé em texto: "−2d6" (o sinal de menos tipográfico).
+/// Os dados de contrapé em texto: "−2d6" (o sinal de menos tipográfico). Os textos daqui se montam com
+/// `push_str`, que pesa menos no WebAssembly que o `format!`.
 pub fn off_balance_text(dice: u32) -> String {
-    format!("\u{2212}{dice}d6")
+    let mut t = String::from("\u{2212}");
+    t.push_str(&dice.to_string());
+    t.push_str("d6");
+    t
 }
 
 /// O pedaço do aviso de quem declarou com contrapé: o do Tick da declaração, que vale para a ação nos dois
@@ -548,34 +552,40 @@ pub fn declared_off_balance(dice: u32, tick: u32) -> String {
     if dice == 0 {
         return String::new();
     }
-    format!(
-        ", com {} de contrapé (o do Tick {tick}, o da declaração)",
-        off_balance_text(dice)
-    )
+    let mut t = String::from(", com ");
+    t.push_str(&off_balance_text(dice));
+    t.push_str(" de contrapé (o do Tick ");
+    t.push_str(&tick.to_string());
+    t.push_str(", o da declaração)");
+    t
 }
 
 /// Como a peça entra na luta, no aviso: o Tick e, se houver, o contrapé.
 pub fn entry_text(name: &str, tick: u32, steps: u32) -> String {
-    if steps == 0 {
-        format!("{name} entra no Tick {tick}")
-    } else {
-        format!(
-            "{name} entra no Tick {tick}, com {} de contrapé",
-            off_balance_text(steps)
-        )
+    let mut t = String::from(name);
+    t.push_str(" entra no Tick ");
+    t.push_str(&tick.to_string());
+    if steps > 0 {
+        t.push_str(", com ");
+        t.push_str(&off_balance_text(steps));
+        t.push_str(" de contrapé");
     }
+    t
 }
 
-/// A linha da ordem de declaração do Tick (os nomes na ordem do motor), com o que ela decide e o que não decide.
+/// A linha da ordem de declaração do Tick, com os nomes na ordem do motor. O que ela decide e o que não decide
+/// está escrito na página, ao lado.
 pub fn order_text(tick: u32, names: &[&str]) -> String {
-    let who = if names.is_empty() {
-        "ninguém está livre para declarar".to_string()
+    let mut t = String::from("Ordem de declaração no Tick ");
+    t.push_str(&tick.to_string());
+    t.push_str(": ");
+    if names.is_empty() {
+        t.push_str("ninguém está livre para declarar");
     } else {
-        names.join(", ")
-    };
-    format!(
-        "Ordem de declaração no Tick {tick}: {who}. A resolução é na ordem inversa e só decide o que se narra primeiro; o motor não recusa quem declara fora da ordem."
-    )
+        t.push_str(&names.join(", "));
+    }
+    t.push('.');
+    t
 }
 
 /// O texto da célula para o leitor de tela e para a linha da Defesa: a fase, a Defesa, o contrapé do Tick e, na
@@ -586,13 +596,12 @@ pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
     };
     let mut t = format!("Tick {tick}, {name}: {}, {}", c.name(), guard_text(c.guard));
     if c.off_balance > 0 {
-        t.push_str(&format!(", contrapé {}", off_balance_text(c.off_balance)));
+        t.push_str(", contrapé ");
+        t.push_str(&off_balance_text(c.off_balance));
     }
     if let Some(d) = c.action_off_balance.filter(|&d| d > 0) {
-        t.push_str(&format!(
-            ", a ação leva o contrapé da declaração, {}",
-            off_balance_text(d)
-        ));
+        t.push_str(", a ação leva o contrapé da declaração, ");
+        t.push_str(&off_balance_text(d));
     }
     t
 }
@@ -630,12 +639,12 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
             }
             let tab = if focus == (i, c.tick) { "0" } else { "-1" };
             // o contrapé do Tick, à parte da letra (o rótulo já o diz por extenso)
-            let dice = match cell.map_or(0, |c| c.off_balance) {
-                0 => String::new(),
-                d => {
-                    format!("<span class=\"fita-contrape\" aria-hidden=\"true\">\u{2212}{d}</span>")
-                }
-            };
+            let mut dice = String::new();
+            if let Some(d) = cell.map(|c| c.off_balance).filter(|&d| d > 0) {
+                dice.push_str("<span class=\"fita-contrape\" aria-hidden=\"true\">\u{2212}");
+                dice.push_str(&d.to_string());
+                dice.push_str("</span>");
+            }
             o.push_str(&format!(
                 "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}{dice}</td>",
                 t = c.tick,
@@ -1350,10 +1359,14 @@ mod tests {
             entry_text("Zumbi", 3, 2),
             "Zumbi entra no Tick 3, com \u{2212}2d6 de contrapé"
         );
-        assert!(order_text(2, &["Zumbi", "Lobo"]).starts_with(
-            "Ordem de declaração no Tick 2: Zumbi, Lobo. A resolução é na ordem inversa"
-        ));
-        assert!(order_text(2, &[]).contains("ninguém está livre para declarar"));
+        assert_eq!(
+            order_text(2, &["Zumbi", "Lobo"]),
+            "Ordem de declaração no Tick 2: Zumbi, Lobo."
+        );
+        assert_eq!(
+            order_text(2, &[]),
+            "Ordem de declaração no Tick 2: ninguém está livre para declarar."
+        );
     }
 
     #[test]
