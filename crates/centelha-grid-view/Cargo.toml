@@ -19,6 +19,8 @@ centelha-grid = { path = "../centelha-grid" }
 centelha-engine = { path = "../centelha-engine" }
 # O Tamanho da criatura, que a queda pede.
 centelha-data = { path = "../centelha-data" }
+# O item da arma que o motor de regras lê (a lista da fita, G016; só o gerador chama).
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 # Seno, cosseno e tangente em f32 (a mesma versão do Cargo.lock).
 libm = "=0.2.16"
 glam = { version = "=0.34.3", optional = true, default-features = false, features = ["libm"] }

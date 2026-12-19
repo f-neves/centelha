@@ -8,6 +8,7 @@ pub mod board;
 pub mod camera;
 pub mod doors;
 pub mod elevation;
+pub mod fita;
 pub mod fog;
 pub mod math;
 pub mod mesh;

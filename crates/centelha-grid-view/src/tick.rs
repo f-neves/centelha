@@ -9,11 +9,13 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::area::{Area, AreaBand, band, fraction_seen};
+use centelha_grid::clock::{MoveRefusal, Pace, StepOutcome};
 use centelha_grid::sight::Sight;
-use centelha_grid::tick::{Body, Order, resolve_tick_full};
+use centelha_grid::tick::{Body, Order};
 use centelha_grid::{Dir, Point, Shape};
 
 use crate::board::{Board, point};
+use crate::fita::Fita;
 use crate::scene::{AreaShape, STEP_CM, Scene, TOKEN_R_CM};
 
 /// A ordem de uma peça, guardada entre os Ticks.
@@ -150,16 +152,47 @@ pub fn remaining(from: Point, rest: &[Point], to: Point) -> Vec<Point> {
     out
 }
 
-/// Roda um Tick: o motor resolve todas as ordens juntas. Devolve quem se moveu e atualiza as ordens: a de ir fica
-/// com o que falta do caminho e acaba no último ponto; qualquer ordem acaba se a peça não saiu do lugar. A de
-/// saltar acaba no pouso: o salto encerra o movimento da peça.
-pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
+/// Os passos de cada peça para o relógio: o passo de teste nos três (o Deslocamento, o Arranque e a Corrida das
+/// fichas ainda não chegam ao tabuleiro).
+pub fn paces(scene: &Scene) -> BTreeMap<u32, Pace> {
+    let mut out = BTreeMap::new();
+    for i in 0..scene.pieces.len() {
+        if let Ok(id) = u32::try_from(i) {
+            out.insert(
+                id,
+                Pace {
+                    movement_cm: STEP_CM,
+                    dash_cm: STEP_CM,
+                    run_cm: STEP_CM,
+                },
+            );
+        }
+    }
+    out
+}
+
+/// Roda um Tick pelo relógio (G016): cada ordem passa pela fase da peça, e o motor resolve as que passaram todas
+/// juntas. Devolve quem se moveu e as ordens recusadas pela fase, e atualiza as ordens: a de ir fica com o que
+/// falta do caminho e acaba no último ponto; qualquer ordem acaba se a peça não saiu do lugar. A de saltar acaba
+/// no pouso: o salto encerra o movimento da peça. A ordem recusada fica como estava, para o próximo Tick.
+pub fn run(
+    scene: &Scene,
+    board: &Board,
+    plans: &mut Plans,
+    fita: &mut Fita,
+) -> (Vec<Move>, BTreeMap<u32, MoveRefusal>) {
     let start = bodies(scene);
-    let outcome = resolve_tick_full(&start, &orders(plans), board.field());
+    let StepOutcome {
+        tick: outcome,
+        refused,
+    } = fita.step(&start, &orders(plans), board.field(), &paces(scene));
     let end = &outcome.positions;
     let mut moves = Vec::new();
     for (&id, body) in &start {
         let i = id as usize;
+        if refused.contains_key(&id) {
+            continue;
+        }
         let Some(&to) = end.get(&id) else { continue };
         let still = to == body.pos;
         let fall = outcome.drops.get(&id).map(|d| d.height);
@@ -216,7 +249,7 @@ pub fn run(scene: &Scene, board: &Board, plans: &mut Plans) -> Vec<Move> {
             m.dir = d.components();
         }
     }
-    moves
+    (moves, refused)
 }
 
 /// O comprimento da linha quebrada, em cm.
@@ -418,6 +451,17 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O Tick com todas as peças livres no relógio (as ordens andam inteiras).
+    #[allow(unused_qualifications)]
+    fn run_free(
+        s: &crate::scene::Scene,
+        b: &crate::board::Board,
+        plans: &mut crate::tick::Plans,
+    ) -> Vec<crate::tick::Move> {
+        let mut f = crate::fita::Fita::new(centelha_grid::clock::Mode::Pgr, s.pieces.len());
+        crate::tick::run(s, b, plans, &mut f).0
+    }
     use crate::scene::{Art, fixed};
     use centelha_grid::area::fraction_inside;
 
@@ -446,7 +490,7 @@ mod tests {
         let mid = p(start.0 + 120, start.1);
         let end = p(start.0 + 120, start.1 + 80);
         let mut plans = vec![Some(Plan::Go(vec![mid, end]))];
-        let moves = run(&s, &b, &mut plans);
+        let moves = run_free(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 0).expect("andou");
         assert_eq!(
             m.to,
@@ -468,7 +512,7 @@ mod tests {
         let corner = p(x + 600, y);
         let end = p(x + 600, y + 600);
         let mut plans = vec![Some(Plan::Go(vec![corner, end]))];
-        let moves = run(&s, &b, &mut plans);
+        let moves = run_free(&s, &b, &mut plans);
         let m = &moves[0];
         assert_eq!(
             m.to,
@@ -522,7 +566,7 @@ mod tests {
         let b = Board::new(&s);
         // o alvo anda para oeste no mesmo Tick: a frente de quem ataca iria para onde ele terminou
         let mut follow = vec![Some(Plan::Go(vec![p(100, 1700)])), Some(Plan::Follow(0))];
-        let m = run(&s, &b, &mut follow)
+        let m = run_free(&s, &b, &mut follow)
             .into_iter()
             .find(|m| m.piece == 1)
             .expect("andou");
@@ -559,7 +603,7 @@ mod tests {
         let start = s.pieces[0].cm;
         let far = p(start.0, start.1 + 1300);
         let mut plans = vec![Some(Plan::Go(vec![far]))];
-        let moves = run(&s, &b, &mut plans);
+        let moves = run_free(&s, &b, &mut plans);
         if let Some(m) = moves.first() {
             let (dx, dy) = (m.to.0 - m.from.0, m.to.1 - m.from.1);
             assert!(dx * dx + dy * dy <= STEP_CM * STEP_CM, "{m:?}");
@@ -572,7 +616,7 @@ mod tests {
         let b = Board::new(&s);
         let here = point(s.pieces[0].cm).expect("ponto");
         let mut plans = vec![Some(Plan::Go(vec![here]))];
-        assert!(run(&s, &b, &mut plans).is_empty());
+        assert!(run_free(&s, &b, &mut plans).is_empty());
         assert!(plans.iter().all(Option::is_none));
     }
 
@@ -585,7 +629,7 @@ mod tests {
         s.walls.clear();
         let b = Board::new(&s);
         let mut plans = vec![None, Some(Plan::Approach(0))];
-        let moves = run(&s, &b, &mut plans);
+        let moves = run_free(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 1).expect("andou");
         let gap = (m.to.0 - 500) - 2 * TOKEN_R_CM;
         assert!(
