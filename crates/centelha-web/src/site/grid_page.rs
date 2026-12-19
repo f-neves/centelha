@@ -52,7 +52,7 @@ fn actions(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
 
 /// O bloco de dados da página: o endereço do mapa, as primeiras [`ARTS`] ilustrações do bestiário, em ordem
 /// de nome de arquivo, com o tamanho original e o nome da criatura, e as ações da fita (`armas`: o nome, a linha
-/// `[P, G, R]` ou o motivo da recusa, e o teto da Rajada).
+/// `[P, G, R]` ou o motivo da recusa, o teto da Rajada e, com a linha, `distancia` e `recarga`).
 pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<GridData, SiteError> {
     let dir = content_dir.join("public").join("bestiario");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
@@ -82,7 +82,13 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
     let weapons: Vec<Value> = list
         .iter()
         .map(|w| match &w.line {
-            Ok((p, g, r)) => json!({ "nome": w.name, "linha": [p, g, r], "teto": w.flurry_cap }),
+            Ok((p, g, r)) => json!({
+                "nome": w.name,
+                "linha": [p, g, r],
+                "teto": w.flurry_cap,
+                "distancia": w.ranged,
+                "recarga": w.reload,
+            }),
             Err(why) => json!({ "nome": w.name, "recusa": why, "teto": w.flurry_cap }),
         })
         .collect();

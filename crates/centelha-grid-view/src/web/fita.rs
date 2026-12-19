@@ -58,10 +58,13 @@ pub(super) fn weapons(data: &JsValue) -> Vec<Weapon> {
                         .unwrap_or_default()
                 });
             let flurry_cap = get(&o, "teto").and_then(|v| v.as_f64()).unwrap_or(1.0) as u32;
+            let flag = |k: &str| get(&o, k).and_then(|v| v.as_bool()).unwrap_or(false);
             Weapon {
                 name,
                 line,
                 flurry_cap,
+                ranged: flag("distancia"),
+                reload: flag("recarga"),
             }
         })
         .collect()

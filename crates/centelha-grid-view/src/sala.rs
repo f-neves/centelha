@@ -74,7 +74,7 @@ const fn flyer(cm: (i32, i32), facing: f32, side: u32, fly_cm: i32) -> Spot {
     }
 }
 
-/// A altura do corpo das peças que voam, em cm: o Rente delas vai até 70 cm (`low_band_cm(60)`), e o terreno
+/// A altura do corpo das peças que voam, em cm: o Rente delas vai até 1 m (`low_band_cm(60)`, o menor topo), e o terreno
 /// alto contra elas começa em 36 cm (`high_ground_cm(60)`).
 pub const FLYER_TALL_CM: i32 = 60;
 
@@ -122,11 +122,11 @@ pub const PIECES: [Spot; 16] = [
     spot((1900, 1200), PI, 0),
     // 13, do mestre, caída rente ao palco: o palco a esconde da peça 12
     lying((1540, 1200), 0.0, 1),
-    // 14, do mestre, voando a 70 cm, o topo do Rente dela (a borda é da faixa de baixo: Rente)
-    flyer((900, 450), PI / 2.0, 1, 70),
-    // 15, do mestre, voando a 80 cm: No ar; contra quem está de pé no chão não é terreno alto (o desnível que
-    // conta é o da altura do alvo, 1 m para 170 cm)
-    flyer((1200, 500), PI / 2.0, 1, 80),
+    // 14, do mestre, voando a 1 m, o topo do Rente dela (a borda é da faixa de baixo: Rente)
+    flyer((900, 450), PI / 2.0, 1, 100),
+    // 15, do mestre, voando a 1,10 m: No ar; contra quem está de pé no chão é terreno alto (o desnível que conta
+    // é o da altura do alvo, 1 m para 170 cm, e o Rente vai sempre até 1 m, GitLab 203)
+    flyer((1200, 500), PI / 2.0, 1, 110),
 ];
 
 /// A cena da sala com as ilustrações dadas (repetidas se faltarem), ou o erro do mapa em português.
@@ -470,7 +470,7 @@ mod tests {
             let floor = g.floor_at(point(q.cm).expect("p")) as f32 / 100.0;
             assert_eq!(q.pos.y, floor + q.fly_cm() as f32 / 100.0, "peça {i}");
         }
-        assert_eq!((s.pieces[14].fly_cm(), s.pieces[15].fly_cm()), (70, 80));
+        assert_eq!((s.pieces[14].fly_cm(), s.pieces[15].fly_cm()), (100, 110));
         assert_eq!(s.pieces[12].pos.y, 1.0);
         assert_eq!(s.pieces[10].pos.y, 3.0);
         assert_eq!(s.pieces[8].support, Support::Quadruped);
@@ -740,12 +740,12 @@ mod tests {
         let s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let texts: Vec<Option<&str>> = (0..16).map(|i| band_text(band(&s, &b, i))).collect();
-        // a 70 cm, o topo do Rente da peça de 60 cm: a borda fica na faixa de baixo
+        // a 1 m, o topo do Rente da peça de 60 cm: a borda fica na faixa de baixo
         assert_eq!(texts[14], Some("Rente"));
         assert_eq!(texts[15], Some("No ar"));
         assert!(texts[..14].iter().all(Option::is_none), "{texts:?}");
-        // na rampa, o pé de quem voa conta do chão exato (`surface_ceil`): a 50 e a 70 cm segue Rente em todo
-        // ponto, e a 71 cm, No ar (do `floor_at`, que arredonda para baixo, a de 71 cm cairia no Rente). Ao mover
+        // na rampa, o pé de quem voa conta do chão exato (`surface_ceil`): a 50 cm e a 1 m segue Rente em todo
+        // ponto, e a 101 cm, No ar (do `floor_at`, que arredonda para baixo, a de 101 cm cairia no Rente). Ao mover
         // pela rampa, o pé fica sempre a pelo menos 50 cm do chão sob ela
         let mut s = s;
         let g = s.ground.clone().expect("chão");
@@ -755,7 +755,7 @@ mod tests {
                 let at = p(x, y);
                 odd += usize::from(g.floor_at(at) != g.surface_ceil(at));
                 s.pieces[14].cm = (x, y);
-                for (fly, want) in [(50, "Rente"), (70, "Rente"), (71, "No ar")] {
+                for (fly, want) in [(50, "Rente"), (100, "Rente"), (101, "No ar")] {
                     s.pieces[14].set_fly(fly);
                     assert_eq!(
                         band_text(band(&s, &b, 14)),
@@ -781,9 +781,10 @@ mod tests {
         assert_eq!(high(&s, &b, 3, 12), Some(false));
         // da plataforma (3 m) sobre quem está no chão
         assert_eq!(high(&s, &b, 10, 7), Some(true));
-        // No ar a 80 cm sobre quem está de pé no chão: o desnível que conta é o do alvo (1 m), e não o de quem
-        // ataca (36 cm para 60 cm)
-        assert_eq!(high(&s, &b, 15, 7), Some(false));
+        // No ar a 1,10 m sobre quem está de pé no chão: o desnível que conta é o do alvo (1 m), e não o de quem
+        // ataca (36 cm para 60 cm); com o Rente até 1 m no mínimo (GitLab 203), quem está No ar sobre um alvo de
+        // 1,70 m no mesmo chão está sempre em terreno alto
+        assert_eq!(high(&s, &b, 15, 7), Some(true));
         // Rente nunca está em terreno alto, nem sobre a caída
         assert_eq!(high(&s, &b, 14, 5), Some(false));
         assert_eq!(high(&s, &b, 99, 3), None);

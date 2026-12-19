@@ -514,6 +514,8 @@ mod tests {
             name: "teste".into(),
             line: Ok((1, 1, 1)),
             flurry_cap: 1,
+            ranged: false,
+            reload: false,
         };
         let plain = crate::fita::Declaration { flurry: 1, aim: 0 };
         assert!(f.declare(0, &light, plain).is_ok());
@@ -553,6 +555,8 @@ mod tests {
             name: "teste".into(),
             line: Ok((3, 1, 1)),
             flurry_cap: 1,
+            ranged: false,
+            reload: false,
         };
         let plain = crate::fita::Declaration { flurry: 1, aim: 0 };
         assert!(f.declare(0, &slow, plain).is_ok());

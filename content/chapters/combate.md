@@ -498,6 +498,8 @@ Os valores em metros por Tick arredondam para o inteiro mais próximo, o meio pa
 
 Investir é **gastar o Preparo correndo** em vez de andando. Você usa o Preparo que a sua arma já tem e se desloca à velocidade de Corrida. Isso não cria uma ação nem uma regra nova.
 
+A Investida é só corpo a corpo: arco, besta e arremesso não investem.
+
 | | distância coberta | Defesa | dano |
 |---|---|---|---|
 | **Preparo andando** | Deslocamento de Batalha por Tick | o −2 do Preparo | — |
@@ -558,7 +560,7 @@ O preço é grande porque o ciclo é grande. A **Besta Grande** custa **15 Ticks
 
 <div class="callout exemplo"><span class="lbl">Exemplo</span>Bram, de Besta Média (Velocidade 12), declara o tiro no Tick 0. Ele fica dos Ticks 0 ao 8 em Preparo, sem sair do lugar, e no Tick 9 em Golpe rola o tiro, com a guarda em −4, e os Ticks 10 e 11 são de Recuperação. Um espadachim de espada longa (Velocidade 6) atravessa esse mesmo intervalo golpeando duas vezes, e andando nos dois. Se Bram precisar sair do caminho de uma investida no Tick 7, a saída é a mesma de qualquer um pego no meio de um Preparo: o desvio de emergência, a 1 Tick por metro, fora da vez.</div>
 
-<p class="muted">Mexer-se durante a recarga é desistir dela: os Ticks de manivela já girados se perdem (ver <em>Desistir no Preparo</em>, em <em>Dois sistemas de tempo</em>). O Grid não trava o passo sozinho: por enquanto é o Mestre que segura.</p>
+<p class="muted">Mexer-se durante a recarga é desistir dela: os Ticks de manivela já girados se perdem (ver <em>Desistir no Preparo</em>, em <em>Dois sistemas de tempo</em>). O Grid trava o passo da besta no Preparo, inclusive no primeiro Tick de graça, e diz por quê: para andar, a peça desiste da recarga primeiro, e então anda.</p>
 
 ### Salto (Velocidade 3)
 
