@@ -1033,10 +1033,9 @@ pub fn start() {
     let mut a = app.borrow_mut();
     a.fit();
     a.set_tool(Tool::Polygon);
-    a.say(if recovered {
-        "rascunho recuperado"
-    } else {
-        "pronto"
-    });
+    // a linha de estado só muda quando há o que dizer: o texto da página não muda na hidratação
+    if recovered {
+        a.say("rascunho recuperado");
+    }
     a.draw();
 }
