@@ -790,6 +790,32 @@ mod tests {
         assert_eq!(high(&s, &b, 99, 3), None);
     }
 
+    /// A6: o desnível que conta é o da altura do alvo, nos dois sentidos. Na rampa a 80 cm (x = 1520, de 0 a 1 m
+    /// em 4 m), o humano (170 cm) está em terreno alto contra o quadrúpede (120 cm, 71 cm) ao pé dela, e o
+    /// quadrúpede na mesma altura não está contra o humano (100 cm). Pela altura de quem ataca, seria o contrário.
+    #[test]
+    fn the_high_ground_is_the_target_height_both_ways() {
+        use crate::elevation::high;
+        use centelha_grid::elevation::high_ground_cm;
+        let on_ramp = (1520, 1425);
+        let s = scene(&arts(16)).expect("sala");
+        assert_eq!(
+            (high_ground_cm(QUADRUPED_TALL_CM), high_ground_cm(170)),
+            (71, 100)
+        );
+        // o humano (peça 3) sobe a rampa; o quadrúpede (peça 8) fica ao pé dela, no chão
+        let mut up = s.clone();
+        up.pieces[3].cm = on_ramp;
+        let b = Board::new(&up);
+        assert_eq!(b.ground().map(|g| g.floor_at(p(1520, 1425))), Some(80));
+        assert_eq!(high(&up, &b, 3, 8), Some(true));
+        // o quadrúpede sobe a rampa; o humano fica no chão, ao pé do palco
+        let mut up = s;
+        up.pieces[8].cm = on_ramp;
+        let b = Board::new(&up);
+        assert_eq!(high(&up, &b, 8, 3), Some(false));
+    }
+
     #[test]
     fn the_jump_from_the_platform_lands_and_stops() {
         use crate::tick::Plan;

@@ -12,7 +12,7 @@
 
 use std::fmt;
 
-use centelha_data::bestiary::Timing;
+use centelha_data::bestiary::{AttackClass, Timing};
 use centelha_data::rules::PgrRow;
 use centelha_data::{SheetRules, Weapon};
 use serde_json::Value;
@@ -34,8 +34,8 @@ pub struct BookLine {
     pub blow: u32,
     /// Recuperação.
     pub recovery: u32,
-    /// Arma a distância: a classe de tempo da arma é `distancia` (arco, besta) ou `arremesso`. Não investe
-    /// (combate.md, "Investida"). Só a [`weapon_line`] a acende.
+    /// Arma a distância: a classe de tempo da arma é `distancia` (arco, besta) ou `arremesso`, ou a `classe` do
+    /// ataque do bestiário. Não investe (combate.md, "Investida").
     pub ranged: bool,
     /// Arma com recarga (a tag `recarga` do catálogo, as três bestas; combate.md, "Recarga"): o Preparo não
     /// anda, nem no primeiro Tick de graça. Só a [`weapon_line`] a acende.
@@ -138,8 +138,10 @@ pub fn weapon_line(
     })
 }
 
-/// O `pgr` de um ataque do bestiário em Ticks inteiros.
-pub fn creature_line(t: &Timing) -> Result<BookLine, TickError> {
+/// O `pgr` de um ataque do bestiário em Ticks inteiros. A distância vem da `classe` do ataque (`distancia` ou
+/// `arremesso`, a mesma classe de tempo das armas): a criatura com ataque a distância não investe, como a arma. O
+/// ataque natural não tem recarga (a tag é do catálogo); o que cita uma arma do catálogo vai pela [`weapon_line`].
+pub fn creature_line(t: &Timing, class: Option<AttackClass>) -> Result<BookLine, TickError> {
     let field = |name: &'static str, v: i32| {
         u32::try_from(v)
             .ok()
@@ -151,7 +153,11 @@ pub fn creature_line(t: &Timing) -> Result<BookLine, TickError> {
         field("golpe", t.blow)?,
         field("recuperacao", t.recovery)?,
     );
-    line(windup + blow + recovery, windup, blow, recovery)
+    let line = line(windup + blow + recovery, windup, blow, recovery)?;
+    Ok(BookLine {
+        ranged: matches!(class, Some(AttackClass::Ranged | AttackClass::Thrown)),
+        ..line
+    })
 }
 
 /// O teto de golpes da Rajada pela classe da arma (`combate.rajada.teto`; sem linha, 1), em inteiros.
@@ -217,12 +223,18 @@ mod tests {
             blow: 1,
             recovery: 3,
         };
-        assert_eq!(creature_line(&t), Err(TickError::OutOfRange("preparo")));
+        assert_eq!(
+            creature_line(&t, None),
+            Err(TickError::OutOfRange("preparo"))
+        );
         let t = Timing {
             windup: 2,
             blow: 1,
             recovery: 1_001,
         };
-        assert_eq!(creature_line(&t), Err(TickError::OutOfRange("recuperacao")));
+        assert_eq!(
+            creature_line(&t, None),
+            Err(TickError::OutOfRange("recuperacao"))
+        );
     }
 }
