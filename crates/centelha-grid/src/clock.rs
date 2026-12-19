@@ -626,8 +626,8 @@ impl Clock {
     /// L13: os dados do contrapé da peça no Tick `tick` (combate.md, "O contrapé desce sozinho"): os degraus da
     /// entrada no Tick dela, 1d6 a menos a cada Tick que passa, seja qual for a ação, e nunca abaixo de 0. Antes
     /// da entrada, os degraus inteiros. Quem entrou pelo [`Clock::join`] não tem contrapé. `None` se a peça não
-    /// está no relógio. O Tick em que a jogada lê o contrapé (o do Golpe ou o da declaração, no P/G/R) é de quem
-    /// chama.
+    /// está no relógio. Vale o contrapé do Tick em que a ação é declarada, nos dois sistemas (no P/G/R, o Preparo
+    /// que vem depois não o desconta): quem chama passa o Tick da declaração.
     pub fn off_balance(&self, piece: u32, tick: u32) -> Option<u32> {
         let p = self.pieces.get(piece)?;
         Some(

@@ -154,6 +154,50 @@ fn the_off_balance_falls_by_itself() {
     assert_eq!(c.entry(2), None);
 }
 
+/// Resposta do autor, "Contrapé no P/G/R (19/12/2026)": vale o contrapé do Tick em que a ação é declarada, nos dois
+/// sistemas, e no P/G/R o Preparo que vem depois não o desconta. A frase está no livro, e quem chama passa ao
+/// `off_balance` o Tick da declaração: quem entra no Tick 3 com −2d6 e declara ali um ataque de Preparo 2 golpeia
+/// no Tick 5 ainda com −2d6, embora o relógio já marque 0 no Tick 5.
+#[test]
+fn the_off_balance_is_the_declaration_tick() {
+    let book = std::fs::read_to_string(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/chapters/combate.md"),
+    )
+    .unwrap_or_else(|_| bad("o capítulo não abriu"));
+    let at = book
+        .find("### O contrapé desce sozinho")
+        .unwrap_or_else(|| bad("a seção do contrapé não está no capítulo"));
+    let rule = "Vale o contrapé do Tick em que a ação é declarada, nos dois sistemas: no P/G/R, o Preparo que vem depois não o desconta.";
+    let section = &book[at..];
+    let end = section[4..].find("\n#").map_or(section.len(), |e| e + 4);
+    assert!(section[..end].contains(rule), "a frase não está na seção");
+    assert!(
+        section[..end].find(rule) > section[..end].find("Quem entrou no Tick 3 com −2d6"),
+        "a frase vem depois do exemplo"
+    );
+
+    for mode in [Mode::Pgr, Mode::Simplified] {
+        let mut c = Clock::new(mode);
+        c.join_at(1, Entry { tick: 3, steps: 2 });
+        idle_tick(&mut c);
+        idle_tick(&mut c);
+        let declared = c.tick();
+        assert_eq!(
+            c.apply(ClockEvent::Declare {
+                piece: 1,
+                action: strike()
+            }),
+            Ok(())
+        );
+        idle_tick(&mut c);
+        idle_tick(&mut c);
+        assert_eq!(c.tick(), 5);
+        assert_eq!(c.phase(1), Some(TimingPhase::Blow(0)), "{mode:?}");
+        assert_eq!(c.off_balance(1, declared), Some(2), "{mode:?}");
+        assert_eq!(c.off_balance(1, c.tick()), Some(0), "{mode:?}");
+    }
+}
+
 /// Antes de entrar (leitura Q2): fora da luta, não declara, não reage (nem o desvio de área), nada lhe acontece
 /// no relógio, não anda, e a Defesa fica inteira. No Tick da entrada, está livre e declara.
 #[test]

@@ -45,6 +45,8 @@ Cada degrau custa também **1d6 na ação**: é o **contrapé**, de quem chegou 
 
 O contrapé **cai 1d6 a cada Tick que passa**. A queda vem do relógio e independe da sua ação. Quem entrou no Tick 3 com −2d6 escolhe entre **bater no Tick 3 por −2d6**, **no Tick 4 por −1d6** ou **no Tick 5 inteiro**.
 
+Vale o contrapé do Tick em que a ação é declarada, nos dois sistemas: no P/G/R, o Preparo que vem depois não o desconta.
+
 Essa é a decisão que a iniciativa cria, e ela é real: num sistema em que a jogada é *total supera a Defesa*, **um dado a menos corta a chance de acertar quase pela metade**. Esperar custa tempo, e tempo, aqui, é a moeda de tudo. A vantagem de quem rolou bem não é "o outro erra": é **o outro chega depois**.
 
 <p class="muted">E é por isso que o contrapé não se apaga fazendo qualquer coisa. Se bastasse gastar um Tick com uma bobagem para limpá-lo, a jogada certa seria sempre essa, e uma penalidade que vale metade da luta não pode custar um instante.</p>
