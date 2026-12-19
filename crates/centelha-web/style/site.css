@@ -2512,15 +2512,28 @@ body.page-ficha #erro.erro { color: var(--perigo); }
 .besta-list.sem-cv .besta { content-visibility: visible; }
 /* O painel de filtros do bestiário (fatia 4), como o do bestiario.astro. A folha
    é uma só e o `.filtros` também é o das Artes, das Técnicas e de Equipamentos:
-   o que é só do bestiário vai preso ao painel que tem o contador (`.bf-count`).
+   o que é só do bestiário vai preso ao painel que começa com o "Nova criatura"
+   (`.besta-nova`), o primeiro filho dele. Antes o painel era reconhecido pelo
+   contador (`.bf-count`), o último filho: a página tem 5 MB, e o navegador pode
+   pintar com o HTML chegando, depois dos fieldset e antes do contador. Os
+   fieldset saíam então no estilo comum (99 px em vez de 78) e encolhiam quando o
+   contador chegava, e o permalink passava do limite de layout-shift (tarefa
+   G018). Pelo primeiro filho, o estilo vale desde o primeiro pedaço do HTML.
    O "Nova criatura" fica escondido até o editor existir, como o Editar. */
-.filtros:has(> .bf-count) > label { display: flex; flex-direction: column; gap: .25rem; }
-.filtros:has(> .bf-count) input[type='search'] { font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-aux); }
-.filtros:has(> .bf-count) .busca input { min-width: 13rem; }
-.filtros:has(> .bf-count) select { min-width: 11rem; font-size: var(--fs-aux); }
-.filtros:has(> .bf-count) fieldset { max-width: 100%; }
-.filtros:has(> .bf-count) .cats { display: flex; flex-wrap: wrap; gap: .1rem .4rem; }
-.filtros:has(> .bf-count) .chk { margin-right: .4rem; font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-rotulo); color: var(--ink); }
+.filtros:has(> .besta-nova) > label { display: flex; flex-direction: column; gap: .25rem; }
+.filtros:has(> .besta-nova) input[type='search'] { font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-aux); }
+.filtros:has(> .besta-nova) .busca input { min-width: 13rem; }
+.filtros:has(> .besta-nova) select { min-width: 11rem; font-size: var(--fs-aux); }
+.filtros:has(> .besta-nova) fieldset { max-width: 100%; }
+/* O Tipo e o Tamanho ficam sozinhos na linha, como já ficam na página pronta em
+   qualquer largura, mas sem mudar a largura da borda: a margem da direita ocupa o
+   resto da linha. Chegando aos pedaços, o Tipo com poucas fichas cabia ao lado dos
+   campos de cima e o Terreno ao lado do Tamanho, e desciam quando chegavam as
+   outras fichas (G018). Os 4px são as margens de 2px que o navegador põe no
+   fieldset; sem encolher, a borda não passaria do painel. */
+.filtros:has(> .besta-nova) > fieldset:nth-of-type(-n+2) { flex-shrink: 0; max-width: calc(100% - 4px); margin-inline: 2px 100%; }
+.filtros:has(> .besta-nova) .cats { display: flex; flex-wrap: wrap; gap: .1rem .4rem; }
+.filtros:has(> .besta-nova) .chk { margin-right: .4rem; font-family: 'EB Garamond', Georgia, serif; font-size: var(--fs-rotulo); color: var(--ink); }
 .filtros .bf-count { width: 100%; margin: 0; }
 .filtros .ord-row { display: flex; gap: .3rem; align-items: stretch; }
 .filtros #ord-dir { padding: 0 .55rem; border: 1px solid var(--panel-border); border-radius: var(--r-sm); background: var(--bg); color: var(--accent-strong); cursor: pointer; font-size: var(--fs-aux); line-height: 1; display: flex; align-items: center; transition: background .15s, border-color .15s; }
@@ -2528,7 +2541,7 @@ body.page-ficha #erro.erro { color: var(--perigo); }
 .filtros #ord-dir .ord-arw { font-weight: 700; }
 .filtros button.besta-nova { display: none !important; }
 @media (min-width: 1400px) {
-  .filtros:has(> .bf-count),
+  .filtros:has(> .besta-nova),
   .besta-list {
     --larg-bestia: min(100rem, calc(100vw - 23rem));
     width: var(--larg-bestia);
