@@ -9,7 +9,7 @@
 
 use std::path::Path;
 
-use centelha_grid_view::ids;
+use centelha_grid_view::{fita, ids};
 use leptos::prelude::*;
 use leptos::serde_json::{Value, json};
 
@@ -31,9 +31,29 @@ pub const MAP_BYTES: &[u8] = include_bytes!("../../art/grid/mapa-teste.webp");
 /// Quantas ilustrações a página oferece (a cena maior tem 60 peças).
 pub const ARTS: usize = 60;
 
-/// O bloco de dados da página: o endereço do mapa e as primeiras [`ARTS`] ilustrações do bestiário, em ordem
-/// de nome de arquivo, com o tamanho original e o nome da criatura.
-pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<String, SiteError> {
+/// O que o gerador entrega à página: o bloco de dados e os rótulos das ações da fita, na ordem do bloco.
+#[derive(Debug, Clone, Default)]
+pub struct GridData {
+    pub json: String,
+    pub actions: Vec<String>,
+}
+
+/// As ações da fita (G016): a de teste e as armas do catálogo, com a linha do livro tirada pelo motor de regras
+/// (`weapon_line`, a mesma da ficha) e o teto da Rajada da classe. O pacote só monta a régua com elas.
+fn actions(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
+    let path = content_dir.join("data").join("regras.json");
+    let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
+    let rules = centelha_data::parse_sheet_rules(&text)?;
+    let weapons = centelha_data::load_weapons(content_dir)?;
+    let mut list = vec![fita::test_action()];
+    list.extend(fita::catalog(&rules, &weapons));
+    Ok(list)
+}
+
+/// O bloco de dados da página: o endereço do mapa, as primeiras [`ARTS`] ilustrações do bestiário, em ordem
+/// de nome de arquivo, com o tamanho original e o nome da criatura, e as ações da fita (`armas`: o nome, a linha
+/// `[P, G, R]` ou o motivo da recusa, e o teto da Rajada).
+pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<GridData, SiteError> {
     let dir = content_dir.join("public").join("bestiario");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .map_err(io_error(&dir))?
@@ -58,15 +78,37 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<St
             json!({ "nome": name, "src": format!("{base}bestiario/{file}"), "w": w, "h": h }),
         );
     }
-    let data = json!({ "mapa": format!("{base}{MAP_FILE}"), "artes": Value::Array(arts) });
+    let list = actions(content_dir)?;
+    let weapons: Vec<Value> = list
+        .iter()
+        .map(|w| match &w.line {
+            Ok((p, g, r)) => json!({ "nome": w.name, "linha": [p, g, r], "teto": w.flurry_cap }),
+            Err(why) => json!({ "nome": w.name, "recusa": why, "teto": w.flurry_cap }),
+        })
+        .collect();
+    let data = json!({
+        "mapa": format!("{base}{MAP_FILE}"),
+        "artes": Value::Array(arts),
+        "armas": Value::Array(weapons),
+    });
     // Dentro de <script>, `</` fecharia a etiqueta.
-    Ok(data.to_string().replace("</", "<\\/"))
+    Ok(GridData {
+        json: data.to_string().replace("</", "<\\/"),
+        actions: list.iter().map(fita::action_label).collect(),
+    })
 }
 
 /// `grid/`.
 #[component]
-pub fn GridPage(base: String, data: String) -> impl IntoView {
-    let fita = base + "grid/fita/";
+pub fn GridPage(base: String, data: GridData) -> impl IntoView {
+    let essay = base + "grid/fita/";
+    let options = data
+        .actions
+        .iter()
+        .enumerate()
+        .map(|(i, label)| view! { <option value=i.to_string()>{label.clone()}</option> })
+        .collect_view();
+    let data = data.json;
     view! {
         // A tela de jogo: o título, o aviso e a barra numa faixa compacta, e o palco com toda a largura e a altura
         // que sobram ao lado do menu, sem rolar. A explicação fica abaixo.
@@ -94,7 +136,7 @@ pub fn GridPage(base: String, data: String) -> impl IntoView {
                     </span>
                     <span class="grid-nota">"(o leque e a linha começam na frente de quem lança)"</span>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Tick"</button>
-                    <span class="grid-tick-n" id=ids::TICK_N role="status">"Tick 0"</span>
+                    <span class="grid-tick-n" id=ids::TICK_N role="status">"Tick 1"</span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
                 <div class="grid-barra">
@@ -113,10 +155,35 @@ pub fn GridPage(base: String, data: String) -> impl IntoView {
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden></p>
             </div>
         </div>
+        <section class="grid-fita" id=ids::FITA aria-labelledby="grid-fita-titulo">
+            <h2 id="grid-fita-titulo">"A fita do tempo"</h2>
+            <div class="grid-fita-barra" role="group" aria-label="Declarar uma ação">
+                <label>"Peça " <select id=ids::FITA_PIECE></select></label>
+                <label>"Ação " <select id=ids::FITA_ACTION>{options}</select></label>
+                <label>"Rajada " <input type="number" id=ids::FITA_FLURRY min="1" max="9" value="1" inputmode="numeric"/></label>
+                <label>"Mirar " <input type="number" id=ids::FITA_AIM min="0" max="9" value="0" inputmode="numeric"/></label>
+                <button type="button" class="btn" id=ids::FITA_DECLARE>"Declarar"</button>
+                <button type="button" class="btn" id=ids::FITA_MODE aria-pressed="false">"Tempo simplificado"</button>
+            </div>
+            <p class="grid-fita-aviso" id=ids::FITA_MSG role="status"></p>
+            <div class="fita-rolagem" id=ids::FITA_GRID></div>
+            <p class="grid-fita-defesa" id=ids::FITA_GUARD role="status"></p>
+            <p class="muted grid-fita-legenda">
+                "Cada linha é uma peça e cada coluna um Tick; a coluna marcada é o Tick de agora. "
+                <span class="fita-chip fita-preparo">"P"</span>" Preparo, "
+                <span class="fita-chip fita-golpe">"G"</span>" Golpe, "
+                <span class="fita-chip fita-recuperacao">"R"</span>" Recuperação; a célula vazia é livre. "
+                "Tudo vem do relógio do motor: a fase de cada Tick e a Defesa que ela cobra. "
+                "Passe o ponteiro ou o foco numa célula para ler a Defesa da peça naquele Tick; com o foco na fita, as setas andam pelas células. "
+                "Declarar põe a ação na peça a partir do Tick de agora; o motor recusa quem não está livre e a arma sem linha no livro, e diz por quê. "
+                "O botão Tick anda o relógio com as ordens de movimento: no Golpe e na Recuperação a peça não anda, e o registro diz por quê. "
+                "O botão do tempo troca entre P/G/R e o tempo simplificado e recomeça o relógio no Tick 1."
+            </p>
+        </section>
         <p class="lead">"Esta página mostra o desenho do Grid enquanto ele é construído. A cena é a sala de teste: um mapa de 20 × 15 metros lido pelo motor, com muros (um trecho deixa ver através), uma mureta de 1 metro, uma viga a 2 metros do chão, um palco de 1 metro com rampa e escada, uma plataforma de 3 metros, beiras, terreno difícil, peças com as ilustrações do bestiário e as ferramentas de área."</p>
         <p class="muted">"Arraste para girar a câmera; com o botão direito (ou com Shift), arraste o mapa; a roda do mouse aproxima e afasta. Clique numa peça para escolhê-la (clique de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão com a régua: quanto anda, quanto gasta (o terreno difícil conta em dobro, e cada metro subido conta 2, ou 1,5 para o quadrúpede) e quanto sobra do passo de teste de 9 metros. O degrau alto, a rampa íngreme demais (o paredão) e a descida de mais de 2 metros não se andam: a régua diz por quê. Com Saltar para baixo ligado, a descida vira salto: a peça anda até a beira, pousa logo embaixo e para ali, e a régua e o registro do Tick mostram a altura da queda. A régua mostra também a queda pela regra de Quedas, com o Tamanho de quem salta: a Dificuldade do Aterrissar para chegar de pé, o dano em dados de quem chega de pé no limite e o total que chega sem dano; a Centelha fica de fora. Antes vêm os Ticks no ar e, para quem Aterrissa, a Recuperação e se a ação em curso é interrompida, pelo Tamanho e pela altura do corpo. Quem não pode agir Despenca: não testa, toma o dano inteiro e fica sempre Caído. O botão Não pode agir é só de teste e vale para quem salta. Clique no chão para dar a ordem de ir até lá; com Encontro ou Seguir ligado, clique em outra peça para ir de encontro a ela (para no alcance) ou segui-la. Cada peça guarda uma ordem (Delete tira a da escolhida). O botão Tick manda todas as ordens juntas ao motor, que resolve quem passa, quem para e quem fica com o lugar, e as peças andam o que ele decidiu. Cada Tick anda o passo de teste (9 m) pelo caminho, dobrando as curvas; o que falta fica para o próximo. Sobre outra peça, a régua mostra de que lado vem o ataque, e o anel dela acende esse lado. As áreas (Explosão de 3 m no ponteiro; Leque de 6 m e Linha de 10 m a partir da peça escolhida) pintam cada peça pela faixa: inteiro, metade ou leve. O muro que tapa corta a área: cada peça conta só a parte da base que a origem da área vê, e a régua mostra esse milésimo. O Leque e a Linha começam na frente de quem lança, que nunca fica na própria área. Metade das peças é do jogador e metade do mestre (a primeira é do jogador); uma está caída e não barra ninguém; as do mestre fora da visão não contam na régua. A visão olha do topo de cada peça: a mureta esconde quem está caído atrás dela, mas não quem está de pé, e o palco esconde quem está rente embaixo da beira. Duas peças do mestre voam paradas, cada uma com a etiqueta da faixa de voo (Rente ou No ar). Quem voa fica sempre a pelo menos 50 centímetros do chão sob ela, ao ser posta e ao andar. Sobre a peça apontada, a régua marca \"terreno alto\" quando a escolhida está acima dela o bastante pela altura do alvo (a penalidade na Defesa ainda não entra). A régua diz também se o corpo a corpo da escolhida alcança a peça apontada, contado em 3D de borda a borda (o alcance é o de teste das peças, 1 metro, a distância de combate do livro; uma peça do mestre tem 2 metros), e a cobertura dela vista da escolhida: nenhuma, parcial, pesada ou total, com \"limítrofe\" perto dos limites. A cobertura conta os muros, o chão e as outras peças no caminho; uma criatura no caminho dá no máximo cobertura parcial, e a peça caída não cobre. A sala tem uma porta, uma janela e uma porta secreta. A porta fechada barra o caminho e tapa a visão; aberta, não barra nada. A janela barra o caminho e deixa ver. Clique numa porta para abri-la ou fechá-la: a de madeira escura está fechada, e a aberta aparece girada no batente. A tela abre como o Mestre, que abre qualquer porta e vê a porta secreta marcada em listras. Com Ver como jogador ligado, a tela usa o mapa dos jogadores: a porta secreta é um muro como os outros, e só abre a porta que todos podem abrir. Revelar a porta secreta, no modo do Mestre, a mostra aos jogadores, e daí em diante ela é uma porta comum."</p>
         <p class="muted grid-ensaio">
-            <a href=fita>"Ensaio da fita do tempo"</a>
+            <a href=essay>"Ensaio da fita do tempo"</a>
             ": um protótipo estático, sem motor, de como mostrar quem age em cada Tick."
         </p>
         <details class="grid-numeros">

@@ -290,7 +290,7 @@ pub struct Site {
     /// `recompensa/`: `recompensas.json` e as faixas de `renda.json`.
     reward: reward_page::Reward,
     /// `grid/`: o bloco de dados (o mapa de teste e as ilustrações das peças).
-    grid_data: String,
+    grid_data: grid_page::GridData,
     /// O miolo da Referência relâmpago do Escudo (`mesa`), de `regras.json`.
     shield_reference: String,
     diagrams: Diagrams,
