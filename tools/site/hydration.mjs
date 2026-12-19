@@ -342,6 +342,8 @@ if (splitErrors.length) {
   }
 }
 const THEMES = ['classico', 'escuro', 'legivel'];
+// O tema em que `checkSortArrow` mede as tabelas (tarefa G020; ver lá).
+const MEASURE_THEME = 'escuro';
 // O tema de partida de cada página: pelo lugar dela na lista completa da
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
 // três temas. Cada tema cobre sempre o mesmo terço, e uma página repetida
@@ -1001,7 +1003,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4e. As tabelas que ordenam.
   problems.push(...(await checkTables(page)));
   problems.push(...(await checkMarkedHeader(page)));
-  if (['regras/combate/', 'regras/acoes-e-sistema/', 'regras/armas-e-armaduras/'].includes(rel)) problems.push(...(await checkSortArrow(page, rel)));
+  if (['regras/combate/', 'regras/acoes-e-sistema/', 'regras/armas-e-armaduras/'].includes(rel)) problems.push(...(await checkSortArrowInEveryTheme(page, rel)));
   if (rel === 'regras/criacao-de-personagem/') problems.push(...(await checkCodeSize(page)));
 
   // 4f. O filtro de Equipamentos.
@@ -1199,10 +1201,32 @@ async function checkShell(page) {
  *   `regras/acoes-e-sistema/`: tem o cabeçalho com marca.
  * A linha da seta é medida pelos nós de texto do botão (um Range neles não pega o `::after`): a seta está numa linha
  * própria quando o botão desce além do último texto.
+ *
+ * As medidas do atual são do tema escuro, o padrão do site (o clássico dá as mesmas). O legível tem a entrelinha maior
+ * (`--lh-tema: 1.7`) e dá 63,6 px e 1166 px. Por isso a conta se faz sempre no escuro (`MEASURE_THEME`), seja qual for o
+ * tema em que a página está, e depois o tema volta. Antes, a conta pegava o tema deixado pela troca do passo 4, que
+ * depende do tema de partida, e esse depende do lugar da página na lista do `dist/`: uma página nova antes de `regras/`
+ * deslocava a rodada, e estas duas páginas passavam a ser medidas no legível (tarefa G020: a sonda do editor, com
+ * `grid-mapa-sonda/`).
+ *
+ * A guarda contra a volta: `checkSortArrowInEveryTheme` faz a conta três vezes, com a página deixada antes em cada um
+ * dos três temas. Uma conta que dependa do tema em que a página está falha sempre, e não só quando o `dist/` muda.
  */
+async function checkSortArrowInEveryTheme(page, rel) {
+  const problems = [];
+  const was = await page.eval('document.documentElement.dataset.theme ?? null');
+  for (const from of THEMES) {
+    await page.eval(`(() => { document.documentElement.dataset.theme = '${from}'; return true; })()`);
+    for (const m of await checkSortArrow(page, rel)) problems.push(`${m} (com a página no tema ${from})`);
+  }
+  await page.eval(`(() => { const d = document.documentElement; const was = ${JSON.stringify(was)}; if (was === null) delete d.dataset.theme; else d.dataset.theme = was; return true; })()`);
+  return problems;
+}
 async function checkSortArrow(page, rel) {
   const problems = [];
   await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  const theme = await page.eval(`(() => { const d = document.documentElement; const was = d.dataset.theme ?? null; d.dataset.theme = '${MEASURE_THEME}'; return was; })()`);
+  await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
   if (rel === 'regras/armas-e-armaduras/') await page.eval('document.fonts.ready.then(() => true)');
   await new Promise((ok) => setTimeout(ok, 100));
   const got = await page.eval(`(() => {
@@ -1239,6 +1263,7 @@ async function checkSortArrow(page, rel) {
     }
     return out;
   })()`);
+  await page.eval(`(() => { const d = document.documentElement; const was = ${JSON.stringify(theme)}; if (was === null) delete d.dataset.theme; else d.dataset.theme = was; return true; })()`);
   if (!got.ths) problems.push(`${rel}: nenhum cabeçalho que ordena`);
   if (got.bad.length) problems.push(`${rel}: a seta do cabeçalho fora do botão ou sem o espaço do atual: ${JSON.stringify(got.bad.slice(0, 4))}`);
   const near = (x, want) => typeof x === 'number' && Math.abs(x - want) <= 1;
