@@ -3,7 +3,7 @@
 //! partes são escritas pelo mesmo writer do `to_json` e lidas de volta pelo `from_json`, com todas as
 //! conferências dele. O mapa sai sempre na versão 4.
 
-use super::{DoorState, Map, Opener, Opening, OpeningKind, Region, RegionKind};
+use super::{DoorState, Map, MapError, Opener, Opening, OpeningKind, Region, RegionKind};
 use crate::GridError;
 use crate::Point;
 use crate::ground::Slope;
@@ -53,8 +53,20 @@ pub struct Parts {
 
 impl Map {
     /// O mapa montado pelas partes, na versão 4, com as mesmas conferências do [`Map::from_json`] (e os mesmos
-    /// erros). Lê de volta pelo `to_json` o mesmo mapa.
+    /// erros). Lê de volta pelo `to_json` o mesmo mapa. A beira com espessura, base ou topo é recusada
+    /// ([`MapError::EdgeField`]), porque o `mapa.json` não tem onde guardar isso nela.
     pub fn from_parts(parts: Parts) -> Result<Map, GridError> {
+        for e in &parts.edges {
+            if e.thickness != 0 {
+                return Err(MapError::EdgeField("espessura").into());
+            }
+            if e.base != i32::MIN {
+                return Err(MapError::EdgeField("base").into());
+            }
+            if e.top != i32::MAX {
+                return Err(MapError::EdgeField("topo").into());
+            }
+        }
         let mut hides = Vec::with_capacity(parts.walls.len());
         let mut openings = Vec::new();
         for (i, w) in parts.walls.iter().enumerate() {

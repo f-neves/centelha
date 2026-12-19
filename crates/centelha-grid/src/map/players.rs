@@ -21,7 +21,7 @@
 //! sozinho, do tamanho da porta; o editor deve cortar a parede em trechos regulares, ou deixar a porta secreta
 //! entre pedaços iguais. Um lado sem vizinho compatível não impede a junção do outro lado.
 
-use super::{Map, Opening};
+use super::{Map, MapError, Opening};
 use crate::geometry::Point;
 use crate::path::Wall;
 
@@ -43,6 +43,62 @@ fn continues(s: &Wall, end: Point, w: &Wall) -> bool {
     };
     let ((ux, uy), (vx, vy)) = (d(far_s, end), d(far_w, end));
     ux * vy - uy * vx == 0 && ux * vx + uy * vy < 0
+}
+
+/// Se `w` pode se juntar a `s` na versão dos jogadores pela forma: a mesma espessura, a mesma base e o mesmo topo.
+fn same_shape(s: &Wall, w: &Wall) -> bool {
+    (w.thickness, w.base, w.top) == (s.thickness, s.base, s.top)
+}
+
+/// Recusa a porta secreta que continua, numa ponta, um muro comum da mesma forma que não tapa (`tapa: false`): a
+/// versão dos jogadores só junta pedaços com o mesmo `tapa`, e a porta fechada tapa, então ela ficaria à vista
+/// como o único pedaço que tapa na parede. Vale para o `from_json` e, por ele, para o `from_parts`.
+pub(super) fn check_secrets(
+    walls: &[Wall],
+    hides: &[bool],
+    openings: &[Opening],
+) -> Result<(), MapError> {
+    if !openings.iter().any(Opening::secret) {
+        return Ok(());
+    }
+    // quem é abertura, calculado uma vez
+    let mut is_opening = vec![false; walls.len()];
+    for o in openings {
+        if let Some(slot) = is_opening.get_mut(o.wall) {
+            *slot = true;
+        }
+    }
+    // as pontas dos muros comuns que não tapam, em ordem, para achar quem encosta numa ponta por busca binária
+    // (o mapa grande tem 50.000 muros e 200 portas secretas)
+    let mut ends: Vec<((i32, i32), usize)> = walls
+        .iter()
+        .enumerate()
+        .filter(|&(j, _)| hides.get(j) == Some(&false) && is_opening.get(j) == Some(&false))
+        .flat_map(|(j, w)| [((w.a().x(), w.a().y()), j), ((w.b().x(), w.b().y()), j)])
+        .collect();
+    ends.sort_unstable();
+    for o in openings.iter().filter(|o| o.secret()) {
+        let Some(sw) = walls.get(o.wall) else {
+            continue;
+        };
+        for end in [sw.a(), sw.b()] {
+            let key = (end.x(), end.y());
+            let from = ends.partition_point(|(k, _)| *k < key);
+            let open_neighbour = ends
+                .get(from..)
+                .unwrap_or_default()
+                .iter()
+                .take_while(|(k, _)| *k == key)
+                .filter_map(|&(_, j)| walls.get(j))
+                .any(|w| same_shape(sw, w) && continues(sw, end, w));
+            if open_neighbour {
+                return Err(MapError::SecretInSeeThroughWall {
+                    wall: u32::try_from(o.wall).unwrap_or(u32::MAX),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// A raiz do conjunto de `i` (a menor das raízes que o conjunto já teve).
@@ -98,7 +154,7 @@ impl Map {
                     j != s
                         && plain(j)
                         && self.hides.get(j) == self.hides.get(s)
-                        && (w.thickness, w.base, w.top) == (sw.thickness, sw.base, sw.top)
+                        && same_shape(sw, w)
                         && continues(sw, end, w)
                 });
                 if let Some((j, _)) = next {

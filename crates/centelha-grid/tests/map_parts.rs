@@ -229,6 +229,54 @@ fn the_refusals_are_the_reader_s() {
     assert_eq!(err(parts), MapError::TooManyOpenings);
 }
 
+/// A beira é só `de` e `ate`: a espessura, a base e o topo nela são recusados com o nome do campo, em vez de se
+/// perderem na escrita.
+#[test]
+fn an_edge_with_more_than_its_ends_is_refused() {
+    let edge = |e: Wall| {
+        let mut parts = small();
+        parts.edges = vec![e];
+        err(parts)
+    };
+    assert_eq!(
+        edge(wall((100, 100), (300, 100), 10)),
+        MapError::EdgeField("espessura")
+    );
+    let high = |base: i32, top: i32| {
+        wall((100, 100), (300, 100), 0)
+            .with_heights(base, top)
+            .unwrap_or_else(|_| bad("alturas"))
+    };
+    assert_eq!(edge(high(0, i32::MAX)), MapError::EdgeField("base"));
+    assert_eq!(edge(high(i32::MIN, 100)), MapError::EdgeField("topo"));
+    assert_eq!(
+        MapError::EdgeField("base").to_string(),
+        "a beira não tem o campo base"
+    );
+    build(small());
+}
+
+/// A porta secreta ao lado de um muro igual que não tapa é recusada também pelas partes, com o mesmo erro.
+#[test]
+fn the_parts_refuse_a_secret_door_in_a_see_through_wall() {
+    let mut parts = small();
+    if let Some(w) = parts.walls.first_mut() {
+        w.hides = false;
+    }
+    if let Some(o) = parts.walls.get_mut(1).and_then(|w| w.opening.as_mut()) {
+        o.secret = true;
+        o.opener = Opener::Master;
+    }
+    assert_eq!(
+        err(parts.clone()),
+        MapError::SecretInSeeThroughWall { wall: 1 }
+    );
+    if let Some(w) = parts.walls.first_mut() {
+        w.hides = true;
+    }
+    build(parts);
+}
+
 proptest! {
     // partes quaisquer: quando aceitas, desmontar e montar de novo dá o mesmo mapa; quando recusadas, o erro é o
     // da leitura do mesmo texto
