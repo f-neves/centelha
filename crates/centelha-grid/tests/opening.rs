@@ -761,6 +761,13 @@ fn a_secret_door_in_a_see_through_wall_is_refused() {
         err(&small(4, &format!("{hiding_left}, {door}, {right}"))),
         MapError::SecretInSeeThroughWall { wall: 1 }
     );
+    // dois vidros na mesma ponta da porta, o em L primeiro na lista: o colinear, que vem depois, ainda recusa
+    let corner = r#"{"de": [400, 500], "ate": [400, 800], "espessura": 20, "tapa": false}"#;
+    assert_eq!(
+        err(&small(4, &format!("{corner}, {left}, {door}"))),
+        MapError::SecretInSeeThroughWall { wall: 2 }
+    );
+    read(&small(4, &format!("{corner}, {hiding_left}, {door}")));
     assert_eq!(
         MapError::SecretInSeeThroughWall { wall: 1 }.to_string(),
         "a porta secreta do muro 1 continua um muro com tapa: false, e se veria na versão dos jogadores"
