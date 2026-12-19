@@ -452,6 +452,8 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
   Na tela (`centelha-grid-view`, módulo `fita`, G017): `TableEvent` (os eventos da mesa: OffBeatMove, AreaDodge, OffBeatOther, Delay, Dropped, GiveUp, NoTarget, Fall) vira `ClockEvent` no `Fita::event`, e a recusa volta no texto do motor; `Movement::{Run, Jump}` se declara pelo `Fita::declare_movement`, com a `MOVEMENT_TIMING`; a `Cell` lê do relógio o `stride` e o tipo da ação (A, C ou S na Corrida e no Salto).
 
+  Na tela (`centelha-grid-view`, módulo `fita`, G019): a entrada pelo `entry` e o `Clock::join_at` (`Fita::entering`; a peça sem Iniciativa entra pelo `join`), o contrapé pelo `Clock::off_balance` (o da célula pelo Tick da coluna, o da ação em curso pelo Tick da declaração, nos dois sistemas) e a ordem pelo `Clock::declaration_order`; a tela não faz conta. Fora da luta (`TimingPhase::OutOfCombat`) é a célula F, e a recusa `NotEntered` volta no texto do motor.
+
 - `map` (ADR 0015, item 8): `Map::from_json(texto) -> Result<Map, GridError>` lê o `mapa.json`, **versões 1 a 4** (`version()` diz qual). O formato, tudo em centímetros inteiros, com a origem num canto:
   - `version` (de 1 a 4), `nome`, `fonte`, `licenca` (textos não vazios), `largura` e `altura` (de 1 a 32.767);
   - `regioes`: `{ "tipo": "piso" | "terreno-dificil", "pontos": [[x, y], ...] }`, polígono simples (3 a 1.024 vértices, sem lado de comprimento zero, sem área zero, sem lados que se tocam fora os vizinhos);
