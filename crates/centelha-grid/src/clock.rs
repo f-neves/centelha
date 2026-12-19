@@ -152,6 +152,48 @@ pub struct PieceClock {
     move_paid: i32,
     /// L9: o Tick em que a Recuperação da queda acaba (o primeiro sem ela).
     fall_until: Option<u32>,
+    /// L13: a entrada na luta (o Tick e os degraus do contrapé); `None` para quem entrou pelo [`Clock::join`].
+    entry: Option<Entry>,
+}
+
+/// L13: a entrada de uma peça na luta (combate.md, "A linha do tempo: Ticks, Velocidade e Iniciativa"): o Tick em
+/// que ela entra e os degraus de atraso, cada um de 6 pontos de iniciativa atrás da maior, que são também os
+/// dados do contrapé no Tick da entrada.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Entry {
+    /// O Tick em que a peça entra na luta.
+    pub tick: u32,
+    /// Os degraus de atraso: os dados do contrapé no Tick da entrada.
+    pub steps: u32,
+}
+
+/// Os pontos de iniciativa de cada degrau de atraso (combate.md: "um Tick depois por degrau de 6 pontos").
+pub const ENTRY_STEP_POINTS: i64 = 6;
+
+/// L13: a entrada de cada peça pelas iniciativas que a mesa rolou (`(peça, iniciativa)`), a partir do Tick `base`
+/// (1 no começo da luta; leitura Q4: na surpresa que gera iniciativa depois, a mesa passa o Tick). A maior entra
+/// sozinha no `base`, e as empatadas com ela entram juntas, sem contrapé; as outras entram 1 Tick depois por
+/// degrau de 6 pontos de atraso contados da maior, arredondando para cima, com 1d6 de contrapé por degrau. A
+/// tabela do livro vai até 18 pontos atrás (Tick 4, −3d6); acima, vale a mesma conta (leitura Q3). A rolagem e o
+/// desempate pelo 1d6 são da mesa; a peça repetida fica com a última iniciativa.
+pub fn entry(base: u32, initiatives: &[(u32, i32)]) -> ById<Entry> {
+    let rolls: ById<i32> = initiatives.iter().copied().collect();
+    let top = rolls.iter().map(|(_, &i)| i).max().unwrap_or(0);
+    rolls
+        .iter()
+        .map(|(&piece, &i)| {
+            let behind = i64::from(top) - i64::from(i);
+            let steps = (behind + ENTRY_STEP_POINTS - 1) / ENTRY_STEP_POINTS;
+            let steps = u32::try_from(steps).unwrap_or(u32::MAX);
+            (
+                piece,
+                Entry {
+                    tick: base.saturating_add(steps),
+                    steps,
+                },
+            )
+        })
+        .collect()
 }
 
 /// Os passos da ficha que o Tick usa, em centímetros por Tick: o Deslocamento de Batalha, o Arranque e a
@@ -290,6 +332,8 @@ pub enum ClockRefusal {
     NoOffBeatNow(TimingPhase),
     /// Não há ação em curso.
     NoAction,
+    /// L13: a peça ainda não entrou na luta (leitura Q2: antes do Tick de entrada, não declara nem reage).
+    NotEntered,
     /// O espelho só atrasa no Preparo, ou entre os Golpes de uma ação de vários Golpes.
     NotDelayable(TimingPhase),
     /// Só se interrompe (limiar ou desistência) antes do primeiro Golpe.
@@ -325,6 +369,7 @@ impl fmt::Display for ClockRefusal {
             Self::OneOffBeatPerAction => f.write_str("é uma ação fora de hora por ação"),
             Self::NoOffBeatNow(p) => write!(f, "não há ação fora de hora em {}", phase_name(*p)),
             Self::NoAction => f.write_str("a peça não tem ação em curso"),
+            Self::NotEntered => f.write_str("a peça ainda não entrou na luta"),
             Self::NotDelayable(p) => write!(
                 f,
                 "o espelho atrasa só no Preparo ou entre golpes, e a peça está em {}",
@@ -360,6 +405,7 @@ fn phase_name(phase: TimingPhase) -> &'static str {
         TimingPhase::Idle => "nada",
         TimingPhase::Debt => "dívida",
         TimingPhase::FallRest => "Recuperação da queda",
+        TimingPhase::OutOfCombat => "fora da luta",
     }
 }
 
@@ -381,6 +427,8 @@ pub enum MoveRefusal {
     /// A arma com recarga não anda no Preparo, nos dois sistemas e inclusive no primeiro Tick (combate.md,
     /// "Recarga"): para andar, a peça desiste da recarga primeiro.
     Reload,
+    /// L13: a peça ainda não entrou na luta (leitura Q2: antes do Tick de entrada, não anda).
+    NotEntered,
 }
 
 impl fmt::Display for MoveRefusal {
@@ -393,6 +441,7 @@ impl fmt::Display for MoveRefusal {
             Self::NotFirstTick => "na versão simplificada só o primeiro Tick da ação anda de graça",
             Self::NoPace => "falta o Deslocamento da peça",
             Self::Reload => "a besta recarrega parada: para andar, desista da recarga",
+            Self::NotEntered => "a peça ainda não entrou na luta",
         })
     }
 }
@@ -553,11 +602,43 @@ impl Clock {
         self.mode
     }
 
-    /// Põe a peça na luta, livre. Se já estava, nada muda.
+    /// Põe a peça na luta, livre, no Tick de agora e sem contrapé. Se já estava, nada muda.
     pub fn join(&mut self, piece: u32) {
         if !self.pieces.contains(piece) {
             self.pieces.insert(piece, PieceClock::default());
         }
+    }
+
+    /// L13: põe a peça no relógio com a entrada dada (do [`entry`]): fora da luta ([`TimingPhase::OutOfCombat`])
+    /// até o Tick da entrada, e livre nele. Se já estava, nada muda.
+    pub fn join_at(&mut self, piece: u32, entry: Entry) {
+        if !self.pieces.contains(piece) {
+            self.pieces.insert(
+                piece,
+                PieceClock {
+                    entry: Some(entry),
+                    ..PieceClock::default()
+                },
+            );
+        }
+    }
+
+    /// L13: os dados do contrapé da peça no Tick `tick` (combate.md, "O contrapé desce sozinho"): os degraus da
+    /// entrada no Tick dela, 1d6 a menos a cada Tick que passa, seja qual for a ação, e nunca abaixo de 0. Antes
+    /// da entrada, os degraus inteiros. Quem entrou pelo [`Clock::join`] não tem contrapé. `None` se a peça não
+    /// está no relógio. Vale o contrapé do Tick em que a ação é declarada, nos dois sistemas (no P/G/R, o Preparo
+    /// que vem depois não o desconta): quem chama passa o Tick da declaração.
+    pub fn off_balance(&self, piece: u32, tick: u32) -> Option<u32> {
+        let p = self.pieces.get(piece)?;
+        Some(
+            p.entry
+                .map_or(0, |e| e.steps.saturating_sub(tick.saturating_sub(e.tick))),
+        )
+    }
+
+    /// L13: a entrada da peça, se ela entrou pelo [`Clock::join_at`].
+    pub fn entry(&self, piece: u32) -> Option<Entry> {
+        self.pieces.get(piece)?.entry
     }
 
     /// A ação em curso da peça, se houver.
@@ -605,6 +686,9 @@ impl Clock {
     }
 
     fn phase_of(&self, p: &PieceClock) -> TimingPhase {
+        if p.entry.is_some_and(|e| self.tick < e.tick) {
+            return TimingPhase::OutOfCombat;
+        }
         if let Some(r) = &p.running {
             let phase = r.phase(self.tick);
             if phase != TimingPhase::Idle {
@@ -635,6 +719,10 @@ impl Clock {
             | ClockEvent::Fall { piece, .. } => piece,
         };
         let phase = self.phase(piece).ok_or(ClockRefusal::UnknownPiece)?;
+        // leitura Q2: antes de entrar, a peça não declara nem reage, e nada lhe acontece no relógio
+        if phase == TimingPhase::OutOfCombat {
+            return Err(ClockRefusal::NotEntered);
+        }
         let Some(p) = self.pieces.get_mut(piece) else {
             return Err(ClockRefusal::UnknownPiece);
         };
@@ -816,7 +904,8 @@ impl Clock {
         let phase = self.phase_of(p);
         let running = p.running.as_ref().map(|r| r.action);
         Some(match (phase, running) {
-            (TimingPhase::FallRest, _) => 0,
+            // leitura Q2: antes de entrar, a Defesa fica inteira
+            (TimingPhase::FallRest | TimingPhase::OutOfCombat, _) => 0,
             (TimingPhase::Idle | TimingPhase::Debt, _) | (_, None) => p.guard_carry,
             (
                 _,
@@ -863,8 +952,8 @@ impl Clock {
     ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
     /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
     ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os
-    ///   centímetros pagos no Tick (`i32`) e a Recuperação da queda (`u8` 0, ou 1 e o Tick em que acaba, o primeiro
-    ///   sem ela, em `u32`).
+    ///   centímetros pagos no Tick (`i32`), a Recuperação da queda (`u8` 0, ou 1 e o Tick em que acaba, o primeiro
+    ///   sem ela, em `u32`) e a entrada (`u8` 0 pelo `join`, ou 1, o Tick e os degraus em `u32`).
     pub fn write(&self, c: &mut Canonical) {
         c.u32(self.tick).u8(match self.mode {
             Mode::Pgr => 0,
@@ -925,6 +1014,10 @@ impl Clock {
                 None => c.u8(0),
                 Some(t) => c.u8(1).u32(t),
             };
+            match p.entry {
+                None => c.u8(0),
+                Some(e) => c.u8(1).u32(e.tick).u32(e.steps),
+            };
         }
     }
 
@@ -938,6 +1031,7 @@ impl Clock {
         let paid = (p.move_paid > 0).then_some(p.move_paid);
         let kind = p.running.as_ref().map(|r| r.action.kind);
         match (phase, kind) {
+            (TimingPhase::OutOfCombat, _) => return Err(MoveRefusal::NotEntered),
             (TimingPhase::Idle, _) => return Ok(None),
             (TimingPhase::Debt, _) => return paid.map(Some).ok_or(MoveRefusal::Debt),
             (TimingPhase::FallRest, _) => return paid.map(Some).ok_or(MoveRefusal::FallRest),

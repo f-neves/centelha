@@ -27,6 +27,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Virtude | `virtue` | | |
 | Força de Vontade | `willpower` | | |
 | Iniciativa | `initiative` | | |
+| entrada na luta (o Tick pela iniciativa) | `entry` (`Entry`, `join_at`) | | o degrau de 6 pontos de atraso: `steps` |
+| contrapé | `off_balance` | | |
 | Pool (parada de dados) | `pool` | | |
 | Dificuldade | `difficulty` | | |
 | Modos de dano | `damage_modes` | | |

@@ -2363,6 +2363,31 @@
         ]
       },
       {
+        "at": 25,
+        "questions": [
+          "Contrapé no P/G/R (19/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O contrapé \u0001cai 1d6 a cada Tick que passa\u0001. A queda vem do relógio e independe da sua ação. Quem entrou no Tick 3 com −2d6 escolhe entre \u0001bater no Tick 3 por −2d6\u0001, \u0001no Tick 4 por −1d6\u0001 ou \u0001no Tick 5 inteiro\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O contrapé \u0001cai 1d6 a cada Tick que passa\u0001. A queda vem do relógio e independe da sua ação. Quem entrou no Tick 3 com −2d6 escolhe entre \u0001bater no Tick 3 por −2d6\u0001, \u0001no Tick 4 por −1d6\u0001 ou \u0001no Tick 5 inteiro\u0001."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Vale o contrapé do Tick em que a ação é declarada, nos dois sistemas: no P/G/R, o Preparo que vem depois não o desconta."
+          }
+        ]
+      },
+      {
         "at": 115,
         "questions": [
           "R79"

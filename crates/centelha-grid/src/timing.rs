@@ -97,6 +97,9 @@ pub enum TimingPhase {
     /// L9: a Recuperação da queda, do Tick seguinte ao pouso em diante. Só o
     /// relógio (`clock`) dá esta fase.
     FallRest,
+    /// L13: fora da luta, antes do Tick de entrada (a iniciativa diz quando a peça entra). Não declara, não anda
+    /// e não reage. Só o relógio (`clock`) dá esta fase.
+    OutOfCombat,
 }
 
 impl Timing {
