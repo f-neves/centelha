@@ -144,9 +144,12 @@ impl FitaUi {
             .ok()
     }
 
+    /// O foco na célula guardada. O `focusin` que ele dispara roda dentro do `with` e não alcança a tela: a
+    /// Defesa é escrita aqui mesmo.
     fn focus_cell(&self) {
         if let Some(c) = self.cell(self.focus) {
             let _ = c.focus();
+            self.show(&c);
         }
     }
 
@@ -181,8 +184,8 @@ impl FitaUi {
         self.focus = next;
         if let Some(c) = self.cell(next) {
             let _ = c.set_attribute("tabindex", "0");
-            let _ = c.focus();
         }
+        self.focus_cell();
     }
 
     /// Declara a ação escolhida na peça escolhida, no Tick de agora.
@@ -190,14 +193,17 @@ impl FitaUi {
         let piece = self
             .piece
             .as_ref()
-            .and_then(|s| s.value().parse::<usize>().ok());
+            .and_then(|s| usize::try_from(s.selected_index()).ok());
         let action = self
             .action
             .as_ref()
-            .and_then(|s| s.value().parse::<usize>().ok());
+            .and_then(|s| usize::try_from(s.selected_index()).ok());
+        // os números pelo navegador (`valueAsNumber`, `parseInt`): o pacote não leva o parse de inteiro do Rust
         let num = |i: &Option<HtmlInputElement>, none: u32| {
             i.as_ref()
-                .and_then(|i| i.value().trim().parse::<u32>().ok())
+                .map(HtmlInputElement::value_as_number)
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .map(|v| v as u32)
                 .unwrap_or(none)
         };
         let d = Declaration {
@@ -320,8 +326,13 @@ pub(super) fn wire(doc: &Document) {
     });
     listen(t, "focusin", true, move |e: web_sys::Event| {
         if let Some(c) = at(&e) {
-            let p = c.get_attribute("data-p").and_then(|v| v.parse().ok());
-            let k = c.get_attribute("data-t").and_then(|v| v.parse().ok());
+            let int = |k: &str| {
+                c.get_attribute(k)
+                    .map(|v| js_sys::Number::parse_int(&v, 10))
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+            };
+            let p = int("data-p").map(|v| v as usize);
+            let k = int("data-t").map(|v| v as u32);
             with(|a| {
                 if let (Some(p), Some(k)) = (p, k) {
                     a.fita.focus = (p, k);

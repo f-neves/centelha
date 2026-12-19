@@ -5392,9 +5392,30 @@ async function checkGridFita(page, say0, STATE) {
   f = await toggle();
   // O Golpe recusa o movimento: a escolhida declara a ação de teste (Preparo 3, Golpe 1), o relógio anda até o
   // Golpe, e a ordem de ir não anda.
+  const canvas = await page.eval("(() => { const c = document.getElementById('grid-tela'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
+  const frame = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const point = async (expr) => {
+    const at = JSON.parse(await page.eval(expr));
+    if (!at || at[0] < 4 || at[1] < 4 || at[0] > canvas.w - 4 || at[1] > canvas.h - 4) return null;
+    return { x: canvas.x + at[0], y: canvas.y + at[1] };
+  };
+  const hover = async (at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(); return page.eval(STATE); };
+  const click = async (at) => {
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    await frame();
+  };
   let s = await page.eval(STATE);
+  // a peça escolhida no tabuleiro (a prova de mover pode tê-la solto): o clique no cartão escolhe de novo, e a
+  // lista da fita vai junto
+  for (let k = 0; k < s.pecas_cm.length && s.selecionada === null; k++) {
+    const at = await point(`centelhaGrid.peca(${k})`);
+    if (!at || (await hover(at)).sob_o_ponteiro !== k) continue;
+    await click(at);
+    s = await page.eval(STATE);
+  }
   const sel = s.selecionada;
   if (sel === null) { say('sem peça escolhida para a prova do Golpe'); return; }
+  if ((await page.eval("document.getElementById('grid-fita-peca').value")) !== String(sel)) say('a peça escolhida no tabuleiro não virou a peça da lista da fita');
   await declare(sel, 'Ação de teste');
   const tick = async () => {
     await page.eval("document.getElementById('grid-tick').click()");
@@ -5404,19 +5425,13 @@ async function checkGridFita(page, say0, STATE) {
   for (let k = 0; k < 3; k++) s = await tick();
   if (s.fita.tick !== 4 || s.tick !== 4 || row(s.fita, sel)[s.fita.colunas.findIndex((c) => c.tick === 4)] !== 'G') say(`depois de três Ticks a escolhida não está no Golpe do Tick 4: ${JSON.stringify(row(s.fita, sel))}`);
   if ((await page.eval("document.getElementById('grid-tick-n').textContent")) !== `Tick ${s.tick}`) say('a barra e o relógio não andaram juntos');
-  const canvas = await page.eval("(() => { const c = document.getElementById('grid-tela'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
-  const frame = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
   const [sx, sy] = s.pecas_cm[sel];
   let ordered = false;
   for (const [dx, dy] of [[0, 300], [300, 0], [0, -300], [-300, 0], [200, 200], [-200, -200], [0, 150], [150, 0]]) {
-    const at = JSON.parse(await page.eval(`centelhaGrid.tela(${sx + dx}, ${sy + dy})`));
-    if (!at || at[0] < 4 || at[1] < 4 || at[0] > canvas.w - 4 || at[1] > canvas.h - 4) continue;
-    const pt = { x: canvas.x + at[0], y: canvas.y + at[1] };
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: pt.x, y: pt.y });
-    await frame();
-    if ((await page.eval(STATE)).rota?.resultado !== 'ok') continue;
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: pt.x, y: pt.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
-    await frame();
+    const pt = await point(`centelhaGrid.tela(${sx + dx}, ${sy + dy})`);
+    if (!pt) continue;
+    if ((await hover(pt)).rota?.resultado !== 'ok') continue;
+    await click(pt);
     ordered = (await page.eval(STATE)).planos.some((p) => p.peca === sel);
     if (ordered) break;
   }
