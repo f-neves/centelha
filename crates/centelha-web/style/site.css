@@ -10,17 +10,11 @@
      para cima.
    - EB Garamond: os três estáticos usados (400, 400 itálico e 600), que somam
      menos que a variável com itálico. O negrito (700) sai no 600, como no
-     site atual.
-   - `font-display: optional` (tarefa G018): a fonte que chega depois do
-     bloqueio curto do navegador não troca mais a de reserva no meio da
-     leitura. Com a troca (`swap`), as linhas quebravam de outro jeito e a
-     página pulava: o layout-shift passava de 0,05 no bestiário (os filtros) e
-     no menu. A pré-carga das quatro faz a fonte chegar a tempo quase sempre;
-     numa primeira visita em rede lenta, a página fica com a de reserva. */
+     site atual. */
 @font-face {
   font-family: 'Cinzel';
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 600 900;
   src: url(fonts/cinzel-latin-wght-normal.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -28,7 +22,7 @@
 @font-face {
   font-family: 'EB Garamond';
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 400;
   src: url(fonts/eb-garamond-latin-400-normal.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -36,7 +30,7 @@
 @font-face {
   font-family: 'EB Garamond';
   font-style: italic;
-  font-display: optional;
+  font-display: swap;
   font-weight: 400;
   src: url(fonts/eb-garamond-latin-400-italic.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -44,7 +38,7 @@
 @font-face {
   font-family: 'EB Garamond';
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
   font-weight: 600;
   src: url(fonts/eb-garamond-latin-600-normal.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
