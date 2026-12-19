@@ -12,7 +12,9 @@ use std::collections::BTreeMap;
 use centelha_data::{SheetRules, Weapon as CatalogWeapon};
 use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
 use centelha_engine::timeline::weapon_class;
-use centelha_grid::clock::{Action, Clock, ClockEvent, Mode, MoveRefusal, Pace, StepOutcome, step};
+use centelha_grid::clock::{
+    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, Pace, StepOutcome, step,
+};
 use centelha_grid::tick::{Body, Field, Order};
 use centelha_grid::timing::{Timing, TimingPhase};
 
@@ -87,9 +89,12 @@ pub struct Declaration {
 pub fn strike(timing: Timing) -> Action {
     Action {
         timing,
-        charge: false,
-        jumping: false,
-        off_hand_guard: false,
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+        },
     }
 }
 
@@ -128,6 +133,8 @@ pub fn phase_name(p: TimingPhase) -> &'static str {
         TimingPhase::Windup => "Preparo",
         TimingPhase::Blow(_) => "Golpe",
         TimingPhase::Recovery => "Recuperação",
+        TimingPhase::Debt => "Dívida",
+        TimingPhase::FallRest => "Recuperação da queda",
         TimingPhase::Idle => "livre",
     }
 }
@@ -138,6 +145,8 @@ pub fn phase_letter(p: TimingPhase) -> &'static str {
         TimingPhase::Windup => "P",
         TimingPhase::Blow(_) => "G",
         TimingPhase::Recovery => "R",
+        TimingPhase::Debt => "D",
+        TimingPhase::FallRest => "Q",
         TimingPhase::Idle => "",
     }
 }
@@ -148,6 +157,8 @@ pub fn phase_class(p: TimingPhase) -> &'static str {
         TimingPhase::Windup => "fita-preparo",
         TimingPhase::Blow(_) => "fita-golpe",
         TimingPhase::Recovery => "fita-recuperacao",
+        TimingPhase::Debt => "fita-divida",
+        TimingPhase::FallRest => "fita-recuperacao fita-queda",
         TimingPhase::Idle => "fita-livre",
     }
 }
@@ -531,10 +542,10 @@ mod tests {
                 }
                 step(&mut clock, &nb, &no, Field::default(), &np);
             }
-            // na simplificada, a Rajada cobra −2 na Recuperação; no P/G/R, −2 por golpe
+            // a Recuperação da Rajada de 3 cobra −2 por golpe (a regra é do motor; aqui só se confere que a
+            // célula a traz)
             let rec = shown[5].cells[1].map(|c| (c.phase, c.guard));
-            let want = if mode == Mode::Pgr { -6 } else { -2 };
-            assert_eq!(rec, Some((TimingPhase::Recovery, want)));
+            assert_eq!(rec, Some((TimingPhase::Recovery, -6)), "{mode:?}");
         }
     }
 

@@ -5299,14 +5299,14 @@ async function checkGridPage(contextId, ctx, page, url) {
  *   declarar de novo com a peça ocupada é recusado com o motivo, e a fita não muda;
  * - a Rajada de 3 da arma leve: três Golpes seguidos;
  * - o foco e o ponteiro numa célula mostram a Defesa dela; as setas andam pela tabela;
- * - o botão do tempo troca para o simplificado e recomeça no Tick 1, com a Recuperação da Rajada a −2;
+ * - o botão do tempo troca para o simplificado e recomeça no Tick 1, e a fita segue igual ao relógio;
  * - o Tick com a peça no Golpe: a ordem de ir é recusada, o registro diz por quê, a peça fica e a ordem também.
  */
 async function checkGridFita(page, say0, STATE) {
   const say = (m) => say0(`a fita: ${m}`);
   const fita = async () => (await page.eval(STATE)).fita;
   const guardText = (g) => (g < 0 ? `Defesa \u2212${-g}` : `Defesa ${g}`);
-  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', '': 'livre' };
+  const PHASE = { P: 'Preparo', G: 'Golpe', R: 'Recuperação', D: 'Dívida', Q: 'Recuperação da queda', '': 'livre' };
   const dom = () => page.eval(`(() => { const g = document.getElementById('grid-fita-grade'); return { linhas: g.querySelectorAll('tbody tr').length, nomes: [...g.querySelectorAll('tbody th')].map((t) => t.textContent), ticks: [...g.querySelectorAll('thead th.fita-n')].map((t) => Number(t.textContent)), agora: [...g.querySelectorAll('thead th.fita-agora-n')].map((t) => Number(t.textContent)), tab: g.querySelectorAll('td[tabindex="0"]').length, celulas: [...g.querySelectorAll('td[data-p]')].map((c) => [Number(c.dataset.p), Number(c.dataset.t), c.textContent, c.getAttribute('aria-label')]) }; })()`);
   // A tabela e o estado do relógio: célula por célula, a letra, o nome da fase e a Defesa.
   const same = async (why) => {
@@ -5391,8 +5391,8 @@ async function checkGridFita(page, say0, STATE) {
   f = await toggle();
   if (light) {
     const h = await declare(1, light.nome, 3);
-    const rec = h?.colunas.find((c) => c.celulas[1]?.[0] === 'R');
-    if (!rec || rec.celulas[1][1] !== -2) say(`no tempo simplificado, a Recuperação da Rajada deu ${JSON.stringify(rec?.celulas[1])}`);
+    if (h && h.modo !== 'simplificada') say(`o botão do tempo deu ${h.modo}`);
+    if (!h?.colunas.some((c) => c.celulas[1]?.[0] === 'R')) say('no tempo simplificado, a Rajada não mostra a Recuperação');
     await same('no tempo simplificado');
   }
   f = await toggle();
