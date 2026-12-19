@@ -42,7 +42,7 @@ mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
     ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME,
-    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME, SONDA_PKG_NAMES,
 };
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
@@ -126,6 +126,43 @@ const PACKAGES: &[Package] = &[
         feature: None,
         stem: "centelha_escudo",
         name: ESCUDO_PKG_NAME,
+    },
+    // Sonda de tamanho da mesa (só no ramo da sonda).
+    Package {
+        krate: "centelha-web",
+        feature: Some("grid-mesa"),
+        stem: "centelha_web",
+        name: SONDA_PKG_NAMES[0],
+    },
+    Package {
+        krate: "centelha-mesa-sonda",
+        feature: Some("mapa"),
+        stem: "centelha_mesa_sonda",
+        name: SONDA_PKG_NAMES[1],
+    },
+    Package {
+        krate: "centelha-mesa-sonda",
+        feature: Some("leitor"),
+        stem: "centelha_mesa_sonda",
+        name: SONDA_PKG_NAMES[2],
+    },
+    Package {
+        krate: "centelha-mesa-sonda",
+        feature: Some("escritor"),
+        stem: "centelha_mesa_sonda",
+        name: SONDA_PKG_NAMES[3],
+    },
+    Package {
+        krate: "centelha-mesa-sonda",
+        feature: Some("estado"),
+        stem: "centelha_mesa_sonda",
+        name: SONDA_PKG_NAMES[4],
+    },
+    Package {
+        krate: "centelha-mesa-sonda",
+        feature: Some("tudo"),
+        stem: "centelha_mesa_sonda",
+        name: SONDA_PKG_NAMES[5],
     },
     Package {
         krate: "centelha-preferencias",

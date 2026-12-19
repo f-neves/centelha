@@ -318,6 +318,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-mesa-sonda"
+version = "0.1.0"
+dependencies = [
+ "centelha-grid",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "centelha-preferencias"
 version = "0.1.0"
 dependencies = [
@@ -366,6 +374,7 @@ dependencies = [
  "centelha-engine",
  "centelha-ficha-card",
  "centelha-grid-view",
+ "centelha-mesa-sonda",
  "hydration_context",
  "js-sys",
  "leptos",

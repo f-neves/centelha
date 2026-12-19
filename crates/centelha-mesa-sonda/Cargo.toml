@@ -1,0 +1,28 @@
+[package]
+name = "centelha-mesa-sonda"
+description = "Sonda de tamanho da mesa (só no ramo da sonda, nunca no main): o motor da mesa no WebAssembly, parte a parte."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Cada pacote da sonda liga uma: o mapa e o combate novo (a base), o leitor, o escritor, o estado (validate,
+# apply, replay, undo, instantâneo) e tudo (as chamadas do servidor, que usam as três partes).
+mapa = []
+leitor = []
+escritor = []
+estado = []
+tudo = []
+
+[dependencies]
+centelha-grid = { path = "../centelha-grid" }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true }
+
+[lints]
+workspace = true

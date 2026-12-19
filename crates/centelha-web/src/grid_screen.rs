@@ -18,3 +18,16 @@ fn start() {
 
 #[cfg(not(feature = "grid"))]
 fn start() {}
+
+/// Sonda de tamanho da mesa (só no ramo da sonda): as chamadas do servidor no pacote da grid/.
+#[cfg(all(feature = "grid-mesa", target_arch = "wasm32"))]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn sonda_grid_mesa(
+    snapshot: &[u8],
+    map_json: &str,
+    role: &str,
+    text: &str,
+    seq: f64,
+) -> String {
+    centelha_mesa_sonda::all(snapshot, map_json, role, text, seq as u64)
+}
