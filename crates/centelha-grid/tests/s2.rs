@@ -30,9 +30,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0x5877_88c7_98f1_9cd5;
+const S2_100X40: u64 = 0xd9b0_ab18_3aab_6428;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0xfcd3_ff05_d0d6_4995;
+const S2_20X200: u64 = 0x6468_61bd_cf91_3b29;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -64,6 +64,7 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::NoPace => 2,
         MoveRefusal::Debt => 3,
         MoveRefusal::FallRest => 4,
+        MoveRefusal::NotFirstTick => 5,
     }
 }
 
