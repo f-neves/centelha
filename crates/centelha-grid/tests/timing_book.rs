@@ -89,7 +89,7 @@ fn timing(l: BookLine) -> Timing {
     t
 }
 
-/// As linhas de `combate.pgr.reforma`, corpo a corpo e tiro.
+/// As linhas de `combate.pgr.reforma`: corpo a corpo, tiro e os graus da Arte.
 fn reform(rules: &SheetRules) -> Vec<PgrRow> {
     let r = rules
         .combat
@@ -97,7 +97,12 @@ fn reform(rules: &SheetRules) -> Vec<PgrRow> {
         .as_ref()
         .and_then(|p| p.reform.as_ref())
         .unwrap_or_else(|| bad("sem reforma"));
-    r.melee.iter().chain(&r.shot).cloned().collect()
+    r.melee
+        .iter()
+        .chain(&r.shot)
+        .chain(r.art.iter().flat_map(|a| a.grades.iter()))
+        .cloned()
+        .collect()
 }
 
 fn row_named<'a>(rows: &'a [PgrRow], name: &str) -> &'a PgrRow {
@@ -108,8 +113,8 @@ fn row_named<'a>(rows: &'a [PgrRow], name: &str) -> &'a PgrRow {
 
 const TABLE: &str = "## Preparo, Golpe e Recuperação";
 
-/// Camada 1: cada linha da tabela do capítulo é a linha da `reforma` com o mesmo nome, em inteiros; a Arte, que
-/// ainda não chega pelo `SheetRules`, só confere a forma.
+/// Camada 1: cada linha da tabela do capítulo, a Arte inclusive, é a linha da `reforma` com o mesmo nome, em
+/// inteiros.
 #[test]
 fn the_chapter_table_is_the_reform() {
     let text = chapter();
@@ -122,8 +127,8 @@ fn the_chapter_table_is_the_reform() {
     let found = table(&text, TABLE);
     assert_eq!(
         found.len(),
-        rows.len() + 3,
-        "as linhas da reforma e as três da Arte"
+        rows.len(),
+        "as linhas da reforma, com as três da Arte"
     );
     let mut matched = 0;
     for row in &found {
@@ -138,9 +143,6 @@ fn the_chapter_table_is_the_reform() {
         let t =
             Timing::new(windup, blow, recovery).unwrap_or_else(|e| bad(&format!("{row:?}: {e}")));
         assert_eq!(t.speed(), speed, "{row:?}");
-        if name.starts_with("Arte") {
-            continue;
-        }
         let l = book_line(row_named(&rows, name)).unwrap_or_else(|e| bad(&format!("{name}: {e}")));
         assert_eq!(
             (l.speed, l.windup, l.blow, l.recovery),
@@ -150,6 +152,45 @@ fn the_chapter_table_is_the_reform() {
         matched += 1;
     }
     assert_eq!(matched, rows.len());
+}
+
+/// A Arte pela Velocidade do maior grau: as três linhas do capítulo são o que a fronteira e a ficha dão a uma
+/// peça de classe `arte`, e nenhuma cai na fórmula velha (que daria Recuperação 0).
+#[test]
+fn the_art_is_the_chapter() {
+    let text = chapter();
+    let rules = rules();
+    let weapons = weapons();
+    let arts: Vec<Vec<String>> = table(&text, TABLE)
+        .into_iter()
+        .filter(|r| r[0].starts_with("Arte"))
+        .collect();
+    assert_eq!(arts.len(), 3);
+    for row in &arts {
+        let (speed, windup, blow, recovery) =
+            (int(&row[1]), int(&row[2]), int(&row[3]), int(&row[4]));
+        let item = json!({ "nome": "Bola de Fogo", "ticks": speed, "classe": "arte" });
+        let l =
+            weapon_line(&rules, &weapons, &item).unwrap_or_else(|e| bad(&format!("{row:?}: {e}")));
+        assert_eq!(
+            (l.speed, l.windup, l.blow, l.recovery),
+            (speed, windup, blow, recovery),
+            "{row:?}"
+        );
+        let a = sheet_anatomy(&rules, &weapons, &item);
+        assert_eq!(
+            (a.windup, a.blows, a.recovery, a.cycle),
+            (
+                f64::from(windup),
+                f64::from(blow),
+                f64::from(recovery),
+                f64::from(speed)
+            ),
+            "a ficha: {row:?}"
+        );
+        let t = timing(l);
+        assert_eq!(t.blow_ticks().collect::<Vec<_>>(), vec![windup]);
+    }
 }
 
 /// Camada 2: em cada arma do catálogo, a linha inteira é a que a ficha mostra (`sheet_anatomy`, em f64); a arma
@@ -296,12 +337,10 @@ fn fractions_and_bad_lines_are_refused() {
     );
     assert_eq!(Timing::new(u32::MAX, 1, 1), Err(TimingError::TooLong));
     assert_eq!(top.aim(1), Err(TimingError::TooLong));
-    // a Arte não tem linha que chegue pelo SheetRules: recusada, sem cair na fórmula velha
+    // a Arte fora das Velocidades do livro: recusada, sem cair na fórmula velha
     let weapons = weapons();
-    for item in [
-        json!({ "nome": "Bola de Fogo", "ticks": 5, "classe": "arte" }),
-        json!({ "nome": "Arte", "ticks": 7, "classe": "arte" }),
-    ] {
+    for ticks in [4, 8] {
+        let item = json!({ "nome": "Bola de Fogo", "ticks": ticks, "classe": "arte" });
         assert_eq!(
             weapon_line(&rules, &weapons, &item),
             Err(TickError::NoBookLine),

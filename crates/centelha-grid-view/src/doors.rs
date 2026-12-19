@@ -213,6 +213,43 @@ impl Doors {
         true
     }
 
+    /// As aberturas como o modo de agora as conhece, para o estado da P2: no modo Mestre, todas, pelo índice do
+    /// Mestre; no modo jogador, só as da versão dos jogadores, pelo índice dela, sem nada da porta secreta (nem a
+    /// escondida, nem a marca de secreta ou de revelada da que já foi revelada).
+    pub fn shown(&self) -> Vec<(usize, Door)> {
+        if !self.as_player {
+            return self.doors.iter().map(|d| (d.wall, *d)).collect();
+        }
+        self.origin
+            .iter()
+            .enumerate()
+            .filter_map(|(j, from)| match from.as_slice() {
+                [i] => self.at(*i).filter(|d| !d.hidden()).map(|d| {
+                    (
+                        j,
+                        Door {
+                            secret: false,
+                            revealed: false,
+                            ..*d
+                        },
+                    )
+                }),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Quantos muros a versão dos jogadores tem e quantos tapam no estado inicial (o `muros` da P2 no modo
+    /// jogador); `None` no modo Mestre.
+    pub fn player_walls(&self) -> Option<(usize, usize)> {
+        self.as_player.then(|| {
+            (
+                self.players.walls().len(),
+                self.players.hides().iter().filter(|&&h| h).count(),
+            )
+        })
+    }
+
     /// O que o desenho mostra do muro `wall` da cena.
     pub fn look(&self, wall: usize) -> Look {
         match self.at(wall) {

@@ -7,7 +7,7 @@
 //! Rajada e o ciclo a mais da dupla pelos números de `combate.rajada` e `combate.dupla`. Número quebrado,
 //! negativo ou grande demais é recusado com o campo no erro: nada se arredonda calado.
 //!
-//! A Arte fica de fora por ora: a linha dela ainda não chega pelo `SheetRules`, e a arma sem linha no livro dá
+//! A Arte vem da `reforma.arte`, pela Velocidade do maior grau (5, 6 ou 7). A arma sem linha no livro dá
 //! [`TickError::NoBookLine`], em vez de cair na fórmula velha.
 
 use std::fmt;
@@ -45,7 +45,8 @@ pub enum TickError {
     OutOfRange(&'static str),
     /// A Velocidade não é a soma do Preparo, do Golpe e da Recuperação.
     Sum,
-    /// A arma não tem linha na tabela do livro (a Arte, hoje, ou a arma editada com outra Velocidade).
+    /// A arma não tem linha na tabela do livro (o aríete, a Arte fora das Velocidades 5 a 7, ou a arma editada
+    /// com outra Velocidade).
     NoBookLine,
 }
 

@@ -588,10 +588,28 @@ fn flurry_cap_of(t: &CardTables, a: &Value) -> Option<f64> {
         ),
         "teto",
     );
-    jv::get(teto, &jv::property_key(class))
-        .filter(|x| !x.is_null())
-        .map(|x| jv::to_number(Some(x)))
+    let cap = |key: &str| {
+        jv::get(teto, key)
+            .filter(|x| !x.is_null())
+            .map(|x| jv::to_number(Some(x)))
+    };
+    let key = jv::property_key(class);
+    if key == "haste" {
+        // a classe do catálogo é `haste`, e a tabela do livro tem duas linhas
+        // (`haste-media` e `haste-guerra`): vale o teto quando as duas
+        // concordam; se divergirem, a classe não tem um teto só e o card diz
+        // que o limite depende da arma (o teste dos dados acusa a divergência)
+        if let (Some(m), Some(g)) = (cap(HASTE_MEDIUM), cap(HASTE_WAR)) {
+            return m.total_cmp(&g).is_eq().then_some(m);
+        }
+    }
+    cap(&key)
 }
+
+/// As chaves de `combate.pgr.reforma.rajada.teto` das duas hastes do livro.
+pub const HASTE_MEDIUM: &str = "haste-media";
+/// A segunda chave da haste: a Haste de Guerra.
+pub const HASTE_WAR: &str = "haste-guerra";
 
 /// `textoDaRegraDaCriatura`: o resumo da manobra do livro.
 fn rule_text(
