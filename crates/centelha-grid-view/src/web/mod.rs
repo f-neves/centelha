@@ -140,6 +140,8 @@ fn config(search: &str) -> Config {
 struct ArtSrc {
     src: String,
     art: Art,
+    /// O Raciocínio, a Prontidão e a Destreza da criatura do bestiário, para a ordem de declaração (G019).
+    key: Option<[i32; 3]>,
 }
 
 /// As peças andando o resultado de um Tick: cada uma pelas dobras que o motor andou, de onde estava até onde ele
@@ -392,6 +394,16 @@ pub fn start() {
         &doc,
         weapons,
         scene.pieces.iter().map(|p| p.name.clone()).collect(),
+        scene
+            .pieces
+            .iter()
+            .map(|p| {
+                usize::try_from(p.layer)
+                    .ok()
+                    .and_then(|l| arts.get(l))
+                    .and_then(|a| a.key)
+            })
+            .collect(),
     );
     let t1 = perf.now();
     let (ctx, software) = match context(&canvas, cfg) {
@@ -618,6 +630,7 @@ fn page_data(doc: &Document) -> (String, Vec<ArtSrc>, Vec<crate::fita::Weapon>) 
                         width: n(&o, "w"),
                         height: n(&o, "h"),
                     },
+                    key: fita::art_key(&o),
                 })
                 .collect()
         })
