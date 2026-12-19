@@ -342,7 +342,8 @@ if (splitErrors.length) {
   }
 }
 const THEMES = ['classico', 'escuro', 'legivel'];
-// As medidas das tabelas que ordenam no tema legível (`checkSortArrow`, tarefa G020).
+// As medidas das tabelas que ordenam no tema legível (`checkSortArrow`, tarefa G020): da linha de base do Rust, medidas
+// no `dist/` do main, e não do site atual (as do clássico e do escuro, sim, vêm do atual e do `pagina-texto.json`).
 const SORT_LEGIBLE = { header: 63.6, wrap: 1166 };
 // O tema de partida de cada página: pelo lugar dela na lista completa da
 // prova (todas as páginas de `dist`, a ficha contada por parte), rodando os
@@ -1202,8 +1203,9 @@ async function checkShell(page) {
  * A linha da seta é medida pelos nós de texto do botão (um Range neles não pega o `::after`): a seta está numa linha
  * própria quando o botão desce além do último texto.
  *
- * As medidas dependem do tema: as do atual valem no clássico e no escuro, e o legível, com a entrelinha maior
- * (`--lh-tema: 1.7`), tem as dele (`SORT_LEGIBLE`, medidas no `dist/` do main na tarefa G020). Por isso a conta roda
+ * As medidas dependem do tema: as do atual (e do `pagina-texto.json`) valem no clássico e no escuro, e o legível, com
+ * a entrelinha maior (`--lh-tema: 1.7`), tem as dele (`SORT_LEGIBLE`): da linha de base do Rust, medidas no `dist/`
+ * do main na tarefa G020, e não do site atual. Por isso a conta roda
  * nos três temas, cada um contra a referência dele (`checkSortArrowByTheme`), e depois o tema volta. Antes, a conta
  * pegava só o tema deixado pela troca do passo 4, que depende do lugar da página na lista do `dist/`: uma página nova
  * antes de `regras/` deslocava a rodada, e estas páginas passavam a ser medidas no legível contra as referências do
