@@ -133,12 +133,108 @@ fn boxes_near(a: Option<(i32, i32, i32, i32)>, b: Option<(i32, i32, i32, i32)>, 
     }
 }
 
-/// Uma camada limpa: cada região, na ordem, corta as de antes que ela toca; as vazias saem; e as vizinhas são
-/// soldadas (`weld`).
+/// O sinal da orientação de `c` em relação à reta `a-b`.
+fn orient(a: IntPoint, b: IntPoint, c: IntPoint) -> i64 {
+    let v = (i64::from(b.x) - i64::from(a.x)) * (i64::from(c.y) - i64::from(a.y))
+        - (i64::from(b.y) - i64::from(a.y)) * (i64::from(c.x) - i64::from(a.x));
+    v.signum()
+}
+
+/// O cruzamento próprio dos segmentos `p-q` e `r-s` (cada um cruza o outro por dentro), arredondado para o
+/// inteiro mais perto.
+fn crossing(p: IntPoint, q: IntPoint, r: IntPoint, s: IntPoint) -> Option<IntPoint> {
+    if orient(p, q, r) * orient(p, q, s) >= 0 || orient(r, s, p) * orient(r, s, q) >= 0 {
+        return None;
+    }
+    let (dx, dy) = (i128::from(q.x - p.x), i128::from(q.y - p.y));
+    let (ex, ey) = (i128::from(s.x - r.x), i128::from(s.y - r.y));
+    let (fx, fy) = (i128::from(r.x - p.x), i128::from(r.y - p.y));
+    let den = dx * ey - dy * ex;
+    let num = fx * ey - fy * ex;
+    // p + d·num/den, arredondado ao mais perto (o meio para cima)
+    let round = |base: i32, d: i128| {
+        let (n, m) = (i128::from(base) * den + d * num, den);
+        let (n, m) = if m < 0 { (-n, -m) } else { (n, m) };
+        (2 * n + m).div_euclid(2 * m) as i32
+    };
+    Some(IntPoint::new(round(p.x, dx), round(p.y, dy)))
+}
+
+/// O arredondamento das bordas de uma camada antes das operações (pesquisa 14, §2.8, o arredondamento iterado
+/// em miniatura): todo cruzamento entre lados de regiões diferentes vira um vértice das duas, já arredondado, e
+/// todo vértice que fica sobre o lado de outra região, ou a menos de 1 cm dele, entra nesse lado. Repete até
+/// nada mudar (teto de 8 voltas). Depois disso, os lados de duas regiões só se encontram em vértices das duas,
+/// e as diferenças do `i_overlay` não criam ponto novo: a borda que uma corta na outra é a mesma nas duas.
+pub fn snap(contours: &mut [IntContour]) {
+    for _ in 0..8 {
+        // o que entra em cada lado: (contorno, lado) -> pontos
+        let mut add: std::collections::BTreeMap<(usize, usize), Vec<IntPoint>> =
+            std::collections::BTreeMap::new();
+        let boxes: Vec<_> = contours
+            .iter()
+            .map(|c| bbox(&vec![vec![c.clone()]]))
+            .collect();
+        for i in 0..contours.len() {
+            for j in 0..contours.len() {
+                if i == j || !boxes_near(boxes[i], boxes[j], 1) {
+                    continue;
+                }
+                let (ci, cj) = (&contours[i], &contours[j]);
+                for ki in 0..ci.len() {
+                    let (p, q) = (ci[ki], ci[(ki + 1) % ci.len()]);
+                    for kj in 0..cj.len() {
+                        let (r, s) = (cj[kj], cj[(kj + 1) % cj.len()]);
+                        if i < j
+                            && let Some(x) = crossing(p, q, r, s)
+                        {
+                            add.entry((i, ki)).or_default().push(x);
+                            add.entry((j, kj)).or_default().push(x);
+                        }
+                        if near_inside(r, p, q, 1) {
+                            add.entry((i, ki)).or_default().push(r);
+                        }
+                    }
+                }
+            }
+        }
+        let mut changed = false;
+        for (i, c) in contours.iter_mut().enumerate() {
+            let n = c.len();
+            let mut out = Vec::with_capacity(n);
+            for k in 0..n {
+                let (a, b) = (c[k], c[(k + 1) % n]);
+                out.push(a);
+                if let Some(points) = add.get_mut(&(i, k)) {
+                    points.sort_by_key(|p| {
+                        let (dx, dy) = (i64::from(p.x - a.x), i64::from(p.y - a.y));
+                        dx * dx + dy * dy
+                    });
+                    points.dedup();
+                    for &p in points.iter() {
+                        if p != a && p != b && out.last() != Some(&p) {
+                            out.push(p);
+                            changed = true;
+                        }
+                    }
+                }
+            }
+            *c = out;
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+/// Uma camada limpa: as bordas arredondadas juntas (`snap`); cada região, na ordem, corta as de antes que ela
+/// toca; as vazias saem; e as vizinhas são soldadas (`weld`), para os vértices que o `i_overlay` tirou do meio
+/// de um lado reto voltarem.
 pub fn clean_layer(regions: &[(u32, IntContour)]) -> Vec<(u32, IntShapes)> {
+    let mut contours: Vec<IntContour> = regions.iter().map(|(_, c)| positive(c.clone())).collect();
+    snap(&mut contours);
     let mut out: Vec<(u32, IntShapes)> = Vec::new();
-    for (source, contour) in regions {
-        let a = union(std::slice::from_ref(&positive(contour.clone())));
+    for ((source, _), contour) in regions.iter().zip(contours) {
+        let a = union(std::slice::from_ref(&contour));
         let a_box = bbox(&a);
         for (_, b) in out.iter_mut() {
             if boxes_near(bbox(b), a_box, 0) {
@@ -298,5 +394,216 @@ pub fn compile(map: &Map) -> Compiled {
         floors: clean(RegionKind::Floor),
         difficult: clean(RegionKind::Difficult),
         classes,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use centelha_grid::map::Map;
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::geom::shapes_area2;
+
+    const SALA: &str = include_str!("../../centelha-grid/maps/sala-de-teste/mapa.json");
+
+    fn intersect(a: &IntShapes, b: &IntShapes) -> IntShapes {
+        Overlay::from_subj_and_clip(a, b).overlay(OverlayRule::Intersect, FillRule::NonZero)
+    }
+
+    fn union_all(list: &[IntShapes]) -> IntShapes {
+        let all: IntShapes = list.iter().flatten().cloned().collect();
+        Overlay::from_subj(&all).overlay(OverlayRule::Subject, FillRule::NonZero)
+    }
+
+    /// O que a medida 5 confere numa camada:
+    /// - nenhuma sobreposição: a interseção de duas quaisquer tem área zero, e a soma das áreas é a da união;
+    /// - a mesma borda: nenhum vértice de uma região fica sobre o lado de outra, ou a menos de 1 cm dele, sem
+    ///   ser também vértice dela (sem "T" nem dente);
+    /// - nenhuma fresta: a união não ganha buraco, e a área dela só muda pelo que a solda dobrou (menos de 1 cm
+    ///   ao longo dos lados, isto é, menos que o perímetro, no dobro da área).
+    fn common_border(regions: &[(u32, IntContour)]) -> Result<(), String> {
+        let layer = clean_layer(regions);
+        let shapes: Vec<IntShapes> = layer.iter().map(|(_, s)| s.clone()).collect();
+        for i in 0..shapes.len() {
+            for j in i + 1..shapes.len() {
+                let x = shapes_area2(&intersect(&shapes[i], &shapes[j]));
+                if x != 0 {
+                    return Err(format!("sobreposição {i} e {j}: {x}"));
+                }
+            }
+        }
+        let sum: i64 = shapes.iter().map(shapes_area2).sum();
+        let joined = shapes_area2(&union_all(&shapes));
+        if sum != joined {
+            return Err(format!("soma {sum} e união {joined}"));
+        }
+        for i in 0..shapes.len() {
+            for j in 0..shapes.len() {
+                if i == j {
+                    continue;
+                }
+                for v in shapes[i].iter().flatten().flatten() {
+                    for c in shapes[j].iter().flatten() {
+                        for k in 0..c.len() {
+                            if near_inside(*v, c[k], c[(k + 1) % c.len()], 1) {
+                                return Err(format!("vértice {v:?} de {i} no lado de {j}"));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let before: Vec<IntShapes> = regions
+            .iter()
+            .map(|(_, c)| union(std::slice::from_ref(&positive(c.clone()))))
+            .collect();
+        let (u0, u1) = (union_all(&before), union_all(&shapes));
+        let holes = |u: &IntShapes| u.iter().map(|s| s.len() - 1).sum::<usize>();
+        if holes(&u1) > holes(&u0) {
+            return Err(format!(
+                "fresta: {} buracos antes, {} depois",
+                holes(&u0),
+                holes(&u1)
+            ));
+        }
+        let perimeter: i64 = shapes
+            .iter()
+            .flatten()
+            .flatten()
+            .map(|c| {
+                (0..c.len())
+                    .map(|k| {
+                        let (a, b) = (c[k], c[(k + 1) % c.len()]);
+                        i64::from((a.x - b.x).abs() + (a.y - b.y).abs())
+                    })
+                    .sum::<i64>()
+            })
+            .sum();
+        let (original, now) = (shapes_area2(&u0), shapes_area2(&u1));
+        if (original - now).abs() > perimeter {
+            return Err(format!("fresta: área antes {original}, depois {now}"));
+        }
+        Ok(())
+    }
+
+    fn polygon() -> impl Strategy<Value = IntContour> {
+        prop_oneof![
+            // retângulo
+            (0..900i32, 0..900i32, 10..400i32, 10..400i32).prop_map(|(x, y, w, h)| vec![
+                IntPoint::new(x, y),
+                IntPoint::new(x + w, y),
+                IntPoint::new(x + w, y + h),
+                IntPoint::new(x, y + h),
+            ]),
+            // triângulo qualquer (os dois sentidos)
+            proptest::collection::vec((0..1000i32, 0..1000i32), 3)
+                .prop_map(|v| v.into_iter().map(|(x, y)| IntPoint::new(x, y)).collect()),
+            // polígono estrelado em volta de um centro
+            (
+                200..800i32,
+                200..800i32,
+                proptest::collection::vec(20..200i32, 5..9)
+            )
+                .prop_map(|(cx, cy, rs)| {
+                    let n = rs.len() as i32;
+                    rs.iter()
+                        .enumerate()
+                        .map(|(j, &r)| {
+                            let (dx, dy) = crate::sample::octant(j as i32 * 8 / n);
+                            IntPoint::new(cx + dx * r / 100, cy + dy * r / 100)
+                        })
+                        .collect()
+                }),
+        ]
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(10_000))]
+
+        /// Medida 5 da S4: 10.000 casos de 2 a 4 regiões na mesma camada.
+        #[test]
+        fn neighbours_share_the_same_border(list in proptest::collection::vec(polygon(), 2..5)) {
+            let regions: Vec<(u32, IntContour)> =
+                list.into_iter().enumerate().map(|(i, c)| (i as u32, c)).collect();
+            prop_assert_eq!(common_border(&regions), Ok(()));
+        }
+    }
+
+    #[test]
+    fn the_later_region_is_on_top() {
+        let a = vec![
+            IntPoint::new(0, 0),
+            IntPoint::new(100, 0),
+            IntPoint::new(100, 100),
+            IntPoint::new(0, 100),
+        ];
+        let b: IntContour = a.iter().map(|p| IntPoint::new(p.x + 50, p.y)).collect();
+        let layer = clean_layer(&[(0, a), (1, b)]);
+        assert_eq!(shapes_area2(&layer[0].1), 2 * 50 * 100);
+        assert_eq!(shapes_area2(&layer[1].1), 2 * 100 * 100);
+    }
+
+    #[test]
+    fn the_room_compiles_and_the_doors_change_the_walkable_area() {
+        let map = Map::from_json(SALA).unwrap_or_else(|_| std::process::abort());
+        let c = compile(&map);
+        assert_eq!(c.classes.len(), 3);
+        for class in &c.classes {
+            assert!(!class.triangles.is_empty());
+            assert_eq!(class.triangles.len() % 3, 0);
+            // a área triangulada é a área andável
+            let tri: i64 = class
+                .triangles
+                .chunks(3)
+                .map(|t| {
+                    let p = |k: usize| {
+                        let q = class.points[t[k] as usize];
+                        IntPoint::new(q[0], q[1])
+                    };
+                    crate::geom::area2(&[p(0), p(1), p(2)]).abs()
+                })
+                .sum();
+            assert_eq!(tri, shapes_area2(&from_shapes(&class.walkable)));
+        }
+        // a peça maior tem menos lugar
+        let areas: Vec<i64> = c
+            .classes
+            .iter()
+            .map(|k| shapes_area2(&from_shapes(&k.walkable)))
+            .collect();
+        assert!(areas[0] > areas[1] && areas[1] > areas[2], "{areas:?}");
+        // a versão dos jogadores (a secreta vira muro) não anda mais que a do Mestre
+        let p = compile(&map.for_players());
+        assert!(shapes_area2(&from_shapes(&p.classes[0].walkable)) <= areas[0]);
+        // o mesmo mapa dá o mesmo compilado
+        assert_eq!(crate::codec::hash(&c), crate::codec::hash(&compile(&map)));
+    }
+
+    #[test]
+    fn a_wall_keeps_the_piece_one_radius_and_a_margin_away() {
+        let wall = |a: (i32, i32), b: (i32, i32)| {
+            Wall::new(
+                centelha_grid::Point::new(a.0, a.1).unwrap_or_else(|_| std::process::abort()),
+                centelha_grid::Point::new(b.0, b.1).unwrap_or_else(|_| std::process::abort()),
+                20,
+            )
+            .unwrap_or_else(|_| std::process::abort())
+        };
+        let obstacle = inflate(&[wall((0, 500), (1000, 500))], 50);
+        let free = walkable(1000, 1000, &obstacle);
+        let inside = |x: i32, y: i32| {
+            let probe: IntShapes = vec![vec![vec![
+                IntPoint::new(x, y),
+                IntPoint::new(x + 1, y),
+                IntPoint::new(x + 1, y + 1),
+                IntPoint::new(x, y + 1),
+            ]]];
+            shapes_area2(&intersect(&free, &probe)) == 2
+        };
+        // 10 (meia espessura) + 50 (raio) + 1 (folga) = 61 cm do eixo
+        assert!(!inside(500, 500 - 61));
+        assert!(inside(500, 500 - 63));
+        assert!(inside(500, 500 + 62));
     }
 }
