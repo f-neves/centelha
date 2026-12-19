@@ -716,3 +716,112 @@ fn undoing_the_close_restores_the_orders() {
     .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!(again, redo);
 }
+
+/// Os eventos da luta que não casam com o estado não se aplicam, e nada muda: a entrada de peça já no relógio, a
+/// repetida e o 1d6 acima de 6, e a ordem de peça fora do relógio ou fora dos limites. E as ordens pendentes
+/// entram no hash: outra ordem, outro hash.
+#[test]
+fn the_fight_events_that_do_not_fit() {
+    let m = room();
+    let b = fighting(&m);
+    let mut out = table(&m);
+    must(
+        &mut out,
+        &m,
+        Role::Master,
+        &Intent::Place {
+            piece: 4,
+            body: piece(800, 800, Owner::Master),
+        },
+    );
+    let entering = |piece: u32, roll: u8| Entering {
+        piece,
+        entry: entry(1, &[(piece, 10)])
+            .get(piece)
+            .copied()
+            .unwrap_or_else(|| bad("entrada")),
+        initiative: 10,
+        roll,
+    };
+    let cases = [
+        (
+            &b,
+            EventKind::Entered {
+                entries: vec![entering(1, 0)],
+            },
+        ),
+        (&out, EventKind::Entered { entries: vec![] }),
+        (
+            &out,
+            EventKind::Entered {
+                entries: vec![entering(4, 0), entering(4, 0)],
+            },
+        ),
+        (
+            &out,
+            EventKind::Entered {
+                entries: vec![entering(4, 7)],
+            },
+        ),
+        (
+            &out,
+            EventKind::Entered {
+                entries: vec![entering(9, 0)],
+            },
+        ),
+        (
+            &out,
+            EventKind::Ordered {
+                piece: 1,
+                order: go_to(300, 300, 100),
+            },
+        ),
+        (
+            &b,
+            EventKind::Ordered {
+                piece: 1,
+                order: go_to(300, 300, -1),
+            },
+        ),
+    ];
+    for (board, kind) in cases {
+        let mut after = board.clone();
+        let event = Event {
+            v: EVENT_VERSION,
+            seq: board.seq() + 1,
+            kind,
+        };
+        assert_eq!(
+            apply(&mut after, &m, &event),
+            Err(ApplyError::Mismatch),
+            "{event:?}"
+        );
+        assert_eq!(after, *board);
+    }
+    // o hash: sem ordem, com uma, e com outra que muda só o passo
+    let with = |speed: i32| {
+        let mut x = b.clone();
+        must(
+            &mut x,
+            &m,
+            Role::Player(7),
+            &Intent::Order {
+                piece: 1,
+                order: go_to(300, 300, speed),
+            },
+        );
+        x
+    };
+    let (one, other) = (with(100), with(101));
+    assert_eq!(one.seq(), other.seq());
+    assert_ne!(one.hash(), other.hash());
+    let bare = Board::from_parts(
+        one.map(),
+        one.seq(),
+        one.clock().clone(),
+        one.doors().clone(),
+        one.pieces().clone(),
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_ne!(one.hash(), bare.hash());
+}
