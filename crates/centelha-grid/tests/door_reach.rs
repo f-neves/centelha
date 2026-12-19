@@ -68,6 +68,10 @@ fn the_edge_reaches_the_opening() {
     let odd = piece(500, 561, 30, 0, 170);
     assert!(reach(&m, odd, 21, 1));
     assert!(!reach(&m, odd, 20, 1));
+    // a meia espessura conta inteira: com 1 cm de folga vertical, a distância é √(20,5² + 1) < 21, e com a
+    // espessura arredondada para baixo seria √(21² + 1) > 21
+    let m21 = map_with("", &door(21, r#", "base": 171, "topo": 500"#));
+    assert!(reach(&m21, piece(500, 561, 30, 0, 170), 21, 1));
     // encostada e dentro do vão, com alcance 0
     assert!(reach(&m, piece(500, 540, 30, 0, 170), 0, 1));
     assert!(reach(&m, piece(500, 500, 30, 0, 170), 0, 1));
@@ -96,6 +100,11 @@ fn the_height_counts_as_in_the_attack() {
     // a folga vertical sozinha passa do alcance: nem colada no plano alcança
     assert!(!reach(&m, piece(500, 540, 30, 0, 100), 99, 1));
     assert!(reach(&m, piece(500, 540, 30, 0, 100), 100, 1));
+    // no meio do vão, mas 100 abaixo da base: o alcance 99 não chega
+    assert!(!reach(&m, piece(500, 500, 30, 0, 100), 99, 1));
+    // a altura 0 conta como 1 cm: a cabeça fica 199 abaixo da base
+    assert!(reach(&m, piece(500, 540, 30, 0, 0), 199, 1));
+    assert!(!reach(&m, piece(500, 540, 30, 0, 0), 198, 1));
     // o muro de altura cheia não tem topo: quem voa alto sobre ele ainda alcança
     let m = map_with("", &door(20, ""));
     assert!(reach(&m, piece(500, 580, 30, 5000, 170), 40, 1));

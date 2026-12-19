@@ -373,3 +373,48 @@ pub fn reaches_opening(
     };
     Ok(mul_wide(left, left) <= mul_wide(k * k, s))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::mul_wide;
+
+    #[test]
+    fn the_wide_product() {
+        let m = u128::MAX;
+        assert_eq!(mul_wide(m, m), (m - 1, 1));
+        assert_eq!(mul_wide(m, 1), (0, m));
+        assert_eq!(mul_wide(1 << 64, 1 << 64), (1, 0));
+        // (2^64 + 1)² = 2^128 + 2^65 + 1
+        assert_eq!(mul_wide((1 << 64) + 1, (1 << 64) + 1), (1, (1 << 65) + 1));
+        // o vai-um do meio: (2^127 + 2^63)·2 = 2^128 + 2^64
+        assert_eq!(mul_wide((1 << 127) + (1 << 63), 2), (1, 1 << 64));
+        // contra a conta em partes de 32 bits
+        let mut x = 0x9e37_79b9_7f4a_7c15_u64;
+        for _ in 0..1000 {
+            let mut take = || {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x
+            };
+            let a = (u128::from(take()) << 64) | u128::from(take());
+            let b = (u128::from(take()) << 64) | u128::from(take());
+            let limbs = |v: u128| [0, 32, 64, 96].map(|k| (v >> k) & 0xffff_ffff);
+            let (la, lb) = (limbs(a), limbs(b));
+            let mut out = [0_u128; 9];
+            for i in 0..4 {
+                for j in 0..4 {
+                    out[i + j] += (la[i] * lb[j]) & 0xffff_ffff;
+                    out[i + j + 1] += (la[i] * lb[j]) >> 32;
+                }
+            }
+            for i in 0..8 {
+                out[i + 1] += out[i] >> 32;
+                out[i] &= 0xffff_ffff;
+            }
+            let low = out[0] | (out[1] << 32) | (out[2] << 64) | (out[3] << 96);
+            let high = out[4] | (out[5] << 32) | (out[6] << 64) | (out[7] << 96);
+            assert_eq!(mul_wide(a, b), (high, low));
+        }
+    }
+}
