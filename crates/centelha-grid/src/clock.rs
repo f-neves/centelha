@@ -1288,7 +1288,11 @@ impl Clock {
 
     /// Quanto a peça pode andar neste Tick pela fase (L11): `Ok(None)` sem teto (livre, Salto, ou fora do
     /// relógio), `Ok(Some(cm))` com teto, ou a recusa.
-    fn move_cap(&self, piece: u32, pace: Option<&Pace>) -> Result<Option<i32>, MoveRefusal> {
+    pub(crate) fn move_cap(
+        &self,
+        piece: u32,
+        pace: Option<&Pace>,
+    ) -> Result<Option<i32>, MoveRefusal> {
         let Some(p) = self.pieces.get(piece) else {
             return Ok(None);
         };
@@ -1335,7 +1339,7 @@ impl Clock {
 
     /// O relógio anda um Tick: os Ticks correndo contam, a dívida paga um Tick, o que foi pago no Tick some, e a
     /// ação que terminou sai, deixando a Defesa que vale até a próxima.
-    fn advance(&mut self) {
+    pub(crate) fn advance(&mut self) {
         let tick = self.tick;
         let next = tick.saturating_add(1);
         let mode = self.mode;
@@ -1383,7 +1387,7 @@ impl Clock {
 }
 
 /// A ordem com o passo cortado em `cap`.
-fn capped(order: &Order, cap: i32) -> Order {
+pub(crate) fn capped(order: &Order, cap: i32) -> Order {
     let mut o = order.clone();
     match &mut o {
         Order::GoTo { speed, .. }
