@@ -11,6 +11,7 @@
 #![deny(clippy::float_arithmetic)]
 
 pub mod area;
+pub mod clock;
 pub mod elevation;
 pub mod error;
 pub mod geometry;
