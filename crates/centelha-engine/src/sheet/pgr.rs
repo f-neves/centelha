@@ -2,6 +2,10 @@
 //! (port de `src/lib/ficha-pgr.ts`): a da tabela do livro
 //! (`combate.pgr.reforma`) quando a arma tem linha nela, a da régua do motor
 //! quando não tem; e as linhas a mais do item extra (o atlatl da azagaia).
+//!
+//! A Arte (classe `arte`) é a única parte que segue o livro e não o
+//! TypeScript: a ficha de lá cai na régua do motor (Velocidade 5 dá 4/1/0),
+//! e aqui a linha de `reforma.arte` vale (3/1/1). Decisão de 18/12/2026.
 
 use centelha_data::rules::PgrRow;
 use centelha_data::{SheetRules, Weapon};
@@ -86,16 +90,22 @@ pub(super) fn anatomy_with(
         }
         (TimeClass::Thrown, Some(r)) => r.shot.iter().filter(|c| is_throw_row(&c.id)).collect(),
         (TimeClass::Ranged, Some(r)) => r.shot.iter().filter(|c| !is_throw_row(&c.id)).collect(),
+        (TimeClass::Art, Some(r)) => r.art.iter().flat_map(|a| a.grades.iter()).collect(),
         _ => empty.iter().collect(),
     };
-    let row = group
-        .iter()
-        .find(|c| c.speed == speed && id.is_some_and(|i| c.weapons.iter().any(|x| x == i)))
-        .or_else(|| {
-            group
-                .iter()
-                .find(|c| c.id != "punhos" && !c.weapons.is_empty() && c.speed == speed)
-        });
+    let row = if class == TimeClass::Art {
+        // as linhas da Arte não citam armas: a Velocidade do grau é a chave
+        group.iter().find(|c| c.speed == speed)
+    } else {
+        group
+            .iter()
+            .find(|c| c.speed == speed && id.is_some_and(|i| c.weapons.iter().any(|x| x == i)))
+            .or_else(|| {
+                group
+                    .iter()
+                    .find(|c| c.id != "punhos" && !c.weapons.is_empty() && c.speed == speed)
+            })
+    };
     if let Some(c) = row {
         a.windup = c.windup;
         a.blows = c.blow;

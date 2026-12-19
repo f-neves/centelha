@@ -915,13 +915,27 @@ pub struct PgrRules {
     pub reform: Option<PgrReform>,
 }
 
-/// `combate.pgr.reforma`: as linhas do livro, corpo a corpo e tiro.
+/// `combate.pgr.reforma`: as linhas do livro, corpo a corpo, tiro e Arte.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 pub struct PgrReform {
     #[serde(rename = "corpoACorpo", default)]
     pub melee: Vec<PgrRow>,
     #[serde(rename = "tiro", default)]
     pub shot: Vec<PgrRow>,
+    /// `arte`: as linhas da Arte, uma por faixa de grau (a Velocidade vem do
+    /// maior grau investido). O TypeScript da ficha não a lê; o Rust segue o
+    /// livro.
+    #[serde(rename = "arte", default)]
+    pub art: Option<PgrArt>,
+}
+
+/// `combate.pgr.reforma.arte`: o que a ficha lê da Arte (o `esticar` e a nota
+/// ficam de fora).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct PgrArt {
+    /// `graus`: as linhas `arte-0-3`, `arte-4` e `arte-5-6`, sem armas.
+    #[serde(rename = "graus", default)]
+    pub grades: Vec<PgrRow>,
 }
 
 /// Uma linha da tabela do livro: a Velocidade repartida e as armas dela.
