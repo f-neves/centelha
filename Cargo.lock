@@ -294,6 +294,7 @@ dependencies = [
  "serde_json",
  "twox-hash",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
  "web-sys",
 ]
 

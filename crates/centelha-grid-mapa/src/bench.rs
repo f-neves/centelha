@@ -158,6 +158,6 @@ mod tests {
         assert_eq!(r.len(), 1);
         let xs: Vec<i32> = r[0].iter().map(|p| p.0).collect();
         let (lo, hi) = (xs.iter().min().copied(), xs.iter().max().copied());
-        assert_eq!((lo, hi), (Some(100 - 32), Some(300 + 32)));
+        assert_eq!((lo, hi), (Some(100 - BRUSH_R), Some(300 + BRUSH_R)));
     }
 }
