@@ -24,9 +24,10 @@
 //! outros muros e o chão tapam como na visão, com as outras portas nos estados de antes. As pontas do eixo
 //! ficam de fora, porque nelas a parede vizinha encosta e taparia sempre.
 
+use crate::GridError;
 use crate::board::{BoardError, flag, len_max};
 use crate::codec::{Reader, Writer};
-use crate::geometry::Point;
+use crate::geometry::{Point, RADIUS_MAX, REACH_MAX, dist2_point_segment};
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Opener};
 use crate::sight::{Sight, Viewer};
@@ -330,4 +331,159 @@ pub fn sees_opening(
                 .any(|&z| sight.clear_with_height(g, v.pos, ez, q, z))
         })
     })
+}
+
+/// A altura do vão sem topo no mapa (leitura, para o [`reaches_opening`]): 2 m acima do piso do vão. O `mapa.json`
+/// guarda da abertura só a base e o topo do muro dela (versão 3), sem altura própria da porta.
+pub const OPENING_HEIGHT_CM: i32 = 200;
+
+/// O produto de dois `u128` em 256 bits, como (alto, baixo).
+fn mul_wide(a: u128, b: u128) -> (u128, u128) {
+    const LOW: u128 = u64::MAX as u128;
+    let (a0, a1, b0, b1) = (a & LOW, a >> 64, b & LOW, b >> 64);
+    let (p00, p01, p10, p11) = (a0 * b0, a0 * b1, a1 * b0, a1 * b1);
+    // cada parcela do meio tem menos de 2^64, e a soma das três cabe com folga
+    let mid = (p00 >> 64) + (p01 & LOW) + (p10 & LOW);
+    let low = (p00 & LOW) | ((mid & LOW) << 64);
+    let high = p11 + (p01 >> 64) + (p10 >> 64) + (mid >> 64);
+    (high, low)
+}
+
+/// Alcance para abrir porta ("Alcance para abrir porta (19/12/2026)", na DECISOES): a peça abre ou fecha a porta
+/// do muro `wall` se a borda da base dela chega ao vão dentro do alcance de toque `reach` (cm), o mesmo do ataque
+/// corpo a corpo de borda a borda, que cresce com o Tamanho. A altura conta como no ataque (CB4, o [`reaches`]
+/// do `elevation`): a distância é `√(g² + v²)`, borda incluída.
+///
+/// - `g` é a folga no plano entre o círculo da base e o vão, o eixo do muro engordado pela metade da espessura.
+/// - `v` é a folga entre a faixa do corpo, `[pé, pé + altura]` (o pé subido ao chão sob o centro, a altura com
+///   piso de 1 cm), e a faixa do vão: do chão mais baixo ao longo do eixo (nas pontas e nos oitavos), ou da base
+///   do muro, se for mais alta, até o topo do muro. Sem topo no mapa (o muro de altura cheia, ou só com base), o
+///   vão sobe [`OPENING_HEIGHT_CM`] acima do piso: o que se alcança é o vão, e não o muro.
+///
+/// A conta é exata, em inteiros. Muro que não é abertura, ou que não existe: `false`. Raio ou alcance fora do
+/// limite: o erro do [`Shape::within`](crate::geometry::Shape::within) (`BadRadius`, `BadReach`). Para o
+/// `DoorActor::Player`, a porta secreta não revelada em `doors` dá a mesma resposta do muro comum (`false`, e os
+/// mesmos erros), seja qual for a distância: a resposta não denuncia a porta, chamada antes ou depois do
+/// [`Doors::apply`].
+///
+/// [`reaches`]: crate::elevation::reaches
+pub fn reaches_opening(
+    map: &Map,
+    doors: &Doors,
+    actor: DoorActor,
+    piece: Viewer,
+    reach: i32,
+    wall: usize,
+) -> Result<bool, GridError> {
+    if !(0..=REACH_MAX).contains(&reach) {
+        return Err(GridError::BadReach);
+    }
+    if !(0..=RADIUS_MAX).contains(&piece.radius) {
+        return Err(GridError::BadRadius);
+    }
+    let Some(o) = map.openings().iter().find(|o| o.wall() == wall) else {
+        return Ok(false);
+    };
+    // para o jogador, a secreta não revelada é muro: a mesma resposta do muro comum, em qualquer ordem de chamada
+    let hidden = o.secret() && !doors.get(wall).is_some_and(|d| d.revealed);
+    if actor == DoorActor::Player && hidden {
+        return Ok(false);
+    }
+    let Some(w) = map.walls().get(wall).copied() else {
+        return Ok(false);
+    };
+    let ground = map.ground();
+    let g = (!ground.is_flat()).then_some(&ground);
+    let surface = |q: Point| i64::from(g.map_or(0, |g| g.surface_ceil(q)));
+    // a faixa do vão
+    let (ax, ay) = (i64::from(w.a().x()), i64::from(w.a().y()));
+    let (dx, dy) = (i64::from(w.b().x()) - ax, i64::from(w.b().y()) - ay);
+    let low_ground = (0..=AXIS_PARTS)
+        .filter_map(|k| {
+            let x = i32::try_from(ax + (dx * k).div_euclid(AXIS_PARTS)).ok()?;
+            let y = i32::try_from(ay + (dy * k).div_euclid(AXIS_PARTS)).ok()?;
+            Point::new(x, y).ok()
+        })
+        .map(surface)
+        .min()
+        .unwrap_or(0);
+    let (base, top) = w.heights().unwrap_or((i32::MIN, i32::MAX));
+    let floor = low_ground.max(i64::from(base));
+    // o topo do vão: o do muro, quando o mapa o dá; senão, a altura de porta padrão acima do piso
+    let top = if top == i32::MAX {
+        floor + i64::from(OPENING_HEIGHT_CM)
+    } else {
+        i64::from(top)
+    };
+    // a faixa do corpo
+    let foot = i64::from(piece.foot).max(surface(piece.pos));
+    let head = foot + i64::from(piece.height.max(1));
+    let v = (floor - head).max(foot - top).max(0);
+    let r = i128::from(reach);
+    let v = i128::from(v);
+    if v > r {
+        return Ok(false);
+    }
+    // g ≤ √s, com s = r² − v². Em dobro, para a metade da espessura não arredondar: com R2 = 2·raio + espessura e
+    // d² = N/D o quadrado da distância do centro ao eixo, 2d ≤ R2 + 2√s, que ao quadrado e vezes D dá
+    // L ≤ K√s, com L = 4N − D(R2² + 4s) e K = 4·R2·D; com L positivo, de novo ao quadrado: L² ≤ K²s, em 256 bits.
+    let s = r * r - v * v;
+    let d2 = dist2_point_segment(piece.pos, w.a(), w.b());
+    let (n, d) = (d2.num(), d2.den());
+    let r2 = 2 * i128::from(piece.radius) + i128::from(w.thickness());
+    let left = 4 * n - d * (r2 * r2 + 4 * s);
+    if left <= 0 {
+        return Ok(true);
+    }
+    let k = 4 * r2 * d;
+    let (Ok(left), Ok(k), Ok(s)) = (u128::try_from(left), u128::try_from(k), u128::try_from(s))
+    else {
+        return Ok(false);
+    };
+    Ok(mul_wide(left, left) <= mul_wide(k * k, s))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mul_wide;
+
+    #[test]
+    fn the_wide_product() {
+        let m = u128::MAX;
+        assert_eq!(mul_wide(m, m), (m - 1, 1));
+        assert_eq!(mul_wide(m, 1), (0, m));
+        assert_eq!(mul_wide(1 << 64, 1 << 64), (1, 0));
+        // (2^64 + 1)² = 2^128 + 2^65 + 1
+        assert_eq!(mul_wide((1 << 64) + 1, (1 << 64) + 1), (1, (1 << 65) + 1));
+        // o vai-um do meio: (2^127 + 2^63)·2 = 2^128 + 2^64
+        assert_eq!(mul_wide((1 << 127) + (1 << 63), 2), (1, 1 << 64));
+        // contra a conta em partes de 32 bits
+        let mut x = 0x9e37_79b9_7f4a_7c15_u64;
+        for _ in 0..1000 {
+            let mut take = || {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x
+            };
+            let a = (u128::from(take()) << 64) | u128::from(take());
+            let b = (u128::from(take()) << 64) | u128::from(take());
+            let limbs = |v: u128| [0, 32, 64, 96].map(|k| (v >> k) & 0xffff_ffff);
+            let (la, lb) = (limbs(a), limbs(b));
+            let mut out = [0_u128; 9];
+            for i in 0..4 {
+                for j in 0..4 {
+                    out[i + j] += (la[i] * lb[j]) & 0xffff_ffff;
+                    out[i + j + 1] += (la[i] * lb[j]) >> 32;
+                }
+            }
+            for i in 0..8 {
+                out[i + 1] += out[i] >> 32;
+                out[i] &= 0xffff_ffff;
+            }
+            let low = out[0] | (out[1] << 32) | (out[2] << 64) | (out[3] << 96);
+            let high = out[4] | (out[5] << 32) | (out[6] << 64) | (out[7] << 96);
+            assert_eq!(mul_wide(a, b), (high, low));
+        }
+    }
 }

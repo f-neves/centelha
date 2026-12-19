@@ -94,6 +94,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | abrir, fechar, revelar (na partida) | `DoorAction` (`Open`, `Close`, `Reveal`) | | |
 | quem mexe na porta (o Mestre, uma peça do Mestre, um jogador) | `DoorActor` (`Master`, `Npc`, `Player`) | | NPC é a peça do Mestre |
 | ver o trecho (da porta) | `sees_opening` | | |
+| alcançar a porta (para abrir ou fechar) | `reaches_opening` | | o alcance de toque, de borda a borda até o vão |
 | estado da mesa (um combate num valor) | `Board` (`board`) | | ADR 0017 |
 | peça no tabuleiro (corpo, direção, dono, passos e chaves) | `Piece` | | a peça do Tick é o `Body` |
 | dono da peça (o Mestre ou um jogador) | `Owner` (`Master`, `Player`) | | o jogador pelo número do membro da mesa |
