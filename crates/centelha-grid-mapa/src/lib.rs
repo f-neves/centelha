@@ -5,6 +5,7 @@
 //! - `codec`: o compilado em binário e em JSON, e o hash.
 //! - `cut`: cortar porta ou janela num trecho de muro.
 //! - `sample`: os mapas sintéticos das medidas.
+//! - `uvtt`: a importação UVTT.
 //! - `compile`: regiões limpas por camada, muros inflados por raio de peça, triangulação.
 
 pub mod brush;
@@ -13,3 +14,4 @@ pub mod compile;
 pub mod cut;
 pub mod geom;
 pub mod sample;
+pub mod uvtt;

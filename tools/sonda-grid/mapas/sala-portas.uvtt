@@ -1,0 +1,18 @@
+{
+  "format": 0.3,
+  "resolution": { "map_origin": { "x": 0, "y": 0 }, "map_size": { "x": 10, "y": 8 }, "pixels_per_grid": 128 },
+  "line_of_sight": [
+    [{ "x": 4, "y": 1 }, { "x": 1, "y": 1 }, { "x": 1, "y": 7 }, { "x": 3, "y": 7 }],
+    [{ "x": 5, "y": 1 }, { "x": 9, "y": 1 }, { "x": 9, "y": 3 }],
+    [{ "x": 9, "y": 4 }, { "x": 9, "y": 7 }, { "x": 4, "y": 7 }]
+  ],
+  "objects_line_of_sight": [],
+  "portals": [
+    { "position": { "x": 4.5, "y": 1 }, "bounds": [{ "x": 4, "y": 1 }, { "x": 5, "y": 1 }], "rotation": 0, "closed": true, "freestanding": false },
+    { "position": { "x": 3.5, "y": 7 }, "bounds": [{ "x": 3, "y": 7 }, { "x": 4, "y": 7 }], "rotation": 0, "closed": true, "freestanding": false },
+    { "position": { "x": 9, "y": 3.5 }, "bounds": [{ "x": 9, "y": 3 }, { "x": 9, "y": 4 }], "rotation": 1.5707963, "closed": false, "freestanding": false }
+  ],
+  "environment": { "baked_lighting": true, "ambient_light": "ffffffff" },
+  "lights": [],
+  "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+}

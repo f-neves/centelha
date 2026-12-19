@@ -1,0 +1,22 @@
+{
+  "format": 0.3,
+  "resolution": { "map_origin": { "x": 2, "y": 1 }, "map_size": { "x": 10, "y": 6 }, "pixels_per_grid": 100 },
+  "line_of_sight": [
+    [{ "x": 2, "y": 3 }, { "x": 12, "y": 3 }],
+    [{ "x": 2, "y": 6 }, { "x": 12, "y": 6 }],
+    [{ "x": 2.5, "y": 4.333 }, { "x": 4.25, "y": 4.333 }],
+    [{ "x": 11, "y": 2 }, { "x": 13, "y": 2 }],
+    [{ "x": 0, "y": 0 }, { "x": 1, "y": 0 }]
+  ],
+  "objects_line_of_sight": [
+    [{ "x": 7, "y": 4 }, { "x": 8, "y": 4 }]
+  ],
+  "portals": [
+    { "position": { "x": 5.5, "y": 3 }, "bounds": [{ "x": 5, "y": 3 }, { "x": 6, "y": 3 }], "rotation": 0, "closed": true, "freestanding": false },
+    { "position": { "x": 8.5, "y": 6 }, "bounds": [{ "x": 8, "y": 6 }, { "x": 9, "y": 6 }], "rotation": 0, "closed": true, "freestanding": false, "secret": true },
+    { "position": { "x": 5, "y": 5 }, "bounds": [{ "x": 4.5, "y": 5 }, { "x": 5.5, "y": 5 }], "rotation": 0, "closed": true, "freestanding": true }
+  ],
+  "environment": { "baked_lighting": false, "ambient_light": "ff808080" },
+  "lights": [],
+  "image": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+}
