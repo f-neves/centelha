@@ -1068,6 +1068,34 @@ mod tests {
     }
 
     #[test]
+    fn the_area_dodge_does_not_count_toward_the_lock() {
+        // na Recuperação, mover fora de hora trava a próxima ação fora de hora; o desvio de área não conta na trava
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &test_action(), PLAIN).is_ok());
+        idle(&mut f, 4);
+        assert_eq!(f.event(0, TableEvent::OffBeatMove { cm: 100 }), Ok(()));
+        assert_eq!(f.event(0, TableEvent::AreaDodge { cm: 100 }), Ok(()));
+        // e soma 1 Tick de dívida: R R e duas de dívida
+        assert_eq!(row(&f, 0, 5, 5), ["R", "R", "D", "D", ""]);
+        assert!(f.event(0, TableEvent::OffBeatMove { cm: 100 }).is_err());
+    }
+
+    #[test]
+    fn the_dropped_action_frees_the_piece_in_the_windup() {
+        // o limiar no Preparo: a ação cai e a peça está livre no Tick de agora (o sem alvo ali é recusado)
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &test_action(), PLAIN).is_ok());
+        assert!(f.clone().event(0, TableEvent::NoTarget).is_err());
+        assert_eq!(f.event(0, TableEvent::Dropped), Ok(()));
+        assert_eq!(f.clock().phase(0), Some(TimingPhase::Idle));
+        assert_eq!(row(&f, 0, 1, 3), ["", "", ""]);
+        // só no P/G/R
+        let mut g = Fita::new(Mode::Simplified, 1);
+        assert!(g.declare(0, &test_action(), PLAIN).is_ok());
+        assert!(g.event(0, TableEvent::Dropped).is_err());
+    }
+
+    #[test]
     fn the_window_keeps_two_past_ticks() {
         let mut f = Fita::new(Mode::Pgr, 1);
         let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), ById::new());
