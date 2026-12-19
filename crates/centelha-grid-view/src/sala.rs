@@ -1273,4 +1273,62 @@ mod tests {
             "revelada e fechada, sem a marca de secreta"
         );
     }
+
+    #[test]
+    fn the_board_sight_at_the_start_is_the_maps() {
+        // a visão do tabuleiro, sem mexer em porta, é a `sight` do motor: os mesmos `clear` numa grade de pontos
+        let map = Map::from_json(MAP_JSON).expect("mapa");
+        let s = from_map(&map, &arts(16));
+        let (board, engine) = (Board::new(&s), map.sight());
+        let points: Vec<Point> = (0..=10)
+            .flat_map(|i| (0..=7).map(move |j| p(i * 200, j * 200 + 50)))
+            .collect();
+        let mut blocked = 0;
+        for &a in &points {
+            for &b in &points {
+                let want = engine.clear(a, b);
+                assert_eq!(board.sight().clear(a, b), want, "{a:?} {b:?}");
+                blocked += usize::from(!want);
+            }
+        }
+        // a grade cruza os muros: a conta não é só de pares livres
+        assert!(blocked > 1000, "{blocked}");
+    }
+
+    #[test]
+    fn the_player_list_has_nothing_of_the_secret_door() {
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let map = Map::from_json(MAP_JSON).expect("mapa");
+        assert_eq!(
+            doors(&mut s).player_walls(),
+            None,
+            "no modo Mestre, os muros são os da cena"
+        );
+        doors(&mut s).set_as_player(true);
+        let shown = doors(&mut s).shown();
+        // a janela e a porta 9, pelos índices da versão dos jogadores (os mesmos aqui: a junção é a do muro 0)
+        assert_eq!(
+            shown.iter().map(|(j, _)| *j).collect::<Vec<_>>(),
+            vec![WINDOW, DOOR]
+        );
+        assert!(shown.iter().all(|(_, d)| !d.secret && !d.revealed));
+        let players = map.for_players();
+        let hides = players.hides().iter().filter(|&&h| h).count();
+        assert_eq!(
+            doors(&mut s).player_walls(),
+            Some((players.walls().len(), hides))
+        );
+        assert_eq!(doors(&mut s).player_walls(), Some((10, 8)));
+        // revelada, a porta aparece aos jogadores, comum, no índice dela
+        doors(&mut s).set_as_player(false);
+        assert!(doors(&mut s).reveal_all());
+        doors(&mut s).set_as_player(true);
+        let shown = doors(&mut s).shown();
+        assert_eq!(
+            shown.iter().map(|(j, _)| *j).collect::<Vec<_>>(),
+            vec![WINDOW, DOOR, SECRET]
+        );
+        assert!(shown.iter().all(|(_, d)| !d.secret && !d.revealed));
+        assert_eq!(doors(&mut s).player_walls(), Some((12, 10)));
+    }
 }
