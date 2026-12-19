@@ -3705,6 +3705,8 @@ async function bestiaryShift(page, ready, label) {
   const ok = await page.waitFor(`(${ready}) && document.fonts.status === 'loaded' && !!window.__p2cls && performance.now() - window.__p2cls.last > 500`, 10000).then(() => true, () => false);
   const s = await page.eval('window.__p2cls ?? null');
   if (!ok || !s) return [`bestiário, o layout-shift ${label}: a página não ficou montada e parada em 10 s`];
+  // a medida também quando passa (tarefa G018): o Repetir mostra o maior valor das rodadas, e não só as falhas
+  console.log(`  bestiário, layout-shift ${label}: ${s.total.toFixed(3)}${s.list.length ? ` (${s.list.join(' | ')})` : ''}`);
   return s.total <= LIMIT ? [] : [`bestiário, o layout-shift ${label}: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
 async function checkBestiaryLayoutShift(page) {
