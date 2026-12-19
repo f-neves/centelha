@@ -80,3 +80,18 @@ fn measure_3() {
     measure("m500", 500, 0);
     measure("m1000", 1000, 200);
 }
+
+/// As medidas 2 e 6 no nativo, as mesmas do botão Medir da página: o pincel e os hashes (os do navegador têm de
+/// sair iguais). `cargo test --release -p centelha-grid-mapa --test medidas -- --ignored nativo --nocapture`.
+#[test]
+#[ignore = "medida, roda à mão"]
+fn nativo() {
+    let t0 = Instant::now();
+    let clock = move || t0.elapsed().as_secs_f64() * 1000.0;
+    let out = serde_json::json!({
+        "pincel": centelha_grid_mapa::bench::brush(&clock, 20),
+        "mapas": centelha_grid_mapa::bench::maps(&clock),
+        "hashes": centelha_grid_mapa::bench::hashes(),
+    });
+    println!("{out:#}");
+}
