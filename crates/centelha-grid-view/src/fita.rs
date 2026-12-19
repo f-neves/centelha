@@ -1,0 +1,654 @@
+//! A fita do tempo ligada ao motor (tarefa G016, variação A do ensaio G006): uma linha por peça, os Ticks na
+//! horizontal. A tela não conta fase nem Defesa: tudo sai do relógio do motor (`centelha_grid::clock`).
+//!
+//! - Os Ticks que já passaram ficam guardados como o relógio os mostrou, antes de cada `step`.
+//! - O Tick de agora e os que vêm saem de uma cópia do relógio que anda sozinha, sem peças nem ordens
+//!   (`step` com o chão vazio): a fase e a Defesa de cada Tick futuro são as que o motor dará se nada mudar.
+//! - Declarar passa pela régua do livro (as linhas que o gerador tirou do catálogo, com a recusa `NoBookLine`
+//!   já em texto), pela Rajada e pelo Mirar do `Timing`, e pelo `apply` do relógio. Toda recusa volta em texto.
+
+use std::collections::BTreeMap;
+
+use centelha_data::{SheetRules, Weapon as CatalogWeapon};
+use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
+use centelha_engine::timeline::weapon_class;
+use centelha_grid::clock::{
+    Action, ActionKind, Clock, ClockEvent, Mode, MoveRefusal, Pace, StepOutcome, step,
+};
+use centelha_grid::tick::{Body, Field, Order};
+use centelha_grid::timing::{Timing, TimingPhase};
+
+/// Quantos Ticks passados a fita mostra antes do de agora.
+pub const PAST: u32 = 2;
+
+/// Quantos Ticks a fita mostra ao todo.
+pub const WIDTH: u32 = 16;
+
+/// Uma arma do catálogo para declarar: a linha do livro em Ticks inteiros (o gerador a tira pelo
+/// `centelha_engine::ticks::weapon_line`), ou o motivo da recusa.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Weapon {
+    /// O nome, como o catálogo traz.
+    pub name: String,
+    /// Preparo, Golpe e Recuperação; `Err` com o motivo se a arma não tem linha no livro.
+    pub line: Result<(u32, u32, u32), String>,
+    /// O teto da Rajada da classe da arma (`combate.rajada.teto`); 1 sem Rajada.
+    pub flurry_cap: u32,
+}
+
+/// A ação de teste, a primeira da lista: uma linha curta inventada (Preparo 3, Golpe 1, Recuperação 2) com
+/// Rajada até 3, para ver a fita andar sem depender do catálogo.
+pub fn test_action() -> Weapon {
+    Weapon {
+        name: "Ação de teste".into(),
+        line: Ok((3, 1, 2)),
+        flurry_cap: 3,
+    }
+}
+
+/// O rótulo da ação na lista: o nome e a linha do livro, ou o motivo de não ter linha.
+pub fn action_label(w: &Weapon) -> String {
+    match &w.line {
+        Ok((p, g, r)) => format!("{} (P {p}, G {g}, R {r})", w.name),
+        Err(why) => format!("{} ({why})", w.name),
+    }
+}
+
+/// As armas do catálogo com a linha do livro, para o bloco de dados da página (o gerador chama; o pacote não).
+/// A linha sai do `weapon_line` do motor de regras, a mesma da ficha, e o teto da Rajada do
+/// `flurry_cap_ticks` pela classe do catálogo. A arma sem linha fica na lista com o motivo da recusa.
+pub fn catalog(rules: &SheetRules, weapons: &[CatalogWeapon]) -> Vec<Weapon> {
+    weapons
+        .iter()
+        .filter(|w| w.stats.is_some())
+        .map(|w| {
+            let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+            let item = serde_json::json!({ "id": w.id, "nome": w.name, "ticks": ticks });
+            let line = weapon_line(rules, weapons, &item)
+                .map(|l| (l.windup, l.blow, l.recovery))
+                .map_err(|e| e.to_string());
+            let class = weapon_class(weapons, Some(&w.id));
+            Weapon {
+                name: w.name.clone(),
+                line,
+                flurry_cap: flurry_cap_ticks(rules, class).unwrap_or(1).max(1),
+            }
+        })
+        .collect()
+}
+
+/// O que a peça declara com a arma: a Rajada (`flurry` golpes, 1 sem Rajada) e o Mirar (`aim` Ticks de 1 a 3, 0 sem
+/// Mirar; combate.md, "Mirar": vale para todo ataque).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Declaration {
+    pub flurry: u32,
+    pub aim: u32,
+}
+
+/// A ação de ataque com a régua dada. Num lugar só: a forma do `Action` muda na parte b2 do motor.
+pub fn strike(timing: Timing) -> Action {
+    Action {
+        timing,
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+        },
+    }
+}
+
+/// A régua da declaração, ou o motivo da recusa (do livro ou da régua do motor).
+pub fn timing(w: &Weapon, d: Declaration) -> Result<Timing, String> {
+    let (windup, blows, recovery) = w.line.clone()?;
+    let mut t = Timing::new(windup, blows, recovery).map_err(|e| e.to_string())?;
+    if d.flurry > 1 {
+        t = t
+            .flurry(d.flurry, w.flurry_cap)
+            .map_err(|e| e.to_string())?;
+    }
+    if d.aim > 0 {
+        t = t.aim(d.aim).map_err(|e| e.to_string())?;
+    }
+    Ok(t)
+}
+
+/// Uma célula da fita: a fase do motor e a Defesa que ela cobra. `None` para a peça fora do relógio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Cell {
+    pub phase: TimingPhase,
+    pub guard: i32,
+}
+
+/// Uma coluna da fita: o Tick e uma célula por peça (pelo índice na cena).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Column {
+    pub tick: u32,
+    pub cells: Vec<Option<Cell>>,
+}
+
+/// O nome da fase na tela (a fase tem texto, além da cor).
+pub fn phase_name(p: TimingPhase) -> &'static str {
+    match p {
+        TimingPhase::Windup => "Preparo",
+        TimingPhase::Blow(_) => "Golpe",
+        TimingPhase::Recovery => "Recuperação",
+        TimingPhase::Debt => "Dívida",
+        TimingPhase::FallRest => "Recuperação da queda",
+        TimingPhase::Idle => "livre",
+    }
+}
+
+/// A letra da célula: P, G, R ou nada.
+pub fn phase_letter(p: TimingPhase) -> &'static str {
+    match p {
+        TimingPhase::Windup => "P",
+        TimingPhase::Blow(_) => "G",
+        TimingPhase::Recovery => "R",
+        TimingPhase::Debt => "D",
+        TimingPhase::FallRest => "Q",
+        TimingPhase::Idle => "",
+    }
+}
+
+/// A classe CSS da célula (as do ensaio G006).
+pub fn phase_class(p: TimingPhase) -> &'static str {
+    match p {
+        TimingPhase::Windup => "fita-preparo",
+        TimingPhase::Blow(_) => "fita-golpe",
+        TimingPhase::Recovery => "fita-recuperacao",
+        TimingPhase::Debt => "fita-divida",
+        TimingPhase::FallRest => "fita-recuperacao fita-queda",
+        TimingPhase::Idle => "fita-livre",
+    }
+}
+
+/// O nome do sistema de tempo.
+pub fn mode_name(m: Mode) -> &'static str {
+    match m {
+        Mode::Pgr => "P/G/R",
+        Mode::Simplified => "simplificada",
+    }
+}
+
+/// A fita: o relógio do motor e os Ticks que já passaram.
+#[derive(Debug, Clone)]
+pub struct Fita {
+    clock: Clock,
+    pieces: usize,
+    history: Vec<Column>,
+}
+
+impl Fita {
+    /// O relógio no Tick 1, com as `pieces` peças da cena na luta, livres.
+    pub fn new(mode: Mode, pieces: usize) -> Self {
+        let mut clock = Clock::new(mode);
+        for i in 0..pieces {
+            if let Ok(id) = u32::try_from(i) {
+                clock.join(id);
+            }
+        }
+        Self {
+            clock,
+            pieces,
+            history: Vec::new(),
+        }
+    }
+
+    /// O relógio (só leitura).
+    pub fn clock(&self) -> &Clock {
+        &self.clock
+    }
+
+    /// A coluna do Tick de agora de um relógio.
+    fn column(clock: &Clock, pieces: usize) -> Column {
+        let cells = (0..pieces)
+            .map(|i| {
+                let id = u32::try_from(i).ok()?;
+                Some(Cell {
+                    phase: clock.phase(id)?,
+                    guard: clock.guard(id)?,
+                })
+            })
+            .collect();
+        Column {
+            tick: clock.tick(),
+            cells,
+        }
+    }
+
+    /// A peça declara a arma `w`, no Tick de agora. A recusa volta em texto, com o motivo; recusada, nada muda.
+    pub fn declare(&mut self, piece: usize, w: &Weapon, d: Declaration) -> Result<Timing, String> {
+        let t = timing(w, d)?;
+        let id = u32::try_from(piece).map_err(|_| "peça fora da conta".to_string())?;
+        self.clock
+            .apply(ClockEvent::Declare {
+                piece: id,
+                action: strike(t),
+            })
+            .map_err(|e| e.to_string())?;
+        Ok(t)
+    }
+
+    /// Um Tick: guarda a coluna de agora e passa o relógio pelo `step` do motor, com as ordens e o chão.
+    pub fn step(
+        &mut self,
+        bodies: &BTreeMap<u32, Body>,
+        orders: &BTreeMap<u32, Order>,
+        field: Field<'_>,
+        paces: &BTreeMap<u32, Pace>,
+    ) -> StepOutcome {
+        self.history.push(Self::column(&self.clock, self.pieces));
+        step(&mut self.clock, bodies, orders, field, paces)
+    }
+
+    /// As colunas de `first` a `first + count - 1`: as passadas da memória, a de agora e as futuras de uma cópia
+    /// do relógio andando sem peças. Tick passado que não está guardado (antes do 1) fica de fora.
+    pub fn columns(&self, first: u32, count: u32) -> Vec<Column> {
+        let now = self.clock.tick();
+        let mut out: Vec<Column> = self
+            .history
+            .iter()
+            .filter(|c| c.tick >= first && c.tick < now && c.tick < first.saturating_add(count))
+            .cloned()
+            .collect();
+        let mut ahead = self.clock.clone();
+        let (none_b, none_o, none_p) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        while ahead.tick() < first.saturating_add(count) {
+            if ahead.tick() >= first {
+                out.push(Self::column(&ahead, self.pieces));
+            }
+            step(&mut ahead, &none_b, &none_o, Field::default(), &none_p);
+        }
+        out
+    }
+
+    /// A janela da fita: `PAST` Ticks antes do de agora e o resto para a frente.
+    pub fn window(&self) -> Vec<Column> {
+        let first = self.clock.tick().saturating_sub(PAST).max(1);
+        self.columns(first, WIDTH)
+    }
+}
+
+/// O texto com `<`, `>`, `&` e aspas escapados.
+fn esc(t: &str) -> String {
+    let mut o = String::with_capacity(t.len());
+    for ch in t.chars() {
+        match ch {
+            '<' => o.push_str("&lt;"),
+            '>' => o.push_str("&gt;"),
+            '&' => o.push_str("&amp;"),
+            '"' => o.push_str("&quot;"),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+/// A Defesa da célula em texto: "Defesa 0" ou "Defesa −2" (o sinal de menos tipográfico, como no resto do site).
+pub fn guard_text(g: i32) -> String {
+    if g < 0 {
+        format!("Defesa \u{2212}{}", g.unsigned_abs())
+    } else {
+        format!("Defesa {g}")
+    }
+}
+
+/// O texto da célula para o leitor de tela e para a linha da Defesa.
+pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
+    match cell {
+        Some(c) => format!(
+            "Tick {tick}, {name}: {}, {}",
+            phase_name(c.phase),
+            guard_text(c.guard)
+        ),
+        None => format!("Tick {tick}, {name}: fora da luta"),
+    }
+}
+
+/// A fita em HTML (a tabela da variação A): o gerador a escreve com o relógio no Tick 1, e a tela a reescreve a
+/// cada mudança com a mesma função, então o texto da página não muda na hidratação. Uma linha por peça, os Ticks
+/// nas colunas, o Tick de agora marcado. Só a célula `focus` (peça, Tick) entra na ordem do Tab; as setas andam
+/// pelas outras (a tela cuida disso).
+pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) -> String {
+    let mut o = String::from(
+        "<table class=\"fita-grade\" role=\"grid\" aria-label=\"A fita do tempo: uma linha por peça, um Tick por coluna\"><thead><tr><th scope=\"col\">Peça</th>",
+    );
+    for c in cols {
+        let now_class = if c.tick == now { " fita-agora-n" } else { "" };
+        let label = if c.tick == now { " (agora)" } else { "" };
+        o.push_str(&format!(
+            "<th scope=\"col\" class=\"fita-n{now_class}\" aria-label=\"Tick {t}{label}\">{t}</th>",
+            t = c.tick
+        ));
+    }
+    o.push_str("</tr></thead><tbody>");
+    for (i, name) in names.iter().enumerate() {
+        let name = esc(name);
+        o.push_str(&format!(
+            "<tr><th scope=\"row\" class=\"fita-quem\">{name}</th>"
+        ));
+        for c in cols {
+            let cell = c.cells.get(i).copied().flatten();
+            let mut class = String::from("fita-bloco ");
+            class.push_str(cell.map_or("fita-fora", |x| phase_class(x.phase)));
+            if c.tick == now {
+                class.push_str(" fita-agora");
+            } else if c.tick < now {
+                class.push_str(" fita-passado");
+            }
+            let tab = if focus == (i, c.tick) { "0" } else { "-1" };
+            o.push_str(&format!(
+                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}</td>",
+                t = c.tick,
+                label = cell_text(&name, c.tick, cell),
+                letter = cell.map_or("", |x| phase_letter(x.phase)),
+            ));
+        }
+        o.push_str("</tr>");
+    }
+    o.push_str("</tbody></table>");
+    o
+}
+
+/// O texto de uma ordem recusada pela fase.
+pub fn refusal_text(name: &str, why: MoveRefusal) -> String {
+    format!("{name} não andou: {why}.")
+}
+
+#[cfg(test)]
+mod tests {
+    use centelha_grid::Point;
+    use centelha_grid::ground::Support;
+    use centelha_grid::tick::Order;
+
+    use super::*;
+
+    fn crossbow() -> Weapon {
+        // a Besta Média do livro: P 9, G 1, R 2
+        Weapon {
+            name: "Besta Média".into(),
+            line: Ok((9, 1, 2)),
+            flurry_cap: 1,
+        }
+    }
+
+    fn dagger() -> Weapon {
+        // a arma leve: P 2, G 1, R 1, Rajada até 3
+        Weapon {
+            name: "Adaga".into(),
+            line: Ok((2, 1, 1)),
+            flurry_cap: 3,
+        }
+    }
+
+    const PLAIN: Declaration = Declaration { flurry: 1, aim: 0 };
+
+    fn row(f: &Fita, piece: usize, first: u32, count: u32) -> Vec<&'static str> {
+        f.columns(first, count)
+            .iter()
+            .map(|c| c.cells[piece].map_or("-", |x| phase_letter(x.phase)))
+            .collect()
+    }
+
+    #[test]
+    fn the_crossbow_declared_on_tick_1_fills_the_row() {
+        let mut f = Fita::new(Mode::Pgr, 2);
+        assert!(f.declare(0, &crossbow(), PLAIN).is_ok());
+        let r = row(&f, 0, 1, 13);
+        // Preparo do 1 ao 9, Golpe no 10, Recuperação no 11 e 12, livre no 13
+        assert_eq!(r[..9], ["P"; 9]);
+        assert_eq!(r[9], "G");
+        assert_eq!(r[10..12], ["R", "R"]);
+        assert_eq!(r[12], "");
+        assert_eq!(row(&f, 1, 1, 13), vec![""; 13]);
+        // e as colunas passadas, guardadas pelo step, são as mesmas
+        for _ in 0..12 {
+            f.step(
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+                Field::default(),
+                &BTreeMap::new(),
+            );
+        }
+        assert_eq!(f.clock().tick(), 13);
+        assert_eq!(row(&f, 0, 1, 13), r);
+    }
+
+    #[test]
+    fn the_light_weapon_flurry_of_3() {
+        let mut f = Fita::new(Mode::Pgr, 1);
+        let t = f.declare(0, &dagger(), Declaration { flurry: 3, aim: 0 });
+        assert_eq!(
+            t.map(|t| (t.windup(), t.blows(), t.recovery())),
+            Ok((2, 3, 3))
+        );
+        assert_eq!(
+            row(&f, 0, 1, 9),
+            ["P", "P", "G", "G", "G", "R", "R", "R", ""]
+        );
+        // a quarta passa do teto
+        let mut g = Fita::new(Mode::Pgr, 1);
+        assert_eq!(
+            g.declare(0, &dagger(), Declaration { flurry: 4, aim: 0 }),
+            Err("a Rajada passa do teto da arma".into())
+        );
+    }
+
+    #[test]
+    fn declaring_while_busy_is_refused_with_the_reason() {
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(f.declare(0, &crossbow(), PLAIN).is_ok());
+        let before = f.clock().clone();
+        assert_eq!(
+            f.declare(0, &dagger(), PLAIN),
+            Err("só quem está livre declara, e a peça está em Preparo".into())
+        );
+        assert_eq!(f.clock(), &before, "a recusa não muda nada");
+        // sem linha no livro, e Mirar com arma que não Mira
+        let ram = Weapon {
+            name: "Aríete".into(),
+            line: Err("sem linha no livro".into()),
+            flurry_cap: 1,
+        };
+        let mut g = Fita::new(Mode::Pgr, 1);
+        assert_eq!(g.declare(0, &ram, PLAIN), Err("sem linha no livro".into()));
+        // o Mirar de 2 compra 2 Ticks de Preparo
+        let mut h = Fita::new(Mode::Pgr, 1);
+        let aimed = h.declare(0, &crossbow(), Declaration { flurry: 1, aim: 2 });
+        assert_eq!(aimed.map(|t| t.windup()), Ok(11));
+        assert_eq!(row(&h, 0, 11, 2), ["P", "G"]);
+        assert_eq!(
+            g.declare(0, &crossbow(), Declaration { flurry: 1, aim: 4 }),
+            Err("o Mirar vai de 1 a 3 Ticks".into())
+        );
+    }
+
+    fn pt(x: i32, y: i32) -> Point {
+        Point::new(x, y).unwrap_or_else(|_| std::process::abort())
+    }
+
+    #[test]
+    fn the_blow_refuses_the_move() {
+        let mut f = Fita::new(Mode::Pgr, 1);
+        // Adaga: P 2, G 1: o Golpe cai no Tick 3
+        assert!(f.declare(0, &dagger(), PLAIN).is_ok());
+        let mut bodies = BTreeMap::new();
+        bodies.insert(
+            0,
+            Body {
+                pos: pt(500, 500),
+                radius: 30,
+                side: 0,
+                standing: true,
+                overhead_lift: 0,
+                reach: 100,
+                height: 170,
+                support: Support::Biped,
+            },
+        );
+        let order = Order::GoTo {
+            dest: pt(900, 500),
+            speed: 100,
+            jump: false,
+        };
+        let orders: BTreeMap<u32, Order> = [(0, order)].into_iter().collect();
+        let paces: BTreeMap<u32, Pace> = [(
+            0,
+            Pace {
+                movement_cm: 100,
+                dash_cm: 100,
+                run_cm: 100,
+            },
+        )]
+        .into_iter()
+        .collect();
+        let (nb, no) = (BTreeMap::new(), BTreeMap::new());
+        f.step(&nb, &no, Field::default(), &paces);
+        f.step(&nb, &no, Field::default(), &paces);
+        let out = f.step(&bodies, &orders, Field::default(), &paces);
+        assert_eq!(out.refused.get(&0), Some(&MoveRefusal::Blow));
+        assert_eq!(out.tick.positions.get(&0), Some(&pt(500, 500)));
+        assert_eq!(
+            refusal_text("Lobo", MoveRefusal::Blow),
+            "Lobo não andou: no Tick do Golpe não se anda."
+        );
+    }
+
+    #[test]
+    fn every_guard_shown_is_the_engines() {
+        for mode in [Mode::Pgr, Mode::Simplified] {
+            let mut f = Fita::new(mode, 3);
+            assert!(f.declare(0, &crossbow(), PLAIN).is_ok());
+            assert!(
+                f.declare(1, &dagger(), Declaration { flurry: 3, aim: 0 })
+                    .is_ok()
+            );
+            // a fita de agora em diante, contra o relógio andando Tick a Tick
+            let shown = f.columns(1, 14);
+            let mut clock = f.clock().clone();
+            let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+            for col in &shown {
+                assert_eq!(col.tick, clock.tick());
+                for (i, cell) in col.cells.iter().enumerate() {
+                    let id = u32::try_from(i).unwrap_or(0);
+                    assert_eq!(
+                        cell.map(|c| c.guard),
+                        clock.guard(id),
+                        "{mode:?} Tick {}",
+                        col.tick
+                    );
+                    assert_eq!(cell.map(|c| c.phase), clock.phase(id));
+                }
+                step(&mut clock, &nb, &no, Field::default(), &np);
+            }
+            // a Recuperação da Rajada de 3 cobra −2 por golpe (a regra é do motor; aqui só se confere que a
+            // célula a traz)
+            let rec = shown[5].cells[1].map(|c| (c.phase, c.guard));
+            assert_eq!(rec, Some((TimingPhase::Recovery, -6)), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn the_html_has_one_row_per_piece_and_the_phase_in_text() {
+        let mut f = Fita::new(Mode::Pgr, 2);
+        assert!(f.declare(1, &dagger(), PLAIN).is_ok());
+        let names = vec!["Lobo <1>".to_string(), "Orc".to_string()];
+        let h = html(&names, &f.window(), f.clock().tick(), (0, 1));
+        assert_eq!(h.matches("<tr><th scope=\"row\"").count(), 2);
+        assert!(h.contains("Lobo &lt;1&gt;"));
+        assert!(h.contains("aria-label=\"Tick 1, Orc: Preparo, Defesa \u{2212}2\">P</td>"));
+        assert!(h.contains("aria-label=\"Tick 3, Orc: Golpe, Defesa \u{2212}4\">G</td>"));
+        assert_eq!(h.matches("tabindex=\"0\"").count(), 1);
+        assert_eq!(
+            h.matches("fita-agora\"").count() + h.matches("fita-agora ").count(),
+            2
+        );
+    }
+
+    #[test]
+    fn the_window_keeps_two_past_ticks() {
+        let mut f = Fita::new(Mode::Pgr, 1);
+        let (nb, no, np) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+        assert_eq!(f.window().first().map(|c| c.tick), Some(1));
+        for _ in 0..5 {
+            f.step(&nb, &no, Field::default(), &np);
+        }
+        let w = f.window();
+        assert_eq!(w.len(), WIDTH as usize);
+        assert_eq!(w.first().map(|c| c.tick), Some(4));
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod catalog_tests {
+    use std::path::{Path, PathBuf};
+
+    use super::*;
+
+    fn content() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")
+    }
+
+    fn real() -> Vec<Weapon> {
+        let text = std::fs::read_to_string(content().join("data/regras.json")).unwrap_or_default();
+        let rules = centelha_data::parse_sheet_rules(&text);
+        let weapons = centelha_data::load_weapons(&content());
+        match (rules, weapons) {
+            (Ok(r), Ok(w)) => catalog(&r, &w),
+            _ => Vec::new(),
+        }
+    }
+
+    fn named(list: &[Weapon], name: &str) -> Weapon {
+        list.iter()
+            .find(|w| w.name == name)
+            .cloned()
+            .unwrap_or_else(|| std::process::abort())
+    }
+
+    #[test]
+    fn the_catalog_crossbow_and_light_flurry_are_the_books() {
+        let list = real();
+        assert!(list.len() > 20, "o catálogo leu: {}", list.len());
+        // a Besta Média do catálogo, declarada no Tick 1
+        let crossbow = named(&list, "Besta Média");
+        assert_eq!(crossbow.line, Ok((9, 1, 2)));
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert!(
+            f.declare(0, &crossbow, Declaration { flurry: 1, aim: 0 })
+                .is_ok()
+        );
+        let r: Vec<&str> = f
+            .columns(1, 13)
+            .iter()
+            .map(|c| c.cells[0].map_or("-", |x| phase_letter(x.phase)))
+            .collect();
+        assert_eq!(
+            r,
+            [
+                "P", "P", "P", "P", "P", "P", "P", "P", "P", "G", "R", "R", ""
+            ]
+        );
+        // a Rajada de 3 da arma leve do catálogo
+        let light = list
+            .iter()
+            .find(|w| w.flurry_cap >= 3 && w.line.as_ref().is_ok_and(|l| l.1 == 1))
+            .cloned()
+            .unwrap_or_else(|| std::process::abort());
+        let (p, _, rec) = light.line.clone().unwrap_or((0, 0, 0));
+        let mut g = Fita::new(Mode::Pgr, 1);
+        let t = g.declare(0, &light, Declaration { flurry: 3, aim: 0 });
+        assert_eq!(
+            t.map(|t| (t.windup(), t.blows(), t.recovery())),
+            Ok((p, 3, rec + 2)),
+            "{}",
+            light.name
+        );
+        // a arma sem linha no livro fica na lista com a recusa
+        assert!(
+            list.iter()
+                .any(|w| w.line == Err("sem linha no livro".into()))
+        );
+    }
+}

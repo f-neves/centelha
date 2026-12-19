@@ -377,6 +377,17 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// O Tick com todas as peças livres no relógio (as ordens andam inteiras).
+    #[allow(unused_qualifications)]
+    fn run_free(
+        s: &crate::scene::Scene,
+        b: &crate::board::Board,
+        plans: &mut crate::tick::Plans,
+    ) -> Vec<crate::tick::Move> {
+        let mut f = crate::fita::Fita::new(centelha_grid::clock::Mode::Pgr, s.pieces.len());
+        crate::tick::run(s, b, plans, &mut f).0
+    }
     use crate::board::{Board, Outcome, climb_text, point};
     use crate::doors::Look;
     use crate::scene::{TOKEN_R_CM, dist_to_segment};
@@ -780,7 +791,7 @@ mod tests {
 
     #[test]
     fn the_jump_from_the_platform_lands_and_stops() {
-        use crate::tick::{Plan, run};
+        use crate::tick::Plan;
         let mut s = scene(&arts(16)).expect("sala");
         let b = Board::new(&s);
         let goal = p(1880, 520);
@@ -845,7 +856,7 @@ mod tests {
         // o Tick: a peça para no pouso, com a altura da queda, e a ordem acaba
         let mut plans = vec![None; 16];
         plans[10] = Some(Plan::Jump(j.path[1..].to_vec()));
-        let moves = run(&s, &b, &mut plans);
+        let moves = run_free(&s, &b, &mut plans);
         let m = moves.iter().find(|m| m.piece == 10).expect("andou");
         assert_eq!(m.to, (j.down.land.x(), j.down.land.y()));
         assert_eq!(m.fall, Some(300));
@@ -853,7 +864,7 @@ mod tests {
         // no próximo Tick ela fica no pouso
         s.pieces[10].cm = m.to;
         s.pieces[10].pos = s.foot(m.to);
-        assert!(run(&s, &b, &mut plans).iter().all(|m| m.piece != 10));
+        assert!(run_free(&s, &b, &mut plans).iter().all(|m| m.piece != 10));
         assert_eq!(s.pieces[10].pos.y, 0.0);
     }
 
