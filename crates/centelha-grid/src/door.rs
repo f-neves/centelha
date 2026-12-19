@@ -7,7 +7,8 @@
 //!
 //! Quem pode o quê:
 //! - abrir e fechar: o Mestre e as peças dele (NPC) sempre; o jogador só na abertura com `quem_abre: todos`, e
-//!   nunca na porta secreta que ele não conhece (para ele ali é um muro);
+//!   nunca na porta secreta que ele não conhece (para ele ali é um muro, e a recusa é a mesma do muro, na
+//!   variante e na frase);
 //! - revelar: só o Mestre.
 //!
 //! A porta secreta aberta à vista ("Porta secreta aberta à vista (19/12/2026)", na DECISOES): se ela se abre, pelo
@@ -25,7 +26,7 @@
 
 use crate::geometry::Point;
 use crate::hash::Canonical;
-use crate::map::{DoorState, Map, Opener, OpeningKind};
+use crate::map::{DoorState, Map, Opener};
 use crate::sight::{Sight, Viewer};
 
 /// Os pontos do eixo olhados (os de dentro, de 1/8 a 7/8).
@@ -56,10 +57,9 @@ pub enum DoorAction {
 /// Por que a mesa recusou a ação na porta. A recusa não muda nada.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DoorRefusal {
-    /// O muro dado não é uma abertura do mapa.
+    /// O muro dado não é uma abertura do mapa; para o jogador, também a porta secreta não revelada, que para ele
+    /// é um muro (a mesma variante e a mesma frase, para a recusa não dizer que ali há porta).
     NotAnOpening,
-    /// Para o jogador, a porta secreta não revelada é um muro.
-    UnknownToPlayers,
     /// A abertura é do Mestre (`quem_abre: mestre`).
     MasterOpens,
     /// Já está aberta.
@@ -79,7 +79,6 @@ impl DoorRefusal {
     pub fn text(self) -> &'static str {
         match self {
             Self::NotAnOpening => "aqui não há porta nem janela",
-            Self::UnknownToPlayers => "aqui não há porta nem janela",
             Self::MasterOpens => "só o Mestre abre esta",
             Self::AlreadyOpen => "já está aberta",
             Self::AlreadyClosed => "já está fechada",
@@ -166,7 +165,7 @@ impl Doors {
         let hidden = o.secret() && !now.revealed;
         if actor == DoorActor::Player {
             if hidden {
-                return Err(DoorRefusal::UnknownToPlayers);
+                return Err(DoorRefusal::NotAnOpening);
             }
             if action != DoorAction::Reveal && o.opener() == Opener::Master {
                 return Err(DoorRefusal::MasterOpens);
@@ -192,9 +191,8 @@ impl Doors {
                     return Err(DoorRefusal::AlreadyOpen);
                 }
                 next.state = DoorState::Open;
-                let seen = hidden
-                    && o.kind() == OpeningKind::Door
-                    && sees_opening(map, &self.states(), watchers, wall);
+                // só a porta é secreta: o mapa recusa a janela secreta (`MapError::SecretOpening`)
+                let seen = hidden && sees_opening(map, &self.states(), watchers, wall);
                 next.revealed |= seen;
                 seen
             }
