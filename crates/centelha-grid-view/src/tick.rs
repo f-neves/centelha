@@ -517,7 +517,11 @@ mod tests {
             ranged: false,
             reload: false,
         };
-        let plain = crate::fita::Declaration { flurry: 1, aim: 0 };
+        let plain = crate::fita::Declaration {
+            flurry: 1,
+            aim: 0,
+            charge: false,
+        };
         assert!(f.declare(0, &light, plain).is_ok());
         // Tick 1, Preparo: sem ordem
         let mut none: Plans = vec![None];
@@ -558,7 +562,11 @@ mod tests {
             ranged: false,
             reload: false,
         };
-        let plain = crate::fita::Declaration { flurry: 1, aim: 0 };
+        let plain = crate::fita::Declaration {
+            flurry: 1,
+            aim: 0,
+            charge: false,
+        };
         assert!(f.declare(0, &slow, plain).is_ok());
         let mut plans = vec![Some(Plan::Go(vec![far]))];
         let (moves, refused) = run(&s, &b, &mut plans, &mut f);

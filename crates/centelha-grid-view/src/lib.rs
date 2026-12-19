@@ -67,6 +67,10 @@ pub mod ids {
     pub const FITA_FLURRY: &str = "grid-fita-rajada";
     pub const FITA_AIM: &str = "grid-fita-mirar";
     pub const FITA_DECLARE: &str = "grid-fita-declarar";
+    pub const FITA_CHARGE: &str = "grid-fita-investida";
+    pub const FITA_EVENT: &str = "grid-fita-evento";
+    pub const FITA_AMOUNT: &str = "grid-fita-quanto";
+    pub const FITA_EVENT_GO: &str = "grid-fita-aplicar";
     pub const FITA_MODE: &str = "grid-fita-modo";
     pub const FITA_MSG: &str = "grid-fita-aviso";
     pub const FITA_GUARD: &str = "grid-fita-defesa";
