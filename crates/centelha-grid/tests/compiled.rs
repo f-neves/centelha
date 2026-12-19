@@ -278,6 +278,9 @@ fn the_order_and_the_shape_are_refused_while_reading() {
     // a primeira classe com raio 0 (zigue-zague 0)
     let radius = [h.clone(), vec![0, 0, 1, 0], endless.to_vec()].concat();
     assert_eq!(refused(&radius), CompiledError::RadiusOrder);
+    // duas classes de raio 25 (zigue-zague 50) seguidas: a segunda não é maior que a primeira
+    let twice = [h.clone(), vec![0, 0, 2, 50, 0, 0, 0, 50], endless.to_vec()].concat();
+    assert_eq!(refused(&twice), CompiledError::RadiusOrder);
     // a classe de raio 25 (zigue-zague 50) com 4 índices de triângulo
     let triangles = [h.clone(), vec![0, 0, 1, 50, 0, 0, 4], endless.to_vec()].concat();
     assert_eq!(refused(&triangles), CompiledError::TriangleCount);
