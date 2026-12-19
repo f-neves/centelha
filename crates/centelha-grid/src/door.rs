@@ -361,12 +361,16 @@ fn mul_wide(a: u128, b: u128) -> (u128, u128) {
 ///   vão sobe [`OPENING_HEIGHT_CM`] acima do piso: o que se alcança é o vão, e não o muro.
 ///
 /// A conta é exata, em inteiros. Muro que não é abertura, ou que não existe: `false`. Raio ou alcance fora do
-/// limite: o erro do [`Shape::within`](crate::geometry::Shape::within) (`BadRadius`, `BadReach`). A porta
-/// secreta não revelada também entra aqui; quem barra o jogador nela é o [`Doors::apply`], com a recusa do muro.
+/// limite: o erro do [`Shape::within`](crate::geometry::Shape::within) (`BadRadius`, `BadReach`). Para o
+/// `DoorActor::Player`, a porta secreta não revelada em `doors` dá a mesma resposta do muro comum (`false`, e os
+/// mesmos erros), seja qual for a distância: a resposta não denuncia a porta, chamada antes ou depois do
+/// [`Doors::apply`].
 ///
 /// [`reaches`]: crate::elevation::reaches
 pub fn reaches_opening(
     map: &Map,
+    doors: &Doors,
+    actor: DoorActor,
     piece: Viewer,
     reach: i32,
     wall: usize,
@@ -377,7 +381,12 @@ pub fn reaches_opening(
     if !(0..=RADIUS_MAX).contains(&piece.radius) {
         return Err(GridError::BadRadius);
     }
-    if !map.openings().iter().any(|o| o.wall() == wall) {
+    let Some(o) = map.openings().iter().find(|o| o.wall() == wall) else {
+        return Ok(false);
+    };
+    // para o jogador, a secreta não revelada é muro: a mesma resposta do muro comum, em qualquer ordem de chamada
+    let hidden = o.secret() && !doors.get(wall).is_some_and(|d| d.revealed);
+    if actor == DoorActor::Player && hidden {
         return Ok(false);
     }
     let Some(w) = map.walls().get(wall).copied() else {

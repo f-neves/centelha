@@ -1,7 +1,7 @@
 //! O alcance para abrir porta ("Alcance para abrir porta (19/12/2026)", na DECISOES): a borda da base chega ao
 //! vão dentro do alcance de toque, com a altura contada como no ataque (CB4).
 
-use centelha_grid::door::{OPENING_HEIGHT_CM, reaches_opening};
+use centelha_grid::door::{DoorAction, DoorActor, Doors, OPENING_HEIGHT_CM, reaches_opening};
 use centelha_grid::map::Map;
 use centelha_grid::sight::Viewer;
 use centelha_grid::{GridError, Point};
@@ -46,8 +46,10 @@ fn piece(x: i32, y: i32, radius: i32, foot: i32, height: i32) -> Viewer {
     }
 }
 
+/// O alcance do Mestre, com as portas no estado inicial.
 fn reach(m: &Map, v: Viewer, r: i32, wall: usize) -> bool {
-    reaches_opening(m, v, r, wall).unwrap_or_else(|e| bad(&format!("{e}")))
+    reaches_opening(m, &Doors::new(m), DoorActor::Master, v, r, wall)
+        .unwrap_or_else(|e| bad(&format!("{e}")))
 }
 
 /// No plano: a borda da base até a borda do vão (o eixo mais a metade da espessura), borda incluída, de frente,
@@ -113,6 +115,10 @@ fn the_height_counts_as_in_the_attack() {
     let over = piece(500, 580, 30, 230, 170);
     assert!(reach(&m, over, 50, 1));
     assert!(!reach(&m, over, 49, 1));
+    // colada no plano (g = 0), 50 acima do vão de 0 a 200: o alcance 50 chega, o 49 não
+    let touching = piece(500, 540, 30, 250, 170);
+    assert!(reach(&m, touching, 50, 1));
+    assert!(!reach(&m, touching, 49, 1));
     // só com base: o vão vai de 100 a 300
     let m = map_with("", &door(20, r#", "base": 100"#));
     let over = piece(500, 580, 30, 330, 170);
@@ -149,14 +155,34 @@ fn only_openings_and_the_limits() {
     // a janela também é abertura
     assert!(reach(&m, piece(150, 140, 20, 0, 170), 15, 3));
     assert!(!reach(&m, piece(150, 140, 20, 0, 170), 14, 3));
-    assert_eq!(reaches_opening(&m, v, -1, 1), Err(GridError::BadReach));
-    assert_eq!(reaches_opening(&m, v, 100_001, 1), Err(GridError::BadReach));
     assert_eq!(
-        reaches_opening(&m, piece(300, 520, 4097, 0, 170), 10, 1),
+        reaches_opening(&m, &Doors::new(&m), DoorActor::Master, v, -1, 1),
+        Err(GridError::BadReach)
+    );
+    assert_eq!(
+        reaches_opening(&m, &Doors::new(&m), DoorActor::Master, v, 100_001, 1),
+        Err(GridError::BadReach)
+    );
+    assert_eq!(
+        reaches_opening(
+            &m,
+            &Doors::new(&m),
+            DoorActor::Master,
+            piece(300, 520, 4097, 0, 170),
+            10,
+            1
+        ),
         Err(GridError::BadRadius)
     );
     assert_eq!(
-        reaches_opening(&m, piece(300, 520, -1, 0, 170), 10, 1),
+        reaches_opening(
+            &m,
+            &Doors::new(&m),
+            DoorActor::Master,
+            piece(300, 520, -1, 0, 170),
+            10,
+            1
+        ),
         Err(GridError::BadRadius)
     );
 }
@@ -220,4 +246,44 @@ fn the_exact_count_agrees_with_the_real_one() {
         }
     }
     assert!(checked > 5000, "{checked}");
+}
+
+/// Para o jogador, a secreta não revelada responde como o muro comum, em todas as distâncias e nos erros; para o
+/// Mestre e o NPC, e para o jogador depois de revelada, ela é porta.
+#[test]
+fn the_hidden_secret_answers_like_a_wall() {
+    // o muro comum 0 de (0, 500) a (200, 500) e a porta secreta 1 de (400, 500) a (600, 500), com a mesma
+    // espessura: a peça a (100 + x, y) do muro e a (500 + x, y) da porta está à mesma distância dos dois
+    let m = map_with(
+        "",
+        r#"{"de": [0, 500], "ate": [200, 500], "espessura": 20, "tapa": true},
+        {"de": [400, 500], "ate": [600, 500], "espessura": 20, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "mestre"}"#,
+    );
+    let hidden = Doors::new(&m);
+    let mut shown = Doors::new(&m);
+    assert_eq!(
+        shown.apply(&m, DoorActor::Master, DoorAction::Reveal, 1, &[]),
+        Ok(true)
+    );
+    let ask = |doors: &Doors, actor, x: i32, y: i32, r: i32, wall: usize| {
+        reaches_opening(&m, doors, actor, piece(x, y, 30, 0, 170), r, wall)
+    };
+    let mut close = 0;
+    for dx in [-90, 0, 90] {
+        for y in [500, 540, 560, 600, 900] {
+            for r in [-1, 0, 20, 100, 500, 100_001] {
+                let wall = ask(&hidden, DoorActor::Player, 100 + dx, y, r, 0);
+                let secret = ask(&hidden, DoorActor::Player, 500 + dx, y, r, 1);
+                assert_eq!(secret, wall, "{dx} {y} {r}");
+                // o Mestre, o NPC e o jogador depois da revelação veem a porta
+                let door = ask(&hidden, DoorActor::Master, 500 + dx, y, r, 1);
+                assert_eq!(ask(&hidden, DoorActor::Npc, 500 + dx, y, r, 1), door);
+                assert_eq!(ask(&shown, DoorActor::Player, 500 + dx, y, r, 1), door);
+                close += usize::from(door == Ok(true));
+            }
+        }
+    }
+    // os casos passam por portas alcançadas, que para o jogador escondido dão false
+    assert!(close > 10, "{close}");
 }
