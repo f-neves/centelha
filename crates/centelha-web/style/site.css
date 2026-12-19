@@ -3669,7 +3669,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
 .grid-fita-barra { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .5rem; }
 .grid-fita-barra input[type="number"] { width: 3.5rem; }
-.grid-fita-barra select { max-width: 22rem; }
+.grid-fita-barra select { max-width: min(22rem, 65vw); }
+.grid-fita-barra label { max-width: 100%; }
 .grid-fita-aviso, .grid-fita-defesa { min-height: 1.4em; margin: .3rem 0; }
 .grid-fita-defesa { font-weight: 600; }
 .fita-grade { border-collapse: separate; border-spacing: 2px; min-width: 40rem; }

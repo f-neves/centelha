@@ -5378,7 +5378,10 @@ async function checkGridFita(page, say0, STATE) {
   }
   const box = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td[data-p=\"1\"][data-t=\"8\"]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
-  if ((await shown()) !== (await label(1, 8))) say(`o ponteiro na célula (1, 8) mostrou "${await shown()}"`);
+  await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const over = await page.eval("(() => { const e = document.elementFromPoint(" + box.x + ", " + box.y + "); const c = e && e.closest('td[data-p]'); return c ? [Number(c.dataset.p), Number(c.dataset.t)] : null; })()");
+  if (JSON.stringify(over) !== '[1,8]') say(`o ponteiro não ficou sobre a célula (1, 8), e sim ${JSON.stringify(over)}`);
+  else if ((await shown()) !== (await label(1, 8))) say(`o ponteiro na célula (1, 8) mostrou "${await shown()}"`);
   const contrast = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td.fita-golpe'); if (!c) return null; const s = getComputedStyle(c); return [s.color, s.backgroundColor]; })()");
   if (!contrast) say('nenhuma célula de Golpe na tabela');
   // O simplificado: a Recuperação da Rajada cobra −2, e não −6.
