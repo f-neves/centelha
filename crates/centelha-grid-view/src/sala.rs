@@ -1625,6 +1625,63 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_players_door_states_follow_the_players_map_with_the_secret_first() {
+        // a sugestão da revisão (G022): com a secreta antes das portas comuns na lista de muros, os índices do Mestre
+        // e os dos jogadores deixam de coincidir; o que barra e a visão do jogador têm de ser os da sala de sempre
+        let line = r#"
+    { "de": [300, 700], "ate": [500, 700], "espessura": 20, "tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "mestre" },"#;
+        assert!(MAP_JSON.contains(line));
+        let first = MAP_JSON.replace(line, "").replacen(
+            "\"muros\": [",
+            &["\"muros\": [", line].concat(),
+            1,
+        );
+        let mut usual = scene(&arts(16)).expect("a sala abre");
+        let mut moved = from_json(&first, &arts(16)).expect("a sala com a secreta primeiro");
+        assert_eq!(
+            doors(&mut moved)
+                .doors()
+                .iter()
+                .map(|d| d.wall)
+                .collect::<Vec<_>>(),
+            vec![0, 3, 10],
+            "a secreta é o muro 0, a janela o 3, a porta o 10"
+        );
+        let seen = |s: &mut Scene| {
+            doors(s).set_as_player(true);
+            let d = s.doors.as_ref().expect("portas");
+            let mut walls: Vec<_> = d
+                .path_walls()
+                .iter()
+                .map(|w| {
+                    let (a, b) = (w.a(), w.b());
+                    let key = |q: Point| (q.x(), q.y());
+                    if key(a) <= key(b) {
+                        (key(a), key(b))
+                    } else {
+                        (key(b), key(a))
+                    }
+                })
+                .collect();
+            walls.sort_unstable();
+            let sight = d.sight();
+            let points: Vec<Point> = (0..=10)
+                .flat_map(|i| (0..=7).map(move |j| p(i * 200, j * 200 + 50)))
+                .collect();
+            let clear: Vec<bool> = points
+                .iter()
+                .flat_map(|&a| points.iter().map(move |&b| (a, b)))
+                .map(|(a, b)| sight.clear(a, b))
+                .collect();
+            doors(s).set_as_player(false);
+            (walls, clear)
+        };
+        assert_eq!(seen(&mut usual), seen(&mut moved), "a porta 9 aberta");
+        assert!(master_click(&mut usual, DOOR) && master_click(&mut moved, 10));
+        assert_eq!(seen(&mut usual), seen(&mut moved), "a porta 9 fechada");
+    }
+
     type PlayerView = (
         Vec<(usize, door_view::Door)>,
         Option<(usize, usize)>,
@@ -1671,9 +1728,19 @@ mod tests {
 
     #[test]
     fn the_hidden_secret_door_looks_like_a_plain_wall_to_the_player() {
-        // o canário na tela: a sala com a porta secreta escondida e a mesma sala com aquele trecho de muro comum (o
-        // muro do meio a oeste da porta 9 inteiro, como a versão dos jogadores o junta) dão ao jogador a mesma vista,
-        // depois da mesma recusa no mesmo trecho
+        hidden_secret_canary(false);
+    }
+
+    #[test]
+    fn the_secret_door_opened_by_the_master_far_from_sight_still_looks_like_a_wall() {
+        // a sugestão da revisão (G022): a secreta aberta pelo Mestre, longe da vista, segue um muro para o jogador
+        hidden_secret_canary(true);
+    }
+
+    /// O canário na tela: a sala com a porta secreta escondida (fechada, ou aberta pelo Mestre sem ninguém ver) e a
+    /// mesma sala com aquele trecho de muro comum (o muro do meio a oeste da porta 9 inteiro, como a versão dos
+    /// jogadores o junta) dão ao jogador a mesma vista, depois da mesma recusa no mesmo trecho.
+    fn hidden_secret_canary(open: bool) {
         let mut plain = MAP_JSON.replace(
             r#"{ "de": [0, 700], "ate": [300, 700], "espessura": 20, "tapa": true }"#,
             r#"{ "de": [0, 700], "ate": [800, 700], "espessura": 20, "tapa": true }"#,
@@ -1688,6 +1755,11 @@ mod tests {
             plain = plain.replace(gone, "");
         }
         let mut secret = scene(&arts(16)).expect("a sala abre");
+        if open {
+            assert!(master_click(&mut secret, SECRET), "o Mestre abre");
+            let d = doors(&mut secret).at(SECRET).expect("porta");
+            assert!(d.is_open() && d.hidden(), "aberta e ainda secreta");
+        }
         let mut wall = from_json(&plain, &arts(16)).expect("a sala sem a porta secreta");
         let near = body_at(400, 790);
         let tried = (
