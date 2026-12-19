@@ -67,7 +67,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
             pos: pt(r.range(-2000, 2000), r.range(-2000, 2000)),
             radius: [25, 25, 50, 100][(r.next() % 4) as usize],
             side: id % 2,
-            standing: r.next() % 10 != 0,
+            standing: !r.next().is_multiple_of(10),
             overhead_lift: r.next() % 400,
             reach: [100, 150, 300][(r.next() % 3) as usize],
             height: 170,
@@ -77,7 +77,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
     }
     let mut orders = BTreeMap::new();
     for id in 0..tokens {
-        if r.next() % 5 == 0 {
+        if r.next().is_multiple_of(5) {
             continue;
         }
         let speed = r.range(100, 1200);
@@ -135,7 +135,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
                 run_cm: movement_cm * 2 + r.range(0, 300),
             },
         );
-        if r.next() % 2 == 0 {
+        if r.next().is_multiple_of(2) {
             continue;
         }
         let lines = [(1, 1, 3), (2, 1, 3), (3, 1, 3), (9, 1, 2)];
@@ -150,9 +150,9 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
         }
         let action = Action {
             timing: t,
-            charge: r.next() % 4 == 0,
-            jumping: r.next() % 8 == 0,
-            off_hand_guard: r.next() % 8 == 0,
+            charge: r.next().is_multiple_of(4),
+            jumping: r.next().is_multiple_of(8),
+            off_hand_guard: r.next().is_multiple_of(8),
         };
         let _ = clock.apply(ClockEvent::Declare { piece: id, action });
     }
