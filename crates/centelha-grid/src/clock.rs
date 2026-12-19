@@ -483,20 +483,21 @@ impl Clock {
     }
 
     fn stride_of(&self, p: &PieceClock) -> Option<Stride> {
+        // a ação que acaba sai do relógio no `advance`, e a queda a interrompe: na dívida e na Recuperação da queda
+        // não há ação em curso
         let kind = p.running.as_ref().map(|r| r.action.kind);
-        let runs = match (self.phase_of(p), kind) {
-            (TimingPhase::Idle | TimingPhase::Debt | TimingPhase::FallRest, _) => false,
-            (_, Some(ActionKind::Run)) => true,
-            (
-                TimingPhase::Windup,
-                Some(ActionKind::Strike {
-                    charge: true,
-                    reload: false,
-                    ..
-                }),
-            ) => true,
-            _ => false,
-        };
+        let runs = matches!(
+            (self.phase_of(p), kind),
+            (_, Some(ActionKind::Run))
+                | (
+                    TimingPhase::Windup,
+                    Some(ActionKind::Strike {
+                        charge: true,
+                        reload: false,
+                        ..
+                    }),
+                )
+        );
         runs.then(|| Stride::after(p.run_streak))
     }
 
