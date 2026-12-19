@@ -29,7 +29,8 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - `Board`, o estado de um combate:
      - `map: u64`, o XXH64 do `Map::to_json()` do Mestre;
      - `seq: u64`, o último evento aplicado;
-     - `clock: Clock`, `doors: Doors` e `pieces: ById<Piece>`.
+     - `clock: Clock`, `doors: Doors` e `pieces: ById<Piece>`;
+     - `orders: ById<Order>`, as ordens de movimento do Tick que ainda não fechou (fatia 3).
    - O mapa vai por referência. Ele nunca entra no instantâneo; a função guarda o mapa e o compilado no isolado. Mapa que não casa com o `map` do estado é recusado (`MapMismatch`).
    - `Piece`:
      - o corpo que o Tick usa (`Body`): posição, raio, lado, se está de pé, FAH, alcance, altura e apoio. O pé vem do chão do mapa, como no Tick;
@@ -44,9 +45,10 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
      - `Face`;
      - os eventos do relógio com a peça: declarar, desistir, ação fora de hora, espelho, limiar, sem alvo e queda;
      - `Door { piece, wall, action }`, com `piece` a peça que age (sem peça, só o Mestre, pelo controle dele);
-     - `Initiative { rolls }`;
-     - `CloseTick`;
-     - `Undo`.
+     - `Initiative { rolls }`: `(peça, iniciativa, 1d6)`, a entrada a partir do Tick de agora; recusada inteira se alguma peça não existe, já está no relógio ou vem repetida (para rolar de novo, o Mestre desfaz). A iniciativa e o 1d6 vão para as chaves da peça, e a peça sem chave entra e fica no fim do bloco;
+     - `Order { piece, order }`: a ordem de movimento para o Tick (`tick::Order`), do dono ou do Mestre, para peça no relógio. A fase de agora (`move_cap`) confere na ordem e de novo no fechamento; a peça livre anda até o Deslocamento de Batalha;
+     - `CloseTick`: roda o Tick com as ordens pendentes. No Tick, a porta secreta aberta e ainda escondida barra todas as peças como muro (leitura: não vaza, e a recusa de passo é a de um muro comum);
+     - `Undo { seq }`: desfaz o último evento que ainda vale (item 8).
    - `validate(&Board, &Map, Role, &Intent) -> Result<Vec<Event>, Refusal>` é pura. Devolve os eventos com o resultado já resolvido, ou a recusa com a frase.
    - `apply(&mut Board, &Map, &Event) -> Result<(), ApplyError>` aplica um evento. O erro só aparece quando o evento não casa com o estado (o `seq` fora de ordem, a peça que não existe, o mapa trocado), e aí nada muda.
 
@@ -70,8 +72,9 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    | `virada` | `Faced` | a peça e a direção |
    | `relogio` | `Clock` | o `ClockEvent` aplicado |
    | `porta` | `Door` | o muro, o estado e se revelou |
-   | `entrada` | `Entered` | a entrada de cada peça (`Entry`) e as chaves |
-   | `tick` | `TickClosed` | o Tick, as posições e as recusas de passo |
+   | `entrada` | `Entered` | a entrada de cada peça (`Entry`), a iniciativa e o 1d6 |
+   | `ordem` | `Ordered` | a peça e a ordem de movimento do Tick |
+   | `tick` | `TickClosed` | o Tick, as posições que mudaram, as recusas de passo e os saltos para baixo |
    | `desfeito` | `Reverted` | o `seq` desfeito |
 
 5. **O JSON.**
@@ -88,9 +91,10 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - Os limites do formato: até 1024 peças (`MAX_PIECES`), no tabuleiro e no relógio, e até `MAX_OPENINGS` portas, o teto do mapa. Uma mesa maior pede uma versão nova do instantâneo.
    - O instantâneo guarda o `seq` do último evento, e a função só usa o instantâneo se o `seq` dele bater com o último `seq` gravado. Se não bater, o estado se refaz pelos eventos.
    - O que a leitura recusa, ou a versão desconhecida, cai no item 1: o estado se refaz pelos eventos.
+   - A fatia 3 pôs as ordens pendentes no fim da versão 1, mudada no lugar porque ainda não havia combate gravado nem fixture publicada. A partir da fatia 4, quando as fixtures forem publicadas, a versão 1 fica congelada: mudar o formato pede a versão 2.
 
 7. **O hash.**
-   - `Board::write(&mut Canonical)` põe no hash: o mapa, o `seq`, o relógio (`Clock::write`), as portas (`Doors::write`) e as peças em ordem de número.
+   - `Board::write(&mut Canonical)` põe no hash: o mapa, o `seq`, o relógio (`Clock::write`), as portas (`Doors::write`), as peças e as ordens pendentes, em ordem de número.
    - O hash do estado inteiro é só do Mestre, da função e dos testes. Para o jogador ele deixaria testar palpites sobre o que está escondido (plano §4.4). O `hash_visao` por audiência vem com a projeção.
 
 8. **Desfazer: linear, só o último evento que ainda vale.**
@@ -99,6 +103,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - O estado sem o evento se refaz a partir do instantâneo do começo do Tick, guardado a cada `CloseTick`, aplicando os eventos que ainda valem depois dele.
    - O `CloseTick` só se desfaz se for o último que ainda vale. Desfeito, o estado volta ao instantâneo dele.
    - Se o instantâneo do começo do Tick não estiver guardado ou for recusado, o desfazer refaz pelos eventos desde o começo do combate, como no item 1.
+   - No motor: `replay(base, &Map, eventos depois do base)` refaz o estado (pula os desfeitos), e `undo(base, &Map, Role, eventos, seq)` devolve o `desfeito` e o estado refeito. Os dois são puros. Desfazer um desfeito é recusado. Se o último evento que vale está no `base` ou antes, a recusa pede um `base` mais antigo. O `apply` sozinho não aplica o `desfeito`.
 
 9. **A rolagem fica com a mesa nesta frente.**
    - A iniciativa, o 1d6 de desempate e o que a queda pede chegam com o valor na intenção do Mestre.
