@@ -591,10 +591,18 @@ pub fn order_text(tick: u32, names: &[&str]) -> String {
 /// O texto da célula para o leitor de tela e para a linha da Defesa: a fase, a Defesa, o contrapé do Tick e, na
 /// ação em curso, o contrapé que vale para ela (o do Tick da declaração).
 pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
+    let mut t = String::from("Tick ");
+    t.push_str(&tick.to_string());
+    t.push_str(", ");
+    t.push_str(name);
+    t.push_str(": ");
     let Some(c) = cell else {
-        return format!("Tick {tick}, {name}: fora da luta");
+        t.push_str("fora da luta");
+        return t;
     };
-    let mut t = format!("Tick {tick}, {name}: {}, {}", c.name(), guard_text(c.guard));
+    t.push_str(c.name());
+    t.push_str(", ");
+    t.push_str(&guard_text(c.guard));
     if c.off_balance > 0 {
         t.push_str(", contrapé ");
         t.push_str(&off_balance_text(c.off_balance));
@@ -1265,6 +1273,27 @@ mod tests {
             c.map(|c| (c.letter(), c.name(), c.class())),
             Some(("F", "fora da luta", "fita-entrada"))
         );
+    }
+
+    #[test]
+    fn the_base_tick_moves_the_whole_entry() {
+        // leitura Q4: na surpresa, a mesa passa o Tick base; com 7, a maior entra no 7 e as outras depois dele
+        let f = Fita::entering(Mode::Pgr, 3, 7, &[(0, 13), (1, 12), (2, 5)]);
+        let mut first = ["F"; 6].to_vec();
+        first.push("");
+        assert_eq!(row(&f, 0, 1, 7), first);
+        assert_eq!(row(&f, 1, 7, 2), ["F", ""]);
+        assert_eq!(row(&f, 2, 7, 3), ["F", "F", ""]);
+        // o contrapé na entrada: 0, 1 e 2 dados, nos Ticks 7, 8 e 9
+        assert_eq!(
+            [
+                dice(&f, 0, 7, 1)[0],
+                dice(&f, 1, 8, 1)[0],
+                dice(&f, 2, 9, 1)[0]
+            ],
+            [0, 1, 2]
+        );
+        assert_eq!(cell_text("Lobo", 1, None), "Tick 1, Lobo: fora da luta");
     }
 
     #[test]
