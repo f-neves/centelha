@@ -17,7 +17,7 @@
 use std::fmt;
 
 use crate::clock::{ById, Clock, DeclareKey, Mode, Pace};
-use crate::codec::{Reader, Writer};
+use crate::codec::{CodecError, Reader, Writer};
 use crate::door::Doors;
 use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX};
 use crate::ground::Support;
@@ -173,7 +173,7 @@ impl Piece {
         if facing.components() != (dx, dy) {
             return Err(BoardError::Invalid);
         }
-        let standing = r.flag()?;
+        let standing = flag(r)?;
         let side = r.u32()?;
         let overhead_lift = r.u32()?;
         let reach = within(r.i32()?, 0, REACH_MAX)?;
@@ -194,7 +194,7 @@ impl Piece {
             dash_cm: within(r.i32()?, 0, REACH_MAX)?,
             run_cm: within(r.i32()?, 0, REACH_MAX)?,
         };
-        let key = if r.flag()? {
+        let key = if flag(r)? {
             Some(DeclareKey {
                 initiative: r.i32()?,
                 wits: r.i32()?,
@@ -292,6 +292,35 @@ impl fmt::Display for BoardError {
 }
 
 impl std::error::Error for BoardError {}
+
+impl From<CodecError> for BoardError {
+    fn from(e: CodecError) -> Self {
+        match e {
+            CodecError::Truncated => Self::Truncated,
+            CodecError::Overflow => Self::Overflow,
+            CodecError::NotMinimal => Self::NotMinimal,
+            CodecError::Count => Self::Count,
+        }
+    }
+}
+
+/// Um byte que só pode valer 0 ou 1.
+pub(crate) fn flag(r: &mut Reader<'_>) -> Result<bool, BoardError> {
+    match r.byte()? {
+        0 => Ok(false),
+        1 => Ok(true),
+        _ => Err(BoardError::Invalid),
+    }
+}
+
+/// Uma contagem de itens de ao menos `min` bytes cada ([`Reader::len`]), com o teto de `max` itens.
+pub(crate) fn len_max(r: &mut Reader<'_>, min: usize, max: usize) -> Result<usize, BoardError> {
+    let n = r.len(min)?;
+    if n > max {
+        return Err(BoardError::TooMany);
+    }
+    Ok(n)
+}
 
 impl Board {
     /// O combate novo no mapa: o relógio no Tick 1 no sistema dado, as portas nos estados iniciais, sem peças e
@@ -433,7 +462,7 @@ impl Board {
         let seq = r.u()?;
         let clock = Clock::decode(&mut r)?;
         let doors = Doors::decode(&mut r)?;
-        let n = r.len_max(PIECE_MIN, MAX_PIECES)?;
+        let n = len_max(&mut r, PIECE_MIN, MAX_PIECES)?;
         let mut pieces = ById::new();
         let mut last: Option<u32> = None;
         for _ in 0..n {

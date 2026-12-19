@@ -1,8 +1,19 @@
-//! O binário do instantâneo da mesa (ADR 0017, item 6): LEB128 na escrita mais curta, zigue-zague nos números
-//! com sinal, e uma leitura estrita que não reserva memória pela contagem lida. É o mesmo desenho do compilado
-//! (ADR 0016), com o erro do instantâneo.
+//! O binário dos arquivos do motor (o compilado do mapa, ADR 0016, e o instantâneo da mesa, ADR 0017): LEB128
+//! na escrita mais curta, zigue-zague nos números com sinal, e uma leitura estrita que não reserva memória pela
+//! contagem lida. Os dois formatos leem por aqui, e cada um traduz o [`CodecError`] para o erro dele.
 
-use crate::board::BoardError;
+/// O que a leitura dos números recusa.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CodecError {
+    /// Acabou no meio.
+    Truncated,
+    /// Número que não cabe no campo.
+    Overflow,
+    /// LEB128 com byte sobrando.
+    NotMinimal,
+    /// Contagem maior que os bytes que restam.
+    Count,
+}
 
 /// A escrita.
 pub(crate) struct Writer(pub(crate) Vec<u8>);
@@ -42,71 +53,53 @@ pub(crate) struct Reader<'a> {
 }
 
 impl Reader<'_> {
-    pub(crate) fn byte(&mut self) -> Result<u8, BoardError> {
-        let b = *self.bytes.get(self.at).ok_or(BoardError::Truncated)?;
+    pub(crate) fn byte(&mut self) -> Result<u8, CodecError> {
+        let b = *self.bytes.get(self.at).ok_or(CodecError::Truncated)?;
         self.at += 1;
         Ok(b)
     }
 
-    pub(crate) fn u(&mut self) -> Result<u64, BoardError> {
+    pub(crate) fn u(&mut self) -> Result<u64, CodecError> {
         let mut v = 0_u64;
         for shift in (0..64).step_by(7) {
             let b = self.byte()?;
             let part = u64::from(b & 0x7f);
             // no décimo byte só cabe 1 bit
             if shift == 63 && part > 1 {
-                return Err(BoardError::Overflow);
+                return Err(CodecError::Overflow);
             }
             v |= part << shift;
             if b & 0x80 == 0 {
                 // o último byte 0 depois do primeiro é byte sobrando
                 if b == 0 && shift > 0 {
-                    return Err(BoardError::NotMinimal);
+                    return Err(CodecError::NotMinimal);
                 }
                 return Ok(v);
             }
         }
-        Err(BoardError::Overflow)
+        Err(CodecError::Overflow)
     }
 
-    pub(crate) fn i(&mut self) -> Result<i64, BoardError> {
+    pub(crate) fn i(&mut self) -> Result<i64, CodecError> {
         let u = self.u()?;
         let half = i64::from_ne_bytes((u >> 1).to_ne_bytes());
         Ok(if u & 1 == 0 { half } else { !half })
     }
 
-    pub(crate) fn u32(&mut self) -> Result<u32, BoardError> {
-        u32::try_from(self.u()?).map_err(|_| BoardError::Overflow)
+    pub(crate) fn u32(&mut self) -> Result<u32, CodecError> {
+        u32::try_from(self.u()?).map_err(|_| CodecError::Overflow)
     }
 
-    pub(crate) fn i32(&mut self) -> Result<i32, BoardError> {
-        i32::try_from(self.i()?).map_err(|_| BoardError::Overflow)
-    }
-
-    /// Um byte que só pode valer 0 ou 1.
-    pub(crate) fn flag(&mut self) -> Result<bool, BoardError> {
-        match self.byte()? {
-            0 => Ok(false),
-            1 => Ok(true),
-            _ => Err(BoardError::Invalid),
-        }
+    pub(crate) fn i32(&mut self) -> Result<i32, CodecError> {
+        i32::try_from(self.i()?).map_err(|_| CodecError::Overflow)
     }
 
     /// Uma contagem de itens que ocupam ao menos `min` bytes cada: os `n` itens cabem no que resta.
-    pub(crate) fn len(&mut self, min: usize) -> Result<usize, BoardError> {
-        let n = usize::try_from(self.u()?).map_err(|_| BoardError::Count)?;
+    pub(crate) fn len(&mut self, min: usize) -> Result<usize, CodecError> {
+        let n = usize::try_from(self.u()?).map_err(|_| CodecError::Count)?;
         let left = self.bytes.len().saturating_sub(self.at);
         if n.checked_mul(min).is_none_or(|need| need > left) {
-            return Err(BoardError::Count);
-        }
-        Ok(n)
-    }
-
-    /// Como [`Reader::len`], com o teto de `max` itens.
-    pub(crate) fn len_max(&mut self, min: usize, max: usize) -> Result<usize, BoardError> {
-        let n = self.len(min)?;
-        if n > max {
-            return Err(BoardError::TooMany);
+            return Err(CodecError::Count);
         }
         Ok(n)
     }

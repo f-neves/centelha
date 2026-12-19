@@ -24,7 +24,7 @@
 //! outros muros e o chão tapam como na visão, com as outras portas nos estados de antes. As pontas do eixo
 //! ficam de fora, porque nelas a parede vizinha encosta e taparia sempre.
 
-use crate::board::BoardError;
+use crate::board::{BoardError, flag, len_max};
 use crate::codec::{Reader, Writer};
 use crate::geometry::Point;
 use crate::hash::Canonical;
@@ -239,7 +239,7 @@ impl Doors {
     /// Lê as aberturas do instantâneo, com os muros em ordem crescente. Que elas são as do mapa, quem confere é
     /// o `Board::read`.
     pub(crate) fn decode(r: &mut Reader<'_>) -> Result<Self, BoardError> {
-        let n = r.len_max(3, crate::map::MAX_OPENINGS)?;
+        let n = len_max(r, 3, crate::map::MAX_OPENINGS)?;
         let mut doors: Vec<DoorNow> = Vec::new();
         for _ in 0..n {
             let wall = usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?;
@@ -251,7 +251,7 @@ impl Doors {
                 1 => DoorState::Closed,
                 _ => return Err(BoardError::Invalid),
             };
-            let revealed = r.flag()?;
+            let revealed = flag(r)?;
             doors.push(DoorNow {
                 wall,
                 state,

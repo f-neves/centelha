@@ -290,6 +290,45 @@ fn the_new_board_and_the_hash() {
     for h in others {
         assert_ne!(h, base);
     }
+    // o estado de cada porta e a revelação entram no hash
+    let with_doors = |doors: &Doors| {
+        Board::from_parts(
+            b.map(),
+            0,
+            Clock::new(Mode::Pgr),
+            doors.clone(),
+            ById::new(),
+        )
+        .unwrap_or_else(|_| bad("montar"))
+        .hash()
+    };
+    let mut closed = Doors::new(&map);
+    assert_eq!(
+        closed.apply(&map, DoorActor::Master, DoorAction::Close, 0, &[]),
+        Ok(false)
+    );
+    let mut opened = Doors::new(&map);
+    assert_eq!(
+        opened.apply(&map, DoorActor::Master, DoorAction::Open, 2, &[]),
+        Ok(false)
+    );
+    let mut shown = Doors::new(&map);
+    assert_eq!(
+        shown.apply(&map, DoorActor::Master, DoorAction::Reveal, 2, &[]),
+        Ok(true)
+    );
+    let door_hashes = [
+        with_doors(&Doors::new(&map)),
+        with_doors(&closed),
+        with_doors(&opened),
+        with_doors(&shown),
+    ];
+    assert_eq!(door_hashes[0], base);
+    for (k, h) in door_hashes.iter().enumerate() {
+        for g in &door_hashes[k + 1..] {
+            assert_ne!(h, g);
+        }
+    }
     // cada campo da peça entra no hash
     let p = piece(&mut r, 3);
     let one = |q: Piece| {
@@ -721,7 +760,9 @@ fn the_hostile_files_are_refused_early_and_small() {
 /// nos 4 MiB, e a leitura fica abaixo de 12 MiB.
 #[test]
 fn the_largest_valid_file_is_bounded() {
-    let n = u32::try_from(MAX_PIECES).unwrap_or(0);
+    // o teto é do formato (ADR 0017, item 6): uma mesa maior pede outra versão
+    assert_eq!(MAX_PIECES, 1024);
+    let n = 1024_u32;
     let mut clock = vec![1, 0];
     clock.extend(leb(u64::from(n)));
     for id in 0..n {
@@ -738,16 +779,25 @@ fn the_largest_valid_file_is_bounded() {
     let bytes = file(&clock, &pieces);
     assert!(bytes.len() <= MAX_BYTES, "{}", bytes.len());
     let (got, peak) = read(&bytes);
-    assert_eq!(got.map(|b| b.pieces().len()), Ok(MAX_PIECES));
+    assert_eq!(got.map(|b| b.pieces().len()), Ok(1024));
     assert!(peak < 12 << 20, "o pico foi de {peak} bytes");
-    // uma peça a mais passa do teto
+    // uma peça a mais passa do teto, no relógio e no tabuleiro
     let mut more = vec![1, 0];
-    more.extend(leb(u64::from(n) + 1));
-    for id in 0..=n {
+    more.extend(leb(1025));
+    for id in 0..1025 {
         more.extend(idle_clock_piece(id));
     }
     assert_eq!(
         Board::decode(&file(&more, &[])).err(),
         Some(BoardError::TooMany)
+    );
+    let plain: Vec<(u32, Vec<u8>)> = (0..1025).map(|id| (id, plain_piece())).collect();
+    assert_eq!(
+        Board::decode(&file(&NO_CLOCK, &plain)).err(),
+        Some(BoardError::TooMany)
+    );
+    assert_eq!(
+        Board::decode(&file(&NO_CLOCK, &plain[..1024])).map(|b| b.pieces().len()),
+        Ok(1024)
     );
 }

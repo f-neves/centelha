@@ -20,7 +20,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::board::BoardError;
+use crate::board::{BoardError, flag, len_max};
 use crate::codec::{Reader, Writer};
 use crate::hash::Canonical;
 use crate::tick::{Body, Field, Order, TickOutcome, resolve_tick_full};
@@ -1201,7 +1201,7 @@ impl Clock {
             1 => Mode::Simplified,
             _ => return Err(BoardError::Invalid),
         };
-        let n = r.len_max(PIECE_MIN, crate::board::MAX_PIECES)?;
+        let n = len_max(r, PIECE_MIN, crate::board::MAX_PIECES)?;
         let mut pieces = ById::new();
         let mut last: Option<u32> = None;
         for _ in 0..n {
@@ -1210,7 +1210,7 @@ impl Clock {
                 return Err(BoardError::Order);
             }
             last = Some(id);
-            let running = if r.flag()? {
+            let running = if flag(r)? {
                 let kind = action_kind(r.byte()?, r.byte()?)?;
                 let (windup, blows, recovery) = (r.u32()?, r.u32()?, r.u32()?);
                 let timing =
@@ -1245,10 +1245,10 @@ impl Clock {
             }
             let run_streak = r.u32()?;
             let guard_carry = r.i32()?;
-            let gave_up_at = if r.flag()? { Some(r.u32()?) } else { None };
+            let gave_up_at = if flag(r)? { Some(r.u32()?) } else { None };
             let move_paid = r.i32()?;
-            let fall_until = if r.flag()? { Some(r.u32()?) } else { None };
-            let entry = if r.flag()? {
+            let fall_until = if flag(r)? { Some(r.u32()?) } else { None };
+            let entry = if flag(r)? {
                 Some(Entry {
                     tick: r.u32()?,
                     steps: r.u32()?,
