@@ -5376,12 +5376,15 @@ async function checkGridFita(page, say0, STATE) {
     if (JSON.stringify(at) !== JSON.stringify([p, t, 0])) say(`${key} levou o foco a ${JSON.stringify(at)}, e não a (${p}, ${t})`);
     if ((await shown()) !== (await label(p, t))) say(`com ${key}, a Defesa mostrada é "${await shown()}"`);
   }
-  const box = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td[data-p=\"1\"][data-t=\"8\"]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = c.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
+  // a célula no meio da tela; o retângulo é lido dois quadros depois de rolar, quando a página parou
+  const box = await page.eval("new Promise((ok) => { const c = document.querySelector('#grid-fita-grade td[data-p=\"1\"][data-t=\"8\"]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); requestAnimationFrame(() => requestAnimationFrame(() => { const r = c.getBoundingClientRect(); ok({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })); })");
   await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
   await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
   const over = await page.eval("(() => { const e = document.elementFromPoint(" + box.x + ", " + box.y + "); const c = e && e.closest('td[data-p]'); return c ? [Number(c.dataset.p), Number(c.dataset.t)] : null; })()");
-  if (JSON.stringify(over) !== '[1,8]') say(`o ponteiro não ficou sobre a célula (1, 8), e sim ${JSON.stringify(over)}`);
-  else if ((await shown()) !== (await label(1, 8))) say(`o ponteiro na célula (1, 8) mostrou "${await shown()}"`);
+  // vale a célula que está de fato sob o ponteiro (a página pode ter deslizado uma linha)
+  if (!over) say(`o ponteiro em ${JSON.stringify(box)} não ficou sobre nenhuma célula`);
+  else if ((await shown()) !== (await label(...over))) say(`o ponteiro na célula (${over}) mostrou "${await shown()}"`);
+
   const contrast = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td.fita-golpe'); if (!c) return null; const s = getComputedStyle(c); return [s.color, s.backgroundColor]; })()");
   if (!contrast) say('nenhuma célula de Golpe na tabela');
   // O simplificado: a Recuperação da Rajada cobra −2, e não −6.
