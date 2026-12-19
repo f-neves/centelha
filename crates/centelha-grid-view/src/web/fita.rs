@@ -275,8 +275,8 @@ impl FitaUi {
             .and_then(|k| [Movement::Run, Movement::Jump].get(k).copied());
         if let Some(m) = movement {
             let text = match self.fita.declare_movement(p, m) {
-                Ok(()) => format!("{name} declarou a {} no Tick {tick}.", m.name()),
-                Err(why) => format!("{name} não declarou a {}: {why}.", m.name()),
+                Ok(()) => format!("{name} declarou {} no Tick {tick}.", m.name()),
+                Err(why) => format!("{name} não declarou {}: {why}.", m.name()),
             };
             self.say(text);
             self.render();

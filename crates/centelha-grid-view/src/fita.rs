@@ -200,11 +200,11 @@ pub enum Movement {
 }
 
 impl Movement {
-    /// O nome na lista de ações.
+    /// O nome com o artigo, para o aviso.
     pub fn name(self) -> &'static str {
         match self {
-            Self::Run => "Corrida",
-            Self::Jump => "Salto",
+            Self::Run => "a Corrida",
+            Self::Jump => "o Salto",
         }
     }
 }
