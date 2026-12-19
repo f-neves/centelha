@@ -971,6 +971,15 @@ fn the_spellings() {
             "{bad}"
         );
     }
+    // no evento sozinho (o aplicar)
+    assert_eq!(
+        event_from_json(r#"{"v":1,"seq":1,"tipo":"retirada","peca":-0}"#),
+        Err(WireError::Syntax { at: 40 })
+    );
+    assert_eq!(
+        event_from_json(r#"{"v":1,"seq":1,"tipo":"retir\u0061da","peca":1}"#),
+        Err(WireError::Syntax { at: 28 })
+    );
     // na lista do histórico também
     assert_eq!(
         log_from_json("\u{feff}[]"),
