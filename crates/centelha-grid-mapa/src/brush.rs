@@ -294,6 +294,26 @@ impl Mask {
     }
 }
 
+/// As regiões de um traço do pincel de raio `r`: o contorno de fora de cada forma (as regiões do mapa não têm
+/// buraco).
+pub fn stroke_regions(pts: &[(i32, i32)], r: i32) -> Vec<Vec<(i32, i32)>> {
+    let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+    for &(x, y) in pts {
+        x0 = x0.min(x);
+        y0 = y0.min(y);
+        x1 = x1.max(x);
+        y1 = y1.max(y);
+    }
+    let m = r + 2 * CELL;
+    let mut mask = Mask::new(x0 - m, y0 - m, x1 + m, y1 + m);
+    mask.stroke(pts, r);
+    mask.polygon()
+        .iter()
+        .filter_map(|s| s.first())
+        .map(|c| c.iter().map(|p| (p.x.max(0), p.y.max(0))).collect())
+        .collect()
+}
+
 /// Douglas-Peucker num trecho aberto, em inteiros: guarda em `keep` os pontos que ficam.
 fn rdp(points: &[IntPoint], lo: usize, hi: usize, tol: i32, keep: &mut [bool]) {
     if hi <= lo + 1 {

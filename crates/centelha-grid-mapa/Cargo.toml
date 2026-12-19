@@ -11,7 +11,7 @@ crate-type = ["cdylib", "rlib"]
 
 [features]
 # A página do editor no navegador (WebAssembly).
-web = ["dep:wasm-bindgen", "dep:web-sys", "dep:js-sys"]
+web = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
 
 [dependencies]
 centelha-grid = { path = "../centelha-grid" }
@@ -23,7 +23,8 @@ i_overlay = "=9.3.0"
 i_triangle = "=0.53.0"
 wasm-bindgen = { workspace = true, optional = true }
 js-sys = { workspace = true, optional = true }
-web-sys = { workspace = true, optional = true, features = ["Blob", "BlobPropertyBag", "CanvasRenderingContext2d", "Document", "Element", "Event", "EventTarget", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "ImageBitmap", "ImageData", "KeyboardEvent", "MouseEvent", "Performance", "PointerEvent", "Storage", "Url", "WebGl2RenderingContext", "WebGlTexture", "Window", "console"] }
+wasm-bindgen-futures = { version = "=0.4.80", optional = true }
+web-sys = { workspace = true, optional = true, features = ["Blob", "BlobPropertyBag", "CanvasGradient", "CanvasRenderingContext2d", "HtmlAnchorElement", "ImageBitmapOptions", "Navigator", "PerformanceObserver", "PerformanceObserverEntryList", "PerformanceObserverInit", "ResizeQuality", "WebGlFramebuffer", "WheelEvent", "Document", "Element", "Event", "EventTarget", "File", "FileList", "HtmlCanvasElement", "HtmlElement", "HtmlImageElement", "HtmlInputElement", "HtmlSelectElement", "ImageBitmap", "ImageData", "KeyboardEvent", "MouseEvent", "Performance", "PointerEvent", "Storage", "Url", "WebGl2RenderingContext", "WebGlTexture", "Window", "console"] }
 
 [dev-dependencies]
 proptest = { workspace = true }
