@@ -52,11 +52,13 @@ pub(super) async fn yield_now(win: &Window) {
 /// O worker que decodifica e reduz. A primeira mensagem leva o `Blob` e volta com o tamanho original; a segunda
 /// leva o tamanho final e volta com o bitmap (transferido). A redução é um `drawImage` num `OffscreenCanvas` com
 /// `imageSmoothingQuality = "medium"`: no Chrome, o `createImageBitmap` com `resizeWidth` reduz na linha
-/// principal (uma tarefa de 700 a 800 ms para 8.192 px), e o `"high"` do canvas também passa de 1 s.
+/// principal (uma tarefa de 700 a 800 ms para 8.192 px), e o `"high"` do canvas também passa de 1 s. O bitmap
+/// volta por `createImageBitmap(canvas)`: o do `transferToImageBitmap` fica na GPU do worker, e recortar as faixas
+/// dele para a textura deu uma tarefa de 1,1 s.
 const WORKER: &str = "let b;onmessage=async e=>{const m=e.data;try{if(m.blob){b=await createImageBitmap(m.blob);\
 postMessage({w:b.width,h:b.height});return}let r=b;if(m.w!==b.width||m.h!==b.height){const c=new OffscreenCanvas(m.w,m.h);\
 const x=c.getContext('2d');x.imageSmoothingQuality='medium';x.drawImage(b,0,0,m.w,m.h);b.close();\
-r=c.transferToImageBitmap()}b=null;postMessage({bmp:r},[r])}catch(err){postMessage({erro:String(err)})}};";
+r=await createImageBitmap(c)}b=null;postMessage({bmp:r},[r])}catch(err){postMessage({erro:String(err)})}};";
 
 /// A próxima mensagem do worker (o `data`), ou o erro dele.
 async fn next_message(worker: &Worker) -> Result<JsValue, JsValue> {
