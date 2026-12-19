@@ -196,6 +196,49 @@ pub fn entry(base: u32, initiatives: &[(u32, i32)]) -> ById<Entry> {
         .collect()
 }
 
+/// N4: as chaves da ordem de declaração de uma peça (combate.md, "Dois sistemas de tempo"), que a mesa passa: a
+/// iniciativa rolada, os atributos da ficha ou do bestiário e o 1d6 de desempate (0 quando não houve).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DeclareKey {
+    /// A Iniciativa rolada.
+    pub initiative: i32,
+    /// Raciocínio.
+    pub wits: i32,
+    /// Prontidão.
+    pub alertness: i32,
+    /// Destreza.
+    pub dexterity: i32,
+    /// O 1d6 de desempate da mesa (0 quando não houve).
+    pub roll: u8,
+}
+
+/// A chave da peça dentro do seu bloco, da menor para a maior: a do bloco de entrada (a iniciativa, o Raciocínio
+/// e o 1d6 da mesa) e a de quem já está na luta (Raciocínio + Prontidão, Raciocínio, Destreza, a iniciativa e o
+/// 1d6 da mesa). A peça sem chave fica no fim do bloco; o número da peça fecha todo empate.
+fn order_key(entering: bool, key: Option<&DeclareKey>) -> (bool, [i64; 5]) {
+    let Some(k) = key else {
+        return (true, [0; 5]);
+    };
+    let keys = if entering {
+        [
+            i64::from(k.initiative),
+            i64::from(k.wits),
+            i64::from(k.roll),
+            0,
+            0,
+        ]
+    } else {
+        [
+            i64::from(k.wits) + i64::from(k.alertness),
+            i64::from(k.wits),
+            i64::from(k.dexterity),
+            i64::from(k.initiative),
+            i64::from(k.roll),
+        ]
+    };
+    (false, keys)
+}
+
 /// Os passos da ficha que o Tick usa, em centímetros por Tick: o Deslocamento de Batalha, o Arranque e a
 /// Corrida.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -639,6 +682,32 @@ impl Clock {
     /// L13: a entrada da peça, se ela entrou pelo [`Clock::join_at`].
     pub fn entry(&self, piece: u32) -> Option<Entry> {
         self.pieces.get(piece)?.entry
+    }
+
+    /// N4: a ordem em que as peças livres no Tick de agora declaram (combate.md, "Dois sistemas de tempo", o item
+    /// do P/G/R), da menor chave para a maior, em dois blocos. Primeiro quem ainda está entrando: a peça que
+    /// entrou pela iniciativa ([`Clock::join_at`]) e ainda não declarou a primeira ação, também a que espera o
+    /// contrapé cair (texto do livro: a regra da entrada vale só na primeira declaração), pela menor iniciativa;
+    /// no empate, o menor Raciocínio declara antes, e depois o 1d6 da mesa (leitura O1: "age primeiro quem tiver
+    /// o maior Raciocínio" é resolver primeiro, e a resolução é a inversa da declaração). Depois quem já está na
+    /// luta, e a peça que entrou pelo [`Clock::join`] (leitura O3), pelo menor Raciocínio + Prontidão, depois
+    /// Raciocínio, Destreza e a iniciativa; e então o 1d6 da mesa e o número da peça (leitura O2). A peça sem
+    /// chave vai para o fim do seu bloco, por número. Livre é a fase [`TimingPhase::Idle`], também a de quem
+    /// desistiu no Tick (leitura O6); quem já declarou no Tick sai da lista. A mesma ordem vale nos dois sistemas
+    /// (leitura O5). A resolução é na ordem inversa e só decide o que se narra primeiro; o relógio não recusa a
+    /// declaração fora da ordem, porque a dependência entre ações vence a ordem e o encaixe é do Mestre.
+    pub fn declaration_order(&self, keys: &ById<DeclareKey>) -> Vec<u32> {
+        let mut free: Vec<(bool, (bool, [i64; 5]), u32)> = self
+            .pieces
+            .iter()
+            .filter(|(_, p)| self.phase_of(p) == TimingPhase::Idle)
+            .map(|(&id, p)| {
+                let entering = p.entry.is_some() && !p.acted;
+                (!entering, order_key(entering, keys.get(id)), id)
+            })
+            .collect();
+        free.sort_unstable();
+        free.into_iter().map(|(_, _, id)| id).collect()
     }
 
     /// A ação em curso da peça, se houver.
