@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"jogador:8","intencao":{"v":1,"tipo":"mover","peca":1,"rota":[[440,450],[400,450]],"visto":[440,450]},"resposta":{"recusa":"nao_e_sua","frase":"esta peça não é sua"}}

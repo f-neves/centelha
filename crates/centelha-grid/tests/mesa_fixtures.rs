@@ -1,0 +1,933 @@
+//! As fixtures da mesa para o servidor (ADR 0017, fatia 4), em `tests/fixtures/mesa/`: o mapa, um exemplo de cada
+//! evento e de cada intenção, uma partida curta pelas chamadas do servidor e as leituras recusadas.
+//!
+//! O teste gera tudo pelo motor e confere byte a byte com os arquivos. Com `MESA_FIXTURES=regravar`, ele regrava
+//! os arquivos em vez de conferir. Os arquivos nunca se editam à mão (veja o `LEIA-ME.md` da pasta).
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use centelha_grid::board::wire::{
+    self, event_from_json, event_to_json, intent_from_json, intent_to_json,
+};
+use centelha_grid::board::{Board, Entering, Event, EventKind, Intent, Owner, Piece};
+use centelha_grid::clock::{
+    Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
+};
+use centelha_grid::door::DoorAction;
+use centelha_grid::ground::{JumpDown, Support};
+use centelha_grid::map::{DoorState, Map};
+use centelha_grid::tick::Order;
+use centelha_grid::timing::Timing;
+use centelha_grid::{Dir, Point};
+use serde_json::Value;
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("{what}")
+}
+
+fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
+}
+
+/// A sala: 1.000 por 1.000 cm, a parede em x = 500 com o muro comum (0) de y 0 a 400, a porta comum fechada (1)
+/// de 400 a 500, a porta secreta fechada (2) de 500 a 600, o muro comum (3) de 600 a 800, a janela fechada (4)
+/// de 800 a 900 e o muro comum (5) de 900 a 1.000; o terreno difícil de (100, 600) a (300, 800).
+const MAP: &str = r#"{"version": 4, "nome": "Sala da mesa", "fonte": "Centelha", "licenca": "CC BY 4.0",
+    "largura": 1000, "altura": 1000,
+    "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]},
+        {"tipo": "terreno-dificil", "pontos": [[100, 600], [300, 600], [300, 800], [100, 800]]}],
+    "muros": [{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true},
+        {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 500], "ate": [500, 600], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": true, "quem_abre": "todos"},
+        {"de": [500, 600], "ate": [500, 800], "espessura": 10, "tapa": true},
+        {"de": [500, 800], "ate": [500, 900], "espessura": 10, "tipo": "janela", "estado": "fechada",
+            "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 900], "ate": [500, 1000], "espessura": 10, "tapa": true}],
+    "beiras": []}"#;
+
+fn piece(x: i32, y: i32, owner: Owner) -> Piece {
+    Piece {
+        pos: p(x, y),
+        radius: 25,
+        facing: Dir::new(1, 0).unwrap_or_else(|_| bad("direção")),
+        standing: true,
+        side: u32::from(owner == Owner::Master),
+        overhead_lift: 10,
+        reach: 100,
+        height: 170,
+        support: Support::Biped,
+        owner,
+        pace: Pace {
+            movement_cm: 250,
+            dash_cm: 600,
+            run_cm: 900,
+        },
+        key: Some(DeclareKey {
+            initiative: 0,
+            wits: 3,
+            alertness: 2,
+            dexterity: 4,
+            roll: 0,
+        }),
+    }
+}
+
+fn strike() -> Action {
+    Action {
+        timing: Timing::new(2, 1, 2).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    }
+}
+
+fn path() -> Vec<Point> {
+    vec![p(700, 200), p(700, 260), p(650, 300)]
+}
+
+/// Um exemplo de cada evento, com o nome do arquivo.
+fn event_examples() -> Vec<(String, EventKind)> {
+    let clock = |what: &str, e: ClockEvent| (format!("relogio-{what}"), EventKind::Clock(e));
+    vec![
+        (
+            "colocada".into(),
+            EventKind::Placed {
+                piece: 1,
+                body: piece(300, 200, Owner::Player(7)),
+            },
+        ),
+        ("retirada".into(), EventKind::Removed { piece: 3 }),
+        (
+            "movida".into(),
+            EventKind::Moved {
+                piece: 1,
+                path: vec![p(300, 200), p(440, 450)],
+                cost: 286_532,
+            },
+        ),
+        (
+            "reposicionada".into(),
+            EventKind::Repositioned {
+                piece: 3,
+                to: p(700, 300),
+            },
+        ),
+        (
+            "virada".into(),
+            EventKind::Faced {
+                piece: 1,
+                facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+            },
+        ),
+        clock(
+            "declarar",
+            ClockEvent::Declare {
+                piece: 1,
+                action: strike(),
+            },
+        ),
+        clock("desistir", ClockEvent::GiveUp { piece: 1 }),
+        clock(
+            "fora_de_hora",
+            ClockEvent::OffBeat {
+                piece: 1,
+                what: OffBeat::Other { ticks: 2 },
+            },
+        ),
+        clock(
+            "andar",
+            ClockEvent::OffBeat {
+                piece: 1,
+                what: OffBeat::Move { cm: 150 },
+            },
+        ),
+        clock(
+            "sair_da_area",
+            ClockEvent::OffBeat {
+                piece: 1,
+                what: OffBeat::AreaDodge { cm: 80 },
+            },
+        ),
+        clock("espelho", ClockEvent::Delay { piece: 3, ticks: 1 }),
+        clock("limiar", ClockEvent::Dropped { piece: 3 }),
+        clock("sem_alvo", ClockEvent::NoTarget { piece: 3 }),
+        clock("queda", ClockEvent::Fall { piece: 3, rest: 2 }),
+        (
+            "porta".into(),
+            EventKind::Door {
+                wall: 1,
+                state: DoorState::Open,
+                revealed: false,
+            },
+        ),
+        (
+            "entrada".into(),
+            EventKind::Entered {
+                entries: vec![
+                    Entering {
+                        piece: 1,
+                        entry: Entry { tick: 1, steps: 0 },
+                        initiative: 12,
+                        roll: 3,
+                    },
+                    Entering {
+                        piece: 2,
+                        entry: Entry { tick: 1, steps: 1 },
+                        initiative: 10,
+                        roll: 0,
+                    },
+                ],
+            },
+        ),
+        (
+            "ordem".into(),
+            EventKind::Ordered {
+                piece: 3,
+                order: Order::GoAlong {
+                    path: path(),
+                    speed: 100,
+                    jump: false,
+                },
+            },
+        ),
+        (
+            "tick".into(),
+            EventKind::TickClosed {
+                tick: 1,
+                positions: vec![(1, p(440, 300)), (3, p(679, 278))],
+                refused: vec![(2, MoveRefusal::Blow)],
+                drops: vec![(
+                    3,
+                    JumpDown {
+                        segment: 0,
+                        edge: p(700, 240),
+                        land: p(700, 260),
+                        height: 120,
+                    },
+                )],
+            },
+        ),
+        ("desfeito".into(), EventKind::Reverted { seq: 18 }),
+    ]
+}
+
+/// Um exemplo de cada intenção, com o nome do arquivo (a ordem, uma de cada tipo).
+fn intent_examples() -> Vec<(String, Intent)> {
+    let order =
+        |name: &str, order: Order| (format!("ordem-{name}"), Intent::Order { piece: 1, order });
+    vec![
+        (
+            "por".into(),
+            Intent::Place {
+                piece: 2,
+                body: Piece {
+                    key: None,
+                    ..piece(300, 550, Owner::Player(8))
+                },
+            },
+        ),
+        ("tirar".into(), Intent::Remove { piece: 3 }),
+        (
+            "mover".into(),
+            Intent::Move {
+                piece: 1,
+                route: vec![p(300, 200), p(440, 450)],
+                expect: p(300, 200),
+            },
+        ),
+        (
+            "reposicionar".into(),
+            Intent::Reposition {
+                piece: 3,
+                to: p(700, 300),
+            },
+        ),
+        (
+            "virar".into(),
+            Intent::Face {
+                piece: 1,
+                facing: Dir::new(-1, 1).unwrap_or_else(|_| bad("direção")),
+            },
+        ),
+        (
+            "declarar".into(),
+            Intent::Declare {
+                piece: 1,
+                action: strike(),
+            },
+        ),
+        ("desistir".into(), Intent::GiveUp { piece: 1 }),
+        (
+            "fora_de_hora".into(),
+            Intent::OffBeat { piece: 1, ticks: 2 },
+        ),
+        (
+            "andar_fora_de_hora".into(),
+            Intent::OffBeatMove {
+                piece: 1,
+                route: vec![p(440, 300), p(400, 300)],
+                expect: p(440, 300),
+                area: false,
+            },
+        ),
+        ("espelho".into(), Intent::Delay { piece: 3, ticks: 1 }),
+        ("limiar".into(), Intent::Dropped { piece: 3 }),
+        ("sem_alvo".into(), Intent::NoTarget { piece: 3 }),
+        ("queda".into(), Intent::Fall { piece: 3, rest: 2 }),
+        (
+            "porta".into(),
+            Intent::Door {
+                piece: Some(1),
+                wall: 1,
+                action: DoorAction::Open,
+            },
+        ),
+        (
+            "porta-mestre".into(),
+            Intent::Door {
+                piece: None,
+                wall: 2,
+                action: DoorAction::Reveal,
+            },
+        ),
+        (
+            "iniciativa".into(),
+            Intent::Initiative {
+                rolls: vec![(1, 12, 3), (2, 10, 0), (3, 12, 5)],
+            },
+        ),
+        order(
+            "ir",
+            Order::GoTo {
+                dest: p(440, 300),
+                speed: 150,
+                jump: false,
+            },
+        ),
+        order(
+            "caminho",
+            Order::GoAlong {
+                path: vec![p(440, 450), p(440, 300)],
+                speed: 150,
+                jump: true,
+            },
+        ),
+        order(
+            "encontro",
+            Order::Approach {
+                target: 3,
+                speed: 200,
+                jump: false,
+            },
+        ),
+        order(
+            "seguir",
+            Order::Follow {
+                target: 2,
+                speed: 100,
+            },
+        ),
+        ("fechar_tick".into(), Intent::CloseTick),
+        ("desfazer".into(), Intent::Undo { seq: 17 }),
+    ]
+}
+
+#[allow(clippy::panic)]
+fn json(text: &str) -> Value {
+    serde_json::from_str(text).unwrap_or_else(|e| panic!("{e}: {text}"))
+}
+
+fn text(v: &Value) -> String {
+    serde_json::to_string(v).unwrap_or_else(|e| bad(&format!("{e}")))
+}
+
+fn b64_decode(s: &str) -> Vec<u8> {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = Vec::new();
+    let mut acc = 0_u32;
+    let mut bits = 0;
+    for c in s.bytes().filter(|&c| c != b'=') {
+        let v = A
+            .iter()
+            .position(|&a| a == c)
+            .unwrap_or_else(|| bad("base64"));
+        acc = (acc << 6) | u32::try_from(v).unwrap_or_else(|_| bad("base64"));
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(u8::try_from((acc >> bits) & 0xff).unwrap_or_else(|_| bad("base64")));
+        }
+    }
+    out
+}
+
+/// A partida passo a passo: cada passo com o arquivo, o instantâneo depois dele (se a resposta tiver) e os
+/// eventos que ele gravou.
+struct Scene {
+    map_json: String,
+    files: BTreeMap<String, String>,
+    snapshots: Vec<Vec<u8>>,
+    events: Vec<Vec<String>>,
+    replies: Vec<Value>,
+}
+
+impl Scene {
+    fn record(&mut self, name: &str, file: String, reply: &str) {
+        let n = self.replies.len();
+        let r = json(reply);
+        let snap = match r.get("instantaneo").and_then(Value::as_str) {
+            Some(s) => b64_decode(s),
+            None => self.snapshots.last().cloned().unwrap_or_default(),
+        };
+        let events = match r.get("eventos").and_then(Value::as_array) {
+            Some(list) => list.iter().map(text).collect(),
+            None => Vec::new(),
+        };
+        self.snapshots.push(snap);
+        self.events.push(events);
+        self.replies.push(r);
+        self.files
+            .insert(format!("cenario/{n:02}-{name}.json"), file);
+    }
+
+    fn now(&self) -> Vec<u8> {
+        self.snapshots.last().cloned().unwrap_or_default()
+    }
+
+    /// Um passo `intencao`; `expect` é o código da recusa, ou `None` se a intenção vale.
+    fn intent(&mut self, name: &str, role: &str, intent: &Intent, expect: Option<&str>) -> Value {
+        let it = intent_to_json(intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let reply = wire::intent(&self.now(), &self.map_json, role, &it);
+        let got = json(&reply);
+        assert_eq!(
+            got.get("recusa").and_then(Value::as_str),
+            expect,
+            "{name}: {reply}"
+        );
+        let file = format!(
+            r#"{{"chamada":"intencao","papel":"{role}","intencao":{it},"resposta":{reply}}}"#
+        );
+        self.record(name, file, &reply);
+        got
+    }
+
+    /// Os eventos gravados depois do passo `base` (exclusive), em ordem, como a lista do histórico.
+    fn log_after(&self, base: usize) -> String {
+        let all: Vec<String> = self.events[base + 1..].iter().flatten().cloned().collect();
+        format!("[{}]", all.join(","))
+    }
+}
+
+fn seq_of(v: &Value, k: usize) -> u64 {
+    v["eventos"][k]["seq"]
+        .as_u64()
+        .unwrap_or_else(|| bad("seq"))
+}
+
+/// Os pedaços do estado que não dependem do `seq`.
+fn parts(bytes: &[u8]) -> (String, String, String) {
+    let b = Board::decode(bytes).unwrap_or_else(|e| bad(&format!("{e}")));
+    (
+        format!("{:?}", b.clock()),
+        format!("{:?}", b.pieces()),
+        format!("{:?}", b.orders()),
+    )
+}
+
+fn scenario(map_json: &str) -> Scene {
+    let mut s = Scene {
+        map_json: map_json.to_string(),
+        files: BTreeMap::new(),
+        snapshots: Vec::new(),
+        events: Vec::new(),
+        replies: Vec::new(),
+    };
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    // 1: o Mestre abre a secreta antes de pôr as peças: ninguém vê, e ela continua escondida
+    let r = s.intent(
+        "mestre-abre-a-secreta",
+        "mestre",
+        &Intent::Door {
+            piece: None,
+            wall: 2,
+            action: DoorAction::Open,
+        },
+        None,
+    );
+    assert_eq!(r["eventos"][0]["revelou"], Value::Bool(false));
+    let pieces = [
+        (1, piece(300, 200, Owner::Player(7))),
+        (
+            2,
+            Piece {
+                key: None,
+                ..piece(300, 550, Owner::Player(8))
+            },
+        ),
+        (3, piece(700, 200, Owner::Master)),
+    ];
+    for (id, body) in pieces {
+        s.intent(
+            &format!("por-a-peca-{id}"),
+            "mestre",
+            &Intent::Place { piece: id, body },
+            None,
+        );
+    }
+    // 5: longe da porta, o jogador não alcança; perto, abre
+    let open = Intent::Door {
+        piece: Some(1),
+        wall: 1,
+        action: DoorAction::Open,
+    };
+    s.intent("porta-longe", "jogador:7", &open, Some("nao_alcanca"));
+    s.intent(
+        "mover",
+        "jogador:7",
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(300, 200), p(440, 450)],
+            expect: p(300, 200),
+        },
+        None,
+    );
+    s.intent("porta-perto", "jogador:7", &open, None);
+    // 8 e 9: a peça de outro e a que não existe, a mesma recusa
+    let other = s.intent(
+        "peca-de-outro",
+        "jogador:8",
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(440, 450), p(400, 450)],
+            expect: p(440, 450),
+        },
+        Some("nao_e_sua"),
+    );
+    let none = s.intent(
+        "peca-que-nao-existe",
+        "jogador:8",
+        &Intent::Move {
+            piece: 99,
+            route: vec![p(440, 450), p(400, 450)],
+            expect: p(440, 450),
+        },
+        Some("nao_e_sua"),
+    );
+    assert_eq!(other, none);
+    // 10 e 11: a secreta escondida (aberta) e o muro comum, a mesma recusa na porta
+    let close = |wall| Intent::Door {
+        piece: Some(2),
+        wall,
+        action: DoorAction::Close,
+    };
+    let secret = s.intent(
+        "porta-na-secreta",
+        "jogador:8",
+        &close(2),
+        Some("porta_nao_e_abertura"),
+    );
+    let wall = s.intent(
+        "porta-no-muro",
+        "jogador:8",
+        &close(3),
+        Some("porta_nao_e_abertura"),
+    );
+    assert_eq!(secret, wall);
+    // 12 e 13: e no caminho
+    let through = |to: Point| Intent::Move {
+        piece: 2,
+        route: vec![p(300, 550), to],
+        expect: p(300, 550),
+    };
+    let secret = s.intent(
+        "rota-pela-secreta",
+        "jogador:8",
+        &through(p(700, 550)),
+        Some("bloqueado"),
+    );
+    let wall = s.intent(
+        "rota-pelo-muro",
+        "jogador:8",
+        &through(p(700, 750)),
+        Some("bloqueado"),
+    );
+    assert_eq!(secret, wall);
+    // 14: a luta
+    s.intent(
+        "iniciativa",
+        "mestre",
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 3), (2, 10, 0), (3, 12, 5)],
+        },
+        None,
+    );
+    let fight = s.replies.len() - 1;
+    s.intent(
+        "ordem-do-jogador",
+        "jogador:7",
+        &Intent::Order {
+            piece: 1,
+            order: Order::GoTo {
+                dest: p(440, 300),
+                speed: 150,
+                jump: false,
+            },
+        },
+        None,
+    );
+    s.intent(
+        "ordem-do-mestre",
+        "mestre",
+        &Intent::Order {
+            piece: 3,
+            order: Order::GoAlong {
+                path: path(),
+                speed: 100,
+                jump: false,
+            },
+        },
+        None,
+    );
+    let ordered = s.replies.len() - 1;
+    let closed = s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let tick = seq_of(&closed, 0);
+    // 18: desfazer o fechamento, a partir do instantâneo do passo 14
+    let log = s.log_after(fight);
+    let reply = wire::undo(&s.snapshots[fight], map_json, "mestre", &log, tick);
+    assert!(json(&reply).get("recusa").is_none(), "{reply}");
+    s.record(
+        "desfazer-o-fechamento",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{fight},"evento":{tick},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let undone = s.snapshots.len() - 1;
+    assert_eq!(parts(&s.snapshots[undone]), parts(&s.snapshots[ordered]));
+    // 19: fechar de novo dá o mesmo Tick
+    let again = s.intent("fechar-de-novo", "mestre", &Intent::CloseTick, None);
+    let kind = |v: &Value| {
+        event_from_json(&text(&v["eventos"][0]))
+            .unwrap_or_else(|e| bad(&format!("{e}")))
+            .kind
+    };
+    assert_eq!(kind(&again), kind(&closed));
+    let last = s.replies.len() - 1;
+    // 20: refazer do começo do combate dá o mesmo estado
+    let reply = wire::replay(&s.snapshots[0], map_json, &s.log_after(0));
+    assert_eq!(json(&reply), {
+        let mut v = again.clone();
+        if let Some(o) = v.as_object_mut() {
+            o.shift_remove("eventos");
+        }
+        v
+    });
+    s.record(
+        "refazer-do-comeco",
+        format!(r#"{{"chamada":"refazer","base_passo":0,"resposta":{reply}}}"#),
+        &reply,
+    );
+    // 21: aplicar o último evento ao instantâneo de antes dele dá o mesmo estado
+    let event = s.events[last][0].clone();
+    let reply = wire::apply(&s.snapshots[undone], map_json, &event);
+    assert_eq!(json(&reply)["hash"], again["hash"]);
+    s.record(
+        "aplicar",
+        format!(
+            r#"{{"chamada":"aplicar","instantaneo_passo":{undone},"evento":{event},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    s
+}
+
+/// As leituras recusadas, contra o instantâneo do passo 4 do cenário (as três peças postas).
+fn refusals(s: &Scene) -> BTreeMap<String, String> {
+    let base = &s.snapshots[4];
+    let deep = format!(
+        r#"{{"v":1,"tipo":"mover","peca":1,"rota":{}1{},"visto":[0,0]}}"#,
+        "[".repeat(16),
+        "]".repeat(16)
+    );
+    let cases: Vec<(&str, &str, String, usize, &str)> = vec![
+        (
+            "campo-a-mais",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":1,"x":0}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "campo-faltando",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar"}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "campo-repetido",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":1,"peca":2}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "tipo-desconhecido",
+            "mestre",
+            r#"{"v":1,"tipo":"voar","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "versao-2",
+            "mestre",
+            r#"{"v":2,"tipo":"tirar","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "fracao",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":1.5}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "fora-do-i64",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":9223372036854775808}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "acima-do-inteiro-seguro",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer","evento":9007199254740992}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "fora-da-faixa",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":-1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "direcao-nao-reduzida",
+            "mestre",
+            r#"{"v":1,"tipo":"virar","peca":1,"direcao":[2,0]}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "malformado",
+            "mestre",
+            r#"{"v":1,"tipo":"tirar","peca":1"#.into(),
+            0,
+            "json_invalido",
+        ),
+        ("aninhamento", "mestre", deep, 0, "json_invalido"),
+        (
+            "acima-do-teto",
+            "mestre",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            wire::MAX_JSON_BYTES,
+            "json_invalido",
+        ),
+        (
+            "papel-com-espaco",
+            " mestre",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-maiusculo",
+            "Mestre",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-sem-numero",
+            "jogador:",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-zero-a-esquerda",
+            "jogador:07",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-com-sinal",
+            "jogador:+7",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-negativo",
+            "jogador:-7",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-espaco-no-numero",
+            "jogador: 7",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-fora-do-u32",
+            "jogador:4294967296",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "papel_invalido",
+        ),
+        (
+            "papel-jogador-0-vale",
+            "jogador:0",
+            r#"{"v":1,"tipo":"fechar_tick"}"#.into(),
+            0,
+            "so_mestre",
+        ),
+        (
+            "desfazer-pela-intencao",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer","evento":4}"#.into(),
+            0,
+            "pede_historico",
+        ),
+    ];
+    let mut files = BTreeMap::new();
+    for (name, role, it, pad, code) in cases {
+        let full = format!("{it}{}", " ".repeat(pad));
+        let reply = wire::intent(base, &s.map_json, role, &full);
+        assert_eq!(
+            json(&reply).get("recusa").and_then(Value::as_str),
+            Some(code),
+            "{name}: {reply}"
+        );
+        let role_text = text(&Value::String(role.to_string()));
+        let it_text = text(&Value::String(it));
+        files.insert(
+            format!("recusas/{name}.json"),
+            format!(
+                r#"{{"chamada":"intencao","papel":{role_text},"intencao_texto":{it_text},"espacos_no_fim":{pad},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
+fn all_files() -> BTreeMap<String, String> {
+    let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
+    let map_json = map.to_json();
+    let mut files = BTreeMap::new();
+    files.insert("mapa.json".to_string(), map_json.clone());
+    for (k, (name, kind)) in event_examples().into_iter().enumerate() {
+        let e = Event {
+            v: 1,
+            seq: u64::try_from(k + 1).unwrap_or(0),
+            kind,
+        };
+        let t = event_to_json(&e).unwrap_or_else(|why| bad(&format!("{why}")));
+        // ida e volta
+        assert_eq!(event_from_json(&t), Ok(e.clone()), "{name}");
+        files.insert(format!("eventos/{name}.json"), t);
+    }
+    for (name, i) in intent_examples() {
+        let t = intent_to_json(&i).unwrap_or_else(|why| bad(&format!("{why}")));
+        assert_eq!(intent_from_json(&t), Ok(i.clone()), "{name}");
+        files.insert(format!("intencoes/{name}.json"), t);
+    }
+    let s = scenario(&map_json);
+    files.extend(refusals(&s));
+    files.extend(s.files);
+    files
+}
+
+fn dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mesa")
+}
+
+/// Os arquivos gerados que estão na pasta (o `LEIA-ME.md` fica de fora).
+fn on_disk() -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    let root = dir();
+    let mut stack = vec![root.clone()];
+    while let Some(d) = stack.pop() {
+        let Ok(list) = fs::read_dir(&d) else {
+            continue;
+        };
+        for entry in list.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|x| x == "json") {
+                let rel = path
+                    .strip_prefix(&root)
+                    .unwrap_or_else(|_| bad("caminho"))
+                    .to_string_lossy()
+                    .replace('\\', "/");
+                let body = fs::read_to_string(&path).unwrap_or_else(|e| bad(&format!("{e}")));
+                out.insert(rel, body);
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_fixtures() {
+    let files = all_files();
+    if std::env::var("MESA_FIXTURES").is_ok_and(|v| v == "regravar") {
+        for name in on_disk().keys() {
+            if !files.contains_key(name) {
+                fs::remove_file(dir().join(name)).unwrap_or_else(|e| bad(&format!("{e}")));
+            }
+        }
+        for (name, body) in &files {
+            let path = dir().join(name);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).unwrap_or_else(|e| bad(&format!("{e}")));
+            }
+            fs::write(&path, body).unwrap_or_else(|e| bad(&format!("{e}")));
+        }
+        return;
+    }
+    let disk = on_disk();
+    assert_eq!(
+        disk.keys().collect::<Vec<_>>(),
+        files.keys().collect::<Vec<_>>(),
+        "a lista de arquivos mudou: rode com MESA_FIXTURES=regravar e confira o diff"
+    );
+    for (name, body) in &files {
+        assert!(
+            disk.get(name) == Some(body),
+            "{name} mudou: rode com MESA_FIXTURES=regravar e confira o diff"
+        );
+    }
+}
