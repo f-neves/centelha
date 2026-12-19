@@ -1,0 +1,12 @@
+{
+  "medida": "gzip -9 -n, em bytes (o método do ADR 0003 e da tabela do tamanho.mjs)",
+  "folga": "2% sobre a base (a medida do CI), arredondado para cima ao milhar seguinte, como no tools/ci/tetos.json do site",
+  "pacotes": [
+    {
+      "arquivo": "pkg/centelha_mesa_bg.wasm",
+      "base": 120976,
+      "teto": 124000,
+      "motivo": "O WebAssembly da mesa para a função do servidor (ADR 0017, crate centelha-mesa-wasm, com aval da coordenação), fora do pacote do site e do teto do Grid: as cinco chamadas do board::wire (novo_combate, intencao, desfazer, refazer e aplicar) com o motor do Grid inteiro (o tabuleiro, o relógio, o Tick, as portas, o chão e o JSON estrito da versão 1), montado por cargo xtask mesa (release, opt-level z, wasm-opt -Oz --converge). 120.976 B com gzip, medida do CI do PR 454 em c9b5dce0 (run 50554887383; 283.105 B sem gzip). Teto de 124.000 B: a base mais 2% (123.396 B), arredondado ao milhar seguinte."
+    }
+  ]
+}

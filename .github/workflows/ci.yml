@@ -430,6 +430,13 @@ jobs:
           deno --version
           deno run --allow-read tools/mesa/fixtures.mjs target/mesa/pkg
 
+      # O teto do WebAssembly da mesa (gzip -9 -n) no tools/ci/tetos-mesa.json,
+      # à parte do site: subir é uma linha no diff, com o motivo.
+      - &mesa-teto
+        name: Teto do WebAssembly da mesa
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: node tools/ci/teto.mjs target/mesa --tetos tools/ci/tetos-mesa.json
+
       # As provas de navegador mais longas (a de hidratação e as capturas) rodam
       # nos jobs abaixo, em paralelo, com o dist/ montado aqui.
       - name: Guardar o dist (release)
@@ -735,6 +742,7 @@ jobs:
       - *mesa
       - *deno
       - *mesa-fixtures
+      - *mesa-teto
 
       - name: Prova de hidratação (release)
         if: needs.plano.outputs.release == 'true'
