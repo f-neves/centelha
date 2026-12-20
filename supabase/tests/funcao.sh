@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A função `mesa-intencao` de ponta a ponta: um Postgres vazio com o molde do
-# site e as migrações (a da mesa, a do evento v2 e a da vista), um PostgREST de verdade na frente e o `deno test` da função
+# site e as migrações (a da mesa, a do evento v2, a da vista e a do nome e da arte), um PostgREST de verdade na frente e o `deno test` da função
 # (supabase/functions/mesa-intencao/*.test.ts) com o WebAssembly de
 # `cargo xtask mesa` (target/mesa/pkg/).
 #
@@ -37,6 +37,7 @@ P -f "$aqui/apoio.sql"
 P -f "$mig/grid-mesa.sql"
 P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
+P -f "$mig/grid-aparencia.sql"
 
 SENHA="$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null || python -c 'import secrets; print(secrets.token_hex(16))')"
 P -d postgres <<SQL

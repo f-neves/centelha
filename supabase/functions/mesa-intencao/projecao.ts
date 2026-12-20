@@ -98,7 +98,10 @@ export function projetar(
   const chamar = (anterior: string) =>
     motor.filtrar(anterior, instantaneo, mapa, "jogadores", lista, carga.chave as string);
   let texto = chamar(carga.vista ?? "");
-  if (texto.startsWith('{"erro":"vista_invalida"')) texto = chamar("");
+  if (texto.startsWith('{"erro":"vista_invalida"')) {
+    console.error("mesa-intencao: vista_guardada_refeita");
+    texto = chamar("");
+  }
   if (texto.startsWith('{"erro":')) {
     let codigo = "erro_do_motor";
     try {

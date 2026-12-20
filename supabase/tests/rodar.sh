@@ -4,10 +4,10 @@
 #
 #   1. o molde do site e do Supabase (apoio.sql);
 #   2. o resumo do catálogo do site, ANTES da migração;
-#   3. as migrações (grid-mesa.sql, grid-evento-v2.sql e grid-vista.sql), e o resumo DEPOIS: igual
+#   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql e grid-aparencia.sql), e o resumo DEPOIS: igual
 #      (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
-#   5. as provas (banco.sql, vista.sql) e a fila com sessões de verdade
+#   5. as provas (banco.sql, vista.sql, aparencia.sql) e a fila com sessões de verdade
 #      (fila.sh, fila_vista.sh);
 #   6. o desfazer (grid-vista-volta.sql e grid-mesa-volta.sql): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
@@ -42,6 +42,7 @@ echo "== as migrações: só acrescentam"
 P -f "$mig/grid-mesa.sql"
 P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
+P -f "$mig/grid-aparencia.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -49,6 +50,7 @@ echo "== as migrações de novo (idempotentes)"
 P -f "$mig/grid-mesa.sql"
 P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
+P -f "$mig/grid-aparencia.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -65,6 +67,12 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-vista.txt" || true)
 grep '|f$' "$aqui/../../target/confere-vista.txt" || true
 echo "conferência da vista: $total itens, $ruins ruins"
 [ "$total" -ge 38 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da vista"; exit 1; }
+P -At -F '|' -f "$mig/grid-aparencia-confere.sql" > "$aqui/../../target/confere-aparencia.txt"
+total=$(wc -l < "$aqui/../../target/confere-aparencia.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-aparencia.txt" || true)
+grep '|f$' "$aqui/../../target/confere-aparencia.txt" || true
+echo "conferência do nome e da arte: $total itens, $ruins ruins"
+[ "$total" -ge 30 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do nome e da arte"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -72,10 +80,14 @@ echo "conferência do evento v2: $v2"
 echo "== as provas"
 P -o /dev/null -f "$aqui/banco.sql"
 P -o /dev/null -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
+# O vista.sql troca os pontos de extensão para provar que sobrevivem; a migração do nome e da arte os põe de volta.
+P -f "$mig/grid-aparencia.sql"
+P -o /dev/null -v vista="$mig/grid-vista.sql" -v aparencia="$mig/grid-aparencia.sql" -f "$aqui/aparencia.sql"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-aparencia-volta.sql"
 P -f "$mig/grid-vista-volta.sql"
 P -f "$mig/grid-evento-v2-volta.sql"
 P -f "$mig/grid-mesa-volta.sql"
@@ -89,4 +101,5 @@ echo "depois do desfazer: $sobrou tabelas, $funcoes funções e $politicas polí
 P -f "$mig/grid-mesa.sql"
 P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
+P -f "$mig/grid-aparencia.sql"
 echo "rodar.sh: tudo passou"

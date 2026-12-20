@@ -9,6 +9,7 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 | chamada | URL | corpo | resposta |
 |---|---|---|---|
 | abrir o combate | `?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr` (ou `simplificado`) | vazio | 201 `{"combate","seq":0,"hash"}`, ou 200 `{"recusa","frase"}` (mapa que o motor não lê) |
+| o nome e a arte de uma peça | `?acao=aparencia&combate=<uuid>&peca=<número do motor>` | `{"nome":{"modo":"oculto"\|"bestiario"\|"proprio","texto"},"arte":{"modo":"oculta"\|"bestiario"\|"outra","ref"}}` (até 8 KiB) | 200 `{"ok":true,"mudou"}`, 400 `aparencia_invalida` com a frase, 404 |
 | uma intenção | `?acao=intencao&combate=<uuid>&id=<uuid>` | o JSON da intenção (até 256 KiB) | 200 `{"eventos":[...],"hash","seq"}`, ou 200 `{"recusa","frase"}` |
 
 - O `id` é o identificador do cliente: repetir a mesma intenção com o mesmo `id` devolve os mesmos eventos, sem passar pelo motor de novo.
@@ -32,7 +33,7 @@ cargo xtask mesa --funcao        # target/mesa/funcao/: a função com a cola e 
 supabase/tests/funcao.sh         # Postgres + PostgREST + deno test (e, com FUNCAO_MONTADA=1, a função montada como servidor)
 ```
 
-Os testes da vista (`vista.test.ts`) passam a partida das fixtures pela função e conferem, byte a byte, a vista e os lotes gravados contra os das fixtures do motor; um jogador simulado, que só aplica os lotes que o canal recebeu, tem de chegar à vista e ao hash do banco a cada passo. O `custo.test.ts` mede a CPU da intenção no pior caso do ADR 0018 (512 peças do grupo, 512 do Mestre, 200 portas) sem IO, e o teste afirma o teto de 600 ms (os 2 s de CPU da Edge, com folga de 3). Medido no Deno 2.1.4: de 90 a 105 ms.
+Os testes da vista (`vista.test.ts`) passam a partida das fixtures pela função e conferem, byte a byte, a vista e os lotes gravados contra os das fixtures do motor; um jogador simulado, que só aplica os lotes que o canal recebeu, tem de chegar à vista e ao hash do banco a cada passo. O `custo.test.ts` mede a CPU da intenção no pior caso do ADR 0018 (512 peças do grupo, 512 do Mestre, 200 portas) sem IO, e o teste afirma o teto de 600 ms (os 2 s de CPU da Edge, com folga de 3). Medido no Deno 2.1.4: de 90 a 105 ms por intenção, e 360 ms para o maior evento, o fechamento do Tick com as 1.024 peças andando (o `custo.test.ts` mede os dois).
 
 Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, e só então a função nova (ela chama as funções de `grid-vista.sql` e grava eventos de versão 2).
 

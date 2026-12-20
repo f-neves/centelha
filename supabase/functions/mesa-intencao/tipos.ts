@@ -123,6 +123,19 @@ export interface Banco {
     hash: string,
   ): Promise<{ id: string; seq: number; hash: string }>;
   historico(combate: string, base: number | null): Promise<Historico | null>;
+  /** A chave do combate, só ao Mestre dele (nulo a quem não é). Só vai ao motor. */
+  chaveDoMestre(combate: string, usuario: string): Promise<string | null>;
+  /** A escolha do Mestre de nome e arte de uma peça, e se isso mudou o que os jogadores veem. */
+  definirAparencia(a: {
+    combate: string;
+    usuario: string;
+    peca: number;
+    numero: number;
+    nomeModo: string;
+    nomeTexto: string | null;
+    arteModo: string;
+    arteRef: string | null;
+  }): Promise<{ ok: boolean; mudou: boolean; nseq: number }>;
   anexar(args: {
     combate: string;
     esperado: number;
