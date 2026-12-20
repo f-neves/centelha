@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A fila do anexar_eventos com sessões de verdade: uma trava a linha do combate
+# A fila do grid_anexar_eventos com sessões de verdade: uma trava a linha do combate
 # e as outras esperam; quem chega com o seq velho recebe `conflito`.
 # Precisa de PGHOST, PGPORT, PGUSER, PGPASSWORD (se houver) e PGDATABASE no
 # ambiente, com o esquema de apoio e o grid-mesa.sql já aplicados.
@@ -32,7 +32,7 @@ grava() { # intencao seq espera
   SQL <<SQLEOF
 begin;
 set local role service_role;
-select (public.anexar_eventos('$COMBATE', $2 - 1, '$M', 'f9000000-0000-0000-0000-$n',
+select (public.grid_anexar_eventos('$COMBATE', $2 - 1, '$M', 'f9000000-0000-0000-0000-$n',
   jsonb_build_array(jsonb_build_object('v', 1, 'seq', $2, 'tipo', 'colocada')),
   'BAUG', '1111111111111111', false))::text;
 select pg_sleep($3);

@@ -6,14 +6,14 @@ tabelas(nome) as (values
   ('grid_mapa'), ('grid_combate'), ('grid_evento'), ('grid_base'),
   ('grid_peca'), ('grid_intencao')),
 funcoes(assinatura, so_servidor) as (values
-  ('public.anexar_eventos(uuid,bigint,uuid,uuid,jsonb,text,text,boolean)', true),
+  ('public.grid_anexar_eventos(uuid,bigint,uuid,uuid,jsonb,text,text,boolean)', true),
   ('public.grid_carregar(uuid,uuid,uuid)', true),
   ('public.grid_mapa_do_mestre(uuid,uuid,uuid)', true),
   ('public.grid_historico(uuid,bigint)', true),
   ('public.grid_criar_combate(uuid,uuid,uuid,text,text,text)', true),
   ('public.grid_eh_mestre(uuid,uuid)', true),
-  ('public.visao_atual(uuid)', false),
-  ('public.eventos_desde(uuid,bigint,integer)', false),
+  ('public.grid_visao_atual(uuid)', false),
+  ('public.grid_eventos_desde(uuid,bigint,integer)', false),
   ('public.grid_sou_mestre(uuid)', false),
   ('public.grid_mestre_do_combate(uuid)', false))
 select 'tabela ' || t.nome || ' existe com a RLS ligada' as item,
@@ -73,4 +73,18 @@ select 'gatilho que recusa update em grid_evento',
        exists (select 1 from pg_trigger
                 where tgrelid = to_regclass('public.grid_evento')
                   and tgname = 'grid_evento_sem_update' and not tgisinternal)
+union all
+select 'função grid_evento_so_acrescimo: ninguém executa (nem PUBLIC, anon, authenticated, service_role)',
+       coalesce(not exists (
+         select 1 from pg_proc p,
+                lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+          where p.oid = to_regprocedure('public.grid_evento_so_acrescimo()')
+            and a.privilege_type = 'EXECUTE'
+            and (a.grantee = 0 or a.grantee in (select oid from pg_roles
+                  where rolname in ('anon', 'authenticated', 'service_role')))), false)
+union all
+select 'índice ' || i.nome,
+       to_regclass('public.' || i.nome) is not null
+  from (values ('grid_combate_mesa_idx'), ('grid_combate_mapa_idx'), ('grid_peca_ficha_idx'),
+               ('grid_mapa_mesa_idx')) as i(nome)
 order by 1;

@@ -13,8 +13,13 @@ set -euo pipefail
 
 aqui="$(cd "$(dirname "$0")" && pwd)"
 mig="${GRID_MIGRACOES:-$aqui/../migracoes}"
+# Antes de qualquer `drop database`: só um servidor desta máquina.
+bash "$aqui/so_local_teste.sh" || exit 1
+. "$aqui/so_local.sh"
+so_local_nome || exit 1
 export PGDATABASE=grid_teste
 export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
+so_local_servidor || exit 1
 ADMIN=postgres
 psql -X -q -v ON_ERROR_STOP=1 -d "$ADMIN" \
   -c "drop database if exists $PGDATABASE with (force)" -c "create database $PGDATABASE"
@@ -46,7 +51,7 @@ total=$(wc -l < "$aqui/../../target/confere.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere.txt" || true)
 grep '|f$' "$aqui/../../target/confere.txt" || true
 echo "conferência: $total itens, $ruins ruins"
-[ "$total" -ge 69 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência"; exit 1; }
+[ "$total" -ge 74 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência"; exit 1; }
 
 echo "== as provas"
 P -o /dev/null -f "$aqui/banco.sql"
@@ -57,7 +62,7 @@ P -f "$mig/grid-mesa-volta.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 sobrou=$(P -At -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname like 'grid\\_%'")
-funcoes=$(P -At -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and (p.proname like 'grid\\_%' or p.proname in ('anexar_eventos','visao_atual','eventos_desde'))")
+funcoes=$(P -At -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'grid\\_%'")
 echo "depois do desfazer: $sobrou tabelas e $funcoes funções do Grid"
 [ "$sobrou" = "0" ] && [ "$funcoes" = "0" ] || { echo "FALHOU: o desfazer deixou objeto"; exit 1; }
 P -f "$mig/grid-mesa.sql"
