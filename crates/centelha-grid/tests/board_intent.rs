@@ -754,7 +754,8 @@ fn the_off_beat_move_is_one_intent() {
     );
 }
 
-/// A porta pela mesa: a recusa da porta primeiro, depois o alcance da peça, depois a ação; o Mestre pelo
+/// A porta pela mesa: a recusa da porta que não lê o estado, depois o alcance da peça, depois a do estado (já aberta,
+/// já fechada, ADR 0018, item 11), depois a ação; o Mestre pelo
 /// controle não precisa alcançar; o NPC age como peça do Mestre.
 #[test]
 fn the_door_through_the_table() {
@@ -781,9 +782,13 @@ fn the_door_through_the_table() {
         }])
     );
     assert_eq!(b.doors().get(1).map(|d| d.state), Some(DoorState::Open));
-    // já aberta: a recusa da porta, mesmo de longe
+    // já aberta: de longe, o alcance (a recusa não diz como está a porta); de perto, a da porta
     assert_eq!(
         validate(&b, &m, Role::Player(8), &open(Some(2), 1)),
+        Err(Refusal::Reach)
+    );
+    assert_eq!(
+        validate(&b, &m, me, &open(Some(1), 1)),
         Err(Refusal::Door(DoorRefusal::AlreadyOpen))
     );
     // o Mestre fecha pelo controle, de onde for

@@ -11,8 +11,8 @@ use std::time::Instant;
 use centelha_grid::board::{
     Board, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
-use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace};
-use centelha_grid::door::{DoorAction, Doors, sees_gap_middle, sees_opening};
+use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
+use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
@@ -447,7 +447,65 @@ fn the_order_target_must_be_seen() {
     );
     assert_eq!(player(&b, &at(3, false)), Some(Refusal::BadOrder));
     assert_eq!(player(&b, &at(3, false)), player(&b, &at(99, false)));
+    // a conferência do alvo vem antes da do relógio: na Recuperação da queda, o alvo à vista dá a recusa do
+    // relógio, e o escondido, a mesma do que não existe
+    master(&mut b, &m, &Intent::Fall { piece: 1, rest: 2 });
+    assert_eq!(
+        player(&b, &at(4, false)),
+        Some(Refusal::Move(MoveRefusal::FallRest))
+    );
+    for follow in [false, true] {
+        assert_eq!(player(&b, &at(3, follow)), Some(Refusal::BadOrder));
+        assert_eq!(player(&b, &at(99, follow)), Some(Refusal::BadOrder));
+    }
 }
+
+/// A porta longe da peça do jogador (ADR 0018, item 11, fatia c2): o alcance vem antes do `já está aberta` e do
+/// `já está fechada`, para a recusa não dizer como está a porta que o grupo não vê. Atrás de um muro baixo que
+/// tapa o vão, a porta fechada e a aberta dão a mesma recusa e a mesma vista; ao alcance, a recusa do estado volta.
+#[test]
+fn the_far_door_does_not_tell_its_state() {
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [400, 350], "ate": [400, 550], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut a = Board::new(&m, Mode::Pgr);
+    place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
+    let mut b = a.clone();
+    door(&mut b, &m, 1, DoorAction::Open);
+    assert_eq!(view(&a, &m, None), view(&b, &m, None));
+    let act = |board: &Board, action| {
+        validate(
+            board,
+            &m,
+            Role::Player(7),
+            &Intent::Door {
+                piece: Some(1),
+                wall: 1,
+                action,
+            },
+        )
+        .err()
+    };
+    for action in [DoorAction::Open, DoorAction::Close] {
+        assert_eq!(act(&a, action), act(&b, action), "{action:?}");
+    }
+    assert_eq!(act(&a, DoorAction::Close), Some(Refusal::Reach));
+    // ao alcance, do lado de lá do muro baixo: a porta aberta diz que já está aberta
+    let mut near = b.clone();
+    master(
+        &mut near,
+        &m,
+        &Intent::Reposition {
+            piece: 1,
+            to: p(450, 450),
+        },
+    );
+    assert_eq!(
+        act(&near, DoorAction::Open),
+        Some(Refusal::Door(DoorRefusal::AlreadyOpen))
+    );
+}
+
 /// A rota do jogador pela vista (ADR 0018, item 11, fatia c2): a peça que o grupo vê recusa a rota, como antes; a
 /// que ele não vê, escondida ou só atrás de um muro, corta a rota no contato, com o `esbarrou`. O Mestre vê tudo e
 /// é recusado pelas duas.
@@ -1269,40 +1327,99 @@ fn scene(pieces: &[(i32, i32, Option<u32>, bool, i32)], open: bool) -> (Map, Boa
     (m, b)
 }
 
+/// As peças a mais do mundo B nos testes de dois mundos: `(x, y, escondida)`. As escondidas ficam do lado do grupo;
+/// as comuns, do outro lado da parede, onde nem a porta aberta deixa ver (atrás dos muros 0 e 3, longe do vão).
+const EXTRA: [(i32, i32, bool); 10] = [
+    (100, 300, true),
+    (420, 300, true),
+    (100, 900, true),
+    (450, 650, true),
+    (200, 560, true),
+    (700, 850, false),
+    (850, 920, false),
+    (600, 960, false),
+    (900, 50, false),
+    (930, 780, false),
+];
+
+/// Os dois mundos: no A, as peças 1 e 2 do jogador e a 3 do Mestre no relógio, a 20 do jogador fora dele (a que
+/// anda), a porta comum aberta ou não, e o aliado 4 (`ally`: 0 nenhum, 1 à vista, 2 escondido); o B é o A com as peças `extra` do Mestre, todas postas de
+/// fato. A vista do grupo é a mesma nos dois.
+fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8) -> (Map, Board, Board) {
+    let m = room();
+    let mut a = Board::new(&m, Mode::Pgr);
+    place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut a, &m, 2, piece(300, 800, Owner::Player(8)));
+    place(&mut a, &m, 3, piece(300, 150, Owner::Master));
+    master(
+        &mut a,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)],
+        },
+    );
+    place(&mut a, &m, 20, piece(150, 450, Owner::Player(7)));
+    if open {
+        door(&mut a, &m, 1, DoorAction::Open);
+    }
+    if ally > 0 {
+        place(&mut a, &m, 4, piece(150, 650, Owner::Master));
+        master(
+            &mut a,
+            &m,
+            &Intent::Ally {
+                piece: 4,
+                shows_intents: ally == 1,
+            },
+        );
+        if ally == 2 {
+            master(
+                &mut a,
+                &m,
+                &Intent::Hide {
+                    piece: 4,
+                    mark: false,
+                },
+            );
+        }
+    }
+    let mut b = a.clone();
+    for (k, &(x, y, hidden)) in extra.iter().enumerate() {
+        let id = 5 + u32::try_from(k).unwrap_or(0);
+        let body = piece(x, y, Owner::Master);
+        let intent = if hidden {
+            Intent::PlaceHidden { piece: id, body }
+        } else {
+            Intent::Place { piece: id, body }
+        };
+        master(&mut b, &m, &intent);
+    }
+    assert_eq!(b.pieces().len(), a.pieces().len() + extra.len());
+    assert_eq!(
+        seen(&a, &m, Audience::Players),
+        seen(&b, &m, Audience::Players)
+    );
+    (m, a, b)
+}
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
-    /// A rota do jogador em dois mundos (fatia c2): o mundo B é o A com peças do Mestre a mais, escondidas do lado
-    /// do grupo ou comuns do outro lado da parede, e a mesma vista. Cada rota sorteada é recusada nos dois com a
-    /// mesma recusa, ou aceita nos dois; no B, a aceita pode parar antes, com o esbarrou, numa peça que só o B tem.
+    /// A rota do jogador em dois mundos (fatia c2): os mundos do alvo da ordem. Cada rota sorteada é recusada nos dois
+    /// com a mesma recusa, ou aceita nos dois; no B, a aceita pode parar antes, com o esbarrou, numa peça que só o B
+    /// tem.
     #[test]
     fn the_route_in_two_worlds(
-        extra in prop::collection::vec((520..970_i32, 30..970_i32, any::<bool>()), 0..6),
-        routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..3_u8,
+        routes in prop::collection::vec(prop::collection::vec((30..970_i32, 30..970_i32), 1..4), 1..8),
     ) {
-        let m = room();
-        let mut a = Board::new(&m, Mode::Pgr);
-        place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
-        place(&mut a, &m, 3, piece(150, 150, Owner::Master));
-        let mut b = a.clone();
-        for (k, &(x, y, hidden)) in extra.iter().enumerate() {
-            let id = 5 + u32::try_from(k).unwrap_or(0);
-            let intent = if hidden {
-                Intent::PlaceHidden { piece: id, body: piece(x - 490, y, Owner::Master) }
-            } else {
-                Intent::Place { piece: id, body: piece(x, y, Owner::Master) }
-            };
-            if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
-                for e in &events {
-                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
-                }
-            }
-        }
+        let (m, a, b) = two_worlds(&extra, open, ally);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
         for points in &routes {
-            let mut route = vec![p(300, 450)];
+            let mut route = vec![p(150, 450)];
             route.extend(points.iter().map(|&(x, y)| p(x, y)));
-            let intent = Intent::Move { piece: 1, route, expect: p(300, 450) };
+            let intent = Intent::Move { piece: 20, route, expect: p(150, 450) };
             let kinds = |board: &Board| {
                 validate(board, &m, Role::Player(7), &intent)
                     .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
@@ -1315,40 +1432,32 @@ proptest! {
                         let bumped = matches!(y.last(), Some(EventKind::Bumped { into, .. }) if *into >= 5);
                         prop_assert!(bumped, "{:?} {:?}", x, y);
                     }
+                    // onde a peça parou não invade nada: o Mestre, que é recusado por toda peça de pé, anda a mesma
+                    // rota cortada
+                    if let (Some(EventKind::Moved { path, .. }), Some(EventKind::Bumped { pos, .. })) =
+                        (y.first(), y.last())
+                    {
+                        prop_assert_eq!(path.last(), Some(pos));
+                        let again = Intent::Move { piece: 20, route: path.clone(), expect: p(150, 450) };
+                        prop_assert!(validate(&b, &m, Role::Master, &again).is_ok(), "{:?}", path);
+                    }
                 }
                 (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
             }
         }
     }
-    /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas à vista ou
-    /// do outro lado da parede, e a mesma vista do grupo. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado
-    /// nos dois: a mesma recusa, ou o mesmo evento.
+    /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas do lado do
+    /// grupo ou comuns do outro lado da parede, e a mesma vista do grupo; nos dois, a porta pode estar aberta e pode
+    /// haver um aliado, escondido ou não. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado nos dois: a
+    /// mesma recusa, ou o mesmo evento.
     #[test]
     fn the_order_target_in_two_worlds(
-        extra in prop::collection::vec((520..970_i32, 30..970_i32, any::<bool>()), 0..5),
-        orders in prop::collection::vec((1..12_u32, any::<bool>(), any::<bool>()), 1..12),
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..3_u8,
+        orders in prop::collection::vec((1..16_u32, any::<bool>(), any::<bool>()), 1..12),
     ) {
-        let m = room();
-        let mut a = Board::new(&m, Mode::Pgr);
-        place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
-        place(&mut a, &m, 2, piece(300, 800, Owner::Player(8)));
-        place(&mut a, &m, 3, piece(300, 150, Owner::Master));
-        master(&mut a, &m, &Intent::Initiative { rolls: vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)] });
-        let mut b = a.clone();
-        for (k, &(x, y, hidden)) in extra.iter().enumerate() {
-            let id = 5 + u32::try_from(k).unwrap_or(0);
-            // a escondida fica do lado do grupo, à vista; a comum, do outro lado da parede
-            let intent = if hidden {
-                Intent::PlaceHidden { piece: id, body: piece(x - 490, y, Owner::Master) }
-            } else {
-                Intent::Place { piece: id, body: piece(x, y, Owner::Master) }
-            };
-            if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
-                for e in &events {
-                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
-                }
-            }
-        }
+        let (m, a, b) = two_worlds(&extra, open, ally);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
         for &(target, follow, second) in &orders {
             let (role, id) = if second { (Role::Player(8), 2) } else { (Role::Player(7), 1) };

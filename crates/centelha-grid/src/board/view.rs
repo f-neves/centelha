@@ -174,13 +174,16 @@ fn body(id: u32, p: &Piece, own: Option<Own>) -> SeenPiece {
     }
 }
 
-/// A vista da audiência no estado `board` (no mapa do Mestre, `map`), com a memória da vista anterior
-/// `previous` (veja o módulo). Sem a vista anterior, a vista sai sem memória.
-pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&View>) -> View {
-    let (players, _) = board.doors().players_map(map);
-    let states = board.doors().players_states(map);
+/// As peças que a audiência vê no mapa dos jogadores `players` com as portas `states`, e os olhos do grupo. É a
+/// parte da vista que não depende das portas conhecidas nem da vista anterior.
+fn sighted(
+    board: &Board,
+    players: &Map,
+    states: &[(usize, DoorState)],
+    audience: Audience,
+) -> (Vec<SeenPiece>, Vec<Viewer>) {
     let ground = players.ground();
-    let sight: Sight = players.sight_with(&states);
+    let sight: Sight = players.sight_with(states);
     let party: Vec<Viewer> = board
         .pieces()
         .iter()
@@ -189,7 +192,6 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         .collect();
     // o índice de cada olho do grupo; o de cada peça de fora, só quando a ida já saiu tapada
     let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.pos)).collect();
-    let clock = board.clock();
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
         if matches!(p.owner, Owner::Player(_)) {
@@ -214,6 +216,16 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
             }
         }
     }
+    (pieces, party)
+}
+
+/// A vista da audiência no estado `board` (no mapa do Mestre, `map`), com a memória da vista anterior
+/// `previous` (veja o módulo). Sem a vista anterior, a vista sai sem memória.
+pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&View>) -> View {
+    let (players, _) = board.doors().players_map(map);
+    let states = board.doors().players_states(map);
+    let (mut pieces, party) = sighted(board, &players, &states, audience);
+    let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
     // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui
     for q in &mut pieces {
@@ -285,8 +297,10 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
 /// As peças que a audiência vê agora: as da vista sem memória (as peças vistas não dependem da vista anterior). O
 /// `validate` do jogador lê só estas, para a recusa nunca dizer o que o grupo não vê (ADR 0018, item 11).
 pub fn seen(board: &Board, map: &Map, audience: Audience) -> BTreeSet<u32> {
-    project(board, map, audience, None)
-        .pieces
+    let (players, _) = board.doors().players_map(map);
+    let states = board.doors().players_states(map);
+    sighted(board, &players, &states, audience)
+        .0
         .iter()
         .map(|q| q.piece)
         .collect()

@@ -24,7 +24,7 @@ use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening};
 use crate::geometry::{Dir, Point, REACH_MAX, Shape};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map};
-use crate::path::{Blocker, PathRefusal, Wall, check_path};
+use crate::path::{PathRefusal, Wall, check_path};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{Body, Field, Order};
 use crate::timing::TimingPhase;
@@ -601,8 +601,11 @@ fn walls_for(board: &Board, map: &Map, hide: bool) -> Vec<Wall> {
     map.path_walls_with(&states)
 }
 
+/// Uma peça de pé como círculo, com o número.
+type Numbered = (u32, Shape);
+
 /// As outras peças de pé, com o número, como círculos (a caída não barra, CB5).
-fn standing(board: &Board, except: u32) -> Vec<(u32, Shape)> {
+fn standing(board: &Board, except: u32) -> Vec<Numbered> {
     board
         .pieces
         .iter()
@@ -623,7 +626,7 @@ fn passes(
     route: &[Point],
 ) -> Result<(Vec<Point>, Option<u32>), Refusal> {
     let others = standing(board, id);
-    let (refuse, unseen): (Vec<(u32, Shape)>, Vec<(u32, Shape)>) = match role {
+    let (refuse, unseen): (Vec<Numbered>, Vec<Numbered>) = match role {
         Role::Master => (others, Vec::new()),
         Role::Player(_) => {
             let group = seen(board, map, Audience::Players);
@@ -631,21 +634,15 @@ fn passes(
         }
     };
     let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
-    check_path(
-        p.radius,
-        route,
-        &walls_for(board, map, role != Role::Master),
-        &shapes,
-        &[],
-    )
-    .map_err(|e| match e {
+    let walls = walls_for(board, map, role != Role::Master);
+    check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| match e {
         PathRefusal::Blocked { segment, .. } => Refusal::Blocked { segment },
         PathRefusal::Overflow => Refusal::TooLong,
     })?;
     ground
         .check_climb(p.height, route)
         .map_err(Refusal::Climb)?;
-    Ok(cut(p.radius, route, &unseen))
+    Ok(cut(p.radius, route, (&walls, &shapes), &unseen))
 }
 
 /// O ponto a `j / n` do trecho de `a` a `b`, arredondado ao centímetro mais perto.
@@ -660,11 +657,18 @@ fn along(a: Point, b: Point, j: i64, n: i64) -> Point {
 
 /// A rota da peça de raio `radius` até o primeiro contato com uma das peças `others` (as que o jogador não vê),
 /// e a peça do esbarrão. No trecho que bate, a peça para no último ponto inteiro (em passos de 1 cm no eixo mais
-/// longo) em que ela ainda não invadiu nenhuma; encostar pode, como no `check_path`. A peça do esbarrão é a
-/// primeira, em ordem de número, que barra o passo seguinte. Sem contato, a rota inteira e nenhuma.
-fn cut(radius: i32, route: &[Point], others: &[(u32, Shape)]) -> (Vec<Point>, Option<u32>) {
-    let shapes: Vec<Shape> = others.iter().map(|&(_, s)| s).collect();
-    let Err(PathRefusal::Blocked { segment, by }) = check_path(radius, route, &[], &shapes, &[])
+/// longo) em que ela ainda não invadiu nenhuma, nem os muros e as peças `fixed` que a rota já passou (o ponto
+/// arredondado sai até meio centímetro da reta); encostar pode, como no `check_path`. A peça do esbarrão é a
+/// primeira, em ordem de número, que barra o trecho até o passo seguinte, ou até o fim do trecho. Sem contato, a
+/// rota inteira e nenhuma.
+fn cut(
+    radius: i32,
+    route: &[Point],
+    (walls, fixed): (&[Wall], &[Shape]),
+    others: &[Numbered],
+) -> (Vec<Point>, Option<u32>) {
+    let mut shapes: Vec<Shape> = others.iter().map(|&(_, s)| s).collect();
+    let Err(PathRefusal::Blocked { segment, .. }) = check_path(radius, route, &[], &shapes, &[])
     else {
         return (route.to_vec(), None);
     };
@@ -672,31 +676,30 @@ fn cut(radius: i32, route: &[Point], others: &[(u32, Shape)]) -> (Vec<Point>, Op
     let (Some(&a), Some(&b)) = (route.get(s), route.get(s + 1)) else {
         return (route.to_vec(), None);
     };
-    let clear = |to: Point, list: &[Shape]| check_path(radius, &[a, to], &[], list, &[]).is_ok();
+    shapes.extend_from_slice(fixed);
+    let clear = |to: Point, walls: &[Wall], list: &[Shape]| {
+        check_path(radius, &[a, to], walls, list, &[]).is_ok()
+    };
     let n = i64::from((b.x() - a.x()).abs().max((b.y() - a.y()).abs()).max(1));
     // `hi` sempre bate; `lo` é o maior que não bate, com a conferência no fim
     let (mut lo, mut hi) = (0, n);
     while hi - lo > 1 {
         let mid = lo + (hi - lo) / 2;
-        if clear(along(a, b, mid, n), &shapes) {
+        if clear(along(a, b, mid, n), walls, &shapes) {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    while lo > 0 && !clear(along(a, b, lo, n), &shapes) {
+    while lo > 0 && !clear(along(a, b, lo, n), walls, &shapes) {
         lo -= 1;
     }
     let stop = along(a, b, lo, n);
+    // até `stop` nenhuma bate; a do contato é a que bate até o passo seguinte (se ali só o arredondamento bateu num
+    // muro, a que bate até o fim do trecho, que sempre há)
     let next = along(a, b, hi, n);
-    let into = others
-        .iter()
-        .find(|&&(_, sh)| check_path(radius, &[stop, next], &[], &[sh], &[]).is_err())
-        .or_else(|| match by {
-            Blocker::Token(k) => others.get(usize::try_from(k).unwrap_or(usize::MAX)),
-            Blocker::Wall(_) => None,
-        })
-        .map(|&(id, _)| id);
+    let hits = |to: Point| others.iter().find(|&&(_, sh)| !clear(to, &[], &[sh]));
+    let into = hits(next).or_else(|| hits(b)).map(|&(id, _)| id);
     let mut path = route.get(..=s).unwrap_or(&[]).to_vec();
     if stop != a {
         path.push(stop);
@@ -793,17 +796,23 @@ fn door(
         .filter(|&(&id, p)| matches!(p.owner, Owner::Player(_)) || board.allies.contains(id))
         .map(|(_, p)| viewer(ground, p))
         .collect();
-    // primeiro a recusa da porta, depois o alcance: para o jogador, a secreta escondida recusa como o muro
+    // primeiro a recusa da porta que não lê o estado, depois o alcance, e só então a que lê (já aberta, já fechada):
+    // para o jogador, a secreta escondida recusa como o muro, e a porta longe dele não diz se está aberta (ADR 0018,
+    // item 11)
     let mut doors = board.doors.clone();
-    let revealed = doors
-        .apply(map, actor, action, wall, &watchers)
-        .map_err(Refusal::Door)?;
+    let applied = doors.apply(map, actor, action, wall, &watchers);
+    if let Err(e) = applied
+        && !matches!(e, DoorRefusal::AlreadyOpen | DoorRefusal::AlreadyClosed)
+    {
+        return Err(Refusal::Door(e));
+    }
     if let Some(p) = who
         && !reaches_opening(map, &board.doors, actor, viewer(ground, p), p.reach, wall)
             .unwrap_or(false)
     {
         return Err(Refusal::Reach);
     }
+    let revealed = applied.map_err(Refusal::Door)?;
     let state = doors
         .get(wall)
         .map(|d| d.state)
