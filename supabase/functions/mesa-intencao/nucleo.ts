@@ -105,7 +105,7 @@ export async function intencao(
   for (;;) {
     const r = await tentar(deps, usuario, p, papelForcado);
     if (r !== "conflito") return r;
-    if (deps.agora() - inicio >= 1e9) return erro(409, "fila_ocupada");
+    if (deps.agora() - inicio >= deps.config.prazoConflitoMs) return erro(409, "fila_ocupada");
     await deps.dormir(5 + Math.floor(deps.acaso() * 35));
   }
 }
