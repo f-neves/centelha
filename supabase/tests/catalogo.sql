@@ -1,7 +1,8 @@
 -- O resumo (md5) do catálogo do SITE ATUAL: colunas, restrições, índices,
 -- gatilhos, políticas, concessões e o corpo das funções de tudo no esquema
--- `public` que NÃO é do Grid. Antes e depois de `grid-mesa.sql` o resultado
--- tem de ser igual: é a prova de que a migração só acrescenta.
+-- `public` que NÃO é do Grid, e as políticas de `realtime.messages` que não são do
+-- Grid. Antes e depois de `grid-mesa.sql` e `grid-vista.sql` o resultado tem de ser
+-- igual: é a prova de que a migração só acrescenta.
 --
 -- Não entram os objetos do Grid (tudo o que é nosso começa por `grid_`), nem os gatilhos internos
 -- (`tgisinternal`): a chave estrangeira de uma tabela nova para `mesas` cria o
@@ -47,5 +48,17 @@ itens as (
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and p.proname not like 'grid\_%' escape '\'
+  union all
+  -- O que o Grid toca fora do `public`: só uma política em `realtime.messages`
+  -- (as do Grid começam por `grid_`). As outras, e a tabela, têm de ficar iguais.
+  select 'realtime política ' || p.policyname,
+         concat_ws('|', p.cmd, p.roles::text, p.qual, p.with_check, p.permissive)
+    from pg_policies p
+   where p.schemaname = 'realtime' and p.tablename = 'messages'
+     and p.policyname not like 'grid\_%' escape '\'
+  union all
+  select 'realtime tabela messages',
+         concat_ws('|', c.relrowsecurity, c.relforcerowsecurity, c.relacl::text)
+    from pg_class c where c.oid = to_regclass('realtime.messages')
 )
 select chave || ' => ' || md5(coalesce(valor, '')) as linha from itens order by chave;
