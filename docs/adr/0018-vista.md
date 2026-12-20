@@ -60,6 +60,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - mais de 1.024 peças;
      - a marca de peça que está na vista;
      - a peça de fora do grupo com campo do dono, e a do grupo com campo faltando.
+   - **A leitura é de confiança no conteúdo:** a vista só vem do servidor, que a projeta do estado. Por isso a leitura confere a forma, mas não a coerência entre os campos: não confere se o `tempo` casa com a `fase`, nem se as pausas do espelho cabem na régua da ação.
    - O `aseq` e o `hash_visao` não fazem parte da vista.
 
 5. **O hash da vista.**
