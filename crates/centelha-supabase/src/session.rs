@@ -52,6 +52,7 @@ use crate::{Client, Config, Error};
 
 mod link;
 mod password;
+mod signup;
 
 pub use link::{
     AuthError, AuthErrorKind, LoginCodeProblem, LoginLinkProblem, classify_login_code_error,
@@ -61,6 +62,10 @@ pub use link::{
 pub use password::{
     PASSWORD_MIN_LENGTH, PasswordProblem, classify_password_error, password_sign_in_message,
     set_password_message, sign_in_with_password_request, update_password_request,
+};
+pub use signup::{
+    SIGN_UP_REGISTERED_TEXT, SignUp, SignUpProblem, classify_sign_up_error, sign_up_message,
+    sign_up_request, sign_up_sent_message,
 };
 
 /// A margem antes do vencimento em que a sessão já se renova (`EXPIRY_MARGIN_MS`).

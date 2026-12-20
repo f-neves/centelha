@@ -602,8 +602,8 @@ console.log(`${sourceCases.cases.length} casos do contrato da fonte (${sourceCas
 write('session.json', {
   source,
   note: 'cases: o auth-js do site atual (@supabase/auth-js, build CommonJS) com um window e um armazenamento de mentira, o fetch roteirizado, o relógio parado '
-    + `(agora = ${SESSION_NOW_S} s) e sem renovação por relógio; cada cenário parte do texto guardado em ${SESSION_KEY} (stored) e roda os passos (getSession, signOut, url); `
-    + 'cada passo registra session (o objeto ou null), requests (método, URL, cabeçalhos na ordem e corpo), storage (as chaves e os textos ao fim) e, em url, hashAssigned. '
+    + `(agora = ${SESSION_NOW_S} s) e sem renovação por relógio; cada cenário parte do texto guardado em ${SESSION_KEY} (stored) e roda os passos (getSession, signOut, url, otp, signUp); `
+    + 'cada passo registra session (o objeto ou null), requests (método, URL, cabeçalhos na ordem e corpo), storage (as chaves e os textos ao fim), em url, hashAssigned, em otp, otpError, e em signUp, signUpUser e signUpError. '
     + `O projeto é ${SESSION_URL} e a chave anon ${SESSION_ANON} (inventados). keys: a chave do armazenamento que o supabase-js escolhe para cada URL. Montado por tools/parity/session.mjs.`,
   nowSeconds: SESSION_NOW_S,
   counts: { cases: sessionCases.cases.length, keys: sessionCases.keys.length },
