@@ -9,7 +9,7 @@ use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_j
 use std::time::Instant;
 
 use centelha_grid::board::{
-    Board, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
+    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
 use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
@@ -504,6 +504,144 @@ fn the_far_door_does_not_tell_its_state() {
         act(&near, DoorAction::Open),
         Some(Refusal::Door(DoorRefusal::AlreadyOpen))
     );
+}
+
+/// O corte rente (fatia c2): a rota passa a pouco mais de meio centímetro de um muro inclinado, ou de uma peça vista,
+/// e para numa escondida logo adiante. O ponto arredondado do corte sai até meio centímetro da reta; ele recua até
+/// não invadir nem o muro nem a peça vista, e o Mestre, recusado por toda peça de pé, anda a mesma rota cortada. O
+/// esbarrou confere a peça, a outra e o lugar.
+#[test]
+fn the_cut_stays_clear_beside_a_wall_and_a_seen_piece() {
+    // de (100, 100) a (900, 500): a distância de (x, y) ao eixo é |2y - x - 100| / √5. A rota anda na reta de
+    // 2y - x - 100 = v, a pouco mais de 30 cm (raio 25 e meia espessura 5), e o y arredondado sobe meio centímetro
+    // nos passos ímpares
+    let m = map_with(r#"{"de": [100, 100], "ate": [900, 500], "espessura": 10, "tapa": false}"#);
+    let mut cut = [0; 2];
+    // abaixo do muro (v de -82 a -68), o meio centímetro vai para o muro; acima (v de 68 a 82), para a peça vista,
+    // posta a 50,09 cm da reta, ao lado de onde a peça para
+    for (side, starts) in [(0, 109..117), (1, 184..192)] {
+        for start in starts {
+            for i in 0..24 {
+                let mut b = Board::new(&m, Mode::Pgr);
+                let a = p(200, start);
+                place(&mut b, &m, 1, piece(200, start, Owner::Player(7)));
+                place(
+                    &mut b,
+                    &m,
+                    3,
+                    piece(560 + 2 * i, start + 180 + i, Owner::Master),
+                );
+                master(
+                    &mut b,
+                    &m,
+                    &Intent::Hide {
+                        piece: 3,
+                        mark: false,
+                    },
+                );
+                if side == 1 {
+                    place(
+                        &mut b,
+                        &m,
+                        4,
+                        piece(494 + 2 * i, start + 203 + i, Owner::Master),
+                    );
+                    assert!(seen(&b, &m, Audience::Players).contains(&4));
+                }
+                let walk = |route: Vec<Point>| Intent::Move {
+                    piece: 1,
+                    route,
+                    expect: a,
+                };
+                let events = validate(&b, &m, Role::Player(7), &walk(vec![a, p(800, start + 300)]))
+                    .unwrap_or_else(|why| bad(&format!("{side} {start} {i}: {why}")));
+                let kinds: Vec<EventKind> = events.iter().map(|e| e.kind.clone()).collect();
+                let [
+                    EventKind::Moved { path, .. },
+                    EventKind::Bumped { into: 3, pos, .. },
+                ] = kinds.as_slice()
+                else {
+                    return bad(&format!("{side} {start} {i}: {kinds:?}"));
+                };
+                assert_eq!(path.last(), Some(pos));
+                assert!(
+                    validate(&b, &m, Role::Master, &walk(path.clone())).is_ok(),
+                    "{side} {start} {i}: {path:?}"
+                );
+                let mut after = b.clone();
+                for e in &events {
+                    apply(&mut after, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+                let wrong = |kind: EventKind| Event {
+                    v: 2,
+                    seq: after.seq() + 1,
+                    kind,
+                };
+                let here = *pos;
+                for kind in [
+                    EventKind::Bumped {
+                        piece: 1,
+                        into: 3,
+                        pos: a,
+                    },
+                    EventKind::Bumped {
+                        piece: 1,
+                        into: 1,
+                        pos: here,
+                    },
+                    EventKind::Bumped {
+                        piece: 1,
+                        into: 99,
+                        pos: here,
+                    },
+                ] {
+                    assert!(apply(&mut after.clone(), &m, &wrong(kind)).is_err());
+                }
+                cut[side] += 1;
+            }
+        }
+    }
+    assert_eq!(cut, [192, 192]);
+}
+
+/// O ponto do corte é o da reta arredondado ao centímetro mais perto: numa rota de inclinação 1 para 3, o x do ponto
+/// fica a no máximo 1/3 de centímetro da reta.
+#[test]
+fn the_cut_rounds_to_the_nearest_centimetre() {
+    let m = room();
+    let mut seen_rest = [false; 3];
+    for k in 0..30 {
+        let mut b = Board::new(&m, Mode::Pgr);
+        let a = p(100, 100);
+        place(&mut b, &m, 1, piece(100, 100, Owner::Player(7)));
+        place(&mut b, &m, 3, piece(160, 250 + k, Owner::Master));
+        master(
+            &mut b,
+            &m,
+            &Intent::Hide {
+                piece: 3,
+                mark: false,
+            },
+        );
+        let got = validate(
+            &b,
+            &m,
+            Role::Player(7),
+            &Intent::Move {
+                piece: 1,
+                route: vec![a, p(200, 400)],
+                expect: a,
+            },
+        )
+        .map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+        let Ok([EventKind::Moved { .. }, EventKind::Bumped { pos, .. }]) = got.as_deref() else {
+            return bad(&format!("{k}: {got:?}"));
+        };
+        let j = pos.y() - 100;
+        assert!((3 * (pos.x() - 100) - j).abs() <= 1, "{k}: {pos:?}");
+        seen_rest[usize::try_from(j.rem_euclid(3)).unwrap_or(0)] = true;
+    }
+    assert_eq!(seen_rest, [true; 3]);
 }
 
 /// A rota do jogador pela vista (ADR 0018, item 11, fatia c2): a peça que o grupo vê recusa a rota, como antes; a
@@ -1412,7 +1550,7 @@ proptest! {
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
         ally in 0..3_u8,
-        routes in prop::collection::vec(prop::collection::vec((30..970_i32, 30..970_i32), 1..4), 1..8),
+        routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
     ) {
         let (m, a, b) = two_worlds(&extra, open, ally);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));

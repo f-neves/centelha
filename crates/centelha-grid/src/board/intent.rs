@@ -659,16 +659,15 @@ fn along(a: Point, b: Point, j: i64, n: i64) -> Point {
 /// e a peça do esbarrão. No trecho que bate, a peça para no último ponto inteiro (em passos de 1 cm no eixo mais
 /// longo) em que ela ainda não invadiu nenhuma, nem os muros e as peças `fixed` que a rota já passou (o ponto
 /// arredondado sai até meio centímetro da reta); encostar pode, como no `check_path`. A peça do esbarrão é a
-/// primeira, em ordem de número, que barra o trecho até o passo seguinte, ou até o fim do trecho. Sem contato, a
-/// rota inteira e nenhuma.
+/// primeira, em ordem de número, que barra o trecho até o passo seguinte. Sem contato, a rota inteira e nenhuma.
 fn cut(
     radius: i32,
     route: &[Point],
     (walls, fixed): (&[Wall], &[Shape]),
     others: &[Numbered],
 ) -> (Vec<Point>, Option<u32>) {
-    let mut shapes: Vec<Shape> = others.iter().map(|&(_, s)| s).collect();
-    let Err(PathRefusal::Blocked { segment, .. }) = check_path(radius, route, &[], &shapes, &[])
+    let unseen: Vec<Shape> = others.iter().map(|&(_, s)| s).collect();
+    let Err(PathRefusal::Blocked { segment, .. }) = check_path(radius, route, &[], &unseen, &[])
     else {
         return (route.to_vec(), None);
     };
@@ -676,30 +675,33 @@ fn cut(
     let (Some(&a), Some(&b)) = (route.get(s), route.get(s + 1)) else {
         return (route.to_vec(), None);
     };
-    shapes.extend_from_slice(fixed);
+    let mut all = unseen.clone();
+    all.extend_from_slice(fixed);
     let clear = |to: Point, walls: &[Wall], list: &[Shape]| {
         check_path(radius, &[a, to], walls, list, &[]).is_ok()
     };
     let n = i64::from((b.x() - a.x()).abs().max((b.y() - a.y()).abs()).max(1));
-    // `hi` sempre bate; `lo` é o maior que não bate, com a conferência no fim
+    // a busca só olha as peças não vistas: `hi` sempre bate numa delas, e `lo` é o maior que não bate. O recuo
+    // confere tudo, porque o ponto arredondado sai até meio centímetro da reta que já passou nos muros e nas vistas
     let (mut lo, mut hi) = (0, n);
     while hi - lo > 1 {
         let mid = lo + (hi - lo) / 2;
-        if clear(along(a, b, mid, n), walls, &shapes) {
+        if clear(along(a, b, mid, n), &[], &unseen) {
             lo = mid;
         } else {
             hi = mid;
         }
     }
-    while lo > 0 && !clear(along(a, b, lo, n), walls, &shapes) {
+    while lo > 0 && !clear(along(a, b, lo, n), walls, &all) {
         lo -= 1;
     }
     let stop = along(a, b, lo, n);
-    // até `stop` nenhuma bate; a do contato é a que bate até o passo seguinte (se ali só o arredondamento bateu num
-    // muro, a que bate até o fim do trecho, que sempre há)
+    // até `stop` nenhuma bate, e até `hi` alguma bate: a do contato é a primeira dessas
     let next = along(a, b, hi, n);
-    let hits = |to: Point| others.iter().find(|&&(_, sh)| !clear(to, &[], &[sh]));
-    let into = hits(next).or_else(|| hits(b)).map(|&(id, _)| id);
+    let into = others
+        .iter()
+        .find(|&&(_, sh)| !clear(next, &[], &[sh]))
+        .map(|&(id, _)| id);
     let mut path = route.get(..=s).unwrap_or(&[]).to_vec();
     if stop != a {
         path.push(stop);
