@@ -454,6 +454,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Shown { .. } => "mostrada",
         EventKind::Allied { .. } => "aliado",
         EventKind::Unallied { .. } => "sem_aliado",
+        EventKind::Bumped { .. } => "esbarrou",
     }
 }
 
@@ -525,6 +526,14 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 .int(i64::from(*piece))
                 .key("mostra_intencoes")
                 .flag(*shows_intents);
+        }
+        EventKind::Bumped { piece, into, pos } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("em")
+                .int(i64::from(*into))
+                .key("pos")
+                .point(*pos);
         }
         EventKind::Removed { piece }
         | EventKind::Shown { piece }
@@ -936,8 +945,8 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
 /// A versão do tipo de evento ou de intenção de nome `name`: 2 para os da fatia d2 do ADR 0018, 1 para os outros.
 fn name_version(name: &str) -> u8 {
     match name {
-        "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esconder" | "mostrar"
-        | "por_escondida" | "aliar" | "desaliar" => 2,
+        "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esconder"
+        | "mostrar" | "por_escondida" | "aliar" | "desaliar" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1097,7 +1106,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 15] = [
+const EVENT_NAMES: [&str; 16] = [
     "colocada",
     "retirada",
     "movida",
@@ -1113,6 +1122,7 @@ const EVENT_NAMES: [&str; 15] = [
     "mostrada",
     "aliado",
     "sem_aliado",
+    "esbarrou",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1203,6 +1213,7 @@ fn kind_from(
         "desfeito" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" => &["peca"],
+        "esbarrou" => &["peca", "em", "pos"],
         "aliado" => &["peca", "mostra_intencoes"],
         _ => &[],
     };
@@ -1273,6 +1284,11 @@ fn kind_from(
             "aliado" => EventKind::Allied {
                 piece: f.u32("peca")?,
                 shows_intents: f.flag("mostra_intencoes")?,
+            },
+            "esbarrou" => EventKind::Bumped {
+                piece: f.u32("peca")?,
+                into: f.u32("em")?,
+                pos: f.point("pos")?,
             },
             "sem_aliado" => EventKind::Unallied {
                 piece: f.u32("peca")?,

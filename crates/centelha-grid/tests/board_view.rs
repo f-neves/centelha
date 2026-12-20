@@ -8,7 +8,9 @@ use centelha_grid::board::view::{Audience, LastSeen, View, project, seen};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
-use centelha_grid::board::{Board, Intent, Owner, Piece, Refusal, Role, apply, validate};
+use centelha_grid::board::{
+    Board, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
+};
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use centelha_grid::door::{DoorAction, Doors, sees_gap_middle, sees_opening};
 use centelha_grid::ground::Support;
@@ -445,6 +447,99 @@ fn the_order_target_must_be_seen() {
     );
     assert_eq!(player(&b, &at(3, false)), Some(Refusal::BadOrder));
     assert_eq!(player(&b, &at(3, false)), player(&b, &at(99, false)));
+}
+/// A rota do jogador pela vista (ADR 0018, item 11, fatia c2): a peça que o grupo vê recusa a rota, como antes; a
+/// que ele não vê, escondida ou só atrás de um muro, corta a rota no contato, com o `esbarrou`. O Mestre vê tudo e
+/// é recusado pelas duas.
+#[test]
+fn the_route_stops_at_the_unseen() {
+    // um muro baixo que tapa a vista de (200, 300) a (400, 300), no meio do lado do grupo
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [200, 300], "ate": [400, 300], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    let walk = |route: &[(i32, i32)]| Intent::Move {
+        piece: 1,
+        route: route.iter().map(|&(x, y)| p(x, y)).collect(),
+        expect: p(300, 450),
+    };
+    let kinds = |b: &Board, role, intent: &Intent| {
+        validate(b, &m, role, intent).map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+    };
+    let down = walk(&[(300, 450), (300, 800)]);
+    // a peça vista recusa
+    place(&mut b, &m, 3, piece(300, 650, Owner::Master));
+    assert_eq!(
+        kinds(&b, Role::Player(7), &down),
+        Err(Refusal::Blocked { segment: 0 })
+    );
+    // escondida, corta: a peça para encostada (centros a 50 cm), e o esbarrou diz em quem
+    master(
+        &mut b,
+        &m,
+        &Intent::Hide {
+            piece: 3,
+            mark: false,
+        },
+    );
+    let cut = kinds(&b, Role::Player(7), &down);
+    let Ok(cut) = cut else {
+        return bad(&format!("{cut:?}"));
+    };
+    assert!(
+        matches!(cut.as_slice(), [
+            EventKind::Moved { piece: 1, path, .. },
+            EventKind::Bumped { piece: 1, into: 3, pos },
+        ] if *path == vec![p(300, 450), p(300, 600)] && *pos == p(300, 600)),
+        "{cut:?}"
+    );
+    assert_eq!(
+        kinds(&b, Role::Master, &walk(&[(300, 450), (300, 800)])),
+        Err(Refusal::Blocked { segment: 0 })
+    );
+    // aplicar: a peça para ali, e o esbarrou confere
+    let mut after = b.clone();
+    let events =
+        validate(&after, &m, Role::Player(7), &down).unwrap_or_else(|e| bad(&format!("{e}")));
+    for e in &events {
+        apply(&mut after, &m, e).unwrap_or_else(|e| bad(&format!("{e}")));
+    }
+    assert_eq!(after.pieces().get(1).map(|q| q.pos), Some(p(300, 600)));
+    // encostada desde o começo: só o esbarrou, sem movida
+    master(
+        &mut b,
+        &m,
+        &Intent::Reposition {
+            piece: 3,
+            to: p(300, 500),
+        },
+    );
+    assert_eq!(
+        kinds(&b, Role::Player(7), &down),
+        Ok(vec![EventKind::Bumped {
+            piece: 1,
+            into: 3,
+            pos: p(300, 450)
+        }])
+    );
+    master(&mut b, &m, &Intent::Remove { piece: 3 });
+    // a peça comum atrás do muro baixo: o grupo não a vê, e ela corta a rota no terceiro trecho
+    place(&mut b, &m, 4, piece(300, 200, Owner::Master));
+    assert!(!seen(&b, &m, Audience::Players).contains(&4));
+    let around = Intent::Move {
+        piece: 1,
+        route: vec![p(300, 450), p(150, 450), p(150, 200), p(450, 200)],
+        expect: p(300, 450),
+    };
+    let got = kinds(&b, Role::Player(7), &around);
+    assert!(
+        matches!(got.as_ref().map(Vec::as_slice), Ok([
+            EventKind::Moved { path, .. },
+            EventKind::Bumped { into: 4, pos, .. },
+        ]) if path.len() == 4 && path.last() == Some(&p(250, 200)) && *pos == p(250, 200)),
+        "{got:?}"
+    );
 }
 /// O número de uma peça do grupo tirada e posto de novo numa peça do Mestre longe da vista: a peça nova nunca foi
 /// vista, e não ganha marca no lugar da antiga.
@@ -1177,6 +1272,54 @@ fn scene(pieces: &[(i32, i32, Option<u32>, bool, i32)], open: bool) -> (Map, Boa
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
+    /// A rota do jogador em dois mundos (fatia c2): o mundo B é o A com peças do Mestre a mais, escondidas do lado
+    /// do grupo ou comuns do outro lado da parede, e a mesma vista. Cada rota sorteada é recusada nos dois com a
+    /// mesma recusa, ou aceita nos dois; no B, a aceita pode parar antes, com o esbarrou, numa peça que só o B tem.
+    #[test]
+    fn the_route_in_two_worlds(
+        extra in prop::collection::vec((520..970_i32, 30..970_i32, any::<bool>()), 0..6),
+        routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
+    ) {
+        let m = room();
+        let mut a = Board::new(&m, Mode::Pgr);
+        place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
+        place(&mut a, &m, 3, piece(150, 150, Owner::Master));
+        let mut b = a.clone();
+        for (k, &(x, y, hidden)) in extra.iter().enumerate() {
+            let id = 5 + u32::try_from(k).unwrap_or(0);
+            let intent = if hidden {
+                Intent::PlaceHidden { piece: id, body: piece(x - 490, y, Owner::Master) }
+            } else {
+                Intent::Place { piece: id, body: piece(x, y, Owner::Master) }
+            };
+            if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
+                for e in &events {
+                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+            }
+        }
+        prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
+        for points in &routes {
+            let mut route = vec![p(300, 450)];
+            route.extend(points.iter().map(|&(x, y)| p(x, y)));
+            let intent = Intent::Move { piece: 1, route, expect: p(300, 450) };
+            let kinds = |board: &Board| {
+                validate(board, &m, Role::Player(7), &intent)
+                    .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+            };
+            match (kinds(&a), kinds(&b)) {
+                (Err(x), Err(y)) => prop_assert_eq!(x, y),
+                (Ok(x), Ok(y)) => {
+                    if x != y {
+                        // o B parou antes: o esbarrou no fim, numa peça que só o B tem
+                        let bumped = matches!(y.last(), Some(EventKind::Bumped { into, .. }) if *into >= 5);
+                        prop_assert!(bumped, "{:?} {:?}", x, y);
+                    }
+                }
+                (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
+            }
+        }
+    }
     /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas à vista ou
     /// do outro lado da parede, e a mesma vista do grupo. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado
     /// nos dois: a mesma recusa, ou o mesmo evento.
