@@ -18,7 +18,7 @@ use std::pin::Pin;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, replay, undo, validate,
+    Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, replay, undo, validate,
 };
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace, step};
 use centelha_grid::door::DoorAction;
@@ -905,11 +905,19 @@ pub fn event_line(k: &EventKind) -> String {
             }
         }
         EventKind::Unallied { piece } => format!("Peça {piece} deixou de ser aliada."),
-        EventKind::Bumped { piece, into, pos } => format!(
-            "A peça {piece} esbarrou na peça {into} e parou em ({}, {}).",
-            pos.x(),
-            pos.y()
-        ),
+        EventKind::Bumped { piece, into, pos } => {
+            let (x, y) = (pos.x(), pos.y());
+            match into {
+                Bump::Piece(other) => {
+                    format!("A peça {piece} esbarrou na peça {other} e parou em ({x}, {y}).")
+                }
+                Bump::Wall(wall) => {
+                    format!(
+                        "A peça {piece} esbarrou na porta do muro {wall} e parou em ({x}, {y})."
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1523,12 +1531,21 @@ mod tests {
     fn the_bump_has_its_own_line() {
         let k = EventKind::Bumped {
             piece: 2,
-            into: 5,
+            into: Bump::Piece(5),
             pos: Point::new(310, 450).unwrap(),
         };
         assert_eq!(
             event_line(&k),
             "A peça 2 esbarrou na peça 5 e parou em (310, 450)."
+        );
+        let w = EventKind::Bumped {
+            piece: 2,
+            into: Bump::Wall(6),
+            pos: Point::new(230, 55).unwrap(),
+        };
+        assert_eq!(
+            event_line(&w),
+            "A peça 2 esbarrou na porta do muro 6 e parou em (230, 55)."
         );
     }
 }
