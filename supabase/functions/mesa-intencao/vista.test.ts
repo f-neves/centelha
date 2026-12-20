@@ -39,7 +39,7 @@ const FIXTURES = new URL("../../../crates/centelha-grid/tests/fixtures/mesa/", i
 const PASSOS = [...Deno.readDirSync(new URL("cenario/", FIXTURES))].map((e) => e.name)
   .filter((n) => n.endsWith(".json")).sort();
 const CHAVE_DAS_FIXTURES: string = lerFixture("lotes/00.json").chave;
-const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"pecas":[],"portas":[],"marcas":[]}';
+const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"modo":"pgr","pecas":[],"portas":[],"marcas":[]}';
 
 // ------------------------------------------------------------------ apoio
 
