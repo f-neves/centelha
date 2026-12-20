@@ -77,10 +77,10 @@ pub struct Action {
 /// A ação em curso de uma peça, o Tick em que foi declarada e as pausas do espelho: `(início, Ticks)`, contados
 /// da declaração, em ordem.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Running {
-    action: Action,
-    declared_at: u32,
-    pauses: Vec<(u32, u32)>,
+pub(crate) struct Running {
+    pub(crate) action: Action,
+    pub(crate) declared_at: u32,
+    pub(crate) pauses: Vec<(u32, u32)>,
 }
 
 /// Onde a ação está num Tick: os Ticks de régua andados (sem as pausas) e se o Tick é de pausa do espelho.
@@ -137,25 +137,68 @@ impl Running {
 /// O tempo de uma peça.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PieceClock {
-    running: Option<Running>,
+    pub(crate) running: Option<Running>,
     /// A dívida: Ticks de ação fora de hora, pagos depois da Recuperação (e da queda).
-    debt: u32,
+    pub(crate) debt: u32,
     /// A trava de uma ação fora de hora por ação.
-    off_beat_used: bool,
+    pub(crate) off_beat_used: bool,
     /// Já declarou a primeira ação na luta.
-    acted: bool,
+    pub(crate) acted: bool,
     /// Ticks seguidos correndo (Corrida ou Investida no Preparo).
-    run_streak: u32,
+    pub(crate) run_streak: u32,
     /// A Defesa que vale até a próxima ação começar (o −4 da Corrida; na simplificada, o −2 por golpe dado).
-    guard_carry: i32,
+    pub(crate) guard_carry: i32,
     /// O Tick em que a peça desistiu (nele não declara ataque).
-    gave_up_at: Option<u32>,
+    pub(crate) gave_up_at: Option<u32>,
     /// Centímetros pagos neste Tick com ação fora de hora (andar ou sair da área).
-    move_paid: i32,
+    pub(crate) move_paid: i32,
     /// L9: o Tick em que a Recuperação da queda acaba (o primeiro sem ela).
-    fall_until: Option<u32>,
+    pub(crate) fall_until: Option<u32>,
     /// L13: a entrada na luta (o Tick e os degraus do contrapé); `None` para quem entrou pelo [`Clock::join`].
-    entry: Option<Entry>,
+    pub(crate) entry: Option<Entry>,
+}
+
+impl PieceClock {
+    /// O tempo da peça nos bytes canônicos, na ordem do [`Clock::write`] (sem o número da peça).
+    pub fn write(&self, c: &mut Canonical) {
+        match &self.running {
+            None => {
+                c.u8(0);
+            }
+            Some(r) => {
+                let t = r.action.timing;
+                let (kind, flags) = action_bytes(r.action.kind);
+                c.u8(1)
+                    .u8(kind)
+                    .u32(t.windup())
+                    .u32(t.blows())
+                    .u32(t.recovery())
+                    .u32(r.declared_at)
+                    .u8(flags)
+                    .u32(u32::try_from(r.pauses.len()).unwrap_or(u32::MAX));
+                for &(start, len) in &r.pauses {
+                    c.u32(start).u32(len);
+                }
+            }
+        }
+        c.u32(self.debt)
+            .u8(u8::from(self.off_beat_used) | (u8::from(self.acted) << 1))
+            .u32(self.run_streak)
+            .i32(self.guard_carry);
+        match self.gave_up_at {
+            None => c.u8(0),
+            Some(t) => c.u8(1).u32(t),
+        };
+        c.i32(self.move_paid);
+        match self.fall_until {
+            None => c.u8(0),
+            Some(t) => c.u8(1).u32(t),
+        };
+        match self.entry {
+            None => c.u8(0),
+            Some(e) => c.u8(1).u32(e.tick).u32(e.steps),
+        };
+    }
 }
 
 /// L13: a entrada de uma peça na luta (combate.md, "A linha do tempo: Ticks, Velocidade e Iniciativa"): o Tick em
@@ -831,6 +874,11 @@ impl Clock {
         runs.then(|| Stride::after(p.run_streak))
     }
 
+    /// O tempo inteiro da peça, se ela está no relógio.
+    pub fn piece(&self, piece: u32) -> Option<&PieceClock> {
+        self.pieces.get(piece)
+    }
+
     /// A dívida da peça, em Ticks.
     pub fn debt(&self, piece: u32) -> Option<u32> {
         self.pieces.get(piece).map(|p| p.debt)
@@ -1120,62 +1168,7 @@ impl Clock {
         c.u32(u32::try_from(self.pieces.len()).unwrap_or(u32::MAX));
         for (id, p) in self.pieces.iter() {
             c.u32(*id);
-            match &p.running {
-                None => {
-                    c.u8(0);
-                }
-                Some(r) => {
-                    let t = r.action.timing;
-                    let (kind, flags) = match r.action.kind {
-                        ActionKind::Strike {
-                            charge,
-                            jumping,
-                            off_hand_guard,
-                            dual,
-                            ranged,
-                            reload,
-                        } => (
-                            0,
-                            u8::from(charge)
-                                | (u8::from(jumping) << 1)
-                                | (u8::from(off_hand_guard) << 2)
-                                | (u8::from(dual) << 3)
-                                | (u8::from(reload) << 4)
-                                | (u8::from(ranged) << 5),
-                        ),
-                        ActionKind::Run => (1, 0),
-                        ActionKind::Jump => (2, 0),
-                    };
-                    c.u8(1)
-                        .u8(kind)
-                        .u32(t.windup())
-                        .u32(t.blows())
-                        .u32(t.recovery())
-                        .u32(r.declared_at)
-                        .u8(flags)
-                        .u32(u32::try_from(r.pauses.len()).unwrap_or(u32::MAX));
-                    for &(start, len) in &r.pauses {
-                        c.u32(start).u32(len);
-                    }
-                }
-            }
-            c.u32(p.debt)
-                .u8(u8::from(p.off_beat_used) | (u8::from(p.acted) << 1))
-                .u32(p.run_streak)
-                .i32(p.guard_carry);
-            match p.gave_up_at {
-                None => c.u8(0),
-                Some(t) => c.u8(1).u32(t),
-            };
-            c.i32(p.move_paid);
-            match p.fall_until {
-                None => c.u8(0),
-                Some(t) => c.u8(1).u32(t),
-            };
-            match p.entry {
-                None => c.u8(0),
-                Some(e) => c.u8(1).u32(e.tick).u32(e.steps),
-            };
+            p.write(c);
         }
     }
 

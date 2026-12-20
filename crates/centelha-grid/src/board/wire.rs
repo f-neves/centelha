@@ -23,6 +23,9 @@
 
 use std::fmt;
 
+use super::batch::{
+    Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter as filter_view,
+};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
     ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, MAX_PIECES,
@@ -30,7 +33,7 @@ use super::{
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
-    Pace,
+    Pace, PieceClock, Running,
 };
 use crate::door::{DoorAction, DoorRefusal};
 use crate::geometry::{Dir, Point};
@@ -497,14 +500,16 @@ fn write_clock(o: &mut Out, e: &ClockEvent) {
 }
 
 fn write_event(o: &mut Out, e: &Event) {
-    o.open()
-        .key("v")
-        .int(i64::from(e.v))
-        .key("seq")
-        .big(e.seq)
-        .key("tipo")
-        .word(event_name(&e.kind));
-    match &e.kind {
+    o.open().key("v").int(i64::from(e.v)).key("seq").big(e.seq);
+    write_kind(o, &e.kind, true);
+    o.close();
+}
+
+/// O `tipo` e os campos do evento, no objeto aberto. Sem `positions`, o `tick` sai sem as `posicoes` (a
+/// narração do lote).
+fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
+    o.key("tipo").word(event_name(kind));
+    match kind {
         EventKind::Placed { piece, body } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(o, body);
@@ -562,16 +567,20 @@ fn write_event(o: &mut Out, e: &Event) {
             refused,
             drops,
         } => {
-            o.key("tick").int(i64::from(*tick)).key("posicoes").list();
-            for (id, at) in positions {
-                o.open()
-                    .key("peca")
-                    .int(i64::from(*id))
-                    .key("pos")
-                    .point(*at);
-                o.close();
+            o.key("tick").int(i64::from(*tick));
+            if with_positions {
+                o.key("posicoes").list();
+                for (id, at) in positions {
+                    o.open()
+                        .key("peca")
+                        .int(i64::from(*id))
+                        .key("pos")
+                        .point(*at);
+                    o.close();
+                }
+                o.end();
             }
-            o.end().key("recusas").list();
+            o.key("recusas").list();
             for (id, r) in refused {
                 o.open().key("peca").int(i64::from(*id));
                 o.key("motivo").word(move_refusal_word(*r)).close();
@@ -589,7 +598,6 @@ fn write_event(o: &mut Out, e: &Event) {
             o.key("evento").big(*seq);
         }
     }
-    o.close();
 }
 
 /// O evento em JSON canônico. Recusa só o número que passaria de [`MAX_SAFE`] (`Unsafe`).
@@ -1108,7 +1116,23 @@ fn read_clock(v: &Json, envelope: &[&str]) -> Result<ClockEvent, WireError> {
 
 fn event_from(v: &Json) -> Result<Event, WireError> {
     let name = head(v, "evento", &EVENT_NAMES)?;
-    const ENVELOPE: [&str; 3] = ["v", "seq", "tipo"];
+    let kind = kind_from(v, name, &["v", "seq", "tipo"], true)?;
+    let seq = seq_of(v)?;
+    Ok(Event {
+        v: EVENT_VERSION,
+        seq,
+        kind,
+    })
+}
+
+/// O corpo do evento de nome `name`, com os campos do `envelope` em volta. Sem `with_positions`, o `tick` vem
+/// sem as `posicoes` (a narração do lote).
+fn kind_from(
+    v: &Json,
+    name: &str,
+    envelope: &[&str],
+    with_positions: bool,
+) -> Result<EventKind, WireError> {
     let keys: &[&str] = match name {
         "colocada" => &["peca", "corpo"],
         "retirada" => &["peca"],
@@ -1118,14 +1142,15 @@ fn event_from(v: &Json) -> Result<Event, WireError> {
         "porta" => &["muro", "estado", "revelou"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
-        "tick" => &["tick", "posicoes", "recusas", "saltos"],
+        "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos"],
+        "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
         _ => &[],
     };
-    let kind = if name == "relogio" {
-        EventKind::Clock(read_clock(v, &ENVELOPE)?)
+    Ok(if name == "relogio" {
+        EventKind::Clock(read_clock(v, envelope)?)
     } else {
-        let f = Fields::of(v, "evento", &ENVELOPE, keys)?;
+        let f = Fields::of(v, "evento", envelope, keys)?;
         match name {
             "colocada" => EventKind::Placed {
                 piece: f.u32("peca")?,
@@ -1181,17 +1206,11 @@ fn event_from(v: &Json) -> Result<Event, WireError> {
                 piece: f.u32("peca")?,
                 order: read_order(f.get("ordem")?)?,
             },
-            "tick" => read_tick(&f)?,
+            "tick" => read_tick(&f, with_positions)?,
             _ => EventKind::Reverted {
                 seq: f.big("evento")?,
             },
         }
-    };
-    let seq = seq_of(v)?;
-    Ok(Event {
-        v: EVENT_VERSION,
-        seq,
-        kind,
     })
 }
 
@@ -1212,9 +1231,14 @@ fn wall(f: &Fields<'_>) -> Result<usize, WireError> {
     usize::try_from(f.u32("muro")?).map_err(|_| WireError::OutOfRange("muro"))
 }
 
-fn read_tick(f: &Fields<'_>) -> Result<EventKind, WireError> {
+fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireError> {
     let mut positions = Vec::new();
-    for e in f.list("posicoes")? {
+    let listed: &[Json] = if with_positions {
+        f.list("posicoes")?
+    } else {
+        &[]
+    };
+    for e in listed {
         let g = Fields::of(e, "posicao", &["peca", "pos"], &[])?;
         positions.push((g.u32("peca")?, g.point("pos")?));
     }
@@ -1431,7 +1455,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("lado").int(i64::from(q.side));
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
-    if let Some(own) = q.own {
+    if let Some(own) = &q.own {
         o.key("dono").int(i64::from(own.owner));
         o.key("alcance").int(i64::from(own.reach));
         o.key("passos")
@@ -1463,22 +1487,146 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
             Some(n) => o.int(i64::from(n)),
             None => o.null(),
         };
+        o.key("tempo");
+        match &own.time {
+            Some(t) => write_time(o, t),
+            None => {
+                o.null();
+            }
+        }
+        o.key("ordem");
+        match &own.order {
+            Some(order) => write_order(o, order),
+            None => {
+                o.null();
+            }
+        }
     }
     o.close();
 }
 
-fn write_view(o: &mut Out, v: &View) {
-    o.open().key("v").int(i64::from(VIEW_VERSION));
-    o.key("audiencia").word(match v.audience {
-        Audience::Players => "jogadores",
-    });
-    o.key("tick").int(i64::from(v.tick));
-    o.key("pecas").list();
-    for q in &v.pieces {
-        write_seen(o, q);
+fn opt_u32(o: &mut Out, v: Option<u32>) {
+    match v {
+        Some(n) => o.int(i64::from(n)),
+        None => o.null(),
+    };
+}
+
+/// O tempo da peça do grupo na vista: `{"acao","divida","fora_de_hora_usada","agiu","correndo","defesa_ate_agir",
+/// "desistiu","pago_cm","queda_ate","entrada"}`, com a `acao` `null` ou `{"acao","declarada","pausas"}`.
+fn write_time(o: &mut Out, t: &PieceClock) {
+    o.open().key("acao");
+    match &t.running {
+        None => {
+            o.null();
+        }
+        Some(r) => {
+            o.open().key("acao");
+            write_action(o, &r.action);
+            o.key("declarada").int(i64::from(r.declared_at));
+            o.key("pausas").list();
+            for &(start, len) in &r.pauses {
+                o.list().int(i64::from(start)).int(i64::from(len)).end();
+            }
+            o.end().close();
+        }
     }
-    o.end().key("portas").list();
-    for d in &v.doors {
+    o.key("divida").int(i64::from(t.debt));
+    o.key("fora_de_hora_usada").flag(t.off_beat_used);
+    o.key("agiu").flag(t.acted);
+    o.key("correndo").int(i64::from(t.run_streak));
+    o.key("defesa_ate_agir").int(i64::from(t.guard_carry));
+    o.key("desistiu");
+    opt_u32(o, t.gave_up_at);
+    o.key("pago_cm").int(i64::from(t.move_paid));
+    o.key("queda_ate");
+    opt_u32(o, t.fall_until);
+    o.key("entrada");
+    match t.entry {
+        Some(e) => {
+            o.open().key("tick").int(i64::from(e.tick));
+            o.key("degraus").int(i64::from(e.steps)).close();
+        }
+        None => {
+            o.null();
+        }
+    }
+    o.close();
+}
+
+fn read_opt_u32(f: &Fields<'_>, key: &'static str) -> Result<Option<u32>, WireError> {
+    match f.get(key)? {
+        Json::Null => Ok(None),
+        n => Ok(Some(u32_of(n, key)?)),
+    }
+}
+
+fn read_time(v: &Json) -> Result<PieceClock, WireError> {
+    let f = Fields::of(
+        v,
+        "tempo",
+        &[
+            "acao",
+            "divida",
+            "fora_de_hora_usada",
+            "agiu",
+            "correndo",
+            "defesa_ate_agir",
+            "desistiu",
+            "pago_cm",
+            "queda_ate",
+            "entrada",
+        ],
+        &[],
+    )?;
+    let running = match f.get("acao")? {
+        Json::Null => None,
+        a => {
+            let g = Fields::of(a, "acao_em_curso", &["acao", "declarada", "pausas"], &[])?;
+            let mut pauses = Vec::new();
+            for p in g.list("pausas")? {
+                let Json::List(pair) = p else {
+                    return Err(WireError::WrongType("pausas"));
+                };
+                let [start, len] = pair.as_slice() else {
+                    return Err(WireError::BadValue("pausas"));
+                };
+                pauses.push((u32_of(start, "pausas")?, u32_of(len, "pausas")?));
+            }
+            Some(Running {
+                action: read_action(g.get("acao")?)?,
+                declared_at: g.u32("declarada")?,
+                pauses,
+            })
+        }
+    };
+    let entry = match f.get("entrada")? {
+        Json::Null => None,
+        e => {
+            let g = Fields::of(e, "entrada", &["tick", "degraus"], &[])?;
+            Some(Entry {
+                tick: g.u32("tick")?,
+                steps: g.u32("degraus")?,
+            })
+        }
+    };
+    Ok(PieceClock {
+        running,
+        debt: f.u32("divida")?,
+        off_beat_used: f.flag("fora_de_hora_usada")?,
+        acted: f.flag("agiu")?,
+        run_streak: f.u32("correndo")?,
+        guard_carry: f.i32("defesa_ate_agir")?,
+        gave_up_at: read_opt_u32(&f, "desistiu")?,
+        move_paid: f.i32("pago_cm")?,
+        fall_until: read_opt_u32(&f, "queda_ate")?,
+        entry,
+    })
+}
+
+fn write_doors(o: &mut Out, doors: &[KnownDoor]) {
+    o.list();
+    for d in doors {
         o.open().key("muro").index(d.wall);
         o.key("pontas").points(&[d.ends.0, d.ends.1]);
         o.key("estado").word(match d.state {
@@ -1487,7 +1635,44 @@ fn write_view(o: &mut Out, v: &View) {
         });
         o.close();
     }
-    o.end().key("marcas").list();
+    o.end();
+}
+
+/// As portas da vista, em ordem estritamente crescente de muro.
+fn read_doors(list: &[Json]) -> Result<Vec<KnownDoor>, WireError> {
+    let mut doors = Vec::new();
+    for d in list {
+        let g = Fields::of(d, "porta", &["muro", "pontas", "estado"], &[])?;
+        let ends = match g.points("pontas")?.as_slice() {
+            &[a, b] => (a, b),
+            _ => return Err(WireError::BadValue("pontas")),
+        };
+        doors.push(KnownDoor {
+            wall: wall(&g)?,
+            ends,
+            state: match g.word("estado", &DOOR_STATES)? {
+                0 => DoorState::Open,
+                _ => DoorState::Closed,
+            },
+        });
+    }
+    if !increasing(doors.iter().map(|d| d.wall)) {
+        return Err(WireError::BadValue("portas"));
+    }
+    Ok(doors)
+}
+
+fn write_view(o: &mut Out, v: &View) {
+    o.open().key("v").int(i64::from(VIEW_VERSION));
+    o.key("audiencia").word(audience_word(v.audience));
+    o.key("tick").int(i64::from(v.tick));
+    o.key("pecas").list();
+    for q in &v.pieces {
+        write_seen(o, q);
+    }
+    o.end().key("portas");
+    write_doors(o, &v.doors);
+    o.key("marcas").list();
     for m in &v.marks {
         o.open().key("peca").int(i64::from(m.piece));
         o.key("pos").point(m.pos);
@@ -1515,7 +1700,9 @@ const SEEN_BODY: [&str; 8] = [
 ];
 
 /// Os campos do dono, que só a peça do grupo tem, todos juntos.
-const SEEN_OWN: [&str; 5] = ["dono", "alcance", "passos", "fase", "golpe"];
+const SEEN_OWN: [&str; 7] = [
+    "dono", "alcance", "passos", "fase", "golpe", "tempo", "ordem",
+];
 
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
     let f = Fields::of(v, "peca_vista", &SEEN_BODY, &SEEN_OWN)?;
@@ -1560,6 +1747,14 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                 run_cm: p.i32("corrida")?,
             },
             phase,
+            time: match f.get("tempo")? {
+                Json::Null => None,
+                t => Some(read_time(t)?),
+            },
+            order: match f.get("ordem")? {
+                Json::Null => None,
+                o => Some(read_order(o)?),
+            },
         })
     } else if f.0.len() == SEEN_BODY.len() {
         None
@@ -1595,9 +1790,12 @@ fn increasing<T: Ord>(list: impl IntoIterator<Item = T>) -> bool {
 /// ordens (as peças por número, as portas por muro e as marcas por peça, sem repetir), as 1.024 peças no máximo e
 /// que nenhuma peça na vista tem marca.
 pub fn view_from_json(text: &str) -> Result<View, WireError> {
-    let v = json::parse_strict(text, MAX_VIEW_BYTES)?;
+    read_view(&json::parse_strict(text, MAX_VIEW_BYTES)?)
+}
+
+fn read_view(v: &Json) -> Result<View, WireError> {
     let f = Fields::of(
-        &v,
+        v,
         "vista",
         &["v", "audiencia", "tick", "pecas", "portas", "marcas"],
         &[],
@@ -1616,25 +1814,7 @@ pub fn view_from_json(text: &str) -> Result<View, WireError> {
     if pieces.len() > MAX_PIECES || !increasing(pieces.iter().map(|q| q.piece)) {
         return Err(WireError::BadValue("pecas"));
     }
-    let mut doors = Vec::new();
-    for d in f.list("portas")? {
-        let g = Fields::of(d, "porta", &["muro", "pontas", "estado"], &[])?;
-        let ends = match g.points("pontas")?.as_slice() {
-            &[a, b] => (a, b),
-            _ => return Err(WireError::BadValue("pontas")),
-        };
-        doors.push(KnownDoor {
-            wall: wall(&g)?,
-            ends,
-            state: match g.word("estado", &DOOR_STATES)? {
-                0 => DoorState::Open,
-                _ => DoorState::Closed,
-            },
-        });
-    }
-    if !increasing(doors.iter().map(|d| d.wall)) {
-        return Err(WireError::BadValue("portas"));
-    }
+    let doors = read_doors(f.list("portas")?)?;
     let mut marks = Vec::new();
     for m in f.list("marcas")? {
         let g = Fields::of(m, "marca", &["peca", "pos", "tick"], &[])?;
@@ -1654,6 +1834,185 @@ pub fn view_from_json(text: &str) -> Result<View, WireError> {
         pieces,
         doors,
         marks,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// O lote da vista (ADR 0018, fatia b)
+
+/// O maior texto de um lote lido, em bytes: a vista inteira (até [`MAX_VIEW_BYTES`]) ou a diferença, mais a
+/// narração de uma intenção.
+pub const MAX_BATCH_BYTES: usize = 8 * 1024 * 1024;
+
+/// Os eventos que a narração do lote pode trazer.
+const NARRATED: [&str; 5] = ["movida", "relogio", "ordem", "entrada", "tick"];
+
+fn write_change(o: &mut Out, c: &Change) {
+    o.open().key("op");
+    match c {
+        Change::Tick(t) => {
+            o.word("tick").key("tick").int(i64::from(*t));
+        }
+        Change::Vanished(id) => {
+            o.word("sumiu").key("peca").int(i64::from(*id));
+        }
+        Change::Appeared(q) => {
+            o.word("apareceu").key("peca");
+            write_seen(o, q);
+        }
+        Change::Changed(q) => {
+            o.word("mudou").key("peca");
+            write_seen(o, q);
+        }
+        Change::Unmarked(id) => {
+            o.word("sem_marca").key("peca").int(i64::from(*id));
+        }
+        Change::Marked(m) => {
+            o.word("marca").key("peca").int(i64::from(m.piece));
+            o.key("pos").point(m.pos).key("tick").int(i64::from(m.tick));
+        }
+        Change::Doors(list) => {
+            o.word("portas").key("portas");
+            write_doors(o, list);
+        }
+    }
+    o.close();
+}
+
+fn audience_word(a: Audience) -> &'static str {
+    match a {
+        Audience::Players => "jogadores",
+    }
+}
+
+fn write_batch(o: &mut Out, b: &ViewBatch) {
+    o.open().key("v").int(i64::from(VIEW_VERSION));
+    match b {
+        ViewBatch::Diff {
+            audience,
+            changes,
+            narration,
+        } => {
+            o.key("tipo").word("diferenca");
+            o.key("audiencia").word(audience_word(*audience));
+            o.key("diferenca").list();
+            for c in changes {
+                write_change(o, c);
+            }
+            o.end().key("narracao").list();
+            for k in narration {
+                o.open();
+                write_kind(o, k, false);
+                o.close();
+            }
+            o.end();
+        }
+        ViewBatch::Whole(v) => {
+            o.key("tipo").word("vista");
+            o.key("audiencia").word(audience_word(v.audience));
+            o.key("vista");
+            write_view(o, v);
+        }
+    }
+    o.close();
+}
+
+/// O lote em texto canônico.
+pub fn batch_to_json(b: &ViewBatch) -> Result<String, WireError> {
+    let mut o = Out::default();
+    write_batch(&mut o, b);
+    o.done()
+}
+
+fn read_change(v: &Json) -> Result<Change, WireError> {
+    let Json::Object(list) = v else {
+        return Err(WireError::WrongType("mudanca"));
+    };
+    let op = match list.iter().find(|(k, _)| k == "op") {
+        None => return Err(WireError::MissingField("op")),
+        Some((_, Json::Str(s))) => s.as_str(),
+        Some(_) => return Err(WireError::WrongType("op")),
+    };
+    let keys: &[&str] = match op {
+        "tick" => &["tick"],
+        "sumiu" | "apareceu" | "mudou" | "sem_marca" => &["peca"],
+        "marca" => &["peca", "pos", "tick"],
+        "portas" => &["portas"],
+        _ => return Err(WireError::BadValue("op")),
+    };
+    let f = Fields::of(v, "mudanca", &["op"], keys)?;
+    Ok(match op {
+        "tick" => Change::Tick(f.u32("tick")?),
+        "sumiu" => Change::Vanished(f.u32("peca")?),
+        "apareceu" => Change::Appeared(read_seen(f.get("peca")?)?),
+        "mudou" => Change::Changed(read_seen(f.get("peca")?)?),
+        "sem_marca" => Change::Unmarked(f.u32("peca")?),
+        "marca" => Change::Marked(LastSeen {
+            piece: f.u32("peca")?,
+            pos: f.point("pos")?,
+            tick: f.u32("tick")?,
+        }),
+        _ => Change::Doors(read_doors(f.list("portas")?)?),
+    })
+}
+
+/// Lê um lote, com até [`MAX_BATCH_BYTES`], pelas grafias da versão 1. Recusa a diferença fora da ordem canônica ou
+/// com a mesma peça (ou a mesma marca) em dois grupos ([`canonical`]), a diferença vazia
+/// (sem mudança e sem narração), o evento que a narração não traz, e a vista inteira de outra audiência.
+pub fn batch_from_json(text: &str) -> Result<ViewBatch, WireError> {
+    let v = json::parse_strict(text, MAX_BATCH_BYTES)?;
+    let Json::Object(list) = &v else {
+        return Err(WireError::WrongType("lote"));
+    };
+    let tipo = match list.iter().find(|(k, _)| k == "tipo") {
+        None => return Err(WireError::MissingField("tipo")),
+        Some((_, Json::Str(s))) => s.as_str(),
+        Some(_) => return Err(WireError::WrongType("tipo")),
+    };
+    let rest: &[&str] = match tipo {
+        "diferenca" => &["diferenca", "narracao"],
+        "vista" => &["vista"],
+        _ => return Err(WireError::BadValue("tipo")),
+    };
+    let f = Fields::of(&v, "lote", &["v", "tipo", "audiencia"], rest)?;
+    match f.get("v")? {
+        Json::Int(n) if *n == i64::from(VIEW_VERSION) => {}
+        Json::Int(_) => return Err(WireError::Version),
+        _ => return Err(WireError::WrongType("v")),
+    }
+    f.word("audiencia", &["jogadores"])?;
+    let audience = Audience::Players;
+    if tipo == "vista" {
+        let view = read_view(f.get("vista")?)?;
+        if view.audience != audience {
+            return Err(WireError::BadValue("vista"));
+        }
+        return Ok(ViewBatch::Whole(view));
+    }
+    let mut changes = Vec::new();
+    for c in f.list("diferenca")? {
+        changes.push(read_change(c)?);
+    }
+    if !canonical(&changes) {
+        return Err(WireError::BadValue("diferenca"));
+    }
+    let mut narration = Vec::new();
+    for e in f.list("narracao")? {
+        let Some(name) = peek(e, "tipo") else {
+            return Err(WireError::MissingField("tipo"));
+        };
+        if !NARRATED.contains(&name) {
+            return Err(WireError::BadValue("tipo"));
+        }
+        narration.push(kind_from(e, name, &["tipo"], false)?);
+    }
+    if changes.is_empty() && narration.is_empty() {
+        return Err(WireError::BadValue("lote"));
+    }
+    Ok(ViewBatch::Diff {
+        audience,
+        changes,
+        narration,
     })
 }
 
@@ -2043,4 +2402,208 @@ pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str
         finish(o)
     };
     run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// O lote da audiência depois dos eventos de uma intenção (ADR 0018, fatia b): `previous_json` é a vista que o
+/// servidor guardou da última vez para a audiência (`""` sem ela), `snapshot` o estado depois da intenção e
+/// `events_json` a lista dos eventos dela, como a do histórico. Devolve `{"lote","vista","hash_visao"}`, com o
+/// `lote` `null` quando não há o que mandar (o servidor não grava, e o `aseq` não anda), ou `{"erro","frase"}`.
+/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
+pub fn filter(
+    previous_json: &str,
+    snapshot: &[u8],
+    map_json: &str,
+    audience: &str,
+    events_json: &str,
+) -> String {
+    let run = || -> Result<String, Fail> {
+        let audience = read_audience(audience)?;
+        let map = read_map(map_json)?;
+        let board = Board::read(snapshot, &map)?;
+        let previous = if previous_json.is_empty() {
+            None
+        } else {
+            Some(view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?)
+        };
+        let events = log_from_json(events_json).map_err(|e| Fail::new("eventos_invalidos", e))?;
+        let (batch, v) = filter_view(previous.as_ref(), &board, &map, audience, &events);
+        let mut o = Out::default();
+        o.open().key("lote");
+        match &batch {
+            Some(b) => write_batch(&mut o, b),
+            None => {
+                o.null();
+            }
+        }
+        o.key("vista");
+        write_view(&mut o, &v);
+        o.key("hash_visao").word(&view_hash_text(&v));
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// Aplica o lote à vista (a do navegador do jogador): devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}` com
+/// `vista_invalida`, `lote_invalido` ou `lote_nao_casa` (o navegador então pede a vista inteira).
+pub fn apply_batch(view_json: &str, batch_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let v = view_from_json(view_json).map_err(|e| Fail::new("vista_invalida", e))?;
+        let b = batch_from_json(batch_json).map_err(|e| Fail::new("lote_invalido", e))?;
+        let v = apply_view_batch(&v, &b).map_err(|e| Fail::new("lote_nao_casa", e))?;
+        let mut o = Out::default();
+        o.open().key("vista");
+        write_view(&mut o, &v);
+        o.key("hash_visao").word(&view_hash_text(&v));
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{View, view_from_json, view_to_json};
+    use crate::board::view::{Audience, Own, SeenPiece};
+    use crate::clock::{Action, ActionKind, Entry, Pace, PieceClock, Running};
+    use crate::geometry::{Dir, Point};
+    use crate::ground::Support;
+    use crate::hash::Canonical;
+    use crate::timing::Timing;
+
+    /// O tempo com todo campo fora do padrão e cada um diferente dos outros.
+    fn full() -> Option<PieceClock> {
+        let timing = Timing::new(2, 3, 4).ok()?;
+        Some(PieceClock {
+            running: Some(Running {
+                action: Action {
+                    timing,
+                    kind: ActionKind::Run,
+                },
+                declared_at: 5,
+                pauses: vec![(1, 2), (6, 3)],
+            }),
+            debt: 7,
+            off_beat_used: true,
+            acted: true,
+            run_streak: 8,
+            guard_carry: -4,
+            gave_up_at: Some(9),
+            move_paid: 150,
+            fall_until: Some(11),
+            entry: Some(Entry {
+                tick: 12,
+                steps: 13,
+            }),
+        })
+    }
+
+    fn view_of(time: Option<PieceClock>) -> Option<View> {
+        Some(View {
+            audience: Audience::Players,
+            tick: 14,
+            pieces: vec![SeenPiece {
+                piece: 1,
+                pos: Point::new(300, 450).ok()?,
+                facing: Dir::new(1, 0).ok()?,
+                radius: 25,
+                height: 170,
+                side: 0,
+                standing: true,
+                support: Support::Biped,
+                own: Some(Own {
+                    owner: 7,
+                    reach: 100,
+                    pace: Pace {
+                        movement_cm: 250,
+                        dash_cm: 600,
+                        run_cm: 900,
+                    },
+                    phase: None,
+                    time,
+                    order: None,
+                }),
+            }],
+            doors: Vec::new(),
+            marks: Vec::new(),
+        })
+    }
+
+    fn bytes(t: &PieceClock) -> Vec<u8> {
+        let mut c = Canonical::new();
+        t.write(&mut c);
+        c.as_bytes().to_vec()
+    }
+
+    /// O tempo da peça do grupo vai e volta pelo JSON com cada campo, e cada campo pesa nos bytes do hash.
+    #[test]
+    fn the_time_in_the_view() -> Result<(), &'static str> {
+        let t = full().ok_or("tempo")?;
+        let v = view_of(Some(t.clone())).ok_or("vista")?;
+        let text = view_to_json(&v).unwrap_or_default();
+        assert!(
+            text.contains(concat!(
+                r#""tempo":{"acao":{"acao":"#,
+                r#"{"regua":[2,3,4],"tipo":"corrida","investida":false,"saltando":false,"#,
+                r#""guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false},"#,
+                r#""declarada":5,"pausas":[[1,2],[6,3]]},"#,
+                r#""divida":7,"fora_de_hora_usada":true,"agiu":true,"correndo":8,"defesa_ate_agir":-4,"#,
+                r#""desistiu":9,"pago_cm":150,"queda_ate":11,"entrada":{"tick":12,"degraus":13}},"ordem":null"#
+            )),
+            "{text}"
+        );
+        assert_eq!(view_from_json(&text).ok(), Some(v.clone()));
+        // a pausa é um par: nem mais, nem menos
+        for pair in ["[1,2,0]", "[1]"] {
+            let odd = text.replacen("[1,2]", pair, 1);
+            assert!(view_from_json(&odd).is_err(), "{odd}");
+        }
+        // cada campo muda os bytes do tempo, e o hash da vista
+        let base = bytes(&t);
+        // as pausas, cada uma (início, Ticks), depois da contagem
+        let pauses: Vec<u8> = [2_u32, 1, 2, 6, 3]
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
+        assert!(base.windows(pauses.len()).any(|w| w == pauses.as_slice()));
+        let mut other = Vec::new();
+        let mut each = |f: &dyn Fn(&mut PieceClock)| {
+            let mut u = t.clone();
+            f(&mut u);
+            other.push(u);
+        };
+        each(&|u| u.running = None);
+        each(&|u| {
+            if let Some(r) = u.running.as_mut() {
+                r.declared_at = 4;
+            }
+        });
+        each(&|u| {
+            if let Some(r) = u.running.as_mut() {
+                r.pauses = vec![(2, 1), (6, 3)];
+            }
+        });
+        each(&|u| u.debt = 0);
+        each(&|u| u.off_beat_used = false);
+        each(&|u| u.acted = false);
+        each(&|u| u.run_streak = 0);
+        each(&|u| u.guard_carry = 0);
+        each(&|u| u.gave_up_at = Some(11));
+        each(&|u| u.move_paid = 0);
+        each(&|u| u.fall_until = Some(9));
+        each(&|u| {
+            u.entry = Some(Entry {
+                tick: 13,
+                steps: 12,
+            })
+        });
+        for u in other {
+            assert_ne!(bytes(&u), base, "{u:?}");
+            let w = view_of(Some(u));
+            assert_ne!(w.as_ref().map(View::hash), Some(v.hash()));
+            let back = w.as_ref().and_then(|w| view_to_json(w).ok());
+            assert_eq!(back.as_deref().and_then(|s| view_from_json(s).ok()), w);
+        }
+        Ok(())
+    }
 }

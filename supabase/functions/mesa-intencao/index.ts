@@ -1,0 +1,68 @@
+// A função `mesa-intencao` do Edge do Supabase: o motor da mesa em
+// WebAssembly (ADR 0017) com o banco do Grid (`supabase/migracoes/grid-mesa.sql`).
+//
+// Este arquivo só liga as peças com o ambiente. Ele importa a cola e o
+// WebAssembly embutido, que `cargo xtask mesa --funcao` põe ao lado dele: por
+// isso só é montado e checado no pacote da função, e os testes usam os outros
+// módulos direto. O ambiente que a plataforma injeta:
+//   SUPABASE_URL, SUPABASE_JWKS, SUPABASE_PUBLISHABLE_KEYS (ou SUPABASE_ANON_KEY),
+//   SUPABASE_SECRET_KEYS (ou SUPABASE_SERVICE_ROLE_KEY).
+// O que se define com `supabase secrets set`: MESA_ORIGENS (as origens do
+// navegador, separadas por vírgula; não é segredo).
+
+import * as cola from "./centelha_mesa.js";
+import { WASM_BASE64 } from "./wasm_embutido.ts";
+import { criarBanco } from "./banco.ts";
+import { criarHandler } from "./http.ts";
+import { criarVerificador } from "./jwt.ts";
+import { carregarMotor, deBase64 } from "./motor.ts";
+import { PADRAO } from "./nucleo.ts";
+
+function chaveDe(dicionario: string | undefined, antiga: string | undefined): string {
+  if (dicionario) {
+    try {
+      const j = JSON.parse(dicionario) as Record<string, string>;
+      const valor = j["default"] ?? Object.values(j)[0];
+      if (valor) return valor;
+    } catch { /* cai na chave antiga */ }
+  }
+  return antiga ?? "";
+}
+
+const urlProjeto = Deno.env.get("SUPABASE_URL") ?? "";
+const chaveServidor = chaveDe(
+  Deno.env.get("SUPABASE_SECRET_KEYS"),
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),
+);
+const chavePublica = chaveDe(
+  Deno.env.get("SUPABASE_PUBLISHABLE_KEYS"),
+  Deno.env.get("SUPABASE_ANON_KEY"),
+);
+
+// O WebAssembly compila uma vez por isolado, no carregamento.
+const motor = carregarMotor(cola, deBase64(WASM_BASE64));
+
+// `MESA_REST_URL` só existe nos testes (o PostgREST direto, sem o `/rest/v1` do gateway).
+const urlRest = Deno.env.get("MESA_REST_URL") ?? `${urlProjeto.replace(/\/$/, "")}/rest/v1`;
+
+const handler = criarHandler({
+  nucleo: {
+    motor,
+    banco: criarBanco({ urlRest, chave: chaveServidor }),
+    config: PADRAO,
+    agora: () => performance.now(),
+    dormir: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    acaso: () => Math.random(),
+  },
+  verificar: criarVerificador({
+    jwks: Deno.env.get("SUPABASE_JWKS"),
+    urlProjeto,
+    chavePublica,
+  }),
+  origens: (Deno.env.get("MESA_ORIGENS") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+});
+
+// `MESA_PORTA` também só existe nos testes: no Edge, `Deno.serve(handler)` é o que vale.
+const porta = Deno.env.get("MESA_PORTA");
+if (porta) Deno.serve({ port: Number(porta) }, handler);
+else Deno.serve(handler);
