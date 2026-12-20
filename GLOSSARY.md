@@ -116,7 +116,11 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | marca "visto por último" | `LastSeen` | | onde e em que Tick o grupo viu a peça pela última vez |
 | apareceu (no lote da vista) | `Appeared` | | fatia b |
 | sumiu (no lote da vista) | `Vanished` | | fatia b |
-| lote da vista | `ViewBatch` | | fatia b: a diferença e a narração, com o `aseq` |
+| lote da vista | `ViewBatch` (`board::batch`) | | fatia b: a diferença e a narração, ou a vista inteira; o `aseq` é do servidor, fora do lote |
+| mudou (no lote da vista) | `Changed` | | fatia b: a peça inteira, nova |
+| diferença (do lote: o que leva a vista anterior à nova) | `diff`, `Change` / `ViewBatch::Diff` | | fatia b; função só das duas vistas |
+| narração (do lote: os eventos do grupo que a diferença não diz) | `narrate`, `narration` | | fatia b; sem o `seq` |
+| filtrar (a chamada do lote) | `filter` | | fatia b; `filtrar` no wasm da mesa |
 | grupo (as peças cuja vista vai aos jogadores) | `party` | | as peças de jogador e, na fatia d, o aliado |
 | aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally` | | fatia d; o padrão é desmarcado |
 | código da recusa | `refusal_code` | | estável, em português com sublinhado |

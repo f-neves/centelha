@@ -4,10 +4,10 @@
 //   deno run --allow-read tools/mesa/fixtures.mjs [pkg]
 //
 // Carrega a cola de `cargo xtask mesa` (padrão `target/mesa/pkg`) com `initSync`
-// e passa pelas seis chamadas cada fixture com resposta de
+// e passa pelas oito chamadas cada fixture com resposta de
 // `crates/centelha-grid/tests/fixtures/mesa/`, como o `LEIA-ME.md` de lá
 // descreve: o cenário em ordem (o instantâneo de entrada, o `base_passo` e o
-// histórico), as recusas, as aceitas e as vistas. Cada resposta tem de ser o texto exato da
+// histórico), as recusas, as aceitas, as vistas e os lotes. Cada resposta tem de ser o texto exato da
 // fixture; e o `JSON.stringify` da `resposta` lida também, que é o que o
 // LEIA-ME promete ao servidor. Para na primeira diferença, com o arquivo e o
 // byte.
@@ -131,6 +131,16 @@ for (const name of list('recusas')) {
     got = mesa.intencao(snapshots[4], map, r.papel, r.intencao_texto + ' '.repeat(r.espacos_no_fim));
   } else if (r.chamada === 'vista') {
     got = mesa.vista(snapshots[r.instantaneo_passo], map, r.audiencia, r.vista_anterior_texto);
+  } else if (r.chamada === 'filtrar') {
+    got = mesa.filtrar(
+      r.vista_anterior_texto,
+      snapshots[r.instantaneo_passo],
+      map,
+      r.audiencia,
+      r.eventos_texto,
+    );
+  } else if (r.chamada === 'aplicar_lote') {
+    got = mesa.aplicar_lote(JSON.stringify(r.vista), r.lote_texto);
   } else if (r.chamada === 'desfazer') {
     got = mesa.desfazer(
       snapshots[r.base_passo],
@@ -171,6 +181,32 @@ for (const name of list('vistas')) {
   if (v.chamada !== 'vista') fail(`${file}: chamada desconhecida ${v.chamada}`);
   const before = v.vista_anterior === null ? '' : JSON.stringify(v.vista_anterior);
   check(file, text, mesa.vista(snapshots[v.instantaneo_passo], map, v.audiencia, before));
+}
+
+// Os lotes dos jogadores, um por passo do cenário, encadeados pela vista guardada; e cada lote aplicado à vista
+// anterior pelo `aplicar_lote` dá a vista nova, byte a byte.
+for (const name of list('lotes')) {
+  const file = `lotes/${name}`;
+  const text = read('lotes', name);
+  const l = JSON.parse(text);
+  if (l.chamada !== 'filtrar') fail(`${file}: chamada desconhecida ${l.chamada}`);
+  const before = l.vista_anterior === null ? '' : JSON.stringify(l.vista_anterior);
+  const evs = `[${events[l.eventos_passo].map((e) => JSON.stringify(e)).join(',')}]`;
+  const reply = check(
+    file,
+    text,
+    mesa.filtrar(before, snapshots[l.instantaneo_passo], map, l.audiencia, evs),
+  );
+  if (reply.lote === null) {
+    same(`${file} (lote nulo)`, JSON.stringify(reply.vista), before);
+  } else if (before !== '') {
+    same(
+      `${file} (aplicar_lote)`,
+      mesa.aplicar_lote(before, JSON.stringify(reply.lote)),
+      JSON.stringify({ vista: reply.vista, hash_visao: reply.hash_visao }),
+    );
+    checked += 1;
+  }
 }
 
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

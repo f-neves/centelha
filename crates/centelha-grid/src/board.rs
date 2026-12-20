@@ -25,6 +25,7 @@ use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
 use crate::tick::{Body, Order};
 
+pub mod batch;
 mod intent;
 pub mod view;
 pub mod wire;
@@ -247,7 +248,7 @@ impl Piece {
 }
 
 /// A ordem no hash ([`Board::write`]).
-fn write_order(o: &Order, c: &mut Canonical) {
+pub(crate) fn write_order(o: &Order, c: &mut Canonical) {
     match o {
         Order::GoTo { dest, speed, jump } => {
             c.u8(0)

@@ -30,14 +30,15 @@
 
 use std::collections::BTreeSet;
 
-use super::{Board, Owner, Piece, intent::viewer};
-use crate::clock::Pace;
+use super::{Board, Owner, Piece, intent::viewer, write_order};
+use crate::clock::{Pace, PieceClock};
 use crate::door::sees_gap_middle;
 use crate::geometry::{Dir, Point};
 use crate::ground::Support;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map};
 use crate::sight::{Sight, Viewer};
+use crate::tick::Order;
 use crate::timing::TimingPhase;
 
 /// A versão da vista: entra no hash e no JSON (`"v"`).
@@ -51,8 +52,10 @@ pub enum Audience {
     Players,
 }
 
-/// Os campos que só o dono vê: vão nas peças do grupo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Os campos que só o dono vê: vão nas peças do grupo. Todo efeito duradouro de um evento narrado ao grupo está
+/// aqui (ADR 0018, item 7): a posição e o corpo, o tempo inteiro do relógio e a ordem de movimento do Tick. Assim o
+/// desfazer desse evento muda a vista, e a vista inteira vai de novo.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own {
     /// O número do membro da mesa dono da peça.
     pub owner: u32,
@@ -62,10 +65,16 @@ pub struct Own {
     pub pace: Pace,
     /// A fase do relógio no Tick de agora; `None` se a peça não está no relógio.
     pub phase: Option<TimingPhase>,
+    /// O tempo inteiro da peça no relógio (a ação e o Tick dela, as pausas do espelho, a dívida, as travas, os Ticks
+    /// correndo, a Defesa até agir, a desistência, os centímetros pagos, a queda e a entrada); `None` fora dele.
+    pub time: Option<PieceClock>,
+    /// A ordem de movimento para o Tick, se há; a que mira uma peça fora do grupo e fora da vista não vai (como na
+    /// narração).
+    pub order: Option<Order>,
 }
 
 /// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeenPiece {
     /// O número da peça (o do motor, até a fatia d).
     pub piece: u32,
@@ -170,6 +179,8 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
                 reach: p.reach,
                 pace: p.pace,
                 phase: clock.phase(id),
+                time: clock.piece(id).cloned(),
+                order: board.orders().get(id).cloned(),
             };
             pieces.push(body(id, p, Some(own)));
         } else {
@@ -183,6 +194,15 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         }
     }
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
+    // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui
+    for q in &mut pieces {
+        if let Some(own) = q.own.as_mut()
+            && let Some(Order::Approach { target, .. } | Order::Follow { target, .. }) = own.order
+            && !seen.contains(&target)
+        {
+            own.order = None;
+        }
+    }
     let mut marks: Vec<LastSeen> = Vec::new();
     if let Some(prev) = previous {
         marks.extend(prev.marks.iter().filter(|m| !seen.contains(&m.piece)));
@@ -251,7 +271,8 @@ impl View {
     ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se é do grupo (`u8`). A do grupo segue com o dono
     ///   (`u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
     ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
-    ///   luta).
+    ///   luta), o tempo (`u8` 0 fora do relógio, ou 1 e os bytes do [`PieceClock::write`]) e a ordem (`u8` 0 sem
+    ///   ordem, ou 1 e os bytes da ordem no hash do estado).
     /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
     pub fn write(&self, c: &mut Canonical) {
@@ -276,7 +297,7 @@ impl View {
                     Support::Other => 2,
                 })
                 .u8(u8::from(q.own.is_some()));
-            if let Some(o) = q.own {
+            if let Some(o) = &q.own {
                 c.u32(o.owner)
                     .i32(o.reach)
                     .i32(o.pace.movement_cm)
@@ -292,6 +313,24 @@ impl View {
                     Some(TimingPhase::FallRest) => c.u8(6),
                     Some(TimingPhase::OutOfCombat) => c.u8(7),
                 };
+                match &o.time {
+                    None => {
+                        c.u8(0);
+                    }
+                    Some(t) => {
+                        c.u8(1);
+                        t.write(c);
+                    }
+                }
+                match &o.order {
+                    None => {
+                        c.u8(0);
+                    }
+                    Some(order) => {
+                        c.u8(1);
+                        write_order(order, c);
+                    }
+                }
             }
         }
         c.u32(len32(self.doors.len()));

@@ -1,6 +1,6 @@
 # 0018 · A vista de cada audiência (projeção, hash da vista e filtro)
 
-Data: 19/12/2026. Estado: proposto.
+Data: 19/12/2026. Estado: aceito (20/12/2026).
 
 ## Contexto
 
@@ -28,7 +28,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
    - **A visão** é a do motor: `sees_with_height` nos dois sentidos (CB3), sobre o mapa dos jogadores (`Doors::players_map`), com as portas no estado de agora. A porta secreta não revelada é muro para o grupo, mesmo aberta.
    - **As peças do grupo** vão sempre. Levam os campos do corpo e os do dono:
      - do corpo: `pos`, `direcao`, `raio`, `altura`, `lado`, `de_pe`, `apoio`;
-     - do dono: `dono`, `alcance`, `passos`, `fase` e `golpe` (a fase do relógio).
+     - do dono: `dono`, `alcance`, `passos`, `fase` e `golpe` (a fase do relógio), `tempo` (o tempo inteiro da peça no relógio) e `ordem` (a ordem de movimento do Tick), estes dois desde a fatia b (item 7, "O que fica na vista").
    - **As outras peças** vão só quando alguma peça do grupo as vê, e só com os campos do corpo. A peça não tapa a vista de outra.
    - **O que fica de fora** das peças de fora do grupo:
      - a fase do relógio (as declarações escondidas são da frente 4, N8);
@@ -48,7 +48,9 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 4. **A vista em JSON, versão 1.**
    - **A forma:**
      - `{"v":1,"audiencia":"jogadores","tick":T,"pecas":[...],"portas":[...],"marcas":[...]}`;
-     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe"`;
+     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe","tempo","ordem"`;
+     - o `tempo`: `null` fora do relógio, ou `{"acao","divida","fora_de_hora_usada","agiu","correndo","defesa_ate_agir","desistiu","pago_cm","queda_ate","entrada"}`, com a `acao` `null` ou `{"acao","declarada","pausas"}` (a ação com a grafia do evento `declarar`, o Tick da declaração e as pausas do espelho, `[início, Ticks]`), `desistiu` e `queda_ate` em Tick ou `null`, e a `entrada` `{"tick","degraus"}` ou `null`;
+     - a `ordem`: `null`, ou a ordem com a grafia do evento `ordem`;
      - a porta: `{"muro","pontas","estado"}`;
      - a marca: `{"peca","pos","tick"}`.
    - **A fase** é uma destas: `preparo`, `golpe`, `recuperacao`, `livre`, `divida`, `queda`, `fora_da_luta`. Vale `null` para a peça fora do relógio. O `golpe` traz o índice do golpe só na fase `golpe`, e `null` nas outras.
@@ -58,6 +60,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - mais de 1.024 peças;
      - a marca de peça que está na vista;
      - a peça de fora do grupo com campo do dono, e a do grupo com campo faltando.
+   - **A leitura é de confiança no conteúdo:** a vista só vem do servidor, que a projeta do estado. Por isso a leitura confere a forma, mas não a coerência entre os campos: não confere se o `tempo` casa com a `fase`, nem se as pausas do espelho cabem na régua da ação.
    - O `aseq` e o `hash_visao` não fazem parte da vista.
 
 5. **O hash da vista.**
@@ -70,15 +73,52 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
    - **Por que é evento da fila:** esconder e mostrar mudam a vista e a recusa do jogador. Como eventos, são desfazíveis, entram no hash inteiro e o `replay` os refaz.
    - **Quando:** na fatia d. Até lá, toda peça vista vai.
 
-7. **O lote (o filtro), numa chamada à parte** (decisão da coordenação).
-   - **A chamada `filtrar`** recebe a vista anterior, o instantâneo depois da intenção, o mapa, a audiência e os eventos do motor. Devolve o lote, a vista nova e o `hash_visao`.
-   - **A diferença** leva a vista anterior à nova: `apareceu`, `sumiu`, `mudou`, `porta`, `tick`.
-   - **A narração** são os eventos do motor sobre as peças do grupo.
-   - **A prova central:** aplicar a diferença à vista anterior dá a vista nova, byte a byte.
-   - **O `aseq`:** o lote leva o `aseq` da audiência, nunca o `seq` do motor.
-   - **Quando:** na fatia b.
+7. **O lote (o filtro), numa chamada à parte** (decisão da coordenação; feito na fatia b, `board::batch`).
+   - **A chamada `filtrar`** recebe a vista anterior, o instantâneo depois da intenção, o mapa, a audiência e os eventos do motor. Devolve o lote, a vista nova e o `hash_visao`. A vista nova é a mesma da chamada `vista` com a mesma vista anterior.
+   - **As duas formas do lote:**
+     - a diferença: `{"v":1,"tipo":"diferenca","audiencia","diferenca":[...],"narracao":[...]}`;
+     - a vista inteira: `{"v":1,"tipo":"vista","audiencia","vista":{...}}`, na primeira vez, quando o servidor perdeu a vista anterior e no desfazer que muda a vista (item 8).
+   - **A diferença** leva a vista anterior à nova. É uma função só das duas vistas: não lê o estado, e o que não está na vista nova não entra nela. As operações vão nesta ordem, cada grupo em ordem de número:
+     - `{"op":"tick","tick"}`;
+     - `{"op":"sumiu","peca"}`;
+     - `{"op":"apareceu","peca":{...}}` e `{"op":"mudou","peca":{...}}`, com a peça inteira, como na vista;
+     - `{"op":"sem_marca","peca"}` e `{"op":"marca","peca","pos","tick"}`;
+     - `{"op":"portas","portas":[...]}`, a lista inteira, quando qualquer porta muda.
+   - **Por que as portas vão em lista inteira, e não uma a uma:** quando o Mestre revela uma secreta, o mapa dos jogadores separa os pedaços que a escondiam, e os números dos muros das outras portas mudam. Uma troca porta a porta teria de renumerar. A lista tem no máximo 200 portas. (Mudança aprovada pela coordenação em 20/12/2026; o rascunho tinha `porta`.)
+   - **As marcas têm operação própria** para que a diferença sirva entre duas vistas quaisquer. Na partida, a marca nasce quando a peça some e sai quando ela volta.
+   - **A narração** são os eventos do motor sobre as peças do grupo que a diferença não diz, na ordem do motor, sem o `seq` e sem o `v` (o `seq` conta os eventos escondidos). Nada nela conta os eventos que ficaram de fora:
+     - a `movida`, o `relogio` e a `ordem` de peça do grupo vão inteiros. A `ordem` com alvo só vai se o alvo é do grupo ou está na vista nova;
+     - a `entrada` vai só com as peças do grupo, e sem nenhuma não vai;
+     - o `tick` vai com o Tick, as recusas e os saltos das peças do grupo, sem as `posicoes` (a diferença já as dá);
+     - não vão a `colocada`, a `retirada`, a `reposicionada` e a `virada`, que a diferença diz, nem a `porta`, porque o `muro` do evento é o número do Mestre e denunciaria a secreta;
+     - nada de peça fora do grupo. A peça vista de fora do grupo que anda sai como `mudou`, sem o caminho. O caminho visível dela, para a animação, é pergunta ao autor para depois.
+   - **O que fica na vista** (decisão da coordenação de 20/12/2026): todo efeito duradouro de um evento narrado às peças do grupo está na vista. Assim o desfazer desse evento muda a vista e vai a vista inteira (item 8), sem entrada nova na chamada e sem o servidor saber o que foi narrado. Por isso a peça do grupo leva o `tempo` e a `ordem` (item 4).
+
+     | evento narrado | o que deixa de duradouro na peça do grupo | onde está na vista |
+     |---|---|---|
+     | `movida` | a posição | `pos` |
+     | `relogio`, declarar | a ação e o Tick dela; já agiu; a trava da ação fora de hora e a Defesa até agir voltam a zero | `tempo.acao`, `agiu`, `fora_de_hora_usada`, `defesa_ate_agir`, e a `fase` |
+     | `relogio`, fora de hora, andar e sair da área | a dívida, a trava (menos no sair da área) e os centímetros pagos no Tick | `divida`, `fora_de_hora_usada`, `pago_cm` |
+     | `relogio`, espelho | a pausa na ação | `tempo.acao.pausas` |
+     | `relogio`, limiar | a ação cai | `tempo.acao` |
+     | `relogio`, desistir | a ação cai; o Tick da desistência; na Corrida, o −4 até agir | `tempo.acao`, `desistiu`, `defesa_ate_agir` |
+     | `relogio`, sem alvo | a régua encurtada (os golpes que não saem) | `tempo.acao.acao.regua` |
+     | `relogio`, queda | a ação cai; o fim da Recuperação da queda | `tempo.acao`, `queda_ate` |
+     | `ordem` | a ordem para o Tick | `ordem` |
+     | `entrada` | a entrada no relógio (o Tick e os degraus) | `tempo.entrada`, e a `fase` |
+     | `tick` | o Tick; as posições; o avanço do relógio de cada peça (a ação que acaba, a dívida paga, os Ticks correndo) | `tick`, `pos`, `tempo`; as ordens do Tick caem |
+
+     - **O evento narrado que não muda nada** não deixa efeito, e o desfazer dele também não deixa lote: a queda com Recuperação 0, o "sem alvo" sem golpe a perder (o golpe único) e a mesma ordem dada de novo. O que a peça tinha não mudou, e a vista que o jogador tem continua certa.
+     - **A ordem que mira uma peça fora do grupo e fora da vista** não vai na vista, como não vai na narração. Quando o alvo entra na vista, a ordem aparece (`mudou`), porque passa a mirar uma peça que o grupo vê.
+     - **A prova:** numa luta sorteada (`the_undo_of_a_narrated_event_changes_the_view`), desfazer o último evento de cada intenção dá a vista inteira quando o evento foi narrado e mudou o grupo, e lote nulo quando não foi narrado e a vista não muda; e, à mão, o desfazer de cada tipo da tabela manda a vista inteira (`the_undo_of_each_narrated_kind`).
+   - **O lote vazio não existe:** sem mudança e sem narração, o `filtrar` devolve `"lote": null`. O servidor não grava nada, o `aseq` não anda e a vista guardada fica a mesma (igual byte a byte). O que o Mestre faz longe da vista não deixa nem um lote vazio que denuncie a hora.
+   - **O `aseq`** é do servidor: um contador por combate e por audiência, de 1 em 1 a cada lote gravado. O motor não o conhece. O navegador recebe `{"aseq","lote","hash_visao"}`; um buraco no `aseq` ou um hash diferente o fazem pedir a vista inteira.
+   - **A leitura do lote** é estrita, até 8 MiB. Ela recusa a diferença fora da ordem, a operação repetida, a mesma peça em dois dos grupos `sumiu`, `apareceu` e `mudou`, a mesma marca em `sem_marca` e em `marca`, o lote vazio, o evento que a narração não traz e o `tick` narrado com as posições.
+   - **Aplicar o lote** (`apply_batch`) confere cada operação contra a vista: a peça que some ou muda tem de estar nela, a que aparece não, e nada muda para o que já está assim. O lote que não casa dá erro, e o navegador pede a vista inteira.
+   - **A prova central:** aplicar o lote à vista anterior dá a vista nova, byte a byte (o JSON e o hash). Ela vale para duas vistas sorteadas quaisquer e ao longo de uma partida sorteada (`tests/board_batch.rs`), e nas fixtures pelo WebAssembly.
 
 8. **O desfazer para os jogadores** (decisão da coordenação). Vai a vista inteira de novo, projetada do estado refeito com a memória da vista de agora, com o `aseq` seguinte.
+   - **Salvo quando a vista não muda** (correção de 20/12/2026, na fatia b): se a vista nova é igual à anterior, o `filtrar` devolve `"lote": null`, como em qualquer intenção. O desfazer de uma ação feita longe da vista não deixa lote, assim como a ação não deixou. Com a vista inteira nesse caso, o `aseq` andaria, e o jogador saberia que o Mestre agiu longe e desfez.
 
 9. **A marca "visto por último" fica na vista e no hash** (decisão da coordenação). Quem reconecta a recebe de novo.
 
@@ -94,7 +134,12 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
       - devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`;
       - os erros são `audiencia_invalida`, `audiencia_reservada`, `vista_invalida`, `mapa_invalido`, `instantaneo_invalido` e `mapa_errado`;
       - a vista anterior é `""` na primeira vez.
-    - **`filtrar`** vem na fatia b.
+    - **`filtrar(vista_anterior_json, instantaneo, mapa_json, audiencia, eventos_json)`** (fatia b):
+      - devolve `{"lote","vista","hash_visao"}`, com o `lote` `null` quando não há o que mandar, ou `{"erro","frase"}`;
+      - os eventos são a lista dos eventos da intenção, como a do histórico;
+      - os erros são os da `vista` e `eventos_invalidos`;
+      - a vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
+    - **`aplicar_lote(vista_json, lote_json)`** (fatia b): devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}` com `vista_invalida`, `lote_invalido` ou `lote_nao_casa`. O servidor não precisa dela: está no wasm para as fixtures conferirem no Node e no Deno o mesmo que o navegador do jogador vai fazer.
 
 13. **Até a fatia d, a vista não vai a nenhum jogador.**
     - **O motivo:** o número da peça na vista ainda é o do motor. Uma peça inimiga com o número 9 diz que o Mestre já pôs 9.
