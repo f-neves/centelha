@@ -1212,7 +1212,7 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or_else(|| bad("a vista sem peça"));
     let numero = |n: u32| json(&wire::audience_number(KEY, "jogadores", n))["numero"].clone();
-    let nobody = (0..)
+    let nobody = (0..1_000)
         .map(|n| u32::MAX - n)
         .find(|&n| {
             let back = wire::piece_of_number(base, &s.map_json, KEY, "jogadores", n);

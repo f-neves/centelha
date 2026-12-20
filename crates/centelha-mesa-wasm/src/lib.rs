@@ -78,7 +78,14 @@ pub mod server {
         events_json: &str,
         key_hex: &str,
     ) -> String {
-        wire::filter(previous_json, snapshot, map_json, audience, events_json, key_hex)
+        wire::filter(
+            previous_json,
+            snapshot,
+            map_json,
+            audience,
+            events_json,
+            key_hex,
+        )
     }
 
     /// O número que a audiência vê para a peça do motor, pela chave do combate: o `wire::audience_number` (ADR

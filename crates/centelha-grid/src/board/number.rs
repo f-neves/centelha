@@ -14,9 +14,9 @@
 
 use core::fmt;
 
+use super::EventKind;
 use super::batch::{Change, ViewBatch};
 use super::view::{Audience, SeenPiece, View};
-use super::{Entering, EventKind};
 use crate::clock::ClockEvent;
 use crate::tick::Order;
 
@@ -131,167 +131,159 @@ pub fn to_engine(key: &Key, audience: Audience, number: u32) -> u32 {
     join(l, r)
 }
 
-/// A ordem com o alvo renumerado.
-pub fn renumber_order(order: &Order, f: &impl Fn(u32) -> u32) -> Order {
-    match order {
-        Order::Approach {
-            target,
-            speed,
-            jump,
-        } => Order::Approach {
-            target: f(*target),
-            speed: *speed,
-            jump: *jump,
-        },
-        Order::Follow { target, speed } => Order::Follow {
-            target: f(*target),
-            speed: *speed,
-        },
-        other => other.clone(),
+/// Põe a lista na ordem de `key`: ordena só as chaves com o índice e leva cada item ao lugar por trocas. Assim
+/// há um `sort` só para todos os tipos, o que poupa o WebAssembly da mesa. As chaves de uma lista são todas
+/// diferentes.
+fn order_by<T>(items: &mut [T], key: impl Fn(&T) -> u64) {
+    let mut keys: Vec<(u64, usize)> = items.iter().map(key).zip(0..).collect();
+    keys.sort_unstable();
+    let from: Vec<usize> = keys.into_iter().map(|(_, i)| i).collect();
+    permute(items, &from);
+}
+
+/// Leva a cada lugar `i` o item que estava em `from[i]`, por trocas: o item de `from[i]` que já saiu do lugar
+/// por uma troca anterior é achado seguindo o ciclo.
+fn permute<T>(items: &mut [T], from: &[usize]) {
+    for (i, &start) in from.iter().enumerate() {
+        let mut j = start;
+        while j < i {
+            j = from.get(j).copied().unwrap_or(i);
+        }
+        items.swap(i, j);
     }
 }
 
-/// A peça da vista com o número e o alvo da ordem passados por `f`.
-fn renumber_piece(q: &SeenPiece, f: &impl Fn(u32) -> u32) -> SeenPiece {
-    let mut out = q.clone();
-    out.piece = f(q.piece);
-    if let Some(own) = out.own.as_mut() {
-        own.order = own.order.as_ref().map(|o| renumber_order(o, f));
+fn order_mut(order: &mut Order, f: &dyn Fn(u32) -> u32) {
+    if let Order::Approach { target, .. } | Order::Follow { target, .. } = order {
+        *target = f(*target);
     }
+}
+
+/// A ordem com o alvo renumerado.
+pub fn renumber_order(order: &Order, f: &dyn Fn(u32) -> u32) -> Order {
+    let mut out = order.clone();
+    order_mut(&mut out, f);
     out
+}
+
+/// A peça da vista com o número e o alvo da ordem passados por `f`.
+fn piece_mut(q: &mut SeenPiece, f: &dyn Fn(u32) -> u32) {
+    q.piece = f(q.piece);
+    if let Some(order) = q.own.as_mut().and_then(|own| own.order.as_mut()) {
+        order_mut(order, f);
+    }
+}
+
+fn view_mut(v: &mut View, f: &dyn Fn(u32) -> u32) {
+    for q in &mut v.pieces {
+        piece_mut(q, f);
+    }
+    for m in &mut v.marks {
+        m.piece = f(m.piece);
+    }
+    order_by(&mut v.pieces, |q| u64::from(q.piece));
+    order_by(&mut v.marks, |m| u64::from(m.piece));
 }
 
 /// A vista com cada número de peça passado por `f` (as peças, as marcas e o alvo das ordens), de volta à ordem de
 /// número.
-pub fn renumber_view(v: &View, f: &impl Fn(u32) -> u32) -> View {
+pub fn renumber_view(v: &View, f: &dyn Fn(u32) -> u32) -> View {
     let mut out = v.clone();
-    out.pieces = v.pieces.iter().map(|q| renumber_piece(q, f)).collect();
-    for m in &mut out.marks {
-        m.piece = f(m.piece);
-    }
-    out.pieces.sort_by_key(|q| q.piece);
-    out.marks.sort_by_key(|m| m.piece);
+    view_mut(&mut out, f);
     out
 }
 
-fn renumber_clock(c: &ClockEvent, f: &impl Fn(u32) -> u32) -> ClockEvent {
-    match *c {
-        ClockEvent::Declare { piece, action } => ClockEvent::Declare {
-            piece: f(piece),
-            action,
-        },
-        ClockEvent::OffBeat { piece, what } => ClockEvent::OffBeat {
-            piece: f(piece),
-            what,
-        },
-        ClockEvent::Delay { piece, ticks } => ClockEvent::Delay {
-            piece: f(piece),
-            ticks,
-        },
-        ClockEvent::Dropped { piece } => ClockEvent::Dropped { piece: f(piece) },
-        ClockEvent::GiveUp { piece } => ClockEvent::GiveUp { piece: f(piece) },
-        ClockEvent::NoTarget { piece } => ClockEvent::NoTarget { piece: f(piece) },
-        ClockEvent::Fall { piece, rest } => ClockEvent::Fall {
-            piece: f(piece),
-            rest,
-        },
+fn clock_mut(c: &mut ClockEvent, f: &dyn Fn(u32) -> u32) {
+    match c {
+        ClockEvent::Declare { piece, .. }
+        | ClockEvent::OffBeat { piece, .. }
+        | ClockEvent::Delay { piece, .. }
+        | ClockEvent::Dropped { piece }
+        | ClockEvent::GiveUp { piece }
+        | ClockEvent::NoTarget { piece }
+        | ClockEvent::Fall { piece, .. } => *piece = f(*piece),
     }
 }
 
 /// A lista de pares com o número passado por `f`, de volta à ordem de número.
-fn pairs<T: Copy>(list: &[(u32, T)], f: &impl Fn(u32) -> u32) -> Vec<(u32, T)> {
-    let mut out: Vec<(u32, T)> = list.iter().map(|&(id, x)| (f(id), x)).collect();
-    out.sort_by_key(|&(id, _)| id);
-    out
+fn pairs_mut<T>(list: &mut [(u32, T)], f: &dyn Fn(u32) -> u32) {
+    for x in list.iter_mut() {
+        x.0 = f(x.0);
+    }
+    order_by(list, |x| u64::from(x.0));
 }
 
-/// O evento com cada número de peça passado por `f`, e as listas de volta à ordem de número.
-pub fn renumber_kind(kind: &EventKind, f: &impl Fn(u32) -> u32) -> EventKind {
+fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
     match kind {
-        EventKind::Placed { piece, body } => EventKind::Placed {
-            piece: f(*piece),
-            body: *body,
-        },
-        EventKind::Removed { piece } => EventKind::Removed { piece: f(*piece) },
-        EventKind::Moved { piece, path, cost } => EventKind::Moved {
-            piece: f(*piece),
-            path: path.clone(),
-            cost: *cost,
-        },
-        EventKind::Repositioned { piece, to } => EventKind::Repositioned {
-            piece: f(*piece),
-            to: *to,
-        },
-        EventKind::Faced { piece, facing } => EventKind::Faced {
-            piece: f(*piece),
-            facing: *facing,
-        },
-        EventKind::Clock(c) => EventKind::Clock(renumber_clock(c, f)),
+        EventKind::Placed { piece, .. }
+        | EventKind::Removed { piece }
+        | EventKind::Moved { piece, .. }
+        | EventKind::Repositioned { piece, .. }
+        | EventKind::Faced { piece, .. } => *piece = f(*piece),
+        EventKind::Clock(c) => clock_mut(c, f),
         EventKind::Entered { entries } => {
-            let mut out: Vec<Entering> = entries
-                .iter()
-                .map(|e| Entering {
-                    piece: f(e.piece),
-                    ..*e
-                })
-                .collect();
-            out.sort_by_key(|e| e.piece);
-            EventKind::Entered { entries: out }
+            for e in entries.iter_mut() {
+                e.piece = f(e.piece);
+            }
+            order_by(entries, |e| u64::from(e.piece));
         }
-        EventKind::Ordered { piece, order } => EventKind::Ordered {
-            piece: f(*piece),
-            order: renumber_order(order, f),
-        },
+        EventKind::Ordered { piece, order } => {
+            *piece = f(*piece);
+            order_mut(order, f);
+        }
         EventKind::TickClosed {
-            tick,
             positions,
             refused,
             drops,
-        } => EventKind::TickClosed {
-            tick: *tick,
-            positions: pairs(positions, f),
-            refused: pairs(refused, f),
-            drops: pairs(drops, f),
-        },
-        EventKind::Door { .. } | EventKind::Reverted { .. } => kind.clone(),
+            ..
+        } => {
+            pairs_mut(positions, f);
+            pairs_mut(refused, f);
+            pairs_mut(drops, f);
+        }
+        EventKind::Door { .. } | EventKind::Reverted { .. } => {}
+    }
+}
+
+/// O evento com cada número de peça passado por `f`, e as listas de volta à ordem de número.
+pub fn renumber_kind(kind: &EventKind, f: &dyn Fn(u32) -> u32) -> EventKind {
+    let mut out = kind.clone();
+    kind_mut(&mut out, f);
+    out
+}
+
+fn change_mut(c: &mut Change, f: &dyn Fn(u32) -> u32) {
+    match c {
+        Change::Tick(_) | Change::Doors(_) => {}
+        Change::Vanished(id) | Change::Unmarked(id) => *id = f(*id),
+        Change::Appeared(q) | Change::Changed(q) => piece_mut(q, f),
+        Change::Marked(m) => m.piece = f(m.piece),
     }
 }
 
 /// O lote com cada número de peça passado por `f`: a vista inteira renumerada, ou cada mudança e cada evento da
 /// narração renumerados, com as mudanças de volta à ordem do lote ([`Change::rank`]). Para `f` bijetora, a
 /// diferença renumerada é a diferença das duas vistas renumeradas.
-pub fn renumber_batch(b: &ViewBatch, f: &impl Fn(u32) -> u32) -> ViewBatch {
-    match b {
-        ViewBatch::Whole(v) => ViewBatch::Whole(renumber_view(v, f)),
+pub fn renumber_batch(b: &ViewBatch, f: &dyn Fn(u32) -> u32) -> ViewBatch {
+    let mut out = b.clone();
+    match &mut out {
+        ViewBatch::Whole(v) => view_mut(v, f),
         ViewBatch::Diff {
-            audience,
-            changes,
-            narration,
+            changes, narration, ..
         } => {
-            let mut changes: Vec<Change> = changes
-                .iter()
-                .map(|c| match c {
-                    Change::Tick(t) => Change::Tick(*t),
-                    Change::Vanished(id) => Change::Vanished(f(*id)),
-                    Change::Appeared(q) => Change::Appeared(renumber_piece(q, f)),
-                    Change::Changed(q) => Change::Changed(renumber_piece(q, f)),
-                    Change::Unmarked(id) => Change::Unmarked(f(*id)),
-                    Change::Marked(m) => {
-                        let mut m = *m;
-                        m.piece = f(m.piece);
-                        Change::Marked(m)
-                    }
-                    Change::Doors(d) => Change::Doors(d.clone()),
-                })
-                .collect();
-            changes.sort_by_key(Change::rank);
-            ViewBatch::Diff {
-                audience: *audience,
-                changes,
-                narration: narration.iter().map(|k| renumber_kind(k, f)).collect(),
+            for c in changes.iter_mut() {
+                change_mut(c, f);
+            }
+            order_by(changes, |c| {
+                let (rank, id) = c.rank();
+                (u64::from(rank) << 32) | u64::from(id)
+            });
+            for k in narration.iter_mut() {
+                kind_mut(k, f);
             }
         }
     }
+    out
 }
 
 #[cfg(test)]

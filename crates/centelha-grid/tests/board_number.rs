@@ -3,8 +3,12 @@
 
 use std::collections::BTreeSet;
 
-use centelha_grid::board::number::{Key, to_audience, to_engine};
+use centelha_grid::Point;
+use centelha_grid::board::EventKind;
+use centelha_grid::board::number::{Key, renumber_kind, renumber_order, to_audience, to_engine};
 use centelha_grid::board::view::Audience;
+use centelha_grid::clock::MoveRefusal;
+use centelha_grid::tick::Order;
 use proptest::prelude::*;
 
 #[allow(clippy::panic)]
@@ -73,4 +77,65 @@ fn the_first_pieces_say_nothing() {
         .collect();
     assert!(out.iter().all(|&a| a > 5), "{out:?}");
     assert!(out.windows(2).any(|w| w[0] > w[1]), "{out:?}");
+}
+
+/// O alvo das duas ordens que miram peça é renumerado, e as outras ordens não mudam.
+#[test]
+fn the_order_target_is_renumbered() {
+    let f = |n: u32| n + 100;
+    assert_eq!(
+        renumber_order(
+            &Order::Follow {
+                target: 3,
+                speed: 2
+            },
+            &f
+        ),
+        Order::Follow {
+            target: 103,
+            speed: 2
+        }
+    );
+    assert_eq!(
+        renumber_order(
+            &Order::Approach {
+                target: 4,
+                speed: 1,
+                jump: true
+            },
+            &f
+        ),
+        Order::Approach {
+            target: 104,
+            speed: 1,
+            jump: true
+        }
+    );
+    let dest = Point::new(10, 20).unwrap_or_else(|_| bad("ponto"));
+    let go = Order::GoTo {
+        dest,
+        speed: 1,
+        jump: false,
+    };
+    assert_eq!(renumber_order(&go, &f), go);
+}
+
+proptest! {
+    /// As listas de pares do Tick saem renumeradas e de volta à ordem de número, com os mesmos pares, qualquer que
+    /// seja a ordem que a renumeração dá.
+    #[test]
+    fn the_tick_lists_come_back_in_order(n in 1..40_u32, raw in any::<[u8; 16]>()) {
+        let k = Key::from_bytes(raw);
+        let f = |id: u32| to_audience(&k, Audience::Players, id);
+        let reasons = [MoveRefusal::Blow, MoveRefusal::Recovery, MoveRefusal::Debt, MoveRefusal::NoPace];
+        let refused: Vec<(u32, MoveRefusal)> = (1..=n).map(|id| (id, reasons[(id % 4) as usize])).collect();
+        let kind = EventKind::TickClosed { tick: 3, positions: Vec::new(), refused: refused.clone(), drops: Vec::new() };
+        let EventKind::TickClosed { refused: got, .. } = renumber_kind(&kind, &f) else {
+            return Err(TestCaseError::fail("o tipo mudou"));
+        };
+        prop_assert!(got.windows(2).all(|w| w[0].0 < w[1].0), "{:?}", got);
+        let mut want: Vec<(u32, MoveRefusal)> = refused.iter().map(|&(id, r)| (f(id), r)).collect();
+        want.sort_by_key(|x| x.0);
+        prop_assert_eq!(got, want);
+    }
 }
