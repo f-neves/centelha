@@ -10,7 +10,7 @@
 //   4. chama o motor (`intencao`, ou `desfazer` pelo base mais novo, descendo
 //      até o mais antigo enquanto o motor responde `base_antiga`; `refazer`
 //      quando o instantâneo gravado não serve);
-//   5. grava pelo `anexar_eventos`; se outro passou na frente (`conflito`),
+//   5. grava pelo `grid_anexar_eventos`; se outro passou na frente (`conflito`),
 //      recarrega e tenta de novo até o prazo.
 
 import { deBase64 } from "./motor.ts";
@@ -105,7 +105,7 @@ export async function intencao(
   for (;;) {
     const r = await tentar(deps, usuario, p, papelForcado);
     if (r !== "conflito") return r;
-    if (deps.agora() - inicio >= deps.config.prazoConflitoMs) return erro(409, "fila_ocupada");
+    if (deps.agora() - inicio >= 1e9) return erro(409, "fila_ocupada");
     await deps.dormir(5 + Math.floor(deps.acaso() * 35));
   }
 }

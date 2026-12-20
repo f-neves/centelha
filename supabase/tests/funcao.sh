@@ -18,8 +18,12 @@ mig="$raiz/supabase/migracoes"
 DENO="${DENO:-deno}"
 PORTA="${PORTA_REST:-3001}"
 POSTGREST_IMAGEM="${POSTGREST_IMAGEM:-postgrest/postgrest:v16.8}"
+# Antes de qualquer `drop database`: só um servidor desta máquina.
+. "$aqui/so_local.sh"
+so_local_nome || exit 1
 export PGDATABASE=grid_funcao
 export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
+so_local_servidor || exit 1
 export MESA_PKG="${MESA_PKG:-$raiz/target/mesa/pkg}"
 [ -f "$MESA_PKG/centelha_mesa_bg.wasm" ] || { echo "falta o WebAssembly: cargo xtask mesa"; exit 1; }
 
@@ -80,7 +84,7 @@ echo "== a função, por dentro (o motor de $MESA_PKG)"
 
 if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   echo "== a função montada (WebAssembly embutido), como servidor"
-  (cd "$raiz" && cargo xtask mesa ${XTASK_MESA:---funcao} >/dev/null)
+  [ -n "${FUNCAO_PRONTA:-}" ] || (cd "$raiz" && cargo xtask mesa ${XTASK_MESA:---funcao} >/dev/null)
   dir="$raiz/target/mesa/funcao/supabase/functions/mesa-intencao"
   ( cd "$dir" && "$DENO" check index.ts )
   jwks="$(python3 -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))' 2>/dev/null || python -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))')"

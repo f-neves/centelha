@@ -202,10 +202,10 @@ export async function novaMesa(): Promise<{ mesa: string; mapa: string }> {
   return { mesa, mapa };
 }
 
-/** O estado do combate como o Mestre o lê (`visao_atual`). */
+/** O estado do combate como o Mestre o lê (`grid_visao_atual`). */
 export async function estado(combate: string): Promise<{ seq: number; hash: string; instantaneo: string }> {
-  const r = await rpcComo(U.mestre, "visao_atual", { p_combate: combate });
-  if (r.status !== 200) throw new Error(`visao_atual: ${r.status} ${JSON.stringify(r.corpo)}`);
+  const r = await rpcComo(U.mestre, "grid_visao_atual", { p_combate: combate });
+  if (r.status !== 200) throw new Error(`grid_visao_atual: ${r.status} ${JSON.stringify(r.corpo)}`);
   return { seq: r.corpo.combate.seq, hash: r.corpo.hash, instantaneo: r.corpo.instantaneo };
 }
 

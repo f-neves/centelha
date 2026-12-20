@@ -83,7 +83,7 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
     historico: (combate, base) =>
       rpc<Historico | null>("grid_historico", { p_combate: combate, p_base: base }),
     anexar: (a) =>
-      rpc<ResultadoAnexo>("anexar_eventos", {
+      rpc<ResultadoAnexo>("grid_anexar_eventos", {
         p_combate: a.combate,
         p_esperado: a.esperado,
         p_autor: a.autor,

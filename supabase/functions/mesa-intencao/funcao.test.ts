@@ -551,30 +551,30 @@ Deno.test("os tetos do estado: instantâneo, mapa e lista do histórico acima do
   }
 });
 
-Deno.test("o Mestre lê pelas funções do banco: visao_atual e eventos_desde batem com a partida", async () => {
+Deno.test("o Mestre lê pelas funções do banco: grid_visao_atual e grid_eventos_desde batem com a partida", async () => {
   const a = await ambiente();
   try {
     const combate = await cenario(a, 17);
-    const v = await rpcComo(U.mestre, "visao_atual", { p_combate: combate });
+    const v = await rpcComo(U.mestre, "grid_visao_atual", { p_combate: combate });
     assertEquals(v.status, 200);
     assertEquals(v.corpo.combate.seq, 10);
-    const e = await rpcComo(U.mestre, "eventos_desde", { p_combate: combate, p_seq: 6 });
+    const e = await rpcComo(U.mestre, "grid_eventos_desde", { p_combate: combate, p_seq: 6 });
     assertEquals(e.corpo.eventos.map((x: any) => x.seq), [7, 8, 9, 10]);
     // O jogador, o outro Mestre e quem é de fora não leem (o mesmo erro do combate que não existe).
     for (const quem of [U.jogador, U.mestre2, U.fora]) {
-      const r = await rpcComo(quem, "visao_atual", { p_combate: combate });
-      const inexistente = await rpcComo(quem, "visao_atual", { p_combate: crypto.randomUUID() });
+      const r = await rpcComo(quem, "grid_visao_atual", { p_combate: combate });
+      const inexistente = await rpcComo(quem, "grid_visao_atual", { p_combate: crypto.randomUUID() });
       assertEquals([r.status, r.corpo], [inexistente.status, inexistente.corpo], quem);
     }
     // Sem JWT (anon): sem permissão. E a tabela de eventos não se lê direto.
-    assertEquals((await rpcComo(null, "visao_atual", { p_combate: combate })).status, 401);
+    assertEquals((await rpcComo(null, "grid_visao_atual", { p_combate: combate })).status, 401);
     const direto = await fetch(`${REST}/grid_evento?combate_id=eq.${combate}`, {
       headers: { authorization: `Bearer ${await jwtRestMestre()}` },
     });
     assertEquals(direto.status, 403);
     await direto.body?.cancel();
-    // O anexar_eventos é só do servidor: o Mestre pelo próprio JWT não executa.
-    const anexo = await rpcComo(U.mestre, "anexar_eventos", {
+    // O grid_anexar_eventos é só do servidor: o Mestre pelo próprio JWT não executa.
+    const anexo = await rpcComo(U.mestre, "grid_anexar_eventos", {
       p_combate: combate, p_esperado: 10, p_autor: U.mestre, p_intencao: crypto.randomUUID(),
       p_eventos: [{ v: 1, seq: 11, tipo: "colocada" }], p_instantaneo: "AQID", p_hash: "0123456789abcdef", p_base: false,
     });
