@@ -46,6 +46,9 @@ pub enum AuthErrorKind {
     Unknown,
     /// `AuthSessionMissingError`: o servidor diz que a sessão não existe (`session_not_found`).
     SessionMissing,
+    /// `AuthWeakPasswordError`: a senha é fraca (`weak_password`, ou, sem código, a lista
+    /// `weak_password.reasons` do corpo); o código é sempre `weak_password`.
+    WeakPassword,
 }
 
 impl AuthErrorKind {
@@ -56,6 +59,7 @@ impl AuthErrorKind {
             AuthErrorKind::RetryableFetch => "AuthRetryableFetchError",
             AuthErrorKind::Unknown => "AuthUnknownError",
             AuthErrorKind::SessionMissing => "AuthSessionMissingError",
+            AuthErrorKind::WeakPassword => "AuthWeakPasswordError",
         }
     }
 }
@@ -142,6 +146,21 @@ pub(super) fn auth_error_of(r: &Response) -> AuthError {
         string_of("error_code")
     };
     let message = error_message(&data);
+    // sem código, a lista de motivos de senha fraca do formato antigo do servidor (só textos, ao menos um)
+    let legacy_weak = error_code.is_none()
+        && data
+            .get("weak_password")
+            .and_then(|w| w.get("reasons"))
+            .and_then(Value::as_array)
+            .is_some_and(|r| !r.is_empty() && r.iter().all(Value::is_string));
+    if legacy_weak || error_code == Some("weak_password") {
+        return AuthError {
+            kind: AuthErrorKind::WeakPassword,
+            message,
+            status: Some(r.status),
+            code: Some("weak_password".into()),
+        };
+    }
     if error_code == Some("session_not_found") {
         return AuthError::new(
             AuthErrorKind::SessionMissing,

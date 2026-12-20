@@ -13,6 +13,8 @@
 //   signOut         o `signOut()`
 //   url             a página abre com a URL dada (o retorno do fluxo implícito:
 //                   `#access_token=...`), e o cliente a detecta ao iniciar
+//   otp             o pedido do link de entrada (`signInWithOtp`, sem criar conta)
+//   signUp          criar a conta (`signUp` com e-mail, senha e `data.nome`, tarefa 134)
 //
 // e, de cada passo: `session` (o objeto, ou null), `requests` (método, URL,
 // cabeçalhos na ordem e corpo de cada pedido), `storage` (cada chave e o texto
@@ -140,6 +142,11 @@ async function runScenario(authJs, sc) {
           await client.initializePromise;
           const { error } = await client.signInWithOtp({ email: step.email, options: { shouldCreateUser: false, ...(step.redirectTo !== undefined ? { emailRedirectTo: step.redirectTo } : {}) } });
           result = { session: null, otpError: error ? { name: error.name, message: error.message, status: error.status ?? null, code: error.code ?? null } : null };
+        } else if (step.op === 'signUp') {
+          // criar a conta, como o Rust a cria: e-mail, senha, o nome em `data` e o endereço da página de retorno
+          await client.initializePromise;
+          const { data, error } = await client.signUp({ email: step.email, password: step.password, options: { data: { nome: step.nome }, ...(step.redirectTo !== undefined ? { emailRedirectTo: step.redirectTo } : {}) } });
+          result = { session: data.session, signUpUser: data.user ?? null, signUpError: error ? { name: error.name, message: error.message, status: error.status ?? null, code: error.code ?? null } : null };
         } else if (step.op === 'signOut') {
           await client.initializePromise;
           const { error } = await client.signOut();
@@ -152,6 +159,7 @@ async function runScenario(authJs, sc) {
       const entry = { session: result.session ? JSON.parse(JSON.stringify(result.session)) : null, requests, storage: Object.fromEntries(store) };
       if (step.op === 'signOut') entry.signOutError = result.signOutError;
       if (step.op === 'otp') entry.otpError = result.otpError;
+      if (step.op === 'signUp') { entry.signUpUser = result.signUpUser ? JSON.parse(JSON.stringify(result.signUpUser)) : null; entry.signUpError = result.signUpError; }
       if (step.op === 'url') entry.hashAssigned = hashSets.splice(0);
       out.push(entry);
     }
@@ -454,6 +462,63 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
   add('link:volta:erro-sem-descricao', { steps: [{ op: 'url', href: esc('error=server_error&error_code=unexpected_failure'), responses: [] }] });
   add('link:volta:erro-com-hash-e-consulta', { steps: [{ op: 'url', href: `https://site.exemplo.invalid/entrar?error=access_denied&error_description=x#access_token=a&expires_in=3600&refresh_token=r&token_type=bearer`, responses: [userOk] }] });
   add('link:volta:json-do-usuario-quebrado', { steps: [{ op: 'url', href: linkHash(), responses: [{ status: 200, text: 'x' }] }] });
+  // criar a conta (tarefa 134): o pedido, a sessão que vem com a confirmação desligada, o usuário que vem com ela
+  // ligada (e o de mentira, sem identidades, do e-mail já cadastrado) e as recusas
+  const signUp = (responses, extra = {}) => ({ op: 'signUp', email: 'nova@exemplo.invalid', password: 'senha-de-teste-1', nome: 'Nova Pessoa', redirectTo: 'https://site.exemplo.invalid/entrar/', responses, ...extra });
+  const identity = { identity_id: '00000000-0000-4000-8000-0000000000a1', id: '00000000-0000-4000-8000-000000000002', user_id: '00000000-0000-4000-8000-000000000002', provider: 'email', email: 'nova@exemplo.invalid' };
+  const newUser = (extra = {}) => user({ id: '00000000-0000-4000-8000-000000000002', email: 'nova@exemplo.invalid', user_metadata: { nome: 'Nova Pessoa', email: 'nova@exemplo.invalid', email_verified: false }, identities: [identity], ...extra });
+  const pending = newUser({ email_confirmed_at: null, confirmation_sent_at: '2026-12-20T00:00:00.000000Z' });
+  const fake = newUser({ email_confirmed_at: null, identities: [], user_metadata: {} });
+  const signUpReplies = {
+    'com-sessao': ok(tokenBody({ user: newUser() })),
+    'com-sessao-sem-expires_at': ok(tokenBody({ user: newUser() }, ['expires_at'])),
+    'com-sessao-e-campos-a-mais': ok(tokenBody({ user: newUser(), weak_password: null, provider_token: null })),
+    'sem-sessao': ok(pending),
+    'sem-sessao-com-user': ok({ user: pending, session: null }),
+    'sem-sessao-sem-refresh_token': ok(tokenBody({ user: pending }, ['refresh_token'])),
+    'sem-sessao-access_token-vazio': ok(tokenBody({ user: pending, access_token: '' })),
+    'ja-cadastrado-confirmacao-ligada': ok(fake),
+    'ja-cadastrado-confirmacao-desligada': lk(422, 'user_already_exists', 'User already registered'),
+    'e-mail-existe': lk(422, 'email_exists', 'Email address already registered by another user'),
+    'ja-cadastrado-sem-codigo': fail(422, { msg: 'User already registered' }),
+    'senha-fraca': { ...fail(422, { code: 'weak_password', message: 'Password should be at least 6 characters.', weak_password: { reasons: ['length'] } }), headers: newApi },
+    'senha-fraca-api-velha': fail(422, { code: 422, error_code: 'weak_password', msg: 'Password should be at least 6 characters.', weak_password: { reasons: ['length'] } }),
+    'senha-fraca-sem-codigo': fail(422, { msg: 'Password should be at least 6 characters' }),
+    'senha-fraca-formato-antigo': fail(422, { msg: 'Password should be at least 6 characters', weak_password: { reasons: ['length'] } }),
+    'senha-fraca-motivos-vazios': fail(422, { msg: 'Password should be at least 6 characters', weak_password: { reasons: [] } }),
+    'senha-fraca-motivo-numero': fail(422, { msg: 'Password should be at least 6 characters', weak_password: { reasons: ['length', 3] } }),
+    'senha-fraca-codigo-sem-motivos': lk(422, 'weak_password', 'Password is known to be weak and easy to guess, please choose a different one.'),
+    'codigo-outro': lk(400, 'outro', 'x'),
+    'limite-por-hora': lk(429, 'over_email_send_rate_limit', 'email rate limit exceeded'),
+    'limite-de-pedidos': lk(429, 'over_request_rate_limit', 'Request rate limit reached'),
+    'limite-sem-codigo': fail(429, { msg: 'email rate limit exceeded' }),
+    'cadastro-desligado': lk(422, 'signup_disabled', 'Signups not allowed for this instance'),
+    'provedor-desligado': lk(422, 'email_provider_disabled', 'Email signups are disabled'),
+    'endereco-invalido': lk(400, 'email_address_invalid', 'Email address "x" is invalid'),
+    'formato-invalido': lk(400, 'validation_failed', 'Unable to validate email address: invalid format'),
+    'servidor-500': lk(500, 'unexpected_failure', 'Error sending confirmation email'),
+    'servidor-502-html': html(502),
+    'rede': network,
+    'corpo-texto': { status: 200, text: 'isto não é json' },
+    'recusa-sem-json': { status: 400, text: 'Bad Request' },
+    'corpo-objeto-vazio': ok({}),
+    'corpo-lista': ok([]),
+    'corpo-numero': ok(5),
+    'usuario-id-numero': ok({ id: 7, email: 'nova@exemplo.invalid' }),
+    'usuario-nulo-com-id': ok({ user: null, id: 'abc' }),
+  };
+  for (const [n, r] of Object.entries(signUpReplies)) {
+    add(`cadastro:${n}`, { steps: [signUp([r])] });
+  }
+  add('cadastro:com-sessao-por-cima-da-guardada', { stored: stored(), steps: [signUp([ok(tokenBody({ user: newUser() }))]), getStep([])] });
+  add('cadastro:sem-sessao-nao-mexe-na-guardada', { stored: stored(), steps: [signUp([ok(pending)]), getStep([])] });
+  add('cadastro:recusa-nao-mexe-na-guardada', { stored: stored(), steps: [signUp([lk(422, 'weak_password', 'Password should be at least 6 characters.')]), getStep([])] });
+  add('cadastro:com-sessao-e-depois-a-sessao', { steps: [signUp([ok(tokenBody({ user: newUser() }))]), getStep([])] });
+  add('cadastro:sem-retorno', { steps: [signUp([ok(pending)], { redirectTo: undefined })] });
+  add('cadastro:retorno-vazio', { steps: [signUp([ok(pending)], { redirectTo: '' })] });
+  add('cadastro:retorno-com-texto', { steps: [signUp([ok(pending)], { redirectTo: 'https://s.exemplo.invalid/ç ã?x=ü+ß#h' })] });
+  add('cadastro:texto-nos-campos', { steps: [signUp([ok(pending)], { email: ' Ç"\\+x@Exemplo.invalid ', password: 'sê\\"nha\u2028 ', nome: '  Zé "Ninguém" \\ <b> ' })] });
+  add('cadastro:nome-vazio', { steps: [signUp([ok(pending)], { nome: '' })] });
   add('sair:sem-sessao', { stored: null, steps: [{ op: 'signOut', responses: [] }] });
   add('sair:sessao-invalida', { stored: '5', steps: [{ op: 'signOut', responses: [] }] });
   add('sair:perto-do-vencimento', { stored: stored({ expires_at: SESSION_NOW_S + 10 }), steps: [{ op: 'signOut', responses: [ok(tokenBody()), { status: 204 }] }] });
@@ -470,10 +535,11 @@ export async function buildSessionCases({ authJs, supabaseJs, semeadoDe }) {
       name: sc.name,
       stored: sc.stored === undefined ? null : sc.stored,
       extraStorage: sc.extraStorage ?? {},
-      ...(r.out.some((o) => /Unexpected (token|end)|is not valid JSON|JSON input/.test(o.otpError?.message ?? '')) ? { opaqueMessage: true } : {}),
+      ...(r.out.some((o) => /Unexpected (token|end)|is not valid JSON|JSON input/.test(o.otpError?.message ?? o.signUpError?.message ?? '')) ? { opaqueMessage: true } : {}),
       steps: sc.steps.map((s, i) => ({
         op: s.op, ...(s.now !== undefined ? { now: s.now } : {}), ...(s.href ? { href: s.href } : {}),
         ...(s.email !== undefined ? { email: s.email } : {}), ...(s.redirectTo !== undefined ? { redirectTo: s.redirectTo } : {}),
+        ...(s.password !== undefined ? { password: s.password } : {}), ...(s.nome !== undefined ? { nome: s.nome } : {}),
         responses: s.responses ?? [], ...(s.during ? { during: s.during } : {}),
         out: r.out[i],
       })),

@@ -165,6 +165,8 @@ export async function checkMesasPart(env, rel, ctx, viewer) {
     // o site do CI é montado com a configuração: o `#setup` sai do servidor escondido e é o script que o mostra, quando
     // vê que ela falta. O texto de partida é lido depois disso, senão a comparação pega o aviso chegando (tarefa 128).
     await page.waitFor("!document.getElementById('setup').hidden", 5000).catch(() => problem('o aviso da configuração não apareceu'));
+    // e o texto dele já no innerText: com as abas em paralelo, o atributo saía antes de o texto entrar (tarefa 134)
+    await page.waitFor("document.body.innerText.includes('Área de contas ainda não configurada.')", 5000).catch(() => problem('o texto do aviso da configuração não apareceu'));
     const before = await ev(page, 'document.body.innerText');
     await sleep(500);
     const got = await ev(page, STATE);

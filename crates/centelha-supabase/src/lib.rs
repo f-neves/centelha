@@ -185,6 +185,10 @@ pub use session::{
     PASSWORD_MIN_LENGTH, PasswordProblem, classify_password_error, password_sign_in_message,
     set_password_message, sign_in_with_password_request, update_password_request,
 };
+pub use session::{
+    SIGN_UP_REGISTERED_TEXT, SignUp, SignUpProblem, classify_sign_up_error, sign_up_message,
+    sign_up_request, sign_up_sent_message,
+};
 pub use storage::{
     Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
     public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,

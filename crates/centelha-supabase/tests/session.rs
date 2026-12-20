@@ -1,7 +1,8 @@
 //! A sessão contra o `auth-js` do site atual (tests/parity/session.json, de
 //! tools/parity/session.mjs): o que se lê do armazenamento, o que se renova e se
 //! guarda (o texto, byte a byte), o que se apaga, o retorno pela URL e o sair,
-//! com respostas roteirizadas e o relógio dado. Sem rede e sem senha.
+//! o pedido do link, criar a conta (`cadastro:*`, tarefa 134) e o sair, com respostas roteirizadas e o relógio
+//! dado. Sem rede.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,7 +19,7 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
     Auth, AuthError, Client, Config, Error, MemoryStorage, NoSession, Request, Response,
-    SessionStorage, SignOutError, Transport, UrlOutcome, storage_key,
+    SessionStorage, SignOutError, SignUp, Transport, UrlOutcome, storage_key,
 };
 use serde_json::{Value, json};
 
@@ -101,6 +102,17 @@ fn reference() -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
+/// O erro como o gerador o grava (`name`, `message`, `status`, `code`); `opaque` apaga a mensagem, que no
+/// corpo que não é JSON é o texto do V8.
+fn auth_error_json(e: &AuthError, opaque: bool) -> Value {
+    json!({
+        "name": e.kind.name(),
+        "message": if opaque { Value::Null } else { Value::String(e.message.clone()) },
+        "status": e.status,
+        "code": e.code,
+    })
+}
+
 fn request_json(r: &Request) -> Value {
     json!({
         "method": r.method.as_str(),
@@ -153,6 +165,7 @@ fn the_session_behaves_like_the_auth_js_of_the_site() {
             let tag = format!("{name} [{i}]");
             let mut sign_out: Option<Result<(), SignOutError>> = None;
             let mut otp: Option<Result<(), AuthError>> = None;
+            let mut sign_up: Option<Result<SignUp, AuthError>> = None;
             let mut hash_cleared = false;
             let session = match step["op"].as_str().unwrap() {
                 "getSession" => block_on(auth.session(&client, now)),
@@ -162,6 +175,22 @@ fn the_session_behaves_like_the_auth_js_of_the_site() {
                         client.send_login_link(email, step["redirectTo"].as_str()),
                     ));
                     Err(NoSession::Absent)
+                }
+                "signUp" => {
+                    let res = block_on(auth.sign_up(
+                        &client,
+                        step["email"].as_str().unwrap(),
+                        step["password"].as_str().unwrap(),
+                        step["nome"].as_str().unwrap(),
+                        step["redirectTo"].as_str(),
+                        now,
+                    ));
+                    let session = match &res {
+                        Ok(SignUp::SignedIn(s)) => Ok(s.clone()),
+                        _ => Err(NoSession::Absent),
+                    };
+                    sign_up = Some(res);
+                    session
                 }
                 "signOut" => {
                     let res = block_on(auth.sign_out(&client, now));
@@ -229,18 +258,42 @@ fn the_session_behaves_like_the_auth_js_of_the_site() {
                     ));
                 }
             }
+            if let Some(res) = sign_up {
+                let opaque = c["opaqueMessage"].as_bool().unwrap_or(false);
+                let want_err = &want["signUpError"];
+                match (&res, want_err.is_null()) {
+                    (Ok(outcome), true) => {
+                        let got_user = outcome.user().cloned().unwrap_or(Value::Null);
+                        if got_user != want["signUpUser"] {
+                            diffs.push(format!(
+                                "{tag}: usuário {got_user} contra {}",
+                                want["signUpUser"]
+                            ));
+                        }
+                    }
+                    (Err(e), false) => {
+                        if !want["signUpUser"].is_null() {
+                            diffs.push(format!("{tag}: o erro veio com usuário"));
+                        }
+                        let got = auth_error_json(e, opaque);
+                        let mut want_e = want_err.clone();
+                        if opaque {
+                            want_e["message"] = Value::Null;
+                        }
+                        if got != want_e {
+                            diffs.push(format!("{tag}: erro do cadastro {got} contra {want_e}"));
+                        }
+                    }
+                    _ => diffs.push(format!("{tag}: o cadastro deu {res:?} contra {want_err}")),
+                }
+            }
             if let Some(res) = otp {
                 let opaque = c["opaqueMessage"].as_bool().unwrap_or(false);
                 let want_err = &want["otpError"];
                 match (&res, want_err.is_null()) {
                     (Ok(()), true) => {}
                     (Err(e), false) => {
-                        let got = json!({
-                            "name": e.kind.name(),
-                            "message": if opaque { Value::Null } else { Value::String(e.message.clone()) },
-                            "status": e.status,
-                            "code": e.code,
-                        });
+                        let got = auth_error_json(e, opaque);
                         let mut want_e = want_err.clone();
                         if opaque {
                             want_e["message"] = Value::Null;
@@ -315,6 +368,8 @@ fn the_reference_covers_every_branch() {
         "guarda:",
         "url:",
         "sair:",
+        "link:pedir:",
+        "cadastro:",
     ] {
         assert!(
             names.iter().filter(|n| n.starts_with(prefix)).count() >= 3,
