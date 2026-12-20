@@ -117,6 +117,44 @@ fn the_crossbow_runs_tick_by_tick() {
     declare(&mut c, 7, strike(timing(1, 1, 3)));
 }
 
+/// O Tick da declaração da ação em curso: o mesmo do começo ao fim da ação, também com o espelho, e `None` sem
+/// ação em curso ou fora do relógio.
+#[test]
+fn the_declared_tick() {
+    for mode in [Mode::Pgr, Mode::Simplified] {
+        let mut c = Clock::new(mode);
+        c.join(7);
+        c.join(8);
+        assert_eq!(c.declared_at(7), None);
+        assert_eq!(c.declared_at(9), None);
+        idle_tick(&mut c);
+        idle_tick(&mut c);
+        declare(&mut c, 7, strike(timing(3, 1, 2)));
+        assert_eq!(c.declared_at(7), Some(3));
+        assert_eq!(c.declared_at(8), None);
+        idle_tick(&mut c);
+        c.apply(ClockEvent::Delay { piece: 7, ticks: 2 })
+            .unwrap_or_else(|e| bad(&format!("espelho: {e}")));
+        let mut acting = 0;
+        for _ in 0..12 {
+            assert_eq!(
+                c.declared_at(7),
+                c.action(7).map(|_| 3),
+                "Tick {} {mode:?}",
+                c.tick()
+            );
+            acting += usize::from(c.action(7).is_some());
+            idle_tick(&mut c);
+        }
+        // do Tick 4 ao 10: o Preparo de 3 com mais 2 do espelho, o Golpe e a Recuperação
+        assert_eq!(acting, 7, "{mode:?}");
+        assert_eq!(c.declared_at(7), None);
+        let now = c.tick();
+        declare(&mut c, 7, strike(timing(1, 1, 1)));
+        assert_eq!(c.declared_at(7), Some(now));
+    }
+}
+
 /// Duas adagas declaradas no Tick 3 golpeiam no Tick 4 (combate.md).
 #[test]
 fn daggers_declared_on_3_strike_on_4() {
