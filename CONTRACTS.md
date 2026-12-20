@@ -524,6 +524,16 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Prova:** `supabase/tests/rodar.sh` (job `Banco da mesa` do CI): num Postgres vazio, o molde do site e do Supabase (`apoio.sql`), o resumo md5 do catálogo do site antes e depois da migração e do desfazer (`catalogo.sql`), a conferência, a matriz de acesso, a gravação, os bases, a leitura, apagar a mesa e a conta (`banco.sql`) e a fila com sessões de verdade (`fila.sh`). Os scripts apagam e recriam o banco de teste, então recusam (`so_local.sh`, com a própria prova em `so_local_teste.sh`) qualquer servidor que não seja desta máquina antes de qualquer `drop database`.
 
+## A função mesa-intencao (supabase/functions/mesa-intencao)
+
+**Faz:** a função do servidor da mesa (Edge Function, Deno): confere o JWT, corta os tetos do `centelha-mesa-wasm`, roda o motor em WebAssembly e grava pelo `grid_anexar_eventos`. Até a frente 3 só o Mestre do combate usa.
+
+**A chamada** (forma aceita e registrada no ADR 0017, "O que o servidor recebe"): `POST` com a ação na URL e o corpo sendo o texto da intenção, byte a byte (a leitura estrita do motor recusa o que o `JSON.parse` aceitaria): `?acao=novo_combate&mesa=&mapa=&sistema=` (201 `{combate, seq, hash}`) e `?acao=intencao&combate=&id=` (200 `{eventos, hash, seq}` ou `{recusa, frase}`). O papel vem do banco (`grid_carregar`), nunca do pedido; quem não é o Mestre do combate recebe o mesmo 404 do combate que não existe. A repetição do mesmo `id` volta com os eventos já gravados, sem passar pelo motor. O `desfazer` parte do base mais novo e desce enquanto o motor responde `base_antiga`; o instantâneo que o motor recusa se refaz pelos eventos; conflito de `seq` tenta de novo até 300 ms (depois, 409). Um base a cada `tick` e a cada 10.000 eventos.
+
+**Monta:** `cargo xtask mesa --funcao` grava `target/mesa/funcao/` (a função, a cola e o WebAssembly em base64, no `wasm_embutido.ts`: o `static_files` do Supabase não passa pelo `--use-api`). Os testes e o `index.ts` ficam de fora do que não é fonte: `*.test.ts` e `teste_*` não vão para o pacote.
+
+**Prova:** `supabase/tests/funcao.sh` (job `Função da mesa` do CI): um Postgres com a migração, o PostgREST de verdade e o `deno test` no Deno 2.1.4 (o do Edge); a partida das fixtures da mesa passa pela função e o instantâneo e o hash gravados têm de ser os das fixtures, byte a byte; e a função montada (com o WebAssembly embutido) serve a mesma partida como servidor.
+
 ## centelha-app
 
 **Faz (fase 4, entra depois da primeira página do site):** a casca Tauri 2 do app de Windows e Android. Carrega o mesmo `dist/` que o `cargo xtask site` gera, com caminho base `/`.
@@ -538,7 +548,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - `cargo xtask scan`: varre arquivos versionados (conteúdo e nome) e mensagens de commit. Sai com erro se achar termo proibido. `--no-commits` pula as mensagens.
 - `cargo xtask site` (entra com a tarefa 001): monta `dist/` chamando o gerador do `centelha-web`, o build do WebAssembly, o `wasm-bindgen` e o `wasm-opt` como programas, nas versões do ADR 0003. O `xtask` continua sem dependências externas. Em release, o `cargo build` de todo pacote WebAssembly (o comum, o da ficha e os que entrarem em `PACKAGES`, o do bestiário inclusive) leva `CARGO_PROFILE_RELEASE_OPT_LEVEL=z`, definida só no processo desse build; o gerador, o perfil dev e o `--dev` ficam como estão (tarefas 067 e 068, PRs 203 e 208). O ganho é de uns 20% com gzip no pacote da ficha e uns 7% no comum (131.180 B contra 140.713 B). Velocidade, com CPU 4x: na ficha, as medianas ficaram de 1,5% a 6,9% mais lentas e as interações abaixo de 100 ms (a pior, 57 ms); no comum, a hidratação não piorou e o filtro de `equipamentos/` e do catálogo de Artes ficou com mediana de 31 a 44 ms (medida repetida com a máquina quieta depois de uma primeira execução ruidosa). O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job `Site`.
 
-- `cargo xtask mesa`: monta o WebAssembly da mesa para a função do servidor em `target/mesa/pkg/` (crate `centelha-mesa-wasm`), com o `wasm-bindgen` e o `wasm-opt` do site e `opt-level = "z"`; `--dev` sem otimizar e sem o `wasm-opt`, `--out <pasta>` noutro lugar.
+- `cargo xtask mesa`: monta o WebAssembly da mesa para a função do servidor em `target/mesa/pkg/` (crate `centelha-mesa-wasm`), com o `wasm-bindgen` e o `wasm-opt` do site e `opt-level = "z"`; `--dev` sem otimizar e sem o `wasm-opt`, `--out <pasta>` noutro lugar, `--funcao` monta também `target/mesa/funcao/` (a função `mesa-intencao` com o WebAssembly embutido).
 
 ## Testes de paridade
 

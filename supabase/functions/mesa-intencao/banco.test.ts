@@ -1,0 +1,53 @@
+// O cliente do banco (`banco.ts`) sozinho, com um `fetch` de mentira: os
+// cabeçalhos da chave e o que ele faz com a resposta do PostgREST.
+
+import { cabecalhosDaChave, criarBanco, ErroBanco } from "./banco.ts";
+import { assert, assertEquals } from "./teste_apoio.ts";
+
+Deno.test("a chave nova (sb_secret_) vai só em apikey, e o JWT de service_role vai nos dois cabeçalhos", () => {
+  assertEquals(cabecalhosDaChave("sb_secret_abc"), { apikey: "sb_secret_abc" });
+  assertEquals(cabecalhosDaChave("eyJhbGciOi.x.y"), {
+    apikey: "eyJhbGciOi.x.y",
+    authorization: "Bearer eyJhbGciOi.x.y",
+  });
+});
+
+Deno.test("uma função do banco é um POST em /rpc com os argumentos em JSON", async () => {
+  let visto: { url: string; metodo: string; corpo: unknown; chave: string | null } | null = null;
+  const banco = criarBanco({
+    urlRest: "http://rest.exemplo/rest/v1",
+    chave: "sb_secret_abc",
+    fetch: (url, init) => {
+      visto = {
+        url: String(url),
+        metodo: (init as RequestInit).method!,
+        corpo: JSON.parse((init as RequestInit).body as string),
+        chave: new Headers((init as RequestInit).headers).get("apikey"),
+      };
+      return Promise.resolve(new Response("null", { status: 200 }));
+    },
+  });
+  assertEquals(await banco.carregar("c", "u", null), null);
+  assertEquals(visto, {
+    url: "http://rest.exemplo/rest/v1/rpc/grid_carregar",
+    metodo: "POST",
+    corpo: { p_combate: "c", p_usuario: "u", p_intencao: null },
+    chave: "sb_secret_abc",
+  });
+});
+
+Deno.test("o erro do PostgREST vira ErroBanco com o código do Postgres, e a rede que cai vira 'rede'", async () => {
+  const com = (r: () => Promise<Response>) =>
+    criarBanco({ urlRest: "http://x", chave: "k", fetch: () => r() });
+  const erro = await com(() =>
+    Promise.resolve(Response.json({ code: "42501", message: "sem permissão" }, { status: 403 }))
+  ).historico("c", null).catch((e) => e);
+  assert(erro instanceof ErroBanco);
+  assertEquals([erro.status, erro.codigo], [403, "42501"]);
+  const rede = await com(() => Promise.reject(new Error("caiu"))).historico("c", null).catch((e) => e);
+  assert(rede instanceof ErroBanco);
+  assertEquals([rede.status, rede.codigo], [503, "rede"]);
+  const torto = await com(() => Promise.resolve(new Response("<html>", { status: 502 }))).historico("c", null)
+    .catch((e) => e);
+  assertEquals([torto.status, torto.codigo], [502, "502"]);
+});

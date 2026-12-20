@@ -850,6 +850,51 @@ jobs:
       - name: A migração e as provas
         run: bash supabase/tests/rodar.sh
 
+  # A função do servidor da mesa (supabase/functions/mesa-intencao): o
+  # WebAssembly de `cargo xtask mesa --funcao`, o Postgres com a migração, o
+  # PostgREST de verdade (imagem oficial) e o `deno test` no Deno do Edge, 2.1.4;
+  # depois a função MONTADA (com o WebAssembly embutido) como servidor, com a
+  # partida das fixtures por ela. O que roda está em supabase/tests/funcao.sh.
+  funcao-mesa:
+    name: Função da mesa
+    if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - *baixar
+      - *rust
+      - *cache
+      - *cache-ferramentas
+      - *ferramentas
+
+      - name: A função montada e o WebAssembly da mesa
+        run: cargo xtask mesa --funcao
+
+      - *deno-edge
+
+      - name: A função da mesa, de ponta a ponta
+        env:
+          FUNCAO_MONTADA: "1"
+          FUNCAO_PRONTA: "1"
+        run: bash supabase/tests/funcao.sh
+
   # A limpeza do cache (tarefa 067): depois de um push no main, quando os jobs
   # que gravam cache já gravaram, fica só a entrada mais nova de cada prefixo
   # (exceto a que o main não usa há mais de dois dias, que sai mesmo sendo a

@@ -131,6 +131,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `grid_ane
 
 1. O instantâneo (`encode`/`decode`), para a coluna `combate.instantaneo`.
 2. O JSON da intenção. O identificador do cliente, que evita repetir a mesma intenção, fica fora do motor.
+   - Na função do servidor (`mesa-intencao`), a intenção chega como o corpo cru do `POST`, byte a byte, e a chamada vai na URL: `?acao=intencao&combate=<uuid>&id=<uuid>` (o `id` é o identificador do cliente) e `?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado`. Não vai num JSON da chamada porque o `JSON.parse` do JavaScript aceita o que a leitura estrita do motor recusa (o `-0`, o BOM, o escape desnecessário), e a recusa tem de ser a do motor, com a frase dele. O papel nunca vem do pedido: a função o tira do banco (hoje só o Mestre do combate entra). A intenção `desfazer` vai para o `desfazer` do motor, pelo base mais novo e descendo.
 3. Na função, as chamadas ao Wasm (`board::wire`, pelo crate `centelha-mesa-wasm`, que `cargo xtask mesa` monta fora do site, com teto próprio):
    - `intencao(instantaneo, mapa_json, papel, intencao_json)` devolve `{"eventos":[...],"hash","instantaneo"}` ou `{"recusa","frase"}`. O `papel` é `mestre` ou `jogador:N`, montado do JWT, com leitura estrita (sem espaço, sem sinal, sem zero à esquerda, dentro do `u32`). O instantâneo vai em base64 padrão. O `grid_anexar_eventos` grava os eventos em ordem de `seq`.
    - `novo_combate(mapa_json, sistema)`, com `pgr` ou `simplificado`.

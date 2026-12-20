@@ -36,7 +36,7 @@ fn main() -> ExitCode {
         Some("mesa") => mesa::run(&args[1..]),
         _ => {
             eprintln!(
-                "uso: cargo xtask <sync-content | scan [--no-commits] | site [--dev] [--busca] [--out <pasta>] | mesa [--dev] [--out <pasta>]>"
+                "uso: cargo xtask <sync-content | scan [--no-commits] | site [--dev] [--busca] [--out <pasta>] | mesa [--dev] [--funcao] [--out <pasta>]>"
             );
             return ExitCode::from(2);
         }

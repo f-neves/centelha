@@ -1,0 +1,111 @@
+// Os tipos da função `mesa-intencao`: o que o banco devolve (as funções do
+// `supabase/migracoes/grid-mesa.sql`) e o que o motor devolve (as chamadas do
+// `centelha-mesa-wasm`, ADR 0017).
+
+/** Um evento do motor, como o banco o guarda (jsonb): objeto com `v`, `seq` e `tipo`. */
+export interface Evento {
+  v: number;
+  seq: number;
+  tipo: string;
+  [campo: string]: unknown;
+}
+
+/** O que `grid_carregar` devolve ao Mestre do combate (nulo a quem não é). */
+export interface Carga {
+  mesa: string;
+  sistema: string;
+  papel: string;
+  seq: number;
+  hash: string;
+  /** Base64 padrão, sem quebra de linha. */
+  instantaneo: string;
+  mapa: string;
+  /** O `seq` do base mais novo. */
+  base: number | null;
+  /** A intenção, se o identificador já foi gravado. */
+  repetida: Repetida | null;
+}
+
+export interface Repetida {
+  seq_de: number;
+  seq_ate: number;
+  hash: string;
+  eventos: Evento[];
+}
+
+export interface Historico {
+  base: { seq: number; hash: string; instantaneo: string };
+  /** Os eventos depois do base, em ordem. */
+  eventos: Evento[];
+  /** Os `seq` dos bases que existem, do mais novo ao mais velho. */
+  bases: number[];
+}
+
+export type ResultadoAnexo =
+  | {
+    ok: true;
+    repetida: boolean;
+    seq: number;
+    seq_de: number;
+    seq_ate: number;
+    hash: string;
+    base: boolean;
+    eventos?: Evento[];
+  }
+  | { ok: false; conflito: true; seq: number };
+
+/**
+ * A resposta do motor: o estado novo (`novo_combate`, `intencao`, `desfazer`
+ * trazem `eventos`; `refazer` e `aplicar` não), a recusa da mesa (`recusa`) ou
+ * o erro da leitura (`erro`).
+ */
+export type RespostaMotor =
+  | { eventos?: Evento[]; hash: string; instantaneo: string }
+  | { recusa: string; frase: string }
+  | { erro: string; frase: string };
+
+/** O WebAssembly da mesa (`cargo xtask mesa`): as cinco chamadas, em texto. */
+export interface Motor {
+  novo_combate(mapaJson: string, sistema: string): string;
+  intencao(instantaneo: Uint8Array, mapaJson: string, papel: string, intencaoJson: string): string;
+  desfazer(
+    base: Uint8Array,
+    mapaJson: string,
+    papel: string,
+    eventosJson: string,
+    intencaoJson: string,
+  ): string;
+  refazer(base: Uint8Array, mapaJson: string, eventosJson: string): string;
+  aplicar(instantaneo: Uint8Array, mapaJson: string, eventoJson: string): string;
+}
+
+/** O banco, pelas funções que só o servidor executa. */
+export interface Banco {
+  carregar(combate: string, usuario: string, intencao: string | null): Promise<Carga | null>;
+  mapaDoMestre(usuario: string, mesa: string, mapa: string): Promise<string | null>;
+  criarCombate(
+    usuario: string,
+    mesa: string,
+    mapa: string,
+    sistema: string,
+    instantaneo: string,
+    hash: string,
+  ): Promise<{ id: string; seq: number; hash: string }>;
+  historico(combate: string, base: number | null): Promise<Historico | null>;
+  anexar(args: {
+    combate: string;
+    esperado: number;
+    autor: string;
+    intencao: string;
+    eventos: Evento[];
+    instantaneo: string;
+    hash: string;
+    base: boolean;
+  }): Promise<ResultadoAnexo>;
+}
+
+/** O que a função responde: o estado HTTP e o corpo JSON. */
+export interface Resposta {
+  status: number;
+  corpo: unknown;
+}
