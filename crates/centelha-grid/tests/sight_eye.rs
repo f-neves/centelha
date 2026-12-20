@@ -125,7 +125,7 @@ proptest! {
 
 /// O índice resolve sem a conta o caso que ele existe para cortar: a parede inteira, a parede em 64 pedaços
 /// que se tocam e a parede com a porta fechada. E não resolve o que precisa da conta: a parede baixa, e a
-/// fresta.
+/// fresta. E duas peças no mesmo ponto se veem, com a parede onde for.
 #[test]
 fn the_eye_hides_behind_full_walls() {
     let a = Viewer {
@@ -156,4 +156,11 @@ fn the_eye_hides_behind_full_walls() {
             assert!(!s.sees_with_height(None, a, b));
         }
     }
+    let s = Sight::new(&split_wall(1000, &[], 0, 10, &[]));
+    let same = Viewer { radius: 40, ..b };
+    let (mut ea, mut eb) = (s.eye(b.pos), s.eye(same.pos));
+    assert_eq!(
+        filtered(&s, None, (b, &mut ea), (same, &mut eb)),
+        (false, true)
+    );
 }
