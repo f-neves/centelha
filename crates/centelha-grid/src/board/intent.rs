@@ -15,6 +15,7 @@ use std::fmt;
 
 use std::collections::BTreeMap;
 
+use super::view::{Audience, seen};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
@@ -987,6 +988,13 @@ pub fn validate(
                 return Err(Refusal::Clock(ClockRefusal::UnknownPiece));
             }
             if !order_fits(*piece, order, &board.pieces) {
+                return Err(Refusal::BadOrder);
+            }
+            // o jogador só mira o que o grupo vê: o alvo fora da vista recusa como o que não existe (ADR 0018,
+            // item 11)
+            if let (Role::Player(_), Some(t)) = (role, target(order))
+                && !seen(board, map, Audience::Players).contains(&t)
+            {
                 return Err(Refusal::BadOrder);
             }
             board
