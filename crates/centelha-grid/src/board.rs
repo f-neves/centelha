@@ -4,14 +4,15 @@
 //! versão desconhecida, se refaz pelos eventos desde o começo do combate. O instantâneo guarda o `seq` do último
 //! evento aplicado, e quem o usa confere esse `seq` com o último gravado antes de confiar nele.
 //!
-//! O formato (versão 2):
+//! O formato (versão 3):
 //! - `CGB` em ASCII e a versão num byte;
 //! - o XXH64 do `Map::to_json` do Mestre em `u64` little-endian, o único campo de largura fixa;
 //! - o `seq`, o relógio (na ordem do `Clock::write`), as portas, as peças em ordem de número, as ordens pendentes
-//!   e as peças escondidas (ADR 0018, fatia d2), cada uma com o número e a marca num byte.
+//!   , as peças escondidas (ADR 0018, fatia d2), cada uma com o número e a marca num byte, e os aliados (fatia d3),
+//!   cada um com o número e as intenções num byte.
 //!
-//! O escritor grava só a versão 2. A leitura aceita também a versão 1, que acaba nas ordens e dá o estado sem peça
-//! escondida.
+//! O escritor grava só a versão 3. A leitura aceita também a 1, que acaba nas ordens e dá o estado sem escondida e
+//! sem aliado, e a 2, que acaba nas escondidas e dá o estado sem aliado.
 //!
 //! Todo número depois do cabeçalho é LEB128 na escrita mais curta, com zigue-zague nos com sinal, e cada lista
 //! leva a contagem na frente. A leitura é estrita ([`BoardError`]): não reserva memória pela contagem lida (cada
@@ -43,8 +44,8 @@ pub use intent::{
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
-/// A versão do formato que o escritor grava. A leitura aceita também a 1.
-pub const VERSION: u8 = 2;
+/// A versão do formato que o escritor grava. A leitura aceita também a 1 e a 2.
+pub const VERSION: u8 = 3;
 
 /// O teto de peças no tabuleiro e no relógio: limita a memória do instantâneo lido (com as pausas do espelho, no
 /// pior caso de um arquivo válido, uns 8 MB).
@@ -60,6 +61,9 @@ const ORDER_MIN: usize = 4;
 
 /// O menor tamanho de uma peça escondida no arquivo: o número e a marca, um byte cada.
 const HIDDEN_MIN: usize = 2;
+
+/// O menor tamanho de um aliado no arquivo: o número e as intenções, um byte cada.
+const ALLY_MIN: usize = 2;
 
 /// De quem é a peça.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -371,6 +375,7 @@ pub struct Board {
     pieces: ById<Piece>,
     orders: ById<Order>,
     hidden: ById<bool>,
+    allies: ById<bool>,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -411,7 +416,7 @@ impl fmt::Display for BoardError {
             Self::Version(v) => {
                 write!(
                     f,
-                    "o instantâneo é da versão {v}, e este lê só a 1 e a {VERSION}"
+                    "o instantâneo é da versão {v}, e este lê da 1 à {VERSION}"
                 )
             }
             Self::Truncated => f.write_str("o instantâneo acaba no meio"),
@@ -449,6 +454,23 @@ pub(crate) fn flag(r: &mut Reader<'_>) -> Result<bool, BoardError> {
     }
 }
 
+/// Uma lista de peças com um sinal cada (as escondidas, os aliados): a contagem e, em ordem estrita de número, o
+/// número e o sinal num byte.
+fn flags(r: &mut Reader<'_>, min: usize) -> Result<ById<bool>, BoardError> {
+    let n = len_max(r, min, MAX_PIECES)?;
+    let mut out = ById::new();
+    let mut last: Option<u32> = None;
+    for _ in 0..n {
+        let id = r.u32()?;
+        if last.is_some_and(|l| l >= id) {
+            return Err(BoardError::Order);
+        }
+        last = Some(id);
+        out.insert(id, flag(r)?);
+    }
+    Ok(out)
+}
+
 /// Uma contagem de itens de ao menos `min` bytes cada ([`Reader::len`]), com o teto de `max` itens.
 pub(crate) fn len_max(r: &mut Reader<'_>, min: usize, max: usize) -> Result<usize, BoardError> {
     let n = r.len(min)?;
@@ -470,6 +492,7 @@ impl Board {
             pieces: ById::new(),
             orders: ById::new(),
             hidden: ById::new(),
+            allies: ById::new(),
         }
     }
 
@@ -490,6 +513,7 @@ impl Board {
             pieces,
             orders: ById::new(),
             hidden: ById::new(),
+            allies: ById::new(),
         };
         b.check()?;
         Ok(b)
@@ -536,17 +560,24 @@ impl Board {
         &self.hidden
     }
 
+    /// Os NPC aliados (ADR 0018, fatia d3), cada um com `intencoes`: `true` se o grupo vê as intenções dele (o
+    /// tempo, a ordem, o alcance e os passos) quando ele está à vista.
+    pub fn allies(&self) -> &ById<bool> {
+        &self.allies
+    }
+
     /// As peças do relógio estão no tabuleiro, cada ordem pendente é de uma peça do relógio e vale
-    /// ([`intent::order_fits`]), e cada escondida é uma peça do Mestre no tabuleiro.
+    /// ([`intent::order_fits`]), e cada escondida e cada aliado é uma peça do Mestre no tabuleiro.
     fn check(&self) -> Result<(), BoardError> {
         let orders_ok = self.orders.iter().all(|(&id, o)| {
             self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
         });
-        let hidden_ok = self.hidden.iter().all(|(&id, _)| {
+        let master = |(&id, _): (&u32, &bool)| {
             self.pieces
                 .get(id)
                 .is_some_and(|p| p.owner == Owner::Master)
-        });
+        };
+        let hidden_ok = self.hidden.iter().all(master) && self.allies.iter().all(master);
         if orders_ok && hidden_ok && self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
             Ok(())
         } else {
@@ -563,7 +594,9 @@ impl Board {
     /// caminho, 2 ir de encontro, 3 seguir), o destino (x, y em `i32`), o caminho (a contagem em `u32` e os pontos)
     /// ou o alvo (`u32`), o passo em `i32` e, menos no seguir, o salto em `u8`). Com peça escondida, segue o marcador
     /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem
-    /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Só para o Mestre, a função e os testes (ADR
+    /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Com aliado, segue o marcador 3 em `u8`, a
+    /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada
+    /// segue. Só para o Mestre, a função e os testes (ADR
     /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -584,6 +617,13 @@ impl Board {
                 .u32(u32::try_from(self.hidden.len()).unwrap_or(u32::MAX));
             for (id, mark) in self.hidden.iter() {
                 c.u32(*id).u8(u8::from(*mark));
+            }
+        }
+        if !self.allies.is_empty() {
+            c.u8(3)
+                .u32(u32::try_from(self.allies.len()).unwrap_or(u32::MAX));
+            for (id, intents) in self.allies.iter() {
+                c.u32(*id).u8(u8::from(*intents));
             }
         }
     }
@@ -618,6 +658,10 @@ impl Board {
         for (id, mark) in self.hidden.iter() {
             w.u(u64::from(*id)).byte(u8::from(*mark));
         }
+        w.len(self.allies.len());
+        for (id, intents) in self.allies.iter() {
+            w.u(u64::from(*id)).byte(u8::from(*intents));
+        }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
         }
@@ -638,7 +682,7 @@ impl Board {
             return Err(BoardError::Magic);
         }
         let version = r.byte()?;
-        if version != 1 && version != VERSION {
+        if !(1..=VERSION).contains(&version) {
             return Err(BoardError::Version(version));
         }
         let mut map = [0_u8; 8];
@@ -670,19 +714,16 @@ impl Board {
             last = Some(id);
             orders.insert(id, decode_order(&mut r)?);
         }
-        let mut hidden = ById::new();
-        if version == VERSION {
-            let n = len_max(&mut r, HIDDEN_MIN, MAX_PIECES)?;
-            let mut last: Option<u32> = None;
-            for _ in 0..n {
-                let id = r.u32()?;
-                if last.is_some_and(|l| l >= id) {
-                    return Err(BoardError::Order);
-                }
-                last = Some(id);
-                hidden.insert(id, flag(&mut r)?);
-            }
-        }
+        let hidden = if version >= 2 {
+            flags(&mut r, HIDDEN_MIN)?
+        } else {
+            ById::new()
+        };
+        let allies = if version >= 3 {
+            flags(&mut r, ALLY_MIN)?
+        } else {
+            ById::new()
+        };
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
         }
@@ -694,6 +735,7 @@ impl Board {
             pieces,
             orders,
             hidden,
+            allies,
         };
         b.check()?;
         Ok(b)

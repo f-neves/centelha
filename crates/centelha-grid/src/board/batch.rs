@@ -3,7 +3,8 @@
 //!
 //! O lote ([`ViewBatch`]) tem duas formas:
 //! - **a diferença** ([`ViewBatch::Diff`]): as mudanças ([`Change`]) que levam a vista anterior à nova, e a
-//!   narração, os eventos do motor sobre as peças do grupo que a diferença não diz;
+//!   narração, os eventos do motor sobre as peças do grupo que a diferença não diz (as de jogador e os aliados à
+//!   vista com `intencoes`, as que vão à vista com os campos do dono);
 //! - **a vista inteira** ([`ViewBatch::Whole`]): na primeira vez, quando o servidor perdeu a vista anterior, e no
 //!   desfazer (ADR 0018, item 8).
 //!
@@ -19,7 +20,8 @@
 //!   grupo ou está na vista nova;
 //! - a `entrada`, só com as peças do grupo (sem nenhuma, não vai);
 //! - o `tick`, só com o Tick, as recusas e os saltos das peças do grupo, sem as posições (a diferença as dá);
-//! - nada mais: a `colocada`, a `retirada`, a `reposicionada` e a `virada` a diferença diz, e a `porta` traz o
+//! - nada mais: a `colocada`, a `retirada`, a `reposicionada`, a `virada`, a `escondida`, a `mostrada`, o `aliado` e o
+//!   `sem_aliado` a diferença diz, e a `porta` traz o
 //!   número do muro do Mestre, que denuncia a secreta (a diferença traz as portas).
 //!
 //! O lote vazio (sem mudança e sem narração) não existe: o [`filter`] devolve `None`, o servidor não grava nada e
@@ -293,7 +295,10 @@ fn clock_piece(c: &ClockEvent) -> u32 {
 pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) -> Vec<EventKind> {
     let party = |id: u32| {
         board.pieces().get(id).is_some_and(|p| match audience {
-            Audience::Players => matches!(p.owner, Owner::Player(_)),
+            Audience::Players => {
+                matches!(p.owner, Owner::Player(_))
+                    || (board.allies().get(id) == Some(&true) && !board.hidden().contains(id))
+            }
         })
     };
     let known = |id: u32| party(id) || new.pieces.iter().any(|q| q.piece == id);

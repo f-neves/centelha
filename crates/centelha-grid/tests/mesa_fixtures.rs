@@ -235,6 +235,14 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("mostrada".into(), EventKind::Shown { piece: 3 }),
+        (
+            "aliado".into(),
+            EventKind::Allied {
+                piece: 3,
+                intents: true,
+            },
+        ),
+        ("sem_aliado".into(), EventKind::Unallied { piece: 3 }),
     ]
 }
 
@@ -371,6 +379,14 @@ fn intent_examples() -> Vec<(String, Intent)> {
                 body: piece(700, 300, Owner::Master),
             },
         ),
+        (
+            "aliar".into(),
+            Intent::Ally {
+                piece: 3,
+                intents: false,
+            },
+        ),
+        ("desaliar".into(), Intent::Unally { piece: 3 }),
     ]
 }
 
@@ -754,6 +770,40 @@ fn scenario(map_json: &str) -> Scene {
         ),
         &reply,
     );
+    // 32 a 39: a peça 4, à vista do grupo, vira aliada (ADR 0018, fatia d3), com e sem as intenções, escondida e
+    // desmarcada, e as recusas
+    let ally = |piece, intents| Intent::Ally { piece, intents };
+    s.intent("aliar-com-intencoes", "mestre", &ally(4, true), None);
+    s.intent("aliar-de-novo", "mestre", &ally(4, true), Some("ja_aliado"));
+    s.intent("aliar-sem-intencoes", "mestre", &ally(4, false), None);
+    s.intent(
+        "aliar-de-jogador",
+        "jogador:7",
+        &ally(4, true),
+        Some("so_mestre"),
+    );
+    s.intent(
+        "aliar-peca-de-jogador",
+        "mestre",
+        &ally(1, true),
+        Some("peca_de_jogador"),
+    );
+    s.intent(
+        "esconder-o-aliado",
+        "mestre",
+        &Intent::Hide {
+            piece: 4,
+            mark: false,
+        },
+        None,
+    );
+    s.intent("desaliar", "mestre", &Intent::Unally { piece: 4 }, None);
+    s.intent(
+        "desaliar-de-novo",
+        "mestre",
+        &Intent::Unally { piece: 4 },
+        Some("nao_aliado"),
+    );
     s
 }
 
@@ -805,6 +855,13 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "versao-1-em-tipo-novo",
             "mestre",
             r#"{"v":1,"tipo":"esconder","peca":3,"marca":true}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "versao-1-em-aliar",
+            "mestre",
+            r#"{"v":1,"tipo":"aliar","peca":3,"intencoes":true}"#.into(),
             0,
             "json_invalido",
         ),
@@ -1354,11 +1411,15 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
         let n = u32::try_from(numero(piece).as_u64().unwrap_or(0)).unwrap_or(0);
         assert_eq!(finally(n), refused, "peça {piece}");
     }
-    // e a peça 4, posta escondida no passo 30 (fatia d2), dá a mesma resposta
-    let hidden_at = &s.snapshots[s.snapshots.len() - 2];
+    // e a peça 4, posta escondida no passo 30 (fatia d2) e aliada escondida no 37 (fatia d3), dá a mesma resposta
     let four = u32::try_from(numero(4).as_u64().unwrap_or(0)).unwrap_or(0);
-    assert_eq!(finally_at(hidden_at, four), finally_at(hidden_at, nobody));
-    assert!(finally_at(hidden_at, four).contains("nao_e_sua"));
+    for step in [30, 37] {
+        let at = &s.snapshots[step];
+        assert_eq!(finally_at(at, four), finally_at(at, nobody), "passo {step}");
+        assert!(finally_at(at, four).contains("nao_e_sua"));
+    }
+    let ally = Board::decode(&s.snapshots[37]).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(ally.allies().contains(4) && ally.hidden().contains(4));
     files
 }
 
