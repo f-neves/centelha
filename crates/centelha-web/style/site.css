@@ -3691,6 +3691,9 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-combate .mesa-aviso[hidden] { display: none; }
 .mesa-ini { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: .3rem 0; font-size: .9rem; }
 .mesa-ini input { width: 4.5em; }
+/* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
+.mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
+.mesa-combate .grid-ordens input[type="number"] { width: 5em; }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
 .grid-fita-barra { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .5rem; }
