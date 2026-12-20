@@ -12,8 +12,6 @@ pub mod fita;
 pub mod fog;
 pub mod json;
 pub mod math;
-#[cfg(feature = "mesa")]
-pub mod mesa;
 pub mod mesh;
 pub mod num;
 pub mod pick;
@@ -133,3 +131,7 @@ pub mod ids {
         pub const DATA: &str = "mesa-dados";
     }
 }
+
+// A mesa de verdade do Mestre (tarefa 135), no fim do arquivo como o `web::mesa`.
+#[cfg(feature = "mesa")]
+pub mod mesa;

@@ -207,12 +207,6 @@ impl Doors {
         self.as_player
     }
 
-    /// Troca o estado das aberturas pelo do `Board` do motor (a mesa de verdade, tarefa 135): a tela mostra as
-    /// portas que o servidor diz, e não as de uma partida local.
-    pub fn set_now(&mut self, now: door::Doors) {
-        self.now = now;
-    }
-
     /// Liga ou desliga o modo "ver como jogador".
     pub fn set_as_player(&mut self, on: bool) {
         self.as_player = on;
@@ -378,5 +372,15 @@ impl Doors {
                 (OpeningKind::Door, DoorState::Closed) => Look::DoorClosed,
             },
         }
+    }
+}
+
+// No fim do arquivo para não mudar as linhas do código de antes: o pacote da `grid/` leva o arquivo e a linha de
+// cada pânico, e ficaria diferente sem mudar nada (tarefa 135).
+impl Doors {
+    /// Troca o estado das aberturas pelo do `Board` do motor (a mesa de verdade, tarefa 135): a tela mostra as
+    /// portas que o servidor diz, e não as de uma partida local.
+    pub fn set_now(&mut self, now: door::Doors) {
+        self.now = now;
     }
 }

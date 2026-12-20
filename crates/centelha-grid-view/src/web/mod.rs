@@ -15,8 +15,6 @@
 mod fita;
 mod gl;
 mod measure;
-#[cfg(feature = "mesa")]
-pub mod mesa;
 mod shaders;
 
 use std::cell::RefCell;
@@ -2482,3 +2480,8 @@ impl App {
         o.push('}');
     }
 }
+
+// A tela da mesa de verdade do Mestre (tarefa 135). No fim do arquivo para não mudar as linhas do código de antes: o
+// pacote da `grid/` leva o arquivo e a linha de cada pânico, e ficaria diferente sem mudar nada.
+#[cfg(feature = "mesa")]
+pub mod mesa;
