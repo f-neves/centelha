@@ -37,6 +37,7 @@ As chamadas:
 | `desfazer(base, mapa_json, papel, eventos_json, intencao_json)` | `{"eventos":[desfeito],"hash","instantaneo"}` ou `{"recusa","frase"}` |
 | `refazer(base, mapa_json, eventos_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
 | `aplicar(instantaneo, mapa_json, evento_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
+| `vista(instantaneo, mapa_json, audiencia, vista_anterior_json)` (ADR 0018) | `{"vista","hash_visao"}` ou `{"erro","frase"}` |
 
 - O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
 - O `papel` é `mestre` ou `jogador:N`, montado do JWT.
@@ -53,6 +54,9 @@ A memória do WebAssembly cresce com a entrada e não encolhe depois: com 32 MiB
 | histórico (`eventos_json`) | 16 MiB, o teto da lista (`MAX_LOG_BYTES`) |
 | intenção e evento | 256 KiB (`MAX_JSON_BYTES`) |
 | mapa | 4 MiB, o teto do `mapa.json` (`map::MAX_BYTES`) |
+| vista anterior | 4 MiB (`MAX_VIEW_BYTES`) |
+
+A `vista_anterior_json` da chamada `vista` é só a `vista` que o servidor guardou da última resposta para aquela audiência, nunca texto vindo do cliente: com uma vista anterior forjada, a marca de uma peça só nasce se a peça existe, e isso sonda os números das peças. O servidor projeta depois de cada evento e guarda a vista; uma vista anterior mais velha que um evento mostraria se uma peça foi tirada à vista ou longe dela (ADR 0018, item 3).
 
 ## Provar
 

@@ -1,5 +1,6 @@
 //! As fixtures da mesa para o servidor (ADR 0017, fatia 4), em `tests/fixtures/mesa/`: o mapa, um exemplo de cada
-//! evento e de cada intenção, uma partida curta pelas chamadas do servidor e as leituras recusadas.
+//! evento e de cada intenção, uma partida curta pelas chamadas do servidor, as leituras recusadas e a vista dos
+//! jogadores em cada passo da partida (ADR 0018, fatia a).
 //!
 //! O teste gera tudo pelo motor e confere byte a byte com os arquivos. Com `MESA_FIXTURES=regravar`, ele regrava
 //! os arquivos em vez de conferir. Os arquivos nunca se editam à mão (veja o `LEIA-ME.md` da pasta).
@@ -1023,6 +1024,67 @@ fn accepted(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// A vista dos jogadores depois de cada passo do cenário, cada uma com a memória da anterior (a do passo 0 sem
+/// memória); a marca, com o estado do passo 4 (a porta fechada) e a memória do passo 7 (a peça 3 vista pela porta
+/// aberta); e as três recusas da chamada `vista`.
+fn views(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut before = String::new();
+    let mut seen = Vec::new();
+    for (n, snap) in s.snapshots.iter().enumerate() {
+        let reply = wire::view(snap, &s.map_json, "jogadores", &before);
+        let got = json(&reply);
+        let view = got
+            .get("vista")
+            .map(text)
+            .unwrap_or_else(|| bad(&format!("vista {n}: {reply}")));
+        let previous = if before.is_empty() {
+            "null".to_string()
+        } else {
+            before.clone()
+        };
+        files.insert(
+            format!("vistas/{n:02}.json"),
+            format!(
+                r#"{{"chamada":"vista","instantaneo_passo":{n},"audiencia":"jogadores","vista_anterior":{previous},"resposta":{reply}}}"#
+            ),
+        );
+        before = view;
+        seen.push(before.clone());
+    }
+    let base = &s.snapshots[4];
+    let reply = wire::view(base, &s.map_json, "jogadores", &seen[7]);
+    assert!(
+        json(&reply)["vista"]["marcas"]
+            .as_array()
+            .is_some_and(|m| m.len() == 1),
+        "{reply}"
+    );
+    files.insert(
+        "vistas/marca.json".to_string(),
+        format!(
+            r#"{{"chamada":"vista","instantaneo_passo":4,"audiencia":"jogadores","vista_anterior":{},"resposta":{reply}}}"#,
+            seen[7]
+        ),
+    );
+    for (name, audience, previous) in [
+        ("vista-do-mestre", "mestre", ""),
+        ("vista-de-um-jogador", "jogador:7", ""),
+        ("vista-anterior-invalida", "jogadores", "{}"),
+    ] {
+        let reply = wire::view(base, &s.map_json, audience, previous);
+        assert!(json(&reply).get("erro").is_some(), "{name}: {reply}");
+        let previous = serde_json::to_string(previous).unwrap_or_else(|e| bad(&format!("{e}")));
+        files.insert(
+            format!("recusas/{name}.json"),
+            format!(
+                r#"{{"chamada":"vista","instantaneo_passo":4,"audiencia":"{audience}","vista_anterior_texto":{previous},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
 fn all_files() -> BTreeMap<String, String> {
     let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
     let map_json = map.to_json();
@@ -1047,6 +1109,7 @@ fn all_files() -> BTreeMap<String, String> {
     let s = scenario(&map_json);
     files.extend(refusals(&s));
     files.extend(accepted(&s));
+    files.extend(views(&s));
     files.extend(s.files);
     files
 }

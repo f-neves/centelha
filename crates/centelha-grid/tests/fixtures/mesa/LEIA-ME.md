@@ -1,6 +1,6 @@
 # As fixtures da mesa
 
-ADR 0017, fatia 4. O teste `crates/centelha-grid/tests/mesa_fixtures.rs` gera estes arquivos pelo motor e confere, byte a byte, que o motor ainda escreve os mesmos.
+ADR 0017, fatia 4, e ADR 0018, fatia a (as vistas). O teste `crates/centelha-grid/tests/mesa_fixtures.rs` gera estes arquivos pelo motor e confere, byte a byte, que o motor ainda escreve os mesmos.
 
 **Nunca edite à mão.** Para mudar, mude o motor ou o teste e regrave:
 
@@ -24,7 +24,8 @@ Cada `.json` é o texto exato que o motor escreve, numa linha só e sem quebra n
   - `refazer`: `base_passo` e `resposta`, com o histórico da mesma forma, até o passo de antes;
   - `aplicar`: `instantaneo_passo`, `evento` e `resposta`.
 - `aceitas/`: as grafias que a versão 1 aceita, cada uma com o `texto` dado, o `canonico` que o motor escreve depois de ler, o `instantaneo_passo` e a `resposta`, que o texto dado e o canônico dão iguais: dois eventos da partida como o `jsonb` do Postgres os devolve (outra ordem de chaves, com espaço), pela chamada `aplicar` no instantâneo de antes deles, e uma intenção escrita à mão, com quebras de linha e tabulação, pela chamada `intencao` como o `papel`.
-- `recusas/`: as leituras recusadas. As da chamada `intencao` vão contra o instantâneo da resposta do passo 04 do cenário e trazem o `papel`, o texto exato da intenção (`intencao_texto`) e `espacos_no_fim`: quantos espaços acrescentar ao texto antes de chamar, que é o caso acima do teto. As `desfazer-*` são da chamada `desfazer`, com o `base_passo` e o histórico das respostas depois dele até o `ate_passo`, e mostram a ordem da conferência: a leitura estrita, o tipo (`nao_e_desfazer`, mesmo para o jogador) e o papel. Entre elas, as grafias que a versão 1 recusa: o `-0`, o BOM (o `bom.json` tem o caractere U+FEFF de verdade no começo do `intencao_texto`), o `\u` sem precisão e o `\/`. Os dois `escape-*-lido` mostram o contrário: o `\n` e o `\u000a` são lidos, e a recusa é a da palavra (`valor desconhecido em tipo`), não a do JSON.
+- `recusas/`: as leituras recusadas. As da chamada `intencao` vão contra o instantâneo da resposta do passo 04 do cenário e trazem o `papel`, o texto exato da intenção (`intencao_texto`) e `espacos_no_fim`: quantos espaços acrescentar ao texto antes de chamar, que é o caso acima do teto. As `desfazer-*` são da chamada `desfazer`, com o `base_passo` e o histórico das respostas depois dele até o `ate_passo`, e mostram a ordem da conferência: a leitura estrita, o tipo (`nao_e_desfazer`, mesmo para o jogador) e o papel. Entre elas, as grafias que a versão 1 recusa: o `-0`, o BOM (o `bom.json` tem o caractere U+FEFF de verdade no começo do `intencao_texto`), o `\u` sem precisão e o `\/`. Os dois `escape-*-lido` mostram o contrário: o `\n` e o `\u000a` são lidos, e a recusa é a da palavra (`valor desconhecido em tipo`), não a do JSON. As `vista-*` são da chamada `vista` no instantâneo do passo 04, com a `audiencia` e o texto da vista anterior (`vista_anterior_texto`): a do Mestre, a de um jogador só e a vista anterior que não se lê.
+- `vistas/NN.json`: a vista dos jogadores (`chamada` `vista`) depois de cada passo NN do cenário, com o `instantaneo_passo`, a `audiencia`, a `vista_anterior` (a `vista` da resposta do arquivo anterior, ou `null` no 00, quando a chamada recebe `""`) e a `resposta`. O `marca.json` usa o instantâneo do passo 04 (a porta fechada) com a vista do passo 07 (a peça 3 vista pela porta aberta) e mostra a marca "visto por último".
 
 O cenário mostra o que o servidor precisa ver:
 - a recusa da peça de outro e a da peça que não existe são iguais (passos 08 e 09);
@@ -39,6 +40,6 @@ O cenário mostra o que o servidor precisa ver:
 - O `JSON.stringify` dos objetos `intencao`, `evento` e `resposta` dá o texto exato: a ordem dos campos é a do motor, nenhum campo é número como nome, e os textos não têm caractere de controle.
 - O `instantaneo` vem em base64 padrão: o servidor guarda os bytes e manda os bytes na chamada seguinte.
 - O `hash` vem em 16 dígitos hexadecimais, porque o `u64` não cabe no número do JavaScript. Todo número dos eventos fica dentro de ±(2^53 − 1).
-- O instantâneo e o hash são só do Mestre e do servidor. Ao jogador vão só os eventos; o filtro deles por jogador chega com a frente 3.
+- O instantâneo e o hash são só do Mestre e do servidor. Ao jogador vai a vista (ADR 0018), e só depois da fatia d, quando o número da peça passa a ser o da audiência. O servidor guarda a última `vista` de cada audiência e a manda como `vista_anterior` na chamada seguinte; se a perder, manda `""`.
 - O `papel` vem do JWT, nunca do corpo do pedido.
 - Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).

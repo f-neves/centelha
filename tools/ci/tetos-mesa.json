@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_mesa_bg.wasm",
-      "base": 120976,
-      "teto": 124000,
-      "motivo": "O WebAssembly da mesa para a função do servidor (ADR 0017, crate centelha-mesa-wasm, com aval da coordenação), fora do pacote do site e do teto do Grid: as cinco chamadas do board::wire (novo_combate, intencao, desfazer, refazer e aplicar) com o motor do Grid inteiro (o tabuleiro, o relógio, o Tick, as portas, o chão e o JSON estrito da versão 1), montado por cargo xtask mesa (release, opt-level z, wasm-opt -Oz --converge). 120.976 B com gzip, medida do CI do PR 454 em c9b5dce0 (run 50554887383; 283.105 B sem gzip). Teto de 124.000 B: a base mais 2% (123.396 B), arredondado ao milhar seguinte."
+      "base": 133612,
+      "teto": 137000,
+      "motivo": "O WebAssembly da mesa para a função do servidor (ADR 0017, crate centelha-mesa-wasm, com aval da coordenação), fora do pacote do site e do teto do Grid: as seis chamadas do board::wire (novo_combate, intencao, desfazer, refazer, aplicar e, desde a fatia a do ADR 0018, vista) com o motor do Grid inteiro (o tabuleiro, o relógio, o Tick, as portas, o chão, a visão com altura e o JSON estrito da versão 1, com a vista), montado por cargo xtask mesa (release, opt-level z, wasm-opt -Oz --converge). A vista trouxe a visão com altura e o leitor da vista: de 120.976 B para 133.612 B com gzip, medida do CI do PR 459 em 48332e24 (run 50569369196). Teto de 137.000 B, com aval da coordenação: a base mais 2% (136.285 B), arredondado ao milhar seguinte."
     }
   ]
 }

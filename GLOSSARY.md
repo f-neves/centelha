@@ -109,6 +109,16 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | desfazer / refazer pelo histórico | `undo` / `replay` / `EventKind::Reverted` | | só o último evento que ainda vale |
 | o JSON da mesa (evento, intenção, as chamadas do servidor) | `board::wire` | | `novo_combate`, `intencao`, `desfazer`, `refazer`, `aplicar` são `new_combat`, `intent`, `undo`, `replay`, `apply` |
 | papel (mestre, jogador:N) | `Role`, `role_from_text` | | |
+| vista (o que uma audiência vê do estado da mesa) | `View` (`board::view`) | | ADR 0018; vai ao jogador no lugar do estado inteiro |
+| audiência (da vista: os jogadores; jogador:N reservado) | `board::view::Audience` (`Players`) | | não é o público do compilado (`compiled::Audience`); o Mestre não tem vista |
+| projeção (o estado visto por uma audiência) | `project` | | pura: estado, mapa e vista anterior |
+| hash da vista | `view_hash` (`View::hash`, `view_hash_text`) / `"hash_visao"` | | XXH64 dos bytes canônicos da vista |
+| marca "visto por último" | `LastSeen` | | onde e em que Tick o grupo viu a peça pela última vez |
+| apareceu (no lote da vista) | `Appeared` | | fatia b |
+| sumiu (no lote da vista) | `Vanished` | | fatia b |
+| lote da vista | `ViewBatch` | | fatia b: a diferença e a narração, com o `aseq` |
+| grupo (as peças cuja vista vai aos jogadores) | `party` | | as peças de jogador e, na fatia d, o aliado |
+| aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally` | | fatia d; o padrão é desmarcado |
 | código da recusa | `refusal_code` | | estável, em português com sublinhado |
 | histórico (a lista de eventos) | `log_from_json` | | |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
