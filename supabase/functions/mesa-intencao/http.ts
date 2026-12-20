@@ -4,11 +4,12 @@
 // A chamada vai na URL e o corpo é o texto da intenção, byte a byte:
 //   POST ?acao=intencao&combate=<uuid>&id=<uuid>      corpo: a intenção JSON
 //   POST ?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado
+//   POST ?acao=aparencia&combate=<uuid>&peca=<número>  corpo: {"nome":{...},"arte":{...}}
 // (o corpo fica fora do JSON da chamada para o motor ler o texto exato: a
 // leitura estrita recusa o que o `JSON.parse` do JavaScript aceitaria.)
 
 import { ErroBanco } from "./banco.ts";
-import { type Deps, intencao, novoCombate } from "./nucleo.ts";
+import { aparencia, type Deps, intencao, novoCombate } from "./nucleo.ts";
 import type { Resposta } from "./tipos.ts";
 import type { Verificador } from "./jwt.ts";
 
@@ -57,6 +58,18 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
         if (texto === "demais") return responder(erro(413, "intencao_grande"));
         if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
         return responder(await intencao(deps.nucleo, usuario, { combate, id, texto }));
+      }
+      if (acao === "aparencia") {
+        const combate = url.searchParams.get("combate") ?? "";
+        const pecaTexto = url.searchParams.get("peca") ?? "";
+        const peca = Number(pecaTexto);
+        if (!UUID.test(combate) || !/^(0|[1-9][0-9]{0,9})$/.test(pecaTexto) || peca > 4294967295) {
+          return responder(erro(400, "pedido_invalido"));
+        }
+        const texto = await lerCorpo(req, deps.nucleo.config.tetoAparencia);
+        if (texto === "demais") return responder(erro(413, "aparencia_grande"));
+        if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
+        return responder(await aparencia(deps.nucleo, usuario, { combate, peca, corpo: texto }));
       }
       return responder(erro(400, "acao_desconhecida"));
     } catch (e) {
