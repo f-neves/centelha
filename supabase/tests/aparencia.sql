@@ -184,6 +184,23 @@ select t.erro($$select public.grid_definir_aparencia('dddddddd-2222-0000-0000-00
 reset role;
 select t.ok((select count(*) from public.grid_aparencia) = 0, 'nenhuma recusa deixou escolha');
 
+-- O teto de 1.024 escolhas por combate: a peça nova passa do teto e é recusada; a que já tem escolha sempre vale.
+insert into public.grid_aparencia (combate_id, peca, numero_jogadores)
+select :c1, g, 100000 + g from generate_series(1, 1024) g;
+set role service_role;
+select t.erro($$select public.grid_definir_aparencia('dddddddd-2222-0000-0000-000000000001',
+  'aaaaaaaa-2222-0000-0000-000000000001', 5000, 6000, 'proprio', 'Demais', 'oculta', null)$$, '54000');
+select public.grid_definir_aparencia(:c1, :mestre, 1, 100001, 'proprio', 'Ainda vale', 'oculta', null) as rteto \gset
+reset role;
+select t.ok((:'rteto'::jsonb->>'ok')::boolean and (select nome_texto = 'Ainda vale' from public.grid_aparencia where peca = 1)
+  and (select count(*) from public.grid_aparencia) = 1024, 'no teto, trocar a escolha de uma peça que já tem vale, e a peça nova não entra');
+delete from public.grid_aparencia where peca = 1;
+set role service_role;
+select public.grid_definir_aparencia(:c1, :mestre, 5000, 6000, 'proprio', 'Cabe', 'oculta', null) as rteto2 \gset
+reset role;
+select t.ok((:'rteto2'::jsonb->>'ok')::boolean, 'abrindo uma vaga, a peça nova entra');
+delete from public.grid_aparencia;
+
 -- ----------------------------------- a escolha antes de a peça estar à vista
 -- Nenhuma vista ainda: a escolha grava, e nada muda para os jogadores (sem nseq, sem mensagem).
 set role service_role;

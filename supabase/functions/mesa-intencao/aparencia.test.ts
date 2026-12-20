@@ -74,7 +74,9 @@ Deno.test("a escolha: o que não vale", () => {
   ruim({ nome, arte: { modo: "outra", ref: "../x.webp" } });
   ruim({ nome, arte: { modo: "outra", ref: `${COMBATE}/../x.webp` } });
   ruim({ nome, arte: { modo: "outra", ref: `dddddddd-1111-0000-0000-0000000000ff/0d1cc7f4-87f0-4f58-9d4e-7a7c0a000001.webp` } }); // outro combate
-  ruim({ nome, arte: { modo: "outra", ref: `${COMBATE}/0d1cc7f4-87f0-4f58-9d4e-7a7c0a000001.gif` } });
+  for (const ext of ["gif", "png", "jpg", "jpeg", "svg", "webp.png", "WEBP"]) {
+    ruim({ nome, arte: { modo: "outra", ref: `${COMBATE}/0d1cc7f4-87f0-4f58-9d4e-7a7c0a000001.${ext}` } }); // só webp
+  }
   // A arte do bestiário entrega o nome pelo endereço: só com o nome do bestiário.
   ruim({ nome: { modo: "oculto" }, arte: { modo: "bestiario", ref: "bestiario/aboleth_criatura.webp" } });
   ruim({ nome: { modo: "proprio", texto: "Sombra" }, arte: { modo: "bestiario", ref: "bestiario/aboleth_criatura.webp" } });
@@ -228,6 +230,23 @@ Deno.test("a escolha sobre peça à vista muda o que o jogador lê e manda o nse
     // Peça do grupo (a 1 é de um jogador): a escolha grava, e a tela do jogador não a usa (o nome vem da ficha).
     const grupo = await chamar(s.url, jwt, { acao: "aparencia", combate, peca: "1" }, corpo("Do grupo"));
     assertEquals(grupo.corpo, { ok: true, mudou: false });
+  } finally {
+    await s.parar();
+  }
+});
+
+Deno.test("o teto de 1.024 escolhas por combate: a peça nova passa do teto e dá 413; a que já tem escolha segue valendo", async () => {
+  const s = servir(criarDeps());
+  try {
+    const jwt = await jwtUsuario(U.mestre);
+    const { combate } = await combateAte(s.url, jwt, 1);
+    const linhas = Array.from({ length: 1024 }, (_, i) => ({ combate_id: combate, peca: 1000 + i, numero_jogadores: 500000 + i }));
+    await restOk("/grid_aparencia", { method: "POST", body: JSON.stringify(linhas) });
+    const nova = await chamar(s.url, jwt, { acao: "aparencia", combate, peca: "9000" }, corpo("Demais"));
+    assertEquals([nova.status, nova.corpo], [413, { erro: "aparencias_demais" }]);
+    const velha = await chamar(s.url, jwt, { acao: "aparencia", combate, peca: "1000" }, corpo("Ainda vale"));
+    assertEquals([velha.status, velha.corpo.ok], [200, true]);
+    assertEquals(((await restOk(`/grid_aparencia?combate_id=eq.${combate}&select=peca`)) as unknown[]).length, 1024);
   } finally {
     await s.parar();
   }
