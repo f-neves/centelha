@@ -392,8 +392,41 @@ Deno.test("a falha do filtrar recusa a intenção inteira, sem gravar nada, e se
   }
 });
 
+Deno.test("a chave nula ou torta na carga recusa tudo (500 projecao), sem chamar o motor e sem gravar", dentro, async () => {
+  // Permutar com uma chave de mentira (zero, por exemplo) seria a pior consequência: nenhuma delas pode passar.
+  for (const chave of [null, "", "xyz", "0".repeat(31), "0".repeat(33), "A".repeat(32), "g".repeat(32), "0".repeat(32).toUpperCase() + " "]) {
+    const real = criarDeps().nucleo.banco;
+    const banco: Banco = { ...real, carregar: async (c, u, i) => {
+      const r = await real.carregar(c, u, i);
+      return r === null || r.repetida ? r : { ...r, chave };
+    } };
+    let chamadas = 0;
+    const filtrar = () => {
+      chamadas++;
+      return "{}";
+    };
+    const c = await nova({}, banco, { filtrar });
+    const erros = recolherErros();
+    try {
+      const p = passosDeIntencao().find((q) => q.d.papel === "mestre" && q.n >= 1)!;
+      const antes = await rpcComo(U.mestre, "grid_visao_atual", { p_combate: c.combate });
+      const r = await passar(c, p);
+      assertEquals([r.status, r.corpo], [500, { erro: "projecao" }], `chave ${JSON.stringify(chave)}`);
+      assertEquals(chamadas, 0, "o motor nem foi chamado");
+      assertEquals((await rpcComo(U.mestre, "grid_visao_atual", { p_combate: c.combate })).corpo, antes.corpo);
+      assertEquals((await lotesGuardados(c.combate)).length, 0);
+      assertEquals((await canal(c.combate)).length, 0);
+      assert(erros.linhas.some((l) => l.includes("projecao sem_chave")), "o log diz o código");
+    } finally {
+      erros.soltar();
+      await c.parar();
+    }
+  }
+});
+
 Deno.test("a vista guardada que o motor não lê se refaz sem memória, e o lote vai como vista inteira", dentro, async () => {
   const c = await nova();
+  const erros = recolherErros();
   try {
     const passos = passosDeIntencao().filter((p) => p.d.papel === "mestre");
     const [a, b] = [passos.find((p) => p.n === 2)!, passos.find((p) => p.n > 2)!];
@@ -410,6 +443,7 @@ Deno.test("a vista guardada que o motor não lê se refaz sem memória, e o lote
     });
     const r = await passar(c, b);
     assertEquals(r.status, 200, JSON.stringify(r.corpo));
+    assert(erros.linhas.some((l) => l.includes("vista_guardada_refeita")), "o log diz que a vista guardada foi refeita");
     const depois = await vistaGuardada(c.combate);
     assertEquals(depois.aseq, antes.aseq + 1);
     const lote = (await lotesGuardados(c.combate)).at(-1)!;
@@ -422,6 +456,7 @@ Deno.test("a vista guardada que o motor não lê se refaz sem memória, e o lote
     assertEquals(depois.vista, JSON.stringify(v.vista));
     assertEquals(depois.hash_visao, v.hash_visao);
   } finally {
+    erros.soltar();
     await c.parar();
   }
 });

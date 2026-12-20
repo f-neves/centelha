@@ -159,7 +159,14 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
   return { banco, gravado };
 }
 
-async function medir(nome: string, p: Pior, estado: typeof p.base, vista: string, texto: string, vezes = 5) {
+async function medir(
+  nome: string,
+  p: Pior,
+  estado: { instantaneo: string; seq: number; hash: string },
+  vista: string,
+  texto: string,
+  vezes = 5,
+) {
   const { banco, gravado } = bancoDeMentira(p, estado, vista);
   const deps = criarDeps({}, banco).nucleo;
   const tempos: number[] = [];
@@ -177,6 +184,53 @@ async function medir(nome: string, p: Pior, estado: typeof p.base, vista: string
   );
   return { mediana, tempos, ultima: ultima!, gravado };
 }
+
+/**
+ * O maior evento: o fechamento do Tick com as 1.024 peças no relógio, cada uma com a ordem de andar (o `tick` leva
+ * a posição de cada uma e o que mais mudou). Monta pelas intenções do próprio motor: a iniciativa de todas, uma
+ * ordem `ir` por peça, e o estado fica pronto para o `fechar_tick`.
+ */
+let _tick: { instantaneo: string; seq: number; hash: string; vista: string } | null = null;
+function tickPior(p: Pior) {
+  if (_tick) return _tick;
+  let instantaneo = deBase64(p.base.instantaneo);
+  let seq = p.base.seq;
+  let hash = p.base.hash;
+  const aplica = (texto: string) => {
+    const r = resposta(motor.intencao(instantaneo, p.mapa, "mestre", texto));
+    instantaneo = deBase64(r.instantaneo);
+    seq += r.eventos.length;
+    hash = r.hash;
+  };
+  aplica(JSON.stringify({
+    v: 1,
+    tipo: "iniciativa",
+    rolagens: Array.from({ length: 1024 }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 })),
+  }));
+  for (let i = 0; i < 1024; i++) {
+    const grupo = i < 512;
+    const col = Math.floor((i % 512) / 32);
+    const x = (grupo ? 100 + col * 100 : 3100 + col * 100) + 30;
+    aplica(JSON.stringify({
+      v: 1,
+      tipo: "ordem",
+      peca: i,
+      ordem: { tipo: "ir", destino: [x, 50 + (i % 32) * 100], passo: 150, salto: false },
+    }));
+  }
+  const v = JSON.parse(motor.vista(instantaneo, p.mapa, "jogadores", "", CHAVE));
+  return (_tick = { instantaneo: paraBase64(instantaneo), seq, hash, vista: JSON.stringify(v.vista) });
+}
+
+Deno.test("o custo do maior evento, o fechamento do Tick com 1.024 peças andando, cabe no teto de 600 ms", async () => {
+  const p = pior();
+  const t = tickPior(p);
+  const r = await medir("fechar o Tick de 1.024 peças", p, t, t.vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
+  const eventos = (r.ultima.corpo as { eventos?: Evento[] }).eventos;
+  assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
+  console.log(`o evento do Tick tem ${JSON.stringify(eventos).length} bytes`);
+  assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
 
 Deno.test("o custo de CPU da intenção no pior caso cabe no teto de 600 ms (2 s da Edge, com folga de 3)", async () => {
   const p = pior();

@@ -313,7 +313,7 @@ select t.ok((select count(*) from public.grid_aparencia where peca = 40) = 0 and
 -- ------------------------------------------------- o que o jogador lê
 set role authenticated; select t.jwt(:jogador);
 select public.grid_visao_jogador(:c1) as vj \gset
-select public.grid_lotes_desde(:c1, 0, 0) as ld_em_dia \gset
+select public.grid_lotes_desde(:c1, 0, (:'vj'::jsonb->>'nseq')::bigint) as ld_em_dia \gset
 select public.grid_lotes_desde(:c1, 0, null) as ld_novo \gset
 reset role;
 -- Só o que está na vista dele, no número da audiência: 100 (Sombra). O 200 voltou a oculto; o 300 é do grupo.
