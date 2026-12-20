@@ -157,8 +157,9 @@ export function lerEscolha(corpo: string, combate: string): Escolha | string {
       // O endereço do bestiário traz o nome da criatura: só vale junto com o nome do bestiário.
       if (nomeModo !== "bestiario") return "a arte do bestiário entrega o nome: use o nome do bestiário, ou copie a imagem (arte outra)";
       if (!REF_BESTIARIO.test(r)) return "referência do bestiário torta";
-    } else if (!new RegExp(`^${combate}/${UUID_MIN}\\.(webp|png|jpg)$`).test(r)) {
-      return "a outra imagem fica em <combate>/<uuid>.webp (ou png, jpg)";
+    } else if (!new RegExp(`^${combate}/${UUID_MIN}\\.webp$`).test(r)) {
+      // Só webp: a tela converte a imagem do Mestre antes de enviar, e um formato só deixa o teste e o balde simples.
+      return "a outra imagem fica em <combate>/<uuid>.webp";
     }
     arteRef = r;
   }
