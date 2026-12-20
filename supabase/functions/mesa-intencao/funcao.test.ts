@@ -359,6 +359,7 @@ Deno.test("os tetos: a intenção acima de 256 KiB é cortada antes do motor, e 
       }
     };
     const recusado = (r: unknown) => r === "cortado" || JSON.stringify(r) === JSON.stringify([413, { erro: "intencao_grande" }]);
+    const eventosAntes = await contar("grid_evento", combate);
     const umMiBMais1 = 4 * PADRAO.tetoIntencao + 1;
     const r5 = await cortado(() => chamar(a.url, a.jwt, p, new Uint8Array(umMiBMais1).fill(0x20)));
     assert(recusado(r5), JSON.stringify(r5));
@@ -380,6 +381,7 @@ Deno.test("os tetos: a intenção acima de 256 KiB é cortada antes do motor, e 
       return { status: r.status, corpo: await r.json() };
     });
     assert(recusado(r6), JSON.stringify(r6));
+    assertEquals(await contar("grid_evento", combate), eventosAntes, "os pedidos grandes não gravaram nada");
     // No teto exato cabe (a leitura estrita do motor é que decide).
     const exato = '{"v":1,"tipo":"tirar","peca":1}' + " ".repeat(PADRAO.tetoIntencao - 31);
     const r3 = await chamar(a.url, a.jwt, p, exato);
