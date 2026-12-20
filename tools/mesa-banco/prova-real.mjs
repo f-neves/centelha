@@ -64,6 +64,8 @@ const tempos = [];
 const recebido = [];
 /** Do começo da chamada do Mestre até o lote chegar ao socket do jogador, em ms. */
 const entregas = [];
+/** Avisos que não reprovam, mas ficam marcados no fim e no relatório. */
+const avisos = [];
 function conferir(ok, texto) {
   console.log(`${ok ? "ok    " : "FALHOU"} ${texto}`);
   if (!ok) falhas.push(texto);
@@ -106,6 +108,7 @@ async function funcao(quem, params, corpo) {
   const ms = performance.now() - inicio;
   tempos.push({ acao: params.acao, ms, regiao: r.headers.get("x-sb-edge-region") });
   const t = await r.text();
+  if (quem === "jogador" || quem === "admin") recebido.push(t);
   let json = null;
   try {
     json = JSON.parse(t);
@@ -128,7 +131,8 @@ function criarJogador() {
   j.aplicar = (lote, hashEsperado) => {
     const r = JSON.parse(mesaWasm.aplicar_lote(j.vista, lote));
     if (r.erro) return `aplicar_lote: ${r.erro}`;
-    if (hashEsperado && r.hash_visao !== hashEsperado) return `o hash ${r.hash_visao} não é o ${hashEsperado}`;
+    if (typeof hashEsperado !== "string" || !/^[0-9a-f]{16}$/.test(hashEsperado)) return "o lote chegou sem o hash da vista";
+    if (r.hash_visao !== hashEsperado) return `o hash ${r.hash_visao} não é o ${hashEsperado}`;
     j.vista = JSON.stringify(r.vista);
     j.hash = r.hash_visao;
     return null;
@@ -141,13 +145,10 @@ async function buscar(j, combate) {
   j.buscas++;
   const r = await rpc("jogador", "grid_lotes_desde", { p_combate: combate, p_aseq: j.aseq, p_nseq: null, p_limite: 200 });
   if (r.status !== 200) return [`grid_lotes_desde: ${r.status}`];
-  if (r.corpo.recomecar) {
-    const v = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
-    j.vista = v.corpo.vista ?? VISTA_VAZIA;
-    j.hash = v.corpo.hash_visao ?? "";
-    j.aseq = v.corpo.aseq;
-    return [];
-  }
+  // Nos passos normais `recomecar` não pode acontecer (o aseq do jogador é o que o servidor tem ou menos de 256 atrás);
+  // o teste do aseq à frente chama `grid_lotes_desde` direto, e não por aqui. Aceitar a vista do servidor como a do
+  // jogador só compararia o servidor consigo mesmo.
+  if (r.corpo.recomecar) return [`grid_lotes_desde mandou recomeçar sem motivo (aseq ${j.aseq})`];
   for (const x of r.corpo.lotes) {
     const e = j.aplicar(x.lote, x.hash_visao);
     if (e) return [`lote ${x.aseq}: ${e}`];
@@ -238,10 +239,18 @@ try {
   conferir(aberto.status === 201 && aberto.corpo.combate, `a função abre o combate (${aberto.status})`);
   combate = aberto.corpo.combate;
 
+  // O nome verdadeiro das peças, que o Mestre guarda em `grid_peca`: canários que não podem chegar ao jogador nem ao
+  // administrador. Entram antes de qualquer lote, vista ou mensagem, e a busca no fim olha tudo o que eles receberam.
+  for (const peca of [1, 50]) {
+    const c = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca, nome: `CANARIO-NOME-VERDADEIRO-${peca}`, ilustracao: `bestiario/CANARIO_${peca}_criatura.webp` }) });
+    conferir(c.status === 201, `o Mestre guarda o nome verdadeiro da peça ${peca} em grid_peca (${c.status})`);
+  }
+
   // ---- o canal dos jogadores: quem entra e quem não entra
   const topico = `combate:${combate}:jogadores`;
   let canalJ = await entrar("jogador", topico);
   conferir(canalJ.ok, `o jogador (membro da mesa) entra no tópico privado dos jogadores${canalJ.ok ? "" : `: ${canalJ.motivo}`}`);
+  if (!canalJ.ok) throw new Error("o jogador não entrou no tópico: sem o canal a prova da vista não tem o que provar");
   const canalM = await entrar("mestre", topico);
   conferir(canalM.ok, `o Mestre (membro da mesa) também ouve o tópico${canalM.ok ? "" : `: ${canalM.motivo}`}`);
   // A tabela `realtime.messages` é particionada por dia, e `realtime.send` não cria partição: quem cria é a entrada de
@@ -256,27 +265,34 @@ try {
   const aberto2 = await funcao("mestre", { acao: "novo_combate", mesa: mesa2, mapa: mapa2.corpo[0].id, sistema: "pgr" });
   conferir(aberto2.status === 201, `a função abre o combate da segunda mesa (${aberto2.status})`);
   combate2 = aberto2.corpo.combate;
+  // "Não entra" só vale quando o SERVIDOR recusou (phx_reply de erro ou evento de sistema de erro). Socket que não
+  // abre, erro de transporte, tempo esgotado e canal que cai sem recusa reprovam: não provam nada sobre a política.
   const recusas = [
     ["o tópico dos jogadores de um combate de outra mesa", `combate:${combate2}:jogadores`, {}],
     ["o mesmo, pedindo a extensão de presença", `combate:${combate2}:jogadores`, { presenca: true }],
     ["o tópico do Mestre (não existe para o jogador)", `combate:${combate}:mestre`, {}],
     ["o tópico reservado de um jogador só", `combate:${combate}:j:${idDoJogador}`, {}],
-    ["o tópico dos jogadores com a presença ligada (a política é só de Broadcast)", topico, { presenca: true }],
     ["o tópico dos jogadores em maiúsculas", topico.toUpperCase(), {}],
   ];
-  for (const [rotulo, t, op] of recusas) {
-    const x = await entrar("jogador", t, op);
-    conferir(!x.ok, `o jogador não entra em ${rotulo}${x.ok ? "" : ` (${x.motivo})`}`);
+  const recusou = (x, rotulo) => {
+    conferir(x.recusado === true && x.ok === false, `o servidor recusa ${rotulo}${x.recusado ? ` (${x.motivo})` : x.ok ? ": ENTROU" : `: sem recusa do servidor, ${x.motivo}`}`);
+    x.canal.fechar();
+  };
+  for (const [rotulo, t, op] of recusas) recusou(await entrar("jogador", t, op), `ao jogador ${rotulo}`);
+  if (T.admin) recusou(await entrar("admin", topico), "à conta de administrador o tópico dos jogadores");
+  // O membro com a extensão de presença ligada: a política é só de Broadcast. Recusa por falta de política própria
+  // é o esperado, e entrar também não abre nada a quem não é membro (o caso acima, do combate de outra mesa, já
+  // provou isso). O que houver vai para o relatório; falha de transporte reprova.
+  {
+    const x = await entrar("jogador", topico, { presenca: true });
+    conferir(x.ok || x.recusado === true, `o membro com a presença ligada: ${x.ok ? "ENTROU (a presença não pediu política própria)" : `recusado pelo servidor (${x.motivo})`}`);
+    avisos.push(`presença ligada no próprio tópico (membro): ${x.ok ? "entrou" : `recusado, ${x.motivo}`}`);
     x.canal.fechar();
   }
-  if (T.admin) {
-    const x = await entrar("admin", topico);
-    conferir(!x.ok, `a conta de administrador não entra no tópico${x.ok ? "" : ` (${x.motivo})`}`);
-    x.canal.fechar();
-  }
-  // Um canal público com o mesmo nome: a mensagem do banco é privada e não chega a ele.
+  // Um canal público com o mesmo nome entra (o projeto deixa canal público) e não pode receber nada do banco, que
+  // manda com private = true. Se ele nem entrar, a conferência de "não recebeu nada" não prova nada: reprova.
   const canalPub = await entrar("jogador", topico, { privado: false });
-  console.log(`       (canal público do mesmo nome: ${canalPub.ok ? "entrou" : `recusado, ${canalPub.motivo}`}; ele não pode receber nada)`);
+  conferir(canalPub.ok, `o canal público de mesmo nome entra, para provar que o Broadcast privado não chega a ele${canalPub.ok ? "" : `: ${canalPub.motivo}`}`);
   // Quem ouve não envia: o jogador tenta mandar um lote forjado, e o Mestre (que ouve) não o recebe.
   if (canalJ.ok) canalJ.canal.mandar("lote", { a: 9999, h: "0000000000000000", n: 0 });
 
@@ -285,6 +301,8 @@ try {
   let primeiro = null;
   let desligado = false;
   let i = 0;
+  let lotesNovos = 0; // lotes que o servidor gravou com o jogador ouvindo
+  let atrasados = 0; // os que não vieram pelo canal em 5 s
   for (const passo of PASSOS_DO_MESTRE) {
     // No meio da partida o jogador "perde a rede": fecha o socket e só volta no fim (a reconexão).
     if (i === 5 && canalJ.ok && !desligado) {
@@ -308,11 +326,19 @@ try {
       console.log(`       (offline) o servidor está no aseq ${alvo}, o jogador no ${jog.aseq}`);
       continue;
     }
+    const aseqAntes = jog.aseq;
     const { problemas, atrasou } = await alcancar(jog, canalJ.canal, combate, alvo);
     const igual = alvo === 0 || (jog.vista === visao.corpo.vista && jog.hash === visao.corpo.hash_visao);
-    conferir(visao.status === 200 && problemas.length === 0 && jog.aseq === alvo && igual,
-      `o jogador, só com os lotes, chega à vista do servidor: aseq ${alvo}${atrasou ? " (pelo pulso, a mensagem não chegou em 5 s)" : ""}${problemas.length ? ` ${problemas.join("; ")}` : ""}`);
-    if (!atrasou && jog.chegadas.has(alvo)) entregas.push(jog.chegadas.get(alvo) - t0);
+    const novo = alvo > aseqAntes;
+    if (novo) {
+      lotesNovos++;
+      if (atrasou) atrasados++;
+    }
+    // A única exceção é o primeiro lote da partida (a partição do dia pode não existir até alguém entrar no canal).
+    const excecao = atrasou && atrasados === 1 && lotesNovos === 1;
+    conferir(visao.status === 200 && problemas.length === 0 && jog.aseq === alvo && igual && (!atrasou || excecao),
+      `o jogador, só com os lotes, chega à vista do servidor: aseq ${alvo}${atrasou ? (excecao ? " (o primeiro lote veio pelo pulso, a partição pode não existir: tolerado)" : " (a mensagem NÃO chegou pelo canal em 5 s)") : ""}${problemas.length ? ` ${problemas.join("; ")}` : ""}`);
+    if (novo && !atrasou && jog.chegadas.has(alvo)) entregas.push(jog.chegadas.get(alvo) - t0);
   }
   // ---- a reconexão
   canalJ.canal.fechar();
@@ -344,8 +370,6 @@ try {
   conferir(v.status === 200 && v.corpo.combate.seq === ultimo && /^[0-9a-f]{16}$/.test(v.corpo.hash), `grid_visao_atual: seq ${v.corpo?.combate?.seq}, hash ${v.corpo?.hash}`);
   const e = await rpc("mestre", "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
   conferir(e.status === 200 && e.corpo.eventos.length === ultimo && !e.corpo.mais, `grid_eventos_desde: ${e.corpo?.eventos?.length} eventos`);
-  const peca = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca: 1, nome: "Peça de teste" }) });
-  conferir(peca.status === 201, `o Mestre dá nome à peça (${peca.status})`);
 
   // ---- o que as outras contas NÃO enxergam
   const inexistente = await rpc("mestre", "grid_visao_atual", { p_combate: crypto.randomUUID() });
@@ -386,15 +410,13 @@ try {
     const por = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify(nova));
     conferir(por.status === 200 && Array.isArray(por.corpo.eventos), `o Mestre põe a peça 50 junto da peça 1 do grupo (${por.status})`);
     const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
-    await alcancar(jog, canalJ.canal, combate, visao.corpo.aseq);
+    const ate = await alcancar(jog, canalJ.canal, combate, visao.corpo.aseq);
+    conferir(!ate.atrasou && ate.problemas.length === 0, `o lote da peça 50 chega pelo canal${ate.atrasou ? " (NÃO chegou em 5 s)" : ""}${ate.problemas.length ? ` ${ate.problemas.join("; ")}` : ""}`);
     const depois = JSON.parse(jog.vista).pecas;
     const nova50 = depois.filter((q) => !antes.includes(q.peca) && typeof q.dono !== "number");
     conferir(nova50.length === 1, `o jogador vê uma peça nova do Mestre (sem o campo dono de peça do grupo): ${nova50.length}`);
     const numero = nova50[0]?.peca;
     conferir(numero !== 50, "e o número que ele vê não é o número 50 do motor");
-    // O nome verdadeiro, que o Mestre guarda em `grid_peca`: um canário que não pode chegar ao jogador.
-    const canario = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca: 50, nome: "CANARIO-NOME-VERDADEIRO", ilustracao: "bestiario/CANARIO_criatura.webp" }) });
-    conferir(canario.status === 201, `o Mestre guarda o nome verdadeiro da peça 50 (${canario.status})`);
     const base = { acao: "aparencia", combate, peca: "50" };
     const arteDe = (u) => `${combate}/${u}.webp`;
     const ref1 = arteDe(crypto.randomUUID());
@@ -431,10 +453,7 @@ try {
     const e4 = await funcao("mestre", base, JSON.stringify({ nome: { modo: "oculto" }, arte: { modo: "oculta" } }));
     const v2 = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
     conferir(e4.status === 200 && e4.corpo.mudou === true && v2.corpo.aparencias.length === 0, "voltar a oculto nos dois tira a linha do jogador");
-    // O canário: nada do que o jogador recebeu (respostas e mensagens do canal) tem o nome verdadeiro.
     await aplicarDoCanal(jog, canalJ.canal, combate);
-    for (const m of canalM.canal.mensagens) recebido.push(JSON.stringify(m.payload ?? null));
-    conferir(!recebido.join("\n").includes("CANARIO"), `o nome verdadeiro da peça não está em nada do que o jogador recebeu (${recebido.length} respostas e mensagens conferidas)`);
   }
 
   // ---- o fim do canal
@@ -444,59 +463,72 @@ try {
     const distintos = new Set(lotesDoMestre.map((m) => m.payload?.a));
     conferir(distintos.size >= 5, `o Mestre, membro da mesa, também ouviu os lotes (${distintos.size} distintos)`);
     conferir(canalPub.canal.mensagens.length === 0, `o canal público de mesmo nome não recebeu nada (${canalPub.canal.mensagens.length} mensagens)`);
+    // A maioria dos lotes tem de chegar pelo canal: só o primeiro pode vir pelo pulso.
+    const pelaMensagem = lotesNovos - atrasados;
+    conferir(lotesNovos >= 2 && atrasados <= 1 && pelaMensagem >= lotesNovos - 1,
+      `os lotes chegaram pelo canal: ${pelaMensagem} de ${lotesNovos} (no máximo o primeiro pelo pulso)`);
+    // A entrega: precisa ter medida, e a mediana fica na meta do plano (400 ms). O p95 acima da meta não reprova, mas fica marcado.
+    conferir(entregas.length > 0, `a entrega do lote ao socket foi medida (${entregas.length} lotes)`);
     if (entregas.length) {
       const ord = [...entregas].sort((a, b) => a - b);
-      const q = (p) => ord[Math.min(ord.length - 1, Math.floor(p * ord.length))].toFixed(0);
-      console.log(`entrega do lote ao socket do jogador, da chamada do Mestre ao socket (inclui a função): ${ord.length} lotes, mediana ${q(0.5)} ms, p95 ${q(0.95)} ms, o maior ${ord.at(-1).toFixed(0)} ms (a meta do plano é 400 ms até a chegada)`);
+      const q = (p) => ord[Math.min(ord.length - 1, Math.floor(p * ord.length))];
+      const mediana = q(0.5);
+      const p95 = q(0.95);
+      console.log(`entrega do lote ao socket do jogador, da chamada do Mestre ao socket (inclui a função): ${ord.length} lotes, mediana ${mediana.toFixed(0)} ms, p95 ${p95.toFixed(0)} ms, o maior ${ord.at(-1).toFixed(0)} ms (a meta do plano é 400 ms, para a mediana)`);
+      conferir(mediana <= 400, `a mediana da entrega, ${mediana.toFixed(0)} ms, está na meta de 400 ms`);
+      if (p95 > 400) avisos.push(`p95 da entrega acima da meta: ${p95.toFixed(0)} ms (a mediana é ${mediana.toFixed(0)} ms)`);
     }
+    // O canário: nada do que o jogador e o administrador receberam (respostas, mensagens do canal, a vista que o jogador montou) tem o nome verdadeiro.
+    recebido.push(jog.vista);
+    for (const c of [canalM.canal, canalPub.canal]) for (const m of c.mensagens) recebido.push(JSON.stringify(m.payload ?? null));
+    for (const c of canais) recebido.push(JSON.stringify(c.sistema));
+    conferir(!recebido.join("\n").includes("CANARIO"), `o nome verdadeiro das peças 1 e 50 não está em nada do que o jogador e o administrador receberam (${recebido.length} respostas, mensagens e vistas conferidas)`);
   }
 } catch (erro) {
   conferir(false, `a prova parou: ${erro?.stack ?? erro}`);
 } finally {
   for (const c of canais) c.fechar();
   // ---- apaga as mesas de teste (o cascade leva o resto)
-  if (mesa2) {
-    try {
-      const d = await rest("mestre", `/mesas?id=eq.${mesa2}`, { method: "DELETE" });
-      conferir(d.status === 200 && d.corpo?.length === 1, `a segunda mesa de teste é apagada (${d.status})`);
-      console.log(`segunda mesa apagada: ${mesa2} (combate ${combate2 ?? "nenhum"}).`);
-    } catch (e) {
-      console.error(`!!! ATENÇÃO: a segunda mesa de teste pode não ter sido apagada: ${mesa2} (${e?.message ?? e})`);
-    }
-  }
-  if (mesa) {
+  /** Apaga a mesa e só diz "apagada" com o status 200 e exatamente uma linha devolvida; senão, o bloco ATENÇÃO. */
+  async function apagarMesa(id, rotulo, combateDela) {
     let apagada = false;
+    let detalhe = "";
     try {
-      const d = await rest("mestre", `/mesas?id=eq.${mesa}`, { method: "DELETE" });
-      apagada = d.status === 200 && d.corpo?.length === 1;
-      conferir(apagada, `a mesa de teste é apagada (${d.status})`);
-      // Confere o que o Mestre ainda enxerga (a RLS esconde o que não é dele, então isto
-      // não substitui a contagem de leitura das seis tabelas: veja o LEIA-ME).
-      const resto = await rest("mestre", `/mesas?id=eq.${mesa}&select=id`);
-      conferir(resto.status === 200 && resto.corpo.length === 0, "a mesa não existe mais");
-      const mapas = await rest("mestre", `/grid_mapa?mesa_id=eq.${mesa}&select=id`);
-      conferir(mapas.status === 200 && mapas.corpo.length === 0, "o mapa foi junto");
-      if (combate) {
-        const visao = await rpc("mestre", "grid_visao_atual", { p_combate: combate });
-        const inexistente = await rpc("mestre", "grid_visao_atual", { p_combate: crypto.randomUUID() });
-        conferir(
-          visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo),
-          `o combate não existe mais: grid_visao_atual dá o mesmo erro do combate que nunca existiu (${visao.status})`,
-        );
-        const pecas = await rest("mestre", `/grid_peca?combate_id=eq.${combate}&select=peca`);
-        conferir(pecas.status === 200 && pecas.corpo.length === 0, "as peças do combate foram junto");
-      }
+      const d = await rest("mestre", `/mesas?id=eq.${id}`, { method: "DELETE" });
+      apagada = d.status === 200 && Array.isArray(d.corpo) && d.corpo.length === 1;
+      detalhe = `${d.status}${Array.isArray(d.corpo) ? `, ${d.corpo.length} linha(s)` : ""}`;
     } catch (e) {
-      conferir(false, `a conferência da exclusão parou: ${e?.message ?? e}`);
+      detalhe = String(e?.message ?? e);
     }
+    conferir(apagada, `${rotulo} é apagada (${detalhe})`);
     if (apagada) {
-      console.log(`mesa apagada: ${mesa} (combate ${combate ?? "nenhum"}). Confira com a consulta de leitura do LEIA-ME que as seis tabelas grid_ não têm mais linha dela.`);
+      try {
+        const resto = await rest("mestre", `/mesas?id=eq.${id}&select=id`);
+        conferir(resto.status === 200 && resto.corpo.length === 0, `${rotulo} não existe mais`);
+        const mapas = await rest("mestre", `/grid_mapa?mesa_id=eq.${id}&select=id`);
+        conferir(mapas.status === 200 && mapas.corpo.length === 0, `o mapa de ${rotulo} foi junto`);
+        if (combateDela) {
+          const visao = await rpc("mestre", "grid_visao_atual", { p_combate: combateDela });
+          const inexistente = await rpc("mestre", "grid_visao_atual", { p_combate: crypto.randomUUID() });
+          conferir(
+            visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo),
+            `o combate de ${rotulo} não existe mais: grid_visao_atual dá o mesmo erro do combate que nunca existiu (${visao.status})`,
+          );
+          const pecas = await rest("mestre", `/grid_peca?combate_id=eq.${combateDela}&select=peca`);
+          conferir(pecas.status === 200 && pecas.corpo.length === 0, `as peças do combate de ${rotulo} foram junto`);
+        }
+      } catch (e) {
+        conferir(false, `a conferência da exclusão de ${rotulo} parou: ${e?.message ?? e}`);
+      }
+      console.log(`${rotulo} apagada: ${id} (combate ${combateDela ?? "nenhum"}). Confira com a consulta de leitura do LEIA-ME que as tabelas grid_ não têm mais linha dela.`);
     } else {
-      console.error(`\n!!! ATENÇÃO: a mesa de teste NÃO foi apagada. Apague à mão (o cascade leva o resto):`);
-      console.error(`!!!   mesa ${mesa}${combate ? `, combate ${combate}` : ""}`);
-      console.error(`!!!   (o Mestre de teste a apaga em Minhas mesas, ou: DELETE /rest/v1/mesas?id=eq.${mesa} com o token do Mestre)`);
+      console.error(`\n!!! ATENÇÃO: ${rotulo} NÃO foi apagada (${detalhe}). Apague à mão (o cascade leva o resto):`);
+      console.error(`!!!   mesa ${id}${combateDela ? `, combate ${combateDela}` : ""}`);
+      console.error(`!!!   (o Mestre de teste a apaga em Minhas mesas, ou: DELETE /rest/v1/mesas?id=eq.${id} com o token do Mestre)`);
     }
   }
+  if (mesa2) await apagarMesa(mesa2, "a segunda mesa de teste", combate2);
+  if (mesa) await apagarMesa(mesa, "a mesa de teste", combate);
 }
 
 // ---- os tempos
@@ -505,5 +537,6 @@ const pct = (v, p) => (v.length ? v[Math.min(v.length - 1, Math.floor(p * v.leng
 const intencoes = por("intencao");
 console.log(`tempos (ms, do navegador deste computador até a função e de volta): ${tempos.map((t) => `${t.acao} ${t.ms.toFixed(0)}`).join(", ")}`);
 console.log(`intencao: ${intencoes.length} chamadas, mediana ${pct(intencoes, 0.5)}, p95 ${pct(intencoes, 0.95)}, primeira chamada (a frio) ${tempos[0] ? tempos[0].ms.toFixed(0) : "?"}; região da função: ${[...new Set(tempos.map((t) => t.regiao))].join(", ")}`);
+for (const a of avisos) console.log(`AVISO (não reprova; vai para o relatório): ${a}`);
 console.log(falhas.length ? `\n${falhas.length} conferência(s) falharam` : "\ntodas as conferências passaram");
 process.exit(falhas.length ? 1 : 0);

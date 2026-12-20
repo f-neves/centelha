@@ -7,8 +7,15 @@
 // O tópico do protocolo é `realtime:<tópico>`; a política de `realtime.messages`
 // vê o `<tópico>` (sem o prefixo).
 
-/** Abre o socket e entra no tópico. Devolve o canal; `canal.pronto` resolve `{ok, motivo}`. */
-export function abrirCanal({ url, chaveApi, token, topico, privado = true, presenca = false, esperaMs = 10000 }) {
+/**
+ * Abre o socket e entra no tópico. Devolve o canal; `canal.pronto` resolve `{ok, recusado, motivo}`:
+ *  - `ok`: o servidor respondeu `phx_reply` com status `ok` e, na janela de `gracaMs` depois dele, não mandou erro de sistema;
+ *  - `recusado`: o SERVIDOR recusou (`phx_reply` com status de erro, ou um evento `system` de erro). Só isto vale como
+ *    "não entra" para a prova;
+ *  - nenhum dos dois: falha de transporte (o socket não abriu, deu erro, fechou, não respondeu a tempo, ou o canal
+ *    caiu sem recusa). Não prova nada sobre a política.
+ */
+export function abrirCanal({ url, chaveApi, token, topico, privado = true, presenca = false, esperaMs = 10000, gracaMs = 1500 }) {
   const ws = new WebSocket(
     `${url.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(chaveApi)}&vsn=1.0.0`,
   );
@@ -29,7 +36,7 @@ export function abrirCanal({ url, chaveApi, token, topico, privado = true, prese
   });
   const enviar = (m) => ws.send(JSON.stringify(m));
 
-  const prazo = setTimeout(() => resolver({ ok: false, motivo: "sem resposta ao phx_join" }), esperaMs);
+  const prazo = setTimeout(() => resolver({ ok: false, recusado: false, motivo: "sem resposta ao phx_join (falha de transporte)" }), esperaMs);
   ws.addEventListener("open", () => {
     aberto = true;
     refJoin = String(++ref);
@@ -59,18 +66,25 @@ export function abrirCanal({ url, chaveApi, token, topico, privado = true, prese
     }
     if (m.event === "phx_reply" && m.ref === refJoin) {
       const st = m.payload?.status;
-      resolver(st === "ok" ? { ok: true } : { ok: false, motivo: String(m.payload?.response?.reason ?? JSON.stringify(m.payload?.response ?? m.payload).slice(0, 200)) });
+      if (st === "ok") {
+        // Espera a janela: a recusa de um tópico privado pode vir como evento de sistema logo depois do ok.
+        setTimeout(() => resolver({ ok: true, recusado: false }), gracaMs);
+      } else {
+        resolver({ ok: false, recusado: true, motivo: String(m.payload?.response?.reason ?? JSON.stringify(m.payload?.response ?? m.payload).slice(0, 200)) });
+      }
     } else if (m.event === "broadcast") {
       mensagens.push({ evento: m.payload?.event, payload: m.payload?.payload, em: performance.now() });
     } else if (m.event !== "phx_reply" && m.topic !== "phoenix") {
       sistema.push({ evento: m.event, payload: m.payload });
-      if (m.event === "phx_error" || m.event === "phx_close" || (m.event === "system" && m.payload?.status === "error")) {
-        resolver({ ok: false, motivo: String(m.payload?.message ?? m.event).slice(0, 200) });
+      if (m.event === "system" && m.payload?.status === "error") {
+        resolver({ ok: false, recusado: true, motivo: String(m.payload?.message ?? m.event).slice(0, 200) });
+      } else if (m.event === "phx_error" || m.event === "phx_close") {
+        resolver({ ok: false, recusado: false, motivo: `o canal caiu sem recusa (${m.event})` });
       }
     }
   });
-  ws.addEventListener("error", () => resolver({ ok: false, motivo: aberto ? "erro no socket" : "o socket não abriu" }));
-  ws.addEventListener("close", () => resolver({ ok: false, motivo: "o socket fechou" }));
+  ws.addEventListener("error", () => resolver({ ok: false, recusado: false, motivo: aberto ? "erro no socket (falha de transporte)" : "o socket não abriu (falha de transporte)" }));
+  ws.addEventListener("close", () => resolver({ ok: false, recusado: false, motivo: "o socket fechou (falha de transporte)" }));
 
   return {
     pronto: pronto.finally(() => clearTimeout(prazo)),
