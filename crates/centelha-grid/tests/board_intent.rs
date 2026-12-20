@@ -1275,6 +1275,15 @@ fn the_hide_and_the_show() {
         .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!(events[0].v, 2);
     assert!(b.hidden().is_empty());
+    // a mostrada da peça que não está escondida não se aplica: o histórico adulterado não passa no replay
+    let mut other = b.clone();
+    let shown = Event {
+        v: 2,
+        seq: b.seq() + 1,
+        kind: EventKind::Shown { piece: 3 },
+    };
+    assert_eq!(apply(&mut other, &m, &shown), Err(ApplyError::Mismatch));
+    assert_eq!(other, b);
     run(&mut b, &m, Role::Master, &hide(3, false)).unwrap_or_else(|e| bad(&format!("{e}")));
     run(&mut b, &m, Role::Master, &Intent::Remove { piece: 3 })
         .unwrap_or_else(|e| bad(&format!("{e}")));
