@@ -282,6 +282,16 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     }
 }
 
+/// As peças que a audiência vê agora: as da vista sem memória (as peças vistas não dependem da vista anterior). O
+/// `validate` do jogador lê só estas, para a recusa nunca dizer o que o grupo não vê (ADR 0018, item 11).
+pub fn seen(board: &Board, map: &Map, audience: Audience) -> BTreeSet<u32> {
+    project(board, map, audience, None)
+        .pieces
+        .iter()
+        .map(|q| q.piece)
+        .collect()
+}
+
 fn len32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }

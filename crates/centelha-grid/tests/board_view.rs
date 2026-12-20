@@ -4,7 +4,7 @@
 
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
-use centelha_grid::board::view::{Audience, LastSeen, View, project};
+use centelha_grid::board::view::{Audience, LastSeen, View, project, seen};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
@@ -15,6 +15,7 @@ use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::sight::Viewer;
+use centelha_grid::tick::Order;
 use centelha_grid::timing::TimingPhase;
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
@@ -389,6 +390,61 @@ fn the_hidden_ally_reveals_the_secret() {
     // sem o aliado, a peça do Mestre não revela
     master(&mut alone, &m, &open);
     assert_eq!(alone.doors().get(2).map(|d| d.revealed), Some(false));
+}
+/// O alvo da ordem do jogador (ADR 0018, item 11, fatia c1): só o que o grupo vê. O alvo que não existe, o que está
+/// atrás da porta fechada e o escondido à vista dão a mesma recusa; à vista, vale. O Mestre segue mirando qualquer
+/// peça que existe.
+#[test]
+fn the_order_target_must_be_seen() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    place(&mut b, &m, 4, piece(300, 800, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (3, 12, 5), (4, 12, 4)],
+        },
+    );
+    let at = |target: u32, follow: bool| Intent::Order {
+        piece: 1,
+        order: if follow {
+            Order::Follow { target, speed: 100 }
+        } else {
+            Order::Approach {
+                target,
+                speed: 100,
+                jump: false,
+            }
+        },
+    };
+    let player = |b: &Board, intent: &Intent| validate(b, &m, Role::Player(7), intent).err();
+    for follow in [false, true] {
+        assert_eq!(player(&b, &at(4, follow)), None, "à vista");
+        for target in [3, 99] {
+            assert_eq!(
+                player(&b, &at(target, follow)),
+                Some(Refusal::BadOrder),
+                "{target}"
+            );
+        }
+        assert_eq!(validate(&b, &m, Role::Master, &at(3, follow)).err(), None);
+    }
+    // a porta aberta põe a peça 3 à vista; escondida, ela recusa como a que não existe
+    door(&mut b, &m, 1, DoorAction::Open);
+    assert_eq!(player(&b, &at(3, false)), None);
+    master(
+        &mut b,
+        &m,
+        &Intent::Hide {
+            piece: 3,
+            mark: true,
+        },
+    );
+    assert_eq!(player(&b, &at(3, false)), Some(Refusal::BadOrder));
+    assert_eq!(player(&b, &at(3, false)), player(&b, &at(99, false)));
 }
 /// O número de uma peça do grupo tirada e posto de novo numa peça do Mestre longe da vista: a peça nova nunca foi
 /// vista, e não ganha marca no lugar da antiga.
@@ -1120,6 +1176,52 @@ fn scene(pieces: &[(i32, i32, Option<u32>, bool, i32)], open: bool) -> (Map, Boa
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
+
+    /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas à vista ou
+    /// do outro lado da parede, e a mesma vista do grupo. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado
+    /// nos dois: a mesma recusa, ou o mesmo evento.
+    #[test]
+    fn the_order_target_in_two_worlds(
+        extra in prop::collection::vec((520..970_i32, 30..970_i32, any::<bool>()), 0..5),
+        orders in prop::collection::vec((1..12_u32, any::<bool>(), any::<bool>()), 1..12),
+    ) {
+        let m = room();
+        let mut a = Board::new(&m, Mode::Pgr);
+        place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
+        place(&mut a, &m, 2, piece(300, 800, Owner::Player(8)));
+        place(&mut a, &m, 3, piece(300, 150, Owner::Master));
+        master(&mut a, &m, &Intent::Initiative { rolls: vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)] });
+        let mut b = a.clone();
+        for (k, &(x, y, hidden)) in extra.iter().enumerate() {
+            let id = 5 + u32::try_from(k).unwrap_or(0);
+            // a escondida fica do lado do grupo, à vista; a comum, do outro lado da parede
+            let intent = if hidden {
+                Intent::PlaceHidden { piece: id, body: piece(x - 490, y, Owner::Master) }
+            } else {
+                Intent::Place { piece: id, body: piece(x, y, Owner::Master) }
+            };
+            if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
+                for e in &events {
+                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+            }
+        }
+        prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
+        for &(target, follow, second) in &orders {
+            let (role, id) = if second { (Role::Player(8), 2) } else { (Role::Player(7), 1) };
+            let order = if follow {
+                Order::Follow { target, speed: 100 }
+            } else {
+                Order::Approach { target, speed: 100, jump: false }
+            };
+            let intent = Intent::Order { piece: id, order };
+            let kinds = |board: &Board| {
+                validate(board, &m, role, &intent)
+                    .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+            };
+            prop_assert_eq!(kinds(&a), kinds(&b), "{:?}", intent);
+        }
+    }
 
     /// O vazamento: o Mestre anda cada peça fora da vista para outro lugar fora da vista, troca as chaves, o
     /// alcance e os passos das peças vistas, e abre a secreta longe da vista. A vista dos jogadores não muda um

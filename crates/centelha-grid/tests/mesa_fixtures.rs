@@ -807,6 +807,28 @@ fn scenario(map_json: &str) -> Scene {
         &Intent::Unally { piece: 4 },
         Some("nao_aliado"),
     );
+    // 40 e 41: a ordem do jogador mirando a peça 3, escondida, e a que não existe: a mesma recusa (fatia c1)
+    let at = |target| Intent::Order {
+        piece: 1,
+        order: Order::Approach {
+            target,
+            speed: 100,
+            jump: false,
+        },
+    };
+    let hidden = s.intent(
+        "ordem-a-escondida",
+        "jogador:7",
+        &at(3),
+        Some("ordem_invalida"),
+    );
+    let none = s.intent(
+        "ordem-a-peca-que-nao-existe",
+        "jogador:7",
+        &at(99),
+        Some("ordem_invalida"),
+    );
+    assert_eq!(hidden, none);
     s
 }
 
