@@ -191,6 +191,12 @@ fn the_strict_reading() {
         ),
         (r#"{"v":1,"tipo":"mostrar","peca":1}"#, WireError::Version),
         (r#"{"v":3,"tipo":"mostrar","peca":1}"#, WireError::Version),
+        // e os da fatia d3
+        (
+            r#"{"v":1,"tipo":"aliar","peca":1,"mostra_intencoes":true}"#,
+            WireError::Version,
+        ),
+        (r#"{"v":1,"tipo":"desaliar","peca":1}"#, WireError::Version),
         (r#"{"v":1,"tipo":1,"peca":1}"#, WireError::WrongType("tipo")),
         (
             r#"{"v":1,"tipo":"Tirar","peca":1}"#,
@@ -669,6 +675,15 @@ fn the_call_errors() {
         code(&wire::apply(&snap, MAP, hidden_v1), "erro"),
         "json_invalido"
     );
+    for text in [
+        r#"{"v":1,"seq":1,"tipo":"aliado","peca":1,"mostra_intencoes":false}"#,
+        r#"{"v":1,"seq":1,"tipo":"sem_aliado","peca":1}"#,
+    ] {
+        assert_eq!(
+            code(&wire::apply(&snap, MAP, text), "erro"),
+            "json_invalido"
+        );
+    }
     let late = r#"{"v":1,"seq":2,"tipo":"retirada","peca":1}"#;
     assert_eq!(
         code(&wire::apply(&snap, MAP, late), "erro"),
@@ -918,10 +933,23 @@ fn the_round_trip_of_every_variant() {
             },
         )],
     });
+    // os da versão 2: esconder e mostrar (fatia d2), aliar e desaliar (fatia d3)
+    for flag in [false, true] {
+        kinds.push(EventKind::Hidden {
+            piece: 5,
+            mark: flag,
+        });
+        kinds.push(EventKind::Allied {
+            piece: 5,
+            shows_intents: flag,
+        });
+    }
+    kinds.push(EventKind::Shown { piece: 5 });
+    kinds.push(EventKind::Unallied { piece: 5 });
     let mut texts = Vec::new();
     for (k, kind) in kinds.into_iter().enumerate() {
         let e = Event {
-            v: 1,
+            v: kind.version(),
             seq: u64::try_from(k).unwrap_or(0),
             kind,
         };
@@ -967,7 +995,19 @@ fn the_round_trip_of_every_variant() {
             rolls: vec![(1, -2, 3), (4, 5, 6)],
         },
         Intent::Undo { seq: 0 },
+        Intent::Show { piece: 5 },
+        Intent::Unally { piece: 5 },
     ]);
+    for flag in [false, true] {
+        intents.push(Intent::Hide {
+            piece: 5,
+            mark: flag,
+        });
+        intents.push(Intent::Ally {
+            piece: 5,
+            shows_intents: flag,
+        });
+    }
     for i in intents {
         let text = wire::intent_to_json(&i).unwrap_or_else(|why| bad(&format!("{why}")));
         assert_eq!(intent_from_json(&text), Ok(i), "{text}");

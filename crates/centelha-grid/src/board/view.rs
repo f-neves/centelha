@@ -2,8 +2,10 @@
 //! jogadores no lugar do estado inteiro.
 //!
 //! A projeção ([`project`]) é uma função pura do estado, do mapa e da vista anterior da mesma audiência:
-//! - **o grupo** são as peças de jogador (`Owner::Player`, de qualquer membro). Elas vão sempre, com os campos do
-//!   corpo e os do dono ([`Own`]);
+//! - **o grupo** são as peças de jogador (`Owner::Player`, de qualquer membro) e os NPC aliados (fatia d3). As peças
+//!   de jogador vão sempre, com os campos do corpo e os do dono ([`Own`]). O aliado vai sempre, salvo escondido: com
+//!   os campos do dono se o Mestre escolheu as `mostra_intencoes`, e só com os do corpo se não. Todo aliado, escondido ou não,
+//!   é olho do grupo: o que ele vê vai à vista, e a porta que ele vê também;
 //! - **a visão** é a do motor, [`Sight::sees_with_height`] nos dois sentidos (CB3), sobre o mapa dos jogadores
 //!   ([`Doors::players_map`](crate::door::Doors::players_map)) com as portas no estado de agora: a porta secreta
 //!   não revelada é muro para o grupo, mesmo aberta. A peça de fora do grupo vai quando alguma peça do grupo a vê,
@@ -15,8 +17,8 @@
 //!   DECISOES); o da vista anterior, quando não vê; e o do mapa dos jogadores, quando não há vista anterior. A
 //!   porta da vista anterior é achada pelas pontas do trecho, e não pelo número do muro, que muda quando o Mestre
 //!   revela uma porta secreta (o mapa dos jogadores separa os pedaços que a escondiam);
-//! - **as marcas** ([`LastSeen`]): a peça de fora do grupo que estava na vista anterior e saiu da vista deixa a
-//!   marca, com a posição e o Tick daquela vista. A marca fica até a peça voltar à vista. A peça que some do
+//! - **as marcas** ([`LastSeen`]): a peça do Mestre (aliada ou não) que estava na vista anterior e saiu da vista
+//!   deixa a marca, com a posição e o Tick daquela vista. A marca fica até a peça voltar à vista. A peça que some do
 //!   tabuleiro enquanto está à vista não deixa marca; a que some longe da vista deixa a marca onde estava. A peça
 //!   escondida à vista deixa a marca só se o Mestre escolheu (a `marca` da `escondida`); a escondida longe da vista
 //!   mantém a marca que havia.
@@ -30,7 +32,8 @@
 //! escreve a vista que tem pelo mesmo motor e confere. O JSON da vista é o do `board::wire`.
 //!
 //! A projeção trabalha nos números do motor. As chamadas do `board::wire` saem com o número da audiência
-//! (`super::number`, ADR 0018, item 13), e até a fatia d inteira a vista não vai a nenhum jogador.
+//! (`super::number`, ADR 0018, item 13), e até a fatia d inteira a vista não vai a nenhum jogador: o formato da
+//! vista só congela quando ela for ao primeiro jogador.
 
 use std::collections::BTreeSet;
 
@@ -56,13 +59,13 @@ pub enum Audience {
     Players,
 }
 
-/// Os campos que só o dono vê: vão nas peças do grupo. Todo efeito duradouro de um evento narrado ao grupo está
+/// Os campos que só o dono vê: vão nas peças de jogador e nos aliados com `mostra_intencoes`. Todo efeito duradouro de um evento narrado ao grupo está
 /// aqui (ADR 0018, item 7): a posição e o corpo, o tempo inteiro do relógio e a ordem de movimento do Tick. Assim o
 /// desfazer desse evento muda a vista, e a vista inteira vai de novo.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Own {
-    /// O número do membro da mesa dono da peça.
-    pub owner: u32,
+    /// O dono da peça: o membro da mesa, ou o Mestre (o aliado).
+    pub owner: Owner,
     /// O alcance de toque, em cm.
     pub reach: i32,
     /// Os passos da ficha.
@@ -96,7 +99,7 @@ pub struct SeenPiece {
     pub standing: bool,
     /// O apoio.
     pub support: Support,
-    /// Os campos do dono: só nas peças do grupo.
+    /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
 
@@ -137,10 +140,23 @@ pub struct View {
     pub marks: Vec<LastSeen>,
 }
 
-/// Se a peça é do grupo da audiência.
-fn in_party(audience: Audience, p: &Piece) -> bool {
+/// Se a peça é olho do grupo da audiência: as de jogador e os aliados, escondidos ou não.
+fn is_eye(audience: Audience, board: &Board, id: u32, p: &Piece) -> bool {
     match audience {
-        Audience::Players => matches!(p.owner, Owner::Player(_)),
+        Audience::Players => matches!(p.owner, Owner::Player(_)) || board.allies().contains(id),
+    }
+}
+
+/// Os campos do dono da peça.
+fn own(board: &Board, id: u32, p: &Piece) -> Own {
+    let clock = board.clock();
+    Own {
+        owner: p.owner,
+        reach: p.reach,
+        pace: p.pace,
+        phase: clock.phase(id),
+        time: clock.piece(id).cloned(),
+        order: board.orders().get(id).cloned(),
     }
 }
 
@@ -168,7 +184,7 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     let party: Vec<Viewer> = board
         .pieces()
         .iter()
-        .filter(|(_, p)| in_party(audience, p))
+        .filter(|&(&id, p)| is_eye(audience, board, id, p))
         .map(|(_, p)| viewer(&ground, p))
         .collect();
     // o índice de cada olho do grupo; o de cada peça de fora, só quando a ida já saiu tapada
@@ -176,20 +192,13 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     let clock = board.clock();
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
-        if in_party(audience, p) {
-            let Owner::Player(owner) = p.owner else {
-                continue;
-            };
-            let own = Own {
-                owner,
-                reach: p.reach,
-                pace: p.pace,
-                phase: clock.phase(id),
-                time: clock.piece(id).cloned(),
-                order: board.orders().get(id).cloned(),
-            };
-            pieces.push(body(id, p, Some(own)));
-        } else if !board.hidden().contains(id) {
+        if matches!(p.owner, Owner::Player(_)) {
+            pieces.push(body(id, p, Some(own(board, id, p))));
+        } else if board.hidden().contains(id) {
+            // a escondida nunca vai, nem a aliada
+        } else if let Some(&shows_intents) = board.allies().get(id) {
+            pieces.push(body(id, p, shows_intents.then(|| own(board, id, p))));
+        } else {
             let v = viewer(&ground, p);
             let mut own_eye: Option<Eye> = None;
             let seen = party.iter().zip(eyes.iter_mut()).any(|(&w, eye)| {
@@ -218,13 +227,14 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     let mut marks: Vec<LastSeen> = Vec::new();
     if let Some(prev) = previous {
         marks.extend(prev.marks.iter().filter(|m| !seen.contains(&m.piece)));
-        // a peça que estava à vista e saiu dela; a que sumiu do tabuleiro à vista não deixa marca, nem a escondida
-        // sem marca
+        // a peça do Mestre que estava à vista e saiu dela; a que sumiu do tabuleiro à vista não deixa marca, nem a
+        // escondida sem marca
         marks.extend(
             prev.pieces
                 .iter()
                 .filter(|q| {
-                    q.own.is_none()
+                    // do Mestre na vista anterior: só o corpo, ou o aliado com as intenções
+                    q.own.as_ref().is_none_or(|o| o.owner == Owner::Master)
                         && !seen.contains(&q.piece)
                         && board.pieces().contains(q.piece)
                         && board.hidden().get(q.piece) != Some(&false)
@@ -284,8 +294,8 @@ impl View {
     /// Os bytes canônicos da vista, que o hash lê: a versão (`u8`), a audiência (`u8`, 0 jogadores), o Tick
     /// (`u32`) e as três listas, cada uma com a contagem (`u32`) na frente.
     /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé e o
-    ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se é do grupo (`u8`). A do grupo segue com o dono
-    ///   (`u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
+    ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
+    ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
     ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
     ///   luta), o tempo (`u8` 0 fora do relógio, ou 1 e os bytes do [`PieceClock::write`]) e a ordem (`u8` 0 sem
     ///   ordem, ou 1 e os bytes da ordem no hash do estado).
@@ -314,8 +324,11 @@ impl View {
                 })
                 .u8(u8::from(q.own.is_some()));
             if let Some(o) = &q.own {
-                c.u32(o.owner)
-                    .i32(o.reach)
+                match o.owner {
+                    Owner::Master => c.u8(0),
+                    Owner::Player(m) => c.u8(1).u32(m),
+                };
+                c.i32(o.reach)
                     .i32(o.pace.movement_cm)
                     .i32(o.pace.dash_cm)
                     .i32(o.pace.run_cm);

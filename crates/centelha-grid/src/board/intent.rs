@@ -29,7 +29,7 @@ use crate::tick::{Body, Field, Order};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
-/// mostrar) são da versão 2 ([`EventKind::version`], [`Intent::version`]): cada tipo tem uma versão só, e a v1 está
+/// mostrar, e o aliado da fatia d3) são da versão 2 ([`EventKind::version`], [`Intent::version`]): cada tipo tem uma versão só, e a v1 está
 /// congelada.
 pub const EVENT_VERSION: u8 = 1;
 
@@ -194,13 +194,30 @@ pub enum Intent {
         /// A peça.
         body: Piece,
     },
+    /// Marcar o NPC como aliado (só o Mestre, só peça do Mestre): ele dá vista ao grupo. Com `shows_intents`, o grupo vê
+    /// as intenções dele quando ele está à vista. Marcar de novo com o outro valor troca a escolha. Versão 2.
+    Ally {
+        /// A peça.
+        piece: u32,
+        /// O grupo vê as intenções.
+        shows_intents: bool,
+    },
+    /// Desmarcar o aliado (só o Mestre). Versão 2.
+    Unally {
+        /// A peça.
+        piece: u32,
+    },
 }
 
 impl Intent {
     /// A versão do tipo: 2 para os da fatia d2, 1 para os outros.
     pub fn version(&self) -> u8 {
         match self {
-            Self::Hide { .. } | Self::Show { .. } | Self::PlaceHidden { .. } => 2,
+            Self::Hide { .. }
+            | Self::Show { .. }
+            | Self::PlaceHidden { .. }
+            | Self::Ally { .. }
+            | Self::Unally { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -319,13 +336,28 @@ pub enum EventKind {
         /// A peça.
         piece: u32,
     },
+    /// `aliado`: o NPC passa a dar vista ao grupo, com a escolha das intenções. Versão 2.
+    Allied {
+        /// A peça.
+        piece: u32,
+        /// O grupo vê as intenções.
+        shows_intents: bool,
+    },
+    /// `sem_aliado`: o NPC deixa de ser aliado. Versão 2.
+    Unallied {
+        /// A peça.
+        piece: u32,
+    },
 }
 
 impl EventKind {
     /// A versão do tipo: 2 para os da fatia d2, 1 para os outros.
     pub fn version(&self) -> u8 {
         match self {
-            Self::Hidden { .. } | Self::Shown { .. } => 2,
+            Self::Hidden { .. }
+            | Self::Shown { .. }
+            | Self::Allied { .. }
+            | Self::Unallied { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -401,8 +433,12 @@ pub enum Refusal {
     AlreadyHidden,
     /// A peça não está escondida.
     NotHidden,
-    /// A peça de jogador não se esconde (até a vista por jogador).
+    /// A peça de jogador não se esconde (até a vista por jogador) nem é aliada (já é do grupo).
     PlayerPiece,
+    /// O NPC já é aliado, com a mesma escolha das intenções.
+    AlreadyAlly,
+    /// O NPC não é aliado.
+    NotAlly,
 }
 
 impl fmt::Display for Refusal {
@@ -442,7 +478,9 @@ impl fmt::Display for Refusal {
                 Self::UndoUndo => "desfazer não se desfaz",
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
-                Self::PlayerPiece => "a peça de jogador não se esconde",
+                Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
+                Self::AlreadyAlly => "a peça já é aliada assim",
+                Self::NotAlly => "a peça não é aliada",
                 _ => "o combate chegou ao fim da numeração",
             }),
         }
@@ -641,10 +679,11 @@ fn door(
             (actor, Some(p))
         }
     };
+    // quem vê o vão: as peças de jogador e os aliados, escondidos ou não (ADR 0018, item 14)
     let watchers: Vec<Viewer> = board
         .pieces
         .iter()
-        .filter(|(_, p)| matches!(p.owner, Owner::Player(_)))
+        .filter(|&(&id, p)| matches!(p.owner, Owner::Player(_)) || board.allies.contains(id))
         .map(|(_, p)| viewer(ground, p))
         .collect();
     // primeiro a recusa da porta, depois o alcance: para o jogador, a secreta escondida recusa como o muro
@@ -771,6 +810,31 @@ pub fn validate(
                 return Err(Refusal::NotHidden);
             }
             vec![EventKind::Shown { piece: *piece }]
+        }
+        Intent::Ally {
+            piece,
+            shows_intents,
+        } => {
+            master(role)?;
+            let p = own(board, role, *piece)?;
+            if p.owner != Owner::Master {
+                return Err(Refusal::PlayerPiece);
+            }
+            if board.allies.get(*piece) == Some(shows_intents) {
+                return Err(Refusal::AlreadyAlly);
+            }
+            vec![EventKind::Allied {
+                piece: *piece,
+                shows_intents: *shows_intents,
+            }]
+        }
+        Intent::Unally { piece } => {
+            master(role)?;
+            own(board, role, *piece)?;
+            if !board.allies.contains(*piece) {
+                return Err(Refusal::NotAlly);
+            }
+            vec![EventKind::Unallied { piece: *piece }]
         }
         Intent::Remove { piece } => {
             master(role)?;
@@ -994,6 +1058,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             if out {
                 board.clock.leave(*piece);
                 board.hidden.remove(*piece);
+                board.allies.remove(*piece);
                 // a ordem da peça e as que miram nela saem junto
                 board.orders = board
                     .orders
@@ -1090,6 +1155,21 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             fits && board.hidden.insert(*piece, *mark).is_none()
         }
         EventKind::Shown { piece } => board.hidden.remove(*piece).is_some(),
+        EventKind::Allied {
+            piece,
+            shows_intents,
+        } => {
+            let fits = board
+                .pieces
+                .get(*piece)
+                .is_some_and(|p| p.owner == Owner::Master)
+                && board.allies.get(*piece) != Some(shows_intents);
+            if fits {
+                board.allies.insert(*piece, *shows_intents);
+            }
+            fits
+        }
+        EventKind::Unallied { piece } => board.allies.remove(*piece).is_some(),
     }
 }
 
