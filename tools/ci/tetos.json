@@ -69,6 +69,12 @@
       "motivo": "o WebAssembly da calculadora de recompensa (tarefa 067), que só a página recompensa/ baixa: as ilhas comuns que a página usa mais a calculadora, a conta do motor (centelha_engine::reward, pt_number) e o leitor de recompensas.json. 158.309 B com gzip, medida do CI do PR 280 em 0cadca2. Teto de 162.000 B: a base mais 2% (161.476 B), arredondado ao milhar seguinte."
     },
     {
+      "arquivo": "pkg/centelha_mesa_combate_bg.wasm",
+      "base": 213521,
+      "teto": 218000,
+      "motivo": "Pacote novo de mesa/combate/ (tarefa 135, aval da coordenação de 20/12/2026), só essa página o baixa: a tela da mesa do Mestre com o desenho do Grid (centelha-grid-view, features web e mesa) e o Board do motor com o board::wire (replay, apply, validate, undo, intent e undo_by_intent). 213.521 B com gzip -9, medida do CI do PR 468 no run 50670461397 em b0cb9df1. Teto de 218.000 B: a base mais 2% (217.792 B), arredondado ao milhar seguinte. O pacote da grid/ não muda (283.137 B, igual ao main)."
+    },
+    {
       "arquivo": "pkg/centelha_grid_bg.wasm",
       "base": 281392,
       "teto": 288000,
