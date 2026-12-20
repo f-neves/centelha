@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # A fila do grid_anexar_eventos com sessões de verdade: uma trava a linha do combate
 # e as outras esperam; quem chega com o seq velho recebe `conflito`.
+# Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 # Precisa de PGHOST, PGPORT, PGUSER, PGPASSWORD (se houver) e PGDATABASE no
 # ambiente, com o esquema de apoio e o grid-mesa.sql já aplicados.
 set -euo pipefail

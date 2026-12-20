@@ -8,6 +8,11 @@
 #      `postgres` dele não pode ter os esquemas de plataforma do Supabase.
 
 so_local_nome() {
+  # A libpq aceita uma lista (`/tmp,db.abc.supabase.co`) e cai no host seguinte
+  # se o primeiro falha: nenhuma lista passa, nem em PGHOST nem em PGHOSTADDR.
+  case "${PGHOST:-}${PGHOSTADDR:-}" in
+    *,*) echo "recusado: PGHOST/PGHOSTADDR com vírgula (lista de hosts): a libpq tenta o seguinte se o primeiro falhar" >&2; return 1 ;;
+  esac
   case "${PGHOST:-}" in
     "" | localhost | 127.0.0.1 | ::1 | "[::1]" | /*) ;;
     *) echo "recusado: PGHOST=${PGHOST} não é desta máquina (este script apaga e recria o banco de teste)" >&2; return 1 ;;
