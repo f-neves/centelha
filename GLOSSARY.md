@@ -125,8 +125,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | diferença (do lote: o que leva a vista anterior à nova) | `diff`, `Change` / `ViewBatch::Diff` | | fatia b; função só das duas vistas |
 | narração (do lote: os eventos do grupo que a diferença não diz) | `narrate`, `narration` | | fatia b; sem o `seq` |
 | filtrar (a chamada do lote) | `filter` | | fatia b; `filtrar` no wasm da mesa |
-| grupo (as peças cuja vista vai aos jogadores) | `party` | | as peças de jogador e, na fatia d, o aliado |
-| aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally` | | fatia d; o padrão é desmarcado |
+| grupo (as peças cuja vista vai aos jogadores) | `party` | | as peças de jogador e os aliados (fatia d3); os olhos do grupo são todos os aliados, escondidos ou não |
+| aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally`, `Board::allies` | | ADR 0018, item 15; o padrão é desmarcado |
+| aliar, desaliar | `Ally` / `"aliar"`, `Unally` / `"desaliar"` | | as intenções do Mestre; dão os eventos `aliado` e `sem_aliado` |
+| mostra as intenções (do aliado) | `shows_intents` / `"mostra_intencoes"` | | o grupo vê fase, ordem, alcance e passos do aliado; não é a `Intent` da mesa |
 | código da recusa | `refusal_code` | | estável, em português com sublinhado |
 | histórico (a lista de eventos) | `log_from_json` | | |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |

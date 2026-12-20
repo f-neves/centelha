@@ -11,7 +11,7 @@ O item 7 e a seção "O que o servidor recebe" do ADR 0017 deixaram três coisas
 - o `hash_visao`;
 - o filtro dos eventos.
 
-Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, e itens 10, 11 e 14, o nome, a arte, o esconder, o aliado e a escondida no caminho, de 20/12/2026, na DECISOES).
+Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, e itens 10, 11, 14 e 15, o nome, a arte, o esconder, o aliado, a escondida no caminho e a porta secreta revelada pelo aliado, de 20/12/2026, na DECISOES).
 
 ## Decisão
 
@@ -22,7 +22,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 
 2. **O grupo.**
    - **Na fatia a:** o grupo são as peças de jogador (`Owner::Player`, de qualquer membro). O que uma peça do grupo vê, a audiência `jogadores` vê (CB12).
-   - **O aliado** (resposta do autor). O Mestre pode marcar um NPC como aliado. Marcado, ele dá vista ao grupo. O padrão é desmarcado. Marcar e desmarcar são eventos do Mestre no estado v2, na fatia d, junto do esconder e mostrar.
+   - **O aliado** (resposta do autor). O Mestre pode marcar um NPC como aliado. Marcado, ele dá vista ao grupo. O padrão é desmarcado. Marcar e desmarcar são eventos do Mestre, na fatia d3 (item 15).
 
 3. **A projeção.** É uma função pura do estado, do mapa e da vista anterior: `project(&Board, &Map, Audience, Option<&View>)`. Ela dá a vista nova da audiência.
    - **A visão** é a do motor: `sees_with_height` nos dois sentidos (CB3), sobre o mapa dos jogadores (`Doors::players_map`), com as portas no estado de agora. A porta secreta não revelada é muro para o grupo, mesmo aberta.
@@ -37,7 +37,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - **A porta vista de longe** (resposta do autor, extensão da CB12) conta como vista quando alguma peça do grupo enxerga o meio do vão, com a altura (`sees_gap_middle`). É o ponto a 4/8 do eixo, nas três alturas do `sees_opening` (o pé da porta, o olho preso entre o pé e o topo, e o topo), pela linha de visão `clear_with_height`.
      - **O estado:** a porta vista mostra o estado de agora. A que não está à vista mostra o da vista anterior. Sem vista anterior, vale o estado do mapa dos jogadores.
      - **A porta da vista anterior** é achada pelas pontas do trecho (`pontas`), e não pelo número do muro. O número muda quando o Mestre revela uma secreta, porque o mapa dos jogadores separa os pedaços que a escondiam.
-   - **As marcas.** A peça de fora do grupo que estava na vista anterior e saiu da vista deixa a marca. A marca leva a posição e o Tick daquela vista, e fica até a peça voltar à vista.
+   - **As marcas.** A peça do Mestre (aliada ou não, desde a fatia d3) que estava na vista anterior e saiu da vista deixa a marca. A marca leva a posição e o Tick daquela vista, e fica até a peça voltar à vista.
      - A peça tirada do tabuleiro à vista não deixa marca.
      - A tirada longe da vista deixa a marca onde o grupo a viu.
    - **A memória.** As marcas e as portas conhecidas vêm só da vista anterior, que o servidor guarda por audiência. Não entram no `Board` nem no instantâneo.
@@ -48,7 +48,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 4. **A vista em JSON, versão 1.**
    - **A forma:**
      - `{"v":1,"audiencia":"jogadores","tick":T,"pecas":[...],"portas":[...],"marcas":[...]}`;
-     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe","tempo","ordem"`;
+     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe","tempo","ordem"`. O `dono` é `"mestre"` ou o número do membro, como no corpo da peça (o `"mestre"` é o do aliado com as intenções, item 15);
      - o `tempo`: `null` fora do relógio, ou `{"acao","divida","fora_de_hora_usada","agiu","correndo","defesa_ate_agir","desistiu","pago_cm","queda_ate","entrada"}`, com a `acao` `null` ou `{"acao","declarada","pausas"}` (a ação com a grafia do evento `declarar`, o Tick da declaração e as pausas do espelho, `[início, Ticks]`), `desistiu` e `queda_ate` em Tick ou `null`, e a `entrada` `{"tick","degraus"}` ou `null`;
      - a `ordem`: `null`, ou a ordem com a grafia do evento `ordem`;
      - a porta: `{"muro","pontas","estado"}`;
@@ -62,6 +62,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - a peça de fora do grupo com campo do dono, e a do grupo com campo faltando.
    - **A leitura é de confiança no conteúdo:** a vista só vem do servidor, que a projeta do estado. Por isso a leitura confere a forma, mas não a coerência entre os campos: não confere se o `tempo` casa com a `fase`, nem se as pausas do espelho cabem na régua da ação.
    - O `aseq` e o `hash_visao` não fazem parte da vista.
+   - **O formato da vista só congela quando ela for ao primeiro jogador.** Até lá, mudar a vista é mudar no lugar, com as fixtures refeitas pelo teste, sem subir o `"v"`. Assim foram o `tempo` e a `ordem` (PR 461) e o `dono` do aliado (fatia d3), que passou a levar um byte (0 o Mestre, ou 1 e o membro) nos bytes canônicos: o `hash_visao` de toda vista mudou, e o JSON da peça de jogador não.
 
 5. **O hash da vista.**
    - **A conta:** o `hash_visao` é o XXH64 dos bytes canônicos da vista (`View::write`, inteiros em little-endian, como o hash do estado, nunca o texto JSON), em 16 dígitos hexadecimais.
@@ -171,18 +172,37 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
     - **As versões:** cada tipo de evento e de intenção tem uma versão só. Os da v1 continuam com `"v":1` e estão congelados; os novos têm `"v":2`. A leitura recusa o tipo novo com `"v":1` e o velho com `"v":2`.
     - **O instantâneo** passa à versão 2: a v1 mais a lista das escondidas (o número e a marca) depois das ordens. O escritor grava só a 2, e a leitura aceita a 1 com a lista vazia.
     - **O hash do estado** acrescenta a lista das escondidas só quando há alguma. O estado sem escondida tem o mesmo hash de antes, e os hashes gravados continuam valendo.
-    - **O aliado** (respostas 4 e 5, fatia d3): o Mestre escolhe, por aliado, se o grupo vê as intenções dele (`intencoes`). Com `intencoes`, ele vai como peça do grupo, com o `Own` inteiro; sem, só o corpo. Nos dois casos ele dá vista ao grupo. O aliado pode ser escondido: esconder e aliar são independentes. O aliado escondido dá vista e não vai à vista nem à narração, e nada na saída o denuncia além do que o grupo passa a ver.
+    - **O aliado** (respostas 4 e 5): é a fatia d3, no item 15.
+
+15. **O aliado** (fatia d3; respostas do autor 4 e 5 e "Aliado revela, mesmo escondido", de 20/12/2026, na DECISOES).
+    - **O estado:** o `Board` ganha os aliados (`allies`), cada um com a escolha das intenções. Só peça do Mestre é aliada; a de jogador é recusada (`peca_de_jogador`), porque já é do grupo.
+    - **As intenções e os eventos** (só o Mestre, versão 2):
+      - `aliar {peca, mostra_intencoes}` dá o `aliado {peca, mostra_intencoes}`. Aliar de novo com a outra escolha troca a escolha, sem desaliar antes; com a mesma, dá `ja_aliado`;
+      - `desaliar {peca}` dá o `sem_aliado {peca}`, e desaliar quem não é aliado dá `nao_aliado`;
+      - a retirada tira a peça dos aliados.
+    - **Os olhos do grupo:** as peças de jogador e todos os aliados, escondidos ou não. O que um aliado vê vai à vista, e a porta que ele vê de longe também (`sees_gap_middle`).
+    - **Na vista** (resposta 4: o Mestre escolhe por aliado):
+      - o aliado com `mostra_intencoes` vai sempre, com os campos do corpo e os do dono, e o `dono` é `"mestre"`;
+      - o aliado sem `mostra_intencoes` vai sempre, só com os campos do corpo;
+      - o aliado escondido (resposta 5) não vai, e dá vista do mesmo jeito. A vista é a mesma de uma peça de jogador no lugar dele, tirada a própria peça (`the_ally_in_the_view`).
+    - **A marca da saída** vale para toda peça do Mestre que estava na vista anterior e saiu, aliada ou não: o aliado desmarcado à vista que ninguém mais vê deixa a marca. A escondida sem marca segue sem marca.
+    - **A narração:** a do grupo vale para o aliado à vista com `mostra_intencoes` (a `movida`, o `relogio`, a `ordem`, a `entrada` e o `tick`). O aliado sem `mostra_intencoes` e o escondido não são narrados. O `aliado` e o `sem_aliado` não são narrados: a diferença diz o que mudou.
+    - **O jogador não manda no aliado:** a intenção dele sobre o aliado dá `nao_e_sua`, com ou sem `mostra_intencoes`, como sobre a peça que não existe. Para o aliado escondido, a resposta final do número dele é a mesma do número de peça nenhuma (as fixtures conferem).
+    - **A porta secreta** (resposta do autor, "Aliado revela, mesmo escondido"). Quando a secreta se abre e algum aliado vê o vão, ela fica revelada aos jogadores, também com o aliado escondido: os olhos da revelação (os `watchers` do `door`) são as peças de jogador e todos os aliados. O lote dessa revelação traz só as portas; a porta revelada já diz que há um olho ali, e o autor aceitou na resposta 5 (`the_hidden_ally_reveals_the_secret`).
+    - **O instantâneo** passa à versão 3: a v2 mais a lista dos aliados (o número e as intenções) depois das escondidas. O escritor grava só a 3, e a leitura aceita a 1 e a 2 sem aliado.
+    - **O hash do estado** acrescenta a lista dos aliados só quando há algum, depois da das escondidas. O estado sem aliado tem o mesmo hash de antes.
+    - **A ordem que mira peça que o grupo não vê** continua fora da vista e da narração, também a do aliado com `mostra_intencoes`.
 
 ## Fatias
 
 - **a.** A projeção, a vista em JSON (escrita e leitura estrita), o `hash_visao` e a chamada `vista`.
 - **b.** O lote (a diferença e a narração), a chamada `filtrar`, a prova "aplicar o lote dá a vista nova" e as fixtures do lote.
-- **d.** O instantâneo v2 com a leitura do v1, que traz:
+- **d.** Os instantâneos v2 e v3, com a leitura dos anteriores, que trazem:
   - esconder e mostrar;
   - marcar e desmarcar o aliado;
   - o número próprio da peça por audiência (d1, item 13, sem estado: não depende da v2);
   - o nome e a arte que os jogadores veem (item 10), no servidor e na tela, sem mudar o motor.
-  - Ordem dos PRs: d1 (o número, item 13), d2 (esconder e mostrar, item 14), d3 (o aliado).
+  - Ordem dos PRs: d1 (o número, item 13), d2 (esconder e mostrar, item 14), d3 (o aliado, item 15).
 - **c.** O `validate` do jogador pela vista (CB8).
 
 ## Medida (fatia a)

@@ -2,12 +2,13 @@
 //! marcas "visto por último", a vista sem memória, o JSON estrito e o hash. A prova central é a do vazamento: o
 //! que o Mestre muda longe da vista do grupo não muda um byte da vista.
 
+use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
 use centelha_grid::board::view::{Audience, LastSeen, View, project};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
-use centelha_grid::board::{Board, Intent, Owner, Piece, Role, apply, validate};
+use centelha_grid::board::{Board, Intent, Owner, Piece, Refusal, Role, apply, validate};
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use centelha_grid::door::{DoorAction, Doors, sees_gap_middle, sees_opening};
 use centelha_grid::ground::Support;
@@ -135,7 +136,7 @@ fn the_wall_and_the_open_door() {
             .first()
             .and_then(|q| q.own.as_ref())
             .map(|o| o.owner),
-        Some(7)
+        Some(Owner::Player(7))
     );
     assert_eq!(v.tick, 1);
     door(&mut b, &m, 1, DoorAction::Open);
@@ -249,6 +250,146 @@ fn the_mark_takes_the_tick_of_the_view() {
     assert_eq!(v2.marks.iter().map(|k| k.tick).collect::<Vec<_>>(), [5]);
 }
 
+/// O aliado (fatia d3): é olho do grupo, escondido ou não. À vista, vai com os campos do dono (o Mestre) se o Mestre
+/// escolheu as intenções, e só com os do corpo se não. Escondido, não vai, e a vista é a mesma de uma peça de jogador
+/// no lugar dele, tirada a própria peça. Desmarcado, o que só ele via sai com a marca, e ele também.
+#[test]
+fn the_ally_in_the_view() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    place(&mut b, &m, 4, piece(700, 800, Owner::Master));
+    let v = view(&b, &m, None);
+    assert_eq!(ids(&v), [1], "a porta fechada tapa");
+    let ally = |shows_intents: bool| Intent::Ally {
+        piece: 4,
+        shows_intents,
+    };
+    master(&mut b, &m, &ally(false));
+    let v = view(&b, &m, Some(&v));
+    assert_eq!(ids(&v), [1, 3, 4], "o aliado vê a peça 3");
+    assert!(v.pieces.iter().skip(1).all(|q| q.own.is_none()));
+    master(&mut b, &m, &ally(true));
+    let v = view(&b, &m, Some(&v));
+    let own = v
+        .pieces
+        .iter()
+        .find(|q| q.piece == 4)
+        .and_then(|q| q.own.as_ref());
+    assert_eq!(own.map(|o| (o.owner, o.reach)), Some((Owner::Master, 100)));
+    // a mesma escolha de novo é recusada, e o jogador não manda no aliado, como na peça que não existe
+    assert_eq!(
+        validate(&b, &m, Role::Master, &ally(true)),
+        Err(Refusal::AlreadyAlly)
+    );
+    let face = |piece: u32| Intent::Face {
+        piece,
+        facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+    };
+    for id in [4, 99] {
+        assert_eq!(
+            validate(&b, &m, Role::Player(7), &face(id)),
+            Err(Refusal::NotYours)
+        );
+    }
+    // escondido sem marca: sai da vista sem marca, e a peça 3 segue vista pelos olhos dele
+    master(
+        &mut b,
+        &m,
+        &Intent::Hide {
+            piece: 4,
+            mark: false,
+        },
+    );
+    let hidden = view(&b, &m, Some(&v));
+    assert_eq!(ids(&hidden), [1, 3]);
+    assert!(hidden.marks.is_empty());
+    // a mesma mesa com uma peça de jogador no lugar dele: a vista sem a própria peça é a mesma
+    let mut twin = Board::new(&m, Mode::Pgr);
+    place(&mut twin, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut twin, &m, 3, piece(700, 450, Owner::Master));
+    place(&mut twin, &m, 4, piece(700, 800, Owner::Player(9)));
+    let mut seen = view(&twin, &m, None);
+    seen.pieces.retain(|q| q.piece != 4);
+    assert_eq!(view(&b, &m, None), seen);
+    // desmarcado escondido: a peça 3 sai com a marca
+    master(&mut b, &m, &Intent::Unally { piece: 4 });
+    let v = view(&b, &m, Some(&hidden));
+    assert_eq!(ids(&v), [1]);
+    assert_eq!(v.marks.iter().map(|k| k.piece).collect::<Vec<_>>(), [3]);
+    assert_eq!(
+        validate(&b, &m, Role::Master, &Intent::Unally { piece: 4 }),
+        Err(Refusal::NotAlly)
+    );
+    // mostrado e aliado de novo, com as intenções; desmarcado à vista, sai com a marca como qualquer peça do Mestre
+    master(&mut b, &m, &Intent::Show { piece: 4 });
+    master(&mut b, &m, &ally(true));
+    let v = view(&b, &m, Some(&v));
+    assert_eq!(ids(&v), [1, 3, 4]);
+    master(&mut b, &m, &Intent::Unally { piece: 4 });
+    let v = view(&b, &m, Some(&v));
+    assert_eq!(ids(&v), [1]);
+    assert_eq!(
+        v.marks.iter().map(|k| (k.piece, k.pos)).collect::<Vec<_>>(),
+        [(3, p(700, 450)), (4, p(700, 800))]
+    );
+}
+
+/// O aliado escondido revela a secreta que vê abrir (ADR 0018, item 14), e o lote traz só as portas: nada mais diz
+/// que há um olho ali.
+#[test]
+fn the_hidden_ally_reveals_the_secret() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    let mut alone = b.clone();
+    for board in [&mut b, &mut alone] {
+        place(board, &m, 4, piece(700, 550, Owner::Master));
+    }
+    master(
+        &mut b,
+        &m,
+        &Intent::Ally {
+            piece: 4,
+            shows_intents: true,
+        },
+    );
+    master(
+        &mut b,
+        &m,
+        &Intent::Hide {
+            piece: 4,
+            mark: false,
+        },
+    );
+    let before = view(&b, &m, None);
+    assert!(before.pieces.is_empty());
+    let open = Intent::Door {
+        piece: None,
+        wall: 2,
+        action: DoorAction::Open,
+    };
+    let events = validate(&b, &m, Role::Master, &open).unwrap_or_else(|e| bad(&format!("{e}")));
+    for e in &events {
+        apply(&mut b, &m, e).unwrap_or_else(|e| bad(&format!("{e}")));
+    }
+    assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(true));
+    let (batch, _) = filter(Some(&before), &b, &m, Audience::Players, &events);
+    let Some(ViewBatch::Diff {
+        changes, narration, ..
+    }) = batch
+    else {
+        return bad("devia ser a diferença");
+    };
+    assert!(narration.is_empty());
+    assert!(
+        matches!(changes.as_slice(), [Change::Doors(_)]),
+        "{changes:?}"
+    );
+    // sem o aliado, a peça do Mestre não revela
+    master(&mut alone, &m, &open);
+    assert_eq!(alone.doors().get(2).map(|d| d.revealed), Some(false));
+}
 /// O número de uma peça do grupo tirada e posto de novo numa peça do Mestre longe da vista: a peça nova nunca foi
 /// vista, e não ganha marca no lugar da antiga.
 #[test]

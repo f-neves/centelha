@@ -20,7 +20,7 @@ fn key(hex: &str) -> Key {
     Key::from_hex(hex).unwrap_or_else(|| bad("chave"))
 }
 
-/// A escondida e a mostrada (fatia d2) também passam pela renumeração: nada fica de fora no dia em que alguma
+/// A escondida e a mostrada (fatia d2), o aliado e o sem aliado (fatia d3) também passam pela renumeração: nada fica de fora no dia em que alguma
 /// delas for narrada.
 #[test]
 fn the_hide_events_are_renumbered() {
@@ -41,6 +41,23 @@ fn the_hide_events_are_renumbered() {
     assert_eq!(
         renumber_kind(&EventKind::Shown { piece: 3 }, &f),
         EventKind::Shown { piece: 103 }
+    );
+    assert_eq!(
+        renumber_kind(
+            &EventKind::Allied {
+                piece: 3,
+                shows_intents: true
+            },
+            &f
+        ),
+        EventKind::Allied {
+            piece: 103,
+            shows_intents: true
+        }
+    );
+    assert_eq!(
+        renumber_kind(&EventKind::Unallied { piece: 3 }, &f),
+        EventKind::Unallied { piece: 103 }
     );
 }
 proptest! {

@@ -221,7 +221,9 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         | EventKind::Repositioned { piece, .. }
         | EventKind::Faced { piece, .. }
         | EventKind::Hidden { piece, .. }
-        | EventKind::Shown { piece } => *piece = f(*piece),
+        | EventKind::Shown { piece }
+        | EventKind::Allied { piece, .. }
+        | EventKind::Unallied { piece } => *piece = f(*piece),
         EventKind::Clock(c) => clock_mut(c, f),
         EventKind::Entered { entries } => {
             for e in entries.iter_mut() {

@@ -330,6 +330,56 @@ fn the_hide_and_the_mark() {
     let lot = go(&mut b, &Intent::Show { piece: 6 }, &mut prev);
     assert!(matches!(changes(&lot).as_slice(), [Change::Appeared(q)] if q.piece == 6));
 }
+/// O aliado (fatia d3): com as intenções, à vista, a movida dele vai na narração e o corpo vai com os campos do dono;
+/// sem as intenções, só o corpo e nada narrado; escondido, nada narrado, mesmo com as intenções. Marcar e desmarcar
+/// não se narram: a diferença diz.
+#[test]
+fn the_ally_narration() {
+    let (m, mut b) = table();
+    let mut prev = view(&b, &m, None);
+    let go = |b: &mut Board, intent: &Intent, prev: &mut View| {
+        let events = master(b, &m, intent);
+        let (lot, new) = step(prev, b, &m, &events);
+        *prev = new;
+        (lot, events)
+    };
+    let walk = |y0: i32, y1: i32| Intent::Move {
+        piece: 4,
+        route: vec![p(800, y0), p(800, y1)],
+        expect: p(800, y0),
+    };
+    let ally = |shows_intents| Intent::Ally {
+        piece: 4,
+        shows_intents,
+    };
+    let (lot, _) = go(&mut b, &ally(true), &mut prev);
+    assert!(narration(&lot).is_empty());
+    assert!(changes(&lot).iter().any(
+        |c| matches!(c, Change::Appeared(q) if q.piece == 4 && q.own.as_ref().is_some_and(|o| o.owner == Owner::Master))
+    ));
+    let (lot, e) = go(&mut b, &walk(150, 250), &mut prev);
+    assert_eq!(narration(&lot), [e[0].kind.clone()]);
+    let (lot, _) = go(&mut b, &ally(false), &mut prev);
+    assert!(narration(&lot).is_empty());
+    assert!(
+        matches!(changes(&lot).as_slice(), [Change::Changed(q)] if q.piece == 4 && q.own.is_none())
+    );
+    let (lot, _) = go(&mut b, &walk(250, 150), &mut prev);
+    assert!(narration(&lot).is_empty());
+    assert!(matches!(changes(&lot).as_slice(), [Change::Changed(q)] if q.piece == 4));
+    go(&mut b, &ally(true), &mut prev);
+    let (lot, _) = go(
+        &mut b,
+        &Intent::Hide {
+            piece: 4,
+            mark: false,
+        },
+        &mut prev,
+    );
+    assert_eq!(changes(&lot), [Change::Vanished(4)]);
+    let (lot, _) = go(&mut b, &walk(150, 250), &mut prev);
+    assert!(narration(&lot).is_empty(), "{lot:?}");
+}
 /// Cada operação da diferença, na ordem canônica: o Tick, a peça que some (e a marca dela), a que aparece, a que
 /// muda e as portas.
 #[test]
@@ -1236,7 +1286,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                         standing,
                         support: Support::Biped,
                         own: own.then_some(Own {
-                            owner: 7,
+                            owner: Owner::Player(7),
                             reach: 100 + k,
                             pace: Pace {
                                 movement_cm: 250,
@@ -1282,7 +1332,7 @@ type Pick = (u8, u32, i32, i32, usize, bool);
 
 fn arb_pick() -> impl Strategy<Value = Pick> {
     (
-        0..14_u8,
+        0..16_u8,
         1..7_u32,
         30..970_i32,
         30..970_i32,
@@ -1368,6 +1418,11 @@ fn intent_of(b: &Board, &(kind, id, x, y, wall, flag): &Pick) -> (Role, Intent) 
             piece: id,
             body: piece(x, y, Owner::Master),
         },
+        14 => Intent::Ally {
+            piece: id,
+            shows_intents: flag,
+        },
+        15 => Intent::Unally { piece: id },
         _ => Intent::Declare {
             piece: id,
             action: strike(),
@@ -1576,6 +1631,17 @@ proptest! {
                     prop_assert!(kept || left, "{:?}", k);
                 }
             }
+            // o aliado à vista, salvo escondido, com os campos do dono só se o Mestre escolheu as intenções
+            for (&id, &shows_intents) in b.allies().iter() {
+                let q = new.pieces.iter().find(|q| q.piece == id);
+                if b.hidden().contains(id) {
+                    prop_assert!(q.is_none());
+                } else {
+                    prop_assert_eq!(q.map(|q| q.own.is_some()), Some(shows_intents));
+                }
+            }
+            // quem age na movida e na ordem narradas vai à vista com os campos do dono
+            let acting = |id: u32| new.pieces.iter().any(|q| q.piece == id && q.own.is_some());
             let party_or_seen = |id: u32| {
                 b.pieces().get(id).is_some_and(|q| matches!(q.owner, Owner::Player(_)))
                     || new.pieces.iter().any(|q| q.piece == id)
@@ -1587,8 +1653,12 @@ proptest! {
             }
             for k in narration(&lot) {
                 let ids: Vec<u32> = match &k {
-                    EventKind::Moved { piece, .. } => vec![*piece],
+                    EventKind::Moved { piece, .. } => {
+                        prop_assert!(acting(*piece), "{:?}", k);
+                        vec![*piece]
+                    }
                     EventKind::Ordered { piece, order } => {
+                        prop_assert!(acting(*piece), "{:?}", k);
                         let mut v = vec![*piece];
                         if let Order::Approach { target, .. } | Order::Follow { target, .. } = order {
                             v.push(*target);
@@ -1659,12 +1729,12 @@ proptest! {
         }
     }
 
-    /// O vazamento: o Mestre anda, vira, esconde e mostra as peças de fora da vista, em lugares fora dela, e abre a
+    /// O vazamento: o Mestre anda, vira, esconde, mostra, alia e desalia as peças de fora da vista, em lugares fora dela, e abre a
     /// secreta longe da vista. Cada uma dessas intenções dá lote nulo; e o lote da intenção seguinte do jogador é o mesmo, byte a
     /// byte, com ou sem elas (o `seq` andou, e não aparece).
     #[test]
     fn the_hidden_leaves_no_batch(
-        moves in prop::collection::vec((3..6_u32, 520..970_i32, 30..380_i32, 0..4_u8), 1..8),
+        moves in prop::collection::vec((3..6_u32, 520..970_i32, 30..380_i32, 0..6_u8), 1..8),
         secret in any::<bool>(),
         turn in any::<bool>(),
     ) {
@@ -1677,7 +1747,9 @@ proptest! {
                 0 => Intent::Face { piece: id, facing: dir(0, -1) },
                 1 => Intent::Reposition { piece: id, to: p(x, y) },
                 2 => Intent::Hide { piece: id, mark: x % 2 == 0 },
-                _ => Intent::Show { piece: id },
+                3 => Intent::Show { piece: id },
+                4 => Intent::Ally { piece: id, shows_intents: x % 2 == 0 },
+                _ => Intent::Unally { piece: id },
             };
             let mut trial = hidden.clone();
             let Ok(events) = validate(&trial, &m, Role::Master, &intent) else {

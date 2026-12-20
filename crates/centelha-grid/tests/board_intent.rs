@@ -1320,3 +1320,103 @@ fn the_hide_and_the_show() {
         Some(Refusal::PlayerPiece)
     );
 }
+
+/// Aliar e desaliar (ADR 0018, fatia d3): só o Mestre, só peça do Mestre, sem evento sem efeito; trocar a escolha
+/// das intenções é um evento novo; os eventos são da versão 2, entram no hash e no instantâneo, e a peça retirada
+/// sai dos aliados.
+#[test]
+fn the_ally_and_the_unally() {
+    let m = room();
+    let mut b = table(&m);
+    let ally = |piece, shows_intents| Intent::Ally {
+        piece,
+        shows_intents,
+    };
+    let unally = |piece| Intent::Unally { piece };
+    let refused = |b: &mut Board, role, intent: &Intent| run(b, &m, role, intent).err();
+    assert_eq!(
+        refused(&mut b, Role::Player(7), &ally(3, true)),
+        Some(Refusal::MasterOnly)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Player(7), &unally(3)),
+        Some(Refusal::MasterOnly)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Master, &ally(1, true)),
+        Some(Refusal::PlayerPiece)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Master, &ally(9, true)),
+        Some(Refusal::UnknownPiece)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Master, &unally(3)),
+        Some(Refusal::NotAlly)
+    );
+    let alone = b.hash();
+    let events =
+        run(&mut b, &m, Role::Master, &ally(3, false)).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        events,
+        vec![Event {
+            v: 2,
+            seq: 4,
+            kind: EventKind::Allied {
+                piece: 3,
+                shows_intents: false
+            }
+        }]
+    );
+    assert_eq!(b.allies().get(3), Some(&false));
+    let without = b.hash();
+    assert_ne!(without, alone);
+    assert_eq!(
+        refused(&mut b, Role::Master, &ally(3, false)),
+        Some(Refusal::AlreadyAlly)
+    );
+    // trocar a escolha é um evento novo, e muda o hash
+    run(&mut b, &m, Role::Master, &ally(3, true)).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(b.allies().get(3), Some(&true));
+    assert_ne!(b.hash(), without);
+    let bytes = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(Board::decode(&bytes), Ok(b.clone()));
+    // o evento com a versão errada, o de peça de jogador, o que não muda nada e o de quem não é aliado não se aplicam
+    let mut other = b.clone();
+    let next = b.seq() + 1;
+    let wrong = |v, kind| Event { v, seq: next, kind };
+    let allied = |piece, shows_intents| EventKind::Allied {
+        piece,
+        shows_intents,
+    };
+    assert_eq!(
+        apply(&mut other, &m, &wrong(EVENT_VERSION, allied(2, true))),
+        Err(ApplyError::Version)
+    );
+    for kind in [
+        allied(1, true),
+        allied(3, true),
+        allied(9, true),
+        EventKind::Unallied { piece: 2 },
+    ] {
+        assert_eq!(
+            apply(&mut other, &m, &wrong(2, kind)),
+            Err(ApplyError::Mismatch)
+        );
+    }
+    assert_eq!(other, b);
+    // desaliar; a retirada tira dos aliados
+    let events = run(&mut b, &m, Role::Master, &unally(3)).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        events
+            .iter()
+            .map(|e| (e.v, e.kind.clone()))
+            .collect::<Vec<_>>(),
+        vec![(2, EventKind::Unallied { piece: 3 })]
+    );
+    assert!(b.allies().is_empty());
+    run(&mut b, &m, Role::Master, &ally(3, true)).unwrap_or_else(|e| bad(&format!("{e}")));
+    run(&mut b, &m, Role::Master, &Intent::Remove { piece: 3 })
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(b.allies().is_empty());
+}

@@ -333,10 +333,7 @@ fn write_piece(o: &mut Out, p: &Piece) {
     o.key("altura").int(i64::from(p.height));
     o.key("apoio").word(support_word(p.support));
     o.key("dono");
-    match p.owner {
-        Owner::Master => o.word("mestre"),
-        Owner::Player(m) => o.int(i64::from(m)),
-    };
+    owner_word(o, p.owner);
     o.key("passos")
         .open()
         .key("batalha")
@@ -455,6 +452,8 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Reverted { .. } => "desfeito",
         EventKind::Hidden { .. } => "escondida",
         EventKind::Shown { .. } => "mostrada",
+        EventKind::Allied { .. } => "aliado",
+        EventKind::Unallied { .. } => "sem_aliado",
     }
 }
 
@@ -518,7 +517,18 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(o, body);
         }
-        EventKind::Removed { piece } | EventKind::Shown { piece } => {
+        EventKind::Allied {
+            piece,
+            shows_intents,
+        } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("mostra_intencoes")
+                .flag(*shows_intents);
+        }
+        EventKind::Removed { piece }
+        | EventKind::Shown { piece }
+        | EventKind::Unallied { piece } => {
             o.key("peca").int(i64::from(*piece));
         }
         EventKind::Hidden { piece, mark } => {
@@ -641,6 +651,8 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Hide { .. } => "esconder",
         Intent::Show { .. } => "mostrar",
         Intent::PlaceHidden { .. } => "por_escondida",
+        Intent::Ally { .. } => "aliar",
+        Intent::Unally { .. } => "desaliar",
     }
 }
 
@@ -659,6 +671,7 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         }
         Intent::Remove { piece }
         | Intent::Show { piece }
+        | Intent::Unally { piece }
         | Intent::GiveUp { piece }
         | Intent::Dropped { piece }
         | Intent::NoTarget { piece } => {
@@ -744,6 +757,15 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::CloseTick => {}
         Intent::Undo { seq } => {
             o.key("evento").big(*seq);
+        }
+        Intent::Ally {
+            piece,
+            shows_intents,
+        } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("mostra_intencoes")
+                .flag(*shows_intents);
         }
         Intent::Hide { piece, mark } => {
             o.key("peca")
@@ -914,7 +936,8 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
 /// A versão do tipo de evento ou de intenção de nome `name`: 2 para os da fatia d2 do ADR 0018, 1 para os outros.
 fn name_version(name: &str) -> u8 {
     match name {
-        "escondida" | "mostrada" | "esconder" | "mostrar" | "por_escondida" => 2,
+        "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esconder" | "mostrar"
+        | "por_escondida" | "aliar" | "desaliar" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -959,12 +982,7 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
         1 => Support::Quadruped,
         _ => Support::Other,
     };
-    let owner = match f.get("dono")? {
-        Json::Str(s) if s == "mestre" => Owner::Master,
-        Json::Str(_) => return Err(WireError::BadValue("dono")),
-        n @ Json::Int(_) => Owner::Player(u32_of(n, "dono")?),
-        _ => return Err(WireError::WrongType("dono")),
-    };
+    let owner = owner_of(f.get("dono")?)?;
     let p = Fields::of(
         f.get("passos")?,
         "passos",
@@ -1079,7 +1097,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 13] = [
+const EVENT_NAMES: [&str; 15] = [
     "colocada",
     "retirada",
     "movida",
@@ -1093,6 +1111,8 @@ const EVENT_NAMES: [&str; 13] = [
     "desfeito",
     "escondida",
     "mostrada",
+    "aliado",
+    "sem_aliado",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1182,7 +1202,8 @@ fn kind_from(
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
         "escondida" => &["peca", "marca"],
-        "mostrada" => &["peca"],
+        "mostrada" | "sem_aliado" => &["peca"],
+        "aliado" => &["peca", "mostra_intencoes"],
         _ => &[],
     };
     Ok(if name == "relogio" {
@@ -1248,6 +1269,13 @@ fn kind_from(
             "escondida" => EventKind::Hidden {
                 piece: f.u32("peca")?,
                 mark: f.flag("marca")?,
+            },
+            "aliado" => EventKind::Allied {
+                piece: f.u32("peca")?,
+                shows_intents: f.flag("mostra_intencoes")?,
+            },
+            "sem_aliado" => EventKind::Unallied {
+                piece: f.u32("peca")?,
             },
             "mostrada" => EventKind::Shown {
                 piece: f.u32("peca")?,
@@ -1341,7 +1369,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 21] = [
+const INTENT_NAMES: [&str; 23] = [
     "por",
     "tirar",
     "mover",
@@ -1363,6 +1391,8 @@ const INTENT_NAMES: [&str; 21] = [
     "esconder",
     "mostrar",
     "por_escondida",
+    "aliar",
+    "desaliar",
 ];
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
@@ -1371,6 +1401,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
     let name = head(&v, "intencao", &INTENT_NAMES)?;
     let keys: &[&str] = match name {
         "por" | "por_escondida" => &["peca", "corpo"],
+        "aliar" => &["peca", "mostra_intencoes"],
         "esconder" => &["peca", "marca"],
         "mover" => &["peca", "rota", "visto"],
         "reposicionar" => &["peca", "destino"],
@@ -1464,6 +1495,13 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             order: read_order(f.get("ordem")?)?,
         },
         "fechar_tick" => Intent::CloseTick,
+        "aliar" => Intent::Ally {
+            piece: f.u32("peca")?,
+            shows_intents: f.flag("mostra_intencoes")?,
+        },
+        "desaliar" => Intent::Unally {
+            piece: f.u32("peca")?,
+        },
         "por_escondida" => Intent::PlaceHidden {
             piece: f.u32("peca")?,
             body: read_piece(f.get("corpo")?)?,
@@ -1516,7 +1554,8 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
     if let Some(own) = &q.own {
-        o.key("dono").int(i64::from(own.owner));
+        o.key("dono");
+        owner_word(o, own.owner);
         o.key("alcance").int(i64::from(own.reach));
         o.key("passos")
             .open()
@@ -1754,6 +1793,24 @@ pub fn view_hash_text(v: &View) -> String {
     format!("{:016x}", v.hash())
 }
 
+/// O dono em JSON: `"mestre"` ou o número do membro.
+fn owner_word(o: &mut Out, owner: Owner) {
+    match owner {
+        Owner::Master => o.word("mestre"),
+        Owner::Player(m) => o.int(i64::from(m)),
+    };
+}
+
+/// O dono lido ([`owner_word`]).
+fn owner_of(v: &Json) -> Result<Owner, WireError> {
+    match v {
+        Json::Str(s) if s == "mestre" => Ok(Owner::Master),
+        Json::Str(_) => Err(WireError::BadValue("dono")),
+        n @ Json::Int(_) => Ok(Owner::Player(u32_of(n, "dono")?)),
+        _ => Err(WireError::WrongType("dono")),
+    }
+}
+
 /// Os campos do corpo, que toda peça da vista tem.
 const SEEN_BODY: [&str; 8] = [
     "peca", "pos", "direcao", "raio", "altura", "lado", "de_pe", "apoio",
@@ -1799,7 +1856,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
             _ => return Err(WireError::BadValue("golpe")),
         };
         Some(Own {
-            owner: f.u32("dono")?,
+            owner: owner_of(f.get("dono")?)?,
             reach: f.i32("alcance")?,
             pace: Pace {
                 movement_cm: p.i32("batalha")?,
@@ -2152,6 +2209,8 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::AlreadyHidden => "ja_escondida",
         Refusal::NotHidden => "nao_escondida",
         Refusal::PlayerPiece => "peca_de_jogador",
+        Refusal::AlreadyAlly => "ja_aliado",
+        Refusal::NotAlly => "nao_aliado",
     };
     plain.to_string()
 }
@@ -2639,7 +2698,7 @@ mod tests {
                 standing: true,
                 support: Support::Biped,
                 own: Some(Own {
-                    owner: 7,
+                    owner: super::Owner::Player(7),
                     reach: 100,
                     pace: Pace {
                         movement_cm: 250,
