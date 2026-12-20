@@ -244,6 +244,10 @@ try {
   conferir(canalJ.ok, `o jogador (membro da mesa) entra no tópico privado dos jogadores${canalJ.ok ? "" : `: ${canalJ.motivo}`}`);
   const canalM = await entrar("mestre", topico);
   conferir(canalM.ok, `o Mestre (membro da mesa) também ouve o tópico${canalM.ok ? "" : `: ${canalM.motivo}`}`);
+  // A tabela `realtime.messages` é particionada por dia, e `realtime.send` não cria partição: quem cria é a entrada de
+  // um cliente num canal. No projeto real a última partição pode ser de dias atrás, então uma pausa depois das entradas
+  // deixa a de hoje existir antes do primeiro lote (sem ela a primeira mensagem do banco se perde, e o pulso cobre).
+  await new Promise((r) => setTimeout(r, 3000));
   // Quem não é membro: o combate de uma segunda mesa, onde o jogador não entrou.
   const criada2 = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid 2 (apagar)", p_descricao: "segunda mesa da prova real, sem o jogador; apagada no fim" });
   conferir(criada2.status === 200 && criada2.corpo?.id, `o Mestre cria a segunda mesa de teste, sem o jogador (${criada2.status})`);
