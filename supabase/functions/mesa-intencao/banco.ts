@@ -1,0 +1,97 @@
+// O banco pelo PostgREST: uma chamada HTTP por função, com a chave do servidor
+// (a de `service_role`, injetada pela plataforma na função; nunca no
+// repositório). Cada função do banco é uma transação.
+
+import type { Banco, Carga, Evento, Historico, ResultadoAnexo } from "./tipos.ts";
+
+/** Um erro do banco (ou da rede) com o código do Postgres, quando houver. */
+export class ErroBanco extends Error {
+  constructor(public status: number, public codigo: string, mensagem: string) {
+    super(mensagem);
+    this.name = "ErroBanco";
+  }
+}
+
+export interface OpcoesBanco {
+  /** A base das chamadas: `https://<ref>.supabase.co/rest/v1` (ou o PostgREST direto, nos testes). */
+  urlRest: string;
+  /** A chave do servidor: `sb_secret_...` (só no `apikey`) ou o JWT de `service_role` (nos dois cabeçalhos). */
+  chave: string;
+  fetch?: typeof fetch;
+  /** Prazo de cada chamada, em milissegundos. */
+  prazoMs?: number;
+}
+
+/** Os cabeçalhos da chave: a chave nova é só `apikey`, e a antiga (JWT) vai também em `Authorization`. */
+export function cabecalhosDaChave(chave: string): Record<string, string> {
+  if (chave.startsWith("sb_secret_")) return { apikey: chave };
+  return { apikey: chave, authorization: `Bearer ${chave}` };
+}
+
+export function criarBanco(opcoes: OpcoesBanco): Banco {
+  const buscar = opcoes.fetch ?? fetch;
+  const prazo = opcoes.prazoMs ?? 15_000;
+
+  async function rpc<T>(nome: string, args: Record<string, unknown>): Promise<T> {
+    let resposta: Response;
+    try {
+      resposta = await buscar(`${opcoes.urlRest}/rpc/${nome}`, {
+        method: "POST",
+        headers: { ...cabecalhosDaChave(opcoes.chave), "content-type": "application/json" },
+        body: JSON.stringify(args),
+        signal: AbortSignal.timeout(prazo),
+      });
+    } catch (e) {
+      throw new ErroBanco(503, "rede", `chamada ${nome}: ${(e as Error).message}`);
+    }
+    const texto = await resposta.text();
+    if (!resposta.ok) {
+      let codigo = String(resposta.status);
+      let mensagem = texto.slice(0, 300);
+      try {
+        const j = JSON.parse(texto);
+        codigo = j.code ?? codigo;
+        mensagem = j.message ?? mensagem;
+      } catch { /* o corpo não era JSON */ }
+      throw new ErroBanco(resposta.status, codigo, `${nome}: ${mensagem}`);
+    }
+    return (texto === "" ? null : JSON.parse(texto)) as T;
+  }
+
+  return {
+    carregar: (combate, usuario, intencao) =>
+      rpc<Carga | null>("grid_carregar", {
+        p_combate: combate,
+        p_usuario: usuario,
+        p_intencao: intencao,
+      }),
+    mapaDoMestre: (usuario, mesa, mapa) =>
+      rpc<string | null>("grid_mapa_do_mestre", {
+        p_usuario: usuario,
+        p_mesa: mesa,
+        p_mapa: mapa,
+      }),
+    criarCombate: (usuario, mesa, mapa, sistema, instantaneo, hash) =>
+      rpc("grid_criar_combate", {
+        p_usuario: usuario,
+        p_mesa: mesa,
+        p_mapa: mapa,
+        p_sistema: sistema,
+        p_instantaneo: instantaneo,
+        p_hash: hash,
+      }),
+    historico: (combate, base) =>
+      rpc<Historico | null>("grid_historico", { p_combate: combate, p_base: base }),
+    anexar: (a) =>
+      rpc<ResultadoAnexo>("grid_anexar_eventos", {
+        p_combate: a.combate,
+        p_esperado: a.esperado,
+        p_autor: a.autor,
+        p_intencao: a.intencao,
+        p_eventos: a.eventos as Evento[],
+        p_instantaneo: a.instantaneo,
+        p_hash: a.hash,
+        p_base: a.base,
+      }),
+  };
+}
