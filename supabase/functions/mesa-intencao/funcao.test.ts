@@ -347,24 +347,39 @@ Deno.test("os tetos: a intenção acima de 256 KiB é cortada antes do motor, e 
     assertEquals(r2.status, 413);
     await r2.body?.cancel();
     // 1 MiB e 1 byte (mais de 4 vezes o teto, que é a folga da leitura): com o tamanho declarado e em pedaços.
+    // Passada a folga a função larga o corpo: o cliente recebe o 413 ou, se ainda estava mandando, a
+    // conexão cortada (um TypeError do fetch). O que não pode é a resposta ser outra.
+    const cortado = async (envia: () => Promise<{ status: number; corpo: unknown }>) => {
+      try {
+        const r = await envia();
+        return [r.status, r.corpo];
+      } catch (e) {
+        if (e instanceof TypeError) return "cortado";
+        throw e;
+      }
+    };
+    const recusado = (r: unknown) => r === "cortado" || JSON.stringify(r) === JSON.stringify([413, { erro: "intencao_grande" }]);
     const umMiBMais1 = 4 * PADRAO.tetoIntencao + 1;
-    const r5 = await chamar(a.url, a.jwt, p, new Uint8Array(umMiBMais1).fill(0x20));
-    assertEquals([r5.status, r5.corpo], [413, { erro: "intencao_grande" }]);
-    const r6 = await fetch(`${a.url}/?${new URLSearchParams(p)}`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${a.jwt}` },
-      body: new ReadableStream<Uint8Array>({
-        start(c) {
-          const bloco = new Uint8Array(64 * 1024).fill(0x20);
-          for (let i = 0; i < 16; i++) c.enqueue(bloco);
-          c.enqueue(new Uint8Array(1).fill(0x20));
-          c.close();
-        },
-      }),
-      // @ts-ignore: obrigatório para corpo em fluxo no fetch do Deno
-      duplex: "half",
+    const r5 = await cortado(() => chamar(a.url, a.jwt, p, new Uint8Array(umMiBMais1).fill(0x20)));
+    assert(recusado(r5), JSON.stringify(r5));
+    const r6 = await cortado(async () => {
+      const r = await fetch(`${a.url}/?${new URLSearchParams(p)}`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${a.jwt}` },
+        body: new ReadableStream<Uint8Array>({
+          start(c) {
+            const bloco = new Uint8Array(64 * 1024).fill(0x20);
+            for (let i = 0; i < 16; i++) c.enqueue(bloco);
+            c.enqueue(new Uint8Array(1).fill(0x20));
+            c.close();
+          },
+        }),
+        // @ts-ignore: obrigatório para corpo em fluxo no fetch do Deno
+        duplex: "half",
+      });
+      return { status: r.status, corpo: await r.json() };
     });
-    assertEquals([r6.status, await r6.json()], [413, { erro: "intencao_grande" }]);
+    assert(recusado(r6), JSON.stringify(r6));
     // No teto exato cabe (a leitura estrita do motor é que decide).
     const exato = '{"v":1,"tipo":"tirar","peca":1}' + " ".repeat(PADRAO.tetoIntencao - 31);
     const r3 = await chamar(a.url, a.jwt, p, exato);
