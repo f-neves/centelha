@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use centelha_grid::Point;
+use centelha_grid::board::Bump;
 use centelha_grid::board::EventKind;
 use centelha_grid::board::number::{Key, renumber_kind, renumber_order, to_audience, to_engine};
 use centelha_grid::board::view::Audience;
@@ -30,14 +31,14 @@ fn the_hide_events_are_renumbered() {
         renumber_kind(
             &EventKind::Bumped {
                 piece: 3,
-                into: 4,
+                into: Bump::Piece(4),
                 pos: at
             },
             &f
         ),
         EventKind::Bumped {
             piece: 103,
-            into: 104,
+            into: Bump::Piece(104),
             pos: at
         }
     );

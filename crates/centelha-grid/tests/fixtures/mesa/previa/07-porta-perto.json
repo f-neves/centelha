@@ -1,0 +1,1 @@
+{"chamada":"previa","vista_passo":6,"papel":"jogador:7","intencao":{"v":1,"tipo":"porta","peca":3678285863,"muro":1,"acao":"abrir"},"resposta":{"eventos":[{"tipo":"porta","muro":1,"estado":"aberta","revelou":false}]}}

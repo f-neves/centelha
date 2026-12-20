@@ -33,12 +33,13 @@ use crate::tick::{Body, Order};
 pub mod batch;
 mod intent;
 pub mod number;
+pub mod preview;
 pub mod view;
 pub mod wire;
 
 pub use intent::{
-    ApplyError, EVENT_VERSION, Entering, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role, apply,
-    replay, undo, validate,
+    ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role,
+    apply, replay, undo, validate,
 };
 
 /// A marca do começo do instantâneo.

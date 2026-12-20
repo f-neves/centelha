@@ -30,8 +30,8 @@ use super::batch::{
 use super::number::{Key, renumber_batch, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
-    ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, MAX_PIECES,
-    Owner, Piece, Refusal, Role,
+    ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent,
+    MAX_PIECES, Owner, Piece, Refusal, Role,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -528,12 +528,12 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 .flag(*shows_intents);
         }
         EventKind::Bumped { piece, into, pos } => {
-            o.key("peca")
-                .int(i64::from(*piece))
-                .key("em")
-                .int(i64::from(*into))
-                .key("pos")
-                .point(*pos);
+            o.key("peca").int(i64::from(*piece)).key("em").open();
+            match into {
+                Bump::Piece(q) => o.key("peca").int(i64::from(*q)),
+                Bump::Wall(w) => o.key("muro").index(*w),
+            };
+            o.close().key("pos").point(*pos);
         }
         EventKind::Removed { piece }
         | EventKind::Shown { piece }
@@ -1287,7 +1287,7 @@ fn kind_from(
             },
             "esbarrou" => EventKind::Bumped {
                 piece: f.u32("peca")?,
-                into: f.u32("em")?,
+                into: read_bump(f.get("em")?)?,
                 pos: f.point("pos")?,
             },
             "sem_aliado" => EventKind::Unallied {
@@ -1314,6 +1314,15 @@ fn seq_of(v: &Json) -> Result<u64, WireError> {
         .ok_or(WireError::MissingField("seq"))?;
     let n = int_of(s, "seq", 0, i64::try_from(MAX_SAFE).unwrap_or(i64::MAX))?;
     u64::try_from(n).map_err(|_| WireError::OutOfRange("seq"))
+}
+
+/// O `em` do `esbarrou`: `{"peca": n}` ou `{"muro": n}`.
+fn read_bump(v: &Json) -> Result<Bump, WireError> {
+    if let Ok(f) = Fields::of(v, "em", &["peca"], &[]) {
+        return Ok(Bump::Piece(f.u32("peca")?));
+    }
+    let f = Fields::of(v, "em", &["muro"], &[])?;
+    Ok(Bump::Wall(wall(&f)?))
 }
 
 fn wall(f: &Fields<'_>) -> Result<usize, WireError> {
@@ -1569,6 +1578,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("lado").int(i64::from(q.side));
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
+    o.key("aliado").flag(q.ally);
     if let Some(own) = &q.own {
         o.key("dono");
         owner_word(o, own.owner);
@@ -1781,6 +1791,10 @@ fn write_view(o: &mut Out, v: &View) {
     o.open().key("v").int(i64::from(VIEW_VERSION));
     o.key("audiencia").word(audience_word(v.audience));
     o.key("tick").int(i64::from(v.tick));
+    o.key("modo").word(match v.mode {
+        Mode::Pgr => "pgr",
+        Mode::Simplified => "simplificado",
+    });
     o.key("pecas").list();
     for q in &v.pieces {
         write_seen(o, q);
@@ -1828,8 +1842,8 @@ fn owner_of(v: &Json) -> Result<Owner, WireError> {
 }
 
 /// Os campos do corpo, que toda peça da vista tem.
-const SEEN_BODY: [&str; 8] = [
-    "peca", "pos", "direcao", "raio", "altura", "lado", "de_pe", "apoio",
+const SEEN_BODY: [&str; 9] = [
+    "peca", "pos", "direcao", "raio", "altura", "lado", "de_pe", "apoio", "aliado",
 ];
 
 /// Os campos do dono, que só a peça do grupo tem, todos juntos.
@@ -1844,7 +1858,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         1 => Support::Quadruped,
         _ => Support::Other,
     };
-    // a peça de fora do grupo tem só os 8 campos do corpo; a do grupo, os 13
+    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 14
     let own = if f.0.iter().any(|(k, _)| k == "dono") {
         let p = Fields::of(
             f.get("passos")?,
@@ -1903,6 +1917,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         side: f.u32("lado")?,
         standing: f.flag("de_pe")?,
         support,
+        ally: f.flag("aliado")?,
         own,
     })
 }
@@ -1930,7 +1945,15 @@ fn read_view(v: &Json) -> Result<View, WireError> {
     let f = Fields::of(
         v,
         "vista",
-        &["v", "audiencia", "tick", "pecas", "portas", "marcas"],
+        &[
+            "v",
+            "audiencia",
+            "tick",
+            "modo",
+            "pecas",
+            "portas",
+            "marcas",
+        ],
         &[],
     )?;
     match f.get("v")? {
@@ -1964,6 +1987,10 @@ fn read_view(v: &Json) -> Result<View, WireError> {
     Ok(View {
         audience,
         tick: f.u32("tick")?,
+        mode: match f.word("modo", &["pgr", "simplificado"])? {
+            0 => Mode::Pgr,
+            _ => Mode::Simplified,
+        },
         pieces,
         doors,
         marks,
@@ -2410,6 +2437,32 @@ pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) ->
     run().unwrap_or_else(|f| f.json("recusa"))
 }
 
+/// A prévia do jogador (ADR 0018, item 11, fatia c3; [`super::preview`]): a intenção `intent_json` de quem pede
+/// (`role`) pela vista que o navegador tem (`view_json`, nos números que ela traz, e a intenção nos mesmos) e pelo
+/// mapa dos jogadores (`players_map_json`). Devolve `{"eventos":[...]}`, os eventos sem `v` e sem `seq`, como na
+/// narração, ou `{"recusa","frase"}`, a mesma do servidor fora das divergências aceitas. A vista que não se lê
+/// dá `vista_invalida`.
+pub fn preview(view_json: &str, players_map_json: &str, role: &str, intent_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let role = read_role(role)?;
+        let map = read_map(players_map_json)?;
+        let view = view_from_json(view_json).map_err(|e| Fail::new("vista_invalida", e))?;
+        let intent = intent_from_json(intent_json)?;
+        let kinds = super::preview::preview(&view, &map, role, &intent)?;
+        let mut o = Out::default();
+        o.open().key("eventos").list();
+        for k in &kinds {
+            o.open();
+            write_kind(&mut o, k, true);
+            o.close();
+        }
+        o.end();
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
+}
+
 /// O Mestre desfaz o evento `seq` (o último que ainda vale): `base` é o instantâneo do começo de um Tick, ou o do
 /// combate novo, e `log_json` a lista dos eventos depois dele ([`log_from_json`]). Devolve
 /// `{"eventos":[desfeito],"hash","instantaneo"}`, ou `{"recusa","frase"}`.
@@ -2704,6 +2757,7 @@ mod tests {
         Some(View {
             audience: Audience::Players,
             tick: 14,
+            mode: crate::clock::Mode::Pgr,
             pieces: vec![SeenPiece {
                 piece: 1,
                 pos: Point::new(300, 450).ok()?,
@@ -2712,6 +2766,7 @@ mod tests {
                 height: 170,
                 side: 0,
                 standing: true,
+                ally: false,
                 support: Support::Biped,
                 own: Some(Own {
                     owner: super::Owner::Player(7),

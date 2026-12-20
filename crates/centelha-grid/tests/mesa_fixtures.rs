@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
-use centelha_grid::board::{Board, Entering, Event, EventKind, Intent, Owner, Piece};
+use centelha_grid::board::{Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece};
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
 };
@@ -243,6 +243,22 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("sem_aliado".into(), EventKind::Unallied { piece: 3 }),
+        (
+            "esbarrou-peca".into(),
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(4),
+                pos: p(250, 380),
+            },
+        ),
+        (
+            "esbarrou-muro".into(),
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Wall(1),
+                pos: p(470, 450),
+            },
+        ),
     ]
 }
 
@@ -577,7 +593,8 @@ fn scenario(map_json: &str) -> Scene {
         Some("nao_e_sua"),
     );
     assert_eq!(other, none);
-    // 10 e 11: a secreta escondida (aberta) e o muro comum, a mesma recusa na porta
+    // 10 e 11: a secreta escondida (aberta) e o muro comum, a mesma recusa na porta. O jogador numera os muros
+    // pelo mapa dos jogadores, onde a secreta e o muro 3 do Mestre são um muro só, o 2, e o muro 0 é o 0
     let close = |wall| Intent::Door {
         piece: Some(2),
         wall,
@@ -592,7 +609,7 @@ fn scenario(map_json: &str) -> Scene {
     let wall = s.intent(
         "porta-no-muro",
         "jogador:8",
-        &close(3),
+        &close(0),
         Some("porta_nao_e_abertura"),
     );
     assert_eq!(secret, wall);
@@ -852,7 +869,7 @@ fn scenario(map_json: &str) -> Scene {
     );
     assert_eq!(r["eventos"][0]["tipo"], Value::from("movida"));
     assert_eq!(r["eventos"][1]["tipo"], Value::from("esbarrou"));
-    assert_eq!(r["eventos"][1]["em"], Value::from(4));
+    assert_eq!(r["eventos"][1]["em"]["peca"], Value::from(4));
     s
 }
 
@@ -1369,6 +1386,115 @@ fn batches(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// Troca os números de peça (`peca`, `alvo`) do JSON da intenção pelos da audiência dos jogadores.
+fn to_players(v: &mut Value) {
+    match v {
+        Value::Object(o) => {
+            for (k, x) in o.iter_mut() {
+                match (k.as_str(), x.as_u64()) {
+                    ("peca" | "alvo", Some(n)) => {
+                        let n = u32::try_from(n).unwrap_or_else(|_| bad("peca"));
+                        *x = json(&wire::audience_number(KEY, "jogadores", n))["numero"].clone();
+                    }
+                    _ => to_players(x),
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(to_players),
+        _ => {}
+    }
+}
+
+/// A prévia do jogador (ADR 0018, item 11, fatia c3): cada intenção de jogador da partida, pela vista que o grupo
+/// tinha antes dela (a de `vistas/`, encadeada) e pelo mapa dos jogadores, nos números da audiência. A recusa é a
+/// do servidor, código e frase; e a intenção que vale vale na prévia, com os mesmos eventos, fora a divergência
+/// aceita que a partida tem: a rota que o servidor corta na escondida (o `esbarrou`) passa inteira na prévia.
+fn previews(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let map = Map::from_json(&s.map_json).unwrap_or_else(|e| bad(&format!("{e}")));
+    let mut chain = Vec::new();
+    let mut before = String::new();
+    for snap in &s.snapshots {
+        let got = json(&wire::view(snap, &s.map_json, "jogadores", &before, KEY));
+        before = text(&got["vista"]);
+        chain.push(before.clone());
+    }
+    let mut players = None;
+    for (name, file) in &s.files {
+        let Some(rest) = name.strip_prefix("cenario/") else {
+            continue;
+        };
+        let f = json(file);
+        let role = f["papel"].as_str().unwrap_or("");
+        if f["chamada"] != "intencao" || !role.starts_with("jogador:") {
+            continue;
+        }
+        let n: usize = rest[..2].parse().unwrap_or_else(|_| bad(name));
+        let board = Board::decode(&s.snapshots[n - 1]).unwrap_or_else(|e| bad(&format!("{e}")));
+        let map_json = board.doors().players_map(&map).0.to_json();
+        // o mapa dos jogadores não muda na partida: vai uma vez, em `mapa-jogadores.json`
+        assert!(players.as_ref().is_none_or(|p| p == &map_json), "{name}");
+        players = Some(map_json.clone());
+        let mut intent = f["intencao"].clone();
+        to_players(&mut intent);
+        let intent = text(&intent);
+        let reply = wire::preview(&chain[n - 1], &map_json, role, &intent);
+        let got = json(&reply);
+        let server = &f["resposta"];
+        assert_eq!(got.get("recusa"), server.get("recusa"), "{name}: {reply}");
+        assert_eq!(got.get("frase"), server.get("frase"), "{name}: {reply}");
+        if server.get("recusa").is_none() {
+            let kinds = |v: &Value| -> Vec<Value> {
+                v["eventos"]
+                    .as_array()
+                    .map(|l| {
+                        l.iter()
+                            .map(|e| {
+                                let mut e = e.clone();
+                                if let Some(o) = e.as_object_mut() {
+                                    o.retain(|k, _| k != "v" && k != "seq");
+                                }
+                                e
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            };
+            // os eventos do servidor nos números da audiência
+            let mut theirs = Value::Array(kinds(server));
+            to_players(&mut theirs);
+            let bumped = theirs
+                .as_array()
+                .and_then(|l| l.last())
+                .is_some_and(|e| e["tipo"] == "esbarrou");
+            if bumped {
+                // a prévia anda a rota pedida, que começa onde a do servidor começa
+                let ours = kinds(&got);
+                assert_eq!(ours.len(), 1, "{name}: {reply}");
+                assert_eq!(ours[0]["tipo"], "movida", "{name}: {reply}");
+                assert_eq!(ours[0]["caminho"][0], theirs[0]["caminho"][0], "{name}");
+                assert_eq!(
+                    f["intencao"]["rota"].as_array().map(Vec::len),
+                    ours[0]["caminho"].as_array().map(Vec::len),
+                    "{name}"
+                );
+            } else {
+                assert_eq!(Value::Array(kinds(&got)), theirs, "{name}: {reply}");
+            }
+        }
+        files.insert(
+            format!("previa/{rest}"),
+            format!(
+                r#"{{"chamada":"previa","vista_passo":{},"papel":"{role}","intencao":{intent},"resposta":{reply}}}"#,
+                n - 1
+            ),
+        );
+    }
+    if let Some(p) = players {
+        files.insert("mapa-jogadores.json".to_string(), p);
+    }
+    files
+}
 /// O número por audiência (ADR 0018, item 13): o vetor fixo da permutação, para o servidor e o Node conferirem a
 /// mesma conta, com os extremos e as duas chaves; a volta de um número da vista à peça; e as recusas da volta.
 fn numbers(s: &Scene) -> BTreeMap<String, String> {
@@ -1499,6 +1625,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(views(&s));
     files.extend(batches(&s));
     files.extend(numbers(&s));
+    files.extend(previews(&s));
     files.extend(s.files);
     files
 }

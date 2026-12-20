@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::board::{
-    ApplyError, Board, EVENT_VERSION, Event, EventKind, Intent, Owner, Piece, ROUTE_MAX, Refusal,
-    Role, apply, validate,
+    ApplyError, Board, Bump, EVENT_VERSION, Event, EventKind, Intent, Owner, Piece, ROUTE_MAX,
+    Refusal, Role, apply, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Mode, OffBeat, Pace, step,
@@ -684,7 +684,7 @@ fn the_off_beat_move_stops_at_the_hidden() {
             },
             EventKind::Bumped {
                 piece: 1,
-                into: 9,
+                into: Bump::Piece(9),
                 pos: p(300, 350),
             },
         ])
