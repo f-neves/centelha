@@ -315,14 +315,13 @@ pub fn mode_name(m: Mode) -> &'static str {
     }
 }
 
-/// A fita: o relógio do motor, os Ticks que já passaram e o Tick em que cada peça declarou a ação em curso.
+/// A fita: o relógio do motor e os Ticks que já passaram. O Tick em que cada peça declarou a ação em curso vem
+/// do próprio relógio (`Clock::declared_at`).
 #[derive(Debug, Clone)]
 pub struct Fita {
     clock: Clock,
     pieces: usize,
     history: Vec<Column>,
-    /// O Tick da última declaração de cada peça: o contrapé da ação é o desse Tick.
-    declared_at: Vec<Option<u32>>,
 }
 
 impl Fita {
@@ -354,7 +353,6 @@ impl Fita {
             clock,
             pieces,
             history: Vec::new(),
-            declared_at: vec![None; pieces],
         }
     }
 
@@ -381,20 +379,14 @@ impl Fita {
             .collect()
     }
 
-    fn mark_declared(&mut self, piece: usize) {
-        let tick = self.clock.tick();
-        if let Some(slot) = self.declared_at.get_mut(piece) {
-            *slot = Some(tick);
-        }
-    }
-
     /// O relógio (só leitura).
     pub fn clock(&self) -> &Clock {
         &self.clock
     }
 
-    /// A coluna do Tick de agora de um relógio, com o Tick da declaração de cada peça.
-    fn column(clock: &Clock, pieces: usize, declared_at: &[Option<u32>]) -> Column {
+    /// A coluna do Tick de agora de um relógio. O contrapé da ação é o do Tick em que o relógio diz que ela foi
+    /// declarada.
+    fn column(clock: &Clock, pieces: usize) -> Column {
         let now = clock.tick();
         let cells = (0..pieces)
             .map(|i| {
@@ -409,19 +401,10 @@ impl Fita {
                     Some(ActionKind::Jump) if acting => Some(Movement::Jump),
                     _ => None,
                 };
-                let action_off_balance = declared_at
-                    .get(i)
-                    .copied()
-                    .flatten()
+                let action_off_balance = clock
+                    .declared_at(id)
                     .filter(|_| acting)
                     .and_then(|t| clock.off_balance(id, t));
-                // conferência provisória da G023: a cópia da tela e o relógio do motor
-                let copy = declared_at.get(i).copied().flatten().filter(|_| acting);
-                let engine = clock.declared_at(id).filter(|_| acting);
-                assert_eq!(copy, engine, "G023: cópia e relógio discordam na peça {i}, Tick {now}, fase {phase:?}");
-                if acting {
-                    assert!(engine.is_some(), "G023: peça {i} agindo sem Tick no relógio");
-                }
                 Some(Cell {
                     phase,
                     guard: clock.guard(id)?,
@@ -448,7 +431,6 @@ impl Fita {
                 action: strike(t, w, d.charge),
             })
             .map_err(|e| e.to_string())?;
-        self.mark_declared(piece);
         Ok(t)
     }
 
@@ -468,7 +450,6 @@ impl Fita {
                 },
             })
             .map_err(|e| e.to_string())?;
-        self.mark_declared(piece);
         Ok(())
     }
 
@@ -487,8 +468,7 @@ impl Fita {
         field: Field<'_>,
         paces: &ById<Pace>,
     ) -> StepOutcome {
-        self.history
-            .push(Self::column(&self.clock, self.pieces, &self.declared_at));
+        self.history.push(Self::column(&self.clock, self.pieces));
         step(&mut self.clock, bodies, orders, field, paces)
     }
 
@@ -506,7 +486,7 @@ impl Fita {
         let (none_b, none_o, none_p) = (BTreeMap::new(), BTreeMap::new(), ById::new());
         while ahead.tick() < first.saturating_add(count) {
             if ahead.tick() >= first {
-                out.push(Self::column(&ahead, self.pieces, &self.declared_at));
+                out.push(Self::column(&ahead, self.pieces));
             }
             step(&mut ahead, &none_b, &none_o, Field::default(), &none_p);
         }
