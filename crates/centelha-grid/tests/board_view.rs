@@ -9,7 +9,7 @@ use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_j
 use std::time::Instant;
 
 use centelha_grid::board::{
-    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
+    Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
 use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
@@ -558,7 +558,11 @@ fn the_cut_stays_clear_beside_a_wall_and_a_seen_piece() {
                 let kinds: Vec<EventKind> = events.iter().map(|e| e.kind.clone()).collect();
                 let [
                     EventKind::Moved { path, .. },
-                    EventKind::Bumped { into: 3, pos, .. },
+                    EventKind::Bumped {
+                        into: Bump::Piece(3),
+                        pos,
+                        ..
+                    },
                 ] = kinds.as_slice()
                 else {
                     return bad(&format!("{side} {start} {i}: {kinds:?}"));
@@ -581,17 +585,17 @@ fn the_cut_stays_clear_beside_a_wall_and_a_seen_piece() {
                 for kind in [
                     EventKind::Bumped {
                         piece: 1,
-                        into: 3,
+                        into: Bump::Piece(3),
                         pos: a,
                     },
                     EventKind::Bumped {
                         piece: 1,
-                        into: 1,
+                        into: Bump::Piece(1),
                         pos: here,
                     },
                     EventKind::Bumped {
                         piece: 1,
-                        into: 99,
+                        into: Bump::Piece(99),
                         pos: here,
                     },
                 ] {
@@ -683,7 +687,7 @@ fn the_bump_names_the_lower_number() {
             },
             EventKind::Bumped {
                 piece: 1,
-                into: 3,
+                into: Bump::Piece(3),
                 pos: p(260, 450)
             }
         ])
@@ -731,7 +735,7 @@ fn the_route_stops_at_the_unseen() {
     assert!(
         matches!(cut.as_slice(), [
             EventKind::Moved { piece: 1, path, .. },
-            EventKind::Bumped { piece: 1, into: 3, pos },
+            EventKind::Bumped { piece: 1, into: Bump::Piece(3), pos },
         ] if *path == vec![p(300, 450), p(300, 600)] && *pos == p(300, 600)),
         "{cut:?}"
     );
@@ -760,7 +764,7 @@ fn the_route_stops_at_the_unseen() {
         kinds(&b, Role::Player(7), &down),
         Ok(vec![EventKind::Bumped {
             piece: 1,
-            into: 3,
+            into: Bump::Piece(3),
             pos: p(300, 450)
         }])
     );
@@ -777,7 +781,7 @@ fn the_route_stops_at_the_unseen() {
     assert!(
         matches!(got.as_ref().map(Vec::as_slice), Ok([
             EventKind::Moved { path, .. },
-            EventKind::Bumped { into: 4, pos, .. },
+            EventKind::Bumped { into: Bump::Piece(4), pos, .. },
         ]) if path.len() == 4 && path.last() == Some(&p(250, 200)) && *pos == p(250, 200)),
         "{got:?}"
     );
@@ -1612,7 +1616,7 @@ proptest! {
                 (Ok(x), Ok(y)) => {
                     if x != y {
                         // o B parou antes: o esbarrou no fim, numa peça que só o B tem
-                        let bumped = matches!(y.last(), Some(EventKind::Bumped { into, .. }) if *into >= 5);
+                        let bumped = matches!(y.last(), Some(EventKind::Bumped { into: Bump::Piece(q), .. }) if *q >= 5);
                         prop_assert!(bumped, "{:?} {:?}", x, y);
                     }
                     // onde a peça parou não invade nada: o Mestre, que é recusado por toda peça de pé, anda a mesma

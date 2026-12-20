@@ -1268,6 +1268,7 @@ fn arb_view() -> impl Strategy<Value = View> {
             let mut v = View {
                 audience: Audience::Players,
                 tick,
+                mode: Mode::Pgr,
                 pieces: Vec::new(),
                 doors: Vec::new(),
                 marks: Vec::new(),

@@ -30,8 +30,8 @@ use super::batch::{
 use super::number::{Key, renumber_batch, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
-    ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, MAX_PIECES,
-    Owner, Piece, Refusal, Role,
+    ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent,
+    MAX_PIECES, Owner, Piece, Refusal, Role,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -528,12 +528,12 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 .flag(*shows_intents);
         }
         EventKind::Bumped { piece, into, pos } => {
-            o.key("peca")
-                .int(i64::from(*piece))
-                .key("em")
-                .int(i64::from(*into))
-                .key("pos")
-                .point(*pos);
+            o.key("peca").int(i64::from(*piece)).key("em").open();
+            match into {
+                Bump::Piece(q) => o.key("peca").int(i64::from(*q)),
+                Bump::Wall(w) => o.key("muro").index(*w),
+            };
+            o.close().key("pos").point(*pos);
         }
         EventKind::Removed { piece }
         | EventKind::Shown { piece }
@@ -1287,7 +1287,7 @@ fn kind_from(
             },
             "esbarrou" => EventKind::Bumped {
                 piece: f.u32("peca")?,
-                into: f.u32("em")?,
+                into: read_bump(f.get("em")?)?,
                 pos: f.point("pos")?,
             },
             "sem_aliado" => EventKind::Unallied {
@@ -1314,6 +1314,15 @@ fn seq_of(v: &Json) -> Result<u64, WireError> {
         .ok_or(WireError::MissingField("seq"))?;
     let n = int_of(s, "seq", 0, i64::try_from(MAX_SAFE).unwrap_or(i64::MAX))?;
     u64::try_from(n).map_err(|_| WireError::OutOfRange("seq"))
+}
+
+/// O `em` do `esbarrou`: `{"peca": n}` ou `{"muro": n}`.
+fn read_bump(v: &Json) -> Result<Bump, WireError> {
+    if let Ok(f) = Fields::of(v, "em", &["peca"], &[]) {
+        return Ok(Bump::Piece(f.u32("peca")?));
+    }
+    let f = Fields::of(v, "em", &["muro"], &[])?;
+    Ok(Bump::Wall(wall(&f)?))
 }
 
 fn wall(f: &Fields<'_>) -> Result<usize, WireError> {
@@ -1781,6 +1790,10 @@ fn write_view(o: &mut Out, v: &View) {
     o.open().key("v").int(i64::from(VIEW_VERSION));
     o.key("audiencia").word(audience_word(v.audience));
     o.key("tick").int(i64::from(v.tick));
+    o.key("modo").word(match v.mode {
+        Mode::Pgr => "pgr",
+        Mode::Simplified => "simplificado",
+    });
     o.key("pecas").list();
     for q in &v.pieces {
         write_seen(o, q);
@@ -1930,7 +1943,15 @@ fn read_view(v: &Json) -> Result<View, WireError> {
     let f = Fields::of(
         v,
         "vista",
-        &["v", "audiencia", "tick", "pecas", "portas", "marcas"],
+        &[
+            "v",
+            "audiencia",
+            "tick",
+            "modo",
+            "pecas",
+            "portas",
+            "marcas",
+        ],
         &[],
     )?;
     match f.get("v")? {
@@ -1964,6 +1985,10 @@ fn read_view(v: &Json) -> Result<View, WireError> {
     Ok(View {
         audience,
         tick: f.u32("tick")?,
+        mode: match f.word("modo", &["pgr", "simplificado"])? {
+            0 => Mode::Pgr,
+            _ => Mode::Simplified,
+        },
         pieces,
         doors,
         marks,
@@ -2704,6 +2729,7 @@ mod tests {
         Some(View {
             audience: Audience::Players,
             tick: 14,
+            mode: crate::clock::Mode::Pgr,
             pieces: vec![SeenPiece {
                 piece: 1,
                 pos: Point::new(300, 450).ok()?,

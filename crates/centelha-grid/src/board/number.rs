@@ -14,9 +14,9 @@
 
 use core::fmt;
 
-use super::EventKind;
 use super::batch::{Change, ViewBatch};
 use super::view::{Audience, SeenPiece, View};
+use super::{Bump, EventKind};
 use crate::clock::ClockEvent;
 use crate::tick::Order;
 
@@ -226,7 +226,9 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         | EventKind::Unallied { piece } => *piece = f(*piece),
         EventKind::Bumped { piece, into, .. } => {
             *piece = f(*piece);
-            *into = f(*into);
+            if let Bump::Piece(q) = into {
+                *q = f(*q);
+            }
         }
         EventKind::Clock(c) => clock_mut(c, f),
         EventKind::Entered { entries } => {

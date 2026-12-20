@@ -38,7 +38,7 @@
 use std::collections::BTreeSet;
 
 use super::{Board, Owner, Piece, intent::viewer, write_order};
-use crate::clock::{Pace, PieceClock};
+use crate::clock::{Mode, Pace, PieceClock};
 use crate::door::sees_gap_middle;
 use crate::geometry::{Dir, Point};
 use crate::ground::Support;
@@ -132,6 +132,8 @@ pub struct View {
     pub audience: Audience,
     /// O Tick do relógio.
     pub tick: u32,
+    /// O sistema de tempo do combate (não é segredo; a prévia do navegador precisa dele).
+    pub mode: Mode,
     /// As peças do grupo e as que ele vê.
     pub pieces: Vec<SeenPiece>,
     /// As aberturas do mapa dos jogadores, com o estado conhecido.
@@ -288,6 +290,7 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     View {
         audience,
         tick: clock.tick(),
+        mode: clock.mode(),
         pieces,
         doors,
         marks,
@@ -297,13 +300,37 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
 /// As peças que a audiência vê agora: as da vista sem memória (as peças vistas não dependem da vista anterior). O
 /// `validate` do jogador lê só estas, para a recusa nunca dizer o que o grupo não vê (ADR 0018, item 11).
 pub fn seen(board: &Board, map: &Map, audience: Audience) -> BTreeSet<u32> {
-    let (players, _) = board.doors().players_map(map);
+    seen_now(board, map, audience).pieces
+}
+
+/// O que a audiência vê agora, sem memória: as peças e as aberturas.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Seen {
+    /// As peças vistas (as de [`seen`]).
+    pub pieces: BTreeSet<u32>,
+    /// As aberturas com o meio do vão à vista ([`sees_gap_middle`]), nos números dos muros de `map`.
+    pub doors: BTreeSet<usize>,
+}
+
+/// As peças e as aberturas que a audiência vê agora. O `validate` do jogador lê só isto: a porta fechada que o
+/// grupo não vê não recusa a rota, ela a corta (ADR 0018, item 11).
+pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
+    let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
-    sighted(board, &players, &states, audience)
-        .0
+    let (pieces, party) = sighted(board, &players, &states, audience);
+    let doors = players
+        .openings()
         .iter()
-        .map(|q| q.piece)
-        .collect()
+        .filter(|o| sees_gap_middle(&players, &states, &party, o.wall()))
+        .filter_map(|o| match origin.get(o.wall())?.as_slice() {
+            [w] => Some(*w),
+            _ => None,
+        })
+        .collect();
+    Seen {
+        pieces: pieces.iter().map(|q| q.piece).collect(),
+        doors,
+    }
 }
 
 fn len32(n: usize) -> u32 {
@@ -316,7 +343,7 @@ fn point(c: &mut Canonical, p: Point) {
 
 impl View {
     /// Os bytes canônicos da vista, que o hash lê: a versão (`u8`), a audiência (`u8`, 0 jogadores), o Tick
-    /// (`u32`) e as três listas, cada uma com a contagem (`u32`) na frente.
+    /// (`u32`), o modo (`u8`, 0 P/G/R, 1 simplificado) e as três listas, cada uma com a contagem (`u32`) na frente.
     /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé e o
     ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
     ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
@@ -330,7 +357,12 @@ impl View {
         c.u8(match self.audience {
             Audience::Players => 0,
         });
-        c.u32(self.tick).u32(len32(self.pieces.len()));
+        c.u32(self.tick)
+            .u8(match self.mode {
+                Mode::Pgr => 0,
+                Mode::Simplified => 1,
+            })
+            .u32(len32(self.pieces.len()));
         for q in &self.pieces {
             let (dx, dy) = q.facing.components();
             c.u32(q.piece);

@@ -852,7 +852,7 @@ fn scenario(map_json: &str) -> Scene {
     );
     assert_eq!(r["eventos"][0]["tipo"], Value::from("movida"));
     assert_eq!(r["eventos"][1]["tipo"], Value::from("esbarrou"));
-    assert_eq!(r["eventos"][1]["em"], Value::from(4));
+    assert_eq!(r["eventos"][1]["em"]["peca"], Value::from(4));
     s
 }
 
