@@ -248,7 +248,7 @@ impl Piece {
 }
 
 /// A ordem no hash ([`Board::write`]).
-fn write_order(o: &Order, c: &mut Canonical) {
+pub(crate) fn write_order(o: &Order, c: &mut Canonical) {
     match o {
         Order::GoTo { dest, speed, jump } => {
             c.u8(0)

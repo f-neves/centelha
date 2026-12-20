@@ -33,7 +33,7 @@ use super::{
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
-    Pace,
+    Pace, PieceClock, Running,
 };
 use crate::door::{DoorAction, DoorRefusal};
 use crate::geometry::{Dir, Point};
@@ -1455,7 +1455,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("lado").int(i64::from(q.side));
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
-    if let Some(own) = q.own {
+    if let Some(own) = &q.own {
         o.key("dono").int(i64::from(own.owner));
         o.key("alcance").int(i64::from(own.reach));
         o.key("passos")
@@ -1487,8 +1487,141 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
             Some(n) => o.int(i64::from(n)),
             None => o.null(),
         };
+        o.key("tempo");
+        match &own.time {
+            Some(t) => write_time(o, t),
+            None => {
+                o.null();
+            }
+        }
+        o.key("ordem");
+        match &own.order {
+            Some(order) => write_order(o, order),
+            None => {
+                o.null();
+            }
+        }
     }
     o.close();
+}
+
+fn opt_u32(o: &mut Out, v: Option<u32>) {
+    match v {
+        Some(n) => o.int(i64::from(n)),
+        None => o.null(),
+    };
+}
+
+/// O tempo da peça do grupo na vista: `{"acao","divida","fora_de_hora_usada","agiu","correndo","defesa_ate_agir",
+/// "desistiu","pago_cm","queda_ate","entrada"}`, com a `acao` `null` ou `{"acao","declarada","pausas"}`.
+fn write_time(o: &mut Out, t: &PieceClock) {
+    o.open().key("acao");
+    match &t.running {
+        None => {
+            o.null();
+        }
+        Some(r) => {
+            o.open().key("acao");
+            write_action(o, &r.action);
+            o.key("declarada").int(i64::from(r.declared_at));
+            o.key("pausas").list();
+            for &(start, len) in &r.pauses {
+                o.list().int(i64::from(start)).int(i64::from(len)).end();
+            }
+            o.end().close();
+        }
+    }
+    o.key("divida").int(i64::from(t.debt));
+    o.key("fora_de_hora_usada").flag(t.off_beat_used);
+    o.key("agiu").flag(t.acted);
+    o.key("correndo").int(i64::from(t.run_streak));
+    o.key("defesa_ate_agir").int(i64::from(t.guard_carry));
+    o.key("desistiu");
+    opt_u32(o, t.gave_up_at);
+    o.key("pago_cm").int(i64::from(t.move_paid));
+    o.key("queda_ate");
+    opt_u32(o, t.fall_until);
+    o.key("entrada");
+    match t.entry {
+        Some(e) => {
+            o.open().key("tick").int(i64::from(e.tick));
+            o.key("degraus").int(i64::from(e.steps)).close();
+        }
+        None => {
+            o.null();
+        }
+    }
+    o.close();
+}
+
+fn read_opt_u32(f: &Fields<'_>, key: &'static str) -> Result<Option<u32>, WireError> {
+    match f.get(key)? {
+        Json::Null => Ok(None),
+        n => Ok(Some(u32_of(n, key)?)),
+    }
+}
+
+fn read_time(v: &Json) -> Result<PieceClock, WireError> {
+    let f = Fields::of(
+        v,
+        "tempo",
+        &[
+            "acao",
+            "divida",
+            "fora_de_hora_usada",
+            "agiu",
+            "correndo",
+            "defesa_ate_agir",
+            "desistiu",
+            "pago_cm",
+            "queda_ate",
+            "entrada",
+        ],
+        &[],
+    )?;
+    let running = match f.get("acao")? {
+        Json::Null => None,
+        a => {
+            let g = Fields::of(a, "acao_em_curso", &["acao", "declarada", "pausas"], &[])?;
+            let mut pauses = Vec::new();
+            for p in g.list("pausas")? {
+                let Json::List(pair) = p else {
+                    return Err(WireError::WrongType("pausas"));
+                };
+                let [start, len] = pair.as_slice() else {
+                    return Err(WireError::BadValue("pausas"));
+                };
+                pauses.push((u32_of(start, "pausas")?, u32_of(len, "pausas")?));
+            }
+            Some(Running {
+                action: read_action(g.get("acao")?)?,
+                declared_at: g.u32("declarada")?,
+                pauses,
+            })
+        }
+    };
+    let entry = match f.get("entrada")? {
+        Json::Null => None,
+        e => {
+            let g = Fields::of(e, "entrada", &["tick", "degraus"], &[])?;
+            Some(Entry {
+                tick: g.u32("tick")?,
+                steps: g.u32("degraus")?,
+            })
+        }
+    };
+    Ok(PieceClock {
+        running,
+        debt: f.u32("divida")?,
+        off_beat_used: f.flag("fora_de_hora_usada")?,
+        acted: f.flag("agiu")?,
+        run_streak: f.u32("correndo")?,
+        guard_carry: f.i32("defesa_ate_agir")?,
+        gave_up_at: read_opt_u32(&f, "desistiu")?,
+        move_paid: f.i32("pago_cm")?,
+        fall_until: read_opt_u32(&f, "queda_ate")?,
+        entry,
+    })
 }
 
 fn write_doors(o: &mut Out, doors: &[KnownDoor]) {
@@ -1567,7 +1700,9 @@ const SEEN_BODY: [&str; 8] = [
 ];
 
 /// Os campos do dono, que só a peça do grupo tem, todos juntos.
-const SEEN_OWN: [&str; 5] = ["dono", "alcance", "passos", "fase", "golpe"];
+const SEEN_OWN: [&str; 7] = [
+    "dono", "alcance", "passos", "fase", "golpe", "tempo", "ordem",
+];
 
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
     let f = Fields::of(v, "peca_vista", &SEEN_BODY, &SEEN_OWN)?;
@@ -1612,6 +1747,14 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                 run_cm: p.i32("corrida")?,
             },
             phase,
+            time: match f.get("tempo")? {
+                Json::Null => None,
+                t => Some(read_time(t)?),
+            },
+            order: match f.get("ordem")? {
+                Json::Null => None,
+                o => Some(read_order(o)?),
+            },
         })
     } else if f.0.len() == SEEN_BODY.len() {
         None

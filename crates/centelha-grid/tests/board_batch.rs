@@ -14,7 +14,7 @@ use centelha_grid::board::{
     Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, apply, undo, validate,
 };
 use centelha_grid::clock::{
-    Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace,
+    Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace, PieceClock,
 };
 use centelha_grid::door::DoorAction;
 use centelha_grid::ground::{JumpDown, Support};
@@ -606,6 +606,116 @@ fn the_far_undo_leaves_no_batch() {
     assert_eq!(lot, Some(ViewBatch::Whole(v2)));
 }
 
+/// Cada tipo narrado deixa na vista o que tem de duradouro: o desfazer de cada um, numa luta à mão, manda a vista
+/// inteira (a entrada, declarar, o espelho, a ordem, o limiar, desistir, a queda, a ação fora de hora, "sem alvo",
+/// a movida e o fechamento do Tick).
+#[test]
+fn the_undo_of_each_narrated_kind() {
+    let (m, mut b) = table();
+    let base = b.clone();
+    let mut log: Vec<Event> = Vec::new();
+    let mut prev = view(&b, &m, None);
+    let mut kinds = Vec::new();
+    let mut run = |b: &mut Board, role: Role, intent: Intent| {
+        let events = act(b, &m, role, &intent);
+        log.extend(events.iter().cloned());
+        let (_, new) = step(&prev, b, &m, &events);
+        let last = events.last().cloned().unwrap_or_else(|| bad("evento"));
+        assert!(
+            !narrate(Audience::Players, b, &new, std::slice::from_ref(&last)).is_empty(),
+            "{intent:?}"
+        );
+        let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq)
+            .unwrap_or_else(|why| bad(&format!("{why}")));
+        let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &[undone]);
+        assert_ne!(json(&back), json(&new), "{intent:?}");
+        assert_eq!(lot, Some(ViewBatch::Whole(back)), "{intent:?}");
+        kinds.push(match &last.kind {
+            EventKind::Clock(c) => format!("{c:?}")
+                .split([' ', '{'])
+                .next()
+                .unwrap_or("")
+                .to_string(),
+            k => wire::event_name(k).to_string(),
+        });
+        prev = new;
+    };
+    let burst = Action {
+        timing: Timing::new(1, 3, 2).unwrap_or_else(|_| bad("régua")),
+        ..strike()
+    };
+    let me = Role::Player(7);
+    let you = Role::Player(8);
+    run(
+        &mut b,
+        me,
+        Intent::Move {
+            piece: 1,
+            route: vec![p(300, 450), p(320, 450)],
+            expect: p(300, 450),
+        },
+    );
+    run(
+        &mut b,
+        Role::Master,
+        Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)],
+        },
+    );
+    run(
+        &mut b,
+        me,
+        Intent::Declare {
+            piece: 1,
+            action: burst,
+        },
+    );
+    run(&mut b, Role::Master, Intent::Delay { piece: 1, ticks: 1 });
+    run(
+        &mut b,
+        me,
+        Intent::Order {
+            piece: 1,
+            order: Order::GoTo {
+                dest: p(300, 420),
+                speed: 100,
+                jump: false,
+            },
+        },
+    );
+    run(
+        &mut b,
+        you,
+        Intent::Declare {
+            piece: 2,
+            action: strike(),
+        },
+    );
+    run(&mut b, Role::Master, Intent::Dropped { piece: 2 });
+    run(
+        &mut b,
+        you,
+        Intent::Declare {
+            piece: 2,
+            action: strike(),
+        },
+    );
+    run(&mut b, you, Intent::GiveUp { piece: 2 });
+    run(&mut b, Role::Master, Intent::Fall { piece: 2, rest: 2 });
+    run(&mut b, Role::Master, Intent::OffBeat { piece: 2, ticks: 1 });
+    run(&mut b, Role::Master, Intent::CloseTick);
+    run(&mut b, Role::Master, Intent::CloseTick);
+    assert_eq!(b.clock().phase(1), Some(TimingPhase::Blow(0)));
+    run(&mut b, Role::Master, Intent::NoTarget { piece: 1 });
+    assert_eq!(
+        kinds,
+        [
+            "movida", "entrada", "Declare", "Delay", "ordem", "Declare", "Dropped", "Declare",
+            "GiveUp", "Fall", "OffBeat", "tick", "tick", "NoTarget"
+        ]
+    );
+}
+
 /// O lote que não casa com a vista não se aplica: o navegador pede a vista inteira.
 #[test]
 fn the_batch_that_does_not_fit() {
@@ -617,8 +727,8 @@ fn the_batch_that_does_not_fit() {
         pos: p(10, 10),
         tick: 1,
     });
-    let one = v.pieces[0];
-    let mut moved = one;
+    let one = v.pieces[0].clone();
+    let mut moved = one.clone();
     moved.pos = p(301, 450);
     let mark = v.marks[0];
     let lot = |changes: Vec<Change>| ViewBatch::Diff {
@@ -630,17 +740,23 @@ fn the_batch_that_does_not_fit() {
     for (changes, why) in [
         (vec![Change::Tick(v.tick)], BatchError::Same),
         (vec![Change::Vanished(8)], BatchError::Missing),
-        (vec![Change::Appeared(one)], BatchError::Missing),
+        (vec![Change::Appeared(one.clone())], BatchError::Missing),
         (
-            vec![Change::Changed(SeenPiece { piece: 8, ..one })],
+            vec![Change::Changed(SeenPiece {
+                piece: 8,
+                ..one.clone()
+            })],
             BatchError::Missing,
         ),
-        (vec![Change::Changed(one)], BatchError::Same),
+        (vec![Change::Changed(one.clone())], BatchError::Same),
         (vec![Change::Unmarked(8)], BatchError::Missing),
         (vec![Change::Marked(mark)], BatchError::Same),
         (vec![Change::Doors(doors)], BatchError::Same),
         (
-            vec![Change::Appeared(SeenPiece { piece: 9, ..one })],
+            vec![Change::Appeared(SeenPiece {
+                piece: 9,
+                ..one.clone()
+            })],
             BatchError::MarkInView,
         ),
         (
@@ -648,24 +764,33 @@ fn the_batch_that_does_not_fit() {
             BatchError::MarkInView,
         ),
         (
-            vec![Change::Changed(moved), Change::Tick(5)],
+            vec![Change::Changed(moved.clone()), Change::Tick(5)],
             BatchError::Order,
         ),
         (
             vec![
                 Change::Vanished(1),
-                Change::Appeared(SeenPiece { piece: 1, ..one }),
+                Change::Appeared(SeenPiece {
+                    piece: 1,
+                    ..one.clone()
+                }),
             ],
             BatchError::Order,
         ),
         (
-            vec![Change::Vanished(1), Change::Changed(moved)],
+            vec![Change::Vanished(1), Change::Changed(moved.clone())],
             BatchError::Order,
         ),
         (
             vec![
-                Change::Appeared(SeenPiece { piece: 8, ..one }),
-                Change::Changed(SeenPiece { piece: 8, ..moved }),
+                Change::Appeared(SeenPiece {
+                    piece: 8,
+                    ..one.clone()
+                }),
+                Change::Changed(SeenPiece {
+                    piece: 8,
+                    ..moved.clone()
+                }),
             ],
             BatchError::Order,
         ),
@@ -685,14 +810,27 @@ fn the_batch_that_does_not_fit() {
     // a vista que passaria de 1.024 peças
     let mut full = v.clone();
     full.marks.clear();
-    full.pieces = (1..=1023).map(|n| SeenPiece { piece: n, ..one }).collect();
-    let more = |n| lot(vec![Change::Appeared(SeenPiece { piece: n, ..one })]);
+    full.pieces = (1..=1023)
+        .map(|n| SeenPiece {
+            piece: n,
+            ..one.clone()
+        })
+        .collect();
+    let more = |n| {
+        lot(vec![Change::Appeared(SeenPiece {
+            piece: n,
+            ..one.clone()
+        })])
+    };
     let at_cap = apply_batch(&full, &more(2000)).unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!(at_cap.pieces.len(), 1024);
     assert_eq!(apply_batch(&at_cap, &more(2001)), Err(BatchError::TooMany));
     // e o que casa
-    let got = apply_batch(&v, &lot(vec![Change::Tick(5), Change::Changed(moved)]))
-        .unwrap_or_else(|e| bad(&format!("{e}")));
+    let got = apply_batch(
+        &v,
+        &lot(vec![Change::Tick(5), Change::Changed(moved.clone())]),
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!((got.tick, got.pieces[0].pos), (5, p(301, 450)));
     // a narração sozinha se aplica e não muda a vista
     let only = ViewBatch::Diff {
@@ -736,14 +874,20 @@ fn the_batch_json() {
     );
     assert_eq!(batch_from_json(&text), Ok(lot.clone()));
     // cada op, ida e volta
-    let one = v0.pieces[0];
+    let one = v0.pieces[0].clone();
     let all = ViewBatch::Diff {
         audience: Audience::Players,
         changes: vec![
             Change::Tick(3),
             Change::Vanished(2),
-            Change::Appeared(SeenPiece { piece: 4, ..one }),
-            Change::Changed(SeenPiece { own: None, ..one }),
+            Change::Appeared(SeenPiece {
+                piece: 4,
+                ..one.clone()
+            }),
+            Change::Changed(SeenPiece {
+                own: None,
+                ..one.clone()
+            }),
             Change::Unmarked(4),
             Change::Marked(LastSeen {
                 piece: 2,
@@ -950,6 +1094,12 @@ fn arb_view() -> impl Strategy<Value = View> {
                                 run_cm: 900,
                             },
                             phase: (k == 2).then_some(TimingPhase::Blow(side)),
+                            time: (k == 1).then(PieceClock::default),
+                            order: (k == 0).then_some(Order::GoTo {
+                                dest: p(1, 1),
+                                speed: 100,
+                                jump: false,
+                            }),
                         }),
                     }),
                     _ => v.marks.push(LastSeen {
@@ -1067,8 +1217,148 @@ fn intent_of(b: &Board, &(kind, id, x, y, wall, flag): &Pick) -> (Role, Intent) 
     (player, intent)
 }
 
+/// Uma intenção de luta sorteada: o tipo, a peça, um lugar e um número pequeno.
+type Fight = (u8, u32, i32, i32, u32);
+
+fn arb_fight() -> impl Strategy<Value = Fight> {
+    (0..16_u8, 1..6_u32, 30..970_i32, 30..970_i32, 0..4_u32)
+}
+
+/// A intenção de luta e quem a faz: o dono, quando a peça é de jogador e o sorteio pede; senão o Mestre.
+fn fight_of(b: &Board, &(kind, id, x, y, n): &Fight) -> (Role, Intent) {
+    let role = match b.pieces().get(id).map(|q| q.owner) {
+        Some(Owner::Player(m)) if n % 2 == 0 => Role::Player(m),
+        _ => Role::Master,
+    };
+    let from = b.pieces().get(id).map_or(p(x, y), |q| q.pos);
+    let intent = match kind {
+        0 | 1 => Intent::Declare {
+            piece: id,
+            action: strike(),
+        },
+        2 => Intent::GiveUp { piece: id },
+        3 => Intent::OffBeat {
+            piece: id,
+            ticks: n + 1,
+        },
+        4 => Intent::Delay {
+            piece: id,
+            ticks: n + 1,
+        },
+        5 => Intent::Dropped { piece: id },
+        6 => Intent::NoTarget { piece: id },
+        7 => Intent::Fall { piece: id, rest: n },
+        8 => Intent::OffBeatMove {
+            piece: id,
+            route: vec![from, p(x, y)],
+            expect: from,
+            area: n == 0,
+        },
+        9 | 10 => Intent::CloseTick,
+        11 => Intent::Order {
+            piece: id,
+            order: Order::GoTo {
+                dest: p(x, y),
+                speed: 100,
+                jump: false,
+            },
+        },
+        12 => Intent::Order {
+            piece: id,
+            order: Order::Follow {
+                target: n + 2,
+                speed: 100,
+            },
+        },
+        13 => Intent::Move {
+            piece: id,
+            route: vec![from, p(x, y)],
+            expect: from,
+        },
+        14 => Intent::Reposition {
+            piece: id,
+            to: p(x, y),
+        },
+        _ => Intent::Face {
+            piece: id,
+            facing: dir(0, 1),
+        },
+    };
+    (role, intent)
+}
+
+/// O que o grupo tem de duradouro no estado: o Tick, e de cada peça do grupo o corpo, o tempo no relógio e a ordem.
+fn party_state(b: &Board) -> String {
+    let mut out = format!("{};", b.clock().tick());
+    for (&id, q) in b.pieces().iter() {
+        if matches!(q.owner, Owner::Player(_)) {
+            out.push_str(&format!(
+                "{id}:{q:?}:{:?}:{:?};",
+                b.clock().piece(id),
+                b.orders().get(id)
+            ));
+        }
+    }
+    out
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// Todo efeito duradouro de um evento narrado ao grupo está na vista (ADR 0018, item 7): numa luta sorteada,
+    /// desfazer o último evento de cada intenção dá lote quando o evento foi narrado e mudou o grupo (o desfazer
+    /// muda a vista, e vai a vista inteira); e o desfazer do evento que não foi narrado dá lote nulo quando a vista
+    /// não muda. O evento narrado que não muda nada no grupo (a queda sem Recuperação, o "sem alvo" sem golpe a
+    /// perder, a mesma ordem de novo) não deixa efeito, e o desfazer dele também não deixa lote.
+    #[test]
+    fn the_undo_of_a_narrated_event_changes_the_view(
+        picks in prop::collection::vec(arb_fight(), 1..30),
+    ) {
+        let (m, mut b) = table();
+        door(&mut b, &m, 1, DoorAction::Open);
+        master(
+            &mut b,
+            &m,
+            &Intent::Initiative {
+                rolls: vec![(1, 12, 6), (2, 12, 5), (3, 12, 4), (4, 12, 3), (5, 12, 2)],
+            },
+        );
+        let base = b.clone();
+        let mut log: Vec<Event> = Vec::new();
+        let mut prev = view(&b, &m, None);
+        for pick in &picks {
+            let (role, intent) = fight_of(&b, pick);
+            let Ok(events) = validate(&b, &m, role, &intent) else {
+                continue;
+            };
+            let Some(last) = events.last().cloned() else {
+                continue;
+            };
+            let mut before = b.clone();
+            for e in &events[..events.len() - 1] {
+                apply(&mut before, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+            }
+            let mut after = before.clone();
+            apply(&mut after, &m, &last).unwrap_or_else(|why| bad(&format!("{why}")));
+            log.extend(events.iter().cloned());
+            let (_, new) = step(&prev, &after, &m, &events);
+            let narrated = !narrate(Audience::Players, &after, &new, std::slice::from_ref(&last))
+                .is_empty();
+            let changed = party_state(&before) != party_state(&after);
+            let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq)
+                .unwrap_or_else(|why| bad(&format!("{why}")));
+            prop_assert_eq!(party_state(&restored), party_state(&before));
+            let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &[undone]);
+            if narrated && changed {
+                prop_assert!(lot.is_some(), "{:?}", last.kind);
+                prop_assert_eq!(lot, Some(ViewBatch::Whole(back)));
+            } else if json(&back) == json(&new) {
+                prop_assert_eq!(lot, None);
+            }
+            b = after;
+            prev = new;
+        }
+    }
 
     /// A prova central nas vistas sorteadas: a diferença de `a` para `b`, aplicada a `a`, dá `b`, com o mesmo JSON
     /// e o mesmo hash; e o lote lido do próprio JSON é o mesmo.

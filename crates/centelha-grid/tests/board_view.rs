@@ -130,7 +130,10 @@ fn the_wall_and_the_open_door() {
     assert_eq!(ids(&v), [1, 2], "a porta fechada tapa");
     assert!(v.pieces.iter().all(|q| q.own.is_some()));
     assert_eq!(
-        v.pieces.first().and_then(|q| q.own).map(|o| o.owner),
+        v.pieces
+            .first()
+            .and_then(|q| q.own.as_ref())
+            .map(|o| o.owner),
         Some(7)
     );
     assert_eq!(v.tick, 1);
@@ -138,7 +141,10 @@ fn the_wall_and_the_open_door() {
     let v = view(&b, &m, Some(&v));
     assert_eq!(ids(&v), [1, 2, 3], "pela porta aberta");
     let npc = v.pieces.iter().find(|q| q.piece == 3);
-    assert_eq!(npc.map(|q| (q.pos, q.own)), Some((p(700, 450), None)));
+    assert_eq!(
+        npc.map(|q| (q.pos, q.own.is_none())),
+        Some((p(700, 450), true))
+    );
     // no mapa dos jogadores a porta comum é o muro 1, e a secreta não é porta
     assert_eq!(
         v.doors
@@ -399,7 +405,7 @@ fn the_view_json() {
             r#"{"v":1,"audiencia":"jogadores","tick":1,"pecas":["#,
             r#"{"peca":1,"pos":[300,450],"direcao":[1,0],"raio":25,"altura":170,"lado":0,"de_pe":true,"#,
             r#""apoio":"bipede","dono":7,"alcance":100,"passos":{"batalha":250,"arranque":600,"corrida":900},"#,
-            r#""fase":null,"golpe":null},"#,
+            r#""fase":null,"golpe":null,"tempo":null,"ordem":null},"#,
             r#"{"peca":4,"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"#,
             r#""apoio":"bipede"}],"#,
             r#""portas":[{"muro":1,"pontas":[[500,400],[500,500]],"estado":"aberta"}],"#,
@@ -423,7 +429,11 @@ fn the_view_json() {
     let refused = [
         text.replace(r#""v":1"#, r#""v":2"#),
         text.replace(r#""audiencia":"jogadores""#, r#""audiencia":"mestre""#),
-        text.replace(r#""golpe":null}"#, r#""golpe":0}"#),
+        text.replace(r#""golpe":null,"tempo""#, r#""golpe":0,"tempo""#),
+        text.replace(r#","tempo":null"#, ""),
+        text.replace(r#","ordem":null"#, ""),
+        text.replace(r#""ordem":null"#, r#""ordem":1"#),
+        text.replace(r#""tempo":null"#, r#""tempo":{}"#),
         text.replace(r#""fase":null"#, r#""fase":"golpe""#),
         text.replace(
             r#""apoio":"bipede"}]"#,
@@ -522,7 +532,13 @@ fn the_phases() {
         let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
         assert_eq!(view_from_json(&text).ok(), Some(v.clone()), "{text}");
         let at = text.find(r#""fase":"#).unwrap_or_else(|| bad("fase"));
-        words.push(text[at..].split('}').next().unwrap_or("").to_string());
+        words.push(
+            text[at..]
+                .split(r#","tempo""#)
+                .next()
+                .unwrap_or("")
+                .to_string(),
+        );
         let mut c = Canonical::new();
         v.write(&mut c);
         hashes.push((c.as_bytes().to_vec(), v.hash()));

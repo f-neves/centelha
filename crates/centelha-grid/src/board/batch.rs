@@ -168,12 +168,12 @@ pub fn diff(a: &View, b: &View) -> Vec<Change> {
     }
     for q in &b.pieces {
         if piece_at(&a.pieces, q.piece).is_none() {
-            out.push(Change::Appeared(*q));
+            out.push(Change::Appeared(q.clone()));
         }
     }
     for q in &b.pieces {
         if piece_at(&a.pieces, q.piece).is_some_and(|p| p != q) {
-            out.push(Change::Changed(*q));
+            out.push(Change::Changed(q.clone()));
         }
     }
     for m in &a.marks {
@@ -237,12 +237,12 @@ pub fn apply_batch(v: &View, batch: &ViewBatch) -> Result<View, BatchError> {
             },
             Change::Appeared(q) => match out.pieces.binary_search_by_key(&q.piece, |p| p.piece) {
                 Ok(_) => return Err(BatchError::Missing),
-                Err(i) => out.pieces.insert(i, *q),
+                Err(i) => out.pieces.insert(i, q.clone()),
             },
             Change::Changed(q) => match out.pieces.binary_search_by_key(&q.piece, |p| p.piece) {
                 Err(_) => return Err(BatchError::Missing),
                 Ok(i) if out.pieces.get(i) == Some(q) => return Err(BatchError::Same),
-                Ok(i) => out.pieces[i] = *q,
+                Ok(i) => out.pieces[i] = q.clone(),
             },
             Change::Unmarked(id) => match out.marks.binary_search_by_key(id, |m| m.piece) {
                 Ok(i) => {

@@ -28,7 +28,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
    - **A visão** é a do motor: `sees_with_height` nos dois sentidos (CB3), sobre o mapa dos jogadores (`Doors::players_map`), com as portas no estado de agora. A porta secreta não revelada é muro para o grupo, mesmo aberta.
    - **As peças do grupo** vão sempre. Levam os campos do corpo e os do dono:
      - do corpo: `pos`, `direcao`, `raio`, `altura`, `lado`, `de_pe`, `apoio`;
-     - do dono: `dono`, `alcance`, `passos`, `fase` e `golpe` (a fase do relógio).
+     - do dono: `dono`, `alcance`, `passos`, `fase` e `golpe` (a fase do relógio), `tempo` (o tempo inteiro da peça no relógio) e `ordem` (a ordem de movimento do Tick), estes dois desde a fatia b (item 7, "O que fica na vista").
    - **As outras peças** vão só quando alguma peça do grupo as vê, e só com os campos do corpo. A peça não tapa a vista de outra.
    - **O que fica de fora** das peças de fora do grupo:
      - a fase do relógio (as declarações escondidas são da frente 4, N8);
@@ -48,7 +48,9 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 4. **A vista em JSON, versão 1.**
    - **A forma:**
      - `{"v":1,"audiencia":"jogadores","tick":T,"pecas":[...],"portas":[...],"marcas":[...]}`;
-     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe"`;
+     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe","tempo","ordem"`;
+     - o `tempo`: `null` fora do relógio, ou `{"acao","divida","fora_de_hora_usada","agiu","correndo","defesa_ate_agir","desistiu","pago_cm","queda_ate","entrada"}`, com a `acao` `null` ou `{"acao","declarada","pausas"}` (a ação com a grafia do evento `declarar`, o Tick da declaração e as pausas do espelho, `[início, Ticks]`), `desistiu` e `queda_ate` em Tick ou `null`, e a `entrada` `{"tick","degraus"}` ou `null`;
+     - a `ordem`: `null`, ou a ordem com a grafia do evento `ordem`;
      - a porta: `{"muro","pontas","estado"}`;
      - a marca: `{"peca","pos","tick"}`.
    - **A fase** é uma destas: `preparo`, `golpe`, `recuperacao`, `livre`, `divida`, `queda`, `fora_da_luta`. Vale `null` para a peça fora do relógio. O `golpe` traz o índice do golpe só na fase `golpe`, e `null` nas outras.
@@ -89,6 +91,25 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - o `tick` vai com o Tick, as recusas e os saltos das peças do grupo, sem as `posicoes` (a diferença já as dá);
      - não vão a `colocada`, a `retirada`, a `reposicionada` e a `virada`, que a diferença diz, nem a `porta`, porque o `muro` do evento é o número do Mestre e denunciaria a secreta;
      - nada de peça fora do grupo. A peça vista de fora do grupo que anda sai como `mudou`, sem o caminho. O caminho visível dela, para a animação, é pergunta ao autor para depois.
+   - **O que fica na vista** (decisão da coordenação de 20/12/2026): todo efeito duradouro de um evento narrado às peças do grupo está na vista. Assim o desfazer desse evento muda a vista e vai a vista inteira (item 8), sem entrada nova na chamada e sem o servidor saber o que foi narrado. Por isso a peça do grupo leva o `tempo` e a `ordem` (item 4).
+
+     | evento narrado | o que deixa de duradouro na peça do grupo | onde está na vista |
+     |---|---|---|
+     | `movida` | a posição | `pos` |
+     | `relogio`, declarar | a ação e o Tick dela; já agiu; a trava da ação fora de hora e a Defesa até agir voltam a zero | `tempo.acao`, `agiu`, `fora_de_hora_usada`, `defesa_ate_agir`, e a `fase` |
+     | `relogio`, fora de hora, andar e sair da área | a dívida, a trava (menos no sair da área) e os centímetros pagos no Tick | `divida`, `fora_de_hora_usada`, `pago_cm` |
+     | `relogio`, espelho | a pausa na ação | `tempo.acao.pausas` |
+     | `relogio`, limiar | a ação cai | `tempo.acao` |
+     | `relogio`, desistir | a ação cai; o Tick da desistência; na Corrida, o −4 até agir | `tempo.acao`, `desistiu`, `defesa_ate_agir` |
+     | `relogio`, sem alvo | a régua encurtada (os golpes que não saem) | `tempo.acao.acao.regua` |
+     | `relogio`, queda | a ação cai; o fim da Recuperação da queda | `tempo.acao`, `queda_ate` |
+     | `ordem` | a ordem para o Tick | `ordem` |
+     | `entrada` | a entrada no relógio (o Tick e os degraus) | `tempo.entrada`, e a `fase` |
+     | `tick` | o Tick; as posições; o avanço do relógio de cada peça (a ação que acaba, a dívida paga, os Ticks correndo) | `tick`, `pos`, `tempo`; as ordens do Tick caem |
+
+     - **O evento narrado que não muda nada** não deixa efeito, e o desfazer dele também não deixa lote: a queda com Recuperação 0, o "sem alvo" sem golpe a perder (o golpe único) e a mesma ordem dada de novo. O que a peça tinha não mudou, e a vista que o jogador tem continua certa.
+     - **A ordem que mira uma peça fora do grupo e fora da vista** não vai na vista, como não vai na narração. Quando o alvo entra na vista, a ordem aparece (`mudou`), porque passa a mirar uma peça que o grupo vê.
+     - **A prova:** numa luta sorteada (`the_undo_of_a_narrated_event_changes_the_view`), desfazer o último evento de cada intenção dá a vista inteira quando o evento foi narrado e mudou o grupo, e lote nulo quando não foi narrado e a vista não muda; e, à mão, o desfazer de cada tipo da tabela manda a vista inteira (`the_undo_of_each_narrated_kind`).
    - **O lote vazio não existe:** sem mudança e sem narração, o `filtrar` devolve `"lote": null`. O servidor não grava nada, o `aseq` não anda e a vista guardada fica a mesma (igual byte a byte). O que o Mestre faz longe da vista não deixa nem um lote vazio que denuncie a hora.
    - **O `aseq`** é do servidor: um contador por combate e por audiência, de 1 em 1 a cada lote gravado. O motor não o conhece. O navegador recebe `{"aseq","lote","hash_visao"}`; um buraco no `aseq` ou um hash diferente o fazem pedir a vista inteira.
    - **A leitura do lote** é estrita, até 8 MiB. Ela recusa a diferença fora da ordem, a operação repetida, a mesma peça em dois dos grupos `sumiu`, `apareceu` e `mudou`, a mesma marca em `sem_marca` e em `marca`, o lote vazio, o evento que a narração não traz e o `tick` narrado com as posições.
