@@ -8,7 +8,7 @@
 //!
 //! As divergências aceitas: a peça e a porta fechada que o grupo não vê não estão na vista, então a rota que o
 //! servidor corta no contato (com o `esbarrou`) passa na prévia; e o aliado escondido, olho do grupo que não está
-//! na vista, não conta para as portas vistas agora.
+//! na vista, não conta para as portas vistas agora. O aliado à vista vem marcado (`aliado`) e é olho.
 
 use std::collections::BTreeSet;
 
@@ -55,13 +55,13 @@ pub fn board_of(view: &View, players: &Map) -> Board {
             if let Some(order) = &o.order {
                 b.orders.insert(q.piece, order.clone());
             }
-            // a peça do Mestre com os campos do dono é o aliado que mostra as intenções
-            if o.owner == Owner::Master {
-                b.allies.insert(q.piece, true);
-            }
         }
     }
     b.clock = Clock::from_view(view.tick, view.mode, times);
+    for q in view.pieces.iter().filter(|q| q.ally) {
+        // o aliado à vista é olho do grupo; `mostra_intencoes` é ter os campos do dono
+        b.allies.insert(q.piece, q.own.is_some());
+    }
     for d in &view.doors {
         b.doors.set(d.wall, d.state, false);
     }

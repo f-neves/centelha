@@ -1286,6 +1286,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                         side,
                         standing,
                         support: Support::Biped,
+                        ally: side == 1 && !standing,
                         own: own.then_some(Own {
                             owner: Owner::Player(7),
                             reach: 100 + k,

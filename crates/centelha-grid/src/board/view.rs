@@ -99,6 +99,8 @@ pub struct SeenPiece {
     pub standing: bool,
     /// O apoio.
     pub support: Support,
+    /// Aliada do grupo (ADR 0018, item 15, fatia c3): o grupo sabe quem são os aliados que vê.
+    pub ally: bool,
     /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
@@ -162,7 +164,7 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
     }
 }
 
-fn body(id: u32, p: &Piece, own: Option<Own>) -> SeenPiece {
+fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
     SeenPiece {
         piece: id,
         pos: p.pos,
@@ -172,6 +174,7 @@ fn body(id: u32, p: &Piece, own: Option<Own>) -> SeenPiece {
         side: p.side,
         standing: p.standing,
         support: p.support,
+        ally,
         own,
     }
 }
@@ -197,11 +200,11 @@ fn sighted(
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
         if matches!(p.owner, Owner::Player(_)) {
-            pieces.push(body(id, p, Some(own(board, id, p))));
+            pieces.push(body(id, p, false, Some(own(board, id, p))));
         } else if board.hidden().contains(id) {
             // a escondida nunca vai, nem a aliada
         } else if let Some(&shows_intents) = board.allies().get(id) {
-            pieces.push(body(id, p, shows_intents.then(|| own(board, id, p))));
+            pieces.push(body(id, p, true, shows_intents.then(|| own(board, id, p))));
         } else {
             let v = viewer(&ground, p);
             let mut own_eye: Option<Eye> = None;
@@ -214,7 +217,7 @@ fn sighted(
                 !hidden && sight.sees_with_height(Some(&ground), w, v)
             });
             if seen {
-                pieces.push(body(id, p, None));
+                pieces.push(body(id, p, false, None));
             }
         }
     }
@@ -378,6 +381,7 @@ impl View {
                     Support::Quadruped => 1,
                     Support::Other => 2,
                 })
+                .u8(u8::from(q.ally))
                 .u8(u8::from(q.own.is_some()));
             if let Some(o) = &q.own {
                 match o.owner {

@@ -1578,6 +1578,7 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("lado").int(i64::from(q.side));
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
+    o.key("aliado").flag(q.ally);
     if let Some(own) = &q.own {
         o.key("dono");
         owner_word(o, own.owner);
@@ -1841,8 +1842,8 @@ fn owner_of(v: &Json) -> Result<Owner, WireError> {
 }
 
 /// Os campos do corpo, que toda peça da vista tem.
-const SEEN_BODY: [&str; 8] = [
-    "peca", "pos", "direcao", "raio", "altura", "lado", "de_pe", "apoio",
+const SEEN_BODY: [&str; 9] = [
+    "peca", "pos", "direcao", "raio", "altura", "lado", "de_pe", "apoio", "aliado",
 ];
 
 /// Os campos do dono, que só a peça do grupo tem, todos juntos.
@@ -1857,7 +1858,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         1 => Support::Quadruped,
         _ => Support::Other,
     };
-    // a peça de fora do grupo tem só os 8 campos do corpo; a do grupo, os 13
+    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 14
     let own = if f.0.iter().any(|(k, _)| k == "dono") {
         let p = Fields::of(
             f.get("passos")?,
@@ -1916,6 +1917,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         side: f.u32("lado")?,
         standing: f.flag("de_pe")?,
         support,
+        ally: f.flag("aliado")?,
         own,
     })
 }
@@ -2764,6 +2766,7 @@ mod tests {
                 height: 170,
                 side: 0,
                 standing: true,
+                ally: false,
                 support: Support::Biped,
                 own: Some(Own {
                     owner: super::Owner::Player(7),

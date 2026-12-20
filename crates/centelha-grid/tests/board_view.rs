@@ -943,10 +943,10 @@ fn the_view_json() {
         concat!(
             r#"{"v":1,"audiencia":"jogadores","tick":1,"modo":"pgr","pecas":["#,
             r#"{"peca":1,"pos":[300,450],"direcao":[1,0],"raio":25,"altura":170,"lado":0,"de_pe":true,"#,
-            r#""apoio":"bipede","dono":7,"alcance":100,"passos":{"batalha":250,"arranque":600,"corrida":900},"#,
+            r#""apoio":"bipede","aliado":false,"dono":7,"alcance":100,"passos":{"batalha":250,"arranque":600,"corrida":900},"#,
             r#""fase":null,"golpe":null,"tempo":null,"ordem":null},"#,
             r#"{"peca":4,"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"#,
-            r#""apoio":"bipede"}],"#,
+            r#""apoio":"bipede","aliado":false}],"#,
             r#""portas":[{"muro":1,"pontas":[[500,400],[500,500]],"estado":"aberta"}],"#,
             r#""marcas":[{"peca":3,"pos":[700,450],"tick":1}]}"#
         )
@@ -974,10 +974,10 @@ fn the_view_json() {
         text.replace(r#""ordem":null"#, r#""ordem":1"#),
         text.replace(r#""tempo":null"#, r#""tempo":{}"#),
         text.replace(r#""fase":null"#, r#""fase":"golpe""#),
-        text.replace(
-            r#""apoio":"bipede"}]"#,
-            r#""apoio":"bipede","alcance":100}]"#,
-        ),
+        text.replace(r#""aliado":false}]"#, r#""aliado":false,"alcance":100}]"#),
+        text.replace(r#""aliado":false}]"#, r#""aliado":0}]"#),
+        text.replace(r#","aliado":false}]"#, "}]"),
+        text.replace(r#""aliado":false,"dono""#, r#""dono""#),
         text.replace(r#","golpe":null"#, ""),
         text.replace(r#""peca":4"#, r#""peca":0"#),
         text.replace(r#""marcas":[{"peca":3"#, r#""marcas":[{"peca":4"#),
@@ -1000,7 +1000,20 @@ fn the_view_json() {
         assert_ne!(t, &text);
         assert!(view_from_json(t).is_err(), "devia recusar: {t}");
     }
-    // o modo simplificado vai e volta
+    // o aliado à vista vai marcado, com ou sem os campos do dono
+    let ally = text.replace(
+        r#""lado":1,"de_pe":true,"apoio":"bipede","aliado":false}"#,
+        r#""lado":1,"de_pe":true,"apoio":"bipede","aliado":true}"#,
+    );
+    assert_ne!(ally, text);
+    assert_eq!(
+        view_from_json(&ally).map(|v| v.pieces.iter().map(|q| q.ally).collect::<Vec<_>>()),
+        Ok(vec![false, true])
+    );
+    assert_eq!(
+        view_from_json(&ally).map(|v| view_to_json(&v)),
+        Ok(Ok(ally.clone()))
+    ); // o modo simplificado vai e volta
     let simple = text.replace(r#""modo":"pgr""#, r#""modo":"simplificado""#);
     assert_eq!(
         view_from_json(&simple).map(|v| v.mode),
@@ -1024,7 +1037,7 @@ fn many(text: &str, n: u32) -> String {
     let pieces: Vec<String> = (10..10 + n)
         .map(|id| {
             format!(
-                r#"{{"peca":{id},"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"apoio":"bipede"}}"#
+                r#"{{"peca":{id},"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"apoio":"bipede","aliado":false}}"#
             )
         })
         .collect();
@@ -1569,7 +1582,7 @@ const EXTRA: [(i32, i32, bool); 12] = [
 ];
 
 /// Os dois mundos: no A, as peças 1 e 2 do jogador e a 3 do Mestre no relógio, a 20 do jogador fora dele (a que
-/// anda), a porta comum aberta ou não, e o aliado 4 (`ally`: 0 nenhum, 1 à vista, 2 escondido); o B é o A com as peças `extra` do Mestre, todas postas de
+/// anda), a porta comum aberta ou não, e o aliado 4 (`ally`: 0 nenhum, 1 à vista mostrando as intenções, 2 escondido, 3 à vista sem mostrar); o B é o A com as peças `extra` do Mestre, todas postas de
 /// fato. A vista do grupo é a mesma nos dois.
 fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8, shut: bool) -> (Map, Board, Board) {
     let m = map_with(&format!("{WALLS}, {NOOK}"));
@@ -1798,7 +1811,7 @@ proptest! {
     fn the_route_in_two_worlds(
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
-        ally in 0..3_u8,
+        ally in 0..4_u8,
         routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
         nook in 30..200_i32,
         shut in any::<bool>(),
@@ -1822,7 +1835,7 @@ proptest! {
     fn the_door_out_of_sight_in_two_worlds(
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
-        ally in 0..3_u8,
+        ally in 0..4_u8,
         routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
         nook in 30..200_i32,
     ) {
@@ -1844,12 +1857,13 @@ proptest! {
     /// do jogador (rota, ordem a um alvo, porta pelo número dos jogadores, com a peça 1 junto da porta comum) dá na prévia, pela vista do grupo e pelo
     /// mapa dos jogadores, a recusa do servidor; a que vale no servidor vale na prévia, com os mesmos eventos, salvo
     /// a rota que o servidor corta. As divergências aceitas: a rota cortada passa inteira na prévia; e o aliado
-    /// escondido não é olho do grupo na prévia, então a porta que só ele vê não recusa a rota lá.
+    /// escondido não é olho do grupo na prévia, então a porta que só ele vê não recusa a rota lá. O aliado à vista,
+    /// mostrando as intenções ou não, vem marcado na vista e é olho.
     #[test]
     fn the_preview_matches_the_server(
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
-        ally in 0..3_u8,
+        ally in 0..4_u8,
         shut in any::<bool>(),
         routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..6),
         orders in prop::collection::vec((1..18_u32, any::<bool>()), 1..6),
@@ -1859,6 +1873,14 @@ proptest! {
         // a peça 1 vai para perto da porta comum, ao alcance dela
         to(&mut b, &m, 1, 440, 450);
         let view = project(&b, &m, Audience::Players, None);
+        // o aliado à vista vai marcado; o escondido não está na vista
+        let marked = view.pieces.iter().find(|q| q.piece == 4).map(|q| (q.ally, q.own.is_some()));
+        let expected = match ally {
+            1 => Some((true, true)),
+            3 => Some((true, false)),
+            _ => None,
+        };
+        prop_assert_eq!(marked, expected);
         let players = b.doors().players_map(&m).0;
         let mut intents: Vec<Intent> = routes
             .iter()
@@ -1906,7 +1928,7 @@ proptest! {
     fn the_order_target_in_two_worlds(
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
-        ally in 0..3_u8,
+        ally in 0..4_u8,
         orders in prop::collection::vec((1..18_u32, any::<bool>(), any::<bool>()), 1..12),
         shut in any::<bool>(),
     ) {
