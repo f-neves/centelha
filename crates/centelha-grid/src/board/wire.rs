@@ -2491,32 +2491,23 @@ pub fn audience_number(key_hex: &str, audience: &str, piece: u32) -> String {
     run().unwrap_or_else(|f| f.json("erro"))
 }
 
-/// A volta: a peça do motor que a audiência vê como `number`, no estado do instantâneo, para ler a intenção do
-/// jogador (fatia c). Devolve `{"peca"}`, ou `{"recusa","frase"}`: o número que não é de peça nenhuma do tabuleiro
-/// dá a mesma recusa da peça que não existe na intenção (`peca_desconhecida`), e os outros erros vêm como os da
-/// [`intent`].
-pub fn piece_of_number(
-    snapshot: &[u8],
-    map_json: &str,
-    key_hex: &str,
-    audience: &str,
-    number: u32,
-) -> String {
+/// A volta: a peça do motor que a audiência vê como `number`, para ler a intenção do jogador (fatia c). Devolve
+/// `{"peca"}` para qualquer número, sem olhar o tabuleiro, ou `{"erro","frase"}` com `audiencia_invalida`,
+/// `audiencia_reservada` ou `chave_invalida`. Quem decide se a peça existe é a intenção: para o jogador, a peça que
+/// não existe e a de outro dão a mesma recusa (`nao_e_sua`), e assim o número de peça nenhuma e o de uma peça que
+/// ele não vê dão a mesma resposta final.
+pub fn piece_of_number(key_hex: &str, audience: &str, number: u32) -> String {
     let run = || -> Result<String, Fail> {
         let audience = read_audience(audience)?;
         let key = read_key(key_hex)?;
-        let map = read_map(map_json)?;
-        let board = Board::read(snapshot, &map)?;
-        let piece = to_engine(&key, audience, number);
-        if !board.pieces().contains(piece) {
-            return Err(Refusal::UnknownPiece.into());
-        }
         let mut o = Out::default();
-        o.open().key("peca").int(i64::from(piece));
+        o.open()
+            .key("peca")
+            .int(i64::from(to_engine(&key, audience, number)));
         o.close();
         finish(o)
     };
-    run().unwrap_or_else(|f| f.json("recusa"))
+    run().unwrap_or_else(|f| f.json("erro"))
 }
 
 /// Aplica o lote à vista (a do navegador do jogador): devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}` com

@@ -231,7 +231,7 @@ for (const name of list('numero').filter((n) => n !== 'vetor.json')) {
   const text = read('numero', name);
   const n = JSON.parse(text);
   if (n.chamada !== 'peca_do_numero') fail(`${file}: chamada desconhecida ${n.chamada}`);
-  check(file, text, mesa.peca_do_numero(snapshots[n.instantaneo_passo], map, n.chave, n.audiencia, n.numero));
+  check(file, text, mesa.peca_do_numero(n.chave, n.audiencia, n.numero));
 }
 
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

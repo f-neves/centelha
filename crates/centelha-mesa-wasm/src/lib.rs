@@ -95,17 +95,11 @@ pub mod server {
         wire::audience_number(key_hex, audience, piece)
     }
 
-    /// A volta: a peça do motor que a audiência vê com o número, no estado do instantâneo, ou a recusa
-    /// `peca_desconhecida`: o `wire::piece_of_number`.
+    /// A volta: a peça do motor que a audiência vê com o número, sem olhar o tabuleiro: o
+    /// `wire::piece_of_number`. Quem decide se a peça existe é a intenção.
     #[wasm_bindgen(js_name = peca_do_numero)]
-    pub fn piece_of_number(
-        snapshot: &[u8],
-        map_json: &str,
-        key_hex: &str,
-        audience: &str,
-        number: u32,
-    ) -> String {
-        wire::piece_of_number(snapshot, map_json, key_hex, audience, number)
+    pub fn piece_of_number(key_hex: &str, audience: &str, number: u32) -> String {
+        wire::piece_of_number(key_hex, audience, number)
     }
 
     /// O lote aplicado à vista, como o navegador do jogador faz: o `wire::apply_batch`. Fica aqui para as fixtures

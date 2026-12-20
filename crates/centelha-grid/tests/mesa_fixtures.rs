@@ -1204,7 +1204,7 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
         "numero/vetor.json".to_string(),
         format!("[{}]", pairs.join(",")),
     );
-    // a volta, no estado do passo 4: a peça 1 pelo número dela na vista, e um número de peça nenhuma
+    // a volta: o número de uma peça da vista do passo 4, e um número de peça nenhuma
     let base = &s.snapshots[4];
     let view = json(&wire::view(base, &s.map_json, "jogadores", "", KEY));
     let first = view["vista"]["pecas"][0]["peca"]
@@ -1212,12 +1212,17 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
         .and_then(|n| u32::try_from(n).ok())
         .unwrap_or_else(|| bad("a vista sem peça"));
     let numero = |n: u32| json(&wire::audience_number(KEY, "jogadores", n))["numero"].clone();
+    let board = Board::decode(base).unwrap_or_else(|e| bad(&format!("{e}")));
+    let back = |n: u32| {
+        let reply = wire::piece_of_number(KEY, "jogadores", n);
+        json(&reply)["peca"]
+            .as_u64()
+            .and_then(|p| u32::try_from(p).ok())
+            .unwrap_or_else(|| bad(&reply))
+    };
     let nobody = (0..1_000)
         .map(|n| u32::MAX - n)
-        .find(|&n| {
-            let back = wire::piece_of_number(base, &s.map_json, KEY, "jogadores", n);
-            json(&back).get("recusa").is_some()
-        })
+        .find(|&n| !board.pieces().contains(back(n)))
         .unwrap_or_else(|| bad("todo número é peça"));
     for (name, key, audience, number) in [
         ("peca-do-numero", KEY, "jogadores", first),
@@ -1225,32 +1230,36 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
         ("peca-do-numero-chave-invalida", "", "jogadores", first),
         ("peca-do-numero-do-mestre", KEY, "mestre", first),
     ] {
-        let reply = wire::piece_of_number(base, &s.map_json, key, audience, number);
-        if name == "peca-do-numero" {
-            assert_eq!(
-                numero(u32::try_from(json(&reply)["peca"].as_u64().unwrap_or(0)).unwrap_or(0)),
-                Value::from(first),
-                "{reply}"
-            );
-        } else {
-            assert!(json(&reply).get("recusa").is_some(), "{name}: {reply}");
+        let reply = wire::piece_of_number(key, audience, number);
+        match name {
+            "peca-do-numero" => assert_eq!(numero(back(first)), Value::from(first), "{reply}"),
+            "peca-de-numero-nenhum" => assert_eq!(numero(back(nobody)), Value::from(nobody)),
+            _ => assert!(json(&reply).get("erro").is_some(), "{name}: {reply}"),
         }
         files.insert(
             format!("numero/{name}.json"),
             format!(
-                r#"{{"chamada":"peca_do_numero","instantaneo_passo":4,"chave":"{key}","audiencia":"{audience}","numero":{number},"resposta":{reply}}}"#
+                r#"{{"chamada":"peca_do_numero","chave":"{key}","audiencia":"{audience}","numero":{number},"resposta":{reply}}}"#
             ),
         );
     }
-    // a peça de número nenhum tem a mesma recusa da peça que não existe na intenção
-    let unknown = wire::intent(
-        base,
-        &s.map_json,
-        "mestre",
-        r#"{"v":1,"tipo":"virar","peca":999,"direcao":[1,0]}"#,
-    );
-    let none = wire::piece_of_number(base, &s.map_json, KEY, "jogadores", nobody);
-    assert_eq!(none, unknown);
+    // para o jogador 7, a resposta final (a volta e a intenção) é a mesma, byte a byte, para o número de peça
+    // nenhuma, o da peça de outro jogador (a 2) e o da peça do Mestre (a 3)
+    let finally = |n: u32| {
+        let p = back(n);
+        wire::intent(
+            base,
+            &s.map_json,
+            "jogador:7",
+            &format!(r#"{{"v":1,"tipo":"virar","peca":{p},"direcao":[1,0]}}"#),
+        )
+    };
+    let refused = finally(nobody);
+    assert!(refused.contains("nao_e_sua"), "{refused}");
+    for piece in [2, 3] {
+        let n = u32::try_from(numero(piece).as_u64().unwrap_or(0)).unwrap_or(0);
+        assert_eq!(finally(n), refused, "peça {piece}");
+    }
     files
 }
 
