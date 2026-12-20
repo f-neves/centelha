@@ -58,6 +58,46 @@ fn every_id_the_conta_package_looks_for_is_in_the_page() {
     assert_eq!(entrar_page::ids::PASSWORD_SEND, ids::PASSWORD_SEND);
     assert_eq!(entrar_page::ids::PASSWORD_TOGGLE, ids::PASSWORD_TOGGLE);
     assert_eq!(entrar_page::ids::FORGOT, ids::FORGOT);
+    assert_eq!(entrar_page::ids::SIGN_UP_FORM, ids::SIGN_UP_FORM);
+    assert_eq!(entrar_page::ids::SIGN_UP_NAME, ids::SIGN_UP_NAME);
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_NAME_ERROR,
+        ids::SIGN_UP_NAME_ERROR
+    );
+    assert_eq!(entrar_page::ids::SIGN_UP_EMAIL, ids::SIGN_UP_EMAIL);
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_EMAIL_ERROR,
+        ids::SIGN_UP_EMAIL_ERROR
+    );
+    assert_eq!(entrar_page::ids::SIGN_UP_PASSWORD, ids::SIGN_UP_PASSWORD);
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_PASSWORD_TOGGLE,
+        ids::SIGN_UP_PASSWORD_TOGGLE
+    );
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_PASSWORD_ERROR,
+        ids::SIGN_UP_PASSWORD_ERROR
+    );
+    assert_eq!(entrar_page::ids::SIGN_UP_CONFIRM, ids::SIGN_UP_CONFIRM);
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_CONFIRM_TOGGLE,
+        ids::SIGN_UP_CONFIRM_TOGGLE
+    );
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_CONFIRM_ERROR,
+        ids::SIGN_UP_CONFIRM_ERROR
+    );
+    assert_eq!(entrar_page::ids::SIGN_UP_SEND, ids::SIGN_UP_SEND);
+    assert_eq!(entrar_page::ids::SIGN_UP_NOTICE, ids::SIGN_UP_NOTICE);
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_REGISTERED,
+        ids::SIGN_UP_REGISTERED
+    );
+    assert_eq!(
+        entrar_page::ids::SIGN_UP_TO_SIGN_IN,
+        ids::SIGN_UP_TO_SIGN_IN
+    );
+    assert_eq!(entrar_page::ids::SIGN_UP_TO_FORGOT, ids::SIGN_UP_TO_FORGOT);
     assert_eq!(
         entrar_page::ids::NEW_PASSWORD_TOGGLE,
         ids::NEW_PASSWORD_TOGGLE
@@ -193,6 +233,96 @@ fn the_page_has_the_whole_text_without_webassembly() {
     assert!(html.contains("meta[name=\"centelha-supabase-url\"]"));
     assert!(html.contains("getElementById(\"auth-setup\").hidden = configured"));
     assert!(html.contains("getElementById(\"auth-forms\").hidden = !configured"));
+}
+
+/// O trecho do HTML da marca que abre o elemento de `id` até o `>` dela.
+fn tag_of<'a>(html: &'a str, id: &str) -> &'a str {
+    let (head, tail) = html.split_once(&format!("id=\"{id}\"")).unwrap();
+    let start = head.rfind('<').unwrap();
+    let end = tail.find('>').unwrap();
+    &html[start..head.len() + format!("id=\"{id}\"").len() + end]
+}
+
+#[test]
+fn the_sign_up_form_is_on_the_page_with_labels_and_errors_tied_to_each_field() {
+    let html = page_html(entrar_page::PATH);
+    for needle in [
+        "<h2>Criar conta</h2>",
+        "Para quem ainda não tem conta.",
+        ">Nome</label>",
+        ">Repita a senha</label>",
+        "autocomplete=\"name\"",
+    ] {
+        assert!(html.contains(needle), "falta {needle}");
+    }
+    // o formulário vem depois do de entrar com senha, à vista, e não valida pelo navegador
+    let form = tag_of(&html, ids::SIGN_UP_FORM);
+    assert!(
+        form.contains("novalidate") && !form.contains("hidden"),
+        "{form}"
+    );
+    assert!(html.find(ids::PASSWORD_FORM).unwrap() < html.find(ids::SIGN_UP_FORM).unwrap());
+    // cada campo tem o rótulo e o erro dele, escondido, ligado por aria-describedby
+    for (field, error, kind, autocomplete) in [
+        (ids::SIGN_UP_NAME, ids::SIGN_UP_NAME_ERROR, "text", "name"),
+        (
+            ids::SIGN_UP_EMAIL,
+            ids::SIGN_UP_EMAIL_ERROR,
+            "email",
+            "email",
+        ),
+        (
+            ids::SIGN_UP_PASSWORD,
+            ids::SIGN_UP_PASSWORD_ERROR,
+            "password",
+            "new-password",
+        ),
+        (
+            ids::SIGN_UP_CONFIRM,
+            ids::SIGN_UP_CONFIRM_ERROR,
+            "password",
+            "new-password",
+        ),
+    ] {
+        let input = tag_of(&html, field);
+        for needle in [
+            format!("type=\"{kind}\""),
+            format!("autocomplete=\"{autocomplete}\""),
+            format!("aria-describedby=\"{error}\""),
+        ] {
+            assert!(
+                input.contains(&needle),
+                "{field}: falta {needle} em {input}"
+            );
+        }
+        assert!(
+            html.contains(&format!("for=\"{field}\"")),
+            "{field} sem rótulo"
+        );
+        assert!(
+            tag_of(&html, error).contains("hidden"),
+            "{error} começa escondido"
+        );
+    }
+    // as duas senhas têm o Mostrar, e os botões que não enviam são type=button
+    for (toggle, field) in [
+        (ids::SIGN_UP_PASSWORD_TOGGLE, ids::SIGN_UP_PASSWORD),
+        (ids::SIGN_UP_CONFIRM_TOGGLE, ids::SIGN_UP_CONFIRM),
+    ] {
+        let button = tag_of(&html, toggle);
+        assert!(
+            button.contains(&format!("aria-controls=\"{field}\"")),
+            "{button}"
+        );
+        assert!(button.contains("type=\"button\""), "{button}");
+    }
+    assert!(tag_of(&html, ids::SIGN_UP_SEND).contains("type=\"submit\""));
+    assert!(tag_of(&html, ids::SIGN_UP_NOTICE).contains("role=\"status\""));
+    // os caminhos do e-mail que já tem conta saem escondidos
+    assert!(tag_of(&html, ids::SIGN_UP_REGISTERED).contains("hidden"));
+    for b in [ids::SIGN_UP_TO_SIGN_IN, ids::SIGN_UP_TO_FORGOT] {
+        assert!(tag_of(&html, b).contains("type=\"button\""), "{b}");
+    }
 }
 
 #[test]

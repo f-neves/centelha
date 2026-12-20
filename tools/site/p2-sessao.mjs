@@ -7,7 +7,7 @@
 //   (o `Config` do `centelha-supabase` aceita `http://` só para `127.0.0.1` e
 //   `localhost`), que responde só o que o cliente do site pede (`/auth/v1/user`,
 //   `/auth/v1/token` (renovação e senha), `PUT /auth/v1/user`, `/auth/v1/logout`, `/auth/v1/otp`,
-//   `/auth/v1/verify` e o preflight) e anota
+//   `/auth/v1/verify`, `/auth/v1/signup` e o preflight) e anota
 //   todo o resto como pedido inesperado;
 // - `fakeMetaTransform`: o servidor da prova põe (ou troca) os dois `<meta>` da
 //   configuração no HTML que serve, apontando para o servidor falso; o `dist/`
@@ -103,6 +103,11 @@ export function expectedBarLabel(user) {
  * `type: "email"`, e devolve uma sessão nova do e-mail; outro código é `otp_expired`.
  * A senha (`grant_type=password`) aceita só `FAKE_PASSWORD`, e a errada é `invalid_credentials`;
  * o `PUT /auth/v1/user` com token conhecido aceita senha de 6 ou mais (a curta é `weak_password`).
+ * O `signup` (criar conta, tarefa 134) escolhe pela marca do e-mail: sem marca, a confirmação de e-mail está
+ * desligada e vem a sessão, com o `data.nome` no `user_metadata`; `+confirma` é a confirmação ligada (só o
+ * usuário); `+existe` é o e-mail já cadastrado com ela ligada (o usuário sem identidades); `+existe-422` é o
+ * mesmo com ela desligada (`user_already_exists`); `+429` é o limite por hora. A senha com `fraca` é
+ * `weak_password`.
  */
 export async function startFakeAuth() {
   const tokens = new Map();
@@ -216,6 +221,24 @@ export async function startFakeAuth() {
       const s = register({ user: fakeUser('Ana', v.email) });
       const now = Math.floor(Date.now() / 1000);
       json(res, 200, { access_token: s.access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: s.refreshToken, user: s.user }, origin);
+      return;
+    }
+    if (route === 'POST /auth/v1/signup') {
+      let v = {};
+      try { v = JSON.parse(body); } catch {}
+      const email = v.email ?? '';
+      const nome = v.data?.nome;
+      const user = { ...fakeUser(nome ?? null, email), id: '00000000-0000-4000-8000-000000000134', identities: [{ provider: 'email' }] };
+      if (email.includes('+429')) json(res, 429, { code: 429, error_code: 'over_email_send_rate_limit', msg: 'email rate limit exceeded' }, origin);
+      else if (String(v.password ?? '').includes('fraca')) json(res, 422, { code: 422, error_code: 'weak_password', msg: 'Password should contain at least one character of each: abcdefghijklmnopqrstuvwxyz, 0123456789.', weak_password: { reasons: ['characters'] } }, origin);
+      else if (email.includes('+existe-422')) json(res, 422, { code: 422, error_code: 'user_already_exists', msg: 'User already registered' }, origin);
+      else if (email.includes('+existe')) json(res, 200, { ...user, user_metadata: {}, identities: [] }, origin);
+      else if (email.includes('+confirma')) json(res, 200, { ...user, email_confirmed_at: null, confirmation_sent_at: new Date().toISOString() }, origin);
+      else {
+        const s = register({ user });
+        const now = Math.floor(Date.now() / 1000);
+        json(res, 200, { access_token: s.access, token_type: 'bearer', expires_in: 3600, expires_at: now + 3600, refresh_token: s.refreshToken, user }, origin);
+      }
       return;
     }
     if (route === 'POST /auth/v1/otp') {
@@ -465,6 +488,21 @@ export async function selfTest() {
     check('senha: a certa dá 200 com sessão conhecida do e-mail', !!signed && signed.user.email === 'p2@exemplo.invalid' && (await get('/auth/v1/user', signed.access_token)).status === 200, `${r.status}`);
     r = await post('/auth/v1/token?grant_type=password', { email: 'p2@exemplo.invalid', password: 'errada' });
     check('senha: a errada dá 400 invalid_credentials', r.status === 400 && (await r.json()).error_code === 'invalid_credentials', `${r.status}`);
+    const up = (email, password = 'segredo1') => post('/auth/v1/signup?redirect_to=' + encodeURIComponent('http://127.0.0.1:1/centelha/entrar/'), { email, password, data: { nome: 'Nova' } });
+    r = await up('nova@exemplo.invalid');
+    const created = r.status === 200 ? await r.json() : null;
+    check('criar conta: sem marca dá 200 com sessão conhecida e o nome', !!created && created.user.user_metadata.nome === 'Nova' && (await get('/auth/v1/user', created.access_token)).status === 200, `${r.status}`);
+    r = await up('nova+confirma@exemplo.invalid');
+    const pending = r.status === 200 ? await r.json() : null;
+    check('criar conta: +confirma dá 200 só com o usuário', !!pending && !pending.access_token && pending.identities.length === 1, `${r.status}`);
+    r = await up('nova+existe@exemplo.invalid');
+    check('criar conta: +existe dá 200 com o usuário sem identidades', r.status === 200 && (await r.json()).identities.length === 0, `${r.status}`);
+    r = await up('nova+existe-422@exemplo.invalid');
+    check('criar conta: +existe-422 dá 422 user_already_exists', r.status === 422 && (await r.json()).error_code === 'user_already_exists', `${r.status}`);
+    r = await up('nova+429@exemplo.invalid');
+    check('criar conta: +429 dá 429', r.status === 429, `${r.status}`);
+    r = await up('nova@exemplo.invalid', 'senha-fraca');
+    check('criar conta: a senha com fraca dá 422 weak_password', r.status === 422 && (await r.json()).error_code === 'weak_password', `${r.status}`);
     const put = (password, token) => fetch(fake.url + '/auth/v1/user', { method: 'PUT', headers: { ...h, authorization: `Bearer ${token}` }, body: JSON.stringify({ password }) });
     r = await put('segredo1', s.access);
     check('senha nova: com token conhecido dá 200 com o usuário', r.status === 200 && (await r.json()).id === s.user.id, `${r.status}`);

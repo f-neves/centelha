@@ -1,6 +1,7 @@
 //! A página `entrar/` (tarefa 081): a entrada **por link no e-mail** (R41) ou **com e-mail e senha**
 //! (pedido do autor de 15/12/2026, com o "Esqueci a senha" e o Mostrar/Ocultar de cada senha), e, para
-//! quem já entrou, o formulário que define a senha. O
+//! quem já entrou, o formulário que define a senha. Quem não tem conta a cria ali mesmo (tarefa 134: nome, e-mail
+//! e senha duas vezes; o cadastro é aberto, R65). O
 //! formulário do código do mesmo e-mail fica no HTML, escondido: volta quando houver SMTP próprio
 //! (sem ele o Supabase não deixa pôr o código no modelo do e-mail).
 //!
@@ -35,6 +36,22 @@ pub mod ids {
     pub const PASSWORD: &str = "entrar-senha";
     pub const PASSWORD_SEND: &str = "entrar-senha-enviar";
     pub const FORGOT: &str = "entrar-esqueci";
+    pub const SIGN_UP_FORM: &str = "entrar-cadastro-form";
+    pub const SIGN_UP_NAME: &str = "entrar-cadastro-nome";
+    pub const SIGN_UP_NAME_ERROR: &str = "entrar-cadastro-nome-erro";
+    pub const SIGN_UP_EMAIL: &str = "entrar-cadastro-email";
+    pub const SIGN_UP_EMAIL_ERROR: &str = "entrar-cadastro-email-erro";
+    pub const SIGN_UP_PASSWORD: &str = "entrar-cadastro-senha";
+    pub const SIGN_UP_PASSWORD_TOGGLE: &str = "entrar-cadastro-senha-mostrar";
+    pub const SIGN_UP_PASSWORD_ERROR: &str = "entrar-cadastro-senha-erro";
+    pub const SIGN_UP_CONFIRM: &str = "entrar-cadastro-confirma";
+    pub const SIGN_UP_CONFIRM_TOGGLE: &str = "entrar-cadastro-confirma-mostrar";
+    pub const SIGN_UP_CONFIRM_ERROR: &str = "entrar-cadastro-confirma-erro";
+    pub const SIGN_UP_SEND: &str = "entrar-cadastro-enviar";
+    pub const SIGN_UP_NOTICE: &str = "entrar-cadastro-aviso";
+    pub const SIGN_UP_REGISTERED: &str = "entrar-cadastro-ja-tem";
+    pub const SIGN_UP_TO_SIGN_IN: &str = "entrar-cadastro-ir-entrar";
+    pub const SIGN_UP_TO_FORGOT: &str = "entrar-cadastro-ir-esqueci";
     pub const PASSWORD_TOGGLE: &str = "entrar-senha-mostrar";
     pub const CODE_FORM: &str = "entrar-codigo-form";
     pub const CODE: &str = "entrar-codigo";
@@ -114,6 +131,7 @@ pub fn EntrarPage(base: String) -> impl IntoView {
                     </p>
                 </form>
                 <PasswordForm/>
+                <SignUpForm/>
                 <CodeForm/>
                 <p class="entrar-aviso" id=ids::NOTICE role="status"></p>
             </div>
@@ -230,6 +248,82 @@ fn PasswordForm() -> impl IntoView {
             <p class="muted">
                 "Esqueceu a senha? Escreva o e-mail acima e toque em Esqueci a senha: enviamos o link de "
                 "entrada, e, já logado, você define a senha nova nesta página."
+            </p>
+        </form>
+    }
+}
+
+/// Criar conta (tarefa 134): nome, e-mail, a senha duas vezes. Com a confirmação de e-mail do projeto ligada, a
+/// conta espera o link; desligada, já entra. O e-mail que já tem conta mostra os dois caminhos (Entrar com senha
+/// e Esqueci a senha).
+#[component]
+fn SignUpForm() -> impl IntoView {
+    view! {
+        <form class="entrar-form" id=ids::SIGN_UP_FORM novalidate>
+            <h2>"Criar conta"</h2>
+            <p class="muted">
+                "Para quem ainda não tem conta. O nome é o que aparece para a mesa; dá para trocar depois."
+            </p>
+            <p>
+                <label for=ids::SIGN_UP_NAME>"Nome"</label>
+                <input
+                    type="text"
+                    id=ids::SIGN_UP_NAME
+                    name="nome"
+                    autocomplete="name"
+                    spellcheck="false"
+                    aria-describedby=ids::SIGN_UP_NAME_ERROR
+                />
+                <span class="entrar-erro" id=ids::SIGN_UP_NAME_ERROR hidden></span>
+            </p>
+            <p>
+                <label for=ids::SIGN_UP_EMAIL>"E-mail"</label>
+                <input
+                    type="email"
+                    id=ids::SIGN_UP_EMAIL
+                    name="email"
+                    autocomplete="email"
+                    spellcheck="false"
+                    aria-describedby=ids::SIGN_UP_EMAIL_ERROR
+                />
+                <span class="entrar-erro" id=ids::SIGN_UP_EMAIL_ERROR hidden></span>
+            </p>
+            <p>
+                <label for=ids::SIGN_UP_PASSWORD>"Senha (pelo menos 6 caracteres)"</label>
+                <span class="senha-campo">
+                    <input
+                        type="password"
+                        id=ids::SIGN_UP_PASSWORD
+                        name="senha-nova"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        aria-describedby=ids::SIGN_UP_PASSWORD_ERROR
+                    />
+                    <ShowPassword id=ids::SIGN_UP_PASSWORD_TOGGLE field=ids::SIGN_UP_PASSWORD/>
+                </span>
+                <span class="entrar-erro" id=ids::SIGN_UP_PASSWORD_ERROR hidden></span>
+            </p>
+            <p>
+                <label for=ids::SIGN_UP_CONFIRM>"Repita a senha"</label>
+                <span class="senha-campo">
+                    <input
+                        type="password"
+                        id=ids::SIGN_UP_CONFIRM
+                        name="senha-nova-confirma"
+                        autocomplete="new-password"
+                        spellcheck="false"
+                        aria-describedby=ids::SIGN_UP_CONFIRM_ERROR
+                    />
+                    <ShowPassword id=ids::SIGN_UP_CONFIRM_TOGGLE field=ids::SIGN_UP_CONFIRM/>
+                </span>
+                <span class="entrar-erro" id=ids::SIGN_UP_CONFIRM_ERROR hidden></span>
+            </p>
+            <p><button type="submit" class="btn" id=ids::SIGN_UP_SEND>"Criar conta"</button></p>
+            <p class="entrar-aviso" id=ids::SIGN_UP_NOTICE role="status"></p>
+            <p id=ids::SIGN_UP_REGISTERED hidden>
+                <button type="button" class="btn" id=ids::SIGN_UP_TO_SIGN_IN>"Entrar com senha"</button>
+                " "
+                <button type="button" class="btn" id=ids::SIGN_UP_TO_FORGOT>"Esqueci a senha"</button>
             </p>
         </form>
     }
