@@ -610,10 +610,16 @@ fn scenario(map_json: &str) -> Scene {
     let log = s.log_after(fight);
     let reply = wire::undo(&s.snapshots[fight], map_json, "mestre", &log, tick);
     assert!(json(&reply).get("recusa").is_none(), "{reply}");
+    // a chamada do servidor vai pela intenção, com a mesma resposta
+    let it = intent_to_json(&Intent::Undo { seq: tick }).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        wire::undo_by_intent(&s.snapshots[fight], map_json, "mestre", &log, &it),
+        reply
+    );
     s.record(
         "desfazer-o-fechamento",
         format!(
-            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{fight},"evento":{tick},"resposta":{reply}}}"#
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{fight},"evento":{tick},"intencao":{it},"resposta":{reply}}}"#
         ),
         &reply,
     );
@@ -883,6 +889,50 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             ),
         );
     }
+    // a chamada desfazer, com o base e o histórico do passo 18: a leitura estrita, o tipo e o papel, nessa ordem
+    let (from, to) = (14, 17);
+    let log = {
+        let all: Vec<String> = s.events[from + 1..=to].iter().flatten().cloned().collect();
+        format!("[{}]", all.join(","))
+    };
+    let tick = seq_of(&s.replies[to], 0);
+    let undo_tick = format!(r#"{{"v":1,"tipo":"desfazer","evento":{tick}}}"#);
+    let undo_cases: [(&str, &str, &str, &str); 4] = [
+        (
+            "desfazer-outra-intencao",
+            "mestre",
+            r#"{"v":1,"tipo":"fechar_tick"}"#,
+            "nao_e_desfazer",
+        ),
+        (
+            "desfazer-outra-intencao-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"fechar_tick"}"#,
+            "nao_e_desfazer",
+        ),
+        ("desfazer-de-jogador", "jogador:7", &undo_tick, "so_mestre"),
+        (
+            "desfazer-menos-zero",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer","evento":-0}"#,
+            "json_invalido",
+        ),
+    ];
+    for (name, role, it, code) in undo_cases {
+        let reply = wire::undo_by_intent(&s.snapshots[from], &s.map_json, role, &log, it);
+        assert_eq!(
+            json(&reply).get("recusa").and_then(Value::as_str),
+            Some(code),
+            "{name}: {reply}"
+        );
+        let it_text = text(&Value::String(it.to_string()));
+        files.insert(
+            format!("recusas/{name}.json"),
+            format!(
+                r#"{{"chamada":"desfazer","papel":"{role}","base_passo":{from},"ate_passo":{to},"intencao_texto":{it_text},"resposta":{reply}}}"#
+            ),
+        );
+    }
     files
 }
 
@@ -914,19 +964,19 @@ fn jsonb(v: &Value) -> String {
 /// com quebras de linha e tabulação entre os tokens. Cada um sai canônico.
 fn accepted(s: &Scene) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
-    let mut put =
-        |name: &str, what: &str, given: String, canonical: String, reply: Option<String>| {
-            let mut body = format!(
-                r#"{{"leitura":"{what}","texto":{},"canonico":{}"#,
-                text(&Value::String(given)),
-                text(&Value::String(canonical))
-            );
-            if let Some(r) = reply {
-                body.push_str(&format!(r#","papel":"jogador:7","resposta":{r}"#));
-            }
-            body.push('}');
-            files.insert(format!("aceitas/{name}.json"), body);
-        };
+    let mut put = |name: &str,
+                   what: &str,
+                   given: String,
+                   canonical: String,
+                   step: usize,
+                   rest: String| {
+        let body = format!(
+            r#"{{"leitura":"{what}","texto":{},"canonico":{},"instantaneo_passo":{step}{rest}}}"#,
+            text(&Value::String(given)),
+            text(&Value::String(canonical))
+        );
+        files.insert(format!("aceitas/{name}.json"), body);
+    };
     // os eventos da partida, do jeito que o banco devolve
     for (name, step) in [
         ("evento-tick-do-jsonb", 17),
@@ -937,7 +987,19 @@ fn accepted(s: &Scene) -> BTreeMap<String, String> {
         assert_ne!(given, canonical);
         let e = event_from_json(&given).unwrap_or_else(|why| bad(&format!("{why}")));
         assert_eq!(event_to_json(&e).as_deref(), Ok(canonical.as_str()));
-        put(name, "evento", given, canonical, None);
+        // aplicado ao instantâneo de antes do passo, dá o mesmo que o canônico
+        let before = &s.snapshots[step - 1];
+        let reply = wire::apply(before, &s.map_json, &given);
+        assert_eq!(reply, wire::apply(before, &s.map_json, &canonical));
+        assert!(json(&reply).get("erro").is_none(), "{reply}");
+        put(
+            name,
+            "evento",
+            given,
+            canonical,
+            step - 1,
+            format!(r#","resposta":{reply}"#),
+        );
     }
     // a intenção escrita à mão, com o mesmo resultado da canônica, contra o instantâneo do passo 4
     let given = "{\n\t\"visto\" : [300, 200],\r\n\t\"rota\": [ [300,200] , [440,450] ],\n  \"peca\":1, \"tipo\" : \"mover\", \"v\":1\n}\n".to_string();
@@ -955,7 +1017,8 @@ fn accepted(s: &Scene) -> BTreeMap<String, String> {
         "intencao",
         given,
         canonical,
-        Some(reply),
+        4,
+        format!(r#","papel":"jogador:7","resposta":{reply}"#),
     );
     files
 }

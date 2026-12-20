@@ -1,0 +1,64 @@
+# centelha-mesa-wasm
+
+O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor. As chamadas são as do `board::wire` do `centelha-grid`, com os nomes em português, e devolvem o mesmo texto JSON, byte a byte.
+
+## Montar
+
+```
+cargo xtask mesa
+```
+
+Grava em `target/mesa/pkg/`:
+
+- `centelha_mesa_bg.wasm`, o WebAssembly (release, `opt-level = "z"` e `wasm-opt -Oz`);
+- `centelha_mesa.js`, a cola em módulo ES (`wasm-bindgen --target web`);
+- `centelha_mesa.d.ts`, os tipos;
+- `package.json`, que só diz ao Node que a cola é módulo ES.
+
+O pacote fica fora do `dist/` do site. O teto dele está em `tools/ci/tetos-mesa.json`. `--dev` monta sem otimizar e sem o `wasm-opt`.
+
+## Carregar
+
+A mesma cola roda no Node e no Deno. Carregue os bytes do WebAssembly e chame `initSync` uma vez:
+
+```js
+import { initSync, intencao } from './centelha_mesa.js';
+
+initSync({ module: await Deno.readFile(new URL('./centelha_mesa_bg.wasm', import.meta.url)) });
+const resposta = JSON.parse(intencao(instantaneo, mapaJson, papel, intencaoJson));
+```
+
+As chamadas:
+
+| chamada | resposta |
+|---|---|
+| `novo_combate(mapa_json, sistema)` | `{"hash","instantaneo"}` ou `{"recusa","frase"}` |
+| `intencao(instantaneo, mapa_json, papel, intencao_json)` | `{"eventos":[...],"hash","instantaneo"}` ou `{"recusa","frase"}` |
+| `desfazer(base, mapa_json, papel, eventos_json, intencao_json)` | `{"eventos":[desfeito],"hash","instantaneo"}` ou `{"recusa","frase"}` |
+| `refazer(base, mapa_json, eventos_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
+| `aplicar(instantaneo, mapa_json, evento_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
+
+- O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
+- O `papel` é `mestre` ou `jogador:N`, montado do JWT.
+- O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, como ela chega do navegador.
+- Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).
+
+## O tamanho das entradas
+
+A memória do WebAssembly cresce com a entrada e não encolhe depois: com 32 MiB de zeros numa chamada, o pico foi de 97 MiB. Por isso a função do servidor corta o tamanho de cada entrada antes de chamar, e recusa o que passar:
+
+| entrada | teto |
+|---|---|
+| instantâneo e base | 4 MiB |
+| histórico (`eventos_json`) | 16 MiB, o teto da lista (`MAX_LOG_BYTES`) |
+| intenção e evento | 256 KiB (`MAX_JSON_BYTES`) |
+| mapa | 4 MiB, o teto do `mapa.json` (`map::MAX_BYTES`) |
+
+## Provar
+
+```
+node tools/mesa/fixtures.mjs
+deno run --allow-read tools/mesa/fixtures.mjs
+```
+
+Passa as fixtures de `crates/centelha-grid/tests/fixtures/mesa/` pelo WebAssembly e confere cada resposta. O CI roda os dois no job `Site`.

@@ -138,9 +138,10 @@ const PACKAGES: &[Package] = &[
 /// `--converge` repete as passadas até o arquivo parar de encolher, e os dois `--strip` tiram as seções
 /// `producers` (os nomes e versões das ferramentas) e `target_features` (a lista de recursos, que o navegador
 /// não lê). Nada disso muda o que o código faz.
-const WASM_OPT_EXTRA: &[&str] = &["--converge", "--strip-producers", "--strip-target-features"];
+pub(crate) const WASM_OPT_EXTRA: &[&str] =
+    &["--converge", "--strip-producers", "--strip-target-features"];
 
-const WASM_FEATURES: &[&str] = &[
+pub(crate) const WASM_FEATURES: &[&str] = &[
     "--enable-bulk-memory",
     "--enable-nontrapping-float-to-int",
     "--enable-sign-ext",
@@ -179,7 +180,7 @@ fn parse(args: &[String], root: &Path) -> Result<Options, String> {
 /// Recusa uma pasta de saída que o build apagaria por engano: a raiz do
 /// repositório, um ancestral dela ou uma pasta com `Cargo.toml`. Roda antes
 /// de qualquer remoção.
-fn check_out(out: &Path, root: &Path) -> Result<(), String> {
+pub(crate) fn check_out(out: &Path, root: &Path) -> Result<(), String> {
     if !out.exists() {
         return Ok(());
     }
@@ -206,7 +207,7 @@ fn tool(env: &str, name: &str) -> String {
     std::env::var(env).unwrap_or_else(|_| name.to_string())
 }
 
-fn exec(cmd: &mut Command, what: &str) -> Result<(), String> {
+pub(crate) fn exec(cmd: &mut Command, what: &str) -> Result<(), String> {
     let status = cmd
         .status()
         .map_err(|e| format!("{what}: não rodou ({e})"))?;
@@ -230,7 +231,7 @@ fn version_of(program: &str) -> Result<String, String> {
 }
 
 /// Confere as versões das ferramentas de fora do Cargo.
-fn check_tools(dev: bool) -> Result<(String, String), String> {
+pub(crate) fn check_tools(dev: bool) -> Result<(String, String), String> {
     let bindgen = tool("WASM_BINDGEN", "wasm-bindgen");
     let found = version_of(&bindgen)?;
     if found.split_whitespace().nth(1) != Some(WASM_BINDGEN_VERSION) {
@@ -312,7 +313,7 @@ fn drop_ready_made_ui(dir: &Path) -> Result<(), String> {
     clippy::expect_used,
     reason = "o xtask mora numa pasta da raiz do repositório: o CARGO_MANIFEST_DIR sempre tem pai"
 )]
-fn repo_root() -> PathBuf {
+pub(crate) fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("xtask mora na raiz")
