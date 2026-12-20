@@ -331,6 +331,15 @@ begin
 end;
 $$;
 
+-- O texto do mapa para abrir o combate: nulo se o usuário não é Mestre da mesa
+-- ou o mapa não é dela.
+create or replace function public.grid_mapa_do_mestre(p_usuario uuid, p_mesa uuid, p_mapa uuid)
+returns text language sql stable security definer set search_path = '' as $$
+  select m.texto from public.grid_mapa m
+   where m.id = p_mapa and m.mesa_id = p_mesa
+     and public.grid_eh_mestre(p_mesa, p_usuario);
+$$;
+
 -- Um base e os eventos depois dele, para o desfazer e o refazer. Sem `p_base`,
 -- o mais novo. `bases` lista, do mais novo ao mais velho, os `seq` que existem:
 -- a função desce por ela quando o motor responde `base_antiga`.
@@ -485,12 +494,14 @@ $$;
 
 revoke execute on function
   public.grid_carregar(uuid, uuid),
+  public.grid_mapa_do_mestre(uuid, uuid, uuid),
   public.grid_historico(uuid, bigint),
   public.grid_criar_combate(uuid, uuid, uuid, text, text, text),
   public.anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)
   from public, anon, authenticated;
 grant execute on function
   public.grid_carregar(uuid, uuid),
+  public.grid_mapa_do_mestre(uuid, uuid, uuid),
   public.grid_historico(uuid, bigint),
   public.grid_criar_combate(uuid, uuid, uuid, text, text, text),
   public.anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)

@@ -46,7 +46,7 @@ total=$(wc -l < "$aqui/../../target/confere.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere.txt" || true)
 grep '|f$' "$aqui/../../target/confere.txt" || true
 echo "conferência: $total itens, $ruins ruins"
-[ "$total" -ge 60 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência"; exit 1; }
+[ "$total" -ge 69 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência"; exit 1; }
 
 echo "== as provas"
 P -o /dev/null -f "$aqui/banco.sql"

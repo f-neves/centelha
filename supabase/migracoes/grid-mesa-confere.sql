@@ -8,6 +8,7 @@ tabelas(nome) as (values
 funcoes(assinatura, so_servidor) as (values
   ('public.anexar_eventos(uuid,bigint,uuid,uuid,jsonb,text,text,boolean)', true),
   ('public.grid_carregar(uuid,uuid)', true),
+  ('public.grid_mapa_do_mestre(uuid,uuid,uuid)', true),
   ('public.grid_historico(uuid,bigint)', true),
   ('public.grid_criar_combate(uuid,uuid,uuid,text,text,text)', true),
   ('public.grid_eh_mestre(uuid,uuid)', true),

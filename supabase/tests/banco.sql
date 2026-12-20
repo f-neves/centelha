@@ -127,6 +127,21 @@ select t.ok((select count(*) from public.grid_base where combate_id = :combate a
   'o combate novo nasce com o base 0');
 select t.erro($$delete from public.grid_mapa where id = 'cccccccc-0000-0000-0000-00000000000a'$$, '23503'); -- mapa em uso
 
+-- O texto do mapa só vai para o Mestre da mesa, e só o mapa dela.
+set role service_role;
+select t.ok(public.grid_mapa_do_mestre(:mestre, :mesaa, :mapaa) = '{"v":1}', 'o Mestre recebe o texto do mapa');
+select t.ok(public.grid_mapa_do_mestre(:jogador, :mesaa, :mapaa) is null
+  and public.grid_mapa_do_mestre(:outro, :mesaa, :mapaa) is null
+  and public.grid_mapa_do_mestre(:outro, :mesab, :mapaa) is null
+  and public.grid_mapa_do_mestre(:mestre, :mesab, :mapaa) is null
+  and public.grid_mapa_do_mestre(:mestre, :mesaa, 'cccccccc-0000-0000-0000-0000000000ff') is null,
+  'jogador, outro Mestre, mesa trocada e mapa que não existe recebem nulo');
+reset role;
+set role authenticated; select t.jwt(:mestre);
+select t.erro($$select public.grid_mapa_do_mestre('aaaaaaaa-0000-0000-0000-000000000001',
+  'bbbbbbbb-0000-0000-0000-00000000000a', 'cccccccc-0000-0000-0000-00000000000a')$$, '42501');
+reset role;
+
 -- ------------------------------------------------------- a gravação
 set role service_role;
 \set e1 '[{"v":1,"seq":1,"tipo":"colocada"}]'
