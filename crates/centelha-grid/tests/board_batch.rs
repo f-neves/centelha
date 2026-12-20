@@ -485,7 +485,8 @@ fn the_narration_table() {
 }
 
 /// A ordem da peça do jogador, dada pelo Mestre, mirando uma peça que o grupo não vê: não vai na narração, e o
-/// lote é o mesmo que mirando outra peça escondida e o mesmo que sem a ordem (nenhum). Mirando a peça vista, vai.
+/// lote é o mesmo que mirando outra peça escondida e o mesmo que sem a ordem (nenhum), e a vista não a traz. Mirando
+/// a peça vista, vai, e a vista a traz. Vale para ir de encontro e para seguir.
 #[test]
 fn the_order_at_a_hidden_target() {
     let (m, mut b) = table();
@@ -499,26 +500,43 @@ fn the_order_at_a_hidden_target() {
     );
     let v0 = view(&b, &m, None);
     assert_eq!(ids(&v0), [1, 2, 3]);
-    let at = |target| Intent::Order {
-        piece: 1,
-        order: Order::Approach {
-            target,
-            speed: 100,
-            jump: false,
-        },
-    };
-    let mut lots = Vec::new();
-    for target in [4, 5] {
+    for follow in [false, true] {
+        let order = |target| {
+            if follow {
+                Order::Follow { target, speed: 100 }
+            } else {
+                Order::Approach {
+                    target,
+                    speed: 100,
+                    jump: false,
+                }
+            }
+        };
+        let at = |target| Intent::Order {
+            piece: 1,
+            order: order(target),
+        };
+        let own_order = |v: &View| {
+            v.pieces
+                .first()
+                .and_then(|q| q.own.as_ref())
+                .and_then(|o| o.order.clone())
+        };
+        let mut lots = Vec::new();
+        for target in [4, 5] {
+            let mut c = b.clone();
+            let e = master(&mut c, &m, &at(target));
+            let (lot, v) = step(&v0, &c, &m, &e);
+            assert_eq!(own_order(&v), None);
+            lots.push(lot.as_ref().map(batch_json));
+        }
+        assert_eq!(lots, [None, None]);
         let mut c = b.clone();
-        let e = master(&mut c, &m, &at(target));
-        let (lot, _) = step(&v0, &c, &m, &e);
-        lots.push(lot.as_ref().map(batch_json));
+        let e = master(&mut c, &m, &at(3));
+        let (lot, v) = step(&v0, &c, &m, &e);
+        assert_eq!(narration(&lot), [e[0].kind.clone()]);
+        assert_eq!(own_order(&v), Some(order(3)));
     }
-    assert_eq!(lots, [None, None]);
-    let mut c = b.clone();
-    let e = master(&mut c, &m, &at(3));
-    let (lot, _) = step(&v0, &c, &m, &e);
-    assert_eq!(narration(&lot), [e[0].kind.clone()]);
 }
 
 /// Sem a vista anterior, o lote é a vista inteira. Com um `desfeito`, também, se a vista mudou; se não mudou, não há

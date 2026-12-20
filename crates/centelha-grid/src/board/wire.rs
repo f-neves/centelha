@@ -2460,3 +2460,150 @@ pub fn apply_batch(view_json: &str, batch_json: &str) -> String {
     };
     run().unwrap_or_else(|f| f.json("erro"))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{View, view_from_json, view_to_json};
+    use crate::board::view::{Audience, Own, SeenPiece};
+    use crate::clock::{Action, ActionKind, Entry, Pace, PieceClock, Running};
+    use crate::geometry::{Dir, Point};
+    use crate::ground::Support;
+    use crate::hash::Canonical;
+    use crate::timing::Timing;
+
+    /// O tempo com todo campo fora do padrão e cada um diferente dos outros.
+    fn full() -> Option<PieceClock> {
+        let timing = Timing::new(2, 3, 4).ok()?;
+        Some(PieceClock {
+            running: Some(Running {
+                action: Action {
+                    timing,
+                    kind: ActionKind::Run,
+                },
+                declared_at: 5,
+                pauses: vec![(1, 2), (6, 3)],
+            }),
+            debt: 7,
+            off_beat_used: true,
+            acted: true,
+            run_streak: 8,
+            guard_carry: -4,
+            gave_up_at: Some(9),
+            move_paid: 150,
+            fall_until: Some(11),
+            entry: Some(Entry {
+                tick: 12,
+                steps: 13,
+            }),
+        })
+    }
+
+    fn view_of(time: Option<PieceClock>) -> Option<View> {
+        Some(View {
+            audience: Audience::Players,
+            tick: 14,
+            pieces: vec![SeenPiece {
+                piece: 1,
+                pos: Point::new(300, 450).ok()?,
+                facing: Dir::new(1, 0).ok()?,
+                radius: 25,
+                height: 170,
+                side: 0,
+                standing: true,
+                support: Support::Biped,
+                own: Some(Own {
+                    owner: 7,
+                    reach: 100,
+                    pace: Pace {
+                        movement_cm: 250,
+                        dash_cm: 600,
+                        run_cm: 900,
+                    },
+                    phase: None,
+                    time,
+                    order: None,
+                }),
+            }],
+            doors: Vec::new(),
+            marks: Vec::new(),
+        })
+    }
+
+    fn bytes(t: &PieceClock) -> Vec<u8> {
+        let mut c = Canonical::new();
+        t.write(&mut c);
+        c.as_bytes().to_vec()
+    }
+
+    /// O tempo da peça do grupo vai e volta pelo JSON com cada campo, e cada campo pesa nos bytes do hash.
+    #[test]
+    fn the_time_in_the_view() -> Result<(), &'static str> {
+        let t = full().ok_or("tempo")?;
+        let v = view_of(Some(t.clone())).ok_or("vista")?;
+        let text = view_to_json(&v).unwrap_or_default();
+        assert!(
+            text.contains(concat!(
+                r#""tempo":{"acao":{"acao":"#,
+                r#"{"regua":[2,3,4],"tipo":"corrida","investida":false,"saltando":false,"#,
+                r#""guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false},"#,
+                r#""declarada":5,"pausas":[[1,2],[6,3]]},"#,
+                r#""divida":7,"fora_de_hora_usada":true,"agiu":true,"correndo":8,"defesa_ate_agir":-4,"#,
+                r#""desistiu":9,"pago_cm":150,"queda_ate":11,"entrada":{"tick":12,"degraus":13}},"ordem":null"#
+            )),
+            "{text}"
+        );
+        assert_eq!(view_from_json(&text).ok(), Some(v.clone()));
+        // a pausa é um par: nem mais, nem menos
+        for pair in ["[1,2,0]", "[1]"] {
+            let odd = text.replacen("[1,2]", pair, 1);
+            assert!(view_from_json(&odd).is_err(), "{odd}");
+        }
+        // cada campo muda os bytes do tempo, e o hash da vista
+        let base = bytes(&t);
+        // as pausas, cada uma (início, Ticks), depois da contagem
+        let pauses: Vec<u8> = [2_u32, 1, 2, 6, 3]
+            .iter()
+            .flat_map(|n| n.to_le_bytes())
+            .collect();
+        assert!(base.windows(pauses.len()).any(|w| w == pauses.as_slice()));
+        let mut other = Vec::new();
+        let mut each = |f: &dyn Fn(&mut PieceClock)| {
+            let mut u = t.clone();
+            f(&mut u);
+            other.push(u);
+        };
+        each(&|u| u.running = None);
+        each(&|u| {
+            if let Some(r) = u.running.as_mut() {
+                r.declared_at = 4;
+            }
+        });
+        each(&|u| {
+            if let Some(r) = u.running.as_mut() {
+                r.pauses = vec![(2, 1), (6, 3)];
+            }
+        });
+        each(&|u| u.debt = 0);
+        each(&|u| u.off_beat_used = false);
+        each(&|u| u.acted = false);
+        each(&|u| u.run_streak = 0);
+        each(&|u| u.guard_carry = 0);
+        each(&|u| u.gave_up_at = Some(11));
+        each(&|u| u.move_paid = 0);
+        each(&|u| u.fall_until = Some(9));
+        each(&|u| {
+            u.entry = Some(Entry {
+                tick: 13,
+                steps: 12,
+            })
+        });
+        for u in other {
+            assert_ne!(bytes(&u), base, "{u:?}");
+            let w = view_of(Some(u));
+            assert_ne!(w.as_ref().map(View::hash), Some(v.hash()));
+            let back = w.as_ref().and_then(|w| view_to_json(w).ok());
+            assert_eq!(back.as_deref().and_then(|s| view_from_json(s).ok()), w);
+        }
+        Ok(())
+    }
+}
