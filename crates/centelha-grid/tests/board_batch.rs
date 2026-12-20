@@ -599,6 +599,17 @@ fn the_batch_that_does_not_fit() {
             BatchError::Order,
         ),
         (
+            vec![Change::Vanished(1), Change::Changed(moved)],
+            BatchError::Order,
+        ),
+        (
+            vec![
+                Change::Appeared(SeenPiece { piece: 8, ..one }),
+                Change::Changed(SeenPiece { piece: 8, ..moved }),
+            ],
+            BatchError::Order,
+        ),
+        (
             vec![Change::Unmarked(9), Change::Marked(mark)],
             BatchError::Order,
         ),
@@ -721,6 +732,8 @@ fn the_batch_json() {
         t.replace(r#"{"op":"sem_marca","peca":4}"#, r#"{"op":"sem_marca","peca":2}"#),
         // o lote vazio
         r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[]}"#.to_string(),
+        // a porta bem formada na narração
+        r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"porta","muro":1,"estado":"aberta","revelou":false}]}"#.to_string(),
         // o tick narrado com as posições
         r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"tick","tick":1,"posicoes":[],"recusas":[],"saltos":[]}]}"#.to_string(),
         "x".repeat(8 * 1024 * 1024 + 1),
