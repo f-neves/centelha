@@ -77,6 +77,17 @@ begin
   values (topic, 'broadcast', event, payload, private);
 end $$;
 
+-- Só para os testes da função: o que o canal dos jogadores recebeu (o PostgREST
+-- não expõe o esquema `realtime`). Não existe no projeto real.
+create or replace function public.teste_canal(p_combate uuid) returns jsonb
+language sql stable security definer as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'topico', m.topic, 'evento', m.event, 'privado', m.private, 'payload', m.payload)
+           order by m.inserted_at, m.id), '[]'::jsonb)
+    from realtime.messages m
+   where m.topic like '%' || p_combate::text || '%'
+$$;
+
 -- O site atual (formato de migracao.sql).
 create table if not exists public.mesas (
   id        uuid primary key default gen_random_uuid(),

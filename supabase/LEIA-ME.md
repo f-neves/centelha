@@ -3,6 +3,7 @@
 O que o Centelha em Rust põe no projeto do Supabase, só em acréscimo ao site atual.
 
 - `migracoes/grid-mesa.sql`: o banco da mesa do Grid (ADR 0017). `grid-mesa-volta.sql` desfaz; `grid-mesa-confere.sql` confere o que existe, sem mudar nada. O resumo do que o arquivo cria e quem lê o quê está no `CONTRACTS.md` ("O banco da mesa").
+- `migracoes/grid-evento-v2.sql`: o CHECK de `grid_evento` passa a aceitar a versão do evento de 1 a 99 (a fatia d trouxe eventos de versão 2). Com volta e confere. Entre `grid-mesa.sql` e `grid-vista.sql`.
 - `migracoes/grid-vista.sql`: o banco da vista dos jogadores (ADR 0018): a chave do combate, a vista, os lotes e a política do canal. `grid-vista-volta.sql` desfaz (antes do `grid-mesa-volta.sql`); `grid-vista-confere.sql` confere. Depois do `grid-mesa.sql`.
 - `tests/`: a prova. `rodar.sh` roda tudo num Postgres vazio (`PGHOST`, `PGPORT`, `PGUSER` e `PGPASSWORD` no ambiente; recria o banco `grid_teste`). Local: qualquer Postgres 15 ou mais novo. No CI, o job `Banco da mesa`.
   - `apoio.sql`: o molde do site (`mesas`, `mesa_membros`, `personagens`) e do Supabase (`auth.uid()`, os papéis e os privilégios padrão do esquema `public`). Não é o esquema do site: só o que as tabelas novas usam.

@@ -10,10 +10,14 @@
 //   4. chama o motor (`intencao`, ou `desfazer` pelo base mais novo, descendo
 //      até o mais antigo enquanto o motor responde `base_antiga`; `refazer`
 //      quando o instantâneo gravado não serve);
-//   5. grava pelo `grid_anexar_eventos`; se outro passou na frente (`conflito`),
-//      recarrega e tenta de novo até o prazo.
+//   5. projeta para os jogadores (`filtrar`, ADR 0018) sobre o estado novo, com a
+//      vista que o banco guardou; falha da projeção recusa tudo, sem gravar;
+//   6. grava pelo `grid_anexar_com_vista` (os eventos e a projeção, numa
+//      transação); se outro passou na frente (`conflito`), recarrega (inclusive a
+//      vista) e tenta de novo até o prazo.
 
 import { deBase64 } from "./motor.ts";
+import { ErroProjecao, projetar } from "./projecao.ts";
 import type { Banco, Carga, Evento, Motor, Resposta, RespostaMotor } from "./tipos.ts";
 
 export interface Config {
@@ -155,6 +159,17 @@ async function tentar(
   const eventos = resposta.eventos ?? [];
   if (eventos.length === 0) return erro(500, "motor_sem_eventos");
 
+  // O que os jogadores veem depois disto. Falha aqui recusa a intenção inteira, sem gravar: a vista
+  // guardada é sempre a do `seq` do combate, e a vista anterior da próxima intenção está certa.
+  let projecao;
+  try {
+    projecao = projetar(motor, carga, carga.mapa, resposta.instantaneo, eventos);
+  } catch (e) {
+    if (!(e instanceof ErroProjecao)) throw e;
+    console.error(`mesa-intencao: projecao ${e.codigo}`);
+    return erro(500, "projecao");
+  }
+
   const seqNovo = carga.seq + eventos.length;
   const base = eventos.some((e) => e.tipo === "tick") ||
     seqNovo - (carga.base ?? 0) >= config.baseACada;
@@ -167,6 +182,9 @@ async function tentar(
     instantaneo: resposta.instantaneo,
     hash: resposta.hash,
     base,
+    lote: projecao.lote,
+    vista: projecao.vista,
+    hashVisao: projecao.hashVisao,
   });
   if (!anexo.ok) return "conflito";
   if (anexo.repetida) {

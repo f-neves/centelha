@@ -204,6 +204,25 @@ select t.ok(public.grid_carregar_vista('dddddddd-1111-0000-0000-000000000001', :
   'jogador, outro Mestre da mesa, Mestre de outra mesa, de fora e combate que não existe: nulo');
 reset role;
 
+-- Só o servidor grava: o jogador, o Mestre (como usuário) e anon não chamam grid_anexar_com_vista.
+set role authenticated; select t.jwt(:mestre);
+select t.erro($$select t.anexa('dddddddd-1111-0000-0000-000000000001', 0, t.uid(900), '"z"', '{"v":7}', '7777777777777777')$$, '42501');
+select t.erro($$select public.grid_anexar_com_vista('dddddddd-1111-0000-0000-000000000001', 0,
+  'aaaaaaaa-1111-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000901',
+  '[{"v":1,"seq":1,"tipo":"colocada"}]'::jsonb, 'BAUG', '1111111111111111', false, null, null, null)$$, '42501');
+select t.jwt(:jogador);
+select t.erro($$select public.grid_anexar_com_vista('dddddddd-1111-0000-0000-000000000001', 0,
+  'aaaaaaaa-1111-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000902',
+  '[{"v":1,"seq":1,"tipo":"colocada"}]'::jsonb, 'BAUG', '1111111111111111', false, '"z"', '{"v":7}', '7777777777777777')$$, '42501');
+reset role; set role anon; select t.jwt(null);
+select t.erro($$select public.grid_anexar_com_vista('dddddddd-1111-0000-0000-000000000001', 0,
+  'aaaaaaaa-1111-0000-0000-000000000001', 'f1000000-0000-0000-0000-000000000903',
+  '[{"v":1,"seq":1,"tipo":"colocada"}]'::jsonb, 'BAUG', '1111111111111111', false, '"z"', '{"v":7}', '7777777777777777')$$, '42501');
+reset role;
+select t.ok((select seq from public.grid_combate where id = 'dddddddd-1111-0000-0000-000000000001') = 0
+  and (select count(*) from public.grid_evento where combate_id = 'dddddddd-1111-0000-0000-000000000001') = 0
+  and t.mensagens('dddddddd-1111-0000-0000-000000000001') = 0, 'as chamadas recusadas não gravaram nada');
+
 -- ------------------------------------------------------------- a gravação
 -- Os textos da vista e do lote vão com espaço e acento de propósito: o banco
 -- guarda os bytes do motor, e o `jsonb` os mudaria.
@@ -643,12 +662,16 @@ select encode(chave, 'hex') as k1_antes from public.grid_chave where combate_id 
 -- Um combate "antigo": sem a chave e sem a linha da vista (como os que já existiam antes da migração).
 delete from public.grid_vista where combate_id = 'dddddddd-1111-0000-0000-000000000005';
 delete from public.grid_chave where combate_id = 'dddddddd-1111-0000-0000-000000000005';
--- Um ponto de extensão já trocado (pela migração do nome e da arte) sobrevive a rodar esta de novo.
+-- Os pontos de extensão já trocados (pela migração do nome e da arte) sobrevivem a rodar esta de novo.
 create or replace function public.grid_aparencias_atuais(p_combate uuid, p_audiencia text)
 returns jsonb language sql stable security definer set search_path = '' as $$ select '[{"x":1}]'::jsonb $$;
+create or replace function public.grid_atualizar_aparencias(p_combate uuid, p_audiencia text, p_vista text)
+returns boolean language sql security definer set search_path = '' as $$ select true $$;
 \i :vista
 select t.ok(public.grid_aparencias_atuais('dddddddd-1111-0000-0000-000000000001', 'jogadores') = '[{"x":1}]'::jsonb,
-  'rodar a migração de novo não desfaz o ponto de extensão que a outra migração trocou');
+  'rodar a migração de novo não desfaz o ponto de extensão que lê as aparências');
+select t.ok(public.grid_atualizar_aparencias('dddddddd-1111-0000-0000-000000000001', 'jogadores', '{"v":1}'),
+  'nem o que as atualiza');
 select t.ok((select count(*) from public.grid_chave where combate_id = 'dddddddd-1111-0000-0000-000000000005'
               and octet_length(chave) = 16) = 1
   and (select count(*) from public.grid_vista where combate_id = 'dddddddd-1111-0000-0000-000000000005'

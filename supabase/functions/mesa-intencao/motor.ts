@@ -13,9 +13,13 @@ export interface Cola {
   desfazer: Motor["desfazer"];
   refazer: Motor["refazer"];
   aplicar: Motor["aplicar"];
+  filtrar: Motor["filtrar"];
+  aplicar_lote: Motor["aplicar_lote"];
+  vista: Motor["vista"];
+  numero: Motor["numero"];
 }
 
-/** Instancia o WebAssembly uma vez e devolve as cinco chamadas. */
+/** Instancia o WebAssembly uma vez e devolve as chamadas. */
 export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
   cola.initSync({ module: bytes });
   return {
@@ -24,6 +28,10 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
     desfazer: cola.desfazer,
     refazer: cola.refazer,
     aplicar: cola.aplicar,
+    filtrar: cola.filtrar,
+    aplicar_lote: cola.aplicar_lote,
+    vista: cola.vista,
+    numero: cola.numero,
   };
 }
 

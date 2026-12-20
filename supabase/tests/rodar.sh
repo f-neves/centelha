@@ -4,7 +4,7 @@
 #
 #   1. o molde do site e do Supabase (apoio.sql);
 #   2. o resumo do catálogo do site, ANTES da migração;
-#   3. as migrações (grid-mesa.sql e grid-vista.sql), e o resumo DEPOIS: igual
+#   3. as migrações (grid-mesa.sql, grid-evento-v2.sql e grid-vista.sql), e o resumo DEPOIS: igual
 #      (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql) e a fila com sessões de verdade
@@ -40,12 +40,14 @@ depois="$aqui/../../target/catalogo-depois.txt"
 
 echo "== as migrações: só acrescentam"
 P -f "$mig/grid-mesa.sql"
+P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
 echo "== as migrações de novo (idempotentes)"
 P -f "$mig/grid-mesa.sql"
+P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
@@ -63,6 +65,9 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-vista.txt" || true)
 grep '|f$' "$aqui/../../target/confere-vista.txt" || true
 echo "conferência da vista: $total itens, $ruins ruins"
 [ "$total" -ge 38 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da vista"; exit 1; }
+v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
+echo "conferência do evento v2: $v2"
+[ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
 
 echo "== as provas"
 P -o /dev/null -f "$aqui/banco.sql"
@@ -72,6 +77,7 @@ bash "$aqui/fila_vista.sh"
 
 echo "== o desfazer"
 P -f "$mig/grid-vista-volta.sql"
+P -f "$mig/grid-evento-v2-volta.sql"
 P -f "$mig/grid-mesa-volta.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
@@ -81,5 +87,6 @@ politicas=$(P -At -c "select count(*) from pg_policies where schemaname = 'realt
 echo "depois do desfazer: $sobrou tabelas, $funcoes funções e $politicas políticas do Grid"
 [ "$sobrou" = "0" ] && [ "$funcoes" = "0" ] && [ "$politicas" = "0" ] || { echo "FALHOU: o desfazer deixou objeto"; exit 1; }
 P -f "$mig/grid-mesa.sql"
+P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 echo "rodar.sh: tudo passou"
