@@ -4,16 +4,20 @@
 //! Mestre faz longe da vista não deixa lote, e não muda um byte do lote seguinte.
 
 use centelha_grid::board::batch::{
-    BatchError, Change, ViewBatch, apply_batch, canonical, diff, filter,
+    BatchError, Change, ViewBatch, apply_batch, canonical, diff, filter, narrate,
 };
 use centelha_grid::board::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, View, project};
 use centelha_grid::board::wire::{
     self, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
 };
-use centelha_grid::board::{Board, Event, EventKind, Intent, Owner, Piece, Role, apply, validate};
-use centelha_grid::clock::{Action, ActionKind, DeclareKey, Mode, Pace};
+use centelha_grid::board::{
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, apply, validate,
+};
+use centelha_grid::clock::{
+    Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace,
+};
 use centelha_grid::door::DoorAction;
-use centelha_grid::ground::Support;
+use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
@@ -379,6 +383,107 @@ fn the_narration() {
     assert!(changes(&lot).contains(&Change::Tick(2)));
 }
 
+/// A tabela da narração, evento a evento, com o grupo (1 e 2), o NPC 3 à vista e os NPC 4 e 5 escondidos: o que vai,
+/// cortado como vai, na ordem do motor; e o que não vai.
+#[test]
+fn the_narration_table() {
+    let (m, mut b) = table();
+    door(&mut b, &m, 1, DoorAction::Open);
+    let v = view(&b, &m, None);
+    assert_eq!(ids(&v), [1, 2, 3]);
+    let ev = |kind: EventKind| Event { v: 1, seq: 7, kind };
+    let jump = JumpDown {
+        segment: 0,
+        edge: p(1, 1),
+        land: p(2, 2),
+        height: 300,
+    };
+    let order = |piece, target| EventKind::Ordered {
+        piece,
+        order: Order::Follow { target, speed: 100 },
+    };
+    let entry = |piece| Entering {
+        piece,
+        entry: Entry { tick: 1, steps: 0 },
+        initiative: 10,
+        roll: 0,
+    };
+    let moved = |piece| EventKind::Moved {
+        piece,
+        path: vec![p(1, 1), p(2, 2)],
+        cost: 9,
+    };
+    let clock = |piece| EventKind::Clock(ClockEvent::GiveUp { piece });
+    let events: Vec<Event> = [
+        moved(1),
+        moved(3),
+        moved(4),
+        clock(2),
+        clock(3),
+        clock(5),
+        order(1, 2),
+        order(1, 3),
+        order(1, 4),
+        order(3, 1),
+        EventKind::Entered {
+            entries: vec![entry(4), entry(5)],
+        },
+        EventKind::Entered {
+            entries: vec![entry(1), entry(4), entry(2)],
+        },
+        EventKind::TickClosed {
+            tick: 4,
+            positions: vec![(1, p(5, 5)), (4, p(6, 6))],
+            refused: vec![
+                (1, MoveRefusal::Blow),
+                (4, MoveRefusal::Debt),
+                (2, MoveRefusal::Debt),
+            ],
+            drops: vec![(5, jump), (2, jump)],
+        },
+        EventKind::Placed {
+            piece: 9,
+            body: piece(1, 1, Owner::Player(7)),
+        },
+        EventKind::Removed { piece: 1 },
+        EventKind::Repositioned {
+            piece: 1,
+            to: p(3, 3),
+        },
+        EventKind::Faced {
+            piece: 1,
+            facing: dir(0, 1),
+        },
+        EventKind::Door {
+            wall: 1,
+            state: DoorState::Open,
+            revealed: false,
+        },
+        EventKind::Reverted { seq: 3 },
+    ]
+    .into_iter()
+    .map(ev)
+    .collect();
+    assert_eq!(
+        narrate(Audience::Players, &b, &v, &events),
+        [
+            moved(1),
+            clock(2),
+            order(1, 2),
+            order(1, 3),
+            EventKind::Entered {
+                entries: vec![entry(1), entry(2)],
+            },
+            EventKind::TickClosed {
+                tick: 4,
+                positions: Vec::new(),
+                refused: vec![(1, MoveRefusal::Blow), (2, MoveRefusal::Debt)],
+                drops: vec![(2, jump)],
+            },
+        ]
+    );
+}
+
 /// A ordem da peça do jogador, dada pelo Mestre, mirando uma peça que o grupo não vê: não vai na narração, e o
 /// lote é o mesmo que mirando outra peça escondida e o mesmo que sem a ordem (nenhum). Mirando a peça vista, vai.
 #[test]
@@ -506,6 +611,14 @@ fn the_batch_that_does_not_fit() {
             "{changes:?}"
         );
     }
+    // a vista que passaria de 1.024 peças
+    let mut full = v.clone();
+    full.marks.clear();
+    full.pieces = (1..=1023).map(|n| SeenPiece { piece: n, ..one }).collect();
+    let more = |n| lot(vec![Change::Appeared(SeenPiece { piece: n, ..one })]);
+    let at_cap = apply_batch(&full, &more(2000)).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(at_cap.pieces.len(), 1024);
+    assert_eq!(apply_batch(&at_cap, &more(2001)), Err(BatchError::TooMany));
     // e o que casa
     let got = apply_batch(&v, &lot(vec![Change::Tick(5), Change::Changed(moved)]))
         .unwrap_or_else(|e| bad(&format!("{e}")));
