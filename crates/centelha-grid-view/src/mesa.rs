@@ -114,6 +114,16 @@ impl Table {
         self.board.hidden().contains(id)
     }
 
+    /// A peça é aliada do grupo: `Some(true)` se o grupo vê também as intenções dela.
+    pub fn ally(&self, id: u32) -> Option<bool> {
+        self.board.allies().get(id).copied()
+    }
+
+    /// O rótulo provisório da peça, com o que o Mestre precisa saber dela.
+    pub fn label(&self, id: u32) -> String {
+        label(id, self.hidden(id), self.ally(id))
+    }
+
     /// A peça está no relógio (na luta): anda pela ordem do Tick.
     pub fn in_clock(&self, id: u32) -> bool {
         self.board.clock().piece(id).is_some()
@@ -597,6 +607,18 @@ pub fn show_intent(piece: u32) -> Intent {
     Intent::Show { piece }
 }
 
+/// Aliar o NPC do Mestre: ele dá vista ao grupo; `shows_intents`, o grupo vê também as intenções dele.
+pub fn ally_intent(piece: u32, shows_intents: bool) -> Intent {
+    Intent::Ally {
+        piece,
+        shows_intents,
+    }
+}
+
+pub fn unally_intent(piece: u32) -> Intent {
+    Intent::Unally { piece }
+}
+
 /// A Iniciativa rolada: cada peça com a iniciativa e o 1d6 de desempate (0 sem desempate), em ordem de peça.
 pub fn initiative_intent(rolls: &[(u32, i32, u8)]) -> Option<Intent> {
     if rolls.is_empty() {
@@ -737,7 +759,7 @@ pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
             let mut q = scene::piece(&s.regions, 0.0, 0.0, 0.0, layer as u32, art);
             q.cm = cm;
             q.dir = p.facing.components();
-            q.name = label(id, table.hidden(id));
+            q.name = table.label(id);
             q.side = p.side;
             q.standing = p.standing;
             q.lift = p.overhead_lift;
@@ -759,13 +781,19 @@ pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
     (s, ids)
 }
 
-/// O rótulo provisório da peça (os nomes e as artes são da tabela do Backend, depois).
-pub fn label(id: u32, hidden: bool) -> String {
+/// O rótulo provisório da peça (os nomes e as artes são da tabela do Backend, depois): o número do motor, e se ela
+/// está escondida ou é aliada (com as intenções à vista do grupo ou não).
+pub fn label(id: u32, hidden: bool, ally: Option<bool>) -> String {
+    let mut t = format!("Peça {id}");
     if hidden {
-        format!("Peça {id} · escondida")
-    } else {
-        format!("Peça {id}")
+        t.push_str(" · escondida");
     }
+    match ally {
+        Some(true) => t.push_str(" · aliada, com as intenções"),
+        Some(false) => t.push_str(" · aliada"),
+        None => {}
+    }
+    t
 }
 
 fn door_word(s: DoorState) -> &'static str {
@@ -832,6 +860,17 @@ pub fn event_line(k: &EventKind) -> String {
             }
         }
         EventKind::Shown { piece } => format!("Peça {piece} mostrada."),
+        EventKind::Allied {
+            piece,
+            shows_intents,
+        } => {
+            if *shows_intents {
+                format!("Peça {piece} aliada, com as intenções à vista do grupo.")
+            } else {
+                format!("Peça {piece} aliada, sem as intenções.")
+            }
+        }
+        EventKind::Unallied { piece } => format!("Peça {piece} deixou de ser aliada."),
     }
 }
 
@@ -990,7 +1029,7 @@ mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 18);
+        assert_eq!(checked, 25);
     }
 
     #[test]
@@ -1070,6 +1109,10 @@ mod tests {
         assert_eq!(t(show_intent(3)), fixture("24"));
         assert_eq!(t(hide_intent(3, false)), fixture("25"));
         assert_eq!(t(undo_intent(17)), fixture("31"));
+        assert_eq!(t(ally_intent(4, true)), fixture("32"));
+        assert_eq!(t(ally_intent(4, false)), fixture("34"));
+        assert_eq!(t(ally_intent(1, true)), fixture("36"));
+        assert_eq!(t(unally_intent(4)), fixture("38"));
         let p4 = |side, owner, hidden| {
             t(place_intent(
                 4,
@@ -1163,7 +1206,7 @@ mod tests {
         let (text, ok) = preview_text(&t.preview(&hide_intent(1, true)));
         assert_eq!(
             (text.as_str(), ok),
-            ("A peça de jogador não se esconde", false)
+            ("A peça de jogador não se esconde nem é aliada", false)
         );
         let after = Table::open(&map(), Mode::Pgr, &log_through(18)).unwrap();
         assert_eq!(after.last_valid(), Some(9));
@@ -1279,6 +1322,21 @@ mod tests {
             refusal_line("a peça já está escondida"),
             "Recusado: a peça já está escondida."
         );
-        assert_eq!(label(3, true), "Peça 3 · escondida");
+        assert_eq!(label(3, true, None), "Peça 3 · escondida");
+        assert_eq!(label(3, false, Some(false)), "Peça 3 · aliada");
+        assert_eq!(
+            label(4, true, Some(true)),
+            "Peça 4 · escondida · aliada, com as intenções"
+        );
+        let allied = Table::open(&map(), Mode::Pgr, &log_through(32)).unwrap();
+        assert_eq!(allied.label(4), "Peça 4 · aliada, com as intenções");
+        assert_eq!(allied.label(1), "Peça 1");
+        let lines: Vec<String> = (32..=38)
+            .filter_map(|n| Table::open(&map(), Mode::Pgr, &log_through(n)).ok())
+            .filter_map(|t| t.log().last().map(|e| event_line(&e.kind)))
+            .collect();
+        assert!(lines.contains(&"Peça 4 aliada, com as intenções à vista do grupo.".to_owned()));
+        assert!(lines.contains(&"Peça 4 aliada, sem as intenções.".to_owned()));
+        assert!(lines.contains(&"Peça 4 deixou de ser aliada.".to_owned()));
     }
 }

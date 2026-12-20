@@ -36,9 +36,9 @@ use crate::camera::Camera;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, FakeServer, NewPiece, Reply, Table, Transport, close_tick_intent, door_intent,
-    floor_intent, hide_intent, initiative_intent, intent_text, place_intent, remove_intent,
-    reposition_intent, show_intent, snap, undo_intent,
+    self as m, FakeServer, NewPiece, Reply, Table, Transport, ally_intent, close_tick_intent,
+    door_intent, floor_intent, hide_intent, initiative_intent, intent_text, place_intent,
+    remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
 use crate::pick::{Hit, pick, ray_region, to_cm};
@@ -227,7 +227,7 @@ pub async fn start(base: &str) {
     if !m::fixture_name(&fixture) {
         notice(
             &doc,
-            "Este combate ainda não vem do servidor. Por enquanto a página abre só os combates de teste: acrescente ao endereço &fixture=passo-00 (até passo-31).",
+            "Este combate ainda não vem do servidor. Por enquanto a página abre só os combates de teste: acrescente ao endereço &fixture=passo-00 (ou outro passo do cenário de teste).",
         );
         return;
     }
@@ -500,6 +500,17 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::SHOW, |a| {
         if let Some(id) = a.selected_id() {
             a.send(show_intent(id), None);
+        }
+    });
+    click(doc, ids::ALLY, |a| {
+        if let Some(id) = a.selected_id() {
+            let shows = a.checked(ids::ALLY_INTENTS);
+            a.send(ally_intent(id, shows), None);
+        }
+    });
+    click(doc, ids::UNALLY, |a| {
+        if let Some(id) = a.selected_id() {
+            a.send(unally_intent(id), None);
         }
     });
     click(doc, ids::TICK, |a| a.send(close_tick_intent(), None));
@@ -988,7 +999,7 @@ impl Mesa {
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
                 || "Nenhuma peça escolhida.".to_owned(),
-                |id| format!("Escolhida: {}.", m::label(id, self.table.hidden(id))),
+                |id| format!("Escolhida: {}.", self.table.label(id)),
             );
             el.set_text_content(Some(&text));
         }
@@ -996,11 +1007,7 @@ impl Mesa {
             el.set_text_content(Some(&self.table.board().clock().tick().to_string()));
         }
         if let Some(el) = &self.fita_el {
-            let names: Vec<String> = self
-                .ids
-                .iter()
-                .map(|&id| m::label(id, self.table.hidden(id)))
-                .collect();
+            let names: Vec<String> = self.ids.iter().map(|&id| self.table.label(id)).collect();
             let cols = m::fita_columns(self.table.board().clock(), &self.ids, FITA_TICKS);
             let now = self.table.board().clock().tick();
             el.set_inner_html(&crate::fita::html(&names, &cols, now, (0, now)));
@@ -1347,12 +1354,13 @@ impl Mesa {
                 let p = self.table.piece(id)?;
                 let s = self.scene.pieces.get(i)?;
                 Some(format!(
-                    "{{\"id\":{id},\"pos\":[{},{}],\"tela\":[{},{}],\"escondida\":{},\"lado\":{},\"naLuta\":{}}}",
+                    "{{\"id\":{id},\"pos\":[{},{}],\"tela\":[{},{}],\"escondida\":{},\"aliada\":{},\"lado\":{},\"naLuta\":{}}}",
                     p.pos.x(),
                     p.pos.y(),
                     fixed(f64::from(s.pos.x) * 100.0, 0),
                     fixed(f64::from(s.pos.z) * 100.0, 0),
                     self.table.hidden(id),
+                    self.table.ally(id).map_or("null", |v| if v { "\"com intenções\"" } else { "\"sem intenções\"" }),
                     p.side,
                     self.table.in_clock(id)
                 ))

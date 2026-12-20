@@ -104,7 +104,7 @@ pub mod ids {
         /// A peça escolhida, em texto.
         pub const SELECTED: &str = "mesa-escolhida";
         /// Os botões do Mestre: pôr (com o lado, o dono e "já escondida"), tirar, reposicionar, revelar a porta,
-        /// esconder (com a marca) e mostrar, a iniciativa (com a lista das peças fora da luta), fechar o Tick e
+        /// esconder (com a marca) e mostrar, aliar e desaliar, a iniciativa (com a lista das peças fora da luta), fechar o Tick e
         /// desfazer.
         pub const PLACE: &str = "mesa-por";
         pub const PLACE_SIDE: &str = "mesa-por-lado";
@@ -116,6 +116,10 @@ pub mod ids {
         pub const HIDE: &str = "mesa-esconder";
         pub const MARK: &str = "mesa-marca";
         pub const SHOW: &str = "mesa-mostrar";
+        /// Aliar o NPC (com as intenções à vista do grupo ou não) e desaliar.
+        pub const ALLY: &str = "mesa-aliar";
+        pub const ALLY_INTENTS: &str = "mesa-aliar-intencoes";
+        pub const UNALLY: &str = "mesa-desaliar";
         pub const INITIATIVE: &str = "mesa-iniciativa";
         pub const INITIATIVE_LIST: &str = "mesa-iniciativa-lista";
         pub const TICK: &str = "mesa-tick";

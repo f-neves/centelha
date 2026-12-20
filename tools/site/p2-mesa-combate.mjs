@@ -21,6 +21,8 @@
 //                   desfaz o último evento) e fechar de novo;
 //   passos 22 a 31  do passo 21: esconder com e sem a marca, as recusas (a frase do motor no registro), mostrar,
 //                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e desfazer a escondida;
+//   passos 32 a 39  do passo 31: aliar com e sem as intenções, as recusas (de novo, a peça de jogador), esconder o
+//                   aliado, desaliar e a recusa de desaliar de novo;
 //   mover           do passo 04: a régua com a prévia do motor, andar a peça do Mestre fora da luta (o evento
 //                   `movida`, a peça anda na tela) e o caminho que o motor recusa (a frase no registro e a peça
 //                   volta para onde estava).
@@ -31,7 +33,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fakeUser } from './p2-sessao.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'mover'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'mover'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -308,6 +310,29 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     await step(page, 30, () => place(page, { side: 1, owner: null, hidden: true }, [300, 380]));
     if ((await ev(page, STATE)).desfazivel !== 17) problem('passo 30: o Desfazer não desfaria o 17');
     await step(page, 31, () => press(page, 'mesa-desfazer'));
+    await away(page);
+    return `hash ${(await ev(page, STATE)).hash}`;
+  }
+
+  if (viewer === 'passos 32 a 39') {
+    const page = await openStep(31);
+    if (!page) return '';
+    const intents = (on) => ev(page, `(() => { document.getElementById('mesa-aliar-intencoes').checked = ${on}; return true; })()`);
+    if (!(await choose(page, 4))) return '';
+    await step(page, 32, async () => { await intents(true); await press(page, 'mesa-aliar'); });
+    let s = await ev(page, STATE);
+    if (s.pecas.find((p) => p.id === 4)?.aliada !== 'com intenções') problem('passo 32: a peça 4 não aparece aliada com as intenções');
+    if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).includes('aliada, com as intenções')) problem('passo 32: o texto da escolhida não diz que a peça é aliada');
+    await step(page, 33, async () => { await intents(true); await press(page, 'mesa-aliar'); });
+    await step(page, 34, async () => { await intents(false); await press(page, 'mesa-aliar'); });
+    if (!(await choose(page, 1))) return '';
+    await step(page, 36, async () => { await intents(true); await press(page, 'mesa-aliar'); });
+    if (!(await choose(page, 4))) return '';
+    await step(page, 37, async () => { await ev(page, "(() => { document.getElementById('mesa-marca').checked = false; return true; })()"); await press(page, 'mesa-esconder'); });
+    await step(page, 38, () => press(page, 'mesa-desaliar'));
+    s = await ev(page, STATE);
+    if (s.pecas.find((p) => p.id === 4)?.aliada !== null) problem('passo 38: a peça 4 segue aliada');
+    await step(page, 39, () => press(page, 'mesa-desaliar'));
     await away(page);
     return `hash ${(await ev(page, STATE)).hash}`;
   }

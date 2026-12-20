@@ -149,6 +149,11 @@ pub fn CombatPage(base: String) -> impl IntoView {
                         <label><input type="checkbox" id=ids::MARK checked/>" com a marca"</label>
                         <button type="button" class="btn" id=ids::SHOW>"Mostrar"</button>
                     </span>
+                    <span class="grid-grupo" role="group" aria-label="Aliado do grupo">
+                        <button type="button" class="btn" id=ids::ALLY>"Aliar"</button>
+                        <label><input type="checkbox" id=ids::ALLY_INTENTS/>" o grupo vê as intenções"</label>
+                        <button type="button" class="btn" id=ids::UNALLY>"Desaliar"</button>
+                    </span>
                     <button type="button" class="btn" id=ids::REVEAL aria-pressed="false">"Revelar uma porta"</button>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Fechar o Tick"</button>
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
@@ -200,11 +205,12 @@ mod tests {
     #[test]
     fn the_fixture_files_are_the_map_and_one_log_per_step() {
         let files = fixture_files().unwrap();
-        assert_eq!(files.len(), 1 + 32);
+        assert_eq!(files.len(), 1 + STEPS.len());
+        assert_eq!(STEPS.len(), 40);
         assert_eq!(files[0], ("mapa.json".to_owned(), MAP_JSON.to_owned()));
         assert_eq!(files[1], ("passo-00.json".to_owned(), "[]".to_owned()));
         assert!(files[2].1.starts_with(r#"[{"v":1,"seq":1,"tipo":"porta""#));
-        assert_eq!(files[32].0, "passo-31.json");
+        assert_eq!(files[40].0, "passo-39.json");
         // o passo 20 (refazer) e o 21 (aplicar) não acrescentam eventos
         assert_eq!(files[20].1, files[22].1);
     }
