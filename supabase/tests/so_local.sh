@@ -4,7 +4,8 @@
 # `drop database`:
 #   1. pelo nome: PGHOST vazio (socket), localhost, 127.0.0.1, ::1 ou um
 #      caminho de socket; sem PGSERVICE e sem PGHOSTADDR de fora;
-#   2. pelo endereço que o servidor diz que tem, depois de conectar.
+#   2. pelo que o servidor tem, depois de conectar e antes de apagar: o banco
+#      `postgres` dele não pode ter os esquemas de plataforma do Supabase.
 
 so_local_nome() {
   case "${PGHOST:-}" in
@@ -21,12 +22,15 @@ so_local_nome() {
 }
 
 so_local_servidor() {
-  local ip
-  ip="$(psql -X -q -At -d postgres -c "select coalesce(host(inet_server_addr()), 'socket')")" || return 1
-  case "$ip" in
-    socket | 127.0.0.1 | ::1) ;;
-    *) echo "recusado: o servidor diz ser $ip, que não é desta máquina" >&2; return 1 ;;
-  esac
+  # Num Docker o servidor tem o IP da rede dele, então o endereço não prova nada.
+  # O que prova é o banco `postgres` do servidor: o do Supabase (projeto real,
+  # mesmo por um túnel em localhost) tem os esquemas de plataforma; o de teste não.
+  local n
+  n="$(psql -X -q -At -d postgres -c "select count(*) from pg_namespace where nspname in ('auth','storage','realtime','supabase_functions','vault','pgsodium','supabase_migrations')")" || return 1
+  if [ "$n" != "0" ]; then
+    echo "recusado: o banco postgres deste servidor tem esquemas do Supabase (auth, storage, realtime...): parece um projeto real" >&2
+    return 1
+  fi
 }
 
 so_local() { so_local_nome && so_local_servidor; }
