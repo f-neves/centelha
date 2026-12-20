@@ -31,62 +31,31 @@ pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
 /// O mapa do Mestre das fixtures, byte a byte.
 pub const MAP_JSON: &str = include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa.json");
 
-/// Os passos do cenário das fixtures, em ordem (`cenario/NN-*.json`). Um passo novo no motor entra aqui: o teste
-/// `the_fixture_files_are_the_map_and_one_log_per_step` conta os arquivos da pasta.
-pub const STEPS: &[&str] = &[
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/00-novo-combate.json"),
-    include_str!(
-        "../../../centelha-grid/tests/fixtures/mesa/cenario/01-mestre-abre-a-secreta.json"
-    ),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/02-por-a-peca-1.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/03-por-a-peca-2.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/04-por-a-peca-3.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/05-porta-longe.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/06-mover.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/07-porta-perto.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/08-peca-de-outro.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/09-peca-que-nao-existe.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/10-porta-na-secreta.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/11-porta-no-muro.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/12-rota-pela-secreta.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/13-rota-pelo-muro.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/14-iniciativa.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/15-ordem-do-jogador.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/16-ordem-do-mestre.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/17-fechar-o-tick.json"),
-    include_str!(
-        "../../../centelha-grid/tests/fixtures/mesa/cenario/18-desfazer-o-fechamento.json"
-    ),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/19-fechar-de-novo.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/20-refazer-do-comeco.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/21-aplicar.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/22-esconder-com-marca.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/23-esconder-de-novo.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/24-mostrar.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/25-esconder-sem-marca.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/26-esconder-de-jogador.json"),
-    include_str!(
-        "../../../centelha-grid/tests/fixtures/mesa/cenario/27-esconder-peca-de-jogador.json"
-    ),
-    include_str!(
-        "../../../centelha-grid/tests/fixtures/mesa/cenario/28-mostrar-a-que-esta-a-mostra.json"
-    ),
-    include_str!(
-        "../../../centelha-grid/tests/fixtures/mesa/cenario/29-por-escondida-de-jogador.json"
-    ),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/30-por-escondida.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/31-desfazer-a-escondida.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/32-aliar-com-intencoes.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/33-aliar-de-novo.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/34-aliar-sem-intencoes.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/35-aliar-de-jogador.json"),
-    include_str!(
-        "../../../centelha-grid/tests/fixtures/mesa/cenario/36-aliar-peca-de-jogador.json"
-    ),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/37-esconder-o-aliado.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/38-desaliar.json"),
-    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/39-desaliar-de-novo.json"),
-];
+/// A pasta dos passos do cenário das fixtures (`cenario/NN-*.json`), lida pelo gerador na hora de gravar: um passo
+/// novo no motor entra sozinho.
+pub const STEPS_DIR: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../centelha-grid/tests/fixtures/mesa/cenario"
+);
+
+/// Os textos dos passos do cenário, em ordem de nome.
+///
+/// # Errors
+///
+/// A pasta ou um arquivo que não se lê.
+pub fn steps() -> Result<Vec<String>, String> {
+    let mut names: Vec<std::path::PathBuf> = std::fs::read_dir(STEPS_DIR)
+        .map_err(|e| format!("{STEPS_DIR}: {e}"))?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .collect();
+    names.sort();
+    names
+        .iter()
+        .map(|p| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display())))
+        .collect()
+}
 
 /// Os arquivos que o gerador grava em [`FIXTURES_DIR`]: o mapa e, para cada passo do cenário, os eventos até ele.
 ///
@@ -94,9 +63,11 @@ pub const STEPS: &[&str] = &[
 ///
 /// Um passo do cenário que não se lê (as fixtures são do motor e um teste do motor as confere).
 pub fn fixture_files() -> Result<Vec<(String, String)>, String> {
+    let texts = steps()?;
+    let steps: Vec<&str> = texts.iter().map(String::as_str).collect();
     let mut files = vec![("mapa.json".to_owned(), MAP_JSON.to_owned())];
-    for n in 0..STEPS.len() {
-        files.push((format!("passo-{n:02}.json"), step_log(STEPS, n)?));
+    for n in 0..steps.len() {
+        files.push((format!("passo-{n:02}.json"), step_log(&steps, n)?));
     }
     Ok(files)
 }
@@ -216,17 +187,14 @@ mod tests {
     #[test]
     fn the_fixture_files_are_the_map_and_one_log_per_step() {
         let files = fixture_files().unwrap();
-        assert_eq!(files.len(), 1 + STEPS.len());
-        // um passo novo nas fixtures do motor entra na lista acima (o teste conta os arquivos da pasta)
-        let dir = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../centelha-grid/tests/fixtures/mesa/cenario"
-        );
-        assert_eq!(STEPS.len(), std::fs::read_dir(dir).unwrap().count());
+        let count = std::fs::read_dir(STEPS_DIR).unwrap().count();
+        assert!(count >= 40);
+        assert_eq!(files.len(), 1 + count);
         assert_eq!(files[0], ("mapa.json".to_owned(), MAP_JSON.to_owned()));
         assert_eq!(files[1], ("passo-00.json".to_owned(), "[]".to_owned()));
         assert!(files[2].1.starts_with(r#"[{"v":1,"seq":1,"tipo":"porta""#));
         assert_eq!(files[40].0, "passo-39.json");
+        assert_eq!(files[count].0, format!("passo-{:02}.json", count - 1));
         // o passo 20 (refazer) e o 21 (aplicar) não acrescentam eventos
         assert_eq!(files[20].1, files[22].1);
     }

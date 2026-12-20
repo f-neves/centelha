@@ -524,7 +524,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - `scene_of(&Table, arts)`: a cena pelo mapa do Mestre com as peças do `Board` (o rótulo provisório "Peça N", com "· escondida" e "· aliada") e as portas no estado dele (`Doors::set_now`); `fita_columns` lê o relógio do `Board` com os números do motor; `event_line` e `refusal_line` escrevem o registro (a recusa com a frase do motor).
 - `web::mesa::start(base)`: a tela. Lê `?id=` (um UUID) e `?fixture=passo-NN`, baixa `mesa/combate/fixtures/mapa.json` e `passo-NN.json` (os eventos até o passo NN do cenário, pelo `step_log`) e expõe `window.centelhaMesa` (`estado`, `tela`, `peca`, `muro` e `mandar(texto)`, este pelo mesmo caminho dos gestos) para a P2.
 
-**A página** (`centelha-web`, `site::combat_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu; o gerador grava as fixtures em `mesa/combate/fixtures/`, do `include_str!` das fixtures da mesa do `centelha-grid`.
+**A página** (`centelha-web`, `site::combat_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu; o gerador grava as fixtures em `mesa/combate/fixtures/`, lidas da pasta das fixtures da mesa do `centelha-grid` na hora de gerar (um passo novo do cenário entra sozinho).
 
 **Prova:** os testes do módulo `mesa` passam cada passo do Mestre do cenário pelo `FakeServer` e conferem os eventos, o hash e a recusa com a fixture; a P2 (`tools/site/p2-mesa-combate.mjs`) faz os mesmos passos pela tela, pelos gestos onde a fixture tem o gesto e pelo `mandar` onde não tem. O teto do pacote fica em `tools/ci/tetos.json`.
 
