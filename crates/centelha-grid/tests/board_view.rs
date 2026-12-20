@@ -2,6 +2,7 @@
 //! marcas "visto por último", a vista sem memória, o JSON estrito e o hash. A prova central é a do vazamento: o
 //! que o Mestre muda longe da vista do grupo não muda um byte da vista.
 
+use centelha_grid::board::number::{Key, renumber_view, to_audience};
 use centelha_grid::board::view::{Audience, LastSeen, View, project};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
@@ -565,7 +566,10 @@ fn the_phases() {
     }
 }
 
-/// A chamada `vista`: a resposta, a audiência e a vista anterior que não se lê.
+/// A chave de teste do combate.
+const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+
+/// A chamada `vista`: a resposta nos números da audiência, a audiência, a chave e a vista anterior que não se lê.
 #[test]
 fn the_view_call() {
     let m = room();
@@ -573,10 +577,14 @@ fn the_view_call() {
     let mut b = Board::new(&m, Mode::Pgr);
     place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
     let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
-    let v = view(&b, &m, None);
+    let key = Key::from_hex(KEY).unwrap_or_else(|| bad("chave"));
+    let v = renumber_view(&view(&b, &m, None), &|id| {
+        to_audience(&key, Audience::Players, id)
+    });
+    assert_ne!(v.pieces[0].piece, 1);
     let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!(
-        wire::view(&snapshot, &map_json, "jogadores", ""),
+        wire::view(&snapshot, &map_json, "jogadores", "", KEY),
         format!(
             r#"{{"vista":{text},"hash_visao":"{}"}}"#,
             view_hash_text(&v)
@@ -584,8 +592,8 @@ fn the_view_call() {
     );
     // com a vista anterior, a mesma (nada mudou)
     assert_eq!(
-        wire::view(&snapshot, &map_json, "jogadores", &text),
-        wire::view(&snapshot, &map_json, "jogadores", "")
+        wire::view(&snapshot, &map_json, "jogadores", &text, KEY),
+        wire::view(&snapshot, &map_json, "jogadores", "", KEY)
     );
     let code = |reply: String| {
         serde_json::from_str::<serde_json::Value>(&reply)
@@ -593,21 +601,27 @@ fn the_view_call() {
             .and_then(|r| r.get("erro").and_then(|c| c.as_str()).map(str::to_string))
     };
     assert_eq!(
-        code(wire::view(&snapshot, &map_json, "mestre", "")).as_deref(),
+        code(wire::view(&snapshot, &map_json, "mestre", "", KEY)).as_deref(),
         Some("audiencia_invalida")
     );
     assert_eq!(
-        code(wire::view(&snapshot, &map_json, "jogador:3", "")).as_deref(),
+        code(wire::view(&snapshot, &map_json, "jogador:3", "", KEY)).as_deref(),
         Some("audiencia_reservada")
     );
     assert_eq!(
-        code(wire::view(&snapshot, &map_json, "jogadores", "{}")).as_deref(),
+        code(wire::view(&snapshot, &map_json, "jogadores", "{}", KEY)).as_deref(),
         Some("vista_invalida")
     );
     assert_eq!(
-        code(wire::view(b"CGB", &map_json, "jogadores", "")).as_deref(),
+        code(wire::view(b"CGB", &map_json, "jogadores", "", KEY)).as_deref(),
         Some("instantaneo_invalido")
     );
+    for bad_key in ["", "0001", &KEY.to_uppercase()] {
+        assert_eq!(
+            code(wire::view(&snapshot, &map_json, "jogadores", "", bad_key)).as_deref(),
+            Some("chave_invalida")
+        );
+    }
 }
 
 /// O hash da vista é o XXH64 dos bytes canônicos e muda com a vista.

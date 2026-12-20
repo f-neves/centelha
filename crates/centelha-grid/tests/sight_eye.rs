@@ -164,3 +164,31 @@ fn the_eye_hides_behind_full_walls() {
         (false, true)
     );
 }
+
+/// A fresta de 1 cm: dois muros de espessura 0 na reta x = 1000, um de y 1 a 1000 e outro de y −1000 a 0. O raio
+/// de (0,0) a (2000,1) passa a 0,5 cm da ponta de cada um, sem tocar nenhum: as peças se veem, e o índice não
+/// pode dar o par como tapado.
+#[test]
+fn the_eye_leaves_a_one_cm_gap_to_the_rays() {
+    let walls: Vec<Wall> = [
+        wall((1000, 1), (1000, 1000), 0),
+        wall((1000, -1000), (1000, 0), 0),
+    ]
+    .into_iter()
+    .map(|w| w.unwrap_or_else(|| bad("muro")))
+    .collect();
+    let s = Sight::new(&walls);
+    let at = |x, y| Viewer {
+        pos: p(x, y),
+        radius: 1,
+        foot: 0,
+        height: 170,
+    };
+    let (a, b) = (at(0, 0), at(2000, 1));
+    assert!(s.sees_with_height(None, a, b));
+    let (mut ea, mut eb) = (s.eye(a.pos), s.eye(b.pos));
+    assert_eq!(
+        filtered(&s, None, (a, &mut ea), (b, &mut eb)),
+        (false, true)
+    );
+}

@@ -130,7 +130,13 @@ for (const name of list('recusas')) {
   if (r.chamada === 'intencao') {
     got = mesa.intencao(snapshots[4], map, r.papel, r.intencao_texto + ' '.repeat(r.espacos_no_fim));
   } else if (r.chamada === 'vista') {
-    got = mesa.vista(snapshots[r.instantaneo_passo], map, r.audiencia, r.vista_anterior_texto);
+    got = mesa.vista(
+      snapshots[r.instantaneo_passo],
+      map,
+      r.audiencia,
+      r.vista_anterior_texto,
+      r.chave,
+    );
   } else if (r.chamada === 'filtrar') {
     got = mesa.filtrar(
       r.vista_anterior_texto,
@@ -138,6 +144,7 @@ for (const name of list('recusas')) {
       map,
       r.audiencia,
       r.eventos_texto,
+      r.chave,
     );
   } else if (r.chamada === 'aplicar_lote') {
     got = mesa.aplicar_lote(JSON.stringify(r.vista), r.lote_texto);
@@ -180,7 +187,7 @@ for (const name of list('vistas')) {
   const v = JSON.parse(text);
   if (v.chamada !== 'vista') fail(`${file}: chamada desconhecida ${v.chamada}`);
   const before = v.vista_anterior === null ? '' : JSON.stringify(v.vista_anterior);
-  check(file, text, mesa.vista(snapshots[v.instantaneo_passo], map, v.audiencia, before));
+  check(file, text, mesa.vista(snapshots[v.instantaneo_passo], map, v.audiencia, before, v.chave));
 }
 
 // Os lotes dos jogadores, um por passo do cenário, encadeados pela vista guardada; e cada lote aplicado à vista
@@ -195,7 +202,7 @@ for (const name of list('lotes')) {
   const reply = check(
     file,
     text,
-    mesa.filtrar(before, snapshots[l.instantaneo_passo], map, l.audiencia, evs),
+    mesa.filtrar(before, snapshots[l.instantaneo_passo], map, l.audiencia, evs, l.chave),
   );
   if (reply.lote === null) {
     same(`${file} (lote nulo)`, JSON.stringify(reply.vista), before);
@@ -207,6 +214,24 @@ for (const name of list('lotes')) {
     );
     checked += 1;
   }
+}
+
+// O número da peça por audiência: o vetor fixo da permutação, e a volta.
+{
+  const file = 'numero/vetor.json';
+  const vector = JSON.parse(read('numero', 'vetor.json'));
+  if (vector.length === 0) fail(`${file}: vazio`);
+  for (const [i, x] of vector.entries()) {
+    same(`${file} [${i}]`, mesa.numero(x.chave, x.audiencia, x.peca), JSON.stringify({ numero: x.numero }));
+    checked += 1;
+  }
+}
+for (const name of list('numero').filter((n) => n !== 'vetor.json')) {
+  const file = `numero/${name}`;
+  const text = read('numero', name);
+  const n = JSON.parse(text);
+  if (n.chamada !== 'peca_do_numero') fail(`${file}: chamada desconhecida ${n.chamada}`);
+  check(file, text, mesa.peca_do_numero(n.chave, n.audiencia, n.numero));
 }
 
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

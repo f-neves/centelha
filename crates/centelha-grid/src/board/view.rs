@@ -26,8 +26,8 @@
 //! O hash da vista ([`View::hash`]) é o XXH64 dos bytes canônicos ([`View::write`]), como o do estado: o navegador
 //! escreve a vista que tem pelo mesmo motor e confere. O JSON da vista é o do `board::wire`.
 //!
-//! Até a fatia d (o número próprio da peça por audiência), a vista não vai a nenhum jogador: o número da peça,
-//! que é o do motor, diz quantas peças o Mestre já pôs (ADR 0018).
+//! A projeção trabalha nos números do motor. As chamadas do `board::wire` saem com o número da audiência
+//! (`super::number`, ADR 0018, item 13), e até a fatia d inteira a vista não vai a nenhum jogador.
 
 use std::collections::BTreeSet;
 
@@ -77,7 +77,7 @@ pub struct Own {
 /// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeenPiece {
-    /// O número da peça (o do motor, até a fatia d).
+    /// O número da peça: o do motor na projeção, o da audiência na saída do `board::wire`.
     pub piece: u32,
     /// O centro, em cm.
     pub pos: Point,
