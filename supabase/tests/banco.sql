@@ -1,3 +1,4 @@
+-- Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 -- As provas do banco da mesa (grid-mesa.sql) contra o esquema de apoio.
 -- Roda com `psql -v ON_ERROR_STOP=1` como dono do banco; cada seção troca de
 -- papel (`set role`) e de usuário (`request.jwt.claims`) como o PostgREST faz.

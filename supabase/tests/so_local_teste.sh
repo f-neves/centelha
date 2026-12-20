@@ -21,5 +21,9 @@ caso 1 "um IP da rede" PGHOST=10.0.0.5
 caso 1 "nome que começa por localhost" PGHOST=localhost.exemplo.com
 caso 1 "PGHOSTADDR de fora" PGHOST=localhost PGHOSTADDR=8.8.8.8
 caso 1 "PGSERVICE" PGHOST=localhost PGSERVICE=producao
+caso 1 "socket e, depois, o Supabase" PGHOST=/tmp,db.x.supabase.co
+caso 1 "dois locais em lista" PGHOST=localhost,127.0.0.1
+caso 1 "lista em PGHOSTADDR" PGHOST=localhost PGHOSTADDR=127.0.0.1,8.8.8.8
+caso 1 "o Supabase depois do localhost" PGHOST=localhost,db.x.supabase.co
 [ "$falhas" = 0 ] && echo "so_local_teste.sh: a trava recusa o que não é local"
 exit "$falhas"
