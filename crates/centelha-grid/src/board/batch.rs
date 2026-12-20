@@ -21,8 +21,8 @@
 //! - a `entrada`, só com as peças do grupo (sem nenhuma, não vai);
 //! - o `tick`, só com o Tick, as recusas e os saltos das peças do grupo, sem as posições (a diferença as dá);
 //! - nada mais: a `colocada`, a `retirada`, a `reposicionada`, a `virada`, a `escondida`, a `mostrada`, o `aliado` e o
-//!   `sem_aliado` a diferença diz, e a `porta` traz o
-//!   número do muro do Mestre, que denuncia a secreta (a diferença traz as portas).
+//!   `sem_aliado` a diferença diz, a `porta` traz o número do muro do Mestre, que denuncia a secreta (a diferença
+//!   traz as portas), e o `esbarrou` é só do Mestre (a `movida` cortada já diz onde a peça parou).
 //!
 //! O lote vazio (sem mudança e sem narração) não existe: o [`filter`] devolve `None`, o servidor não grava nada e
 //! o `aseq` da audiência não anda. O que o Mestre faz longe da vista não deixa nem um lote vazio.
