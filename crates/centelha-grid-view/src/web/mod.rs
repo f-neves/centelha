@@ -15,6 +15,8 @@
 mod fita;
 mod gl;
 mod measure;
+#[cfg(feature = "mesa")]
+pub mod mesa;
 mod shaders;
 
 use std::cell::RefCell;

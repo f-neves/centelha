@@ -1,0 +1,1284 @@
+//! A mesa de verdade do lado do Mestre (tarefa 135, passos 2 e 3 do levantamento da mesa): a parte pura da tela de
+//! `mesa/combate/`, testada no nativo.
+//!
+//! - O estado é o [`Board`] do motor, montado pelo `replay` dos eventos do combate ([`Table::open`]). A cena, a
+//!   fita, as ordens e as portas saem dele, e não da sala de teste local.
+//! - Cada gesto do Mestre vira uma [`Intent`] (as funções `*_intent` e [`floor_intent`]), em JSON pelo
+//!   `intent_to_json` do motor, entregue a um [`Transport`]. A resposta ([`read_reply`]) traz os eventos, que a
+//!   tela aplica ([`Table::take`]), ou a recusa com a frase do motor.
+//! - A prévia (a régua, o custo e o "se eu fizer isto") é o `validate` do motor sobre o `Board` recebido
+//!   ([`Table::preview`]), o mesmo que o servidor roda.
+//! - Sem rede nesta tarefa: o transporte é o [`FakeServer`], que roda as chamadas do servidor (`board::wire`, as
+//!   mesmas da função `mesa-intencao`) sobre o próprio estado. A próxima tarefa troca o transporte pela função real
+//!   e pelo Broadcast, sem mexer na tela.
+
+use std::cell::RefCell;
+use std::future::Future;
+use std::pin::Pin;
+
+use centelha_grid::board::wire;
+use centelha_grid::board::{
+    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, replay, undo, validate,
+};
+use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace, step};
+use centelha_grid::door::DoorAction;
+use centelha_grid::ground::Support;
+use centelha_grid::map::DoorState;
+use centelha_grid::map::Map;
+use centelha_grid::tick::{Field, Order};
+use centelha_grid::timing::TimingPhase;
+use centelha_grid::{Dir, Point};
+
+use crate::fita::{Cell, Column};
+use crate::scene::{self, Art, Scene};
+
+/// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
+pub const SNAP_CM: i32 = 10;
+
+/// O papel de quem usa esta tela: só o Mestre, até a frente 3.
+pub const ROLE: &str = "mestre";
+
+/// O corpo de teste da peça nova (os nomes e as fichas são do Backend, depois): o mesmo das peças das fixtures da
+/// mesa, de pé, olhando para +x.
+pub const RADIUS_CM: i32 = 25;
+pub const LIFT: u32 = 10;
+pub const REACH_CM: i32 = 100;
+pub const HEIGHT_CM: i32 = 170;
+pub const PACE: Pace = Pace {
+    movement_cm: 250,
+    dash_cm: 600,
+    run_cm: 900,
+};
+/// As chaves de teste da ordem de declaração (Raciocínio 3, Prontidão 2, Destreza 4).
+pub const KEY: DeclareKey = DeclareKey {
+    initiative: 0,
+    wits: 3,
+    alertness: 2,
+    dexterity: 4,
+    roll: 0,
+};
+
+/// O combate na tela do Mestre: o mapa, o combate novo (a base do desfazer), o estado de agora e o histórico.
+#[derive(Debug, Clone)]
+pub struct Table {
+    map: Map,
+    base: Board,
+    board: Board,
+    log: Vec<Event>,
+}
+
+impl Table {
+    /// O combate pelo mapa do Mestre e pela lista dos eventos desde o combate novo (`[...]`, a do `eventos_desde`):
+    /// o `replay` do motor. A recusa volta em texto.
+    pub fn open(map_json: &str, mode: Mode, log_json: &str) -> Result<Self, String> {
+        let map = Map::from_json(map_json).map_err(|e| format!("o mapa não abre: {e}"))?;
+        let log =
+            wire::log_from_json(log_json).map_err(|e| format!("os eventos não abrem: {e}"))?;
+        let base = Board::new(&map, mode);
+        let board = replay(&base, &map, &log).map_err(|e| format!("os eventos não casam: {e}"))?;
+        Ok(Self {
+            map,
+            base,
+            board,
+            log,
+        })
+    }
+
+    pub fn map(&self) -> &Map {
+        &self.map
+    }
+
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    pub fn log(&self) -> &[Event] {
+        &self.log
+    }
+
+    /// O hash do estado em 16 dígitos hexadecimais, o mesmo que o servidor responde.
+    pub fn hash_text(&self) -> String {
+        wire::hash_text(&self.board)
+    }
+
+    /// Os números das peças, em ordem.
+    pub fn ids(&self) -> Vec<u32> {
+        self.board.pieces().iter().map(|(&id, _)| id).collect()
+    }
+
+    pub fn piece(&self, id: u32) -> Option<&Piece> {
+        self.board.pieces().get(id)
+    }
+
+    pub fn hidden(&self, id: u32) -> bool {
+        self.board.hidden().contains(id)
+    }
+
+    /// A peça está no relógio (na luta): anda pela ordem do Tick.
+    pub fn in_clock(&self, id: u32) -> bool {
+        self.board.clock().piece(id).is_some()
+    }
+
+    /// O número da peça nova: um depois do maior.
+    pub fn next_number(&self) -> u32 {
+        self.ids().last().map_or(1, |&n| n.saturating_add(1))
+    }
+
+    /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` refaz o estado pelo histórico (o motor
+    /// não o aplica sozinho). Se algum não casa, nada muda e a recusa volta em texto.
+    pub fn take(&mut self, events: &[Event]) -> Result<(), String> {
+        let mut log = self.log.clone();
+        log.extend(events.iter().cloned());
+        let board = if events
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::Reverted { .. }))
+        {
+            replay(&self.base, &self.map, &log).map_err(|e| e.to_string())?
+        } else {
+            let mut b = self.board.clone();
+            for e in events {
+                centelha_grid::board::apply(&mut b, &self.map, e).map_err(|e| e.to_string())?;
+            }
+            b
+        };
+        self.log = log;
+        self.board = board;
+        Ok(())
+    }
+
+    /// O último evento que ainda vale, o que o Desfazer desfaz: o mais novo que não é um `desfeito` nem foi
+    /// desfeito.
+    pub fn last_valid(&self) -> Option<u64> {
+        let undone: Vec<u64> = self
+            .log
+            .iter()
+            .filter_map(|e| match e.kind {
+                EventKind::Reverted { seq } => Some(seq),
+                _ => None,
+            })
+            .collect();
+        self.log
+            .iter()
+            .rev()
+            .find(|e| !matches!(e.kind, EventKind::Reverted { .. }) && !undone.contains(&e.seq))
+            .map(|e| e.seq)
+    }
+
+    /// A prévia: o que o motor responderia à intenção do Mestre no estado de agora (o `validate`, ou o `undo` com o
+    /// histórico), sem mudar nada.
+    pub fn preview(&self, intent: &Intent) -> Result<Vec<Event>, Refusal> {
+        match intent {
+            Intent::Undo { seq } => {
+                undo(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| vec![e])
+            }
+            _ => validate(&self.board, &self.map, Role::Master, intent),
+        }
+    }
+}
+
+/// A resposta da mesa a uma intenção: os eventos (com o texto de cada um, como chegou, e o hash do estado depois
+/// deles), ou a recusa com o código estável e a frase do motor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reply {
+    Events {
+        events: Vec<Event>,
+        texts: Vec<String>,
+        hash: String,
+    },
+    Refused {
+        code: String,
+        phrase: String,
+    },
+}
+
+/// Lê o corpo da resposta da função (`{"eventos":[...],"hash","seq"}` ou `{"recusa","frase"}`; o `{"erro","frase"}`
+/// do motor conta como recusa). Os eventos passam pela leitura estrita do motor.
+pub fn read_reply(text: &str) -> Result<Reply, String> {
+    let fields = object_fields(text).ok_or("a resposta não é um objeto JSON")?;
+    let get = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+    let string = |k: &str| get(k).and_then(json_string);
+    if let Some(list) = get("eventos") {
+        let texts = array_items(list).ok_or("os eventos não são uma lista")?;
+        let events = texts
+            .iter()
+            .map(|t| wire::event_from_json(t).map_err(|e| format!("um evento não abre: {e}")))
+            .collect::<Result<Vec<_>, _>>()?;
+        let hash = string("hash").ok_or("a resposta não traz o hash")?;
+        return Ok(Reply::Events {
+            events,
+            texts,
+            hash,
+        });
+    }
+    let code = string("recusa")
+        .or_else(|| string("erro"))
+        .ok_or("a resposta não traz eventos nem recusa")?;
+    Ok(Reply::Refused {
+        code,
+        phrase: string("frase").unwrap_or_default(),
+    })
+}
+
+/// Os eventos do combate de teste depois do passo `upto` do cenário das fixtures da mesa (`steps`, o texto de cada
+/// `cenario/NN-*.json`, em ordem): os eventos das respostas das chamadas `intencao` e `desfazer` até ele, em lista,
+/// com o texto de cada evento como a fixture o tem. É o `passo-NN.json` que o gerador grava para a página.
+pub fn step_log(steps: &[&str], upto: usize) -> Result<String, String> {
+    let mut out = Vec::new();
+    for (n, text) in steps.iter().enumerate().take(upto.saturating_add(1)) {
+        let fields = object_fields(text).ok_or_else(|| format!("o passo {n} não é um objeto"))?;
+        let get = |k: &str| fields.iter().find(|(f, _)| f == k).map(|(_, v)| v.as_str());
+        let call = get("chamada").and_then(json_string).unwrap_or_default();
+        if !matches!(call.as_str(), "intencao" | "desfazer") {
+            continue;
+        }
+        let reply = get("resposta").ok_or_else(|| format!("o passo {n} não tem resposta"))?;
+        let reply = object_fields(reply).ok_or_else(|| format!("a resposta do passo {n} torta"))?;
+        if let Some((_, list)) = reply.iter().find(|(f, _)| f == "eventos") {
+            out.extend(array_items(list).ok_or_else(|| format!("os eventos do passo {n}"))?);
+        }
+    }
+    Ok(format!("[{}]", out.join(",")))
+}
+
+/// Um passo da leitura do JSON: o fim do valor que começa em `i` (pulando o valor inteiro), ou `None` se o texto
+/// está torto. Só o bastante para separar os campos da resposta; quem lê cada valor de verdade é o motor.
+fn skip_value(b: &[u8], mut i: usize) -> Option<usize> {
+    i = skip_ws(b, i);
+    match *b.get(i)? {
+        b'"' => skip_string(b, i),
+        b'{' | b'[' => {
+            let mut depth = 0usize;
+            while i < b.len() {
+                match b[i] {
+                    b'"' => {
+                        i = skip_string(b, i)?;
+                        continue;
+                    }
+                    b'{' | b'[' => depth += 1,
+                    b'}' | b']' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(i + 1);
+                        }
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+            None
+        }
+        _ => {
+            let start = i;
+            while i < b.len() && !matches!(b[i], b',' | b'}' | b']') && !b[i].is_ascii_whitespace()
+            {
+                i += 1;
+            }
+            (i > start).then_some(i)
+        }
+    }
+}
+
+fn skip_ws(b: &[u8], mut i: usize) -> usize {
+    while i < b.len() && b[i].is_ascii_whitespace() {
+        i += 1;
+    }
+    i
+}
+
+/// O fim do texto entre aspas que começa em `i` (a aspa de abertura).
+fn skip_string(b: &[u8], mut i: usize) -> Option<usize> {
+    i += 1;
+    while i < b.len() {
+        match b[i] {
+            b'\\' => i += 2,
+            b'"' => return Some(i + 1),
+            _ => i += 1,
+        }
+    }
+    None
+}
+
+/// Os campos do objeto JSON de cima, cada um com o texto do valor como veio.
+fn object_fields(text: &str) -> Option<Vec<(String, String)>> {
+    let b = text.as_bytes();
+    let mut i = skip_ws(b, 0);
+    if b.get(i) != Some(&b'{') {
+        return None;
+    }
+    i = skip_ws(b, i + 1);
+    let mut out = Vec::new();
+    if b.get(i) == Some(&b'}') {
+        return (skip_ws(b, i + 1) == b.len()).then_some(out);
+    }
+    loop {
+        let end = skip_string(b, i).filter(|_| b.get(i) == Some(&b'"'))?;
+        let name = json_string(&text[i..end])?;
+        i = skip_ws(b, end);
+        if b.get(i) != Some(&b':') {
+            return None;
+        }
+        let from = skip_ws(b, i + 1);
+        let to = skip_value(b, from)?;
+        out.push((name, text[from..to].to_owned()));
+        i = skip_ws(b, to);
+        match b.get(i)? {
+            b',' => i = skip_ws(b, i + 1),
+            b'}' => return (skip_ws(b, i + 1) == b.len()).then_some(out),
+            _ => return None,
+        }
+    }
+}
+
+/// Os itens da lista JSON, cada um com o texto como veio.
+fn array_items(text: &str) -> Option<Vec<String>> {
+    let b = text.as_bytes();
+    let mut i = skip_ws(b, 0);
+    if b.get(i) != Some(&b'[') {
+        return None;
+    }
+    i = skip_ws(b, i + 1);
+    let mut out = Vec::new();
+    if b.get(i) == Some(&b']') {
+        return Some(out);
+    }
+    loop {
+        let to = skip_value(b, i)?;
+        out.push(text[i..to].to_owned());
+        i = skip_ws(b, to);
+        match b.get(i)? {
+            b',' => i = skip_ws(b, i + 1),
+            b']' => return Some(out),
+            _ => return None,
+        }
+    }
+}
+
+/// O texto de um valor JSON entre aspas, com os escapes lidos; `None` se não é texto.
+fn json_string(v: &str) -> Option<String> {
+    let v = v.trim();
+    let inner = v.strip_prefix('"')?.strip_suffix('"')?;
+    let mut out = String::with_capacity(inner.len());
+    let mut chars = inner.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next()? {
+            'n' => out.push('\n'),
+            't' => out.push('\t'),
+            'r' => out.push('\r'),
+            'b' => out.push('\u{8}'),
+            'f' => out.push('\u{c}'),
+            'u' => {
+                let hex = |cs: &mut std::str::Chars<'_>| -> Option<u32> {
+                    let s: String = cs.by_ref().take(4).collect();
+                    (s.len() == 4).then(|| u32::from_str_radix(&s, 16).ok())?
+                };
+                let hi = hex(&mut chars)?;
+                let code = if (0xD800..0xDC00).contains(&hi) {
+                    if chars.next()? != '\\' || chars.next()? != 'u' {
+                        return None;
+                    }
+                    let lo = hex(&mut chars)?;
+                    0x10000 + ((hi - 0xD800) << 10) + (lo.checked_sub(0xDC00)?)
+                } else {
+                    hi
+                };
+                out.push(char::from_u32(code)?);
+            }
+            other => out.push(other),
+        }
+    }
+    Some(out)
+}
+
+/// A resposta que ainda vai chegar: o corpo da resposta da função, ou o erro de transporte em texto.
+pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
+
+/// O transporte da mesa: manda a intenção (o texto exato, byte a byte, e o identificador do cliente, que faz a
+/// repetição devolver a mesma resposta) e recebe o corpo da resposta. A próxima tarefa troca o [`FakeServer`] pela
+/// função `mesa-intencao` e pelo Broadcast, sem mexer na tela.
+pub trait Transport {
+    fn send(&self, intent: String, id: String) -> Pending;
+}
+
+/// O servidor de mentira: as chamadas do servidor do motor (`wire::intent` e `wire::undo_by_intent`, as da função
+/// `mesa-intencao`) sobre o estado dele, com o papel do Mestre. Responde como a função: `{"eventos","hash","seq"}`
+/// ou `{"recusa","frase"}`; o mesmo identificador devolve a mesma resposta.
+#[derive(Debug)]
+pub struct FakeServer {
+    map_json: String,
+    state: RefCell<FakeState>,
+}
+
+#[derive(Debug)]
+struct FakeState {
+    table: Table,
+    /// Os textos dos eventos, na ordem do histórico (o `eventos_desde` do desfazer).
+    log: Vec<String>,
+    /// As respostas já dadas, pelo identificador.
+    answered: Vec<(String, String)>,
+    /// As intenções recebidas, em ordem (para a P2).
+    received: Vec<String>,
+}
+
+impl FakeServer {
+    /// O servidor com o combate do mapa e da lista de eventos (o mesmo `replay` da tela).
+    pub fn new(map_json: &str, mode: Mode, log_json: &str) -> Result<Self, String> {
+        let table = Table::open(map_json, mode, log_json)?;
+        let log = array_items(log_json).ok_or("os eventos não são uma lista")?;
+        Ok(Self {
+            map_json: map_json.to_owned(),
+            state: RefCell::new(FakeState {
+                table,
+                log,
+                answered: Vec::new(),
+                received: Vec::new(),
+            }),
+        })
+    }
+
+    /// A resposta à intenção, como a função a daria.
+    pub fn answer(&self, intent: &str, id: &str) -> String {
+        let mut s = self.state.borrow_mut();
+        s.received.push(intent.to_owned());
+        if let Some((_, r)) = s.answered.iter().find(|(k, _)| k == id) {
+            return r.clone();
+        }
+        let raw = match s.table.board().encode() {
+            Err(e) => error_json("estado_grande", &e.to_string()),
+            Ok(_) if matches!(wire::intent_from_json(intent), Ok(Intent::Undo { .. })) => {
+                let base = s.table.base.encode().unwrap_or_default();
+                let log = format!("[{}]", s.log.join(","));
+                wire::undo_by_intent(&base, &self.map_json, ROLE, &log, intent)
+            }
+            Ok(snapshot) => wire::intent(&snapshot, &self.map_json, ROLE, intent),
+        };
+        let reply = match read_reply(&raw) {
+            Ok(Reply::Events {
+                events,
+                texts,
+                hash,
+            }) => match s.table.take(&events) {
+                Ok(()) => {
+                    s.log.extend(texts.iter().cloned());
+                    format!(
+                        "{{\"eventos\":[{}],\"hash\":\"{hash}\",\"seq\":{}}}",
+                        texts.join(","),
+                        s.table.board().seq()
+                    )
+                }
+                Err(e) => error_json("erro_interno", &e),
+            },
+            Ok(Reply::Refused { .. }) => raw,
+            Err(e) => error_json("erro_interno", &e),
+        };
+        s.answered.push((id.to_owned(), reply.clone()));
+        reply
+    }
+
+    /// As intenções recebidas até agora, em ordem.
+    pub fn received(&self) -> Vec<String> {
+        self.state.borrow().received.clone()
+    }
+
+    /// O hash do estado do servidor.
+    pub fn hash_text(&self) -> String {
+        self.state.borrow().table.hash_text()
+    }
+}
+
+impl Transport for FakeServer {
+    fn send(&self, intent: String, id: String) -> Pending {
+        let reply = self.answer(&intent, &id);
+        Box::pin(std::future::ready(Ok(reply)))
+    }
+}
+
+fn error_json(code: &str, phrase: &str) -> String {
+    let mut o = String::from("{\"erro\":\"");
+    o.push_str(code);
+    o.push_str("\",\"frase\":\"");
+    o.push_str(&phrase.replace('\\', "\\\\").replace('"', "\\\""));
+    o.push_str("\"}");
+    o
+}
+
+/// O id do combate na barra de endereço: um UUID (36 caracteres, hexadecimais e hífens nos lugares).
+pub fn is_uuid(t: &str) -> bool {
+    t.len() == 36
+        && t.char_indices().all(|(i, c)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+}
+
+/// O combate de teste (`?fixture=`): `passo-` e dois algarismos, o estado depois daquele passo do cenário das
+/// fixtures da mesa.
+pub fn fixture_name(t: &str) -> bool {
+    t.strip_prefix("passo-")
+        .is_some_and(|n| n.len() == 2 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// O ponto na grade de [`SNAP_CM`] mais perto.
+pub fn snap(p: Point) -> Option<Point> {
+    let r = |v: i32| (v + SNAP_CM / 2).div_euclid(SNAP_CM) * SNAP_CM;
+    Point::new(r(p.x()), r(p.y())).ok()
+}
+
+/// A peça nova do botão Pôr: onde (o clique, na grade), o lado e o dono, e se entra escondida.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewPiece {
+    pub at: Point,
+    pub side: u32,
+    pub owner: Owner,
+    pub hidden: bool,
+}
+
+/// O corpo de teste da peça nova (o mesmo das fixtures), de pé, olhando para +x.
+pub fn body(p: &NewPiece) -> Option<Piece> {
+    Some(Piece {
+        pos: p.at,
+        radius: RADIUS_CM,
+        facing: Dir::new(1, 0).ok()?,
+        standing: true,
+        side: p.side,
+        overhead_lift: LIFT,
+        reach: REACH_CM,
+        height: HEIGHT_CM,
+        support: Support::Biped,
+        owner: p.owner,
+        pace: PACE,
+        key: Some(KEY),
+    })
+}
+
+/// Pôr: a peça `number` no ponto, ou já escondida (`por_escondida`).
+pub fn place_intent(number: u32, p: &NewPiece) -> Option<Intent> {
+    let body = body(p)?;
+    Some(if p.hidden {
+        Intent::PlaceHidden {
+            piece: number,
+            body,
+        }
+    } else {
+        Intent::Place {
+            piece: number,
+            body,
+        }
+    })
+}
+
+pub fn remove_intent(piece: u32) -> Intent {
+    Intent::Remove { piece }
+}
+
+pub fn reposition_intent(piece: u32, to: Point) -> Intent {
+    Intent::Reposition { piece, to }
+}
+
+pub fn close_tick_intent() -> Intent {
+    Intent::CloseTick
+}
+
+pub fn undo_intent(seq: u64) -> Intent {
+    Intent::Undo { seq }
+}
+
+pub fn hide_intent(piece: u32, mark: bool) -> Intent {
+    Intent::Hide { piece, mark }
+}
+
+pub fn show_intent(piece: u32) -> Intent {
+    Intent::Show { piece }
+}
+
+/// A Iniciativa rolada: cada peça com a iniciativa e o 1d6 de desempate (0 sem desempate), em ordem de peça.
+pub fn initiative_intent(rolls: &[(u32, i32, u8)]) -> Option<Intent> {
+    if rolls.is_empty() {
+        return None;
+    }
+    let mut rolls = rolls.to_vec();
+    rolls.sort_by_key(|r| r.0);
+    Some(Intent::Initiative { rolls })
+}
+
+/// O clique num muro: com "Revelar" armado, o Mestre revela; senão a peça escolhida (ou o Mestre, sem peça) abre a
+/// porta fechada e fecha a aberta. `open` é o estado de agora da abertura (`None`: o muro não é abertura, e o motor
+/// recusa com a frase dele).
+pub fn door_intent(piece: Option<u32>, wall: usize, open: Option<bool>, reveal: bool) -> Intent {
+    let action = if reveal {
+        DoorAction::Reveal
+    } else if open == Some(true) {
+        DoorAction::Close
+    } else {
+        DoorAction::Open
+    };
+    Intent::Door {
+        piece: if reveal { None } else { piece },
+        wall,
+        action,
+    }
+}
+
+/// O clique no chão com a peça escolhida, pelo caminho que a régua achou (`route`, do lugar da peça ao destino):
+/// fora do relógio, andar a rota agora (`mover`); na luta, a ordem para o Tick (`ordem`, pelos pontos do caminho, no
+/// passo de Batalha da peça).
+pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> Option<Intent> {
+    let p = table.piece(piece)?;
+    let first = *route.first()?;
+    if route.len() < 2 {
+        return None;
+    }
+    Some(if table.in_clock(piece) {
+        Intent::Order {
+            piece,
+            order: Order::GoAlong {
+                path: route[1..].to_vec(),
+                speed: p.pace.movement_cm,
+                jump,
+            },
+        }
+    } else {
+        Intent::Move {
+            piece,
+            route: route.to_vec(),
+            expect: first,
+        }
+    })
+}
+
+/// O texto exato da intenção (o `intent_to_json` do motor).
+pub fn intent_text(i: &Intent) -> Option<String> {
+    wire::intent_to_json(i).ok()
+}
+
+/// O número com vírgula e `places` casas.
+fn comma(v: i64, scale: i64, places: u32) -> String {
+    let neg = v < 0;
+    let v = v.unsigned_abs();
+    let scale = scale.unsigned_abs();
+    let unit = 10u64.pow(places);
+    let scaled = (u128::from(v) * u128::from(unit) + u128::from(scale) / 2) / u128::from(scale);
+    let (int, frac) = (scaled / u128::from(unit), scaled % u128::from(unit));
+    let mut s = String::new();
+    if neg {
+        s.push('-');
+    }
+    s.push_str(&int.to_string());
+    if places > 0 {
+        s.push(',');
+        let f = frac.to_string();
+        for _ in f.len()..places as usize {
+            s.push('0');
+        }
+        s.push_str(&f);
+    }
+    s
+}
+
+/// A régua do Mestre: o que o motor responderia ao gesto (o `validate`), em texto, e se passa.
+pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
+    match r {
+        Err(why) => (capital(&why.to_string()), false),
+        Ok(events) => {
+            let text = events
+                .iter()
+                .map(|e| match &e.kind {
+                    EventKind::Moved { cost, .. } => {
+                        format!(
+                            "anda {} m de passo",
+                            comma(i64::try_from(*cost).unwrap_or(i64::MAX), 100_000, 2)
+                        )
+                    }
+                    EventKind::Ordered { .. } => "ordem para o Tick".to_owned(),
+                    other => event_line(other),
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            (capital(&text), true)
+        }
+    }
+}
+
+fn capital(t: &str) -> String {
+    let mut c = t.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
+}
+
+/// A cena do combate: o mapa do Mestre (`sala::from_map`) com as peças do `Board`, uma por número, em ordem
+/// (`ids[i]` é o número da peça `i` da cena), e as portas no estado do `Board`. `arts` são as ilustrações de
+/// teste da página (a camada de cada peça é o número menos 1, em rodízio).
+pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
+    let mut s = crate::sala::from_map(table.map(), &[]);
+    let ids = table.ids();
+    let blank = Art {
+        name: String::new(),
+        width: 1,
+        height: 1,
+    };
+    let pieces = ids
+        .iter()
+        .filter_map(|&id| {
+            let p = table.piece(id)?;
+            let layer = if arts.is_empty() {
+                0
+            } else {
+                (id.saturating_sub(1) as usize) % arts.len()
+            };
+            let art = arts.get(layer).unwrap_or(&blank);
+            let cm = (p.pos.x(), p.pos.y());
+            let mut q = scene::piece(&s.regions, 0.0, 0.0, 0.0, layer as u32, art);
+            q.cm = cm;
+            q.dir = p.facing.components();
+            q.name = label(id, table.hidden(id));
+            q.side = p.side;
+            q.standing = p.standing;
+            q.lift = p.overhead_lift;
+            q.reach = p.reach;
+            q.tall_cm = p.height;
+            q.size_cm = (2 * p.radius, 2 * p.radius);
+            q.support = p.support;
+            Some(q)
+        })
+        .collect();
+    s.pieces = pieces;
+    for i in 0..s.pieces.len() {
+        s.pieces[i].pos = s.pieces[i].lifted(s.foot(s.pieces[i].cm));
+    }
+    if let Some(d) = s.doors.as_mut() {
+        d.set_now(table.board().doors().clone());
+    }
+    s.selected = None;
+    (s, ids)
+}
+
+/// O rótulo provisório da peça (os nomes e as artes são da tabela do Backend, depois).
+pub fn label(id: u32, hidden: bool) -> String {
+    if hidden {
+        format!("Peça {id} · escondida")
+    } else {
+        format!("Peça {id}")
+    }
+}
+
+fn door_word(s: DoorState) -> &'static str {
+    match s {
+        DoorState::Open => "aberta",
+        DoorState::Closed => "fechada",
+    }
+}
+
+/// A linha do registro de um evento.
+pub fn event_line(k: &EventKind) -> String {
+    match k {
+        EventKind::Placed { piece, .. } => format!("Peça {piece} posta."),
+        EventKind::Removed { piece } => format!("Peça {piece} tirada."),
+        EventKind::Moved { piece, cost, .. } => format!(
+            "Peça {piece} andou ({} m de passo).",
+            comma(i64::try_from(*cost).unwrap_or(i64::MAX), 100_000, 2)
+        ),
+        EventKind::Repositioned { piece, to } => {
+            format!("Peça {piece} reposicionada em ({}, {}).", to.x(), to.y())
+        }
+        EventKind::Faced { piece, .. } => format!("Peça {piece} virou."),
+        EventKind::Clock(_) => "Relógio: evento da mesa.".to_owned(),
+        EventKind::Door {
+            wall,
+            state,
+            revealed,
+        } => {
+            let shown = if *revealed {
+                ", revelada aos jogadores"
+            } else {
+                ""
+            };
+            format!("Porta do muro {wall} {}{shown}.", door_word(*state))
+        }
+        EventKind::Entered { entries } => {
+            let list = entries
+                .iter()
+                .map(|e| format!("peça {} no Tick {}", e.piece, e.entry.tick))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("Na luta: {list}.")
+        }
+        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem para o Tick."),
+        EventKind::TickClosed {
+            tick,
+            positions,
+            refused,
+            ..
+        } => {
+            let mut t = format!("Tick {tick} fechado: {} peça(s) andaram", positions.len());
+            if !refused.is_empty() {
+                t.push_str(&format!(", {} ordem(ns) recusada(s)", refused.len()));
+            }
+            t.push('.');
+            t
+        }
+        EventKind::Reverted { seq } => format!("Desfeito o evento {seq}."),
+        EventKind::Hidden { piece, mark } => {
+            if *mark {
+                format!("Peça {piece} escondida, com a marca.")
+            } else {
+                format!("Peça {piece} escondida, sem marca.")
+            }
+        }
+        EventKind::Shown { piece } => format!("Peça {piece} mostrada."),
+    }
+}
+
+/// A linha do registro de uma recusa: a frase do motor.
+pub fn refusal_line(phrase: &str) -> String {
+    let mut t = String::from("Recusado: ");
+    t.push_str(phrase);
+    if !t.ends_with('.') {
+        t.push('.');
+    }
+    t
+}
+
+/// As colunas da fita do relógio do `Board`, de `first` em diante, para as peças `ids` (uma linha por peça):
+/// o Tick de agora e os que vêm, de uma cópia do relógio andando sem peças, como na fita da `grid/`.
+pub fn fita_columns(clock: &Clock, ids: &[u32], count: u32) -> Vec<Column> {
+    let mut ahead = clock.clone();
+    let mut out = Vec::new();
+    let (none_b, none_o, none_p) = (
+        std::collections::BTreeMap::new(),
+        std::collections::BTreeMap::new(),
+        ById::new(),
+    );
+    let end = clock.tick().saturating_add(count);
+    while ahead.tick() < end {
+        out.push(column(&ahead, ids));
+        let before = ahead.tick();
+        step(&mut ahead, &none_b, &none_o, Field::default(), &none_p);
+        if ahead.tick() == before {
+            break;
+        }
+    }
+    out
+}
+
+fn column(clock: &Clock, ids: &[u32]) -> Column {
+    use crate::fita::Movement;
+    use centelha_grid::clock::ActionKind;
+    let now = clock.tick();
+    let cells = ids
+        .iter()
+        .map(|&id| {
+            let phase = clock.phase(id)?;
+            let acting = matches!(
+                phase,
+                TimingPhase::Windup | TimingPhase::Blow(_) | TimingPhase::Recovery
+            );
+            let movement = match clock.action(id).map(|a| a.kind) {
+                Some(ActionKind::Run) if acting => Some(Movement::Run),
+                Some(ActionKind::Jump) if acting => Some(Movement::Jump),
+                _ => None,
+            };
+            let action_off_balance = clock
+                .declared_at(id)
+                .filter(|_| acting)
+                .and_then(|t| clock.off_balance(id, t));
+            Some(Cell {
+                phase,
+                guard: clock.guard(id)?,
+                stride: clock.stride(id),
+                movement,
+                off_balance: clock.off_balance(id, now)?,
+                action_off_balance,
+            })
+        })
+        .collect();
+    Column { tick: now, cells }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DIR: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../centelha-grid/tests/fixtures/mesa"
+    );
+
+    fn read(path: &str) -> String {
+        std::fs::read_to_string(format!("{DIR}/{path}")).unwrap()
+    }
+
+    /// Os passos do cenário: (nome, o JSON do passo).
+    fn steps() -> Vec<(String, serde_json::Value)> {
+        let mut names: Vec<String> = std::fs::read_dir(format!("{DIR}/cenario"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+            .into_iter()
+            .map(|n| {
+                let v = serde_json::from_str(&read(&format!("cenario/{n}"))).unwrap();
+                (n, v)
+            })
+            .collect()
+    }
+
+    /// Os eventos das respostas até o passo `upto` (incluído), em lista JSON.
+    fn log_through(upto: usize) -> String {
+        let texts: Vec<String> = steps()
+            .iter()
+            .map(|(n, _)| read(&format!("cenario/{n}")))
+            .collect();
+        let refs: Vec<&str> = texts.iter().map(String::as_str).collect();
+        step_log(&refs, upto).unwrap()
+    }
+
+    fn map() -> String {
+        read("mapa.json")
+    }
+
+    fn block_on(mut f: Pending) -> Result<String, String> {
+        let waker = std::task::Waker::noop();
+        let mut cx = std::task::Context::from_waker(waker);
+        match f.as_mut().poll(&mut cx) {
+            std::task::Poll::Ready(v) => v,
+            std::task::Poll::Pending => panic!("o transporte falso não respondeu na hora"),
+        }
+    }
+
+    #[test]
+    fn the_table_opened_by_replay_has_the_hash_of_each_step() {
+        for (i, (name, s)) in steps().iter().enumerate() {
+            let Some(hash) = s["resposta"]["hash"].as_str() else {
+                continue;
+            };
+            let t = Table::open(&map(), Mode::Pgr, &log_through(i)).unwrap();
+            assert_eq!(t.hash_text(), hash, "{name}");
+        }
+    }
+
+    /// Cada intenção do Mestre no cenário, mandada ao servidor de mentira no estado do passo de antes: a mesma
+    /// resposta da fixture (os eventos byte a byte e o hash, ou a recusa e a frase).
+    #[test]
+    fn the_fake_server_answers_each_master_step_like_the_fixture() {
+        let mut checked = 0;
+        for (i, (name, s)) in steps().iter().enumerate() {
+            let call = s["chamada"].as_str().unwrap();
+            if !matches!(call, "intencao" | "desfazer") || s["papel"] != "mestre" {
+                continue;
+            }
+            let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(i - 1)).unwrap();
+            let intent = serde_json::to_string(&s["intencao"]).unwrap();
+            let got = block_on(fake.send(intent.clone(), format!("id-{i}"))).unwrap();
+            let got: serde_json::Value = serde_json::from_str(&got).unwrap();
+            let want = &s["resposta"];
+            if let Some(events) = want.get("eventos") {
+                assert_eq!(got["eventos"], *events, "{name}");
+                assert_eq!(got["hash"], want["hash"], "{name}");
+                assert_eq!(fake.hash_text(), want["hash"].as_str().unwrap(), "{name}");
+            } else {
+                assert_eq!(got["recusa"], want["recusa"], "{name}");
+                assert_eq!(got["frase"], want["frase"], "{name}");
+            }
+            assert_eq!(fake.received(), vec![intent], "{name}");
+            checked += 1;
+        }
+        assert_eq!(checked, 18);
+    }
+
+    #[test]
+    fn the_same_id_gets_the_same_answer_without_running_again() {
+        let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let close = intent_text(&close_tick_intent()).unwrap();
+        let hide = intent_text(&hide_intent(3, true)).unwrap();
+        let a = fake.answer(&hide, "x");
+        let h = fake.hash_text();
+        assert_eq!(fake.answer(&hide, "x"), a);
+        assert_eq!(fake.hash_text(), h);
+        assert!(fake.answer(&hide, "y").contains("ja_escondida"));
+        assert!(fake.answer(&close, "z").contains("\"tipo\":\"tick\""));
+    }
+
+    #[test]
+    fn the_reply_reader_reads_events_refusals_and_refuses_the_rest() {
+        let ok = read_reply(
+            "{\"eventos\":[{\"v\":1,\"seq\":11,\"tipo\":\"desfeito\",\"evento\":10}],\"hash\":\"ab\",\"seq\":11}",
+        )
+        .unwrap();
+        match ok {
+            Reply::Events {
+                events,
+                texts,
+                hash,
+            } => {
+                assert_eq!(events.len(), 1);
+                assert_eq!(
+                    texts,
+                    vec!["{\"v\":1,\"seq\":11,\"tipo\":\"desfeito\",\"evento\":10}"]
+                );
+                assert_eq!(hash, "ab");
+            }
+            Reply::Refused { .. } => panic!(),
+        }
+        assert_eq!(
+            read_reply("{\"recusa\":\"so_mestre\",\"frase\":\"s\\u00f3 o \\\"Mestre\\\"\"}")
+                .unwrap(),
+            Reply::Refused {
+                code: "so_mestre".into(),
+                phrase: "só o \"Mestre\"".into()
+            }
+        );
+        assert_eq!(
+            read_reply(" { \"erro\" : \"x\" , \"frase\" : \"y\" } ").unwrap(),
+            Reply::Refused {
+                code: "x".into(),
+                phrase: "y".into()
+            }
+        );
+        assert!(read_reply("{\"eventos\":[{\"v\":1}],\"hash\":\"a\"}").is_err());
+        assert!(read_reply("{\"eventos\":[]}").is_err());
+        assert!(read_reply("{}").is_err());
+        assert!(read_reply("[]").is_err());
+        assert!(read_reply("{\"recusa\":\"a\"} x").is_err());
+        assert!(read_reply("").is_err());
+    }
+
+    /// Os gestos que a fixture tem: a intenção da tela é a mesma, byte a byte.
+    #[test]
+    fn each_gesture_writes_the_intent_of_the_fixture() {
+        let all = steps();
+        let fixture = |n: &str| {
+            let s = &all.iter().find(|(name, _)| name.starts_with(n)).unwrap().1;
+            serde_json::to_string(&s["intencao"]).unwrap()
+        };
+        let t = |i: Intent| intent_text(&i).unwrap();
+        assert_eq!(t(door_intent(None, 2, Some(false), false)), fixture("01"));
+        assert_eq!(
+            t(initiative_intent(&[(3, 12, 5), (1, 12, 3), (2, 10, 0)]).unwrap()),
+            fixture("14")
+        );
+        assert_eq!(t(close_tick_intent()), fixture("17"));
+        assert_eq!(t(undo_intent(10)), fixture("18"));
+        assert_eq!(t(hide_intent(3, true)), fixture("22"));
+        assert_eq!(t(show_intent(3)), fixture("24"));
+        assert_eq!(t(hide_intent(3, false)), fixture("25"));
+        assert_eq!(t(undo_intent(17)), fixture("31"));
+        let p4 = |side, owner, hidden| {
+            t(place_intent(
+                4,
+                &NewPiece {
+                    at: Point::new(300, 380).unwrap(),
+                    side,
+                    owner,
+                    hidden,
+                },
+            )
+            .unwrap())
+        };
+        assert_eq!(p4(1, Owner::Master, true), fixture("30"));
+        assert_eq!(p4(0, Owner::Player(7), true), fixture("29"));
+        let p3 = t(place_intent(
+            3,
+            &NewPiece {
+                at: Point::new(700, 200).unwrap(),
+                side: 1,
+                owner: Owner::Master,
+                hidden: false,
+            },
+        )
+        .unwrap());
+        assert_eq!(p3, fixture("04"));
+        assert_eq!(
+            t(door_intent(Some(1), 1, Some(false), false)),
+            fixture("07")
+        );
+    }
+
+    #[test]
+    fn the_door_click_closes_the_open_reveals_without_piece_and_opens_the_rest() {
+        let act = |i: Intent| match i {
+            Intent::Door { piece, action, .. } => (piece, action),
+            _ => panic!(),
+        };
+        assert_eq!(
+            act(door_intent(Some(1), 1, Some(true), false)),
+            (Some(1), DoorAction::Close)
+        );
+        assert_eq!(
+            act(door_intent(Some(1), 1, None, false)),
+            (Some(1), DoorAction::Open)
+        );
+        assert_eq!(
+            act(door_intent(Some(1), 2, Some(false), true)),
+            (None, DoorAction::Reveal)
+        );
+        assert_eq!(
+            act(door_intent(Some(1), 2, Some(true), true)),
+            (None, DoorAction::Reveal)
+        );
+    }
+
+    #[test]
+    fn the_floor_click_moves_out_of_the_clock_and_orders_in_it() {
+        let a = Point::new(300, 200).unwrap();
+        let b = Point::new(440, 450).unwrap();
+        let out = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        assert_eq!(
+            intent_text(&floor_intent(&out, 1, &[a, b], false).unwrap()).unwrap(),
+            serde_json::to_string(&steps()[6].1["intencao"]).unwrap()
+        );
+        assert_eq!(floor_intent(&out, 1, &[a], false), None);
+        assert_eq!(floor_intent(&out, 99, &[a, b], false), None);
+        let fight = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let c = Point::new(440, 300).unwrap();
+        let p = Point::new(450, 320).unwrap();
+        assert_eq!(
+            floor_intent(&fight, 1, &[b, c, p], true),
+            Some(Intent::Order {
+                piece: 1,
+                order: Order::GoAlong {
+                    path: vec![c, p],
+                    speed: 250,
+                    jump: true
+                }
+            })
+        );
+    }
+
+    #[test]
+    fn the_preview_is_the_engine_answer_and_the_undo_goes_by_the_history() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(17)).unwrap();
+        assert_eq!(t.last_valid(), Some(10));
+        let undo = t.preview(&undo_intent(10)).unwrap();
+        assert!(matches!(undo[0].kind, EventKind::Reverted { seq: 10 }));
+        assert_eq!(t.preview(&undo_intent(9)), Err(Refusal::NotLast));
+        assert_eq!(t.preview(&hide_intent(1, true)), Err(Refusal::PlayerPiece));
+        let (text, ok) = preview_text(&t.preview(&hide_intent(1, true)));
+        assert_eq!(
+            (text.as_str(), ok),
+            ("A peça de jogador não se esconde", false)
+        );
+        let after = Table::open(&map(), Mode::Pgr, &log_through(18)).unwrap();
+        assert_eq!(after.last_valid(), Some(9));
+        let out = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let mv = floor_intent(
+            &out,
+            1,
+            &[Point::new(300, 200).unwrap(), Point::new(440, 450).unwrap()],
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            preview_text(&out.preview(&mv)),
+            ("Anda 2,87 m de passo".to_owned(), true)
+        );
+    }
+
+    #[test]
+    fn take_applies_and_undo_replays_and_a_bad_event_changes_nothing() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
+        let tick = t.preview(&close_tick_intent()).unwrap();
+        t.take(&tick).unwrap();
+        assert_eq!(
+            t.hash_text(),
+            steps()[17].1["resposta"]["hash"].as_str().unwrap()
+        );
+        let back = t.preview(&undo_intent(10)).unwrap();
+        t.take(&back).unwrap();
+        assert_eq!(
+            t.hash_text(),
+            steps()[18].1["resposta"]["hash"].as_str().unwrap()
+        );
+        let before = t.hash_text();
+        assert!(t.take(&tick).is_err());
+        assert_eq!(t.hash_text(), before);
+        assert_eq!(t.log().len(), 11);
+        assert_eq!(t.next_number(), 4);
+        assert!(t.in_clock(1) && !t.in_clock(99));
+    }
+
+    #[test]
+    fn the_scene_has_the_pieces_and_doors_of_the_board() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
+        let (s, ids) = scene_of(&t, &[]);
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+        assert_eq!(s.pieces.len(), 4);
+        assert_eq!(s.pieces[0].cm, (440, 300));
+        assert_eq!(s.pieces[3].name, "Peça 4 · escondida");
+        assert_eq!(s.pieces[3].side, 1);
+        let d = s.doors.as_ref().unwrap();
+        assert!(d.at(1).unwrap().is_open());
+        assert!(d.at(2).unwrap().is_open());
+        assert!(!d.at(4).unwrap().is_open());
+    }
+
+    #[test]
+    fn the_id_is_a_uuid_and_the_fixture_a_step() {
+        assert!(is_uuid("00000000-0000-4000-8000-000000000135"));
+        assert!(!is_uuid("00000000-0000-4000-8000-00000000013"));
+        assert!(!is_uuid("00000000x0000-4000-8000-000000000135"));
+        assert!(!is_uuid("0000000g-0000-4000-8000-000000000135"));
+        assert!(fixture_name("passo-07"));
+        assert!(!fixture_name("passo-7"));
+        assert!(!fixture_name("passo-0a"));
+        assert!(!fixture_name("../mapa"));
+    }
+
+    #[test]
+    fn the_step_log_takes_only_the_events_of_intents_and_undos() {
+        let steps = [
+            r#"{"chamada":"novo_combate","resposta":{"hash":"a"}}"#,
+            r#"{"chamada":"intencao","resposta":{"eventos":[{"a":1},{"b":[2,"]"]}],"hash":"b"}}"#,
+            r#"{"chamada":"intencao","resposta":{"recusa":"x","frase":"y"}}"#,
+            r#"{"chamada":"aplicar","evento":{},"resposta":{"eventos":[{"c":3}]}}"#,
+            r#"{"chamada":"desfazer","resposta":{"eventos":[ {"d":4} ]}}"#,
+        ];
+        assert_eq!(step_log(&steps, 0).unwrap(), "[]");
+        assert_eq!(step_log(&steps, 1).unwrap(), r#"[{"a":1},{"b":[2,"]"]}]"#);
+        assert_eq!(
+            step_log(&steps, 4).unwrap(),
+            r#"[{"a":1},{"b":[2,"]"]},{"d":4}]"#
+        );
+        assert_eq!(step_log(&steps, 99).unwrap(), step_log(&steps, 4).unwrap());
+        assert!(step_log(&["[]"], 0).is_err());
+        assert!(step_log(&[r#"{"chamada":"intencao"}"#], 0).is_err());
+    }
+
+    #[test]
+    fn the_new_piece_falls_on_the_grid() {
+        let p = |x, y| Point::new(x, y).unwrap();
+        assert_eq!(snap(p(304, 196)), Some(p(300, 200)));
+        assert_eq!(snap(p(305, 195)), Some(p(310, 200)));
+        assert_eq!(snap(p(0, 4)), Some(p(0, 0)));
+    }
+
+    #[test]
+    fn the_log_lines_and_the_fita_come_from_the_board() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let cols = fita_columns(t.board().clock(), &t.ids(), 4);
+        assert_eq!(cols.len(), 4);
+        assert_eq!(cols[0].tick, t.board().clock().tick());
+        assert_eq!(cols[0].cells.len(), 3);
+        assert!(cols[0].cells.iter().all(Option::is_some));
+        let all: Vec<String> = t.log().iter().map(|e| event_line(&e.kind)).collect();
+        assert_eq!(all[0], "Porta do muro 2 aberta.");
+        assert_eq!(all[1], "Peça 1 posta.");
+        assert_eq!(all[4], "Peça 1 andou (2,87 m de passo).");
+        assert_eq!(
+            all[6],
+            "Na luta: peça 1 no Tick 1, peça 2 no Tick 2, peça 3 no Tick 1."
+        );
+        assert_eq!(
+            refusal_line("a peça já está escondida"),
+            "Recusado: a peça já está escondida."
+        );
+        assert_eq!(label(3, true), "Peça 3 · escondida");
+    }
+}

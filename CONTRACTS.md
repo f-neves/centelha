@@ -18,6 +18,7 @@ centelha-grupo     (o pacote da aba Grupo da mesa, ADR 0010)
 centelha-escudo    (o pacote do Escudo do mestre, na página mesa/, ADR 0010)
 centelha-preferencias (o pacote da página configuracoes/, de todo leitor; tarefa 105)
 centelha-mesa-wasm (o motor da mesa em WebAssembly para a função do servidor, ADR 0017; depende do centelha-grid só no wasm32)
+centelha-mesa-combate (o pacote da página mesa/combate/, a mesa do Mestre; depende do centelha-grid-view com as features web e mesa, só no wasm32; tarefa 135)
 centelha-ficha-card (o pacote do card da ficha resumida; depende de centelha-data e centelha-engine; o centelha-web o usa na feature ssr)
 centelha-app       (casca Tauri: carrega o dist/ gerado pelo centelha-web, sem depender dele como crate)
 xtask              (sozinho; não é dependência de ninguém)
@@ -507,6 +508,23 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 **Monta:** `cargo xtask mesa` grava em `target/mesa/pkg/` o `centelha_mesa_bg.wasm`, a cola `centelha_mesa.js` (`--target web`: `initSync({ module: bytes })` no Node e no Deno), os tipos (`centelha_mesa.d.ts`) e um `package.json` de módulo. O teto fica em `tools/ci/tetos-mesa.json`.
 
 **Prova:** `tools/mesa/fixtures.mjs` passa as fixtures da mesa pelo WebAssembly e confere cada resposta, byte a byte, no Node e no Deno (job `Site`).
+
+## centelha-mesa-combate
+
+**Faz:** o pacote WebAssembly da página `mesa/combate/` (tarefa 135): a mesa de verdade do lado do Mestre, com o desenho do Grid e o estado pelo `Board` do motor. Só essa página o baixa, por `import()`; a `grid/` de demonstração segue com o pacote dela (`centelha_grid`, teto de 288.000 B), sem o módulo da mesa.
+
+**Expõe** (no `wasm32`): `mesa_combate_montar(base)`, interface estável como a das outras telas da mesa (os arquivos não têm hash no nome). `cdylib` e `rlib`; depende só do `centelha-grid-view` (features `web` e `mesa`), `wasm-bindgen` e `wasm-bindgen-futures` `=0.4.80`. Nunca de Leptos nem do `centelha-supabase`.
+
+**Na tela** (`centelha-grid-view`, feature `mesa`; o gerador liga a feature na `ssr` só para o `step_log`):
+- `mesa::Table`: o mapa, o combate novo (a base do desfazer), o `Board` de agora e o histórico. `open(mapa_json, Mode, eventos_json)` é o `replay` do motor; `take(&[Event])` aplica os eventos que chegaram (o `desfeito` refaz pelo histórico; se algum não casa, nada muda); `preview(&Intent)` é o `validate` como Mestre (o `Undo`, pelo `undo` com o histórico); `last_valid()` é o evento que o Desfazer desfaz; `hash_text()` é o do `wire`.
+- `mesa::Transport`: `send(intencao, id) -> Pending` (o corpo da resposta ou o erro de transporte, em texto). A resposta é a da função `mesa-intencao`, `{eventos, hash, seq}` ou `{recusa, frase}`, lida por `read_reply`. Nesta tarefa o transporte é o `FakeServer`, que roda o `wire::intent` e o `wire::undo_by_intent` como `mestre` sobre o próprio estado e lembra a resposta de cada `id`; a próxima troca pela função e pelo Broadcast sem mexer na tela.
+- Os gestos em intenções: `place_intent` (o corpo de teste das fixtures, no ponto do clique arredondado a 10 cm, já escondida ou não), `remove_intent`, `reposition_intent`, `floor_intent` (fora do relógio, `mover` pela rota da régua com o `visto`; na luta, a ordem `caminho` no passo de Batalha), `door_intent` (abrir a fechada, fechar a aberta, revelar armado sem peça), `initiative_intent`, `close_tick_intent`, `undo_intent`, `hide_intent` e `show_intent`; o texto é o `intent_to_json` do motor.
+- `scene_of(&Table, arts)`: a cena pelo mapa do Mestre com as peças do `Board` (o rótulo provisório "Peça N", com "· escondida") e as portas no estado dele (`Doors::set_now`); `fita_columns` lê o relógio do `Board` com os números do motor; `event_line` e `refusal_line` escrevem o registro (a recusa com a frase do motor).
+- `web::mesa::start(base)`: a tela. Lê `?id=` (um UUID) e `?fixture=passo-NN`, baixa `mesa/combate/fixtures/mapa.json` e `passo-NN.json` (os eventos até o passo NN do cenário, pelo `step_log`) e expõe `window.centelhaMesa` (`estado`, `tela`, `peca`, `muro` e `mandar(texto)`, este pelo mesmo caminho dos gestos) para a P2.
+
+**A página** (`centelha-web`, `site::combat_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu; o gerador grava as fixtures em `mesa/combate/fixtures/`, do `include_str!` das fixtures da mesa do `centelha-grid`.
+
+**Prova:** os testes do módulo `mesa` passam cada passo do Mestre do cenário pelo `FakeServer` e conferem os eventos, o hash e a recusa com a fixture; a P2 (`tools/site/p2-mesa-combate.mjs`) faz os mesmos passos pela tela, pelos gestos onde a fixture tem o gesto e pelo `mandar` onde não tem. O teto do pacote fica em `tools/ci/tetos.json`.
 
 ## O banco da mesa (supabase/)
 
