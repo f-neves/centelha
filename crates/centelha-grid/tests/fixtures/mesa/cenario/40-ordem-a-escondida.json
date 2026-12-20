@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"jogador:7","intencao":{"v":1,"tipo":"ordem","peca":1,"ordem":{"tipo":"encontro","alvo":3,"passo":100,"salto":false}},"resposta":{"recusa":"ordem_invalida","frase":"a ordem tem passo, caminho ou alvo fora do limite"}}
