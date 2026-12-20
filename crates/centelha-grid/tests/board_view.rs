@@ -1531,8 +1531,24 @@ fn scene(pieces: &[(i32, i32, Option<u32>, bool, i32)], open: bool) -> (Map, Boa
 }
 
 /// As peças a mais do mundo B nos testes de dois mundos: `(x, y, escondida)`. As escondidas ficam do lado do grupo;
-/// as comuns, do outro lado da parede, onde nem a porta aberta deixa ver (atrás dos muros 0 e 3, longe do vão).
-const EXTRA: [(i32, i32, bool); 10] = [
+/// as comuns, do outro lado da parede, onde nem a porta aberta deixa ver (atrás dos muros 0 e 3, longe do vão), ou
+/// do lado do grupo, no canto atrás do muro baixo [`NOOK`], ao alcance das rotas.
+/// O muro baixo do canto: tapa a vista do grupo para as peças de y < 75 e x < 200, e a rota o contorna pela ponta
+/// em x = 260.
+const NOOK: &str = r#"{"de": [0, 100], "ate": [260, 100], "espessura": 10, "tapa": true}"#;
+
+/// O ponto `q` está a no máximo 1 cm do trecho de `a` a `b`.
+fn near_segment(q: Point, a: Point, b: Point) -> bool {
+    let f = |p: Point| (f64::from(p.x()), f64::from(p.y()));
+    let ((qx, qy), (ax, ay), (bx, by)) = (f(q), f(a), f(b));
+    let (dx, dy) = (bx - ax, by - ay);
+    let t = (((qx - ax) * dx + (qy - ay) * dy) / (dx * dx + dy * dy).max(1.0)).clamp(0.0, 1.0);
+    (qx - ax - t * dx).hypot(qy - ay - t * dy) <= 1.0
+}
+
+const EXTRA: [(i32, i32, bool); 12] = [
+    (60, 50, false),
+    (140, 50, false),
     (100, 300, true),
     (420, 300, true),
     (100, 900, true),
@@ -1549,7 +1565,7 @@ const EXTRA: [(i32, i32, bool); 10] = [
 /// anda), a porta comum aberta ou não, e o aliado 4 (`ally`: 0 nenhum, 1 à vista, 2 escondido); o B é o A com as peças `extra` do Mestre, todas postas de
 /// fato. A vista do grupo é a mesma nos dois.
 fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8) -> (Map, Board, Board) {
-    let m = room();
+    let m = map_with(&format!("{WALLS}, {NOOK}"));
     let mut a = Board::new(&m, Mode::Pgr);
     place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
     place(&mut a, &m, 2, piece(300, 800, Owner::Player(8)));
@@ -1616,10 +1632,13 @@ proptest! {
         open in any::<bool>(),
         ally in 0..3_u8,
         routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
+        nook in 30..200_i32,
     ) {
         let (m, a, b) = two_worlds(&extra, open, ally);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
-        for points in &routes {
+        // além das sorteadas, uma que contorna o muro baixo e entra no canto, onde ficam as comuns do lado do grupo
+        let around = vec![(400, 200), (400, 50), (nook, 50)];
+        for points in routes.iter().chain([&around]) {
             let mut route = vec![p(150, 450)];
             route.extend(points.iter().map(|&(x, y)| p(x, y)));
             let intent = Intent::Move { piece: 20, route, expect: p(150, 450) };
@@ -1634,6 +1653,14 @@ proptest! {
                         // o B parou antes: o esbarrou no fim, numa peça que só o B tem
                         let bumped = matches!(y.last(), Some(EventKind::Bumped { into: Bump::Piece(q), .. }) if *q >= 5);
                         prop_assert!(bumped, "{:?} {:?}", x, y);
+                        // e o caminho de A começa pelo de B: os mesmos pontos, e o fim de B no trecho de A
+                        if let (Some(EventKind::Moved { path: pa, .. }), Some(EventKind::Moved { path: pb, .. })) =
+                            (x.first(), y.first())
+                        {
+                            let k = pb.len() - 1;
+                            prop_assert_eq!(&pa[..k], &pb[..k]);
+                            prop_assert!(near_segment(pb[k], pa[k - 1], pa[k]), "{:?} {:?}", pa, pb);
+                        }
                     }
                     // onde a peça parou não invade nada: o Mestre, que é recusado por toda peça de pé, anda a mesma
                     // rota cortada
@@ -1658,7 +1685,7 @@ proptest! {
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
         ally in 0..3_u8,
-        orders in prop::collection::vec((1..16_u32, any::<bool>(), any::<bool>()), 1..12),
+        orders in prop::collection::vec((1..18_u32, any::<bool>(), any::<bool>()), 1..12),
     ) {
         let (m, a, b) = two_worlds(&extra, open, ally);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));

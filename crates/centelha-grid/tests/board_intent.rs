@@ -627,6 +627,101 @@ fn the_clock_events() {
     }
 }
 
+/// A ação fora de hora que anda contra a escondida (ADR 0018, item 11, fatia c2): a `movida` cortada e o
+/// `esbarrou`, e o relógio cobra a rota pedida, não a cortada. Sem a escondida (o mundo A), as recusas são as
+/// mesmas e o relógio cobra o mesmo.
+#[test]
+fn the_off_beat_move_stops_at_the_hidden() {
+    let m = room();
+    let a = in_recovery(&table(&m), 1);
+    let mut b = a.clone();
+    for intent in [
+        Intent::Place {
+            piece: 9,
+            body: piece(300, 400, Owner::Master),
+        },
+        Intent::Hide {
+            piece: 9,
+            mark: false,
+        },
+    ] {
+        run(&mut b, &m, Role::Master, &intent).unwrap_or_else(|why| bad(&format!("{why}")));
+    }
+    let me = Role::Player(7);
+    let walk = |route: &[Point]| Intent::OffBeatMove {
+        piece: 1,
+        route: route.to_vec(),
+        expect: p(300, 200),
+        area: false,
+    };
+    let kinds = |board: &Board, intent: &Intent| {
+        validate(board, &m, me, intent).map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+    };
+    let down = walk(&[p(300, 200), p(300, 480)]);
+    let paid = EventKind::Clock(ClockEvent::OffBeat {
+        piece: 1,
+        what: OffBeat::Move { cm: 280 },
+    });
+    assert_eq!(
+        kinds(&a, &down),
+        Ok(vec![
+            paid.clone(),
+            EventKind::Moved {
+                piece: 1,
+                path: vec![p(300, 200), p(300, 480)],
+                cost: 280_000,
+            },
+        ])
+    );
+    assert_eq!(
+        kinds(&b, &down),
+        Ok(vec![
+            paid,
+            EventKind::Moved {
+                piece: 1,
+                path: vec![p(300, 200), p(300, 350)],
+                cost: 150_000,
+            },
+            EventKind::Bumped {
+                piece: 1,
+                into: 9,
+                pos: p(300, 350),
+            },
+        ])
+    );
+    // aplicado: a peça para encostada, e a dívida é a da rota pedida (280 cm são 3 metros começados)
+    let mut after = b.clone();
+    run(&mut after, &m, me, &down).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(after.pieces().get(1).map(|q| q.pos), Some(p(300, 350)));
+    let mut whole = a.clone();
+    run(&mut whole, &m, me, &down).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(after.clock().debt(1), whole.clock().debt(1));
+    assert_eq!(after.clock().debt(1), Some(3));
+    // as recusas: a rota pelo muro e a segunda fora de hora, iguais nos dois mundos
+    let into_wall = walk(&[p(300, 200), p(700, 200)]);
+    assert_eq!(kinds(&a, &into_wall), kinds(&b, &into_wall));
+    assert!(kinds(&b, &into_wall).is_err());
+    let again = Intent::OffBeatMove {
+        piece: 1,
+        route: vec![p(300, 350), p(300, 300)],
+        expect: p(300, 350),
+        area: false,
+    };
+    let second = kinds(&after, &again);
+    assert!(second.is_err());
+    let mut whole_here = whole.clone();
+    run(
+        &mut whole_here,
+        &m,
+        Role::Master,
+        &Intent::Reposition {
+            piece: 1,
+            to: p(300, 350),
+        },
+    )
+    .unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(second, kinds(&whole_here, &again));
+}
 /// A ação fora de hora que anda é uma intenção só: o relógio cobra o custo da rota em centímetros começados e a
 /// peça anda, ou nada acontece; a recusa do relógio vem antes da do caminho.
 #[test]
