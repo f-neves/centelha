@@ -3,7 +3,9 @@
 A prova real da função da mesa no projeto do Supabase, com contas de teste. Nada aqui guarda ou imprime senha ou token.
 
 - `token.mjs`: o dono da conta roda no terminal dele; pede e-mail e senha (sem eco) ou, com `--sessao`, a sessão colada do navegador, e grava só o token de acesso (1 hora) num arquivo **fora de qualquer repositório** (o script recusa o contrário).
-- `prova-real.mjs`: cria uma mesa de teste, abre o combate, passa a partida do Mestre pela função, confere o que o jogador e a conta de administrador não enxergam, mede os tempos e **apaga a mesa** no fim.
+- `prova-real.mjs`: cria duas mesas de teste, abre o combate, passa a partida do Mestre pela função com o jogador ouvindo o canal, confere o que o jogador e a conta de administrador não enxergam, mede os tempos e **apaga as mesas** no fim. Precisa do WebAssembly de `cargo xtask mesa` (`target/mesa/pkg`, ou `--pkg <pasta>`): é o motor com que o jogador aplica os lotes.
+- `canal-teste.mjs`: o `canal.mjs` com um WebSocket de mentira (`node tools/mesa-banco/canal-teste.mjs`): recusa do servidor é uma coisa, falha de transporte é outra.
+- `canal.mjs`: um cliente mínimo do Realtime (protocolo Phoenix, sem dependência, com o `WebSocket` do Node 22 ou mais novo) que a prova usa. Só o `phx_join` leva o token; nada o imprime.
 - `passos.mjs`: os passos do Mestre da partida das fixtures; a prova real e o teste da função (`supabase/tests/funcao.sh`) usam os mesmos.
 
 ```
@@ -28,10 +30,15 @@ union all select 'grid_evento', count(*) from public.grid_evento where combate_i
 union all select 'grid_base', count(*) from public.grid_base where combate_id = '<combate>'
 union all select 'grid_peca', count(*) from public.grid_peca where combate_id = '<combate>'
 union all select 'grid_intencao', count(*) from public.grid_intencao where combate_id = '<combate>'
+union all select 'grid_chave', count(*) from public.grid_chave where combate_id = '<combate>'
+union all select 'grid_vista', count(*) from public.grid_vista where combate_id = '<combate>'
+union all select 'grid_lote', count(*) from public.grid_lote where combate_id = '<combate>'
+union all select 'grid_aparencia', count(*) from public.grid_aparencia where combate_id = '<combate>'
+union all select 'grid_vista_peca', count(*) from public.grid_vista_peca where combate_id = '<combate>'
 "
 ```
 
-As seis contagens têm de dar 0. Sem os ids, `select count(*)` de cada uma das seis tabelas dá 0 se nenhuma outra mesa usa o Grid.
+As contagens têm de dar 0 (com a prova da vista, repita a consulta com o id do combate da segunda mesa que ela imprime). Sem os ids, `select count(*)` de cada uma das seis tabelas dá 0 se nenhuma outra mesa usa o Grid.
 
 ## A medida da prova real (20/12/2026)
 
@@ -44,3 +51,61 @@ Do computador do autor, com a função na região sa-east-1 (a mais próxima do 
 ## Pendências
 
 - Limite de taxa para um token HS256 forjado: a função manda o token ao serviço de contas (`/auth/v1/user`), que já se protege; não há limite próprio na função. Fica para depois.
+
+## A vista dos jogadores na prova real
+
+O que a prova confere, além da partida do Mestre (ADR 0018):
+- **Quem ouve:** o jogador e o Mestre (membros da mesa) entram em `combate:<id>:jogadores` com `private: true`. O jogador **não** entra no tópico de um combate de outra mesa (criada e apagada pela prova, sem o jogador), nem com a extensão de presença ligada (a política é só de Broadcast, e a de presença não existe), nem em `combate:<id>:mestre`, `combate:<id>:j:<membro>` ou no tópico em maiúsculas; a conta de administrador, se houver, também não. Um canal **público** com o mesmo nome não recebe nada (a mensagem do banco é privada).
+- **Quem envia:** o jogador tenta mandar um Broadcast `lote` forjado no tópico; quem ouve não o recebe (não há política de `insert`).
+- **O jogador acompanha só pelos lotes:** a cada passo, aplica o lote do canal com o `aplicar_lote` do motor e confere o hash da mensagem; no fim de cada passo, a vista e o hash dele são os de `grid_visao_jogador`. Mensagem que não chega em 5 s cai no pulso (`grid_lotes_desde`) e a prova conta o atraso.
+- **A reconexão:** no meio da partida o socket fecha; no fim o jogador reentra, busca por `grid_lotes_desde(aseq local)`, e chega à vista e ao hash do servidor; o pulso com o `aseq` em dia não traz nada; um `aseq` à frente do servidor manda recomeçar.
+- **O nome e a arte:** o Mestre põe uma peça nova ao lado do grupo, escolhe nome e arte, e o jogador lê só o número da audiência, o nome e a arte, com o `{n}` no canal; a mesma escolha de novo não manda nada; a arte do bestiário com nome próprio é recusada; só o Mestre escolhe e lê as escolhas. Um **canário** (`CANARIO-NOME-VERDADEIRO`, em `grid_peca`) não pode aparecer em nada do que o jogador recebe, respostas ou mensagens.
+- **A medida da entrega:** da chamada do Mestre ao socket do jogador (inclui a função), com a meta de 400 ms do plano do Grid.
+
+## Antes de aplicar no projeto real (só com o aval do autor)
+
+A ordem: `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, e por último a função. Antes de cada migração, só leitura (`supabase db query --remote=<ref> --read-only`), e as recomendações da revisão do banco da vista:
+- **pgcrypto no esquema `extensions`:** `select extname, extnamespace::regnamespace from pg_extension where extname = 'pgcrypto'` tem de dar `extensions`. O gatilho de `grid-vista.sql` chama `extensions.gen_random_bytes`.
+- **A política em `realtime.messages`** é criada como `postgres`, e a tabela é particionada: `select c.relkind, pg_get_userbyid(c.relowner) from pg_class c where c.oid = 'realtime.messages'::regclass` (relkind `p`) e as políticas que já existem nela: `select policyname, cmd, roles from pg_policies where schemaname = 'realtime' and tablename = 'messages'`. Depois da migração, a de `grid_ouvir_combate_jogadores` aparece com `SELECT` e `{authenticated}`, e as outras ficam como estavam.
+- **As partições de `realtime.messages`:** a tabela é particionada por dia e `realtime.send` não cria partição; quem cria é a entrada de um cliente num canal (e uma limpeza de umas horas). Em 20/12/2026 a última partição do projeto era de 10/10/2026: a primeira mensagem do banco sem ninguém conectado antes se perde, e o pulso de 30 s (`grid_lotes_desde`) cobre. A prova real entra nos canais e espera 3 s antes do primeiro lote.
+- **A política na tabela de outro dono:** `realtime.messages` é de `supabase_realtime_admin`, e `postgres` não é desse papel (`storage.objects`, de `supabase_storage_admin`, está na mesma situação e tem políticas do site). A migração é uma transação só: se a plataforma recusar a política, nada é aplicado.
+- **O resumo md5 do catálogo do site** (`supabase/tests/catalogo.sql`) antes e depois, igual.
+- Depois de cada migração, o `grid-*-confere.sql` correspondente, sem nenhum `f`.
+- A função: `functions list` (só leitura) antes, e a construção a partir de um tronco limpo do dia.
+
+Depois da prova, a contagem de leitura das **onze** tabelas `grid_` (as seis da mesa, mais `grid_chave`, `grid_vista`, `grid_lote`, `grid_aparencia` e `grid_vista_peca`) tem de dar 0 para o id da mesa e do combate que a prova imprimiu (as duas mesas).
+
+## Como voltar atrás (se algo der errado depois de aplicar)
+
+Cada migração é uma transação, e cada `*-volta.sql` também. Tudo com o login do autor e `--yes` (escrita), um passo de cada vez e só com a autorização de quem coordena:
+
+1. **O banco, na ordem inversa da aplicação:** `grid-aparencia-volta.sql`, depois `grid-vista-volta.sql`, depois `grid-evento-v2-volta.sql`.
+   ```
+   npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-aparencia-volta.sql
+   npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-vista-volta.sql
+   npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-evento-v2-volta.sql
+   ```
+   O que cada uma apaga: a aparência, as escolhas e o que o jogador via de nome e arte; a vista, a chave, os lotes e a política `grid_ouvir_combate_jogadores` de `realtime.messages`; o evento v2, que só devolve o CHECK de `grid_evento` ao de `grid-mesa.sql` (`not valid`: os eventos v2 já gravados ficam). As tabelas da mesa, os eventos e os combates **não** são tocados. Depois, `grid-vista-confere.sql` e `grid-aparencia-confere.sql` têm de falhar em tudo (nada existe), e o catálogo tem de voltar ao de antes (item 4).
+2. **A função, para a versão 1:** reimplantar a de `main` no commit `b423c89e` (a de 19/12, a que está em produção hoje). Ela só usa `grid_carregar` e `grid_anexar_eventos`, que as migrações novas não trocam, então roda com o banco novo ou com o banco voltado. Numa árvore limpa:
+   ```
+   git worktree add ../centelha-volta b423c89e
+   cd ../centelha-volta && cargo xtask mesa --funcao
+   npx supabase@latest functions deploy mesa-intencao --use-api --yes --project-ref <ref> --workdir target/mesa/funcao
+   npx supabase@latest functions list --project-ref <ref>       # só leitura: versão nova, ACTIVE, verify_jwt true
+   ```
+   A versão fica uma acima da atual, com o código da v1 (o `ezbr_sha256` pode não ser o de 19/12). Depois, os dois chamados que não criam nada: sem cabeçalho dá 401 `UNAUTHORIZED_NO_AUTH_HEADER`, e só com a chave publicável dá 401 `jwt_invalido`.
+3. **Se o `pgcrypto` não estiver no esquema `extensions`:** não aplicar `grid-vista.sql`. O gatilho chama `extensions.gen_random_bytes`; instalar a extensão ou trocar a fonte do sorteio é uma decisão do autor, não um conserto do momento. Relatar e esperar.
+4. **O catálogo do site, antes e depois de cada passo** (só leitura):
+   ```
+   npx supabase@latest db query --remote=<ref> --read-only --output-format json --file supabase/tests/catalogo.sql > catalogo-antes.json
+   ... aplica o passo ...
+   npx supabase@latest db query --remote=<ref> --read-only --output-format json --file supabase/tests/catalogo.sql > catalogo-depois.json
+   ```
+   As linhas `linha` dos dois têm de ser iguais (604 do `public`, md5 `ef0e8e1a5025481a78547c6db02c8328` em 20/12/2026, mais a linha `realtime tabela messages`). Qualquer diferença: parar e voltar o passo.
+5. **Se a plataforma recusar a política** em `realtime.messages` (a tabela é de `supabase_realtime_admin`, e `postgres` não é desse papel; o erro esperado é `must be owner of table messages`): `grid-vista.sql` é uma transação só e nada fica aplicado. Conferir só com a leitura (as tabelas `grid_chave`, `grid_vista` e `grid_lote` não existem, o catálogo não mudou) e parar. Não improvisar (trocar o dono da tabela, usar outro papel): relatar, e o autor decide entre criar a política pelo painel do Realtime (e então aplicar uma variante do arquivo sem a linha da política) ou outro caminho.
+6. **Se a prova real for interrompida** (queda, Ctrl-C, token vencido), podem ficar mesas de teste: o script só imprime os ids no fim. Achar pela leitura e apagar com o token do Mestre de teste:
+   ```
+   npx supabase@latest db query --remote=<ref> --read-only "select id, nome, criado_em from public.mesas where nome like 'PROVA grid%'"
+   curl -X DELETE "<url>/rest/v1/mesas?id=eq.<id>" -H "apikey: <chave publicável>" -H "authorization: Bearer <token do Mestre>"
+   ```
+   (o `on delete cascade` leva mapa, combate, eventos, bases, peças, chave, vista, lotes e escolhas). Depois, a contagem de leitura das onze tabelas tem de dar 0.

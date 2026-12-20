@@ -1,0 +1,518 @@
+// As entradas da página `mesa/combate/` na Prova 2 (tarefa 135): a mesa de verdade do lado do Mestre, ainda sem
+// rede. A página pede login e abre só os combates de teste (`?fixture=passo-NN`, os eventos das fixtures da mesa do
+// motor até o passo NN); cada gesto vira uma intenção, que um servidor de mentira no navegador responde com as
+// chamadas do servidor. Nenhum pedido para fora da máquina, nenhuma conta de verdade.
+//
+// O `hydration.mjs` tira a entrada simples (sem sessão ela só iria para `entrar/`), põe `COMBAT_ENTRIES` na fila,
+// abre a página no navegador do WebGL (o mesmo da `grid/`) e chama `checkCombatPart`. O que cada entrada prova:
+//
+//   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
+//   com sessão      sem o `?id=`, o aviso "Combate não informado."; sem o `?fixture=`, o aviso dos combates de
+//                   teste; com os dois, a cena do `replay`: o hash do estado igual ao da fixture, as peças e as
+//                   portas do `Board`, o rótulo provisório da peça, a fita e a lista da Iniciativa; o WebAssembly
+//                   baixado é só o comum e o da página (o canário: o pacote não carrega em outra página, e o
+//                   `checkWasm` das outras páginas já recusa qualquer pacote a mais);
+//   passos 01 a 04  do passo 00: abrir a porta secreta sem peça escolhida (o clique no muro), pôr a peça 1 do
+//                   jogador 7 e a peça 3 do Mestre (o botão Pôr e o clique no chão) e a peça 2 (a intenção da
+//                   fixture, pelo `mandar`: o corpo dela não tem as chaves, e o botão põe sempre as de teste);
+//   passo 14        do passo 13: a Iniciativa pela lista da tela;
+//   passos 16 a 19  do passo 15: a ordem do Mestre (pelo `mandar`), fechar o Tick (a animação pelo evento: as peças
+//                   andam de onde estavam até as posições do `tick` e param nelas), desfazer o fechamento (o botão
+//                   desfaz o último evento) e fechar de novo;
+//   passos 22 a 31  do passo 21: esconder com e sem a marca, as recusas (a frase do motor no registro), mostrar,
+//                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e desfazer a escondida;
+//   passos 32 a 39  do passo 31: aliar com e sem as intenções, as recusas (de novo, a peça de jogador), esconder o
+//                   aliado, desaliar e a recusa de desaliar de novo;
+//   revelar         do passo 00: o botão Revelar arma o clique, o clique na porta secreta manda `revelar` sem
+//                   peça, e a porta fica revelada;
+//   tirar e reposicionar
+//                   do passo 04 (as fixtures não têm esses gestos: o servidor de mentira responde com o
+//                   `wire::intent` do motor): Reposicionar arma o clique e manda o destino arredondado, o evento
+//                   `reposicionada` põe a peça lá; o lugar da peça 1 é recusado (`lugar_ocupado`, a frase no
+//                   registro, nada muda); Tirar manda `tirar`, e o evento `retirada` tira a peça da cena; a prévia
+//                   do Desfazer diz o evento que ele desfaz;
+//   mover           do passo 04: a régua com a prévia do motor, andar a peça do Mestre fora da luta (o evento
+//                   `movida`, a peça anda na tela), o clique no chão durante a animação (barrado, a peça não sai do
+//                   caminho do evento) e o caminho que o motor recusa (a frase no registro e a peça volta para
+//                   onde estava).
+//
+// Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
+// mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
+// histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
+import { readdirSync, readFileSync } from 'node:fs';
+import { fakeUser } from './p2-sessao.mjs';
+
+export const COMBAT_REL = 'mesa/combate/';
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover'];
+export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
+
+/** A entrada é da página do combate? */
+export const isCombatEntry = (rel, viewer) => rel === COMBAT_REL && VIEWERS.includes(viewer);
+
+/** O id de combate da prova (a página só confere o formato, por enquanto). */
+const COMBAT_ID = '00000000-0000-4000-8000-000000000135';
+
+const FIXTURES = new URL('../../crates/centelha-grid/tests/fixtures/mesa/cenario/', import.meta.url);
+/** Os passos do cenário das fixtures, em ordem: o JSON de cada um. */
+const STEPS = readdirSync(FIXTURES).filter((n) => n.endsWith('.json')).sort().map((n) => JSON.parse(readFileSync(new URL(n, FIXTURES), 'utf8')));
+
+/** O hash do estado depois do passo `n`: o da última resposta até ele que tem hash. */
+function hashAt(n) {
+  for (let i = n; i >= 0; i--) if (STEPS[i].resposta?.hash) return STEPS[i].resposta.hash;
+  return null;
+}
+
+const STATE = '(window.centelhaMesa ? JSON.parse(window.centelhaMesa.estado()) : null)';
+
+export async function checkCombatPart(env, rel, ctx, viewer) {
+  try {
+    return await runCombatPart(env, rel, ctx, viewer);
+  } finally {
+    // O aviso de desempenho do SwiftShader quando o Chrome copia o canvas WebGL para compor a página sem placa de
+    // vídeo (o mesmo que a prova da grid/ tira): vem do navegador da prova, não do código da página, que não lê
+    // pixel nenhum.
+    for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+  }
+}
+
+async function runCombatPart(env, rel, ctx, viewer) {
+  const { fakeAuth, base } = env;
+  const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const wasmAsked = [];
+  const open = async (query) => {
+    const tab = await env.newTab(env.contextId, ctx);
+    await tab.send('Network.enable');
+    tab.on('Network.requestWillBeSent', (p) => {
+      const { url } = p.request;
+      if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
+    });
+    const { page } = await env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${rel}${query}`, tab);
+    return page;
+  };
+  const ev = (page, e) => page.eval(e);
+  const until = async (page, cond, ms = 15000) => {
+    for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await page.eval(cond).catch(() => false)) return true;
+    return false;
+  };
+  const where = (page) => ev(page, 'location.pathname + location.search').catch(() => '?');
+
+  if (viewer === 'sem sessão') {
+    const query = `?id=${COMBAT_ID}&fixture=passo-04`;
+    const page = await open(query);
+    const want = `?proximo=${encodeURIComponent(`${base}${rel}${query}`)}`;
+    if (!(await until(page, `location.pathname === ${JSON.stringify(`${base}entrar/`)} && location.search === ${JSON.stringify(want)}`))) problem(`não foi para entrar/${want}: está em ${await where(page)}`);
+    if (wasmAsked.includes('centelha_mesa_combate_bg.wasm')) problem(`sem sessão a página baixou o pacote do combate: ${JSON.stringify(wasmAsked)}`);
+    return 'foi para entrar/';
+  }
+
+  ctx.session = { scenario: fakeAuth.register({ user: fakeUser('Ana') }), kind: 'valida' };
+  const notice = (page) => ev(page, "(() => { const e = document.getElementById('mesa-aviso'); return e && !e.hidden ? e.textContent : null; })()");
+  // a tela aberta no passo `n`: o desenho ligado e a cena pronta
+  const openStep = async (n) => {
+    const page = await open(`?id=${COMBAT_ID}&fixture=passo-${String(n).padStart(2, '0')}`);
+    if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
+      problem(`o passo ${n} não abriu: ${JSON.stringify(await notice(page))}, erro ${JSON.stringify(await ev(page, "document.getElementById('mesa-erro').hidden ? null : document.getElementById('mesa-erro').textContent"))}`);
+      return null;
+    }
+    const s = await ev(page, STATE);
+    if (!s.desenho) problem(`passo ${n}: o desenho não ligou`);
+    if (s.hash !== hashAt(n)) problem(`passo ${n}: a cena aberta tem o hash ${s.hash}, e o replay da fixture dá ${hashAt(n)}`);
+    // o quadro com a cena (a câmera e o tamanho do canvas) antes do primeiro gesto
+    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await ev(page, 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+    return page;
+  };
+  const frame = (page) => ev(page, 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const point = async (page, expr) => {
+    const box = await ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
+    const at = JSON.parse(await ev(page, expr));
+    if (!at || at[0] < 4 || at[1] < 4 || at[0] > box.w - 4 || at[1] > box.h - 4) return null;
+    return { x: box.x + at[0], y: box.y + at[1] };
+  };
+  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return ev(page, STATE); };
+  const tap = async (page, at) => {
+    await hover(page, at);
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    await frame(page);
+  };
+  const away = (page) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+  const press = (page, id) => ev(page, `document.getElementById(${JSON.stringify(id)}).click()`);
+  const settle = (page) => until(page, `(() => { const s = ${STATE}; return !!s && !s.esperando && !s.animando; })()`, 10000);
+  const escape = async (page) => {
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    await frame(page);
+  };
+  // escolhe a peça `id` pelo clique no cartão dela
+  const choose = async (page, id) => {
+    let s = await ev(page, STATE);
+    if (s.escolhida === id) return true;
+    if (s.escolhida !== null) await escape(page);
+    const at = await point(page, `centelhaMesa.peca(${id})`);
+    if (!at) { problem(`a peça ${id} está fora da tela`); return false; }
+    const under = await hover(page, at);
+    if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
+    await tap(page, at);
+    s = await ev(page, STATE);
+    if (s.escolhida !== id) { problem(`o clique na peça ${id} escolheu ${s.escolhida}`); return false; }
+    if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
+    return true;
+  };
+  // os campos do botão Pôr
+  const placeFields = (page, { side, owner, hidden }) => ev(page, `(() => {
+    document.getElementById('mesa-por-lado').value = ${JSON.stringify(String(side))};
+    document.getElementById('mesa-por-dono').value = ${JSON.stringify(owner === null ? '' : String(owner))};
+    document.getElementById('mesa-por-escondida').checked = ${hidden};
+    return true;
+  })()`);
+  const place = async (page, fields, [x, y]) => {
+    if ((await ev(page, STATE)).escolhida !== null) await escape(page);
+    await placeFields(page, fields);
+    await press(page, 'mesa-por');
+    if ((await ev(page, STATE)).armado !== 'por') problem('o botão Pôr não armou o clique');
+    const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+    if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return; }
+    const s = await hover(page, at);
+    if (!s.previa) problem(`Pôr em (${x}, ${y}): sem a prévia do motor sob o ponteiro`);
+    await tap(page, at);
+  };
+
+  // Um passo da fixture: `act` faz o gesto; a intenção mandada, a resposta e o hash conferidos com a fixture.
+  const step = async (page, n, act) => {
+    const fix = STEPS[n];
+    const before = await ev(page, STATE);
+    await act();
+    if (!(await settle(page))) problem(`passo ${n}: a tela ficou esperando ou animando`);
+    const s = await ev(page, STATE);
+    const say = (m) => problem(`passo ${n}: ${m}`);
+    if (s.intencoes.length !== before.intencoes.length + 1) return say(`a tela mandou ${s.intencoes.length - before.intencoes.length} intenções`);
+    const sent = s.intencoes.at(-1);
+    if (s.pedidos.length !== s.intencoes.length || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.pedidos.at(-1) ?? '')) say(`o id do pedido ${JSON.stringify(s.pedidos.at(-1))} não é um UUID v4 em minúsculas`);
+    if (new Set(s.pedidos).size !== s.pedidos.length) say('dois pedidos com o mesmo id');
+    if (sent !== JSON.stringify(fix.intencao)) say(`a intenção mandada ${sent} não é a da fixture ${JSON.stringify(fix.intencao)}`);
+    const reply = JSON.parse(s.respostas.at(-1));
+    if (fix.resposta.eventos) {
+      if (JSON.stringify(reply.eventos) !== JSON.stringify(fix.resposta.eventos)) say(`os eventos ${JSON.stringify(reply.eventos)} não são os da fixture ${JSON.stringify(fix.resposta.eventos)}`);
+      if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
+      if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
+      if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
+      if (s.registro.length !== before.registro.length + fix.resposta.eventos.length) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
+    } else {
+      if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
+      const want = `Recusado: ${fix.resposta.frase}.`;
+      if (s.registro.at(-1) !== want) say(`o registro termina em ${JSON.stringify(s.registro.at(-1))}, e não em ${JSON.stringify(want)}`);
+      if (s.hash !== before.hash) say('a recusa mudou o estado da tela');
+      const shown = await ev(page, "document.getElementById('mesa-registro').textContent");
+      if (!shown.endsWith(want)) say(`o registro na página não termina na frase: ${JSON.stringify(shown.slice(-120))}`);
+    }
+    return s;
+  };
+  const viaText = (page, n) => step(page, n, () => ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[n].intencao))})`));
+
+  if (viewer === 'com sessão') {
+    const bare = await open('');
+    if (!(await until(bare, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`sem o ?id=: o aviso é ${JSON.stringify(await notice(bare))}`);
+    const noFixture = await open(`?id=${COMBAT_ID}`);
+    if (!(await until(noFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate ainda não vem do servidor.'); })()"))) problem(`sem o ?fixture=: o aviso é ${JSON.stringify(await notice(noFixture))}`);
+    const badFixture = await open(`?id=${COMBAT_ID}&fixture=../mapa`);
+    if (!(await until(badFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate ainda não vem do servidor.'); })()"))) problem(`com o ?fixture= torto: o aviso é ${JSON.stringify(await notice(badFixture))}`);
+    const page = await openStep(30);
+    if (!page) return '';
+    const s = await ev(page, STATE);
+    const pieces = s.pecas.map((p) => `${p.id}:${p.pos.join(',')}:${p.escondida ? 'e' : ''}${p.naLuta ? 'l' : ''}`).join(' ');
+    if (s.pecas.length !== 4 || s.pecas[3].id !== 4 || !s.pecas[3].escondida || s.pecas[0].escondida) problem(`as peças do passo 30: ${pieces}`);
+    for (const p of s.pecas) if (Math.abs(p.tela[0] - p.pos[0]) > 1 || Math.abs(p.tela[1] - p.pos[1]) > 1) problem(`a peça ${p.id} está desenhada em ${p.tela} e o Board a tem em ${p.pos}`);
+    const doors = Object.fromEntries(s.portas.map((d) => [d.muro, d.aberta]));
+    if (doors[1] !== true || doors[2] !== true || doors[4] !== false) problem(`as portas do passo 30: ${JSON.stringify(s.portas)}`);
+    if (s.desfazivel !== 17) problem(`o último evento que o Desfazer desfaz é ${s.desfazivel}, e não 17`);
+    const fita = await ev(page, "document.querySelectorAll('#mesa-fita tbody tr').length");
+    if (fita !== 4) problem(`a fita tem ${fita} linhas para 4 peças`);
+    const ini = await ev(page, "[...document.querySelectorAll('#mesa-iniciativa-lista [data-peca]')].map((e) => e.dataset.peca).join(',')");
+    if (ini !== '4') problem(`a lista da Iniciativa tem as peças ${JSON.stringify(ini)}, e só a 4 está fora da luta`);
+    // o rótulo provisório sobre a peça escolhida
+    if (await choose(page, 4)) {
+      const label = await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome");
+      if (label !== 'Peça 4 · escondida') problem(`o rótulo da peça 4 escolhida é ${JSON.stringify(label)}`);
+    }
+    await away(page);
+    const pkgs = [...new Set(wasmAsked)].sort();
+    if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
+    return `hash ${s.hash}, ${s.pecas.length} peças`;
+  }
+
+  if (viewer === 'passos 01 a 04') {
+    const page = await openStep(0);
+    if (!page) return '';
+    await step(page, 1, async () => {
+      const at = await point(page, 'centelhaMesa.muro(2)');
+      if (!at) return problem('o muro 2 está fora da tela');
+      await tap(page, at);
+    });
+    const s1 = await ev(page, STATE);
+    if (!s1.portas.find((d) => d.muro === 2)?.aberta) problem('passo 1: a porta 2 não aparece aberta');
+    await step(page, 2, () => place(page, { side: 0, owner: 7, hidden: false }, [300, 200]));
+    await viaText(page, 3);
+    await step(page, 4, () => place(page, { side: 1, owner: null, hidden: false }, [700, 200]));
+    await away(page);
+    const s = await ev(page, STATE);
+    if (s.pecas.length !== 3) problem(`depois do passo 4, ${s.pecas.length} peças`);
+    return `hash ${s.hash}`;
+  }
+
+  if (viewer === 'passo 14') {
+    const page = await openStep(13);
+    if (!page) return '';
+    const fix = STEPS[14].intencao.rolagens;
+    await step(page, 14, async () => {
+      await ev(page, `(() => {
+        for (const r of ${JSON.stringify(fix)}) {
+          document.querySelector('#mesa-iniciativa-lista [data-peca="' + r.peca + '"] [data-k="iniciativa"]').value = String(r.iniciativa);
+          document.querySelector('#mesa-iniciativa-lista [data-peca="' + r.peca + '"] [data-k="d6"]').value = String(r.d6);
+        }
+        return true;
+      })()`);
+      await press(page, 'mesa-iniciativa');
+    });
+    const s = await ev(page, STATE);
+    if (s.pecas.some((p) => !p.naLuta)) problem('depois da Iniciativa, uma peça segue fora da luta');
+    const ini = await ev(page, "document.getElementById('mesa-iniciativa-lista').textContent");
+    if (ini !== 'Todas as peças já estão na luta.') problem(`a lista da Iniciativa depois da entrada: ${JSON.stringify(ini)}`);
+    return `hash ${s.hash}`;
+  }
+
+  if (viewer === 'passos 16 a 19') {
+    const page = await openStep(15);
+    if (!page) return '';
+    await viaText(page, 16);
+    // o Tick animado pelo evento: as peças saem de onde estavam e param nas posições do `tick`
+    const before = await ev(page, STATE);
+    const moves = STEPS[17].resposta.eventos[0].posicoes;
+    const seen = [];
+    await step(page, 17, async () => {
+      await press(page, 'mesa-tick');
+      for (let i = 0; i < 60; i++) {
+        const s = await ev(page, STATE);
+        seen.push({ animando: s.animando, tela: Object.fromEntries(s.pecas.map((p) => [p.id, p.tela])) });
+        if (!s.animando && i > 2) break;
+        await sleep(30);
+      }
+    });
+    if (!seen.some((x) => x.animando)) problem('passo 17: as peças não andaram na tela');
+    const mid = seen.filter((x) => x.animando).map((x) => x.tela[3]);
+    const from = before.pecas.find((p) => p.id === 3).tela;
+    const to = moves.find((m) => m.peca === 3).pos;
+    if (!mid.some((t) => Math.hypot(t[0] - from[0], t[1] - from[1]) > 2 && Math.hypot(t[0] - to[0], t[1] - to[1]) > 2)) problem(`passo 17: a peça 3 não passou pelo meio do caminho (${JSON.stringify(mid)})`);
+    const after = await ev(page, STATE);
+    for (const m of moves) {
+      const p = after.pecas.find((q) => q.id === m.peca);
+      if (Math.abs(p.tela[0] - m.pos[0]) > 1 || Math.abs(p.tela[1] - m.pos[1]) > 1) problem(`passo 17: a peça ${m.peca} parou em ${p.tela}, e o evento a põe em ${m.pos}`);
+    }
+    if (after.tick !== 2) problem(`depois do Tick, o relógio está no Tick ${after.tick}`);
+    if ((await ev(page, "document.getElementById('mesa-tick-n').textContent")) !== '2') problem('o número do Tick na barra não mudou');
+    if (after.desfazivel !== 10) problem(`o Desfazer desfaria o ${after.desfazivel}, e não o 10`);
+    const undoText = await ev(page, "document.getElementById('mesa-desfazer-previa').textContent");
+    if (undoText !== after.previaDesfazer || !undoText.startsWith('Desfaz o evento 10: Tick 1 fechado')) problem(`a prévia do Desfazer antes do passo 18: ${JSON.stringify(undoText)}`);
+    await step(page, 18, () => press(page, 'mesa-desfazer'));
+    const undone = await ev(page, STATE);
+    if (undone.tick !== 1) problem(`depois de desfazer, o relógio está no Tick ${undone.tick}`);
+    await step(page, 19, () => press(page, 'mesa-tick'));
+    return `${seen.filter((x) => x.animando).length} leituras da animação`;
+  }
+
+  if (viewer === 'passos 22 a 31') {
+    const page = await openStep(21);
+    if (!page) return '';
+    const mark = (on) => ev(page, `(() => { document.getElementById('mesa-marca').checked = ${on}; return true; })()`);
+    if (!(await choose(page, 3))) return '';
+    await step(page, 22, async () => { await mark(true); await press(page, 'mesa-esconder'); });
+    if ((await ev(page, STATE)).pecas.find((p) => p.id === 3)?.escondida !== true) problem('passo 22: a peça 3 não aparece escondida');
+    await step(page, 23, async () => { await mark(false); await press(page, 'mesa-esconder'); });
+    await step(page, 24, () => press(page, 'mesa-mostrar'));
+    await step(page, 25, async () => { await mark(false); await press(page, 'mesa-esconder'); });
+    if (!(await choose(page, 1))) return '';
+    await step(page, 27, async () => { await mark(true); await press(page, 'mesa-esconder'); });
+    await step(page, 28, () => press(page, 'mesa-mostrar'));
+    await step(page, 29, () => place(page, { side: 0, owner: 7, hidden: true }, [300, 380]));
+    await step(page, 30, () => place(page, { side: 1, owner: null, hidden: true }, [300, 380]));
+    if ((await ev(page, STATE)).desfazivel !== 17) problem('passo 30: o Desfazer não desfaria o 17');
+    await step(page, 31, () => press(page, 'mesa-desfazer'));
+    await away(page);
+    return `hash ${(await ev(page, STATE)).hash}`;
+  }
+
+  if (viewer === 'passos 32 a 39') {
+    const page = await openStep(31);
+    if (!page) return '';
+    const intents = (on) => ev(page, `(() => { document.getElementById('mesa-aliar-intencoes').checked = ${on}; return true; })()`);
+    if (!(await choose(page, 4))) return '';
+    await step(page, 32, async () => { await intents(true); await press(page, 'mesa-aliar'); });
+    let s = await ev(page, STATE);
+    if (s.pecas.find((p) => p.id === 4)?.aliada !== 'com intenções') problem('passo 32: a peça 4 não aparece aliada com as intenções');
+    if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).includes('aliada, com as intenções')) problem('passo 32: o texto da escolhida não diz que a peça é aliada');
+    await step(page, 33, async () => { await intents(true); await press(page, 'mesa-aliar'); });
+    await step(page, 34, async () => { await intents(false); await press(page, 'mesa-aliar'); });
+    if (!(await choose(page, 1))) return '';
+    await step(page, 36, async () => { await intents(true); await press(page, 'mesa-aliar'); });
+    if (!(await choose(page, 4))) return '';
+    await step(page, 37, async () => { await ev(page, "(() => { document.getElementById('mesa-marca').checked = false; return true; })()"); await press(page, 'mesa-esconder'); });
+    await step(page, 38, () => press(page, 'mesa-desaliar'));
+    s = await ev(page, STATE);
+    if (s.pecas.find((p) => p.id === 4)?.aliada !== null) problem('passo 38: a peça 4 segue aliada');
+    await step(page, 39, () => press(page, 'mesa-desaliar'));
+    await away(page);
+    return `hash ${(await ev(page, STATE)).hash}`;
+  }
+
+  if (viewer === 'revelar') {
+    const page = await openStep(0);
+    if (!page) return '';
+    await press(page, 'mesa-revelar');
+    let s = await ev(page, STATE);
+    if (s.armado !== 'revelar') problem(`o botão Revelar armou ${JSON.stringify(s.armado)}`);
+    if ((await ev(page, "document.getElementById('mesa-revelar').getAttribute('aria-pressed')")) !== 'true') problem('o botão Revelar armado não aparece apertado');
+    const at = await point(page, 'centelhaMesa.muro(2)');
+    if (!at) { problem('o muro 2 está fora da tela'); return ''; }
+    await tap(page, at);
+    await settle(page);
+    s = await ev(page, STATE);
+    const sent = s.intencoes.at(-1);
+    if (sent !== '{"v":1,"tipo":"porta","peca":null,"muro":2,"acao":"revelar"}') problem(`o clique com Revelar armado mandou ${sent}`);
+    const reply = JSON.parse(s.respostas.at(-1) ?? '{}');
+    if (reply.eventos?.[0]?.tipo !== 'porta' || reply.eventos[0].revelou !== true) problem(`a resposta do revelar: ${JSON.stringify(reply)}`);
+    if (!s.portas.find((d) => d.muro === 2)?.revelada) problem(`a porta 2 não aparece revelada: ${JSON.stringify(s.portas)}`);
+    if (s.armado !== null) problem('o Revelar segue armado depois do clique');
+    if (s.hash !== reply.hash || s.foraDePasso) problem('depois do revelar, a tela e o servidor de mentira têm estados diferentes');
+    await away(page);
+    return `hash ${s.hash}`;
+  }
+
+  if (viewer === 'tirar e reposicionar') {
+    const page = await openStep(4);
+    if (!page) return '';
+    if (!(await choose(page, 3))) return '';
+    const sendAt = async ([x, y], wantOk) => {
+      await press(page, 'mesa-reposicionar');
+      if ((await ev(page, STATE)).armado !== 'reposicionar') problem('o botão Reposicionar não armou o clique');
+      const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+      if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
+      const h = await hover(page, at);
+      if (h.previa?.ok !== wantOk) problem(`a prévia de reposicionar em (${x}, ${y}): ${JSON.stringify(h.previa)}`);
+      const before = await ev(page, STATE);
+      await tap(page, at);
+      await settle(page);
+      const s = await ev(page, STATE);
+      if (s.intencoes.length !== before.intencoes.length + 1) problem(`reposicionar em (${x}, ${y}) mandou ${s.intencoes.length - before.intencoes.length} intenções`);
+      return { before, s };
+    };
+    // reposicionar: o destino, o evento e a peça no lugar
+    let r = await sendAt([702, 297], true);
+    if (!r) return '';
+    let { s } = r;
+    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"reposicionar","peca":3,"destino":[700,300]}') problem(`o clique com Reposicionar armado mandou ${s.intencoes.at(-1)}`);
+    let reply = JSON.parse(s.respostas.at(-1));
+    const seq = r.before.seq + 1;
+    if (JSON.stringify(reply.eventos) !== `[{"v":1,"seq":${seq},"tipo":"reposicionada","peca":3,"destino":[700,300]}]`) problem(`a resposta do reposicionar: ${JSON.stringify(reply)}`);
+    if (s.hash !== reply.hash || s.hashRefeito !== reply.hash || s.foraDePasso) problem(`depois do reposicionar: o hash da tela ${s.hash}, o do replay ${s.hashRefeito}, o da resposta ${reply.hash}`);
+    const p3 = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(p3?.pos) !== '[700,300]' || Math.abs(p3.tela[0] - 700) > 1 || Math.abs(p3.tela[1] - 300) > 1) problem(`a peça 3 reposicionada está em ${p3?.pos} (desenhada em ${p3?.tela})`);
+    if (s.registro.at(-1) !== 'Peça 3 reposicionada em (700, 300).') problem(`o registro depois do reposicionar: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.armado !== null) problem('o Reposicionar segue armado depois do clique');
+    // o lugar da peça 1: o motor recusa, e nada muda
+    const one = s.pecas.find((p) => p.id === 1).pos;
+    r = await sendAt(one, false);
+    if (!r) return '';
+    ({ s } = r);
+    reply = JSON.parse(s.respostas.at(-1));
+    if (reply.recusa !== 'lugar_ocupado') problem(`reposicionar sobre a peça 1: ${JSON.stringify(reply)}`);
+    if (s.registro.at(-1) !== `Recusado: ${reply.frase}.`) problem(`o registro depois da recusa: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.hash !== r.before.hash) problem('a recusa do reposicionar mudou o estado');
+    const still = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(still.pos) !== '[700,300]' || Math.abs(still.tela[0] - 700) > 1) problem(`depois da recusa, a peça 3 está em ${still.pos} (desenhada em ${still.tela})`);
+    // tirar
+    if (s.escolhida !== 3 && !(await choose(page, 3))) return '';
+    const before = await ev(page, STATE);
+    await press(page, 'mesa-tirar');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"tirar","peca":3}' || s.intencoes.length !== before.intencoes.length + 1) problem(`o botão Tirar mandou ${s.intencoes.slice(before.intencoes.length)}`);
+    reply = JSON.parse(s.respostas.at(-1));
+    if (JSON.stringify(reply.eventos) !== `[{"v":1,"seq":${before.seq + 1},"tipo":"retirada","peca":3}]`) problem(`a resposta do tirar: ${JSON.stringify(reply)}`);
+    if (s.hash !== reply.hash || s.hashRefeito !== reply.hash || s.foraDePasso) problem(`depois do tirar: o hash da tela ${s.hash}, o do replay ${s.hashRefeito}, o da resposta ${reply.hash}`);
+    if (s.pecas.some((p) => p.id === 3) || s.pecas.length !== before.pecas.length - 1) problem(`a peça 3 tirada segue na cena: ${JSON.stringify(s.pecas.map((p) => p.id))}`);
+    if (s.registro.at(-1) !== 'Peça 3 tirada.') problem(`o registro depois do tirar: ${JSON.stringify(s.registro.at(-1))}`);
+    const undo = await ev(page, "document.getElementById('mesa-desfazer-previa').textContent");
+    if (undo !== `Desfaz o evento ${before.seq + 1}: Peça 3 tirada.` || undo !== s.previaDesfazer) problem(`a prévia do Desfazer depois do tirar: ${JSON.stringify(undo)}`);
+    await away(page);
+    return `hash ${s.hash}`;
+  }
+
+  if (viewer === 'mover') {
+    const page = await openStep(4);
+    if (!page) return '';
+    if (!(await choose(page, 3))) return '';
+    const go = async ([x, y]) => {
+      const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+      if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
+      await hover(page, at);
+      await until(page, `(() => { const s = ${STATE}; return !!s.previa && !!s.rota; })()`, 3000);
+      return at;
+    };
+    // andar: a prévia passa, o evento `moveu` chega, e a peça anda até o fim da rota
+    const at = await go([800, 300]);
+    if (!at) return '';
+    let s = await ev(page, STATE);
+    if (!s.previa?.ok || !s.previa.texto.startsWith('Anda ')) problem(`a prévia para (800, 300): ${JSON.stringify(s.previa)}`);
+    const ruler = await ev(page, "(() => { const r = document.getElementById('mesa-regua'); return r.hidden ? null : r.dataset.nome; })()");
+    if (ruler !== s.previa?.texto) problem(`a régua na tela diz ${JSON.stringify(ruler)}, e a prévia ${JSON.stringify(s.previa?.texto)}`);
+    const end = s.rota?.at(-1);
+    const sent0 = s.intencoes.length;
+    // o clique no chão e, logo que a resposta chega e a peça começa a andar, outro clique no chão: barrado, com a
+    // linha no registro, e a peça segue o caminho do evento. Os dois cliques saem de dentro da página, para o
+    // segundo cair na animação mesmo num navegador lento.
+    const busy = await point(page, 'centelhaMesa.tela(600, 400)');
+    if (!busy) { problem('o ponto (600, 400) está fora da tela'); return ''; }
+    await hover(page, at);
+    const fired = await ev(page, `new Promise((ok) => {
+      const c = document.getElementById('mesa-tela');
+      const fire = (x, y, type) => c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 7, isPrimary: true, bubbles: true }));
+      fire(${at.x}, ${at.y}, 'pointerdown'); fire(${at.x}, ${at.y}, 'pointerup');
+      setTimeout(() => {
+        if (!JSON.parse(centelhaMesa.estado()).animando) return ok(false);
+        fire(${busy.x}, ${busy.y}, 'pointerdown'); fire(${busy.x}, ${busy.y}, 'pointerup');
+        ok(true);
+      }, 0);
+    })`);
+    if (!fired) problem('a peça 3 não estava animando logo depois da resposta');
+    else {
+      const b = await ev(page, STATE);
+      if (b.intencoes.length !== sent0 + 1) problem(`o clique durante a animação mandou ${b.intencoes.length - sent0 - 1} intenção(ões) a mais`);
+      if (b.registro.at(-1) !== 'Espere a resposta da mesa antes da próxima ação.') problem(`o clique durante a animação: o registro termina em ${JSON.stringify(b.registro.at(-1))}`);
+    }
+    if (!(await settle(page))) problem('a peça não parou de andar');
+    s = await ev(page, STATE);
+    const sent = JSON.parse(s.intencoes[sent0] ?? 'null');
+    if (sent?.tipo !== 'mover' || sent.peca !== 3 || JSON.stringify(sent.visto) !== '[700,200]') problem(`o clique no chão mandou ${JSON.stringify(sent)}`);
+    const reply = JSON.parse(s.respostas.at(-1));
+    if (reply.eventos?.[0]?.tipo !== 'movida') problem(`a resposta do mover: ${JSON.stringify(reply)}`);
+    const p3 = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(p3.pos) !== JSON.stringify(end) || Math.abs(p3.tela[0] - end[0]) > 1 || Math.abs(p3.tela[1] - end[1]) > 1) problem(`a peça 3 andou para ${p3.pos} (desenhada em ${p3.tela}); a rota acabava em ${end}`);
+    if (s.hash !== reply.hash || s.foraDePasso) problem('depois do mover, a tela e o servidor de mentira têm estados diferentes');
+    // o caminho que o motor recusa: a frase no registro, e a peça volta
+    const back = await go([300, 300]);
+    if (!back) return '';
+    s = await ev(page, STATE);
+    if (s.previa?.ok !== false) problem(`a prévia para (300, 300) deveria recusar: ${JSON.stringify(s.previa)}`);
+    const was = s.pecas.find((p) => p.id === 3);
+    await tap(page, back);
+    await settle(page);
+    s = await ev(page, STATE);
+    const refused = JSON.parse(s.respostas.at(-1));
+    if (!refused.recusa) problem(`o caminho pelo muro não foi recusado: ${JSON.stringify(refused)}`);
+    else if (s.registro.at(-1) !== `Recusado: ${refused.frase}.`) problem(`o registro depois da recusa: ${JSON.stringify(s.registro.at(-1))}`);
+    const now = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(now.pos) !== JSON.stringify(was.pos) || Math.abs(now.tela[0] - was.pos[0]) > 1 || Math.abs(now.tela[1] - was.pos[1]) > 1) problem(`depois da recusa a peça 3 ficou em ${now.tela}, e não voltou para ${was.pos}`);
+    await away(page);
+    return `recusa: ${refused.frase}`;
+  }
+  return '';
+}

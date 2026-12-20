@@ -13,6 +13,7 @@ pub mod arts_rules;
 mod backdrop;
 pub mod bestiary;
 mod cell_spacing;
+pub mod combat_page;
 pub mod creature_files;
 pub mod editor_data;
 pub mod editor_page;
@@ -74,8 +75,8 @@ pub const DEFAULT_BASE: &str = "/centelha/";
 mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
-    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, PKG_NAME,
-    PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
+    PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -177,6 +178,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     table_page::PAGES[2].path,
     table_page::PAGES[3].path,
     table_page::PAGES[4].path,
+    combat_page::PATH,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -751,6 +753,22 @@ impl Site {
                 },
             ),
         });
+        // A mesa de verdade do Mestre (tarefa 135): pede login, fora do menu e da busca; a tela vem no pacote próprio.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", combat_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: combat_page::PATH.to_string(),
+                    title: combat_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(combat_page::DESCRIPTION),
+                move || view! { <combat_page::CombatPage base=base.clone()/> }.into_any(),
+            ),
+        });
         // O ensaio de papel da fita do tempo (tarefa G006): estático, fora do menu e da busca, com `noindex`; só
         // a página `grid/` leva a ele.
         pages.push(Page {
@@ -1187,6 +1205,13 @@ impl Site {
             std::fs::create_dir_all(dir).map_err(io_error(dir))?;
         }
         std::fs::write(&map, grid_page::MAP_BYTES).map_err(io_error(&map))?;
+        // o combate de teste da mesa (tarefa 135): o mapa e os eventos de cada passo das fixtures do motor
+        let fixtures = out_dir.join(combat_page::FIXTURES_DIR);
+        std::fs::create_dir_all(&fixtures).map_err(io_error(&fixtures))?;
+        for (name, text) in combat_page::fixture_files().map_err(SiteError::Page)? {
+            let path = fixtures.join(name);
+            std::fs::write(&path, text).map_err(io_error(&path))?;
+        }
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
@@ -1359,6 +1384,12 @@ impl Site {
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
         files.push(grid_page::MAP_FILE.to_string());
+        files.extend(
+            combat_page::fixture_files()
+                .map_err(SiteError::Page)?
+                .into_iter()
+                .map(|(name, _)| format!("{}/{name}", combat_page::FIXTURES_DIR)),
+        );
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;
@@ -1509,6 +1540,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         table_page::PAGES[2].path,
         table_page::PAGES[3].path,
         table_page::PAGES[4].path,
+        combat_page::PATH,
     ]
     .contains(&path)
 }

@@ -55,3 +55,7 @@ pub const PREFERENCIAS_PKG_NAME: &str = "centelha_preferencias";
 /// O WebAssembly do Grid local (feature `grid`, tarefa G003): as ilhas comuns que a página usa mais o desenho em
 /// WebGL2 (`centelha-grid-view`). Só `grid/` o carrega.
 pub const GRID_PKG_NAME: &str = "centelha_grid";
+
+/// O WebAssembly da mesa de verdade do Mestre (`centelha-mesa-combate`, tarefa 135): o desenho do Grid com o `Board`
+/// do motor, sem o Leptos. Só `mesa/combate/` o carrega, por `import()`; a `grid/` segue com o [`GRID_PKG_NAME`].
+pub const MESA_COMBATE_PKG_NAME: &str = "centelha_mesa_combate";

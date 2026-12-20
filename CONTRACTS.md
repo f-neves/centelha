@@ -18,6 +18,7 @@ centelha-grupo     (o pacote da aba Grupo da mesa, ADR 0010)
 centelha-escudo    (o pacote do Escudo do mestre, na página mesa/, ADR 0010)
 centelha-preferencias (o pacote da página configuracoes/, de todo leitor; tarefa 105)
 centelha-mesa-wasm (o motor da mesa em WebAssembly para a função do servidor, ADR 0017; depende do centelha-grid só no wasm32)
+centelha-mesa-combate (o pacote da página mesa/combate/, a mesa do Mestre; depende do centelha-grid-view com as features web e mesa, só no wasm32; tarefa 135)
 centelha-ficha-card (o pacote do card da ficha resumida; depende de centelha-data e centelha-engine; o centelha-web o usa na feature ssr)
 centelha-app       (casca Tauri: carrega o dist/ gerado pelo centelha-web, sem depender dele como crate)
 xtask              (sozinho; não é dependência de ninguém)
@@ -511,6 +512,23 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Prova:** `tools/mesa/fixtures.mjs` passa as fixtures da mesa pelo WebAssembly e confere cada resposta, byte a byte, no Node e no Deno (job `Site`).
 
+## centelha-mesa-combate
+
+**Faz:** o pacote WebAssembly da página `mesa/combate/` (tarefa 135): a mesa de verdade do lado do Mestre, com o desenho do Grid e o estado pelo `Board` do motor. Só essa página o baixa, por `import()`; a `grid/` de demonstração segue com o pacote dela (`centelha_grid`, teto de 288.000 B), sem o módulo da mesa.
+
+**Expõe** (no `wasm32`): `mesa_combate_montar(base)`, interface estável como a das outras telas da mesa (os arquivos não têm hash no nome). `cdylib` e `rlib`; depende só do `centelha-grid-view` (features `web` e `mesa`), `wasm-bindgen` e `wasm-bindgen-futures` `=0.4.80`. Nunca de Leptos nem do `centelha-supabase`.
+
+**Na tela** (`centelha-grid-view`, feature `mesa`; o gerador liga a feature na `ssr` só para o `step_log`):
+- `mesa::Table`: o mapa, o combate novo (a base do desfazer), o `Board` de agora e o histórico. `open(mapa_json, Mode, eventos_json)` é o `replay` do motor; `take(&[Event])` aplica os eventos que chegaram (o `desfeito` refaz pelo histórico; se algum não casa, nada muda); `preview(&Intent)` é o `validate` como Mestre (o `Undo`, pelo `undo` com o histórico); `last_valid()` é o evento que o Desfazer desfaz; `hash_text()` é o do `wire`.
+- `mesa::Transport`: `send(intencao, id) -> Pending` (o corpo da resposta ou o erro de transporte, em texto). A resposta é a da função `mesa-intencao`, `{eventos, hash, seq}` ou `{recusa, frase}`, lida por `read_reply`. Nesta tarefa o transporte é o `FakeServer`, que roda o `wire::intent` e o `wire::undo_by_intent` como `mestre` sobre o próprio estado e lembra a resposta de cada `id`; a próxima troca pela função e pelo Broadcast sem mexer na tela.
+- Os gestos em intenções: `place_intent` (o corpo de teste das fixtures, no ponto do clique arredondado a 10 cm, já escondida ou não), `remove_intent`, `reposition_intent`, `floor_intent` (fora do relógio, `mover` pela rota da régua com o `visto`; na luta, a ordem `caminho` no passo de Batalha), `door_intent` (abrir a fechada, fechar a aberta, revelar armado sem peça), `initiative_intent`, `close_tick_intent`, `undo_intent`, `hide_intent`, `show_intent`, `ally_intent` e `unally_intent` (o aliado do PR 467); o texto é o `intent_to_json` do motor.
+- `scene_of(&Table, arts)`: a cena pelo mapa do Mestre com as peças do `Board` (o rótulo provisório "Peça N", com "· escondida" e "· aliada") e as portas no estado dele (`Doors::set_now`); `fita_columns` lê o relógio do `Board` com os números do motor; `event_line` e `refusal_line` escrevem o registro (a recusa com a frase do motor).
+- `web::mesa::start(base)`: a tela. Lê `?id=` (um UUID) e `?fixture=passo-NN`, baixa `mesa/combate/fixtures/mapa.json` e `passo-NN.json` (os eventos até o passo NN do cenário, pelo `step_log`) e expõe `window.centelhaMesa` (`estado`, `tela`, `peca`, `muro` e `mandar(texto)`, este pelo mesmo caminho dos gestos) para a P2.
+
+**A página** (`centelha-web`, `site::combat_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu; o gerador grava as fixtures em `mesa/combate/fixtures/`, lidas da pasta das fixtures da mesa do `centelha-grid` na hora de gerar (um passo novo do cenário entra sozinho).
+
+**Prova:** os testes do módulo `mesa` passam cada passo do Mestre do cenário pelo `FakeServer` e conferem os eventos, o hash e a recusa com a fixture; a P2 (`tools/site/p2-mesa-combate.mjs`) faz os mesmos passos pela tela, pelos gestos onde a fixture tem o gesto e pelo `mandar` onde não tem. O teto do pacote fica em `tools/ci/tetos.json`.
+
 ## O banco da mesa (supabase/)
 
 **Faz:** as tabelas, as funções e as políticas do Postgres para o combate do Grid (ADR 0017), em `supabase/migracoes/grid-mesa.sql` (com `grid-mesa-volta.sql` e `grid-mesa-confere.sql`). Só acréscimos: nenhuma tabela, coluna, política, função ou concessão do site atual é alterada; o arquivo só lê `mesas`, `mesa_membros` e `personagens`. Idempotente, numa transação.
@@ -548,7 +566,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 **O nome e a arte** (ADR 0018, item 10; `supabase/migracoes/grid-aparencia.sql`, com volta e confere): por peça do Mestre, ele escolhe o nome que os jogadores veem (oculto, o do bestiário ou um nome próprio) e a arte (oculta, a do bestiário ou outra imagem). O padrão é oculto. Duas tabelas (RLS ligada, sem política, `revoke all` de `public`, `anon` e `authenticated`):
 - `grid_aparencia(combate_id, peca, numero_jogadores, nome_modo, nome_texto, arte_modo, arte_ref)`: a ESCOLHA, por peça do motor, com o número da audiência já guardado. Só `grid_definir_aparencia` (do servidor) escreve; o Mestre a lê por `grid_aparencias_do_mestre`. Nunca chega a um jogador. A arte do bestiário só vale com o nome do bestiário (o endereço do arquivo traz o nome da criatura).
 - `grid_vista_peca(combate_id, audiencia, numero, nome, arte)`: o que o jogador VÊ, no número da audiência, só das peças que estão na vista dele (fora as do grupo, cujo nome vem da ficha, e com as marcas guardando o que o grupo viu). É filtrada na gravação do lote, na mesma transação. O jogador a lê dentro de `grid_visao_jogador` e `grid_lotes_desde` (`aparencias`: `numero`, `nome`, `arte`).
-A escolha sobre peça à vista muda a linha, anda o `nseq` e manda `{"n": nseq}` (evento `aparencia`) no tópico privado; sobre peça que ninguém vê (ou que só deixou marca), não muda nada e não manda nada. A peça nova (`colocada`) apaga a escolha do número que reaproveita; a retirada não. A função grava por `POST ?acao=aparencia&combate=&peca=`, só o Mestre, com `{"nome":{"modo","texto"},"arte":{"modo","ref"}}`: o servidor não conhece o bestiário, a tela manda o texto e a referência resolvidos (a arte `outra` fica em `<combate>/<uuid>.webp`).
+A escolha sobre peça à vista muda a linha, anda o `nseq` e manda `{"n": nseq}` (evento `aparencia`) no tópico privado; sobre peça que ninguém vê (ou que só deixou marca), não muda nada e não manda nada. A peça nova (`colocada`) apaga a escolha do número que reaproveita; a retirada não. A função grava por `POST ?acao=aparencia&combate=&peca=`, só o Mestre, com `{"nome":{"modo","texto"},"arte":{"modo","ref"}}`: o servidor não conhece o bestiário, a tela manda o texto e a referência resolvidos (a arte `outra` fica em `<combate>/<uuid>.webp`, só webp: a tela converte a imagem antes de enviar). Até 1.024 escolhas por combate, como as peças do motor: a peça nova que passa do teto dá `54000` no banco e 413 `aparencias_demais` na função; trocar a escolha de uma peça que já tem sempre vale.
 
 **O evento versão 2** (`supabase/migracoes/grid-evento-v2.sql`, com volta e confere): o CHECK de `grid_evento` de `grid-mesa.sql` só aceitava `"v":1`; a fatia d do Grid trouxe eventos de versão 2 (`escondida`, `mostrada`, `aliado`, `sem_aliado`). A migração o troca por um que aceita a versão como inteiro 1 ou 2, as versões que o motor conhece (a palavra final é do motor); cada versão nova pede uma migração, e os testes da função, que passam a partida inteira das fixtures, quebram no CI no dia em que o motor trouxer uma que o banco não aceita. Só relaxa uma tabela do Grid.
 

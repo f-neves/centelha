@@ -183,7 +183,7 @@ begin
 end;
 $$;
 
--- A escolha do Mestre para uma peça. Sob a trava do combate (a mesma das
+-- A escolha do Mestre para uma peça (até 1.024 por combate, como as peças do motor). Sob a trava do combate (a mesma das
 -- intenções), grava a escolha e, se a peça está na vista dos jogadores, atualiza
 -- o que eles veem e manda `{n: nseq}` no canal. Escolha sobre peça que ninguém vê
 -- (ou que só deixou marca) não anda o `nseq` e não manda mensagem: o que o Mestre
@@ -205,6 +205,13 @@ begin
   end if;
   if c.mestre_id is distinct from p_usuario or not public.grid_eh_mestre(c.mesa_id, p_usuario) then
     raise exception 'sem_permissao' using errcode = '42501';
+  end if;
+
+  -- O teto de escolhas por combate é o das peças do motor (1.024): escolher para uma peça que já tem
+  -- escolha sempre vale; uma peça nova passa do teto e é recusada (`54000`).
+  if not exists (select 1 from public.grid_aparencia where combate_id = p_combate and peca = p_peca)
+     and (select count(*) from public.grid_aparencia where combate_id = p_combate) >= 1024 then
+    raise exception 'aparencias_demais' using errcode = '54000';
   end if;
 
   insert into public.grid_aparencia as a
