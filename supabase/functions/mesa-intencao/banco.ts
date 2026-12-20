@@ -82,6 +82,19 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
       }),
     historico: (combate, base) =>
       rpc<Historico | null>("grid_historico", { p_combate: combate, p_base: base }),
+    chaveDoMestre: (combate, usuario) =>
+      rpc<string | null>("grid_chave_do_mestre", { p_combate: combate, p_usuario: usuario }),
+    definirAparencia: (a) =>
+      rpc("grid_definir_aparencia", {
+        p_combate: a.combate,
+        p_usuario: a.usuario,
+        p_peca: a.peca,
+        p_numero: a.numero,
+        p_nome_modo: a.nomeModo,
+        p_nome_texto: a.nomeTexto,
+        p_arte_modo: a.arteModo,
+        p_arte_ref: a.arteRef,
+      }),
     anexar: (a) =>
       rpc<ResultadoAnexo>("grid_anexar_com_vista", {
         p_combate: a.combate,

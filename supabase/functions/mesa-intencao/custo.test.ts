@@ -135,6 +135,8 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
     carregar: () => Promise.resolve(structuredClone(carga)),
     mapaDoMestre: () => Promise.resolve(null),
     criarCombate: () => Promise.reject(new Error("não")),
+    chaveDoMestre: () => Promise.resolve(null),
+    definirAparencia: () => Promise.reject(new Error("não")),
     historico: () =>
       Promise.resolve({
         base: { seq: p.base.seq, hash: p.base.hash, instantaneo: p.base.instantaneo },
