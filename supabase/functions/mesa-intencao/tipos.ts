@@ -10,7 +10,7 @@ export interface Evento {
   [campo: string]: unknown;
 }
 
-/** O que `grid_carregar` devolve ao Mestre do combate (nulo a quem não é). */
+/** O que `grid_carregar_vista` devolve ao Mestre do combate (nulo a quem não é): o `grid_carregar` mais a projeção. */
 export interface Carga {
   mesa: string;
   sistema: string;
@@ -24,6 +24,15 @@ export interface Carga {
   base: number | null;
   /** A intenção, se o identificador já foi gravado. */
   repetida: Repetida | null;
+  /**
+   * A chave do combate (32 dígitos hexadecimais minúsculos), que só vai ao motor: nunca a uma resposta, a um
+   * log ou a uma mensagem de erro. Nula na repetição (a função responde sem o motor).
+   */
+  chave: string | null;
+  /** A vista dos jogadores que o servidor guardou (os bytes do motor), ou nula se ainda não houve lote. */
+  vista: string | null;
+  /** O `aseq` da vista guardada. Nulo na repetição. */
+  aseq: number | null;
 }
 
 export interface Repetida {
@@ -51,6 +60,9 @@ export type ResultadoAnexo =
     hash: string;
     base: boolean;
     eventos?: Evento[];
+    /** O `aseq` e o `nseq` dados ao lote (só quando houve lote). */
+    aseq?: number;
+    nseq?: number;
   }
   | { ok: false; conflito: true; seq: number };
 
@@ -64,7 +76,7 @@ export type RespostaMotor =
   | { recusa: string; frase: string }
   | { erro: string; frase: string };
 
-/** O WebAssembly da mesa (`cargo xtask mesa`): as cinco chamadas, em texto. */
+/** O WebAssembly da mesa (`cargo xtask mesa`): as chamadas do servidor, em texto. */
 export interface Motor {
   novo_combate(mapaJson: string, sistema: string): string;
   intencao(instantaneo: Uint8Array, mapaJson: string, papel: string, intencaoJson: string): string;
@@ -77,6 +89,25 @@ export interface Motor {
   ): string;
   refazer(base: Uint8Array, mapaJson: string, eventosJson: string): string;
   aplicar(instantaneo: Uint8Array, mapaJson: string, eventoJson: string): string;
+  /** O lote e a vista da audiência depois dos eventos de uma intenção (ADR 0018). */
+  filtrar(
+    vistaAnterior: string,
+    instantaneo: Uint8Array,
+    mapaJson: string,
+    audiencia: string,
+    eventosJson: string,
+    chave: string,
+  ): string;
+  /** O lote aplicado à vista, como o navegador do jogador faz: só os testes e a prova real a chamam. */
+  aplicar_lote(vistaJson: string, loteJson: string): string;
+  vista(
+    instantaneo: Uint8Array,
+    mapaJson: string,
+    audiencia: string,
+    vistaAnterior: string,
+    chave: string,
+  ): string;
+  numero(chave: string, audiencia: string, peca: number): string;
 }
 
 /** O banco, pelas funções que só o servidor executa. */
@@ -92,6 +123,19 @@ export interface Banco {
     hash: string,
   ): Promise<{ id: string; seq: number; hash: string }>;
   historico(combate: string, base: number | null): Promise<Historico | null>;
+  /** A chave do combate, só ao Mestre dele (nulo a quem não é). Só vai ao motor. */
+  chaveDoMestre(combate: string, usuario: string): Promise<string | null>;
+  /** A escolha do Mestre de nome e arte de uma peça, e se isso mudou o que os jogadores veem. */
+  definirAparencia(a: {
+    combate: string;
+    usuario: string;
+    peca: number;
+    numero: number;
+    nomeModo: string;
+    nomeTexto: string | null;
+    arteModo: string;
+    arteRef: string | null;
+  }): Promise<{ ok: boolean; mudou: boolean; nseq: number }>;
   anexar(args: {
     combate: string;
     esperado: number;
@@ -101,6 +145,10 @@ export interface Banco {
     instantaneo: string;
     hash: string;
     base: boolean;
+    /** O que o `filtrar` devolveu: o lote, a vista e o hash dela (os três nulos quando não há lote). */
+    lote: string | null;
+    vista: string | null;
+    hashVisao: string | null;
   }): Promise<ResultadoAnexo>;
 }
 
