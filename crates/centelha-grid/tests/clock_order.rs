@@ -11,6 +11,7 @@ use centelha_grid::clock::{
 };
 use centelha_grid::tick::Field;
 use centelha_grid::timing::Timing;
+use proptest::prelude::*;
 
 #[allow(clippy::panic)]
 fn bad<T>(what: &str) -> T {
@@ -208,4 +209,46 @@ fn the_ends() {
     // a peça sem chave vai para o fim do seu bloco
     let keys: ById<DeclareKey> = [(9, key(0, 9, 9, 9, 6))].into_iter().collect();
     assert_eq!(c.declaration_order(&keys), [3, 5, 9, 1]);
+}
+
+fn small() -> impl Strategy<Value = i32> {
+    prop_oneof![8 => -3_i32..=3, 1 => Just(i32::MIN), 1 => Just(i32::MAX)]
+}
+
+proptest! {
+    /// A ordem é a do sort da biblioteca sobre a chave do livro (o bloco, a falta de chave, as chaves do bloco e o
+    /// número da peça), com peças entrando e na luta, com e sem chave, com empates e nos extremos do `i32`.
+    #[test]
+    fn the_order_matches_the_library_sort(
+        pieces in prop::collection::vec(
+            (any::<bool>(), prop::option::of((small(), small(), small(), small(), 0_u8..=2))),
+            0..40,
+        ),
+    ) {
+        let mut c = Clock::new(Mode::Pgr);
+        let mut given = Vec::new();
+        let mut want = Vec::new();
+        for (k, (entering, chosen)) in pieces.iter().enumerate() {
+            let id = u32::try_from(k + 1).unwrap_or_else(|_| bad("id"));
+            if *entering {
+                c.join_at(id, Entry { tick: 1, steps: 0 });
+            } else {
+                c.join(id);
+            }
+            let chain = match *chosen {
+                None => (true, [0_i64; 5]),
+                Some((i, w, a, d, r)) => {
+                    given.push((id, key(i, w, a, d, r)));
+                    let (i, w, a, d, r) =
+                        (i64::from(i), i64::from(w), i64::from(a), i64::from(d), i64::from(r));
+                    (false, if *entering { [i, w, r, 0, 0] } else { [w + a, w, d, i, r] })
+                }
+            };
+            want.push((!*entering, chain, id));
+        }
+        want.sort();
+        let keys: ById<DeclareKey> = given.into_iter().collect();
+        let order: Vec<u32> = want.into_iter().map(|(_, _, id)| id).collect();
+        prop_assert_eq!(c.declaration_order(&keys), order);
+    }
 }

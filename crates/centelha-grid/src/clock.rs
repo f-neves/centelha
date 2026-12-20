@@ -216,29 +216,37 @@ pub struct DeclareKey {
 
 /// A chave da peça dentro do seu bloco, da menor para a maior: a do bloco de entrada (a iniciativa, o Raciocínio
 /// e o 1d6 da mesa) e a de quem já está na luta (Raciocínio + Prontidão, Raciocínio, Destreza, a iniciativa e o
-/// 1d6 da mesa). A peça sem chave fica no fim do bloco; o número da peça fecha todo empate.
-fn order_key(entering: bool, key: Option<&DeclareKey>) -> (bool, [i64; 5]) {
+/// 1d6 da mesa). A peça sem chave fica no fim do bloco; o número da peça fecha todo empate. A chave inteira, da
+/// esquerda para a direita: o bloco (0 entrando, 1 na luta), a falta de chave (1 sem chave), as cinco chaves e o
+/// número da peça.
+fn order_key(entering: bool, key: Option<&DeclareKey>, piece: u32) -> [i64; 8] {
+    let block = i64::from(!entering);
     let Some(k) = key else {
-        return (true, [0; 5]);
+        return [block, 1, 0, 0, 0, 0, 0, i64::from(piece)];
     };
-    let keys = if entering {
+    if entering {
         [
+            block,
+            0,
             i64::from(k.initiative),
             i64::from(k.wits),
             i64::from(k.roll),
             0,
             0,
+            i64::from(piece),
         ]
     } else {
         [
+            block,
+            0,
             i64::from(k.wits) + i64::from(k.alertness),
             i64::from(k.wits),
             i64::from(k.dexterity),
             i64::from(k.initiative),
             i64::from(k.roll),
+            i64::from(piece),
         ]
-    };
-    (false, keys)
+    }
 }
 
 /// Os passos da ficha que o Tick usa, em centímetros por Tick: o Deslocamento de Batalha, o Arranque e a
@@ -757,22 +765,43 @@ impl Clock {
     /// (leitura O5). A resolução é na ordem inversa e só decide o que se narra primeiro; o relógio não recusa a
     /// declaração fora da ordem, porque a dependência entre ações vence a ordem e o encaixe é do Mestre.
     pub fn declaration_order(&self, keys: &ById<DeclareKey>) -> Vec<u32> {
-        let mut free: Vec<(bool, (bool, [i64; 5]), u32)> = self
+        let mut free: Vec<[i64; 8]> = self
             .pieces
             .iter()
             .filter(|(_, p)| self.phase_of(p) == TimingPhase::Idle)
             .map(|(&id, p)| {
                 let entering = p.entry.is_some() && !p.acted;
-                (!entering, order_key(entering, keys.get(id)), id)
+                order_key(entering, keys.get(id), id)
             })
             .collect();
-        free.sort_unstable();
-        free.into_iter().map(|(_, _, id)| id).collect()
+        // por inserção, como o `sort_params` do caminho: o sort da biblioteca traria código ao pacote só para esta
+        // lista (as peças livres no Tick, que o número da peça deixa sem empate). O(n²) nas trocas: com as 1.024
+        // peças em ordem inversa, uns 520 mil passos.
+        for i in 1..free.len() {
+            let mut j = i;
+            while j > 0 && free[j - 1] > free[j] {
+                free.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        free.into_iter()
+            .filter_map(|k| u32::try_from(k[7]).ok())
+            .collect()
     }
 
     /// A ação em curso da peça, se houver.
     pub fn action(&self, piece: u32) -> Option<Action> {
         self.pieces.get(piece)?.running.as_ref().map(|r| r.action)
+    }
+
+    /// O Tick em que a ação em curso da peça foi declarada, se houver ação em curso: o mesmo do começo ao fim
+    /// dela, também com o espelho. O contrapé da ação é o desse Tick ([`Clock::off_balance`]).
+    pub fn declared_at(&self, piece: u32) -> Option<u32> {
+        self.pieces
+            .get(piece)?
+            .running
+            .as_ref()
+            .map(|r| r.declared_at)
     }
 
     /// O passo que a peça corre no Tick de agora: `Some` na Corrida (em qualquer fase dela) e no Preparo da
