@@ -415,6 +415,13 @@ impl Fita {
                     .flatten()
                     .filter(|_| acting)
                     .and_then(|t| clock.off_balance(id, t));
+                // conferência provisória da G023: a cópia da tela e o relógio do motor
+                let copy = declared_at.get(i).copied().flatten().filter(|_| acting);
+                let engine = clock.declared_at(id).filter(|_| acting);
+                assert_eq!(copy, engine, "G023: cópia e relógio discordam na peça {i}, Tick {now}, fase {phase:?}");
+                if acting {
+                    assert!(engine.is_some(), "G023: peça {i} agindo sem Tick no relógio");
+                }
                 Some(Cell {
                     phase,
                     guard: clock.guard(id)?,
