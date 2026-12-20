@@ -87,8 +87,14 @@ async function funcao(quem, params, corpo) {
   return { status: r.status, corpo: json ?? t.slice(0, 200) };
 }
 
-let mesa = null;
-let combate = null;
+/** O valor com as chaves em ordem, para comparar JSON sem depender da ordem. */
+function canonico(v) {
+  if (Array.isArray(v)) return v.map(canonico);
+  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonico(v[k])]));
+  return v;
+}
+
+let mesa = null;let combate = null;
 let ultimo = 0;
 try {
   // ---- a mesa de teste, com o Mestre e o jogador
@@ -125,7 +131,12 @@ try {
   }
   // A repetição da rede devolve os mesmos eventos e não grava.
   const rep = await funcao("mestre", { acao: "intencao", combate, id: primeiro.id }, primeiro.texto);
-  conferir(rep.status === 200 && JSON.stringify(rep.corpo.eventos) === JSON.stringify(primeiro.resposta.eventos), "a repetição do primeiro passo devolve os mesmos eventos");
+  // Os eventos voltam do banco em jsonb, que não guarda a ordem das chaves: compara o valor, não o texto.
+  const mesmoValor = (a, b) => JSON.stringify(canonico(a)) === JSON.stringify(canonico(b));
+  const repetiu = rep.status === 200 && mesmoValor(rep.corpo.eventos, primeiro.resposta.eventos);
+  conferir(repetiu, "a repetição do primeiro passo devolve os mesmos eventos");
+  if (repetiu) console.log(`       (texto idêntico ao original: ${JSON.stringify(rep.corpo.eventos) === JSON.stringify(primeiro.resposta.eventos)})`);
+  if (!repetiu) console.log(`       repetição: ${rep.status} ${JSON.stringify(rep.corpo).slice(0, 400)}\n       original:  ${JSON.stringify(primeiro.resposta.eventos).slice(0, 400)}`);
 
   // ---- o que o Mestre lê
   const v = await rpc("mestre", "grid_visao_atual", { p_combate: combate });
