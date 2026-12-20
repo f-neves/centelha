@@ -88,6 +88,7 @@ function erroDeFalha(e: unknown): Resposta {
     console.error(`mesa-intencao: banco ${e.codigo}: ${e.message}`);
     if (e.codigo === "P0002") return erro(404, "combate_inexistente");
     if (e.codigo === "42501") return erro(404, "combate_inexistente");
+    if (e.codigo === "54000") return erro(413, "aparencias_demais");
     if (e.codigo === "rede") return erro(503, "banco_indisponivel");
     return erro(500, "erro_interno");
   }
