@@ -829,6 +829,30 @@ fn scenario(map_json: &str) -> Scene {
         Some("ordem_invalida"),
     );
     assert_eq!(hidden, none);
+    // 42 e 43: uma peça do jogador fora da luta anda contra a peça 4, escondida: a rota para no contato, com o
+    // esbarrou (fatia c2)
+    s.intent(
+        "por-a-peca-6",
+        "mestre",
+        &Intent::Place {
+            piece: 6,
+            body: piece(100, 380, Owner::Player(7)),
+        },
+        None,
+    );
+    let r = s.intent(
+        "rota-que-esbarra",
+        "jogador:7",
+        &Intent::Move {
+            piece: 6,
+            route: vec![p(100, 380), p(450, 380)],
+            expect: p(100, 380),
+        },
+        None,
+    );
+    assert_eq!(r["eventos"][0]["tipo"], Value::from("movida"));
+    assert_eq!(r["eventos"][1]["tipo"], Value::from("esbarrou"));
+    assert_eq!(r["eventos"][1]["em"], Value::from(4));
     s
 }
 
