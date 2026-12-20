@@ -33,6 +33,7 @@ use crate::tick::{Body, Order};
 pub mod batch;
 mod intent;
 pub mod number;
+pub mod preview;
 pub mod view;
 pub mod wire;
 

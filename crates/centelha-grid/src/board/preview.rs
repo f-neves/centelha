@@ -1,0 +1,87 @@
+//! A prévia do jogador (ADR 0018, item 11, fatia c3): a recusa que o servidor daria a uma intenção do jogador,
+//! calculada só com a vista que o navegador tem e o mapa dos jogadores.
+//!
+//! O tabuleiro da prévia sai da vista: as peças vistas (as do grupo com o dono, o alcance, os passos, o tempo no
+//! relógio e a ordem; as outras como do Mestre), o relógio pelo Tick e pelo modo, e as portas no estado que o
+//! grupo conhece, sobre o mapa dos jogadores. As peças vistas são as da vista, e as portas vistas agora se calculam
+//! sobre esse tabuleiro. A conta é a mesma do servidor ([`validate_with`]).
+//!
+//! As divergências aceitas: a peça e a porta fechada que o grupo não vê não estão na vista, então a rota que o
+//! servidor corta no contato (com o `esbarrou`) passa na prévia; e o aliado escondido, olho do grupo que não está
+//! na vista, não conta para as portas vistas agora.
+
+use std::collections::BTreeSet;
+
+use super::intent::validate_with;
+use super::view::{Audience, Seen, View, seen_now};
+use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role};
+use crate::clock::{ById, Clock, Pace, PieceClock};
+use crate::map::Map;
+
+/// O tabuleiro que a vista descreve, sobre o mapa dos jogadores `players`.
+pub fn board_of(view: &View, players: &Map) -> Board {
+    let mut b = Board::new(players, view.mode);
+    let mut times: ById<PieceClock> = ById::new();
+    for q in &view.pieces {
+        let own = q.own.as_ref();
+        b.pieces.insert(
+            q.piece,
+            Piece {
+                pos: q.pos,
+                radius: q.radius,
+                facing: q.facing,
+                standing: q.standing,
+                side: q.side,
+                overhead_lift: 0,
+                reach: own.map_or(0, |o| o.reach),
+                height: q.height,
+                support: q.support,
+                owner: own.map_or(Owner::Master, |o| o.owner),
+                pace: own.map_or(
+                    Pace {
+                        movement_cm: 0,
+                        dash_cm: 0,
+                        run_cm: 0,
+                    },
+                    |o| o.pace,
+                ),
+                key: None,
+            },
+        );
+        if let Some(o) = own {
+            if let Some(t) = &o.time {
+                times.insert(q.piece, t.clone());
+            }
+            if let Some(order) = &o.order {
+                b.orders.insert(q.piece, order.clone());
+            }
+            // a peça do Mestre com os campos do dono é o aliado que mostra as intenções
+            if o.owner == Owner::Master {
+                b.allies.insert(q.piece, true);
+            }
+        }
+    }
+    b.clock = Clock::from_view(view.tick, view.mode, times);
+    for d in &view.doors {
+        b.doors.set(d.wall, d.state, false);
+    }
+    b
+}
+
+/// A prévia: os eventos que o servidor daria à intenção do jogador, ou a recusa, pela vista `view` e pelo mapa
+/// dos jogadores `players`. Fora as divergências aceitas (veja o módulo), a recusa é a do servidor.
+pub fn preview(
+    view: &View,
+    players: &Map,
+    role: Role,
+    intent: &Intent,
+) -> Result<Vec<EventKind>, Refusal> {
+    let board = board_of(view, players);
+    let pieces: BTreeSet<u32> = view.pieces.iter().map(|q| q.piece).collect();
+    let group = || Seen {
+        pieces: pieces.clone(),
+        doors: seen_now(&board, players, Audience::Players).doors,
+    };
+    validate_with(&board, players, role, intent, &group)
+        .map(|events| events.into_iter().map(|e| e.kind).collect())
+}

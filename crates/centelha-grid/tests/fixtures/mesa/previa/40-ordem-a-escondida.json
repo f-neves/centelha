@@ -1,0 +1,1 @@
+{"chamada":"previa","vista_passo":39,"papel":"jogador:7","intencao":{"v":1,"tipo":"ordem","peca":3678285863,"ordem":{"tipo":"encontro","alvo":1123170193,"passo":100,"salto":false}},"resposta":{"recusa":"ordem_invalida","frase":"a ordem tem passo, caminho ou alvo fora do limite"}}

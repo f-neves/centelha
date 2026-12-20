@@ -1,0 +1,1 @@
+{"chamada":"previa","vista_passo":5,"papel":"jogador:7","intencao":{"v":1,"tipo":"mover","peca":3678285863,"rota":[[300,200],[440,450]],"visto":[300,200]},"resposta":{"eventos":[{"tipo":"movida","peca":3678285863,"caminho":[[300,200],[440,450]],"custo":286531}]}}

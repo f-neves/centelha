@@ -1,1 +1,1 @@
-{"chamada":"intencao","papel":"jogador:8","intencao":{"v":1,"tipo":"porta","peca":2,"muro":3,"acao":"fechar"},"resposta":{"recusa":"porta_nao_e_abertura","frase":"aqui não há porta nem janela"}}
+{"chamada":"intencao","papel":"jogador:8","intencao":{"v":1,"tipo":"porta","peca":2,"muro":0,"acao":"fechar"},"resposta":{"recusa":"porta_nao_e_abertura","frase":"aqui não há porta nem janela"}}

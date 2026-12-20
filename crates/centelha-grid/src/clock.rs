@@ -736,6 +736,12 @@ impl Clock {
         }
     }
 
+    /// O relógio montado pela vista do jogador (a prévia, ADR 0018, item 11): o Tick, o modo e o tempo das peças
+    /// do grupo. As recusas do relógio para uma peça só leem o tempo dela, o Tick e o modo.
+    pub(crate) fn from_view(tick: u32, mode: Mode, pieces: ById<PieceClock>) -> Self {
+        Self { tick, mode, pieces }
+    }
+
     /// Os números das peças no relógio, em ordem.
     pub fn piece_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.pieces.iter().map(|(&id, _)| id)

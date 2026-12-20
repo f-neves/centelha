@@ -2435,6 +2435,32 @@ pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) ->
     run().unwrap_or_else(|f| f.json("recusa"))
 }
 
+/// A prévia do jogador (ADR 0018, item 11, fatia c3; [`super::preview`]): a intenção `intent_json` de quem pede
+/// (`role`) pela vista que o navegador tem (`view_json`, nos números que ela traz, e a intenção nos mesmos) e pelo
+/// mapa dos jogadores (`players_map_json`). Devolve `{"eventos":[...]}`, os eventos sem `v` e sem `seq`, como na
+/// narração, ou `{"recusa","frase"}`, a mesma do servidor fora das divergências aceitas. A vista que não se lê
+/// dá `vista_invalida`.
+pub fn preview(view_json: &str, players_map_json: &str, role: &str, intent_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let role = read_role(role)?;
+        let map = read_map(players_map_json)?;
+        let view = view_from_json(view_json).map_err(|e| Fail::new("vista_invalida", e))?;
+        let intent = intent_from_json(intent_json)?;
+        let kinds = super::preview::preview(&view, &map, role, &intent)?;
+        let mut o = Out::default();
+        o.open().key("eventos").list();
+        for k in &kinds {
+            o.open();
+            write_kind(&mut o, k, true);
+            o.close();
+        }
+        o.end();
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
+}
+
 /// O Mestre desfaz o evento `seq` (o último que ainda vale): `base` é o instantâneo do começo de um Tick, ou o do
 /// combate novo, e `log_json` a lista dos eventos depois dele ([`log_from_json`]). Devolve
 /// `{"eventos":[desfeito],"hash","instantaneo"}`, ou `{"recusa","frase"}`.

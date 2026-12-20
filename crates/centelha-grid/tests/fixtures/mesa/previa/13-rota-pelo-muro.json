@@ -1,0 +1,1 @@
+{"chamada":"previa","vista_passo":12,"papel":"jogador:8","intencao":{"v":1,"tipo":"mover","peca":60564992,"rota":[[300,550],[700,750]],"visto":[300,550]},"resposta":{"recusa":"bloqueado","frase":"o caminho bate num muro ou numa peça"}}

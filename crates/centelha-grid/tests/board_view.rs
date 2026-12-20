@@ -940,7 +940,7 @@ fn the_view_json() {
     assert_eq!(
         text,
         concat!(
-            r#"{"v":1,"audiencia":"jogadores","tick":1,"pecas":["#,
+            r#"{"v":1,"audiencia":"jogadores","tick":1,"modo":"pgr","pecas":["#,
             r#"{"peca":1,"pos":[300,450],"direcao":[1,0],"raio":25,"altura":170,"lado":0,"de_pe":true,"#,
             r#""apoio":"bipede","dono":7,"alcance":100,"passos":{"batalha":250,"arranque":600,"corrida":900},"#,
             r#""fase":null,"golpe":null,"tempo":null,"ordem":null},"#,
@@ -984,7 +984,13 @@ fn the_view_json() {
             r#""pontas":[[500,400],[500,500]]"#,
             r#""pontas":[[500,400]]"#,
         ),
-        text.replace(r#""tick":1,"pecas""#, r#""tick":1,"extra":0,"pecas""#),
+        text.replace(
+            r#""modo":"pgr","pecas""#,
+            r#""modo":"pgr","extra":0,"pecas""#,
+        ),
+        text.replace(r#","modo":"pgr""#, ""),
+        text.replace(r#""modo":"pgr""#, r#""modo":"PGR""#),
+        text.replace(r#""modo":"pgr""#, r#""modo":0"#),
         many(&text, 1025),
         doors(&text, [3, 1]),
         doors(&text, [1, 1]),
@@ -993,6 +999,16 @@ fn the_view_json() {
         assert_ne!(t, &text);
         assert!(view_from_json(t).is_err(), "devia recusar: {t}");
     }
+    // o modo simplificado vai e volta
+    let simple = text.replace(r#""modo":"pgr""#, r#""modo":"simplificado""#);
+    assert_eq!(
+        view_from_json(&simple).map(|v| v.mode),
+        Ok(Mode::Simplified)
+    );
+    assert_eq!(
+        view_from_json(&simple).map(|v| view_to_json(&v)),
+        Ok(Ok(simple.clone()))
+    );
     // o limite e a ordem certa passam: a recusa acima é pela contagem e pela ordem
     assert_eq!(
         view_from_json(&many(&text, 1024)).map(|v| v.pieces.len()),
