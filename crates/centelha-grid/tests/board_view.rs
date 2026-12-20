@@ -644,6 +644,51 @@ fn the_cut_rounds_to_the_nearest_centimetre() {
     assert_eq!(seen_rest, [true; 3]);
 }
 
+/// Duas escondidas encostam no mesmo passo, uma de cada lado da rota: o esbarrou diz a de menor número.
+#[test]
+fn the_bump_names_the_lower_number() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(100, 450, Owner::Player(7)));
+    for (id, y) in [(4, 420), (3, 480)] {
+        place(&mut b, &m, id, piece(300, y, Owner::Master));
+        master(
+            &mut b,
+            &m,
+            &Intent::Hide {
+                piece: id,
+                mark: false,
+            },
+        );
+    }
+    let got = validate(
+        &b,
+        &m,
+        Role::Player(7),
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(100, 450), p(400, 450)],
+            expect: p(100, 450),
+        },
+    )
+    .map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+    // encostam a 40 cm em x (30 em y, 50 entre os centros)
+    assert_eq!(
+        got,
+        Ok(vec![
+            EventKind::Moved {
+                piece: 1,
+                path: vec![p(100, 450), p(260, 450)],
+                cost: 160_000
+            },
+            EventKind::Bumped {
+                piece: 1,
+                into: 3,
+                pos: p(260, 450)
+            }
+        ])
+    );
+}
 /// A rota do jogador pela vista (ADR 0018, item 11, fatia c2): a peça que o grupo vê recusa a rota, como antes; a
 /// que ele não vê, escondida ou só atrás de um muro, corta a rota no contato, com o `esbarrou`. O Mestre vê tudo e
 /// é recusado pelas duas.
