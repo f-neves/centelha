@@ -231,7 +231,7 @@ select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-00000
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000007',
   '[{"v":1,"seq":2.0,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
 
--- A versão do evento é um inteiro de 1 a 99 (a fatia d do Grid trouxe eventos de versão 2: o
+-- A versão do evento é 1 ou 2 (a fatia d do Grid trouxe eventos de versão 2: o
 -- CHECK de `grid-mesa.sql` só aceitava a 1, e `grid-evento-v2.sql` o relaxa). A verdadeira
 -- conferência da versão é do motor. A aceita é desfeita no fim (o roteiro segue em seq 1).
 reset role;
@@ -245,7 +245,8 @@ end $f$;
 set role service_role;
 select t.erro($$select t.versao_aceita('2')$$, 'P0001');     -- a nossa exceção 'aceita': entrou, e foi desfeita
 select t.erro($$select t.versao_aceita('1')$$, 'P0001');
-select t.erro($$select t.versao_aceita('99')$$, 'P0001');
+select t.erro($$select t.versao_aceita('3')$$, '23514');      -- a próxima versão do motor pede migração
+select t.erro($$select t.versao_aceita('99')$$, '23514');
 select t.erro($$select t.versao_aceita('0')$$, '23514');
 select t.erro($$select t.versao_aceita('100')$$, '23514');
 select t.erro($$select t.versao_aceita('-1')$$, '23514');
