@@ -74,7 +74,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
    - **A chamada `filtrar`** recebe a vista anterior, o instantâneo depois da intenção, o mapa, a audiência e os eventos do motor. Devolve o lote, a vista nova e o `hash_visao`. A vista nova é a mesma da chamada `vista` com a mesma vista anterior.
    - **As duas formas do lote:**
      - a diferença: `{"v":1,"tipo":"diferenca","audiencia","diferenca":[...],"narracao":[...]}`;
-     - a vista inteira: `{"v":1,"tipo":"vista","audiencia","vista":{...}}`, na primeira vez, quando o servidor perdeu a vista anterior e no desfazer (item 8).
+     - a vista inteira: `{"v":1,"tipo":"vista","audiencia","vista":{...}}`, na primeira vez, quando o servidor perdeu a vista anterior e no desfazer que muda a vista (item 8).
    - **A diferença** leva a vista anterior à nova. É uma função só das duas vistas: não lê o estado, e o que não está na vista nova não entra nela. As operações vão nesta ordem, cada grupo em ordem de número:
      - `{"op":"tick","tick"}`;
      - `{"op":"sumiu","peca"}`;
@@ -96,6 +96,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
    - **A prova central:** aplicar o lote à vista anterior dá a vista nova, byte a byte (o JSON e o hash). Ela vale para duas vistas sorteadas quaisquer e ao longo de uma partida sorteada (`tests/board_batch.rs`), e nas fixtures pelo WebAssembly.
 
 8. **O desfazer para os jogadores** (decisão da coordenação). Vai a vista inteira de novo, projetada do estado refeito com a memória da vista de agora, com o `aseq` seguinte.
+   - **Salvo quando a vista não muda** (correção de 20/12/2026, na fatia b): se a vista nova é igual à anterior, o `filtrar` devolve `"lote": null`, como em qualquer intenção. O desfazer de uma ação feita longe da vista não deixa lote, assim como a ação não deixou. Com a vista inteira nesse caso, o `aseq` andaria, e o jogador saberia que o Mestre agiu longe e desfez.
 
 9. **A marca "visto por último" fica na vista e no hash** (decisão da coordenação). Quem reconecta a recebe de novo.
 

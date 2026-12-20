@@ -339,8 +339,9 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
 }
 
 /// O lote e a vista nova da audiência depois dos eventos `events` de uma intenção, no estado `board` de depois
-/// deles: a vista nova é a [`project`] com a memória de `previous`. Sem a vista anterior, ou com um `desfeito`
-/// entre os eventos, o lote é a vista inteira. Sem mudança e sem narração, não há lote (`None`).
+/// deles: a vista nova é a [`project`] com a memória de `previous`. Sem a vista anterior, o lote é a vista inteira.
+/// Com um `desfeito` entre os eventos, também, salvo se a vista nova é igual à anterior: o desfazer de uma ação
+/// longe da vista não deixa lote, como a ação não deixou. Sem mudança e sem narração, não há lote (`None`).
 pub fn filter(
     previous: Option<&View>,
     board: &Board,
@@ -362,6 +363,7 @@ pub fn filter(
                 narration,
             })
         }
+        Some(prev) if *prev == new => None,
         _ => Some(ViewBatch::Whole(new.clone())),
     };
     (batch, new)

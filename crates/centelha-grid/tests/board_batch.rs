@@ -8,10 +8,10 @@ use centelha_grid::board::batch::{
 };
 use centelha_grid::board::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, View, project};
 use centelha_grid::board::wire::{
-    self, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
+    self, WireError, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
 };
 use centelha_grid::board::{
-    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, apply, validate,
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, apply, undo, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace,
@@ -521,7 +521,8 @@ fn the_order_at_a_hidden_target() {
     assert_eq!(narration(&lot), [e[0].kind.clone()]);
 }
 
-/// Sem a vista anterior, ou com um `desfeito` entre os eventos, o lote é a vista inteira.
+/// Sem a vista anterior, o lote é a vista inteira. Com um `desfeito`, também, se a vista mudou; se não mudou, não há
+/// lote.
 #[test]
 fn the_whole_view() {
     let (m, b) = table();
@@ -532,7 +533,18 @@ fn the_whole_view() {
         seq: 9,
         kind: EventKind::Reverted { seq: 8 },
     };
-    let (lot, w) = filter(Some(&v), &b, &m, Audience::Players, &[undone]);
+    let (lot, w) = filter(
+        Some(&v),
+        &b,
+        &m,
+        Audience::Players,
+        std::slice::from_ref(&undone),
+    );
+    assert_eq!(w, v);
+    assert_eq!(lot, None);
+    let mut other = v.clone();
+    other.tick = 5;
+    let (lot, w) = filter(Some(&other), &b, &m, Audience::Players, &[undone]);
     assert_eq!(w, v);
     assert_eq!(lot, Some(ViewBatch::Whole(v.clone())));
     let text = batch_json(&ViewBatch::Whole(v.clone()));
@@ -544,6 +556,54 @@ fn the_whole_view() {
         )
     );
     assert_eq!(apply_batch(&v, &ViewBatch::Whole(v.clone())), Ok(v));
+}
+
+/// O desfazer de uma ação longe da vista não deixa lote, como a ação não deixou; e o lote seguinte do jogador é o
+/// mesmo, byte a byte, com e sem o par ação e desfazer. O desfazer de uma ação à vista manda a vista inteira.
+#[test]
+fn the_far_undo_leaves_no_batch() {
+    let (m, base) = table();
+    let v0 = view(&base, &m, None);
+    let mut b = base.clone();
+    let e = to(&mut b, &m, 4, 850, 250);
+    let (lot, v1) = step(&v0, &b, &m, &e);
+    assert_eq!(lot, None);
+    let seq = e.last().map_or(0, |x| x.seq);
+    let (undone, after) =
+        undo(&base, &m, Role::Master, &e, seq).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &[undone]);
+    assert_eq!(lot, None);
+    assert_eq!(json(&v2), json(&v0));
+    assert_ne!(after.seq(), base.seq(), "o seq andou");
+    let lot_of = |mut b: Board, v: &View| {
+        let events = act(
+            &mut b,
+            &m,
+            Role::Player(7),
+            &Intent::Move {
+                piece: 1,
+                route: vec![p(300, 450), p(330, 460)],
+                expect: p(300, 450),
+            },
+        );
+        filter(Some(v), &b, &m, Audience::Players, &events)
+            .0
+            .as_ref()
+            .map(batch_json)
+    };
+    let with = lot_of(after, &v2);
+    assert!(with.is_some());
+    assert_eq!(with, lot_of(base.clone(), &v0));
+    // o desfazer da ação à vista: a vista inteira
+    let mut b = base.clone();
+    let e = to(&mut b, &m, 1, 320, 450);
+    let (_, v1) = step(&v0, &b, &m, &e);
+    let seq = e.last().map_or(0, |x| x.seq);
+    let (undone, after) =
+        undo(&base, &m, Role::Master, &e, seq).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &[undone]);
+    assert_eq!(json(&v2), json(&v0));
+    assert_eq!(lot, Some(ViewBatch::Whole(v2)));
 }
 
 /// O lote que não casa com a vista não se aplica: o navegador pede a vista inteira.
@@ -736,11 +796,38 @@ fn the_batch_json() {
         r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"porta","muro":1,"estado":"aberta","revelou":false}]}"#.to_string(),
         // o tick narrado com as posições
         r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"tick","tick":1,"posicoes":[],"recusas":[],"saltos":[]}]}"#.to_string(),
-        "x".repeat(8 * 1024 * 1024 + 1),
     ];
     for r in &refused {
         assert!(batch_from_json(r).is_err(), "{}", &r[..r.len().min(300)]);
     }
+    // o teto de 8 MiB, com lotes válidos: o que passa um byte é recusado pelo tamanho, e o de até o teto é lido
+    let cap = 8 * 1024 * 1024;
+    let big = |limit: usize| {
+        let mut t =
+            String::from(r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":["#);
+        let end = r#"],"narracao":[]}"#;
+        let mut n = 1_u32;
+        loop {
+            let op = format!(
+                r#"{}{{"op":"sumiu","peca":{n}}}"#,
+                if n == 1 { "" } else { "," }
+            );
+            if t.len() + op.len() + end.len() > limit {
+                break;
+            }
+            t.push_str(&op);
+            n += 1;
+        }
+        t.push_str(end);
+        t
+    };
+    let under = big(cap);
+    assert!(under.len() <= cap && under.len() + 30 > cap);
+    assert!(batch_from_json(&under).is_ok());
+    let over = big(cap + 40);
+    assert!(over.len() > cap);
+    // a recusa é a do tamanho, e não a da forma
+    assert_eq!(batch_from_json(&over), Err(WireError::TooLarge));
     let tick = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"tick","tick":1,"recusas":[],"saltos":[]}]}"#;
     assert!(batch_from_json(tick).is_ok());
 }
