@@ -346,6 +346,25 @@ Deno.test("os tetos: a intenção acima de 256 KiB é cortada antes do motor, e 
     });
     assertEquals(r2.status, 413);
     await r2.body?.cancel();
+    // 1 MiB e 1 byte (mais de 4 vezes o teto, que é a folga da leitura): com o tamanho declarado e em pedaços.
+    const umMiBMais1 = 4 * PADRAO.tetoIntencao + 1;
+    const r5 = await chamar(a.url, a.jwt, p, new Uint8Array(umMiBMais1).fill(0x20));
+    assertEquals([r5.status, r5.corpo], [413, { erro: "intencao_grande" }]);
+    const r6 = await fetch(`${a.url}/?${new URLSearchParams(p)}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${a.jwt}` },
+      body: new ReadableStream<Uint8Array>({
+        start(c) {
+          const bloco = new Uint8Array(64 * 1024).fill(0x20);
+          for (let i = 0; i < 16; i++) c.enqueue(bloco);
+          c.enqueue(new Uint8Array(1).fill(0x20));
+          c.close();
+        },
+      }),
+      // @ts-ignore: obrigatório para corpo em fluxo no fetch do Deno
+      duplex: "half",
+    });
+    assertEquals([r6.status, await r6.json()], [413, { erro: "intencao_grande" }]);
     // No teto exato cabe (a leitura estrita do motor é que decide).
     const exato = '{"v":1,"tipo":"tirar","peca":1}' + " ".repeat(PADRAO.tetoIntencao - 31);
     const r3 = await chamar(a.url, a.jwt, p, exato);
@@ -594,6 +613,51 @@ Deno.test("os tetos do estado: instantâneo, mapa e lista do histórico acima do
     assertEquals(await estado(combate), antes);
   } finally {
     await a.parar();
+  }
+});
+
+Deno.test("o teto do histórico conta bytes, não letras (o desfazer e o refazer)", dentro, async () => {
+  const real = criarDeps().nucleo.banco;
+  // Um evento a mais, com 100 letras de 2 bytes: a lista ganha 100 bytes a mais do que letras.
+  const NOTA = { v: 1, seq: 999999, tipo: "nota", nota: "é".repeat(100) };
+  const banco: Banco = {
+    ...real,
+    historico: async (c, b) => {
+      const h = await real.historico(c, b);
+      return h && { ...h, eventos: [...h.eventos, NOTA] };
+    },
+  };
+  /** O tamanho em letras da lista que o banco acima entrega para o base mais novo. */
+  async function letras(combate: string): Promise<number> {
+    const h = (await banco.historico(combate, null))!;
+    return ("[" + h.eventos.map((e) => JSON.stringify(e)).join(",") + "]").length;
+  }
+  const a0 = await ambiente();
+  try {
+    // O desfazer: a lista cabe em letras, mas não em bytes.
+    const c1 = await cenario(a0, 4);
+    const teto1 = (await letras(c1)) + 50; // cabe em letras, passa em bytes
+    const w1 = await ambiente({ tetoHistorico: teto1 }, banco);
+    try {
+      const r = await chamar(w1.url, w1.jwt, { acao: "intencao", combate: c1, id: crypto.randomUUID() },
+        JSON.stringify({ v: 1, tipo: "desfazer", evento: 4 }));
+      assertEquals([r.status, r.corpo?.recusa], [200, "historico_longo"], JSON.stringify(r.corpo));
+    } finally {
+      await w1.parar();
+    }
+    // O refazer: o instantâneo gravado não serve e a lista dos eventos não cabe em bytes.
+    const c2 = await cenario(a0, 14);
+    const teto2 = (await letras(c2)) + 50;
+    await restOk(`/grid_combate?id=eq.${c2}`, { method: "PATCH", body: JSON.stringify({ instantaneo: "\\x000102" }) });
+    const w2 = await ambiente({ tetoHistorico: teto2 }, banco);
+    try {
+      const r = await chamar(w2.url, w2.jwt, { acao: "intencao", combate: c2, id: crypto.randomUUID() }, virar(1, 1));
+      assertEquals([r.status, r.corpo], [500, { erro: "historico_grande" }]);
+    } finally {
+      await w2.parar();
+    }
+  } finally {
+    await a0.parar();
   }
 });
 

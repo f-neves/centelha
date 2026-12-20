@@ -71,6 +71,11 @@ export function jwtUsuario(
     .sign(PRIVADA);
 }
 
+/** Assina um JWT montado à mão (sem `exp`, sem `sub`, `kid` torto...) com a chave de teste. */
+export function assinarComChaveDeTeste(jwt: SignJWT): Promise<string> {
+  return jwt.sign(PRIVADA);
+}
+
 /** Um JWT para o PostgREST (assinado com o segredo dele, HS256). */
 function jwtRest(papel: string, sub?: string): Promise<string> {
   const j = new SignJWT({ role: papel }).setProtectedHeader({ alg: "HS256" }).setExpirationTime("10m");

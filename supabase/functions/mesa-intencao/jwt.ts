@@ -38,6 +38,8 @@ export function criarVerificador(opcoes: OpcoesJwt): Verificador {
         algorithms: ["ES256", "RS256", "EdDSA"],
         audience: "authenticated",
         issuer: `${opcoes.urlProjeto.replace(/\/$/, "")}/auth/v1`,
+        // Sem validade o token valeria para sempre; sem `sub` não há usuário.
+        requiredClaims: ["exp", "sub"],
       });
       return sub(payload.sub, payload.role);
     } catch {

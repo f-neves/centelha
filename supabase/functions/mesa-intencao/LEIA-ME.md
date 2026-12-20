@@ -33,3 +33,7 @@ supabase/tests/funcao.sh         # Postgres + PostgREST + deno test (e, com FUNC
 O WebAssembly vai como texto dentro do pacote (`wasm_embutido.ts`): o `static_files` do Supabase não passa pelo `--use-api` e pede o Docker. Implantar (com o login do autor): `npx supabase functions deploy mesa-intencao --use-api --project-ref <ref> --workdir target/mesa/funcao`.
 
 O ambiente que a plataforma injeta: `SUPABASE_URL`, `SUPABASE_JWKS`, `SUPABASE_PUBLISHABLE_KEYS` (ou `SUPABASE_ANON_KEY`) e `SUPABASE_SECRET_KEYS` (ou `SUPABASE_SERVICE_ROLE_KEY`). Nenhuma chave vai para o repositório.
+
+## Pendências
+
+- Limite de taxa para token HS256 forjado: cada token desse vai ao serviço de contas (`/auth/v1/user`), que já se protege. Sem limite próprio na função por enquanto.

@@ -27,8 +27,15 @@ for (const k of ["url", "chave", "mestre", "jogador"]) {
 }
 const url = args.url.replace(/\/$/, "");
 const pastaFixtures = resolve(aqui, "../../crates/centelha-grid/tests/fixtures/mesa");
-const token = (arquivo) => JSON.parse(readFileSync(arquivo, "utf8")).access_token;
-const T = { mestre: token(args.mestre), jogador: token(args.jogador), admin: args.admin ? token(args.admin) : null };
+const lerToken = (arquivo) => JSON.parse(readFileSync(arquivo, "utf8"));
+const contas = { mestre: lerToken(args.mestre), jogador: lerToken(args.jogador), admin: args.admin ? lerToken(args.admin) : null };
+const T = { mestre: contas.mestre.access_token, jogador: contas.jogador.access_token, admin: contas.admin?.access_token ?? null };
+// O usuário do Mestre vem do arquivo do `token.mjs` (o payload do JWT é base64url, que `atob` não lê).
+const idDoMestre = contas.mestre.user_id;
+if (!T.mestre || !T.jogador || !idDoMestre) {
+  console.error("o arquivo do token do Mestre ou do jogador está sem access_token ou user_id: rode o token.mjs de novo");
+  process.exit(2);
+}
 
 const falhas = [];
 const tempos = [];
@@ -81,6 +88,8 @@ async function funcao(quem, params, corpo) {
 }
 
 let mesa = null;
+let combate = null;
+let ultimo = 0;
 try {
   // ---- a mesa de teste, com o Mestre e o jogador
   const criada = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid (apagar)", p_descricao: "mesa de teste da prova real; apagada no fim" });
@@ -93,7 +102,7 @@ try {
   const mapaTexto = readFileSync(`${pastaFixtures}/mapa.json`, "utf8");
   const mapa = await rest("mestre", "/grid_mapa", {
     method: "POST",
-    body: JSON.stringify({ mesa_id: mesa, nome: "sala da prova", texto: mapaTexto, criado_por: JSON.parse(atob(T.mestre.split(".")[1])).sub }),
+    body: JSON.stringify({ mesa_id: mesa, nome: "sala da prova", texto: mapaTexto, criado_por: idDoMestre }),
   });
   conferir(mapa.status === 201, `o Mestre põe o mapa (${mapa.status})`);
   const jMapa = await rest("jogador", "/grid_mapa?select=id");
@@ -101,10 +110,9 @@ try {
 
   const aberto = await funcao("mestre", { acao: "novo_combate", mesa, mapa: mapa.corpo[0].id, sistema: "pgr" });
   conferir(aberto.status === 201 && aberto.corpo.combate, `a função abre o combate (${aberto.status})`);
-  const combate = aberto.corpo.combate;
+  combate = aberto.corpo.combate;
 
   // ---- a partida do Mestre pela função
-  let ultimo = 0;
   let primeiro = null;
   for (const passo of PASSOS_DO_MESTRE) {
     const texto = passo.desfazer_ultimo ? textoDesfazer(ultimo) : lerPasso(pastaFixtures, passo.arquivo).texto;
@@ -155,11 +163,37 @@ try {
 } finally {
   // ---- apaga a mesa de teste (o cascade leva o resto)
   if (mesa) {
-    const d = await rest("mestre", `/mesas?id=eq.${mesa}`, { method: "DELETE" });
-    conferir(d.status === 200 && d.corpo?.length === 1, `a mesa de teste é apagada (${d.status})`);
-    const resto = await rest("mestre", `/grid_mapa?mesa_id=eq.${mesa}&select=id`);
-    conferir(resto.status === 200 && resto.corpo.length === 0, "o mapa foi junto");
-    console.log(`mesa apagada: ${mesa} (confira com uma consulta de leitura que as seis tabelas grid_ não têm mais linha dela)`);
+    let apagada = false;
+    try {
+      const d = await rest("mestre", `/mesas?id=eq.${mesa}`, { method: "DELETE" });
+      apagada = d.status === 200 && d.corpo?.length === 1;
+      conferir(apagada, `a mesa de teste é apagada (${d.status})`);
+      // Confere o que o Mestre ainda enxerga (a RLS esconde o que não é dele, então isto
+      // não substitui a contagem de leitura das seis tabelas: veja o LEIA-ME).
+      const resto = await rest("mestre", `/mesas?id=eq.${mesa}&select=id`);
+      conferir(resto.status === 200 && resto.corpo.length === 0, "a mesa não existe mais");
+      const mapas = await rest("mestre", `/grid_mapa?mesa_id=eq.${mesa}&select=id`);
+      conferir(mapas.status === 200 && mapas.corpo.length === 0, "o mapa foi junto");
+      if (combate) {
+        const visao = await rpc("mestre", "grid_visao_atual", { p_combate: combate });
+        const inexistente = await rpc("mestre", "grid_visao_atual", { p_combate: crypto.randomUUID() });
+        conferir(
+          visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo),
+          `o combate não existe mais: grid_visao_atual dá o mesmo erro do combate que nunca existiu (${visao.status})`,
+        );
+        const pecas = await rest("mestre", `/grid_peca?combate_id=eq.${combate}&select=peca`);
+        conferir(pecas.status === 200 && pecas.corpo.length === 0, "as peças do combate foram junto");
+      }
+    } catch (e) {
+      conferir(false, `a conferência da exclusão parou: ${e?.message ?? e}`);
+    }
+    if (apagada) {
+      console.log(`mesa apagada: ${mesa} (combate ${combate ?? "nenhum"}). Confira com a consulta de leitura do LEIA-ME que as seis tabelas grid_ não têm mais linha dela.`);
+    } else {
+      console.error(`\n!!! ATENÇÃO: a mesa de teste NÃO foi apagada. Apague à mão (o cascade leva o resto):`);
+      console.error(`!!!   mesa ${mesa}${combate ? `, combate ${combate}` : ""}`);
+      console.error(`!!!   (o Mestre de teste a apaga em Minhas mesas, ou: DELETE /rest/v1/mesas?id=eq.${mesa} com o token do Mestre)`);
+    }
   }
 }
 

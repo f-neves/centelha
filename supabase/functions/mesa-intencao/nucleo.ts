@@ -206,7 +206,7 @@ async function desfazer(
       return ultima && "recusa" in ultima ? { status: 200, corpo: ultima } : erro(500, "sem_base");
     }
     const lista = listaDeEventos(h.eventos);
-    if (h.eventos.length > config.maxEventosHistorico || lista.length > config.tetoHistorico) {
+    if (h.eventos.length > config.maxEventosHistorico || codificar.encode(lista).length > config.tetoHistorico) {
       return {
         status: 200,
         corpo: {
@@ -237,7 +237,7 @@ async function refazer(
   const h = await banco.historico(combate, null);
   if (h === null) return erro(500, "sem_base");
   const lista = listaDeEventos(h.eventos);
-  if (h.eventos.length > config.maxEventosHistorico || lista.length > config.tetoHistorico) {
+  if (h.eventos.length > config.maxEventosHistorico || codificar.encode(lista).length > config.tetoHistorico) {
     return erro(500, "historico_grande");
   }
   const r = lerMotor(motor.refazer(deBase64(h.base.instantaneo), carga.mapa, lista));
