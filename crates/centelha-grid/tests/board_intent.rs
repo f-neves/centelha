@@ -1203,3 +1203,111 @@ fn the_event_that_does_not_fit() {
         Err(Refusal::MapMismatch)
     );
 }
+
+/// Esconder e mostrar (ADR 0018, fatia d2): só o Mestre, só peça do Mestre, sem evento sem efeito; os eventos são
+/// da versão 2, entram no hash e no instantâneo, e a peça retirada sai das escondidas.
+#[test]
+fn the_hide_and_the_show() {
+    let m = room();
+    let mut b = table(&m);
+    let hide = |piece, mark| Intent::Hide { piece, mark };
+    let refused = |b: &mut Board, role, intent: &Intent| run(b, &m, role, intent).err();
+    assert_eq!(
+        refused(&mut b, Role::Player(7), &hide(3, true)),
+        Some(Refusal::MasterOnly)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Master, &hide(1, true)),
+        Some(Refusal::PlayerPiece)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Master, &hide(9, true)),
+        Some(Refusal::UnknownPiece)
+    );
+    assert_eq!(
+        refused(&mut b, Role::Master, &Intent::Show { piece: 3 }),
+        Some(Refusal::NotHidden)
+    );
+    let shown = b.hash();
+    let events =
+        run(&mut b, &m, Role::Master, &hide(3, true)).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        events,
+        vec![Event {
+            v: 2,
+            seq: 4,
+            kind: EventKind::Hidden {
+                piece: 3,
+                mark: true
+            }
+        }]
+    );
+    assert_eq!(b.hidden().get(3), Some(&true));
+    assert_ne!(b.hash(), shown);
+    let bytes = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(Board::decode(&bytes), Ok(b.clone()));
+    assert_eq!(
+        refused(&mut b, Role::Master, &hide(3, false)),
+        Some(Refusal::AlreadyHidden)
+    );
+    // o evento com a versão errada, e o que esconde peça de jogador, não se aplicam
+    let mut other = b.clone();
+    let wrong = |v, piece| Event {
+        v,
+        seq: 5,
+        kind: EventKind::Hidden { piece, mark: false },
+    };
+    assert_eq!(
+        apply(&mut other, &m, &wrong(EVENT_VERSION, 2)),
+        Err(ApplyError::Version)
+    );
+    assert_eq!(
+        apply(&mut other, &m, &wrong(2, 1)),
+        Err(ApplyError::Mismatch)
+    );
+    assert_eq!(
+        apply(&mut other, &m, &wrong(2, 3)),
+        Err(ApplyError::Mismatch)
+    );
+    assert_eq!(other, b);
+    // mostrar e esconder de novo; a retirada tira das escondidas
+    let events = run(&mut b, &m, Role::Master, &Intent::Show { piece: 3 })
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(events[0].v, 2);
+    assert!(b.hidden().is_empty());
+    run(&mut b, &m, Role::Master, &hide(3, false)).unwrap_or_else(|e| bad(&format!("{e}")));
+    run(&mut b, &m, Role::Master, &Intent::Remove { piece: 3 })
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(b.hidden().is_empty());
+    // pôr escondida: a colocada (versão 1) e a escondida sem marca (versão 2), numa intenção só
+    let body = piece(700, 600, Owner::Master);
+    let events = run(
+        &mut b,
+        &m,
+        Role::Master,
+        &Intent::PlaceHidden { piece: 4, body },
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let kinds: Vec<(u8, EventKind)> = events.into_iter().map(|e| (e.v, e.kind)).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            (1, EventKind::Placed { piece: 4, body }),
+            (
+                2,
+                EventKind::Hidden {
+                    piece: 4,
+                    mark: false
+                }
+            )
+        ]
+    );
+    let player = Intent::PlaceHidden {
+        piece: 5,
+        body: piece(700, 800, Owner::Player(7)),
+    };
+    assert_eq!(
+        refused(&mut b, Role::Master, &player),
+        Some(Refusal::PlayerPiece)
+    );
+}

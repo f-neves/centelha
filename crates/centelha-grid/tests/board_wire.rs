@@ -183,6 +183,14 @@ fn the_strict_reading() {
             WireError::WrongType("v"),
         ),
         (r#"{"v":0,"tipo":"tirar","peca":1}"#, WireError::Version),
+        // cada tipo tem uma versão só: o velho na 2 e o novo (fatia d2) na 1, e a versão que não existe
+        (r#"{"v":2,"tipo":"tirar","peca":1}"#, WireError::Version),
+        (
+            r#"{"v":1,"tipo":"esconder","peca":1,"marca":true}"#,
+            WireError::Version,
+        ),
+        (r#"{"v":1,"tipo":"mostrar","peca":1}"#, WireError::Version),
+        (r#"{"v":3,"tipo":"mostrar","peca":1}"#, WireError::Version),
         (r#"{"v":1,"tipo":1,"peca":1}"#, WireError::WrongType("tipo")),
         (
             r#"{"v":1,"tipo":"Tirar","peca":1}"#,
@@ -656,6 +664,11 @@ fn the_call_errors() {
     assert_eq!(code(&wire::apply(&snap, MAP, v2), "erro"), "json_invalido");
     let removed = r#"{"v":1,"seq":1,"tipo":"retirada","peca":1}"#;
     assert_eq!(code(&wire::apply(&snap, MAP, removed), "erro"), "nao_casa");
+    let hidden_v1 = r#"{"v":1,"seq":1,"tipo":"escondida","peca":1,"marca":false}"#;
+    assert_eq!(
+        code(&wire::apply(&snap, MAP, hidden_v1), "erro"),
+        "json_invalido"
+    );
     let late = r#"{"v":1,"seq":2,"tipo":"retirada","peca":1}"#;
     assert_eq!(
         code(&wire::apply(&snap, MAP, late), "erro"),

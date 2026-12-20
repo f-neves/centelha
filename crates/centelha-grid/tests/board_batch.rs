@@ -253,6 +253,83 @@ fn ids(v: &View) -> Vec<u32> {
 // ---------------------------------------------------------------------------------------------------------------
 // À mão
 
+/// Esconder e mostrar (ADR 0018, fatia d2): a peça escondida à vista some, com a marca só se o Mestre escolheu; a
+/// mostrada volta pela regra da visão; a escondida longe da vista mantém a marca que havia; a posta escondida nunca
+/// aparece. Nada disso é narrado.
+#[test]
+fn the_hide_and_the_mark() {
+    let (m, mut b) = table();
+    door(&mut b, &m, 1, DoorAction::Open);
+    let mut prev = view(&b, &m, None);
+    assert!(ids(&prev).contains(&3));
+    let hide = |piece, mark| Intent::Hide { piece, mark };
+    let go = |b: &mut Board, intent: &Intent, prev: &mut View| {
+        let events = master(b, &m, intent);
+        let (lot, new) = step(prev, b, &m, &events);
+        assert!(narration(&lot).is_empty());
+        *prev = new;
+        lot
+    };
+    let tick = prev.tick;
+    let seen = |id: u32| SeenPiece {
+        own: None,
+        ..view(&b, &m, None)
+            .pieces
+            .into_iter()
+            .find(|q| q.piece == id)
+            .unwrap_or_else(|| bad("peça"))
+    };
+    let three = seen(3);
+    let lot = go(&mut b, &hide(3, true), &mut prev);
+    assert_eq!(
+        changes(&lot),
+        vec![
+            Change::Vanished(3),
+            Change::Marked(LastSeen {
+                piece: 3,
+                pos: p(700, 450),
+                tick
+            })
+        ]
+    );
+    let lot = go(&mut b, &Intent::Show { piece: 3 }, &mut prev);
+    assert_eq!(
+        changes(&lot),
+        vec![Change::Appeared(three.clone()), Change::Unmarked(3)]
+    );
+    let lot = go(&mut b, &hide(3, false), &mut prev);
+    assert_eq!(changes(&lot), vec![Change::Vanished(3)]);
+    assert!(prev.marks.is_empty());
+    let lot = go(&mut b, &Intent::Show { piece: 3 }, &mut prev);
+    assert_eq!(changes(&lot), vec![Change::Appeared(three)]);
+    // longe da vista: a marca da saída fica, com ou sem a marca da escondida, e mostrar não muda nada
+    let lot = go(
+        &mut b,
+        &Intent::Door {
+            piece: None,
+            wall: 1,
+            action: DoorAction::Close,
+        },
+        &mut prev,
+    );
+    assert!(changes(&lot).contains(&Change::Vanished(3)));
+    let marks = prev.marks.clone();
+    assert_eq!(marks.len(), 1);
+    assert_eq!(go(&mut b, &hide(3, false), &mut prev), None);
+    assert_eq!(go(&mut b, &Intent::Show { piece: 3 }, &mut prev), None);
+    assert_eq!(go(&mut b, &hide(3, true), &mut prev), None);
+    assert_eq!(prev.marks, marks);
+    // a peça posta escondida à vista do grupo não aparece, e o lote é nulo
+    let at = Intent::PlaceHidden {
+        piece: 6,
+        body: piece(380, 520, Owner::Master),
+    };
+    assert_eq!(go(&mut b, &at, &mut prev), None);
+    assert!(!ids(&prev).contains(&6));
+    // e mostrada, aparece
+    let lot = go(&mut b, &Intent::Show { piece: 6 }, &mut prev);
+    assert!(matches!(changes(&lot).as_slice(), [Change::Appeared(q)] if q.piece == 6));
+}
 /// Cada operação da diferença, na ordem canônica: o Tick, a peça que some (e a marca dela), a que aparece, a que
 /// muda e as portas.
 #[test]
@@ -1205,7 +1282,7 @@ type Pick = (u8, u32, i32, i32, usize, bool);
 
 fn arb_pick() -> impl Strategy<Value = Pick> {
     (
-        0..11_u8,
+        0..14_u8,
         1..7_u32,
         30..970_i32,
         30..970_i32,
@@ -1281,6 +1358,15 @@ fn intent_of(b: &Board, &(kind, id, x, y, wall, flag): &Pick) -> (Role, Intent) 
                     Owner::Master
                 },
             ),
+        },
+        11 => Intent::Hide {
+            piece: id,
+            mark: flag,
+        },
+        12 => Intent::Show { piece: id },
+        13 => Intent::PlaceHidden {
+            piece: id,
+            body: piece(x, y, Owner::Master),
         },
         _ => Intent::Declare {
             piece: id,
@@ -1481,6 +1567,15 @@ proptest! {
                 apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
             }
             let (lot, new) = step(&prev, &b, &m, &events);
+            // a escondida nunca está na vista, e a marca dela é a que já havia, ou a da saída da vista com a marca
+            for (&id, &mark) in b.hidden().iter() {
+                prop_assert!(!ids(&new).contains(&id));
+                if let Some(k) = new.marks.iter().find(|k| k.piece == id) {
+                    let kept = prev.marks.contains(k);
+                    let left = mark && prev.pieces.iter().any(|q| q.piece == id && q.pos == k.pos);
+                    prop_assert!(kept || left, "{:?}", k);
+                }
+            }
             let party_or_seen = |id: u32| {
                 b.pieces().get(id).is_some_and(|q| matches!(q.owner, Owner::Player(_)))
                     || new.pieces.iter().any(|q| q.piece == id)
@@ -1564,12 +1659,12 @@ proptest! {
         }
     }
 
-    /// O vazamento: o Mestre anda e vira as peças escondidas para lugares escondidos e abre a secreta longe da
-    /// vista. Cada uma dessas intenções dá lote nulo; e o lote da intenção seguinte do jogador é o mesmo, byte a
+    /// O vazamento: o Mestre anda, vira, esconde e mostra as peças de fora da vista, em lugares fora dela, e abre a
+    /// secreta longe da vista. Cada uma dessas intenções dá lote nulo; e o lote da intenção seguinte do jogador é o mesmo, byte a
     /// byte, com ou sem elas (o `seq` andou, e não aparece).
     #[test]
     fn the_hidden_leaves_no_batch(
-        moves in prop::collection::vec((3..6_u32, 520..970_i32, 30..380_i32, any::<bool>()), 1..8),
+        moves in prop::collection::vec((3..6_u32, 520..970_i32, 30..380_i32, 0..4_u8), 1..8),
         secret in any::<bool>(),
         turn in any::<bool>(),
     ) {
@@ -1577,11 +1672,12 @@ proptest! {
         let v0 = view(&base, &m, None);
         let mut hidden = base.clone();
         let mut prev = v0.clone();
-        for &(id, x, y, face) in &moves {
-            let intent = if face {
-                Intent::Face { piece: id, facing: dir(0, -1) }
-            } else {
-                Intent::Reposition { piece: id, to: p(x, y) }
+        for &(id, x, y, what) in &moves {
+            let intent = match what {
+                0 => Intent::Face { piece: id, facing: dir(0, -1) },
+                1 => Intent::Reposition { piece: id, to: p(x, y) },
+                2 => Intent::Hide { piece: id, mark: x % 2 == 0 },
+                _ => Intent::Show { piece: id },
             };
             let mut trial = hidden.clone();
             let Ok(events) = validate(&trial, &m, Role::Master, &intent) else {

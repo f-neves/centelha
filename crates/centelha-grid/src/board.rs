@@ -4,10 +4,14 @@
 //! versão desconhecida, se refaz pelos eventos desde o começo do combate. O instantâneo guarda o `seq` do último
 //! evento aplicado, e quem o usa confere esse `seq` com o último gravado antes de confiar nele.
 //!
-//! O formato (versão 1):
+//! O formato (versão 2):
 //! - `CGB` em ASCII e a versão num byte;
 //! - o XXH64 do `Map::to_json` do Mestre em `u64` little-endian, o único campo de largura fixa;
-//! - o `seq`, o relógio (na ordem do `Clock::write`), as portas e as peças em ordem de número.
+//! - o `seq`, o relógio (na ordem do `Clock::write`), as portas, as peças em ordem de número, as ordens pendentes
+//!   e as peças escondidas (ADR 0018, fatia d2), cada uma com o número e a marca num byte.
+//!
+//! O escritor grava só a versão 2. A leitura aceita também a versão 1, que acaba nas ordens e dá o estado sem peça
+//! escondida.
 //!
 //! Todo número depois do cabeçalho é LEB128 na escrita mais curta, com zigue-zague nos com sinal, e cada lista
 //! leva a contagem na frente. A leitura é estrita ([`BoardError`]): não reserva memória pela contagem lida (cada
@@ -39,8 +43,8 @@ pub use intent::{
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
 
-/// A versão do formato deste módulo.
-pub const VERSION: u8 = 1;
+/// A versão do formato que o escritor grava. A leitura aceita também a 1.
+pub const VERSION: u8 = 2;
 
 /// O teto de peças no tabuleiro e no relógio: limita a memória do instantâneo lido (com as pausas do espelho, no
 /// pior caso de um arquivo válido, uns 8 MB).
@@ -53,6 +57,9 @@ const PIECE_MIN: usize = 17;
 /// O menor tamanho de uma ordem pendente no arquivo: o número da peça, o tipo, o alvo (ou a contagem do caminho)
 /// e o passo, um byte cada.
 const ORDER_MIN: usize = 4;
+
+/// O menor tamanho de uma peça escondida no arquivo: o número e a marca, um byte cada.
+const HIDDEN_MIN: usize = 2;
 
 /// De quem é a peça.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -363,6 +370,7 @@ pub struct Board {
     doors: Doors,
     pieces: ById<Piece>,
     orders: ById<Order>,
+    hidden: ById<bool>,
 }
 
 /// Por que o instantâneo foi recusado. Qualquer recusa leva ao mesmo caminho: o estado se refaz pelos eventos.
@@ -401,7 +409,10 @@ impl fmt::Display for BoardError {
             Self::TooBig => write!(f, "o instantâneo passa de {MAX_BYTES} bytes"),
             Self::Magic => f.write_str("o instantâneo não começa com CGB"),
             Self::Version(v) => {
-                write!(f, "o instantâneo é da versão {v}, e este lê só a {VERSION}")
+                write!(
+                    f,
+                    "o instantâneo é da versão {v}, e este lê só a 1 e a {VERSION}"
+                )
             }
             Self::Truncated => f.write_str("o instantâneo acaba no meio"),
             Self::Overflow => f.write_str("um número do instantâneo não cabe no campo"),
@@ -458,6 +469,7 @@ impl Board {
             doors: Doors::new(map),
             pieces: ById::new(),
             orders: ById::new(),
+            hidden: ById::new(),
         }
     }
 
@@ -477,6 +489,7 @@ impl Board {
             doors,
             pieces,
             orders: ById::new(),
+            hidden: ById::new(),
         };
         b.check()?;
         Ok(b)
@@ -517,13 +530,24 @@ impl Board {
         &self.orders
     }
 
-    /// As peças do relógio estão no tabuleiro, e cada ordem pendente é de uma peça do relógio e vale
-    /// ([`intent::order_fits`]).
+    /// As peças escondidas dos jogadores (ADR 0018, fatia d2), cada uma com a marca: `true` se, ao esconder, a peça
+    /// que o grupo via deixou a marca "visto por último".
+    pub fn hidden(&self) -> &ById<bool> {
+        &self.hidden
+    }
+
+    /// As peças do relógio estão no tabuleiro, cada ordem pendente é de uma peça do relógio e vale
+    /// ([`intent::order_fits`]), e cada escondida é uma peça do Mestre no tabuleiro.
     fn check(&self) -> Result<(), BoardError> {
         let orders_ok = self.orders.iter().all(|(&id, o)| {
             self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
         });
-        if orders_ok && self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
+        let hidden_ok = self.hidden.iter().all(|(&id, _)| {
+            self.pieces
+                .get(id)
+                .is_some_and(|p| p.owner == Owner::Master)
+        });
+        if orders_ok && hidden_ok && self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
             Ok(())
         } else {
             Err(BoardError::Invalid)
@@ -537,8 +561,10 @@ impl Board {
     /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)), e as ordens pendentes (a contagem em
     /// `u32` e, por ordem em ordem de número, a peça em `u32` e a ordem: o tipo em `u8` (0 ir a um ponto, 1 ir pelo
     /// caminho, 2 ir de encontro, 3 seguir), o destino (x, y em `i32`), o caminho (a contagem em `u32` e os pontos)
-    /// ou o alvo (`u32`), o passo em `i32` e, menos no seguir, o salto em `u8`). Só para o Mestre, a função e os
-    /// testes (ADR 0017, item 7).
+    /// ou o alvo (`u32`), o passo em `i32` e, menos no seguir, o salto em `u8`). Com peça escondida, segue o marcador
+    /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem
+    /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Só para o Mestre, a função e os testes (ADR
+    /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
         self.clock.write(c);
@@ -552,6 +578,13 @@ impl Board {
         for (id, o) in self.orders.iter() {
             c.u32(*id);
             write_order(o, c);
+        }
+        if !self.hidden.is_empty() {
+            c.u8(2)
+                .u32(u32::try_from(self.hidden.len()).unwrap_or(u32::MAX));
+            for (id, mark) in self.hidden.iter() {
+                c.u32(*id).u8(u8::from(*mark));
+            }
         }
     }
 
@@ -581,6 +614,10 @@ impl Board {
             w.u(u64::from(*id));
             encode_order(o, &mut w);
         }
+        w.len(self.hidden.len());
+        for (id, mark) in self.hidden.iter() {
+            w.u(u64::from(*id)).byte(u8::from(*mark));
+        }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
         }
@@ -601,7 +638,7 @@ impl Board {
             return Err(BoardError::Magic);
         }
         let version = r.byte()?;
-        if version != VERSION {
+        if version != 1 && version != VERSION {
             return Err(BoardError::Version(version));
         }
         let mut map = [0_u8; 8];
@@ -633,6 +670,19 @@ impl Board {
             last = Some(id);
             orders.insert(id, decode_order(&mut r)?);
         }
+        let mut hidden = ById::new();
+        if version == VERSION {
+            let n = len_max(&mut r, HIDDEN_MIN, MAX_PIECES)?;
+            let mut last: Option<u32> = None;
+            for _ in 0..n {
+                let id = r.u32()?;
+                if last.is_some_and(|l| l >= id) {
+                    return Err(BoardError::Order);
+                }
+                last = Some(id);
+                hidden.insert(id, flag(&mut r)?);
+            }
+        }
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
         }
@@ -643,6 +693,7 @@ impl Board {
             doors,
             pieces,
             orders,
+            hidden,
         };
         b.check()?;
         Ok(b)
