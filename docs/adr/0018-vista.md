@@ -1,6 +1,6 @@
 # 0018 · A vista de cada audiência (projeção, hash da vista e filtro)
 
-Data: 19/12/2026. Estado: proposto.
+Data: 19/12/2026. Estado: aceito (20/12/2026).
 
 ## Contexto
 
