@@ -11,7 +11,7 @@ O item 7 e a seção "O que o servidor recebe" do ADR 0017 deixaram três coisas
 - o `hash_visao`;
 - o filtro dos eventos.
 
-Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, na DECISOES).
+Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, e item 10, o nome da peça, de 20/12/2026, na DECISOES).
 
 ## Decisão
 
@@ -125,7 +125,8 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 10. **O nome e a arte.**
     - **Onde ficam:** na tabela do servidor (ADR 0017, item 1).
     - **O que o servidor manda:** o motor diz quais peças a audiência vê. O servidor junta o nome e a arte só dessas.
-    - **O nome de fachada por audiência** fica para a fatia d, se o autor quiser.
+    - **O nome que os jogadores veem de uma peça do Mestre** (resposta do autor). Por peça, o Mestre escolhe: o nome oculto, o nome da criatura no bestiário ou um nome escrito por ele. Com o nome oculto, a peça vai sem nome. Não há nome automático ("Criatura 1"): se a tela precisar distinguir duas peças sem nome, isso é da tela, não do servidor. É do servidor e da tela; o motor não muda.
+    - **A arte que os jogadores veem** espera a resposta do autor.
 
 11. **A recusa pelo que o jogador vê** (CB8). O `validate` do jogador passa a conferir o caminho contra a vista do grupo. É da fatia c.
 
@@ -161,7 +162,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
   - esconder e mostrar;
   - marcar e desmarcar o aliado;
   - o número próprio da peça por audiência (d1, item 13, sem estado: não depende da v2);
-  - o nome de fachada, se o autor quiser.
+  - o nome que os jogadores veem (item 10), no servidor e na tela, sem mudar o motor.
 - **c.** O `validate` do jogador pela vista (CB8).
 
 ## Medida (fatia a)
