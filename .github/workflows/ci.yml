@@ -430,6 +430,25 @@ jobs:
           deno --version
           deno run --allow-read tools/mesa/fixtures.mjs target/mesa/pkg
 
+      # O Deno que o Edge do Supabase roda hoje: o edge-runtime v1.83.0
+      # (18/12/2026) embute o deno 2.1.4, e o changelog de 15/08/2025 diz que
+      # todas as regiões rodam a versão "Deno 2.1 compatible". A página de Wasm
+      # da documentação ainda diz 1.46, desatualizada. As mesmas 61 respostas
+      # têm de sair iguais nas duas versões.
+      - &deno-edge
+        name: Deno do Edge
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        uses: denoland/setup-deno@v2.0.5
+        with:
+          deno-version: 2.1.4
+
+      - &mesa-fixtures-edge
+        name: Fixtures da mesa pelo WebAssembly (Deno do Edge)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: |
+          deno --version
+          deno run --allow-read tools/mesa/fixtures.mjs target/mesa/pkg
+
       # O teto do WebAssembly da mesa (gzip -9 -n) no tools/ci/tetos-mesa.json,
       # à parte do site: subir é uma linha no diff, com o motivo.
       - &mesa-teto
@@ -742,6 +761,8 @@ jobs:
       - *mesa
       - *deno
       - *mesa-fixtures
+      - *deno-edge
+      - *mesa-fixtures-edge
       - *mesa-teto
 
       - name: Prova de hidratação (release)
@@ -791,6 +812,43 @@ jobs:
         run: |
           node tools/site/pagina-texto-dist.mjs --autoteste
           node tools/site/pagina-texto-dist.mjs dist --content content
+
+  # O banco da mesa do Grid (supabase/migracoes/grid-mesa.sql): a migração e as
+  # provas num Postgres vazio, com o molde do site e do Supabase. Só precisa do
+  # psql; não monta nada do Rust. O que roda está em supabase/tests/rodar.sh.
+  banco-mesa:
+    name: Banco da mesa
+    if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v7.0.1
+
+      - name: Versão do Postgres e do psql
+        run: |
+          psql --version
+          psql -d postgres -Atc "select version()"
+
+      - name: A migração e as provas
+        run: bash supabase/tests/rodar.sh
 
   # A limpeza do cache (tarefa 067): depois de um push no main, quando os jobs
   # que gravam cache já gravaram, fica só a entrada mais nova de cada prefixo

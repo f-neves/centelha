@@ -13,10 +13,10 @@ O motor do Grid (`centelha-grid`) já tem as partes de uma partida, mas cada uma
 
 Falta o que a mesa usa de verdade: um estado só, as intenções do jogador e do Mestre, e os eventos que o servidor grava. O plano do Grid (v3, §4.1 e §5) põe a decisão no servidor:
 - a função `mesa-intencao` roda o motor em Wasm;
-- o `anexar_eventos` grava os eventos numa transação;
+- o `grid_anexar_eventos` grava os eventos numa transação;
 - os navegadores aplicam os mesmos eventos com o mesmo motor.
 
-O servidor precisa do formato do evento estável antes das tabelas, do `anexar_eventos` e da função (etapas 3 a 5 do plano).
+O servidor precisa do formato do evento estável antes das tabelas, do `grid_anexar_eventos` e da função (etapas 3 a 5 do plano).
 
 ## Decisão
 
@@ -113,7 +113,10 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
    - O estado sem o evento se refaz a partir do instantâneo do começo do Tick, guardado a cada `CloseTick`, aplicando os eventos que ainda valem depois dele.
    - O `CloseTick` só se desfaz se for o último que ainda vale. Desfeito, o estado volta ao instantâneo dele.
    - Se o instantâneo do começo do Tick não estiver guardado ou for recusado, o desfazer refaz pelos eventos desde o começo do combate, como no item 1.
-   - Os bases do servidor: ele grava um instantâneo novo como base a cada `CloseTick` e, fora da luta, a cada 10.000 eventos, bem antes do teto de 100 mil da lista. Guarda pelo menos os dois últimos bases. O desfazer não volta antes do base mais antigo guardado: a resposta é a recusa `OlderBase` (`base_antiga`).
+   - Os bases do servidor (tabela `grid_base`, gravados pelo `grid_anexar_eventos` na mesma transação dos eventos): um instantâneo novo como base a cada `CloseTick` e, fora da luta, a cada 10.000 eventos (na prática, quando o `seq` novo passa 10.000 do `seq` do base mais novo), bem antes do teto de 100 mil da lista.
+   - O combate novo é sempre um base, o do `seq` 0, e esse base nunca se apaga. Além dele ficam os dois bases mais novos; os outros saem.
+   - Desfazer também mexe nos bases. O `grid_anexar_eventos`, ao gravar um `desfeito`, apaga na mesma transação os bases com `seq` maior ou igual ao do evento desfeito: o instantâneo deles leva o efeito do evento dentro, e o `replay` do motor só pula o `desfeito` que vem depois do base. Se o desfazer apaga o base mais novo, o anterior passa a ser o mais novo, e o base 0 garante que sempre sobra um para o próximo desfazer.
+   - O servidor desfaz a partir do base mais novo e desce até o mais antigo: a recusa `OlderBase` (`base_antiga`) do motor faz o servidor tentar o base seguinte. Como o base 0 existe sempre, ela só chega ao Mestre quando a lista dos eventos desde o base mais antigo passa dos tetos do item 5.
    - No motor: `replay(base, &Map, eventos depois do base)` refaz o estado (pula os desfeitos), e `undo(base, &Map, Role, eventos, seq)` devolve o `desfeito` e o estado refeito. Os dois são puros. Desfazer um desfeito é recusado. Se o último evento que vale está no `base` ou antes, a recusa pede um `base` mais antigo. O `apply` sozinho não aplica o `desfeito`.
 
 9. **A rolagem fica com a mesa nesta frente.**
@@ -129,7 +132,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
 1. O instantâneo (`encode`/`decode`), para a coluna `combate.instantaneo`.
 2. O JSON da intenção. O identificador do cliente, que evita repetir a mesma intenção, fica fora do motor.
 3. Na função, as chamadas ao Wasm (`board::wire`, pelo crate `centelha-mesa-wasm`, que `cargo xtask mesa` monta fora do site, com teto próprio):
-   - `intencao(instantaneo, mapa_json, papel, intencao_json)` devolve `{"eventos":[...],"hash","instantaneo"}` ou `{"recusa","frase"}`. O `papel` é `mestre` ou `jogador:N`, montado do JWT, com leitura estrita (sem espaço, sem sinal, sem zero à esquerda, dentro do `u32`). O instantâneo vai em base64 padrão. O `anexar_eventos` grava os eventos em ordem de `seq`.
+   - `intencao(instantaneo, mapa_json, papel, intencao_json)` devolve `{"eventos":[...],"hash","instantaneo"}` ou `{"recusa","frase"}`. O `papel` é `mestre` ou `jogador:N`, montado do JWT, com leitura estrita (sem espaço, sem sinal, sem zero à esquerda, dentro do `u32`). O instantâneo vai em base64 padrão. O `grid_anexar_eventos` grava os eventos em ordem de `seq`.
    - `novo_combate(mapa_json, sistema)`, com `pgr` ou `simplificado`.
    - `desfazer(base, mapa_json, papel, eventos_json, intencao_json)`, com o instantâneo do começo de um Tick (ou o do combate novo) e a lista dos eventos depois dele. Recebe a intenção `desfazer` como ela chega do navegador, e não o `seq` como número (`undo_by_intent`). A ordem da conferência: a leitura estrita, o tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras do item 8.
    - `refazer(base, mapa_json, eventos_json)`, para quando o instantâneo gravado não bate com o último `seq`, e `aplicar(instantaneo, mapa_json, evento_json)`; os dois respondem `{"erro","frase"}` quando falham.
@@ -146,6 +149,6 @@ O servidor precisa do formato do evento estável antes das tabelas, do `anexar_e
 ## Consequências
 
 - O estado do combate tem um dono só, o motor, e um caminho só para mudar: o evento.
-- O servidor pode ganhar as tabelas e o `anexar_eventos` com o formato da fatia 4, sem esperar a projeção.
+- O servidor pode ganhar as tabelas e o `grid_anexar_eventos` com o formato da fatia 4, sem esperar a projeção.
 - Toda versão de evento gravada em combate vira compromisso: o `apply` dela não sai enquanto houver combate com ela.
 - O desfazer linear é simples de ler e de gravar, mas não volta um passo do meio da fila. O Mestre volta até ele, e o que vinha depois se pede de novo.
