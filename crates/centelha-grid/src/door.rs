@@ -324,6 +324,37 @@ pub fn sees_opening(
     watchers: &[Viewer],
     wall: usize,
 ) -> bool {
+    sees_axis(map, states, watchers, wall, 1..AXIS_PARTS)
+}
+
+/// A porta vista de longe ("Porta vista de longe (19/12/2026)", na DECISOES, para a vista dos jogadores do ADR
+/// 0018): alguma das peças `watchers` vê o meio do vão do muro `wall`, o ponto a 4/8 do eixo (arredondado para
+/// baixo, o do meio dos 7 de [`sees_opening`]), com a altura: nas mesmas três alturas e com a mesma linha de visão
+/// ([`Sight::clear_with_height`]), as aberturas nos estados `states` e o próprio trecho sem tapar. Muro que não
+/// existe: `false`.
+pub fn sees_gap_middle(
+    map: &Map,
+    states: &[(usize, DoorState)],
+    watchers: &[Viewer],
+    wall: usize,
+) -> bool {
+    sees_axis(
+        map,
+        states,
+        watchers,
+        wall,
+        AXIS_PARTS / 2..AXIS_PARTS / 2 + 1,
+    )
+}
+
+/// O teste de [`sees_opening`] nos pontos `parts` do eixo (em oitavos).
+fn sees_axis(
+    map: &Map,
+    states: &[(usize, DoorState)],
+    watchers: &[Viewer],
+    wall: usize,
+    parts: std::ops::Range<i64>,
+) -> bool {
     let Some(w) = map.walls().get(wall).copied() else {
         return false;
     };
@@ -337,7 +368,7 @@ pub fn sees_opening(
     let g = (!ground.is_flat()).then_some(&ground);
     let (ax, ay) = (i64::from(w.a().x()), i64::from(w.a().y()));
     let (dx, dy) = (i64::from(w.b().x()) - ax, i64::from(w.b().y()) - ay);
-    let points: Vec<Point> = (1..AXIS_PARTS)
+    let points: Vec<Point> = parts
         .filter_map(|k| {
             let x = ax + (dx * k).div_euclid(AXIS_PARTS);
             let y = ay + (dy * k).div_euclid(AXIS_PARTS);

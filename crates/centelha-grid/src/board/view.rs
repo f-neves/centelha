@@ -1,0 +1,321 @@
+//! A vista de uma audiência (ADR 0018, fatia a): o que o grupo vê do estado da mesa, para ir ao navegador dos
+//! jogadores no lugar do estado inteiro.
+//!
+//! A projeção ([`project`]) é uma função pura do estado, do mapa e da vista anterior da mesma audiência:
+//! - **o grupo** são as peças de jogador (`Owner::Player`, de qualquer membro). Elas vão sempre, com os campos do
+//!   corpo e os do dono ([`Own`]);
+//! - **a visão** é a do motor, [`Sight::sees_with_height`] nos dois sentidos (CB3), sobre o mapa dos jogadores
+//!   ([`Doors::players_map`](crate::door::Doors::players_map)) com as portas no estado de agora: a porta secreta
+//!   não revelada é muro para o grupo, mesmo aberta. A peça de fora do grupo vai quando alguma peça do grupo a vê,
+//!   e só com os campos do corpo;
+//! - **as portas** são as aberturas do mapa dos jogadores, cada uma com o estado que o grupo conhece: o de agora,
+//!   quando alguma peça do grupo vê o meio do vão ([`sees_gap_middle`], "Porta vista de longe (19/12/2026)", na
+//!   DECISOES); o da vista anterior, quando não vê; e o do mapa dos jogadores, quando não há vista anterior. A
+//!   porta da vista anterior é achada pelas pontas do trecho, e não pelo número do muro, que muda quando o Mestre
+//!   revela uma porta secreta (o mapa dos jogadores separa os pedaços que a escondiam);
+//! - **as marcas** ([`LastSeen`]): a peça de fora do grupo que estava na vista anterior e saiu da vista deixa a
+//!   marca, com a posição e o Tick daquela vista. A marca fica até a peça voltar à vista. A peça que some do
+//!   tabuleiro enquanto está à vista não deixa marca; a que some longe da vista deixa a marca onde estava.
+//!
+//! A memória (as marcas e as portas conhecidas) vem só da vista anterior, que o servidor guarda por audiência:
+//! não entra no `Board` nem no instantâneo. Sem a vista anterior (a primeira vez, ou o servidor a perdeu), a vista
+//! sai sem memória: sem marcas e com as portas que o grupo não vê no estado do mapa dos jogadores. Perde-se o
+//! lembrado, e nunca se mostra o que o grupo não viu.
+//!
+//! O hash da vista ([`View::hash`]) é o XXH64 dos bytes canônicos ([`View::write`]), como o do estado: o navegador
+//! escreve a vista que tem pelo mesmo motor e confere. O JSON da vista é o do `board::wire`.
+//!
+//! Até a fatia d (o número próprio da peça por audiência), a vista não vai a nenhum jogador: o número da peça,
+//! que é o do motor, diz quantas peças o Mestre já pôs (ADR 0018).
+
+use std::collections::BTreeSet;
+
+use super::{Board, Owner, Piece, intent::viewer};
+use crate::clock::Pace;
+use crate::door::sees_gap_middle;
+use crate::geometry::{Dir, Point};
+use crate::ground::Support;
+use crate::hash::Canonical;
+use crate::map::{DoorState, Map};
+use crate::sight::{Sight, Viewer};
+use crate::timing::TimingPhase;
+
+/// A versão da vista: entra no hash e no JSON (`"v"`).
+pub const VIEW_VERSION: u8 = 1;
+
+/// Para quem é a vista. O Mestre não tem vista: vê o estado inteiro (ADR 0018, item 1). A audiência de um jogador
+/// só (`jogador:N`) fica reservada no formato, sem caso por enquanto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    /// O grupo, os jogadores juntos (a TV recebe a mesma vista).
+    Players,
+}
+
+/// Os campos que só o dono vê: vão nas peças do grupo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Own {
+    /// O número do membro da mesa dono da peça.
+    pub owner: u32,
+    /// O alcance de toque, em cm.
+    pub reach: i32,
+    /// Os passos da ficha.
+    pub pace: Pace,
+    /// A fase do relógio no Tick de agora; `None` se a peça não está no relógio.
+    pub phase: Option<TimingPhase>,
+}
+
+/// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SeenPiece {
+    /// O número da peça (o do motor, até a fatia d).
+    pub piece: u32,
+    /// O centro, em cm.
+    pub pos: Point,
+    /// Para onde a peça olha.
+    pub facing: Dir,
+    /// O raio da base.
+    pub radius: i32,
+    /// A altura de pé.
+    pub height: i32,
+    /// O lado.
+    pub side: u32,
+    /// De pé ou caída.
+    pub standing: bool,
+    /// O apoio.
+    pub support: Support,
+    /// Os campos do dono: só nas peças do grupo.
+    pub own: Option<Own>,
+}
+
+/// Uma porta como o grupo a conhece.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnownDoor {
+    /// O número do muro no mapa dos jogadores de agora.
+    pub wall: usize,
+    /// As pontas do trecho (a e b do muro), que acham a porta na vista seguinte.
+    pub ends: (Point, Point),
+    /// O estado conhecido.
+    pub state: DoorState,
+}
+
+/// A marca "visto por último": onde e em que Tick o grupo viu a peça pela última vez.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LastSeen {
+    /// O número da peça.
+    pub piece: u32,
+    /// Onde ela estava.
+    pub pos: Point,
+    /// O Tick da vista em que ela foi vista por último.
+    pub tick: u32,
+}
+
+/// A vista de uma audiência: as peças em ordem de número, as portas em ordem de muro e as marcas em ordem de peça.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct View {
+    /// Para quem.
+    pub audience: Audience,
+    /// O Tick do relógio.
+    pub tick: u32,
+    /// As peças do grupo e as que ele vê.
+    pub pieces: Vec<SeenPiece>,
+    /// As aberturas do mapa dos jogadores, com o estado conhecido.
+    pub doors: Vec<KnownDoor>,
+    /// As marcas das peças que saíram da vista.
+    pub marks: Vec<LastSeen>,
+}
+
+/// Se a peça é do grupo da audiência.
+fn in_party(audience: Audience, p: &Piece) -> bool {
+    match audience {
+        Audience::Players => matches!(p.owner, Owner::Player(_)),
+    }
+}
+
+fn body(id: u32, p: &Piece, own: Option<Own>) -> SeenPiece {
+    SeenPiece {
+        piece: id,
+        pos: p.pos,
+        facing: p.facing,
+        radius: p.radius,
+        height: p.height,
+        side: p.side,
+        standing: p.standing,
+        support: p.support,
+        own,
+    }
+}
+
+/// A vista da audiência no estado `board` (no mapa do Mestre, `map`), com a memória da vista anterior
+/// `previous` (veja o módulo). Sem a vista anterior, a vista sai sem memória.
+pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&View>) -> View {
+    let (players, _) = board.doors().players_map(map);
+    let states = board.doors().players_states(map);
+    let ground = players.ground();
+    let sight: Sight = players.sight_with(&states);
+    let party: Vec<Viewer> = board
+        .pieces()
+        .iter()
+        .filter(|(_, p)| in_party(audience, p))
+        .map(|(_, p)| viewer(&ground, p))
+        .collect();
+    let clock = board.clock();
+    let mut pieces = Vec::new();
+    for (&id, p) in board.pieces().iter() {
+        if in_party(audience, p) {
+            let Owner::Player(owner) = p.owner else {
+                continue;
+            };
+            let own = Own {
+                owner,
+                reach: p.reach,
+                pace: p.pace,
+                phase: clock.phase(id),
+            };
+            pieces.push(body(id, p, Some(own)));
+        } else {
+            let v = viewer(&ground, p);
+            if party
+                .iter()
+                .any(|&w| sight.sees_with_height(Some(&ground), w, v))
+            {
+                pieces.push(body(id, p, None));
+            }
+        }
+    }
+    let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
+    let mut marks: Vec<LastSeen> = Vec::new();
+    if let Some(prev) = previous {
+        marks.extend(prev.marks.iter().filter(|m| !seen.contains(&m.piece)));
+        // a peça que estava à vista e saiu dela; a que sumiu do tabuleiro à vista não deixa marca
+        marks.extend(
+            prev.pieces
+                .iter()
+                .filter(|q| {
+                    q.own.is_none() && !seen.contains(&q.piece) && board.pieces().contains(q.piece)
+                })
+                .map(|q| LastSeen {
+                    piece: q.piece,
+                    pos: q.pos,
+                    tick: prev.tick,
+                }),
+        );
+        marks.sort_by_key(|m| m.piece);
+        marks.dedup_by_key(|m| m.piece);
+    }
+    let mut remembered: Vec<Option<&KnownDoor>> = previous
+        .map(|p| p.doors.iter().map(Some).collect())
+        .unwrap_or_default();
+    let mut doors = Vec::new();
+    for o in players.openings() {
+        let wall = o.wall();
+        let Some(w) = players.walls().get(wall) else {
+            continue;
+        };
+        let ends = (w.a(), w.b());
+        // a da vista anterior com as mesmas pontas, uma vez só cada
+        let before = remembered
+            .iter_mut()
+            .find(|d| d.is_some_and(|d| d.ends == ends))
+            .and_then(Option::take);
+        let state = if sees_gap_middle(&players, &states, &party, wall) {
+            states
+                .iter()
+                .find(|&&(i, _)| i == wall)
+                .map_or(o.initial(), |&(_, s)| s)
+        } else {
+            before.map_or(o.initial(), |d| d.state)
+        };
+        doors.push(KnownDoor { wall, ends, state });
+    }
+    View {
+        audience,
+        tick: clock.tick(),
+        pieces,
+        doors,
+        marks,
+    }
+}
+
+fn len32(n: usize) -> u32 {
+    u32::try_from(n).unwrap_or(u32::MAX)
+}
+
+fn point(c: &mut Canonical, p: Point) {
+    c.i32(p.x()).i32(p.y());
+}
+
+impl View {
+    /// Os bytes canônicos da vista, que o hash lê: a versão (`u8`), a audiência (`u8`, 0 jogadores), o Tick
+    /// (`u32`) e as três listas, cada uma com a contagem (`u32`) na frente.
+    /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé e o
+    ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se é do grupo (`u8`). A do grupo segue com o dono
+    ///   (`u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
+    ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
+    ///   luta).
+    /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada).
+    /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
+    pub fn write(&self, c: &mut Canonical) {
+        c.u8(VIEW_VERSION);
+        c.u8(match self.audience {
+            Audience::Players => 0,
+        });
+        c.u32(self.tick).u32(len32(self.pieces.len()));
+        for q in &self.pieces {
+            let (dx, dy) = q.facing.components();
+            c.u32(q.piece);
+            point(c, q.pos);
+            c.i32(dx)
+                .i32(dy)
+                .i32(q.radius)
+                .i32(q.height)
+                .u32(q.side)
+                .u8(u8::from(q.standing))
+                .u8(match q.support {
+                    Support::Biped => 0,
+                    Support::Quadruped => 1,
+                    Support::Other => 2,
+                })
+                .u8(u8::from(q.own.is_some()));
+            if let Some(o) = q.own {
+                c.u32(o.owner)
+                    .i32(o.reach)
+                    .i32(o.pace.movement_cm)
+                    .i32(o.pace.dash_cm)
+                    .i32(o.pace.run_cm);
+                match o.phase {
+                    None => c.u8(0),
+                    Some(TimingPhase::Windup) => c.u8(1),
+                    Some(TimingPhase::Blow(n)) => c.u8(2).u32(n),
+                    Some(TimingPhase::Recovery) => c.u8(3),
+                    Some(TimingPhase::Idle) => c.u8(4),
+                    Some(TimingPhase::Debt) => c.u8(5),
+                    Some(TimingPhase::FallRest) => c.u8(6),
+                    Some(TimingPhase::OutOfCombat) => c.u8(7),
+                };
+            }
+        }
+        c.u32(len32(self.doors.len()));
+        for d in &self.doors {
+            c.u32(len32(d.wall));
+            point(c, d.ends.0);
+            point(c, d.ends.1);
+            c.u8(match d.state {
+                DoorState::Open => 0,
+                DoorState::Closed => 1,
+            });
+        }
+        c.u32(len32(self.marks.len()));
+        for m in &self.marks {
+            c.u32(m.piece);
+            point(c, m.pos);
+            c.u32(m.tick);
+        }
+    }
+
+    /// O XXH64 dos bytes canônicos ([`View::write`]).
+    pub fn hash(&self) -> u64 {
+        let mut c = Canonical::new();
+        self.write(&mut c);
+        c.hash()
+    }
+}

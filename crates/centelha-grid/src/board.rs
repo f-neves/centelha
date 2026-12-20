@@ -26,6 +26,7 @@ use crate::map::{MAX_BYTES, Map};
 use crate::tick::{Body, Order};
 
 mod intent;
+pub mod view;
 pub mod wire;
 
 pub use intent::{

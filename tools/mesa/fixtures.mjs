@@ -4,10 +4,10 @@
 //   deno run --allow-read tools/mesa/fixtures.mjs [pkg]
 //
 // Carrega a cola de `cargo xtask mesa` (padrão `target/mesa/pkg`) com `initSync`
-// e passa pelas cinco chamadas cada fixture com resposta de
+// e passa pelas seis chamadas cada fixture com resposta de
 // `crates/centelha-grid/tests/fixtures/mesa/`, como o `LEIA-ME.md` de lá
 // descreve: o cenário em ordem (o instantâneo de entrada, o `base_passo` e o
-// histórico), as recusas e as aceitas. Cada resposta tem de ser o texto exato da
+// histórico), as recusas, as aceitas e as vistas. Cada resposta tem de ser o texto exato da
 // fixture; e o `JSON.stringify` da `resposta` lida também, que é o que o
 // LEIA-ME promete ao servidor. Para na primeira diferença, com o arquivo e o
 // byte.
@@ -129,6 +129,8 @@ for (const name of list('recusas')) {
   let got;
   if (r.chamada === 'intencao') {
     got = mesa.intencao(snapshots[4], map, r.papel, r.intencao_texto + ' '.repeat(r.espacos_no_fim));
+  } else if (r.chamada === 'vista') {
+    got = mesa.vista(snapshots[r.instantaneo_passo], map, r.audiencia, r.vista_anterior_texto);
   } else if (r.chamada === 'desfazer') {
     got = mesa.desfazer(
       snapshots[r.base_passo],
@@ -159,6 +161,16 @@ for (const name of list('aceitas')) {
   }
   check(file, text, call(a.texto));
   check(`${file} (canônico)`, text, call(a.canonico));
+}
+
+// As vistas dos jogadores, uma por passo do cenário, com a vista anterior.
+for (const name of list('vistas')) {
+  const file = `vistas/${name}`;
+  const text = read('vistas', name);
+  const v = JSON.parse(text);
+  if (v.chamada !== 'vista') fail(`${file}: chamada desconhecida ${v.chamada}`);
+  const before = v.vista_anterior === null ? '' : JSON.stringify(v.vista_anterior);
+  check(file, text, mesa.vista(snapshots[v.instantaneo_passo], map, v.audiencia, before));
 }
 
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);
