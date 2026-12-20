@@ -4,7 +4,7 @@
 //! O lote ([`ViewBatch`]) tem duas formas:
 //! - **a diferença** ([`ViewBatch::Diff`]): as mudanças ([`Change`]) que levam a vista anterior à nova, e a
 //!   narração, os eventos do motor sobre as peças do grupo que a diferença não diz (as de jogador e os aliados à
-//!   vista com `intencoes`, as que vão à vista com os campos do dono);
+//!   vista com `mostra_intencoes`, as que vão à vista com os campos do dono);
 //! - **a vista inteira** ([`ViewBatch::Whole`]): na primeira vez, quando o servidor perdeu a vista anterior, e no
 //!   desfazer (ADR 0018, item 8).
 //!

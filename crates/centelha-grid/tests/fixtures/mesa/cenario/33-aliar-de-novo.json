@@ -1,1 +1,1 @@
-{"chamada":"intencao","papel":"mestre","intencao":{"v":2,"tipo":"aliar","peca":4,"intencoes":true},"resposta":{"recusa":"ja_aliado","frase":"a peça já é aliada assim"}}
+{"chamada":"intencao","papel":"mestre","intencao":{"v":2,"tipo":"aliar","peca":4,"mostra_intencoes":true},"resposta":{"recusa":"ja_aliado","frase":"a peça já é aliada assim"}}

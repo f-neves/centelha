@@ -348,7 +348,10 @@ fn the_ally_narration() {
         route: vec![p(800, y0), p(800, y1)],
         expect: p(800, y0),
     };
-    let ally = |intents| Intent::Ally { piece: 4, intents };
+    let ally = |shows_intents| Intent::Ally {
+        piece: 4,
+        shows_intents,
+    };
     let (lot, _) = go(&mut b, &ally(true), &mut prev);
     assert!(narration(&lot).is_empty());
     assert!(changes(&lot).iter().any(
@@ -1417,7 +1420,7 @@ fn intent_of(b: &Board, &(kind, id, x, y, wall, flag): &Pick) -> (Role, Intent) 
         },
         14 => Intent::Ally {
             piece: id,
-            intents: flag,
+            shows_intents: flag,
         },
         15 => Intent::Unally { piece: id },
         _ => Intent::Declare {
@@ -1629,12 +1632,12 @@ proptest! {
                 }
             }
             // o aliado à vista, salvo escondido, com os campos do dono só se o Mestre escolheu as intenções
-            for (&id, &intents) in b.allies().iter() {
+            for (&id, &shows_intents) in b.allies().iter() {
                 let q = new.pieces.iter().find(|q| q.piece == id);
                 if b.hidden().contains(id) {
                     prop_assert!(q.is_none());
                 } else {
-                    prop_assert_eq!(q.map(|q| q.own.is_some()), Some(intents));
+                    prop_assert_eq!(q.map(|q| q.own.is_some()), Some(shows_intents));
                 }
             }
             // quem age na movida e na ordem narradas vai à vista com os campos do dono
@@ -1745,7 +1748,7 @@ proptest! {
                 1 => Intent::Reposition { piece: id, to: p(x, y) },
                 2 => Intent::Hide { piece: id, mark: x % 2 == 0 },
                 3 => Intent::Show { piece: id },
-                4 => Intent::Ally { piece: id, intents: x % 2 == 0 },
+                4 => Intent::Ally { piece: id, shows_intents: x % 2 == 0 },
                 _ => Intent::Unally { piece: id },
             };
             let mut trial = hidden.clone();

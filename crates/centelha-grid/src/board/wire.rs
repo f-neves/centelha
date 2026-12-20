@@ -517,11 +517,14 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(o, body);
         }
-        EventKind::Allied { piece, intents } => {
+        EventKind::Allied {
+            piece,
+            shows_intents,
+        } => {
             o.key("peca")
                 .int(i64::from(*piece))
-                .key("intencoes")
-                .flag(*intents);
+                .key("mostra_intencoes")
+                .flag(*shows_intents);
         }
         EventKind::Removed { piece }
         | EventKind::Shown { piece }
@@ -755,11 +758,14 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::Undo { seq } => {
             o.key("evento").big(*seq);
         }
-        Intent::Ally { piece, intents } => {
+        Intent::Ally {
+            piece,
+            shows_intents,
+        } => {
             o.key("peca")
                 .int(i64::from(*piece))
-                .key("intencoes")
-                .flag(*intents);
+                .key("mostra_intencoes")
+                .flag(*shows_intents);
         }
         Intent::Hide { piece, mark } => {
             o.key("peca")
@@ -1197,7 +1203,7 @@ fn kind_from(
         "desfeito" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" => &["peca"],
-        "aliado" => &["peca", "intencoes"],
+        "aliado" => &["peca", "mostra_intencoes"],
         _ => &[],
     };
     Ok(if name == "relogio" {
@@ -1266,7 +1272,7 @@ fn kind_from(
             },
             "aliado" => EventKind::Allied {
                 piece: f.u32("peca")?,
-                intents: f.flag("intencoes")?,
+                shows_intents: f.flag("mostra_intencoes")?,
             },
             "sem_aliado" => EventKind::Unallied {
                 piece: f.u32("peca")?,
@@ -1395,7 +1401,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
     let name = head(&v, "intencao", &INTENT_NAMES)?;
     let keys: &[&str] = match name {
         "por" | "por_escondida" => &["peca", "corpo"],
-        "aliar" => &["peca", "intencoes"],
+        "aliar" => &["peca", "mostra_intencoes"],
         "esconder" => &["peca", "marca"],
         "mover" => &["peca", "rota", "visto"],
         "reposicionar" => &["peca", "destino"],
@@ -1491,7 +1497,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "fechar_tick" => Intent::CloseTick,
         "aliar" => Intent::Ally {
             piece: f.u32("peca")?,
-            intents: f.flag("intencoes")?,
+            shows_intents: f.flag("mostra_intencoes")?,
         },
         "desaliar" => Intent::Unally {
             piece: f.u32("peca")?,

@@ -4,7 +4,7 @@
 //! A projeção ([`project`]) é uma função pura do estado, do mapa e da vista anterior da mesma audiência:
 //! - **o grupo** são as peças de jogador (`Owner::Player`, de qualquer membro) e os NPC aliados (fatia d3). As peças
 //!   de jogador vão sempre, com os campos do corpo e os do dono ([`Own`]). O aliado vai sempre, salvo escondido: com
-//!   os campos do dono se o Mestre escolheu as `intencoes`, e só com os do corpo se não. Todo aliado, escondido ou não,
+//!   os campos do dono se o Mestre escolheu as `mostra_intencoes`, e só com os do corpo se não. Todo aliado, escondido ou não,
 //!   é olho do grupo: o que ele vê vai à vista, e a porta que ele vê também;
 //! - **a visão** é a do motor, [`Sight::sees_with_height`] nos dois sentidos (CB3), sobre o mapa dos jogadores
 //!   ([`Doors::players_map`](crate::door::Doors::players_map)) com as portas no estado de agora: a porta secreta
@@ -59,7 +59,7 @@ pub enum Audience {
     Players,
 }
 
-/// Os campos que só o dono vê: vão nas peças de jogador e nos aliados com `intencoes`. Todo efeito duradouro de um evento narrado ao grupo está
+/// Os campos que só o dono vê: vão nas peças de jogador e nos aliados com `mostra_intencoes`. Todo efeito duradouro de um evento narrado ao grupo está
 /// aqui (ADR 0018, item 7): a posição e o corpo, o tempo inteiro do relógio e a ordem de movimento do Tick. Assim o
 /// desfazer desse evento muda a vista, e a vista inteira vai de novo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +99,7 @@ pub struct SeenPiece {
     pub standing: bool,
     /// O apoio.
     pub support: Support,
-    /// Os campos do dono: nas peças de jogador e nos aliados com `intencoes`.
+    /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
 
@@ -196,8 +196,8 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
             pieces.push(body(id, p, Some(own(board, id, p))));
         } else if board.hidden().contains(id) {
             // a escondida nunca vai, nem a aliada
-        } else if let Some(&intents) = board.allies().get(id) {
-            pieces.push(body(id, p, intents.then(|| own(board, id, p))));
+        } else if let Some(&shows_intents) = board.allies().get(id) {
+            pieces.push(body(id, p, shows_intents.then(|| own(board, id, p))));
         } else {
             let v = viewer(&ground, p);
             let mut own_eye: Option<Eye> = None;

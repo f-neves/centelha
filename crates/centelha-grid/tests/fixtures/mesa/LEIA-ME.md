@@ -17,7 +17,7 @@ Cada `.json` é o texto exato que o motor escreve, numa linha só e sem quebra n
 - `mapa.json`: o mapa do Mestre, o `mapa_json` de todas as chamadas. É uma sala com a parede em x = 500: o muro 0, a porta comum 1, a porta secreta 2, o muro 3, a janela 4, o muro 5, e um terreno difícil.
 - `eventos/`: um exemplo de cada evento (`relogio-*` um por evento do relógio).
 - `intencoes/`: um exemplo de cada intenção (`ordem-*` um por tipo de ordem). Os eventos e as intenções são exemplos do formato e não vêm de uma partida.
-- `cenario/NN-*.json`: uma partida curta pelas chamadas, em ordem. Do 22 ao 31: esconder com marca, as recusas, mostrar, esconder sem marca, pôr a peça 4 já escondida e desfazer essa escondida. Do 32 ao 39: a peça 4 vira aliada com as intenções e sem elas, as recusas, é escondida aliada e é desmarcada. O campo `chamada` diz qual:
+- `cenario/NN-*.json`: uma partida curta pelas chamadas, em ordem. Do 22 ao 31: esconder com marca, as recusas, mostrar, esconder sem marca, pôr a peça 4 já escondida e desfazer essa escondida. Do 32 ao 39: a peça 4 vira aliada mostrando as intenções (`mostra_intencoes`) e sem mostrar, as recusas, é escondida aliada e é desmarcada. O campo `chamada` diz qual:
   - `novo_combate`: `sistema` e `resposta`;
   - `intencao`: `papel`, `intencao` e `resposta`. O instantâneo de entrada é o da última resposta antes dele que tem `instantaneo`;
   - `desfazer`: `papel`, `base_passo`, `evento` (o `seq` a desfazer), `intencao` (a intenção `desfazer` desse `seq`, que a chamada do servidor recebe) e `resposta`. O `base` é o instantâneo da resposta do passo `base_passo`, e o histórico é a lista dos eventos das respostas depois dele, em ordem;

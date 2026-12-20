@@ -239,7 +239,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
             "aliado".into(),
             EventKind::Allied {
                 piece: 3,
-                intents: true,
+                shows_intents: true,
             },
         ),
         ("sem_aliado".into(), EventKind::Unallied { piece: 3 }),
@@ -383,7 +383,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
             "aliar".into(),
             Intent::Ally {
                 piece: 3,
-                intents: false,
+                shows_intents: false,
             },
         ),
         ("desaliar".into(), Intent::Unally { piece: 3 }),
@@ -772,7 +772,10 @@ fn scenario(map_json: &str) -> Scene {
     );
     // 32 a 39: a peça 4, à vista do grupo, vira aliada (ADR 0018, fatia d3), com e sem as intenções, escondida e
     // desmarcada, e as recusas
-    let ally = |piece, intents| Intent::Ally { piece, intents };
+    let ally = |piece, shows_intents| Intent::Ally {
+        piece,
+        shows_intents,
+    };
     s.intent("aliar-com-intencoes", "mestre", &ally(4, true), None);
     s.intent("aliar-de-novo", "mestre", &ally(4, true), Some("ja_aliado"));
     s.intent("aliar-sem-intencoes", "mestre", &ally(4, false), None);
@@ -861,7 +864,7 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
         (
             "versao-1-em-aliar",
             "mestre",
-            r#"{"v":1,"tipo":"aliar","peca":3,"intencoes":true}"#.into(),
+            r#"{"v":1,"tipo":"aliar","peca":3,"mostra_intencoes":true}"#.into(),
             0,
             "json_invalido",
         ),

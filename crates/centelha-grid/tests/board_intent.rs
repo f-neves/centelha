@@ -1328,7 +1328,10 @@ fn the_hide_and_the_show() {
 fn the_ally_and_the_unally() {
     let m = room();
     let mut b = table(&m);
-    let ally = |piece, intents| Intent::Ally { piece, intents };
+    let ally = |piece, shows_intents| Intent::Ally {
+        piece,
+        shows_intents,
+    };
     let unally = |piece| Intent::Unally { piece };
     let refused = |b: &mut Board, role, intent: &Intent| run(b, &m, role, intent).err();
     assert_eq!(
@@ -1361,7 +1364,7 @@ fn the_ally_and_the_unally() {
             seq: 4,
             kind: EventKind::Allied {
                 piece: 3,
-                intents: false
+                shows_intents: false
             }
         }]
     );
@@ -1382,7 +1385,10 @@ fn the_ally_and_the_unally() {
     let mut other = b.clone();
     let next = b.seq() + 1;
     let wrong = |v, kind| Event { v, seq: next, kind };
-    let allied = |piece, intents| EventKind::Allied { piece, intents };
+    let allied = |piece, shows_intents| EventKind::Allied {
+        piece,
+        shows_intents,
+    };
     assert_eq!(
         apply(&mut other, &m, &wrong(EVENT_VERSION, allied(2, true))),
         Err(ApplyError::Version)

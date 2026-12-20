@@ -560,7 +560,7 @@ impl Board {
         &self.hidden
     }
 
-    /// Os NPC aliados (ADR 0018, fatia d3), cada um com `intencoes`: `true` se o grupo vê as intenções dele (o
+    /// Os NPC aliados (ADR 0018, fatia d3), cada um com `mostra_intencoes`: `true` se o grupo vê as intenções dele (o
     /// tempo, a ordem, o alcance e os passos) quando ele está à vista.
     pub fn allies(&self) -> &ById<bool> {
         &self.allies
@@ -622,8 +622,8 @@ impl Board {
         if !self.allies.is_empty() {
             c.u8(3)
                 .u32(u32::try_from(self.allies.len()).unwrap_or(u32::MAX));
-            for (id, intents) in self.allies.iter() {
-                c.u32(*id).u8(u8::from(*intents));
+            for (id, shows_intents) in self.allies.iter() {
+                c.u32(*id).u8(u8::from(*shows_intents));
             }
         }
     }
@@ -659,8 +659,8 @@ impl Board {
             w.u(u64::from(*id)).byte(u8::from(*mark));
         }
         w.len(self.allies.len());
-        for (id, intents) in self.allies.iter() {
-            w.u(u64::from(*id)).byte(u8::from(*intents));
+        for (id, shows_intents) in self.allies.iter() {
+            w.u(u64::from(*id)).byte(u8::from(*shows_intents));
         }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);

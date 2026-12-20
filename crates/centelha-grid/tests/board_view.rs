@@ -262,7 +262,10 @@ fn the_ally_in_the_view() {
     place(&mut b, &m, 4, piece(700, 800, Owner::Master));
     let v = view(&b, &m, None);
     assert_eq!(ids(&v), [1], "a porta fechada tapa");
-    let ally = |intents: bool| Intent::Ally { piece: 4, intents };
+    let ally = |shows_intents: bool| Intent::Ally {
+        piece: 4,
+        shows_intents,
+    };
     master(&mut b, &m, &ally(false));
     let v = view(&b, &m, Some(&v));
     assert_eq!(ids(&v), [1, 3, 4], "o aliado vê a peça 3");
@@ -348,7 +351,7 @@ fn the_hidden_ally_reveals_the_secret() {
         &m,
         &Intent::Ally {
             piece: 4,
-            intents: true,
+            shows_intents: true,
         },
     );
     master(

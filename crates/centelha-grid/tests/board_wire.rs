@@ -193,7 +193,7 @@ fn the_strict_reading() {
         (r#"{"v":3,"tipo":"mostrar","peca":1}"#, WireError::Version),
         // e os da fatia d3
         (
-            r#"{"v":1,"tipo":"aliar","peca":1,"intencoes":true}"#,
+            r#"{"v":1,"tipo":"aliar","peca":1,"mostra_intencoes":true}"#,
             WireError::Version,
         ),
         (r#"{"v":1,"tipo":"desaliar","peca":1}"#, WireError::Version),
@@ -676,7 +676,7 @@ fn the_call_errors() {
         "json_invalido"
     );
     for text in [
-        r#"{"v":1,"seq":1,"tipo":"aliado","peca":1,"intencoes":false}"#,
+        r#"{"v":1,"seq":1,"tipo":"aliado","peca":1,"mostra_intencoes":false}"#,
         r#"{"v":1,"seq":1,"tipo":"sem_aliado","peca":1}"#,
     ] {
         assert_eq!(
@@ -941,7 +941,7 @@ fn the_round_trip_of_every_variant() {
         });
         kinds.push(EventKind::Allied {
             piece: 5,
-            intents: flag,
+            shows_intents: flag,
         });
     }
     kinds.push(EventKind::Shown { piece: 5 });
@@ -1005,7 +1005,7 @@ fn the_round_trip_of_every_variant() {
         });
         intents.push(Intent::Ally {
             piece: 5,
-            intents: flag,
+            shows_intents: flag,
         });
     }
     for i in intents {

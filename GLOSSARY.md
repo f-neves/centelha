@@ -128,7 +128,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | grupo (as peças cuja vista vai aos jogadores) | `party` | | as peças de jogador e os aliados (fatia d3); os olhos do grupo são todos os aliados, escondidos ou não |
 | aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally`, `Board::allies` | | ADR 0018, item 15; o padrão é desmarcado |
 | aliar, desaliar | `Ally` / `"aliar"`, `Unally` / `"desaliar"` | | as intenções do Mestre; dão os eventos `aliado` e `sem_aliado` |
-| intenções (do aliado) | `intents` / `"intencoes"` | | o grupo vê o tempo, a ordem, o alcance e os passos do aliado à vista |
+| mostra as intenções (do aliado) | `shows_intents` / `"mostra_intencoes"` | | o grupo vê fase, ordem, alcance e passos do aliado; não é a `Intent` da mesa |
 | código da recusa | `refusal_code` | | estável, em português com sublinhado |
 | histórico (a lista de eventos) | `log_from_json` | | |
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |

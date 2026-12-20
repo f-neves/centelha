@@ -177,21 +177,21 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 15. **O aliado** (fatia d3; respostas do autor 4 e 5 e "Aliado revela, mesmo escondido", de 20/12/2026, na DECISOES).
     - **O estado:** o `Board` ganha os aliados (`allies`), cada um com a escolha das intenções. Só peça do Mestre é aliada; a de jogador é recusada (`peca_de_jogador`), porque já é do grupo.
     - **As intenções e os eventos** (só o Mestre, versão 2):
-      - `aliar {peca, intencoes}` dá o `aliado {peca, intencoes}`. Aliar de novo com a outra escolha troca a escolha, sem desaliar antes; com a mesma, dá `ja_aliado`;
+      - `aliar {peca, mostra_intencoes}` dá o `aliado {peca, mostra_intencoes}`. Aliar de novo com a outra escolha troca a escolha, sem desaliar antes; com a mesma, dá `ja_aliado`;
       - `desaliar {peca}` dá o `sem_aliado {peca}`, e desaliar quem não é aliado dá `nao_aliado`;
       - a retirada tira a peça dos aliados.
     - **Os olhos do grupo:** as peças de jogador e todos os aliados, escondidos ou não. O que um aliado vê vai à vista, e a porta que ele vê de longe também (`sees_gap_middle`).
     - **Na vista** (resposta 4: o Mestre escolhe por aliado):
-      - o aliado com `intencoes` vai sempre, com os campos do corpo e os do dono, e o `dono` é `"mestre"`;
-      - o aliado sem `intencoes` vai sempre, só com os campos do corpo;
+      - o aliado com `mostra_intencoes` vai sempre, com os campos do corpo e os do dono, e o `dono` é `"mestre"`;
+      - o aliado sem `mostra_intencoes` vai sempre, só com os campos do corpo;
       - o aliado escondido (resposta 5) não vai, e dá vista do mesmo jeito. A vista é a mesma de uma peça de jogador no lugar dele, tirada a própria peça (`the_ally_in_the_view`).
     - **A marca da saída** vale para toda peça do Mestre que estava na vista anterior e saiu, aliada ou não: o aliado desmarcado à vista que ninguém mais vê deixa a marca. A escondida sem marca segue sem marca.
-    - **A narração:** a do grupo vale para o aliado à vista com `intencoes` (a `movida`, o `relogio`, a `ordem`, a `entrada` e o `tick`). O aliado sem `intencoes` e o escondido não são narrados. O `aliado` e o `sem_aliado` não são narrados: a diferença diz o que mudou.
-    - **O jogador não manda no aliado:** a intenção dele sobre o aliado dá `nao_e_sua`, com ou sem `intencoes`, como sobre a peça que não existe. Para o aliado escondido, a resposta final do número dele é a mesma do número de peça nenhuma (as fixtures conferem).
+    - **A narração:** a do grupo vale para o aliado à vista com `mostra_intencoes` (a `movida`, o `relogio`, a `ordem`, a `entrada` e o `tick`). O aliado sem `mostra_intencoes` e o escondido não são narrados. O `aliado` e o `sem_aliado` não são narrados: a diferença diz o que mudou.
+    - **O jogador não manda no aliado:** a intenção dele sobre o aliado dá `nao_e_sua`, com ou sem `mostra_intencoes`, como sobre a peça que não existe. Para o aliado escondido, a resposta final do número dele é a mesma do número de peça nenhuma (as fixtures conferem).
     - **A porta secreta** (resposta do autor, "Aliado revela, mesmo escondido"). Quando a secreta se abre e algum aliado vê o vão, ela fica revelada aos jogadores, também com o aliado escondido: os olhos da revelação (os `watchers` do `door`) são as peças de jogador e todos os aliados. O lote dessa revelação traz só as portas; a porta revelada já diz que há um olho ali, e o autor aceitou na resposta 5 (`the_hidden_ally_reveals_the_secret`).
     - **O instantâneo** passa à versão 3: a v2 mais a lista dos aliados (o número e as intenções) depois das escondidas. O escritor grava só a 3, e a leitura aceita a 1 e a 2 sem aliado.
     - **O hash do estado** acrescenta a lista dos aliados só quando há algum, depois da das escondidas. O estado sem aliado tem o mesmo hash de antes.
-    - **A ordem que mira peça que o grupo não vê** continua fora da vista e da narração, também a do aliado com `intencoes`.
+    - **A ordem que mira peça que o grupo não vê** continua fora da vista e da narração, também a do aliado com `mostra_intencoes`.
 
 ## Fatias
 

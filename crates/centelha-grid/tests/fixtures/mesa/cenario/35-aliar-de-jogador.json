@@ -1,1 +1,1 @@
-{"chamada":"intencao","papel":"jogador:7","intencao":{"v":2,"tipo":"aliar","peca":4,"intencoes":true},"resposta":{"recusa":"so_mestre","frase":"só o Mestre faz isso"}}
+{"chamada":"intencao","papel":"jogador:7","intencao":{"v":2,"tipo":"aliar","peca":4,"mostra_intencoes":true},"resposta":{"recusa":"so_mestre","frase":"só o Mestre faz isso"}}

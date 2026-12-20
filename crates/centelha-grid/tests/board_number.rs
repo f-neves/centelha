@@ -46,13 +46,13 @@ fn the_hide_events_are_renumbered() {
         renumber_kind(
             &EventKind::Allied {
                 piece: 3,
-                intents: true
+                shows_intents: true
             },
             &f
         ),
         EventKind::Allied {
             piece: 103,
-            intents: true
+            shows_intents: true
         }
     );
     assert_eq!(

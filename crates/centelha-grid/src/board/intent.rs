@@ -194,13 +194,13 @@ pub enum Intent {
         /// A peça.
         body: Piece,
     },
-    /// Marcar o NPC como aliado (só o Mestre, só peça do Mestre): ele dá vista ao grupo. Com `intents`, o grupo vê
+    /// Marcar o NPC como aliado (só o Mestre, só peça do Mestre): ele dá vista ao grupo. Com `shows_intents`, o grupo vê
     /// as intenções dele quando ele está à vista. Marcar de novo com o outro valor troca a escolha. Versão 2.
     Ally {
         /// A peça.
         piece: u32,
         /// O grupo vê as intenções.
-        intents: bool,
+        shows_intents: bool,
     },
     /// Desmarcar o aliado (só o Mestre). Versão 2.
     Unally {
@@ -341,7 +341,7 @@ pub enum EventKind {
         /// A peça.
         piece: u32,
         /// O grupo vê as intenções.
-        intents: bool,
+        shows_intents: bool,
     },
     /// `sem_aliado`: o NPC deixa de ser aliado. Versão 2.
     Unallied {
@@ -811,18 +811,21 @@ pub fn validate(
             }
             vec![EventKind::Shown { piece: *piece }]
         }
-        Intent::Ally { piece, intents } => {
+        Intent::Ally {
+            piece,
+            shows_intents,
+        } => {
             master(role)?;
             let p = own(board, role, *piece)?;
             if p.owner != Owner::Master {
                 return Err(Refusal::PlayerPiece);
             }
-            if board.allies.get(*piece) == Some(intents) {
+            if board.allies.get(*piece) == Some(shows_intents) {
                 return Err(Refusal::AlreadyAlly);
             }
             vec![EventKind::Allied {
                 piece: *piece,
-                intents: *intents,
+                shows_intents: *shows_intents,
             }]
         }
         Intent::Unally { piece } => {
@@ -1152,14 +1155,17 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             fits && board.hidden.insert(*piece, *mark).is_none()
         }
         EventKind::Shown { piece } => board.hidden.remove(*piece).is_some(),
-        EventKind::Allied { piece, intents } => {
+        EventKind::Allied {
+            piece,
+            shows_intents,
+        } => {
             let fits = board
                 .pieces
                 .get(*piece)
                 .is_some_and(|p| p.owner == Owner::Master)
-                && board.allies.get(*piece) != Some(intents);
+                && board.allies.get(*piece) != Some(shows_intents);
             if fits {
-                board.allies.insert(*piece, *intents);
+                board.allies.insert(*piece, *shows_intents);
             }
             fits
         }
