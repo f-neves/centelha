@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# A função `mesa-intencao` de ponta a ponta: um Postgres vazio com o molde do
+# site e a migração, um PostgREST de verdade na frente e o `deno test` da função
+# (supabase/functions/mesa-intencao/*.test.ts) com o WebAssembly de
+# `cargo xtask mesa` (target/mesa/pkg/).
+#
+# Precisa de: PGHOST, PGPORT, PGUSER e PGPASSWORD (se houver) no ambiente; o
+# `deno` (a versão do Edge, 2.1.4) em DENO ou no PATH; o PostgREST pelo
+# `POSTGREST_BIN` (o executável) ou, sem ele, pelo Docker (imagem oficial).
+# Com FUNCAO_MONTADA=1, depois da prova de dentro, roda a função MONTADA
+# (cargo xtask mesa --funcao, com o WebAssembly embutido) como servidor e passa
+# a partida das fixtures por ela.
+set -euo pipefail
+
+aqui="$(cd "$(dirname "$0")" && pwd)"
+raiz="$(cd "$aqui/../.." && pwd)"
+mig="$raiz/supabase/migracoes"
+DENO="${DENO:-deno}"
+PORTA="${PORTA_REST:-3001}"
+POSTGREST_IMAGEM="${POSTGREST_IMAGEM:-postgrest/postgrest:v16.8}"
+export PGDATABASE=grid_funcao
+export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
+export MESA_PKG="${MESA_PKG:-$raiz/target/mesa/pkg}"
+[ -f "$MESA_PKG/centelha_mesa_bg.wasm" ] || { echo "falta o WebAssembly: cargo xtask mesa"; exit 1; }
+
+# O segredo do PostgREST nasce a cada rodada e só existe neste processo.
+export PGRST_JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))' 2>/dev/null || python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+export POSTGREST_URL="http://127.0.0.1:$PORTA"
+
+P() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+P -d postgres -c "drop database if exists $PGDATABASE with (force)" -c "create database $PGDATABASE"
+P -f "$aqui/apoio.sql"
+P -f "$mig/grid-mesa.sql"
+
+SENHA="$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null || python -c 'import secrets; print(secrets.token_hex(16))')"
+P -d postgres <<SQL
+do \$\$ begin
+  if not exists (select 1 from pg_roles where rolname = 'authenticator') then
+    create role authenticator login noinherit;
+  end if;
+end \$\$;
+alter role authenticator password '$SENHA';
+grant anon, authenticated, service_role to authenticator;
+SQL
+P <<'SQL'
+insert into auth.users (id) values
+  ('aaaaaaaa-0000-0000-0000-000000000001'), ('aaaaaaaa-0000-0000-0000-000000000002'),
+  ('aaaaaaaa-0000-0000-0000-000000000003'), ('aaaaaaaa-0000-0000-0000-000000000004');
+SQL
+
+pids=()
+limpa() {
+  for p in "${pids[@]:-}"; do [ -n "$p" ] && kill "$p" 2>/dev/null || true; done
+  docker rm -f pgrst-grid >/dev/null 2>&1 || true
+}
+trap limpa EXIT
+
+URI="postgres://authenticator:$SENHA@${PGHOST:-localhost}:${PGPORT:-5432}/$PGDATABASE"
+export PGRST_DB_URI="$URI" PGRST_DB_SCHEMAS=public PGRST_DB_ANON_ROLE=anon \
+  PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT="$PORTA" PGRST_DB_POOL=6
+if [ -n "${POSTGREST_BIN:-}" ]; then
+  "$POSTGREST_BIN" > "${TMPDIR:-/tmp}/postgrest-grid.log" 2>&1 &
+  pids+=($!)
+else
+  docker rm -f pgrst-grid >/dev/null 2>&1 || true
+  docker run -d --name pgrst-grid --network host \
+    -e PGRST_DB_URI -e PGRST_DB_SCHEMAS -e PGRST_DB_ANON_ROLE -e PGRST_SERVER_HOST \
+    -e PGRST_SERVER_PORT -e PGRST_DB_POOL -e PGRST_JWT_SECRET "$POSTGREST_IMAGEM" >/dev/null
+fi
+for _ in $(seq 1 60); do
+  curl -sf "$POSTGREST_URL/" >/dev/null 2>&1 && break
+  sleep 0.5
+done
+curl -sf "$POSTGREST_URL/" >/dev/null || { echo "o PostgREST não subiu"; docker logs pgrst-grid 2>&1 | tail -20 || true; exit 1; }
+
+cd "$raiz/supabase/functions/mesa-intencao"
+export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"
+echo "== a função, por dentro (o motor de $MESA_PKG)"
+"$DENO" test --allow-net --allow-read --allow-env .
+
+if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
+  echo "== a função montada (WebAssembly embutido), como servidor"
+  (cd "$raiz" && cargo xtask mesa ${XTASK_MESA:---funcao} >/dev/null)
+  dir="$raiz/target/mesa/funcao/supabase/functions/mesa-intencao"
+  ( cd "$dir" && "$DENO" check index.ts )
+  jwks="$(python3 -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))' 2>/dev/null || python -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))')"
+  servico="$(python3 -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])' 2>/dev/null || python -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])')"
+  ( cd "$dir" && SUPABASE_URL="https://teste.supabase.co" SUPABASE_JWKS="$jwks" \
+      SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA=8788 \
+      MESA_ORIGENS="https://site.exemplo" exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
+      > "${TMPDIR:-/tmp}/mesa-montada.log" 2>&1 ) &
+  pids+=($!)
+  for _ in $(seq 1 60); do
+    curl -s -o /dev/null "http://127.0.0.1:8788/" && break
+    sleep 0.5
+  done
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts
+fi
+echo "funcao.sh: tudo passou"

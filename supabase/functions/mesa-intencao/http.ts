@@ -1,0 +1,141 @@
+// A casca HTTP da função `mesa-intencao`: método, CORS, tamanho do corpo, o
+// JWT e a escolha da chamada. Quem fala com o banco e com o motor é o núcleo.
+//
+// A chamada vai na URL e o corpo é o texto da intenção, byte a byte:
+//   POST ?acao=intencao&combate=<uuid>&id=<uuid>      corpo: a intenção JSON
+//   POST ?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado
+// (o corpo fica fora do JSON da chamada para o motor ler o texto exato: a
+// leitura estrita recusa o que o `JSON.parse` do JavaScript aceitaria.)
+
+import { ErroBanco } from "./banco.ts";
+import { type Deps, intencao, novoCombate } from "./nucleo.ts";
+import type { Resposta } from "./tipos.ts";
+import type { Verificador } from "./jwt.ts";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export interface DepsHttp {
+  nucleo: Deps;
+  verificar: Verificador;
+  /** As origens do navegador que podem chamar (o site e o instalável). Vazio: nenhuma. */
+  origens: string[];
+}
+
+export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response> {
+  return async (req) => {
+    const cors = cabecalhosCors(req, deps.origens);
+    const responder = (r: Resposta) =>
+      new Response(JSON.stringify(r.corpo), {
+        status: r.status,
+        headers: { ...cors, "content-type": "application/json" },
+      });
+
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+    if (req.method !== "POST") return responder(erro(405, "metodo"));
+
+    const autorizacao = req.headers.get("authorization") ?? "";
+    const token = autorizacao.toLowerCase().startsWith("bearer ") ? autorizacao.slice(7).trim() : "";
+    if (token === "") return responder(erro(401, "sem_jwt"));
+    const usuario = await deps.verificar(token);
+    if (usuario === null) return responder(erro(401, "jwt_invalido"));
+
+    const url = new URL(req.url);
+    const acao = url.searchParams.get("acao");
+    try {
+      if (acao === "novo_combate") {
+        const mesa = url.searchParams.get("mesa") ?? "";
+        const mapa = url.searchParams.get("mapa") ?? "";
+        const sistema = url.searchParams.get("sistema") ?? "";
+        if (!UUID.test(mesa) || !UUID.test(mapa)) return responder(erro(400, "pedido_invalido"));
+        return responder(await novoCombate(deps.nucleo, usuario, { mesa, mapa, sistema }));
+      }
+      if (acao === "intencao") {
+        const combate = url.searchParams.get("combate") ?? "";
+        const id = url.searchParams.get("id") ?? "";
+        if (!UUID.test(combate) || !UUID.test(id)) return responder(erro(400, "pedido_invalido"));
+        const texto = await lerCorpo(req, deps.nucleo.config.tetoIntencao);
+        if (texto === "demais") return responder(erro(413, "intencao_grande"));
+        if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
+        return responder(await intencao(deps.nucleo, usuario, { combate, id, texto }));
+      }
+      return responder(erro(400, "acao_desconhecida"));
+    } catch (e) {
+      return responder(erroDeFalha(e));
+    }
+  };
+}
+
+function erro(status: number, codigo: string): Resposta {
+  return { status, corpo: { erro: codigo } };
+}
+
+/** Falha do banco ou do motor: o que o chamador pode saber, sem vazar o resto. */
+function erroDeFalha(e: unknown): Resposta {
+  if (e instanceof ErroBanco) {
+    console.error(`mesa-intencao: banco ${e.codigo}: ${e.message}`);
+    if (e.codigo === "P0002") return erro(404, "combate_inexistente");
+    if (e.codigo === "42501") return erro(404, "combate_inexistente");
+    if (e.codigo === "rede") return erro(503, "banco_indisponivel");
+    return erro(500, "erro_interno");
+  }
+  console.error(`mesa-intencao: ${(e as Error)?.stack ?? e}`);
+  return erro(500, "erro_interno");
+}
+
+/**
+ * O corpo como texto UTF-8, sem tirar o BOM (a leitura estrita do motor o
+ * recusa), lido até `teto` bytes: passou disso, `demais`; bytes que não são
+ * UTF-8, `utf8`. O que passa do teto é lido e jogado fora até quatro vezes o
+ * teto, para o cliente receber a resposta (e não uma conexão cortada no meio
+ * do envio); acima disso a conexão é cortada.
+ */
+async function lerCorpo(req: Request, teto: number): Promise<string | "demais" | "utf8"> {
+  const folga = teto * 4;
+  const declarado = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(declarado) && declarado > folga) {
+    await req.body?.cancel();
+    return "demais";
+  }
+  const partes: Uint8Array[] = [];
+  let total = 0;
+  let demais = false;
+  if (req.body) {
+    const leitor = req.body.getReader();
+    for (;;) {
+      const { done, value } = await leitor.read();
+      if (done) break;
+      total += value.length;
+      if (total > folga) {
+        await leitor.cancel();
+        return "demais";
+      }
+      if (total > teto) demais = true;
+      if (!demais) partes.push(value);
+    }
+  }
+  if (demais) return "demais";
+  const tudo = new Uint8Array(total);
+  let posicao = 0;
+  for (const p of partes) {
+    tudo.set(p, posicao);
+    posicao += p.length;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(tudo);
+  } catch {
+    return "utf8";
+  }
+}
+
+function cabecalhosCors(req: Request, origens: string[]): Record<string, string> {
+  const origem = req.headers.get("origin");
+  const cabecalhos: Record<string, string> = { vary: "origin" };
+  if (origem && origens.includes(origem)) {
+    cabecalhos["access-control-allow-origin"] = origem;
+    cabecalhos["access-control-allow-methods"] = "POST, OPTIONS";
+    cabecalhos["access-control-allow-headers"] =
+      "authorization, apikey, content-type, x-client-info";
+    cabecalhos["access-control-max-age"] = "86400";
+  }
+  return cabecalhos;
+}

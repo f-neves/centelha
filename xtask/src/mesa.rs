@@ -9,7 +9,11 @@
 //!
 //! A saída padrão é `target/mesa/`, fora do `dist/`: o pacote não vai para o site e tem teto próprio
 //! (`tools/ci/tetos-mesa.json`). Opções: `--dev` compila sem otimizar e pula o `wasm-opt`; `--out <pasta>` grava
-//! noutro lugar.
+//! noutro lugar; `--funcao` monta também a pasta da função do servidor (`<saída>/funcao/`): os fontes versionados
+//! de `supabase/functions/mesa-intencao/` (menos os testes), a cola e o WebAssembly embutido em base64
+//! (`wasm_embutido.ts`), no formato que `supabase functions deploy --use-api --workdir <saída>/funcao` lê. O
+//! WebAssembly vai como texto dentro do pacote da função porque o `static_files` do Supabase não passa pelo
+//! `--use-api` e pede o Docker.
 use std::path::Path;
 use std::process::Command;
 
@@ -22,11 +26,13 @@ const NAME: &str = "centelha_mesa";
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let root = repo_root();
     let mut dev = false;
+    let mut funcao = false;
     let mut out = root.join("target").join("mesa");
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--dev" => dev = true,
+            "--funcao" => funcao = true,
             "--out" => out = root.join(it.next().ok_or("--out pede uma pasta")?),
             other => return Err(format!("opção desconhecida: {other}")),
         }
@@ -87,6 +93,10 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         )?;
     }
 
+    if funcao {
+        monta_funcao(&root, &out, &pkg, &final_wasm)?;
+    }
+
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
     println!(
         "mesa em {}: WebAssembly {} B ({}), cola {} B",
@@ -100,4 +110,120 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         size(&pkg.join(format!("{NAME}.js"))),
     );
     Ok(())
+}
+
+const FUNCAO: &str = "mesa-intencao";
+
+/// Os arquivos de `supabase/functions/mesa-intencao/` que vão para o pacote: os fontes `.ts` e o `deno.json`,
+/// sem os testes (`*.test.ts` e `teste_*`).
+fn vai_para_a_funcao(nome: &str) -> bool {
+    let fonte = Path::new(nome)
+        .extension()
+        .is_some_and(|e| e == "ts" || e == "json");
+    fonte && !nome.ends_with(".test.ts") && !nome.starts_with("teste_")
+}
+
+/// Monta `<saída>/funcao/supabase/` com a função, a cola e o WebAssembly embutido.
+fn monta_funcao(root: &Path, out: &Path, pkg: &Path, wasm: &Path) -> Result<(), String> {
+    let fonte = root.join("supabase").join("functions").join(FUNCAO);
+    let base = out.join("funcao");
+    if base.exists() {
+        std::fs::remove_dir_all(&base)
+            .map_err(|e| format!("{}: não apaguei ({e})", base.display()))?;
+    }
+    let destino = base.join("supabase").join("functions").join(FUNCAO);
+    std::fs::create_dir_all(&destino)
+        .map_err(|e| format!("{}: não criei ({e})", destino.display()))?;
+
+    let mut copiados = 0;
+    let entradas =
+        std::fs::read_dir(&fonte).map_err(|e| format!("{}: não li ({e})", fonte.display()))?;
+    for entrada in entradas {
+        let entrada = entrada.map_err(|e| format!("{}: {e}", fonte.display()))?;
+        let nome = entrada.file_name().to_string_lossy().into_owned();
+        if entrada.path().is_file() && vai_para_a_funcao(&nome) {
+            std::fs::copy(entrada.path(), destino.join(&nome))
+                .map_err(|e| format!("{nome}: não copiei ({e})"))?;
+            copiados += 1;
+        }
+    }
+    // A cola e os tipos dela (a cola os referencia, e o `deno check` os pede).
+    for arquivo in [format!("{NAME}.js"), format!("{NAME}.d.ts")] {
+        std::fs::copy(pkg.join(&arquivo), destino.join(&arquivo))
+            .map_err(|e| format!("{arquivo}: não copiei ({e})"))?;
+    }
+    let bytes = std::fs::read(wasm).map_err(|e| format!("{}: não li ({e})", wasm.display()))?;
+    let embutido = format!(
+        "// Gerado por `cargo xtask mesa --funcao`: o WebAssembly da mesa em base64. Não edite.\n\
+         export const WASM_BASE64 =\n  \"{}\";\n",
+        base64(&bytes)
+    );
+    std::fs::write(destino.join("wasm_embutido.ts"), embutido)
+        .map_err(|e| format!("wasm_embutido.ts: não gravei ({e})"))?;
+    std::fs::write(
+        base.join("supabase").join("config.toml"),
+        format!(
+            "# Gerado por `cargo xtask mesa --funcao`.\nproject_id = \"centelha-mesa\"\n\n\
+             [functions.{FUNCAO}]\nverify_jwt = true\n"
+        ),
+    )
+    .map_err(|e| format!("config.toml: não gravei ({e})"))?;
+    println!(
+        "função em {}: {copiados} fontes, a cola e o WebAssembly embutido ({} B)",
+        base.display(),
+        bytes.len()
+    );
+    Ok(())
+}
+
+/// Base64 padrão, com preenchimento (o `xtask` não tem dependências externas).
+fn base64(bytes: &[u8]) -> String {
+    const ALFABETO: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut texto = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for grupo in bytes.chunks(3) {
+        let b = [
+            grupo[0],
+            grupo.get(1).copied().unwrap_or(0),
+            grupo.get(2).copied().unwrap_or(0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        let letra = |deslocamento: u32| ALFABETO[((n >> deslocamento) & 63) as usize] as char;
+        texto.push(letra(18));
+        texto.push(letra(12));
+        texto.push(if grupo.len() > 1 { letra(6) } else { '=' });
+        texto.push(if grupo.len() > 2 { letra(0) } else { '=' });
+    }
+    texto
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{base64, vai_para_a_funcao};
+
+    #[test]
+    fn base64_matches_the_standard_vectors() {
+        // Os vetores do RFC 4648, seção 10.
+        for (entrada, saida) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
+            assert_eq!(base64(entrada.as_bytes()), saida, "{entrada:?}");
+        }
+        assert_eq!(base64(&[0xfb, 0xff, 0xfe]), "+//+");
+    }
+
+    #[test]
+    fn the_function_package_has_the_sources_and_not_the_tests() {
+        for nome in ["index.ts", "nucleo.ts", "deno.json"] {
+            assert!(vai_para_a_funcao(nome), "{nome}");
+        }
+        for nome in ["nucleo.test.ts", "teste_apoio.ts", "LEIA-ME.md", "x.js"] {
+            assert!(!vai_para_a_funcao(nome), "{nome}");
+        }
+    }
 }
