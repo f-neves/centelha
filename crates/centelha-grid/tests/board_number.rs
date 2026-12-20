@@ -25,6 +25,22 @@ fn key(hex: &str) -> Key {
 #[test]
 fn the_hide_events_are_renumbered() {
     let f = |id: u32| id + 100;
+    let at = Point::new(250, 380).unwrap_or_else(|_| bad("ponto"));
+    assert_eq!(
+        renumber_kind(
+            &EventKind::Bumped {
+                piece: 3,
+                into: 4,
+                pos: at
+            },
+            &f
+        ),
+        EventKind::Bumped {
+            piece: 103,
+            into: 104,
+            pos: at
+        }
+    );
     assert_eq!(
         renumber_kind(
             &EventKind::Hidden {

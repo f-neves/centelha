@@ -349,6 +349,17 @@ pub enum EventKind {
         /// A peça.
         piece: u32,
     },
+    /// `esbarrou`: a rota do jogador parou numa peça que o grupo não vê (ADR 0018, item 11). Vem depois da
+    /// `movida` cortada, ou sozinho se a peça nem saiu do lugar. É do Mestre: não muda o estado e não é narrado.
+    /// Versão 2.
+    Bumped {
+        /// A peça do jogador.
+        piece: u32,
+        /// A peça em que ela esbarrou.
+        into: u32,
+        /// Onde a peça do jogador parou.
+        pos: Point,
+    },
 }
 
 impl EventKind {
@@ -358,7 +369,8 @@ impl EventKind {
             Self::Hidden { .. }
             | Self::Shown { .. }
             | Self::Allied { .. }
-            | Self::Unallied { .. } => 2,
+            | Self::Unallied { .. }
+            | Self::Bumped { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -589,17 +601,22 @@ fn walls_for(board: &Board, map: &Map, hide: bool) -> Vec<Wall> {
     map.path_walls_with(&states)
 }
 
-/// As outras peças de pé, como círculos (a caída não barra, CB5).
-fn blockers(board: &Board, except: u32) -> Vec<Shape> {
+/// Uma peça de pé como círculo, com o número.
+type Numbered = (u32, Shape);
+
+/// As outras peças de pé, com o número, como círculos (a caída não barra, CB5).
+fn standing(board: &Board, except: u32) -> Vec<Numbered> {
     board
         .pieces
         .iter()
         .filter(|&(&id, p)| id != except && p.standing)
-        .filter_map(|(_, p)| Shape::circle(p.pos, p.radius).ok())
+        .filter_map(|(&id, p)| Shape::circle(p.pos, p.radius).ok().map(|s| (id, s)))
         .collect()
 }
 
-/// A rota passa pelos muros, pelas peças de pé e pelo chão.
+/// A rota passa pelos muros, pelas peças de pé e pelo chão. Para o jogador, só as peças que o grupo vê
+/// ([`seen`]) recusam; a que ele não vê, escondida ou não, corta a rota no contato ([`cut`], ADR 0018, item 11).
+/// Devolve a rota andada e a peça do esbarrão, se houve.
 fn passes(
     board: &Board,
     map: &Map,
@@ -607,21 +624,115 @@ fn passes(
     role: Role,
     (id, p): (u32, &Piece),
     route: &[Point],
-) -> Result<(), Refusal> {
-    check_path(
-        p.radius,
-        route,
-        &walls_for(board, map, role != Role::Master),
-        &blockers(board, id),
-        &[],
-    )
-    .map_err(|e| match e {
+) -> Result<(Vec<Point>, Option<u32>), Refusal> {
+    let others = standing(board, id);
+    let (refuse, unseen): (Vec<Numbered>, Vec<Numbered>) = match role {
+        Role::Master => (others, Vec::new()),
+        Role::Player(_) => {
+            let group = seen(board, map, Audience::Players);
+            others.into_iter().partition(|(o, _)| group.contains(o))
+        }
+    };
+    let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
+    let walls = walls_for(board, map, role != Role::Master);
+    check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| match e {
         PathRefusal::Blocked { segment, .. } => Refusal::Blocked { segment },
         PathRefusal::Overflow => Refusal::TooLong,
     })?;
-    ground.check_climb(p.height, route).map_err(Refusal::Climb)
+    ground
+        .check_climb(p.height, route)
+        .map_err(Refusal::Climb)?;
+    Ok(cut(p.radius, route, (&walls, &shapes), &unseen))
 }
 
+/// O ponto a `j / n` do trecho de `a` a `b`, arredondado ao centímetro mais perto.
+fn along(a: Point, b: Point, j: i64, n: i64) -> Point {
+    let step = |from: i32, to: i32| {
+        let d = i64::from(to) - i64::from(from);
+        let v = i64::from(from) + (2 * d * j + n).div_euclid(2 * n);
+        i32::try_from(v).unwrap_or(from)
+    };
+    Point::new(step(a.x(), b.x()), step(a.y(), b.y())).unwrap_or(a)
+}
+
+/// A rota da peça de raio `radius` até o primeiro contato com uma das peças `others` (as que o jogador não vê),
+/// e a peça do esbarrão. No trecho que bate, a peça para no último ponto inteiro (em passos de 1 cm no eixo mais
+/// longo) em que ela ainda não invadiu nenhuma, nem os muros e as peças `fixed` que a rota já passou (o ponto
+/// arredondado sai até meio centímetro da reta); encostar pode, como no `check_path`. A peça do esbarrão é a
+/// primeira, em ordem de número, que barra o trecho até o passo seguinte. Sem contato, a rota inteira e nenhuma.
+fn cut(
+    radius: i32,
+    route: &[Point],
+    (walls, fixed): (&[Wall], &[Shape]),
+    others: &[Numbered],
+) -> (Vec<Point>, Option<u32>) {
+    let unseen: Vec<Shape> = others.iter().map(|&(_, s)| s).collect();
+    let Err(PathRefusal::Blocked { segment, .. }) = check_path(radius, route, &[], &unseen, &[])
+    else {
+        return (route.to_vec(), None);
+    };
+    let s = usize::try_from(segment).unwrap_or(0);
+    let (Some(&a), Some(&b)) = (route.get(s), route.get(s + 1)) else {
+        return (route.to_vec(), None);
+    };
+    let mut all = unseen.clone();
+    all.extend_from_slice(fixed);
+    let clear = |to: Point, walls: &[Wall], list: &[Shape]| {
+        check_path(radius, &[a, to], walls, list, &[]).is_ok()
+    };
+    let n = i64::from((b.x() - a.x()).abs().max((b.y() - a.y()).abs()).max(1));
+    // a busca só olha as peças não vistas: `hi` sempre bate numa delas, e `lo` é o maior que não bate. O recuo
+    // confere tudo, porque o ponto arredondado sai até meio centímetro da reta que já passou nos muros e nas vistas
+    let (mut lo, mut hi) = (0, n);
+    while hi - lo > 1 {
+        let mid = lo + (hi - lo) / 2;
+        if clear(along(a, b, mid, n), &[], &unseen) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    while lo > 0 && !clear(along(a, b, lo, n), walls, &all) {
+        lo -= 1;
+    }
+    let stop = along(a, b, lo, n);
+    // até `stop` nenhuma bate, e até `hi` alguma bate: a do contato é a primeira dessas
+    let next = along(a, b, hi, n);
+    let into = others
+        .iter()
+        .find(|&&(_, sh)| !clear(next, &[], &[sh]))
+        .map(|&(id, _)| id);
+    let mut path = route.get(..=s).unwrap_or(&[]).to_vec();
+    if stop != a {
+        path.push(stop);
+    }
+    (path, into)
+}
+
+/// Os eventos da rota andada: a `movida` (se a peça saiu do lugar) e o `esbarrou` (se parou numa peça que o
+/// jogador não vê).
+fn walked(
+    piece: u32,
+    p: &Piece,
+    map: &Map,
+    ground: &Ground,
+    (path, into): (Vec<Point>, Option<u32>),
+) -> Result<Vec<EventKind>, Refusal> {
+    let mut out = Vec::new();
+    let end = path.last().copied().unwrap_or(p.pos);
+    if path.len() >= 2 {
+        let cost = measure(map, ground, p, &path)?;
+        out.push(EventKind::Moved { piece, path, cost });
+    }
+    if let Some(into) = into {
+        out.push(EventKind::Bumped {
+            piece,
+            into,
+            pos: end,
+        });
+    }
+    Ok(out)
+}
 /// O lugar `at` está livre de muro e de peça de pé para a peça de raio `radius` (sem contar a peça `except`).
 fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -> bool {
     let others: Vec<Shape> = board
@@ -687,17 +798,23 @@ fn door(
         .filter(|&(&id, p)| matches!(p.owner, Owner::Player(_)) || board.allies.contains(id))
         .map(|(_, p)| viewer(ground, p))
         .collect();
-    // primeiro a recusa da porta, depois o alcance: para o jogador, a secreta escondida recusa como o muro
+    // primeiro a recusa da porta que não lê o estado, depois o alcance, e só então a que lê (já aberta, já fechada):
+    // para o jogador, a secreta escondida recusa como o muro, e a porta longe dele não diz se está aberta (ADR 0018,
+    // item 11)
     let mut doors = board.doors.clone();
-    let revealed = doors
-        .apply(map, actor, action, wall, &watchers)
-        .map_err(Refusal::Door)?;
+    let applied = doors.apply(map, actor, action, wall, &watchers);
+    if let Err(e) = applied
+        && !matches!(e, DoorRefusal::AlreadyOpen | DoorRefusal::AlreadyClosed)
+    {
+        return Err(Refusal::Door(e));
+    }
     if let Some(p) = who
         && !reaches_opening(map, &board.doors, actor, viewer(ground, p), p.reach, wall)
             .unwrap_or(false)
     {
         return Err(Refusal::Reach);
     }
+    let revealed = applied.map_err(Refusal::Door)?;
     let state = doors
         .get(wall)
         .map(|d| d.state)
@@ -855,13 +972,9 @@ pub fn validate(
                 return Err(Refusal::Moved);
             }
             route_shape(route, *expect)?;
-            let cost = measure(map, &ground, p, route)?;
-            passes(board, map, &ground, role, (*piece, p), route)?;
-            vec![EventKind::Moved {
-                piece: *piece,
-                path: route.clone(),
-                cost,
-            }]
+            measure(map, &ground, p, route)?;
+            let went = passes(board, map, &ground, role, (*piece, p), route)?;
+            walked(*piece, p, map, &ground, went)?
         }
         Intent::Reposition { piece, to } => {
             master(role)?;
@@ -931,15 +1044,11 @@ pub fn validate(
             if p.pos != *expect {
                 return Err(Refusal::Moved);
             }
-            passes(board, map, &ground, role, (*piece, p), route)?;
-            vec![
-                paid,
-                EventKind::Moved {
-                    piece: *piece,
-                    path: route.clone(),
-                    cost,
-                },
-            ]
+            // o relógio cobra a rota pedida: o corte no esbarrão não muda o preço, que o jogador já sabia
+            let went = passes(board, map, &ground, role, (*piece, p), route)?;
+            let mut out = vec![paid];
+            out.extend(walked(*piece, p, map, &ground, went)?);
+            out
         }
         Intent::Delay { piece, ticks } => {
             master(role)?;
@@ -1178,6 +1287,12 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             fits
         }
         EventKind::Unallied { piece } => board.allies.remove(*piece).is_some(),
+        // não muda o estado: confere que a peça está onde parou e que a outra existe
+        EventKind::Bumped { piece, into, pos } => {
+            piece != into
+                && board.pieces.contains(*into)
+                && board.pieces.get(*piece).is_some_and(|p| p.pos == *pos)
+        }
     }
 }
 

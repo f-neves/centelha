@@ -224,6 +224,10 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         | EventKind::Shown { piece }
         | EventKind::Allied { piece, .. }
         | EventKind::Unallied { piece } => *piece = f(*piece),
+        EventKind::Bumped { piece, into, .. } => {
+            *piece = f(*piece);
+            *into = f(*into);
+        }
         EventKind::Clock(c) => clock_mut(c, f),
         EventKind::Entered { entries } => {
             for e in entries.iter_mut() {
