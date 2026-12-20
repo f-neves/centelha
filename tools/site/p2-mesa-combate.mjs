@@ -23,6 +23,8 @@
 //                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e desfazer a escondida;
 //   passos 32 a 39  do passo 31: aliar com e sem as intenções, as recusas (de novo, a peça de jogador), esconder o
 //                   aliado, desaliar e a recusa de desaliar de novo;
+//   revelar         do passo 00: o botão Revelar arma o
+//                   clique, o clique na porta secreta manda `revelar` sem peça, e a porta fica revelada;
 //   mover           do passo 04: a régua com a prévia do motor, andar a peça do Mestre fora da luta (o evento
 //                   `movida`, a peça anda na tela) e o caminho que o motor recusa (a frase no registro e a peça
 //                   volta para onde estava).
@@ -33,7 +35,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { fakeUser } from './p2-sessao.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'mover'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'mover'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -346,6 +348,29 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await step(page, 39, () => press(page, 'mesa-desaliar'));
     await away(page);
     return `hash ${(await ev(page, STATE)).hash}`;
+  }
+
+  if (viewer === 'revelar') {
+    const page = await openStep(0);
+    if (!page) return '';
+    await press(page, 'mesa-revelar');
+    let s = await ev(page, STATE);
+    if (s.armado !== 'revelar') problem(`o botão Revelar armou ${JSON.stringify(s.armado)}`);
+    if ((await ev(page, "document.getElementById('mesa-revelar').getAttribute('aria-pressed')")) !== 'true') problem('o botão Revelar armado não aparece apertado');
+    const at = await point(page, 'centelhaMesa.muro(2)');
+    if (!at) { problem('o muro 2 está fora da tela'); return ''; }
+    await tap(page, at);
+    await settle(page);
+    s = await ev(page, STATE);
+    const sent = s.intencoes.at(-1);
+    if (sent !== '{"v":1,"tipo":"porta","peca":null,"muro":2,"acao":"revelar"}') problem(`o clique com Revelar armado mandou ${sent}`);
+    const reply = JSON.parse(s.respostas.at(-1) ?? '{}');
+    if (reply.eventos?.[0]?.tipo !== 'porta' || reply.eventos[0].revelou !== true) problem(`a resposta do revelar: ${JSON.stringify(reply)}`);
+    if (!s.portas.find((d) => d.muro === 2)?.revelada) problem(`a porta 2 não aparece revelada: ${JSON.stringify(s.portas)}`);
+    if (s.armado !== null) problem('o Revelar segue armado depois do clique');
+    if (s.hash !== reply.hash || s.foraDePasso) problem('depois do revelar, a tela e o servidor de mentira têm estados diferentes');
+    await away(page);
+    return `hash ${s.hash}`;
   }
 
   if (viewer === 'mover') {
