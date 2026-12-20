@@ -453,6 +453,8 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
         EventKind::Reverted { .. } => "desfeito",
+        EventKind::Hidden { .. } => "escondida",
+        EventKind::Shown { .. } => "mostrada",
     }
 }
 
@@ -516,8 +518,14 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(o, body);
         }
-        EventKind::Removed { piece } => {
+        EventKind::Removed { piece } | EventKind::Shown { piece } => {
             o.key("peca").int(i64::from(*piece));
+        }
+        EventKind::Hidden { piece, mark } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("marca")
+                .flag(*mark);
         }
         EventKind::Moved { piece, path, cost } => {
             o.key("peca").int(i64::from(*piece));
@@ -630,6 +638,9 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Order { .. } => "ordem",
         Intent::CloseTick => "fechar_tick",
         Intent::Undo { .. } => "desfazer",
+        Intent::Hide { .. } => "esconder",
+        Intent::Show { .. } => "mostrar",
+        Intent::PlaceHidden { .. } => "por_escondida",
     }
 }
 
@@ -638,15 +649,16 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
     let mut o = Out::default();
     o.open()
         .key("v")
-        .int(i64::from(EVENT_VERSION))
+        .int(i64::from(i.version()))
         .key("tipo")
         .word(intent_name(i));
     match i {
-        Intent::Place { piece, body } => {
+        Intent::Place { piece, body } | Intent::PlaceHidden { piece, body } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(&mut o, body);
         }
         Intent::Remove { piece }
+        | Intent::Show { piece }
         | Intent::GiveUp { piece }
         | Intent::Dropped { piece }
         | Intent::NoTarget { piece } => {
@@ -732,6 +744,12 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::CloseTick => {}
         Intent::Undo { seq } => {
             o.key("evento").big(*seq);
+        }
+        Intent::Hide { piece, mark } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("marca")
+                .flag(*mark);
         }
     }
     o.close();
@@ -893,22 +911,36 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     })
 }
 
-/// O envelope: o objeto, o `v` igual a 1 e o `tipo`, entre os nomes dados.
+/// A versão do tipo de evento ou de intenção de nome `name`: 2 para os da fatia d2 do ADR 0018, 1 para os outros.
+fn name_version(name: &str) -> u8 {
+    match name {
+        "escondida" | "mostrada" | "esconder" | "mostrar" | "por_escondida" => 2,
+        _ => EVENT_VERSION,
+    }
+}
+
+/// O envelope: o objeto, o `v` (1 ou 2) e o `tipo`, entre os nomes dados, com o `v` igual à versão do tipo (cada
+/// tipo tem uma versão só).
 fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str, WireError> {
     let Json::Object(list) = v else {
         return Err(WireError::WrongType(within));
     };
-    match list.iter().find(|(k, _)| k == "v") {
+    let version = match list.iter().find(|(k, _)| k == "v") {
         None => return Err(WireError::MissingField("v")),
-        Some((_, Json::Int(n))) if *n == i64::from(EVENT_VERSION) => {}
+        Some((_, Json::Int(n @ (1 | 2)))) => *n,
         Some((_, Json::Int(_))) => return Err(WireError::Version),
         Some(_) => return Err(WireError::WrongType("v")),
-    }
-    match list.iter().find(|(k, _)| k == "tipo") {
-        None => Err(WireError::MissingField("tipo")),
-        Some((_, Json::Str(s))) if names.contains(&s.as_str()) => Ok(s.as_str()),
-        Some((_, Json::Str(_))) => Err(WireError::BadValue("tipo")),
-        Some(_) => Err(WireError::WrongType("tipo")),
+    };
+    let name = match list.iter().find(|(k, _)| k == "tipo") {
+        None => return Err(WireError::MissingField("tipo")),
+        Some((_, Json::Str(s))) if names.contains(&s.as_str()) => s.as_str(),
+        Some((_, Json::Str(_))) => return Err(WireError::BadValue("tipo")),
+        Some(_) => return Err(WireError::WrongType("tipo")),
+    };
+    if version == i64::from(name_version(name)) {
+        Ok(name)
+    } else {
+        Err(WireError::Version)
     }
 }
 
@@ -1047,7 +1079,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 11] = [
+const EVENT_NAMES: [&str; 13] = [
     "colocada",
     "retirada",
     "movida",
@@ -1059,6 +1091,8 @@ const EVENT_NAMES: [&str; 11] = [
     "ordem",
     "tick",
     "desfeito",
+    "escondida",
+    "mostrada",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1121,7 +1155,7 @@ fn event_from(v: &Json) -> Result<Event, WireError> {
     let kind = kind_from(v, name, &["v", "seq", "tipo"], true)?;
     let seq = seq_of(v)?;
     Ok(Event {
-        v: EVENT_VERSION,
+        v: kind.version(),
         seq,
         kind,
     })
@@ -1147,6 +1181,8 @@ fn kind_from(
         "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos"],
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
+        "escondida" => &["peca", "marca"],
+        "mostrada" => &["peca"],
         _ => &[],
     };
     Ok(if name == "relogio" {
@@ -1209,6 +1245,13 @@ fn kind_from(
                 order: read_order(f.get("ordem")?)?,
             },
             "tick" => read_tick(&f, with_positions)?,
+            "escondida" => EventKind::Hidden {
+                piece: f.u32("peca")?,
+                mark: f.flag("marca")?,
+            },
+            "mostrada" => EventKind::Shown {
+                piece: f.u32("peca")?,
+            },
             _ => EventKind::Reverted {
                 seq: f.big("evento")?,
             },
@@ -1298,7 +1341,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 18] = [
+const INTENT_NAMES: [&str; 21] = [
     "por",
     "tirar",
     "mover",
@@ -1317,6 +1360,9 @@ const INTENT_NAMES: [&str; 18] = [
     "ordem",
     "fechar_tick",
     "desfazer",
+    "esconder",
+    "mostrar",
+    "por_escondida",
 ];
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
@@ -1324,7 +1370,8 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
     let v = json::parse_strict(text, MAX_JSON_BYTES)?;
     let name = head(&v, "intencao", &INTENT_NAMES)?;
     let keys: &[&str] = match name {
-        "por" => &["peca", "corpo"],
+        "por" | "por_escondida" => &["peca", "corpo"],
+        "esconder" => &["peca", "marca"],
         "mover" => &["peca", "rota", "visto"],
         "reposicionar" => &["peca", "destino"],
         "virar" => &["peca", "direcao"],
@@ -1417,6 +1464,17 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             order: read_order(f.get("ordem")?)?,
         },
         "fechar_tick" => Intent::CloseTick,
+        "por_escondida" => Intent::PlaceHidden {
+            piece: f.u32("peca")?,
+            body: read_piece(f.get("corpo")?)?,
+        },
+        "esconder" => Intent::Hide {
+            piece: f.u32("peca")?,
+            mark: f.flag("marca")?,
+        },
+        "mostrar" => Intent::Show {
+            piece: f.u32("peca")?,
+        },
         _ => Intent::Undo {
             seq: f.big("evento")?,
         },
@@ -2091,6 +2149,9 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NothingToUndo => "nada_a_desfazer",
         Refusal::NotLast => "nao_e_o_ultimo",
         Refusal::UndoUndo => "desfazer_desfeito",
+        Refusal::AlreadyHidden => "ja_escondida",
+        Refusal::NotHidden => "nao_escondida",
+        Refusal::PlayerPiece => "peca_de_jogador",
     };
     plain.to_string()
 }

@@ -85,6 +85,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | estado da porta (aberta, fechada) | `DoorState` (`Open`, `Closed`) / `"estado"` | | o inicial vem do mapa, os da partida vêm da mesa |
 | quem abre (o Mestre, todos) | `Opener` (`Master`, `Everyone`) / `"quem_abre"` | | `"mestre"` ou `"todos"` |
 | versão dos jogadores (do mapa) | `Map::for_players`, `players_json` | | CB12: o que vai ao navegador do jogador, sem o que o Mestre esconde |
+| peça escondida (do Mestre) | `hidden`, `Board::hidden` | | ADR 0018, item 14: o Mestre tira a peça dele da vista dos jogadores; não tem relação com a Furtividade (`stealth`) do livro: esconder é decisão do Mestre na mesa, não teste |
+| esconder | `Hide` / `"esconder"` | | a intenção do Mestre; dá o evento `escondida` |
+| mostrar | `Show` / `"mostrar"` | | a intenção do Mestre; dá o evento `mostrada` |
+| pôr escondida | `PlaceHidden` / `"por_escondida"` | | a `colocada` e a `escondida` sem marca numa intenção só |
 | compilado (do mapa) | `Compiled` (`compiled`) | | ADR 0016: o binário com o que o editor calcula (regiões limpas, área andável e triângulos) |
 | público (do compilado: Mestre, jogadores) | `Audience` (`Master`, `Players`) | | um compilado por público; o dos jogadores sai só do `for_players` |
 | camada (do compilado) | `Layer` | | uma região de piso ou de terreno difícil, limpa e unida |

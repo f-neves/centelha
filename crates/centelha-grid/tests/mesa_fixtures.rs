@@ -227,6 +227,14 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("desfeito".into(), EventKind::Reverted { seq: 18 }),
+        (
+            "escondida".into(),
+            EventKind::Hidden {
+                piece: 3,
+                mark: true,
+            },
+        ),
+        ("mostrada".into(), EventKind::Shown { piece: 3 }),
     ]
 }
 
@@ -348,6 +356,21 @@ fn intent_examples() -> Vec<(String, Intent)> {
         ),
         ("fechar_tick".into(), Intent::CloseTick),
         ("desfazer".into(), Intent::Undo { seq: 17 }),
+        (
+            "esconder".into(),
+            Intent::Hide {
+                piece: 3,
+                mark: false,
+            },
+        ),
+        ("mostrar".into(), Intent::Show { piece: 3 }),
+        (
+            "por_escondida".into(),
+            Intent::PlaceHidden {
+                piece: 4,
+                body: piece(700, 300, Owner::Master),
+            },
+        ),
     ]
 }
 
@@ -668,6 +691,69 @@ fn scenario(map_json: &str) -> Scene {
         ),
         &reply,
     );
+    let applied = s.replies.len() - 1;
+    // 22 a 29: esconder e mostrar a peça 3 (ADR 0018, fatia d2), e as recusas
+    let hide = |piece, mark| Intent::Hide { piece, mark };
+    s.intent("esconder-com-marca", "mestre", &hide(3, true), None);
+    s.intent(
+        "esconder-de-novo",
+        "mestre",
+        &hide(3, false),
+        Some("ja_escondida"),
+    );
+    s.intent("mostrar", "mestre", &Intent::Show { piece: 3 }, None);
+    s.intent("esconder-sem-marca", "mestre", &hide(3, false), None);
+    s.intent(
+        "esconder-de-jogador",
+        "jogador:7",
+        &hide(3, true),
+        Some("so_mestre"),
+    );
+    s.intent(
+        "esconder-peca-de-jogador",
+        "mestre",
+        &hide(1, true),
+        Some("peca_de_jogador"),
+    );
+    s.intent(
+        "mostrar-a-que-esta-a-mostra",
+        "mestre",
+        &Intent::Show { piece: 1 },
+        Some("nao_escondida"),
+    );
+    s.intent(
+        "por-escondida-de-jogador",
+        "mestre",
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: piece(300, 380, Owner::Player(7)),
+        },
+        Some("peca_de_jogador"),
+    );
+    // 30: pôr a peça 4 já escondida, perto do grupo
+    let placed = s.intent(
+        "por-escondida",
+        "mestre",
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: piece(300, 380, Owner::Master),
+        },
+        None,
+    );
+    // 31: desfazer a escondida da peça 4, a partir do instantâneo do passo 21: a peça aparece
+    let base = applied;
+    let hidden = seq_of(&placed, 1);
+    let log = s.log_after(base);
+    let it = intent_to_json(&Intent::Undo { seq: hidden }).unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+    assert!(json(&reply).get("recusa").is_none(), "{reply}");
+    s.record(
+        "desfazer-a-escondida",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{hidden},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
     s
 }
 
@@ -712,6 +798,13 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "versao-2",
             "mestre",
             r#"{"v":2,"tipo":"tirar","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "versao-1-em-tipo-novo",
+            "mestre",
+            r#"{"v":1,"tipo":"esconder","peca":3,"marca":true}"#.into(),
             0,
             "json_invalido",
         ),
@@ -1245,21 +1338,27 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
     }
     // para o jogador 7, a resposta final (a volta e a intenção) é a mesma, byte a byte, para o número de peça
     // nenhuma, o da peça de outro jogador (a 2) e o da peça do Mestre (a 3)
-    let finally = |n: u32| {
+    let finally_at = |snap: &[u8], n: u32| {
         let p = back(n);
         wire::intent(
-            base,
+            snap,
             &s.map_json,
             "jogador:7",
             &format!(r#"{{"v":1,"tipo":"virar","peca":{p},"direcao":[1,0]}}"#),
         )
     };
+    let finally = |n: u32| finally_at(base, n);
     let refused = finally(nobody);
     assert!(refused.contains("nao_e_sua"), "{refused}");
     for piece in [2, 3] {
         let n = u32::try_from(numero(piece).as_u64().unwrap_or(0)).unwrap_or(0);
         assert_eq!(finally(n), refused, "peça {piece}");
     }
+    // e a peça 4, posta escondida no passo 30 (fatia d2), dá a mesma resposta
+    let hidden_at = &s.snapshots[s.snapshots.len() - 2];
+    let four = u32::try_from(numero(4).as_u64().unwrap_or(0)).unwrap_or(0);
+    assert_eq!(finally_at(hidden_at, four), finally_at(hidden_at, nobody));
+    assert!(finally_at(hidden_at, four).contains("nao_e_sua"));
     files
 }
 
@@ -1270,7 +1369,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.insert("mapa.json".to_string(), map_json.clone());
     for (k, (name, kind)) in event_examples().into_iter().enumerate() {
         let e = Event {
-            v: 1,
+            v: kind.version(),
             seq: u64::try_from(k + 1).unwrap_or(0),
             kind,
         };

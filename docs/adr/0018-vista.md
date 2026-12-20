@@ -11,7 +11,7 @@ O item 7 e a seção "O que o servidor recebe" do ADR 0017 deixaram três coisas
 - o `hash_visao`;
 - o filtro dos eventos.
 
-Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, e item 10, o nome da peça, de 20/12/2026, na DECISOES).
+Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, e itens 10, 11 e 14, o nome, a arte, o esconder, o aliado e a escondida no caminho, de 20/12/2026, na DECISOES).
 
 ## Decisão
 
@@ -126,9 +126,11 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
     - **Onde ficam:** na tabela do servidor (ADR 0017, item 1).
     - **O que o servidor manda:** o motor diz quais peças a audiência vê. O servidor junta o nome e a arte só dessas.
     - **O nome que os jogadores veem de uma peça do Mestre** (resposta do autor). Por peça, o Mestre escolhe: o nome oculto, o nome da criatura no bestiário ou um nome escrito por ele. Com o nome oculto, a peça vai sem nome. Não há nome automático ("Criatura 1"): se a tela precisar distinguir duas peças sem nome, isso é da tela, não do servidor. É do servidor e da tela; o motor não muda.
-    - **A arte que os jogadores veem** espera a resposta do autor.
+    - **A arte que os jogadores veem** (resposta do autor): como o nome. Por peça, o Mestre escolhe entre a arte oculta (uma silhueta genérica), a do bestiário ou outra imagem.
 
 11. **A recusa pelo que o jogador vê** (CB8). O `validate` do jogador passa a conferir o caminho contra a vista do grupo. É da fatia c.
+    - **A escondida no caminho** (resposta do autor): por padrão, a peça do jogador anda até encostar na escondida e para, como numa colisão, e a escondida não aparece. Parar já diz que há algo ali, e o autor aceitou. A "ação pronta" que o Mestre arma na escondida é recurso novo, do plano da fatia c.
+    - **O alvo da ordem:** para o jogador, o alvo que não existe e o alvo que ele não vê dão a mesma recusa, e a ordem a um alvo que ele não vê nunca vira evento aceito de um jeito que se distinga. Hoje o `order_fits` exige que o alvo exista: o alvo que não existe dá `ordem_invalida`, e o que existe fora da vista é aceito, o que deixa sondar quais números existem.
 
 12. **As chamadas do wasm do servidor** (crate `centelha-mesa-wasm`).
     - **`vista(instantaneo, mapa_json, audiencia, vista_anterior_json, chave)`:**
@@ -154,6 +156,23 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
     - **O vetor fixo:** as fixtures da mesa trazem pares de chave, peça e número (`numero/vetor.json`) para o servidor e o Node conferirem a mesma conta.
     - **A audiência por jogador** (`jogador:N`), quando vier, entra na função da volta e tem números próprios.
 
+14. **Esconder e mostrar** (fatia d2; respostas do autor de 20/12/2026, na DECISOES).
+    - **O estado:** o `Board` ganha as peças escondidas (`hidden`), cada uma com a escolha da marca. Só peça do Mestre se esconde; a de jogador é recusada (`peca_de_jogador`) até a vista por jogador.
+    - **As intenções e os eventos** (só o Mestre, versão 2):
+      - `esconder {peca, marca}` dá a `escondida {peca, marca}`;
+      - `mostrar {peca}` dá a `mostrada {peca}`;
+      - `por_escondida {peca, corpo}` dá a `colocada` e a `escondida` sem marca numa intenção só, para a peça nunca aparecer na vista.
+      - Esconder a escondida dá `ja_escondida`, e mostrar a que está à mostra dá `nao_escondida`: o evento sem efeito não existe.
+    - **A marca** (resposta 2: o Mestre escolhe na hora). Sem `marca`, a peça que o grupo via some sem rastro, sem marca dela. Com `marca`, fica a marca no último lugar visto, como na saída do campo de visão. A peça que já estava fora da vista mantém a marca que havia, com qualquer escolha.
+    - **Na projeção:** a escondida nunca vai à vista, mesmo à vista de uma peça do grupo. Mostrar não força a peça para a vista: ela volta à regra da visão.
+    - **A narração:** a `escondida` e a `mostrada` não são narradas; a diferença já diz `sumiu` ou `apareceu`. Esconder e mostrar longe da vista dá lote nulo.
+    - **O desfazer:** os dois são eventos da fila. O desfazer volta ao estado anterior exato e, se a vista muda, manda a vista inteira (item 8).
+    - **As regras do motor** não mudam: a escondida continua no tabuleiro, ocupa lugar e segue o relógio. O que muda é só o que a audiência recebe.
+    - **As versões:** cada tipo de evento e de intenção tem uma versão só. Os da v1 continuam com `"v":1` e estão congelados; os novos têm `"v":2`. A leitura recusa o tipo novo com `"v":1` e o velho com `"v":2`.
+    - **O instantâneo** passa à versão 2: a v1 mais a lista das escondidas (o número e a marca) depois das ordens. O escritor grava só a 2, e a leitura aceita a 1 com a lista vazia.
+    - **O hash do estado** acrescenta a lista das escondidas só quando há alguma. O estado sem escondida tem o mesmo hash de antes, e os hashes gravados continuam valendo.
+    - **O aliado** (respostas 4 e 5, fatia d3): o Mestre escolhe, por aliado, se o grupo vê as intenções dele (`intencoes`). Com `intencoes`, ele vai como peça do grupo, com o `Own` inteiro; sem, só o corpo. Nos dois casos ele dá vista ao grupo. O aliado pode ser escondido: esconder e aliar são independentes. O aliado escondido dá vista e não vai à vista nem à narração, e nada na saída o denuncia além do que o grupo passa a ver.
+
 ## Fatias
 
 - **a.** A projeção, a vista em JSON (escrita e leitura estrita), o `hash_visao` e a chamada `vista`.
@@ -162,7 +181,8 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
   - esconder e mostrar;
   - marcar e desmarcar o aliado;
   - o número próprio da peça por audiência (d1, item 13, sem estado: não depende da v2);
-  - o nome que os jogadores veem (item 10), no servidor e na tela, sem mudar o motor.
+  - o nome e a arte que os jogadores veem (item 10), no servidor e na tela, sem mudar o motor.
+  - Ordem dos PRs: d1 (o número, item 13), d2 (esconder e mostrar, item 14), d3 (o aliado).
 - **c.** O `validate` do jogador pela vista (CB8).
 
 ## Medida (fatia a)

@@ -219,7 +219,9 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         | EventKind::Removed { piece }
         | EventKind::Moved { piece, .. }
         | EventKind::Repositioned { piece, .. }
-        | EventKind::Faced { piece, .. } => *piece = f(*piece),
+        | EventKind::Faced { piece, .. }
+        | EventKind::Hidden { piece, .. }
+        | EventKind::Shown { piece } => *piece = f(*piece),
         EventKind::Clock(c) => clock_mut(c, f),
         EventKind::Entered { entries } => {
             for e in entries.iter_mut() {

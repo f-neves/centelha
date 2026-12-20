@@ -20,6 +20,29 @@ fn key(hex: &str) -> Key {
     Key::from_hex(hex).unwrap_or_else(|| bad("chave"))
 }
 
+/// A escondida e a mostrada (fatia d2) também passam pela renumeração: nada fica de fora no dia em que alguma
+/// delas for narrada.
+#[test]
+fn the_hide_events_are_renumbered() {
+    let f = |id: u32| id + 100;
+    assert_eq!(
+        renumber_kind(
+            &EventKind::Hidden {
+                piece: 3,
+                mark: true
+            },
+            &f
+        ),
+        EventKind::Hidden {
+            piece: 103,
+            mark: true
+        }
+    );
+    assert_eq!(
+        renumber_kind(&EventKind::Shown { piece: 3 }, &f),
+        EventKind::Shown { piece: 103 }
+    );
+}
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
