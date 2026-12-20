@@ -905,16 +905,13 @@ pub fn event_line(k: &EventKind) -> String {
             }
         }
         EventKind::Unallied { piece } => format!("Peça {piece} deixou de ser aliada."),
-        // O curinga segura a compilação quando o motor ganha um tipo novo (o `esbarrou` do PR 472 é o próximo). O
-        // teste `each_event_kind_of_the_fixtures_has_its_own_line` falha quando um tipo das fixtures cai aqui: é a
-        // hora de escrever o braço dele.
-        #[allow(unreachable_patterns)]
-        _ => UNKNOWN_EVENT_LINE.to_owned(),
+        EventKind::Bumped { piece, into, pos } => format!(
+            "A peça {piece} esbarrou na peça {into} e parou em ({}, {}).",
+            pos.x(),
+            pos.y()
+        ),
     }
 }
-
-/// A linha de um tipo de evento que a tela ainda não conhece.
-pub const UNKNOWN_EVENT_LINE: &str = "Evento da mesa.";
 
 /// A linha do registro de uma recusa: a frase do motor.
 pub fn refusal_line(phrase: &str) -> String {
@@ -1075,7 +1072,7 @@ mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 25);
+        assert_eq!(checked, 26);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
@@ -1520,20 +1517,18 @@ mod tests {
         assert_eq!(route, vec![at, goal]);
     }
 
-    /// Cada tipo de evento das fixtures do motor tem a linha dele no registro (nenhum cai no curinga).
+    /// O esbarrou (só o Mestre o vê): a linha diz quem esbarrou em quem e onde parou. Sem curinga no `event_line`,
+    /// um tipo novo do motor quebra a compilação.
     #[test]
-    fn each_event_kind_of_the_fixtures_has_its_own_line() {
-        let dir = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../centelha-grid/tests/fixtures/mesa/eventos"
+    fn the_bump_has_its_own_line() {
+        let k = EventKind::Bumped {
+            piece: 2,
+            into: 5,
+            pos: Point::new(310, 450).unwrap(),
+        };
+        assert_eq!(
+            event_line(&k),
+            "A peça 2 esbarrou na peça 5 e parou em (310, 450)."
         );
-        let mut n = 0;
-        for f in std::fs::read_dir(dir).unwrap() {
-            let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
-            let e = wire::event_from_json(text.trim()).unwrap();
-            assert_ne!(event_line(&e.kind), UNKNOWN_EVENT_LINE, "{text}");
-            n += 1;
-        }
-        assert!(n >= 23);
     }
 }
