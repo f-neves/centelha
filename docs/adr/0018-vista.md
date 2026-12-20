@@ -129,6 +129,23 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
   - Na masmorra real, a vista fica em poucos milissegundos.
 - **As medidas** são os testes `the_view_worst_case` e `the_view_dungeon` (`cargo test --release -p centelha-grid --test board_view -- --ignored --nocapture`); o tempo no WebAssembly sai do `tools/mesa/vista-pior.mjs`, com os arquivos que o `the_view_worst_case` grava quando `VISTA_PIOR` aponta uma pasta. O CI não falha por tempo: os números ficam neste ADR e no PR, para comparar depois.
 
+## O índice por olho (20/12/2026, antes da fatia d)
+
+- **O que é:** `Sight::eye(ponto)` monta, para um olho, os muros de altura cheia com as pontas relativas a ele, em 64 setores de ângulo (o ângulo em losango, em inteiros, 16 por quadrante), com os 6 mais perto em cada setor. `Eye::covers(centro, raio)` diz se as 7 colunas da silhueta de uma peça estão todas atrás de muros de altura cheia: primeiro a caixa que contém as 7 colunas, inteira atrás de um muro só (o último que tapou, depois os do setor); senão, coluna por coluna.
+- **Por que a resposta não muda:** o índice só afirma "tapado com certeza". Um ponto está atrás do muro quando a direção dele fica no cone das pontas (menor que meia volta) e ele fica na reta do muro ou além dela; então o segmento do olho ao ponto cruza o eixo do muro, a distância é zero, e o muro tapa em qualquer espessura (é o teste do `Sight::clear`). O muro de altura cheia tapa o raio em qualquer altura, e o chão e o muro de base e topo só tapam mais. A região atrás de um muro é convexa, e por isso os quatro cantos da caixa bastam. Quando o índice não acha o muro (fresta, muro baixo, quina pela espessura, chão), a conta é a de sempre.
+- **Na vista:** cada peça do grupo tem o seu índice; a peça de fora ganha o dela só quando a ida já saiu tapada. O par tapado nos dois sentidos não vai à conta dos raios.
+- **A prova:** `tests/sight_eye.rs`. Em paredes cortadas em até 13 pedaços (de altura cheia ou baixos, com ou sem fresta, espessura de 0 a 40 cm), muros soltos e um palco no chão, com os índices reaproveitados de par em par, a resposta com o índice na frente é a do `sees_with_height` em todo par (512 casos); o mesmo com muros quaisquer e peças em qualquer lugar. E à mão: a parede inteira, a parede em 64 pedaços que se tocam e a parede com a porta fechada são resolvidas pelo índice; a parede baixa e a fresta vão à conta.
+- **A medida** (os mesmos testes da seção anterior):
+
+| caso | antes | com o índice |
+|---|---|---|
+| pior caso, nativo (release) | 267 ms | 49 ms, dos quais 26 ms são as 200 portas |
+| pior caso, WebAssembly (Node, 5 chamadas) | cerca de 420 ms | de 73 a 104 ms |
+| masmorra de 584 muros | 4 ms | 4 ms |
+
+  - Com 4 audiências, o pior caso fica perto de 0,4 s no WebAssembly, um quinto do teto de 2 s de CPU.
+  - O que sobra no pior caso são as portas: o `sees_gap_middle` monta a visão com a porta aberta para cada uma. Se a fatia d pedir, o mesmo índice pode servir a elas, tirando do índice o muro da própria porta.
+
 ## Consequências
 
 - **No jogador:** deixa de receber o estado inteiro. O navegador dele aplica vistas e lotes, não eventos do motor.
