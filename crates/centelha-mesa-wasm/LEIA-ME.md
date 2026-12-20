@@ -38,6 +38,8 @@ As chamadas:
 | `refazer(base, mapa_json, eventos_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
 | `aplicar(instantaneo, mapa_json, evento_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
 | `vista(instantaneo, mapa_json, audiencia, vista_anterior_json)` (ADR 0018) | `{"vista","hash_visao"}` ou `{"erro","frase"}` |
+| `filtrar(vista_anterior_json, instantaneo, mapa_json, audiencia, eventos_json)` (ADR 0018, fatia b) | `{"lote","vista","hash_visao"}` (o `lote` pode ser `null`) ou `{"erro","frase"}` |
+| `aplicar_lote(vista_json, lote_json)` (ADR 0018, fatia b; para as fixtures) | `{"vista","hash_visao"}` ou `{"erro","frase"}` |
 
 - O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
 - O `papel` é `mestre` ou `jogador:N`, montado do JWT.
@@ -55,8 +57,12 @@ A memória do WebAssembly cresce com a entrada e não encolhe depois: com 32 MiB
 | intenção e evento | 256 KiB (`MAX_JSON_BYTES`) |
 | mapa | 4 MiB, o teto do `mapa.json` (`map::MAX_BYTES`) |
 | vista anterior | 4 MiB (`MAX_VIEW_BYTES`) |
+| eventos da intenção (`filtrar`) | 16 MiB, como o histórico |
+| lote (`aplicar_lote`) | 8 MiB (`MAX_BATCH_BYTES`) |
 
-A `vista_anterior_json` da chamada `vista` é só a `vista` que o servidor guardou da última resposta para aquela audiência, nunca texto vindo do cliente: com uma vista anterior forjada, a marca de uma peça só nasce se a peça existe, e isso sonda os números das peças. O servidor projeta depois de cada evento e guarda a vista; uma vista anterior mais velha que um evento mostraria se uma peça foi tirada à vista ou longe dela (ADR 0018, item 3).
+A `vista_anterior_json` das chamadas `vista` e `filtrar` é só a `vista` que o servidor guardou da última resposta para aquela audiência, nunca texto vindo do cliente: com uma vista anterior forjada, a marca de uma peça só nasce se a peça existe, e isso sonda os números das peças. O servidor projeta depois de cada evento e guarda a vista; uma vista anterior mais velha que um evento mostraria se uma peça foi tirada à vista ou longe dela (ADR 0018, item 3).
+
+O `filtrar` é a chamada de cada intenção: recebe a vista guardada e os eventos que a `intencao` (ou o `desfazer`) acabou de devolver, e responde o lote e a vista nova. Com o `lote` `null`, o servidor não grava nada e o `aseq` da audiência não anda; senão, grava a vista nova e manda ao navegador `{"aseq","lote","hash_visao"}` com o `aseq` seguinte (ADR 0018, item 7).
 
 ## Provar
 

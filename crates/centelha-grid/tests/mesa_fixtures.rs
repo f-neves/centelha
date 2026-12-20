@@ -1,6 +1,6 @@
 //! As fixtures da mesa para o servidor (ADR 0017, fatia 4), em `tests/fixtures/mesa/`: o mapa, um exemplo de cada
-//! evento e de cada intenção, uma partida curta pelas chamadas do servidor, as leituras recusadas e a vista dos
-//! jogadores em cada passo da partida (ADR 0018, fatia a).
+//! evento e de cada intenção, uma partida curta pelas chamadas do servidor, as leituras recusadas, a vista dos
+//! jogadores em cada passo da partida (ADR 0018, fatia a) e o lote dos jogadores em cada passo (fatia b).
 //!
 //! O teste gera tudo pelo motor e confere byte a byte com os arquivos. Com `MESA_FIXTURES=regravar`, ele regrava
 //! os arquivos em vez de conferir. Os arquivos nunca se editam à mão (veja o `LEIA-ME.md` da pasta).
@@ -1085,6 +1085,79 @@ fn views(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// O lote dos jogadores em cada passo do cenário, encadeado pela vista que o servidor guarda (ADR 0018, fatia b),
+/// e as leituras recusadas do lote e dos eventos.
+fn batches(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut before = String::new();
+    for (n, snap) in s.snapshots.iter().enumerate() {
+        let events = format!("[{}]", s.events[n].join(","));
+        let reply = wire::filter(&before, snap, &s.map_json, "jogadores", &events);
+        let got = json(&reply);
+        let view = got
+            .get("vista")
+            .map(text)
+            .unwrap_or_else(|| bad(&format!("lote {n}: {reply}")));
+        // a prova central, pela chamada do navegador
+        if let Some(lot) = got.get("lote").filter(|l| !l.is_null()) {
+            let applied = wire::apply_batch(&before, &text(lot));
+            if !before.is_empty() {
+                assert_eq!(
+                    applied,
+                    format!(r#"{{"vista":{view},"hash_visao":{}}}"#, got["hash_visao"]),
+                    "lote {n}"
+                );
+            }
+        } else {
+            assert_eq!(view, before, "lote nulo {n}");
+        }
+        let previous = if before.is_empty() {
+            "null".to_string()
+        } else {
+            before.clone()
+        };
+        files.insert(
+            format!("lotes/{n:02}.json"),
+            format!(
+                r#"{{"chamada":"filtrar","vista_anterior":{previous},"instantaneo_passo":{n},"audiencia":"jogadores","eventos_passo":{n},"resposta":{reply}}}"#
+            ),
+        );
+        before = view;
+    }
+    let base = &s.snapshots[4];
+    let reply = wire::filter("", base, &s.map_json, "jogadores", "[{}]");
+    assert_eq!(json(&reply)["erro"], "eventos_invalidos", "{reply}");
+    files.insert(
+        "recusas/filtrar-eventos-invalidos.json".to_string(),
+        format!(
+            r#"{{"chamada":"filtrar","vista_anterior_texto":"","instantaneo_passo":4,"audiencia":"jogadores","eventos_texto":"[{{}}]","resposta":{reply}}}"#
+        ),
+    );
+    // a mesma peça em sumiu e em apareceu
+    let view = wire::view(base, &s.map_json, "jogadores", "");
+    let view = text(&json(&view)["vista"]);
+    let lot = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[{"op":"sumiu","peca":1},{"op":"sumiu","peca":1}],"narracao":[]}"#;
+    for (name, lot, code) in [
+        ("lote-repetido", lot, "lote_invalido"),
+        (
+            "lote-que-nao-casa",
+            r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[{"op":"sumiu","peca":9}],"narracao":[]}"#,
+            "lote_nao_casa",
+        ),
+    ] {
+        let reply = wire::apply_batch(&view, lot);
+        assert_eq!(json(&reply)["erro"], code, "{reply}");
+        let lot = serde_json::to_string(lot).unwrap_or_else(|e| bad(&format!("{e}")));
+        files.insert(
+            format!("recusas/{name}.json"),
+            format!(
+                r#"{{"chamada":"aplicar_lote","vista":{view},"lote_texto":{lot},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
 fn all_files() -> BTreeMap<String, String> {
     let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
     let map_json = map.to_json();
@@ -1110,6 +1183,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(refusals(&s));
     files.extend(accepted(&s));
     files.extend(views(&s));
+    files.extend(batches(&s));
     files.extend(s.files);
     files
 }

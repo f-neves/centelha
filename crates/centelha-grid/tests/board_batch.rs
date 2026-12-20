@@ -1,0 +1,1011 @@
+//! O lote da vista (ADR 0018, fatia b): a diferença, a narração, o lote nulo, a vista inteira, o JSON estrito do
+//! lote e as chamadas `filter` e `apply_batch`. A prova central: aplicar o lote à vista anterior dá a vista nova,
+//! byte a byte, tanto para duas vistas quaisquer quanto ao longo de uma partida sorteada. E a do vazamento: o que o
+//! Mestre faz longe da vista não deixa lote, e não muda um byte do lote seguinte.
+
+use centelha_grid::board::batch::{
+    BatchError, Change, ViewBatch, apply_batch, canonical, diff, filter,
+};
+use centelha_grid::board::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, View, project};
+use centelha_grid::board::wire::{
+    self, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
+};
+use centelha_grid::board::{Board, Event, EventKind, Intent, Owner, Piece, Role, apply, validate};
+use centelha_grid::clock::{Action, ActionKind, DeclareKey, Mode, Pace};
+use centelha_grid::door::DoorAction;
+use centelha_grid::ground::Support;
+use centelha_grid::map::{DoorState, Map};
+use centelha_grid::tick::Order;
+use centelha_grid::timing::{Timing, TimingPhase};
+use centelha_grid::{Dir, Point};
+use proptest::prelude::*;
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("{what}")
+}
+
+fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
+}
+
+fn dir(x: i32, y: i32) -> Dir {
+    Dir::new(x, y).unwrap_or_else(|_| bad("direção"))
+}
+
+/// A sala: a parede em x = 500 com o muro comum (0) de y 0 a 400, a porta comum fechada (1) de 400 a 500, a
+/// secreta fechada (2) de 500 a 600 e o muro comum (3) de 600 a 1.000; e uma parede de lado (4), de (0, 300) a
+/// (480, 300), que tapa a vista do canto de cima.
+fn room() -> Map {
+    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+        "muros": [{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true},
+        {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 500], "ate": [500, 600], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "todos"},
+        {"de": [500, 600], "ate": [500, 1000], "espessura": 10, "tapa": true},
+        {"de": [0, 300], "ate": [480, 300], "espessura": 10, "tapa": true}], "beiras": []}"#;
+    Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+}
+
+fn piece(x: i32, y: i32, owner: Owner) -> Piece {
+    Piece {
+        pos: p(x, y),
+        radius: 25,
+        facing: dir(1, 0),
+        standing: true,
+        side: u32::from(owner == Owner::Master),
+        overhead_lift: 10,
+        reach: 100,
+        height: 170,
+        support: Support::Biped,
+        owner,
+        pace: Pace {
+            movement_cm: 250,
+            dash_cm: 600,
+            run_cm: 900,
+        },
+        key: Some(DeclareKey {
+            initiative: 0,
+            wits: 3,
+            alertness: 2,
+            dexterity: 4,
+            roll: 0,
+        }),
+    }
+}
+
+fn strike() -> Action {
+    Action {
+        timing: Timing::new(2, 1, 2).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    }
+}
+
+/// Valida e aplica: os eventos da intenção.
+fn act(b: &mut Board, m: &Map, role: Role, intent: &Intent) -> Vec<Event> {
+    let events =
+        validate(b, m, role, intent).unwrap_or_else(|why| bad(&format!("{intent:?}: {why}")));
+    for e in &events {
+        apply(b, m, e).unwrap_or_else(|why| bad(&format!("{e:?}: {why}")));
+    }
+    events
+}
+
+fn master(b: &mut Board, m: &Map, intent: &Intent) -> Vec<Event> {
+    act(b, m, Role::Master, intent)
+}
+
+fn to(b: &mut Board, m: &Map, id: u32, x: i32, y: i32) -> Vec<Event> {
+    master(
+        b,
+        m,
+        &Intent::Reposition {
+            piece: id,
+            to: p(x, y),
+        },
+    )
+}
+
+fn door(b: &mut Board, m: &Map, wall: usize, action: DoorAction) -> Vec<Event> {
+    master(
+        b,
+        m,
+        &Intent::Door {
+            piece: None,
+            wall,
+            action,
+        },
+    )
+}
+
+fn view(b: &Board, m: &Map, before: Option<&View>) -> View {
+    project(b, m, Audience::Players, before)
+}
+
+fn json(v: &View) -> String {
+    view_to_json(v).unwrap_or_else(|e| bad(&format!("{e}")))
+}
+
+fn batch_json(b: &ViewBatch) -> String {
+    batch_to_json(b).unwrap_or_else(|e| bad(&format!("{e}")))
+}
+
+/// O lote, com a prova central conferida: aplicado à vista anterior, dá a vista nova, byte a byte.
+fn step(prev: &View, b: &Board, m: &Map, events: &[Event]) -> (Option<ViewBatch>, View) {
+    let (batch, new) = filter(Some(prev), b, m, Audience::Players, events);
+    assert_eq!(new, view(b, m, Some(prev)));
+    match &batch {
+        Some(lot) => {
+            let got = apply_batch(prev, lot).unwrap_or_else(|e| bad(&format!("{e}")));
+            assert_eq!(json(&got), json(&new));
+            assert_eq!(got.hash(), new.hash());
+        }
+        None => assert_eq!(json(prev), json(&new)),
+    }
+    (batch, new)
+}
+
+fn narration(b: &Option<ViewBatch>) -> Vec<EventKind> {
+    match b {
+        Some(ViewBatch::Diff { narration, .. }) => narration.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn changes(b: &Option<ViewBatch>) -> Vec<Change> {
+    match b {
+        Some(ViewBatch::Diff { changes, .. }) => changes.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// A sala com o jogador 7 (peça 1) diante da porta comum, o jogador 8 (peça 2) embaixo, o NPC 3 do outro lado da
+/// porta, o NPC 4 longe da vista do outro lado e o NPC 5 atrás da parede de lado.
+fn table() -> (Map, Board) {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    for (id, x, y, owner) in [
+        (1, 300, 450, Owner::Player(7)),
+        (2, 300, 800, Owner::Player(8)),
+        (3, 700, 450, Owner::Master),
+        (4, 800, 150, Owner::Master),
+        (5, 300, 150, Owner::Master),
+    ] {
+        master(
+            &mut b,
+            &m,
+            &Intent::Place {
+                piece: id,
+                body: piece(x, y, owner),
+            },
+        );
+    }
+    (m, b)
+}
+
+fn ids(v: &View) -> Vec<u32> {
+    v.pieces.iter().map(|q| q.piece).collect()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// À mão
+
+/// Cada operação da diferença, na ordem canônica: o Tick, a peça que some (e a marca dela), a que aparece, a que
+/// muda e as portas.
+#[test]
+fn the_changes() {
+    let (m, mut b) = table();
+    let v0 = view(&b, &m, None);
+    assert_eq!(ids(&v0), [1, 2]);
+    // a porta abre à vista: as portas mudam, e o NPC 3 aparece
+    let e = door(&mut b, &m, 1, DoorAction::Open);
+    let (lot, v1) = step(&v0, &b, &m, &e);
+    let c = changes(&lot);
+    assert!(
+        matches!(c.as_slice(), [Change::Appeared(q), Change::Doors(d)]
+        if q.piece == 3 && d.len() == 1 && d[0].state == DoorState::Open)
+    );
+    assert!(narration(&lot).is_empty(), "a porta não se narra");
+    // o NPC 3 vira: muda
+    let e = master(
+        &mut b,
+        &m,
+        &Intent::Face {
+            piece: 3,
+            facing: dir(0, 1),
+        },
+    );
+    let (lot, v2) = step(&v1, &b, &m, &e);
+    assert!(matches!(changes(&lot).as_slice(), [Change::Changed(q)] if q.piece == 3));
+    assert!(narration(&lot).is_empty());
+    // o NPC 3 sai da vista dos dois jogadores: some, e a marca nasce
+    let e = to(&mut b, &m, 3, 900, 100);
+    let (lot, v3) = step(&v2, &b, &m, &e);
+    assert_eq!(
+        changes(&lot),
+        [
+            Change::Vanished(3),
+            Change::Marked(LastSeen {
+                piece: 3,
+                pos: p(700, 450),
+                tick: 1
+            })
+        ]
+    );
+    // volta: aparece, e a marca sai
+    let e = to(&mut b, &m, 3, 700, 480);
+    let (lot, _) = step(&v3, &b, &m, &e);
+    assert!(
+        matches!(changes(&lot).as_slice(), [Change::Appeared(q), Change::Unmarked(3)]
+        if q.piece == 3)
+    );
+}
+
+/// A revelação da secreta à vista troca a lista inteira das portas: os números dos muros do mapa dos jogadores
+/// mudam.
+#[test]
+fn the_reveal_swaps_the_doors() {
+    let (m, mut b) = table();
+    door(&mut b, &m, 1, DoorAction::Open);
+    to(&mut b, &m, 1, 300, 550);
+    let v0 = view(&b, &m, None);
+    assert_eq!(v0.doors.iter().map(|d| d.wall).collect::<Vec<_>>(), [1]);
+    let e = door(&mut b, &m, 2, DoorAction::Reveal);
+    let (lot, v1) = step(&v0, &b, &m, &e);
+    assert_eq!(v1.doors.iter().map(|d| d.wall).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(changes(&lot), [Change::Doors(v1.doors.clone())]);
+    assert!(narration(&lot).is_empty());
+}
+
+/// A tabela da narração: o que vai, cortado como vai, e o que não vai.
+#[test]
+fn the_narration() {
+    let (m, mut b) = table();
+    let v0 = view(&b, &m, None);
+    // a movida da peça do grupo vai inteira; a reposicionada não (a diferença diz)
+    let e = act(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(300, 450), p(350, 450)],
+            expect: p(300, 450),
+        },
+    );
+    let (lot, v1) = step(&v0, &b, &m, &e);
+    assert_eq!(narration(&lot), [e[0].kind.clone()]);
+    let e = to(&mut b, &m, 1, 300, 450);
+    let (lot, v2) = step(&v1, &b, &m, &e);
+    assert!(narration(&lot).is_empty());
+    assert!(matches!(changes(&lot).as_slice(), [Change::Changed(q)] if q.piece == 1));
+    // a movida do NPC escondido: nada
+    let e = master(
+        &mut b,
+        &m,
+        &Intent::Move {
+            piece: 4,
+            route: vec![p(800, 150), p(800, 250)],
+            expect: p(800, 150),
+        },
+    );
+    let (lot, v2) = step(&v2, &b, &m, &e);
+    assert_eq!(lot, None);
+    // a entrada: só as peças do grupo
+    let e = master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5), (4, 12, 4), (5, 12, 3)],
+        },
+    );
+    let (lot, v3) = step(&v2, &b, &m, &e);
+    let narrated = narration(&lot);
+    assert!(
+        matches!(narrated.as_slice(), [EventKind::Entered { entries }]
+        if entries.iter().map(|x| x.piece).collect::<Vec<_>>() == [1, 2]),
+        "{narrated:?}"
+    );
+    // a ordem da peça do grupo vai; a do NPC escondido, não
+    let go = |id| Intent::Order {
+        piece: id,
+        order: Order::GoTo {
+            dest: p(300, 420),
+            speed: 100,
+            jump: false,
+        },
+    };
+    let e = act(&mut b, &m, Role::Player(7), &go(1));
+    let (lot, v4) = step(&v3, &b, &m, &e);
+    assert_eq!(narration(&lot), [e[0].kind.clone()]);
+    let e = master(
+        &mut b,
+        &m,
+        &Intent::Order {
+            piece: 4,
+            order: Order::GoTo {
+                dest: p(800, 200),
+                speed: 100,
+                jump: false,
+            },
+        },
+    );
+    let (lot, v4) = step(&v4, &b, &m, &e);
+    assert_eq!(lot, None);
+    // o relógio da peça do grupo vai
+    let e = act(
+        &mut b,
+        &m,
+        Role::Player(8),
+        &Intent::Declare {
+            piece: 2,
+            action: strike(),
+        },
+    );
+    let (lot, v5) = step(&v4, &b, &m, &e);
+    assert_eq!(narration(&lot), [e[0].kind.clone()]);
+    // o NPC escondido declara: nada
+    let e = master(
+        &mut b,
+        &m,
+        &Intent::Declare {
+            piece: 5,
+            action: strike(),
+        },
+    );
+    let (lot, v5) = step(&v5, &b, &m, &e);
+    assert_eq!(lot, None);
+    // o Tick fecha: o Tick, sem as posições, só as recusas e os saltos do grupo
+    let e = master(&mut b, &m, &Intent::CloseTick);
+    let (lot, _) = step(&v5, &b, &m, &e);
+    let Some(EventKind::TickClosed {
+        tick, positions, ..
+    }) = narration(&lot).first().cloned()
+    else {
+        bad::<()>(&format!("{lot:?}"));
+        return;
+    };
+    assert_eq!(tick, 1);
+    assert!(positions.is_empty());
+    assert!(changes(&lot).contains(&Change::Tick(2)));
+}
+
+/// A ordem da peça do jogador, dada pelo Mestre, mirando uma peça que o grupo não vê: não vai na narração, e o
+/// lote é o mesmo que mirando outra peça escondida e o mesmo que sem a ordem (nenhum). Mirando a peça vista, vai.
+#[test]
+fn the_order_at_a_hidden_target() {
+    let (m, mut b) = table();
+    door(&mut b, &m, 1, DoorAction::Open);
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 3), (3, 10, 0), (4, 11, 0), (5, 9, 0)],
+        },
+    );
+    let v0 = view(&b, &m, None);
+    assert_eq!(ids(&v0), [1, 2, 3]);
+    let at = |target| Intent::Order {
+        piece: 1,
+        order: Order::Approach {
+            target,
+            speed: 100,
+            jump: false,
+        },
+    };
+    let mut lots = Vec::new();
+    for target in [4, 5] {
+        let mut c = b.clone();
+        let e = master(&mut c, &m, &at(target));
+        let (lot, _) = step(&v0, &c, &m, &e);
+        lots.push(lot.as_ref().map(batch_json));
+    }
+    assert_eq!(lots, [None, None]);
+    let mut c = b.clone();
+    let e = master(&mut c, &m, &at(3));
+    let (lot, _) = step(&v0, &c, &m, &e);
+    assert_eq!(narration(&lot), [e[0].kind.clone()]);
+}
+
+/// Sem a vista anterior, ou com um `desfeito` entre os eventos, o lote é a vista inteira.
+#[test]
+fn the_whole_view() {
+    let (m, b) = table();
+    let (lot, v) = filter(None, &b, &m, Audience::Players, &[]);
+    assert_eq!(lot, Some(ViewBatch::Whole(v.clone())));
+    let undone = Event {
+        v: 1,
+        seq: 9,
+        kind: EventKind::Reverted { seq: 8 },
+    };
+    let (lot, w) = filter(Some(&v), &b, &m, Audience::Players, &[undone]);
+    assert_eq!(w, v);
+    assert_eq!(lot, Some(ViewBatch::Whole(v.clone())));
+    let text = batch_json(&ViewBatch::Whole(v.clone()));
+    assert_eq!(
+        text,
+        format!(
+            r#"{{"v":1,"tipo":"vista","audiencia":"jogadores","vista":{}}}"#,
+            json(&v)
+        )
+    );
+    assert_eq!(apply_batch(&v, &ViewBatch::Whole(v.clone())), Ok(v));
+}
+
+/// O lote que não casa com a vista não se aplica: o navegador pede a vista inteira.
+#[test]
+fn the_batch_that_does_not_fit() {
+    let (m, mut b) = table();
+    door(&mut b, &m, 1, DoorAction::Open);
+    let mut v = view(&b, &m, None);
+    v.marks.push(LastSeen {
+        piece: 9,
+        pos: p(10, 10),
+        tick: 1,
+    });
+    let one = v.pieces[0];
+    let mut moved = one;
+    moved.pos = p(301, 450);
+    let mark = v.marks[0];
+    let lot = |changes: Vec<Change>| ViewBatch::Diff {
+        audience: Audience::Players,
+        changes,
+        narration: Vec::new(),
+    };
+    let doors = v.doors.clone();
+    for (changes, why) in [
+        (vec![Change::Tick(v.tick)], BatchError::Same),
+        (vec![Change::Vanished(8)], BatchError::Missing),
+        (vec![Change::Appeared(one)], BatchError::Missing),
+        (
+            vec![Change::Changed(SeenPiece { piece: 8, ..one })],
+            BatchError::Missing,
+        ),
+        (vec![Change::Changed(one)], BatchError::Same),
+        (vec![Change::Unmarked(8)], BatchError::Missing),
+        (vec![Change::Marked(mark)], BatchError::Same),
+        (vec![Change::Doors(doors)], BatchError::Same),
+        (
+            vec![Change::Appeared(SeenPiece { piece: 9, ..one })],
+            BatchError::MarkInView,
+        ),
+        (
+            vec![Change::Marked(LastSeen { piece: 1, ..mark })],
+            BatchError::MarkInView,
+        ),
+        (
+            vec![Change::Changed(moved), Change::Tick(5)],
+            BatchError::Order,
+        ),
+        (
+            vec![
+                Change::Vanished(1),
+                Change::Appeared(SeenPiece { piece: 1, ..one }),
+            ],
+            BatchError::Order,
+        ),
+        (
+            vec![Change::Unmarked(9), Change::Marked(mark)],
+            BatchError::Order,
+        ),
+        (vec![Change::Tick(5), Change::Tick(6)], BatchError::Order),
+        (Vec::new(), BatchError::Empty),
+    ] {
+        assert_eq!(
+            apply_batch(&v, &lot(changes.clone())),
+            Err(why),
+            "{changes:?}"
+        );
+    }
+    // e o que casa
+    let got = apply_batch(&v, &lot(vec![Change::Tick(5), Change::Changed(moved)]))
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!((got.tick, got.pieces[0].pos), (5, p(301, 450)));
+    // a narração sozinha se aplica e não muda a vista
+    let only = ViewBatch::Diff {
+        audience: Audience::Players,
+        changes: Vec::new(),
+        narration: vec![EventKind::Removed { piece: 1 }],
+    };
+    assert_eq!(apply_batch(&v, &only), Ok(v.clone()));
+    assert!(!canonical(&[Change::Doors(Vec::new()), Change::Tick(1)]));
+}
+
+/// O JSON do lote: canônico, lido e escrito de novo dá o mesmo texto, e a leitura é estrita.
+#[test]
+fn the_batch_json() {
+    let (m, mut b) = table();
+    let v0 = view(&b, &m, None);
+    let e = act(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(300, 450), p(350, 450)],
+            expect: p(300, 450),
+        },
+    );
+    let (lot, _) = step(&v0, &b, &m, &e);
+    let lot = lot.unwrap_or_else(|| bad("lote"));
+    let text = batch_json(&lot);
+    assert!(
+        text.starts_with(
+            r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[{"op":"mudou","peca":{"peca":1,"pos":[350,450],"#
+        ),
+        "{text}"
+    );
+    assert!(
+        text.ends_with(
+            r#""narracao":[{"tipo":"movida","peca":1,"caminho":[[300,450],[350,450]],"custo":50000}]}"#
+        ),
+        "{text}"
+    );
+    assert_eq!(batch_from_json(&text), Ok(lot.clone()));
+    // cada op, ida e volta
+    let one = v0.pieces[0];
+    let all = ViewBatch::Diff {
+        audience: Audience::Players,
+        changes: vec![
+            Change::Tick(3),
+            Change::Vanished(2),
+            Change::Appeared(SeenPiece { piece: 4, ..one }),
+            Change::Changed(SeenPiece { own: None, ..one }),
+            Change::Unmarked(4),
+            Change::Marked(LastSeen {
+                piece: 2,
+                pos: p(5, 6),
+                tick: 2,
+            }),
+            Change::Doors(vec![KnownDoor {
+                wall: 1,
+                ends: (p(500, 400), p(500, 500)),
+                state: DoorState::Open,
+            }]),
+        ],
+        narration: Vec::new(),
+    };
+    let t = batch_json(&all);
+    assert_eq!(batch_from_json(&t), Ok(all.clone()), "{t}");
+    assert_eq!(
+        t.split(r#""op":""#)
+            .skip(1)
+            .map(|s| s.split('"').next().unwrap_or(""))
+            .collect::<Vec<_>>(),
+        [
+            "tick",
+            "sumiu",
+            "apareceu",
+            "mudou",
+            "sem_marca",
+            "marca",
+            "portas"
+        ]
+    );
+    let refused = [
+        text.replace(r#""v":1"#, r#""v":2"#),
+        text.replace("jogadores", "mestre"),
+        text.replace(r#""tipo":"diferenca""#, r#""tipo":"outra""#),
+        text.replace(r#""op":"mudou""#, r#""op":"virou""#),
+        text.replace(r#""tipo":"movida""#, r#""tipo":"porta""#),
+        text.replace(r#"{"tipo":"movida","#, r#"{"seq":3,"tipo":"movida","#),
+        text.replace(r#","narracao":["#, r#","extra":1,"narracao":["#),
+        // a mesma peça em sumiu e em apareceu
+        t.replace(r#"{"op":"sumiu","peca":2}"#, r#"{"op":"sumiu","peca":4}"#),
+        // fora de ordem
+        t.replace(r#"{"op":"tick","tick":3},"#, "")
+            .replace(r#""diferenca":["#, r#""diferenca":[{"op":"marca","peca":9,"pos":[1,1],"tick":1},"#),
+        // a mesma marca em sem_marca e em marca
+        t.replace(r#"{"op":"sem_marca","peca":4}"#, r#"{"op":"sem_marca","peca":2}"#),
+        // o lote vazio
+        r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[]}"#.to_string(),
+        // o tick narrado com as posições
+        r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"tick","tick":1,"posicoes":[],"recusas":[],"saltos":[]}]}"#.to_string(),
+        "x".repeat(8 * 1024 * 1024 + 1),
+    ];
+    for r in &refused {
+        assert!(batch_from_json(r).is_err(), "{}", &r[..r.len().min(300)]);
+    }
+    let tick = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"tick","tick":1,"recusas":[],"saltos":[]}]}"#;
+    assert!(batch_from_json(tick).is_ok());
+}
+
+/// As chamadas `filter` e `apply_batch`: as respostas e os erros.
+#[test]
+fn the_calls() {
+    let (m, mut b) = table();
+    let map_json = m.to_json();
+    let v0 = view(&b, &m, None);
+    let prev = json(&v0);
+    let e = to(&mut b, &m, 1, 320, 450);
+    let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    let events = format!(
+        "[{}]",
+        e.iter()
+            .map(|x| event_to_json(x).unwrap_or_else(|e| bad(&format!("{e}"))))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    let (lot, v1) = step(&v0, &b, &m, &e);
+    let lot = batch_json(&lot.unwrap_or_else(|| bad("lote")));
+    let reply = wire::filter(&prev, &snapshot, &map_json, "jogadores", &events);
+    assert_eq!(
+        reply,
+        format!(
+            r#"{{"lote":{lot},"vista":{},"hash_visao":"{}"}}"#,
+            json(&v1),
+            view_hash_text(&v1)
+        )
+    );
+    assert_eq!(
+        wire::apply_batch(&prev, &lot),
+        format!(
+            r#"{{"vista":{},"hash_visao":"{}"}}"#,
+            json(&v1),
+            view_hash_text(&v1)
+        )
+    );
+    // sem a vista anterior, a inteira; sem mudança, o lote nulo
+    let whole = wire::filter("", &snapshot, &map_json, "jogadores", &events);
+    assert!(
+        whole.starts_with(r#"{"lote":{"v":1,"tipo":"vista","#),
+        "{whole}"
+    );
+    let none = wire::filter(&json(&v1), &snapshot, &map_json, "jogadores", "[]");
+    assert!(none.starts_with(r#"{"lote":null,"vista":"#), "{none}");
+    let code = |reply: String| {
+        serde_json::from_str::<serde_json::Value>(&reply)
+            .ok()
+            .and_then(|r| r.get("erro").and_then(|c| c.as_str()).map(str::to_string))
+    };
+    let cases = [
+        (
+            wire::filter(&prev, &snapshot, &map_json, "mestre", &events),
+            "audiencia_invalida",
+        ),
+        (
+            wire::filter("{}", &snapshot, &map_json, "jogadores", &events),
+            "vista_invalida",
+        ),
+        (
+            wire::filter(&prev, &snapshot, &map_json, "jogadores", "{}"),
+            "eventos_invalidos",
+        ),
+        (
+            wire::filter(&prev, b"CGB", &map_json, "jogadores", &events),
+            "instantaneo_invalido",
+        ),
+        (wire::apply_batch("{}", &lot), "vista_invalida"),
+        (wire::apply_batch(&prev, "{}"), "lote_invalido"),
+        (wire::apply_batch(&json(&v1), &lot), "lote_nao_casa"),
+    ];
+    for (reply, want) in cases {
+        assert_eq!(code(reply.clone()).as_deref(), Some(want), "{reply}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// As propriedades
+
+/// Uma vista sorteada, válida pelo leitor: as peças 1 a 8, cada uma fora, na vista ou com marca; as portas nos
+/// muros 0 a 3.
+fn arb_view() -> impl Strategy<Value = View> {
+    (
+        1..4_u32,
+        prop::collection::vec(
+            (0..3_u8, 0..3_i32, any::<bool>(), any::<bool>(), 0..2_u32),
+            8,
+        ),
+        prop::collection::vec(prop::option::of((0..2_i32, any::<bool>())), 4),
+    )
+        .prop_map(|(tick, slots, doors)| {
+            let mut v = View {
+                audience: Audience::Players,
+                tick,
+                pieces: Vec::new(),
+                doors: Vec::new(),
+                marks: Vec::new(),
+            };
+            for (i, &(state, k, standing, own, side)) in slots.iter().enumerate() {
+                let id = u32::try_from(i).unwrap_or(0) + 1;
+                match state {
+                    0 => {}
+                    1 => v.pieces.push(SeenPiece {
+                        piece: id,
+                        pos: p(100 * k, 50),
+                        facing: if side == 0 { dir(1, 0) } else { dir(0, 1) },
+                        radius: 25,
+                        height: 170,
+                        side,
+                        standing,
+                        support: Support::Biped,
+                        own: own.then_some(Own {
+                            owner: 7,
+                            reach: 100 + k,
+                            pace: Pace {
+                                movement_cm: 250,
+                                dash_cm: 600,
+                                run_cm: 900,
+                            },
+                            phase: (k == 2).then_some(TimingPhase::Blow(side)),
+                        }),
+                    }),
+                    _ => v.marks.push(LastSeen {
+                        piece: id,
+                        pos: p(10 * k, 5),
+                        tick: side + 1,
+                    }),
+                }
+            }
+            for (w, d) in doors.iter().enumerate() {
+                if let Some((e, open)) = d {
+                    let y = i32::try_from(w).unwrap_or(0) * 100;
+                    v.doors.push(KnownDoor {
+                        wall: w,
+                        ends: (p(500, y + e * 10), p(500, y + 100)),
+                        state: if *open {
+                            DoorState::Open
+                        } else {
+                            DoorState::Closed
+                        },
+                    });
+                }
+            }
+            v
+        })
+}
+
+/// Uma intenção sorteada: o tipo, a peça, um lugar, um muro e um sinal.
+type Pick = (u8, u32, i32, i32, usize, bool);
+
+fn arb_pick() -> impl Strategy<Value = Pick> {
+    (
+        0..11_u8,
+        1..7_u32,
+        30..970_i32,
+        30..970_i32,
+        0..5_usize,
+        any::<bool>(),
+    )
+}
+
+/// A intenção e quem a faz.
+fn intent_of(b: &Board, &(kind, id, x, y, wall, flag): &Pick) -> (Role, Intent) {
+    let owner = b.pieces().get(id).map(|q| q.owner);
+    let player = match owner {
+        Some(Owner::Player(n)) if flag => Role::Player(n),
+        _ => Role::Master,
+    };
+    let other = id % 6 + 1;
+    let intent = match kind {
+        0 => Intent::Reposition {
+            piece: id,
+            to: p(x, y),
+        },
+        1 => Intent::Face {
+            piece: id,
+            facing: if flag { dir(0, 1) } else { dir(-1, 0) },
+        },
+        2 => Intent::Door {
+            piece: None,
+            wall,
+            action: [DoorAction::Open, DoorAction::Close, DoorAction::Reveal]
+                [usize::try_from(x).unwrap_or(0) % 3],
+        },
+        3 => {
+            let from = b.pieces().get(id).map_or(p(x, y), |q| q.pos);
+            Intent::Move {
+                piece: id,
+                route: vec![from, p(x, y)],
+                expect: from,
+            }
+        }
+        4 => Intent::Initiative {
+            rolls: b
+                .pieces()
+                .iter()
+                .map(|(&n, _)| (n, i32::try_from(n).unwrap_or(0) + 5, 0))
+                .collect(),
+        },
+        5 => Intent::Order {
+            piece: id,
+            order: Order::GoTo {
+                dest: p(x, y),
+                speed: 100,
+                jump: false,
+            },
+        },
+        6 => Intent::Order {
+            piece: id,
+            order: Order::Approach {
+                target: other,
+                speed: 100,
+                jump: false,
+            },
+        },
+        7 => Intent::CloseTick,
+        8 => Intent::Remove { piece: id },
+        9 => Intent::Place {
+            piece: id,
+            body: piece(
+                x,
+                y,
+                if flag {
+                    Owner::Player(9)
+                } else {
+                    Owner::Master
+                },
+            ),
+        },
+        _ => Intent::Declare {
+            piece: id,
+            action: strike(),
+        },
+    };
+    (player, intent)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    /// A prova central nas vistas sorteadas: a diferença de `a` para `b`, aplicada a `a`, dá `b`, com o mesmo JSON
+    /// e o mesmo hash; e o lote lido do próprio JSON é o mesmo.
+    #[test]
+    fn the_diff_gives_the_new_view(a in arb_view(), b in arb_view()) {
+        let changes = diff(&a, &b);
+        prop_assert!(canonical(&changes));
+        if changes.is_empty() {
+            prop_assert_eq!(json(&a), json(&b));
+        } else {
+            let lot = ViewBatch::Diff { audience: Audience::Players, changes, narration: Vec::new() };
+            let text = batch_json(&lot);
+            prop_assert_eq!(batch_from_json(&text), Ok(lot.clone()));
+            let got = apply_batch(&a, &lot).unwrap_or_else(|e| bad(&format!("{e}")));
+            prop_assert_eq!(json(&got), json(&b));
+            prop_assert_eq!(got.hash(), b.hash());
+            // e pela chamada
+            prop_assert_eq!(
+                wire::apply_batch(&json(&a), &text),
+                format!(r#"{{"vista":{},"hash_visao":"{}"}}"#, json(&b), view_hash_text(&b))
+            );
+        }
+    }
+
+    /// A prova central numa partida sorteada: a cada intenção que vale, o lote aplicado à vista anterior dá a vista
+    /// nova, byte a byte; o lote nulo vem só com a vista igual; a narração nunca traz o `seq` nem peça fora do grupo
+    /// e da vista nova; e a chamada `filter` responde o mesmo lote.
+    #[test]
+    fn the_game_batches(picks in prop::collection::vec(arb_pick(), 1..24)) {
+        let (m, mut b) = table();
+        let map_json = m.to_json();
+        let mut prev = view(&b, &m, None);
+        for pick in &picks {
+            let (role, intent) = intent_of(&b, pick);
+            let Ok(events) = validate(&b, &m, role, &intent) else {
+                continue;
+            };
+            for e in &events {
+                apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+            }
+            let (lot, new) = step(&prev, &b, &m, &events);
+            let party_or_seen = |id: u32| {
+                b.pieces().get(id).is_some_and(|q| matches!(q.owner, Owner::Player(_)))
+                    || new.pieces.iter().any(|q| q.piece == id)
+            };
+            let text = lot.as_ref().map(batch_json);
+            if let Some(t) = &text {
+                prop_assert!(!t.contains(r#""seq""#), "{}", t);
+                prop_assert_eq!(batch_from_json(t).ok(), lot.clone());
+            }
+            for k in narration(&lot) {
+                let ids: Vec<u32> = match &k {
+                    EventKind::Moved { piece, .. } => vec![*piece],
+                    EventKind::Ordered { piece, order } => {
+                        let mut v = vec![*piece];
+                        if let Order::Approach { target, .. } | Order::Follow { target, .. } = order {
+                            v.push(*target);
+                        }
+                        v
+                    }
+                    EventKind::Entered { entries } => entries.iter().map(|x| x.piece).collect(),
+                    EventKind::TickClosed { positions, refused, drops, .. } => {
+                        prop_assert!(positions.is_empty());
+                        refused.iter().map(|x| x.0).chain(drops.iter().map(|x| x.0)).collect()
+                    }
+                    EventKind::Clock(_) => Vec::new(),
+                    other => {
+                        prop_assert!(false, "{:?}", other);
+                        Vec::new()
+                    }
+                };
+                prop_assert!(ids.iter().all(|&id| party_or_seen(id)), "{:?}", k);
+            }
+            let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+            let list = format!(
+                "[{}]",
+                events
+                    .iter()
+                    .map(|x| event_to_json(x).unwrap_or_else(|e| bad(&format!("{e}"))))
+                    .collect::<Vec<_>>()
+                    .join(",")
+            );
+            prop_assert_eq!(
+                wire::filter(&json(&prev), &snapshot, &map_json, "jogadores", &list),
+                format!(
+                    r#"{{"lote":{},"vista":{},"hash_visao":"{}"}}"#,
+                    text.unwrap_or_else(|| "null".to_string()),
+                    json(&new),
+                    view_hash_text(&new)
+                )
+            );
+            prev = new;
+        }
+    }
+
+    /// O vazamento: o Mestre anda e vira as peças escondidas para lugares escondidos e abre a secreta longe da
+    /// vista. Cada uma dessas intenções dá lote nulo; e o lote da intenção seguinte do jogador é o mesmo, byte a
+    /// byte, com ou sem elas (o `seq` andou, e não aparece).
+    #[test]
+    fn the_hidden_leaves_no_batch(
+        moves in prop::collection::vec((3..6_u32, 520..970_i32, 30..380_i32, any::<bool>()), 1..8),
+        secret in any::<bool>(),
+        turn in any::<bool>(),
+    ) {
+        let (m, base) = table();
+        let v0 = view(&base, &m, None);
+        let mut hidden = base.clone();
+        let mut prev = v0.clone();
+        for &(id, x, y, face) in &moves {
+            let intent = if face {
+                Intent::Face { piece: id, facing: dir(0, -1) }
+            } else {
+                Intent::Reposition { piece: id, to: p(x, y) }
+            };
+            let mut trial = hidden.clone();
+            let Ok(events) = validate(&trial, &m, Role::Master, &intent) else {
+                continue;
+            };
+            for e in &events {
+                apply(&mut trial, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+            }
+            let (lot, new) = filter(Some(&prev), &trial, &m, Audience::Players, &events);
+            if ids(&new) == ids(&v0) {
+                prop_assert_eq!(lot, None);
+                hidden = trial;
+                prev = new;
+            }
+        }
+        if secret {
+            let mut trial = hidden.clone();
+            let events = door(&mut trial, &m, 2, DoorAction::Open);
+            // só vale a secreta que segue escondida (o grupo não viu o vão)
+            if trial.doors().get(2).is_some_and(|d| !d.revealed) {
+                let (lot, new) = filter(Some(&prev), &trial, &m, Audience::Players, &events);
+                prop_assert_eq!(lot, None);
+                hidden = trial;
+                prev = new;
+            }
+        }
+        prop_assert_eq!(json(&prev), json(&v0));
+        // a mesma intenção do jogador, nos dois tabuleiros
+        let intent = if turn {
+            Intent::Face { piece: 1, facing: dir(0, 1) }
+        } else {
+            Intent::Move { piece: 1, route: vec![p(300, 450), p(330, 460)], expect: p(300, 450) }
+        };
+        let lot_of = |mut b: Board, v: &View| {
+            let events = act(&mut b, &m, Role::Player(7), &intent);
+            filter(Some(v), &b, &m, Audience::Players, &events).0.as_ref().map(batch_json)
+        };
+        prop_assert_eq!(lot_of(hidden, &prev), lot_of(base, &v0));
+    }
+}

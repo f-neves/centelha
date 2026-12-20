@@ -1,6 +1,6 @@
 //! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
 //! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer`,
-//! `aplicar` e `vista`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
+//! `aplicar`, e `vista`, `filtrar` e `aplicar_lote`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
 //! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
 //! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
 //! (`tools/mesa/fixtures.mjs`).
@@ -59,5 +59,25 @@ pub mod server {
     #[wasm_bindgen(js_name = vista)]
     pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
         wire::view(snapshot, map_json, audience, previous_json)
+    }
+
+    /// O lote da audiência depois dos eventos de uma intenção, com a vista que o servidor guardou (`""` sem ela):
+    /// o `wire::filter` (ADR 0018, fatia b).
+    #[wasm_bindgen(js_name = filtrar)]
+    pub fn filter(
+        previous_json: &str,
+        snapshot: &[u8],
+        map_json: &str,
+        audience: &str,
+        events_json: &str,
+    ) -> String {
+        wire::filter(previous_json, snapshot, map_json, audience, events_json)
+    }
+
+    /// O lote aplicado à vista, como o navegador do jogador faz: o `wire::apply_batch`. Fica aqui para as fixtures
+    /// conferirem no Node e no Deno o mesmo que o navegador vai fazer.
+    #[wasm_bindgen(js_name = aplicar_lote)]
+    pub fn apply_batch(view_json: &str, batch_json: &str) -> String {
+        wire::apply_batch(view_json, batch_json)
     }
 }

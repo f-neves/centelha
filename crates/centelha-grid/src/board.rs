@@ -25,6 +25,7 @@ use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
 use crate::tick::{Body, Order};
 
+pub mod batch;
 mod intent;
 pub mod view;
 pub mod wire;
