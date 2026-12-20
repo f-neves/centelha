@@ -6,9 +6,16 @@
 //! grupo conhece, sobre o mapa dos jogadores. As peças vistas são as da vista, e as portas vistas agora se calculam
 //! sobre esse tabuleiro. A conta é a mesma do servidor: o [`super::validate`] com as peças e as portas vistas dadas.
 //!
-//! As divergências aceitas: a peça e a porta fechada que o grupo não vê não estão na vista, então a rota que o
-//! servidor corta no contato (com o `esbarrou`) passa na prévia; e o aliado escondido, olho do grupo que não está
-//! na vista, não conta para as portas vistas agora. O aliado à vista vem marcado (`aliado`) e é olho.
+//! As divergências aceitas:
+//! - a peça que o grupo não vê não está na vista, então a rota que o servidor corta nela (com o `esbarrou`) passa
+//!   na prévia;
+//! - a porta que o grupo nunca viu não tem estado na vista, e a prévia a toma como o mapa a traz: se o mapa a traz
+//!   fechada, a prévia corta a rota no contato com ela, mesmo que no servidor esteja aberta e a rota passe; se o mapa
+//!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
+//!   vem no número do mapa dos jogadores);
+//! - o aliado escondido, olho do grupo que não está na vista, não conta para as portas vistas agora.
+//!
+//! O aliado à vista vem marcado (`aliado`) e é olho.
 
 use std::collections::BTreeSet;
 

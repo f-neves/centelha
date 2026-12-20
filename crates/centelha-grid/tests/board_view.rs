@@ -4,7 +4,7 @@
 
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
-use centelha_grid::board::preview::preview;
+use centelha_grid::board::preview::{board_of, preview};
 use centelha_grid::board::view::{Audience, LastSeen, View, project, seen};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
@@ -12,14 +12,14 @@ use std::time::Instant;
 use centelha_grid::board::{
     Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
-use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
+use centelha_grid::clock::{Action, ActionKind, ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
 use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::sight::Viewer;
 use centelha_grid::tick::Order;
-use centelha_grid::timing::TimingPhase;
+use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -1685,6 +1685,24 @@ fn the_unseen_closed_door_cuts_the_route() {
             },
         ])
     );
+    // a porta do canto aberta e fora da vista: a rota passa inteira, sem esbarrar
+    let (_, open_door, _) = two_worlds(&[], false, 0, false);
+    let whole = vec![p(150, 450), p(400, 200), p(400, 55), p(100, 55)];
+    let passed = validate(
+        &open_door,
+        &m,
+        me,
+        &Intent::Move {
+            piece: 20,
+            route: whole.clone(),
+            expect: p(150, 450),
+        },
+    )
+    .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+    assert!(
+        matches!(passed.as_deref(), Ok([EventKind::Moved { path, .. }]) if *path == whole),
+        "{passed:?}"
+    );
     // a porta comum (1), fechada e à vista do grupo: a recusa do muro
     assert!(matches!(
         kinds(vec![p(150, 450), p(700, 450)]),
@@ -1751,6 +1769,197 @@ fn the_unseen_closed_door_cuts_the_route() {
         let t = good.replace(r#"{"muro":6}"#, em);
         assert!(wire::event_from_json(&t).is_err(), "devia recusar: {t}");
     }
+}
+/// A prévia segue o modo da vista (fatia c3): na simplificada, só o primeiro Tick da ação anda de graça, então a
+/// ordem da peça na Preparação do segundo Tick é recusada; no PGR, vale. A prévia e o servidor dão o mesmo.
+#[test]
+fn the_preview_follows_the_mode() {
+    let m = room();
+    for (mode, refused) in [(Mode::Pgr, false), (Mode::Simplified, true)] {
+        let mut b = Board::new(&m, mode);
+        place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+        place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+        master(
+            &mut b,
+            &m,
+            &Intent::Initiative {
+                rolls: vec![(1, 12, 6), (3, 12, 4)],
+            },
+        );
+        let declare = Intent::Declare {
+            piece: 1,
+            action: Action {
+                timing: Timing::new(3, 1, 2).unwrap_or_else(|_| bad("régua")),
+                kind: ActionKind::Strike {
+                    charge: false,
+                    jumping: false,
+                    off_hand_guard: false,
+                    dual: false,
+                    ranged: false,
+                    reload: false,
+                },
+            },
+        };
+        let events = validate(&b, &m, Role::Player(7), &declare)
+            .unwrap_or_else(|why| bad(&format!("{why}")));
+        for e in &events {
+            apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+        }
+        master(&mut b, &m, &Intent::CloseTick);
+        let order = Intent::Order {
+            piece: 1,
+            order: Order::GoTo {
+                dest: p(300, 350),
+                speed: 100,
+                jump: false,
+            },
+        };
+        let server = validate(&b, &m, Role::Player(7), &order)
+            .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+        if refused {
+            assert_eq!(server, Err(Refusal::Move(MoveRefusal::NotFirstTick)));
+        }
+        assert_eq!(server.is_err(), refused, "{mode:?}: {server:?}");
+        let view = project(&b, &m, Audience::Players, None);
+        assert_eq!(view.mode, mode);
+        let players = b.doors().players_map(&m).0;
+        assert_eq!(
+            preview(&view, &players, Role::Player(7), &order),
+            server,
+            "{mode:?}"
+        );
+    }
+}
+
+/// O aliado à vista é olho do grupo na prévia: a porta do canto, fechada, só o aliado (dentro do canto) a vê. Com
+/// ele, a rota que a cruza é recusada pelo servidor e pela prévia; sem ele, nos dois, corta no contato com o
+/// `esbarrou` no muro. Vale com as intenções à vista ou não.
+#[test]
+fn the_visible_ally_is_an_eye_in_the_preview() {
+    let m = map_with(&format!("{WALLS}, {NOOK}"));
+    // a rota para no contato com a porta, sem chegar ao aliado (que está em x = 150)
+    let across = vec![p(150, 450), p(400, 200), p(400, 55), p(215, 55)];
+    let walk = Intent::Move {
+        piece: 20,
+        route: across,
+        expect: p(150, 450),
+    };
+    for ally in [None, Some(true), Some(false)] {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 20, piece(150, 450, Owner::Player(7)));
+        if let Some(shows_intents) = ally {
+            place(&mut b, &m, 4, piece(150, 50, Owner::Master));
+            master(
+                &mut b,
+                &m,
+                &Intent::Ally {
+                    piece: 4,
+                    shows_intents,
+                },
+            );
+        }
+        let server = validate(&b, &m, Role::Player(7), &walk)
+            .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+        match ally {
+            Some(_) => assert!(matches!(server, Err(Refusal::Blocked { .. })), "{server:?}"),
+            None => assert!(
+                matches!(
+                    server.as_ref().map(|k| k.last()),
+                    Ok(Some(EventKind::Bumped {
+                        into: Bump::Wall(NOOK_DOOR),
+                        ..
+                    }))
+                ),
+                "{server:?}"
+            ),
+        }
+        let view = project(&b, &m, Audience::Players, None);
+        assert_eq!(
+            view.pieces
+                .iter()
+                .find(|q| q.piece == 4)
+                .map(|q| (q.ally, q.own.is_some())),
+            ally.map(|shows| (true, shows))
+        );
+        // o tabuleiro da prévia projeta de volta as mesmas peças (o aliado, com as intenções ou sem elas)
+        let players = b.doors().players_map(&m).0;
+        assert_eq!(
+            project(
+                &board_of(&view, &players),
+                &players,
+                Audience::Players,
+                None
+            )
+            .pieces,
+            view.pieces
+        );
+        let ours = preview(&view, &players, Role::Player(7), &walk);
+        match ally {
+            // sem aliado, o servidor corta e a prévia anda a rota inteira: a divergência aceita
+            None => assert!(ours.is_ok(), "{ours:?}"),
+            Some(_) => assert_eq!(ours, server, "{ally:?}"),
+        }
+    }
+}
+/// A peça comum à vista não é olho do grupo na prévia: uma peça do Mestre, sem ser aliada, vê a porta do canto,
+/// mas o grupo continua sem vê-la. O servidor e a prévia cortam a rota no contato com a porta, em vez de recusá-la
+/// como se a peça fosse olho.
+#[test]
+fn the_visible_plain_piece_is_not_an_eye_in_the_preview() {
+    let m = map_with(&format!("{WALLS}, {NOOK}"));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 20, piece(150, 450, Owner::Player(7)));
+    place(&mut b, &m, 4, piece(400, 55, Owner::Master));
+    let walk = Intent::Move {
+        piece: 20,
+        route: vec![p(150, 450), p(300, 300), p(300, 55), p(215, 55)],
+        expect: p(150, 450),
+    };
+    let server = validate(&b, &m, Role::Player(7), &walk)
+        .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+    assert!(
+        matches!(
+            server.as_ref().map(|k| k.last()),
+            Ok(Some(EventKind::Bumped {
+                into: Bump::Wall(NOOK_DOOR),
+                ..
+            }))
+        ),
+        "{server:?}"
+    );
+    let view = project(&b, &m, Audience::Players, None);
+    assert_eq!(
+        view.pieces.iter().find(|q| q.piece == 4).map(|q| q.ally),
+        Some(false)
+    );
+    let players = b.doors().players_map(&m).0;
+    assert_eq!(
+        project(
+            &board_of(&view, &players),
+            &players,
+            Audience::Players,
+            None
+        )
+        .pieces,
+        view.pieces
+    );
+    let ours = preview(&view, &players, Role::Player(7), &walk);
+    // a prévia corta no mesmo ponto; o muro vem no número do mapa dos jogadores, não no do Mestre
+    assert_eq!(
+        ours.as_ref().map(|k| k.first()),
+        server.as_ref().map(|k| k.first()),
+        "{ours:?}"
+    );
+    assert!(
+        matches!(
+            ours.as_ref().map(|k| k.last()),
+            Ok(Some(EventKind::Bumped {
+                into: Bump::Wall(_),
+                ..
+            }))
+        ),
+        "{ours:?}"
+    );
 }
 /// A mesma intenção do jogador em dois mundos `a` e `b`: recusada nos dois com a mesma recusa, ou aceita nos dois.
 /// No B, a aceita pode parar antes, com o esbarrou no fim (em algo que `only_b` diz que só o B tem); então o caminho
@@ -1870,8 +2079,8 @@ proptest! {
         doors in prop::collection::vec((0..7_usize, any::<bool>(), any::<bool>()), 1..6),
     ) {
         let (m, _, mut b) = two_worlds(&extra, open, ally, shut);
-        // a peça 1 vai para perto da porta comum, ao alcance dela
-        to(&mut b, &m, 1, 440, 450);
+        // a peça 1 vai para perto da porta comum, ao alcance dela e fora da rota de baixo
+        to(&mut b, &m, 1, 440, 380);
         let view = project(&b, &m, Audience::Players, None);
         // o aliado à vista vai marcado; o escondido não está na vista
         let marked = view.pieces.iter().find(|q| q.piece == 4).map(|q| (q.ally, q.own.is_some()));
@@ -1903,6 +2112,22 @@ proptest! {
             wall,
             action: if close { DoorAction::Close } else { DoorAction::Open },
         }));
+        // a porta 1 fechada e à vista (a peça 1 está junto dela): a rota que a cruza é recusada nos dois, e aberta passa
+        let through = [Intent::Move {
+            piece: 20,
+            route: vec![p(150, 450), p(150, 470), p(600, 470)],
+            expect: p(150, 450),
+        }];
+        for intent in &through {
+            let server = validate(&b, &m, Role::Player(7), intent);
+            let ours = preview(&view, &players, Role::Player(7), intent);
+            if open {
+                prop_assert!(server.is_ok() && ours.is_ok(), "{:?} {:?}", server, ours);
+            } else {
+                prop_assert!(matches!(server, Err(Refusal::Blocked { .. })), "{:?}", server);
+                prop_assert!(matches!(ours, Err(Refusal::Blocked { .. })), "{:?}", ours);
+            }
+        }
         for intent in &intents {
             let server = validate(&b, &m, Role::Player(7), intent)
                 .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>());
@@ -1915,7 +2140,6 @@ proptest! {
                         prop_assert!(cut, "{:?} {:?} {:?}", intent, x, y);
                     }
                 }
-                (Err(Refusal::Blocked { .. }), Ok(_)) if ally == 2 => {}
                 _ => prop_assert!(false, "{:?} {:?} {:?}", intent, server, ours),
             }
         }

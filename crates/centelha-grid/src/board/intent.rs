@@ -608,6 +608,7 @@ fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> 
         .collect();
     map.path_walls_with(&states)
 }
+
 /// Em que a rota do jogador esbarrou (o `em` do `esbarrou`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bump {
@@ -682,6 +683,7 @@ fn passes(
         .collect();
     Ok(cut(p.radius, route, (&walls, &shapes), (&unseen, &doors)))
 }
+
 /// O ponto a `j / n` do trecho de `a` a `b`, arredondado ao centímetro mais perto.
 fn along(a: Point, b: Point, j: i64, n: i64) -> Point {
     let step = |from: i32, to: i32| {
@@ -755,6 +757,7 @@ fn cut(
     }
     (path, into)
 }
+
 /// Os eventos da rota andada: a `movida` (se a peça saiu do lugar) e o `esbarrou` (se parou numa peça que o
 /// jogador não vê).
 fn walked(

@@ -123,7 +123,7 @@ function canonico(v) {
   return v;
 }
 
-const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"pecas":[],"portas":[],"marcas":[]}';
+const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"modo":"pgr","pecas":[],"portas":[],"marcas":[]}';
 
 /** O navegador do jogador: só aplica lotes (com o motor) e confere o hash de cada um. */
 function criarJogador() {
