@@ -44,10 +44,10 @@ dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
 
 # 1. Uma segura a trava por 2 s; a outra chega logo depois com o mesmo esperado.
-( grava 1 1 2 | grep -v '^$' | head -n 1 > "$dir/a" ) &
+( grava 1 1 2 | grep -v '^$' > "$dir/a" ) &
 sleep 0.5
 inicio=$(date +%s.%N)
-( grava 2 1 0 | grep -v '^$' | head -n 1 > "$dir/b" ) &
+( grava 2 1 0 | grep -v '^$' > "$dir/b" ) &
 wait
 fim=$(date +%s.%N)
 espera=$(python -c "print(round($fim - $inicio, 2))")
@@ -64,7 +64,7 @@ n=$(SQL -c "select count(*) from public.grid_evento where combate_id = '$COMBATE
 
 # 2. Oito sessões ao mesmo tempo com o mesmo esperado (1): uma ganha.
 for i in 1 2 3 4 5 6 7 8; do
-  ( grava $((10 + i)) 2 0.3 | grep -v '^$' | head -n 1 > "$dir/p$i" ) &
+  ( grava $((10 + i)) 2 0.3 | grep -v '^$' > "$dir/p$i" ) &
 done
 wait
 ganhou=$(cat "$dir"/p* | grep -c '"ok": true' || true)
@@ -77,7 +77,8 @@ seq=$(SQL -c "select seq from public.grid_combate where id = '$COMBATE'")
 [ "$seq" = "2" ] || { echo "FALHOU: seq do combate $seq"; exit 1; }
 
 # 3. Quem perdeu recarrega e entra na vez seguinte: a fila anda.
-grava 30 3 0 | grep -q '"ok": true' || { echo "FALHOU: a fila não andou"; exit 1; }
+r=$(grava 30 3 0)
+echo "$r" | grep -q '"ok": true' || { echo "FALHOU: a fila não andou: $r"; exit 1; }
 
 SQL -c "delete from public.mesas where id = '$MESA'; delete from auth.users where id = '$M'"
 echo "fila.sh: todas as provas passaram"

@@ -24,8 +24,8 @@ resumo() { P -At -f "$aqui/catalogo.sql"; }
 
 echo "== molde do site e do Supabase"
 P -f "$aqui/apoio.sql"
-resumo > "$aqui/../../target/catalogo-antes.txt" 2>/dev/null || {
-  mkdir -p "$aqui/../../target"; resumo > "$aqui/../../target/catalogo-antes.txt"; }
+mkdir -p "$aqui/../../target"
+resumo > "$aqui/../../target/catalogo-antes.txt"
 antes="$aqui/../../target/catalogo-antes.txt"
 depois="$aqui/../../target/catalogo-depois.txt"
 [ "$(wc -l < "$antes")" -gt 20 ] || { echo "FALHOU: o resumo do catálogo veio vazio"; exit 1; }
