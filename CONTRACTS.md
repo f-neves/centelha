@@ -529,6 +529,33 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Prova:** `supabase/tests/rodar.sh` (job `Banco da mesa` do CI): num Postgres vazio, o molde do site e do Supabase (`apoio.sql`), o resumo md5 do catálogo do site antes e depois da migração e do desfazer (`catalogo.sql`), a conferência, a matriz de acesso, a gravação, os bases, a leitura, apagar a mesa e a conta (`banco.sql`) e a fila com sessões de verdade (`fila.sh`). Os scripts apagam e recriam o banco de teste, então recusam (`so_local.sh`, com a própria prova em `so_local_teste.sh`) qualquer servidor que não seja desta máquina antes de qualquer `drop database`.
 
+## O banco da vista dos jogadores (supabase/)
+
+**Faz:** as tabelas, as funções e uma política do Postgres para a vista de cada audiência (ADR 0018), em `supabase/migracoes/grid-vista.sql` (com `grid-vista-volta.sql` e `grid-vista-confere.sql`). Vem depois de `grid-mesa.sql`. Só acréscimos e prefixo `grid_`: nenhuma tabela, coluna, política, função ou concessão do site, e nenhuma função ou tabela de `grid-mesa.sql`, é alterada (as novas chamam as velhas por dentro). Idempotente, numa transação.
+
+**Tabelas** (RLS ligada, `revoke all` de `public`, `anon` e `authenticated`, nenhuma política):
+- `grid_chave(combate_id, chave)`: os 128 bits do combate, sorteados por `extensions.gen_random_bytes(16)` num gatilho `after insert` de `grid_combate` (a migração dá chave aos combates que já existem). Tabela à parte e **sem privilégio para ninguém, nem para `service_role`**: só `grid_carregar_vista` a lê, em 32 dígitos hexadecimais minúsculos. Uma coluna em `grid_combate` vazaria com qualquer `grant select` ou `to_jsonb` futuro.
+- `grid_vista(combate_id, audiencia, aseq, nseq, vista, hash_visao)`: a vista de agora, em **texto** (os bytes do motor, até 4 MiB), com o `aseq` (de 1 em 1 a cada lote gravado) e o `nseq` (versão do nome e da arte). Hoje só a audiência `jogadores`; a TV usa a mesma.
+- `grid_lote(combate_id, audiencia, aseq, lote, hash_visao)`: o lote em **texto** (até 8 MiB). Sem o `seq` do motor e sem a hora: o `seq` conta os eventos escondidos, e a hora denuncia o que o Mestre fez longe da vista. Ficam os 256 mais novos por audiência.
+
+**Funções** (`security definer`, `search_path` vazio, `revoke execute` de `public`):
+- do jogador (`authenticated`): `grid_visao_jogador(p_combate)` (`aseq`, `nseq`, o texto da vista, o hash e as aparências) e `grid_lotes_desde(p_combate, p_aseq, p_nseq, p_limite)` (até 200 lotes e 8 MiB por resposta, com `mais`; `recomecar` quando o chamador está fora do que a tabela guarda). Podem chamar os membros da mesa do combate (o jogador, a TV, que é conta de jogador, e o Mestre); combate que não existe, combate de outra mesa e quem não é membro recebem o mesmo erro (`P0002`).
+- do servidor (`service_role`): `grid_carregar_vista` (o `grid_carregar` mais a chave, a vista guardada e o `aseq`; com `repetida`, sem a chave e sem a vista) e `grid_anexar_com_vista` (o `grid_anexar_eventos` mais a projeção, na mesma transação e sob a mesma trava: lote nulo não grava nada, não anda o `aseq` e não manda mensagem; com lote, anda o `aseq`, guarda o lote e a vista, poda e manda o Broadcast).
+- internas: `grid_membro_do_combate`, `grid_ouve_topico` (a da política), o gatilho `grid_combate_nasce` e dois pontos de extensão do nome e da arte (`grid_aparencias_atuais`, `grid_atualizar_aparencias`), que `grid-aparencia.sql` troca.
+
+**O canal:** tópico privado `combate:<id>:jogadores` (o grupo, com a TV; `combate:<id>:j:<membro>` fica reservado). Só o banco envia, por `realtime.send` dentro da transação: `{"a": aseq, "h": hash_visao, "n": nseq, "l": "<lote em texto>"}`, o lote como cadeia para chegar com os mesmos bytes, e sem `l` quando passa de 128 KiB (o Broadcast do plano gratuito aceita 256 KB: o cliente busca por `grid_lotes_desde`). Quem recebe é decidido por uma política em `realtime.messages`, a única linha fora das tabelas `grid_`:
+
+```sql
+create policy grid_ouvir_combate_jogadores on realtime.messages
+  for select to authenticated
+  using (realtime.messages.extension = 'broadcast'
+         and public.grid_ouve_topico((select realtime.topic())));
+```
+
+Só `for select` (ninguém envia em `combate:`) e restrita ao padrão do nosso tópico: `grid_ouve_topico` dá falso, sem exceção, para qualquer outro tópico, então as políticas e os canais públicos do site não mudam (o teste prova com uma política do site ao lado, com e sem a nossa).
+
+**Prova:** `supabase/tests/rodar.sh` (job `Banco da mesa`) passa também `vista.sql` (a chave, a matriz de acesso, a gravação, o lote nulo, a repetição, o conflito, o erro no meio, a mensagem, a poda, os tetos, a leitura, a política do canal e a migração de novo) e `fila_vista.sh` (sessões de verdade: o `aseq` sem buraco e sem repetição). O `apoio.sql` traz um `realtime` de mentira (`realtime.send`, `realtime.topic()` e `realtime.messages`): prova a lógica das políticas e que a mensagem só existe se a transação passa, não o servidor do Realtime.
+
 ## A função mesa-intencao (supabase/functions/mesa-intencao)
 
 **Faz:** a função do servidor da mesa (Edge Function, Deno): confere o JWT, corta os tetos do `centelha-mesa-wasm`, roda o motor em WebAssembly e grava pelo `grid_anexar_eventos`. Até a frente 3 só o Mestre do combate usa.

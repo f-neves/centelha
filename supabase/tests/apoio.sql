@@ -40,6 +40,43 @@ alter default privileges in schema public grant all on tables to anon, authentic
 alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 
+-- pgcrypto no esquema `extensions`, como no Supabase (o `gen_random_bytes` da
+-- chave do combate vive lá).
+create schema if not exists extensions;
+grant usage on schema extensions to anon, authenticated, service_role;
+create extension if not exists pgcrypto with schema extensions;
+
+-- O Realtime, só o que o Grid usa: a tabela `realtime.messages` (RLS ligada, como
+-- no Supabase), o `realtime.topic()` (o tópico em que o cliente entrou; aqui, uma
+-- variável de sessão que o teste ajusta) e o `realtime.send` (que no Supabase
+-- grava a mensagem na mesma transação; aqui só grava na tabela). Não é o servidor
+-- do Realtime: prova a lógica das políticas e que a mensagem só existe se a
+-- transação passa. O resto fica para a prova real.
+create schema if not exists realtime;
+grant usage on schema realtime to anon, authenticated, service_role;
+create table if not exists realtime.messages (
+  id          uuid primary key default gen_random_uuid(),
+  topic       text not null,
+  extension   text not null,
+  event       text,
+  payload     jsonb,
+  private     boolean default false,
+  inserted_at timestamptz not null default now()
+);
+alter table realtime.messages enable row level security;
+grant select, insert on realtime.messages to authenticated;
+
+create or replace function realtime.topic() returns text language sql stable as $$
+  select nullif(current_setting('realtime.topic', true), '')::text
+$$;
+
+create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+returns void language plpgsql as $$
+begin
+  insert into realtime.messages (topic, extension, event, payload, private)
+  values (topic, 'broadcast', event, payload, private);
+end $$;
+
 -- O site atual (formato de migracao.sql).
 create table if not exists public.mesas (
   id        uuid primary key default gen_random_uuid(),

@@ -4,11 +4,14 @@
 #
 #   1. o molde do site e do Supabase (apoio.sql);
 #   2. o resumo do catálogo do site, ANTES da migração;
-#   3. a migração, e o resumo DEPOIS: igual (só acrescenta);
-#   4. a migração de novo (idempotente) e a conferência;
-#   5. as provas (banco.sql) e a fila com sessões de verdade (fila.sh);
-#   6. o desfazer (grid-mesa-volta.sql): nada do Grid sobra e o catálogo do
-#      site volta a ser o mesmo; e a migração entra de novo.
+#   3. as migrações (grid-mesa.sql e grid-vista.sql), e o resumo DEPOIS: igual
+#      (só acrescenta);
+#   4. as migrações de novo (idempotentes) e a conferência de cada uma;
+#   5. as provas (banco.sql, vista.sql) e a fila com sessões de verdade
+#      (fila.sh, fila_vista.sh);
+#   6. o desfazer (grid-vista-volta.sql e grid-mesa-volta.sql): nada do Grid
+#      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
+#      de novo.
 set -euo pipefail
 
 aqui="$(cd "$(dirname "$0")" && pwd)"
@@ -35,13 +38,15 @@ antes="$aqui/../../target/catalogo-antes.txt"
 depois="$aqui/../../target/catalogo-depois.txt"
 [ "$(wc -l < "$antes")" -gt 20 ] || { echo "FALHOU: o resumo do catálogo veio vazio"; exit 1; }
 
-echo "== a migração: só acrescenta"
+echo "== as migrações: só acrescentam"
 P -f "$mig/grid-mesa.sql"
+P -f "$mig/grid-vista.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
-echo "== a migração de novo (idempotente)"
+echo "== as migrações de novo (idempotentes)"
 P -f "$mig/grid-mesa.sql"
+P -f "$mig/grid-vista.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -52,18 +57,29 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere.txt" || true)
 grep '|f$' "$aqui/../../target/confere.txt" || true
 echo "conferência: $total itens, $ruins ruins"
 [ "$total" -ge 74 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência"; exit 1; }
+P -At -F '|' -f "$mig/grid-vista-confere.sql" > "$aqui/../../target/confere-vista.txt"
+total=$(wc -l < "$aqui/../../target/confere-vista.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-vista.txt" || true)
+grep '|f$' "$aqui/../../target/confere-vista.txt" || true
+echo "conferência da vista: $total itens, $ruins ruins"
+[ "$total" -ge 38 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da vista"; exit 1; }
 
 echo "== as provas"
 P -o /dev/null -f "$aqui/banco.sql"
+P -o /dev/null -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
 bash "$aqui/fila.sh"
+bash "$aqui/fila_vista.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-vista-volta.sql"
 P -f "$mig/grid-mesa-volta.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 sobrou=$(P -At -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname like 'grid\\_%'")
 funcoes=$(P -At -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'grid\\_%'")
-echo "depois do desfazer: $sobrou tabelas e $funcoes funções do Grid"
-[ "$sobrou" = "0" ] && [ "$funcoes" = "0" ] || { echo "FALHOU: o desfazer deixou objeto"; exit 1; }
+politicas=$(P -At -c "select count(*) from pg_policies where schemaname = 'realtime' and policyname like 'grid\\_%'")
+echo "depois do desfazer: $sobrou tabelas, $funcoes funções e $politicas políticas do Grid"
+[ "$sobrou" = "0" ] && [ "$funcoes" = "0" ] && [ "$politicas" = "0" ] || { echo "FALHOU: o desfazer deixou objeto"; exit 1; }
 P -f "$mig/grid-mesa.sql"
+P -f "$mig/grid-vista.sql"
 echo "rodar.sh: tudo passou"

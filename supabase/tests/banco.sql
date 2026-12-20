@@ -122,6 +122,8 @@ reset role;
 set session_replication_role = replica;
 update public.grid_combate set id = :combate where id = :'combate_novo';
 update public.grid_base set combate_id = :combate where combate_id = :'combate_novo';
+update public.grid_chave set combate_id = :combate where combate_id = :'combate_novo';
+update public.grid_vista set combate_id = :combate where combate_id = :'combate_novo';
 set session_replication_role = origin;
 
 select t.ok((select count(*) from public.grid_base where combate_id = :combate and seq = 0) = 1,

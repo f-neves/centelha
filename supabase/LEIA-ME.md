@@ -3,13 +3,20 @@
 O que o Centelha em Rust põe no projeto do Supabase, só em acréscimo ao site atual.
 
 - `migracoes/grid-mesa.sql`: o banco da mesa do Grid (ADR 0017). `grid-mesa-volta.sql` desfaz; `grid-mesa-confere.sql` confere o que existe, sem mudar nada. O resumo do que o arquivo cria e quem lê o quê está no `CONTRACTS.md` ("O banco da mesa").
+- `migracoes/grid-vista.sql`: o banco da vista dos jogadores (ADR 0018): a chave do combate, a vista, os lotes e a política do canal. `grid-vista-volta.sql` desfaz (antes do `grid-mesa-volta.sql`); `grid-vista-confere.sql` confere. Depois do `grid-mesa.sql`.
 - `tests/`: a prova. `rodar.sh` roda tudo num Postgres vazio (`PGHOST`, `PGPORT`, `PGUSER` e `PGPASSWORD` no ambiente; recria o banco `grid_teste`). Local: qualquer Postgres 15 ou mais novo. No CI, o job `Banco da mesa`.
   - `apoio.sql`: o molde do site (`mesas`, `mesa_membros`, `personagens`) e do Supabase (`auth.uid()`, os papéis e os privilégios padrão do esquema `public`). Não é o esquema do site: só o que as tabelas novas usam.
   - `catalogo.sql`: o resumo md5 do catálogo do site. Tem de ser o mesmo antes e depois da migração e do desfazer.
-  - `banco.sql` e `fila.sh`: as provas.
+  - `banco.sql`, `vista.sql`, `fila.sh` e `fila_vista.sh`: as provas. O `apoio.sql` traz também um `realtime` de mentira (só a lógica das políticas; o servidor do Realtime fica para a prova real).
 
 ## Aplicar no projeto real
 
 Só pela CLI do Supabase (`supabase db query --remote=<ref>`, que executa o SQL pela API de gerenciamento, sem a senha do banco), com o login feito pelo autor: nenhuma chave no repositório. A CLI pede confirmação num projeto hospedado (`--yes` pula) e tem `--read-only` para a conferência. A forma de passar o arquivo (`--help` do comando, na versão instalada) fica registrada no relatório da tarefa, junto com a versão da CLI.
 
 O `ref` é o do projeto de hoje. A migração é idempotente e roda numa transação.
+
+## Limites conhecidos do canal dos jogadores
+
+- **O jogador tirado da mesa segue ouvindo até o JWT dele vencer ou ser trocado.** O Realtime confere a política ao entrar no tópico e guarda o resultado pela vida da conexão; ele não consulta o banco a cada mensagem. As funções de leitura (`grid_visao_jogador`, `grid_lotes_desde`) conferem a mesa a cada chamada, então ele perde o resto na hora. Encurtar a validade do JWT é configuração do projeto, que é do autor, e não muda agora.
+- **`realtime.send` engole erro** e a partição do dia só existe se algum cliente conectou: a mensagem pode não sair com o lote gravado. O cliente cobre com o pulso de 30 s (`grid_lotes_desde`) e com o `aseq`.
+- **"Allow public access" fica ligado:** o site de hoje usa canal público. Isso não abre o tópico do Grid, porque a mensagem do banco é privada e só alcança quem entra com `private: true`.
