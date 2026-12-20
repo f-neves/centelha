@@ -439,6 +439,7 @@ fn the_view_json() {
         text.replace(r#""tick":1,"pecas""#, r#""tick":1,"extra":0,"pecas""#),
         many(&text, 1025),
         doors(&text, [3, 1]),
+        doors(&text, [1, 1]),
     ];
     for t in &refused {
         assert_ne!(t, &text);
