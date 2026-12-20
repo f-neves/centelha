@@ -764,6 +764,8 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     // código errado):
     // o navegador as anota como erro de carga.
     if (isAccountViewer(ctx.viewer) && p.entry.url?.startsWith(fakeAuth.url) && /status of (400|403|429)/.test(p.entry.text)) return;
+    // A senha fraca e o e-mail que já tem conta que a entrada de criar conta manda de propósito (tarefa 134).
+    if (ctx.viewer === 'entrar criar conta' && p.entry.url?.startsWith(`${fakeAuth.url}/auth/v1/signup`) && /status of 422/.test(p.entry.text)) return;
     // O código de convite recusado que a entrada de `mesas/` com sessão manda de propósito (tarefa 068).
     if (ctx.viewer === 'com sessão' && p.entry.url?.startsWith(`${fakeAuth.url}/rest/v1/rpc/entrar_na_mesa`) && /status of 400/.test(p.entry.text)) return;
     // A ficha que a entrada de `mesas/` com sessão faz falhar de propósito em 'Ver ficha resumida' (tarefa 072), e o

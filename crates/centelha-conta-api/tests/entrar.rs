@@ -1088,6 +1088,20 @@ fn a_field_out_of_format_asks_for_nothing_and_names_the_field() {
         );
         assert!(script.requests.borrow().is_empty());
     }
+    // cinco letras acentuadas são dez bytes, e ainda são curtas: a conta é por letra
+    let script = Script::new(vec![]);
+    let five = SignUpForm {
+        password: "çãõéí",
+        confirm: "çãõéí",
+        ..FORM
+    };
+    assert_eq!(
+        signing_up(&Auth::new(storage_with(None)), &script, &five, None),
+        SignUpResult::Invalid {
+            message: PASSWORD_SHORT_TEXT.to_owned(),
+            field: SignUpField::Password
+        }
+    );
     // seis caracteres bastam, contados como letras (não bytes)
     let script = Script::new(vec![Reply::Json(200, new_user(json!([{}])))]);
     let six = SignUpForm {
