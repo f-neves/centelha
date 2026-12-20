@@ -43,6 +43,17 @@ As chamadas:
 - O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, como ela chega do navegador.
 - Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).
 
+## O tamanho das entradas
+
+A memória do WebAssembly cresce com a entrada e não encolhe depois: com 32 MiB de zeros numa chamada, o pico foi de 97 MiB. Por isso a função do servidor corta o tamanho de cada entrada antes de chamar, e recusa o que passar:
+
+| entrada | teto |
+|---|---|
+| instantâneo e base | 4 MiB |
+| histórico (`eventos_json`) | 16 MiB, o teto da lista (`MAX_LOG_BYTES`) |
+| intenção e evento | 256 KiB (`MAX_JSON_BYTES`) |
+| mapa | 4 MiB, o teto do `mapa.json` (`map::MAX_BYTES`) |
+
 ## Provar
 
 ```
