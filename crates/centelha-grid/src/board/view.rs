@@ -7,7 +7,8 @@
 //! - **a visão** é a do motor, [`Sight::sees_with_height`] nos dois sentidos (CB3), sobre o mapa dos jogadores
 //!   ([`Doors::players_map`](crate::door::Doors::players_map)) com as portas no estado de agora: a porta secreta
 //!   não revelada é muro para o grupo, mesmo aberta. A peça de fora do grupo vai quando alguma peça do grupo a vê,
-//!   e só com os campos do corpo;
+//!   e só com os campos do corpo. Antes da conta dos raios, o índice de cada olho ([`Sight::eye`]) descarta o par
+//!   que muros de altura cheia tapam nos dois sentidos, sem mudar a resposta;
 //! - **as portas** são as aberturas do mapa dos jogadores, cada uma com o estado que o grupo conhece: o de agora,
 //!   quando alguma peça do grupo vê o meio do vão ([`sees_gap_middle`], "Porta vista de longe (19/12/2026)", na
 //!   DECISOES); o da vista anterior, quando não vê; e o do mapa dos jogadores, quando não há vista anterior. A
@@ -37,7 +38,7 @@ use crate::geometry::{Dir, Point};
 use crate::ground::Support;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map};
-use crate::sight::{Sight, Viewer};
+use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
 
@@ -167,6 +168,8 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         .filter(|(_, p)| in_party(audience, p))
         .map(|(_, p)| viewer(&ground, p))
         .collect();
+    // o índice de cada olho do grupo; o de cada peça de fora, só quando a ida já saiu tapada
+    let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.pos)).collect();
     let clock = board.clock();
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
@@ -185,10 +188,16 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
             pieces.push(body(id, p, Some(own)));
         } else {
             let v = viewer(&ground, p);
-            if party
-                .iter()
-                .any(|&w| sight.sees_with_height(Some(&ground), w, v))
-            {
+            let mut own_eye: Option<Eye> = None;
+            let seen = party.iter().zip(eyes.iter_mut()).any(|(&w, eye)| {
+                // os dois sentidos atrás de muros de altura cheia: não se veem, sem a conta dos raios
+                let hidden = eye.covers(v.pos, v.radius)
+                    && own_eye
+                        .get_or_insert_with(|| sight.eye(v.pos))
+                        .covers(w.pos, w.radius);
+                !hidden && sight.sees_with_height(Some(&ground), w, v)
+            });
+            if seen {
                 pieces.push(body(id, p, None));
             }
         }

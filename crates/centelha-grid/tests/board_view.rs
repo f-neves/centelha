@@ -688,6 +688,43 @@ fn the_hidden_does_not_leak_by_hand() {
     assert_ne!(text(&turned), base);
 }
 
+/// O índice por olho olha os dois sentidos: atrás de um muro curto, a peça grande do grupo não vê a pequena do
+/// Mestre (a ida fica tapada), mas a pequena vê as pontas da grande (a volta não), e as duas se veem.
+#[test]
+fn the_index_looks_both_ways() {
+    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+        "muros": [{"de": [500, 420], "ate": [500, 480], "espessura": 2, "tapa": true}], "beiras": []}"#;
+    let m = Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")));
+    let s = m.sight();
+    assert!(s.eye(p(300, 450)).covers(p(700, 450), 10));
+    assert!(!s.eye(p(700, 450)).covers(p(300, 450), 100));
+    let mut pieces = ById::new();
+    pieces.insert(
+        1,
+        Piece {
+            radius: 100,
+            ..piece(300, 450, Owner::Player(1))
+        },
+    );
+    pieces.insert(
+        2,
+        Piece {
+            radius: 10,
+            ..piece(700, 450, Owner::Master)
+        },
+    );
+    let b = Board::from_parts(
+        Board::map_hash(&m),
+        0,
+        Clock::new(Mode::Pgr),
+        Doors::new(&m),
+        pieces,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(ids(&view(&b, &m, None)), [1, 2]);
+}
+
 /// O pior caso das peças: 512 peças do grupo de um lado da parede e 512 do Mestre do outro, com a porta fechada:
 /// a visão testa todos os pares, e nenhum vê. E o das portas: 200 aberturas fechadas numa parede que o grupo não
 /// vê, cada uma testada contra as 512 peças do grupo. O tempo sai no relatório (`--release -- --ignored

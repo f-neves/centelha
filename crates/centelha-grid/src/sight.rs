@@ -352,36 +352,56 @@ impl Sight {
         radius: i32,
         visible: impl Fn(Point) -> bool,
     ) -> bool {
-        let (dx, dy) = (
-            i64::from(center.x()) - i64::from(eye.x()),
-            i64::from(center.y()) - i64::from(eye.y()),
-        );
-        let d2 = u64::try_from(dx * dx + dy * dy).unwrap_or(0);
-        if d2 == 0 {
-            return true; // o mesmo centro
-        }
-        // |d| arredondado ao inteiro mais perto: s ou s + 1 (d² > s² + s quer dizer d > s + 1/2)
-        let s = d2.isqrt();
-        let len = i64::try_from(if d2 - s * s > s { s + 1 } else { s }).unwrap_or(i64::MAX);
-        let den = COLUMNS * len;
-        // arredondado ao mais perto, o meio para longe do zero
-        let round = |n: i64| {
-            let q = (2 * n.abs() + den) / (2 * den);
-            if n < 0 { -q } else { q }
+        // o mesmo centro
+        let Some(frame) = column_frame(eye, center) else {
+            return true;
         };
-        let clamp = |v: i64| i32::try_from(v.clamp(-i64::from(COORD_MAX), i64::from(COORD_MAX)));
-        let r = i64::from(radius);
-        (0..COLUMNS).any(|j| {
-            // deslocamento lateral (2j + 1 - 7)·r/7, na perpendicular (-dy, dx) dividida por |d|
-            let off = (2 * j + 1 - COLUMNS) * r;
-            let (Ok(x), Ok(y)) = (
-                clamp(i64::from(center.x()) + round(-dy * off)),
-                clamp(i64::from(center.y()) + round(dx * off)),
-            ) else {
-                return false;
+        (0..COLUMNS).any(|j| column_at(center, radius, frame, j).is_some_and(&visible))
+    }
+
+    /// O índice do olho em `at`: as sombras dos muros de altura cheia por ângulo, para [`Eye::covers`].
+    pub fn eye(&self, at: Point) -> Eye {
+        let (ex, ey) = (i64::from(at.x()), i64::from(at.y()));
+        let mut walls = Vec::new();
+        let mut near = vec![(u64::MAX, u32::MAX); SECTORS * PER_SECTOR];
+        for w in self.walls.iter().filter(|w| w.heights().is_none()) {
+            let a = (i64::from(w.a.x()) - ex, i64::from(w.a.y()) - ey);
+            let b = (i64::from(w.b.x()) - ex, i64::from(w.b.y()) - ey);
+            // o olho na reta do muro não fica com sombra dele; as pontas em ordem anti-horária
+            let (a, b) = match cross(a, b).cmp(&0) {
+                Ordering::Equal => continue,
+                Ordering::Greater => (a, b),
+                Ordering::Less => (b, a),
             };
-            Point::new(x, y).is_ok_and(&visible)
-        })
+            let Ok(id) = u32::try_from(walls.len()) else {
+                break;
+            };
+            walls.push((a, b));
+            let key = reach2(a, b);
+            let (first, last) = (sector(a), sector(b));
+            let mut k = first;
+            loop {
+                // o setor guarda os mais perto, em ordem
+                let slots = near
+                    .get_mut(k * PER_SECTOR..(k + 1) * PER_SECTOR)
+                    .unwrap_or_default();
+                if let Some(at) = slots.iter().position(|&(other, _)| key < other) {
+                    slots[at..].rotate_right(1);
+                    slots[at] = (key, id);
+                }
+                if k == last {
+                    break;
+                }
+                k = (k + 1) % SECTORS;
+            }
+        }
+        Eye {
+            pos: at,
+            at: (ex, ey),
+            walls,
+            near,
+            last: None,
+        }
     }
 
     /// CB3: as peças de base redonda (centro e raio) se veem: alguma das duas vê, do próprio olho, alguma coluna
@@ -799,6 +819,182 @@ fn hides_between(w: &Wall, eye: Point, ez: i32, to: Point, z: i32) -> bool {
             let c = x * ry - y * rx;
             within(x * rx + y * ry, rr) && 4 * c * c <= th2 * rr
         })
+}
+
+/// O quadro das colunas da silhueta de centro `center` vista de `eye`: o vetor do olho ao centro e o
+/// denominador `7·|d|`, com |d| arredondado ao inteiro mais perto; `None` com o mesmo centro.
+fn column_frame(eye: Point, center: Point) -> Option<(i64, i64, i64)> {
+    let (dx, dy) = (
+        i64::from(center.x()) - i64::from(eye.x()),
+        i64::from(center.y()) - i64::from(eye.y()),
+    );
+    let d2 = u64::try_from(dx * dx + dy * dy).unwrap_or(0);
+    if d2 == 0 {
+        return None;
+    }
+    // |d| arredondado ao inteiro mais perto: s ou s + 1 (d² > s² + s quer dizer d > s + 1/2)
+    let s = d2.isqrt();
+    let len = i64::try_from(if d2 - s * s > s { s + 1 } else { s }).unwrap_or(i64::MAX);
+    Some((dx, dy, COLUMNS * len))
+}
+
+/// A coluna `j` (de 0 a 6) da silhueta de centro `center` e raio `radius`, no quadro dado por [`column_frame`];
+/// `None` se o ponto não existe no mapa.
+fn column_at(center: Point, radius: i32, (dx, dy, den): (i64, i64, i64), j: i64) -> Option<Point> {
+    // arredondado ao mais perto, o meio para longe do zero
+    let round = |n: i64| {
+        let q = (2 * n.abs() + den) / (2 * den);
+        if n < 0 { -q } else { q }
+    };
+    let clamp = |v: i64| i32::try_from(v.clamp(-i64::from(COORD_MAX), i64::from(COORD_MAX)));
+    // deslocamento lateral (2j + 1 - 7)·r/7, na perpendicular (-dy, dx) dividida por |d|
+    let off = (2 * j + 1 - COLUMNS) * i64::from(radius);
+    let (Ok(x), Ok(y)) = (
+        clamp(i64::from(center.x()) + round(-dy * off)),
+        clamp(i64::from(center.y()) + round(dx * off)),
+    ) else {
+        return None;
+    };
+    Point::new(x, y).ok()
+}
+
+/// Os setores do índice de um olho: 16 por quadrante, pelo ângulo em losango (sem raiz nem ponto flutuante).
+const SECTORS_PER_QUADRANT: i64 = 16;
+const SECTORS: usize = 64;
+
+/// Quantos muros cada setor guarda: os mais perto do olho.
+const PER_SECTOR: usize = 6;
+
+fn cross((ax, ay): (i64, i64), (bx, by): (i64, i64)) -> i64 {
+    ax * by - ay * bx
+}
+
+/// O setor da direção `(x, y)` (não nula): o ângulo em losango, que cresce no sentido anti-horário como o
+/// ângulo, a partir do eixo x, em 16 partes por quadrante.
+fn sector((x, y): (i64, i64)) -> usize {
+    let k = SECTORS_PER_QUADRANT;
+    let (q, n, m) = if x > 0 && y >= 0 {
+        (0, y, x + y)
+    } else if x <= 0 && y > 0 {
+        (1, -x, y - x)
+    } else if x < 0 && y <= 0 {
+        (2, -y, -x - y)
+    } else {
+        (3, x, x - y)
+    };
+    if m == 0 {
+        return 0;
+    }
+    usize::try_from(q * k + n * k / m).unwrap_or(0)
+}
+
+/// O quadrado da distância do olho (na origem) ao segmento `a-b`, arredondado para baixo: só ordena os muros de
+/// um setor, sem pesar na resposta.
+fn reach2(a: (i64, i64), b: (i64, i64)) -> u64 {
+    let len2 = |(x, y): (i64, i64)| i128::from(x) * i128::from(x) + i128::from(y) * i128::from(y);
+    let ab = (b.0 - a.0, b.1 - a.1);
+    let along = -(i128::from(a.0) * i128::from(ab.0) + i128::from(a.1) * i128::from(ab.1));
+    let d2 = if along > 0 && along < len2(ab) {
+        let c = i128::from(cross(a, b));
+        c * c / len2(ab)
+    } else {
+        len2(a).min(len2(b))
+    };
+    u64::try_from(d2).unwrap_or(u64::MAX)
+}
+
+/// O índice de um olho ([`Sight::eye`]): os muros de altura cheia, com as pontas relativas ao olho, e em cada
+/// setor de ângulo os mais perto dele. Prova, sem a conta do raio, que um muro tapa um ponto: o segmento do olho
+/// ao ponto cruza o eixo do muro, e o muro que o eixo toca tapa em qualquer espessura e altura (é o `blocks`
+/// com distância zero). Só diz "tapado com certeza": quando não acha o muro, quem chama faz a conta inteira.
+#[derive(Debug, Clone)]
+pub struct Eye {
+    pos: Point,
+    at: (i64, i64),
+    walls: Vec<((i64, i64), (i64, i64))>,
+    near: Vec<(u64, u32)>,
+    /// O último muro que tapou: o primeiro a tentar, porque os vizinhos costumam ficar atrás do mesmo muro.
+    last: Option<usize>,
+}
+
+impl Eye {
+    /// O muro `k` tapa o ponto `d` (relativo ao olho): `d` está no cone das pontas (menor que meia volta) e
+    /// na reta do muro ou além dela; então o segmento do olho a `d` cruza o eixo.
+    fn shades(&self, k: usize, d: (i64, i64)) -> bool {
+        let Some(&(a, b)) = self.walls.get(k) else {
+            return false;
+        };
+        d != (0, 0)
+            && cross(a, d) >= 0
+            && cross(d, b) >= 0
+            && cross((b.0 - a.0, b.1 - a.1), (d.0 - a.0, d.1 - a.1)) <= 0
+    }
+
+    /// Os muros do setor da direção `d`, os mais perto primeiro.
+    fn candidates(&self, d: (i64, i64)) -> impl Iterator<Item = usize> + '_ {
+        let k = sector(d);
+        self.near
+            .get(k * PER_SECTOR..(k + 1) * PER_SECTOR)
+            .unwrap_or_default()
+            .iter()
+            .take_while(|&&(_, id)| id != u32::MAX)
+            .filter_map(|&(_, id)| usize::try_from(id).ok())
+    }
+
+    /// Algum muro do índice tapa todos os pontos `ds` (relativos ao olho), tentando o último que tapou e os do
+    /// setor de `toward`.
+    fn shaded_all(&mut self, toward: (i64, i64), ds: &[(i64, i64)]) -> bool {
+        let found = self
+            .last
+            .into_iter()
+            .chain(self.candidates(toward))
+            .find(|&k| ds.iter().all(|&d| self.shades(k, d)));
+        if found.is_some() {
+            self.last = found;
+        }
+        found.is_some()
+    }
+
+    /// Do olho, nenhuma das 7 colunas da silhueta de centro `center` e raio `radius` fica à vista: cada uma
+    /// está atrás de um muro de altura cheia. Com `true`, a ida deste olho a essa peça no
+    /// [`Sight::sees_with_height`] (e no [`Sight::sees`]) dá `false`, com qualquer chão, altura e muro de base
+    /// e topo, porque esses só tapam mais. Com `false`, não se sabe: a conta é a do `Sight`.
+    pub fn covers(&mut self, center: Point, radius: i32) -> bool {
+        // o mesmo centro: a coluna conta como vista
+        let Some(frame) = column_frame(self.pos, center) else {
+            return false;
+        };
+        let (ex, ey) = self.at;
+        let rel = move |p: Point| (i64::from(p.x()) - ex, i64::from(p.y()) - ey);
+        let c = rel(center);
+        // as 7 colunas ficam na caixa de meio lado `h` em volta do centro: o deslocamento é de até
+        // 6r/7 · |d|/len mais meio do arredondamento, com |d| <= len + 1/2; até 1,07 com len >= 8, até 1,5 abaixo
+        // (o recorte ao mapa só aproxima o ponto do centro)
+        let r = i64::from(radius);
+        let h = if frame.2 >= 8 * COLUMNS {
+            r + 1
+        } else {
+            2 * r + 2
+        };
+        let corners = [
+            (c.0 - h, c.1 - h),
+            (c.0 + h, c.1 - h),
+            (c.0 + h, c.1 + h),
+            (c.0 - h, c.1 + h),
+        ];
+        // a região tapada por um muro (o cone e o lado de lá da reta) é convexa: os quatro cantos dentro dela
+        // põem a caixa inteira
+        if self.shaded_all(c, &corners) {
+            return true;
+        }
+        // senão, coluna por coluna, cada uma com o seu muro; a coluna que não existe no mapa não é vista
+        (0..COLUMNS).all(|j| {
+            column_at(center, radius, frame, j).is_none_or(|q| {
+                let d = rel(q);
+                self.shaded_all(d, &[d])
+            })
+        })
+    }
 }
 
 /// Uma peça para a visão com altura: o centro e o raio da base, o pé (a altura absoluta da base, em cm) e a

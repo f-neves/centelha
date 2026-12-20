@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_mesa_bg.wasm",
-      "base": 142595,
-      "teto": 144000,
-      "motivo": "O WebAssembly da mesa para a função do servidor (ADR 0017, crate centelha-mesa-wasm, com aval da coordenação), fora do pacote do site e do teto do Grid: as oito chamadas do board::wire (novo_combate, intencao, desfazer, refazer, aplicar e, do ADR 0018, vista, filtrar e aplicar_lote) com o motor do Grid inteiro (o tabuleiro, o relógio, o Tick, as portas, o chão, a visão com altura e o JSON estrito da versão 1, com a vista), montado por cargo xtask mesa (release, opt-level z, wasm-opt -Oz --converge). A vista trouxe a visão com altura e o leitor da vista: de 120.976 B para 133.612 B com gzip, medida do CI do PR 459 em 48332e24 (run 50569369196). O lote da fatia b (filtrar, e aplicar_lote para a prova das fixtures no Node e no Deno) levou a 140.310 B com gzip, medida do CI do PR 461 em f097bd52 (run 50580700761). O tempo e a ordem das peças do grupo na vista levaram a 142.595 B com gzip, medida do CI do PR 461 em cfc34942 (run 50586798301). Teto de 144.000 B, com aval da coordenação, dado pela base de 140.310 B mais 2% (143.117 B) arredondada ao milhar seguinte, e mantido."
+      "base": 144838,
+      "teto": 148000,
+      "motivo": "O WebAssembly da mesa para a função do servidor (ADR 0017, crate centelha-mesa-wasm, com aval da coordenação), fora do pacote do site e do teto do Grid: as oito chamadas do board::wire (novo_combate, intencao, desfazer, refazer, aplicar e, do ADR 0018, vista, filtrar e aplicar_lote) com o motor do Grid inteiro (o tabuleiro, o relógio, o Tick, as portas, o chão, a visão com altura e o JSON estrito da versão 1, com a vista), montado por cargo xtask mesa (release, opt-level z, wasm-opt -Oz --converge). A vista trouxe a visão com altura e o leitor da vista: de 120.976 B para 133.612 B com gzip, medida do CI do PR 459 em 48332e24 (run 50569369196). O lote da fatia b (filtrar, e aplicar_lote para a prova das fixtures no Node e no Deno) levou a 140.310 B com gzip, medida do CI do PR 461 em f097bd52 (run 50580700761). O tempo e a ordem das peças do grupo na vista levaram a 142.595 B com gzip, medida do CI do PR 461 em cfc34942 (run 50586798301). O índice de visibilidade por olho (Sight::eye, na vista) levou a 144.838 B com gzip, medida do CI do PR 462 em d9442c09 (run 50595779534). Teto de 148.000 B, com aval da coordenação: a base mais 2% (147.735 B), arredondado ao milhar seguinte."
     }
   ]
 }
