@@ -3686,6 +3686,14 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 /* A fita do tempo ligada ao motor, abaixo do tabuleiro (grid/, tarefa G016): a variação A do ensaio, uma linha
    por peça, numa tabela que a ilha reescreve. As cores são as do ensaio (.fita-preparo e as outras); a letra da
    fase vai na célula, e o nome inteiro e a Defesa no rótulo dela. */
+/* A mesa de verdade do Mestre (tarefa 135): o aviso da abertura e a lista da Iniciativa. */
+.mesa-combate .mesa-aviso { margin: 0; flex: 1 0 100%; font-size: .9rem; color: var(--ink-soft); }
+.mesa-combate .mesa-aviso[hidden] { display: none; }
+.mesa-ini { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: .3rem 0; font-size: .9rem; }
+.mesa-ini input { width: 4.5em; }
+/* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
+.mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
+.mesa-combate .grid-ordens input[type="number"] { width: 5em; }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
 .grid-fita-barra { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .5rem; }

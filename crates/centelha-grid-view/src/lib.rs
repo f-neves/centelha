@@ -87,4 +87,53 @@ pub mod ids {
     pub const FITA_ORDER: &str = "grid-fita-ordem";
     /// O `<script type="application/json">` com o endereço do mapa e as ilustrações.
     pub const DATA: &str = "grid-dados";
+
+    /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela
+    /// (`web::mesa`, feature `mesa`) os procura.
+    pub mod mesa {
+        /// O palco, o canvas, os dois rótulos e a régua, como na `grid/`.
+        pub const STAGE: &str = "mesa-palco";
+        pub const CANVAS: &str = "mesa-tela";
+        pub const LABELS: [&str; 2] = ["mesa-rotulo-0", "mesa-rotulo-1"];
+        pub const RULER: &str = "mesa-regua";
+        /// O aviso da página (abrindo, combate não informado, combate de teste que não abre) e o erro do desenho.
+        pub const NOTICE: &str = "mesa-aviso";
+        pub const ERROR: &str = "mesa-erro";
+        /// A peça escolhida, em texto.
+        pub const SELECTED: &str = "mesa-escolhida";
+        /// Os botões do Mestre: pôr (com o lado, o dono e "já escondida"), tirar, reposicionar, revelar a porta,
+        /// esconder (com a marca) e mostrar, aliar e desaliar, a iniciativa (com a lista das peças fora da luta), fechar o Tick e
+        /// desfazer.
+        pub const PLACE: &str = "mesa-por";
+        pub const PLACE_SIDE: &str = "mesa-por-lado";
+        pub const PLACE_OWNER: &str = "mesa-por-dono";
+        pub const PLACE_HIDDEN: &str = "mesa-por-escondida";
+        pub const REMOVE: &str = "mesa-tirar";
+        pub const REPOSITION: &str = "mesa-reposicionar";
+        pub const REVEAL: &str = "mesa-revelar";
+        pub const HIDE: &str = "mesa-esconder";
+        pub const MARK: &str = "mesa-marca";
+        pub const SHOW: &str = "mesa-mostrar";
+        /// Aliar o NPC (com as intenções à vista do grupo ou não) e desaliar.
+        pub const ALLY: &str = "mesa-aliar";
+        pub const ALLY_INTENTS: &str = "mesa-aliar-intencoes";
+        pub const UNALLY: &str = "mesa-desaliar";
+        pub const INITIATIVE: &str = "mesa-iniciativa";
+        pub const INITIATIVE_LIST: &str = "mesa-iniciativa-lista";
+        pub const TICK: &str = "mesa-tick";
+        pub const TICK_N: &str = "mesa-tick-n";
+        pub const UNDO: &str = "mesa-desfazer";
+        /// O que o Desfazer faria agora: o evento que ele desfaz, ou a recusa.
+        pub const UNDO_PREVIEW: &str = "mesa-desfazer-previa";
+        /// O registro: os eventos e as recusas, a mais nova no fim.
+        pub const LOG: &str = "mesa-registro";
+        /// A fita do tempo, do relógio do `Board`.
+        pub const FITA: &str = "mesa-fita";
+        /// O `<script type="application/json">` com os endereços das fixtures e as ilustrações.
+        pub const DATA: &str = "mesa-dados";
+    }
 }
+
+// A mesa de verdade do Mestre (tarefa 135), no fim do arquivo como o `web::mesa`.
+#[cfg(feature = "mesa")]
+pub mod mesa;

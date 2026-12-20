@@ -318,6 +318,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-mesa-combate"
+version = "0.1.0"
+dependencies = [
+ "centelha-grid-view",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+]
+
+[[package]]
 name = "centelha-mesa-wasm"
 version = "0.1.0"
 dependencies = [
