@@ -827,6 +827,10 @@ impl Mesa {
 
     fn send_text(&mut self, text: String, moved: Option<(usize, (i32, i32))>) -> bool {
         if self.waiting.is_some() || self.anim.is_some() {
+            // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
+            self.lines
+                .push("Espere a resposta da mesa antes da próxima ação.".to_owned());
+            self.refresh_panels();
             return false;
         }
         self.counter += 1;
