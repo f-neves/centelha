@@ -3,16 +3,27 @@
 // Mestre pela função, confere o que cada conta enxerga e APAGA a mesa no fim
 // (o `on delete cascade` leva mapa, combate, eventos, bases e peças).
 //
+// A vista dos jogadores (ADR 0018): o jogador entra no tópico privado
+// `combate:<id>:jogadores` do Realtime, aplica cada lote com o mesmo motor que o
+// navegador vai usar (o WebAssembly de `cargo xtask mesa`) e confere o hash a cada
+// passo e o resultado com `grid_visao_jogador`; fecha o socket, perde lotes e se
+// recupera por `grid_lotes_desde`; quem não é membro não entra no tópico (nem com
+// presença, nem no tópico reservado, nem no do Mestre) e ninguém além do banco
+// envia nele; o nome e a arte que o Mestre escolhe chegam só para a peça à vista, e o
+// nome verdadeiro (um canário em `grid_peca`) não aparece em nada que o jogador recebe.
+//
 //   node tools/mesa-banco/prova-real.mjs --url https://<ref>.supabase.co --chave <chave publicável> \
-//        --mestre <arquivo do token> --jogador <arquivo do token> [--admin <arquivo do token>]
+//        --mestre <arquivo do token> --jogador <arquivo do token> [--admin <arquivo do token>] \
+//        [--regiao <região da função>] [--pkg <pasta do cargo xtask mesa>]
 //
 // Os arquivos de token vêm do `token.mjs`, rodado pelo dono de cada conta. Este
 // script não pede nem guarda senha, e não imprime token. Sai com 1 se alguma
 // conferência falhar (depois de apagar a mesa).
 
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { abrirCanal, esperar } from "./canal.mjs";
 import { lerPasso, PASSOS_DO_MESTRE, textoDesfazer } from "./passos.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -21,7 +32,7 @@ const args = Object.fromEntries(
 );
 for (const k of ["url", "chave", "mestre", "jogador"]) {
   if (!args[k]) {
-    console.error("uso: --url <url> --chave <chave publicável> --mestre <token> --jogador <token> [--admin <token>] [--regiao <região da função>]");
+    console.error("uso: --url <url> --chave <chave publicável> --mestre <token> --jogador <token> [--admin <token>] [--regiao <região da função>] [--pkg <pasta do cargo xtask mesa>]");
     process.exit(2);
   }
 }
@@ -37,8 +48,22 @@ if (!T.mestre || !T.jogador || !idDoMestre) {
   process.exit(2);
 }
 
+// O motor do navegador do jogador: o WebAssembly de `cargo xtask mesa`.
+const pkg = resolve(args.pkg ?? join(aqui, "../../target/mesa/pkg"));
+if (!existsSync(join(pkg, "centelha_mesa_bg.wasm"))) {
+  console.error("falta o WebAssembly da mesa: rode `cargo xtask mesa` (ou passe --pkg <pasta>)");
+  process.exit(2);
+}
+const mesaWasm = await import(pathToFileURL(join(pkg, "centelha_mesa.js")).href);
+mesaWasm.initSync({ module: readFileSync(join(pkg, "centelha_mesa_bg.wasm")) });
+const idDoJogador = contas.jogador.user_id;
+
 const falhas = [];
 const tempos = [];
+/** Tudo o que as contas que não são do Mestre receberam (respostas e mensagens do canal): o canário não pode estar aqui. */
+const recebido = [];
+/** Do começo da chamada do Mestre até o lote chegar ao socket do jogador, em ms. */
+const entregas = [];
 function conferir(ok, texto) {
   console.log(`${ok ? "ok    " : "FALHOU"} ${texto}`);
   if (!ok) falhas.push(texto);
@@ -62,6 +87,7 @@ async function rest(quem, caminho, init = {}) {
   } catch {
     corpo = t.slice(0, 200);
   }
+  if (quem === "jogador" || quem === "admin") recebido.push(t);
   return { status: r.status, corpo };
 }
 const rpc = (quem, nome, corpo) => rest(quem, `/rpc/${nome}`, { method: "POST", body: JSON.stringify(corpo) });
@@ -94,8 +120,102 @@ function canonico(v) {
   return v;
 }
 
-let mesa = null;let combate = null;
+const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"pecas":[],"portas":[],"marcas":[]}';
+
+/** O navegador do jogador: só aplica lotes (com o motor) e confere o hash de cada um. */
+function criarJogador() {
+  const j = { vista: VISTA_VAZIA, hash: "", aseq: 0, chegadas: new Map(), nseqs: [], buscas: 0 };
+  j.aplicar = (lote, hashEsperado) => {
+    const r = JSON.parse(mesaWasm.aplicar_lote(j.vista, lote));
+    if (r.erro) return `aplicar_lote: ${r.erro}`;
+    if (hashEsperado && r.hash_visao !== hashEsperado) return `o hash ${r.hash_visao} não é o ${hashEsperado}`;
+    j.vista = JSON.stringify(r.vista);
+    j.hash = r.hash_visao;
+    return null;
+  };
+  return j;
+}
+
+/** O que falta, pelo servidor (a reconexão e o pulso de 30 s): aplica `grid_lotes_desde` em ordem, ou recomeça pela vista inteira. */
+async function buscar(j, combate) {
+  j.buscas++;
+  const r = await rpc("jogador", "grid_lotes_desde", { p_combate: combate, p_aseq: j.aseq, p_nseq: null, p_limite: 200 });
+  if (r.status !== 200) return [`grid_lotes_desde: ${r.status}`];
+  if (r.corpo.recomecar) {
+    const v = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    j.vista = v.corpo.vista ?? VISTA_VAZIA;
+    j.hash = v.corpo.hash_visao ?? "";
+    j.aseq = v.corpo.aseq;
+    return [];
+  }
+  for (const x of r.corpo.lotes) {
+    const e = j.aplicar(x.lote, x.hash_visao);
+    if (e) return [`lote ${x.aseq}: ${e}`];
+    j.aseq = x.aseq;
+  }
+  return r.corpo.mais ? await buscar(j, combate) : [];
+}
+
+/** Aplica as mensagens que o canal recebeu, na ordem do aseq; buraco ou mensagem sem o lote: busca. Devolve os problemas. */
+async function aplicarDoCanal(j, canal, combate) {
+  const problemas = [];
+  for (const m of canal.mensagens.splice(0)) {
+    recebido.push(JSON.stringify(m.payload ?? null));
+    if (m.evento === "aparencia") {
+      j.nseqs.push(m.payload?.n);
+      continue;
+    }
+    if (m.evento !== "lote") {
+      problemas.push(`evento inesperado: ${m.evento}`);
+      continue;
+    }
+    const { a, h, l } = m.payload ?? {};
+    if (!Number.isInteger(a) || a <= j.aseq) continue;
+    if (a !== j.aseq + 1 || typeof l !== "string") {
+      problemas.push(...(await buscar(j, combate)));
+      continue;
+    }
+    const e = j.aplicar(l, h);
+    if (e) {
+      problemas.push(`lote ${a}: ${e}`);
+      continue;
+    }
+    j.aseq = a;
+    j.chegadas.set(a, m.em);
+  }
+  return problemas;
+}
+
+/** Entra no tópico e diz como foi. O canal fica na lista para fechar no fim. */
+async function entrar(quem, topico, opcoes = {}) {
+  const canal = abrirCanal({ url, chaveApi: args.chave, token: T[quem], topico, ...opcoes });
+  canais.push(canal);
+  const r = await canal.pronto;
+  return { canal, ...r };
+}
+
+/** Espera o jogador chegar ao aseq do servidor (pelo canal; passados 5 s, pelo pulso de busca). */
+async function alcancar(j, canal, combate, alvo) {
+  const problemas = [];
+  const fim = performance.now() + 5000;
+  while (j.aseq < alvo && performance.now() < fim) {
+    problemas.push(...(await aplicarDoCanal(j, canal, combate)));
+    if (j.aseq < alvo) await new Promise((r) => setTimeout(r, 50));
+  }
+  let atrasou = false;
+  if (j.aseq < alvo) {
+    atrasou = true;
+    problemas.push(...(await buscar(j, combate)));
+  }
+  return { problemas, atrasou };
+}
+
+let mesa = null;
+let combate = null;
+let mesa2 = null;
+let combate2 = null;
 let ultimo = 0;
+const canais = [];
 try {
   // ---- a mesa de teste, com o Mestre e o jogador
   const criada = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid (apagar)", p_descricao: "mesa de teste da prova real; apagada no fim" });
@@ -118,16 +238,93 @@ try {
   conferir(aberto.status === 201 && aberto.corpo.combate, `a função abre o combate (${aberto.status})`);
   combate = aberto.corpo.combate;
 
-  // ---- a partida do Mestre pela função
+  // ---- o canal dos jogadores: quem entra e quem não entra
+  const topico = `combate:${combate}:jogadores`;
+  let canalJ = await entrar("jogador", topico);
+  conferir(canalJ.ok, `o jogador (membro da mesa) entra no tópico privado dos jogadores${canalJ.ok ? "" : `: ${canalJ.motivo}`}`);
+  const canalM = await entrar("mestre", topico);
+  conferir(canalM.ok, `o Mestre (membro da mesa) também ouve o tópico${canalM.ok ? "" : `: ${canalM.motivo}`}`);
+  // Quem não é membro: o combate de uma segunda mesa, onde o jogador não entrou.
+  const criada2 = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid 2 (apagar)", p_descricao: "segunda mesa da prova real, sem o jogador; apagada no fim" });
+  conferir(criada2.status === 200 && criada2.corpo?.id, `o Mestre cria a segunda mesa de teste, sem o jogador (${criada2.status})`);
+  mesa2 = criada2.corpo.id;
+  const mapa2 = await rest("mestre", "/grid_mapa", { method: "POST", body: JSON.stringify({ mesa_id: mesa2, nome: "sala 2", texto: mapaTexto, criado_por: idDoMestre }) });
+  const aberto2 = await funcao("mestre", { acao: "novo_combate", mesa: mesa2, mapa: mapa2.corpo[0].id, sistema: "pgr" });
+  conferir(aberto2.status === 201, `a função abre o combate da segunda mesa (${aberto2.status})`);
+  combate2 = aberto2.corpo.combate;
+  const recusas = [
+    ["o tópico dos jogadores de um combate de outra mesa", `combate:${combate2}:jogadores`, {}],
+    ["o mesmo, pedindo a extensão de presença", `combate:${combate2}:jogadores`, { presenca: true }],
+    ["o tópico do Mestre (não existe para o jogador)", `combate:${combate}:mestre`, {}],
+    ["o tópico reservado de um jogador só", `combate:${combate}:j:${idDoJogador}`, {}],
+    ["o tópico dos jogadores com a presença ligada (a política é só de Broadcast)", topico, { presenca: true }],
+    ["o tópico dos jogadores em maiúsculas", topico.toUpperCase(), {}],
+  ];
+  for (const [rotulo, t, op] of recusas) {
+    const x = await entrar("jogador", t, op);
+    conferir(!x.ok, `o jogador não entra em ${rotulo}${x.ok ? "" : ` (${x.motivo})`}`);
+    x.canal.fechar();
+  }
+  if (T.admin) {
+    const x = await entrar("admin", topico);
+    conferir(!x.ok, `a conta de administrador não entra no tópico${x.ok ? "" : ` (${x.motivo})`}`);
+    x.canal.fechar();
+  }
+  // Um canal público com o mesmo nome: a mensagem do banco é privada e não chega a ele.
+  const canalPub = await entrar("jogador", topico, { privado: false });
+  console.log(`       (canal público do mesmo nome: ${canalPub.ok ? "entrou" : `recusado, ${canalPub.motivo}`}; ele não pode receber nada)`);
+  // Quem ouve não envia: o jogador tenta mandar um lote forjado, e o Mestre (que ouve) não o recebe.
+  if (canalJ.ok) canalJ.canal.mandar("lote", { a: 9999, h: "0000000000000000", n: 0 });
+
+  // ---- a partida do Mestre pela função, com o jogador ouvindo
+  const jog = criarJogador();
   let primeiro = null;
+  let desligado = false;
+  let i = 0;
   for (const passo of PASSOS_DO_MESTRE) {
+    // No meio da partida o jogador "perde a rede": fecha o socket e só volta no fim (a reconexão).
+    if (i === 5 && canalJ.ok && !desligado) {
+      canalJ.canal.fechar();
+      desligado = true;
+      console.log("       (o jogador perde a rede: o socket fecha, os lotes seguintes ele busca ao reconectar)");
+    }
+    i++;
     const texto = passo.desfazer_ultimo ? textoDesfazer(ultimo) : lerPasso(pastaFixtures, passo.arquivo).texto;
     const id = crypto.randomUUID();
+    const t0 = performance.now();
     const r = await funcao("mestre", { acao: "intencao", combate, id }, texto);
     const ok = r.status === 200 && Array.isArray(r.corpo.eventos);
     conferir(ok, `passo "${passo.nome}": ${r.status} ${ok ? `seq ${r.corpo.seq}` : JSON.stringify(r.corpo)}`);
     if (ok) ultimo = r.corpo.seq;
     if (!primeiro && ok) primeiro = { id, texto, resposta: r.corpo };
+    // O jogador acompanha, só com os lotes do canal.
+    const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    const alvo = visao.corpo?.aseq ?? 0;
+    if (desligado) {
+      console.log(`       (offline) o servidor está no aseq ${alvo}, o jogador no ${jog.aseq}`);
+      continue;
+    }
+    const { problemas, atrasou } = await alcancar(jog, canalJ.canal, combate, alvo);
+    const igual = alvo === 0 || (jog.vista === visao.corpo.vista && jog.hash === visao.corpo.hash_visao);
+    conferir(visao.status === 200 && problemas.length === 0 && jog.aseq === alvo && igual,
+      `o jogador, só com os lotes, chega à vista do servidor: aseq ${alvo}${atrasou ? " (pelo pulso, a mensagem não chegou em 5 s)" : ""}${problemas.length ? ` ${problemas.join("; ")}` : ""}`);
+    if (!atrasou && jog.chegadas.has(alvo)) entregas.push(jog.chegadas.get(alvo) - t0);
+  }
+  // ---- a reconexão
+  canalJ.canal.fechar();
+  canalJ = await entrar("jogador", topico);
+  conferir(canalJ.ok, `o jogador reconecta ao tópico${canalJ.ok ? "" : `: ${canalJ.motivo}`}`);
+  {
+    const antes = jog.aseq;
+    const problemas = await buscar(jog, combate);
+    const v = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    conferir(problemas.length === 0 && jog.aseq === v.corpo.aseq && jog.vista === v.corpo.vista && jog.hash === v.corpo.hash_visao,
+      `a reconexão: grid_lotes_desde(${antes}) leva o jogador ao aseq ${v.corpo?.aseq}, com o hash do servidor`);
+    const pulso = await rpc("jogador", "grid_lotes_desde", { p_combate: combate, p_aseq: jog.aseq, p_nseq: null, p_limite: 200 });
+    conferir(pulso.status === 200 && pulso.corpo.lotes.length === 0 && !pulso.corpo.mais && !pulso.corpo.recomecar,
+      "o pulso de 30 s com o aseq em dia não traz nada");
+    const velho = await rpc("jogador", "grid_lotes_desde", { p_combate: combate, p_aseq: jog.aseq + 50, p_nseq: null, p_limite: 200 });
+    conferir(velho.status === 200 && velho.corpo.recomecar === true, "um aseq à frente do servidor manda recomeçar pela vista inteira");
   }
   // A repetição da rede devolve os mesmos eventos e não grava.
   const rep = await funcao("mestre", { acao: "intencao", combate, id: primeiro.id }, primeiro.texto);
@@ -154,7 +351,7 @@ try {
     conferir(visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo), `${rotulo}: grid_visao_atual dá o mesmo erro do combate que não existe (${visao.status})`);
     const ev = await rpc(quem, "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
     conferir(ev.status !== 200, `${rotulo}: grid_eventos_desde recusa (${ev.status})`);
-    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao"]) {
+    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca"]) {
       const d = await rest(quem, `/${tabela}?select=*`);
       conferir(d.status !== 200, `${rotulo}: a tabela ${tabela} não se lê direto (${d.status})`);
     }
@@ -169,10 +366,100 @@ try {
   }
   const sem = await funcao(null, { acao: "intencao", combate, id: crypto.randomUUID() }, "{}");
   conferir(sem.status === 401, `sem JWT a função recusa (${sem.status})`);
+  // Nem o Mestre lê a chave, a vista, os lotes e as escolhas direto das tabelas: só pelas funções.
+  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca"]) {
+    const d = await rest("mestre", `/${tabela}?select=*`);
+    conferir(d.status !== 200, `o Mestre também não lê a tabela ${tabela} direto (${d.status})`);
+  }
+
+  // ---- o nome e a arte que os jogadores veem
+  {
+    const antes = JSON.parse(jog.vista).pecas.map((q) => q.peca);
+    // Uma peça nova do Mestre, ao lado da peça 1 do grupo: o grupo a vê.
+    const nova = JSON.parse(lerPasso(pastaFixtures, "04-por-a-peca-3.json").texto);
+    nova.peca = 50;
+    nova.corpo.pos = [350, 250];
+    const por = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify(nova));
+    conferir(por.status === 200 && Array.isArray(por.corpo.eventos), `o Mestre põe a peça 50 junto da peça 1 do grupo (${por.status})`);
+    const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    await alcancar(jog, canalJ.canal, combate, visao.corpo.aseq);
+    const depois = JSON.parse(jog.vista).pecas;
+    const nova50 = depois.filter((q) => !antes.includes(q.peca) && typeof q.dono !== "number");
+    conferir(nova50.length === 1, `o jogador vê uma peça nova do Mestre (sem o campo dono de peça do grupo): ${nova50.length}`);
+    const numero = nova50[0]?.peca;
+    conferir(numero !== 50, "e o número que ele vê não é o número 50 do motor");
+    // O nome verdadeiro, que o Mestre guarda em `grid_peca`: um canário que não pode chegar ao jogador.
+    const canario = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca: 50, nome: "CANARIO-NOME-VERDADEIRO", ilustracao: "bestiario/CANARIO_criatura.webp" }) });
+    conferir(canario.status === 201, `o Mestre guarda o nome verdadeiro da peça 50 (${canario.status})`);
+    const base = { acao: "aparencia", combate, peca: "50" };
+    const arteDe = (u) => `${combate}/${u}.webp`;
+    const ref1 = arteDe(crypto.randomUUID());
+    const escolha = (texto, ref) => JSON.stringify({ nome: { modo: "proprio", texto }, arte: ref ? { modo: "outra", ref } : { modo: "oculta" } });
+    const e1 = await funcao("mestre", base, escolha("Sombra da prova", ref1));
+    conferir(e1.status === 200 && e1.corpo.mudou === true, `o Mestre escolhe nome e arte da peça 50 à vista: muda o que o grupo vê (${e1.status} ${JSON.stringify(e1.corpo)})`);
+    const v1 = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    conferir(JSON.stringify(canonico(v1.corpo?.aparencias)) === JSON.stringify([{ arte: ref1, nome: "Sombra da prova", numero }]),
+      "o jogador lê o nome e a arte só da peça que vê, no número da audiência");
+    const chegou = await esperar(() => canalJ.canal.mensagens.some((m) => m.evento === "aparencia"), 5000);
+    await aplicarDoCanal(jog, canalJ.canal, combate);
+    conferir(chegou && jog.nseqs.includes(v1.corpo.nseq), `o canal manda {n} da aparência (nseq ${v1.corpo?.nseq})`);
+    const ld = await rpc("jogador", "grid_lotes_desde", { p_combate: combate, p_aseq: jog.aseq, p_nseq: 0, p_limite: 200 });
+    conferir(ld.status === 200 && JSON.stringify(canonico(ld.corpo.aparencias)) === JSON.stringify(canonico(v1.corpo.aparencias)),
+      "quem reconecta com um nseq velho recebe as aparências junto com os lotes");
+    // A mesma escolha de novo: nada muda e nada sai.
+    const e2 = await funcao("mestre", base, escolha("Sombra da prova", ref1));
+    await new Promise((r) => setTimeout(r, 1500));
+    conferir(e2.status === 200 && e2.corpo.mudou === false && canalJ.canal.mensagens.length === 0, "a mesma escolha de novo não muda nada e não manda mensagem");
+    // A arte do bestiário entrega o nome pelo endereço: com nome próprio, a função recusa.
+    const e3 = await funcao("mestre", base, JSON.stringify({ nome: { modo: "proprio", texto: "X" }, arte: { modo: "bestiario", ref: "bestiario/aboleth_criatura.webp" } }));
+    conferir(e3.status === 400 && e3.corpo.erro === "aparencia_invalida", `a arte do bestiário com nome próprio é recusada (${e3.status})`);
+    // Só o Mestre do combate escolhe e lê as escolhas.
+    for (const quem of ["jogador", ...(T.admin ? ["admin"] : [])]) {
+      const x = await funcao(quem, base, escolha("Invasor", null));
+      conferir(x.status === 404 && x.corpo.erro === "combate_inexistente", `${quem}: não escolhe nome e arte (${x.status})`);
+      const lido = await rpc(quem, "grid_aparencias_do_mestre", { p_combate: combate });
+      conferir(lido.status !== 200 && JSON.stringify(lido.corpo) === JSON.stringify(inexistente.corpo), `${quem}: não lê as escolhas do Mestre (${lido.status})`);
+    }
+    const doMestre = await rpc("mestre", "grid_aparencias_do_mestre", { p_combate: combate });
+    conferir(doMestre.status === 200 && doMestre.corpo.length === 1 && doMestre.corpo[0].peca === 50 && doMestre.corpo[0].nome.modo === "proprio",
+      "o Mestre lê a escolha dele, com o modo e o número do motor");
+    // Voltar a oculto: a linha some.
+    const e4 = await funcao("mestre", base, JSON.stringify({ nome: { modo: "oculto" }, arte: { modo: "oculta" } }));
+    const v2 = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    conferir(e4.status === 200 && e4.corpo.mudou === true && v2.corpo.aparencias.length === 0, "voltar a oculto nos dois tira a linha do jogador");
+    // O canário: nada do que o jogador recebeu (respostas e mensagens do canal) tem o nome verdadeiro.
+    await aplicarDoCanal(jog, canalJ.canal, combate);
+    for (const m of canalM.canal.mensagens) recebido.push(JSON.stringify(m.payload ?? null));
+    conferir(!recebido.join("\n").includes("CANARIO"), `o nome verdadeiro da peça não está em nada do que o jogador recebeu (${recebido.length} respostas e mensagens conferidas)`);
+  }
+
+  // ---- o fim do canal
+  {
+    const lotesDoMestre = canalM.canal.mensagens.filter((m) => m.evento === "lote");
+    conferir(lotesDoMestre.every((m) => m.payload?.a !== 9999), "o lote forjado pelo jogador não chegou a quem ouve (ninguém envia no tópico, só o banco)");
+    const distintos = new Set(lotesDoMestre.map((m) => m.payload?.a));
+    conferir(distintos.size >= 5, `o Mestre, membro da mesa, também ouviu os lotes (${distintos.size} distintos)`);
+    conferir(canalPub.canal.mensagens.length === 0, `o canal público de mesmo nome não recebeu nada (${canalPub.canal.mensagens.length} mensagens)`);
+    if (entregas.length) {
+      const ord = [...entregas].sort((a, b) => a - b);
+      const q = (p) => ord[Math.min(ord.length - 1, Math.floor(p * ord.length))].toFixed(0);
+      console.log(`entrega do lote ao socket do jogador, da chamada do Mestre ao socket (inclui a função): ${ord.length} lotes, mediana ${q(0.5)} ms, p95 ${q(0.95)} ms, o maior ${ord.at(-1).toFixed(0)} ms (a meta do plano é 400 ms até a chegada)`);
+    }
+  }
 } catch (erro) {
   conferir(false, `a prova parou: ${erro?.stack ?? erro}`);
 } finally {
-  // ---- apaga a mesa de teste (o cascade leva o resto)
+  for (const c of canais) c.fechar();
+  // ---- apaga as mesas de teste (o cascade leva o resto)
+  if (mesa2) {
+    try {
+      const d = await rest("mestre", `/mesas?id=eq.${mesa2}`, { method: "DELETE" });
+      conferir(d.status === 200 && d.corpo?.length === 1, `a segunda mesa de teste é apagada (${d.status})`);
+      console.log(`segunda mesa apagada: ${mesa2} (combate ${combate2 ?? "nenhum"}).`);
+    } catch (e) {
+      console.error(`!!! ATENÇÃO: a segunda mesa de teste pode não ter sido apagada: ${mesa2} (${e?.message ?? e})`);
+    }
+  }
   if (mesa) {
     let apagada = false;
     try {
