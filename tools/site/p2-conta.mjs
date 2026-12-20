@@ -22,6 +22,16 @@
 //                          perder o valor, com o texto e o `aria` do estado, e o envio volta a ocultar; o Esqueci a
 //                          senha sem e-mail não pede nada, e com e-mail pede o mesmo link, guarda a volta em
 //                          `entrar/?senha=nova` e espera 60 s;
+//   entrar criar conta     o formulário de criar conta (tarefa 134), com a confirmação de e-mail ligada: cada campo
+//                          fora do formato mostra o erro embaixo dele, marca o campo e põe o foco nele, sem pedir
+//                          nada; o Mostrar das duas senhas; a senha fraca do servidor vai para o campo da senha; o
+//                          limite por hora vai para o aviso; o e-mail que já tem conta (com a confirmação ligada e
+//                          desligada) mostra os caminhos para Entrar com senha e Esqueci a senha, que levam o e-mail;
+//                          a conta nova diz para onde foi o link, sem guardar sessão; o pedido leva o nome aparado
+//                          em `data` e a volta em `entrar/`; os botões com 44 px;
+//   entrar criar conta entra
+//                          com a confirmação desligada, a conta nova guarda a sessão (com o nome) e vai para o
+//                          `?proximo=` de dentro, como depois de entrar com a senha;
 //   entrar com sessão      a volta do Esqueci a senha (`?senha=nova`) abre com o foco na senha nova; o aviso de
 //                          quem já entrou, com o e-mail, e o Sair; o Mostrar das duas senhas novas; os formulários de entrar somem; o
 //                          formulário da senha nova: curta ou diferente não pede nada, a certa vai ao servidor com o
@@ -53,6 +63,8 @@ export const ACCOUNT_ENTRIES = [
   { rel: BOOK, part: null, viewer: 'barra sem nome' },
   { rel: 'entrar/', part: null, viewer: 'entrar sem sessão' },
   { rel: 'entrar/', part: null, viewer: 'entrar senha' },
+  { rel: 'entrar/', part: null, viewer: 'entrar criar conta' },
+  { rel: 'entrar/', part: null, viewer: 'entrar criar conta entra' },
   { rel: 'entrar/', part: null, viewer: 'entrar com sessão' },
   { rel: 'entrar/', part: null, viewer: 'entrar retorno' },
   { rel: 'entrar/', part: null, viewer: 'entrar vencida recusada' },
@@ -297,6 +309,101 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (fakeAuth.requests.some((r) => r.path === '/auth/v1/verify' && JSON.parse(r.body || '{}').email === email)) problem('a página pediu o código');
     const saved = (await stored(page)) ?? '';
     if (arrived && !saved.includes('"access_token"')) problem('a senha certa não guardou a sessão na chave do supabase-js');
+    return summary;
+  }
+
+  if (viewer === 'entrar criar conta' || viewer === 'entrar criar conta entra') {
+    const destination = `${env.base}${BOOK}?aba=pers`;
+    const { page, hydrateMs } = await open(`${rel}?proximo=${encodeURIComponent(destination)}`, { ready: READY });
+    summary = `ilhas em ${hydrateMs} ms`;
+    const signUps = (email) => fakeAuth.requests.filter((r) => r.path === '/auth/v1/signup' && JSON.parse(r.body || '{}').email === email);
+    const fill = (v) => ev(page, `(() => { const v = ${JSON.stringify(v)}; for (const [id, x] of Object.entries({ 'entrar-cadastro-nome': v.nome, 'entrar-cadastro-email': v.email, 'entrar-cadastro-senha': v.senha, 'entrar-cadastro-confirma': v.confirma ?? v.senha })) document.getElementById(id).value = x; document.getElementById('entrar-cadastro-enviar').click(); })()`);
+    const settle = () => page.waitFor("!document.getElementById('entrar-cadastro-enviar').disabled", 10000).catch((e) => problem(`o botão Criar conta não voltou: ${e.message}`));
+    // o estado de cada campo: o erro (texto, à vista) e a marca de inválido, e quem tem o foco
+    const state = () => ev(page, `(() => { const out = {}; for (const f of ['nome', 'email', 'senha', 'confirma']) { const i = document.getElementById('entrar-cadastro-' + f), e = document.getElementById(i.getAttribute('aria-describedby')); out[f] = e && !e.hidden && e.getClientRects().length ? e.textContent : null; out[f + 'Invalido'] = i.getAttribute('aria-invalid') === 'true'; } out.foco = document.activeElement?.id ?? null; out.aviso = document.getElementById('entrar-cadastro-aviso').textContent; out.jaTem = !!document.getElementById('entrar-cadastro-ja-tem').getClientRects().length; return out; })()`);
+    if (viewer === 'entrar criar conta entra') {
+      const email = 'nova.entra@exemplo.invalid';
+      await fill({ nome: '  Nova Pessoa ', email: ` ${email} `, senha: 'segredo-novo-1' });
+      let why = '';
+      const arrived = await page.waitFor(`location.pathname + location.search === ${JSON.stringify(destination)}`, 15000).then(() => true, (e) => { why = String(e?.message ?? e); return false; });
+      if (!arrived) problem(`a conta nova foi para ${await ev(page, 'location.href').catch(() => '?')}, e devia ir a ${destination} (${why})`);
+      const sent = signUps(email);
+      const body = JSON.parse(sent[0]?.body || '{}');
+      if (sent.length !== 1 || body.password !== 'segredo-novo-1' || JSON.stringify(body.data) !== '{"nome":"Nova Pessoa"}' || body.code_challenge !== null || sent[0]?.query.redirect_to !== `${env.server.origin}${env.base}entrar/`) problem(`o pedido de criar conta: ${JSON.stringify(sent)}`);
+      const saved = JSON.parse((await stored(page)) ?? 'null');
+      if (arrived && (!saved?.access_token || saved?.user?.user_metadata?.nome !== 'Nova Pessoa')) problem(`a sessão da conta nova: ${JSON.stringify(saved)?.slice(0, 200)}`);
+      return summary;
+    }
+    if (!(await ev(page, "document.getElementById('entrar-cadastro-form').getClientRects().length"))) problem('sem sessão o formulário de criar conta devia aparecer');
+    const ac = await ev(page, "['nome', 'email', 'senha', 'confirma'].map((f) => { const i = document.getElementById('entrar-cadastro-' + f); return i.type + ' ' + i.autocomplete + ' ' + (document.querySelector('label[for=\"' + i.id + '\"]')?.textContent ?? '-'); }).join(' | ')");
+    if (ac !== 'text name Nome | email email E-mail | password new-password Senha (pelo menos 6 caracteres) | password new-password Repita a senha') problem(`os campos de criar conta: ${ac}`);
+    // cada campo fora do formato: o erro embaixo dele, o campo marcado e com o foco, e nada pedido
+    const local = [
+      [{ nome: '   ', email: 'x@exemplo.invalid', senha: 'segredo1' }, 'nome', /Escreva o seu nome/],
+      [{ nome: 'Ana', email: 'ana@', senha: 'segredo1' }, 'email', /Escreva o e-mail da sua conta/],
+      [{ nome: 'Ana', email: 'ana.curta@exemplo.invalid', senha: '12345' }, 'senha', /pelo menos 6 caracteres/],
+      [{ nome: 'Ana', email: 'ana.curta@exemplo.invalid', senha: 'segredo1', confirma: 'segredo2' }, 'confirma', /não são iguais/],
+    ];
+    for (const [v, field, want] of local) {
+      await fill(v);
+      await settle();
+      const st = await state();
+      const others = ['nome', 'email', 'senha', 'confirma'].filter((f) => f !== field && (st[f] !== null || st[f + 'Invalido']));
+      if (!want.test(st[field] ?? '') || !st[field + 'Invalido'] || st.foco !== `entrar-cadastro-${field}` || others.length) problem(`o erro de ${field}: ${JSON.stringify(st)}`);
+    }
+    if (fakeAuth.requests.some((r) => r.path === '/auth/v1/signup' && /ana(\.curta)?@|x@exemplo/.test(JSON.parse(r.body || '{}').email ?? ''))) problem('um campo fora do formato pediu ao servidor');
+    // o Mostrar das duas senhas, e o envio volta a ocultar
+    for (const f of ['senha', 'confirma']) {
+      await ev(page, `document.getElementById('entrar-cadastro-${f}-mostrar').click()`);
+      const t = await ev(page, `document.getElementById('entrar-cadastro-${f}').type + ' ' + document.getElementById('entrar-cadastro-${f}-mostrar').getAttribute('aria-pressed')`);
+      if (t !== 'text true') problem(`o Mostrar de ${f}: ${t}`);
+    }
+    // os alvos de 44 px
+    const sizes = await ev(page, "['entrar-cadastro-enviar', 'entrar-cadastro-senha-mostrar', 'entrar-cadastro-confirma-mostrar', 'entrar-cadastro-nome', 'entrar-cadastro-email'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().height))");
+    if (sizes.some((h) => h < 44)) problem(`alvos menores que 44 px: ${JSON.stringify(sizes)}`);
+    // a senha fraca do servidor vai para o campo da senha
+    const weak = 'ana.fraca@exemplo.invalid';
+    await fill({ nome: 'Ana', email: weak, senha: 'senha-fraca' });
+    await settle();
+    let st = await state();
+    if (signUps(weak).length !== 1 || !/fraca/.test(st.senha ?? '') || st.foco !== 'entrar-cadastro-senha' || /Password/.test(st.senha ?? '')) problem(`a senha fraca: ${JSON.stringify(st)}`);
+    if ((await ev(page, "document.getElementById('entrar-cadastro-senha').type + document.getElementById('entrar-cadastro-confirma').type")) !== 'passwordpassword') problem('o envio devia ocultar as duas senhas');
+    // o limite por hora vai para o aviso, sem erro de campo
+    const limit = 'ana+429@exemplo.invalid';
+    await fill({ nome: 'Ana', email: limit, senha: 'segredo1' });
+    await settle();
+    st = await state();
+    if (!/Espere alguns minutos/.test(st.aviso) || st.senha !== null || st.email !== null || /rate limit/.test(st.aviso)) problem(`o limite por hora: ${JSON.stringify(st)}`);
+    // o e-mail que já tem conta, com a confirmação ligada (usuário sem identidades) e desligada (422)
+    for (const email of ['ana+existe@exemplo.invalid', 'ana+existe-422@exemplo.invalid']) {
+      await fill({ nome: 'Ana', email: ` ${email} `, senha: 'segredo1' });
+      await settle();
+      st = await state();
+      if (!/Este e-mail já tem conta/.test(st.aviso) || !st.jaTem || st.foco !== 'entrar-cadastro-ir-entrar') problem(`o e-mail que já tem conta (${email}): ${JSON.stringify(st)}`);
+      if ((await ev(page, "document.getElementById('entrar-senha-email').value")) !== email) problem(`o e-mail não passou ao formulário da senha (${email})`);
+      if ((await stored(page)) !== null) problem('o e-mail que já tem conta guardou sessão');
+    }
+    const regSizes = await ev(page, "['entrar-cadastro-ir-entrar', 'entrar-cadastro-ir-esqueci'].map((id) => Math.round(document.getElementById(id).getBoundingClientRect().height))");
+    if (regSizes.some((h) => h < 44)) problem(`os caminhos com menos de 44 px: ${JSON.stringify(regSizes)}`);
+    await ev(page, "document.getElementById('entrar-cadastro-ir-entrar').click()");
+    if ((await ev(page, 'document.activeElement?.id')) !== 'entrar-senha') problem(`Entrar com senha devia pôr o foco na senha: ${await ev(page, 'document.activeElement?.id')}`);
+    const existing = 'ana+existe-422@exemplo.invalid';
+    await ev(page, "document.getElementById('entrar-cadastro-ir-esqueci').click()");
+    await page.waitFor("document.getElementById('entrar-cadastro-aviso').textContent.startsWith('Enviamos')", 10000).catch((e) => problem(`o Esqueci a senha do e-mail que já tem conta: ${e.message}`));
+    const forgot = otpsOf(existing);
+    if (forgot.length !== 1 || JSON.parse(forgot[0]?.body || '{}').create_user !== false) problem(`o Esqueci a senha pediu ${JSON.stringify(forgot)}`);
+    // a conta nova, com a confirmação ligada: diz para onde foi o link e não guarda sessão
+    const email = 'nova+confirma@exemplo.invalid';
+    await fill({ nome: '  Nova Pessoa ', email: ` ${email} `, senha: 'segredo-novo-1' });
+    await settle();
+    st = await state();
+    if (st.aviso !== `Enviamos um link para ${email}. Abra para confirmar a conta.` || st.jaTem) problem(`a conta que espera a confirmação: ${JSON.stringify(st)}`);
+    const sent = signUps(email);
+    const body = JSON.parse(sent[0]?.body || '{}');
+    if (sent.length !== 1 || JSON.stringify(body.data) !== '{"nome":"Nova Pessoa"}' || sent[0]?.query.redirect_to !== `${env.server.origin}${env.base}entrar/`) problem(`o pedido de criar conta: ${JSON.stringify(sent)}`);
+    if ((await stored(page)) !== null) problem('a conta que espera a confirmação guardou sessão');
+    if ((await ev(page, "document.getElementById('entrar-cadastro-senha').value + document.getElementById('entrar-cadastro-confirma').value")) !== '') problem('as senhas deviam sair dos campos depois de criar a conta');
+    if ((await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)) !== destination) problem(`o destino guardado para a volta do link: ${await ev(page, `localStorage.getItem(${JSON.stringify(NEXT_KEY)})`)}`);
     return summary;
   }
 

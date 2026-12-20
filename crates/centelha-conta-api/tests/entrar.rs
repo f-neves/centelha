@@ -1,5 +1,5 @@
 //! A tela de entrar sem tela (tarefa 081): pedir o link, receber o retorno, entrar com o código ou com
-//! a senha, definir a senha, saber quem está e sair, com respostas roteirizadas e o relógio dado. Sem rede.
+//! a senha, criar conta (tarefa 134), definir a senha, saber quem está e sair, com respostas roteirizadas e o relógio dado. Sem rede.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,10 +15,10 @@ use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use centelha_conta_api::login::{
-    self, CODE_INVALID_TEXT, CodeResult, EMAIL_INVALID_TEXT, PASSWORD_EMPTY_TEXT,
+    self, CODE_INVALID_TEXT, CodeResult, EMAIL_INVALID_TEXT, NAME_EMPTY_TEXT, PASSWORD_EMPTY_TEXT,
     PASSWORD_MISMATCH_TEXT, PASSWORD_SAVED_TEXT, PASSWORD_SHORT_TEXT, PasswordResult,
     RESEND_WAIT_SECONDS, ReturnResult, SIGN_OUT_UNREACHABLE_TEXT, SendResult, SetPasswordResult,
-    SignOut, Who,
+    SignOut, SignUpField, SignUpForm, SignUpResult, Who,
 };
 use centelha_supabase::{
     Auth, Client, Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport,
@@ -931,6 +931,247 @@ fn signing_in_with_a_password_says_when_the_email_is_not_confirmed_or_the_networ
             panic!("devia falhar: {want}");
         };
         assert!(message.contains(want), "{message}");
+        assert_eq!(storage.get(&key()), None);
+    }
+}
+
+// ------------------------------------------------------------ criar conta
+
+const FORM: SignUpForm<'static> = SignUpForm {
+    name: "  Ana Lia ",
+    email: " ana@exemplo.com ",
+    password: "segredo 1",
+    confirm: "segredo 1",
+};
+
+fn signing_up(
+    auth: &Auth<Shared>,
+    script: &Script,
+    form: &SignUpForm<'_>,
+    next: Option<&str>,
+) -> SignUpResult {
+    let client = Client::new(config(), script);
+    block_on(login::sign_up(
+        auth, &client, form, RETURN_TO, NOW, next, BASE,
+    ))
+}
+
+fn new_user(identities: Value) -> Value {
+    json!({"id": "u2", "email": "ana@exemplo.com", "user_metadata": {"nome": "Ana Lia"}, "identities": identities})
+}
+
+#[test]
+fn with_confirmation_off_the_new_account_signs_in_and_goes_to_the_next_page() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(
+        200,
+        json!({
+            "access_token": "acesso-do-cadastro",
+            "token_type": "bearer",
+            "expires_in": 3600,
+            "refresh_token": "renovacao-do-cadastro",
+            "user": new_user(json!([{"provider": "email"}])),
+        }),
+    )]);
+    let out = signing_up(&auth, &script, &FORM, Some("/centelha/mesas/"));
+    assert_eq!(
+        out,
+        SignUpResult::Entered {
+            go_to: "/centelha/mesas/".to_owned()
+        }
+    );
+    // um pedido só: o e-mail e o nome aparados, a senha como foi escrita e a volta para entrar/
+    assert_eq!(
+        script.urls(),
+        [format!(
+            "POST {URL}/auth/v1/signup?redirect_to=https%3A%2F%2Fexemplo.invalid%2Fcentelha%2Fentrar%2F"
+        )]
+    );
+    let body: Value =
+        serde_json::from_str(script.requests.borrow()[0].body.as_deref().unwrap()).unwrap();
+    assert_eq!(body["email"], "ana@exemplo.com");
+    assert_eq!(body["password"], "segredo 1");
+    assert_eq!(body["data"], json!({"nome": "Ana Lia"}));
+    let saved: Value =
+        serde_json::from_str(&storage.get(&key()).expect("sessão guardada")).unwrap();
+    assert_eq!(saved["access_token"], "acesso-do-cadastro");
+    assert_eq!(saved["expires_at"], NOW / 1000 + 3600);
+}
+
+#[test]
+fn with_confirmation_on_the_page_says_where_the_link_went_and_keeps_no_session() {
+    let storage = storage_with(None);
+    let auth = Auth::new(storage.clone());
+    let script = Script::new(vec![Reply::Json(
+        200,
+        new_user(json!([{"provider": "email"}])),
+    )]);
+    let out = signing_up(&auth, &script, &FORM, None);
+    assert_eq!(
+        out,
+        SignUpResult::AwaitingConfirmation {
+            message: "Enviamos um link para ana@exemplo.com. Abra para confirmar a conta."
+                .to_owned()
+        }
+    );
+    assert_eq!(storage.get(&key()), None);
+}
+
+#[test]
+fn an_email_that_already_has_an_account_leads_to_sign_in_and_forgot_in_both_modes() {
+    // com a confirmação ligada, o servidor devolve um usuário sem identidades; desligada, recusa com 422
+    for reply in [
+        Reply::Json(200, new_user(json!([]))),
+        Reply::Json(
+            422,
+            json!({"code": 422, "error_code": "user_already_exists", "msg": "User already registered"}),
+        ),
+    ] {
+        let storage = storage_with(None);
+        let auth = Auth::new(storage.clone());
+        let script = Script::new(vec![reply]);
+        let SignUpResult::AlreadyRegistered { message } = signing_up(&auth, &script, &FORM, None)
+        else {
+            panic!("não reconheceu o e-mail que já tem conta");
+        };
+        assert!(message.contains("Entre com a senha"), "{message}");
+        assert!(message.contains("Esqueci a senha"), "{message}");
+        assert_eq!(storage.get(&key()), None);
+    }
+}
+
+#[test]
+fn a_field_out_of_format_asks_for_nothing_and_names_the_field() {
+    let cases = [
+        (
+            SignUpForm { name: "  ", ..FORM },
+            SignUpField::Name,
+            NAME_EMPTY_TEXT,
+        ),
+        (
+            SignUpForm {
+                email: "ana@",
+                ..FORM
+            },
+            SignUpField::Email,
+            EMAIL_INVALID_TEXT,
+        ),
+        (
+            SignUpForm {
+                password: "12345",
+                confirm: "12345",
+                ..FORM
+            },
+            SignUpField::Password,
+            PASSWORD_SHORT_TEXT,
+        ),
+        (
+            SignUpForm {
+                confirm: "segredo 2",
+                ..FORM
+            },
+            SignUpField::Confirm,
+            PASSWORD_MISMATCH_TEXT,
+        ),
+    ];
+    for (form, field, text) in cases {
+        let storage = storage_with(None);
+        let auth = Auth::new(storage.clone());
+        let script = Script::new(vec![]);
+        assert_eq!(
+            signing_up(&auth, &script, &form, None),
+            SignUpResult::Invalid {
+                message: text.to_owned(),
+                field
+            }
+        );
+        assert!(script.requests.borrow().is_empty());
+    }
+    // cinco letras acentuadas são dez bytes, e ainda são curtas: a conta é por letra
+    let script = Script::new(vec![]);
+    let five = SignUpForm {
+        password: "çãõéí",
+        confirm: "çãõéí",
+        ..FORM
+    };
+    assert_eq!(
+        signing_up(&Auth::new(storage_with(None)), &script, &five, None),
+        SignUpResult::Invalid {
+            message: PASSWORD_SHORT_TEXT.to_owned(),
+            field: SignUpField::Password
+        }
+    );
+    // seis caracteres bastam, contados como letras (não bytes)
+    let script = Script::new(vec![Reply::Json(200, new_user(json!([{}])))]);
+    let six = SignUpForm {
+        password: "çãõéíú",
+        confirm: "çãõéíú",
+        ..FORM
+    };
+    let out = signing_up(&Auth::new(storage_with(None)), &script, &six, None);
+    assert!(
+        matches!(out, SignUpResult::AwaitingConfirmation { .. }),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn the_refusals_name_the_field_when_there_is_one_and_have_no_english() {
+    let cases = [
+        (
+            Reply::Json(
+                422,
+                json!({"code": 422, "error_code": "weak_password", "msg": "Password should be at least 6 characters.", "weak_password": {"reasons": ["length"]}}),
+            ),
+            Some(SignUpField::Password),
+            "fraca",
+        ),
+        (
+            Reply::Json(
+                400,
+                json!({"code": 400, "error_code": "email_address_invalid", "msg": "Email address \"x\" is invalid"}),
+            ),
+            Some(SignUpField::Email),
+            "Confira se está escrito certo",
+        ),
+        (
+            Reply::Json(
+                429,
+                json!({"code": 429, "error_code": "over_email_send_rate_limit", "msg": "email rate limit exceeded"}),
+            ),
+            None,
+            "Espere alguns minutos",
+        ),
+        (
+            Reply::Json(
+                422,
+                json!({"code": 422, "error_code": "signup_disabled", "msg": "Signups not allowed for this instance"}),
+            ),
+            None,
+            "não está aceitando contas novas",
+        ),
+        (Reply::Network, None, "Confira a conexão"),
+    ];
+    for (reply, want_field, want) in cases {
+        let storage = storage_with(None);
+        let auth = Auth::new(storage.clone());
+        let script = Script::new(vec![reply]);
+        let SignUpResult::Failed { message, field } = signing_up(&auth, &script, &FORM, None)
+        else {
+            panic!("{want}");
+        };
+        assert_eq!(field, want_field, "{want}");
+        assert!(message.contains(want), "{message}");
+        for english in [
+            "rate limit",
+            "Password",
+            "Signups",
+            "Failed to fetch",
+            "Email address",
+        ] {
+            assert!(!message.contains(english), "{message}");
+        }
         assert_eq!(storage.get(&key()), None);
     }
 }

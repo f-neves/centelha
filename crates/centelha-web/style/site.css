@@ -3008,6 +3008,10 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .entrar .senha-campo input { flex: 1 1 auto; min-width: 0; }
 .entrar .senha-mostrar { flex: 0 0 auto; min-height: 44px; }
 @media (pointer: coarse) { .entrar .senha-mostrar { min-height: 48px; min-width: 48px; } }
+/* criar conta (tarefa 134): o erro fica embaixo do campo dele, na cor de perigo do tema; todo botão da página com 44 px */
+.entrar .btn { min-height: 44px; }
+.entrar-erro { display: block; margin-top: .25rem; color: var(--perigo); overflow-wrap: anywhere; }
+.entrar input[aria-invalid='true'] { border-color: var(--perigo); }
 
 /* ---- A mesa: o cabeçalho e a barra de abas (F5, port do MesaCab.astro) ---- */
 .mesa-carregando { color: var(--ink-soft); padding: 2rem 0; font-size: var(--fs-aux); }

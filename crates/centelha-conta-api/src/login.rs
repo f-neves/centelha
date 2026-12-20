@@ -7,15 +7,16 @@
 //!
 //! Os passos: pedir o link (`send_link`, e o mesmo link pelo "Esqueci a senha", `send_forgot_link`), receber o retorno do link
 //! (`read_return`), entrar com o código do mesmo e-mail (`verify_code`), entrar com e-mail e senha
-//! (`sign_in_with_password`), definir a senha de quem já entrou (`set_password`), saber se já há sessão
-//! (`who`) e sair (`sign_out`). O servidor
+//! (`sign_in_with_password`), criar conta (`sign_up`, tarefa 134), definir a senha de quem já entrou
+//! (`set_password`), saber se já há sessão (`who`) e sair (`sign_out`). O servidor
 //! decide quem entra (R22); aqui só se escolhe o texto e o destino.
 
 use centelha_supabase::{
-    Auth, Client, LoginLinkProblem, NoSession, PASSWORD_MIN_LENGTH, SessionStorage, SignOutError,
-    Transport, UrlOutcome, classify_login_link_error, code_is_plausible, login_code_message,
+    Auth, Client, LoginLinkProblem, NoSession, PASSWORD_MIN_LENGTH, SIGN_UP_REGISTERED_TEXT,
+    SessionStorage, SignOutError, SignUp, SignUpProblem, Transport, UrlOutcome,
+    classify_login_link_error, classify_sign_up_error, code_is_plausible, login_code_message,
     login_link_message, login_link_sent_message, login_link_url_error, password_sign_in_message,
-    set_password_message,
+    set_password_message, sign_up_message, sign_up_sent_message,
 };
 
 use crate::next;
@@ -284,6 +285,120 @@ pub async fn sign_in_with_password<T: Transport, S: SessionStorage>(
         },
         Err(e) => PasswordResult::Failed {
             message: password_sign_in_message(&e),
+        },
+    }
+}
+
+/// O texto de um nome em branco na conta nova.
+pub const NAME_EMPTY_TEXT: &str = "Escreva o seu nome, como quer ser chamado na mesa.";
+
+/// O campo do formulário de criar conta a que o erro se liga (a página põe o texto ao lado dele e o foco nele).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignUpField {
+    Name,
+    Email,
+    Password,
+    Confirm,
+}
+
+/// O que criar a conta deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SignUpResult {
+    /// A conta entrou (a confirmação de e-mail do projeto está desligada): a sessão foi guardada, e a página vai
+    /// para `go_to`, como depois de entrar com a senha.
+    Entered { go_to: String },
+    /// A conta espera a confirmação pelo link do e-mail.
+    AwaitingConfirmation { message: String },
+    /// O e-mail já tem conta (o servidor recusou, ou devolveu o usuário sem identidades): a página leva a
+    /// Entrar e ao Esqueci a senha.
+    AlreadyRegistered { message: String },
+    /// O servidor recusou ou a rede caiu; `field` é o campo do problema, quando há um.
+    Failed {
+        message: String,
+        field: Option<SignUpField>,
+    },
+    /// Um campo não tem o formato: nada foi pedido.
+    Invalid { message: String, field: SignUpField },
+}
+
+/// O que a pessoa escreveu no formulário de criar conta.
+#[derive(Debug, Clone, Copy)]
+pub struct SignUpForm<'a> {
+    pub name: &'a str,
+    pub email: &'a str,
+    pub password: &'a str,
+    pub confirm: &'a str,
+}
+
+/// O primeiro campo do formulário de criar conta que não tem o formato, com o texto; `None` quando todos têm.
+#[must_use]
+pub fn sign_up_form_problem(form: &SignUpForm<'_>) -> Option<(SignUpField, &'static str)> {
+    if form.name.trim().is_empty() {
+        return Some((SignUpField::Name, NAME_EMPTY_TEXT));
+    }
+    if !email_is_plausible(form.email) {
+        return Some((SignUpField::Email, EMAIL_INVALID_TEXT));
+    }
+    if form.password.chars().count() < PASSWORD_MIN_LENGTH {
+        return Some((SignUpField::Password, PASSWORD_SHORT_TEXT));
+    }
+    if form.password != form.confirm {
+        return Some((SignUpField::Confirm, PASSWORD_MISMATCH_TEXT));
+    }
+    None
+}
+
+/// Cria a conta com nome, e-mail e senha (`signUp`; o nome vai ao `user_metadata.nome`, e o gatilho do banco o
+/// copia para o perfil). `redirect_to` é a página que o link de confirmação abre ([`next::return_url`]); `next`
+/// é o destino, como em [`read_return`].
+pub async fn sign_up<T: Transport, S: SessionStorage>(
+    auth: &Auth<S>,
+    client: &Client<T>,
+    form: &SignUpForm<'_>,
+    redirect_to: &str,
+    now_ms: i64,
+    next: Option<&str>,
+    base: &str,
+) -> SignUpResult {
+    if let Some((field, text)) = sign_up_form_problem(form) {
+        return SignUpResult::Invalid {
+            message: text.to_owned(),
+            field,
+        };
+    }
+    let email = form.email.trim();
+    match auth
+        .sign_up(
+            client,
+            email,
+            form.password,
+            form.name.trim(),
+            Some(redirect_to),
+            now_ms,
+        )
+        .await
+    {
+        Ok(SignUp::SignedIn(_)) => SignUpResult::Entered {
+            go_to: next::destination(next, base),
+        },
+        Ok(outcome) if outcome.looks_registered() => SignUpResult::AlreadyRegistered {
+            message: SIGN_UP_REGISTERED_TEXT.to_owned(),
+        },
+        Ok(SignUp::AwaitingConfirmation { .. }) => SignUpResult::AwaitingConfirmation {
+            message: sign_up_sent_message(email),
+        },
+        Err(e) => match classify_sign_up_error(&e) {
+            SignUpProblem::AlreadyRegistered => SignUpResult::AlreadyRegistered {
+                message: sign_up_message(&e),
+            },
+            problem => SignUpResult::Failed {
+                message: sign_up_message(&e),
+                field: match problem {
+                    SignUpProblem::WeakPassword => Some(SignUpField::Password),
+                    SignUpProblem::InvalidEmail => Some(SignUpField::Email),
+                    _ => None,
+                },
+            },
         },
     }
 }

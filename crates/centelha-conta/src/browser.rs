@@ -4,7 +4,8 @@
 //! - `conta_montar_entrada()`: a página `entrar/` a chama depois de carregar o pacote. Lê o retorno do
 //!   link, mostra quem já entrou (com o formulário que define a senha) ou liga os formulários (o do
 //!   link, o da senha, com o "Esqueci a senha" e o Mostrar/Ocultar, e o do código do mesmo e-mail, que fica
-//!   escondido sem SMTP próprio). Na volta do "Esqueci a senha" (`?senha=nova`), o foco vai à senha nova.
+//!   escondido sem SMTP próprio). Na volta do "Esqueci a senha" (`?senha=nova`), o foco vai à senha nova. O
+//!   formulário de criar conta (tarefa 134) põe cada erro embaixo do campo dele, com o foco no campo.
 //! - `conta_sair()`: a barra do site a chama no clique em "Sair", depois de carregar o pacote.
 //! - `conta_montar_mesas(base)`: a página `mesas/` a chama depois de carregar o pacote; a tela é a de
 //!   `centelha_telas::mesas`, com o `MesasApi` desta sessão.
@@ -26,7 +27,8 @@ use centelha_conta_api::browser::{
 };
 use centelha_conta_api::ids;
 use centelha_conta_api::login::{
-    self, CodeResult, PasswordResult, ReturnResult, SendResult, SetPasswordResult, SignOut, Who,
+    self, CodeResult, PasswordResult, ReturnResult, SendResult, SetPasswordResult, SignOut,
+    SignUpField, SignUpForm, SignUpResult, Who,
 };
 use centelha_conta_api::next;
 use centelha_supabase::{
@@ -62,6 +64,7 @@ struct Page {
     password_send: HtmlButtonElement,
     password_toggle: HtmlButtonElement,
     forgot: HtmlButtonElement,
+    sign_up: SignUpPage,
     code_form: Element,
     code: HtmlInputElement,
     code_send: HtmlButtonElement,
@@ -94,6 +97,7 @@ impl Page {
             password_send: by(ids::PASSWORD_SEND)?.dyn_into().ok()?,
             password_toggle: by(ids::PASSWORD_TOGGLE)?.dyn_into().ok()?,
             forgot: by(ids::FORGOT)?.dyn_into().ok()?,
+            sign_up: SignUpPage::find(doc)?,
             code_form: by(ids::CODE_FORM)?,
             code: by(ids::CODE)?.dyn_into().ok()?,
             code_send: by(ids::CODE_SEND)?.dyn_into().ok()?,
@@ -136,6 +140,12 @@ impl Page {
         self.password.set_disabled(true);
         self.password_toggle.set_disabled(true);
         self.forgot.set_disabled(true);
+        self.sign_up.send.set_disabled(true);
+        for (field, _) in self.sign_up.fields() {
+            field.set_disabled(true);
+        }
+        self.sign_up.password_toggle.set_disabled(true);
+        self.sign_up.confirm_toggle.set_disabled(true);
     }
 
     fn show_logged(&self, email: Option<&str>) {
@@ -146,6 +156,7 @@ impl Page {
         let _ = self.form.set_attribute("hidden", "");
         let _ = self.code_form.set_attribute("hidden", "");
         let _ = self.password_form.set_attribute("hidden", "");
+        let _ = self.sign_up.form.set_attribute("hidden", "");
     }
 
     /// O botão "Enviar o link" espera `seconds` segundos antes de deixar pedir outro link.
@@ -153,10 +164,12 @@ impl Page {
         wait_on(&self.send, ids::SEND_LABEL, seconds);
     }
 
-    /// As três senhas voltam a ficar ocultas (ao enviar um formulário).
+    /// As senhas voltam a ficar ocultas (ao enviar um formulário).
     fn hide_passwords(&self) {
         for (field, toggle) in [
             (&self.password, &self.password_toggle),
+            (&self.sign_up.password, &self.sign_up.password_toggle),
+            (&self.sign_up.confirm, &self.sign_up.confirm_toggle),
             (&self.new_password, &self.new_password_toggle),
             (
                 &self.new_password_confirm,
@@ -165,6 +178,95 @@ impl Page {
         ] {
             set_password_shown(field, toggle, false);
         }
+    }
+}
+
+/// O formulário de criar conta (tarefa 134).
+#[derive(Debug, Clone)]
+struct SignUpPage {
+    form: Element,
+    name: HtmlInputElement,
+    name_error: Element,
+    email: HtmlInputElement,
+    email_error: Element,
+    password: HtmlInputElement,
+    password_toggle: HtmlButtonElement,
+    password_error: Element,
+    confirm: HtmlInputElement,
+    confirm_toggle: HtmlButtonElement,
+    confirm_error: Element,
+    send: HtmlButtonElement,
+    notice: Element,
+    registered: Element,
+    to_sign_in: HtmlButtonElement,
+    to_forgot: HtmlButtonElement,
+}
+
+impl SignUpPage {
+    fn find(doc: &Document) -> Option<Self> {
+        let by = |id: &str| doc.get_element_by_id(id);
+        Some(Self {
+            form: by(ids::SIGN_UP_FORM)?,
+            name: by(ids::SIGN_UP_NAME)?.dyn_into().ok()?,
+            name_error: by(ids::SIGN_UP_NAME_ERROR)?,
+            email: by(ids::SIGN_UP_EMAIL)?.dyn_into().ok()?,
+            email_error: by(ids::SIGN_UP_EMAIL_ERROR)?,
+            password: by(ids::SIGN_UP_PASSWORD)?.dyn_into().ok()?,
+            password_toggle: by(ids::SIGN_UP_PASSWORD_TOGGLE)?.dyn_into().ok()?,
+            password_error: by(ids::SIGN_UP_PASSWORD_ERROR)?,
+            confirm: by(ids::SIGN_UP_CONFIRM)?.dyn_into().ok()?,
+            confirm_toggle: by(ids::SIGN_UP_CONFIRM_TOGGLE)?.dyn_into().ok()?,
+            confirm_error: by(ids::SIGN_UP_CONFIRM_ERROR)?,
+            send: by(ids::SIGN_UP_SEND)?.dyn_into().ok()?,
+            notice: by(ids::SIGN_UP_NOTICE)?,
+            registered: by(ids::SIGN_UP_REGISTERED)?,
+            to_sign_in: by(ids::SIGN_UP_TO_SIGN_IN)?.dyn_into().ok()?,
+            to_forgot: by(ids::SIGN_UP_TO_FORGOT)?.dyn_into().ok()?,
+        })
+    }
+
+    /// Os quatro campos, cada um com o seu erro, na ordem da página.
+    fn fields(&self) -> [(&HtmlInputElement, &Element); 4] {
+        [
+            (&self.name, &self.name_error),
+            (&self.email, &self.email_error),
+            (&self.password, &self.password_error),
+            (&self.confirm, &self.confirm_error),
+        ]
+    }
+
+    fn field(&self, which: SignUpField) -> (&HtmlInputElement, &Element) {
+        match which {
+            SignUpField::Name => (&self.name, &self.name_error),
+            SignUpField::Email => (&self.email, &self.email_error),
+            SignUpField::Password => (&self.password, &self.password_error),
+            SignUpField::Confirm => (&self.confirm, &self.confirm_error),
+        }
+    }
+
+    fn say(&self, text: &str) {
+        self.notice.set_text_content(Some(text));
+    }
+
+    /// Os erros dos campos somem, e os caminhos do e-mail que já tem conta também.
+    fn clear(&self) {
+        for (field, error) in self.fields() {
+            error.set_text_content(None);
+            let _ = error.set_attribute("hidden", "");
+            let _ = field.remove_attribute("aria-invalid");
+        }
+        let _ = self.registered.set_attribute("hidden", "");
+        self.say("");
+    }
+
+    /// O erro embaixo do campo, que fica marcado como inválido e recebe o foco (o leitor de tela lê o rótulo e o
+    /// erro, ligado por `aria-describedby`).
+    fn field_error(&self, which: SignUpField, text: &str) {
+        let (field, error) = self.field(which);
+        error.set_text_content(Some(text));
+        let _ = error.remove_attribute("hidden");
+        let _ = field.set_attribute("aria-invalid", "true");
+        let _ = field.focus();
     }
 }
 
@@ -399,6 +501,122 @@ async fn submit_forgot(page: &Page, client: &Client<FetchTransport>) {
     }
 }
 
+/// Cria a conta: com a sessão (a confirmação de e-mail desligada), vai para o destino, como depois de entrar com
+/// a senha; sem ela, diz para onde foi o link de confirmação. O destino fica guardado para a volta do link.
+async fn submit_sign_up(page: &Page, client: &Client<FetchTransport>) {
+    let up = &page.sign_up;
+    if up.send.disabled() {
+        return;
+    }
+    up.send.set_disabled(true);
+    page.hide_passwords();
+    up.clear();
+    up.say("Criando a conta…");
+    let wanted = query_param("proximo").or_else(stored_next);
+    match next::safe_next(query_param("proximo").as_deref(), &page.base) {
+        Some(n) => BrowserStorage.set(ids::NEXT_KEY, &n),
+        None => BrowserStorage.remove(ids::NEXT_KEY),
+    }
+    let origin = window()
+        .and_then(|w| w.location().origin().ok())
+        .unwrap_or_default();
+    let redirect = next::return_url(&origin, &page.base);
+    let (name, email, password, confirm) = (
+        up.name.value(),
+        up.email.value(),
+        up.password.value(),
+        up.confirm.value(),
+    );
+    let form = SignUpForm {
+        name: &name,
+        email: &email,
+        password: &password,
+        confirm: &confirm,
+    };
+    match login::sign_up(
+        &Auth::new(BrowserStorage),
+        client,
+        &form,
+        &redirect,
+        now_ms(),
+        wanted.as_deref(),
+        &page.base,
+    )
+    .await
+    {
+        SignUpResult::Entered { go_to: to } => {
+            BrowserStorage.remove(ids::NEXT_KEY);
+            go_to(&to);
+            return;
+        }
+        SignUpResult::AwaitingConfirmation { message } => {
+            up.password.set_value("");
+            up.confirm.set_value("");
+            up.say(&message);
+        }
+        SignUpResult::AlreadyRegistered { message } => {
+            up.say(&message);
+            let _ = up.registered.remove_attribute("hidden");
+            page.password_email.set_value(email.trim());
+            let _ = up.to_sign_in.focus();
+        }
+        SignUpResult::Failed {
+            message,
+            field: Some(field),
+        }
+        | SignUpResult::Invalid { message, field } => {
+            up.say("");
+            up.field_error(field, &message);
+        }
+        SignUpResult::Failed {
+            message,
+            field: None,
+        } => up.say(&message),
+    }
+    up.send.set_disabled(false);
+}
+
+fn wire_sign_up(page: &Page, client: &Rc<Client<FetchTransport>>) {
+    let up = &page.sign_up;
+    wire_toggle(&up.password, &up.password_toggle);
+    wire_toggle(&up.confirm, &up.confirm_toggle);
+    let (p, c) = (page.clone(), Rc::clone(client));
+    let on_submit = Closure::<dyn FnMut(Event)>::new(move |e: Event| {
+        e.prevent_default();
+        let (p, c) = (p.clone(), Rc::clone(&c));
+        spawn_local(async move { submit_sign_up(&p, &c).await });
+    });
+    let _ = up
+        .form
+        .add_event_listener_with_callback("submit", on_submit.as_ref().unchecked_ref());
+    on_submit.forget();
+    // o e-mail que já tem conta: Entrar com senha leva ao formulário da senha, com o e-mail escrito
+    let p = page.clone();
+    let on_sign_in = Closure::<dyn FnMut(Event)>::new(move |_: Event| {
+        p.password_email.set_value(p.sign_up.email.value().trim());
+        p.password_form.scroll_into_view();
+        let _ = p.password.focus();
+    });
+    let _ = up
+        .to_sign_in
+        .add_event_listener_with_callback("click", on_sign_in.as_ref().unchecked_ref());
+    on_sign_in.forget();
+    // e Esqueci a senha pede o link de entrada para o mesmo e-mail, como o botão do formulário da senha
+    let (p, c) = (page.clone(), Rc::clone(client));
+    let on_forgot = Closure::<dyn FnMut(Event)>::new(move |_: Event| {
+        p.password_email.set_value(p.sign_up.email.value().trim());
+        let (p, c) = (p.clone(), Rc::clone(&c));
+        spawn_local(async move {
+            submit_forgot(&p, &c).await;
+            p.sign_up.say(&p.notice.text_content().unwrap_or_default());
+        });
+    });
+    let _ = up
+        .to_forgot
+        .add_event_listener_with_callback("click", on_forgot.as_ref().unchecked_ref());
+    on_forgot.forget();
+}
+
 /// Salva a senha nova de quem já entrou; a página continua onde está.
 async fn submit_new_password(page: &Page, client: &Client<FetchTransport>) {
     if page.set_password_send.disabled() {
@@ -561,6 +779,7 @@ pub async fn conta_montar_entrada() {
         return;
     }
     wire_form(&page, &client);
+    wire_sign_up(&page, &client);
     page.ready();
 }
 
