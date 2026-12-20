@@ -775,6 +775,16 @@ impl Clock {
         self.pieces.get(piece)?.running.as_ref().map(|r| r.action)
     }
 
+    /// O Tick em que a ação em curso da peça foi declarada, se houver ação em curso: o mesmo do começo ao fim
+    /// dela, também com o espelho. O contrapé da ação é o desse Tick ([`Clock::off_balance`]).
+    pub fn declared_at(&self, piece: u32) -> Option<u32> {
+        self.pieces
+            .get(piece)?
+            .running
+            .as_ref()
+            .map(|r| r.declared_at)
+    }
+
     /// O passo que a peça corre no Tick de agora: `Some` na Corrida (em qualquer fase dela) e no Preparo da
     /// Investida, com o Arranque ou a Corrida pelos Ticks seguidos correndo (a Corrida emendada já corre na
     /// Corrida); `None` quando a peça não corre, ou não está no relógio. É o mesmo passo que o [`step`] usa.
