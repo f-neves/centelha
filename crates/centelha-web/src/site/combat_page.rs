@@ -31,7 +31,8 @@ pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
 /// O mapa do Mestre das fixtures, byte a byte.
 pub const MAP_JSON: &str = include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa.json");
 
-/// Os passos do cenário das fixtures, em ordem (`cenario/NN-*.json`).
+/// Os passos do cenário das fixtures, em ordem (`cenario/NN-*.json`). Um passo novo no motor entra aqui: o teste
+/// `the_fixture_files_are_the_map_and_one_log_per_step` conta os arquivos da pasta.
 pub const STEPS: &[&str] = &[
     include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/00-novo-combate.json"),
     include_str!(
@@ -75,6 +76,16 @@ pub const STEPS: &[&str] = &[
     ),
     include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/30-por-escondida.json"),
     include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/31-desfazer-a-escondida.json"),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/32-aliar-com-intencoes.json"),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/33-aliar-de-novo.json"),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/34-aliar-sem-intencoes.json"),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/35-aliar-de-jogador.json"),
+    include_str!(
+        "../../../centelha-grid/tests/fixtures/mesa/cenario/36-aliar-peca-de-jogador.json"
+    ),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/37-esconder-o-aliado.json"),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/38-desaliar.json"),
+    include_str!("../../../centelha-grid/tests/fixtures/mesa/cenario/39-desaliar-de-novo.json"),
 ];
 
 /// Os arquivos que o gerador grava em [`FIXTURES_DIR`]: o mapa e, para cada passo do cenário, os eventos até ele.
@@ -206,7 +217,12 @@ mod tests {
     fn the_fixture_files_are_the_map_and_one_log_per_step() {
         let files = fixture_files().unwrap();
         assert_eq!(files.len(), 1 + STEPS.len());
-        assert_eq!(STEPS.len(), 40);
+        // um passo novo nas fixtures do motor entra na lista acima (o teste conta os arquivos da pasta)
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../centelha-grid/tests/fixtures/mesa/cenario"
+        );
+        assert_eq!(STEPS.len(), std::fs::read_dir(dir).unwrap().count());
         assert_eq!(files[0], ("mapa.json".to_owned(), MAP_JSON.to_owned()));
         assert_eq!(files[1], ("passo-00.json".to_owned(), "[]".to_owned()));
         assert!(files[2].1.starts_with(r#"[{"v":1,"seq":1,"tipo":"porta""#));

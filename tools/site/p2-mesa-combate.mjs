@@ -55,6 +55,17 @@ function hashAt(n) {
 const STATE = '(window.centelhaMesa ? JSON.parse(window.centelhaMesa.estado()) : null)';
 
 export async function checkCombatPart(env, rel, ctx, viewer) {
+  try {
+    return await runCombatPart(env, rel, ctx, viewer);
+  } finally {
+    // O aviso de desempenho do SwiftShader quando o Chrome copia o canvas WebGL para compor a página sem placa de
+    // vídeo (o mesmo que a prova da grid/ tira): vem do navegador da prova, não do código da página, que não lê
+    // pixel nenhum.
+    for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+  }
+}
+
+async function runCombatPart(env, rel, ctx, viewer) {
   const { fakeAuth, base } = env;
   const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));

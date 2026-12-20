@@ -1032,6 +1032,24 @@ mod tests {
         assert_eq!(checked, 25);
     }
 
+    /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
+    /// mesmo acha o evento (o `eventos_desde` da função).
+    #[test]
+    fn the_fake_server_undoes_what_it_answered_itself() {
+        let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(15)).unwrap();
+        let all = steps();
+        for n in [16, 17, 18, 19] {
+            let intent = serde_json::to_string(&all[n].1["intencao"]).unwrap();
+            let got: serde_json::Value =
+                serde_json::from_str(&fake.answer(&intent, &format!("s{n}"))).unwrap();
+            assert_eq!(got["eventos"], all[n].1["resposta"]["eventos"], "passo {n}");
+            assert_eq!(
+                fake.hash_text(),
+                all[n].1["resposta"]["hash"].as_str().unwrap()
+            );
+        }
+    }
+
     #[test]
     fn the_same_id_gets_the_same_answer_without_running_again() {
         let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(4)).unwrap();
