@@ -56,6 +56,8 @@ A memória do WebAssembly cresce com a entrada e não encolhe depois: com 32 MiB
 | mapa | 4 MiB, o teto do `mapa.json` (`map::MAX_BYTES`) |
 | vista anterior | 4 MiB (`MAX_VIEW_BYTES`) |
 
+A `vista_anterior_json` da chamada `vista` é só a `vista` que o servidor guardou da última resposta para aquela audiência, nunca texto vindo do cliente: com uma vista anterior forjada, a marca de uma peça só nasce se a peça existe, e isso sonda os números das peças. O servidor projeta depois de cada evento e guarda a vista; uma vista anterior mais velha que um evento mostraria se uma peça foi tirada à vista ou longe dela (ADR 0018, item 3).
+
 ## Provar
 
 ```

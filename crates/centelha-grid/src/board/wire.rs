@@ -2023,6 +2023,7 @@ fn read_audience(a: &str) -> Result<Audience, Fail> {
 /// (`previous_json`, a `vista` que esta chamada devolveu da última vez, ou `""` sem ela: a primeira vez, ou
 /// quando o servidor a perdeu, e a vista sai sem memória). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`:
 /// a vista anterior que não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela.
+/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018, item 3).
 pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
     let run = || -> Result<String, Fail> {
         let audience = read_audience(audience)?;

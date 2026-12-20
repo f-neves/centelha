@@ -42,6 +42,8 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - A tirada longe da vista deixa a marca onde o grupo a viu.
    - **A memória.** As marcas e as portas conhecidas vêm só da vista anterior, que o servidor guarda por audiência. Não entram no `Board` nem no instantâneo.
    - **Se o servidor perder a vista anterior.** A vista é refeita sem memória: sem marcas, e com as portas de longe como os jogadores as conhecem pelo mapa deles. Perde-se o lembrado, e nunca se mostra o que o grupo não viu. A chamada que recebe uma vista anterior ilegível recusa com `vista_invalida`. O servidor chama de novo com `""`, e vale esta regra.
+   - **A vista anterior é só a que o servidor guardou**, a `vista` da última resposta para aquela audiência, nunca texto vindo do cliente. Com uma vista anterior forjada, a marca de uma peça só nasce se a peça existe, e quem a forjasse sondaria os números das peças do Mestre.
+   - **O servidor projeta depois de cada evento**, e guarda essa vista. Uma vista anterior mais velha que um evento mostraria se uma peça foi tirada à vista (sem marca) ou longe dela (com marca).
 
 4. **A vista em JSON, versão 1.**
    - **A forma:**
@@ -123,9 +125,9 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 - **O teto do servidor.** A função do Supabase tem 2 s de CPU por worker ("Maximum CPU time: 2s", na página de limites das Edge Functions, conferida em 19/12/2026). O teto conta o tempo de CPU do worker, sem o IO, e um worker pode atender mais de um pedido.
 - **A conta por intenção:** a intenção mais uma vista por audiência. Hoje há uma audiência (`jogadores`).
   - No pior caso adversário, a vista gasta cerca de 0,42 s no WebAssembly, uns 21% do teto.
-  - Com a TV na mesma vista e uma audiência por jogador no futuro, cada audiência a mais soma outra vista. Com 4 audiências, o pior caso passaria de 1,7 s, e por isso o índice por olho vem antes da fatia d.
+  - Com a TV na mesma vista e uma audiência por jogador no futuro, cada audiência a mais soma outra vista. Com 4 audiências, o pior caso chegaria a cerca de 1,7 s (4 × 0,42 s), e por isso o índice por olho vem antes da fatia d.
   - Na masmorra real, a vista fica em poucos milissegundos.
-- **As medidas** são os testes `the_view_worst_case` e `the_view_dungeon` (`cargo test --release -p centelha-grid --test board_view -- --ignored --nocapture`). O CI não falha por tempo: os números ficam neste ADR e no PR, para comparar depois.
+- **As medidas** são os testes `the_view_worst_case` e `the_view_dungeon` (`cargo test --release -p centelha-grid --test board_view -- --ignored --nocapture`); o tempo no WebAssembly sai do `tools/mesa/vista-pior.mjs`, com os arquivos que o `the_view_worst_case` grava quando `VISTA_PIOR` aponta uma pasta. O CI não falha por tempo: os números ficam neste ADR e no PR, para comparar depois.
 
 ## Consequências
 

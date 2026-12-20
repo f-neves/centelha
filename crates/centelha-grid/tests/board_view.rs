@@ -10,8 +10,10 @@ use centelha_grid::board::{Board, Intent, Owner, Piece, Role, apply, validate};
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use centelha_grid::door::{DoorAction, Doors, sees_gap_middle, sees_opening};
 use centelha_grid::ground::Support;
+use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::sight::Viewer;
+use centelha_grid::timing::TimingPhase;
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -435,10 +437,114 @@ fn the_view_json() {
             r#""pontas":[[500,400]]"#,
         ),
         text.replace(r#""tick":1,"pecas""#, r#""tick":1,"extra":0,"pecas""#),
+        many(&text, 1025),
+        doors(&text, [3, 1]),
     ];
     for t in &refused {
         assert_ne!(t, &text);
         assert!(view_from_json(t).is_err(), "devia recusar: {t}");
+    }
+    // o limite e a ordem certa passam: a recusa acima é pela contagem e pela ordem
+    assert_eq!(
+        view_from_json(&many(&text, 1024)).map(|v| v.pieces.len()),
+        Ok(1024)
+    );
+    assert!(view_from_json(&doors(&text, [1, 3])).is_ok());
+}
+
+/// A vista `text` com `n` peças de fora do grupo no lugar das dela, de número 10 em diante (a marca da peça 3
+/// segue de fora).
+fn many(text: &str, n: u32) -> String {
+    let pieces: Vec<String> = (10..10 + n)
+        .map(|id| {
+            format!(
+                r#"{{"peca":{id},"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"apoio":"bipede"}}"#
+            )
+        })
+        .collect();
+    let (head, rest) = text
+        .split_once(r#""pecas":["#)
+        .unwrap_or_else(|| bad("pecas"));
+    let (_, tail) = rest
+        .split_once(r#"],"portas""#)
+        .unwrap_or_else(|| bad("portas"));
+    format!(r#"{head}"pecas":[{}],"portas"{tail}"#, pieces.join(","))
+}
+
+/// A vista `text` com duas portas, nos muros dados, nessa ordem.
+fn doors(text: &str, walls: [u32; 2]) -> String {
+    let list: Vec<String> = walls
+        .iter()
+        .map(|w| {
+            format!(
+                r#"{{"muro":{w},"pontas":[[500,{0}],[500,{1}]],"estado":"aberta"}}"#,
+                w * 100,
+                w * 100 + 50
+            )
+        })
+        .collect();
+    let (head, rest) = text
+        .split_once(r#""portas":["#)
+        .unwrap_or_else(|| bad("portas"));
+    let (_, tail) = rest
+        .split_once(r#"],"marcas""#)
+        .unwrap_or_else(|| bad("marcas"));
+    format!(r#"{head}"portas":[{}],"marcas"{tail}"#, list.join(","))
+}
+
+/// As oito formas da fase de uma peça do grupo: cada uma faz a ida e volta do JSON, e os bytes do hash são
+/// distintos entre elas.
+#[test]
+fn the_phases() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    let base = view(&b, &m, None);
+    let phases = [
+        None,
+        Some(TimingPhase::Idle),
+        Some(TimingPhase::OutOfCombat),
+        Some(TimingPhase::Windup),
+        Some(TimingPhase::Blow(0)),
+        Some(TimingPhase::Blow(2)),
+        Some(TimingPhase::Recovery),
+        Some(TimingPhase::Debt),
+        Some(TimingPhase::FallRest),
+    ];
+    let mut words = Vec::new();
+    let mut hashes = Vec::new();
+    for phase in phases {
+        let mut v = base.clone();
+        if let Some(own) = v.pieces.first_mut().and_then(|q| q.own.as_mut()) {
+            own.phase = phase;
+        }
+        let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+        assert_eq!(view_from_json(&text).ok(), Some(v.clone()), "{text}");
+        let at = text.find(r#""fase":"#).unwrap_or_else(|| bad("fase"));
+        words.push(text[at..].split('}').next().unwrap_or("").to_string());
+        let mut c = Canonical::new();
+        v.write(&mut c);
+        hashes.push((c.as_bytes().to_vec(), v.hash()));
+    }
+    assert_eq!(
+        words,
+        [
+            r#""fase":null,"golpe":null"#,
+            r#""fase":"livre","golpe":null"#,
+            r#""fase":"fora_da_luta","golpe":null"#,
+            r#""fase":"preparo","golpe":null"#,
+            r#""fase":"golpe","golpe":0"#,
+            r#""fase":"golpe","golpe":2"#,
+            r#""fase":"recuperacao","golpe":null"#,
+            r#""fase":"divida","golpe":null"#,
+            r#""fase":"queda","golpe":null"#,
+        ]
+    );
+    for (i, a) in hashes.iter().enumerate() {
+        for b in &hashes[i + 1..] {
+            assert_ne!(a.0, b.0, "os bytes do hash");
+            assert_ne!(a.1, b.1, "o hash");
+        }
     }
 }
 
