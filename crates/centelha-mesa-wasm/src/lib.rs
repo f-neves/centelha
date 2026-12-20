@@ -1,6 +1,6 @@
 //! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
-//! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer` e
-//! `aplicar`), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
+//! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer`,
+//! `aplicar` e `vista`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
 //! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
 //! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
 //! (`tools/mesa/fixtures.mjs`).
@@ -52,5 +52,12 @@ pub mod server {
     #[wasm_bindgen(js_name = aplicar)]
     pub fn apply(snapshot: &[u8], map_json: &str, event_json: &str) -> String {
         wire::apply(snapshot, map_json, event_json)
+    }
+
+    /// A vista da audiência (`jogadores`) no estado do instantâneo, com a vista anterior (`""` sem ela): o
+    /// `wire::view` (ADR 0018).
+    #[wasm_bindgen(js_name = vista)]
+    pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
+        wire::view(snapshot, map_json, audience, previous_json)
     }
 }

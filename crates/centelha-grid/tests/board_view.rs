@@ -1,0 +1,1012 @@
+//! A vista dos jogadores (ADR 0018, fatia a): o grupo, a visão pelo mapa dos jogadores, as portas conhecidas, as
+//! marcas "visto por último", a vista sem memória, o JSON estrito e o hash. A prova central é a do vazamento: o
+//! que o Mestre muda longe da vista do grupo não muda um byte da vista.
+
+use centelha_grid::board::view::{Audience, LastSeen, View, project};
+use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
+use std::time::Instant;
+
+use centelha_grid::board::{Board, Intent, Owner, Piece, Role, apply, validate};
+use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace};
+use centelha_grid::door::{DoorAction, Doors, sees_gap_middle, sees_opening};
+use centelha_grid::ground::Support;
+use centelha_grid::hash::Canonical;
+use centelha_grid::map::{DoorState, Map};
+use centelha_grid::sight::Viewer;
+use centelha_grid::timing::TimingPhase;
+use centelha_grid::{Dir, Point};
+use proptest::prelude::*;
+
+#[allow(clippy::panic)]
+fn bad<T>(what: &str) -> T {
+    panic!("{what}")
+}
+
+fn p(x: i32, y: i32) -> Point {
+    Point::new(x, y).unwrap_or_else(|_| bad("ponto"))
+}
+
+fn map_with(walls: &str) -> Map {
+    let text = format!(
+        r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+        "muros": [{walls}], "beiras": []}}"#
+    );
+    Map::from_json(&text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+}
+
+/// Uma parede em x = 500, de espessura 10: muro comum (0) de y 0 a 400, porta comum fechada (1) de 400 a 500,
+/// porta secreta fechada (2) de 500 a 600, muro comum (3) de 600 a 1000. No mapa dos jogadores, a secreta se junta
+/// ao muro 3, e a porta comum fica no muro 1.
+const WALLS: &str = r#"{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true},
+    {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
+    "secreta": false, "quem_abre": "todos"},
+    {"de": [500, 500], "ate": [500, 600], "espessura": 10, "tipo": "porta", "estado": "fechada",
+    "secreta": true, "quem_abre": "todos"},
+    {"de": [500, 600], "ate": [500, 1000], "espessura": 10, "tapa": true}"#;
+
+fn room() -> Map {
+    map_with(WALLS)
+}
+
+fn piece(x: i32, y: i32, owner: Owner) -> Piece {
+    Piece {
+        pos: p(x, y),
+        radius: 25,
+        facing: Dir::new(1, 0).unwrap_or_else(|_| bad("direção")),
+        standing: true,
+        side: u32::from(owner == Owner::Master),
+        overhead_lift: 10,
+        reach: 100,
+        height: 170,
+        support: Support::Biped,
+        owner,
+        pace: Pace {
+            movement_cm: 250,
+            dash_cm: 600,
+            run_cm: 900,
+        },
+        key: None,
+    }
+}
+
+fn master(b: &mut Board, m: &Map, intent: &Intent) {
+    let events = validate(b, m, Role::Master, intent)
+        .unwrap_or_else(|why| bad(&format!("{intent:?}: {why}")));
+    for e in &events {
+        apply(b, m, e).unwrap_or_else(|why| bad(&format!("{e:?}: {why}")));
+    }
+}
+
+fn place(b: &mut Board, m: &Map, id: u32, body: Piece) {
+    master(b, m, &Intent::Place { piece: id, body });
+}
+
+fn door(b: &mut Board, m: &Map, wall: usize, action: DoorAction) {
+    master(
+        b,
+        m,
+        &Intent::Door {
+            piece: None,
+            wall,
+            action,
+        },
+    );
+}
+
+fn to(b: &mut Board, m: &Map, id: u32, x: i32, y: i32) {
+    master(
+        b,
+        m,
+        &Intent::Reposition {
+            piece: id,
+            to: p(x, y),
+        },
+    );
+}
+
+fn view(b: &Board, m: &Map, before: Option<&View>) -> View {
+    project(b, m, Audience::Players, before)
+}
+
+fn ids(v: &View) -> Vec<u32> {
+    v.pieces.iter().map(|q| q.piece).collect()
+}
+
+fn door_state(v: &View, wall: usize) -> Option<DoorState> {
+    v.doors.iter().find(|d| d.wall == wall).map(|d| d.state)
+}
+
+/// O muro tapa, a porta aberta deixa ver, e a peça do grupo vai sempre, com os campos do dono; a de fora vai só
+/// com os do corpo.
+#[test]
+fn the_wall_and_the_open_door() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(300, 900, Owner::Player(8)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let v = view(&b, &m, None);
+    assert_eq!(ids(&v), [1, 2], "a porta fechada tapa");
+    assert!(v.pieces.iter().all(|q| q.own.is_some()));
+    assert_eq!(
+        v.pieces.first().and_then(|q| q.own).map(|o| o.owner),
+        Some(7)
+    );
+    assert_eq!(v.tick, 1);
+    door(&mut b, &m, 1, DoorAction::Open);
+    let v = view(&b, &m, Some(&v));
+    assert_eq!(ids(&v), [1, 2, 3], "pela porta aberta");
+    let npc = v.pieces.iter().find(|q| q.piece == 3);
+    assert_eq!(npc.map(|q| (q.pos, q.own)), Some((p(700, 450), None)));
+    // no mapa dos jogadores a porta comum é o muro 1, e a secreta não é porta
+    assert_eq!(
+        v.doors
+            .iter()
+            .map(|d| (d.wall, d.state))
+            .collect::<Vec<_>>(),
+        [(1, DoorState::Open)]
+    );
+}
+
+/// A secreta aberta sem ser revelada é muro para o grupo; revelada, deixa ver.
+#[test]
+fn the_hidden_open_secret_is_a_wall() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    // aberta antes de haver peça de jogador: ninguém viu, e ela segue escondida
+    door(&mut b, &m, 2, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 550, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 550, Owner::Master));
+    assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(false));
+    let v = view(&b, &m, None);
+    assert_eq!(ids(&v), [1]);
+    assert_eq!(v.doors.len(), 1, "a secreta não aparece como porta");
+    door(&mut b, &m, 2, DoorAction::Reveal);
+    let v = view(&b, &m, Some(&v));
+    assert_eq!(ids(&v), [1, 3]);
+    // revelada, ela é o muro 2 do mapa dos jogadores, aberta e vista
+    assert_eq!(door_state(&v, 2), Some(DoorState::Open));
+}
+
+/// A peça caída atrás do muro baixo some; de pé, aparece. A peça atrás de outra aparece: a peça não tapa a vista.
+#[test]
+fn the_lying_piece_and_the_piece_behind() {
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 1000], "espessura": 10, "tapa": true, "topo": 100}"#,
+    );
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 200, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(540, 200, Owner::Master));
+    assert_eq!(ids(&view(&b, &m, None)), [1, 3], "de pé, acima do muro");
+    let mut lying = piece(540, 200, Owner::Master);
+    lying.standing = false;
+    let mut c = Board::new(&m, Mode::Pgr);
+    place(&mut c, &m, 1, piece(300, 200, Owner::Player(7)));
+    place(&mut c, &m, 3, lying);
+    assert_eq!(ids(&view(&c, &m, None)), [1], "caída, atrás do muro");
+    // a peça do Mestre logo atrás de outra, no meio da sala aberta
+    let open = map_with("");
+    let mut d = Board::new(&open, Mode::Pgr);
+    place(&mut d, &open, 1, piece(100, 500, Owner::Player(7)));
+    place(&mut d, &open, 3, piece(300, 500, Owner::Master));
+    place(&mut d, &open, 4, piece(400, 500, Owner::Master));
+    assert_eq!(ids(&view(&d, &open, None)), [1, 3, 4]);
+}
+
+/// A marca nasce quando a peça sai da vista, com a posição e o Tick da vista em que foi vista, fica enquanto ela
+/// não volta, e some quando volta.
+#[test]
+fn the_mark_is_born_stays_and_goes() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let v1 = view(&b, &m, None);
+    assert_eq!(ids(&v1), [1, 3]);
+    assert!(v1.marks.is_empty());
+    to(&mut b, &m, 3, 700, 150);
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(ids(&v2), [1]);
+    let mark = LastSeen {
+        piece: 3,
+        pos: p(700, 450),
+        tick: 1,
+    };
+    assert_eq!(v2.marks, [mark]);
+    // longe da vista, ela anda de novo: a marca não muda
+    to(&mut b, &m, 3, 800, 150);
+    let v3 = view(&b, &m, Some(&v2));
+    assert_eq!(v3.marks, [mark]);
+    assert_eq!(v3, v2);
+    // volta à vista: a marca some
+    to(&mut b, &m, 3, 700, 470);
+    let v4 = view(&b, &m, Some(&v3));
+    assert_eq!(ids(&v4), [1, 3]);
+    assert!(v4.marks.is_empty());
+}
+
+/// A marca leva o Tick da vista anterior, que é quando o grupo viu a peça pela última vez.
+#[test]
+fn the_mark_takes_the_tick_of_the_view() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let mut v1 = view(&b, &m, None);
+    v1.tick = 5;
+    to(&mut b, &m, 3, 700, 150);
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(v2.marks.iter().map(|k| k.tick).collect::<Vec<_>>(), [5]);
+}
+
+/// O número de uma peça do grupo tirada e posto de novo numa peça do Mestre longe da vista: a peça nova nunca foi
+/// vista, e não ganha marca no lugar da antiga.
+#[test]
+fn the_reused_number_has_no_mark() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 5, piece(300, 800, Owner::Player(8)));
+    let v1 = view(&b, &m, None);
+    master(&mut b, &m, &Intent::Remove { piece: 5 });
+    place(&mut b, &m, 5, piece(800, 150, Owner::Master));
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(ids(&v2), [1]);
+    assert!(v2.marks.is_empty());
+}
+
+/// A porta conta como vista pelo meio do vão: a peça que vê a ponta do trecho, mas não o meio, não vê a porta.
+#[test]
+fn the_door_counts_by_the_middle() {
+    // um poste fino em x = 400, de y 440 a 460, entre o jogador e o meio da porta comum
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [400, 440], "ate": [400, 460], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    door(&mut b, &m, 1, DoorAction::Open);
+    let eye = view(&b, &m, None);
+    let watcher = Viewer {
+        pos: p(300, 450),
+        radius: 25,
+        foot: 0,
+        height: 170,
+    };
+    let (players, _) = b.doors().players_map(&m);
+    let states = b.doors().players_states(&m);
+    assert!(
+        sees_opening(&players, &states, &[watcher], 1),
+        "a ponta à vista"
+    );
+    assert!(!sees_gap_middle(&players, &states, &[watcher], 1));
+    assert_eq!(door_state(&eye, 1), Some(DoorState::Closed), "o meio não");
+}
+
+/// A peça tirada do tabuleiro à vista não deixa marca; a tirada longe da vista deixa a marca onde o grupo a viu.
+#[test]
+fn the_piece_removed_in_sight_and_far() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    place(&mut b, &m, 4, piece(700, 470 + 60, Owner::Master));
+    let v1 = view(&b, &m, None);
+    assert_eq!(ids(&v1), [1, 3, 4]);
+    master(&mut b, &m, &Intent::Remove { piece: 3 });
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(ids(&v2), [1, 4]);
+    assert!(v2.marks.is_empty(), "tirada à vista");
+    to(&mut b, &m, 4, 800, 150);
+    let v3 = view(&b, &m, Some(&v2));
+    assert_eq!(v3.marks.iter().map(|k| k.piece).collect::<Vec<_>>(), [4]);
+    master(&mut b, &m, &Intent::Remove { piece: 4 });
+    let v4 = view(&b, &m, Some(&v3));
+    assert_eq!(v4.marks, v3.marks, "tirada longe da vista: a marca fica");
+}
+
+/// A sala com uma parede baixa de lado, que tapa a vista do canto de cima para a porta comum.
+fn room_with_screen() -> Map {
+    map_with(&format!(
+        r#"{WALLS}, {{"de": [0, 300], "ate": [480, 300], "espessura": 10, "tapa": true}}"#
+    ))
+}
+
+/// A porta longe da vista guarda o estado que o grupo conhece; vista de novo, mostra o de agora. Sem a vista
+/// anterior (o servidor a perdeu), a vista sai sem memória: sem marcas, e a porta que o grupo não vê no estado
+/// do mapa dos jogadores, nunca no de agora.
+#[test]
+fn the_far_door_and_the_lost_memory() {
+    let m = room_with_screen();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let v1 = view(&b, &m, None);
+    assert_eq!(door_state(&v1, 1), Some(DoorState::Open));
+    // o jogador vai para trás da parede baixa; o Mestre fecha a porta longe da vista
+    to(&mut b, &m, 1, 200, 100);
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(ids(&v2), [1]);
+    door(&mut b, &m, 1, DoorAction::Close);
+    let v3 = view(&b, &m, Some(&v2));
+    assert_eq!(door_state(&v3, 1), Some(DoorState::Open), "o grupo lembra");
+    assert_eq!(v3.marks.len(), 1);
+    // o servidor perdeu a vista anterior: nada lembrado
+    let lost = view(&b, &m, None);
+    assert!(lost.marks.is_empty());
+    assert_eq!(door_state(&lost, 1), Some(DoorState::Closed));
+    // com a porta aberta longe da vista e sem memória, ela sai como o mapa diz (fechada), e não aberta
+    door(&mut b, &m, 1, DoorAction::Open);
+    let lost = view(&b, &m, None);
+    assert_eq!(door_state(&lost, 1), Some(DoorState::Closed));
+    assert_eq!(ids(&lost), [1]);
+    // de volta à vista da porta, o estado de agora
+    to(&mut b, &m, 1, 300, 450);
+    let v4 = view(&b, &m, Some(&v3));
+    assert_eq!(door_state(&v4, 1), Some(DoorState::Open));
+}
+
+/// A porta lembrada segue pelas pontas do trecho quando o Mestre revela uma secreta e os números dos muros do mapa
+/// dos jogadores mudam.
+#[test]
+fn the_remembered_door_follows_the_reveal() {
+    // a secreta (0) se junta ao muro 1 no mapa dos jogadores; a porta comum (2) vira o muro 1 dele
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 100], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "todos"},
+        {"de": [500, 100], "ate": [500, 400], "espessura": 10, "tapa": true},
+        {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 500], "ate": [500, 1000], "espessura": 10, "tapa": true},
+        {"de": [0, 300], "ate": [480, 300], "espessura": 10, "tapa": true}"#,
+    );
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    door(&mut b, &m, 2, DoorAction::Open);
+    let v1 = view(&b, &m, None);
+    assert_eq!(door_state(&v1, 1), Some(DoorState::Open));
+    to(&mut b, &m, 1, 200, 100);
+    let v2 = view(&b, &m, Some(&v1));
+    door(&mut b, &m, 2, DoorAction::Close);
+    door(&mut b, &m, 0, DoorAction::Reveal);
+    let v3 = view(&b, &m, Some(&v2));
+    // a porta comum agora é o muro 2 do mapa dos jogadores, e o grupo lembra dela aberta
+    assert_eq!(door_state(&v3, 2), Some(DoorState::Open));
+    assert_eq!(door_state(&v3, 0), Some(DoorState::Closed));
+    assert_eq!(v3.doors.len(), 2);
+}
+
+/// O JSON da vista: canônico, lido e escrito de novo dá o mesmo texto, e a leitura é estrita.
+#[test]
+fn the_view_json() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let v1 = view(&b, &m, None);
+    to(&mut b, &m, 3, 700, 150);
+    place(&mut b, &m, 4, piece(700, 470, Owner::Master));
+    let v = view(&b, &m, Some(&v1));
+    let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        text,
+        concat!(
+            r#"{"v":1,"audiencia":"jogadores","tick":1,"pecas":["#,
+            r#"{"peca":1,"pos":[300,450],"direcao":[1,0],"raio":25,"altura":170,"lado":0,"de_pe":true,"#,
+            r#""apoio":"bipede","dono":7,"alcance":100,"passos":{"batalha":250,"arranque":600,"corrida":900},"#,
+            r#""fase":null,"golpe":null},"#,
+            r#"{"peca":4,"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"#,
+            r#""apoio":"bipede"}],"#,
+            r#""portas":[{"muro":1,"pontas":[[500,400],[500,500]],"estado":"aberta"}],"#,
+            r#""marcas":[{"peca":3,"pos":[700,450],"tick":1}]}"#
+        )
+    );
+    let back = view_from_json(&text).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(back, v);
+    assert_eq!(view_to_json(&back).ok().as_deref(), Some(text.as_str()));
+    // as grafias do jsonb: outra ordem e espaços
+    let spaced = text
+        .replacen(
+            r#"{"v":1,"audiencia":"jogadores","#,
+            r#"{"audiencia":"jogadores","v":1,"#,
+            1,
+        )
+        .replace(',', ", ");
+    assert!(spaced.starts_with(r#"{"audiencia":"jogadores", "v":1, "#));
+    assert_eq!(view_from_json(&spaced).ok(), Some(v.clone()));
+    // o que a leitura recusa
+    let refused = [
+        text.replace(r#""v":1"#, r#""v":2"#),
+        text.replace(r#""audiencia":"jogadores""#, r#""audiencia":"mestre""#),
+        text.replace(r#""golpe":null}"#, r#""golpe":0}"#),
+        text.replace(r#""fase":null"#, r#""fase":"golpe""#),
+        text.replace(
+            r#""apoio":"bipede"}]"#,
+            r#""apoio":"bipede","alcance":100}]"#,
+        ),
+        text.replace(r#","golpe":null"#, ""),
+        text.replace(r#""peca":4"#, r#""peca":0"#),
+        text.replace(r#""marcas":[{"peca":3"#, r#""marcas":[{"peca":4"#),
+        text.replace(
+            r#""pontas":[[500,400],[500,500]]"#,
+            r#""pontas":[[500,400]]"#,
+        ),
+        text.replace(r#""tick":1,"pecas""#, r#""tick":1,"extra":0,"pecas""#),
+        many(&text, 1025),
+        doors(&text, [3, 1]),
+        doors(&text, [1, 1]),
+    ];
+    for t in &refused {
+        assert_ne!(t, &text);
+        assert!(view_from_json(t).is_err(), "devia recusar: {t}");
+    }
+    // o limite e a ordem certa passam: a recusa acima é pela contagem e pela ordem
+    assert_eq!(
+        view_from_json(&many(&text, 1024)).map(|v| v.pieces.len()),
+        Ok(1024)
+    );
+    assert!(view_from_json(&doors(&text, [1, 3])).is_ok());
+}
+
+/// A vista `text` com `n` peças de fora do grupo no lugar das dela, de número 10 em diante (a marca da peça 3
+/// segue de fora).
+fn many(text: &str, n: u32) -> String {
+    let pieces: Vec<String> = (10..10 + n)
+        .map(|id| {
+            format!(
+                r#"{{"peca":{id},"pos":[700,470],"direcao":[1,0],"raio":25,"altura":170,"lado":1,"de_pe":true,"apoio":"bipede"}}"#
+            )
+        })
+        .collect();
+    let (head, rest) = text
+        .split_once(r#""pecas":["#)
+        .unwrap_or_else(|| bad("pecas"));
+    let (_, tail) = rest
+        .split_once(r#"],"portas""#)
+        .unwrap_or_else(|| bad("portas"));
+    format!(r#"{head}"pecas":[{}],"portas"{tail}"#, pieces.join(","))
+}
+
+/// A vista `text` com duas portas, nos muros dados, nessa ordem.
+fn doors(text: &str, walls: [u32; 2]) -> String {
+    let list: Vec<String> = walls
+        .iter()
+        .map(|w| {
+            format!(
+                r#"{{"muro":{w},"pontas":[[500,{0}],[500,{1}]],"estado":"aberta"}}"#,
+                w * 100,
+                w * 100 + 50
+            )
+        })
+        .collect();
+    let (head, rest) = text
+        .split_once(r#""portas":["#)
+        .unwrap_or_else(|| bad("portas"));
+    let (_, tail) = rest
+        .split_once(r#"],"marcas""#)
+        .unwrap_or_else(|| bad("marcas"));
+    format!(r#"{head}"portas":[{}],"marcas"{tail}"#, list.join(","))
+}
+
+/// As oito formas da fase de uma peça do grupo: cada uma faz a ida e volta do JSON, e os bytes do hash são
+/// distintos entre elas.
+#[test]
+fn the_phases() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    let base = view(&b, &m, None);
+    let phases = [
+        None,
+        Some(TimingPhase::Idle),
+        Some(TimingPhase::OutOfCombat),
+        Some(TimingPhase::Windup),
+        Some(TimingPhase::Blow(0)),
+        Some(TimingPhase::Blow(2)),
+        Some(TimingPhase::Recovery),
+        Some(TimingPhase::Debt),
+        Some(TimingPhase::FallRest),
+    ];
+    let mut words = Vec::new();
+    let mut hashes = Vec::new();
+    for phase in phases {
+        let mut v = base.clone();
+        if let Some(own) = v.pieces.first_mut().and_then(|q| q.own.as_mut()) {
+            own.phase = phase;
+        }
+        let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+        assert_eq!(view_from_json(&text).ok(), Some(v.clone()), "{text}");
+        let at = text.find(r#""fase":"#).unwrap_or_else(|| bad("fase"));
+        words.push(text[at..].split('}').next().unwrap_or("").to_string());
+        let mut c = Canonical::new();
+        v.write(&mut c);
+        hashes.push((c.as_bytes().to_vec(), v.hash()));
+    }
+    assert_eq!(
+        words,
+        [
+            r#""fase":null,"golpe":null"#,
+            r#""fase":"livre","golpe":null"#,
+            r#""fase":"fora_da_luta","golpe":null"#,
+            r#""fase":"preparo","golpe":null"#,
+            r#""fase":"golpe","golpe":0"#,
+            r#""fase":"golpe","golpe":2"#,
+            r#""fase":"recuperacao","golpe":null"#,
+            r#""fase":"divida","golpe":null"#,
+            r#""fase":"queda","golpe":null"#,
+        ]
+    );
+    for (i, a) in hashes.iter().enumerate() {
+        for b in &hashes[i + 1..] {
+            assert_ne!(a.0, b.0, "os bytes do hash");
+            assert_ne!(a.1, b.1, "o hash");
+        }
+    }
+}
+
+/// A chamada `vista`: a resposta, a audiência e a vista anterior que não se lê.
+#[test]
+fn the_view_call() {
+    let m = room();
+    let map_json = m.to_json();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    let v = view(&b, &m, None);
+    let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(
+        wire::view(&snapshot, &map_json, "jogadores", ""),
+        format!(
+            r#"{{"vista":{text},"hash_visao":"{}"}}"#,
+            view_hash_text(&v)
+        )
+    );
+    // com a vista anterior, a mesma (nada mudou)
+    assert_eq!(
+        wire::view(&snapshot, &map_json, "jogadores", &text),
+        wire::view(&snapshot, &map_json, "jogadores", "")
+    );
+    let code = |reply: String| {
+        serde_json::from_str::<serde_json::Value>(&reply)
+            .ok()
+            .and_then(|r| r.get("erro").and_then(|c| c.as_str()).map(str::to_string))
+    };
+    assert_eq!(
+        code(wire::view(&snapshot, &map_json, "mestre", "")).as_deref(),
+        Some("audiencia_invalida")
+    );
+    assert_eq!(
+        code(wire::view(&snapshot, &map_json, "jogador:3", "")).as_deref(),
+        Some("audiencia_reservada")
+    );
+    assert_eq!(
+        code(wire::view(&snapshot, &map_json, "jogadores", "{}")).as_deref(),
+        Some("vista_invalida")
+    );
+    assert_eq!(
+        code(wire::view(b"CGB", &map_json, "jogadores", "")).as_deref(),
+        Some("instantaneo_invalido")
+    );
+}
+
+/// O hash da vista é o XXH64 dos bytes canônicos e muda com a vista.
+#[test]
+fn the_view_hash() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let v1 = view(&b, &m, None);
+    assert_eq!(view_hash_text(&v1).len(), 16);
+    to(&mut b, &m, 3, 700, 460);
+    let v2 = view(&b, &m, Some(&v1));
+    assert_ne!(v1.hash(), v2.hash(), "a peça vista andou");
+    to(&mut b, &m, 3, 700, 150);
+    let v3 = view(&b, &m, Some(&v2));
+    assert_ne!(v2.hash(), v3.hash(), "a peça saiu da vista");
+}
+
+/// O vazamento numa cena à mão: o que muda longe da vista não muda a vista; a mesma mudança à vista muda. O
+/// jogador fica no canto de cima, atrás da parede baixa: não vê as portas nem o outro lado.
+#[test]
+fn the_hidden_does_not_leak_by_hand() {
+    let m = room_with_screen();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(200, 100, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(400, 150, Owner::Master));
+    place(&mut b, &m, 4, piece(800, 150, Owner::Master));
+    let before = view(&b, &m, None);
+    assert_eq!(ids(&before), [1, 3]);
+    let text = |b: &Board| view_to_json(&view(b, &m, Some(&before))).ok();
+    let base = text(&b);
+    // a peça 4, longe da vista, anda; a porta comum e a secreta abrem longe da vista
+    let mut hidden = b.clone();
+    to(&mut hidden, &m, 4, 850, 250);
+    door(&mut hidden, &m, 1, DoorAction::Open);
+    door(&mut hidden, &m, 2, DoorAction::Open);
+    assert_eq!(hidden.doors().get(2).map(|d| d.revealed), Some(false));
+    assert_ne!(hidden.hash(), b.hash());
+    assert_eq!(text(&hidden), base);
+    // as chaves, o alcance, os passos e a FAH da peça vista
+    let mut parts = b.pieces().clone();
+    let mut q = parts.get(3).copied().unwrap_or_else(|| bad("peça 3"));
+    q.key = Some(DeclareKey {
+        initiative: 9,
+        wits: 2,
+        alertness: 2,
+        dexterity: 2,
+        roll: 6,
+    });
+    q.reach = 150;
+    q.pace.movement_cm = 300;
+    q.overhead_lift = 0;
+    parts.insert(3, q);
+    let keyed = Board::from_parts(
+        b.map(),
+        b.seq(),
+        b.clock().clone(),
+        b.doors().clone(),
+        parts,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(text(&keyed), base);
+    // a peça vista que anda e vira muda a vista
+    let mut moved = b.clone();
+    to(&mut moved, &m, 3, 420, 150);
+    assert_ne!(text(&moved), base);
+    let mut turned = b.clone();
+    master(
+        &mut turned,
+        &m,
+        &Intent::Face {
+            piece: 3,
+            facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+        },
+    );
+    assert_ne!(text(&turned), base);
+}
+
+/// O pior caso das peças: 512 peças do grupo de um lado da parede e 512 do Mestre do outro, com a porta fechada:
+/// a visão testa todos os pares, e nenhum vê. E o das portas: 200 aberturas fechadas numa parede que o grupo não
+/// vê, cada uma testada contra as 512 peças do grupo. O tempo sai no relatório (`--release -- --ignored
+/// --nocapture`); com `VISTA_PIOR` apontando uma pasta, grava o mapa e o instantâneo para a medida no
+/// WebAssembly (`tools/mesa/vista-pior.mjs`).
+#[test]
+#[ignore = "medida: rode em release"]
+fn the_view_worst_case() {
+    let doors: String = (0..200)
+        .map(|i| {
+            format!(
+                r#", {{"de": [7900, {}], "ate": [7900, {}], "espessura": 10, "tipo": "porta",
+                "estado": "fechada", "secreta": false, "quem_abre": "todos"}}"#,
+                i * 15,
+                i * 15 + 15
+            )
+        })
+        .collect();
+    let text = format!(
+        r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 8000, "altura": 3200,
+        "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [8000, 0], [8000, 3200], [0, 3200]]}}],
+        "muros": [{{"de": [3000, 0], "ate": [3000, 3200], "espessura": 10, "tapa": true}},
+        {{"de": [7000, 0], "ate": [7000, 3200], "espessura": 10, "tapa": true}}{doors}], "beiras": []}}"#
+    );
+    let m = Map::from_json(&text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")));
+    let mut pieces = ById::new();
+    for i in 0..1024_u32 {
+        let (col, row) = (
+            i32::try_from(i % 512 / 32).unwrap_or(0),
+            i32::try_from(i % 32).unwrap_or(0),
+        );
+        let (x, owner) = if i < 512 {
+            (100 + col * 100, Owner::Player(i % 4))
+        } else {
+            (3100 + col * 100, Owner::Master)
+        };
+        pieces.insert(i, piece(x, 50 + row * 100, owner));
+    }
+    let b = Board::from_parts(
+        Board::map_hash(&m),
+        0,
+        Clock::new(Mode::Pgr),
+        Doors::new(&m),
+        pieces,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    // as portas à parte: sem as peças do Mestre
+    let party: ById<Piece> = b
+        .pieces()
+        .iter()
+        .filter(|(_, q)| q.owner != Owner::Master)
+        .map(|(&id, q)| (id, *q))
+        .collect();
+    let only_party = Board::from_parts(b.map(), 0, Clock::new(Mode::Pgr), Doors::new(&m), party)
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+    let start = Instant::now();
+    let _ = view(&only_party, &m, None);
+    println!("só as portas: {} ms", start.elapsed().as_millis());
+    let start = Instant::now();
+    let v = view(&b, &m, None);
+    let took = start.elapsed();
+    assert_eq!(v.pieces.len(), 512);
+    assert_eq!(v.doors.len(), 200);
+    let json = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+    println!(
+        "vista do pior caso: {} ms, {} bytes de JSON",
+        took.as_millis(),
+        json.len()
+    );
+    if let Ok(dir) = std::env::var("VISTA_PIOR") {
+        let dir = std::path::Path::new(&dir);
+        let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("mapa.json"), m.to_json()).unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("instantaneo.bin"), snapshot)
+            .unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("vista.json"), &json).unwrap_or_else(|e| bad(&format!("{e}")));
+    }
+}
+
+/// Uma masmorra de salas de 4 m (20 por 8, com um vão de 1 m no meio de cada parede, 584 muros), com 8 peças do
+/// grupo numa sala e 150 do Mestre espalhadas: o caso de uma mesa grande de verdade. O tempo sai no relatório.
+#[test]
+#[ignore = "medida: rode em release"]
+fn the_view_dungeon() {
+    let mut walls = Vec::new();
+    let wall = |a: (i32, i32), b: (i32, i32)| {
+        format!(
+            r#"{{"de": [{}, {}], "ate": [{}, {}], "espessura": 10, "tapa": true}}"#,
+            a.0, a.1, b.0, b.1
+        )
+    };
+    for i in 1..20 {
+        for j in 0..8 {
+            let x = i * 400;
+            walls.push(wall((x, j * 400), (x, j * 400 + 150)));
+            walls.push(wall((x, j * 400 + 250), (x, j * 400 + 400)));
+        }
+    }
+    for j in 1..8 {
+        for i in 0..20 {
+            let y = j * 400;
+            walls.push(wall((i * 400, y), (i * 400 + 150, y)));
+            walls.push(wall((i * 400 + 250, y), (i * 400 + 400, y)));
+        }
+    }
+    let text = format!(
+        r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 8000, "altura": 3200,
+        "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [8000, 0], [8000, 3200], [0, 3200]]}}],
+        "muros": [{}], "beiras": []}}"#,
+        walls.join(",")
+    );
+    let m = Map::from_json(&text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")));
+    let mut pieces = ById::new();
+    for i in 0..8_u32 {
+        let k = i32::try_from(i).unwrap_or(0);
+        pieces.insert(
+            i,
+            piece(1660 + (k % 4) * 60, 1660 + (k / 4) * 80, Owner::Player(i)),
+        );
+    }
+    for i in 0..150_u32 {
+        let k = i32::try_from(i).unwrap_or(0);
+        let (room_x, room_y) = ((k * 7) % 20, (k * 3) % 8);
+        pieces.insert(
+            100 + i,
+            piece(
+                room_x * 400 + 100 + (k % 3) * 100,
+                room_y * 400 + 100 + (k % 2) * 200,
+                Owner::Master,
+            ),
+        );
+    }
+    let b = Board::from_parts(
+        Board::map_hash(&m),
+        0,
+        Clock::new(Mode::Pgr),
+        Doors::new(&m),
+        pieces,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let start = Instant::now();
+    let v = view(&b, &m, None);
+    println!(
+        "masmorra: {} ms, {} muros, {} peças na vista",
+        start.elapsed().as_millis(),
+        m.walls().len(),
+        v.pieces.len()
+    );
+}
+
+/// O maior JSON de peças: 1.024 peças do grupo, todas com os campos do dono, longe do teto da leitura.
+#[test]
+fn the_view_size() {
+    let m = map_with("");
+    let mut pieces = ById::new();
+    for i in 0..1024_u32 {
+        let (col, row) = (
+            i32::try_from(i / 32).unwrap_or(0),
+            i32::try_from(i % 32).unwrap_or(0),
+        );
+        let mut q = piece(
+            -32_000 + col * 100,
+            -32_000 + row * 100,
+            Owner::Player(u32::MAX),
+        );
+        q.side = u32::MAX;
+        q.reach = 100_000;
+        q.radius = 4_096;
+        q.height = 100_000;
+        q.pace = Pace {
+            movement_cm: 100_000,
+            dash_cm: 100_000,
+            run_cm: 100_000,
+        };
+        pieces.insert(4_000_000_000 - i, q);
+    }
+    let b = Board::from_parts(
+        Board::map_hash(&m),
+        0,
+        Clock::new(Mode::Pgr),
+        Doors::new(&m),
+        pieces,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let v = view(&b, &m, None);
+    assert_eq!(v.pieces.len(), 1024);
+    let json = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(
+        json.len() < wire::MAX_VIEW_BYTES / 8,
+        "{} bytes",
+        json.len()
+    );
+    assert_eq!(view_from_json(&json).ok(), Some(v));
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// As propriedades
+
+/// Uma peça sorteada: posição, dono (`None` é do Mestre), de pé e as chaves.
+fn arb_piece() -> impl Strategy<Value = (i32, i32, Option<u32>, bool, i32)> {
+    (
+        30..970_i32,
+        30..970_i32,
+        prop::option::weighted(0.4, 1..4_u32),
+        any::<bool>(),
+        0..20_i32,
+    )
+}
+
+/// O tabuleiro na sala, com as peças que cabem (as que o Mestre não consegue pôr ficam de fora) e a porta comum no
+/// estado dado.
+fn scene(pieces: &[(i32, i32, Option<u32>, bool, i32)], open: bool) -> (Map, Board) {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    if open {
+        door(&mut b, &m, 1, DoorAction::Open);
+    }
+    for (i, &(x, y, owner, standing, k)) in pieces.iter().enumerate() {
+        let mut body = piece(x, y, owner.map_or(Owner::Master, Owner::Player));
+        body.standing = standing;
+        body.key = Some(DeclareKey {
+            initiative: k,
+            wits: 1,
+            alertness: 1,
+            dexterity: 1,
+            roll: 3,
+        });
+        let id = u32::try_from(i).unwrap_or(0) + 1;
+        let intent = Intent::Place { piece: id, body };
+        if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
+            for e in &events {
+                apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+            }
+        }
+    }
+    (m, b)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
+    /// O vazamento: o Mestre anda cada peça fora da vista para outro lugar fora da vista, troca as chaves, o
+    /// alcance e os passos das peças vistas, e abre a secreta longe da vista. A vista dos jogadores não muda um
+    /// byte, nem o hash.
+    #[test]
+    fn the_hidden_does_not_leak(
+        pieces in prop::collection::vec(arb_piece(), 1..10),
+        moves in prop::collection::vec((30..970_i32, 30..970_i32), 10),
+        open in any::<bool>(),
+    ) {
+        let (m, b) = scene(&pieces, open);
+        let before = view(&b, &m, None);
+        let v = view(&b, &m, Some(&before));
+        let seen = ids(&v);
+        let mut hidden = b.clone();
+        for ((&id, _), &(x, y)) in b.pieces().iter().zip(&moves) {
+            if seen.contains(&id) {
+                continue;
+            }
+            let intent = Intent::Reposition { piece: id, to: p(x, y) };
+            let mut trial = hidden.clone();
+            if let Ok(events) = validate(&trial, &m, Role::Master, &intent) {
+                for e in &events {
+                    apply(&mut trial, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+                // só vale o lugar novo que também fica fora da vista
+                if !ids(&view(&trial, &m, Some(&before))).contains(&id) {
+                    hidden = trial;
+                }
+            }
+        }
+        // a secreta aberta longe da vista: segue escondida, e o mapa dos jogadores não muda
+        let secret = Intent::Door { piece: None, wall: 2, action: DoorAction::Open };
+        if let Ok(events) = validate(&hidden, &m, Role::Master, &secret) {
+            let mut trial = hidden.clone();
+            for e in &events {
+                apply(&mut trial, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+            }
+            if trial.doors().get(2).is_some_and(|d| !d.revealed) {
+                hidden = trial;
+            }
+        }
+        // o que não vai na vista, nas peças vistas de fora do grupo: as chaves, o alcance, os passos e a FAH
+        let mut parts = hidden.pieces().clone();
+        for &id in &seen {
+            if let Some(q) = parts.get(id).copied().filter(|q| q.owner == Owner::Master) {
+                let mut q = q;
+                q.key = None;
+                q.reach += 7;
+                q.pace.run_cm += 11;
+                q.overhead_lift += 3;
+                parts.insert(id, q);
+            }
+        }
+        let hidden = Board::from_parts(
+            hidden.map(),
+            hidden.seq(),
+            hidden.clock().clone(),
+            hidden.doors().clone(),
+            parts,
+        )
+        .unwrap_or_else(|e| bad(&format!("{e}")));
+        let after = view(&hidden, &m, Some(&before));
+        prop_assert_eq!(view_to_json(&after).ok(), view_to_json(&v).ok());
+        prop_assert_eq!(after.hash(), v.hash());
+    }
+
+    /// A vista não leva da peça de fora do grupo nada além do corpo, o JSON lido e escrito dá o mesmo texto, e a
+    /// marca nunca é de peça que está na vista.
+    #[test]
+    fn the_view_shape(
+        pieces in prop::collection::vec(arb_piece(), 1..10),
+        moves in prop::collection::vec((30..970_i32, 30..970_i32), 10),
+        open in any::<bool>(),
+    ) {
+        let (m, mut b) = scene(&pieces, open);
+        let first = view(&b, &m, None);
+        let ids_now: Vec<u32> = b.pieces().iter().map(|(&id, _)| id).collect();
+        for (&id, &(x, y)) in ids_now.iter().zip(&moves) {
+            let intent = Intent::Reposition { piece: id, to: p(x, y) };
+            if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
+                for e in &events {
+                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+            }
+        }
+        let v = view(&b, &m, Some(&first));
+        for q in &v.pieces {
+            let owner = b.pieces().get(q.piece).map(|x| x.owner);
+            prop_assert_eq!(q.own.is_some(), matches!(owner, Some(Owner::Player(_))));
+        }
+        prop_assert!(v.marks.iter().all(|k| !ids(&v).contains(&k.piece)));
+        let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+        let back = view_from_json(&text).unwrap_or_else(|e| bad(&format!("{e}: {text}")));
+        prop_assert_eq!(view_to_json(&back).ok(), Some(text));
+        prop_assert_eq!(back, v);
+    }
+}

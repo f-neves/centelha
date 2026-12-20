@@ -1,5 +1,6 @@
 //! O JSON da mesa (ADR 0017, fatia 4): o evento e a intenção em texto, e as chamadas que a função do servidor
-//! usa ([`new_combat`], [`intent`], [`undo`] e [`undo_by_intent`], [`replay`] e [`apply`]).
+//! usa ([`new_combat`], [`intent`], [`undo`] e [`undo_by_intent`], [`replay`] e [`apply`]), e a vista de uma audiência
+//! em texto (ADR 0018: [`view_to_json`], [`view_from_json`], [`view_hash_text`] e a chamada [`view`]).
 //!
 //! A leitura é estrita: campo a mais, campo faltando, campo repetido, tipo desconhecido, versão diferente de 1,
 //! número com fração ou expoente, número fora da faixa do campo ou acima de 2^53 − 1 em módulo (o maior inteiro
@@ -18,13 +19,14 @@
 //!
 //! O instantâneo e o hash que as chamadas devolvem são só do Mestre e do servidor (ADR 0017, item 7): o
 //! instantâneo traz as portas secretas, e o hash muda quando o Mestre abre uma secreta longe da vista. Ao jogador
-//! vão só os eventos.
+//! vai a vista (ADR 0018), e só depois da fatia d, com o número próprio da peça por audiência.
 
 use std::fmt;
 
+use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
-    ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, Owner, Piece,
-    Refusal, Role,
+    ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, MAX_PIECES,
+    Owner, Piece, Refusal, Role,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -36,7 +38,7 @@ use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
 use crate::map::{DoorState, Map};
 use crate::tick::Order;
-use crate::timing::Timing;
+use crate::timing::{Timing, TimingPhase};
 
 /// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças,
 /// todas andando e saltando (medido no teste `the_worst_cases`).
@@ -48,6 +50,10 @@ pub const MAX_LOG_EVENTS: usize = 100_000;
 /// O maior texto da lista do histórico, em bytes. Cabem três Ticks no pior caso (uma ordem por peça, 1.024 com o
 /// caminho de 256 pontos, e o `tick` cheio, medido no teste `the_worst_cases`).
 pub const MAX_LOG_BYTES: usize = 16 * 1024 * 1024;
+
+/// O maior texto de uma vista lida, em bytes: o do instantâneo. O pior caso das peças, 1.024 do grupo, fica perto de
+/// 256 KiB (medido no teste `the_view_worst_case`); o resto é para as portas e as marcas.
+pub const MAX_VIEW_BYTES: usize = 4 * 1024 * 1024;
 
 /// O maior inteiro que entra ou sai do JSON, em módulo: 2^53 − 1, o maior que o `JSON.parse` lê sem perder.
 pub const MAX_SAFE: u64 = (1 << 53) - 1;
@@ -172,6 +178,17 @@ fn move_refusal_word(r: MoveRefusal) -> &'static str {
         MoveRefusal::NotEntered => 7,
     }]
 }
+
+/// As fases do relógio na vista, na ordem do byte do hash (1 a 7, [`View::write`]).
+const PHASES: [&str; 7] = [
+    "preparo",
+    "golpe",
+    "recuperacao",
+    "livre",
+    "divida",
+    "queda",
+    "fora_da_luta",
+];
 
 const MOVE_REFUSAL_LIST: [MoveRefusal; 8] = [
     MoveRefusal::Blow,
@@ -1403,6 +1420,244 @@ pub fn role_to_text(r: Role) -> String {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// A vista (ADR 0018)
+
+fn write_seen(o: &mut Out, q: &SeenPiece) {
+    o.open().key("peca").int(i64::from(q.piece));
+    o.key("pos").point(q.pos);
+    o.key("direcao").dir(q.facing);
+    o.key("raio").int(i64::from(q.radius));
+    o.key("altura").int(i64::from(q.height));
+    o.key("lado").int(i64::from(q.side));
+    o.key("de_pe").flag(q.standing);
+    o.key("apoio").word(support_word(q.support));
+    if let Some(own) = q.own {
+        o.key("dono").int(i64::from(own.owner));
+        o.key("alcance").int(i64::from(own.reach));
+        o.key("passos")
+            .open()
+            .key("batalha")
+            .int(i64::from(own.pace.movement_cm))
+            .key("arranque")
+            .int(i64::from(own.pace.dash_cm))
+            .key("corrida")
+            .int(i64::from(own.pace.run_cm))
+            .close();
+        let (word, blow) = match own.phase {
+            None => (None, None),
+            Some(TimingPhase::Windup) => (Some(PHASES[0]), None),
+            Some(TimingPhase::Blow(n)) => (Some(PHASES[1]), Some(n)),
+            Some(TimingPhase::Recovery) => (Some(PHASES[2]), None),
+            Some(TimingPhase::Idle) => (Some(PHASES[3]), None),
+            Some(TimingPhase::Debt) => (Some(PHASES[4]), None),
+            Some(TimingPhase::FallRest) => (Some(PHASES[5]), None),
+            Some(TimingPhase::OutOfCombat) => (Some(PHASES[6]), None),
+        };
+        o.key("fase");
+        match word {
+            Some(w) => o.word(w),
+            None => o.null(),
+        };
+        o.key("golpe");
+        match blow {
+            Some(n) => o.int(i64::from(n)),
+            None => o.null(),
+        };
+    }
+    o.close();
+}
+
+fn write_view(o: &mut Out, v: &View) {
+    o.open().key("v").int(i64::from(VIEW_VERSION));
+    o.key("audiencia").word(match v.audience {
+        Audience::Players => "jogadores",
+    });
+    o.key("tick").int(i64::from(v.tick));
+    o.key("pecas").list();
+    for q in &v.pieces {
+        write_seen(o, q);
+    }
+    o.end().key("portas").list();
+    for d in &v.doors {
+        o.open().key("muro").index(d.wall);
+        o.key("pontas").points(&[d.ends.0, d.ends.1]);
+        o.key("estado").word(match d.state {
+            DoorState::Open => DOOR_STATES[0],
+            DoorState::Closed => DOOR_STATES[1],
+        });
+        o.close();
+    }
+    o.end().key("marcas").list();
+    for m in &v.marks {
+        o.open().key("peca").int(i64::from(m.piece));
+        o.key("pos").point(m.pos);
+        o.key("tick").int(i64::from(m.tick));
+        o.close();
+    }
+    o.end().close();
+}
+
+/// A vista em texto canônico (veja o módulo).
+pub fn view_to_json(v: &View) -> Result<String, WireError> {
+    let mut o = Out::default();
+    write_view(&mut o, v);
+    o.done()
+}
+
+/// O hash da vista ([`View::hash`]) em 16 dígitos hexadecimais minúsculos, como o do estado.
+pub fn view_hash_text(v: &View) -> String {
+    format!("{:016x}", v.hash())
+}
+
+/// Os campos do corpo, que toda peça da vista tem.
+const SEEN_BODY: [&str; 8] = [
+    "peca", "pos", "direcao", "raio", "altura", "lado", "de_pe", "apoio",
+];
+
+/// Os campos do dono, que só a peça do grupo tem, todos juntos.
+const SEEN_OWN: [&str; 5] = ["dono", "alcance", "passos", "fase", "golpe"];
+
+fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
+    let f = Fields::of(v, "peca_vista", &SEEN_BODY, &SEEN_OWN)?;
+    let support = match f.word("apoio", &SUPPORTS)? {
+        0 => Support::Biped,
+        1 => Support::Quadruped,
+        _ => Support::Other,
+    };
+    // a peça de fora do grupo tem só os 8 campos do corpo; a do grupo, os 13
+    let own = if f.0.iter().any(|(k, _)| k == "dono") {
+        let p = Fields::of(
+            f.get("passos")?,
+            "passos",
+            &["batalha", "arranque", "corrida"],
+            &[],
+        )?;
+        let phase = match f.get("fase")? {
+            Json::Null => None,
+            w => Some(word_of(w, "fase", &PHASES)?),
+        };
+        let blow = match f.get("golpe")? {
+            Json::Null => None,
+            n => Some(u32_of(n, "golpe")?),
+        };
+        let phase = match (phase, blow) {
+            (None, None) => None,
+            (Some(1), Some(n)) => Some(TimingPhase::Blow(n)),
+            (Some(0), None) => Some(TimingPhase::Windup),
+            (Some(2), None) => Some(TimingPhase::Recovery),
+            (Some(3), None) => Some(TimingPhase::Idle),
+            (Some(4), None) => Some(TimingPhase::Debt),
+            (Some(5), None) => Some(TimingPhase::FallRest),
+            (Some(6), None) => Some(TimingPhase::OutOfCombat),
+            _ => return Err(WireError::BadValue("golpe")),
+        };
+        Some(Own {
+            owner: f.u32("dono")?,
+            reach: f.i32("alcance")?,
+            pace: Pace {
+                movement_cm: p.i32("batalha")?,
+                dash_cm: p.i32("arranque")?,
+                run_cm: p.i32("corrida")?,
+            },
+            phase,
+        })
+    } else if f.0.len() == SEEN_BODY.len() {
+        None
+    } else {
+        return Err(WireError::UnknownField("peca_vista"));
+    };
+    Ok(SeenPiece {
+        piece: f.u32("peca")?,
+        pos: f.point("pos")?,
+        facing: f.dir("direcao")?,
+        radius: f.i32("raio")?,
+        height: f.i32("altura")?,
+        side: f.u32("lado")?,
+        standing: f.flag("de_pe")?,
+        support,
+        own,
+    })
+}
+
+/// Se os números vêm em ordem estritamente crescente.
+fn increasing<T: Ord>(list: impl IntoIterator<Item = T>) -> bool {
+    let mut last: Option<T> = None;
+    for x in list {
+        if last.as_ref().is_some_and(|l| *l >= x) {
+            return false;
+        }
+        last = Some(x);
+    }
+    true
+}
+
+/// Lê uma vista, com até [`MAX_VIEW_BYTES`], pelas grafias da versão 1 (veja o módulo). Além da forma, confere as
+/// ordens (as peças por número, as portas por muro e as marcas por peça, sem repetir), as 1.024 peças no máximo e
+/// que nenhuma peça na vista tem marca.
+pub fn view_from_json(text: &str) -> Result<View, WireError> {
+    let v = json::parse_strict(text, MAX_VIEW_BYTES)?;
+    let f = Fields::of(
+        &v,
+        "vista",
+        &["v", "audiencia", "tick", "pecas", "portas", "marcas"],
+        &[],
+    )?;
+    match f.get("v")? {
+        Json::Int(n) if *n == i64::from(VIEW_VERSION) => {}
+        Json::Int(_) => return Err(WireError::Version),
+        _ => return Err(WireError::WrongType("v")),
+    }
+    f.word("audiencia", &["jogadores"])?;
+    let audience = Audience::Players;
+    let mut pieces = Vec::new();
+    for q in f.list("pecas")? {
+        pieces.push(read_seen(q)?);
+    }
+    if pieces.len() > MAX_PIECES || !increasing(pieces.iter().map(|q| q.piece)) {
+        return Err(WireError::BadValue("pecas"));
+    }
+    let mut doors = Vec::new();
+    for d in f.list("portas")? {
+        let g = Fields::of(d, "porta", &["muro", "pontas", "estado"], &[])?;
+        let ends = match g.points("pontas")?.as_slice() {
+            &[a, b] => (a, b),
+            _ => return Err(WireError::BadValue("pontas")),
+        };
+        doors.push(KnownDoor {
+            wall: wall(&g)?,
+            ends,
+            state: match g.word("estado", &DOOR_STATES)? {
+                0 => DoorState::Open,
+                _ => DoorState::Closed,
+            },
+        });
+    }
+    if !increasing(doors.iter().map(|d| d.wall)) {
+        return Err(WireError::BadValue("portas"));
+    }
+    let mut marks = Vec::new();
+    for m in f.list("marcas")? {
+        let g = Fields::of(m, "marca", &["peca", "pos", "tick"], &[])?;
+        marks.push(LastSeen {
+            piece: g.u32("peca")?,
+            pos: g.point("pos")?,
+            tick: g.u32("tick")?,
+        });
+    }
+    let in_view = |id: u32| pieces.binary_search_by_key(&id, |q| q.piece).is_ok();
+    if !increasing(marks.iter().map(|m| m.piece)) || marks.iter().any(|m| in_view(m.piece)) {
+        return Err(WireError::BadValue("marcas"));
+    }
+    Ok(View {
+        audience,
+        tick: f.u32("tick")?,
+        pieces,
+        doors,
+        marks,
+    })
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 // Os códigos das recusas e dos erros
 
 fn clock_code(r: ClockRefusal) -> &'static str {
@@ -1744,6 +1999,46 @@ pub fn apply(snapshot: &[u8], map_json: &str, event_json: &str) -> String {
         let mut o = Out::default();
         o.open();
         write_state(&mut o, &board)?;
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+fn read_audience(a: &str) -> Result<Audience, Fail> {
+    match a {
+        "jogadores" => Ok(Audience::Players),
+        _ if matches!(role_from_text(a), Some(Role::Player(_))) => Err(Fail::new(
+            "audiencia_reservada",
+            "a audiência de um jogador só fica para depois (ADR 0018)",
+        )),
+        _ => Err(Fail::new(
+            "audiencia_invalida",
+            "a vista é da audiência jogadores; o Mestre vê o estado inteiro",
+        )),
+    }
+}
+
+/// A vista da audiência (`jogadores`) no estado do instantâneo, com a memória da vista anterior
+/// (`previous_json`, a `vista` que esta chamada devolveu da última vez, ou `""` sem ela: a primeira vez, ou
+/// quando o servidor a perdeu, e a vista sai sem memória). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`:
+/// a vista anterior que não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela.
+/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018, item 3).
+pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let audience = read_audience(audience)?;
+        let map = read_map(map_json)?;
+        let board = Board::read(snapshot, &map)?;
+        let previous = if previous_json.is_empty() {
+            None
+        } else {
+            Some(view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?)
+        };
+        let v = project(&board, &map, audience, previous.as_ref());
+        let mut o = Out::default();
+        o.open().key("vista");
+        write_view(&mut o, &v);
+        o.key("hash_visao").word(&view_hash_text(&v));
         o.close();
         finish(o)
     };

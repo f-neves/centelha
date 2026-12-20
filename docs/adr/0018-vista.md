@@ -1,0 +1,139 @@
+# 0018 · A vista de cada audiência (projeção, hash da vista e filtro)
+
+Data: 19/12/2026. Estado: proposto.
+
+## Contexto
+
+O ADR 0017 fechou o estado da mesa: o servidor guarda o estado inteiro e manda ao jogador só os eventos, todos. A CB12 pede outra coisa: o jogador vê só o que o grupo vê. A peça fora da vista não chega ao navegador, e no lugar dela fica a marca "visto por último aqui".
+
+O item 7 e a seção "O que o servidor recebe" do ADR 0017 deixaram três coisas para esta frente:
+- a projeção por audiência;
+- o `hash_visao`;
+- o filtro dos eventos.
+
+Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respostas do autor (itens 2 e 3, "Porta vista de longe" e "NPC aliado e a vista do grupo", de 19/12/2026, na DECISOES).
+
+## Decisão
+
+1. **As audiências.**
+   - `mestre`: vê o estado inteiro e recebe os eventos do motor, como no ADR 0017. Não tem vista.
+   - `jogadores`: o grupo. A TV recebe a mesma vista.
+   - `jogador:N`: fica reservado no formato, para o que for só de um jogador. Nenhum caso nesta frente. A chamada recusa com `audiencia_reservada`.
+
+2. **O grupo.**
+   - **Na fatia a:** o grupo são as peças de jogador (`Owner::Player`, de qualquer membro). O que uma peça do grupo vê, a audiência `jogadores` vê (CB12).
+   - **O aliado** (resposta do autor). O Mestre pode marcar um NPC como aliado. Marcado, ele dá vista ao grupo. O padrão é desmarcado. Marcar e desmarcar são eventos do Mestre no estado v2, na fatia d, junto do esconder e mostrar.
+
+3. **A projeção.** É uma função pura do estado, do mapa e da vista anterior: `project(&Board, &Map, Audience, Option<&View>)`. Ela dá a vista nova da audiência.
+   - **A visão** é a do motor: `sees_with_height` nos dois sentidos (CB3), sobre o mapa dos jogadores (`Doors::players_map`), com as portas no estado de agora. A porta secreta não revelada é muro para o grupo, mesmo aberta.
+   - **As peças do grupo** vão sempre. Levam os campos do corpo e os do dono:
+     - do corpo: `pos`, `direcao`, `raio`, `altura`, `lado`, `de_pe`, `apoio`;
+     - do dono: `dono`, `alcance`, `passos`, `fase` e `golpe` (a fase do relógio).
+   - **As outras peças** vão só quando alguma peça do grupo as vê, e só com os campos do corpo. A peça não tapa a vista de outra.
+   - **O que fica de fora** das peças de fora do grupo:
+     - a fase do relógio (as declarações escondidas são da frente 4, N8);
+     - o dono, o alcance, os passos, as chaves e a FAH.
+   - **As portas** são as aberturas do mapa dos jogadores, cada uma com o estado que o grupo conhece.
+     - **A porta vista de longe** (resposta do autor, extensão da CB12) conta como vista quando alguma peça do grupo enxerga o meio do vão, com a altura (`sees_gap_middle`). É o ponto a 4/8 do eixo, nas três alturas do `sees_opening` (o pé da porta, o olho preso entre o pé e o topo, e o topo), pela linha de visão `clear_with_height`.
+     - **O estado:** a porta vista mostra o estado de agora. A que não está à vista mostra o da vista anterior. Sem vista anterior, vale o estado do mapa dos jogadores.
+     - **A porta da vista anterior** é achada pelas pontas do trecho (`pontas`), e não pelo número do muro. O número muda quando o Mestre revela uma secreta, porque o mapa dos jogadores separa os pedaços que a escondiam.
+   - **As marcas.** A peça de fora do grupo que estava na vista anterior e saiu da vista deixa a marca. A marca leva a posição e o Tick daquela vista, e fica até a peça voltar à vista.
+     - A peça tirada do tabuleiro à vista não deixa marca.
+     - A tirada longe da vista deixa a marca onde o grupo a viu.
+   - **A memória.** As marcas e as portas conhecidas vêm só da vista anterior, que o servidor guarda por audiência. Não entram no `Board` nem no instantâneo.
+   - **Se o servidor perder a vista anterior.** A vista é refeita sem memória: sem marcas, e com as portas de longe como os jogadores as conhecem pelo mapa deles. Perde-se o lembrado, e nunca se mostra o que o grupo não viu. A chamada que recebe uma vista anterior ilegível recusa com `vista_invalida`. O servidor chama de novo com `""`, e vale esta regra.
+   - **A vista anterior é só a que o servidor guardou**, a `vista` da última resposta para aquela audiência, nunca texto vindo do cliente. Com uma vista anterior forjada, a marca de uma peça só nasce se a peça existe, e quem a forjasse sondaria os números das peças do Mestre.
+   - **O servidor projeta depois de cada evento**, e guarda essa vista. Uma vista anterior mais velha que um evento mostraria se uma peça foi tirada à vista (sem marca) ou longe dela (com marca).
+
+4. **A vista em JSON, versão 1.**
+   - **A forma:**
+     - `{"v":1,"audiencia":"jogadores","tick":T,"pecas":[...],"portas":[...],"marcas":[...]}`;
+     - a peça: `{"peca","pos","direcao","raio","altura","lado","de_pe","apoio"}`, e a do grupo segue com `"dono","alcance","passos","fase","golpe"`;
+     - a porta: `{"muro","pontas","estado"}`;
+     - a marca: `{"peca","pos","tick"}`.
+   - **A fase** é uma destas: `preparo`, `golpe`, `recuperacao`, `livre`, `divida`, `queda`, `fora_da_luta`. Vale `null` para a peça fora do relógio. O `golpe` traz o índice do golpe só na fase `golpe`, e `null` nas outras.
+   - **A escrita** é canônica como a do evento: os campos em ordem fixa e sem espaço. As peças vão em ordem de número, as portas em ordem de muro e as marcas em ordem de peça.
+   - **A leitura** é estrita, com as grafias do ADR 0017, item 5, até 4 MiB. Ela também recusa:
+     - a ordem quebrada;
+     - mais de 1.024 peças;
+     - a marca de peça que está na vista;
+     - a peça de fora do grupo com campo do dono, e a do grupo com campo faltando.
+   - O `aseq` e o `hash_visao` não fazem parte da vista.
+
+5. **O hash da vista.**
+   - **A conta:** o `hash_visao` é o XXH64 dos bytes canônicos da vista (`View::write`, inteiros em little-endian, como o hash do estado, nunca o texto JSON), em 16 dígitos hexadecimais.
+   - **No navegador:** ele escreve a vista que tem pelo mesmo motor e confere o hash. Se der diferente, pede a vista inteira.
+   - **O hash do estado inteiro** continua só do Mestre, do servidor e dos testes.
+
+6. **A peça escondida pelo Mestre** (decisão da coordenação).
+   - **Onde fica:** entra no estado, com os eventos de esconder e mostrar, o instantâneo v2 e a leitura do v1.
+   - **Por que é evento da fila:** esconder e mostrar mudam a vista e a recusa do jogador. Como eventos, são desfazíveis, entram no hash inteiro e o `replay` os refaz.
+   - **Quando:** na fatia d. Até lá, toda peça vista vai.
+
+7. **O lote (o filtro), numa chamada à parte** (decisão da coordenação).
+   - **A chamada `filtrar`** recebe a vista anterior, o instantâneo depois da intenção, o mapa, a audiência e os eventos do motor. Devolve o lote, a vista nova e o `hash_visao`.
+   - **A diferença** leva a vista anterior à nova: `apareceu`, `sumiu`, `mudou`, `porta`, `tick`.
+   - **A narração** são os eventos do motor sobre as peças do grupo.
+   - **A prova central:** aplicar a diferença à vista anterior dá a vista nova, byte a byte.
+   - **O `aseq`:** o lote leva o `aseq` da audiência, nunca o `seq` do motor.
+   - **Quando:** na fatia b.
+
+8. **O desfazer para os jogadores** (decisão da coordenação). Vai a vista inteira de novo, projetada do estado refeito com a memória da vista de agora, com o `aseq` seguinte.
+
+9. **A marca "visto por último" fica na vista e no hash** (decisão da coordenação). Quem reconecta a recebe de novo.
+
+10. **O nome e a arte.**
+    - **Onde ficam:** na tabela do servidor (ADR 0017, item 1).
+    - **O que o servidor manda:** o motor diz quais peças a audiência vê. O servidor junta o nome e a arte só dessas.
+    - **O nome de fachada por audiência** fica para a fatia d, se o autor quiser.
+
+11. **A recusa pelo que o jogador vê** (CB8). O `validate` do jogador passa a conferir o caminho contra a vista do grupo. É da fatia c.
+
+12. **As chamadas do wasm do servidor** (crate `centelha-mesa-wasm`).
+    - **`vista(instantaneo, mapa_json, audiencia, vista_anterior_json)`:**
+      - devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`;
+      - os erros são `audiencia_invalida`, `audiencia_reservada`, `vista_invalida`, `mapa_invalido`, `instantaneo_invalido` e `mapa_errado`;
+      - a vista anterior é `""` na primeira vez.
+    - **`filtrar`** vem na fatia b.
+
+13. **Até a fatia d, a vista não vai a nenhum jogador.**
+    - **O motivo:** o número da peça na vista ainda é o do motor. Uma peça inimiga com o número 9 diz que o Mestre já pôs 9.
+    - **A correção:** na fatia d, cada audiência ganha um número próprio para cada peça, na ordem em que ela aparece pela primeira vez, guardado no estado com a v2.
+    - **Até lá:** a chamada existe e é testada, mas o servidor não a liga ao jogador.
+
+## Fatias
+
+- **a.** A projeção, a vista em JSON (escrita e leitura estrita), o `hash_visao` e a chamada `vista`.
+- **b.** O lote (a diferença e a narração), a chamada `filtrar`, a prova "aplicar o lote dá a vista nova" e as fixtures do lote.
+- **d.** O instantâneo v2 com a leitura do v1, que traz:
+  - esconder e mostrar;
+  - marcar e desmarcar o aliado;
+  - o número próprio da peça por audiência;
+  - o nome de fachada, se o autor quiser.
+- **c.** O `validate` do jogador pela vista (CB8).
+
+## Medida (fatia a)
+
+| caso | nativo (release) | WebAssembly (Node) |
+|---|---|---|
+| 512 peças do grupo e 512 do Mestre, sem nenhum par à vista | 267 ms | cerca de 420 ms |
+| 200 aberturas que o grupo não vê, contra 512 peças do grupo | 20 ms | |
+| masmorra de 584 muros, 8 peças do grupo e 150 do Mestre | 4 ms | |
+
+- **De onde vem o custo:** dos pares. O caso adversário testa 262 mil pares, a uns 73 ns por raio. Os muros já têm índice (a grade do `Sight`).
+- **O que cortaria esse custo:** um índice de visibilidade por olho, com as sombras dos muros por ângulo. É uma tarefa própria, antes da fatia d. Só entra com a prova em proptest de que dá a mesma resposta do `sees_with_height`.
+- **O teto do servidor.** A função do Supabase tem 2 s de CPU por worker ("Maximum CPU time: 2s", na página de limites das Edge Functions, conferida em 19/12/2026). O teto conta o tempo de CPU do worker, sem o IO, e um worker pode atender mais de um pedido.
+- **A conta por intenção:** a intenção mais uma vista por audiência. Hoje há uma audiência (`jogadores`).
+  - No pior caso adversário, a vista gasta cerca de 0,42 s no WebAssembly, uns 21% do teto.
+  - Com a TV na mesma vista e uma audiência por jogador no futuro, cada audiência a mais soma outra vista. Com 4 audiências, o pior caso chegaria a cerca de 1,7 s (4 × 0,42 s), e por isso o índice por olho vem antes da fatia d.
+  - Na masmorra real, a vista fica em poucos milissegundos.
+- **As medidas** são os testes `the_view_worst_case` e `the_view_dungeon` (`cargo test --release -p centelha-grid --test board_view -- --ignored --nocapture`); o tempo no WebAssembly sai do `tools/mesa/vista-pior.mjs`, com os arquivos que o `the_view_worst_case` grava quando `VISTA_PIOR` aponta uma pasta. O CI não falha por tempo: os números ficam neste ADR e no PR, para comparar depois.
+
+## Consequências
+
+- **No jogador:** deixa de receber o estado inteiro. O navegador dele aplica vistas e lotes, não eventos do motor.
+- **No servidor:**
+  - guarda a última vista por audiência, além do `aseq`;
+  - a cada intenção, chama a projeção uma vez por audiência;
+  - a vista anterior ilegível se resolve chamando de novo sem ela.
+- **A fase do relógio** das peças fora do grupo fica escondida até a frente 4 decidir as declarações (N8).

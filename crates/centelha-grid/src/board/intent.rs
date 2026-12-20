@@ -539,7 +539,7 @@ fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -
 
 /// A peça como a visão e o alcance a leem: o pé no chão exato sob o centro, e a altura de pé ou caída (leitura:
 /// caída, a menor medida entre o diâmetro da base e a altura).
-fn viewer(ground: &Ground, p: &Piece) -> Viewer {
+pub(super) fn viewer(ground: &Ground, p: &Piece) -> Viewer {
     let height = if p.standing {
         p.height
     } else {
