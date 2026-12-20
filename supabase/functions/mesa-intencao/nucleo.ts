@@ -10,10 +10,14 @@
 //   4. chama o motor (`intencao`, ou `desfazer` pelo base mais novo, descendo
 //      até o mais antigo enquanto o motor responde `base_antiga`; `refazer`
 //      quando o instantâneo gravado não serve);
-//   5. grava pelo `grid_anexar_eventos`; se outro passou na frente (`conflito`),
-//      recarrega e tenta de novo até o prazo.
+//   5. projeta para os jogadores (`filtrar`, ADR 0018) sobre o estado novo, com a
+//      vista que o banco guardou; falha da projeção recusa tudo, sem gravar;
+//   6. grava pelo `grid_anexar_com_vista` (os eventos e a projeção, numa
+//      transação); se outro passou na frente (`conflito`), recarrega (inclusive a
+//      vista) e tenta de novo até o prazo.
 
 import { deBase64 } from "./motor.ts";
+import { ErroProjecao, projetar } from "./projecao.ts";
 import type { Banco, Carga, Evento, Motor, Resposta, RespostaMotor } from "./tipos.ts";
 
 export interface Config {
@@ -27,6 +31,8 @@ export interface Config {
   tetoMapa: number;
   tetoHistorico: number;
   maxEventosHistorico: number;
+  /** O corpo da escolha de nome e arte. */
+  tetoAparencia: number;
 }
 
 export const PADRAO: Config = {
@@ -37,6 +43,7 @@ export const PADRAO: Config = {
   tetoMapa: 4 * 1024 * 1024,
   tetoHistorico: 16 * 1024 * 1024,
   maxEventosHistorico: 100_000,
+  tetoAparencia: 8 * 1024,
 };
 
 export interface Deps {
@@ -91,6 +98,100 @@ export async function novoCombate(
     resposta.hash,
   );
   return { status: 201, corpo: { combate: criado.id, seq: criado.seq, hash: criado.hash } };
+}
+
+const MODOS_NOME = ["oculto", "bestiario", "proprio"] as const;
+const MODOS_ARTE = ["oculta", "bestiario", "outra"] as const;
+const REF_BESTIARIO = /^bestiario\/[a-z0-9][a-z0-9_-]{0,100}\.webp$/;
+const UUID_MIN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+
+interface Escolha {
+  nomeModo: string;
+  nomeTexto: string | null;
+  arteModo: string;
+  arteRef: string | null;
+}
+
+/**
+ * Lê a escolha do Mestre `{"nome":{"modo","texto"},"arte":{"modo","ref"}}`. Devolve a escolha, ou a frase do que
+ * está errado. O servidor não conhece o bestiário: o texto e a referência vêm resolvidos pela tela do Mestre.
+ */
+export function lerEscolha(corpo: string, combate: string): Escolha | string {
+  let j: any;
+  try {
+    j = JSON.parse(corpo);
+  } catch {
+    return "o corpo não é JSON";
+  }
+  const objeto = (v: unknown) => typeof v === "object" && v !== null && !Array.isArray(v);
+  const so = (o: Record<string, unknown>, ...chaves: string[]) => Object.keys(o).every((k) => chaves.includes(k));
+  if (!objeto(j) || !so(j, "nome", "arte") || !objeto(j.nome) || !objeto(j.arte)) {
+    return "esperava {nome:{modo,texto}, arte:{modo,ref}}";
+  }
+  if (!so(j.nome, "modo", "texto") || !so(j.arte, "modo", "ref")) return "campo desconhecido";
+  const nomeModo = j.nome.modo;
+  const arteModo = j.arte.modo;
+  if (!MODOS_NOME.includes(nomeModo)) return "modo do nome desconhecido";
+  if (!MODOS_ARTE.includes(arteModo)) return "modo da arte desconhecido";
+
+  let nomeTexto: string | null = null;
+  if (nomeModo === "oculto") {
+    if (j.nome.texto !== undefined && j.nome.texto !== null) return "nome oculto não leva texto";
+  } else {
+    const t = j.nome.texto;
+    if (typeof t !== "string") return "falta o texto do nome";
+    const letras = Array.from(t).length;
+    if (letras < 1 || letras > 80) return "o nome tem de ter de 1 a 80 letras";
+    // deno-lint-ignore no-control-regex
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(t)) return "o nome não leva caractere de controle";
+    nomeTexto = t;
+  }
+
+  let arteRef: string | null = null;
+  if (arteModo === "oculta") {
+    if (j.arte.ref !== undefined && j.arte.ref !== null) return "arte oculta não leva referência";
+  } else {
+    const r = j.arte.ref;
+    if (typeof r !== "string") return "falta a referência da arte";
+    if (arteModo === "bestiario") {
+      // O endereço do bestiário traz o nome da criatura: só vale junto com o nome do bestiário.
+      if (nomeModo !== "bestiario") return "a arte do bestiário entrega o nome: use o nome do bestiário, ou copie a imagem (arte outra)";
+      if (!REF_BESTIARIO.test(r)) return "referência do bestiário torta";
+    } else if (!new RegExp(`^${combate}/${UUID_MIN}\\.(webp|png|jpg)$`).test(r)) {
+      return "a outra imagem fica em <combate>/<uuid>.webp (ou png, jpg)";
+    }
+    arteRef = r;
+  }
+  return { nomeModo, nomeTexto, arteModo, arteRef };
+}
+
+/** O Mestre escolhe o nome e a arte que os jogadores veem de uma peça (ADR 0018, item 10). */
+export async function aparencia(
+  deps: Deps,
+  usuario: string,
+  p: { combate: string; peca: number; corpo: string },
+): Promise<Resposta> {
+  const escolha = lerEscolha(p.corpo, p.combate);
+  if (typeof escolha === "string") return erro(400, "aparencia_invalida", escolha);
+  // O Mestre do combate: quem não é, e o combate que não existe, recebem o mesmo.
+  const chave = await deps.banco.chaveDoMestre(p.combate, usuario);
+  if (chave === null) return erro(404, "combate_inexistente");
+  const numero = JSON.parse(deps.motor.numero(chave, "jogadores", p.peca));
+  if (typeof numero.numero !== "number") {
+    console.error(`mesa-intencao: numero ${String(numero.erro)}`);
+    return erro(500, "motor");
+  }
+  const r = await deps.banco.definirAparencia({
+    combate: p.combate,
+    usuario,
+    peca: p.peca,
+    numero: numero.numero,
+    nomeModo: escolha.nomeModo,
+    nomeTexto: escolha.nomeTexto,
+    arteModo: escolha.arteModo,
+    arteRef: escolha.arteRef,
+  });
+  return { status: 200, corpo: { ok: true, mudou: r.mudou } };
 }
 
 /** A intenção (o texto JSON, byte a byte como chegou) de quem pede no combate. */
@@ -155,6 +256,17 @@ async function tentar(
   const eventos = resposta.eventos ?? [];
   if (eventos.length === 0) return erro(500, "motor_sem_eventos");
 
+  // O que os jogadores veem depois disto. Falha aqui recusa a intenção inteira, sem gravar: a vista
+  // guardada é sempre a do `seq` do combate, e a vista anterior da próxima intenção está certa.
+  let projecao;
+  try {
+    projecao = projetar(motor, carga, carga.mapa, resposta.instantaneo, eventos);
+  } catch (e) {
+    if (!(e instanceof ErroProjecao)) throw e;
+    console.error(`mesa-intencao: projecao ${e.codigo}`);
+    return erro(500, "projecao");
+  }
+
   const seqNovo = carga.seq + eventos.length;
   const base = eventos.some((e) => e.tipo === "tick") ||
     seqNovo - (carga.base ?? 0) >= config.baseACada;
@@ -167,6 +279,9 @@ async function tentar(
     instantaneo: resposta.instantaneo,
     hash: resposta.hash,
     base,
+    lote: projecao.lote,
+    vista: projecao.vista,
+    hashVisao: projecao.hashVisao,
   });
   if (!anexo.ok) return "conflito";
   if (anexo.repetida) {

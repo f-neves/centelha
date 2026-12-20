@@ -548,6 +548,40 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Prova:** `supabase/tests/rodar.sh` (job `Banco da mesa` do CI): num Postgres vazio, o molde do site e do Supabase (`apoio.sql`), o resumo md5 do catálogo do site antes e depois da migração e do desfazer (`catalogo.sql`), a conferência, a matriz de acesso, a gravação, os bases, a leitura, apagar a mesa e a conta (`banco.sql`) e a fila com sessões de verdade (`fila.sh`). Os scripts apagam e recriam o banco de teste, então recusam (`so_local.sh`, com a própria prova em `so_local_teste.sh`) qualquer servidor que não seja desta máquina antes de qualquer `drop database`.
 
+## O banco da vista dos jogadores (supabase/)
+
+**Faz:** as tabelas, as funções e uma política do Postgres para a vista de cada audiência (ADR 0018), em `supabase/migracoes/grid-vista.sql` (com `grid-vista-volta.sql` e `grid-vista-confere.sql`). Vem depois de `grid-mesa.sql`. Só acréscimos e prefixo `grid_`: nenhuma tabela, coluna, política, função ou concessão do site, e nenhuma função ou tabela de `grid-mesa.sql`, é alterada (as novas chamam as velhas por dentro). Idempotente, numa transação.
+
+**Tabelas** (RLS ligada, `revoke all` de `public`, `anon` e `authenticated`, nenhuma política):
+- `grid_chave(combate_id, chave)`: os 128 bits do combate, sorteados por `extensions.gen_random_bytes(16)` num gatilho `after insert` de `grid_combate` (a migração dá chave aos combates que já existem). Tabela à parte e **sem privilégio para ninguém, nem para `service_role`**: só `grid_carregar_vista` a lê, em 32 dígitos hexadecimais minúsculos. Uma coluna em `grid_combate` vazaria com qualquer `grant select` ou `to_jsonb` futuro.
+- `grid_vista(combate_id, audiencia, aseq, nseq, vista, hash_visao)`: a vista de agora, em **texto** (os bytes do motor, até 4 MiB), com o `aseq` (de 1 em 1 a cada lote gravado) e o `nseq` (versão do nome e da arte). Hoje só a audiência `jogadores`; a TV usa a mesma.
+- `grid_lote(combate_id, audiencia, aseq, lote, hash_visao)`: o lote em **texto** (até 8 MiB). Sem o `seq` do motor e sem a hora: o `seq` conta os eventos escondidos, e a hora denuncia o que o Mestre fez longe da vista. Ficam os 256 mais novos por audiência.
+
+**Funções** (`security definer`, `search_path` vazio, `revoke execute` de `public`):
+- do jogador (`authenticated`): `grid_visao_jogador(p_combate)` (`aseq`, `nseq`, o texto da vista, o hash e as aparências) e `grid_lotes_desde(p_combate, p_aseq, p_nseq, p_limite)` (até 200 lotes e 8 MiB por resposta, com `mais`; `recomecar` quando o chamador está fora do que a tabela guarda). Podem chamar os membros da mesa do combate (o jogador, a TV, que é conta de jogador, e o Mestre); combate que não existe, combate de outra mesa e quem não é membro recebem o mesmo erro (`P0002`).
+- do servidor (`service_role`): `grid_carregar_vista` (o `grid_carregar` mais a chave, a vista guardada e o `aseq`; com `repetida`, sem a chave e sem a vista) e `grid_anexar_com_vista` (o `grid_anexar_eventos` mais a projeção, na mesma transação e sob a mesma trava: lote nulo não grava nada, não anda o `aseq` e não manda mensagem; com lote, anda o `aseq`, guarda o lote e a vista, poda e manda o Broadcast).
+- internas: `grid_membro_do_combate`, `grid_ouve_topico` (a da política), o gatilho `grid_combate_nasce` e dois pontos de extensão do nome e da arte (`grid_aparencias_atuais`, `grid_atualizar_aparencias`), que `grid-aparencia.sql` troca.
+
+**O nome e a arte** (ADR 0018, item 10; `supabase/migracoes/grid-aparencia.sql`, com volta e confere): por peça do Mestre, ele escolhe o nome que os jogadores veem (oculto, o do bestiário ou um nome próprio) e a arte (oculta, a do bestiário ou outra imagem). O padrão é oculto. Duas tabelas (RLS ligada, sem política, `revoke all` de `public`, `anon` e `authenticated`):
+- `grid_aparencia(combate_id, peca, numero_jogadores, nome_modo, nome_texto, arte_modo, arte_ref)`: a ESCOLHA, por peça do motor, com o número da audiência já guardado. Só `grid_definir_aparencia` (do servidor) escreve; o Mestre a lê por `grid_aparencias_do_mestre`. Nunca chega a um jogador. A arte do bestiário só vale com o nome do bestiário (o endereço do arquivo traz o nome da criatura).
+- `grid_vista_peca(combate_id, audiencia, numero, nome, arte)`: o que o jogador VÊ, no número da audiência, só das peças que estão na vista dele (fora as do grupo, cujo nome vem da ficha, e com as marcas guardando o que o grupo viu). É filtrada na gravação do lote, na mesma transação. O jogador a lê dentro de `grid_visao_jogador` e `grid_lotes_desde` (`aparencias`: `numero`, `nome`, `arte`).
+A escolha sobre peça à vista muda a linha, anda o `nseq` e manda `{"n": nseq}` (evento `aparencia`) no tópico privado; sobre peça que ninguém vê (ou que só deixou marca), não muda nada e não manda nada. A peça nova (`colocada`) apaga a escolha do número que reaproveita; a retirada não. A função grava por `POST ?acao=aparencia&combate=&peca=`, só o Mestre, com `{"nome":{"modo","texto"},"arte":{"modo","ref"}}`: o servidor não conhece o bestiário, a tela manda o texto e a referência resolvidos (a arte `outra` fica em `<combate>/<uuid>.webp`).
+
+**O evento versão 2** (`supabase/migracoes/grid-evento-v2.sql`, com volta e confere): o CHECK de `grid_evento` de `grid-mesa.sql` só aceitava `"v":1`; a fatia d do Grid trouxe eventos de versão 2 (`escondida`, `mostrada`, `aliado`, `sem_aliado`). A migração o troca por um que aceita a versão como inteiro 1 ou 2, as versões que o motor conhece (a palavra final é do motor); cada versão nova pede uma migração, e os testes da função, que passam a partida inteira das fixtures, quebram no CI no dia em que o motor trouxer uma que o banco não aceita. Só relaxa uma tabela do Grid.
+
+**O canal:** tópico privado `combate:<id>:jogadores` (o grupo, com a TV; `combate:<id>:j:<membro>` fica reservado). Só o banco envia, por `realtime.send` dentro da transação: `{"a": aseq, "h": hash_visao, "n": nseq, "l": "<lote em texto>"}`, o lote como cadeia para chegar com os mesmos bytes, e sem `l` quando passa de 128 KiB (o Broadcast do plano gratuito aceita 256 KB: o cliente busca por `grid_lotes_desde`). Quem recebe é decidido por uma política em `realtime.messages`, a única linha fora das tabelas `grid_`:
+
+```sql
+create policy grid_ouvir_combate_jogadores on realtime.messages
+  for select to authenticated
+  using (realtime.messages.extension = 'broadcast'
+         and public.grid_ouve_topico((select realtime.topic())));
+```
+
+Só `for select` (ninguém envia em `combate:`) e restrita ao padrão do nosso tópico: `grid_ouve_topico` dá falso, sem exceção, para qualquer outro tópico, então as políticas e os canais públicos do site não mudam (o teste prova com uma política do site ao lado, com e sem a nossa).
+
+**Prova:** `supabase/tests/rodar.sh` (job `Banco da mesa`) passa também `vista.sql` (a chave, a matriz de acesso, a gravação, o lote nulo, a repetição, o conflito, o erro no meio, a mensagem, a poda, os tetos, a leitura, a política do canal e a migração de novo) e `fila_vista.sh` (sessões de verdade: o `aseq` sem buraco e sem repetição). O `apoio.sql` traz um `realtime` de mentira (`realtime.send`, `realtime.topic()` e `realtime.messages`): prova a lógica das políticas e que a mensagem só existe se a transação passa, não o servidor do Realtime.
+
 ## A função mesa-intencao (supabase/functions/mesa-intencao)
 
 **Faz:** a função do servidor da mesa (Edge Function, Deno): confere o JWT, corta os tetos do `centelha-mesa-wasm`, roda o motor em WebAssembly e grava pelo `grid_anexar_eventos`. Até a frente 3 só o Mestre do combate usa.
@@ -556,7 +590,9 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Monta:** `cargo xtask mesa --funcao` grava `target/mesa/funcao/` (a função, a cola e o WebAssembly em base64, no `wasm_embutido.ts`: o `static_files` do Supabase não passa pelo `--use-api`). Os testes e o `index.ts` ficam de fora do que não é fonte: `*.test.ts` e `teste_*` não vão para o pacote.
 
-**Prova:** `supabase/tests/funcao.sh` (job `Função da mesa` do CI): um Postgres com a migração, o PostgREST de verdade e o `deno test` no Deno 2.1.4 (o do Edge); a partida das fixtures da mesa passa pela função e o instantâneo e o hash gravados têm de ser os das fixtures, byte a byte; e a função montada (com o WebAssembly embutido) serve a mesma partida como servidor.
+**A projeção para os jogadores** (ADR 0018, `projecao.ts`): depois de cada intenção aceita, `filtrar` sobre o estado novo, com a vista que o banco guardou e a chave do combate, e `grid_anexar_com_vista` grava os eventos, o lote e a vista numa transação. Lote nulo não grava nem manda mensagem. A falha do `filtrar` (fora `vista_invalida`, que se refaz com `""`) recusa tudo: 500 `projecao`, nada gravado. A chave nunca sai da função. Medida de CPU no pior caso: de 90 a 105 ms por intenção, e 360 ms no fechamento do Tick de 1.024 peças (`custo.test.ts`, teto de 600 ms).
+
+**Prova:** `supabase/tests/funcao.sh` (job `Função da mesa` do CI): um Postgres com as migrações, o PostgREST de verdade e o `deno test` no Deno 2.1.4 (o do Edge); a partida das fixtures da mesa passa pela função e o instantâneo e o hash gravados têm de ser os das fixtures, byte a byte; e a função montada (com o WebAssembly embutido) serve a mesma partida como servidor.
 
 ## centelha-app
 

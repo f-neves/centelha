@@ -122,6 +122,18 @@ export async function rpcComo(
   return { status: r.status, corpo: t === "" ? null : JSON.parse(t) };
 }
 
+/** Uma leitura direta de tabela pelo PostgREST como o usuário (a RLS e as concessões valem), sem a chave do servidor. */
+export async function restComo(sub: string | null, caminho: string): Promise<{ status: number; corpo: any }> {
+  const jwt = sub ? await jwtRest("authenticated", sub) : null;
+  const r = await fetch(`${REST}${caminho}`, { headers: jwt ? { authorization: `Bearer ${jwt}` } : {} });
+  const t = await r.text();
+  let corpo: unknown = null;
+  try {
+    corpo = t === "" ? null : JSON.parse(t);
+  } catch { /* não era JSON */ }
+  return { status: r.status, corpo };
+}
+
 // -------------------------------------------------------------- a função
 
 export function criarDeps(config: Partial<Config> = {}, banco?: Banco): DepsHttp {

@@ -111,6 +111,24 @@ async function cenario(a: Ambiente, ate: number): Promise<string> {
   return combate;
 }
 
+Deno.test("a partida INTEIRA das fixtures, até o último passo, passa pela função: o próximo evento que o banco não aceitar quebra aqui", async () => {
+  const a = await ambiente();
+  try {
+    const combate = await cenario(a, 99);
+    const ultimo = PASSOS.at(-1)!;
+    const f = lerFixture(`cenario/${ultimo}`);
+    assert(Number(ultimo.slice(0, 2)) >= 40, "o cenário das fixtures tem pelo menos 41 passos");
+    // O que o banco guarda depois do cenário todo é o estado do último passo com resposta de evento.
+    const e = await estado(combate);
+    assert(e.seq >= 1 && f !== undefined);
+    const tipos = (await restOk(`/grid_evento?combate_id=eq.${combate}&select=evento&order=seq`) as any[])
+      .map((x) => x.evento.v);
+    assert(tipos.includes(2), "a partida tem eventos de versão 2 (esconder e aliar)");
+  } finally {
+    await a.parar();
+  }
+});
+
 Deno.test("a partida das fixtures passa pela função, byte a byte", async () => {
   const a = await ambiente();
   try {
