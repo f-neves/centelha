@@ -106,6 +106,7 @@ struct Mesa {
     fita_el: Option<Element>,
     selected_el: Option<Element>,
     tick_el: Option<Element>,
+    undo_el: Option<Element>,
     init_el: Option<Element>,
     scene: Scene,
     /// O número da peça de cada índice da cena.
@@ -137,11 +138,15 @@ struct Mesa {
     /// As intenções mandadas e as respostas, em ordem (para a P2).
     sent: Vec<String>,
     replies: Vec<String>,
+    /// Os ids dos pedidos, em ordem (para a P2).
+    requests: Vec<String>,
     lines: Vec<String>,
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
-    counter: u32,
 }
+
+/// A peça que anda na tela assim que a intenção sai: o índice, de onde sai e aonde chega (em cm).
+type Walked = (usize, (i32, i32), (i32, i32));
 
 /// O quadro: um só, guardado para sempre.
 type FrameCb = Closure<dyn FnMut(f64)>;
@@ -330,6 +335,7 @@ fn open(
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
         tick_el: by_id(doc, ids::TICK_N),
+        undo_el: by_id(doc, ids::UNDO_PREVIEW),
         init_el: by_id(doc, ids::INITIATIVE_LIST),
         scene,
         ids: piece_ids,
@@ -357,9 +363,9 @@ fn open(
         waiting: None,
         sent: Vec::new(),
         replies: Vec::new(),
+        requests: Vec::new(),
         lines: Vec::new(),
         out_of_step: false,
-        counter: 0,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
     RAF.with(|c| {
@@ -513,7 +519,9 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             a.send(unally_intent(id), None);
         }
     });
-    click(doc, ids::TICK, |a| a.send(close_tick_intent(), None));
+    click(doc, ids::TICK, |a| {
+        a.send(close_tick_intent(), None);
+    });
     click(doc, ids::UNDO, |a| {
         if let Some(seq) = a.table.last_valid() {
             a.send(undo_intent(seq), None);
@@ -818,14 +826,13 @@ impl Mesa {
         out
     }
 
-    /// Manda a intenção. `moved`: a peça que já vai ao destino na tela.
-    fn send(&mut self, intent: Intent, moved: Option<(usize, (i32, i32))>) {
-        if let Some(text) = intent_text(&intent) {
-            self.send_text(text, moved);
-        }
+    /// Manda a intenção. `moved`: a peça que vai ao destino na tela assim que a intenção sai (e volta se vier a
+    /// recusa). Diz se saiu.
+    fn send(&mut self, intent: Intent, moved: Option<Walked>) -> bool {
+        intent_text(&intent).is_some_and(|text| self.send_text(text, moved))
     }
 
-    fn send_text(&mut self, text: String, moved: Option<(usize, (i32, i32))>) -> bool {
+    fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
         if self.waiting.is_some() || self.anim.is_some() {
             // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
             self.lines
@@ -833,10 +840,16 @@ impl Mesa {
             self.refresh_panels();
             return false;
         }
-        self.counter += 1;
-        let id = format!("{}-{}", js_sys::Date::now() as u64, self.counter);
+        let id = request_id(&self.win);
+        self.requests.push(id.clone());
         self.sent.push(text.clone());
-        self.waiting = Some(Sent { moved });
+        self.waiting = Some(Sent {
+            moved: moved.map(|(i, from, _)| (i, from)),
+        });
+        // a peça só vai ao destino com a intenção já saída: barrada aqui, ela fica onde o motor a tem
+        if let Some((i, _, to)) = moved {
+            self.put(i, to);
+        }
         let pending = self.transport.send(text, id);
         spawn_local(async move {
             let res = pending.await;
@@ -874,9 +887,16 @@ impl Mesa {
                             );
                         }
                     }
-                    Err(e) => self
-                        .lines
-                        .push(format!("A tela não aplicou a resposta: {e}.")),
+                    Err(e) => {
+                        self.lines
+                            .push(format!("A tela não aplicou a resposta: {e}."));
+                        // nada entrou no estado: a cena volta ao que o Board tem, sem animar o que não aconteceu
+                        self.rebuild(&before, &[]);
+                        self.route_dirty = true;
+                        self.refresh_panels();
+                        self.request();
+                        return;
+                    }
                 }
                 self.rebuild(
                     &before,
@@ -1009,6 +1029,11 @@ impl Mesa {
         }
         if let Some(el) = &self.tick_el {
             el.set_text_content(Some(&self.table.board().clock().tick().to_string()));
+        }
+        if let Some(el) = &self.undo_el {
+            let (text, ok) = self.table.undo_preview();
+            el.set_text_content(Some(&text));
+            let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
         }
         if let Some(el) = &self.fita_el {
             let names: Vec<String> = self.ids.iter().map(|&id| self.table.label(id)).collect();
@@ -1157,14 +1182,10 @@ impl Mesa {
                 let Some(intent) = floor_intent(&self.table, id, &route, false) else {
                     return;
                 };
-                // fora da luta, a peça já vai ao destino; volta se vier a recusa
+                // fora da luta, a peça vai ao destino quando a intenção sai; volta se vier a recusa
                 let moved = match (&intent, self.scene.pieces.get(i)) {
                     (Intent::Move { route, .. }, Some(p)) => {
-                        let from = p.cm;
-                        if let Some(to) = route.last() {
-                            self.put(i, (to.x(), to.y()));
-                        }
-                        Some((i, from))
+                        route.last().map(|to| (i, p.cm, (to.x(), to.y())))
                     }
                     _ => None,
                 };
@@ -1389,7 +1410,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"intencoes\":{},\"respostas\":{},\"registro\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{}}}",
             opt(self
                 .scene
                 .hovered
@@ -1415,9 +1436,48 @@ impl Mesa {
             self.anim.is_some(),
             self.out_of_step,
             opt(self.table.last_valid().map(|v| v.to_string())),
+            opt(self.table.replayed_hash().map(|h| q(&h))),
+            q(&self.table.undo_preview().0),
             list(self.sent.iter().map(|t| q(t)).collect()),
             list(self.replies.iter().map(|t| q(t)).collect()),
+            list(self.requests.iter().map(|t| q(t)).collect()),
             list(self.lines.iter().map(|t| q(t)).collect()),
         )
     }
+}
+
+/// O id do pedido: um UUID v4 em minúsculas (o `crypto.randomUUID()` do navegador), como a função `mesa-intencao`
+/// exige para reconhecer o pedido repetido. Sem ele (fora de contexto seguro), monta um v4 pelo `Math.random`.
+fn request_id(win: &Window) -> String {
+    let from_crypto = Reflect::get(win, &JsValue::from_str("crypto"))
+        .ok()
+        .and_then(|c| {
+            let f = Reflect::get(&c, &JsValue::from_str("randomUUID"))
+                .ok()?
+                .dyn_into::<js_sys::Function>()
+                .ok()?;
+            f.call0(&c).ok()?.as_string()
+        })
+        .map(|t| t.to_ascii_lowercase())
+        .filter(|t| m::is_uuid(t));
+    from_crypto.unwrap_or_else(|| {
+        let hex = |n: usize| -> String {
+            (0..n)
+                .map(|_| {
+                    let d = (js_sys::Math::random() * 16.0) as u32 & 15;
+                    char::from_digit(d, 16).unwrap_or('0')
+                })
+                .collect()
+        };
+        let variant =
+            char::from_digit(8 + ((js_sys::Math::random() * 4.0) as u32 & 3), 16).unwrap_or('8');
+        format!(
+            "{}-{}-4{}-{variant}{}-{}",
+            hex(8),
+            hex(4),
+            hex(3),
+            hex(3),
+            hex(12)
+        )
+    })
 }

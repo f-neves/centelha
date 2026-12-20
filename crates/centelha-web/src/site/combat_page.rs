@@ -139,7 +139,8 @@ pub fn CombatPage(base: String) -> impl IntoView {
                     <button type="button" class="btn" id=ids::REVEAL aria-pressed="false">"Revelar uma porta"</button>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Fechar o Tick"</button>
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
-                    <button type="button" class="btn" id=ids::UNDO>"Desfazer"</button>
+                    <button type="button" class="btn" id=ids::UNDO aria-describedby=ids::UNDO_PREVIEW>"Desfazer"</button>
+                    <span class="grid-tick-n" id=ids::UNDO_PREVIEW role="status"></span>
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
@@ -156,6 +157,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
         </div>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
+            <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova."</p>
             <div class="fita-rolagem" id=ids::FITA></div>
             <h3>"Iniciativa"</h3>
             <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande."</p>

@@ -38,7 +38,7 @@ pub const SNAP_CM: i32 = 10;
 /// O papel de quem usa esta tela: só o Mestre, até a frente 3.
 pub const ROLE: &str = "mestre";
 
-/// O corpo de teste da peça nova (os nomes e as fichas são do Backend, depois): o mesmo das peças das fixtures da
+/// O corpo de teste da peça nova (os nomes e as fichas vêm da tabela de peças, numa tarefa futura): o mesmo das peças das fixtures da
 /// mesa, de pé, olhando para +x.
 pub const RADIUS_CM: i32 = 25;
 pub const LIFT: u32 = 10;
@@ -154,6 +154,33 @@ impl Table {
         self.log = log;
         self.board = board;
         Ok(())
+    }
+
+    /// O hash do estado refeito do zero pelo `replay` do histórico (para a P2 conferir o estado que a tela montou
+    /// evento a evento).
+    pub fn replayed_hash(&self) -> Option<String> {
+        replay(&self.base, &self.map, &self.log)
+            .ok()
+            .map(|b| wire::hash_text(&b))
+    }
+
+    /// O que o Desfazer faria agora, em texto, e se passa: o evento que ele desfaz, ou a recusa do motor.
+    pub fn undo_preview(&self) -> (String, bool) {
+        let Some(seq) = self.last_valid() else {
+            return ("Nada a desfazer.".to_owned(), false);
+        };
+        match self.preview(&undo_intent(seq)) {
+            Err(why) => (capital(&why.to_string()), false),
+            Ok(_) => {
+                let what = self
+                    .log
+                    .iter()
+                    .find(|e| e.seq == seq)
+                    .map(|e| event_line(&e.kind))
+                    .unwrap_or_default();
+                (format!("Desfaz o evento {seq}: {what}"), true)
+            }
+        }
     }
 
     /// O último evento que ainda vale, o que o Desfazer desfaz: o mais novo que não é um `desfeito` nem foi
@@ -453,6 +480,10 @@ impl FakeServer {
     pub fn answer(&self, intent: &str, id: &str) -> String {
         let mut s = self.state.borrow_mut();
         s.received.push(intent.to_owned());
+        if !is_uuid(id) {
+            // a função responde 400 a um id que não é UUID, sem rodar nada
+            return error_json("pedido_invalido", "o id do pedido não é um UUID");
+        }
         if let Some((_, r)) = s.answered.iter().find(|(k, _)| k == id) {
             return r.clone();
         }
@@ -515,14 +546,15 @@ fn error_json(code: &str, phrase: &str) -> String {
     o
 }
 
-/// O id do combate na barra de endereço: um UUID (36 caracteres, hexadecimais e hífens nos lugares).
+/// Um UUID como a função `mesa-intencao` aceita (o id do combate na barra de endereço e o id de cada pedido): 36
+/// caracteres, hexadecimais em minúsculas e hífens nos lugares.
 pub fn is_uuid(t: &str) -> bool {
     t.len() == 36
         && t.char_indices().all(|(i, c)| {
             if matches!(i, 8 | 13 | 18 | 23) {
                 c == '-'
             } else {
-                c.is_ascii_hexdigit()
+                c.is_ascii_digit() || ('a'..='f').contains(&c)
             }
         })
 }
@@ -652,10 +684,12 @@ pub fn door_intent(piece: Option<u32>, wall: usize, open: Option<bool>, reveal: 
 /// passo de Batalha da peça).
 pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> Option<Intent> {
     let p = table.piece(piece)?;
-    let first = *route.first()?;
     if route.len() < 2 {
         return None;
     }
+    // a rota sai de onde o motor tem a peça, não de onde a tela a desenha
+    let mut route = route.to_vec();
+    route[0] = p.pos;
     Some(if table.in_clock(piece) {
         Intent::Order {
             piece,
@@ -668,8 +702,8 @@ pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> O
     } else {
         Intent::Move {
             piece,
-            route: route.to_vec(),
-            expect: first,
+            expect: p.pos,
+            route,
         }
     })
 }
@@ -781,7 +815,7 @@ pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
     (s, ids)
 }
 
-/// O rótulo provisório da peça (os nomes e as artes são da tabela do Backend, depois): o número do motor, e se ela
+/// O rótulo provisório da peça (os nomes e as artes vêm da tabela de peças, numa tarefa futura): o número do motor, e se ela
 /// está escondida ou é aliada (com as intenções à vista do grupo ou não).
 pub fn label(id: u32, hidden: bool, ally: Option<bool>) -> String {
     let mut t = format!("Peça {id}");
@@ -871,8 +905,16 @@ pub fn event_line(k: &EventKind) -> String {
             }
         }
         EventKind::Unallied { piece } => format!("Peça {piece} deixou de ser aliada."),
+        // O curinga segura a compilação quando o motor ganha um tipo novo (o `esbarrou` do PR 472 é o próximo). O
+        // teste `each_event_kind_of_the_fixtures_has_its_own_line` falha quando um tipo das fixtures cai aqui: é a
+        // hora de escrever o braço dele.
+        #[allow(unreachable_patterns)]
+        _ => UNKNOWN_EVENT_LINE.to_owned(),
     }
 }
+
+/// A linha de um tipo de evento que a tela ainda não conhece.
+pub const UNKNOWN_EVENT_LINE: &str = "Evento da mesa.";
 
 /// A linha do registro de uma recusa: a frase do motor.
 pub fn refusal_line(phrase: &str) -> String {
@@ -983,6 +1025,10 @@ mod tests {
         read("mapa.json")
     }
 
+    fn uid(n: usize) -> String {
+        format!("0000{n:04x}-0000-4000-8000-000000000135")
+    }
+
     fn block_on(mut f: Pending) -> Result<String, String> {
         let waker = std::task::Waker::noop();
         let mut cx = std::task::Context::from_waker(waker);
@@ -1015,7 +1061,7 @@ mod tests {
             }
             let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(i - 1)).unwrap();
             let intent = serde_json::to_string(&s["intencao"]).unwrap();
-            let got = block_on(fake.send(intent.clone(), format!("id-{i}"))).unwrap();
+            let got = block_on(fake.send(intent.clone(), uid(i))).unwrap();
             let got: serde_json::Value = serde_json::from_str(&got).unwrap();
             let want = &s["resposta"];
             if let Some(events) = want.get("eventos") {
@@ -1041,7 +1087,7 @@ mod tests {
         for n in [16, 17, 18, 19] {
             let intent = serde_json::to_string(&all[n].1["intencao"]).unwrap();
             let got: serde_json::Value =
-                serde_json::from_str(&fake.answer(&intent, &format!("s{n}"))).unwrap();
+                serde_json::from_str(&fake.answer(&intent, &uid(n))).unwrap();
             assert_eq!(got["eventos"], all[n].1["resposta"]["eventos"], "passo {n}");
             assert_eq!(
                 fake.hash_text(),
@@ -1055,12 +1101,12 @@ mod tests {
         let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(4)).unwrap();
         let close = intent_text(&close_tick_intent()).unwrap();
         let hide = intent_text(&hide_intent(3, true)).unwrap();
-        let a = fake.answer(&hide, "x");
+        let a = fake.answer(&hide, &uid(1));
         let h = fake.hash_text();
-        assert_eq!(fake.answer(&hide, "x"), a);
+        assert_eq!(fake.answer(&hide, &uid(1)), a);
         assert_eq!(fake.hash_text(), h);
-        assert!(fake.answer(&hide, "y").contains("ja_escondida"));
-        assert!(fake.answer(&close, "z").contains("\"tipo\":\"tick\""));
+        assert!(fake.answer(&hide, &uid(2)).contains("ja_escondida"));
+        assert!(fake.answer(&close, &uid(3)).contains("\"tipo\":\"tick\""));
     }
 
     #[test]
@@ -1286,6 +1332,10 @@ mod tests {
         assert!(!is_uuid("00000000-0000-4000-8000-00000000013"));
         assert!(!is_uuid("00000000x0000-4000-8000-000000000135"));
         assert!(!is_uuid("0000000g-0000-4000-8000-000000000135"));
+        // a função aceita só minúsculas
+        assert!(is_uuid("abcdef01-0000-4000-8000-00000000013f"));
+        assert!(!is_uuid("ABCDEF01-0000-4000-8000-000000000135"));
+        assert!(!is_uuid("00000000-0000-4000-8000-00000000013F"));
         assert!(fixture_name("passo-07"));
         assert!(!fixture_name("passo-7"));
         assert!(!fixture_name("passo-0a"));
@@ -1356,5 +1406,134 @@ mod tests {
         assert!(lines.contains(&"Peça 4 aliada, com as intenções à vista do grupo.".to_owned()));
         assert!(lines.contains(&"Peça 4 aliada, sem as intenções.".to_owned()));
         assert!(lines.contains(&"Peça 4 deixou de ser aliada.".to_owned()));
+    }
+
+    /// O id do pedido que não é UUID volta como a função o devolve (`pedido_invalido`), sem rodar a intenção.
+    #[test]
+    fn the_fake_server_refuses_an_id_that_is_not_a_uuid() {
+        let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let hide = intent_text(&hide_intent(3, true)).unwrap();
+        let h = fake.hash_text();
+        let r = fake.answer(&hide, "1734700000000-1");
+        assert!(r.contains("\"erro\":\"pedido_invalido\""), "{r}");
+        assert_eq!(fake.hash_text(), h);
+        assert!(fake.answer(&hide, &uid(7)).contains("\"escondida\""));
+    }
+
+    /// Tirar e Reposicionar: o texto do wire (os das fixtures de intenção), e o servidor de mentira responde com o
+    /// `wire::intent` do motor: o evento, o hash igual ao do `replay` e a recusa do lugar ocupado.
+    #[test]
+    fn remove_and_reposition_write_the_wire_text_and_get_the_engine_answer() {
+        assert_eq!(
+            intent_text(&remove_intent(3)).unwrap(),
+            read("intencoes/tirar.json").trim()
+        );
+        assert_eq!(
+            intent_text(&reposition_intent(3, Point::new(700, 300).unwrap())).unwrap(),
+            read("intencoes/reposicionar.json").trim()
+        );
+        let fake = FakeServer::new(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let to = intent_text(&reposition_intent(3, Point::new(700, 300).unwrap())).unwrap();
+        let Ok(Reply::Events { events, hash, .. }) = read_reply(&fake.answer(&to, &uid(1))) else {
+            panic!("o reposicionar foi recusado");
+        };
+        assert!(
+            matches!(events[0].kind, EventKind::Repositioned { piece: 3, to } if to == Point::new(700, 300).unwrap())
+        );
+        t.take(&events).unwrap();
+        assert_eq!(t.hash_text(), hash);
+        assert_eq!(t.replayed_hash(), Some(hash));
+        assert_eq!(t.piece(3).unwrap().pos, Point::new(700, 300).unwrap());
+        // em cima da peça 1
+        let on = intent_text(&reposition_intent(3, t.piece(1).unwrap().pos)).unwrap();
+        assert_eq!(
+            read_reply(&fake.answer(&on, &uid(2))),
+            Ok(Reply::Refused {
+                code: "lugar_ocupado".to_owned(),
+                phrase: Refusal::Occupied.to_string()
+            })
+        );
+        let off = intent_text(&remove_intent(3)).unwrap();
+        let Ok(Reply::Events { events, hash, .. }) = read_reply(&fake.answer(&off, &uid(3))) else {
+            panic!("o tirar foi recusado");
+        };
+        assert!(matches!(
+            events[..],
+            [Event {
+                kind: EventKind::Removed { piece: 3 },
+                ..
+            }]
+        ));
+        t.take(&events).unwrap();
+        assert_eq!(t.replayed_hash(), Some(hash));
+        assert!(t.piece(3).is_none());
+        assert_eq!(t.next_number(), 3);
+    }
+
+    /// A peça nova do combate vazio é a 1, e a do combate com peças, a seguinte à maior.
+    #[test]
+    fn the_new_number_is_one_in_the_empty_combat() {
+        let empty = Table::open(&map(), Mode::Pgr, "[]").unwrap();
+        assert!(empty.ids().is_empty());
+        assert_eq!(empty.next_number(), 1);
+        let three = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        assert_eq!(three.next_number(), 4);
+    }
+
+    /// A régua da ordem na luta e a prévia do Desfazer (o evento que ele desfaz, ou a recusa).
+    #[test]
+    fn the_order_preview_and_the_undo_preview_say_what_happens() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(15)).unwrap();
+        let p = t.piece(3).unwrap().pos;
+        let order =
+            floor_intent(&t, 3, &[p, Point::new(p.x() - 100, p.y()).unwrap()], false).unwrap();
+        assert!(matches!(order, Intent::Order { .. }));
+        assert_eq!(
+            preview_text(&t.preview(&order)),
+            ("Ordem para o Tick".to_owned(), true)
+        );
+        let seq = t.last_valid().unwrap();
+        let what = event_line(&t.log().iter().find(|e| e.seq == seq).unwrap().kind);
+        assert_eq!(
+            t.undo_preview(),
+            (format!("Desfaz o evento {seq}: {what}"), true)
+        );
+        assert_eq!(
+            Table::open(&map(), Mode::Pgr, "[]").unwrap().undo_preview(),
+            ("Nada a desfazer.".to_owned(), false)
+        );
+    }
+
+    /// O clique no chão manda a rota a partir de onde o motor tem a peça, mesmo que a tela a desenhe em outro lugar.
+    #[test]
+    fn the_move_expects_the_board_position() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let at = t.piece(1).unwrap().pos;
+        let drawn = Point::new(at.x() + 30, at.y()).unwrap();
+        let goal = Point::new(440, 450).unwrap();
+        let Some(Intent::Move { route, expect, .. }) = floor_intent(&t, 1, &[drawn, goal], false)
+        else {
+            panic!("não é mover");
+        };
+        assert_eq!(expect, at);
+        assert_eq!(route, vec![at, goal]);
+    }
+
+    /// Cada tipo de evento das fixtures do motor tem a linha dele no registro (nenhum cai no curinga).
+    #[test]
+    fn each_event_kind_of_the_fixtures_has_its_own_line() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../centelha-grid/tests/fixtures/mesa/eventos"
+        );
+        let mut n = 0;
+        for f in std::fs::read_dir(dir).unwrap() {
+            let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+            let e = wire::event_from_json(text.trim()).unwrap();
+            assert_ne!(event_line(&e.kind), UNKNOWN_EVENT_LINE, "{text}");
+            n += 1;
+        }
+        assert!(n >= 23);
     }
 }

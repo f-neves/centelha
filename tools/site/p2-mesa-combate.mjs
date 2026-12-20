@@ -23,19 +23,27 @@
 //                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e desfazer a escondida;
 //   passos 32 a 39  do passo 31: aliar com e sem as intenções, as recusas (de novo, a peça de jogador), esconder o
 //                   aliado, desaliar e a recusa de desaliar de novo;
-//   revelar         do passo 00: o botão Revelar arma o
-//                   clique, o clique na porta secreta manda `revelar` sem peça, e a porta fica revelada;
+//   revelar         do passo 00: o botão Revelar arma o clique, o clique na porta secreta manda `revelar` sem
+//                   peça, e a porta fica revelada;
+//   tirar e reposicionar
+//                   do passo 04 (as fixtures não têm esses gestos: o servidor de mentira responde com o
+//                   `wire::intent` do motor): Reposicionar arma o clique e manda o destino arredondado, o evento
+//                   `reposicionada` põe a peça lá; o lugar da peça 1 é recusado (`lugar_ocupado`, a frase no
+//                   registro, nada muda); Tirar manda `tirar`, e o evento `retirada` tira a peça da cena; a prévia
+//                   do Desfazer diz o evento que ele desfaz;
 //   mover           do passo 04: a régua com a prévia do motor, andar a peça do Mestre fora da luta (o evento
-//                   `movida`, a peça anda na tela) e o caminho que o motor recusa (a frase no registro e a peça
-//                   volta para onde estava).
+//                   `movida`, a peça anda na tela), o clique no chão durante a animação (barrado, a peça não sai do
+//                   caminho do evento) e o caminho que o motor recusa (a frase no registro e a peça volta para
+//                   onde estava).
 //
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
-// mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture.
+// mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
+// histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fakeUser } from './p2-sessao.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'mover'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -179,12 +187,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const say = (m) => problem(`passo ${n}: ${m}`);
     if (s.intencoes.length !== before.intencoes.length + 1) return say(`a tela mandou ${s.intencoes.length - before.intencoes.length} intenções`);
     const sent = s.intencoes.at(-1);
+    if (s.pedidos.length !== s.intencoes.length || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.pedidos.at(-1) ?? '')) say(`o id do pedido ${JSON.stringify(s.pedidos.at(-1))} não é um UUID v4 em minúsculas`);
+    if (new Set(s.pedidos).size !== s.pedidos.length) say('dois pedidos com o mesmo id');
     if (sent !== JSON.stringify(fix.intencao)) say(`a intenção mandada ${sent} não é a da fixture ${JSON.stringify(fix.intencao)}`);
     const reply = JSON.parse(s.respostas.at(-1));
     if (fix.resposta.eventos) {
       if (JSON.stringify(reply.eventos) !== JSON.stringify(fix.resposta.eventos)) say(`os eventos ${JSON.stringify(reply.eventos)} não são os da fixture ${JSON.stringify(fix.resposta.eventos)}`);
       if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
       if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
+      if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
       if (s.registro.length !== before.registro.length + fix.resposta.eventos.length) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
     } else {
       if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
@@ -299,6 +310,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (after.tick !== 2) problem(`depois do Tick, o relógio está no Tick ${after.tick}`);
     if ((await ev(page, "document.getElementById('mesa-tick-n').textContent")) !== '2') problem('o número do Tick na barra não mudou');
     if (after.desfazivel !== 10) problem(`o Desfazer desfaria o ${after.desfazivel}, e não o 10`);
+    const undoText = await ev(page, "document.getElementById('mesa-desfazer-previa').textContent");
+    if (undoText !== after.previaDesfazer || !undoText.startsWith('Desfaz o evento 10: Tick 1 fechado')) problem(`a prévia do Desfazer antes do passo 18: ${JSON.stringify(undoText)}`);
     await step(page, 18, () => press(page, 'mesa-desfazer'));
     const undone = await ev(page, STATE);
     if (undone.tick !== 1) problem(`depois de desfazer, o relógio está no Tick ${undone.tick}`);
@@ -373,6 +386,66 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `hash ${s.hash}`;
   }
 
+  if (viewer === 'tirar e reposicionar') {
+    const page = await openStep(4);
+    if (!page) return '';
+    if (!(await choose(page, 3))) return '';
+    const sendAt = async ([x, y], wantOk) => {
+      await press(page, 'mesa-reposicionar');
+      if ((await ev(page, STATE)).armado !== 'reposicionar') problem('o botão Reposicionar não armou o clique');
+      const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+      if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
+      const h = await hover(page, at);
+      if (h.previa?.ok !== wantOk) problem(`a prévia de reposicionar em (${x}, ${y}): ${JSON.stringify(h.previa)}`);
+      const before = await ev(page, STATE);
+      await tap(page, at);
+      await settle(page);
+      const s = await ev(page, STATE);
+      if (s.intencoes.length !== before.intencoes.length + 1) problem(`reposicionar em (${x}, ${y}) mandou ${s.intencoes.length - before.intencoes.length} intenções`);
+      return { before, s };
+    };
+    // reposicionar: o destino, o evento e a peça no lugar
+    let r = await sendAt([702, 297], true);
+    if (!r) return '';
+    let { s } = r;
+    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"reposicionar","peca":3,"destino":[700,300]}') problem(`o clique com Reposicionar armado mandou ${s.intencoes.at(-1)}`);
+    let reply = JSON.parse(s.respostas.at(-1));
+    const seq = r.before.seq + 1;
+    if (JSON.stringify(reply.eventos) !== `[{"v":1,"seq":${seq},"tipo":"reposicionada","peca":3,"destino":[700,300]}]`) problem(`a resposta do reposicionar: ${JSON.stringify(reply)}`);
+    if (s.hash !== reply.hash || s.hashRefeito !== reply.hash || s.foraDePasso) problem(`depois do reposicionar: o hash da tela ${s.hash}, o do replay ${s.hashRefeito}, o da resposta ${reply.hash}`);
+    const p3 = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(p3?.pos) !== '[700,300]' || Math.abs(p3.tela[0] - 700) > 1 || Math.abs(p3.tela[1] - 300) > 1) problem(`a peça 3 reposicionada está em ${p3?.pos} (desenhada em ${p3?.tela})`);
+    if (s.registro.at(-1) !== 'Peça 3 reposicionada em (700, 300).') problem(`o registro depois do reposicionar: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.armado !== null) problem('o Reposicionar segue armado depois do clique');
+    // o lugar da peça 1: o motor recusa, e nada muda
+    const one = s.pecas.find((p) => p.id === 1).pos;
+    r = await sendAt(one, false);
+    if (!r) return '';
+    ({ s } = r);
+    reply = JSON.parse(s.respostas.at(-1));
+    if (reply.recusa !== 'lugar_ocupado') problem(`reposicionar sobre a peça 1: ${JSON.stringify(reply)}`);
+    if (s.registro.at(-1) !== `Recusado: ${reply.frase}.`) problem(`o registro depois da recusa: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.hash !== r.before.hash) problem('a recusa do reposicionar mudou o estado');
+    const still = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(still.pos) !== '[700,300]' || Math.abs(still.tela[0] - 700) > 1) problem(`depois da recusa, a peça 3 está em ${still.pos} (desenhada em ${still.tela})`);
+    // tirar
+    if (s.escolhida !== 3 && !(await choose(page, 3))) return '';
+    const before = await ev(page, STATE);
+    await press(page, 'mesa-tirar');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"tirar","peca":3}' || s.intencoes.length !== before.intencoes.length + 1) problem(`o botão Tirar mandou ${s.intencoes.slice(before.intencoes.length)}`);
+    reply = JSON.parse(s.respostas.at(-1));
+    if (JSON.stringify(reply.eventos) !== `[{"v":1,"seq":${before.seq + 1},"tipo":"retirada","peca":3}]`) problem(`a resposta do tirar: ${JSON.stringify(reply)}`);
+    if (s.hash !== reply.hash || s.hashRefeito !== reply.hash || s.foraDePasso) problem(`depois do tirar: o hash da tela ${s.hash}, o do replay ${s.hashRefeito}, o da resposta ${reply.hash}`);
+    if (s.pecas.some((p) => p.id === 3) || s.pecas.length !== before.pecas.length - 1) problem(`a peça 3 tirada segue na cena: ${JSON.stringify(s.pecas.map((p) => p.id))}`);
+    if (s.registro.at(-1) !== 'Peça 3 tirada.') problem(`o registro depois do tirar: ${JSON.stringify(s.registro.at(-1))}`);
+    const undo = await ev(page, "document.getElementById('mesa-desfazer-previa').textContent");
+    if (undo !== `Desfaz o evento ${before.seq + 1}: Peça 3 tirada.` || undo !== s.previaDesfazer) problem(`a prévia do Desfazer depois do tirar: ${JSON.stringify(undo)}`);
+    await away(page);
+    return `hash ${s.hash}`;
+  }
+
   if (viewer === 'mover') {
     const page = await openStep(4);
     if (!page) return '';
@@ -394,6 +467,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const end = s.rota?.at(-1);
     const sent0 = s.intencoes.length;
     await tap(page, at);
+    // o clique no chão enquanto a peça anda: barrado, com a linha no registro, e a peça segue o caminho do evento
+    const busy = await point(page, 'centelhaMesa.tela(600, 400)');
+    if (busy && (await ev(page, STATE)).animando) {
+      await tap(page, busy);
+      const b = await ev(page, STATE);
+      if (b.intencoes.length !== sent0 + 1) problem(`o clique durante a animação mandou ${b.intencoes.length - sent0 - 1} intenção(ões) a mais`);
+      if (b.registro.at(-1) !== 'Espere a resposta da mesa antes da próxima ação.') problem(`o clique durante a animação: o registro termina em ${JSON.stringify(b.registro.at(-1))}`);
+    } else problem('a peça 3 não estava animando logo depois do clique');
     if (!(await settle(page))) problem('a peça não parou de andar');
     s = await ev(page, STATE);
     const sent = JSON.parse(s.intencoes[sent0] ?? 'null');
