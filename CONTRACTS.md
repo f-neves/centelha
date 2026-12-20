@@ -502,6 +502,26 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Prova:** `tools/mesa/fixtures.mjs` passa as fixtures da mesa pelo WebAssembly e confere cada resposta, byte a byte, no Node e no Deno (job `Site`).
 
+## O banco da mesa (supabase/)
+
+**Faz:** as tabelas, as funções e as políticas do Postgres para o combate do Grid (ADR 0017), em `supabase/migracoes/grid-mesa.sql` (com `grid-mesa-volta.sql` e `grid-mesa-confere.sql`). Só acréscimos: nenhuma tabela, coluna, política, função ou concessão do site atual é alterada; o arquivo só lê `mesas`, `mesa_membros` e `personagens`. Idempotente, numa transação.
+
+**Tabelas** (todas com a RLS ligada e `revoke all` de `public`, `anon` e `authenticated`):
+- `grid_mapa(id, mesa_id, nome, texto, criado_por, criado_em)`: o `mapa.json` em `text` (o `jsonb` reordenaria as chaves e o hash do mapa confere os bytes), até 4 MiB. O Mestre da mesa lê, põe e apaga (política por `grid_sou_mestre`); sem `update`.
+- `grid_combate(id, mesa_id, mapa_id, sistema, mestre_id, seq, instantaneo, hash, criado_em, encerrado_em)`: o mapa tem de ser da mesma mesa (chave composta). Sem concessão e sem política.
+- `grid_evento(combate_id, seq, evento jsonb, autor, criado_em)`: chave `(combate_id, seq)`, só acréscimo (gatilho que recusa `update`), o evento é objeto de versão 1 com o `seq` da linha. Sem concessão e sem política.
+- `grid_base(combate_id, seq, instantaneo, hash, criado_em)`: o base 0 nunca se apaga; ficam os dois mais novos. Sem concessão e sem política.
+- `grid_peca(combate_id, peca, nome, ilustracao, enquadramento, ficha_id, criatura)`: nome e arte fora do formato do motor. Só o Mestre do combate lê e escreve (política por `grid_mestre_do_combate`).
+- `grid_intencao(combate_id, id, seq_de, seq_ate, hash, criado_em)`: o identificador do cliente.
+
+**Ligação com o site:** `mesa_id` leva `on delete cascade` e `ficha_id` leva `on delete set null`; `autor`, `criado_por` e `mestre_id` não têm chave para `auth.users` (o evento é só acréscimo e não pode ser reescrito pelo `set null`). Apagar uma mesa ou uma conta no site continua funcionando com combate gravado (testado).
+
+**Funções** (`security definer`, `search_path` vazio, `revoke execute` de `public`):
+- do Mestre (`authenticated`): `visao_atual(p_combate)` (combate, hash e instantâneo em base64 sem quebra de linha) e `eventos_desde(p_combate, p_seq, p_limite)` (até 200 eventos e 8 MiB por resposta, com `mais`). Combate de outro e combate que não existe dão o mesmo erro (`P0002`). O jogador não lê evento, base, instantâneo nem hash.
+- só do servidor (`service_role`): `grid_carregar`, `grid_historico`, `grid_criar_combate` e `anexar_eventos(p_combate, p_esperado, p_autor, p_intencao, p_eventos, p_instantaneo, p_hash, p_base)`: grava os eventos, o instantâneo e o hash e registra a intenção numa transação, com a linha do combate travada (`for update`); `seq` esperado diferente do atual devolve `{"ok":false,"conflito":true}` sem gravar; a mesma intenção devolve os mesmos eventos (`repetida`); um evento `desfeito` apaga os bases com `seq` maior ou igual ao desfeito (nunca o base 0); `p_base` grava o instantâneo novo como base e poda. Até a frente 3 só o Mestre do combate grava.
+
+**Prova:** `supabase/tests/rodar.sh` (job `Banco da mesa` do CI): num Postgres vazio, o molde do site e do Supabase (`apoio.sql`), o resumo md5 do catálogo do site antes e depois da migração e do desfazer (`catalogo.sql`), a conferência, a matriz de acesso, a gravação, os bases, a leitura, apagar a mesa e a conta (`banco.sql`) e a fila com sessões de verdade (`fila.sh`).
+
 ## centelha-app
 
 **Faz (fase 4, entra depois da primeira página do site):** a casca Tauri 2 do app de Windows e Android. Carrega o mesmo `dist/` que o `cargo xtask site` gera, com caminho base `/`.
@@ -528,6 +548,6 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 ## O CI
 
 - O job `Site` monta os dois `dist` e roda as provas curtas do `dist`; o job `Site (testes)` roda os clippies, o rustdoc e os testes do site, em paralelo, com cache próprio (`shared-key: site-testes`, gravado só no `main`). A P2, as Capturas e o repetir-ficha dependem só do `Site` (tarefa 076, PR 291). O `limpar-cache` espera os dois.
-- O job `Site` (e o `Site e provas`, no modo economia) também monta o WebAssembly da mesa (`cargo xtask mesa`), passa as fixtures da mesa por ele no Node e no Deno (versão fixa no `setup-deno`) e confere o teto de `tools/ci/tetos-mesa.json`.
+- O job `Site` (e o `Site e provas`, no modo economia) também monta o WebAssembly da mesa (`cargo xtask mesa`), passa as fixtures da mesa por ele no Node e no Deno (versão fixa no `setup-deno`, e de novo no Deno 2.1.4, o do Edge do Supabase) e confere o teto de `tools/ci/tetos-mesa.json`. O job `Banco da mesa` roda a migração e as provas do banco da mesa num Postgres vazio.
 - O Verificar roda `cargo test --workspace` uma vez (com `tee` e `pipefail`); o passo "Paridade" não roda nada: confere pela saída dos Testes que existe algum `crates/*/tests/parity_*.rs` e que cada um rodou, e falha se faltar um.
 - Um run vermelho em qualquer job barra o merge. O `main` não tem proteção de ramo hoje; se um dia tiver, os checks obrigatórios são `Verificar`, `Site`, `Site (testes)`, `Capturas` e as partes da P2.
