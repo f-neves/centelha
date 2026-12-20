@@ -19,13 +19,15 @@
 //!
 //! O instantâneo e o hash que as chamadas devolvem são só do Mestre e do servidor (ADR 0017, item 7): o
 //! instantâneo traz as portas secretas, e o hash muda quando o Mestre abre uma secreta longe da vista. Ao jogador
-//! vai a vista (ADR 0018), e só depois da fatia d, com o número próprio da peça por audiência.
+//! vai a vista (ADR 0018), com o número da peça da audiência pela chave do combate (`super::number`), e só
+//! depois da fatia d inteira.
 
 use std::fmt;
 
 use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter as filter_view,
 };
+use super::number::{Key, renumber_batch, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
     ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, MAX_PIECES,
@@ -2378,22 +2380,48 @@ fn read_audience(a: &str) -> Result<Audience, Fail> {
     }
 }
 
+/// A chave do combate (ADR 0018, item 13): 32 dígitos hexadecimais minúsculos. A frase do erro não repete o
+/// texto recebido.
+fn read_key(text: &str) -> Result<Key, Fail> {
+    Key::from_hex(text).ok_or_else(|| {
+        Fail::new(
+            "chave_invalida",
+            "a chave do combate tem 32 dígitos hexadecimais minúsculos",
+        )
+    })
+}
+
+/// A vista anterior guardada, nos números da audiência, de volta aos números do motor.
+fn read_previous(previous_json: &str, key: &Key, audience: Audience) -> Result<Option<View>, Fail> {
+    if previous_json.is_empty() {
+        return Ok(None);
+    }
+    let v = view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?;
+    Ok(Some(renumber_view(&v, &|n| to_engine(key, audience, n))))
+}
+
 /// A vista da audiência (`jogadores`) no estado do instantâneo, com a memória da vista anterior
 /// (`previous_json`, a `vista` que esta chamada devolveu da última vez, ou `""` sem ela: a primeira vez, ou
-/// quando o servidor a perdeu, e a vista sai sem memória). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`:
-/// a vista anterior que não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela.
-/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018, item 3).
-pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
+/// quando o servidor a perdeu, e a vista sai sem memória), nos números da audiência pela chave do combate
+/// (`key_hex`, [`super::number`]). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`: a vista anterior que
+/// não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela; a chave fora da grafia dá
+/// `chave_invalida`. A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018,
+/// item 3).
+pub fn view(
+    snapshot: &[u8],
+    map_json: &str,
+    audience: &str,
+    previous_json: &str,
+    key_hex: &str,
+) -> String {
     let run = || -> Result<String, Fail> {
         let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
         let map = read_map(map_json)?;
         let board = Board::read(snapshot, &map)?;
-        let previous = if previous_json.is_empty() {
-            None
-        } else {
-            Some(view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?)
-        };
+        let previous = read_previous(previous_json, &key, audience)?;
         let v = project(&board, &map, audience, previous.as_ref());
+        let v = renumber_view(&v, &|id| to_audience(&key, audience, id));
         let mut o = Out::default();
         o.open().key("vista");
         write_view(&mut o, &v);
@@ -2408,25 +2436,27 @@ pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str
 /// servidor guardou da última vez para a audiência (`""` sem ela), `snapshot` o estado depois da intenção e
 /// `events_json` a lista dos eventos dela, como a do histórico. Devolve `{"lote","vista","hash_visao"}`, com o
 /// `lote` `null` quando não há o que mandar (o servidor não grava, e o `aseq` não anda), ou `{"erro","frase"}`.
-/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
+/// Os números das peças são os da audiência, pela chave do combate (`key_hex`), como na [`view`]: a conta é
+/// feita nos números do motor, e a vista nova e o lote saem renumerados. A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
 pub fn filter(
     previous_json: &str,
     snapshot: &[u8],
     map_json: &str,
     audience: &str,
     events_json: &str,
+    key_hex: &str,
 ) -> String {
     let run = || -> Result<String, Fail> {
         let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
         let map = read_map(map_json)?;
         let board = Board::read(snapshot, &map)?;
-        let previous = if previous_json.is_empty() {
-            None
-        } else {
-            Some(view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?)
-        };
+        let previous = read_previous(previous_json, &key, audience)?;
         let events = log_from_json(events_json).map_err(|e| Fail::new("eventos_invalidos", e))?;
         let (batch, v) = filter_view(previous.as_ref(), &board, &map, audience, &events);
+        let forward = |id| to_audience(&key, audience, id);
+        let v = renumber_view(&v, &forward);
+        let batch = batch.map(|b| renumber_batch(&b, &forward));
         let mut o = Out::default();
         o.open().key("lote");
         match &batch {
@@ -2442,6 +2472,51 @@ pub fn filter(
         finish(o)
     };
     run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// O número que a audiência vê para a peça `piece` do motor, pela chave do combate: `{"numero"}`, ou
+/// `{"erro","frase"}` com `audiencia_invalida`, `audiencia_reservada` ou `chave_invalida`. Para o servidor juntar
+/// o nome e a arte da tabela (que guarda o número do motor) à peça da vista.
+pub fn audience_number(key_hex: &str, audience: &str, piece: u32) -> String {
+    let run = || -> Result<String, Fail> {
+        let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
+        let mut o = Out::default();
+        o.open()
+            .key("numero")
+            .int(i64::from(to_audience(&key, audience, piece)));
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// A volta: a peça do motor que a audiência vê como `number`, no estado do instantâneo, para ler a intenção do
+/// jogador (fatia c). Devolve `{"peca"}`, ou `{"recusa","frase"}`: o número que não é de peça nenhuma do tabuleiro
+/// dá a mesma recusa da peça que não existe na intenção (`peca_desconhecida`), e os outros erros vêm como os da
+/// [`intent`].
+pub fn piece_of_number(
+    snapshot: &[u8],
+    map_json: &str,
+    key_hex: &str,
+    audience: &str,
+    number: u32,
+) -> String {
+    let run = || -> Result<String, Fail> {
+        let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
+        let map = read_map(map_json)?;
+        let board = Board::read(snapshot, &map)?;
+        let piece = to_engine(&key, audience, number);
+        if !board.pieces().contains(piece) {
+            return Err(Refusal::UnknownPiece.into());
+        }
+        let mut o = Out::default();
+        o.open().key("peca").int(i64::from(piece));
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("recusa"))
 }
 
 /// Aplica o lote à vista (a do navegador do jogador): devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}` com

@@ -130,21 +130,28 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 11. **A recusa pelo que o jogador vê** (CB8). O `validate` do jogador passa a conferir o caminho contra a vista do grupo. É da fatia c.
 
 12. **As chamadas do wasm do servidor** (crate `centelha-mesa-wasm`).
-    - **`vista(instantaneo, mapa_json, audiencia, vista_anterior_json)`:**
+    - **`vista(instantaneo, mapa_json, audiencia, vista_anterior_json, chave)`:**
       - devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`;
-      - os erros são `audiencia_invalida`, `audiencia_reservada`, `vista_invalida`, `mapa_invalido`, `instantaneo_invalido` e `mapa_errado`;
-      - a vista anterior é `""` na primeira vez.
-    - **`filtrar(vista_anterior_json, instantaneo, mapa_json, audiencia, eventos_json)`** (fatia b):
+      - os erros são `audiencia_invalida`, `audiencia_reservada`, `chave_invalida`, `vista_invalida`, `mapa_invalido`, `instantaneo_invalido` e `mapa_errado`;
+      - a vista anterior é `""` na primeira vez;
+      - a `chave` é a do combate (item 13), e a vista, a de entrada e a de saída, vem nos números da audiência.
+    - **`filtrar(vista_anterior_json, instantaneo, mapa_json, audiencia, eventos_json, chave)`** (fatia b):
       - devolve `{"lote","vista","hash_visao"}`, com o `lote` `null` quando não há o que mandar, ou `{"erro","frase"}`;
       - os eventos são a lista dos eventos da intenção, como a do histórico;
       - os erros são os da `vista` e `eventos_invalidos`;
       - a vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
     - **`aplicar_lote(vista_json, lote_json)`** (fatia b): devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}` com `vista_invalida`, `lote_invalido` ou `lote_nao_casa`. O servidor não precisa dela: está no wasm para as fixtures conferirem no Node e no Deno o mesmo que o navegador do jogador vai fazer.
+    - **`numero(chave, audiencia, peca)`** (fatia d1): o número que a audiência vê para a peça do motor, `{"numero"}`, ou `{"erro","frase"}` com `audiencia_invalida`, `audiencia_reservada` ou `chave_invalida`. É para o servidor juntar o nome e a arte da tabela, que guarda o número do motor, à peça da vista.
+    - **`peca_do_numero(instantaneo, mapa_json, chave, audiencia, numero)`** (fatia d1): a volta, a peça do motor que a audiência vê com o número, `{"peca"}`, ou `{"recusa","frase"}`. O número que não é de peça nenhuma do tabuleiro dá a mesma recusa da intenção com a peça que não existe (`peca_desconhecida`). A fatia c a usa para ler a intenção do jogador.
 
-13. **Até a fatia d, a vista não vai a nenhum jogador.**
-    - **O motivo:** o número da peça na vista ainda é o do motor. Uma peça inimiga com o número 9 diz que o Mestre já pôs 9.
-    - **A correção:** na fatia d, cada audiência ganha um número próprio para cada peça, na ordem em que ela aparece pela primeira vez, guardado no estado com a v2.
-    - **Até lá:** a chamada existe e é testada, mas o servidor não a liga ao jogador.
+13. **O número da peça por audiência** (decisão da coordenação, fatia d1). Até a fatia d inteira, a vista não vai a nenhum jogador.
+    - **O motivo:** o número do motor diz demais. Uma peça inimiga com o número 9 diz que o Mestre já pôs 9.
+    - **A permutação:** a audiência vê `P(chave, audiência, número do motor)`, uma permutação dos `u32`: uma rede de Feistel de 8 voltas sobre as duas metades de 16 bits, com o SipHash-2-4 com a chave sobre a audiência, a volta e a metade como função de cada volta (`board::number`). Ela é bijetora, e a volta é exata.
+    - **Por que não a ordem da primeira aparição, guardada no estado:** a permutação não tem estado, não custa nada no `replay` nem no desfazer, e não denuncia quantas peças existem nem em que ordem o Mestre as pôs. A ordem da aparição pedia projetar a vista a cada evento, também no `replay`, ou um evento de numeração no fim da intenção, que o desfazer do último evento separaria da ação.
+    - **A chave:** 128 bits, sorteados pelo servidor ao criar o combate (`gen_random_bytes(16)`), numa coluna que o jogador não lê. Ela entra nas chamadas em 32 dígitos hexadecimais minúsculos e nunca sai em vista, lote, erro ou log. Mudar a chave de um combate não é previsto.
+    - **Onde vale:** todo número de peça que vai à audiência passa pela permutação: as peças da vista, o `alvo` da ordem, as marcas "visto por último", a diferença e a narração do lote. A conta (a projeção, a diferença, a narração) é feita nos números do motor, e só a saída é renumerada; a vista anterior que o servidor guardou volta aos números do motor pela volta.
+    - **O vetor fixo:** as fixtures da mesa trazem pares de chave, peça e número (`numero/vetor.json`) para o servidor e o Node conferirem a mesma conta.
+    - **A audiência por jogador** (`jogador:N`), quando vier, entra na função da volta e tem números próprios.
 
 ## Fatias
 
@@ -153,7 +160,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 - **d.** O instantâneo v2 com a leitura do v1, que traz:
   - esconder e mostrar;
   - marcar e desmarcar o aliado;
-  - o número próprio da peça por audiência;
+  - o número próprio da peça por audiência (d1, item 13, sem estado: não depende da v2);
   - o nome de fachada, se o autor quiser.
 - **c.** O `validate` do jogador pela vista (CB8).
 
