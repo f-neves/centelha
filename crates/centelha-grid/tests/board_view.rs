@@ -8,9 +8,10 @@ use std::time::Instant;
 
 use centelha_grid::board::{Board, Intent, Owner, Piece, Role, apply, validate};
 use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace};
-use centelha_grid::door::{DoorAction, Doors};
+use centelha_grid::door::{DoorAction, Doors, sees_gap_middle, sees_opening};
 use centelha_grid::ground::Support;
 use centelha_grid::map::{DoorState, Map};
+use centelha_grid::sight::Viewer;
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -222,6 +223,64 @@ fn the_mark_is_born_stays_and_goes() {
     let v4 = view(&b, &m, Some(&v3));
     assert_eq!(ids(&v4), [1, 3]);
     assert!(v4.marks.is_empty());
+}
+
+/// A marca leva o Tick da vista anterior, que é quando o grupo viu a peça pela última vez.
+#[test]
+fn the_mark_takes_the_tick_of_the_view() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 1, DoorAction::Open);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    let mut v1 = view(&b, &m, None);
+    v1.tick = 5;
+    to(&mut b, &m, 3, 700, 150);
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(v2.marks.iter().map(|k| k.tick).collect::<Vec<_>>(), [5]);
+}
+
+/// O número de uma peça do grupo tirada e posto de novo numa peça do Mestre longe da vista: a peça nova nunca foi
+/// vista, e não ganha marca no lugar da antiga.
+#[test]
+fn the_reused_number_has_no_mark() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 5, piece(300, 800, Owner::Player(8)));
+    let v1 = view(&b, &m, None);
+    master(&mut b, &m, &Intent::Remove { piece: 5 });
+    place(&mut b, &m, 5, piece(800, 150, Owner::Master));
+    let v2 = view(&b, &m, Some(&v1));
+    assert_eq!(ids(&v2), [1]);
+    assert!(v2.marks.is_empty());
+}
+
+/// A porta conta como vista pelo meio do vão: a peça que vê a ponta do trecho, mas não o meio, não vê a porta.
+#[test]
+fn the_door_counts_by_the_middle() {
+    // um poste fino em x = 400, de y 440 a 460, entre o jogador e o meio da porta comum
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [400, 440], "ate": [400, 460], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    door(&mut b, &m, 1, DoorAction::Open);
+    let eye = view(&b, &m, None);
+    let watcher = Viewer {
+        pos: p(300, 450),
+        radius: 25,
+        foot: 0,
+        height: 170,
+    };
+    let (players, _) = b.doors().players_map(&m);
+    let states = b.doors().players_states(&m);
+    assert!(
+        sees_opening(&players, &states, &[watcher], 1),
+        "a ponta à vista"
+    );
+    assert!(!sees_gap_middle(&players, &states, &[watcher], 1));
+    assert_eq!(door_state(&eye, 1), Some(DoorState::Closed), "o meio não");
 }
 
 /// A peça tirada do tabuleiro à vista não deixa marca; a tirada longe da vista deixa a marca onde o grupo a viu.
