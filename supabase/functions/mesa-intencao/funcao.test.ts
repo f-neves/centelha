@@ -9,6 +9,7 @@
 // HTTP (a função só aceita o Mestre até a frente 3): entram pelo núcleo com o
 // papel do motor, gravados em nome do Mestre.
 
+import { lerPasso, PASSOS_DO_MESTRE, textoDesfazer } from "../../../tools/mesa-banco/passos.mjs";
 import { criarHandler } from "./http.ts";
 import { intencao, novoCombate, PADRAO } from "./nucleo.ts";
 import type { Banco } from "./tipos.ts";
@@ -203,6 +204,33 @@ Deno.test("as recusas de leitura voltam como o motor as dá, e nenhuma grava", a
     assert(m >= 2, `foram ${m} recusas do desfazer`);
     assertEquals(await estado(c17), antes17);
     assertEquals(await bases(c17), [10, 0]);
+  } finally {
+    await a.parar();
+  }
+});
+
+Deno.test("a sequência da prova real (só os passos do Mestre) dá evento em todos os passos", async () => {
+  const a = await ambiente();
+  try {
+    const { combate } = await abrir(a);
+    const pasta = decodeURIComponent(new URL("../../../crates/centelha-grid/tests/fixtures/mesa", import.meta.url).pathname)
+      .replace(/^\/([A-Za-z]:)/, "$1");
+    let ultimo = 0;
+    for (const passo of PASSOS_DO_MESTRE) {
+      let texto: string;
+      if (passo.desfazer_ultimo) {
+        texto = textoDesfazer(ultimo);
+      } else {
+        const p = lerPasso(pasta, passo.arquivo!);
+        assertEquals(p.papel, "mestre", passo.nome);
+        texto = p.texto;
+      }
+      const r = await chamar(a.url, a.jwt, { acao: "intencao", combate, id: crypto.randomUUID() }, texto);
+      assertEquals(r.status, 200, `${passo.nome}: ${JSON.stringify(r.corpo)}`);
+      assert(Array.isArray(r.corpo.eventos), `${passo.nome}: ${JSON.stringify(r.corpo)}`);
+      ultimo = r.corpo.seq;
+    }
+    assertEquals((await estado(combate)).seq, ultimo);
   } finally {
     await a.parar();
   }
