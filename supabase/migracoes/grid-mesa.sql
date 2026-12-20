@@ -306,10 +306,14 @@ grant execute on function public.eventos_desde(uuid, bigint, integer) to authent
 -- ------------------------------------- só da função do servidor (service_role)
 
 -- O estado para a função: nulo se o combate não existe ou o usuário não é o
--- Mestre dele (a função responde igual nos dois casos).
-create or replace function public.grid_carregar(p_combate uuid, p_usuario uuid)
+-- Mestre dele (a função responde igual nos dois casos). Com `p_intencao`, se
+-- esse identificador já foi gravado, vem também `repetida`: os mesmos eventos
+-- e o hash, para a função responder a repetição da rede SEM passar pelo
+-- motor (o estado de agora já pode recusar o que antes foi aceito).
+create or replace function public.grid_carregar(
+  p_combate uuid, p_usuario uuid, p_intencao uuid default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare c record; m text; b bigint;
+declare c record; m text; b bigint; r record; rep jsonb;
 begin
   select * into c from public.grid_combate where id = p_combate;
   if not found or c.mestre_id is distinct from p_usuario
@@ -318,6 +322,18 @@ begin
   end if;
   select texto into m from public.grid_mapa where id = c.mapa_id;
   select max(seq) into b from public.grid_base where combate_id = p_combate;
+  if p_intencao is not null then
+    select * into r from public.grid_intencao
+     where combate_id = p_combate and id = p_intencao;
+    if found then
+      rep := jsonb_build_object(
+        'seq_de', r.seq_de, 'seq_ate', r.seq_ate, 'hash', r.hash,
+        'eventos', (select coalesce(jsonb_agg(e.evento order by e.seq), '[]'::jsonb)
+                      from public.grid_evento e
+                     where e.combate_id = p_combate
+                       and e.seq between r.seq_de and r.seq_ate));
+    end if;
+  end if;
   return jsonb_build_object(
     'mesa', c.mesa_id,
     'sistema', c.sistema,
@@ -326,7 +342,8 @@ begin
     'hash', c.hash,
     'instantaneo', translate(encode(c.instantaneo, 'base64'), E'\n', ''),
     'mapa', m,
-    'base', b
+    'base', b,
+    'repetida', rep
   );
 end;
 $$;
@@ -493,14 +510,14 @@ end;
 $$;
 
 revoke execute on function
-  public.grid_carregar(uuid, uuid),
+  public.grid_carregar(uuid, uuid, uuid),
   public.grid_mapa_do_mestre(uuid, uuid, uuid),
   public.grid_historico(uuid, bigint),
   public.grid_criar_combate(uuid, uuid, uuid, text, text, text),
   public.anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)
   from public, anon, authenticated;
 grant execute on function
-  public.grid_carregar(uuid, uuid),
+  public.grid_carregar(uuid, uuid, uuid),
   public.grid_mapa_do_mestre(uuid, uuid, uuid),
   public.grid_historico(uuid, bigint),
   public.grid_criar_combate(uuid, uuid, uuid, text, text, text),

@@ -6,7 +6,7 @@ begin;
 drop function if exists public.anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean);
 drop function if exists public.visao_atual(uuid);
 drop function if exists public.eventos_desde(uuid, bigint, integer);
-drop function if exists public.grid_carregar(uuid, uuid);
+drop function if exists public.grid_carregar(uuid, uuid, uuid);
 drop function if exists public.grid_mapa_do_mestre(uuid, uuid, uuid);
 drop function if exists public.grid_historico(uuid, bigint);
 drop function if exists public.grid_criar_combate(uuid, uuid, uuid, text, text, text);

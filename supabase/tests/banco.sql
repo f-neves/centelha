@@ -224,7 +224,7 @@ set role authenticated;
 select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000005',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');
-select t.erro($$select public.grid_carregar('dddddddd-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001')$$, '42501');
+select t.erro($$select public.grid_carregar('dddddddd-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', null)$$, '42501');
 select t.erro($$select public.grid_historico('dddddddd-0000-0000-0000-000000000001')$$, '42501');
 select t.erro($$select public.grid_eh_mestre('bbbbbbbb-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-000000000001')$$, '42501');
 reset role; set role anon;
@@ -294,6 +294,13 @@ update public.mesa_membros set papel = 'mestre' where mesa_id = :mesaa and user_
 -- O grid_carregar só entrega o combate ao Mestre dele.
 set role service_role;
 select t.ok(public.grid_carregar(:combate, :mestre) is not null, 'o Mestre do combate carrega');
+select t.ok(public.grid_carregar(:combate, :mestre)->'repetida' = 'null'::jsonb
+  and public.grid_carregar(:combate, :mestre, 'f0000000-0000-0000-0000-0000000000aa')->'repetida' = 'null'::jsonb,
+  'sem intenção gravada não há repetida');
+select t.ok((public.grid_carregar(:combate, :mestre, 'f0000000-0000-0000-0000-000000000001')->'repetida'->>'seq_de')::int = 1
+  and jsonb_array_length(public.grid_carregar(:combate, :mestre, 'f0000000-0000-0000-0000-000000000001')->'repetida'->'eventos') = 1
+  and public.grid_carregar(:combate, :mestre, 'f0000000-0000-0000-0000-000000000001')->'repetida'->>'hash' = '1111111111111111',
+  'a intenção gravada volta como repetida, com os eventos e o hash');
 select t.ok(public.grid_carregar(:combate, :jogador) is null and public.grid_carregar(:combate, :outro) is null
   and public.grid_carregar(:combate, :mestre2) is null and public.grid_carregar(:combate, :fora) is null
   and public.grid_carregar('dddddddd-0000-0000-0000-0000000000ff', :mestre) is null, 'os outros recebem nulo');
