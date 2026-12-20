@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
-use centelha_grid::board::{Board, Entering, Event, EventKind, Intent, Owner, Piece};
+use centelha_grid::board::{Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece};
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
 };
@@ -243,6 +243,22 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("sem_aliado".into(), EventKind::Unallied { piece: 3 }),
+        (
+            "esbarrou-peca".into(),
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(4),
+                pos: p(250, 380),
+            },
+        ),
+        (
+            "esbarrou-muro".into(),
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Wall(1),
+                pos: p(470, 450),
+            },
+        ),
     ]
 }
 
@@ -1436,8 +1452,7 @@ fn previews(s: &Scene) -> BTreeMap<String, String> {
                             .map(|e| {
                                 let mut e = e.clone();
                                 if let Some(o) = e.as_object_mut() {
-                                    o.remove("v");
-                                    o.remove("seq");
+                                    o.retain(|k, _| k != "v" && k != "seq");
                                 }
                                 e
                             })

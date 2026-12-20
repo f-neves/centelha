@@ -4,7 +4,7 @@
 //! O tabuleiro da prévia sai da vista: as peças vistas (as do grupo com o dono, o alcance, os passos, o tempo no
 //! relógio e a ordem; as outras como do Mestre), o relógio pelo Tick e pelo modo, e as portas no estado que o
 //! grupo conhece, sobre o mapa dos jogadores. As peças vistas são as da vista, e as portas vistas agora se calculam
-//! sobre esse tabuleiro. A conta é a mesma do servidor ([`validate_with`]).
+//! sobre esse tabuleiro. A conta é a mesma do servidor: o [`super::validate`] com as peças e as portas vistas dadas.
 //!
 //! As divergências aceitas: a peça e a porta fechada que o grupo não vê não estão na vista, então a rota que o
 //! servidor corta no contato (com o `esbarrou`) passa na prévia; e o aliado escondido, olho do grupo que não está

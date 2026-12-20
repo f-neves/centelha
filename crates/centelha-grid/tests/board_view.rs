@@ -4,6 +4,7 @@
 
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
+use centelha_grid::board::preview::preview;
 use centelha_grid::board::view::{Audience, LastSeen, View, project, seen};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
@@ -1534,8 +1535,14 @@ fn scene(pieces: &[(i32, i32, Option<u32>, bool, i32)], open: bool) -> (Map, Boa
 /// as comuns, do outro lado da parede, onde nem a porta aberta deixa ver (atrás dos muros 0 e 3, longe do vão), ou
 /// do lado do grupo, no canto atrás do muro baixo [`NOOK`], ao alcance das rotas.
 /// O muro baixo do canto: tapa a vista do grupo para as peças de y < 75 e x < 200, e a rota o contorna pela ponta
-/// em x = 260.
-const NOOK: &str = r#"{"de": [0, 100], "ate": [260, 100], "espessura": 10, "tapa": true}"#;
+/// em x = 260. O canto fecha em x = 200 com a porta (6, de y 10 a 100), que o grupo nunca vê.
+const NOOK: &str = r#"{"de": [0, 100], "ate": [260, 100], "espessura": 10, "tapa": true},
+    {"de": [200, 0], "ate": [200, 10], "espessura": 10, "tapa": true},
+    {"de": [200, 10], "ate": [200, 100], "espessura": 10, "tipo": "porta", "estado": "fechada",
+    "secreta": false, "quem_abre": "todos"}"#;
+
+/// O muro da porta do canto, no número do Mestre.
+const NOOK_DOOR: usize = 6;
 
 /// O ponto `q` está a no máximo 1 cm do trecho de `a` a `b`.
 fn near_segment(q: Point, a: Point, b: Point) -> bool {
@@ -1564,7 +1571,7 @@ const EXTRA: [(i32, i32, bool); 12] = [
 /// Os dois mundos: no A, as peças 1 e 2 do jogador e a 3 do Mestre no relógio, a 20 do jogador fora dele (a que
 /// anda), a porta comum aberta ou não, e o aliado 4 (`ally`: 0 nenhum, 1 à vista, 2 escondido); o B é o A com as peças `extra` do Mestre, todas postas de
 /// fato. A vista do grupo é a mesma nos dois.
-fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8) -> (Map, Board, Board) {
+fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8, shut: bool) -> (Map, Board, Board) {
     let m = map_with(&format!("{WALLS}, {NOOK}"));
     let mut a = Board::new(&m, Mode::Pgr);
     place(&mut a, &m, 1, piece(300, 450, Owner::Player(7)));
@@ -1580,6 +1587,9 @@ fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8) -> (Map, Board, 
     place(&mut a, &m, 20, piece(150, 450, Owner::Player(7)));
     if open {
         door(&mut a, &m, 1, DoorAction::Open);
+    }
+    if !shut {
+        door(&mut a, &m, NOOK_DOOR, DoorAction::Open);
     }
     if ally > 0 {
         place(&mut a, &m, 4, piece(150, 650, Owner::Master));
@@ -1620,6 +1630,164 @@ fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8) -> (Map, Board, 
     );
     (m, a, b)
 }
+/// A porta fechada que o grupo não vê corta a rota do jogador no contato, com o `esbarrou` no muro (número do
+/// Mestre); a fechada que o grupo vê recusa como muro (ADR 0018, item 11, fatia c3).
+#[test]
+fn the_unseen_closed_door_cuts_the_route() {
+    let (m, a, _) = two_worlds(&[], false, 0, true);
+    let me = Role::Player(7);
+    let kinds = |route: Vec<Point>| {
+        validate(
+            &a,
+            &m,
+            me,
+            &Intent::Move {
+                piece: 20,
+                route,
+                expect: p(150, 450),
+            },
+        )
+        .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+    };
+    // a porta do canto (x = 200, espessura 10): a peça de raio 25 para com o centro em x = 230
+    let stop = p(230, 55);
+    assert_eq!(
+        kinds(vec![p(150, 450), p(400, 200), p(400, 55), p(100, 55)]),
+        Ok(vec![
+            EventKind::Moved {
+                piece: 20,
+                path: vec![p(150, 450), p(400, 200), p(400, 55), stop],
+                cost: kinds(vec![p(150, 450), p(400, 200), p(400, 55), stop])
+                    .ok()
+                    .and_then(|k| match k.first() {
+                        Some(EventKind::Moved { cost, .. }) => Some(*cost),
+                        _ => None,
+                    })
+                    .unwrap_or_else(|| bad("custo")),
+            },
+            EventKind::Bumped {
+                piece: 20,
+                into: Bump::Wall(NOOK_DOOR),
+                pos: stop
+            },
+        ])
+    );
+    // a porta comum (1), fechada e à vista do grupo: a recusa do muro
+    assert!(matches!(
+        kinds(vec![p(150, 450), p(700, 450)]),
+        Err(Refusal::Blocked { .. })
+    ));
+    // o Mestre vê tudo: a porta do canto fechada recusa a rota dele
+    assert!(matches!(
+        validate(
+            &a,
+            &m,
+            Role::Master,
+            &Intent::Move {
+                piece: 20,
+                route: vec![p(150, 450), p(400, 200), p(400, 55), p(100, 55)],
+                expect: p(150, 450)
+            }
+        ),
+        Err(Refusal::Blocked { .. })
+    ));
+    // o esbarrou no muro aplicado: a peça para no contato
+    let mut b = a.clone();
+    let events = validate(
+        &b,
+        &m,
+        me,
+        &Intent::Move {
+            piece: 20,
+            route: vec![p(150, 450), p(400, 200), p(400, 55), p(100, 55)],
+            expect: p(150, 450),
+        },
+    )
+    .unwrap_or_else(|why| bad(&format!("{why}")));
+    for e in &events {
+        apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+    }
+    assert_eq!(b.pieces().get(20).map(|q| q.pos), Some(stop));
+    // o esbarrou num muro que não é porta não se aplica
+    let mut wrong = events.last().cloned().unwrap_or_else(|| bad("esbarrou"));
+    wrong.kind = EventKind::Bumped {
+        piece: 20,
+        into: Bump::Wall(0),
+        pos: stop,
+    };
+    let mut c = b.clone();
+    wrong.seq = c.seq() + 1;
+    assert!(apply(&mut c, &m, &wrong).is_err());
+    // o `em` no JSON: a peça ou o muro, um só, e a leitura é estrita
+    let good = r#"{"v":2,"seq":5,"tipo":"esbarrou","peca":1,"em":{"muro":6},"pos":[230,55]}"#;
+    assert_eq!(
+        wire::event_from_json(good).map(|e| e.kind),
+        Ok(EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(6),
+            pos: p(230, 55)
+        })
+    );
+    for em in [
+        r#"{"peca":4,"muro":6}"#,
+        "{}",
+        r#"{"muro":-1}"#,
+        r#"{"porta":6}"#,
+        "6",
+    ] {
+        let t = good.replace(r#"{"muro":6}"#, em);
+        assert!(wire::event_from_json(&t).is_err(), "devia recusar: {t}");
+    }
+}
+/// A mesma intenção do jogador em dois mundos `a` e `b`: recusada nos dois com a mesma recusa, ou aceita nos dois.
+/// No B, a aceita pode parar antes, com o esbarrou no fim (em algo que `only_b` diz que só o B tem); então o caminho
+/// de A começa pelo de B, e o Mestre, que é recusado por toda peça de pé e toda porta fechada, anda a rota cortada.
+fn same_or_stops(
+    m: &Map,
+    (a, b): (&Board, &Board),
+    intent: &Intent,
+    only_b: &dyn Fn(&Bump) -> bool,
+) -> Result<(), TestCaseError> {
+    let kinds = |board: &Board| {
+        validate(board, m, Role::Player(7), intent)
+            .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+    };
+    match (kinds(a), kinds(b)) {
+        (Err(x), Err(y)) => prop_assert_eq!(x, y),
+        (Ok(x), Ok(y)) => {
+            if x != y {
+                let bumped =
+                    matches!(y.last(), Some(EventKind::Bumped { into, .. }) if only_b(into));
+                prop_assert!(bumped, "{:?} {:?}", x, y);
+                // o caminho de A começa pelo de B: os mesmos pontos, e o fim de B no trecho de A
+                if let (
+                    Some(EventKind::Moved { path: pa, .. }),
+                    Some(EventKind::Moved { path: pb, .. }),
+                ) = (x.first(), y.first())
+                {
+                    let k = pb.len() - 1;
+                    prop_assert_eq!(&pa[..k], &pb[..k]);
+                    prop_assert!(near_segment(pb[k], pa[k - 1], pa[k]), "{:?} {:?}", pa, pb);
+                }
+            }
+            if let (
+                Some(EventKind::Moved { piece, path, .. }),
+                Some(EventKind::Bumped { pos, .. }),
+            ) = (y.first(), y.last())
+            {
+                prop_assert_eq!(path.last(), Some(pos));
+                let again = Intent::Move {
+                    piece: *piece,
+                    route: path.clone(),
+                    expect: path[0],
+                };
+                prop_assert!(validate(b, m, Role::Master, &again).is_ok(), "{:?}", path);
+            }
+        }
+        (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
+    }
+    Ok(())
+}
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
@@ -1633,46 +1801,100 @@ proptest! {
         ally in 0..3_u8,
         routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
         nook in 30..200_i32,
+        shut in any::<bool>(),
     ) {
-        let (m, a, b) = two_worlds(&extra, open, ally);
+        let (m, a, b) = two_worlds(&extra, open, ally, shut);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
         // além das sorteadas, uma que contorna o muro baixo e entra no canto, onde ficam as comuns do lado do grupo
-        let around = vec![(400, 200), (400, 50), (nook, 50)];
+        let around = vec![(400, 200), (400, 55), (nook, 55)];
         for points in routes.iter().chain([&around]) {
             let mut route = vec![p(150, 450)];
             route.extend(points.iter().map(|&(x, y)| p(x, y)));
             let intent = Intent::Move { piece: 20, route, expect: p(150, 450) };
-            let kinds = |board: &Board| {
-                validate(board, &m, Role::Player(7), &intent)
-                    .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
-            };
-            match (kinds(&a), kinds(&b)) {
+            same_or_stops(&m, (&a, &b), &intent, &|q| matches!(q, Bump::Piece(q) if *q >= 5))?;
+        }
+    }
+
+    /// A porta fechada fora da vista em dois mundos (fatia c3): o mundo A tem a porta do canto aberta, o B fechada,
+    /// e a vista do grupo é a mesma nos dois (o grupo nunca viu a porta). Cada rota sorteada é recusada nos dois com
+    /// a mesma recusa, ou aceita nos dois; no B, a aceita pode parar antes, com o esbarrou no muro da porta.
+    #[test]
+    fn the_door_out_of_sight_in_two_worlds(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..3_u8,
+        routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..8),
+        nook in 30..200_i32,
+    ) {
+        let (m, _, a) = two_worlds(&extra, open, ally, false);
+        let (_, _, b) = two_worlds(&extra, open, ally, true);
+        prop_assert_eq!(
+            project(&a, &m, Audience::Players, None),
+            project(&b, &m, Audience::Players, None)
+        );
+        let around = vec![(400, 200), (400, 55), (nook, 55)];
+        for points in routes.iter().chain([&around]) {
+            let mut route = vec![p(150, 450)];
+            route.extend(points.iter().map(|&(x, y)| p(x, y)));
+            let intent = Intent::Move { piece: 20, route, expect: p(150, 450) };
+            same_or_stops(&m, (&a, &b), &intent, &|q| *q == Bump::Wall(NOOK_DOOR))?;
+        }
+    }
+    /// A prévia do jogador contra o servidor (fatia c3): no mundo B dos testes de dois mundos, cada intenção sorteada
+    /// do jogador (rota, ordem a um alvo, porta pelo número dos jogadores, com a peça 1 junto da porta comum) dá na prévia, pela vista do grupo e pelo
+    /// mapa dos jogadores, a recusa do servidor; a que vale no servidor vale na prévia, com os mesmos eventos, salvo
+    /// a rota que o servidor corta. As divergências aceitas: a rota cortada passa inteira na prévia; e o aliado
+    /// escondido não é olho do grupo na prévia, então a porta que só ele vê não recusa a rota lá.
+    #[test]
+    fn the_preview_matches_the_server(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..3_u8,
+        shut in any::<bool>(),
+        routes in prop::collection::vec(prop::collection::vec((30..480_i32, 30..970_i32), 1..4), 1..6),
+        orders in prop::collection::vec((1..18_u32, any::<bool>()), 1..6),
+        doors in prop::collection::vec((0..7_usize, any::<bool>(), any::<bool>()), 1..6),
+    ) {
+        let (m, _, mut b) = two_worlds(&extra, open, ally, shut);
+        // a peça 1 vai para perto da porta comum, ao alcance dela
+        to(&mut b, &m, 1, 440, 450);
+        let view = project(&b, &m, Audience::Players, None);
+        let players = b.doors().players_map(&m).0;
+        let mut intents: Vec<Intent> = routes
+            .iter()
+            .map(|points| {
+                let mut route = vec![p(150, 450)];
+                route.extend(points.iter().map(|&(x, y)| p(x, y)));
+                Intent::Move { piece: 20, route, expect: p(150, 450) }
+            })
+            .collect();
+        intents.extend(orders.iter().map(|&(target, follow)| Intent::Order {
+            piece: 1,
+            order: if follow {
+                Order::Follow { target, speed: 100 }
+            } else {
+                Order::Approach { target, speed: 100, jump: false }
+            },
+        }));
+        intents.extend(doors.iter().map(|&(wall, close, near)| Intent::Door {
+            piece: Some(if near { 1 } else { 20 }),
+            wall,
+            action: if close { DoorAction::Close } else { DoorAction::Open },
+        }));
+        for intent in &intents {
+            let server = validate(&b, &m, Role::Player(7), intent)
+                .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+            let ours = preview(&view, &players, Role::Player(7), intent);
+            match (&server, &ours) {
                 (Err(x), Err(y)) => prop_assert_eq!(x, y),
                 (Ok(x), Ok(y)) => {
                     if x != y {
-                        // o B parou antes: o esbarrou no fim, numa peça que só o B tem
-                        let bumped = matches!(y.last(), Some(EventKind::Bumped { into: Bump::Piece(q), .. }) if *q >= 5);
-                        prop_assert!(bumped, "{:?} {:?}", x, y);
-                        // e o caminho de A começa pelo de B: os mesmos pontos, e o fim de B no trecho de A
-                        if let (Some(EventKind::Moved { path: pa, .. }), Some(EventKind::Moved { path: pb, .. })) =
-                            (x.first(), y.first())
-                        {
-                            let k = pb.len() - 1;
-                            prop_assert_eq!(&pa[..k], &pb[..k]);
-                            prop_assert!(near_segment(pb[k], pa[k - 1], pa[k]), "{:?} {:?}", pa, pb);
-                        }
-                    }
-                    // onde a peça parou não invade nada: o Mestre, que é recusado por toda peça de pé, anda a mesma
-                    // rota cortada
-                    if let (Some(EventKind::Moved { path, .. }), Some(EventKind::Bumped { pos, .. })) =
-                        (y.first(), y.last())
-                    {
-                        prop_assert_eq!(path.last(), Some(pos));
-                        let again = Intent::Move { piece: 20, route: path.clone(), expect: p(150, 450) };
-                        prop_assert!(validate(&b, &m, Role::Master, &again).is_ok(), "{:?}", path);
+                        let cut = matches!(x.last(), Some(EventKind::Bumped { .. }));
+                        prop_assert!(cut, "{:?} {:?} {:?}", intent, x, y);
                     }
                 }
-                (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
+                (Err(Refusal::Blocked { .. }), Ok(_)) if ally == 2 => {}
+                _ => prop_assert!(false, "{:?} {:?} {:?}", intent, server, ours),
             }
         }
     }
@@ -1686,8 +1908,9 @@ proptest! {
         open in any::<bool>(),
         ally in 0..3_u8,
         orders in prop::collection::vec((1..18_u32, any::<bool>(), any::<bool>()), 1..12),
+        shut in any::<bool>(),
     ) {
-        let (m, a, b) = two_worlds(&extra, open, ally);
+        let (m, a, b) = two_worlds(&extra, open, ally, shut);
         prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
         for &(target, follow, second) in &orders {
             let (role, id) = if second { (Role::Player(8), 2) } else { (Role::Player(7), 1) };
