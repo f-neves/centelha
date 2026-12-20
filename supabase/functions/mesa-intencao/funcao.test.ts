@@ -495,6 +495,24 @@ Deno.test("os bases: o Tick grava, e passar do intervalo grava (com o intervalo 
   }
 });
 
+Deno.test("o desfazer desce base a base: o do meio serve quando o do começo passaria do teto", dentro, async () => {
+  // Com um base a cada 2 eventos, depois de 4 eventos há os bases 4, 2 e 0.
+  const a = await ambiente({ baseACada: 2, maxEventosHistorico: 2 });
+  try {
+    const combate = await cenario(a, 4);
+    assertEquals(await bases(combate), [4, 2, 0]);
+    // Desfazer o evento 4: o base 4 não serve (base_antiga), o base 2 serve (2 eventos). O base 0 teria 4
+    // eventos e passaria do teto: quem pulasse do 4 direto para o 0 recusaria.
+    const r = await chamar(a.url, a.jwt, { acao: "intencao", combate, id: crypto.randomUUID() },
+      JSON.stringify({ v: 1, tipo: "desfazer", evento: 4 }));
+    assertEquals(r.status, 200, JSON.stringify(r.corpo));
+    assertEquals(r.corpo.eventos.map((e: any) => [e.seq, e.tipo, e.evento]), [[5, "desfeito", 4]]);
+    assertEquals(await bases(combate), [2, 0]);
+  } finally {
+    await a.parar();
+  }
+});
+
 Deno.test("o desfazer de lista grande demais recusa com a frase, sem tocar no motor", dentro, async () => {
   const a = await ambiente({ maxEventosHistorico: 1 });
   try {
