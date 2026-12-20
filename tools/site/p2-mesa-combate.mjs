@@ -466,15 +466,28 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (ruler !== s.previa?.texto) problem(`a régua na tela diz ${JSON.stringify(ruler)}, e a prévia ${JSON.stringify(s.previa?.texto)}`);
     const end = s.rota?.at(-1);
     const sent0 = s.intencoes.length;
-    await tap(page, at);
-    // o clique no chão enquanto a peça anda: barrado, com a linha no registro, e a peça segue o caminho do evento
+    // o clique no chão e, logo que a resposta chega e a peça começa a andar, outro clique no chão: barrado, com a
+    // linha no registro, e a peça segue o caminho do evento. Os dois cliques saem de dentro da página, para o
+    // segundo cair na animação mesmo num navegador lento.
     const busy = await point(page, 'centelhaMesa.tela(600, 400)');
-    if (busy && (await ev(page, STATE)).animando) {
-      await tap(page, busy);
+    if (!busy) { problem('o ponto (600, 400) está fora da tela'); return ''; }
+    await hover(page, at);
+    const fired = await ev(page, `new Promise((ok) => {
+      const c = document.getElementById('mesa-tela');
+      const fire = (x, y, type) => c.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, buttons: type === 'pointerdown' ? 1 : 0, pointerId: 7, isPrimary: true, bubbles: true }));
+      fire(${at.x}, ${at.y}, 'pointerdown'); fire(${at.x}, ${at.y}, 'pointerup');
+      setTimeout(() => {
+        if (!JSON.parse(centelhaMesa.estado()).animando) return ok(false);
+        fire(${busy.x}, ${busy.y}, 'pointerdown'); fire(${busy.x}, ${busy.y}, 'pointerup');
+        ok(true);
+      }, 0);
+    })`);
+    if (!fired) problem('a peça 3 não estava animando logo depois da resposta');
+    else {
       const b = await ev(page, STATE);
       if (b.intencoes.length !== sent0 + 1) problem(`o clique durante a animação mandou ${b.intencoes.length - sent0 - 1} intenção(ões) a mais`);
       if (b.registro.at(-1) !== 'Espere a resposta da mesa antes da próxima ação.') problem(`o clique durante a animação: o registro termina em ${JSON.stringify(b.registro.at(-1))}`);
-    } else problem('a peça 3 não estava animando logo depois do clique');
+    }
     if (!(await settle(page))) problem('a peça não parou de andar');
     s = await ev(page, STATE);
     const sent = JSON.parse(s.intencoes[sent0] ?? 'null');
