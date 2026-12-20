@@ -146,56 +146,56 @@ reset role;
 set role service_role;
 \set e1 '[{"v":1,"seq":1,"tipo":"colocada"}]'
 
-select t.ok((public.anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000001',
+select t.ok((public.grid_anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000001',
   :'e1', 'BAUG', '1111111111111111', false)->>'ok')::boolean, 'a primeira gravação entra');
 select t.ok((select seq = 1 and hash = '1111111111111111' and instantaneo = '\x040506'::bytea
   from public.grid_combate where id = :combate), 'o combate leva o seq, o hash e o instantâneo novos');
 
 -- A repetição da rede: os mesmos eventos, nada gravado de novo.
-select t.ok((public.anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000001',
+select t.ok((public.grid_anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000001',
   :'e1', 'BAUG', '1111111111111111', false)->>'repetida')::boolean, 'a mesma intenção volta repetida');
-select t.ok(jsonb_array_length(public.anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000001',
+select t.ok(jsonb_array_length(public.grid_anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000001',
   :'e1', 'BAUG', '1111111111111111', false)->'eventos') = 1, 'e devolve os eventos que gravou');
 select t.ok((select count(*) from public.grid_evento where combate_id = :combate) = 1, 'sem evento a mais');
 
 -- O seq esperado errado: conflito, nada gravado.
-select t.ok((public.anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000002',
+select t.ok((public.grid_anexar_eventos(:combate, 0, :mestre, 'f0000000-0000-0000-0000-000000000002',
   :'e1', 'BAUG', '2222222222222222', false)->>'conflito')::boolean, 'seq esperado velho dá conflito');
 select t.ok((select count(*) from public.grid_evento where combate_id = :combate) = 1
   and (select seq from public.grid_combate where id = :combate) = 1, 'o conflito não grava');
 
 -- Buraco, repetição e seq torto: a transação desfaz.
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"v":1,"seq":3,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"v":1,"seq":2,"tipo":"colocada"},{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"v":1,"seq":2,"tipo":"colocada"},{"v":1,"seq":4,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');          -- sem a versão
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"v":2,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');    -- versão 2
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[3]', 'BAUG', '3333333333333333', false)$$, '23514');                                    -- não é objeto
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[]', 'BAUG', '3333333333333333', false)$$, '22023');
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '{"seq":2}', 'BAUG', '3333333333333333', false)$$, '22023');
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', 'nao-e-hash', false)$$, '23514');          -- hash torto
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', '***', '3333333333333333', false)$$, '22023');   -- base64 torto
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', null,
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '22004');   -- argumento nulo
 select t.ok((select count(*) from public.grid_evento where combate_id = :combate) = 1
@@ -204,31 +204,83 @@ select t.ok((select count(*) from public.grid_evento where combate_id = :combate
   'nenhuma recusa deixou rastro: a transação desfez tudo');
 
 -- Quem grava é o Mestre do combate.
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000002', 'f0000000-0000-0000-0000-000000000004',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');   -- jogador
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000003', 'f0000000-0000-0000-0000-000000000004',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');   -- Mestre de outra mesa
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-0000000000ff', 0,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-0000000000ff', 0,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000004',
   '[{"v":1,"seq":1,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, 'P0002');   -- combate que não existe
+
+-- Versão e seq são NÚMEROS no evento: o texto "1" tem o mesmo `->>` e não passa.
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000007',
+  '[{"v":"1","seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000007',
+  '[{"v":1,"seq":"2","tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000007',
+  '[{"v":1.0,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000007',
+  '[{"v":1,"seq":2.0,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
+
+-- Um `desfeito` torto desfaz o lote inteiro e não apaga base nenhum.
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito"}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- sem o campo evento
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":-1}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento negativo
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":0}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento zero
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":"1"}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento em texto
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":1.5}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento fracionário
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":null}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento nulo
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":2}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento é o próprio seq
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":9}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento no futuro
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000008',
+  '[{"v":1,"seq":2,"tipo":"desfeito","evento":99999999999999999999}]', 'BAUG', '3333333333333333', true)$$, '22023'); -- evento enorme
+select t.ok((select array_agg(seq order by seq) from public.grid_base where combate_id = 'dddddddd-0000-0000-0000-000000000001') = array[0]::bigint[]
+  and (select seq from public.grid_combate where id = 'dddddddd-0000-0000-0000-000000000001') = 1
+  and (select count(*) from public.grid_evento where combate_id = 'dddddddd-0000-0000-0000-000000000001') = 1,
+  'o desfeito torto não grava nem apaga base');
+
+-- Outro Mestre da mesma mesa não grava no combate de quem o abriu.
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+  'aaaaaaaa-0000-0000-0000-000000000005', 'f0000000-0000-0000-0000-000000000009',
+  '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');
 
 -- O evento é só acréscimo.
 reset role;
 select t.erro($$update public.grid_evento set autor = autor$$, '42501');
 
--- ------------------------------------------- quem executa o anexar_eventos
+-- ------------------------------------------- quem executa o grid_anexar_eventos
 select t.jwt(:mestre);
 set role authenticated;
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000005',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');
 select t.erro($$select public.grid_carregar('dddddddd-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001', null)$$, '42501');
 select t.erro($$select public.grid_historico('dddddddd-0000-0000-0000-000000000001')$$, '42501');
 select t.erro($$select public.grid_eh_mestre('bbbbbbbb-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-000000000001')$$, '42501');
 reset role; set role anon;
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000005',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');
 reset role;
@@ -249,44 +301,44 @@ reset role;
 
 -- ---------------------------------------------------- a leitura do Mestre
 select t.jwt(:mestre); set role authenticated;
-select t.ok((public.visao_atual(:combate)->>'hash') = '1111111111111111'
-  and (public.visao_atual(:combate)->>'instantaneo') = 'BAUG'
-  and (public.visao_atual(:combate)->'combate'->>'seq')::int = 1, 'visao_atual do Mestre');
-select t.ok((public.eventos_desde(:combate, 0)->>'seq')::int = 1
-  and jsonb_array_length(public.eventos_desde(:combate, 0)->'eventos') = 1
-  and not (public.eventos_desde(:combate, 0)->>'mais')::boolean, 'eventos_desde do Mestre');
-select t.ok(jsonb_array_length(public.eventos_desde(:combate, 1)->'eventos') = 0, 'nada depois do último');
+select t.ok((public.grid_visao_atual(:combate)->>'hash') = '1111111111111111'
+  and (public.grid_visao_atual(:combate)->>'instantaneo') = 'BAUG'
+  and (public.grid_visao_atual(:combate)->'combate'->>'seq')::int = 1, 'grid_visao_atual do Mestre');
+select t.ok((public.grid_eventos_desde(:combate, 0)->>'seq')::int = 1
+  and jsonb_array_length(public.grid_eventos_desde(:combate, 0)->'eventos') = 1
+  and not (public.grid_eventos_desde(:combate, 0)->>'mais')::boolean, 'grid_eventos_desde do Mestre');
+select t.ok(jsonb_array_length(public.grid_eventos_desde(:combate, 1)->'eventos') = 0, 'nada depois do último');
 
 -- Quem não é o Mestre do combate, e o combate que não existe, recebem a MESMA recusa.
-select t.ok(t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$) like 'P0002:%', 'inexistente: P0002');
+select t.ok(t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$) like 'P0002:%', 'inexistente: P0002');
 reset role;
 select t.jwt(:jogador); set role authenticated;
-select t.ok(t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-000000000001')$$)
-  = t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$), 'jogador: igual ao inexistente');
-select t.ok(t.mensagem($$select public.eventos_desde('dddddddd-0000-0000-0000-000000000001', 0)$$)
-  = t.mensagem($$select public.eventos_desde('dddddddd-0000-0000-0000-0000000000ff', 0)$$), 'jogador: eventos_desde igual ao inexistente');
+select t.ok(t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-000000000001')$$)
+  = t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$), 'jogador: igual ao inexistente');
+select t.ok(t.mensagem($$select public.grid_eventos_desde('dddddddd-0000-0000-0000-000000000001', 0)$$)
+  = t.mensagem($$select public.grid_eventos_desde('dddddddd-0000-0000-0000-0000000000ff', 0)$$), 'jogador: grid_eventos_desde igual ao inexistente');
 reset role;
 select t.jwt(:outro); set role authenticated;
-select t.ok(t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-000000000001')$$)
-  = t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$), 'Mestre de outra mesa: igual ao inexistente');
+select t.ok(t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-000000000001')$$)
+  = t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$), 'Mestre de outra mesa: igual ao inexistente');
 reset role;
 select t.jwt(:fora); set role authenticated;
-select t.ok(t.mensagem($$select public.eventos_desde('dddddddd-0000-0000-0000-000000000001', 0)$$) like 'P0002:%', 'de fora: P0002');
+select t.ok(t.mensagem($$select public.grid_eventos_desde('dddddddd-0000-0000-0000-000000000001', 0)$$) like 'P0002:%', 'de fora: P0002');
 reset role;
 -- O outro Mestre da mesa não é o Mestre DESTE combate (quem o abriu).
 select t.jwt(:mestre2); set role authenticated;
-select t.ok(t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-000000000001')$$)
-  = t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$), 'o outro Mestre da mesa: igual ao inexistente');
+select t.ok(t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-000000000001')$$)
+  = t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-0000000000ff')$$), 'o outro Mestre da mesa: igual ao inexistente');
 select t.ok((select count(*) from public.grid_peca) = 0, 'e não lê as peças');
 reset role;
 -- Quem abriu o combate e deixou de ser Mestre da mesa perde o acesso.
 update public.mesa_membros set papel = 'jogador' where mesa_id = :mesaa and user_id = :mestre;
 select t.jwt(:mestre); set role authenticated;
-select t.ok(t.mensagem($$select public.visao_atual('dddddddd-0000-0000-0000-000000000001')$$) like 'P0002:%', 'rebaixado: sem acesso');
+select t.ok(t.mensagem($$select public.grid_visao_atual('dddddddd-0000-0000-0000-000000000001')$$) like 'P0002:%', 'rebaixado: sem acesso');
 reset role;
 set role service_role;
 select t.ok(public.grid_carregar(:combate, :mestre) is null, 'rebaixado: o grid_carregar também nega');
-select t.erro($$select public.anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000006',
   '[{"v":1,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '42501');
 reset role;
@@ -306,14 +358,14 @@ select t.ok(public.grid_carregar(:combate, :jogador) is null and public.grid_car
   and public.grid_carregar('dddddddd-0000-0000-0000-0000000000ff', :mestre) is null, 'os outros recebem nulo');
 reset role;
 select t.jwt(null); set role anon;
-select t.erro($$select public.visao_atual('dddddddd-0000-0000-0000-000000000001')$$, '42501');
-select t.erro($$select public.eventos_desde('dddddddd-0000-0000-0000-000000000001', 0)$$, '42501');
+select t.erro($$select public.grid_visao_atual('dddddddd-0000-0000-0000-000000000001')$$, '42501');
+select t.erro($$select public.grid_eventos_desde('dddddddd-0000-0000-0000-000000000001', 0)$$, '42501');
 reset role;
 
 -- ------------------------------------------------------------ os bases
 -- Cinco gravações com base: o base 0 fica, mais os dois mais novos.
 set role service_role;
-select t.ok((public.anexar_eventos(:combate, s - 1, :mestre,
+select t.ok((public.grid_anexar_eventos(:combate, s - 1, :mestre,
   ('f1000000-0000-0000-0000-00000000000' || s)::uuid,
   jsonb_build_array(jsonb_build_object('v', 1, 'seq', s, 'tipo', 'tick')),
   'BAUG', lpad(s::text, 16, '0'), true)->>'ok')::boolean, 'base no seq ' || s)
@@ -324,7 +376,7 @@ select t.ok((select array_agg(seq order by seq) from public.grid_base where comb
 
 -- O desfazer apaga os bases a partir do evento desfeito (ele leva o efeito dentro).
 set role service_role;
-select t.ok((public.anexar_eventos(:combate, 6, :mestre, 'f2000000-0000-0000-0000-000000000001',
+select t.ok((public.grid_anexar_eventos(:combate, 6, :mestre, 'f2000000-0000-0000-0000-000000000001',
   '[{"v":1,"seq":7,"tipo":"desfeito","evento":6}]', 'BAUG', '7777777777777777', false)->>'ok')::boolean, 'desfaz o 6');
 reset role;
 select t.ok((select array_agg(seq order by seq) from public.grid_base where combate_id = :combate) = array[0, 5]::bigint[],
@@ -336,9 +388,9 @@ select t.ok((public.grid_historico(:combate)->'base'->>'seq')::int = 5
 select t.ok(public.grid_historico(:combate, 0)->'bases' = '[5, 0]'::jsonb
   and jsonb_array_length(public.grid_historico(:combate, 0)->'eventos') = 7, 'historico do base 0 traz tudo');
 select t.ok(public.grid_historico(:combate, 3) is null, 'base que não existe: nulo');
-select t.ok((public.anexar_eventos(:combate, 7, :mestre, 'f2000000-0000-0000-0000-000000000002',
+select t.ok((public.grid_anexar_eventos(:combate, 7, :mestre, 'f2000000-0000-0000-0000-000000000002',
   '[{"v":1,"seq":8,"tipo":"desfeito","evento":5}]', 'BAUG', '8888888888888888', false)->>'ok')::boolean, 'desfaz o 5');
-select t.ok((public.anexar_eventos(:combate, 8, :mestre, 'f2000000-0000-0000-0000-000000000003',
+select t.ok((public.grid_anexar_eventos(:combate, 8, :mestre, 'f2000000-0000-0000-0000-000000000003',
   '[{"v":1,"seq":9,"tipo":"desfeito","evento":1}]', 'BAUG', '9999999999999999', false)->>'ok')::boolean, 'desfaz o 1');
 reset role;
 select t.ok((select array_agg(seq order by seq) from public.grid_base where combate_id = :combate) = array[0]::bigint[],
@@ -346,7 +398,7 @@ select t.ok((select array_agg(seq order by seq) from public.grid_base where comb
 set role service_role;
 select t.ok((public.grid_carregar(:combate, :mestre)->>'base')::int = 0, 'sobra sempre o base 0');
 -- Um lote com o desfeito e o base juntos: o base novo é o estado depois do desfazer.
-select t.ok((public.anexar_eventos(:combate, 9, :mestre, 'f2000000-0000-0000-0000-000000000004',
+select t.ok((public.grid_anexar_eventos(:combate, 9, :mestre, 'f2000000-0000-0000-0000-000000000004',
   '[{"v":1,"seq":10,"tipo":"desfeito","evento":8}]', 'BAUG', 'aaaaaaaaaaaaaaaa', true)->>'ok')::boolean, 'desfaz o 8 e grava base');
 reset role;
 select t.ok((select array_agg(seq order by seq) from public.grid_base where combate_id = :combate) = array[0, 10]::bigint[],
@@ -354,19 +406,19 @@ select t.ok((select array_agg(seq order by seq) from public.grid_base where comb
 
 -- Paginação: 10 eventos, 4 por pedido.
 select t.jwt(:mestre); set role authenticated;
-select t.ok(jsonb_array_length(public.eventos_desde(:combate, 0, 4)->'eventos') = 4
-  and (public.eventos_desde(:combate, 0, 4)->>'mais')::boolean
-  and (public.eventos_desde(:combate, 0, 4)->>'ate')::int = 4, 'eventos_desde pagina por 4');
-select t.ok(jsonb_array_length(public.eventos_desde(:combate, 8, 4)->'eventos') = 2
-  and not (public.eventos_desde(:combate, 8, 4)->>'mais')::boolean, 'a última página');
-select t.ok(jsonb_array_length(public.eventos_desde(:combate, 0, 0)->'eventos') = 1
-  and jsonb_array_length(public.eventos_desde(:combate, 0, 100000)->'eventos') = 10, 'o limite se corta de 1 a 200');
+select t.ok(jsonb_array_length(public.grid_eventos_desde(:combate, 0, 4)->'eventos') = 4
+  and (public.grid_eventos_desde(:combate, 0, 4)->>'mais')::boolean
+  and (public.grid_eventos_desde(:combate, 0, 4)->>'ate')::int = 4, 'grid_eventos_desde pagina por 4');
+select t.ok(jsonb_array_length(public.grid_eventos_desde(:combate, 8, 4)->'eventos') = 2
+  and not (public.grid_eventos_desde(:combate, 8, 4)->>'mais')::boolean, 'a última página');
+select t.ok(jsonb_array_length(public.grid_eventos_desde(:combate, 0, 0)->'eventos') = 1
+  and jsonb_array_length(public.grid_eventos_desde(:combate, 0, 100000)->'eventos') = 10, 'o limite se corta de 1 a 200');
 reset role;
 
 -- Instantâneo grande: o base64 do banco não pode ter quebra de linha (o `encode`
 -- do Postgres quebra a cada 76 caracteres) e os bytes voltam iguais.
 set role service_role;
-select t.ok((public.anexar_eventos(:combate, 10, :mestre, 'f4000000-0000-0000-0000-000000000001',
+select t.ok((public.grid_anexar_eventos(:combate, 10, :mestre, 'f4000000-0000-0000-0000-000000000001',
   '[{"v":1,"seq":11,"tipo":"colocada"}]',
   translate(encode(decode(repeat('ab', 300), 'hex'), 'base64'), E'\n', ''), '1212121212121212', false)->>'ok')::boolean,
   'grava um instantâneo de 300 bytes');
@@ -374,9 +426,9 @@ reset role;
 select t.ok((select instantaneo = decode(repeat('ab', 300), 'hex') from public.grid_combate where id = :combate),
   'o instantâneo grande fica com os mesmos bytes');
 select t.jwt(:mestre); set role authenticated;
-select t.ok(position(E'\n' in public.visao_atual(:combate)->>'instantaneo') = 0
-  and decode(public.visao_atual(:combate)->>'instantaneo', 'base64') = decode(repeat('ab', 300), 'hex'),
-  'a visao_atual devolve o base64 sem quebra de linha');
+select t.ok(position(E'\n' in public.grid_visao_atual(:combate)->>'instantaneo') = 0
+  and decode(public.grid_visao_atual(:combate)->>'instantaneo', 'base64') = decode(repeat('ab', 300), 'hex'),
+  'a grid_visao_atual devolve o base64 sem quebra de linha');
 reset role;
 set role service_role;
 select t.ok(position(E'\n' in public.grid_carregar(:combate, :mestre)->>'instantaneo') = 0
@@ -433,7 +485,7 @@ insert into public.grid_mapa (id, mesa_id, nome, texto, criado_por)
 set role service_role;
 select (public.grid_criar_combate('aaaaaaaa-0000-0000-0000-0000000000c1', 'bbbbbbbb-0000-0000-0000-0000000000c1',
   'cccccccc-0000-0000-0000-0000000000c1', 'simplificado', 'AQID', '0123456789abcdef')->>'id') as combate_c \gset
-select public.anexar_eventos(:'combate_c'::uuid, 0, 'aaaaaaaa-0000-0000-0000-0000000000c1',
+select public.grid_anexar_eventos(:'combate_c'::uuid, 0, 'aaaaaaaa-0000-0000-0000-0000000000c1',
   'f3000000-0000-0000-0000-000000000001', '[{"v":1,"seq":1,"tipo":"colocada"}]', 'BAUG', '1111111111111111', true);
 reset role;
 select t.ok((select count(*) from public.grid_evento) = 1, 'o combate C gravou');
@@ -445,8 +497,8 @@ select :'combate_c'::uuid, s, jsonb_build_object('v', 1, 'seq', s, 'tipo', 'x'),
   from generate_series(2, 251) as s;
 update public.grid_combate set seq = 251 where id = :'combate_c'::uuid;
 select t.jwt('aaaaaaaa-0000-0000-0000-0000000000c1'); set role authenticated;
-select t.ok(jsonb_array_length(public.eventos_desde(:'combate_c'::uuid, 0, 100000)->'eventos') = 200
-  and (public.eventos_desde(:'combate_c'::uuid, 0, 100000)->>'mais')::boolean, 'no máximo 200 eventos por resposta');
+select t.ok(jsonb_array_length(public.grid_eventos_desde(:'combate_c'::uuid, 0, 100000)->'eventos') = 200
+  and (public.grid_eventos_desde(:'combate_c'::uuid, 0, 100000)->>'mais')::boolean, 'no máximo 200 eventos por resposta');
 reset role; select t.jwt(null);
 delete from public.grid_evento where combate_id = :'combate_c'::uuid and seq > 1;
 
@@ -458,11 +510,11 @@ select :'combate_c'::uuid, s, jsonb_build_object('v', 1, 'seq', s, 'tipo', 'x', 
   from generate_series(2, 11) as s;
 update public.grid_combate set seq = 11 where id = :'combate_c'::uuid;
 select t.jwt('aaaaaaaa-0000-0000-0000-0000000000c1'); set role authenticated;
-select t.ok(jsonb_array_length(public.eventos_desde(:'combate_c'::uuid, 0, 200)->'eventos') = 10
-  and (public.eventos_desde(:'combate_c'::uuid, 0, 200)->>'mais')::boolean
-  and (public.eventos_desde(:'combate_c'::uuid, 0, 200)->>'ate')::int = 10, 'a resposta para em 8 MiB');
-select t.ok((public.eventos_desde(:'combate_c'::uuid, 10, 200)->>'ate')::int = 11
-  and not (public.eventos_desde(:'combate_c'::uuid, 10, 200)->>'mais')::boolean, 'e a página seguinte pega o resto');
+select t.ok(jsonb_array_length(public.grid_eventos_desde(:'combate_c'::uuid, 0, 200)->'eventos') = 10
+  and (public.grid_eventos_desde(:'combate_c'::uuid, 0, 200)->>'mais')::boolean
+  and (public.grid_eventos_desde(:'combate_c'::uuid, 0, 200)->>'ate')::int = 10, 'a resposta para em 8 MiB');
+select t.ok((public.grid_eventos_desde(:'combate_c'::uuid, 10, 200)->>'ate')::int = 11
+  and not (public.grid_eventos_desde(:'combate_c'::uuid, 10, 200)->>'mais')::boolean, 'e a página seguinte pega o resto');
 reset role; select t.jwt(null);
 delete from auth.users where id = 'aaaaaaaa-0000-0000-0000-0000000000c1';
 select t.ok((select count(*) from public.grid_evento) = 0 and (select count(*) from public.grid_combate) = 0

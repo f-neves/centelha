@@ -3,8 +3,7 @@
 -- `public` que NÃO é do Grid. Antes e depois de `grid-mesa.sql` o resultado
 -- tem de ser igual: é a prova de que a migração só acrescenta.
 --
--- Não entram os objetos do Grid (prefixo `grid_` e as três funções
--- `anexar_eventos`, `visao_atual` e `eventos_desde`), nem os gatilhos internos
+-- Não entram os objetos do Grid (tudo o que é nosso começa por `grid_`), nem os gatilhos internos
 -- (`tgisinternal`): a chave estrangeira de uma tabela nova para `mesas` cria o
 -- gatilho interno de integridade em `mesas`, o que o Postgres faz sozinho e
 -- não muda coluna, política, concessão nem função do site.
@@ -48,6 +47,5 @@ itens as (
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
    where n.nspname = 'public'
      and p.proname not like 'grid\_%' escape '\'
-     and p.proname not in ('anexar_eventos', 'visao_atual', 'eventos_desde')
 )
 select chave || ' => ' || md5(coalesce(valor, '')) as linha from itens order by chave;

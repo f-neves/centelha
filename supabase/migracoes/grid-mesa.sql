@@ -2,10 +2,10 @@
 -- Centelha · O banco da mesa do Grid (ADR 0017, "O que o servidor recebe").
 --
 -- SÓ ACRÉSCIMOS. Nenhuma tabela, coluna, política, função, gatilho ou
--- concessão do site atual é alterada: tudo aqui nasce com o prefixo `grid_`
--- (e três funções de leitura e gravação com os nomes do plano: `anexar_eventos`,
--- `visao_atual` e `eventos_desde`). O que o site atual tem e este arquivo só
--- LÊ: as tabelas `mesas`, `mesa_membros` e `personagens`.
+-- concessão do site atual é alterada: tudo o que este arquivo cria começa por
+-- `grid_` (tabelas, funções, gatilho, políticas, índices), e o desfazer só toca
+-- em `grid_`. O que o site atual tem e este arquivo só LÊ: as tabelas `mesas`,
+-- `mesa_membros` e `personagens`.
 --
 -- Idempotente. Roda inteiro numa transação: ou entra tudo ou nada.
 -- O desfazer está em `grid-mesa-volta.sql`; a conferência, em
@@ -27,7 +27,7 @@
 --
 -- Quem lê o quê (ADR 0017): o jogador não lê evento, base, instantâneo nem
 -- hash. Até a frente 3 nem o Mestre lê as tabelas de evento direto: lê pelas
--- funções `visao_atual` e `eventos_desde`.
+-- funções `grid_visao_atual` e `grid_eventos_desde`.
 -- =====================================================================
 
 begin;
@@ -66,6 +66,8 @@ create table if not exists public.grid_combate (
   foreign key (mapa_id, mesa_id) references public.grid_mapa (id, mesa_id)
 );
 create index if not exists grid_combate_mesa_idx on public.grid_combate (mesa_id);
+-- Para o `on delete` do mapa conferir sem varrer a tabela.
+create index if not exists grid_combate_mapa_idx on public.grid_combate (mapa_id, mesa_id);
 
 create table if not exists public.grid_evento (
   combate_id uuid   not null references public.grid_combate(id) on delete cascade,
@@ -77,10 +79,11 @@ create table if not exists public.grid_evento (
   -- O evento é o do motor: objeto, versão 1, com o `seq` igual ao da linha.
   -- O teto de 1 MiB é folga sobre os 256 KiB do motor: o `jsonb` espaça o texto.
   -- `coalesce`: um CHECK que dá nulo passa, e o campo que falta daria nulo.
+  -- `v` e `seq` são NÚMEROS: o texto "1" tem o mesmo `->>` e não passa.
   check (
     coalesce(jsonb_typeof(evento) = 'object', false)
-    and coalesce(evento->>'v' = '1', false)
-    and coalesce(evento->>'seq' = seq::text, false)
+    and coalesce(jsonb_typeof(evento->'v') = 'number' and evento->>'v' = '1', false)
+    and coalesce(jsonb_typeof(evento->'seq') = 'number' and evento->>'seq' = seq::text, false)
     and octet_length(evento::text) <= 1048576
   )
 );
@@ -107,6 +110,8 @@ create table if not exists public.grid_peca (
   primary key (combate_id, peca),
   check (ficha_id is null or criatura is null)
 );
+-- Para apagar uma ficha do site (set null) sem varrer a tabela.
+create index if not exists grid_peca_ficha_idx on public.grid_peca (ficha_id);
 
 create table if not exists public.grid_intencao (
   combate_id uuid   not null references public.grid_combate(id) on delete cascade,
@@ -126,6 +131,11 @@ begin
   raise exception 'grid_evento_so_acrescimo' using errcode = '42501';
 end;
 $$;
+
+-- Ninguém chama a função do gatilho: o Postgres não confere o `execute` ao
+-- disparar. O Supabase daria `execute` a anon, authenticated e service_role.
+revoke execute on function public.grid_evento_so_acrescimo()
+  from public, anon, authenticated, service_role;
 
 drop trigger if exists grid_evento_sem_update on public.grid_evento;
 create trigger grid_evento_sem_update
@@ -241,7 +251,7 @@ create policy grid_peca_mestre_tira on public.grid_peca
 -- O estado de agora: o combate, o hash e o instantâneo (base64 sem quebra de
 -- linha: o `encode` do Postgres quebra a cada 76 caracteres).
 -- Combate que não existe e combate de outro dão o mesmo erro.
-create or replace function public.visao_atual(p_combate uuid)
+create or replace function public.grid_visao_atual(p_combate uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare c record;
 begin
@@ -261,7 +271,7 @@ $$;
 
 -- Os eventos depois de `p_seq`, em ordem, até 200 e até 8 MiB por resposta.
 -- `mais` diz se ainda há; `seq` é o último gravado.
-create or replace function public.eventos_desde(
+create or replace function public.grid_eventos_desde(
   p_combate uuid, p_seq bigint, p_limite integer default 200)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -298,10 +308,10 @@ begin
 end;
 $$;
 
-revoke execute on function public.visao_atual(uuid),
-  public.eventos_desde(uuid, bigint, integer) from public, anon;
-grant execute on function public.visao_atual(uuid) to authenticated, service_role;
-grant execute on function public.eventos_desde(uuid, bigint, integer) to authenticated, service_role;
+revoke execute on function public.grid_visao_atual(uuid),
+  public.grid_eventos_desde(uuid, bigint, integer) from public, anon;
+grant execute on function public.grid_visao_atual(uuid) to authenticated, service_role;
+grant execute on function public.grid_eventos_desde(uuid, bigint, integer) to authenticated, service_role;
 
 -- ------------------------------------- só da função do servidor (service_role)
 
@@ -421,12 +431,12 @@ $$;
 --     só o `desfeito` que vem depois). O base 0 nunca é apagado;
 --  7. `p_base`: o instantâneo novo vira base, e ficam o base 0 e os dois mais
 --     novos. Assim sempre sobra base para o próximo desfazer.
-create or replace function public.anexar_eventos(
+create or replace function public.grid_anexar_eventos(
   p_combate uuid, p_esperado bigint, p_autor uuid, p_intencao uuid,
   p_eventos jsonb, p_instantaneo text, p_hash text, p_base boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
-  c record; r record; n integer; novo bigint; inst bytea; desfeito bigint;
+  c record; r record; n integer; novo bigint; inst bytea;
 begin
   if p_combate is null or p_esperado is null or p_autor is null
      or p_intencao is null or p_instantaneo is null or p_hash is null
@@ -481,14 +491,21 @@ begin
   insert into public.grid_intencao (combate_id, id, seq_de, seq_ate, hash)
   values (p_combate, p_intencao, p_esperado + 1, novo, p_hash);
 
-  for desfeito in
-    select (e.evento->>'evento')::bigint
+  -- Um `desfeito` aponta para um evento anterior: número inteiro, de 1 até o
+  -- `seq` anterior ao dele. Qualquer outra coisa desfaz o lote inteiro.
+  for r in
+    select e.seq as proprio, e.evento->'evento' as alvo
       from public.grid_evento e
      where e.combate_id = p_combate and e.seq > p_esperado
        and e.evento->>'tipo' = 'desfeito'
   loop
+    if jsonb_typeof(r.alvo) is distinct from 'number'
+       or (r.alvo #>> '{}') !~ '^[1-9][0-9]{0,14}$'
+       or (r.alvo #>> '{}')::bigint >= r.proprio then
+      raise exception 'desfeito_invalido' using errcode = '22023';
+    end if;
     delete from public.grid_base
-     where combate_id = p_combate and seq >= greatest(desfeito, 1);
+     where combate_id = p_combate and seq >= (r.alvo #>> '{}')::bigint;
   end loop;
 
   if p_base then
@@ -514,14 +531,14 @@ revoke execute on function
   public.grid_mapa_do_mestre(uuid, uuid, uuid),
   public.grid_historico(uuid, bigint),
   public.grid_criar_combate(uuid, uuid, uuid, text, text, text),
-  public.anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)
+  public.grid_anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)
   from public, anon, authenticated;
 grant execute on function
   public.grid_carregar(uuid, uuid, uuid),
   public.grid_mapa_do_mestre(uuid, uuid, uuid),
   public.grid_historico(uuid, bigint),
   public.grid_criar_combate(uuid, uuid, uuid, text, text, text),
-  public.anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)
+  public.grid_anexar_eventos(uuid, bigint, uuid, uuid, jsonb, text, text, boolean)
   to service_role;
 
 commit;
