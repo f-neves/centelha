@@ -1,6 +1,7 @@
 //! As fixtures da mesa para o servidor (ADR 0017, fatia 4), em `tests/fixtures/mesa/`: o mapa, um exemplo de cada
 //! evento e de cada intenção, uma partida curta pelas chamadas do servidor, as leituras recusadas, a vista dos
-//! jogadores em cada passo da partida (ADR 0018, fatia a) e o lote dos jogadores em cada passo (fatia b).
+//! jogadores em cada passo da partida (ADR 0018, fatia a), o lote dos jogadores em cada passo (fatia b) e o número
+//! da peça por audiência, com o vetor fixo da permutação (fatia d1).
 //!
 //! O teste gera tudo pelo motor e confere byte a byte com os arquivos. Com `MESA_FIXTURES=regravar`, ele regrava
 //! os arquivos em vez de conferir. Os arquivos nunca se editam à mão (veja o `LEIA-ME.md` da pasta).
@@ -23,6 +24,13 @@ use centelha_grid::tick::Order;
 use centelha_grid::timing::Timing;
 use centelha_grid::{Dir, Point};
 use serde_json::Value;
+
+/// A chave do combate das fixtures (ADR 0018, item 13). É de teste, pública: a de um combate é sorteada pelo
+/// servidor e nunca sai dele.
+const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+
+/// A segunda chave do vetor fixo.
+const KEY2: &str = "6d1f3a9c0b7e45f2a8c3d9e1b4f60a57";
 
 #[allow(clippy::panic)]
 fn bad<T>(what: &str) -> T {
@@ -219,6 +227,14 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("desfeito".into(), EventKind::Reverted { seq: 18 }),
+        (
+            "escondida".into(),
+            EventKind::Hidden {
+                piece: 3,
+                mark: true,
+            },
+        ),
+        ("mostrada".into(), EventKind::Shown { piece: 3 }),
     ]
 }
 
@@ -340,6 +356,21 @@ fn intent_examples() -> Vec<(String, Intent)> {
         ),
         ("fechar_tick".into(), Intent::CloseTick),
         ("desfazer".into(), Intent::Undo { seq: 17 }),
+        (
+            "esconder".into(),
+            Intent::Hide {
+                piece: 3,
+                mark: false,
+            },
+        ),
+        ("mostrar".into(), Intent::Show { piece: 3 }),
+        (
+            "por_escondida".into(),
+            Intent::PlaceHidden {
+                piece: 4,
+                body: piece(700, 300, Owner::Master),
+            },
+        ),
     ]
 }
 
@@ -660,6 +691,69 @@ fn scenario(map_json: &str) -> Scene {
         ),
         &reply,
     );
+    let applied = s.replies.len() - 1;
+    // 22 a 29: esconder e mostrar a peça 3 (ADR 0018, fatia d2), e as recusas
+    let hide = |piece, mark| Intent::Hide { piece, mark };
+    s.intent("esconder-com-marca", "mestre", &hide(3, true), None);
+    s.intent(
+        "esconder-de-novo",
+        "mestre",
+        &hide(3, false),
+        Some("ja_escondida"),
+    );
+    s.intent("mostrar", "mestre", &Intent::Show { piece: 3 }, None);
+    s.intent("esconder-sem-marca", "mestre", &hide(3, false), None);
+    s.intent(
+        "esconder-de-jogador",
+        "jogador:7",
+        &hide(3, true),
+        Some("so_mestre"),
+    );
+    s.intent(
+        "esconder-peca-de-jogador",
+        "mestre",
+        &hide(1, true),
+        Some("peca_de_jogador"),
+    );
+    s.intent(
+        "mostrar-a-que-esta-a-mostra",
+        "mestre",
+        &Intent::Show { piece: 1 },
+        Some("nao_escondida"),
+    );
+    s.intent(
+        "por-escondida-de-jogador",
+        "mestre",
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: piece(300, 380, Owner::Player(7)),
+        },
+        Some("peca_de_jogador"),
+    );
+    // 30: pôr a peça 4 já escondida, perto do grupo
+    let placed = s.intent(
+        "por-escondida",
+        "mestre",
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: piece(300, 380, Owner::Master),
+        },
+        None,
+    );
+    // 31: desfazer a escondida da peça 4, a partir do instantâneo do passo 21: a peça aparece
+    let base = applied;
+    let hidden = seq_of(&placed, 1);
+    let log = s.log_after(base);
+    let it = intent_to_json(&Intent::Undo { seq: hidden }).unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+    assert!(json(&reply).get("recusa").is_none(), "{reply}");
+    s.record(
+        "desfazer-a-escondida",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{hidden},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
     s
 }
 
@@ -704,6 +798,13 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "versao-2",
             "mestre",
             r#"{"v":2,"tipo":"tirar","peca":1}"#.into(),
+            0,
+            "json_invalido",
+        ),
+        (
+            "versao-1-em-tipo-novo",
+            "mestre",
+            r#"{"v":1,"tipo":"esconder","peca":3,"marca":true}"#.into(),
             0,
             "json_invalido",
         ),
@@ -1032,7 +1133,7 @@ fn views(s: &Scene) -> BTreeMap<String, String> {
     let mut before = String::new();
     let mut seen = Vec::new();
     for (n, snap) in s.snapshots.iter().enumerate() {
-        let reply = wire::view(snap, &s.map_json, "jogadores", &before);
+        let reply = wire::view(snap, &s.map_json, "jogadores", &before, KEY);
         let got = json(&reply);
         let view = got
             .get("vista")
@@ -1046,14 +1147,14 @@ fn views(s: &Scene) -> BTreeMap<String, String> {
         files.insert(
             format!("vistas/{n:02}.json"),
             format!(
-                r#"{{"chamada":"vista","instantaneo_passo":{n},"audiencia":"jogadores","vista_anterior":{previous},"resposta":{reply}}}"#
+                r#"{{"chamada":"vista","instantaneo_passo":{n},"audiencia":"jogadores","chave":"{KEY}","vista_anterior":{previous},"resposta":{reply}}}"#
             ),
         );
         before = view;
         seen.push(before.clone());
     }
     let base = &s.snapshots[4];
-    let reply = wire::view(base, &s.map_json, "jogadores", &seen[7]);
+    let reply = wire::view(base, &s.map_json, "jogadores", &seen[7], KEY);
     assert!(
         json(&reply)["vista"]["marcas"]
             .as_array()
@@ -1063,22 +1164,26 @@ fn views(s: &Scene) -> BTreeMap<String, String> {
     files.insert(
         "vistas/marca.json".to_string(),
         format!(
-            r#"{{"chamada":"vista","instantaneo_passo":4,"audiencia":"jogadores","vista_anterior":{},"resposta":{reply}}}"#,
+            r#"{{"chamada":"vista","instantaneo_passo":4,"audiencia":"jogadores","chave":"{KEY}","vista_anterior":{},"resposta":{reply}}}"#,
             seen[7]
         ),
     );
-    for (name, audience, previous) in [
-        ("vista-do-mestre", "mestre", ""),
-        ("vista-de-um-jogador", "jogador:7", ""),
-        ("vista-anterior-invalida", "jogadores", "{}"),
+    let upper = KEY.to_uppercase();
+    for (name, audience, previous, key) in [
+        ("vista-do-mestre", "mestre", "", KEY),
+        ("vista-de-um-jogador", "jogador:7", "", KEY),
+        ("vista-anterior-invalida", "jogadores", "{}", KEY),
+        ("vista-chave-invalida", "jogadores", "", upper.as_str()),
+        ("vista-sem-chave", "jogadores", "", ""),
     ] {
-        let reply = wire::view(base, &s.map_json, audience, previous);
+        let reply = wire::view(base, &s.map_json, audience, previous, key);
         assert!(json(&reply).get("erro").is_some(), "{name}: {reply}");
+        assert!(!reply.contains(&upper), "{name}: a chave na resposta");
         let previous = serde_json::to_string(previous).unwrap_or_else(|e| bad(&format!("{e}")));
         files.insert(
             format!("recusas/{name}.json"),
             format!(
-                r#"{{"chamada":"vista","instantaneo_passo":4,"audiencia":"{audience}","vista_anterior_texto":{previous},"resposta":{reply}}}"#
+                r#"{{"chamada":"vista","instantaneo_passo":4,"audiencia":"{audience}","chave":"{key}","vista_anterior_texto":{previous},"resposta":{reply}}}"#
             ),
         );
     }
@@ -1092,7 +1197,7 @@ fn batches(s: &Scene) -> BTreeMap<String, String> {
     let mut before = String::new();
     for (n, snap) in s.snapshots.iter().enumerate() {
         let events = format!("[{}]", s.events[n].join(","));
-        let reply = wire::filter(&before, snap, &s.map_json, "jogadores", &events);
+        let reply = wire::filter(&before, snap, &s.map_json, "jogadores", &events, KEY);
         let got = json(&reply);
         let view = got
             .get("vista")
@@ -1119,22 +1224,22 @@ fn batches(s: &Scene) -> BTreeMap<String, String> {
         files.insert(
             format!("lotes/{n:02}.json"),
             format!(
-                r#"{{"chamada":"filtrar","vista_anterior":{previous},"instantaneo_passo":{n},"audiencia":"jogadores","eventos_passo":{n},"resposta":{reply}}}"#
+                r#"{{"chamada":"filtrar","vista_anterior":{previous},"instantaneo_passo":{n},"audiencia":"jogadores","chave":"{KEY}","eventos_passo":{n},"resposta":{reply}}}"#
             ),
         );
         before = view;
     }
     let base = &s.snapshots[4];
-    let reply = wire::filter("", base, &s.map_json, "jogadores", "[{}]");
+    let reply = wire::filter("", base, &s.map_json, "jogadores", "[{}]", KEY);
     assert_eq!(json(&reply)["erro"], "eventos_invalidos", "{reply}");
     files.insert(
         "recusas/filtrar-eventos-invalidos.json".to_string(),
         format!(
-            r#"{{"chamada":"filtrar","vista_anterior_texto":"","instantaneo_passo":4,"audiencia":"jogadores","eventos_texto":"[{{}}]","resposta":{reply}}}"#
+            r#"{{"chamada":"filtrar","vista_anterior_texto":"","instantaneo_passo":4,"audiencia":"jogadores","chave":"{KEY}","eventos_texto":"[{{}}]","resposta":{reply}}}"#
         ),
     );
     // a mesma peça em sumiu e em apareceu
-    let view = wire::view(base, &s.map_json, "jogadores", "");
+    let view = wire::view(base, &s.map_json, "jogadores", "", KEY);
     let view = text(&json(&view)["vista"]);
     let lot = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[{"op":"sumiu","peca":1},{"op":"sumiu","peca":1}],"narracao":[]}"#;
     for (name, lot, code) in [
@@ -1158,6 +1263,105 @@ fn batches(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// O número por audiência (ADR 0018, item 13): o vetor fixo da permutação, para o servidor e o Node conferirem a
+/// mesma conta, com os extremos e as duas chaves; a volta de um número da vista à peça; e as recusas da volta.
+fn numbers(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let mut pairs = Vec::new();
+    for key in [KEY, KEY2] {
+        for piece in [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            255,
+            256,
+            65_535,
+            65_536,
+            1_000_000,
+            u32::MAX - 1,
+            u32::MAX,
+        ] {
+            let reply = wire::audience_number(key, "jogadores", piece);
+            let number = json(&reply)["numero"]
+                .as_u64()
+                .unwrap_or_else(|| bad(&reply));
+            pairs.push(format!(
+                r#"{{"chave":"{key}","audiencia":"jogadores","peca":{piece},"numero":{number}}}"#
+            ));
+        }
+    }
+    files.insert(
+        "numero/vetor.json".to_string(),
+        format!("[{}]", pairs.join(",")),
+    );
+    // a volta: o número de uma peça da vista do passo 4, e um número de peça nenhuma
+    let base = &s.snapshots[4];
+    let view = json(&wire::view(base, &s.map_json, "jogadores", "", KEY));
+    let first = view["vista"]["pecas"][0]["peca"]
+        .as_u64()
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or_else(|| bad("a vista sem peça"));
+    let numero = |n: u32| json(&wire::audience_number(KEY, "jogadores", n))["numero"].clone();
+    let board = Board::decode(base).unwrap_or_else(|e| bad(&format!("{e}")));
+    let back = |n: u32| {
+        let reply = wire::piece_of_number(KEY, "jogadores", n);
+        json(&reply)["peca"]
+            .as_u64()
+            .and_then(|p| u32::try_from(p).ok())
+            .unwrap_or_else(|| bad(&reply))
+    };
+    let nobody = (0..1_000)
+        .map(|n| u32::MAX - n)
+        .find(|&n| !board.pieces().contains(back(n)))
+        .unwrap_or_else(|| bad("todo número é peça"));
+    for (name, key, audience, number) in [
+        ("peca-do-numero", KEY, "jogadores", first),
+        ("peca-de-numero-nenhum", KEY, "jogadores", nobody),
+        ("peca-do-numero-chave-invalida", "", "jogadores", first),
+        ("peca-do-numero-do-mestre", KEY, "mestre", first),
+    ] {
+        let reply = wire::piece_of_number(key, audience, number);
+        match name {
+            "peca-do-numero" => assert_eq!(numero(back(first)), Value::from(first), "{reply}"),
+            "peca-de-numero-nenhum" => assert_eq!(numero(back(nobody)), Value::from(nobody)),
+            _ => assert!(json(&reply).get("erro").is_some(), "{name}: {reply}"),
+        }
+        files.insert(
+            format!("numero/{name}.json"),
+            format!(
+                r#"{{"chamada":"peca_do_numero","chave":"{key}","audiencia":"{audience}","numero":{number},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    // para o jogador 7, a resposta final (a volta e a intenção) é a mesma, byte a byte, para o número de peça
+    // nenhuma, o da peça de outro jogador (a 2) e o da peça do Mestre (a 3)
+    let finally_at = |snap: &[u8], n: u32| {
+        let p = back(n);
+        wire::intent(
+            snap,
+            &s.map_json,
+            "jogador:7",
+            &format!(r#"{{"v":1,"tipo":"virar","peca":{p},"direcao":[1,0]}}"#),
+        )
+    };
+    let finally = |n: u32| finally_at(base, n);
+    let refused = finally(nobody);
+    assert!(refused.contains("nao_e_sua"), "{refused}");
+    for piece in [2, 3] {
+        let n = u32::try_from(numero(piece).as_u64().unwrap_or(0)).unwrap_or(0);
+        assert_eq!(finally(n), refused, "peça {piece}");
+    }
+    // e a peça 4, posta escondida no passo 30 (fatia d2), dá a mesma resposta
+    let hidden_at = &s.snapshots[s.snapshots.len() - 2];
+    let four = u32::try_from(numero(4).as_u64().unwrap_or(0)).unwrap_or(0);
+    assert_eq!(finally_at(hidden_at, four), finally_at(hidden_at, nobody));
+    assert!(finally_at(hidden_at, four).contains("nao_e_sua"));
+    files
+}
+
 fn all_files() -> BTreeMap<String, String> {
     let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
     let map_json = map.to_json();
@@ -1165,7 +1369,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.insert("mapa.json".to_string(), map_json.clone());
     for (k, (name, kind)) in event_examples().into_iter().enumerate() {
         let e = Event {
-            v: 1,
+            v: kind.version(),
             seq: u64::try_from(k + 1).unwrap_or(0),
             kind,
         };
@@ -1184,6 +1388,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(accepted(&s));
     files.extend(views(&s));
     files.extend(batches(&s));
+    files.extend(numbers(&s));
     files.extend(s.files);
     files
 }

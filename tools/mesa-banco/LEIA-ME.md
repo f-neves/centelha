@@ -33,6 +33,14 @@ union all select 'grid_intencao', count(*) from public.grid_intencao where comba
 
 As seis contagens têm de dar 0. Sem os ids, `select count(*)` de cada uma das seis tabelas dá 0 se nenhuma outra mesa usa o Grid.
 
+## A medida da prova real (20/12/2026)
+
+Do computador do autor, com a função na região sa-east-1 (a mais próxima do navegador) e o banco em us-east-2, 12 intenções do Mestre: mediana 367 ms e p95 665 ms com a função aquecida; a primeira chamada de uma rodada fria levou de 0,5 a 2,5 s. Serve à mesa por turnos. A próxima alavanca, se incomodar, é fixar a região da função perto do banco (o cabeçalho `x-region`, que a prova aceita em `--regiao`), porque cada passo custa duas idas da função ao banco (carregar e gravar).
+
+## O 500 do jogador
+
+`grid_visao_atual` e `grid_eventos_desde` dão **500** a quem não é Mestre do combate, igual ao do combate que não existe (por isso nada vaza). Vem de `raise exception 'combate_inexistente' using errcode = 'P0002'` (`no_data_found`): o PostgREST não tem esse código na tabela de estados HTTP e o traduz como 500, que aparece no log de erros do servidor. A função `mesa-intencao` já o traduz para 404 `combate_inexistente`. Se o log incomodar, trocar por um código próprio (`P0001` com `hint`, que o PostgREST devolve como 400) é uma mudança da migração, para um PR futuro; não é urgente.
+
 ## Pendências
 
 - Limite de taxa para um token HS256 forjado: a função manda o token ao serviço de contas (`/auth/v1/user`), que já se protege; não há limite próprio na função. Fica para depois.

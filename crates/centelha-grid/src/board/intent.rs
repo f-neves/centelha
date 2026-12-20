@@ -28,7 +28,9 @@ use crate::sight::{Viewer, lying_height};
 use crate::tick::{Body, Field, Order};
 use crate::timing::TimingPhase;
 
-/// A versão do formato do evento.
+/// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
+/// mostrar) são da versão 2 ([`EventKind::version`], [`Intent::version`]): cada tipo tem uma versão só, e a v1 está
+/// congelada.
 pub const EVENT_VERSION: u8 = 1;
 
 /// O máximo de pontos de uma rota (o começo incluído).
@@ -171,6 +173,37 @@ pub enum Intent {
         /// O evento.
         seq: u64,
     },
+    /// Esconder a peça dos jogadores (só o Mestre, só peça do Mestre). Com `mark`, a peça que o grupo está vendo
+    /// deixa a marca "visto por último"; sem, some sem rastro. Versão 2.
+    Hide {
+        /// A peça.
+        piece: u32,
+        /// Deixar a marca.
+        mark: bool,
+    },
+    /// Mostrar a peça escondida (só o Mestre): ela volta à regra da visão. Versão 2.
+    Show {
+        /// A peça.
+        piece: u32,
+    },
+    /// Pôr a peça já escondida (só o Mestre, só peça do Mestre): a `colocada` e a `escondida` sem marca numa
+    /// intenção só, para a peça nunca aparecer na vista. Versão 2.
+    PlaceHidden {
+        /// O número da peça nova.
+        piece: u32,
+        /// A peça.
+        body: Piece,
+    },
+}
+
+impl Intent {
+    /// A versão do tipo: 2 para os da fatia d2, 1 para os outros.
+    pub fn version(&self) -> u8 {
+        match self {
+            Self::Hide { .. } | Self::Show { .. } | Self::PlaceHidden { .. } => 2,
+            _ => EVENT_VERSION,
+        }
+    }
 }
 
 /// A entrada de uma peça no relógio pela iniciativa.
@@ -274,6 +307,28 @@ pub enum EventKind {
         /// O evento.
         seq: u64,
     },
+    /// `escondida`: a peça sai da vista dos jogadores; com `mark`, a que o grupo via deixa a marca. Versão 2.
+    Hidden {
+        /// A peça.
+        piece: u32,
+        /// Deixar a marca.
+        mark: bool,
+    },
+    /// `mostrada`: a peça volta à regra da visão. Versão 2.
+    Shown {
+        /// A peça.
+        piece: u32,
+    },
+}
+
+impl EventKind {
+    /// A versão do tipo: 2 para os da fatia d2, 1 para os outros.
+    pub fn version(&self) -> u8 {
+        match self {
+            Self::Hidden { .. } | Self::Shown { .. } => 2,
+            _ => EVENT_VERSION,
+        }
+    }
 }
 
 /// Por que a mesa recusou a intenção. A recusa não muda nada.
@@ -342,6 +397,12 @@ pub enum Refusal {
     NotLast,
     /// Desfazer não se desfaz.
     UndoUndo,
+    /// A peça já está escondida.
+    AlreadyHidden,
+    /// A peça não está escondida.
+    NotHidden,
+    /// A peça de jogador não se esconde (até a vista por jogador).
+    PlayerPiece,
 }
 
 impl fmt::Display for Refusal {
@@ -379,6 +440,9 @@ impl fmt::Display for Refusal {
                 Self::NothingToUndo => "não há o que desfazer",
                 Self::NotLast => "só o último evento que ainda vale se desfaz",
                 Self::UndoUndo => "desfazer não se desfaz",
+                Self::AlreadyHidden => "a peça já está escondida",
+                Self::NotHidden => "a peça não está escondida",
+                Self::PlayerPiece => "a peça de jogador não se esconde",
                 _ => "o combate chegou ao fim da numeração",
             }),
         }
@@ -605,6 +669,23 @@ fn door(
     })
 }
 
+/// Pôr a peça: o número livre, o teto de peças, as medidas e o lugar livre.
+fn place(board: &Board, map: &Map, piece: u32, body: &Piece) -> Result<EventKind, Refusal> {
+    if board.pieces.contains(piece) {
+        return Err(Refusal::Taken);
+    }
+    if board.pieces.len() >= MAX_PIECES {
+        return Err(Refusal::TooMany);
+    }
+    if !body.is_valid() {
+        return Err(Refusal::BadPiece);
+    }
+    if !free(board, map, body.radius, body.pos, None) {
+        return Err(Refusal::Occupied);
+    }
+    Ok(EventKind::Placed { piece, body: *body })
+}
+
 /// A iniciativa: as peças existem, fora do relógio e sem repetir, e o 1d6 de 0 a 6; a entrada a partir do Tick de
 /// agora.
 fn initiative(board: &Board, rolls: &[(u32, i32, u8)]) -> Result<EventKind, Refusal> {
@@ -654,22 +735,42 @@ pub fn validate(
     let kinds = match intent {
         Intent::Place { piece, body } => {
             master(role)?;
-            if board.pieces.contains(*piece) {
-                return Err(Refusal::Taken);
+            vec![place(board, map, *piece, body)?]
+        }
+        Intent::PlaceHidden { piece, body } => {
+            master(role)?;
+            if body.owner != Owner::Master {
+                return Err(Refusal::PlayerPiece);
             }
-            if board.pieces.len() >= MAX_PIECES {
-                return Err(Refusal::TooMany);
+            vec![
+                place(board, map, *piece, body)?,
+                EventKind::Hidden {
+                    piece: *piece,
+                    mark: false,
+                },
+            ]
+        }
+        Intent::Hide { piece, mark } => {
+            master(role)?;
+            let p = own(board, role, *piece)?;
+            if p.owner != Owner::Master {
+                return Err(Refusal::PlayerPiece);
             }
-            if !body.is_valid() {
-                return Err(Refusal::BadPiece);
+            if board.hidden.contains(*piece) {
+                return Err(Refusal::AlreadyHidden);
             }
-            if !free(board, map, body.radius, body.pos, None) {
-                return Err(Refusal::Occupied);
-            }
-            vec![EventKind::Placed {
+            vec![EventKind::Hidden {
                 piece: *piece,
-                body: *body,
+                mark: *mark,
             }]
+        }
+        Intent::Show { piece } => {
+            master(role)?;
+            own(board, role, *piece)?;
+            if !board.hidden.contains(*piece) {
+                return Err(Refusal::NotHidden);
+            }
+            vec![EventKind::Shown { piece: *piece }]
         }
         Intent::Remove { piece } => {
             master(role)?;
@@ -848,7 +949,7 @@ pub fn validate(
         .map(|kind| {
             seq = seq.checked_add(1).ok_or(Refusal::Overflow)?;
             Ok(Event {
-                v: EVENT_VERSION,
+                v: kind.version(),
                 seq,
                 kind,
             })
@@ -860,7 +961,7 @@ pub fn validate(
 /// de ordem, o mapa trocado, a peça que não existe), e aí nada muda. O desfeito não se aplica sozinho: o estado
 /// sem o evento desfeito se refaz pelo histórico ([`replay`]).
 pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyError> {
-    if event.v != EVENT_VERSION {
+    if event.v != event.kind.version() {
         return Err(ApplyError::Version);
     }
     if board.seq.checked_add(1) != Some(event.seq) {
@@ -892,6 +993,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             let out = board.pieces.remove(*piece).is_some();
             if out {
                 board.clock.leave(*piece);
+                board.hidden.remove(*piece);
                 // a ordem da peça e as que miram nela saem junto
                 board.orders = board
                     .orders
@@ -979,6 +1081,15 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             fits
         }
         EventKind::Reverted { .. } => false,
+        EventKind::Hidden { piece, mark } => {
+            let fits = board
+                .pieces
+                .get(*piece)
+                .is_some_and(|p| p.owner == Owner::Master)
+                && !board.hidden.contains(*piece);
+            fits && board.hidden.insert(*piece, *mark).is_none()
+        }
+        EventKind::Shown { piece } => board.hidden.remove(*piece).is_some(),
     }
 }
 
@@ -1063,7 +1174,7 @@ fn still_valid(base: u64, log: &[Event]) -> Result<Vec<u64>, ApplyError> {
     let mut expect = base;
     for e in log {
         expect = expect.checked_add(1).ok_or(ApplyError::Seq)?;
-        if e.v != EVENT_VERSION {
+        if e.v != e.kind.version() {
             return Err(ApplyError::Version);
         }
         if e.seq != expect {

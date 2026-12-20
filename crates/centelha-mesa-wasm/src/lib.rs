@@ -1,6 +1,6 @@
 //! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
 //! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer`,
-//! `aplicar`, e `vista`, `filtrar` e `aplicar_lote`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
+//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero` e `peca_do_numero`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
 //! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
 //! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
 //! (`tools/mesa/fixtures.mjs`).
@@ -54,15 +54,21 @@ pub mod server {
         wire::apply(snapshot, map_json, event_json)
     }
 
-    /// A vista da audiência (`jogadores`) no estado do instantâneo, com a vista anterior (`""` sem ela): o
-    /// `wire::view` (ADR 0018).
+    /// A vista da audiência (`jogadores`) no estado do instantâneo, com a vista anterior (`""` sem ela) e a chave
+    /// do combate em hexadecimal: o `wire::view` (ADR 0018).
     #[wasm_bindgen(js_name = vista)]
-    pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
-        wire::view(snapshot, map_json, audience, previous_json)
+    pub fn view(
+        snapshot: &[u8],
+        map_json: &str,
+        audience: &str,
+        previous_json: &str,
+        key_hex: &str,
+    ) -> String {
+        wire::view(snapshot, map_json, audience, previous_json, key_hex)
     }
 
-    /// O lote da audiência depois dos eventos de uma intenção, com a vista que o servidor guardou (`""` sem ela):
-    /// o `wire::filter` (ADR 0018, fatia b).
+    /// O lote da audiência depois dos eventos de uma intenção, com a vista que o servidor guardou (`""` sem ela) e
+    /// a chave do combate: o `wire::filter` (ADR 0018, fatia b).
     #[wasm_bindgen(js_name = filtrar)]
     pub fn filter(
         previous_json: &str,
@@ -70,8 +76,30 @@ pub mod server {
         map_json: &str,
         audience: &str,
         events_json: &str,
+        key_hex: &str,
     ) -> String {
-        wire::filter(previous_json, snapshot, map_json, audience, events_json)
+        wire::filter(
+            previous_json,
+            snapshot,
+            map_json,
+            audience,
+            events_json,
+            key_hex,
+        )
+    }
+
+    /// O número que a audiência vê para a peça do motor, pela chave do combate: o `wire::audience_number` (ADR
+    /// 0018, item 13). Para o servidor juntar o nome e a arte da tabela à peça da vista.
+    #[wasm_bindgen(js_name = numero)]
+    pub fn audience_number(key_hex: &str, audience: &str, piece: u32) -> String {
+        wire::audience_number(key_hex, audience, piece)
+    }
+
+    /// A volta: a peça do motor que a audiência vê com o número, sem olhar o tabuleiro: o
+    /// `wire::piece_of_number`. Quem decide se a peça existe é a intenção.
+    #[wasm_bindgen(js_name = peca_do_numero)]
+    pub fn piece_of_number(key_hex: &str, audience: &str, number: u32) -> String {
+        wire::piece_of_number(key_hex, audience, number)
     }
 
     /// O lote aplicado à vista, como o navegador do jogador faz: o `wire::apply_batch`. Fica aqui para as fixtures

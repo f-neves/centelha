@@ -493,8 +493,9 @@ fn the_snapshot_is_of_one_map() {
     );
     // as mesmas portas, mas revelada a comum
     let mut bytes = fake(Doors::new(&map));
-    let at = bytes.len() - 8;
-    assert_eq!(&bytes[at..], &[0, 0, 0, 2, 1, 0, 0, 0]);
+    // as portas, as ordens (nenhuma) e as escondidas (nenhuma) no fim
+    let at = bytes.len() - 9;
+    assert_eq!(&bytes[at..], &[0, 0, 0, 2, 1, 0, 0, 0, 0]);
     bytes[at + 2] = 1;
     assert_eq!(Board::read(&bytes, &map), Err(BoardError::MapMismatch));
     // e revelada a secreta, que vale
@@ -556,7 +557,7 @@ fn plain_piece() -> Vec<u8> {
     out
 }
 
-/// O arquivo inteiro com o relógio e as peças dados, sem portas.
+/// O arquivo inteiro com o relógio e as peças dados, sem portas, sem ordens e sem escondidas.
 fn file(clock: &[u8], pieces: &[(u32, Vec<u8>)]) -> Vec<u8> {
     let mut out = head();
     out.extend_from_slice(clock);
@@ -566,8 +567,8 @@ fn file(clock: &[u8], pieces: &[(u32, Vec<u8>)]) -> Vec<u8> {
         out.extend(leb(u64::from(*id)));
         out.extend_from_slice(p);
     }
-    // sem ordens pendentes
-    out.push(0);
+    // sem ordens pendentes e sem escondidas
+    out.extend([0, 0]);
     out
 }
 
@@ -601,10 +602,11 @@ fn the_broken_files() {
         (b"CG".to_vec(), BoardError::Magic),
         (edit(0, b'X'), BoardError::Magic),
         (edit(3, VERSION + 1), BoardError::Version(VERSION + 1)),
-        // sem a contagem das ordens, acaba no meio; sem mais um byte, a peça já não cabe na contagem; cortado
-        // antes da contagem do relógio, acaba no meio
+        // sem a contagem das escondidas, ou também sem a das ordens, acaba no meio; sem mais um byte, a peça já não
+        // cabe na contagem; cortado antes da contagem do relógio, acaba no meio
         (plain[..plain.len() - 1].to_vec(), BoardError::Truncated),
-        (plain[..plain.len() - 2].to_vec(), BoardError::Count),
+        (plain[..plain.len() - 2].to_vec(), BoardError::Truncated),
+        (plain[..plain.len() - 3].to_vec(), BoardError::Count),
         (plain[..15].to_vec(), BoardError::Truncated),
         (plain[..10].to_vec(), BoardError::Truncated),
         ([plain.clone(), vec![0]].concat(), BoardError::Trailing),
@@ -700,8 +702,9 @@ fn the_broken_files() {
     let in_clock = [vec![1, 0, 1], idle_clock_piece(4)].concat();
     let ordered = |orders: &[u8]| {
         let mut f = file(&in_clock, &[(4, plain_piece()), (6, plain_piece())]);
-        f.pop();
+        f.truncate(f.len() - 2);
         f.extend_from_slice(orders);
+        f.push(0);
         f
     };
     let go_to =
@@ -754,6 +757,39 @@ fn the_broken_files() {
             BoardError::Count,
         ),
     ]);
+    // as escondidas (fatia d2): a peça 4 do Mestre e a 6 de um jogador, e a lista trocada no fim do arquivo
+    let mut player = plain_piece();
+    player[11] = 1;
+    player.insert(12, 7);
+    let hidden = |list: &[u8]| {
+        let mut f = file(&NO_CLOCK, &[(4, plain_piece()), (6, player.clone())]);
+        f.pop();
+        f.extend_from_slice(list);
+        f
+    };
+    assert!(Board::decode(&hidden(&[0])).is_ok());
+    let read = Board::decode(&hidden(&[1, 4, 1])).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(read.hidden().get(4), Some(&true));
+    assert_eq!(read.encode().ok(), Some(hidden(&[1, 4, 1])));
+    cases.extend([
+        // a marca fora da lista, a peça que não existe, a de jogador, a repetida e fora de ordem
+        (hidden(&[1, 4, 2]), BoardError::Invalid),
+        (hidden(&[1, 5, 0]), BoardError::Invalid),
+        (hidden(&[1, 6, 0]), BoardError::Invalid),
+        (hidden(&[2, 4, 0, 4, 0]), BoardError::Order),
+        // a contagem que não cabe
+        (hidden(&[2, 4, 0]), BoardError::Count),
+    ]);
+    // a versão 1 acaba nas ordens e dá o estado sem escondida; com a lista, sobra
+    let mut v1 = plain.clone();
+    v1[3] = 1;
+    v1.pop();
+    let old = Board::decode(&v1).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(old.hidden().is_empty());
+    assert_eq!(old.encode().ok(), Some(plain.clone()));
+    let mut f = plain.clone();
+    f[3] = 1;
+    cases.push((f, BoardError::Trailing));
     for (bytes, want) in &cases {
         assert_eq!(Board::decode(bytes).err(), Some(*want), "{bytes:?}");
     }

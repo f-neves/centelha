@@ -19,13 +19,15 @@
 //!
 //! O instantâneo e o hash que as chamadas devolvem são só do Mestre e do servidor (ADR 0017, item 7): o
 //! instantâneo traz as portas secretas, e o hash muda quando o Mestre abre uma secreta longe da vista. Ao jogador
-//! vai a vista (ADR 0018), e só depois da fatia d, com o número próprio da peça por audiência.
+//! vai a vista (ADR 0018), com o número da peça da audiência pela chave do combate (`super::number`), e só
+//! depois da fatia d inteira.
 
 use std::fmt;
 
 use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter as filter_view,
 };
+use super::number::{Key, renumber_batch, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
     ApplyError, Board, BoardError, EVENT_VERSION, Entering, Event, EventKind, Intent, MAX_PIECES,
@@ -451,6 +453,8 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
         EventKind::Reverted { .. } => "desfeito",
+        EventKind::Hidden { .. } => "escondida",
+        EventKind::Shown { .. } => "mostrada",
     }
 }
 
@@ -514,8 +518,14 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(o, body);
         }
-        EventKind::Removed { piece } => {
+        EventKind::Removed { piece } | EventKind::Shown { piece } => {
             o.key("peca").int(i64::from(*piece));
+        }
+        EventKind::Hidden { piece, mark } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("marca")
+                .flag(*mark);
         }
         EventKind::Moved { piece, path, cost } => {
             o.key("peca").int(i64::from(*piece));
@@ -628,6 +638,9 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Order { .. } => "ordem",
         Intent::CloseTick => "fechar_tick",
         Intent::Undo { .. } => "desfazer",
+        Intent::Hide { .. } => "esconder",
+        Intent::Show { .. } => "mostrar",
+        Intent::PlaceHidden { .. } => "por_escondida",
     }
 }
 
@@ -636,15 +649,16 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
     let mut o = Out::default();
     o.open()
         .key("v")
-        .int(i64::from(EVENT_VERSION))
+        .int(i64::from(i.version()))
         .key("tipo")
         .word(intent_name(i));
     match i {
-        Intent::Place { piece, body } => {
+        Intent::Place { piece, body } | Intent::PlaceHidden { piece, body } => {
             o.key("peca").int(i64::from(*piece)).key("corpo");
             write_piece(&mut o, body);
         }
         Intent::Remove { piece }
+        | Intent::Show { piece }
         | Intent::GiveUp { piece }
         | Intent::Dropped { piece }
         | Intent::NoTarget { piece } => {
@@ -730,6 +744,12 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::CloseTick => {}
         Intent::Undo { seq } => {
             o.key("evento").big(*seq);
+        }
+        Intent::Hide { piece, mark } => {
+            o.key("peca")
+                .int(i64::from(*piece))
+                .key("marca")
+                .flag(*mark);
         }
     }
     o.close();
@@ -891,22 +911,36 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     })
 }
 
-/// O envelope: o objeto, o `v` igual a 1 e o `tipo`, entre os nomes dados.
+/// A versão do tipo de evento ou de intenção de nome `name`: 2 para os da fatia d2 do ADR 0018, 1 para os outros.
+fn name_version(name: &str) -> u8 {
+    match name {
+        "escondida" | "mostrada" | "esconder" | "mostrar" | "por_escondida" => 2,
+        _ => EVENT_VERSION,
+    }
+}
+
+/// O envelope: o objeto, o `v` (1 ou 2) e o `tipo`, entre os nomes dados, com o `v` igual à versão do tipo (cada
+/// tipo tem uma versão só).
 fn head<'a>(v: &'a Json, within: &'static str, names: &[&str]) -> Result<&'a str, WireError> {
     let Json::Object(list) = v else {
         return Err(WireError::WrongType(within));
     };
-    match list.iter().find(|(k, _)| k == "v") {
+    let version = match list.iter().find(|(k, _)| k == "v") {
         None => return Err(WireError::MissingField("v")),
-        Some((_, Json::Int(n))) if *n == i64::from(EVENT_VERSION) => {}
+        Some((_, Json::Int(n @ (1 | 2)))) => *n,
         Some((_, Json::Int(_))) => return Err(WireError::Version),
         Some(_) => return Err(WireError::WrongType("v")),
-    }
-    match list.iter().find(|(k, _)| k == "tipo") {
-        None => Err(WireError::MissingField("tipo")),
-        Some((_, Json::Str(s))) if names.contains(&s.as_str()) => Ok(s.as_str()),
-        Some((_, Json::Str(_))) => Err(WireError::BadValue("tipo")),
-        Some(_) => Err(WireError::WrongType("tipo")),
+    };
+    let name = match list.iter().find(|(k, _)| k == "tipo") {
+        None => return Err(WireError::MissingField("tipo")),
+        Some((_, Json::Str(s))) if names.contains(&s.as_str()) => s.as_str(),
+        Some((_, Json::Str(_))) => return Err(WireError::BadValue("tipo")),
+        Some(_) => return Err(WireError::WrongType("tipo")),
+    };
+    if version == i64::from(name_version(name)) {
+        Ok(name)
+    } else {
+        Err(WireError::Version)
     }
 }
 
@@ -1045,7 +1079,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 11] = [
+const EVENT_NAMES: [&str; 13] = [
     "colocada",
     "retirada",
     "movida",
@@ -1057,6 +1091,8 @@ const EVENT_NAMES: [&str; 11] = [
     "ordem",
     "tick",
     "desfeito",
+    "escondida",
+    "mostrada",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1119,7 +1155,7 @@ fn event_from(v: &Json) -> Result<Event, WireError> {
     let kind = kind_from(v, name, &["v", "seq", "tipo"], true)?;
     let seq = seq_of(v)?;
     Ok(Event {
-        v: EVENT_VERSION,
+        v: kind.version(),
         seq,
         kind,
     })
@@ -1145,6 +1181,8 @@ fn kind_from(
         "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos"],
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
+        "escondida" => &["peca", "marca"],
+        "mostrada" => &["peca"],
         _ => &[],
     };
     Ok(if name == "relogio" {
@@ -1207,6 +1245,13 @@ fn kind_from(
                 order: read_order(f.get("ordem")?)?,
             },
             "tick" => read_tick(&f, with_positions)?,
+            "escondida" => EventKind::Hidden {
+                piece: f.u32("peca")?,
+                mark: f.flag("marca")?,
+            },
+            "mostrada" => EventKind::Shown {
+                piece: f.u32("peca")?,
+            },
             _ => EventKind::Reverted {
                 seq: f.big("evento")?,
             },
@@ -1296,7 +1341,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 18] = [
+const INTENT_NAMES: [&str; 21] = [
     "por",
     "tirar",
     "mover",
@@ -1315,6 +1360,9 @@ const INTENT_NAMES: [&str; 18] = [
     "ordem",
     "fechar_tick",
     "desfazer",
+    "esconder",
+    "mostrar",
+    "por_escondida",
 ];
 
 /// Lê uma intenção, com até [`MAX_JSON_BYTES`].
@@ -1322,7 +1370,8 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
     let v = json::parse_strict(text, MAX_JSON_BYTES)?;
     let name = head(&v, "intencao", &INTENT_NAMES)?;
     let keys: &[&str] = match name {
-        "por" => &["peca", "corpo"],
+        "por" | "por_escondida" => &["peca", "corpo"],
+        "esconder" => &["peca", "marca"],
         "mover" => &["peca", "rota", "visto"],
         "reposicionar" => &["peca", "destino"],
         "virar" => &["peca", "direcao"],
@@ -1415,6 +1464,17 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             order: read_order(f.get("ordem")?)?,
         },
         "fechar_tick" => Intent::CloseTick,
+        "por_escondida" => Intent::PlaceHidden {
+            piece: f.u32("peca")?,
+            body: read_piece(f.get("corpo")?)?,
+        },
+        "esconder" => Intent::Hide {
+            piece: f.u32("peca")?,
+            mark: f.flag("marca")?,
+        },
+        "mostrar" => Intent::Show {
+            piece: f.u32("peca")?,
+        },
         _ => Intent::Undo {
             seq: f.big("evento")?,
         },
@@ -2089,6 +2149,9 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NothingToUndo => "nada_a_desfazer",
         Refusal::NotLast => "nao_e_o_ultimo",
         Refusal::UndoUndo => "desfazer_desfeito",
+        Refusal::AlreadyHidden => "ja_escondida",
+        Refusal::NotHidden => "nao_escondida",
+        Refusal::PlayerPiece => "peca_de_jogador",
     };
     plain.to_string()
 }
@@ -2378,22 +2441,48 @@ fn read_audience(a: &str) -> Result<Audience, Fail> {
     }
 }
 
+/// A chave do combate (ADR 0018, item 13): 32 dígitos hexadecimais minúsculos. A frase do erro não repete o
+/// texto recebido.
+fn read_key(text: &str) -> Result<Key, Fail> {
+    Key::from_hex(text).ok_or_else(|| {
+        Fail::new(
+            "chave_invalida",
+            "a chave do combate tem 32 dígitos hexadecimais minúsculos",
+        )
+    })
+}
+
+/// A vista anterior guardada, nos números da audiência, de volta aos números do motor.
+fn read_previous(previous_json: &str, key: &Key, audience: Audience) -> Result<Option<View>, Fail> {
+    if previous_json.is_empty() {
+        return Ok(None);
+    }
+    let v = view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?;
+    Ok(Some(renumber_view(&v, &|n| to_engine(key, audience, n))))
+}
+
 /// A vista da audiência (`jogadores`) no estado do instantâneo, com a memória da vista anterior
 /// (`previous_json`, a `vista` que esta chamada devolveu da última vez, ou `""` sem ela: a primeira vez, ou
-/// quando o servidor a perdeu, e a vista sai sem memória). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`:
-/// a vista anterior que não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela.
-/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018, item 3).
-pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str) -> String {
+/// quando o servidor a perdeu, e a vista sai sem memória), nos números da audiência pela chave do combate
+/// (`key_hex`, [`super::number`]). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`: a vista anterior que
+/// não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela; a chave fora da grafia dá
+/// `chave_invalida`. A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018,
+/// item 3).
+pub fn view(
+    snapshot: &[u8],
+    map_json: &str,
+    audience: &str,
+    previous_json: &str,
+    key_hex: &str,
+) -> String {
     let run = || -> Result<String, Fail> {
         let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
         let map = read_map(map_json)?;
         let board = Board::read(snapshot, &map)?;
-        let previous = if previous_json.is_empty() {
-            None
-        } else {
-            Some(view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?)
-        };
+        let previous = read_previous(previous_json, &key, audience)?;
         let v = project(&board, &map, audience, previous.as_ref());
+        let v = renumber_view(&v, &|id| to_audience(&key, audience, id));
         let mut o = Out::default();
         o.open().key("vista");
         write_view(&mut o, &v);
@@ -2408,25 +2497,27 @@ pub fn view(snapshot: &[u8], map_json: &str, audience: &str, previous_json: &str
 /// servidor guardou da última vez para a audiência (`""` sem ela), `snapshot` o estado depois da intenção e
 /// `events_json` a lista dos eventos dela, como a do histórico. Devolve `{"lote","vista","hash_visao"}`, com o
 /// `lote` `null` quando não há o que mandar (o servidor não grava, e o `aseq` não anda), ou `{"erro","frase"}`.
-/// A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
+/// Os números das peças são os da audiência, pela chave do combate (`key_hex`), como na [`view`]: a conta é
+/// feita nos números do motor, e a vista nova e o lote saem renumerados. A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente.
 pub fn filter(
     previous_json: &str,
     snapshot: &[u8],
     map_json: &str,
     audience: &str,
     events_json: &str,
+    key_hex: &str,
 ) -> String {
     let run = || -> Result<String, Fail> {
         let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
         let map = read_map(map_json)?;
         let board = Board::read(snapshot, &map)?;
-        let previous = if previous_json.is_empty() {
-            None
-        } else {
-            Some(view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?)
-        };
+        let previous = read_previous(previous_json, &key, audience)?;
         let events = log_from_json(events_json).map_err(|e| Fail::new("eventos_invalidos", e))?;
         let (batch, v) = filter_view(previous.as_ref(), &board, &map, audience, &events);
+        let forward = |id| to_audience(&key, audience, id);
+        let v = renumber_view(&v, &forward);
+        let batch = batch.map(|b| renumber_batch(&b, &forward));
         let mut o = Out::default();
         o.open().key("lote");
         match &batch {
@@ -2438,6 +2529,42 @@ pub fn filter(
         o.key("vista");
         write_view(&mut o, &v);
         o.key("hash_visao").word(&view_hash_text(&v));
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// O número que a audiência vê para a peça `piece` do motor, pela chave do combate: `{"numero"}`, ou
+/// `{"erro","frase"}` com `audiencia_invalida`, `audiencia_reservada` ou `chave_invalida`. Para o servidor juntar
+/// o nome e a arte da tabela (que guarda o número do motor) à peça da vista.
+pub fn audience_number(key_hex: &str, audience: &str, piece: u32) -> String {
+    let run = || -> Result<String, Fail> {
+        let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
+        let mut o = Out::default();
+        o.open()
+            .key("numero")
+            .int(i64::from(to_audience(&key, audience, piece)));
+        o.close();
+        finish(o)
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
+/// A volta: a peça do motor que a audiência vê como `number`, para ler a intenção do jogador (fatia c). Devolve
+/// `{"peca"}` para qualquer número, sem olhar o tabuleiro, ou `{"erro","frase"}` com `audiencia_invalida`,
+/// `audiencia_reservada` ou `chave_invalida`. Quem decide se a peça existe é a intenção: para o jogador, a peça que
+/// não existe e a de outro dão a mesma recusa (`nao_e_sua`), e assim o número de peça nenhuma e o de uma peça que
+/// ele não vê dão a mesma resposta final.
+pub fn piece_of_number(key_hex: &str, audience: &str, number: u32) -> String {
+    let run = || -> Result<String, Fail> {
+        let audience = read_audience(audience)?;
+        let key = read_key(key_hex)?;
+        let mut o = Out::default();
+        o.open()
+            .key("peca")
+            .int(i64::from(to_engine(&key, audience, number)));
         o.close();
         finish(o)
     };

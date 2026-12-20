@@ -9,6 +9,7 @@
 //!   não revelada é muro para o grupo, mesmo aberta. A peça de fora do grupo vai quando alguma peça do grupo a vê,
 //!   e só com os campos do corpo. Antes da conta dos raios, o índice de cada olho ([`Sight::eye`]) descarta o par
 //!   que muros de altura cheia tapam nos dois sentidos, sem mudar a resposta;
+//! - **a peça escondida** (fatia d2) nunca vai à vista, mesmo à vista de uma peça do grupo;
 //! - **as portas** são as aberturas do mapa dos jogadores, cada uma com o estado que o grupo conhece: o de agora,
 //!   quando alguma peça do grupo vê o meio do vão ([`sees_gap_middle`], "Porta vista de longe (19/12/2026)", na
 //!   DECISOES); o da vista anterior, quando não vê; e o do mapa dos jogadores, quando não há vista anterior. A
@@ -16,7 +17,9 @@
 //!   revela uma porta secreta (o mapa dos jogadores separa os pedaços que a escondiam);
 //! - **as marcas** ([`LastSeen`]): a peça de fora do grupo que estava na vista anterior e saiu da vista deixa a
 //!   marca, com a posição e o Tick daquela vista. A marca fica até a peça voltar à vista. A peça que some do
-//!   tabuleiro enquanto está à vista não deixa marca; a que some longe da vista deixa a marca onde estava.
+//!   tabuleiro enquanto está à vista não deixa marca; a que some longe da vista deixa a marca onde estava. A peça
+//!   escondida à vista deixa a marca só se o Mestre escolheu (a `marca` da `escondida`); a escondida longe da vista
+//!   mantém a marca que havia.
 //!
 //! A memória (as marcas e as portas conhecidas) vem só da vista anterior, que o servidor guarda por audiência:
 //! não entra no `Board` nem no instantâneo. Sem a vista anterior (a primeira vez, ou o servidor a perdeu), a vista
@@ -26,8 +29,8 @@
 //! O hash da vista ([`View::hash`]) é o XXH64 dos bytes canônicos ([`View::write`]), como o do estado: o navegador
 //! escreve a vista que tem pelo mesmo motor e confere. O JSON da vista é o do `board::wire`.
 //!
-//! Até a fatia d (o número próprio da peça por audiência), a vista não vai a nenhum jogador: o número da peça,
-//! que é o do motor, diz quantas peças o Mestre já pôs (ADR 0018).
+//! A projeção trabalha nos números do motor. As chamadas do `board::wire` saem com o número da audiência
+//! (`super::number`, ADR 0018, item 13), e até a fatia d inteira a vista não vai a nenhum jogador.
 
 use std::collections::BTreeSet;
 
@@ -77,7 +80,7 @@ pub struct Own {
 /// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeenPiece {
-    /// O número da peça (o do motor, até a fatia d).
+    /// O número da peça: o do motor na projeção, o da audiência na saída do `board::wire`.
     pub piece: u32,
     /// O centro, em cm.
     pub pos: Point,
@@ -186,7 +189,7 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
                 order: board.orders().get(id).cloned(),
             };
             pieces.push(body(id, p, Some(own)));
-        } else {
+        } else if !board.hidden().contains(id) {
             let v = viewer(&ground, p);
             let mut own_eye: Option<Eye> = None;
             let seen = party.iter().zip(eyes.iter_mut()).any(|(&w, eye)| {
@@ -215,12 +218,16 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     let mut marks: Vec<LastSeen> = Vec::new();
     if let Some(prev) = previous {
         marks.extend(prev.marks.iter().filter(|m| !seen.contains(&m.piece)));
-        // a peça que estava à vista e saiu dela; a que sumiu do tabuleiro à vista não deixa marca
+        // a peça que estava à vista e saiu dela; a que sumiu do tabuleiro à vista não deixa marca, nem a escondida
+        // sem marca
         marks.extend(
             prev.pieces
                 .iter()
                 .filter(|q| {
-                    q.own.is_none() && !seen.contains(&q.piece) && board.pieces().contains(q.piece)
+                    q.own.is_none()
+                        && !seen.contains(&q.piece)
+                        && board.pieces().contains(q.piece)
+                        && board.hidden().get(q.piece) != Some(&false)
                 })
                 .map(|q| LastSeen {
                     piece: q.piece,
