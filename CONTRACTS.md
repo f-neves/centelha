@@ -544,6 +544,8 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - do servidor (`service_role`): `grid_carregar_vista` (o `grid_carregar` mais a chave, a vista guardada e o `aseq`; com `repetida`, sem a chave e sem a vista) e `grid_anexar_com_vista` (o `grid_anexar_eventos` mais a projeção, na mesma transação e sob a mesma trava: lote nulo não grava nada, não anda o `aseq` e não manda mensagem; com lote, anda o `aseq`, guarda o lote e a vista, poda e manda o Broadcast).
 - internas: `grid_membro_do_combate`, `grid_ouve_topico` (a da política), o gatilho `grid_combate_nasce` e dois pontos de extensão do nome e da arte (`grid_aparencias_atuais`, `grid_atualizar_aparencias`), que `grid-aparencia.sql` troca.
 
+**O evento versão 2** (`supabase/migracoes/grid-evento-v2.sql`, com volta e confere): o CHECK de `grid_evento` de `grid-mesa.sql` só aceitava `"v":1`; a fatia d do Grid trouxe eventos de versão 2 (`escondida`, `mostrada`, `aliado`, `sem_aliado`). A migração o troca por um que aceita a versão como inteiro 1 ou 2, as versões que o motor conhece (a palavra final é do motor); cada versão nova pede uma migração, e os testes da função, que passam a partida inteira das fixtures, quebram no CI no dia em que o motor trouxer uma que o banco não aceita. Só relaxa uma tabela do Grid.
+
 **O canal:** tópico privado `combate:<id>:jogadores` (o grupo, com a TV; `combate:<id>:j:<membro>` fica reservado). Só o banco envia, por `realtime.send` dentro da transação: `{"a": aseq, "h": hash_visao, "n": nseq, "l": "<lote em texto>"}`, o lote como cadeia para chegar com os mesmos bytes, e sem `l` quando passa de 128 KiB (o Broadcast do plano gratuito aceita 256 KB: o cliente busca por `grid_lotes_desde`). Quem recebe é decidido por uma política em `realtime.messages`, a única linha fora das tabelas `grid_`:
 
 ```sql
@@ -565,7 +567,9 @@ Só `for select` (ninguém envia em `combate:`) e restrita ao padrão do nosso t
 
 **Monta:** `cargo xtask mesa --funcao` grava `target/mesa/funcao/` (a função, a cola e o WebAssembly em base64, no `wasm_embutido.ts`: o `static_files` do Supabase não passa pelo `--use-api`). Os testes e o `index.ts` ficam de fora do que não é fonte: `*.test.ts` e `teste_*` não vão para o pacote.
 
-**Prova:** `supabase/tests/funcao.sh` (job `Função da mesa` do CI): um Postgres com a migração, o PostgREST de verdade e o `deno test` no Deno 2.1.4 (o do Edge); a partida das fixtures da mesa passa pela função e o instantâneo e o hash gravados têm de ser os das fixtures, byte a byte; e a função montada (com o WebAssembly embutido) serve a mesma partida como servidor.
+**A projeção para os jogadores** (ADR 0018, `projecao.ts`): depois de cada intenção aceita, `filtrar` sobre o estado novo, com a vista que o banco guardou e a chave do combate, e `grid_anexar_com_vista` grava os eventos, o lote e a vista numa transação. Lote nulo não grava nem manda mensagem. A falha do `filtrar` (fora `vista_invalida`, que se refaz com `""`) recusa tudo: 500 `projecao`, nada gravado. A chave nunca sai da função. Medida de CPU no pior caso: de 90 a 105 ms por intenção (`custo.test.ts`, teto de 600 ms).
+
+**Prova:** `supabase/tests/funcao.sh` (job `Função da mesa` do CI): um Postgres com as migrações, o PostgREST de verdade e o `deno test` no Deno 2.1.4 (o do Edge); a partida das fixtures da mesa passa pela função e o instantâneo e o hash gravados têm de ser os das fixtures, byte a byte; e a função montada (com o WebAssembly embutido) serve a mesma partida como servidor.
 
 ## centelha-app
 

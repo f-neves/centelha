@@ -182,7 +182,7 @@ select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-00000
   '[{"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');          -- sem a versão
 select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
-  '[{"v":2,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');    -- versão 2
+  '[{"v":100,"seq":2,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');    -- versão fora de 1 a 99 (a 2 vale: grid-evento-v2.sql)
 select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000003',
   '[3]', 'BAUG', '3333333333333333', false)$$, '23514');                                    -- não é objeto
@@ -230,6 +230,33 @@ select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-00000
 select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
   'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000007',
   '[{"v":1,"seq":2.0,"tipo":"colocada"}]', 'BAUG', '3333333333333333', false)$$, '23514');
+
+-- A versão do evento é 1 ou 2 (a fatia d do Grid trouxe eventos de versão 2: o
+-- CHECK de `grid-mesa.sql` só aceitava a 1, e `grid-evento-v2.sql` o relaxa). A verdadeira
+-- conferência da versão é do motor. A aceita é desfeita no fim (o roteiro segue em seq 1).
+reset role;
+create or replace function t.versao_aceita(v text) returns void language plpgsql as $f$
+begin
+  perform public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
+    'aaaaaaaa-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-0000000000a9',
+    ('[{"v":' || v || ',"seq":2,"tipo":"escondida"}]')::jsonb, 'BAUG', '3333333333333333', false);
+  raise exception 'aceita';
+end $f$;
+set role service_role;
+select t.erro($$select t.versao_aceita('2')$$, 'P0001');     -- a nossa exceção 'aceita': entrou, e foi desfeita
+select t.erro($$select t.versao_aceita('1')$$, 'P0001');
+select t.erro($$select t.versao_aceita('3')$$, '23514');      -- a próxima versão do motor pede migração
+select t.erro($$select t.versao_aceita('99')$$, '23514');
+select t.erro($$select t.versao_aceita('0')$$, '23514');
+select t.erro($$select t.versao_aceita('100')$$, '23514');
+select t.erro($$select t.versao_aceita('-1')$$, '23514');
+select t.erro($$select t.versao_aceita('"2"')$$, '23514');
+select t.erro($$select t.versao_aceita('2.0')$$, '23514');
+select t.erro($$select t.versao_aceita('null')$$, '23514');
+select t.erro($$select t.versao_aceita('[2]')$$, '23514');
+select t.ok((select seq from public.grid_combate where id = :combate) = 1
+  and (select count(*) from public.grid_evento where combate_id = :combate) = 1,
+  'nenhuma das versões deixou evento: o roteiro segue em seq 1');
 
 -- Um `desfeito` torto desfaz o lote inteiro e não apaga base nenhum.
 select t.erro($$select public.grid_anexar_eventos('dddddddd-0000-0000-0000-000000000001', 1,
