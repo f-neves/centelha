@@ -109,3 +109,10 @@ Cada migração é uma transação, e cada `*-volta.sql` também. Tudo com o log
    curl -X DELETE "<url>/rest/v1/mesas?id=eq.<id>" -H "apikey: <chave publicável>" -H "authorization: Bearer <token do Mestre>"
    ```
    (o `on delete cascade` leva mapa, combate, eventos, bases, peças, chave, vista, lotes e escolhas). Depois, a contagem de leitura das onze tabelas tem de dar 0.
+
+## A prova real da tela do Mestre (tarefa 136)
+
+- `prova-tela.mjs`: abre a página `mesa/combate/?id=` **publicada** num navegador de prova (WebGL por software) com a sessão de uma conta de teste, contra o projeto real. Cria uma mesa de teste ("PROVA tela 136 (apagar)"), o mapa e um combate; passa uns 12 gestos do Mestre pela tela (a função `mesa-intencao`); faz o Mestre agir "em outra tela" (a mesma função, por script) para o canal e a leitura por número entregarem; confere o estado da tela com o do banco (`grid_visao_atual`); mede o tempo do gesto até a resposta aplicada e do evento de fora até a tela; e **apaga a mesa** no fim (o cascade leva o resto), conferindo que não sobra linha em `grid_*`.
+- `node tools/mesa-banco/prova-tela.mjs --url https://<ref>.supabase.co --chave <chave publicável> --mestre <arquivo do token.mjs> --site https://<site>/<base>/`. O token vale 1 h e só vai para o `localStorage` do navegador da prova (sessão sem renovação); o script recusa token com menos de 10 minutos e não o imprime. A origem do site tem de estar em `MESA_ORIGENS` da função.
+- Também registra as mensagens do canal (o evento e o estado, nunca o token): é onde se vê um `MissingPartition` na primeira entrada e a nova tentativa.
+
