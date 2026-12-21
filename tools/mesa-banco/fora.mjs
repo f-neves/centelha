@@ -28,8 +28,9 @@ export function julgar({ aseqAntes, aseqDepois, lotes, t0, chegou, marca, seq })
   const lido = Number.isInteger(aseqAntes) && Number.isInteger(aseqDepois);
   if (!lido) falhas.push("não consegui ler o aseq dos jogadores (grid_visao_jogador)");
   const andou = lido ? aseqDepois > aseqAntes : null;
-  // o lote deste evento: o `a` dele cai entre o aseq de antes (exclusive) e o de depois (inclusive); sem o `a`, vale o primeiro
-  const doEvento = lotes.find((l) => (Number.isInteger(l.a) ? l.a > aseqAntes && l.a <= aseqDepois : true));
+  // o lote deste evento: o `a` dele cai entre o aseq de antes (exclusive) e o de depois (inclusive). O servidor sempre manda
+  // o `a`; lote sem ele não casa com evento nenhum.
+  const doEvento = lotes.find((l) => Number.isInteger(l.a) && l.a > aseqAntes && l.a <= aseqDepois);
   const loteMs = doEvento ? doEvento.w - t0 : null;
   let nota = "";
   if (andou === true) {

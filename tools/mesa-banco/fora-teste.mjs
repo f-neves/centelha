@@ -17,4 +17,4 @@ caso("não andou e a tela nunca chegou", { aseqAntes: 6, aseqDepois: 6, lotes: [
 caso("o lote é de outro evento (a fora do intervalo): conta como ausente", { aseqAntes: 5, aseqDepois: 6, lotes: [{ a: 5, w: 1100 }], chegou: true, marca: 25000 }, { falhas: 1, via: "pulso" });
 caso("não andou, mas chegou lote de outro: nota, sem falha", { aseqAntes: 6, aseqDepois: 6, lotes: [{ a: 6, w: 1100 }], chegou: true, marca: 25000 }, { falhas: 0, via: "pulso", andou: false });
 caso("o aseq não leu: falha", { aseqAntes: null, aseqDepois: null, lotes: [], chegou: true, marca: 1100 }, { falhas: 1, andou: null });
-caso("lote sem o campo a: vale o primeiro", { aseqAntes: 5, aseqDepois: 6, lotes: [{ w: 1200 }], chegou: true, marca: 1300 }, { falhas: 0, via: "lote", loteMs: 200 });
+caso("lote sem o campo a: não casa com evento nenhum", { aseqAntes: 5, aseqDepois: 6, lotes: [{ w: 1200 }], chegou: true, marca: 1300 }, { falhas: 1, via: "pulso", loteMs: null });

@@ -10,7 +10,7 @@
 // evento é registrado como "sem lote, pelo desenho". O veredito está em `fora.mjs` (testado por `fora-teste.mjs`).
 //
 //   node tools/mesa-banco/prova-tela.mjs --url https://<ref>.supabase.co --chave <chave publicável> \
-//        --mestre <arquivo do token> --site https://<site>/<base>/ [--tela <pasta do dist, só para a prova local>]
+//        --mestre <arquivo do token> --site https://<site>/<base>/
 //
 // O arquivo do token vem do `token.mjs`, rodado pelo dono da conta. Este script não pede senha, não imprime o token e
 // só o põe no `localStorage` do navegador da prova (a sessão sem renovação: o token vale 1 h, e a prova leva uns 3
@@ -224,7 +224,7 @@ try {
       const tabelas = [["mesas", "id", mesa], ["grid_mapa", "mesa_id", mesa]];
       if (combate) {
         tabelas.push(["grid_peca", "combate_id", combate], ["grid_combate", "id", combate]);
-        for (const t of ["grid_evento", "grid_intencao", "grid_vista", "grid_vista_peca", "grid_lote", "grid_base", "grid_chave"]) tabelas.push([t, "combate_id", combate]);
+        for (const t of ["grid_evento", "grid_intencao", "grid_vista", "grid_vista_peca", "grid_lote", "grid_base", "grid_chave", "grid_aparencia"]) tabelas.push([t, "combate_id", combate]);
       }
       const legiveis = [];
       for (const [t, col, id] of tabelas) {
