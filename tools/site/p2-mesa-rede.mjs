@@ -107,6 +107,8 @@ export function installFakeMesa(fakeAuth) {
     reads: [],
     joins: [],
     beats: 0,
+    mute: false,
+    system: 'pgr',
     problems: [],
   });
 
@@ -165,7 +167,7 @@ export function installFakeMesa(fakeAuth) {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.reads.push('visao');
-    return { status: 200, raw: pgJson({ combate: { id: m.id, mesa: MESA_ID, mapa: MAP_ID, sistema: 'pgr', seq: m.log.length }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
+    return { status: 200, raw: pgJson({ combate: { id: m.id, mesa: MESA_ID, mapa: MAP_ID, sistema: m.system, seq: m.log.length }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
   });
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_eventos_desde', ({ entry, session }) => {
@@ -194,7 +196,7 @@ export function installFakeMesa(fakeAuth) {
       let f;
       try { f = JSON.parse(t); } catch { return; }
       const m = [...states.values()].find((x) => topicOf(x.id) === f.topic) ?? mine;
-      if (f.event === 'heartbeat') { if (mine) mine.beats += 1; wsSend(socket, JSON.stringify({ topic: 'phoenix', event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
+      if (f.event === 'heartbeat') { if (mine) mine.beats += 1; if (mine?.mute) return; wsSend(socket, JSON.stringify({ topic: 'phoenix', event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
       if (f.event === 'access_token') { wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
       if (f.event !== 'phx_join') return;
       const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
@@ -217,10 +219,12 @@ export function installFakeMesa(fakeAuth) {
 
   const control = {
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
-    combat: (id, upto) => {
+    combat: (id, upto, { hash = null, system = 'pgr' } = {}) => {
       const old = states.get(id);
       if (old) for (const sock of old.sockets) sock.destroy();
       const m = fresh(id, upto);
+      if (hash) m.hash = hash;
+      m.system = system;
       states.set(id, m);
       return {
         get seq() { return m.log.length; },
@@ -237,6 +241,8 @@ export function installFakeMesa(fakeAuth) {
         planJoins: (...kinds) => m.plan.push(...kinds),
         /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa. */
         external: (n) => { if (apply(m, STEPS[n])) emit(m); },
+        /** O servidor deixa de responder ao sinal de vida do socket. */
+        muteBeats: (on) => { m.mute = on; },
         /** O servidor derruba os sockets do canal. */
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         /** O roteiro segue do passo `n`. */

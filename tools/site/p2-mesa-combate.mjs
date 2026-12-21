@@ -56,6 +56,14 @@
 //                   o 401 e a rede que cai duas vezes no clique que move a peça: a frase no registro, a peça volta
 //                   para onde estava e o estado não muda.
 //
+//   rede sem sinal de vida
+//                   o servidor para de responder ao sinal de vida do socket (o sinal de 25 s passa a 300 ms só nesta
+//                   entrada): a tela o manda de tempos em tempos, dá o canal por caído e reentra, e o aviso do canal
+//                   seguinte chega;
+//   rede abre errado
+//                   o banco com o hash que não bate com o dos eventos, e o sistema que a tela não conhece: o aviso
+//                   diz por que o combate não abriu, e nada é desenhado.
+//
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
 // mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
 // histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
@@ -64,7 +72,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -107,13 +115,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const wasmAsked = [];
   // Os relógios da página mais depressa (a entrada `rede sem canal`): o pulso de 30 s vira 200 ms e a espera de 2 s
   // da segunda tentativa de entrar no canal, 50 ms. O resto não muda.
-  const FAST = `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
-    window.setInterval = (f, ms, ...a) => si(f, ms === 30000 ? 200 : ms, ...a);
-    window.setTimeout = (f, ms, ...a) => st(f, ms === 2000 ? 50 : ms, ...a); })();`;
-  const open = async (query, { fast = false } = {}) => {
+  const scale = ({ pulse = false, beat = false }) => `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
+    window.setInterval = (f, ms, ...a) => si(f, ${pulse ? 'ms === 30000 ? 200 : ' : ''}${beat ? 'ms === 25000 ? 300 : ' : ''}ms, ...a);
+    window.setTimeout = (f, ms, ...a) => st(f, ${pulse ? 'ms === 2000 ? 50 : ' : ''}ms, ...a); })();`;
+  const open = async (query, { fast = false, beat = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
-    if (fast) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAST });
+    if (fast || beat) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat }) });
     tab.on('Network.requestWillBeSent', (p) => {
       const { url } = p.request;
       if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
@@ -553,17 +561,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, joined = true, plan = [] } = {}) => {
+  const openNet = async (upto, { fast = false, beat = false, joined = true, plan = [] } = {}) => {
     mock = fakeMesa.combat(NET_ID, upto);
     mock.planJoins(...plan);
-    const page = await open(`?id=${NET_ID}`, { fast });
+    const page = await open(`?id=${NET_ID}`, { fast, beat });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
       return null;
@@ -717,6 +725,35 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (end.seq !== mock.seq || end.hashRefeito !== end.hash) problem(`depois do canal: tela no evento ${end.seq}, banco no ${mock.seq}`);
     await away(page);
     return `entradas ${mock.joins.length}, evento ${end.seq}`;
+  }
+
+  if (viewer === 'rede sem sinal de vida') {
+    const page = await openNet(14, { beat: true });
+    if (!page) return '';
+    if (!(await wait(() => mock.beats >= 2, 5000))) problem(`o socket não mandou o sinal de vida: ${mock.beats}`);
+    mock.muteBeats(true);
+    if (!(await wait(() => mock.joins.length >= 2, 8000))) problem(`o canal sem resposta ao sinal de vida não reentrou: ${mock.joins.length} entradas`);
+    mock.muteBeats(false);
+    let s = await ev(page, STATE);
+    if (!s.registro.includes('O canal caiu: reconectando.')) problem(`o registro não conta a queda: ${JSON.stringify(s.registro)}`);
+    if (!(await wait(() => mock.liveSockets === 1, 8000))) problem('o canal não voltou depois do sinal de vida');
+    await sleep(1900);
+    s = await arrives(page, 15, 'o aviso do canal que reentrou (passo 15)', 8000);
+    await away(page);
+    return `${mock.beats} sinais, ${mock.joins.length} entradas`;
+  }
+
+  if (viewer === 'rede abre errado') {
+    const wrong = async (why, upto, opts, want) => {
+      mock = fakeMesa.combat(NET_ID, upto, opts);
+      const page = await open(`?id=${NET_ID}`);
+      if (!(await until(page, `(() => { const e = document.getElementById('mesa-aviso'); return !!e && !e.hidden && e.textContent === ${JSON.stringify(want)}; })()`, 15000))) problem(`${why}: o aviso é ${JSON.stringify(await notice(page))}`);
+      if (await ev(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')")) problem(`${why}: a tela abriu assim mesmo`);
+      if (mock.joins.length) problem(`${why}: o canal foi aberto`);
+    };
+    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
+    await wrong('o sistema desconhecido', 13, { system: 'xadrez' }, 'O combate não abriu: o sistema xadrez não é conhecido por esta tela.');
+    return 'não abre';
   }
 
   if (viewer === 'rede erro de gesto') {
