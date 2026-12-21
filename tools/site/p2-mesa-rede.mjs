@@ -252,8 +252,8 @@ export function installFakeMesa(fakeAuth) {
         failNext: (kind) => m.faults.push(kind),
         /** O plano das próximas entradas no canal: `ok`, `partition` ou `unauthorized`. */
         planJoins: (...kinds) => m.plan.push(...kinds),
-        /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa. */
-        external: (n) => { if (apply(m, STEPS[n])) emit(m); },
+        /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa (sem `quiet`). */
+        external: (n) => { if (apply(m, STEPS[n]) && !m.quiet) emit(m); },
         /** O servidor deixa de responder ao sinal de vida do socket. */
         muteBeats: (on) => { m.mute = on; },
         /** Um aviso do canal que não é lote (o nome e a arte): não pede nada à tela. */
