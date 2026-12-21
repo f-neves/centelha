@@ -8,9 +8,9 @@
 //!   tela aplica ([`Table::take`]), ou a recusa com a frase do motor.
 //! - A prévia (a régua, o custo e o "se eu fizer isto") é o `validate` do motor sobre o `Board` recebido
 //!   ([`Table::preview`]), o mesmo que o servidor roda.
-//! - Sem rede nesta tarefa: o transporte é o [`FakeServer`], que roda as chamadas do servidor (`board::wire`, as
-//!   mesmas da função `mesa-intencao`) sobre o próprio estado. A próxima tarefa troca o transporte pela função real
-//!   e pelo Broadcast, sem mexer na tela.
+//! - O transporte é o [`Transport`]: o [`FakeServer`] roda as chamadas do servidor (`board::wire`, as mesmas da
+//!   função `mesa-intencao`) sobre o próprio estado, para as fixtures e a prova de tela; o transporte de verdade
+//!   (a função e o canal do combate) mora no pacote `centelha-mesa-combate` (tarefa 136) e não mexe na tela.
 
 use std::cell::RefCell;
 use std::future::Future;
@@ -101,6 +101,11 @@ impl Table {
         wire::hash_text(&self.board)
     }
 
+    /// O número do último evento que a tela conhece (0 no combate novo): de onde se pedem os eventos que faltam.
+    pub fn seq(&self) -> u64 {
+        self.board.seq()
+    }
+
     /// Os números das peças, em ordem.
     pub fn ids(&self) -> Vec<u32> {
         self.board.pieces().iter().map(|(&id, _)| id).collect()
@@ -154,6 +159,26 @@ impl Table {
         self.log = log;
         self.board = board;
         Ok(())
+    }
+
+    /// Os eventos que chegaram, sem os que a tela já tem: o pedido que voltou pela função e o mesmo evento que o
+    /// canal já trouxe não entram duas vezes. Só entram os que seguem o último conhecido, de um em um; se faltar
+    /// algum no meio, nada muda e a recusa volta em texto. Devolve os que entraram.
+    pub fn take_fresh(&mut self, events: Vec<Event>) -> Result<Vec<Event>, String> {
+        let known = self.board.seq();
+        let fresh: Vec<Event> = events.into_iter().filter(|e| e.seq > known).collect();
+        let mut want = known;
+        for e in &fresh {
+            want = want.saturating_add(1);
+            if e.seq != want {
+                return Err(format!(
+                    "faltam eventos: a tela está no {known} e chegou o {}",
+                    e.seq
+                ));
+            }
+        }
+        self.take(&fresh)?;
+        Ok(fresh)
     }
 
     /// O hash do estado refeito do zero pelo `replay` do histórico (para a P2 conferir o estado que a tela montou
@@ -228,6 +253,25 @@ pub enum Reply {
     },
 }
 
+/// O que a tela fez com os eventos que chegaram de fora (o canal, o pulso, a volta de uma queda).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fed {
+    /// Entraram tantos eventos novos (os que a tela já tinha ficam de fora).
+    Applied(usize),
+    /// A tela espera uma resposta ou anima: quem trouxe os eventos tenta de novo daqui a pouco.
+    Busy,
+    /// Os eventos não casam com o estado da tela (faltam eventos no meio, ou o motor não os aceita).
+    Failed,
+}
+
+/// Os eventos de uma lista de textos (um evento cada), pela leitura estrita do motor.
+pub fn read_events(texts: &[String]) -> Result<Vec<Event>, String> {
+    texts
+        .iter()
+        .map(|t| wire::event_from_json(t).map_err(|e| format!("um evento não abre: {e}")))
+        .collect()
+}
+
 /// Lê o corpo da resposta da função (`{"eventos":[...],"hash","seq"}` ou `{"recusa","frase"}`; o `{"erro","frase"}`
 /// do motor conta como recusa). Os eventos passam pela leitura estrita do motor.
 pub fn read_reply(text: &str) -> Result<Reply, String> {
@@ -236,10 +280,7 @@ pub fn read_reply(text: &str) -> Result<Reply, String> {
     let string = |k: &str| get(k).and_then(json_string);
     if let Some(list) = get("eventos") {
         let texts = array_items(list).ok_or("os eventos não são uma lista")?;
-        let events = texts
-            .iter()
-            .map(|t| wire::event_from_json(t).map_err(|e| format!("um evento não abre: {e}")))
-            .collect::<Result<Vec<_>, _>>()?;
+        let events = read_events(&texts)?;
         let hash = string("hash").ok_or("a resposta não traz o hash")?;
         return Ok(Reply::Events {
             events,
@@ -1314,6 +1355,51 @@ mod tests {
         assert_eq!(t.log().len(), 11);
         assert_eq!(t.next_number(), 4);
         assert!(t.in_clock(1) && !t.in_clock(99));
+    }
+
+    #[test]
+    fn the_events_that_arrive_twice_or_out_of_order_do_not_enter_twice() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
+        assert_eq!(t.seq(), 9);
+        let tick = t.preview(&close_tick_intent()).unwrap();
+        assert_eq!(tick[0].seq, 10);
+        // o evento novo entra uma vez; o mesmo de novo (o canal e a resposta trouxeram os dois) não entra
+        let fresh = t.take_fresh(tick.clone()).unwrap();
+        assert_eq!((fresh.len(), t.seq()), (1, 10));
+        let hash = t.hash_text();
+        assert!(t.take_fresh(tick.clone()).unwrap().is_empty());
+        assert_eq!((t.seq(), t.hash_text()), (10, hash.clone()));
+        assert_eq!(t.log().len(), 10);
+        // os velhos e o novo juntos: só o novo entra
+        let back = t.preview(&undo_intent(10)).unwrap();
+        let mixed = vec![tick[0].clone(), back[0].clone()];
+        assert_eq!(t.take_fresh(mixed).unwrap().len(), 1);
+        assert_eq!(t.seq(), 11);
+        // faltando um no meio: nada muda
+        let mut t2 = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
+        let mut skipped = tick[0].clone();
+        skipped.seq = 12;
+        let before = t2.hash_text();
+        assert!(t2.take_fresh(vec![skipped]).is_err());
+        assert_eq!((t2.seq(), t2.hash_text()), (9, before));
+        assert!(t2.take_fresh(Vec::new()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_events_come_from_their_texts_by_the_strict_reader() {
+        let texts = vec![
+            r#"{"v":1,"seq":1,"tipo":"porta","muro":2,"estado":"aberta","revelou":false}"#
+                .to_owned(),
+        ];
+        let events = read_events(&texts).unwrap();
+        assert_eq!((events.len(), events[0].seq), (1, 1));
+        // o espaçamento que o Postgres devolve também abre
+        let spaced = vec![
+            r#"{"v": 1, "seq": 1, "tipo": "porta", "muro": 2, "estado": "aberta", "revelou": false}"#
+                .to_owned(),
+        ];
+        assert_eq!(read_events(&spaced).unwrap(), events);
+        assert!(read_events(&["{}".to_owned()]).is_err());
     }
 
     #[test]

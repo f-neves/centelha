@@ -212,10 +212,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'com sessão') {
     const bare = await open('');
     if (!(await until(bare, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`sem o ?id=: o aviso é ${JSON.stringify(await notice(bare))}`);
+    // sem o `?fixture=` a página abre o combate de verdade: o banco que não conhece o combate (o PostgREST traduz o
+    // `combate_inexistente` como 500, `P0002`) vira o aviso, e nada abre
+    fakeAuth.route('POST', (path) => path.endsWith('/rest/v1/rpc/grid_visao_atual'), () => ({ status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } }), { first: true });
     const noFixture = await open(`?id=${COMBAT_ID}`);
-    if (!(await until(noFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate ainda não vem do servidor.'); })()"))) problem(`sem o ?fixture=: o aviso é ${JSON.stringify(await notice(noFixture))}`);
+    if (!(await until(noFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'O combate não abriu: este combate não existe, ou você não é o Mestre dele.'; })()"))) problem(`sem o ?fixture=: o aviso é ${JSON.stringify(await notice(noFixture))}`);
     const badFixture = await open(`?id=${COMBAT_ID}&fixture=../mapa`);
-    if (!(await until(badFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate ainda não vem do servidor.'); })()"))) problem(`com o ?fixture= torto: o aviso é ${JSON.stringify(await notice(badFixture))}`);
+    if (!(await until(badFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate de teste não existe.'); })()"))) problem(`com o ?fixture= torto: o aviso é ${JSON.stringify(await notice(badFixture))}`);
     const page = await openStep(30);
     if (!page) return '';
     const s = await ev(page, STATE);

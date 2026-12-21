@@ -1,6 +1,6 @@
 [package]
 name = "centelha-mesa-combate"
-description = "O pacote WebAssembly de mesa/combate/ (tarefa 135): a mesa de verdade do Mestre, com o desenho do Grid e o estado pelo Board do motor (board e board::wire), sem o Leptos. Só mesa/combate/ o carrega."
+description = "O pacote WebAssembly de mesa/combate/ (tarefas 135 e 136): a mesa de verdade do Mestre, com o desenho do Grid e o estado pelo Board do motor (board e board::wire), sem o Leptos, e a rede (a função mesa-intencao e o canal do combate). Só mesa/combate/ o carrega."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,12 +9,34 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
-# O navegador: só no alvo wasm32 (nativo, o crate é vazio).
+# A parte pura da rede (pedidos, respostas, canal, pulso): roda no nativo, nos testes.
+[dependencies]
+centelha-grid = { path = "../centelha-grid" }
+centelha-grid-view = { path = "../centelha-grid-view", features = ["mesa"] }
+# O cliente do Supabase: a sessão (renovada como no resto do site), o pedido e a resposta como dados.
+centelha-supabase = { path = "../centelha-supabase" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+# O navegador: só no alvo wasm32 (nativo, só a parte pura).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 centelha-grid-view = { path = "../centelha-grid-view", features = ["web", "mesa"] }
 wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
 wasm-bindgen-futures = "=0.4.80"
+web-sys = { workspace = true, features = [
+    "CloseEvent",
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "Location",
+    "MessageEvent",
+    "Storage",
+    "UrlSearchParams",
+    "WebSocket",
+    "Window",
+] }
 
 [lints]
 workspace = true

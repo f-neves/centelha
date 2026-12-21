@@ -1,13 +1,14 @@
-//! A página `mesa/combate/` (tarefa 135): a mesa de verdade do lado do Mestre, ainda sem rede. Pede login (a marca
+//! A página `mesa/combate/` (tarefas 135 e 136): a mesa de verdade do lado do Mestre. Pede login (a marca
 //! `centelha-exige-login`: sem sessão, `account.js` manda para `entrar/?proximo=`), fica fora do menu e da busca,
 //! com `noindex`, e nenhuma página leva a ela por enquanto.
 //!
 //! A tela vem no pacote próprio da página (`centelha-mesa-combate`): o desenho do Grid com o `Board` do motor. O
-//! módulo da página ([`mount_script`]) o carrega na abertura. Ela abre só os combates de teste: o mapa e os eventos
-//! das fixtures da mesa do motor (`crates/centelha-grid/tests/fixtures/mesa/`), que o gerador grava em
-//! `mesa/combate/fixtures/` (o `mapa.json` e um `passo-NN.json` por passo do cenário, os eventos até ele), e o
-//! `?fixture=passo-NN` escolhe qual. Cada gesto vira uma intenção, mandada a um servidor de mentira que roda as
-//! chamadas do servidor no navegador; a próxima tarefa troca esse transporte pela função `mesa-intencao`.
+//! módulo da página ([`mount_script`]) o carrega na abertura. `?id=<uuid>` abre o combate da mesa: o estado e o mapa
+//! pelo banco, cada gesto como intenção para a função `mesa-intencao`, e os eventos de outras telas pelo canal do
+//! combate. `?id=<uuid>&fixture=passo-NN` abre um combate de teste, o das fixtures da mesa do motor
+//! (`crates/centelha-grid/tests/fixtures/mesa/`), que o gerador grava em `mesa/combate/fixtures/` (o `mapa.json` e um
+//! `passo-NN.json` por passo do cenário, os eventos até ele); aí as intenções vão a um servidor de mentira que roda
+//! as chamadas do servidor no navegador, sem rede.
 
 use centelha_grid_view::ids::mesa as ids;
 use centelha_grid_view::mesa::step_log;
@@ -20,7 +21,8 @@ pub const PATH: &str = "mesa/combate";
 /// O título.
 pub const TITLE: &str = "Combate";
 /// A descrição.
-pub const DESCRIPTION: &str = "O combate da mesa do lado do Mestre: o tabuleiro, a fita do tempo e as ações, numa versão de teste.";
+pub const DESCRIPTION: &str =
+    "O combate da mesa do lado do Mestre: o tabuleiro, a fita do tempo e as ações.";
 
 /// A pasta das fixtures em `dist/`, sem o caminho base.
 pub const FIXTURES_DIR: &str = "mesa/combate/fixtures";
@@ -109,10 +111,8 @@ pub fn CombatPage(base: String) -> impl IntoView {
         <div class="grid-jogo mesa-combate">
             <div class="grid-topo">
                 <h1>{TITLE}</h1>
-                <p class="grid-aviso" role="note">
-                    <strong>"Versão de teste."</strong>
-                    " O combate é um dos combates de teste e roda só neste navegador: nada vai para a mesa."
-                </p>
+                <p class="grid-aviso" id=ids::MODE_NOTE role="note" hidden></p>
+                <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
                     <span class="grid-grupo" role="group" aria-label="Pôr uma peça">

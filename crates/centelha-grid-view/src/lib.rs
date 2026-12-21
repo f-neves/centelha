@@ -131,6 +131,9 @@ pub mod ids {
         pub const FITA: &str = "mesa-fita";
         /// O `<script type="application/json">` com os endereços das fixtures e as ilustrações.
         pub const DATA: &str = "mesa-dados";
+        /// O aviso do modo (combate de teste, ou combate da mesa) e o do canal ("sem tempo real"), tarefa 136.
+        pub const MODE_NOTE: &str = "mesa-modo";
+        pub const NET_NOTE: &str = "mesa-rede";
     }
 }
 

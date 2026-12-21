@@ -1,0 +1,901 @@
+//! A rede da mesa do Mestre contra um servidor de mentira (tarefa 136): a função `mesa-intencao` e o banco, com o
+//! `FakeServer` do motor por dentro (as mesmas chamadas do servidor da função), a sessão em memória e as falhas que o
+//! teste manda. O que o navegador liga (o `fetch`, o WebSocket, os relógios) não está aqui: está na prova de tela.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::{Pin, pin};
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+use centelha_grid::clock::Mode;
+use centelha_grid_view::mesa::{
+    FakeServer, Fed, Reply, Table, Transport as MesaTransport, hide_intent, intent_text,
+    read_events, read_reply, show_intent,
+};
+use centelha_mesa_combate::rede::canal::{Input, Link, Output, State};
+use centelha_mesa_combate::rede::pedido::{NO_CONNECTION, SESSION_OVER};
+use centelha_mesa_combate::rede::real::{RETRY_WAIT_MS, RealTransport, Remote};
+use centelha_mesa_combate::rede::sincronia::{
+    BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source,
+};
+use centelha_supabase::{
+    Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
+};
+use serde_json::Value;
+
+const URL: &str = "https://abc.supabase.co";
+const ANON: &str = "chave-publica";
+const COMBAT: &str = "00000000-0000-4000-8000-000000000136";
+const MAP_ID: &str = "00000000-0000-4000-8000-0000000000aa";
+const TOKEN: &str = "token-do-teste";
+
+fn block_on<F: Future>(f: F) -> F::Output {
+    let mut f = pin!(f);
+    let mut cx = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+}
+
+fn fixtures() -> String {
+    format!(
+        "{}/../centelha-grid/tests/fixtures/mesa",
+        env!("CARGO_MANIFEST_DIR")
+    )
+}
+
+fn map_json() -> String {
+    std::fs::read_to_string(format!("{}/mapa.json", fixtures())).unwrap()
+}
+
+/// As quatro primeiras intenções do cenário das fixtures, do Mestre (a porta secreta e as peças 1, 2 e 3): o texto de
+/// cada uma.
+fn opening() -> Vec<String> {
+    let mut names: Vec<_> = std::fs::read_dir(format!("{}/cenario", fixtures()))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    names.sort();
+    let steps: Vec<String> = names
+        .iter()
+        .take(5)
+        .skip(1)
+        .map(|p| {
+            let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+            assert_eq!(v["papel"], "mestre");
+            v["intencao"].to_string()
+        })
+        .collect();
+    assert_eq!(steps.len(), 4);
+    steps
+}
+
+/// Esconde a peça 3 (do Mestre), e mostra: o mesmo estado volta, e cada intenção dá um evento.
+fn hide() -> String {
+    intent_text(&hide_intent(3, true)).unwrap()
+}
+
+fn show() -> String {
+    intent_text(&show_intent(3)).unwrap()
+}
+
+/// O texto de um valor como o `jsonb` do Postgres o devolve: espaço depois de `:` e de `,`.
+fn pg_json(v: &Value) -> String {
+    match v {
+        Value::Object(m) => format!(
+            "{{{}}}",
+            m.iter()
+                .map(|(k, v)| format!("{}: {}", serde_json::to_string(k).unwrap(), pg_json(v)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        Value::Array(a) => format!("[{}]", a.iter().map(pg_json).collect::<Vec<_>>().join(", ")),
+        other => other.to_string(),
+    }
+}
+
+/// O que dá errado no próximo pedido à função.
+#[derive(Debug, Clone)]
+enum Fault {
+    /// O pedido não chega (a rede caiu).
+    Network,
+    /// O servidor responde com este estado e este corpo.
+    Status(u16, &'static str),
+    /// O servidor grava o pedido, mas a resposta se perde.
+    LostReply,
+}
+
+struct Inner {
+    server: FakeServer,
+    map: String,
+    events: Vec<String>,
+    requests: Vec<Request>,
+    faults: VecDeque<Fault>,
+    slept: Vec<f64>,
+    /// O teto de eventos por página (o banco dá no máximo 200).
+    page_cap: usize,
+    /// As leituras do banco que falham (a rede caiu).
+    reads_down: bool,
+    /// Pula um evento no meio da página (o banco que se perde).
+    gap: bool,
+}
+
+#[derive(Clone)]
+struct Backend(Rc<RefCell<Inner>>);
+
+impl Backend {
+    fn new() -> Self {
+        let map = map_json();
+        Self(Rc::new(RefCell::new(Inner {
+            server: FakeServer::new(&map, Mode::Pgr, "[]").unwrap(),
+            map,
+            events: Vec::new(),
+            requests: Vec::new(),
+            faults: VecDeque::new(),
+            slept: Vec::new(),
+            page_cap: 200,
+            reads_down: false,
+            gap: false,
+        })))
+    }
+
+    /// O servidor recebe a intenção (como se viesse de outra tela do Mestre) e grava os eventos.
+    fn external(&self, intent: &str, id: &str) -> String {
+        let mut s = self.0.borrow_mut();
+        let body = s.server.answer(intent, id);
+        let v: Value = serde_json::from_str(&body).unwrap();
+        if let Some(list) = v["eventos"].as_array() {
+            let have = s.events.len() as u64;
+            for e in list {
+                if e["seq"].as_u64().unwrap() > have {
+                    s.events.push(e.to_string());
+                }
+            }
+        }
+        body
+    }
+
+    fn fail_next(&self, f: Fault) {
+        self.0.borrow_mut().faults.push_back(f);
+    }
+
+    fn seq(&self) -> usize {
+        self.0.borrow().events.len()
+    }
+
+    fn hash(&self) -> String {
+        self.0.borrow().server.hash_text()
+    }
+
+    fn function_calls(&self) -> Vec<Request> {
+        self.0
+            .borrow()
+            .requests
+            .iter()
+            .filter(|r| r.url.contains("/functions/v1/"))
+            .cloned()
+            .collect()
+    }
+
+    fn reads(&self) -> usize {
+        self.0
+            .borrow()
+            .requests
+            .iter()
+            .filter(|r| r.url.contains("/rest/v1/"))
+            .count()
+    }
+
+    fn slept(&self) -> Vec<f64> {
+        self.0.borrow().slept.clone()
+    }
+
+    fn handle(&self, req: Request) -> Result<Response, Error> {
+        let auth_ok = req.header("authorization") == Some(&*format!("Bearer {TOKEN}"))
+            && req.header("apikey") == Some(ANON);
+        self.0.borrow_mut().requests.push(req.clone());
+        let ok = |body: String| {
+            Ok(Response {
+                status: 200,
+                headers: Vec::new(),
+                body,
+            })
+        };
+        let status = |status: u16, body: &str| {
+            Ok(Response {
+                status,
+                headers: Vec::new(),
+                body: body.to_owned(),
+            })
+        };
+        if !auth_ok {
+            return status(401, r#"{"erro":"jwt_invalido"}"#);
+        }
+        if req.url.contains("/functions/v1/mesa-intencao") {
+            let fault = self.0.borrow_mut().faults.pop_front();
+            match fault {
+                Some(Fault::Network) => return Err(Error::transport("Failed to fetch")),
+                Some(Fault::Status(s, b)) => return status(s, b),
+                _ => {}
+            }
+            let id = req.url.split("&id=").nth(1).unwrap().to_owned();
+            let body = self.external(req.body.as_deref().unwrap(), &id);
+            if matches!(fault, Some(Fault::LostReply)) {
+                return Err(Error::transport("Failed to fetch"));
+            }
+            return ok(body);
+        }
+        if self.0.borrow().reads_down {
+            return Err(Error::transport("Failed to fetch"));
+        }
+        let s = self.0.borrow();
+        if req.url.ends_with("/rpc/grid_visao_atual") {
+            return ok(format!(
+                r#"{{"combate": {{"id": "{COMBAT}", "mesa": "{MAP_ID}", "mapa": "{MAP_ID}", "sistema": "pgr", "seq": {}}}, "hash": "{}", "instantaneo": "AAAA"}}"#,
+                s.events.len(),
+                s.server.hash_text()
+            ));
+        }
+        if req.url.ends_with("/rpc/grid_eventos_desde") {
+            let args: Value = serde_json::from_str(req.body.as_deref().unwrap()).unwrap();
+            let since = args["p_seq"].as_u64().unwrap() as usize;
+            let limit = (args["p_limite"].as_u64().unwrap() as usize).min(s.page_cap);
+            let mut page: Vec<Value> = s
+                .events
+                .iter()
+                .skip(since)
+                .take(limit)
+                .map(|t| serde_json::from_str(t).unwrap())
+                .collect();
+            if s.gap && page.len() > 1 {
+                page.remove(0);
+            }
+            let until = since + page.len();
+            return ok(format!(
+                r#"{{"seq": {}, "ate": {until}, "mais": {}, "eventos": {}}}"#,
+                s.events.len(),
+                until < s.events.len(),
+                pg_json(&Value::Array(page))
+            ));
+        }
+        if req.url.contains("/rest/v1/grid_mapa?") {
+            return ok(format!(
+                r#"[{{"texto": {}}}]"#,
+                serde_json::to_string(&s.map).unwrap()
+            ));
+        }
+        status(404, "{}")
+    }
+}
+
+impl Transport for Backend {
+    fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>> {
+        let r = self.handle(request);
+        async move { r }
+    }
+
+    fn sleep(&self, ms: f64) -> impl Future<Output = ()> {
+        self.0.borrow_mut().slept.push(ms);
+        async {}
+    }
+}
+
+fn now() -> i64 {
+    1_800_000_000_000
+}
+
+fn remote(b: &Backend) -> Remote<Backend, MemoryStorage> {
+    let storage = MemoryStorage::new();
+    storage.set(
+        &storage_key(&Config::new(URL, ANON)),
+        &format!(
+            r#"{{"access_token":"{TOKEN}","refresh_token":"r","expires_at":4102444800,"token_type":"bearer","user":{{"id":"u1"}}}}"#
+        ),
+    );
+    Remote::new(URL, ANON, COMBAT, b.clone(), storage, now).unwrap()
+}
+
+fn uuid(n: u32) -> String {
+    format!("11111111-1111-4111-8111-{n:012}")
+}
+
+/// A tela de mentira: o `Table` do Mestre, que pode estar ocupado esperando uma resposta.
+struct Screen {
+    table: RefCell<Table>,
+    busy: Cell<u32>,
+}
+
+impl Screen {
+    fn open(b: &Backend) -> Self {
+        Self {
+            table: RefCell::new(
+                Table::open(
+                    &map_json(),
+                    Mode::Pgr,
+                    &format!("[{}]", b.0.borrow().events.join(",")),
+                )
+                .unwrap(),
+            ),
+            busy: Cell::new(0),
+        }
+    }
+
+    fn seq(&self) -> u64 {
+        self.table.borrow().seq()
+    }
+
+    fn hash(&self) -> String {
+        self.table.borrow().hash_text()
+    }
+}
+
+impl Sink for Screen {
+    fn known(&self) -> Option<u64> {
+        Some(self.table.borrow().seq())
+    }
+
+    fn feed(&self, texts: &[String]) -> Fed {
+        if self.busy.get() > 0 {
+            self.busy.set(self.busy.get() - 1);
+            return Fed::Busy;
+        }
+        match read_events(texts).and_then(|e| self.table.borrow_mut().take_fresh(e)) {
+            Ok(done) => Fed::Applied(done.len()),
+            Err(_) => Fed::Failed,
+        }
+    }
+}
+
+/// As quatro primeiras intenções do cenário (a porta secreta e as peças 1, 2 e 3) já no servidor.
+fn with_four_events() -> Backend {
+    let b = Backend::new();
+    for (n, intent) in opening().iter().enumerate() {
+        b.external(intent, &uuid(n as u32 + 1));
+    }
+    assert_eq!(b.seq(), 4);
+    b
+}
+
+#[test]
+fn the_screen_opens_by_the_combat_the_map_and_the_events_the_database_gave() {
+    let b = with_four_events();
+    b.0.borrow_mut().page_cap = 3;
+    let r = remote(&b);
+    let opened = block_on(r.open()).unwrap();
+    assert_eq!(
+        (opened.seq, opened.system.as_str(), opened.map.as_str()),
+        (4, "pgr", MAP_ID)
+    );
+    assert_eq!(opened.hash, b.hash());
+    let map = block_on(r.map_text(&opened.map)).unwrap();
+    assert_eq!(map, map_json());
+    // duas páginas (3 e 1), cada uma com o token da sessão
+    let calls_before = b.reads();
+    let events = block_on(r.events_since(0)).unwrap();
+    assert_eq!(events.len(), 4);
+    assert_eq!(b.reads() - calls_before, 2);
+    // o replay do que o banco deu (com o espaçamento do Postgres) chega ao hash que o banco guardou
+    let table = Table::open(&map, Mode::Pgr, &format!("[{}]", events.join(","))).unwrap();
+    assert_eq!(table.hash_text(), opened.hash);
+    assert_eq!(table.seq(), 4);
+    // só os que faltam
+    assert_eq!(block_on(r.events_since(3)).unwrap().len(), 1);
+    assert_eq!(block_on(r.events_since(4)).unwrap().len(), 0);
+}
+
+#[test]
+fn the_database_that_does_not_advance_is_not_read_forever() {
+    let b = with_four_events();
+    {
+        // diz que há mais, mas devolve a mesma página: a leitura para
+        let mut s = b.0.borrow_mut();
+        s.page_cap = 0;
+    }
+    let err = block_on(remote(&b).events_since(0)).unwrap_err();
+    assert_eq!(err, "o banco não avançou na leitura dos eventos");
+}
+
+#[test]
+fn the_intention_goes_to_the_function_with_the_session_and_the_events_come_back_to_the_screen() {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    let screen = Screen::open(&b);
+    let moves = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
+    let intent = hide(); // o evento 5: a peça 3 escondida
+    let id = uuid(50);
+    let body = block_on(moves.send(intent.clone(), id.clone())).unwrap();
+    let calls = b.function_calls();
+    let call = calls.last().unwrap();
+    assert_eq!(call.body.as_deref(), Some(intent.as_str()));
+    assert_eq!(
+        call.header("authorization"),
+        Some(&*format!("Bearer {TOKEN}"))
+    );
+    assert!(
+        call.url
+            .ends_with(&format!("?acao=intencao&combate={COMBAT}&id={id}")),
+        "{}",
+        call.url
+    );
+    let reply = read_reply(&body).unwrap();
+    let Reply::Events { events, hash, .. } = reply else {
+        panic!("era para vir eventos: {body}")
+    };
+    assert_eq!(events.len(), 1);
+    assert_eq!(hash, b.hash());
+    let applied = screen.table.borrow_mut().take_fresh(events).unwrap();
+    assert_eq!(applied.len(), 1);
+    assert_eq!(screen.hash(), hash);
+}
+
+#[test]
+fn a_refusal_of_the_engine_comes_through_untouched_and_the_screen_changes_nothing() {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    let screen = Screen::open(&b);
+    let t = RealTransport::new(r, Rc::new(|| {}));
+    // mostrar a peça que já está à mostra (o passo 28 do cenário)
+    let body = block_on(t.send(show(), uuid(60))).unwrap();
+    let Reply::Refused { code, phrase } = read_reply(&body).unwrap() else {
+        panic!("era para vir a recusa: {body}")
+    };
+    assert_eq!(code, "nao_escondida");
+    assert!(!phrase.is_empty());
+    assert_eq!(screen.seq(), 4);
+    assert_eq!(b.seq(), 4);
+}
+
+#[test]
+fn a_dropped_network_repeats_the_request_with_the_same_id_and_the_server_answers_once() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let unsure = Cell::new(0u32);
+    let intent = hide();
+    // a rede cai antes do pedido chegar
+    b.fail_next(Fault::Network);
+    let body = block_on(r.intend(&intent, &uuid(70), &|| unsure.set(unsure.get() + 1))).unwrap();
+    assert!(body.contains("eventos"));
+    let calls = b.function_calls();
+    assert_eq!(calls.len(), 2);
+    assert_eq!(calls[0].url, calls[1].url);
+    assert_eq!(b.slept(), vec![RETRY_WAIT_MS]);
+    assert_eq!(unsure.get(), 0);
+    assert_eq!(b.seq(), 5);
+    // a resposta que se perde: o servidor gravou, o mesmo id devolve os mesmos eventos, e não grava de novo
+    let intent = show();
+    b.fail_next(Fault::LostReply);
+    let body = block_on(r.intend(&intent, &uuid(71), &|| unsure.set(unsure.get() + 1))).unwrap();
+    assert!(body.contains("eventos") || body.contains("recusa"));
+    assert_eq!(unsure.get(), 0);
+    let applied = b.0.borrow().events.len();
+    assert_eq!(applied, b.seq());
+}
+
+#[test]
+fn without_an_answer_after_the_second_try_the_server_may_have_it_and_the_screen_is_told() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let unsure = Cell::new(0u32);
+    let intent = hide();
+    b.fail_next(Fault::LostReply);
+    b.fail_next(Fault::LostReply);
+    let err = block_on(r.intend(&intent, &uuid(80), &|| unsure.set(unsure.get() + 1))).unwrap_err();
+    assert_eq!(err, NO_CONNECTION);
+    assert_eq!(b.function_calls().len(), 2);
+    assert_eq!(unsure.get(), 1);
+    // o servidor gravou uma vez só (o mesmo id), e a tela não aplicou nada: a conferência traz o evento
+    assert_eq!(b.seq(), 5);
+    assert_eq!(screen.seq(), 4);
+    assert_eq!(
+        block_on(Catcher::new().run(&r, &screen)),
+        Outcome::Applied(1)
+    );
+    assert_eq!(screen.hash(), b.hash());
+}
+
+#[test]
+fn the_database_that_does_not_answer_is_asked_again_and_then_told() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let unsure = Cell::new(0u32);
+    let intent = hide();
+    b.fail_next(Fault::Status(503, r#"{"erro":"banco_indisponivel"}"#));
+    assert!(block_on(r.intend(&intent, &uuid(90), &|| unsure.set(unsure.get() + 1))).is_ok());
+    assert_eq!(b.function_calls().len(), 2);
+    b.fail_next(Fault::Status(503, r#"{"erro":"banco_indisponivel"}"#));
+    b.fail_next(Fault::Status(503, r#"{"erro":"banco_indisponivel"}"#));
+    let next = show();
+    let err = block_on(r.intend(&next, &uuid(91), &|| unsure.set(unsure.get() + 1))).unwrap_err();
+    assert_eq!(err, "o banco da mesa não respondeu, tente de novo");
+    assert_eq!(unsure.get(), 1);
+}
+
+#[test]
+fn the_answers_that_are_final_are_not_repeated_and_say_why() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let unsure = Cell::new(0u32);
+    let intent = hide();
+    for (status, body, message) in [
+        (401, r#"{"erro":"jwt_invalido"}"#, SESSION_OVER),
+        (
+            404,
+            r#"{"erro":"combate_inexistente"}"#,
+            "este combate não existe, ou não é seu",
+        ),
+        (
+            409,
+            r#"{"erro":"fila_ocupada"}"#,
+            "a mesa está ocupada com outro pedido, tente de novo",
+        ),
+    ] {
+        let before = b.function_calls().len();
+        b.fail_next(Fault::Status(status, body));
+        let err =
+            block_on(r.intend(&intent, &uuid(100), &|| unsure.set(unsure.get() + 1))).unwrap_err();
+        assert_eq!(err, message);
+        assert_eq!(
+            b.function_calls().len() - before,
+            1,
+            "{status} não se repete"
+        );
+    }
+    assert_eq!(unsure.get(), 0, "o servidor recusou: não gravou");
+    assert_eq!(b.seq(), 4);
+}
+
+#[test]
+fn the_session_that_is_gone_sends_nothing() {
+    let b = with_four_events();
+    let r = Remote::new(URL, ANON, COMBAT, b.clone(), MemoryStorage::new(), now).unwrap();
+    let intent = hide();
+    let err = block_on(r.intend(&intent, &uuid(110), &|| {})).unwrap_err();
+    assert_eq!(err, SESSION_OVER);
+    assert!(b.function_calls().is_empty());
+    assert!(block_on(r.open()).is_err());
+    assert!(
+        Remote::new(
+            URL,
+            ANON,
+            "nao-e-uuid",
+            b.clone(),
+            MemoryStorage::new(),
+            now
+        )
+        .is_none()
+    );
+    assert!(
+        Remote::new(
+            "http://servidor.invalid",
+            ANON,
+            COMBAT,
+            b,
+            MemoryStorage::new(),
+            now
+        )
+        .is_none()
+    );
+}
+
+#[test]
+fn what_the_other_screen_did_arrives_once_and_the_hash_matches() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let catcher = Catcher::new();
+    assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Quiet);
+    b.external(&hide(), &uuid(120));
+    b.external(&show(), &uuid(121));
+    let gained = b.seq() - 4;
+    assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Applied(gained));
+    assert_eq!(screen.seq() as usize, b.seq());
+    assert_eq!(screen.hash(), b.hash());
+    // de novo: nada, e nada entra duas vezes
+    assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Quiet);
+    assert_eq!(screen.seq() as usize, b.seq());
+}
+
+#[test]
+fn the_screen_that_is_busy_is_waited_for_and_then_gives_up() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let catcher = Catcher::new();
+    b.external(&hide(), &uuid(130));
+    screen.busy.set(3);
+    assert!(matches!(
+        block_on(catcher.run(&r, &screen)),
+        Outcome::Applied(_)
+    ));
+    assert_eq!(b.slept(), vec![f64::from(BUSY_WAIT_MS); 3]);
+    b.external(&show(), &uuid(131));
+    screen.busy.set(1_000);
+    assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Busy);
+    assert_eq!(screen.busy.get(), 1_000 - BUSY_TRIES);
+    // a conferência seguinte, com a tela livre, traz o que ficou
+    screen.busy.set(0);
+    assert!(matches!(
+        block_on(catcher.run(&r, &screen)),
+        Outcome::Applied(_)
+    ));
+    assert_eq!(screen.hash(), b.hash());
+}
+
+#[test]
+fn a_database_that_is_unreachable_or_skips_an_event_is_told_and_nothing_is_applied() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let catcher = Catcher::new();
+    b.external(&hide(), &uuid(140));
+    b.external(&show(), &uuid(141));
+    b.0.borrow_mut().reads_down = true;
+    assert_eq!(
+        block_on(catcher.run(&r, &screen)),
+        Outcome::Offline(NO_CONNECTION.to_owned())
+    );
+    assert_eq!(screen.seq(), 4);
+    b.0.borrow_mut().reads_down = false;
+    b.0.borrow_mut().gap = true;
+    assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Broken);
+    assert_eq!(screen.seq(), 4);
+    b.0.borrow_mut().gap = false;
+    assert!(matches!(
+        block_on(catcher.run(&r, &screen)),
+        Outcome::Applied(_)
+    ));
+    assert_eq!(screen.hash(), b.hash());
+}
+
+/// Uma origem que deixa a primeira pergunta pendente uma vez (a rede demora), para dois avisos chegarem juntos.
+struct Slow<'a> {
+    inner: &'a Remote<Backend, MemoryStorage>,
+    asked: Cell<u32>,
+    yielded: Cell<bool>,
+}
+
+struct Yield(bool);
+
+impl Future for Yield {
+    type Output = ();
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+        if self.0 {
+            Poll::Ready(())
+        } else {
+            self.0 = true;
+            cx.waker().wake_by_ref();
+            Poll::Pending
+        }
+    }
+}
+
+impl Source for Slow<'_> {
+    fn since(&self, seq: u64) -> impl Future<Output = Result<Vec<String>, String>> {
+        self.asked.set(self.asked.get() + 1);
+        let first = !self.yielded.replace(true);
+        async move {
+            Yield(!first).await;
+            self.inner.events_since(seq).await
+        }
+    }
+
+    fn pause(&self, ms: u32) -> impl Future<Output = ()> {
+        self.inner.wait(f64::from(ms))
+    }
+}
+
+#[test]
+fn two_notices_together_make_one_check_that_asks_again_at_the_end() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let catcher = Catcher::new();
+    let slow = Slow {
+        inner: &r,
+        asked: Cell::new(0),
+        yielded: Cell::new(false),
+    };
+    b.external(&hide(), &uuid(150));
+    let mut first = pin!(catcher.run(&slow, &screen));
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(first.as_mut().poll(&mut cx).is_pending());
+    // o segundo aviso chega com a primeira conferência no ar: não pergunta, só pede que a outra repita
+    assert_eq!(block_on(catcher.run(&slow, &screen)), Outcome::Quiet);
+    assert_eq!(slow.asked.get(), 1);
+    b.external(&show(), &uuid(151));
+    let done = loop {
+        if let Poll::Ready(v) = first.as_mut().poll(&mut cx) {
+            break v;
+        }
+    };
+    assert!(matches!(done, Outcome::Applied(_)));
+    assert_eq!(slow.asked.get(), 2, "perguntou de novo no fim");
+    assert_eq!(screen.hash(), b.hash());
+}
+
+#[test]
+fn the_reply_that_arrives_after_the_check_already_brought_the_events_does_not_enter_twice() {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    let screen = Screen::open(&b);
+    let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
+    let intent = hide();
+    let body = block_on(t.send(intent.clone(), uuid(160))).unwrap();
+    // o canal avisou antes da resposta chegar à tela: a conferência traz o evento
+    assert!(matches!(
+        block_on(Catcher::new().run(&*r, &screen)),
+        Outcome::Applied(1)
+    ));
+    let Reply::Events { events, hash, .. } = read_reply(&body).unwrap() else {
+        panic!("{body}")
+    };
+    let fresh = screen.table.borrow_mut().take_fresh(events).unwrap();
+    assert!(fresh.is_empty(), "o evento já estava na tela");
+    assert_eq!(screen.hash(), hash);
+    assert_eq!(screen.seq() as usize, b.seq());
+}
+
+// ------------------------------------------------------------ o canal contra o servidor de mentira
+
+/// O que o navegador faz com as ordens do canal, contra o servidor de mentira: as entradas no canal seguem um roteiro.
+struct World<'a> {
+    link: Link,
+    joins: VecDeque<Result<(), &'static str>>,
+    remote: &'a Remote<Backend, MemoryStorage>,
+    screen: &'a Screen,
+    catcher: Catcher,
+    notes: Vec<Option<&'static str>>,
+    logs: Vec<&'static str>,
+    pulse: bool,
+    connects: u32,
+}
+
+impl World<'_> {
+    fn feed(&mut self, input: Input) {
+        let mut queue = VecDeque::from([input]);
+        while let Some(i) = queue.pop_front() {
+            for out in self.link.step(i) {
+                match out {
+                    Output::Connect => {
+                        self.connects += 1;
+                        queue.push_back(match self.joins.pop_front().unwrap_or(Ok(())) {
+                            Ok(()) => Input::Joined,
+                            Err(why) => Input::Failed(why.to_owned()),
+                        });
+                    }
+                    Output::RetryIn(_) => queue.push_back(Input::RetryDue),
+                    Output::PulseEvery(on) => self.pulse = on.is_some(),
+                    Output::CatchUp => {
+                        block_on(self.catcher.run(self.remote, self.screen));
+                    }
+                    Output::Note(n) => self.notes.push(n),
+                    Output::Log(l) => self.logs.push(l),
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn the_missing_partition_then_the_second_try_works_and_the_pulse_never_starts() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let mut w = World {
+        link: Link::new(),
+        joins: VecDeque::from([Err(
+            "MissingPartition: Realtime was unable to find the expected messages partition",
+        )]),
+        remote: &r,
+        screen: &screen,
+        catcher: Catcher::new(),
+        notes: Vec::new(),
+        logs: Vec::new(),
+        pulse: false,
+        connects: 0,
+    };
+    // o servidor ganha um evento enquanto a tela tenta entrar no canal
+    b.external(&hide(), &uuid(170));
+    w.feed(Input::Start);
+    assert_eq!(w.connects, 2);
+    assert_eq!(w.link.state(), State::Live);
+    assert!(!w.pulse);
+    assert_eq!(w.notes, vec![None]);
+    assert_eq!(w.logs.len(), 1);
+    // ao entrar, pediu os eventos que faltavam
+    assert_eq!(screen.seq() as usize, b.seq());
+    // um aviso do canal traz o seguinte
+    b.external(&show(), &uuid(171));
+    w.feed(Input::Lote);
+    assert_eq!(screen.hash(), b.hash());
+}
+
+#[test]
+fn two_failures_fall_to_the_pulse_that_brings_the_events_and_the_channel_that_comes_back_adds_nothing()
+ {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let mut w = World {
+        link: Link::new(),
+        joins: VecDeque::from([Err("MissingPartition"), Err("MissingPartition")]),
+        remote: &r,
+        screen: &screen,
+        catcher: Catcher::new(),
+        notes: Vec::new(),
+        logs: Vec::new(),
+        pulse: false,
+        connects: 0,
+    };
+    w.feed(Input::Start);
+    assert_eq!(w.link.state(), State::Pulse);
+    assert!(w.pulse);
+    assert_eq!(
+        w.notes.last(),
+        Some(&Some("Sem tempo real: a mesa confere a cada 30 s."))
+    );
+    // sem canal, o pulso é o que traz
+    b.external(&hide(), &uuid(180));
+    assert_eq!(screen.seq(), 4);
+    w.feed(Input::PulseDue);
+    assert_eq!(screen.seq() as usize, b.seq());
+    // um pulso sem novidade não muda nada
+    let seq = screen.seq();
+    w.feed(Input::PulseDue);
+    assert_eq!(screen.seq(), seq);
+    // o canal volta (a décima rodada tenta entrar de novo): o aviso sai, o pulso desliga, e nada entra duas vezes
+    for _ in 0..8 {
+        w.feed(Input::PulseDue);
+    }
+    assert_eq!(w.link.state(), State::Live);
+    assert!(!w.pulse);
+    assert_eq!(w.notes.last(), Some(&None));
+    assert_eq!(screen.seq() as usize, b.seq());
+    assert_eq!(screen.hash(), b.hash());
+}
+
+#[test]
+fn the_channel_that_drops_comes_back_asking_for_what_it_missed_without_repeating() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    let mut w = World {
+        link: Link::new(),
+        joins: VecDeque::new(),
+        remote: &r,
+        screen: &screen,
+        catcher: Catcher::new(),
+        notes: Vec::new(),
+        logs: Vec::new(),
+        pulse: false,
+        connects: 0,
+    };
+    w.feed(Input::Start);
+    assert_eq!(w.link.state(), State::Live);
+    // o canal cai, e o servidor ganha dois eventos nesse tempo
+    b.external(&hide(), &uuid(190));
+    b.external(&show(), &uuid(191));
+    w.joins.push_back(Err("socket fechado"));
+    w.feed(Input::Lost);
+    // a primeira tentativa de reentrar falha, a segunda dá certo; entrou, e a tela já está igual à do servidor
+    assert_eq!(w.link.state(), State::Live);
+    assert_eq!(screen.seq() as usize, b.seq());
+    assert_eq!(screen.hash(), b.hash());
+    // o aviso que chega depois do evento que a tela já tem não o repete
+    let seq = screen.seq();
+    w.feed(Input::Lote);
+    assert_eq!(screen.seq(), seq);
+}
