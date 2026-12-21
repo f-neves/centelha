@@ -22,12 +22,10 @@ use centelha_grid_view::mesa::{
     FakeServer, Fed, Reply, Table, Transport as MesaTransport, hide_intent, intent_text,
     read_events, read_reply, show_intent,
 };
-use centelha_mesa_combate::rede::canal::{Input, Link, Output, State};
-use centelha_mesa_combate::rede::pedido::{NO_CONNECTION, SESSION_OVER};
-use centelha_mesa_combate::rede::real::{RETRY_WAIT_MS, RealTransport, Remote};
-use centelha_mesa_combate::rede::sincronia::{
-    BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source,
-};
+use centelha_mesa_combate::net::channel::{Input, Link, Output, State};
+use centelha_mesa_combate::net::live::{RETRY_WAIT_MS, RealTransport, Remote};
+use centelha_mesa_combate::net::request::{NO_CONNECTION, SESSION_OVER};
+use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source};
 use centelha_supabase::{
     Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
 };
@@ -143,9 +141,9 @@ enum Auth {
 }
 
 #[derive(Clone)]
-struct Backend(Rc<RefCell<Inner>>);
+struct FakeDatabase(Rc<RefCell<Inner>>);
 
-impl Backend {
+impl FakeDatabase {
     fn new() -> Self {
         let map = map_json();
         Self(Rc::new(RefCell::new(Inner {
@@ -316,7 +314,7 @@ impl Backend {
     }
 }
 
-impl Transport for Backend {
+impl Transport for FakeDatabase {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>> {
         let r = self.handle(request);
         async move { r }
@@ -332,12 +330,16 @@ fn now() -> i64 {
     1_800_000_000_000
 }
 
-fn remote(b: &Backend) -> Remote<Backend, MemoryStorage> {
+fn remote(b: &FakeDatabase) -> Remote<FakeDatabase, MemoryStorage> {
     remote_with(b, TOKEN, 4_102_444_800)
 }
 
 /// O combate com a sessão guardada: o token de acesso e quando ele vence (em segundos).
-fn remote_with(b: &Backend, access: &str, expires_at: u64) -> Remote<Backend, MemoryStorage> {
+fn remote_with(
+    b: &FakeDatabase,
+    access: &str,
+    expires_at: u64,
+) -> Remote<FakeDatabase, MemoryStorage> {
     let storage = MemoryStorage::new();
     storage.set(
         &storage_key(&Config::new(URL, ANON)),
@@ -359,7 +361,7 @@ struct Screen {
 }
 
 impl Screen {
-    fn open(b: &Backend) -> Self {
+    fn open(b: &FakeDatabase) -> Self {
         Self {
             table: RefCell::new(
                 Table::open(
@@ -400,8 +402,8 @@ impl Sink for Screen {
 }
 
 /// As quatro primeiras intenções do cenário (a porta secreta e as peças 1, 2 e 3) já no servidor.
-fn with_four_events() -> Backend {
-    let b = Backend::new();
+fn with_four_events() -> FakeDatabase {
+    let b = FakeDatabase::new();
     for (n, intent) in opening().iter().enumerate() {
         b.external(intent, &uuid(n as u32 + 1));
     }
@@ -754,7 +756,7 @@ fn a_database_that_is_unreachable_or_skips_an_event_is_told_and_nothing_is_appli
 
 /// Uma origem que deixa a primeira pergunta pendente uma vez (a rede demora), para dois avisos chegarem juntos.
 struct Slow<'a> {
-    inner: &'a Remote<Backend, MemoryStorage>,
+    inner: &'a Remote<FakeDatabase, MemoryStorage>,
     asked: Cell<u32>,
     yielded: Cell<bool>,
 }
@@ -851,7 +853,7 @@ fn the_reply_that_arrives_after_the_check_already_brought_the_events_does_not_en
 struct World<'a> {
     link: Link,
     joins: VecDeque<Result<(), &'static str>>,
-    remote: &'a Remote<Backend, MemoryStorage>,
+    remote: &'a Remote<FakeDatabase, MemoryStorage>,
     screen: &'a Screen,
     catcher: Catcher,
     notes: Vec<Option<&'static str>>,
@@ -874,7 +876,7 @@ impl World<'_> {
                         });
                     }
                     Output::RetryIn(_) => queue.push_back(Input::RetryDue),
-                    Output::PulseEvery(on) => self.pulse = on.is_some(),
+                    Output::StartPulse(_) => self.pulse = true,
                     Output::CatchUp => {
                         block_on(self.catcher.run(self.remote, self.screen));
                     }
@@ -887,7 +889,7 @@ impl World<'_> {
 }
 
 #[test]
-fn the_missing_partition_then_the_second_try_works_and_the_pulse_never_starts() {
+fn the_missing_partition_then_the_second_try_works_and_the_pulse_stays_silent() {
     let b = with_four_events();
     let r = remote(&b);
     let screen = Screen::open(&b);
@@ -909,7 +911,8 @@ fn the_missing_partition_then_the_second_try_works_and_the_pulse_never_starts() 
     w.feed(Input::Start);
     assert_eq!(w.connects, 2);
     assert_eq!(w.link.state(), State::Live);
-    assert!(!w.pulse);
+    // o pulso corre desde o começo, e com o canal de pé não avisa nada na tela
+    assert!(w.pulse);
     assert_eq!(w.notes, vec![None]);
     assert_eq!(w.logs.len(), 1);
     // ao entrar, pediu os eventos que faltavam
@@ -918,6 +921,13 @@ fn the_missing_partition_then_the_second_try_works_and_the_pulse_never_starts() 
     b.external(&show(), &uuid(171));
     w.feed(Input::Lote);
     assert_eq!(screen.hash(), b.hash());
+    // o que o Mestre faz fora da vista dos jogadores não gera aviso no canal: o pulso silencioso o traz
+    b.external(&hide(), &uuid(172));
+    assert_ne!(screen.seq() as usize, b.seq());
+    w.feed(Input::PulseDue);
+    assert_eq!(screen.seq() as usize, b.seq());
+    assert_eq!(screen.hash(), b.hash());
+    assert_eq!(w.notes, vec![None], "o pulso em Live não põe aviso na tela");
 }
 
 #[test]
@@ -953,12 +963,13 @@ fn two_failures_fall_to_the_pulse_that_brings_the_events_and_the_channel_that_co
     let seq = screen.seq();
     w.feed(Input::PulseDue);
     assert_eq!(screen.seq(), seq);
-    // o canal volta (a décima rodada tenta entrar de novo): o aviso sai, o pulso desliga, e nada entra duas vezes
+    // o canal volta (a décima rodada tenta entrar de novo): o aviso sai, o pulso segue em silêncio, e nada entra
+    // duas vezes
     for _ in 0..8 {
         w.feed(Input::PulseDue);
     }
     assert_eq!(w.link.state(), State::Live);
-    assert!(!w.pulse);
+    assert!(w.pulse);
     assert_eq!(w.notes.last(), Some(&None));
     assert_eq!(screen.seq() as usize, b.seq());
     assert_eq!(screen.hash(), b.hash());

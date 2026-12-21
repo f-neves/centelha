@@ -60,6 +60,11 @@
 //                   o servidor para de responder ao sinal de vida do socket (o sinal de 25 s passa a 300 ms só nesta
 //                   entrada): a tela o manda de tempos em tempos, dá o canal por caído e reentra, e o aviso do canal
 //                   seguinte chega;
+//   rede pulso em silêncio
+//                   com o canal de pé, o que o Mestre faz fora da vista dos jogadores não gera aviso: o pulso de 30 s
+//                   (200 ms só nesta entrada) o traz, sem aviso na tela. Na entrada `rede`, a resposta de um pedido que
+//                   chega com buraco de número (o evento de fora ainda não entrou) pede a conferência na hora, e a tela
+//                   fica igual à do servidor sem esperar o pulso;
 //   rede entrada recusada depois do ok
 //                   a plataforma diz `ok` à entrada e manda o erro de sistema logo depois: sem a partição do dia, a
 //                   tela espera a janela, tenta de novo e entra; recusada pela política (`Unauthorized`), não repete
@@ -76,7 +81,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -565,7 +570,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -692,10 +697,32 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const c = calls(n0);
     if (c.length !== 2 || c[0].id !== c[1].id) problem(`as duas respostas perdidas: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
     if (s.registro.length !== lines + 2 || !s.registro.at(-2).startsWith('Sem resposta da mesa: sem conexão com a mesa.')) problem(`o registro depois das respostas perdidas: ${JSON.stringify(s.registro.slice(lines))}`);
+    // a resposta que chega com buraco: o 34 (aliar) entra no servidor sem aviso do canal, e a resposta do 37 traz o
+    // evento 21 com o 20 faltando; a tela diz, pede a conferência na hora e fica igual à do servidor
+    const gapFrom = (await ev(page, STATE)).registro.length;
+    mock.external(34);
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[37].intencao))})`);
+    await settle(page);
+    const closed = await until(page, `(() => { const s = ${STATE}; return s.hash === ${JSON.stringify(hashAt(37))}; })()`, 8000);
+    s = await ev(page, STATE);
+    if (!closed) problem(`o buraco de número não foi fechado: a tela está em ${s.hash}, evento ${s.seq}, e o servidor em ${hashAt(37)}`);
+    const gapLines = s.registro.slice(gapFrom);
+    if (gapLines.length !== 3 || !gapLines[0].startsWith('A tela não aplicou a resposta: faltam eventos: a tela está no 19 e chegou o 21.')) problem(`o registro do buraco: ${JSON.stringify(gapLines)}`);
     if (s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`o fim da rede: refeito ${s.hashRefeito}, tela ${s.hash}, evento ${s.seq}, banco ${mock.seq}`);
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `${mock.calls.length} chamadas, evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede pulso em silêncio') {
+    const page = await openNet(14, { fast: true });
+    if (!page) return '';
+    mock.quiet(true);
+    const s = await arrives(page, 15, 'o pulso com o canal de pé (passo 15)', 6000);
+    if ((await mark(page, 'mesa-rede')) !== null) problem(`o pulso com o canal de pé pôs aviso na tela: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    if (mock.joins.length !== 1) problem(`o canal foi reaberto: ${mock.joins.length} entradas`);
+    await away(page);
+    return `evento ${s.seq}, só o pulso`;
   }
 
   if (viewer === 'rede sem canal') {

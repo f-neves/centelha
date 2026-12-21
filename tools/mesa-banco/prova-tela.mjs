@@ -202,7 +202,7 @@ try {
       console.error(`\n!!! ATENÇÃO: a mesa de teste NÃO foi apagada. Apague à mão (o cascade leva o resto): mesa ${mesa}, combate ${combate ?? "nenhum"}`);
     }
   }
-  console.log(`tempos: gesto até a resposta aplicada, ${tempos.gesto.length} amostras, mediana ${Math.round(pct(tempos.gesto, 0.5))} ms, p95 ${Math.round(pct(tempos.gesto, 0.95))} ms; evento de outra tela até a tela, ${tempos.fora.length} amostras, mediana ${Math.round(pct(tempos.fora, 0.5))} ms, p95 ${Math.round(pct(tempos.fora, 0.95))} ms (o Backend mediu 144 ms pela função)`);
+  console.log(`tempos: gesto até a resposta aplicada, ${tempos.gesto.length} amostras, mediana ${Math.round(pct(tempos.gesto, 0.5))} ms, p95 ${Math.round(pct(tempos.gesto, 0.95))} ms; evento de outra tela até a tela, ${tempos.fora.length} amostras, mediana ${Math.round(pct(tempos.fora, 0.5))} ms, p95 ${Math.round(pct(tempos.fora, 0.95))} ms (a medida da função foi de 144 ms de mediana)`);
   if (falhas) {
     console.error(`${falhas} conferência(s) falharam`);
     process.exitCode = 1;

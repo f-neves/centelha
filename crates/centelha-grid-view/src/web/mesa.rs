@@ -130,6 +130,8 @@ struct Mesa {
     board: Board,
     table: Table,
     transport: Rc<dyn Transport>,
+    /// Pede a conferência com o servidor quando uma resposta chega com buraco de número.
+    on_gap: Option<Rc<dyn Fn()>>,
     goal: Option<Point>,
     route: Option<Route>,
     route_dirty: bool,
@@ -276,7 +278,7 @@ pub async fn start(base: &str) {
         }
     };
     mode_note(&doc, TEST_NOTE);
-    open(&win, &doc, table, Rc::new(fake), arts);
+    open(&win, &doc, table, Rc::new(fake), arts, None);
 }
 
 /// O aviso do combate de teste (a rota com `?fixture=`).
@@ -300,12 +302,15 @@ pub fn show_notice(text: &str) {
 
 /// Abre a tela com o combate que o servidor deu e o transporte da rede (a rota `mesa/combate/?id=`, sem
 /// `?fixture=`): o mesmo desenho e os mesmos gestos, com a função `mesa-intencao` no lugar do servidor de mentira.
-pub fn open_real(table: Table, transport: Rc<dyn Transport>) {
+/// `on_gap`: chamado quando a resposta de um pedido não casa com o estado da tela (faltam eventos no meio, porque
+/// o que o Mestre faz fora da vista dos jogadores não gera aviso no canal): quem o dá confere a tela com o servidor
+/// na hora, sem esperar o pulso.
+pub fn open_real(table: Table, transport: Rc<dyn Transport>, on_gap: Rc<dyn Fn()>) {
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
     let (_, arts) = page_data(&doc);
     mode_note(&doc, REAL_NOTE);
-    open(&win, &doc, table, transport, arts);
+    open(&win, &doc, table, transport, arts, Some(on_gap));
 }
 
 /// O último evento que a tela conhece (de onde se pedem os que faltam), ou nada enquanto a tela não abriu.
@@ -353,6 +358,7 @@ fn open(
     table: Table,
     transport: Rc<dyn Transport>,
     arts: Vec<ArtSrc>,
+    on_gap: Option<Rc<dyn Fn()>>,
 ) {
     let Some(canvas) = by_id(doc, ids::CANVAS).and_then(|e| e.dyn_into::<HtmlCanvasElement>().ok())
     else {
@@ -426,6 +432,7 @@ fn open(
         board,
         table,
         transport,
+        on_gap,
         goal: None,
         route: None,
         route_dirty: false,
@@ -940,7 +947,11 @@ impl Mesa {
         });
         match reply {
             Ok(Reply::Events { events, hash, .. }) => {
-                self.apply_events(events, Some(&hash));
+                if self.apply_events(events, Some(&hash)).is_none()
+                    && let Some(on_gap) = self.on_gap.clone()
+                {
+                    on_gap();
+                }
             }
             Ok(Reply::Refused { phrase, .. }) => {
                 // a peça volta para onde estava

@@ -10,11 +10,11 @@ use centelha_supabase::{
     Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport,
 };
 
-use super::pedido::{
+use super::request::{
     Answer, Endpoint, NO_CONNECTION, Opened, SESSION_OVER, events_request, intention_request,
     map_request, open_request, read_answer, read_map, read_opened, read_page,
 };
-use super::sincronia::Source;
+use super::sync::Source;
 
 /// Quantas vezes um pedido sem resposta de verdade (a rede caiu, o banco não respondeu) vai de novo, com o mesmo id.
 pub const RETRIES: u8 = 1;

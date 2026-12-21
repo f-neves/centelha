@@ -201,8 +201,10 @@ pub enum Output {
     Connect,
     /// Chama [`Input::RetryDue`] daqui a tantos milissegundos.
     RetryIn(u32),
-    /// Liga o pulso de tantos em tantos milissegundos (se já está ligado, nada muda), ou o desliga.
-    PulseEvery(Option<u32>),
+    /// Liga o pulso de tantos em tantos milissegundos, para o resto da vida da página (se já está ligado, nada muda).
+    /// Com o canal de pé o pulso é silencioso: só confere. É ele que traz o que o Mestre faz fora da vista dos
+    /// jogadores, que não gera mensagem no canal.
+    StartPulse(u32),
     /// Confere os eventos da tela com os do servidor.
     CatchUp,
     /// O aviso discreto na tela: o texto, ou nada para tirá-lo.
@@ -243,17 +245,13 @@ impl Link {
         match (self.state, input) {
             (State::Idle, Input::Start) => {
                 self.state = State::Joining(1);
-                vec![Output::Connect]
+                vec![Output::Connect, Output::StartPulse(PULSE_MS)]
             }
             (State::Joining(_), Input::Joined) => {
                 self.state = State::Live;
                 self.pulses = 0;
                 // a conferência ao entrar traz o que se perdeu desde a última vez que a tela falou com a mesa
-                vec![
-                    Output::Note(None),
-                    Output::PulseEvery(None),
-                    Output::CatchUp,
-                ]
+                vec![Output::Note(None), Output::CatchUp]
             }
             (State::Joining(n), Input::Failed(why)) => {
                 // a política que recusa (`Unauthorized`) não muda na segunda tentativa
@@ -268,11 +266,7 @@ impl Link {
                 } else {
                     self.state = State::Pulse;
                     self.pulses = 0;
-                    vec![
-                        Output::Note(Some(NO_REALTIME)),
-                        Output::PulseEvery(Some(PULSE_MS)),
-                        Output::CatchUp,
-                    ]
+                    vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
                 }
             }
             (State::Joining(_), Input::Lost) => self.step(Input::Failed(String::new())),
@@ -284,7 +278,6 @@ impl Link {
                 self.state = State::Backoff(1);
                 vec![
                     Output::Log("O canal caiu: reconectando."),
-                    Output::PulseEvery(Some(PULSE_MS)),
                     Output::RetryIn(RECONNECT_MS),
                 ]
             }
@@ -384,7 +377,10 @@ mod tests {
 
     fn started() -> Link {
         let mut l = Link::new();
-        assert_eq!(l.step(Input::Start), vec![Output::Connect]);
+        assert_eq!(
+            l.step(Input::Start),
+            vec![Output::Connect, Output::StartPulse(PULSE_MS)]
+        );
         l
     }
 
@@ -394,14 +390,14 @@ mod tests {
         assert_eq!(l.state(), State::Joining(1));
         assert_eq!(
             l.step(Input::Joined),
-            vec![
-                Output::Note(None),
-                Output::PulseEvery(None),
-                Output::CatchUp
-            ]
+            vec![Output::Note(None), Output::CatchUp]
         );
         assert_eq!(l.state(), State::Live);
         assert_eq!(l.step(Input::Lote), vec![Output::CatchUp]);
+        // o pulso de 30 s segue com o canal de pé, em silêncio: só confere, sem aviso na tela
+        // (o que o Mestre faz fora da vista dos jogadores não gera mensagem)
+        assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
+        assert_eq!(l.state(), State::Live);
     }
 
     #[test]
@@ -410,7 +406,6 @@ mod tests {
         let out = l.step(Input::Failed("MissingPartition: x".to_owned()));
         assert_eq!(l.state(), State::Backoff(2));
         assert!(out.contains(&Output::RetryIn(RETRY_MS)));
-        assert!(!out.contains(&Output::PulseEvery(Some(PULSE_MS))));
         assert_eq!(l.step(Input::RetryDue), vec![Output::Connect]);
         assert_eq!(l.state(), State::Joining(2));
         let out = l.step(Input::Joined);
@@ -426,14 +421,7 @@ mod tests {
         l.step(Input::RetryDue);
         let out = l.step(Input::Failed("MissingPartition".to_owned()));
         assert_eq!(l.state(), State::Pulse);
-        assert_eq!(
-            out,
-            vec![
-                Output::Note(Some(NO_REALTIME)),
-                Output::PulseEvery(Some(PULSE_MS)),
-                Output::CatchUp
-            ]
-        );
+        assert_eq!(out, vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]);
         // o pulso confere, e a cada REJOIN_EVERY pulsos tenta o canal de novo
         for _ in 1..REJOIN_EVERY {
             assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
@@ -446,7 +434,7 @@ mod tests {
         assert_eq!(l.state(), State::Joining(1));
         // entrou: o aviso sai e o pulso desliga
         let out = l.step(Input::Joined);
-        assert!(out.contains(&Output::Note(None)) && out.contains(&Output::PulseEvery(None)));
+        assert!(out.contains(&Output::Note(None)));
     }
 
     #[test]
@@ -469,7 +457,6 @@ mod tests {
         l.step(Input::Joined);
         let out = l.step(Input::Lost);
         assert_eq!(l.state(), State::Backoff(1));
-        assert!(out.contains(&Output::PulseEvery(Some(PULSE_MS))));
         assert!(out.contains(&Output::RetryIn(RECONNECT_MS)));
         // sem aviso na tela: caiu agora há pouco
         assert!(!out.iter().any(|o| matches!(o, Output::Note(_))));
@@ -481,7 +468,6 @@ mod tests {
             out.contains(&Output::CatchUp),
             "ao voltar, pede os eventos que faltam"
         );
-        assert!(out.contains(&Output::PulseEvery(None)));
         // a segunda queda seguida também tem as suas duas tentativas
         l.step(Input::Lost);
         l.step(Input::RetryDue);

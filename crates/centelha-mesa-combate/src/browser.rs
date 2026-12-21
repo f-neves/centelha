@@ -18,12 +18,12 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{CloseEvent, Event, MessageEvent, UrlSearchParams, WebSocket, Window};
 
-use crate::rede::canal::{
+use crate::net::channel::{
     Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output, heartbeat_frame,
     join_frame, read_frame, token_frame,
 };
-use crate::rede::real::{RealTransport, Remote};
-use crate::rede::sincronia::{Catcher, Outcome, Sink};
+use crate::net::live::{RealTransport, Remote};
+use crate::net::sync::{Catcher, Outcome, Sink};
 
 /// Monta `mesa/combate/`: o módulo da página a chama com o caminho base do site, depois de carregar o pacote.
 /// Com `?fixture=`, abre o combate de teste com o servidor de mentira; sem ele, o combate de verdade.
@@ -134,9 +134,15 @@ async fn start_real() {
         let net = Rc::clone(&net);
         Rc::new(move || net.catch_up())
     };
+    // a resposta que chega com um buraco de número (algo que o canal não avisou) pede a conferência na hora
+    let gap = {
+        let net = Rc::clone(&net);
+        Rc::new(move || net.catch_up())
+    };
     screen::open_real(
         table,
         Rc::new(RealTransport::new(Rc::clone(&net.remote), unsure)),
+        gap,
     );
     net.dispatch(Input::Start);
 }
@@ -265,16 +271,11 @@ impl Net {
                 let net = Rc::clone(self);
                 after(ms, move || net.dispatch(Input::RetryDue));
             }
-            Output::PulseEvery(Some(ms)) => {
+            Output::StartPulse(ms) => {
                 if self.pulse.get().is_none() {
                     let net = Rc::clone(self);
                     self.pulse
                         .set(every(ms, move || net.dispatch(Input::PulseDue)));
-                }
-            }
-            Output::PulseEvery(None) => {
-                if let Some(id) = self.pulse.take() {
-                    clear(id);
                 }
             }
             Output::CatchUp => self.catch_up(),

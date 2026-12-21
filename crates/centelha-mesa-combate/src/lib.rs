@@ -6,7 +6,7 @@
 //! A interface (`mesa_combate_montar`) é estável entre versões, como a das outras telas da mesa: os arquivos não
 //! têm hash no nome.
 
-pub mod rede;
+pub mod net;
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser;
