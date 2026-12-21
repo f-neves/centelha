@@ -108,6 +108,7 @@ export function installFakeMesa(fakeAuth) {
     joins: [],
     beats: 0,
     mute: false,
+    quiet: false,
     system: 'pgr',
     problems: [],
   });
@@ -157,9 +158,11 @@ export function installFakeMesa(fakeAuth) {
       m.cursor = at + 1;
       out = reply(STEPS[at]);
       m.answered.set(id, out);
-      if (apply(m, STEPS[at])) emit(m);
+      if (apply(m, STEPS[at]) && !m.quiet) emit(m);
     }
     if (fault === 'lost') return { truncated: true };
+    // o hash que não é o do estado: a tela diz que saiu do passo
+    if (fault === 'hash') return { status: 200, json: { ...out, hash: '0000000000000001' } };
     return { status: 200, json: out };
   });
 
@@ -204,6 +207,16 @@ export function installFakeMesa(fakeAuth) {
       const plan = m.plan.shift() ?? 'ok';
       const token = f.payload?.access_token;
       m.joins.push({ topic: f.topic, token, plan, private: f.payload?.config?.private === true });
+      if (plan.startsWith('ok-then-')) {
+        // a plataforma diz `ok` e recusa logo depois, como evento de sistema (a janela da tela espera por isso)
+        mine = m;
+        m.sockets.add(socket);
+        socket.joined = true;
+        answer('ok', { postgres_changes: [] });
+        const message = plan === 'ok-then-error' ? 'MissingPartition: Realtime was unable to find the expected messages partition' : `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}`;
+        setTimeout(() => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'system', payload: { status: 'error', message, extension: 'broadcast' }, ref: null })), 300);
+        return;
+      }
       if (plan === 'partition') return answer('error', { reason: 'MissingPartition: Realtime was unable to find the expected messages partition' });
       if (plan === 'unauthorized' || !fakeAuth.sessionOf(token)) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
       mine = m;
@@ -243,6 +256,10 @@ export function installFakeMesa(fakeAuth) {
         external: (n) => { if (apply(m, STEPS[n])) emit(m); },
         /** O servidor deixa de responder ao sinal de vida do socket. */
         muteBeats: (on) => { m.mute = on; },
+        /** Um aviso do canal que não é lote (o nome e a arte): não pede nada à tela. */
+        emitOther: (event) => { const frame = JSON.stringify({ topic: topicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event, payload: { n: 1 } }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
+        /** Com `on`, o que entra no histórico não avisa o canal (o que o Mestre faz longe da vista dos jogadores). */
+        quiet: (on) => { m.quiet = on; },
         /** O servidor derruba os sockets do canal. */
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         /** O roteiro segue do passo `n`. */

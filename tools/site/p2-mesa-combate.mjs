@@ -60,6 +60,10 @@
 //                   o servidor para de responder ao sinal de vida do socket (o sinal de 25 s passa a 300 ms só nesta
 //                   entrada): a tela o manda de tempos em tempos, dá o canal por caído e reentra, e o aviso do canal
 //                   seguinte chega;
+//   rede entrada recusada depois do ok
+//                   a plataforma diz `ok` à entrada e manda o erro de sistema logo depois: sem a partição do dia, a
+//                   tela espera a janela, tenta de novo e entra; recusada pela política (`Unauthorized`), não repete
+//                   e cai no pulso;
 //   rede abre errado
 //                   o banco com o hash que não bate com o dos eventos, e o sistema que a tela não conhece: o aviso
 //                   diz por que o combate não abriu, e nada é desenhado.
@@ -72,7 +76,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -561,7 +565,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -628,6 +632,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const seq14 = (await ev(page, STATE)).seq;
     s = await arrives(page, 15, 'a ordem do jogador (passo 15)');
     if (mock.reads.at(-1) !== `eventos:${seq14}`) problem(`a leitura depois do aviso foi ${mock.reads.at(-1)}, e a tela estava no evento ${seq14}`);
+    // o aviso do nome e da arte não é lote: a tela não vai ao banco por ele
+    const readsBefore = mock.reads.length;
+    mock.emitOther('aparencia');
+    await sleep(900);
+    if (mock.reads.length !== readsBefore) problem(`o aviso de aparência fez a tela ler o banco: ${JSON.stringify(mock.reads.slice(readsBefore))}`);
     for (const n of [16, 17, 18, 19]) {
       n0 = mock.calls.length;
       s = await viaText(page, n);
@@ -671,6 +680,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     mock.skipTo(32);
     n0 = mock.calls.length;
     const lines = (await ev(page, STATE)).registro.length;
+    // sem aviso do canal (o que o Mestre faz longe da vista dos jogadores não gera mensagem): só a conferência traz
+    mock.quiet(true);
     mock.failNext('lost');
     mock.failNext('lost');
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[32].intencao))})`);
@@ -739,8 +750,35 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await wait(() => mock.liveSockets === 1, 8000))) problem('o canal não voltou depois do sinal de vida');
     await sleep(1900);
     s = await arrives(page, 15, 'o aviso do canal que reentrou (passo 15)', 8000);
+    // a resposta com o hash que não é o do estado: a tela diz que saiu do passo, e fica assim
+    mock.failNext('hash');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[16].intencao))})`);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.foraDePasso !== true || s.registro.at(-1) !== 'O estado da tela não bate com o do servidor: recarregue a página.') problem(`o hash errado: fora de passo ${s.foraDePasso}, registro ${JSON.stringify(s.registro.at(-1))}`);
     await away(page);
     return `${mock.beats} sinais, ${mock.joins.length} entradas`;
+  }
+
+  if (viewer === 'rede entrada recusada depois do ok') {
+    // `MissingPartition` depois do `ok`: a janela de 1,5 s pega o erro, a segunda entrada dá certo
+    let page = await openNet(14, { fast: true, joined: false, plan: ['ok-then-error'] });
+    if (!page) return '';
+    if (!(await wait(() => mock.joins.length === 2, 10000))) problem(`o erro depois do ok não levou à segunda tentativa: ${JSON.stringify(mock.joins.map((j) => j.plan))}`);
+    await sleep(2200);
+    if ((await mark(page, 'mesa-rede')) !== null) problem(`o aviso do canal ficou: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    let s = await ev(page, STATE);
+    if (!s.registro.includes('O servidor ainda não tinha o espaço do dia para o canal: tentando de novo.')) problem(`o registro não conta a segunda tentativa: ${JSON.stringify(s.registro)}`);
+    await arrives(page, 15, 'o canal que entrou na segunda tentativa (passo 15)', 6000);
+    await page.send('Page.navigate', { url: 'about:blank' });
+    await sleep(400);
+    // `Unauthorized` depois do `ok`: a política não muda na segunda tentativa, e a tela cai no pulso na hora
+    page = await openNet(14, { fast: true, joined: false, plan: ['ok-then-unauthorized'] });
+    if (!page) return '';
+    if (!(await until(page, "(() => { const e = document.getElementById('mesa-rede'); return !!e && !e.hidden && e.textContent === 'Sem tempo real: a mesa confere a cada 30 s.'; })()", 10000))) problem(`depois do Unauthorized o aviso é ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    if (mock.joins.length !== 1) problem(`o Unauthorized foi repetido: ${mock.joins.length} entradas`);
+    await away(page);
+    return 'duas entradas recusadas depois do ok';
   }
 
   if (viewer === 'rede abre errado') {
@@ -753,6 +791,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     };
     await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
     await wrong('o sistema desconhecido', 13, { system: 'xadrez' }, 'O combate não abriu: o sistema xadrez não é conhecido por esta tela.');
+    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
     return 'não abre';
   }
 
