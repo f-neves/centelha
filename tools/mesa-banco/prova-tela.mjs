@@ -2,7 +2,12 @@
 // prova com a sessão de uma conta de teste, contra o projeto real do Supabase. Cria uma mesa de teste, um mapa e um
 // combate, passa uns gestos do Mestre pela tela (a função `mesa-intencao`), faz o Mestre agir "em outra tela" (a mesma
 // função, por script) para o canal e a leitura por número entregarem, confere o estado da tela com o do banco, mede os
-// tempos e APAGA a mesa no fim (o `on delete cascade` leva mapa, combate, eventos, bases e peças).
+// tempos e APAGA a mesa no fim (o `on delete cascade` leva mapa, combate, eventos, bases e peças), contando o que sobra.
+//
+// Em cada evento de outra tela a prova lê o `aseq` da vista dos jogadores (`grid_visao_jogador`) antes e depois: o servidor
+// só manda `lote` pelo canal quando a vista dos jogadores muda, isto é, quando o `aseq` anda. Se andou, o `lote` tem de
+// chegar pelo canal em até 3 s (senão é perda no Realtime e a conferência falha); se não andou, o pulso de 30 s basta e o
+// evento é registrado como "sem lote, pelo desenho". O veredito está em `fora.mjs` (testado por `fora-teste.mjs`).
 //
 //   node tools/mesa-banco/prova-tela.mjs --url https://<ref>.supabase.co --chave <chave publicável> \
 //        --mestre <arquivo do token> --site https://<site>/<base>/ [--tela <pasta do dist, só para a prova local>]
@@ -16,6 +21,7 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launch } from "../site/cdp.mjs";
+import { ESPERA_CANAL_MS, ESPERA_PULSO_MS, LOTE_EM_MS, julgar } from "./fora.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(
@@ -79,7 +85,7 @@ const mapaTexto = readFileSync(`${fixtures}/mapa.json`, "utf8");
 let mesa = null;
 let combate = null;
 let browser = null;
-const tempos = { gesto: [], fora: [] };
+const tempos = { gesto: [], lote: [], pulso: [] };
 const pct = (v, p) => (v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(p * v.length))] : NaN);
 
 try {
@@ -106,7 +112,7 @@ try {
     source: `try { localStorage.setItem(${JSON.stringify(chave)}, ${JSON.stringify(sessao)}); } catch {}
     (() => { const Native = window.WebSocket; window.__canal = [];
       window.WebSocket = function (u, p) { const ws = p ? new Native(u, p) : new Native(u); const t0 = performance.now();
-        ws.addEventListener('message', (e) => { try { const m = JSON.parse(e.data); if (m.topic === 'phoenix') return; window.__canal.push({ t: Math.round(performance.now() - t0), evento: m.event, status: m.payload?.status, motivo: m.payload?.response?.reason ?? m.payload?.message, canalEvento: m.payload?.event }); } catch {} });
+        ws.addEventListener('message', (e) => { try { const m = JSON.parse(e.data); if (m.topic === 'phoenix') return; window.__canal.push({ t: Math.round(performance.now() - t0), w: Date.now(), evento: m.event, status: m.payload?.status, motivo: m.payload?.response?.reason ?? m.payload?.message, canalEvento: m.payload?.event, a: m.payload?.payload?.a }); } catch {} });
         ws.addEventListener('close', () => window.__canal.push({ t: Math.round(performance.now() - t0), evento: 'socket fechou' }));
         return ws; };
       window.WebSocket.prototype = Native.prototype; window.WebSocket.OPEN = Native.OPEN; window.WebSocket.CONNECTING = Native.CONNECTING; window.WebSocket.CLOSING = Native.CLOSING; window.WebSocket.CLOSED = Native.CLOSED;
@@ -154,17 +160,43 @@ try {
   await gesto("mostrar", MOSTRA);
 
   // ---- o Mestre em "outra tela": a função, por script; a tela tem de receber sozinha
+  const aseqDosJogadores = async () => {
+    const v = await rpc("grid_visao_jogador", { p_combate: combate });
+    return v.status === 200 && Number.isInteger(v.corpo?.aseq) ? v.corpo.aseq : null;
+  };
+  const lotesDesde = (n) => page.eval(`window.__canal.slice(${n}).filter((f) => f.canalEvento === "lote").map((f) => ({ a: f.a, w: f.w }))`);
   for (const [i, texto] of [ESCONDE, MOSTRA, ESCONDE_SEM_MARCA, MOSTRA].entries()) {
     const antes = await estado();
+    const aseqAntes = await aseqDosJogadores();
+    const quadros = await page.eval("window.__canal.length");
     const t0 = Date.now();
     const r = await funcao({ acao: "intencao", combate, id: crypto.randomUUID() }, texto);
     const chamada = Date.now() - t0;
     const ok = r.status === 200 && r.corpo?.eventos;
-    const chegou = ok && (await page.waitFor(`JSON.parse(window.centelhaMesa.estado()).seq === ${r.corpo.seq}`, 8000).then(() => true, () => false));
-    const marca = chegou ? (await page.eval("window.__marcas")).find(([sq]) => sq === r.corpo.seq)?.[1] : null;
-    if (chegou && marca) tempos.fora.push(marca - t0);
-    conferir(!!chegou, `de outra tela ${i + 1}: a função respondeu em ${chamada} ms${chegou && marca ? ` e a tela mudou ${marca - t0} ms depois do pedido` : ""}`);
-    if (!chegou) console.log(`   a tela estava no evento ${antes.seq}, a função deu ${JSON.stringify(r.corpo)?.slice(0, 200)}`);
+    const seq = r.corpo?.seq;
+    const aseqDepois = await aseqDosJogadores();
+    const andou = Number.isInteger(aseqAntes) && Number.isInteger(aseqDepois) && aseqDepois > aseqAntes;
+    // o lote, quando o aseq andou: espera até 3 s do pedido (depois disso é perda); a tela, até o pulso quando não andou
+    let lotes = await lotesDesde(quadros);
+    while (andou && !lotes.length && Date.now() - t0 < LOTE_EM_MS) {
+      await sleep(50);
+      lotes = await lotesDesde(quadros);
+    }
+    const chegou = ok && (await page.waitFor(`JSON.parse(window.centelhaMesa.estado()).seq >= ${seq}`, andou ? ESPERA_CANAL_MS : ESPERA_PULSO_MS).then(() => true, () => false));
+    lotes = await lotesDesde(quadros);
+    const marca = chegou ? (await page.eval("window.__marcas")).find(([sq]) => sq >= seq)?.[1] ?? null : null;
+    const v = julgar({ aseqAntes, aseqDepois, lotes, t0, chegou: !!chegou, marca, seq });
+    if (v.via && v.telaMs !== null) tempos[v.via].push(v.telaMs);
+    const partes = [
+      `a função respondeu em ${chamada} ms`,
+      `aseq ${aseqAntes ?? "?"} para ${aseqDepois ?? "?"}`,
+      v.loteMs !== null ? `lote em ${v.loteMs} ms` : "sem lote",
+      v.telaMs !== null ? `a tela mudou ${v.telaMs} ms depois do pedido, pelo ${v.via}` : "a tela não mudou",
+    ];
+    conferir(!!ok && v.falhas.length === 0, `de outra tela ${i + 1}: ${partes.join("; ")}`);
+    if (v.nota) console.log(`       ${v.nota}`);
+    for (const f of v.falhas) console.log(`       ${f}`);
+    if (!ok || !chegou) console.log(`       a tela estava no evento ${antes.seq}, a função deu ${JSON.stringify(r.corpo)?.slice(0, 200)}`);
     await sleep(300);
   }
 
@@ -186,23 +218,43 @@ try {
     const apagada = d.status === 200 && Array.isArray(d.corpo) && d.corpo.length === 1;
     conferir(apagada, `a mesa de teste é apagada (${d.status})`);
     if (apagada) {
-      const resto = await rest(`/mesas?id=eq.${mesa}&select=id`);
-      conferir(resto.status === 200 && resto.corpo?.length === 0, "a mesa não existe mais");
-      const mapas = await rest(`/grid_mapa?mesa_id=eq.${mesa}&select=id`);
-      conferir(mapas.status === 200 && mapas.corpo?.length === 0, "o mapa foi junto");
+      // a contagem separada: o que sobra de cada tabela, filtrado pelos ids criados. O Mestre só lê `mesas`, `grid_mapa` e
+      // `grid_peca`; as outras `grid_*` dão 403 para ele (o papel `authenticated` não tem `select` nelas) e ficam
+      // cobertas pelo cascade e pela prova de que o combate não existe mais.
+      const tabelas = [["mesas", "id", mesa], ["grid_mapa", "mesa_id", mesa]];
       if (combate) {
-        const v = await rpc("grid_visao_atual", { p_combate: combate });
-        const nunca = await rpc("grid_visao_atual", { p_combate: crypto.randomUUID() });
-        conferir(v.status !== 200 && JSON.stringify(v.corpo) === JSON.stringify(nunca.corpo), `o combate não existe mais (${v.status})`);
-        const pecas = await rest(`/grid_peca?combate_id=eq.${combate}&select=peca`);
-        conferir(pecas.status === 200 && pecas.corpo?.length === 0, "as peças foram junto");
+        tabelas.push(["grid_peca", "combate_id", combate], ["grid_combate", "id", combate]);
+        for (const t of ["grid_evento", "grid_intencao", "grid_vista", "grid_vista_peca", "grid_lote", "grid_base", "grid_chave"]) tabelas.push([t, "combate_id", combate]);
       }
-      console.log(`mesa apagada: ${mesa} (combate ${combate ?? "nenhum"}). Confira com a consulta de leitura que as tabelas grid_ não têm linha dela.`);
+      const legiveis = [];
+      for (const [t, col, id] of tabelas) {
+        const c = await rest(`/${t}?${col}=eq.${id}&select=*&limit=1`);
+        if (c.status === 200 && Array.isArray(c.corpo)) {
+          legiveis.push(t);
+          conferir(c.corpo.length === 0, `contagem: ${t} com ${col} = ${id.slice(0, 8)}…: ${c.corpo.length === 0 ? "0 linhas" : "AINDA TEM LINHA"}`);
+        } else if (c.status === 401 || c.status === 403) {
+          console.log(`       contagem: ${t}: sem leitura para o Mestre (HTTP ${c.status}); coberta pelo cascade`);
+        } else {
+          conferir(false, `contagem: ${t}: resposta inesperada (HTTP ${c.status})`);
+        }
+      }
+      conferir(["mesas", "grid_mapa"].every((t) => legiveis.includes(t)), "contagem: as tabelas que o Mestre lê (mesas e grid_mapa) foram contadas");
+      if (combate) {
+        conferir(legiveis.includes("grid_peca"), "contagem: grid_peca foi contada");
+        for (const nome of ["grid_visao_atual", "grid_eventos_desde"]) {
+          const argumentos = nome === "grid_visao_atual" ? { p_combate: combate } : { p_combate: combate, p_seq: 0 };
+          const v = await rpc(nome, argumentos);
+          const nunca = await rpc(nome, { ...argumentos, p_combate: crypto.randomUUID() });
+          conferir(v.status !== 200 && JSON.stringify(v.corpo) === JSON.stringify(nunca.corpo), `o combate não existe mais para ${nome} (HTTP ${v.status}, igual ao de um id que nunca existiu)`);
+        }
+      }
+      console.log(`mesa apagada: ${mesa} (combate ${combate ?? "nenhum"}); a contagem por tabela está acima.`);
     } else {
       console.error(`\n!!! ATENÇÃO: a mesa de teste NÃO foi apagada. Apague à mão (o cascade leva o resto): mesa ${mesa}, combate ${combate ?? "nenhum"}`);
     }
   }
-  console.log(`tempos: gesto até a resposta aplicada, ${tempos.gesto.length} amostras, mediana ${Math.round(pct(tempos.gesto, 0.5))} ms, p95 ${Math.round(pct(tempos.gesto, 0.95))} ms; evento de outra tela até a tela, ${tempos.fora.length} amostras, mediana ${Math.round(pct(tempos.fora, 0.5))} ms, p95 ${Math.round(pct(tempos.fora, 0.95))} ms (a medida da função foi de 144 ms de mediana)`);
+  const resumo = (v) => (v.length ? `${v.length} amostra(s), mediana ${Math.round(pct(v, 0.5))} ms, p95 ${Math.round(pct(v, 0.95))} ms` : "0 amostras");
+  console.log(`tempos: gesto até a resposta aplicada, ${resumo(tempos.gesto)}; evento de outra tela até a tela, pelo lote: ${resumo(tempos.lote)}; pelo pulso: ${resumo(tempos.pulso)} (a medida da função foi de 144 ms de mediana)`);
   if (falhas) {
     console.error(`${falhas} conferência(s) falharam`);
     process.exitCode = 1;
