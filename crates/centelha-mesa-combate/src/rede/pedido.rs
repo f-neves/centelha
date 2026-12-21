@@ -543,14 +543,14 @@ mod tests {
         // cada campo é obrigatório
         for missing in ["mapa", "sistema", "seq"] {
             let mut v: Value = serde_json::from_str(&body).unwrap();
-            v["combate"].as_object_mut().unwrap().remove(missing);
+            v["combate"].as_object_mut().unwrap().shift_remove(missing);
             assert!(
                 read_opened(&res(200, &v.to_string())).is_err(),
                 "sem {missing}"
             );
         }
         let mut v: Value = serde_json::from_str(&body).unwrap();
-        v.as_object_mut().unwrap().remove("hash");
+        v.as_object_mut().unwrap().shift_remove("hash");
         assert!(read_opened(&res(200, &v.to_string())).is_err());
     }
 
