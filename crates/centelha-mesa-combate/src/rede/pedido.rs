@@ -540,6 +540,18 @@ mod tests {
         assert_eq!(read_opened(&res(401, "{}")).unwrap_err(), SESSION_OVER);
         assert!(read_opened(&res(200, "{}")).is_err());
         assert!(read_opened(&res(200, "nada")).is_err());
+        // cada campo é obrigatório
+        for missing in ["mapa", "sistema", "seq"] {
+            let mut v: Value = serde_json::from_str(&body).unwrap();
+            v["combate"].as_object_mut().unwrap().remove(missing);
+            assert!(
+                read_opened(&res(200, &v.to_string())).is_err(),
+                "sem {missing}"
+            );
+        }
+        let mut v: Value = serde_json::from_str(&body).unwrap();
+        v.as_object_mut().unwrap().remove("hash");
+        assert!(read_opened(&res(200, &v.to_string())).is_err());
     }
 
     #[test]

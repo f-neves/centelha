@@ -333,6 +333,10 @@ export async function startFakeAuth() {
      * antes das que já existem (e devolve `{ next: true }` para o pedido que não for dela).
      */
     route: (method, test, handle, { open = false, first = false } = {}) => routes[first ? "unshift" : "push"]({ method, test, handle, open }),
+    /** A sessão de um token de acesso registrado, ou `null` (o canal de tempo real confere o token da entrada). */
+    sessionOf: (token) => tokens.get(token) ?? null,
+    /** Liga um tratador ao `upgrade` do servidor (o WebSocket do canal de tempo real, tarefa 136). */
+    onUpgrade: (handler) => server.on('upgrade', handler),
     requests,
     unexpected,
     /** Os pedidos de um token (os do `otp` e do retorno não têm token: filtre por `path`). */

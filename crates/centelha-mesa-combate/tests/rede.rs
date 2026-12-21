@@ -130,6 +130,16 @@ struct Inner {
     reads_down: bool,
     /// Pula um evento no meio da página (o banco que se perde).
     gap: bool,
+    /// O que o servidor de contas faz com o pedido de renovação da sessão.
+    auth: Auth,
+}
+
+/// O servidor de contas: renova a sessão, recusa a renovação, ou não responde.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Auth {
+    Renews,
+    Refuses,
+    Down,
 }
 
 #[derive(Clone)]
@@ -148,6 +158,7 @@ impl Backend {
             page_cap: 200,
             reads_down: false,
             gap: false,
+            auth: Auth::Renews,
         })))
     }
 
@@ -232,6 +243,19 @@ impl Backend {
                 body: body.to_owned(),
             })
         };
+        if req.url.contains("/auth/v1/token") {
+            let mode = self.0.borrow().auth;
+            return match mode {
+                Auth::Down => Err(Error::transport("Failed to fetch")),
+                Auth::Refuses => status(
+                    400,
+                    r#"{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"#,
+                ),
+                Auth::Renews => ok(format!(
+                    r#"{{"access_token":"{TOKEN}","token_type":"bearer","expires_in":3600,"expires_at":4102444800,"refresh_token":"r2","user":{{"id":"u1"}}}}"#
+                )),
+            };
+        }
         if !auth_ok {
             return status(401, r#"{"erro":"jwt_invalido"}"#);
         }
@@ -309,11 +333,16 @@ fn now() -> i64 {
 }
 
 fn remote(b: &Backend) -> Remote<Backend, MemoryStorage> {
+    remote_with(b, TOKEN, 4_102_444_800)
+}
+
+/// O combate com a sessão guardada: o token de acesso e quando ele vence (em segundos).
+fn remote_with(b: &Backend, access: &str, expires_at: u64) -> Remote<Backend, MemoryStorage> {
     let storage = MemoryStorage::new();
     storage.set(
         &storage_key(&Config::new(URL, ANON)),
         &format!(
-            r#"{{"access_token":"{TOKEN}","refresh_token":"r","expires_at":4102444800,"token_type":"bearer","user":{{"id":"u1"}}}}"#
+            r#"{{"access_token":"{access}","refresh_token":"r","expires_at":{expires_at},"token_type":"bearer","user":{{"id":"u1"}}}}"#
         ),
     );
     Remote::new(URL, ANON, COMBAT, b.clone(), storage, now).unwrap()
@@ -603,6 +632,51 @@ fn the_session_that_is_gone_sends_nothing() {
 }
 
 #[test]
+fn the_session_that_expired_is_renewed_and_when_it_cannot_be_the_reason_is_said() {
+    let b = with_four_events();
+    // vencida há muito: renova, e o pedido vai com o token novo
+    let r = remote_with(&b, "token-velho", 1_000);
+    assert_eq!(block_on(r.token()).unwrap(), TOKEN);
+    assert!(block_on(r.open()).is_ok());
+    // a renovação recusada: a sessão acabou
+    b.0.borrow_mut().auth = Auth::Refuses;
+    let r = remote_with(&b, "token-velho", 1_000);
+    assert_eq!(block_on(r.token()).unwrap_err(), SESSION_OVER);
+    // a renovação sem rede: é a rede, e não a sessão
+    b.0.borrow_mut().auth = Auth::Down;
+    let r = remote_with(&b, "token-velho", 1_000);
+    assert_eq!(block_on(r.token()).unwrap_err(), NO_CONNECTION);
+    let (intent, calls) = (hide(), b.function_calls().len());
+    assert_eq!(
+        block_on(r.intend(&intent, &uuid(5), &|| {})).unwrap_err(),
+        NO_CONNECTION
+    );
+    assert_eq!(b.function_calls().len(), calls, "sem token, nada saiu");
+}
+
+/// A tela que ainda não abriu: não conhece evento nenhum e não deve receber nenhum.
+struct Closed;
+
+impl Sink for Closed {
+    fn known(&self) -> Option<u64> {
+        None
+    }
+
+    fn feed(&self, _: &[String]) -> Fed {
+        panic!("a tela fechada recebeu eventos")
+    }
+}
+
+#[test]
+fn the_screen_that_is_not_open_is_not_asked_about() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let reads = b.reads();
+    assert_eq!(block_on(Catcher::new().run(&r, &Closed)), Outcome::Quiet);
+    assert_eq!(b.reads(), reads);
+}
+
+#[test]
 fn what_the_other_screen_did_arrives_once_and_the_hash_matches() {
     let b = with_four_events();
     let r = remote(&b);
@@ -705,8 +779,9 @@ impl Source for Slow<'_> {
         self.asked.set(self.asked.get() + 1);
         let first = !self.yielded.replace(true);
         async move {
+            let got = self.inner.events_since(seq).await;
             Yield(!first).await;
-            self.inner.events_since(seq).await
+            got
         }
     }
 

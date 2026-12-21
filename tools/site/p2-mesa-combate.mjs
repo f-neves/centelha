@@ -36,14 +36,35 @@
 //                   caminho do evento) e o caminho que o motor recusa (a frase no registro e a peça volta para
 //                   onde estava).
 //
+// As quatro entradas da rede (tarefa 136) abrem `?id=` sem `&fixture=`: o combate vem de um servidor de mentira que fala
+// como o banco e a função (`p2-mesa-rede.mjs`: as leituras do PostgREST, a função `mesa-intencao` pelo roteiro das
+// mesmas fixtures e o canal de tempo real, em `http://127.0.0.1`):
+//
+//   rede            o combate abre pelo banco (o hash do estado refeito é o da fixture), o canal é o privado do combate
+//                   com o token da sessão; os passos 14 e 16 a 19 do Mestre vão à função (o id UUID v4, o token, o
+//                   corpo byte a byte); a ordem do jogador (passo 15), o passo 30 e o desfazer do 31 chegam de outra
+//                   tela pelo canal, uma vez cada; o 503 repete o pedido com o mesmo id, a recusa do motor, o 401
+//                   (a frase, nada muda) e a resposta que se perde (o mesmo id devolve os mesmos eventos); duas
+//                   respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou;
+//   rede sem canal  a plataforma sem a partição do dia recusa duas entradas: o aviso discreto "sem tempo real", o
+//                   pulso traz o evento de outra tela, e a décima volta tenta o canal de novo e entra (os relógios
+//                   da página andam 150 vezes mais depressa só nesta entrada);
+//   rede canal que cai
+//                   o servidor derruba o socket, outra tela age enquanto isso, e ao voltar a tela pede os eventos
+//                   desde o último que conhece: o evento entra uma vez só;
+//   rede erro de gesto
+//                   o 401 e a rede que cai duas vezes no clique que move a peça: a frase no registro, a peça volta
+//                   para onde estava e o estado não muda.
+//
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
 // mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
 // histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
 import { readdirSync, readFileSync } from 'node:fs';
 import { fakeUser } from './p2-sessao.mjs';
+import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -80,9 +101,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const wasmAsked = [];
-  const open = async (query) => {
+  // Os relógios da página mais depressa (a entrada `rede sem canal`): o pulso de 30 s vira 200 ms e a espera de 2 s
+  // da segunda tentativa de entrar no canal, 50 ms. O resto não muda.
+  const FAST = `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
+    window.setInterval = (f, ms, ...a) => si(f, ms === 30000 ? 200 : ms, ...a);
+    window.setTimeout = (f, ms, ...a) => st(f, ms === 2000 ? 50 : ms, ...a); })();`;
+  const open = async (query, { fast = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
+    if (fast) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAST });
     tab.on('Network.requestWillBeSent', (p) => {
       const { url } = p.request;
       if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
@@ -214,7 +241,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(bare, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`sem o ?id=: o aviso é ${JSON.stringify(await notice(bare))}`);
     // sem o `?fixture=` a página abre o combate de verdade: o banco que não conhece o combate (o PostgREST traduz o
     // `combate_inexistente` como 500, `P0002`) vira o aviso, e nada abre
-    fakeAuth.route('POST', (path) => path.endsWith('/rest/v1/rpc/grid_visao_atual'), () => ({ status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } }), { first: true });
+    fakeAuth.route('POST', (path) => path.endsWith('/rest/v1/rpc/grid_visao_atual'), ({ entry }) => (JSON.parse(entry.body).p_combate === COMBAT_ID ? { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } } : { next: true }), { first: true });
     const noFixture = await open(`?id=${COMBAT_ID}`);
     if (!(await until(noFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'O combate não abriu: este combate não existe, ou você não é o Mestre dele.'; })()"))) problem(`sem o ?fixture=: o aviso é ${JSON.stringify(await notice(noFixture))}`);
     const badFixture = await open(`?id=${COMBAT_ID}&fixture=../mapa`);
@@ -222,6 +249,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openStep(30);
     if (!page) return '';
     const s = await ev(page, STATE);
+    const modeNote = await ev(page, "(() => { const e = document.getElementById('mesa-modo'); return e && !e.hidden ? e.textContent : null; })()");
+    if (!modeNote?.startsWith('Versão de teste.')) problem(`o aviso do combate de teste é ${JSON.stringify(modeNote)}`);
+    if ((await ev(page, "document.getElementById('mesa-rede').hidden")) !== true) problem('o aviso do canal aparece no combate de teste');
     const pieces = s.pecas.map((p) => `${p.id}:${p.pos.join(',')}:${p.escondida ? 'e' : ''}${p.naLuta ? 'l' : ''}`).join(' ');
     if (s.pecas.length !== 4 || s.pecas[3].id !== 4 || !s.pecas[3].escondida || s.pecas[0].escondida) problem(`as peças do passo 30: ${pieces}`);
     for (const p of s.pecas) if (Math.abs(p.tela[0] - p.pos[0]) > 1 || Math.abs(p.tela[1] - p.pos[1]) > 1) problem(`a peça ${p.id} está desenhada em ${p.tela} e o Board a tem em ${p.pos}`);
@@ -516,6 +546,205 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(now.pos) !== JSON.stringify(was.pos) || Math.abs(now.tela[0] - was.pos[0]) > 1 || Math.abs(now.tela[1] - was.pos[1]) > 1) problem(`depois da recusa a peça 3 ficou em ${now.tela}, e não voltou para ${was.pos}`);
     await away(page);
     return `recusa: ${refused.frase}`;
+  }
+  // ------------------------------------------------------------ a rede (tarefa 136)
+  const NET_ID = '00000000-0000-4000-8000-000000000136';
+  const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
+  const mock = installFakeMesa(fakeAuth);
+  const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
+  const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
+  // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
+  const openNet = async (upto, { fast = false, joined = true, plan = [] } = {}) => {
+    mock.reset({ combat: NET_ID, upto });
+    mock.planJoins(...plan);
+    const page = await open(`?id=${NET_ID}`, { fast });
+    if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
+      problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
+      return null;
+    }
+    const s = await ev(page, STATE);
+    if (!s.desenho) problem('o desenho não ligou');
+    if (s.hash !== hashAt(upto)) problem(`o combate aberto pelo banco tem o hash ${s.hash}, e o replay da fixture dá ${hashAt(upto)}`);
+    if (s.hashRefeito !== s.hash) problem(`o replay dos eventos do banco dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
+    if (s.seq !== mock.seq) problem(`a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
+    if (joined) {
+      if (!(await wait(() => mock.liveSockets === 1, 15000))) problem(`o canal não entrou: ${JSON.stringify(mock.joins)}`);
+      await sleep(1900);
+    }
+    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    return page;
+  };
+  // outra tela fez o passo `n`: o que chega pelo canal (ou pelo pulso) tem de levar a tela ao hash da fixture
+  const arrives = async (page, n, why, ms = 10000, { lines = true } = {}) => {
+    const before = await ev(page, STATE);
+    const events = STEPS[n].resposta.eventos.length;
+    mock.external(n);
+    const ok = await until(page, `(() => { const s = ${STATE}; return !!s && s.hash === ${JSON.stringify(hashAt(n))} && !s.esperando && !s.animando; })()`, ms);
+    const s = await ev(page, STATE);
+    if (!ok) { problem(`${why}: a tela não chegou ao hash ${hashAt(n)} (está em ${s.hash}, evento ${s.seq})`); return s; }
+    if (s.hashRefeito !== s.hash) problem(`${why}: o replay da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
+    if (lines && s.registro.length !== before.registro.length + events) problem(`${why}: o registro ganhou ${s.registro.length - before.registro.length} linhas para ${events} eventos`);
+    if (s.seq !== mock.seq) problem(`${why}: a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
+    if (s.foraDePasso) problem(`${why}: a tela diz que saiu do passo do servidor`);
+    return s;
+  };
+
+  if (viewer === 'rede') {
+    const page = await openNet(13);
+    if (!page) return '';
+    const modeNote = await mark(page, 'mesa-modo');
+    if (!modeNote?.startsWith('Combate da mesa.')) problem(`o aviso do combate de verdade é ${JSON.stringify(modeNote)}`);
+    if ((await mark(page, 'mesa-rede')) !== null) problem(`o aviso do canal aparece com o canal de pé: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    const access = ctx.session.scenario.access;
+    const joins = mock.joins;
+    if (joins.length !== 1 || joins[0].topic !== `realtime:combate:${NET_ID}:jogadores` || joins[0].token !== access || joins[0].private !== true || joins[0].plan !== 'ok') problem(`a entrada no canal: ${JSON.stringify(joins.map((j) => ({ ...j, token: j.token === access ? 'o da sessão' : '?' })))}`);
+    if (JSON.stringify(mock.reads.slice(0, 3)) !== JSON.stringify(['visao', 'mapa', 'eventos:0'])) problem(`as leituras ao abrir: ${JSON.stringify(mock.reads)}`);
+    // os passos do Mestre pela função: o token, o id e o corpo byte a byte
+    const calls = (from) => mock.calls.slice(from);
+    const checkCall = (c, s, n) => {
+      if (c.token !== access) problem(`passo ${n}: a função recebeu outro token`);
+      if (c.combat !== NET_ID) problem(`passo ${n}: a função recebeu o combate ${c.combat}`);
+      if (c.id !== s.pedidos.at(-1)) problem(`passo ${n}: o id da função ${c.id} não é o do pedido ${s.pedidos.at(-1)}`);
+      if (c.body !== JSON.stringify(STEPS[n].intencao)) problem(`passo ${n}: a função recebeu ${c.body}`);
+    };
+    let n0 = mock.calls.length;
+    let s = await viaText(page, 14);
+    if (s) checkCall(mock.calls[n0], s, 14);
+    // a ordem do jogador (passo 15) chega de outra tela, pelo canal, e a leitura pede só o que falta
+    const seq14 = (await ev(page, STATE)).seq;
+    s = await arrives(page, 15, 'a ordem do jogador (passo 15)');
+    if (mock.reads.at(-1) !== `eventos:${seq14}`) problem(`a leitura depois do aviso foi ${mock.reads.at(-1)}, e a tela estava no evento ${seq14}`);
+    for (const n of [16, 17, 18, 19]) {
+      n0 = mock.calls.length;
+      s = await viaText(page, n);
+      if (s) checkCall(mock.calls[n0], s, n);
+    }
+    // o 503 repete o pedido com o mesmo id, e o servidor o responde uma vez
+    n0 = mock.calls.length;
+    mock.failNext('503');
+    s = await viaText(page, 22);
+    if (s) {
+      const c = calls(n0);
+      if (c.length !== 2 || c[0].id !== c[1].id || c[0].body !== c[1].body || c[0].fault !== '503' || c[1].fault !== null) problem(`o 503: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
+      if (c.length && s.pedidos.at(-1) !== c[0].id) problem('o pedido repetido não tem o id do pedido da tela');
+    }
+    // a recusa do motor (passo 23): a frase no registro, nada muda (o `step` confere)
+    await viaText(page, 23);
+    // o 401: a frase, nada muda, e a mesma ação funciona logo depois
+    const before = await ev(page, STATE);
+    n0 = mock.calls.length;
+    mock.failNext('401');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[24].intencao))})`);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.registro.at(-1) !== 'Sem resposta da mesa: a sessão acabou ou não vale mais, entre de novo.') problem(`o registro depois do 401: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.hash !== before.hash || s.seq !== before.seq) problem('o 401 mudou o estado da tela');
+    if (mock.calls.length - n0 !== 1) problem(`o 401 foi repetido: ${mock.calls.length - n0} chamadas`);
+    await viaText(page, 24);
+    // a resposta que se perde: o mesmo id devolve os mesmos eventos, e o evento entra uma vez
+    n0 = mock.calls.length;
+    mock.failNext('lost');
+    s = await viaText(page, 25);
+    if (s) {
+      const c = calls(n0);
+      if (c.length !== 2 || c[0].id !== c[1].id || c[0].fault !== 'lost') problem(`a resposta perdida: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
+      if (mock.seq !== s.seq) problem(`depois da resposta perdida a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
+    }
+    // o passo 30 e o desfazer do 31 (o `desfeito`, que refaz o estado pelo histórico) chegam de outra tela
+    await arrives(page, 30, 'a peça escondida (passo 30)');
+    await arrives(page, 31, 'o desfazer (passo 31)');
+    // duas respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou
+    mock.skipTo(32);
+    n0 = mock.calls.length;
+    const lines = (await ev(page, STATE)).registro.length;
+    mock.failNext('lost');
+    mock.failNext('lost');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[32].intencao))})`);
+    await settle(page);
+    const arrived = await until(page, `(() => { const s = ${STATE}; return s.hash === ${JSON.stringify(hashAt(32))}; })()`, 10000);
+    s = await ev(page, STATE);
+    if (!arrived) problem(`depois das duas respostas perdidas a tela está em ${s.hash}, e o servidor em ${hashAt(32)}`);
+    const c = calls(n0);
+    if (c.length !== 2 || c[0].id !== c[1].id) problem(`as duas respostas perdidas: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
+    if (s.registro.length !== lines + 2 || !s.registro.at(-2).startsWith('Sem resposta da mesa: sem conexão com a mesa.')) problem(`o registro depois das respostas perdidas: ${JSON.stringify(s.registro.slice(lines))}`);
+    if (s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`o fim da rede: refeito ${s.hashRefeito}, tela ${s.hash}, evento ${s.seq}, banco ${mock.seq}`);
+    if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
+    await away(page);
+    return `${mock.calls.length} chamadas, evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede sem canal') {
+    const page = await openNet(13, { fast: true, joined: false, plan: ['partition', 'partition'] });
+    if (!page) return '';
+    if (!(await until(page, "(() => { const e = document.getElementById('mesa-rede'); return !!e && !e.hidden && e.textContent === 'Sem tempo real: a mesa confere a cada 30 s.'; })()", 10000))) problem(`o aviso do canal: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    if (mock.joins.length !== 2 || mock.joins.some((j) => j.plan !== 'partition')) problem(`as entradas no canal: ${JSON.stringify(mock.joins.map((j) => j.plan))}`);
+    let s = await ev(page, STATE);
+    if (!s.registro.includes('O servidor ainda não tinha o espaço do dia para o canal: tentando de novo.')) problem(`o registro não conta a segunda tentativa: ${JSON.stringify(s.registro)}`);
+    if (mock.liveSockets !== 0) problem('há um socket de pé sem a entrada');
+    // sem canal, o pulso traz o evento de outra tela
+    s = await arrives(page, 15, 'o pulso (passo 15)', 8000);
+    // a décima volta tenta o canal de novo (o plano já acabou: dá certo), e o aviso sai
+    if (!(await until(page, "(() => { const e = document.getElementById('mesa-rede'); return !!e && e.hidden; })()", 15000))) problem(`o canal não voltou: o aviso é ${JSON.stringify(await mark(page, 'mesa-rede'))}, entradas ${JSON.stringify(mock.joins.map((j) => j.plan))}`);
+    if (mock.joins.length !== 3 || mock.joins[2].plan !== 'ok') problem(`a terceira entrada: ${JSON.stringify(mock.joins.map((j) => j.plan))}`);
+    // de pé, o aviso do canal traz o seguinte sem esperar pulso
+    await sleep(1900);
+    s = await arrives(page, 16, 'o canal que voltou (passo 16)', 5000);
+    await away(page);
+    return `entradas ${mock.joins.map((j) => j.plan).join(',')}, evento ${s.seq}`;
+  }
+
+  if (viewer === 'rede canal que cai') {
+    const page = await openNet(13);
+    if (!page) return '';
+    const lines = (await ev(page, STATE)).registro.length;
+    mock.dropSockets();
+    // enquanto o canal está fora, outra tela age
+    const s = await arrives(page, 15, 'a volta do canal (passo 15)', 20000, { lines: false });
+    if (mock.joins.length !== 2) problem(`as entradas no canal: ${JSON.stringify(mock.joins.map((j) => j.plan))}`);
+    if (s.registro.length !== lines + 2 || s.registro[lines] !== 'O canal caiu: reconectando.') problem(`o registro: ${JSON.stringify(s.registro.slice(lines))}`);
+    if (!(await until(page, "(() => { const e = document.getElementById('mesa-rede'); return !!e && e.hidden; })()", 5000))) problem(`o aviso do canal ficou: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
+    // o canal de pé outra vez: a ordem do Mestre vai à função e o servidor a grava; a tela não a repete
+    await sleep(1900);
+    await viaText(page, 16);
+    await sleep(600);
+    const end = await ev(page, STATE);
+    if (end.seq !== mock.seq || end.hashRefeito !== end.hash) problem(`depois do canal: tela no evento ${end.seq}, banco no ${mock.seq}`);
+    await away(page);
+    return `entradas ${mock.joins.length}, evento ${end.seq}`;
+  }
+
+  if (viewer === 'rede erro de gesto') {
+    const page = await openNet(4, { joined: false });
+    if (!page) return '';
+    if (!(await choose(page, 3))) return '';
+    const at = await point(page, 'centelhaMesa.tela(800, 300)');
+    if (!at) { problem('o ponto (800, 300) está fora da tela'); return ''; }
+    await hover(page, at);
+    await until(page, `(() => { const s = ${STATE}; return !!s.previa && !!s.rota; })()`, 3000);
+    const gesture = async (why, phrase, faults) => {
+      const before = await ev(page, STATE);
+      const was = before.pecas.find((p) => p.id === 3);
+      const n0 = mock.calls.length;
+      for (const f of faults) mock.failNext(f);
+      await tap(page, at);
+      await settle(page);
+      await sleep(400);
+      const s = await ev(page, STATE);
+      if (s.registro.at(-1) !== phrase) problem(`${why}: o registro termina em ${JSON.stringify(s.registro.at(-1))}`);
+      if (s.hash !== before.hash || s.seq !== before.seq) problem(`${why}: o estado da tela mudou`);
+      const now = s.pecas.find((p) => p.id === 3);
+      if (JSON.stringify(now.pos) !== JSON.stringify(was.pos) || Math.abs(now.tela[0] - was.pos[0]) > 1 || Math.abs(now.tela[1] - was.pos[1]) > 1) problem(`${why}: a peça 3 ficou em ${now.tela}, e não voltou para ${was.pos}`);
+      if (s.intencoes.length !== before.intencoes.length + 1 || s.pedidos.length !== before.pedidos.length + 1) problem(`${why}: a tela mandou ${s.intencoes.length - before.intencoes.length} intenções`);
+      if (JSON.parse(s.intencoes.at(-1)).tipo !== 'mover') problem(`${why}: a intenção foi ${s.intencoes.at(-1)}`);
+      if (s.esperando) problem(`${why}: a tela ficou esperando`);
+      return mock.calls.slice(n0);
+    };
+    const first = await gesture('o 401 no clique', 'Sem resposta da mesa: a sessão acabou ou não vale mais, entre de novo.', ['401']);
+    if (first.length !== 1) problem(`o 401 foi repetido: ${first.length} chamadas`);
+    const second = await gesture('a rede que cai duas vezes', 'Sem resposta da mesa: sem conexão com a mesa.', ['network', 'network']);
+    if (second.length !== 2 || second[0].id !== second[1].id) problem(`a rede que cai: ${JSON.stringify(second.map((c) => [c.id, c.fault]))}`);
+    await away(page);
+    return `${mock.calls.length} chamadas, a peça voltou`;
   }
   return '';
 }

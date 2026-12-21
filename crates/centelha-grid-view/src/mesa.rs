@@ -1380,7 +1380,8 @@ mod tests {
         let mut skipped = tick[0].clone();
         skipped.seq = 12;
         let before = t2.hash_text();
-        assert!(t2.take_fresh(vec![skipped]).is_err());
+        let why = t2.take_fresh(vec![skipped]).unwrap_err();
+        assert_eq!(why, "faltam eventos: a tela está no 9 e chegou o 12");
         assert_eq!((t2.seq(), t2.hash_text()), (9, before));
         assert!(t2.take_fresh(Vec::new()).unwrap().is_empty());
     }
@@ -1400,6 +1401,13 @@ mod tests {
         ];
         assert_eq!(read_events(&spaced).unwrap(), events);
         assert!(read_events(&["{}".to_owned()]).is_err());
+        // a lista inteira, em ordem
+        let two = vec![
+            texts[0].clone(),
+            spaced[0].replace("\"seq\": 1", "\"seq\": 2"),
+        ];
+        let events = read_events(&two).unwrap();
+        assert_eq!(events.iter().map(|e| e.seq).collect::<Vec<_>>(), vec![1, 2]);
     }
 
     #[test]
