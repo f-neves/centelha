@@ -523,6 +523,20 @@ mod tests {
             read_opened(&gone).unwrap_err(),
             "este combate não existe, ou você não é o Mestre dele"
         );
+        // só o código, ou só a frase: o mesmo aviso
+        for body in [
+            r#"{"code":"P0002"}"#,
+            r#"{"message":"combate_inexistente"}"#,
+        ] {
+            assert_eq!(
+                read_opened(&res(500, body)).unwrap_err(),
+                "este combate não existe, ou você não é o Mestre dele"
+            );
+        }
+        assert_eq!(
+            read_opened(&res(500, "{}")).unwrap_err(),
+            "o servidor respondeu com o erro 500"
+        );
         assert_eq!(read_opened(&res(401, "{}")).unwrap_err(), SESSION_OVER);
         assert!(read_opened(&res(200, "{}")).is_err());
         assert!(read_opened(&res(200, "nada")).is_err());

@@ -189,6 +189,18 @@ impl Backend {
             .collect()
     }
 
+    /// O corpo da última leitura de eventos que o banco recebeu.
+    fn last_events_body(&self) -> String {
+        self.0
+            .borrow()
+            .requests
+            .iter()
+            .rev()
+            .find(|r| r.url.ends_with("/rpc/grid_eventos_desde"))
+            .and_then(|r| r.body.clone())
+            .unwrap_or_default()
+    }
+
     fn reads(&self) -> usize {
         self.0
             .borrow()
@@ -603,6 +615,12 @@ fn what_the_other_screen_did_arrives_once_and_the_hash_matches() {
     assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Applied(gained));
     assert_eq!(screen.seq() as usize, b.seq());
     assert_eq!(screen.hash(), b.hash());
+    // pediu só o que faltava: depois do último que a tela tinha
+    assert!(
+        b.last_events_body().contains(r#""p_seq":4"#),
+        "{}",
+        b.last_events_body()
+    );
     // de novo: nada, e nada entra duas vezes
     assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Quiet);
     assert_eq!(screen.seq() as usize, b.seq());
@@ -721,7 +739,11 @@ fn two_notices_together_make_one_check_that_asks_again_at_the_end() {
             break v;
         }
     };
-    assert!(matches!(done, Outcome::Applied(_)));
+    assert_eq!(
+        done,
+        Outcome::Applied(2),
+        "os dois eventos, um de cada pergunta"
+    );
     assert_eq!(slow.asked.get(), 2, "perguntou de novo no fim");
     assert_eq!(screen.hash(), b.hash());
 }
