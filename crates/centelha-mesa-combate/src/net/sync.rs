@@ -1,0 +1,106 @@
+//! A conferência da tela com o servidor: pede os eventos depois do último que a tela conhece e os entrega a ela. É o
+//! que o canal (um lote chegou), o pulso de 30 s, a volta de uma queda e o pedido sem resposta clara pedem. Os eventos
+//! que a tela já tem não entram duas vezes (a conta é pelo número do evento), e uma conferência não começa por cima
+//! da outra.
+
+use std::cell::Cell;
+use std::future::Future;
+
+use centelha_grid_view::mesa::Fed;
+
+/// De onde vêm os eventos.
+pub trait Source {
+    /// Os eventos depois de `seq`, o texto de cada um, em ordem.
+    fn since(&self, seq: u64) -> impl Future<Output = Result<Vec<String>, String>>;
+    /// Espera `ms` milissegundos.
+    fn pause(&self, ms: u32) -> impl Future<Output = ()>;
+}
+
+/// Para onde vão: a tela.
+pub trait Sink {
+    /// O último evento que a tela conhece, ou nada enquanto ela não abriu.
+    fn known(&self) -> Option<u64>;
+    /// Entrega os eventos à tela.
+    fn feed(&self, texts: &[String]) -> Fed;
+}
+
+/// Quantas vezes se espera a tela ficar livre (ela espera uma resposta ou anima), e quanto cada vez, em ms.
+pub const BUSY_TRIES: u32 = 40;
+pub const BUSY_WAIT_MS: u32 = 250;
+
+/// O que uma conferência fez.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// Nada de novo (ou outra conferência já está rodando e vai refazer a pergunta).
+    Quiet,
+    /// Entraram tantos eventos na tela.
+    Applied(usize),
+    /// A tela não ficou livre a tempo: o próximo aviso do canal ou o pulso traz de novo.
+    Busy,
+    /// Não deu para perguntar ao servidor: a frase.
+    Offline(String),
+    /// Os eventos não casam com o estado da tela: ela está fora de passo.
+    Broken,
+}
+
+/// Uma conferência por vez: quem chega com outra rodando só pede que ela repita a pergunta no fim.
+#[derive(Debug, Default)]
+pub struct Catcher {
+    running: Cell<bool>,
+    again: Cell<bool>,
+}
+
+impl Catcher {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Confere a tela com o servidor.
+    pub async fn run<S: Source, K: Sink>(&self, src: &S, sink: &K) -> Outcome {
+        if self.running.replace(true) {
+            self.again.set(true);
+            return Outcome::Quiet;
+        }
+        let mut total = 0usize;
+        let last = loop {
+            self.again.set(false);
+            let one = pass(src, sink).await;
+            match one {
+                Outcome::Applied(n) => total += n,
+                Outcome::Quiet => {}
+                other => break other,
+            }
+            if !self.again.get() {
+                break if total > 0 {
+                    Outcome::Applied(total)
+                } else {
+                    Outcome::Quiet
+                };
+            }
+        };
+        self.running.set(false);
+        last
+    }
+}
+
+async fn pass<S: Source, K: Sink>(src: &S, sink: &K) -> Outcome {
+    let Some(known) = sink.known() else {
+        return Outcome::Quiet;
+    };
+    let texts = match src.since(known).await {
+        Ok(t) => t,
+        Err(why) => return Outcome::Offline(why),
+    };
+    if texts.is_empty() {
+        return Outcome::Quiet;
+    }
+    for _ in 0..BUSY_TRIES {
+        match sink.feed(&texts) {
+            Fed::Applied(n) => return Outcome::Applied(n),
+            Fed::Failed => return Outcome::Broken,
+            Fed::Busy => src.pause(BUSY_WAIT_MS).await,
+        }
+    }
+    Outcome::Busy
+}

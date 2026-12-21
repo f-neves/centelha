@@ -321,9 +321,14 @@ dependencies = [
 name = "centelha-mesa-combate"
 version = "0.1.0"
 dependencies = [
+ "centelha-grid",
  "centelha-grid-view",
+ "centelha-supabase",
+ "js-sys",
+ "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]

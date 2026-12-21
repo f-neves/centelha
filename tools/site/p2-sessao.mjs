@@ -304,6 +304,14 @@ export async function startFakeAuth() {
       res.socket.destroy();
       return;
     }
+    // a resposta que começa e se corta (o navegador não repete sozinho o pedido que já tem resposta começada,
+    // como repete o que a conexão derrubou antes de qualquer byte)
+    if (out.truncated) {
+      res.writeHead(200, { 'content-type': 'application/json', 'content-length': 1000, ...cors(origin) });
+      res.write('{');
+      setTimeout(() => res.socket.destroy(), 20);
+      return;
+    }
     if (out.raw !== undefined) {
       res.writeHead(out.status ?? 200, { 'content-type': out.type ?? 'application/octet-stream', ...cors(origin) });
       res.end(out.raw);
@@ -333,6 +341,10 @@ export async function startFakeAuth() {
      * antes das que já existem (e devolve `{ next: true }` para o pedido que não for dela).
      */
     route: (method, test, handle, { open = false, first = false } = {}) => routes[first ? "unshift" : "push"]({ method, test, handle, open }),
+    /** A sessão de um token de acesso registrado, ou `null` (o canal de tempo real confere o token da entrada). */
+    sessionOf: (token) => tokens.get(token) ?? null,
+    /** Liga um tratador ao `upgrade` do servidor (o WebSocket do canal de tempo real, tarefa 136). */
+    onUpgrade: (handler) => server.on('upgrade', handler),
     requests,
     unexpected,
     /** Os pedidos de um token (os do `otp` e do retorno não têm token: filtre por `path`). */

@@ -2,11 +2,14 @@
 //! desenhista, a câmera, o clique por raio, os rótulos e a régua), com o estado do `Board` do motor e os gestos em
 //! intenções (`crate::mesa`). Só o pacote `centelha-mesa-combate` a liga (feature `mesa`).
 //!
-//! - Ao abrir: o mapa e os eventos do combate de teste (`?fixture=`), o `replay` do motor e a cena dele.
+//! - Ao abrir: o mapa e os eventos do combate de teste (`?fixture=`, [`start`]) ou do combate da mesa (o pacote da
+//!   página os lê do banco e chama [`open_real`]), o `replay` do motor e a cena dele.
 //! - O clique no chão, na porta e os botões montam a intenção e a mandam ao transporte; a tela não muda nada antes
 //!   da resposta, a não ser a peça que anda (ela vai ao destino e volta se vier a recusa).
 //! - Os eventos que chegam passam pelo `Table::take`; o Tick fechado e a peça movida andam na tela pelo caminho do
 //!   evento. A recusa vai ao registro com a frase do motor.
+//! - Os eventos de outras telas chegam por [`feed`] (o canal, o pulso): entram os que a tela ainda não tem, e só com
+//!   a tela livre (sem resposta pendente nem peça andando).
 //! - `window.centelhaMesa`: `estado()`, `tela(x, y)`, `peca(id)`, `muro(i)` e `mandar(texto)` (a intenção dada,
 //!   pelo mesmo caminho dos gestos), para a P2.
 
@@ -23,7 +26,7 @@ use web_sys::{
     Response, UrlSearchParams, WheelEvent, Window,
 };
 
-use centelha_grid::board::{EventKind, Intent, Owner};
+use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::clock::Mode;
 use centelha_grid::{Point, map::DoorState};
 
@@ -36,7 +39,7 @@ use crate::camera::Camera;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, FakeServer, NewPiece, Reply, Table, Transport, ally_intent, close_tick_intent,
+    self as m, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent, close_tick_intent,
     door_intent, floor_intent, hide_intent, initiative_intent, intent_text, place_intent,
     remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
@@ -127,6 +130,8 @@ struct Mesa {
     board: Board,
     table: Table,
     transport: Rc<dyn Transport>,
+    /// Pede a conferência com o servidor quando uma resposta chega com buraco de número.
+    on_gap: Option<Rc<dyn Fn()>>,
     goal: Option<Point>,
     route: Option<Route>,
     route_dirty: bool,
@@ -232,7 +237,7 @@ pub async fn start(base: &str) {
     if !m::fixture_name(&fixture) {
         notice(
             &doc,
-            "Este combate ainda não vem do servidor. Por enquanto a página abre só os combates de teste: acrescente ao endereço &fixture=passo-00 (ou outro passo do cenário de teste).",
+            "Este combate de teste não existe. Use &fixture=passo-00 (ou outro passo do cenário de teste) no endereço.",
         );
         return;
     }
@@ -272,7 +277,79 @@ pub async fn start(base: &str) {
             return;
         }
     };
-    open(&win, &doc, table, Rc::new(fake), arts);
+    mode_note(&doc, TEST_NOTE);
+    open(&win, &doc, table, Rc::new(fake), arts, None);
+}
+
+/// O aviso do combate de teste (a rota com `?fixture=`).
+const TEST_NOTE: &str = "Versão de teste. O combate é um dos combates de teste e roda só neste navegador: nada vai para a mesa.";
+/// O aviso do combate de verdade (a rota só com `?id=`).
+const REAL_NOTE: &str = "Combate da mesa. Cada ação vai para o servidor e fica gravada; a tela só muda com a resposta, e as mudanças feitas em outra tela chegam sozinhas.";
+
+fn mode_note(doc: &Document, text: &str) {
+    if let Some(e) = by_id(doc, ids::MODE_NOTE) {
+        e.set_text_content(Some(text));
+        let _ = e.remove_attribute("hidden");
+    }
+}
+
+/// O aviso da página (o que impede de abrir): a frase dada, à vista.
+pub fn show_notice(text: &str) {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        notice(&doc, text);
+    }
+}
+
+/// Abre a tela com o combate que o servidor deu e o transporte da rede (a rota `mesa/combate/?id=`, sem
+/// `?fixture=`): o mesmo desenho e os mesmos gestos, com a função `mesa-intencao` no lugar do servidor de mentira.
+/// `on_gap`: chamado quando a resposta de um pedido não casa com o estado da tela (faltam eventos no meio, porque
+/// o que o Mestre faz fora da vista dos jogadores não gera aviso no canal): quem o dá confere a tela com o servidor
+/// na hora, sem esperar o pulso.
+pub fn open_real(table: Table, transport: Rc<dyn Transport>, on_gap: Rc<dyn Fn()>) {
+    let Some(win) = web_sys::window() else { return };
+    let Some(doc) = win.document() else { return };
+    let (_, arts) = page_data(&doc);
+    mode_note(&doc, REAL_NOTE);
+    open(&win, &doc, table, transport, arts, Some(on_gap));
+}
+
+/// O último evento que a tela conhece (de onde se pedem os que faltam), ou nada enquanto a tela não abriu.
+pub fn known_seq() -> Option<u64> {
+    with(|a| a.table.seq())
+}
+
+/// Entrega à tela os eventos do combate que chegaram de fora (o canal, o pulso, a volta de uma queda): um texto por
+/// evento. Não entram os que a tela já tem.
+pub fn feed(texts: &[String]) -> Fed {
+    with(|a| a.on_remote(texts)).unwrap_or(Fed::Failed)
+}
+
+/// O aviso discreto do canal ("sem tempo real"): o texto dado, ou nada para esconder.
+pub fn net_note(text: Option<&str>) {
+    let Some(e) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| by_id(&d, ids::NET_NOTE))
+    else {
+        return;
+    };
+    match text {
+        Some(t) => {
+            e.set_text_content(Some(t));
+            let _ = e.remove_attribute("hidden");
+        }
+        None => {
+            e.set_text_content(None);
+            let _ = e.set_attribute("hidden", "");
+        }
+    }
+}
+
+/// Uma linha no registro da tela (o que não é evento do combate: a conexão que caiu e voltou).
+pub fn log_line(text: &str) {
+    with(|a| {
+        a.lines.push(text.to_owned());
+        a.refresh_panels();
+    });
 }
 
 fn open(
@@ -281,6 +358,7 @@ fn open(
     table: Table,
     transport: Rc<dyn Transport>,
     arts: Vec<ArtSrc>,
+    on_gap: Option<Rc<dyn Fn()>>,
 ) {
     let Some(canvas) = by_id(doc, ids::CANVAS).and_then(|e| e.dyn_into::<HtmlCanvasElement>().ok())
     else {
@@ -354,6 +432,7 @@ fn open(
         board,
         table,
         transport,
+        on_gap,
         goal: None,
         route: None,
         route_dirty: false,
@@ -868,40 +947,11 @@ impl Mesa {
         });
         match reply {
             Ok(Reply::Events { events, hash, .. }) => {
-                let before: Vec<(u32, (i32, i32))> = self
-                    .ids
-                    .iter()
-                    .zip(&self.scene.pieces)
-                    .map(|(&id, p)| (id, p.cm))
-                    .collect();
-                match self.table.take(&events) {
-                    Ok(()) => {
-                        self.out_of_step = self.table.hash_text() != hash;
-                        for e in &events {
-                            self.lines.push(m::event_line(&e.kind));
-                        }
-                        if self.out_of_step {
-                            self.lines.push(
-                                "O estado da tela não bate com o do servidor: recarregue a página."
-                                    .to_owned(),
-                            );
-                        }
-                    }
-                    Err(e) => {
-                        self.lines
-                            .push(format!("A tela não aplicou a resposta: {e}."));
-                        // nada entrou no estado: a cena volta ao que o Board tem, sem animar o que não aconteceu
-                        self.rebuild(&before, &[]);
-                        self.route_dirty = true;
-                        self.refresh_panels();
-                        self.request();
-                        return;
-                    }
+                if self.apply_events(events, Some(&hash)).is_none()
+                    && let Some(on_gap) = self.on_gap.clone()
+                {
+                    on_gap();
                 }
-                self.rebuild(
-                    &before,
-                    &events.iter().map(|e| e.kind.clone()).collect::<Vec<_>>(),
-                );
             }
             Ok(Reply::Refused { phrase, .. }) => {
                 // a peça volta para onde estava
@@ -920,6 +970,70 @@ impl Mesa {
         self.route_dirty = true;
         self.refresh_panels();
         self.request();
+    }
+
+    /// Os eventos de uma resposta (com o hash dela) ou de fora: entram os que a tela ainda não tem, cada um com a
+    /// linha no registro, e a cena anda pelo caminho deles. Diz quantos entraram, ou nada se não casam.
+    fn apply_events(&mut self, events: Vec<Event>, hash: Option<&str>) -> Option<usize> {
+        let before: Vec<(u32, (i32, i32))> = self
+            .ids
+            .iter()
+            .zip(&self.scene.pieces)
+            .map(|(&id, p)| (id, p.cm))
+            .collect();
+        let last = events.last().map(|e| e.seq);
+        match self.table.take_fresh(events) {
+            Ok(fresh) => {
+                // o hash da resposta vale para o estado dela: só se compara quando a tela está nele
+                if let Some(h) = hash
+                    && last == Some(self.table.seq())
+                {
+                    self.out_of_step = self.table.hash_text() != h;
+                }
+                for e in &fresh {
+                    self.lines.push(m::event_line(&e.kind));
+                }
+                if self.out_of_step {
+                    self.lines.push(
+                        "O estado da tela não bate com o do servidor: recarregue a página."
+                            .to_owned(),
+                    );
+                }
+                self.rebuild(
+                    &before,
+                    &fresh.iter().map(|e| e.kind.clone()).collect::<Vec<_>>(),
+                );
+                Some(fresh.len())
+            }
+            Err(e) => {
+                self.lines
+                    .push(format!("A tela não aplicou a resposta: {e}."));
+                // nada entrou no estado: a cena volta ao que o Board tem, sem animar o que não aconteceu
+                self.rebuild(&before, &[]);
+                None
+            }
+        }
+    }
+
+    /// Os eventos que chegaram de fora (o canal, o pulso): só com a tela livre.
+    fn on_remote(&mut self, texts: &[String]) -> Fed {
+        if self.waiting.is_some() || self.anim.is_some() {
+            return Fed::Busy;
+        }
+        let events = match m::read_events(texts) {
+            Ok(v) => v,
+            Err(e) => {
+                self.lines
+                    .push(format!("A tela não abriu o que veio da mesa: {e}."));
+                self.refresh_panels();
+                return Fed::Failed;
+            }
+        };
+        let done = self.apply_events(events, None);
+        self.route_dirty = true;
+        self.refresh_panels();
+        self.request();
+        done.map_or(Fed::Failed, Fed::Applied)
     }
 
     /// Refaz a cena pelo estado novo, mantendo a escolha e a câmera; quem andou (o Tick, a peça movida) anda na
