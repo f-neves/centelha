@@ -93,6 +93,10 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     // vídeo (o mesmo que a prova da grid/ tira): vem do navegador da prova, não do código da página, que não lê
     // pixel nenhum.
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    // as entradas da rede mandam de propósito o 401, o 503 e a rede que cai à função: o navegador as conta como erro
+    // de carregamento
+    if (viewer === 'com sessão') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_visao_atual/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
 
@@ -548,14 +552,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `recusa: ${refused.frase}`;
   }
   // ------------------------------------------------------------ a rede (tarefa 136)
-  const NET_ID = '00000000-0000-4000-8000-000000000136';
+  // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
-  const mock = installFakeMesa(fakeAuth);
+  const fakeMesa = installFakeMesa(fakeAuth);
+  let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
   const openNet = async (upto, { fast = false, joined = true, plan = [] } = {}) => {
-    mock.reset({ combat: NET_ID, upto });
+    mock = fakeMesa.combat(NET_ID, upto);
     mock.planJoins(...plan);
     const page = await open(`?id=${NET_ID}`, { fast });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
@@ -598,7 +604,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const access = ctx.session.scenario.access;
     const joins = mock.joins;
     if (joins.length !== 1 || joins[0].topic !== `realtime:combate:${NET_ID}:jogadores` || joins[0].token !== access || joins[0].private !== true || joins[0].plan !== 'ok') problem(`a entrada no canal: ${JSON.stringify(joins.map((j) => ({ ...j, token: j.token === access ? 'o da sessão' : '?' })))}`);
-    if (JSON.stringify(mock.reads.slice(0, 3)) !== JSON.stringify(['visao', 'mapa', 'eventos:0'])) problem(`as leituras ao abrir: ${JSON.stringify(mock.reads)}`);
+    if (JSON.stringify(mock.reads.slice(0, 2)) !== JSON.stringify(['visao', 'eventos:0'])) problem(`as leituras ao abrir: ${JSON.stringify(mock.reads)}`);
     // os passos do Mestre pela função: o token, o id e o corpo byte a byte
     const calls = (from) => mock.calls.slice(from);
     const checkCall = (c, s, n) => {
@@ -674,7 +680,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'rede sem canal') {
-    const page = await openNet(13, { fast: true, joined: false, plan: ['partition', 'partition'] });
+    const page = await openNet(14, { fast: true, joined: false, plan: ['partition', 'partition'] });
     if (!page) return '';
     if (!(await until(page, "(() => { const e = document.getElementById('mesa-rede'); return !!e && !e.hidden && e.textContent === 'Sem tempo real: a mesa confere a cada 30 s.'; })()", 10000))) problem(`o aviso do canal: ${JSON.stringify(await mark(page, 'mesa-rede'))}`);
     if (mock.joins.length !== 2 || mock.joins.some((j) => j.plan !== 'partition')) problem(`as entradas no canal: ${JSON.stringify(mock.joins.map((j) => j.plan))}`);
@@ -694,7 +700,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'rede canal que cai') {
-    const page = await openNet(13);
+    const page = await openNet(14);
     if (!page) return '';
     const lines = (await ev(page, STATE)).registro.length;
     mock.dropSockets();

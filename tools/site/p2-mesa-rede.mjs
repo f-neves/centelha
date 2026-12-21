@@ -81,16 +81,23 @@ function wsRead(buf, onText, onClose, onPing) {
   }
 }
 
-const mocks = new WeakMap();
+const installed = new WeakMap();
 
-/** Liga o servidor de mentira da mesa no servidor de contas falso (uma vez por servidor); devolve o controle. */
+/**
+ * Liga o servidor de mentira da mesa no servidor de contas falso (uma vez por servidor). Cada combate de prova tem
+ * o seu estado (as entradas da P2 rodam em abas ao mesmo tempo): `fakeMesa.combat(id)` devolve o controle do
+ * combate `id`, que `reset` põe no passo `upto` do roteiro.
+ */
 export function installFakeMesa(fakeAuth) {
-  if (mocks.has(fakeAuth)) return mocks.get(fakeAuth);
-  const m = {
-    combat: null,
-    log: [],
-    hash: null,
-    cursor: 0,
+  if (installed.has(fakeAuth)) return installed.get(fakeAuth);
+  const states = new Map();
+  const topicOf = (id) => `realtime:combate:${id}:jogadores`;
+
+  const fresh = (id, upto) => ({
+    id,
+    log: eventsThrough(upto).map((e) => JSON.stringify(e)),
+    hash: hashAt(upto),
+    cursor: upto + 1,
     aseq: 0,
     answered: new Map(),
     faults: [],
@@ -101,24 +108,16 @@ export function installFakeMesa(fakeAuth) {
     joins: [],
     beats: 0,
     problems: [],
-  };
-  const topic = () => `realtime:combate:${m.combat}:jogadores`;
-  const lastSeq = () => m.log.length;
+  });
 
-  /** Põe o roteiro de volta no passo `upto` (o combate de agora tem os eventos até ele), sem sockets e sem falhas. */
-  const reset = ({ combat, upto }) => {
-    for (const s of m.sockets) s.destroy();
-    Object.assign(m, { combat, log: eventsThrough(upto).map((e) => JSON.stringify(e)), hash: hashAt(upto), cursor: upto + 1, aseq: 0, answered: new Map(), faults: [], plan: [], sockets: new Set(), calls: [], reads: [], joins: [], beats: 0, problems: [] });
-  };
-
-  const emit = () => {
+  const emit = (m) => {
     m.aseq += 1;
-    const frame = JSON.stringify({ topic: topic(), event: 'broadcast', payload: { type: 'broadcast', event: 'lote', payload: { a: m.aseq, h: '0000000000000000', n: 0 } }, ref: null });
-    for (const s of m.sockets) if (s.joined) wsSend(s, frame);
+    const frame = JSON.stringify({ topic: topicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event: 'lote', payload: { a: m.aseq, h: '0000000000000000', n: 0 } }, ref: null });
+    for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame);
   };
 
   /** Os eventos de um passo do roteiro entram no histórico (e o hash vira o da fixture). */
-  const apply = (step) => {
+  const apply = (m, step) => {
     const events = step.resposta.eventos ?? [];
     for (const e of events) if (e.seq > m.log.length) m.log.push(JSON.stringify(e));
     if (events.length) m.hash = step.resposta.hash;
@@ -129,24 +128,26 @@ export function installFakeMesa(fakeAuth) {
     ? { eventos: step.resposta.eventos, hash: step.resposta.hash, seq: step.resposta.eventos.at(-1).seq }
     : { recusa: step.resposta.recusa, frase: step.resposta.frase });
 
-  const guard = (session, query) => {
-    if (!session) return { status: 401, json: { erro: 'jwt_invalido' } };
-    if (query?.combate && query.combate !== m.combat) return { status: 404, json: { erro: 'combate_inexistente' } };
-    return null;
+  const gone = { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
+  // o combate e a sessão de um pedido, ou a resposta de erro
+  const find = (session, id) => {
+    if (!session) return { out: { status: 401, json: { erro: 'jwt_invalido' } } };
+    const m = states.get(id);
+    return m ? { m } : { out: gone };
   };
 
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'intencao', ({ entry, session }) => {
-    const bad = guard(session, entry.query);
-    if (bad) return bad;
+    const { m, out: bad } = find(session, entry.query.combate);
+    if (bad) return { ...bad, status: bad.status === 500 ? 404 : bad.status, json: bad.status === 500 ? { erro: 'combate_inexistente' } : bad.json };
     const { id } = entry.query;
     const fault = m.faults.shift() ?? null;
     m.calls.push({ id, combat: entry.query.combate, body: entry.body, token: entry.token, fault });
     if (fault === '503') return { status: 503, json: { erro: 'banco_indisponivel' } };
     if (fault === '401') return { status: 401, json: { erro: 'jwt_invalido' } };
-    if (fault === 'network') return { network: true };
+    if (fault === 'network') return { truncated: true };
     let out = m.answered.get(id);
     if (!out) {
-      const at = STEPS.findIndex((s, i) => i >= m.cursor && ['intencao', 'desfazer'].includes(s.chamada) && JSON.stringify(s.intencao) === entry.body);
+      const at = STEPS.findIndex((st, i) => i >= m.cursor && ['intencao', 'desfazer'].includes(st.chamada) && JSON.stringify(st.intencao) === entry.body);
       if (at < 0) {
         m.problems.push(`intenção fora do roteiro: ${entry.body}`);
         return { status: 200, json: { erro: 'pedido_invalido', frase: 'p2: intenção fora do roteiro' } };
@@ -154,37 +155,32 @@ export function installFakeMesa(fakeAuth) {
       m.cursor = at + 1;
       out = reply(STEPS[at]);
       m.answered.set(id, out);
-      if (apply(STEPS[at])) emit();
+      if (apply(m, STEPS[at])) emit(m);
     }
-    if (fault === 'lost') return { network: true };
+    if (fault === 'lost') return { truncated: true };
     return { status: 200, json: out };
   });
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_visao_atual', ({ entry, session }) => {
-    const bad = guard(session);
+    const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
-    const args = JSON.parse(entry.body);
-    if (args.p_combate !== m.combat) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
     m.reads.push('visao');
-    return { status: 200, raw: pgJson({ combate: { id: m.combat, mesa: MESA_ID, mapa: MAP_ID, sistema: 'pgr', seq: lastSeq() }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
+    return { status: 200, raw: pgJson({ combate: { id: m.id, mesa: MESA_ID, mapa: MAP_ID, sistema: 'pgr', seq: m.log.length }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
   });
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_eventos_desde', ({ entry, session }) => {
-    const bad = guard(session);
-    if (bad) return bad;
     const args = JSON.parse(entry.body);
-    if (args.p_combate !== m.combat) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
+    const { m, out: bad } = find(session, args.p_combate);
+    if (bad) return bad;
     m.reads.push(`eventos:${args.p_seq}`);
     const page = m.log.slice(args.p_seq, args.p_seq + Math.min(args.p_limite, 200)).map((t) => JSON.parse(t));
     const until = args.p_seq + page.length;
-    return { status: 200, raw: pgJson({ seq: lastSeq(), ate: until, mais: until < lastSeq(), eventos: page }), type: 'application/json' };
+    return { status: 200, raw: pgJson({ seq: m.log.length, ate: until, mais: until < m.log.length, eventos: page }), type: 'application/json' };
   });
 
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/grid_mapa' && q?.select === 'texto', ({ entry, session }) => {
-    const bad = guard(session);
-    if (bad) return bad;
+    if (!session) return { status: 401, json: { erro: 'jwt_invalido' } };
     if (entry.query.id !== `eq.${MAP_ID}`) return { status: 200, json: [] };
-    m.reads.push('mapa');
     return { status: 200, json: [{ texto: MAP_TEXT }] };
   });
 
@@ -192,50 +188,62 @@ export function installFakeMesa(fakeAuth) {
     if (!req.url.startsWith('/realtime/v1/websocket')) { socket.destroy(); return; }
     wsHandshake(req, socket);
     socket.joined = false;
-    m.sockets.add(socket);
+    let mine = null;
     let buf = Buffer.alloc(0);
     const text = (t) => {
       let f;
       try { f = JSON.parse(t); } catch { return; }
-      if (f.event === 'heartbeat') { m.beats += 1; wsSend(socket, JSON.stringify({ topic: 'phoenix', event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
+      const m = [...states.values()].find((x) => topicOf(x.id) === f.topic) ?? mine;
+      if (f.event === 'heartbeat') { if (mine) mine.beats += 1; wsSend(socket, JSON.stringify({ topic: 'phoenix', event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
       if (f.event === 'access_token') { wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status: 'ok', response: {} }, ref: f.ref })); return; }
       if (f.event !== 'phx_join') return;
+      const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
+      if (!m) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
       const plan = m.plan.shift() ?? 'ok';
       const token = f.payload?.access_token;
       m.joins.push({ topic: f.topic, token, plan, private: f.payload?.config?.private === true });
-      const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
       if (plan === 'partition') return answer('error', { reason: 'MissingPartition: Realtime was unable to find the expected messages partition' });
-      if (plan === 'unauthorized' || !fakeAuth.sessionOf(token) || f.topic !== topic()) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
+      if (plan === 'unauthorized' || !fakeAuth.sessionOf(token)) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
+      mine = m;
+      m.sockets.add(socket);
       socket.joined = true;
       answer('ok', { postgres_changes: [] });
     };
     socket.on('data', (d) => { buf = wsRead(Buffer.concat([buf, d]), text, () => socket.end(), (p) => socket.write(Buffer.concat([Buffer.from([0x8a, p.length]), p]))); });
-    socket.on('close', () => m.sockets.delete(socket));
-    socket.on('error', () => m.sockets.delete(socket));
+    const gone2 = () => { if (mine) mine.sockets.delete(socket); };
+    socket.on('close', gone2);
+    socket.on('error', gone2);
   });
 
   const control = {
-    reset,
-    /** Os eventos até agora (o último número), o hash e o que o servidor recebeu. */
-    get seq() { return lastSeq(); },
-    get hash() { return m.hash; },
-    get calls() { return m.calls; },
-    get reads() { return m.reads; },
-    get joins() { return m.joins; },
-    get beats() { return m.beats; },
-    get problems() { return m.problems; },
-    get liveSockets() { return [...m.sockets].filter((s) => s.joined).length; },
-    /** A próxima chamada à função falha: `503`, `401`, `network` ou `lost`. */
-    failNext: (kind) => m.faults.push(kind),
-    /** O plano das próximas entradas no canal: `ok`, `partition` ou `unauthorized`. */
-    planJoins: (...kinds) => m.plan.push(...kinds),
-    /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa. */
-    external: (n) => { if (apply(STEPS[n])) emit(); },
-    /** O servidor derruba todos os sockets do canal. */
-    dropSockets: () => { for (const s of m.sockets) s.destroy(); m.sockets.clear(); },
-    /** O roteiro segue do passo `n`. */
-    skipTo: (n) => { m.cursor = n; },
+    /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
+    combat: (id, upto) => {
+      const old = states.get(id);
+      if (old) for (const sock of old.sockets) sock.destroy();
+      const m = fresh(id, upto);
+      states.set(id, m);
+      return {
+        get seq() { return m.log.length; },
+        get hash() { return m.hash; },
+        get calls() { return m.calls; },
+        get reads() { return m.reads; },
+        get joins() { return m.joins; },
+        get beats() { return m.beats; },
+        get problems() { return m.problems; },
+        get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
+        /** A próxima chamada à função falha: `503`, `401`, `network` ou `lost`. */
+        failNext: (kind) => m.faults.push(kind),
+        /** O plano das próximas entradas no canal: `ok`, `partition` ou `unauthorized`. */
+        planJoins: (...kinds) => m.plan.push(...kinds),
+        /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa. */
+        external: (n) => { if (apply(m, STEPS[n])) emit(m); },
+        /** O servidor derruba os sockets do canal. */
+        dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
+        /** O roteiro segue do passo `n`. */
+        skipTo: (n) => { m.cursor = n; },
+      };
+    },
   };
-  mocks.set(fakeAuth, control);
+  installed.set(fakeAuth, control);
   return control;
 }
