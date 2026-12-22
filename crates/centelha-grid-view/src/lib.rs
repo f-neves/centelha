@@ -129,6 +129,18 @@ pub mod ids {
         pub const LOG: &str = "mesa-registro";
         /// A fita do tempo, do relógio do `Board`.
         pub const FITA: &str = "mesa-fita";
+        /// A anotação da peça escolhida (só o Mestre lê): o botão que abre, o painel, o título, o campo, o contador
+        /// de letras, os botões de gravar e apagar, e o que o servidor respondeu.
+        pub const NOTE_OPEN: &str = "mesa-anotar";
+        pub const NOTE_PANEL: &str = "mesa-anotacao";
+        pub const NOTE_TITLE: &str = "mesa-anotacao-titulo";
+        pub const NOTE_TEXT: &str = "mesa-anotacao-texto";
+        pub const NOTE_COUNT: &str = "mesa-anotacao-letras";
+        pub const NOTE_SAVE: &str = "mesa-anotacao-gravar";
+        pub const NOTE_ERASE: &str = "mesa-anotacao-apagar";
+        pub const NOTE_STATUS: &str = "mesa-anotacao-estado";
+        /// O aviso discreto de quando os avisos dos esbarrões não se leram.
+        pub const NOTICES_NOTE: &str = "mesa-avisos";
         /// O `<script type="application/json">` com os endereços das fixtures e as ilustrações.
         pub const DATA: &str = "mesa-dados";
         /// O aviso do modo (combate de teste, ou combate da mesa) e o do canal ("sem tempo real"), tarefa 136.

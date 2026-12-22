@@ -3694,6 +3694,20 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 /* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
 .mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
+/* A anotação da peça e o aviso do esbarrão (tarefa 143). O registro tem uma linha por evento, com a consequência
+   recuada debaixo da causa; é a referência da posição das linhas, para a rolagem parar na primeira nova. */
+.mesa-combate .grid-registro { position: relative; height: 3.9em; }
+.mesa-linha { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.mesa-por-causa { padding-left: 1.2em; }
+.mesa-linha-aviso { padding-left: .5em; border-left: 3px solid var(--gold); color: var(--ink); font-weight: 600; }
+.mesa-combate .mesa-rede { margin: 0; font-size: .85rem; }
+.mesa-anotacao { flex: 1 0 100%; display: grid; gap: .3rem; max-width: 46rem; padding-inline: 4px; font-size: .85rem; }
+.mesa-anotacao[hidden] { display: none; }
+.mesa-anotacao textarea { width: 100%; max-height: 30vh; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: .3rem .5rem; resize: vertical; }
+.mesa-anotacao-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+.mesa-anotacao-pe .btn { padding-block: .2rem; }
+#mesa-anotacao-letras[data-ok="0"] { color: var(--perigo); font-weight: 600; }
+.mesa-alvo { border-color: rgba(250, 153, 46, .9); }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
 .grid-fita-barra { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin: 0 0 .5rem; }
