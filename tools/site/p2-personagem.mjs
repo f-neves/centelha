@@ -104,7 +104,7 @@ function addRoutes(fakeAuth) {
     return { json: [eq(entry.query, 'personagem_id').includes('-mestre') ? { xp: MASTER_XP } : data(session.user).xp] };
   });
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { status: 201, raw: '', type: 'text/plain' } : denied));
-  fakeAuth.route('POST', (p) => p.startsWith('/rest/v1/rpc/'), ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
+  fakeAuth.route('POST', (p) => p.startsWith('/rest/v1/rpc/'), ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied), { last: true });
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 201, json: { id: 'p2-ficha-nova' } } : denied));
 }

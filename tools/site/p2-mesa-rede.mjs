@@ -159,13 +159,14 @@ export function installFakeMesa(fakeAuth) {
   // os avisos dos eventos dados: o esbarrão numa peça que já tinha anotação, com o texto de agora
   const noticesOf = (m, events) => events.filter((e) => e.tipo === 'esbarrou' && m.notes.get(e.em.peca)?.since < e.seq).map((e) => ({ seq: e.seq, peca: e.em.peca, texto: m.notes.get(e.em.peca).text }));
 
-  fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'intencao', ({ entry, session }) => {
+  fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'intencao', async ({ entry, session }) => {
     const { m, out: bad } = find(session, entry.query.combate);
     if (bad) return notFound(bad);
     const { id } = entry.query;
     const fault = m.faults.shift() ?? null;
     m.calls.push({ id, combat: entry.query.combate, body: entry.body, token: entry.token, fault });
     if (fault === '503') return { status: 503, json: { erro: 'banco_indisponivel' } };
+    if (fault === 'slow-401') { await new Promise((ok) => { m.release = ok; }); return { status: 401, json: { erro: 'jwt_invalido' } }; }
     if (fault === '401') return { status: 401, json: { erro: 'jwt_invalido' } };
     if (fault === 'network') return { truncated: true };
     let out = m.answered.get(id);
@@ -341,6 +342,8 @@ export function installFakeMesa(fakeAuth) {
         failNotices: () => { m.noticesDown = true; },
         /** A próxima chamada à função falha: `503`, `401`, `network` ou `lost`. */
         failNext: (kind) => m.faults.push(kind),
+        /** Solta a resposta que `slow-401` segura. */
+        release: () => m.release?.(),
         /** O plano das próximas entradas no canal: `ok`, `partition` ou `unauthorized`. */
         planJoins: (...kinds) => m.plan.push(...kinds),
         /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa (sem `quiet`). */

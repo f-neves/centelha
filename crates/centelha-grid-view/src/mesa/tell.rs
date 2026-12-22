@@ -1,0 +1,170 @@
+//! A tela que se explica (tarefa 146): o que o gesto vai fazer, e por que não deu, na língua de quem usa. A conta é toda do
+//! motor; aqui só se escolhem as palavras.
+
+use centelha_grid::board::{Event, EventKind, Intent, Refusal, wire};
+use centelha_grid::clock::{ClockRefusal, MoveRefusal};
+use centelha_grid::door::DoorAction;
+use centelha_grid::tick::Order;
+
+use super::{Table, preview_text, refusal_line};
+use crate::combat::meters;
+
+impl Table {
+    /// O Tick em que a peça entra na luta, se ela ainda não entrou.
+    pub fn enters_at(&self, id: u32) -> Option<u32> {
+        let clock = self.board().clock();
+        clock
+            .entry(id)
+            .map(|e| e.tick)
+            .filter(|&t| t > clock.tick())
+    }
+
+    /// A recusa de quem ainda não entrou na luta, com o Tick em que entra e o que fazer.
+    fn too_early(&self, intent: &Intent, why: &Refusal) -> Option<String> {
+        let (Intent::Order { piece, .. } | Intent::Move { piece, .. }) = intent else {
+            return None;
+        };
+        matches!(
+            why,
+            Refusal::Move(MoveRefusal::NotEntered) | Refusal::Clock(ClockRefusal::NotEntered)
+        )
+        .then(|| self.enters_at(*piece))
+        .flatten()
+        .map(|t| format!("a peça {piece} só entra na luta no Tick {t}. Feche o Tick até chegar lá"))
+    }
+
+    /// A linha do registro da recusa que o servidor deu à intenção `text`: a frase dele, ou uma que diz mais.
+    pub fn refused(&self, text: &str, phrase: &str) -> String {
+        let better = wire::intent_from_json(text).ok().and_then(|i| {
+            let why = self.preview(&i).err()?;
+            // só troca a frase se a tela chegou à mesma recusa que o servidor
+            (why.to_string() == phrase).then(|| self.too_early(&i, &why))?
+        });
+        refusal_line(better.as_deref().unwrap_or(phrase))
+    }
+
+    /// A prévia do gesto sob o ponteiro, em texto, e se ele passa. `way` é o custo do caminho até lá, em milésimos de
+    /// centímetro.
+    pub fn tell(&self, intent: &Intent, way: Option<u64>) -> (String, bool) {
+        let got = self.preview(intent);
+        match (&got, intent) {
+            (Err(why), _) => {
+                if let Some(t) = self.too_early(intent, why) {
+                    return (super::capital(&t), false);
+                }
+            }
+            (Ok(events), Intent::Order { order, .. }) if ordered(events) => {
+                if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
+                    return (order_text(way, *speed), true);
+                }
+            }
+            (Ok(_), Intent::Door { action, .. }) => {
+                let what = match action {
+                    DoorAction::Open => "Clique para abrir a porta",
+                    DoorAction::Close => "Clique para fechar a porta",
+                    DoorAction::Reveal => "Clique para revelar a porta aos jogadores",
+                };
+                return (what.to_owned(), true);
+            }
+            _ => {}
+        }
+        preview_text(&got)
+    }
+}
+
+fn ordered(events: &[Event]) -> bool {
+    matches!(
+        events.first().map(|e| &e.kind),
+        Some(EventKind::Ordered { .. })
+    )
+}
+
+/// Quanto da ordem cabe no Tick: a ordem vale um Tick só, e a peça que não chega precisa de outra.
+fn order_text(way: u64, speed: i32) -> String {
+    let step = u64::from(speed.unsigned_abs()) * 1000;
+    if way <= step {
+        format!("Chega neste Tick: {} m de passo", meters(way))
+    } else {
+        format!(
+            "Anda {} m dos {} m neste Tick. O resto pede outra ordem no Tick seguinte",
+            meters(step),
+            meters(way)
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{log_through, map, uid};
+    use super::super::*;
+    use super::*;
+
+    /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
+    fn fight() -> Table {
+        Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap()
+    }
+
+    fn step(t: &Table, piece: u32, dx: i32) -> Intent {
+        let p = t.piece(piece).unwrap().pos;
+        floor_intent(t, piece, &[p, Point::new(p.x() + dx, p.y()).unwrap()], false).unwrap()
+    }
+
+    #[test]
+    fn the_piece_that_has_not_entered_says_when_and_what_to_do() {
+        let t = fight();
+        assert_eq!((t.enters_at(1), t.enters_at(2), t.enters_at(99)), (None, Some(2), None));
+        assert_eq!(t.label(2), "Peça 2 · entra no Tick 2");
+        assert_eq!(t.label(1), "Peça 1");
+        let order = step(&t, 2, -30);
+        let want = "a peça 2 só entra na luta no Tick 2. Feche o Tick até chegar lá";
+        assert_eq!(t.tell(&order, Some(30_000)), (super::super::capital(want), false));
+        // a recusa do servidor vira a mesma frase
+        let f = FakeServer::new(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let text = intent_text(&order).unwrap();
+        let Ok(Reply::Refused { phrase, .. }) = read_reply(&f.answer(&text, &uid(1))) else {
+            panic!("era para recusar");
+        };
+        assert_eq!(t.refused(&text, &phrase), format!("Recusado: {want}."));
+        // a recusa que a tela não reconhece fica como veio
+        assert_eq!(t.refused(&text, "outra coisa"), "Recusado: outra coisa.");
+        assert_eq!(t.refused("{}", &phrase), refusal_line(&phrase));
+        let hide = intent_text(&hide_intent(1, true)).unwrap();
+        let why = Refusal::PlayerPiece.to_string();
+        assert_eq!(t.refused(&hide, &why), refusal_line(&why));
+    }
+
+    #[test]
+    fn the_order_says_how_much_fits_in_the_tick() {
+        assert_eq!(order_text(210_000, 250), "Chega neste Tick: 2,10 m de passo");
+        assert_eq!(order_text(250_000, 250), "Chega neste Tick: 2,50 m de passo");
+        assert_eq!(
+            order_text(640_000, 250),
+            "Anda 2,50 m dos 6,40 m neste Tick. O resto pede outra ordem no Tick seguinte"
+        );
+        let t = fight();
+        assert_eq!(
+            t.tell(&step(&t, 1, -30), Some(30_000)),
+            ("Chega neste Tick: 0,30 m de passo".to_owned(), true)
+        );
+        assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Ordem para este Tick");
+    }
+
+    #[test]
+    fn the_door_under_the_pointer_says_what_the_click_does() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let door = |open, reveal| t.tell(&door_intent(None, 1, Some(open), reveal), None);
+        assert_eq!(door(false, false), ("Clique para abrir a porta".to_owned(), true));
+        // a porta 2 é a secreta, aberta no passo 1
+        assert_eq!(
+            t.tell(&door_intent(None, 2, Some(true), false), None),
+            ("Clique para fechar a porta".to_owned(), true)
+        );
+        assert_eq!(
+            t.tell(&door_intent(None, 2, Some(true), true), None),
+            ("Clique para revelar a porta aos jogadores".to_owned(), true)
+        );
+        // a peça longe: a frase do motor
+        let (far, ok) = t.tell(&door_intent(Some(1), 1, Some(false), false), None);
+        assert!(!ok && far.contains("alcança"), "{far}");
+    }
+}

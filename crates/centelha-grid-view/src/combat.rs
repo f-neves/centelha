@@ -103,6 +103,11 @@ pub fn comma(v: i64, scale: i64, places: u32) -> String {
     s
 }
 
+/// Uma distância em milésimos de centímetro, em metros com duas casas.
+pub fn meters(millis: u64) -> String {
+    comma(i64::try_from(millis).unwrap_or(i64::MAX), 100_000, 2)
+}
+
 /// A frase com a primeira letra maiúscula.
 pub fn capital(t: &str) -> String {
     let mut c = t.chars();

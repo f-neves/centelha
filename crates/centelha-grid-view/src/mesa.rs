@@ -34,6 +34,7 @@ use crate::scene::{Art, Scene};
 mod links;
 mod notes;
 mod people;
+mod tell;
 
 pub use crate::combat::{fita_columns, is_uuid, json_quoted, refusal_line};
 
@@ -149,7 +150,11 @@ impl Table {
             Some(Owner::Player(n)) => self.people.player(n).unwrap_or_default(),
             _ => self.people.name(id),
         };
-        label(id, who, self.hidden(id), self.ally(id))
+        let mut t = label(id, who, self.hidden(id), self.ally(id));
+        if let Some(tick) = self.enters_at(id) {
+            t.push_str(&format!(" · entra no Tick {tick}"));
+        }
+        t
     }
 
     pub fn people(&self) -> &People {
@@ -964,7 +969,7 @@ pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
                     EventKind::Ordered { piece, .. } if i > 0 => {
                         format!("A peça {piece} perde o alvo de vista e vai até a marca.")
                     }
-                    EventKind::Ordered { .. } => "ordem para o Tick".to_owned(),
+                    EventKind::Ordered { .. } => "ordem para este Tick".to_owned(),
                     other => event_line(other),
                 })
                 .collect::<Vec<_>>()
@@ -1038,14 +1043,18 @@ pub fn event_line(k: &EventKind) -> String {
                 .join(", ");
             format!("Na luta: {list}.")
         }
-        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem para o Tick."),
+        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem, só para este Tick."),
         EventKind::TickClosed {
             tick,
             positions,
             refused,
             ..
         } => {
-            let mut t = format!("Tick {tick} fechado: {} peça(s) andaram", positions.len());
+            let mut t = if positions.is_empty() && refused.is_empty() {
+                format!("Tick {tick} fechado: nenhuma peça tinha ordem")
+            } else {
+                format!("Tick {tick} fechado: {} peça(s) andaram", positions.len())
+            };
             if !refused.is_empty() {
                 t.push_str(&format!(", {} ordem(ns) recusada(s)", refused.len()));
             }
@@ -1652,7 +1661,7 @@ pub(super) mod tests {
         assert!(matches!(order, Intent::Order { .. }));
         assert_eq!(
             preview_text(&t.preview(&order)),
-            ("Ordem para o Tick".to_owned(), true)
+            ("Ordem para este Tick".to_owned(), true)
         );
         let seq = t.last_valid().unwrap();
         let what = event_line(&t.log().iter().find(|e| e.seq == seq).unwrap().kind);

@@ -90,6 +90,8 @@ pub(super) struct Stage {
     /// O tabuleiro da tela para a régua (os muros, as portas de agora e a grade da busca).
     pub(super) board: Board,
     pub(super) goal: Option<Point>,
+    /// O muro sob o ponteiro.
+    pub(super) wall: Option<usize>,
     pub(super) route: Option<Route>,
     pub(super) route_dirty: bool,
     /// A prévia do motor para o gesto sob o ponteiro: o texto e se passa.
@@ -187,6 +189,7 @@ impl Stage {
             size: (0, 0),
             resize: true,
             goal: None,
+            wall: None,
             route: None,
             route_dirty: false,
             preview: None,
@@ -358,6 +361,15 @@ impl Stage {
                 _ => None,
             };
             self.set_goal(floor);
+            let wall = match hit {
+                Some(Hit::Wall(w)) => Some(w),
+                _ => None,
+            };
+            if self.wall != wall {
+                self.wall = wall;
+                self.route_dirty = true;
+                self.request();
+            }
             return;
         };
         let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
@@ -382,13 +394,29 @@ impl Stage {
         self.drag = None;
     }
 
-    /// O ponteiro soltou: foi um clique (o botão principal, sem arrastar)?
-    pub(super) fn clicked(&mut self, e: &PointerEvent) -> bool {
-        let Some(d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
-            return false;
-        };
+    /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
+    pub(super) fn clicked(&mut self, e: &PointerEvent) -> Option<i16> {
+        let d = self.drag.filter(|d| d.id == e.pointer_id())?;
         self.drag = None;
-        !d.moved && e.button() == 0
+        (!d.moved).then(|| e.button())
+    }
+
+    /// Onde a câmera está, em texto, para guardar e voltar a ela.
+    #[cfg(feature = "mestre")]
+    pub(super) fn camera(&self) -> String {
+        let c = &self.cam;
+        [c.target.x, c.target.z, c.yaw, c.pitch, c.distance]
+            .map(|v| fixed(f64::from(v), 3))
+            .join(" ")
+    }
+
+    /// Volta à câmera guardada. O que não se lê, ou sai dos limites, não muda nada.
+    #[cfg(feature = "mestre")]
+    pub(super) fn look_from(&mut self, saved: &str) {
+        let v: Vec<f32> = saved.split(' ').filter_map(|t| t.parse().ok()).collect();
+        if let [x, z, yaw, pitch, distance] = v[..] {
+            self.cam.restore(x, z, yaw, pitch, distance);
+        }
     }
 
     /// Desenha o caminho achado no chão.
@@ -611,7 +639,15 @@ impl Stage {
                     .path
                     .last()
                     .copied()
-                    .or_else(|| self.goal.map(|g| self.scene.foot((g.x(), g.y()))));
+                    .or_else(|| self.goal.map(|g| self.scene.foot((g.x(), g.y()))))
+                    .or_else(|| {
+                        let w = self.scene.drawn_wall(self.wall?)?;
+                        Some(Vec3::new(
+                            (w.a.0 + w.b.0) * 0.5,
+                            w.base,
+                            (w.a.1 + w.b.1) * 0.5,
+                        ))
+                    });
                 end.and_then(|p| self.cam.project(p))
                     .map(|s| (s, text, *ok))
             }

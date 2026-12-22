@@ -59,6 +59,8 @@ enum Armed {
     Place,
     Reposition,
     Reveal,
+    /// Abrir ou fechar como Mestre, com qualquer peça escolhida.
+    Door,
 }
 
 impl Armed {
@@ -67,6 +69,7 @@ impl Armed {
             Self::Place => "por",
             Self::Reposition => "reposicionar",
             Self::Reveal => "revelar",
+            Self::Door => "porta",
         }
     }
 }
@@ -78,6 +81,7 @@ struct Sent {
     moved: Option<(usize, (i32, i32))>,
     /// O evento que ela pede para desfazer.
     undo: Option<u64>,
+    text: String,
 }
 
 /// Uma linha do registro.
@@ -393,6 +397,9 @@ fn open(
         a.refresh_panels();
         a.read_notes();
         a.ask(Aside::Players);
+        if let Some(saved) = a.camera_box().and_then(|(b, k)| b.get_item(&k).ok()?) {
+            a.stage.look_from(&saved);
+        }
         a.stage.request();
     });
     if let Some(e) = by_id(doc, ids::NOTICE) {
@@ -415,6 +422,13 @@ fn click(doc: &Document, id: &str, f: impl Fn(&mut Mesa) + 'static) {
 fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     let target: &web_sys::EventTarget = canvas.as_ref();
     listen(target, "pointerdown", true, |e: PointerEvent| {
+        // o que tinha o foco na barra o perde: as teclas passam a ser do tabuleiro
+        if let Some(f) = web_sys::window()
+            .and_then(|w| w.document()?.active_element())
+            .and_then(|f| f.dyn_into::<HtmlElement>().ok())
+        {
+            let _ = f.blur();
+        }
         with(|a| a.stage.pointer_down(&e));
     });
     listen(target, "pointermove", true, |e: PointerEvent| {
@@ -430,6 +444,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         with(|a| {
             a.stage.hover(None);
             a.stage.set_goal(None);
+            a.stage.wall = None;
         });
     });
     listen(target, "wheel", false, |e: WheelEvent| {
@@ -444,21 +459,16 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     if let Some(win) = web_sys::window() {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
+            // só onde se escreve o Esc é do campo; numa caixa de marcar, num botão ou numa lista ele é da tela
             let typing = e
                 .target()
                 .and_then(|t| t.dyn_into::<Element>().ok())
                 .is_some_and(|el| {
-                    matches!(el.tag_name().as_str(), "INPUT" | "SELECT" | "TEXTAREA")
+                    el.matches("textarea, input:not([type=checkbox])")
+                        .unwrap_or(false)
                 });
             if !typing && e.key() == "Escape" {
-                with(|a| {
-                    if a.armed.is_some() {
-                        a.arm(None);
-                    } else {
-                        a.mark(Vec::new());
-                        a.select(None);
-                    }
-                });
+                with(|a| a.cancel());
             }
         });
     }
@@ -475,6 +485,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::PLACE, |a| a.toggle_arm(Armed::Place));
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
+    click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
+    click(doc, ids::RELEASE, |a| a.cancel());
     click(doc, ids::REMOVE, |a| {
         if let Some(id) = a.stage.selected_id() {
             a.send(remove_intent(id), None);
@@ -617,6 +629,7 @@ impl Mesa {
                 (ids::PLACE, Armed::Place),
                 (ids::REPOSITION, Armed::Reposition),
                 (ids::REVEAL, Armed::Reveal),
+                (ids::MASTER_DOOR, Armed::Door),
             ] {
                 if let Some(b) = by_id(&doc, id) {
                     let on = if what == Some(a) { "true" } else { "false" };
@@ -661,8 +674,13 @@ impl Mesa {
             }
             _ => match (&self.stage.route, self.stage.selected_id()) {
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
-                    .map(|i| m::preview_text(&self.table.preview(&i))),
-                _ => None,
+                    .map(|i| self.table.tell(&i, route.cost)),
+                // a porta ou a janela sob o ponteiro
+                _ => self
+                    .stage
+                    .wall
+                    .filter(|&w| self.table.board().doors().get(w).is_some())
+                    .map(|w| self.table.tell(&self.door(w), None)),
             },
         };
         self.stage.show_route();
@@ -727,7 +745,7 @@ impl Mesa {
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
         if self.waiting.is_some() || self.stage.moving() {
             // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-            self.say("Espere a resposta da mesa antes da próxima ação.".to_owned());
+            self.say("A mesa ainda está respondendo: espere um instante e faça de novo.".to_owned());
             self.refresh_panels();
             return false;
         }
@@ -737,12 +755,14 @@ impl Mesa {
         self.waiting = Some(Sent {
             moved: moved.map(|(i, from, _)| (i, from)),
             undo: m::undo_target(&text),
+            text: text.clone(),
         });
         self.mark(Vec::new());
         // a peça só vai ao destino com a intenção já saída: barrada aqui, ela fica onde o motor a tem
         if let Some((i, _, to)) = moved {
             self.stage.put(i, to);
         }
+        self.refresh_panels();
         let pending = self.transport.send(text, id);
         spawn_local(async move {
             let res = pending.await;
@@ -785,7 +805,7 @@ impl Mesa {
                             on_gap();
                         }
                     }
-                    None => self.say(m::refusal_line(&phrase)),
+                    None => self.say(self.table.refused(&sent.text, &phrase)),
                 }
             }
             Err(e) => {
@@ -931,6 +951,16 @@ impl Mesa {
 
     /// Os painéis fora do canvas: a escolhida, o Tick, a fita, a lista da iniciativa e o registro.
     fn refresh_panels(&mut self) {
+        if let Some(doc) = self.stage.win.document() {
+            // o cursor e o tabuleiro dizem que a mesa está respondendo
+            if let Some(el) = by_id(&doc, ids::STAGE) {
+                let _ = el.toggle_attribute_with_force("data-esperando", self.waiting.is_some());
+            }
+            if let Some(el) = by_id(&doc, ids::RELEASE) {
+                let none = self.stage.scene.selected.is_none();
+                let _ = el.toggle_attribute_with_force("hidden", none);
+            }
+        }
         let chosen = self.stage.selected_id();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
@@ -1057,8 +1087,15 @@ impl Mesa {
     /// O clique: na peça, escolhe (ou solta); no chão, o gesto armado (pôr, reposicionar) ou o da peça escolhida
     /// (andar fora da luta, a ordem na luta); no muro, a porta (ou revelar, armado).
     fn pointer_up(&mut self, e: &PointerEvent) {
-        if !self.stage.clicked(e) {
-            return;
+        let button = self.stage.clicked(e);
+        self.keep_camera();
+        match button {
+            Some(0) => {}
+            Some(2) => {
+                self.cancel();
+                return;
+            }
+            _ => return,
         }
         match self.stage.pick_at(e, self.floor_only()) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
@@ -1075,7 +1112,9 @@ impl Mesa {
                 }
             }
             Some(Hit::Wall(w)) => self.wall_click(w),
-            _ => {}
+            // fora do tabuleiro
+            None => self.cancel(),
+            Some(Hit::Piece(_)) => {}
         }
         self.stage.request();
     }
@@ -1103,7 +1142,7 @@ impl Mesa {
                     self.send(reposition_intent(id, to), None);
                 }
             }
-            Some(Armed::Reveal) => {}
+            Some(Armed::Reveal | Armed::Door) => {}
             None => {
                 let Some(i) = self.stage.scene.selected else {
                     return;
@@ -1133,20 +1172,49 @@ impl Mesa {
     }
 
     fn wall_click(&mut self, wall: usize) {
-        let reveal = self.armed == Some(Armed::Reveal);
-        if reveal {
+        let intent = self.door(wall);
+        if matches!(self.armed, Some(Armed::Reveal | Armed::Door)) {
             self.arm(None);
         }
+        self.send(intent, None);
+    }
+
+    /// O que o clique no muro pede: da peça escolhida, ou do Mestre sem peça ou com o botão dele armado.
+    fn door(&self, wall: usize) -> Intent {
         let open = self
             .table
             .board()
             .doors()
             .get(wall)
             .map(|d| d.state == DoorState::Open);
-        self.send(
-            door_intent(self.stage.selected_id(), wall, open, reveal),
-            None,
-        );
+        let who = self
+            .stage
+            .selected_id()
+            .filter(|_| self.armed != Some(Armed::Door));
+        door_intent(who, wall, open, self.armed == Some(Armed::Reveal))
+    }
+
+    /// Desfaz o que está armado, ou solta a peça escolhida (o Esc, o botão da direita, o clique fora do tabuleiro).
+    fn cancel(&mut self) {
+        if self.armed.is_some() {
+            self.arm(None);
+        } else {
+            self.mark(Vec::new());
+            self.select(None);
+        }
+    }
+
+    /// Onde a câmera deste combate fica guardada enquanto a aba vive.
+    fn camera_box(&self) -> Option<(web_sys::Storage, String)> {
+        let store = self.stage.win.session_storage().ok().flatten()?;
+        let query = self.stage.win.location().search().ok()?;
+        Some((store, format!("centelha-camera{query}")))
+    }
+
+    fn keep_camera(&self) {
+        if let Some((store, key)) = self.camera_box() {
+            let _ = store.set_item(&key, &self.stage.camera());
+        }
     }
 
     /// O estado da tela em JSON, para a P2.
