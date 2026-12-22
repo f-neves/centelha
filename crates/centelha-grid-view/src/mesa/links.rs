@@ -325,6 +325,80 @@ mod tests {
         assert!(t.line(29).0.contains("perdeu a peça 7 de vista"));
     }
 
+    /// Os outros três gestos que tiram o alvo da vista, no motor de verdade: levar a peça para trás do muro, fechar a
+    /// porta por onde o grupo a via, e desaliar o NPC que a via.
+    #[test]
+    fn the_target_lost_by_a_move_a_door_or_an_ally_also_links() {
+        let p = |x, y| Point::new(x, y).unwrap();
+        // a peça 7 no ponto dado, com os gestos de antes, e a peça 1 atrás dela; depois o gesto que a tira da vista
+        let lost = |setup: &[Intent], gesture: &Intent, mark: Point| {
+            let (mut t, f) = at(44);
+            for i in setup {
+                go(&mut t, &f, i);
+            }
+            let follow = Intent::Order {
+                piece: 1,
+                order: Order::Follow {
+                    target: 7,
+                    speed: 100,
+                },
+            };
+            go(&mut t, &f, &follow);
+            let seqs = go(&mut t, &f, gesture);
+            let [cause, order] = seqs[..] else {
+                panic!("{gesture:?}: vieram os eventos {seqs:?}");
+            };
+            assert_eq!(
+                t.link(order),
+                Some(Link {
+                    cause,
+                    target: Some(7)
+                }),
+                "{gesture:?}"
+            );
+            assert_eq!(t.link(cause), None);
+            assert!(
+                t.line(order)
+                    .0
+                    .ends_with(&format!("em ({}, {}).", mark.x(), mark.y())),
+                "{}",
+                t.line(order).0
+            );
+        };
+        lost(&[], &reposition_intent(7, p(550, 50)), p(300, 300));
+        lost(
+            &[reposition_intent(7, p(900, 450))],
+            &door_intent(None, 1, Some(true), false),
+            p(900, 450),
+        );
+        lost(
+            &[reposition_intent(7, p(550, 50)), ally_intent(3, false)],
+            &unally_intent(3),
+            p(550, 50),
+        );
+    }
+
+    /// O esbarrou logo depois de um Tick em que a peça não tinha ordem não veio dele.
+    #[test]
+    fn a_bump_after_a_tick_of_others_does_not_belong_to_it() {
+        let (mut t, f) = at(43);
+        let bump = t.log().last().unwrap().clone();
+        assert!(matches!(bump.kind, EventKind::Bumped { piece: 6, .. }));
+        assert!(!t.board().orders().contains(6));
+        go(&mut t, &f, &close_tick_intent());
+        assert!(matches!(
+            t.log().last().unwrap().kind,
+            EventKind::TickClosed { .. }
+        ));
+        t.take(&[Event {
+            seq: t.seq() + 1,
+            ..bump
+        }])
+        .unwrap();
+        assert_eq!(t.link(t.seq()), None);
+        assert!(!t.line(t.seq()).1);
+    }
+
     /// O esbarrou sozinho (a peça nem saiu do lugar) não tem causa; o da rota tem a `movida` da mesma peça.
     #[test]
     fn the_bump_alone_has_no_cause() {

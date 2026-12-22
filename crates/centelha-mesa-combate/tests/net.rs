@@ -750,6 +750,19 @@ fn what_the_other_screen_did_arrives_once_and_the_hash_matches() {
     assert_eq!(screen.seq() as usize, b.seq());
 }
 
+/// Sem evento novo, a tela não é incomodada: nada se entrega a ela, e a ocupada não é esperada.
+#[test]
+fn an_empty_page_is_not_handed_to_the_screen() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    screen.busy.set(5);
+    assert_eq!(block_on(Catcher::new().run(&r, &screen)), Outcome::Quiet);
+    assert_eq!(screen.busy.get(), 5);
+    assert!(screen.notices.borrow().is_empty());
+    assert!(b.slept().is_empty());
+}
+
 #[test]
 fn the_screen_that_is_busy_is_waited_for_and_then_gives_up() {
     let b = with_four_events();
