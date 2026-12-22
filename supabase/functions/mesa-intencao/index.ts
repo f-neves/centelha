@@ -8,7 +8,8 @@
 //   SUPABASE_URL, SUPABASE_JWKS, SUPABASE_PUBLISHABLE_KEYS (ou SUPABASE_ANON_KEY),
 //   SUPABASE_SECRET_KEYS (ou SUPABASE_SERVICE_ROLE_KEY).
 // O que se define com `supabase secrets set`: MESA_ORIGENS (as origens do
-// navegador, separadas por vírgula; não é segredo).
+// navegador, separadas por vírgula; não é segredo) e MESA_JOGADOR (`1` abre a
+// mesa aos jogadores; sem ela, a ação `jogada` não existe).
 
 import * as cola from "./centelha_mesa.js";
 import { WASM_BASE64 } from "./wasm_embutido.ts";
@@ -60,6 +61,7 @@ const handler = criarHandler({
     chavePublica,
   }),
   origens: (Deno.env.get("MESA_ORIGENS") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  jogador: Deno.env.get("MESA_JOGADOR") === "1",
 });
 
 // `MESA_PORTA` também só existe nos testes: no Edge, `Deno.serve(handler)` é o que vale.

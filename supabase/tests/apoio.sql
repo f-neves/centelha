@@ -95,6 +95,22 @@ language sql stable security definer as $$
    where m.topic like '%' || p_combate::text || '%'
 $$;
 
+-- Também só para os testes da função: um comando como o dono do banco, para pôr o
+-- estado que o servidor não pode pôr (o N das fixtures, a chave do combate) e ler o
+-- que ele não pode ler. Só o `service_role` a executa. Não existe no projeto real.
+create or replace function public.teste_sql(p_comando text) returns jsonb
+language plpgsql security definer as $$
+declare r jsonb;
+begin
+  if p_comando ~* '^\s*select' then
+    execute 'select coalesce(jsonb_agg(to_jsonb(x)), ''[]''::jsonb) from (' || p_comando || ') x' into r;
+    return r;
+  end if;
+  execute p_comando;
+  return null;
+end $$;
+revoke execute on function public.teste_sql(text) from public, anon, authenticated;
+
 -- O site atual (formato de migracao.sql).
 create table if not exists public.mesas (
   id        uuid primary key default gen_random_uuid(),

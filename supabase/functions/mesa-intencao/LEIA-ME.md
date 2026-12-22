@@ -1,6 +1,6 @@
 # mesa-intencao
 
-A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe a intenção do Mestre, roda o motor em WebAssembly (`centelha-mesa-wasm`, ADR 0017), projeta o que os jogadores veem (ADR 0018) e grava tudo pelo banco (`supabase/migracoes/grid-mesa.sql`, `grid-evento-v2.sql` e `grid-vista.sql`). Até a frente 3 só o Mestre do combate usa; o jogador só lê a vista, pelas funções do banco.
+A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe a intenção do Mestre ou de um jogador, roda o motor em WebAssembly (`centelha-mesa-wasm`, ADR 0017), projeta o que os jogadores veem (ADR 0018) e grava tudo pelo banco (`supabase/migracoes/grid-mesa.sql`, `grid-evento-v2.sql` e `grid-vista.sql`). O jogador entra por uma ação própria, `jogada`, que só existe com `MESA_JOGADOR=1` no projeto (abaixo, "A jogada"); a vista ele lê pelas funções do banco.
 
 ## A chamada
 
@@ -11,21 +11,33 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 | abrir o combate | `?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr` (ou `simplificado`) | vazio | 201 `{"combate","seq":0,"hash"}`, ou 200 `{"recusa","frase"}` (mapa que o motor não lê) |
 | o nome e a arte de uma peça | `?acao=aparencia&combate=<uuid>&peca=<número do motor>` | `{"nome":{"modo":"oculto"\|"bestiario"\|"proprio","texto"},"arte":{"modo":"oculta"\|"bestiario"\|"outra","ref"}}` (até 8 KiB) | 200 `{"ok":true,"mudou"}`, 400 `aparencia_invalida` com a frase, 404 |
 | a anotação numa peça | `?acao=anotacao&combate=<uuid>&peca=<número do motor>` | o texto, até 2.000 letras (até 8 KiB); vazio apaga | 200 `{"ok":true}`, 400 `anotacao_invalida` com a frase, 404 |
-| uma intenção | `?acao=intencao&combate=<uuid>&id=<uuid>` | o JSON da intenção (até 256 KiB) | 200 `{"eventos":[...],"hash","seq"}` (com `avisos`, se houver), ou 200 `{"recusa","frase"}` |
+| a jogada de um jogador | `?acao=jogada&combate=<uuid>&id=<uuid>` | o JSON da intenção, nos números de peça da vista dele (até 8 KiB) | 200 `{"ok":true}` ou 200 `{"recusa","frase"}` |
+| uma intenção do Mestre | `?acao=intencao&combate=<uuid>&id=<uuid>` | o JSON da intenção (até 256 KiB) | 200 `{"eventos":[...],"hash","seq"}` (com `avisos`, se houver), ou 200 `{"recusa","frase"}` |
 
 - O `id` é o identificador do cliente: repetir a mesma intenção com o mesmo `id` devolve os mesmos eventos, sem passar pelo motor de novo.
 - A intenção `desfazer` (`{"v":1,"tipo":"desfazer","evento":N}`) é a do motor: a função desfaz do base mais novo e desce até o mais antigo enquanto o motor responde `base_antiga`. Se a lista dos eventos passa dos tetos (100 mil eventos ou 16 MiB), a recusa é `historico_longo`.
 - **A projeção para os jogadores** (`projecao.ts`). Depois de cada intenção que o motor aceita, a função chama o `filtrar` do motor sobre o estado novo, com a vista que o BANCO guardou (nunca o pedido) e a chave do combate, e grava o lote e a vista junto com os eventos (`grid_anexar_com_vista`, uma transação só). O lote e a vista vão ao banco como o motor os escreveu, byte a byte. Lote nulo (nada mudou para os jogadores): nada se grava da vista, o `aseq` não anda e nenhuma mensagem sai. A vista guardada que o motor não lê (`vista_invalida`) se refaz com `""` (vista inteira, sem memória). Qualquer outro erro do `filtrar`, ou resposta torta, recusa a intenção inteira: 500 `projecao`, sem gravar nada (a vista guardada é sempre a do `seq` do combate). A resposta ao Mestre não muda.
 - **Os avisos.** Quando um `esbarrou` da resposta foi numa peça que o Mestre anotou, a resposta ganha `avisos: [{"seq","peca","texto"}]`, na repetição também. Só com o papel `mestre` dado pelo banco. A leitura vem depois da gravação: se falhar, a resposta é 200 com `avisos: null`, nunca um erro, porque a intenção já entrou.
 - **A chave do combate** só entra na chamada ao motor: nunca em resposta, em log (o log diz só o código do erro do motor) ou em mensagem de erro. Na repetição da rede ela nem é carregada.
-- O papel nunca vem do pedido: é o do banco (`grid_carregar`). Quem não é o Mestre do combate recebe 404 `combate_inexistente`, igual ao combate que não existe; em `novo_combate`, 404 `mapa_inexistente`.
+- O papel nunca vem do pedido: é o do banco (`grid_carregar`). Quem não é o Mestre do combate recebe 404 `combate_inexistente`, igual ao combate que não existe; em `novo_combate`, 404 `mapa_inexistente`. O da jogada também é do banco (`grid_carregar_jogador`).
 - Erros: 400 (`pedido_invalido`, `acao_desconhecida`, `sistema_invalido`, `utf8_invalido`), 401 (`sem_jwt`, `jwt_invalido`), 404, 405, 409 `fila_ocupada` (outro passou na frente e o prazo de 300 ms acabou), 413 (`intencao_grande`, `estado_grande`, `mapa_grande`, `aparencia_grande`, `aparencias_demais`, `anotacao_grande`, `anotacoes_demais`), 500 (`erro_interno`, `projecao`), 503 `banco_indisponivel`. Nenhum erro leva texto do banco.
 - CORS só para as origens de `MESA_ORIGENS` (abaixo, "Antes de implantar").
+
+## A jogada
+
+A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o combate, o `id` e a intenção; quem ele é, o banco diz pela conta do JWT.
+
+- **Quem:** a conta com papel `jogador` em `mesa_membros` da mesa do combate, com o N que o banco deu a ela (`grid_jogador`). Todo o resto recebe 404 `combate_inexistente`: o Mestre do combate, o segundo Mestre da mesa, quem é de fora, quem saiu.
+- **O que volta:** só o bloco `jogador` da `intencao_jogador` do motor. Nunca os eventos, o hash, o `seq` ou o instantâneo. O que mudou para ele chega pelo lote, no canal.
+- **A ordem:** o tamanho se corta antes do token e do banco; depois o token, os identificadores, a mesa, o limite, a repetição (`id` já gravado por ele: `{"ok":true}` sem motor), o motor e a gravação, que confere a mesa de novo sob a trava do combate.
+- **O limite:** 10 pedidos de uma vez e 2 por segundo, por jogador e mesa. Conta tudo o que chega ao banco, também a recusa e a repetição; a volta do conflito, dentro da função, não conta.
+- **Erros:** 400 (`pedido_invalido`, `utf8_invalido`), 401, 404 `combate_inexistente`, 409 `fila_ocupada` (mande de novo com o mesmo `id`), 413 `intencao_grande`, 429 `muitos_pedidos` e 500 `erro_do_servidor`. Este vale para toda falha do servidor, sem dizer qual: o tamanho do estado ou do mapa já diria algo do que está escondido. O motivo fica no log, só com o código.
+- **`MESA_JOGADOR`:** sem o valor `1`, a ação responde `acao_desconhecida`, como qualquer outra que não existe. É a chave de abrir e de fechar a mesa aos jogadores sem implantar de novo.
 
 ## Os arquivos
 
 - `index.ts`: liga a função ao ambiente (só existe montado: importa a cola e o WebAssembly embutido).
-- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar` e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
+- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar` e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
 - `*.test.ts`, `teste_*.ts`: os testes. Não vão para o pacote.
 
 ## Montar e provar
@@ -37,7 +49,9 @@ supabase/tests/funcao.sh         # Postgres + PostgREST + deno test (e, com FUNC
 
 Os testes da vista (`vista.test.ts`) passam a partida das fixtures pela função e conferem, byte a byte, a vista e os lotes gravados contra os das fixtures do motor; um jogador simulado, que só aplica os lotes que o canal recebeu, tem de chegar à vista e ao hash do banco a cada passo. O `custo.test.ts` mede a CPU da intenção no pior caso do ADR 0018 (512 peças do grupo, 512 do Mestre, 200 portas) sem IO, e o teste afirma o teto de 600 ms (os 2 s de CPU da Edge, com folga de 3). Medido no Deno 2.1.4: de 90 a 105 ms por intenção, e 360 ms para o maior evento, o fechamento do Tick com as 1.024 peças andando (o `custo.test.ts` mede os dois).
 
-Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2).
+O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador, e compara dois mundos de ponta a ponta: com peças do Mestre a mais, escondidas ou atrás de muro, a mesma sequência de pedidos tem de dar o mesmo código, os mesmos cabeçalhos, o mesmo corpo, o mesmo canal e a mesma leitura. Fora do alcance: o tempo de resposta, que não se promete igual.
+
+Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2).
 
 ## Antes de implantar: `MESA_ORIGENS`
 
