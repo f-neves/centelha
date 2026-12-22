@@ -115,7 +115,7 @@ Cada migração é uma transação, e cada `*-volta.sql` também. Tudo com o log
 5. **Se a plataforma recusar a política** em `realtime.messages` (a tabela é de `supabase_realtime_admin`, e `postgres` não é desse papel; o erro esperado é `must be owner of table messages`): `grid-vista.sql` é uma transação só e nada fica aplicado. Conferir só com a leitura (as tabelas `grid_chave`, `grid_vista` e `grid_lote` não existem, o catálogo não mudou) e parar. Não improvisar (trocar o dono da tabela, usar outro papel): relatar, e o autor decide entre criar a política pelo painel do Realtime (e então aplicar uma variante do arquivo sem a linha da política) ou outro caminho.
 6. **Se a prova real for interrompida** (queda, Ctrl-C, token vencido), podem ficar mesas de teste: o script só imprime os ids no fim. Achar pela leitura e apagar com o token do Mestre de teste:
    ```
-   npx supabase@latest db query --remote=<ref> --read-only "select id, nome, criado_em from public.mesas where nome like 'PROVA grid%'"
+   npx supabase@latest db query --remote=<ref> --read-only "select id, nome, criado_em from public.mesas where nome like 'PROVA %(apagar)'"
    curl -X DELETE "<url>/rest/v1/mesas?id=eq.<id>" -H "apikey: <chave publicável>" -H "authorization: Bearer <token do Mestre>"
    ```
    (o `on delete cascade` leva mapa, combate, eventos, bases, peças, chave, vista, lotes e escolhas). Depois, a contagem de leitura das doze tabelas tem de dar 0.

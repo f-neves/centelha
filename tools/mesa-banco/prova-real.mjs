@@ -305,11 +305,13 @@ try {
   conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1,
     `o jogador abre o combate antes da primeira intenção e já tem a vista e o mapa (${aoAbrir.status})`);
   const jog = criarJogador(aoAbrir.corpo);
-  /** O Mestre mexe na secreta sem a revelar: nenhuma mensagem, e nada do que o jogador lê muda. */
-  async function secretaSemRastro(acoes, quando, muro = 2) {
+  /**
+   * O Mestre mexe na secreta sem a revelar: nenhuma mensagem, e nada do que o jogador lê muda. Conta as mensagens desde
+   * `desde` e devolve onde parou, para o momento seguinte começar dali: a que chega atrasada entre os dois também conta.
+   */
+  async function secretaSemRastro(acoes, quando, muro = 2, desde = canalJ.canal.mensagens.length) {
     const lido = async () => (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo;
     const antes = await lido();
-    canalJ.canal.mensagens.splice(0);
     for (const acao of acoes) {
       const p = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, mexerNaSecreta(acao, muro));
       const porta = p.corpo.eventos?.find((e) => e.tipo === "porta");
@@ -317,10 +319,12 @@ try {
     }
     await new Promise((r) => setTimeout(r, 5000));
     const depois = await lido();
-    const chegaram = canalJ.canal.mensagens.length;
+    const ate = canalJ.canal.mensagens.length;
+    const chegaram = ate - desde;
     conferir(chegaram === 0, `mexer na secreta ${quando} não manda mensagem ao jogador (${chegaram} em 5 s)`);
     conferir(antes.mapa?.m === 1 && JSON.stringify(canonico(depois)) === JSON.stringify(canonico(antes)),
       `nem muda o que ele lê: mseq ${depois.mapa?.m}, aseq ${depois.aseq}, nseq ${depois.nseq}, a vista e o mapa iguais`);
+    return ate;
   }
   await secretaSemRastro(["abrir", "fechar"], "sem peça na mesa");
   let primeiro = null;
@@ -567,11 +571,11 @@ try {
     const leu = () => [...recebido, jog.vista].join("\n").replaceAll("\\", "");
     conferir(jog.mapa.m === 1 && !PONTAS_DA_SECRETA.some((p) => leu().includes(p)), "até aqui a porta secreta não aparece em nada do que o jogador recebeu, nem com ela aberta");
     // Com o grupo em jogo, só fechar: abrir à vista de um aliado a revela (ADR 0018, item 15).
-    await secretaSemRastro(["fechar"], "à vista do grupo");
+    const ate = await secretaSemRastro(["fechar"], "à vista do grupo");
     // O caso mais forte: o grupo em jogo, e uma secreta que abre e fecha onde nenhuma peça dele vê.
     const donos = JSON.parse(jog.vista).pecas.filter((p) => typeof p.dono === "number").length;
     conferir(donos >= 2, `há ${donos} peças de jogador na mesa`);
-    await secretaSemRastro(["abrir", "fechar", "abrir"], "longe do grupo", secretaLonge);
+    await secretaSemRastro(["abrir", "fechar", "abrir"], "longe do grupo", secretaLonge, ate);
     const r = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, REVELAR);
     conferir(r.status === 200 && Array.isArray(r.corpo.eventos), `o Mestre revela a porta secreta (${r.status})`);
     const agora = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
