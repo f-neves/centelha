@@ -524,16 +524,26 @@ try {
     conferir(antes.status === 200 && JSON.stringify(antes.corpo) === "[]", `o combate que o Mestre não mostrou não aparece ao jogador (${antes.status})`);
     const m = await rpc("mestre", "grid_mostrar_combate", { p_combate: combate, p_nome: "A sala da prova" });
     const depois = await lista();
-    conferir(m.status === 200 && JSON.stringify(canonico(depois.corpo)) === JSON.stringify(canonico([{ id: combate, nome: "A sala da prova", desde: m.corpo?.desde }])),
-      `o mostrado aparece com o id, o nome e a hora, e só (${m.status}, ${depois.status})`);
+    conferir(m.status === 200 && JSON.stringify(canonico(depois.corpo)) === JSON.stringify(canonico([{ id: combate, nome: "A sala da prova", desde: m.corpo?.desde, encerrado: false }])),
+      `o mostrado aparece com o id, o nome, a hora e a marca de encerrado, e só (${m.status}, ${depois.status})`);
     const todos = await rpc("mestre", "grid_combates_do_mestre", { p_mesa: mesa });
     conferir(todos.status === 200 && todos.corpo.length === 1 && todos.corpo[0].id === combate && todos.corpo[0].meu === true, `o Mestre lista os combates da mesa (${todos.status})`);
-    for (const [nome, args] of [["grid_combates_do_mestre", { p_mesa: mesa }], ["grid_mostrar_combate", { p_combate: combate, p_nome: null }]]) {
+    for (const [nome, args] of [["grid_combates_do_mestre", { p_mesa: mesa }], ["grid_mostrar_combate", { p_combate: combate, p_nome: null }], ["grid_encerrar_combate", { p_combate: combate, p_encerrar: true }]]) {
       const x = await rpc("jogador", nome, args);
       conferir(x.status !== 200 && x.corpo?.code === "P0002", `o jogador não chama ${nome} (${x.status})`);
     }
     const fora = await rpc("jogador", "grid_combates_da_mesa", { p_mesa: crypto.randomUUID() });
     conferir(fora.corpo?.code === "P0002", `a mesa que não existe é recusada (${fora.status})`);
+    // Encerrado, nada se grava, e o jogador segue lendo. Reaberto, tudo segue: o resto da prova joga nele.
+    const leitura = async () => JSON.stringify(canonico((await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo));
+    const lida = await leitura();
+    const fim = await rpc("mestre", "grid_encerrar_combate", { p_combate: combate, p_encerrar: true });
+    conferir(fim.status === 200 && !!fim.corpo?.encerrado_em && (await lista()).corpo?.[0]?.encerrado === true, `o Mestre encerra o combate, e a lista do jogador o marca (${fim.status})`);
+    const recusado = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, porPecaDoJogador(pastaFixtures, 1));
+    conferir(recusado.status === 409 && recusado.corpo?.erro === "combate_encerrado", `o lance no combate encerrado é recusado (${recusado.status})`);
+    conferir((await leitura()) === lida, "o jogador lê o combate encerrado como antes");
+    const volta = await rpc("mestre", "grid_encerrar_combate", { p_combate: combate, p_encerrar: false });
+    conferir(volta.status === 200 && volta.corpo?.encerrado_em === null && (await lista()).corpo?.[0]?.encerrado === false, `o Mestre o reabre (${volta.status})`);
     await rpc("mestre", "grid_mostrar_combate", { p_combate: combate, p_nome: null });
     conferir(JSON.stringify((await lista()).corpo) === "[]", "e o Mestre o tira da lista");
   }
