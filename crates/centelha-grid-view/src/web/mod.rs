@@ -2483,5 +2483,8 @@ impl App {
 
 // A tela da mesa de verdade do Mestre (tarefa 135). No fim do arquivo para não mudar as linhas do código de antes: o
 // pacote da `grid/` leva o arquivo e a linha de cada pânico, e ficaria diferente sem mudar nada.
-#[cfg(feature = "mesa")]
+#[cfg(feature = "mestre")]
 pub mod mesa;
+// O palco das páginas do combate (tarefa 145). Só a do Mestre o usa por enquanto; a do jogador liga a feature dela aqui.
+#[cfg(feature = "mestre")]
+mod stage;

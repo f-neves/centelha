@@ -1,0 +1,394 @@
+//! A cola do navegador (só no alvo wasm32) que as páginas do combate dividem: a sessão no `localStorage`, os relógios e
+//! o socket do canal. Nada aqui decide regra: quem decide é o [`Link`] (quando entrar, tentar de novo, conferir) e a
+//! página (o que fazer com cada aviso, por [`Host`]).
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use centelha_supabase::{FetchTransport, SessionStorage};
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::spawn_local;
+use web_sys::{CloseEvent, Event, MessageEvent, WebSocket, Window};
+
+use crate::channel::{
+    Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output, heartbeat_frame,
+    join_frame, read_frame, token_frame,
+};
+use crate::session::Session;
+
+// ------------------------------------------------------------ a sessão e o endereço
+
+/// O `localStorage` do navegador como armazenamento da sessão (a mesma chave e o mesmo texto do site).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct BrowserStorage;
+
+impl BrowserStorage {
+    fn local() -> Option<web_sys::Storage> {
+        web_sys::window()?.local_storage().ok().flatten()
+    }
+}
+
+impl SessionStorage for BrowserStorage {
+    fn get(&self, key: &str) -> Option<String> {
+        Self::local()?.get_item(key).ok().flatten()
+    }
+
+    fn set(&self, key: &str, value: &str) {
+        if let Some(s) = Self::local() {
+            let _ = s.set_item(key, value);
+        }
+    }
+
+    fn remove(&self, key: &str) {
+        if let Some(s) = Self::local() {
+            let _ = s.remove_item(key);
+        }
+    }
+}
+
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "Date.now() é um inteiro em milissegundos, bem dentro do i64"
+)]
+#[must_use]
+pub fn now_ms() -> i64 {
+    js_sys::Date::now() as i64
+}
+
+/// O conteúdo de um `<meta name="...">` do `<head>` (o gerador grava o endereço do projeto e a chave publicável).
+#[must_use]
+pub fn meta(name: &str) -> Option<String> {
+    web_sys::window()?
+        .document()?
+        .query_selector(&format!("meta[name=\"{name}\"]"))
+        .ok()
+        .flatten()
+        .and_then(|e| e.get_attribute("content"))
+}
+
+/// Os nomes dos `<meta>` (os mesmos que o gerador grava para todas as páginas).
+pub const META_URL: &str = "centelha-supabase-url";
+pub const META_ANON: &str = "centelha-supabase-anon";
+
+/// A sessão no navegador: o `fetch` e o `localStorage`.
+pub type BrowserSession = Session<FetchTransport, BrowserStorage>;
+
+// ------------------------------------------------------------ os relógios
+
+fn win() -> Option<Window> {
+    web_sys::window()
+}
+
+/// Chama `f` daqui a `ms` milissegundos.
+pub fn after(ms: u32, f: impl FnOnce() + 'static) {
+    timeout(ms, &Closure::once_into_js(f));
+}
+
+// fora do genérico: uma cópia só, e não uma por quem chama
+fn timeout(ms: u32, f: &JsValue) {
+    if let Some(w) = win() {
+        let _ = w.set_timeout_with_callback_and_timeout_and_arguments_0(
+            f.unchecked_ref(),
+            i32::try_from(ms).unwrap_or(i32::MAX),
+        );
+    }
+}
+
+/// Chama `f` de `ms` em `ms` milissegundos até o [`clear`] do número devolvido.
+pub fn every(ms: u32, f: impl FnMut() + 'static) -> Option<i32> {
+    interval(ms, Closure::new(f))
+}
+
+fn interval(ms: u32, f: Closure<dyn FnMut()>) -> Option<i32> {
+    let id = win()?
+        .set_interval_with_callback_and_timeout_and_arguments_0(
+            f.as_ref().unchecked_ref(),
+            i32::try_from(ms).unwrap_or(i32::MAX),
+        )
+        .ok();
+    f.forget();
+    id
+}
+
+/// Para o [`every`] de número `id`.
+pub fn clear(id: i32) {
+    if let Some(w) = win() {
+        w.clear_interval_with_handle(id);
+    }
+}
+
+// ------------------------------------------------------------ o canal
+
+/// A página, para o canal: a sessão dela e o que ela faz com o que o canal manda.
+pub trait Host: 'static {
+    fn session(&self) -> &BrowserSession;
+    /// Confere a tela com o servidor.
+    fn catch_up(self: Rc<Self>);
+    /// O aviso discreto do canal: o texto, ou nada para tirá-lo.
+    fn note(&self, text: Option<&str>);
+    /// Uma linha no registro.
+    fn log(&self, line: &str);
+}
+
+/// O socket de uma entrada no canal.
+struct Sock {
+    epoch: u32,
+    ws: WebSocket,
+    phase: Cell<Phase>,
+    /// O sinal de vida mandado e ainda sem resposta.
+    beat_pending: Cell<bool>,
+    /// O token que o canal tem agora.
+    token: RefCell<String>,
+    heartbeat: Cell<Option<i32>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Joining,
+    Joined,
+    Dead,
+}
+
+/// O canal do combate de uma página: a regra e o socket de agora.
+pub struct Wire<H: Host> {
+    host: Rc<H>,
+    link: RefCell<Link>,
+    sock: RefCell<Option<Rc<Sock>>>,
+    /// Qual entrada no canal é a de agora (as mensagens de uma entrada velha não valem).
+    epoch: Cell<u32>,
+    refs: Cell<u32>,
+    pulse: Cell<Option<i32>>,
+}
+
+impl<H: Host> std::fmt::Debug for Wire<H> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Wire").finish_non_exhaustive()
+    }
+}
+
+impl<H: Host> Wire<H> {
+    /// O canal parado: começa com [`Input::Start`].
+    #[must_use]
+    pub fn new(host: Rc<H>) -> Self {
+        Self {
+            host,
+            link: RefCell::new(Link::new()),
+            sock: RefCell::new(None),
+            epoch: Cell::new(0),
+            refs: Cell::new(0),
+            pulse: Cell::new(None),
+        }
+    }
+
+    fn next_ref(&self) -> u32 {
+        let r = self.refs.get() + 1;
+        self.refs.set(r);
+        r
+    }
+
+    /// Entrega o que aconteceu à regra e faz o que ela manda.
+    pub fn dispatch(self: &Rc<Self>, input: Input) {
+        let outs = self.link.borrow_mut().step(input);
+        for out in outs {
+            self.run(out);
+        }
+    }
+
+    fn run(self: &Rc<Self>, out: Output) {
+        match out {
+            Output::Connect => self.connect(),
+            Output::RetryIn(ms) => {
+                let net = Rc::clone(self);
+                after(ms, move || net.dispatch(Input::RetryDue));
+            }
+            Output::StartPulse(ms) => {
+                if self.pulse.get().is_none() {
+                    let net = Rc::clone(self);
+                    self.pulse
+                        .set(every(ms, move || net.dispatch(Input::PulseDue)));
+                }
+            }
+            Output::CatchUp => Rc::clone(&self.host).catch_up(),
+            Output::Note(text) => self.host.note(text),
+            Output::Log(line) => self.host.log(line),
+        }
+    }
+
+    fn close_socket(&self) {
+        // a entrada de agora passa a ser outra: o que o socket velho disser ainda não vale
+        self.epoch.set(self.epoch.get() + 1);
+        if let Some(s) = self.sock.borrow_mut().take() {
+            s.phase.set(Phase::Dead);
+            if let Some(id) = s.heartbeat.take() {
+                clear(id);
+            }
+            let _ = s.ws.close();
+        }
+    }
+
+    fn connect(self: &Rc<Self>) {
+        self.close_socket();
+        let epoch = self.epoch.get();
+        let net = Rc::clone(self);
+        spawn_local(async move {
+            let token = net.host.session().token().await;
+            if net.epoch.get() != epoch {
+                return;
+            }
+            match token {
+                Ok(token) => net.open_socket(epoch, token),
+                Err(_) => net.dispatch(Input::Failed(String::new())),
+            }
+        });
+    }
+
+    fn open_socket(self: &Rc<Self>, epoch: u32, token: String) {
+        let Ok(ws) = WebSocket::new(&self.host.session().endpoint().socket_url()) else {
+            self.dispatch(Input::Failed(String::new()));
+            return;
+        };
+        let sock = Rc::new(Sock {
+            epoch,
+            ws: ws.clone(),
+            phase: Cell::new(Phase::Joining),
+            beat_pending: Cell::new(false),
+            token: RefCell::new(token),
+            heartbeat: Cell::new(None),
+        });
+        *self.sock.borrow_mut() = Some(Rc::clone(&sock));
+        let join_ref = self.next_ref();
+
+        let on_open = {
+            let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
+            Closure::<dyn FnMut(Event)>::new(move |_| {
+                let frame = join_frame(net.host.session().combat(), &sock.token.borrow(), join_ref);
+                let _ = sock.ws.send_with_str(&frame);
+                let (n2, s2) = (Rc::clone(&net), Rc::clone(&sock));
+                after(JOIN_TIMEOUT_MS, move || n2.join_failed(&s2, String::new()));
+                let (n3, s3) = (Rc::clone(&net), Rc::clone(&sock));
+                let beat = every(HEARTBEAT_MS, move || n3.heartbeat(&s3));
+                sock.heartbeat.set(beat);
+            })
+        };
+        ws.set_onopen(Some(on_open.as_ref().unchecked_ref()));
+        on_open.forget();
+
+        let on_message = {
+            let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
+            Closure::<dyn FnMut(MessageEvent)>::new(move |e: MessageEvent| {
+                if let Some(text) = e.data().as_string() {
+                    net.frame(&sock, &text, join_ref);
+                }
+            })
+        };
+        ws.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
+        on_message.forget();
+
+        let on_close = {
+            let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
+            Closure::<dyn FnMut(CloseEvent)>::new(move |_| net.lost(&sock))
+        };
+        ws.set_onclose(Some(on_close.as_ref().unchecked_ref()));
+        on_close.forget();
+
+        let on_error = {
+            let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
+            Closure::<dyn FnMut(Event)>::new(move |_| net.lost(&sock))
+        };
+        ws.set_onerror(Some(on_error.as_ref().unchecked_ref()));
+        on_error.forget();
+    }
+
+    /// Esta entrada ainda é a de agora e ainda não acabou?
+    fn alive(&self, sock: &Sock) -> bool {
+        sock.epoch == self.epoch.get() && sock.phase.get() != Phase::Dead
+    }
+
+    fn frame(self: &Rc<Self>, sock: &Rc<Sock>, text: &str, join_ref: u32) {
+        if !self.alive(sock) {
+            return;
+        }
+        match read_frame(text, self.host.session().combat()) {
+            Frame::Reply { ok: true, r, .. } if r.as_deref() == Some(&*join_ref.to_string()) => {
+                // a plataforma pode recusar logo depois do `ok` (a política, a partição): espera a janela
+                let (net, sock) = (Rc::clone(self), Rc::clone(sock));
+                after(JOIN_GRACE_MS, move || {
+                    if net.alive(&sock) && sock.phase.get() == Phase::Joining {
+                        sock.phase.set(Phase::Joined);
+                        net.dispatch(Input::Joined);
+                    }
+                });
+            }
+            Frame::Reply {
+                ok: false, reason, ..
+            } => self.join_failed(sock, reason),
+            Frame::Reply { .. } | Frame::Other => {}
+            Frame::Beat => sock.beat_pending.set(false),
+            Frame::Broadcast { event } => {
+                if event == "lote" {
+                    self.dispatch(Input::Lote);
+                }
+            }
+            Frame::SystemError(why) => {
+                if sock.phase.get() == Phase::Joined {
+                    self.lost(sock);
+                } else {
+                    self.join_failed(sock, why);
+                }
+            }
+            Frame::Closed => self.lost(sock),
+        }
+    }
+
+    /// A entrada não deu certo (a plataforma recusou, o tempo acabou): a regra decide se tenta de novo.
+    fn join_failed(self: &Rc<Self>, sock: &Rc<Sock>, why: String) {
+        if self.alive(sock) && sock.phase.get() == Phase::Joining {
+            sock.phase.set(Phase::Dead);
+            let _ = sock.ws.close();
+            self.dispatch(Input::Failed(why));
+        }
+    }
+
+    /// O canal caiu: com a entrada de pé, a regra reconecta; sem ela, é uma entrada que falhou.
+    fn lost(self: &Rc<Self>, sock: &Rc<Sock>) {
+        if !self.alive(sock) {
+            return;
+        }
+        let was = sock.phase.get();
+        sock.phase.set(Phase::Dead);
+        if let Some(id) = sock.heartbeat.take() {
+            clear(id);
+        }
+        let _ = sock.ws.close();
+        self.dispatch(if was == Phase::Joined {
+            Input::Lost
+        } else {
+            Input::Failed(String::new())
+        });
+    }
+
+    /// O sinal de vida: sem resposta ao anterior, o canal caiu; com o token renovado, o canal o recebe.
+    fn heartbeat(self: &Rc<Self>, sock: &Rc<Sock>) {
+        if !self.alive(sock) {
+            return;
+        }
+        if sock.beat_pending.replace(true) {
+            self.lost(sock);
+            return;
+        }
+        let _ = sock.ws.send_with_str(&heartbeat_frame(self.next_ref()));
+        let (net, sock) = (Rc::clone(self), Rc::clone(sock));
+        spawn_local(async move {
+            if let Ok(token) = net.host.session().token().await
+                && net.alive(&sock)
+                && *sock.token.borrow() != token
+            {
+                let frame = token_frame(net.host.session().combat(), &token, net.next_ref());
+                if sock.ws.send_with_str(&frame).is_ok() {
+                    *sock.token.borrow_mut() = token;
+                }
+            }
+        });
+    }
+}

@@ -90,6 +90,7 @@ pub mod ids {
 
     /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela
     /// (`web::mesa`, feature `mesa`) os procura.
+    #[cfg(feature = "mestre")]
     pub mod mesa {
         /// O palco, o canvas, os dois rótulos e a régua, como na `grid/`.
         pub const STAGE: &str = "mesa-palco";
@@ -149,6 +150,9 @@ pub mod ids {
     }
 }
 
-// A mesa de verdade do Mestre (tarefa 135), no fim do arquivo como o `web::mesa`.
+// O combate da mesa (tarefa 145), no fim do arquivo como o `web::mesa`: o que as duas páginas dividem.
 #[cfg(feature = "mesa")]
+pub mod combat;
+// A mesa de verdade do Mestre (tarefa 135).
+#[cfg(feature = "mestre")]
 pub mod mesa;
