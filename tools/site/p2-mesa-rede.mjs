@@ -217,24 +217,24 @@ export function installFakeMesa(fakeAuth) {
     if (/[\u0000-\u001f\u007f-\u009f]/.test(v.nome.texto ?? '')) return { status: 400, json: { erro: 'aparencia_invalida', frase: 'o nome não leva caractere de controle' } };
     m.looks.set(Number(entry.query.peca), v);
     return { status: 200, json: { ok: true, mudou: true } };
-  });
+  }, FIRST);
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_aparencias_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     return { status: 200, raw: pgJson([...m.looks].map(([peca, v]) => ({ peca, ...v }))), type: 'application/json' };
-  });
+  }, FIRST);
   const ownedBy = (session) => [...states.values()].filter((m) => m.master && fakeAuth.sessionOf(m.master) === session).at(-1);
   const account = (m, i) => `00000000-0000-4000-8${m.id.slice(-3)}-${String(i + 1).padStart(12, '0')}`;
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_jogadores_da_mesa', ({ entry, session }) => {
     const m = session && ownedBy(session);
     if (!m || JSON.parse(entry.body).p_mesa !== MESA_ID) return { status: 500, json: { code: 'P0002', message: 'mesa_inexistente' } };
     return { status: 200, json: m.people.map(([, here], i) => ({ n: i + 1, usuario: account(m, i), na_mesa: here })) };
-  });
+  }, FIRST);
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/profiles' && q?.select === 'id,nome', ({ entry, session }) => {
     const m = session && ownedBy(session);
     if (!m) return { next: true };
     return { status: 200, json: m.people.map(([nome], i) => ({ id: account(m, i), nome })).filter((r) => entry.query.id.includes(r.id)) };
-  }, { first: true });
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_anotacoes_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
