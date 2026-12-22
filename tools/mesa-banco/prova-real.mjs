@@ -25,6 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
 import { lerPasso, mapaComQuarto, mexerNaSecreta, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
+import { criarRelogio, relatorio } from "./relogio.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(
@@ -60,6 +61,9 @@ const idDoJogador = contas.jogador.user_id;
 
 const falhas = [];
 const tempos = [];
+/** A hora de envio de cada pedido e as paradas deste programa: separam a demora daqui da demora da rede ou do servidor. */
+const relogio = criarRelogio();
+relogio.ligar();
 /** Tudo o que as contas que não são do Mestre receberam (respostas e mensagens do canal): o canário não pode estar aqui. */
 const recebido = [];
 /** Do começo da chamada do Mestre até o lote chegar ao socket do jogador, em ms. */
@@ -72,7 +76,7 @@ function conferir(ok, texto) {
 }
 
 async function rest(quem, caminho, init = {}) {
-  const r = await fetch(`${url}/rest/v1${caminho}`, {
+  const r = await relogio.medir(caminho.replace(/^\/(rpc\/)?/, "").split("?")[0], () => fetch(`${url}/rest/v1${caminho}`, {
     ...init,
     headers: {
       apikey: args.chave,
@@ -81,7 +85,7 @@ async function rest(quem, caminho, init = {}) {
       prefer: "return=representation",
       ...(init.headers ?? {}),
     },
-  });
+  }));
   const t = await r.text();
   let corpo = null;
   try {
@@ -96,7 +100,7 @@ const rpc = (quem, nome, corpo) => rest(quem, `/rpc/${nome}`, { method: "POST", 
 
 async function funcao(quem, params, corpo) {
   const inicio = performance.now();
-  const r = await fetch(`${url}/functions/v1/mesa-intencao?${new URLSearchParams(params)}`, {
+  const r = await relogio.medir(`função:${params.acao}`, () => fetch(`${url}/functions/v1/mesa-intencao?${new URLSearchParams(params)}`, {
     method: "POST",
     headers: {
       apikey: args.chave,
@@ -104,7 +108,7 @@ async function funcao(quem, params, corpo) {
       ...(args.regiao ? { "x-region": args.regiao } : {}),
     },
     body: corpo,
-  });
+  }));
   const ms = performance.now() - inicio;
   tempos.push({ acao: params.acao, ms, regiao: r.headers.get("x-sb-edge-region") });
   const t = await r.text();
@@ -672,6 +676,7 @@ try {
 }
 
 // ---- os tempos
+relogio.desligar();
 const por = (acao) => tempos.filter((t) => t.acao === acao).map((t) => t.ms).sort((a, b) => a - b);
 const pct = (v, p) => (v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : NaN).toFixed(0);
 const intencoes = por("intencao");
@@ -679,6 +684,7 @@ console.log(`tempos (ms, do navegador deste computador até a função e de volt
 console.log(`intencao: ${intencoes.length} chamadas, mediana ${pct(intencoes, 0.5)}, p95 ${pct(intencoes, 0.95)}, primeira chamada (a frio) ${tempos[0] ? tempos[0].ms.toFixed(0) : "?"}; região da função: ${[...new Set(tempos.map((t) => t.regiao))].join(", ")}`);
 const jogadas = por("jogada");
 if (jogadas.length) console.log(`jogada: ${jogadas.length} chamadas, mediana ${pct(jogadas, 0.5)}, p95 ${pct(jogadas, 0.95)}`);
+for (const linha of relatorio(relogio)) console.log(linha);
 for (const a of avisos) console.log(`AVISO (não reprova; vai para o relatório): ${a}`);
 console.log(falhas.length ? `\n${falhas.length} conferência(s) falharam` : "\ntodas as conferências passaram");
 process.exit(falhas.length ? 1 : 0);
