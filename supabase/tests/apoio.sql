@@ -49,7 +49,8 @@ create extension if not exists pgcrypto with schema extensions;
 -- O Realtime, só o que o Grid usa: a tabela `realtime.messages` (RLS ligada, como
 -- no Supabase), o `realtime.topic()` (o tópico em que o cliente entrou; aqui, uma
 -- variável de sessão que o teste ajusta) e o `realtime.send` (que no Supabase
--- grava a mensagem na mesma transação; aqui só grava na tabela). Não é o servidor
+-- grava a mensagem na mesma transação; aqui só grava na tabela, com o `id` que o
+-- de verdade acrescenta ao payload). Não é o servidor
 -- do Realtime: prova a lógica das políticas e que a mensagem só existe se a
 -- transação passa. O resto fica para a prova real.
 create schema if not exists realtime;
@@ -72,9 +73,15 @@ $$;
 
 create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
 returns void language plpgsql as $$
+declare novo uuid := gen_random_uuid();
 begin
-  insert into realtime.messages (topic, extension, event, payload, private)
-  values (topic, 'broadcast', event, payload, private);
+  -- Como o do Supabase (lido no projeto real em 20/12/2026): o payload que é
+  -- objeto e não traz `id` ganha um, o da linha.
+  insert into realtime.messages (id, topic, extension, event, payload, private)
+  values (novo, topic, 'broadcast', event,
+          case when jsonb_typeof(payload) <> 'object' or payload ? 'id' then payload
+               else jsonb_set(payload, '{id}', to_jsonb(novo)) end,
+          private);
 end $$;
 
 -- Só para os testes da função: o que o canal dos jogadores recebeu (o PostgREST

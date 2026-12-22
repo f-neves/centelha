@@ -246,10 +246,10 @@ reset role;
 select t.ok((:'r3'::jsonb->>'mudou')::boolean and (:'r3'::jsonb->>'nseq') = '2', 'a escolha sobre peça à vista muda e anda o nseq');
 select t.ok((select nome = 'Lobo' and arte = 'bestiario/lobo_criatura.webp'
                from public.grid_vista_peca where combate_id = :c1 and numero = 200), 'a linha do jogador é a escolha');
-select t.ok((select count(*) = 1 and bool_and(payload = '{"n": 2}'::jsonb and event = 'aparencia' and private)
+select t.ok((select count(*) = 1 and bool_and(payload = jsonb_build_object('n', 2, 'id', id) and event = 'aparencia' and private)
                from realtime.messages
               where topic = 'combate:dddddddd-2222-0000-0000-000000000001:jogadores' and event = 'aparencia'),
-  'a mensagem de nome e arte leva só o nseq, num evento próprio, no tópico privado');
+  'a mensagem de nome e arte leva só o nseq (e o id do Realtime), num evento próprio, no tópico privado');
 select t.ok(t.mensagens(:c1) = 2, 'e a do lote');
 -- A mesma escolha de novo: nada muda, nada sai.
 set role service_role;
