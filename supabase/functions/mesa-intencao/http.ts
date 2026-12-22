@@ -111,7 +111,7 @@ async function responderJogada(deps: DepsHttp, req: Request, url: URL): Promise<
     return await jogada(deps.nucleo, usuario, { combate, id, texto });
   } catch (e) {
     const r = erroDeFalha(e);
-    return r.status === 404 ? r : erro(500, "erro_do_servidor");
+    return r.status === 404 || r.status === 409 ? r : erro(500, "erro_do_servidor");
   }
 }
 
@@ -125,6 +125,7 @@ function erroDeFalha(e: unknown): Resposta {
     console.error(`mesa-intencao: banco ${e.codigo}: ${e.message}`);
     if (e.codigo === "P0002") return erro(404, "combate_inexistente");
     if (e.codigo === "42501") return erro(404, "combate_inexistente");
+    if (e.codigo === "PT409") return erro(409, "combate_encerrado");
     if (e.codigo === "54000") {
       return erro(413, ["anotacoes_demais", "combates_demais"].find((c) => e.message.includes(c)) ?? "aparencias_demais");
     }
