@@ -14,11 +14,13 @@
 //      vista que o banco guardou; falha da projeção recusa tudo, sem gravar;
 //   6. grava pelo `grid_anexar_com_vista` (os eventos e a projeção, numa
 //      transação); se outro passou na frente (`conflito`), recarrega (inclusive a
-//      vista) e tenta de novo até o prazo.
+//      vista) e tenta de novo até o prazo;
+//   7. junta à resposta os avisos: o `esbarrou` numa peça que o Mestre anotou.
 
 import { deBase64 } from "./motor.ts";
 import { ErroProjecao, projetar } from "./projecao.ts";
-import type { Banco, Carga, Evento, Motor, Resposta, RespostaMotor } from "./tipos.ts";
+import { ErroBanco } from "./banco.ts";
+import type { Aviso, Banco, Carga, Evento, Motor, Resposta, RespostaMotor } from "./tipos.ts";
 
 export interface Config {
   /** Fora da luta, grava um base quando o `seq` passa tantos do base mais novo. */
@@ -33,6 +35,8 @@ export interface Config {
   maxEventosHistorico: number;
   /** O corpo da escolha de nome e arte. */
   tetoAparencia: number;
+  /** O corpo da anotação (2.000 letras de até 4 bytes cabem). */
+  tetoAnotacao: number;
 }
 
 export const PADRAO: Config = {
@@ -44,6 +48,7 @@ export const PADRAO: Config = {
   tetoHistorico: 16 * 1024 * 1024,
   maxEventosHistorico: 100_000,
   tetoAparencia: 8 * 1024,
+  tetoAnotacao: 8 * 1024,
 };
 
 export interface Deps {
@@ -195,6 +200,58 @@ export async function aparencia(
   return { status: 200, corpo: { ok: true, mudou: r.mudou } };
 }
 
+/** Lê a anotação: o texto, `null` se é para apagar (vazia ou só espaço), ou a frase do que está errado. */
+export function lerAnotacao(corpo: string): { texto: string | null } | string {
+  if (corpo.trim() === "") return { texto: null };
+  if (Array.from(corpo).length > 2000) return "a anotação tem de ter até 2.000 letras";
+  // Quebra de linha e tabulação valem.
+  // deno-lint-ignore no-control-regex
+  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(corpo)) return "a anotação não leva caractere de controle";
+  return { texto: corpo };
+}
+
+/**
+ * O Mestre anota uma peça (o que ele quer lembrar se um jogador esbarrar nela). Não passa pelo motor, não gera
+ * evento e não manda mensagem: nunca chega a um jogador.
+ */
+export async function anotacao(
+  deps: Deps,
+  usuario: string,
+  p: { combate: string; peca: number; corpo: string },
+): Promise<Resposta> {
+  const lida = lerAnotacao(p.corpo);
+  if (typeof lida === "string") return erro(400, "anotacao_invalida", lida);
+  // Quem não é o Mestre e o combate que não existe viram o mesmo 404 (o banco confere, sob a trava).
+  await deps.banco.definirAnotacao({ combate: p.combate, usuario, peca: p.peca, texto: lida.texto });
+  return { status: 200, corpo: { ok: true } };
+}
+
+/**
+ * A resposta de uma intenção gravada, com os `avisos` quando algum `esbarrou` foi numa peça que o Mestre anotou.
+ * Só ao Mestre, pelo papel que o BANCO deu (a função do banco confere de novo). A intenção já está gravada: se a
+ * leitura dos avisos falha, a resposta sai com `avisos: null`, e nunca como erro (a tela acharia que não entrou).
+ */
+async function responderEventos(
+  deps: Deps,
+  combate: string,
+  usuario: string,
+  papel: string,
+  corpo: { eventos: Evento[]; hash: string; seq: number },
+): Promise<Resposta> {
+  const batidas = corpo.eventos.filter((e) =>
+    e.tipo === "esbarrou" && typeof (e.em as { peca?: unknown } | undefined)?.peca === "number"
+  ).map((e) => e.seq);
+  if (papel !== "mestre" || batidas.length === 0) return { status: 200, corpo };
+  let avisos: Aviso[] | null;
+  try {
+    avisos = await deps.banco.avisos(combate, usuario, Math.min(...batidas), Math.max(...batidas));
+  } catch (e) {
+    console.error(`mesa-intencao: avisos ${e instanceof ErroBanco ? e.codigo : "resposta_torta"}`);
+    avisos = null;
+  }
+  return { status: 200, corpo: avisos === null || avisos.length > 0 ? { ...corpo, avisos } : corpo };
+}
+
 /** A intenção (o texto JSON, byte a byte como chegou) de quem pede no combate. */
 export async function intencao(
   deps: Deps,
@@ -222,10 +279,8 @@ async function tentar(
   const carga = await banco.carregar(p.combate, usuario, p.id);
   if (carga === null) return erro(404, "combate_inexistente");
   if (carga.repetida) {
-    return {
-      status: 200,
-      corpo: { eventos: carga.repetida.eventos, hash: carga.repetida.hash, seq: carga.repetida.seq_ate },
-    };
+    const { eventos, hash, seq_ate } = carga.repetida;
+    return await responderEventos(deps, p.combate, usuario, carga.papel, { eventos, hash, seq: seq_ate });
   }
   const papel = papelForcado ?? carga.papel;
 
@@ -286,9 +341,13 @@ async function tentar(
   });
   if (!anexo.ok) return "conflito";
   if (anexo.repetida) {
-    return { status: 200, corpo: { eventos: anexo.eventos ?? [], hash: anexo.hash, seq: anexo.seq_ate } };
+    return await responderEventos(deps, p.combate, usuario, carga.papel, {
+      eventos: anexo.eventos ?? [],
+      hash: anexo.hash,
+      seq: anexo.seq_ate,
+    });
   }
-  return { status: 200, corpo: { eventos, hash: resposta.hash, seq: anexo.seq } };
+  return await responderEventos(deps, p.combate, usuario, carga.papel, { eventos, hash: resposta.hash, seq: anexo.seq });
 }
 
 /** O texto é a intenção `desfazer`? (A leitura de verdade, estrita, é do motor.) */

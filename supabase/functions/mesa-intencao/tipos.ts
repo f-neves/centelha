@@ -50,6 +50,13 @@ export interface Historico {
   bases: number[];
 }
 
+/** Um `esbarrou` numa peça que o Mestre anotou: o `seq` do evento, a peça anotada (número do motor) e o texto. */
+export interface Aviso {
+  seq: number;
+  peca: number;
+  texto: string;
+}
+
 export type ResultadoAnexo =
   | {
     ok: true;
@@ -136,6 +143,10 @@ export interface Banco {
     arteModo: string;
     arteRef: string | null;
   }): Promise<{ ok: boolean; mudou: boolean; nseq: number }>;
+  /** A anotação do Mestre numa peça; nula, apaga. Nunca chega a um jogador. */
+  definirAnotacao(a: { combate: string; usuario: string; peca: number; texto: string | null }): Promise<{ ok: boolean }>;
+  /** Os avisos dos eventos de `de` a `ate` (vazio a quem não é o Mestre do combate). */
+  avisos(combate: string, usuario: string, de: number, ate: number): Promise<Aviso[]>;
   anexar(args: {
     combate: string;
     esperado: number;

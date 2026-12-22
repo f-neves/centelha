@@ -5,11 +5,12 @@
 //   POST ?acao=intencao&combate=<uuid>&id=<uuid>      corpo: a intenção JSON
 //   POST ?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado
 //   POST ?acao=aparencia&combate=<uuid>&peca=<número>  corpo: {"nome":{...},"arte":{...}}
+//   POST ?acao=anotacao&combate=<uuid>&peca=<número>   corpo: o texto (vazio apaga)
 // (o corpo fica fora do JSON da chamada para o motor ler o texto exato: a
 // leitura estrita recusa o que o `JSON.parse` do JavaScript aceitaria.)
 
 import { ErroBanco } from "./banco.ts";
-import { aparencia, type Deps, intencao, novoCombate } from "./nucleo.ts";
+import { anotacao, aparencia, type Deps, intencao, novoCombate } from "./nucleo.ts";
 import type { Resposta } from "./tipos.ts";
 import type { Verificador } from "./jwt.ts";
 
@@ -59,16 +60,19 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
         if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
         return responder(await intencao(deps.nucleo, usuario, { combate, id, texto }));
       }
-      if (acao === "aparencia") {
+      if (acao === "aparencia" || acao === "anotacao") {
         const combate = url.searchParams.get("combate") ?? "";
         const pecaTexto = url.searchParams.get("peca") ?? "";
         const peca = Number(pecaTexto);
         if (!UUID.test(combate) || !/^(0|[1-9][0-9]{0,9})$/.test(pecaTexto) || peca > 4294967295) {
           return responder(erro(400, "pedido_invalido"));
         }
-        const texto = await lerCorpo(req, deps.nucleo.config.tetoAparencia);
-        if (texto === "demais") return responder(erro(413, "aparencia_grande"));
+        const daAnotacao = acao === "anotacao";
+        const { tetoAnotacao, tetoAparencia } = deps.nucleo.config;
+        const texto = await lerCorpo(req, daAnotacao ? tetoAnotacao : tetoAparencia);
+        if (texto === "demais") return responder(erro(413, `${acao}_grande`));
         if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
+        if (daAnotacao) return responder(await anotacao(deps.nucleo, usuario, { combate, peca, corpo: texto }));
         return responder(await aparencia(deps.nucleo, usuario, { combate, peca, corpo: texto }));
       }
       return responder(erro(400, "acao_desconhecida"));
@@ -88,7 +92,9 @@ function erroDeFalha(e: unknown): Resposta {
     console.error(`mesa-intencao: banco ${e.codigo}: ${e.message}`);
     if (e.codigo === "P0002") return erro(404, "combate_inexistente");
     if (e.codigo === "42501") return erro(404, "combate_inexistente");
-    if (e.codigo === "54000") return erro(413, "aparencias_demais");
+    if (e.codigo === "54000") {
+      return erro(413, e.message.includes("anotacoes_demais") ? "anotacoes_demais" : "aparencias_demais");
+    }
     if (e.codigo === "rede") return erro(503, "banco_indisponivel");
     return erro(500, "erro_interno");
   }
