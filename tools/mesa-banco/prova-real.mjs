@@ -24,7 +24,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { lerPasso, PASSOS_DO_MESTRE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
+import { lerPasso, mapaComQuarto, mexerNaSecreta, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
+import { criarRelogio, relatorio } from "./relogio.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(
@@ -60,6 +61,9 @@ const idDoJogador = contas.jogador.user_id;
 
 const falhas = [];
 const tempos = [];
+/** A hora de envio de cada pedido e as paradas deste programa: separam a demora daqui da demora da rede ou do servidor. */
+const relogio = criarRelogio();
+relogio.ligar();
 /** Tudo o que as contas que não são do Mestre receberam (respostas e mensagens do canal): o canário não pode estar aqui. */
 const recebido = [];
 /** Do começo da chamada do Mestre até o lote chegar ao socket do jogador, em ms. */
@@ -72,7 +76,7 @@ function conferir(ok, texto) {
 }
 
 async function rest(quem, caminho, init = {}) {
-  const r = await fetch(`${url}/rest/v1${caminho}`, {
+  const r = await relogio.medir(caminho.replace(/^\/(rpc\/)?/, "").split("?")[0], () => fetch(`${url}/rest/v1${caminho}`, {
     ...init,
     headers: {
       apikey: args.chave,
@@ -81,7 +85,7 @@ async function rest(quem, caminho, init = {}) {
       prefer: "return=representation",
       ...(init.headers ?? {}),
     },
-  });
+  }));
   const t = await r.text();
   let corpo = null;
   try {
@@ -96,7 +100,7 @@ const rpc = (quem, nome, corpo) => rest(quem, `/rpc/${nome}`, { method: "POST", 
 
 async function funcao(quem, params, corpo) {
   const inicio = performance.now();
-  const r = await fetch(`${url}/functions/v1/mesa-intencao?${new URLSearchParams(params)}`, {
+  const r = await relogio.medir(`função:${params.acao}`, () => fetch(`${url}/functions/v1/mesa-intencao?${new URLSearchParams(params)}`, {
     method: "POST",
     headers: {
       apikey: args.chave,
@@ -104,7 +108,7 @@ async function funcao(quem, params, corpo) {
       ...(args.regiao ? { "x-region": args.regiao } : {}),
     },
     body: corpo,
-  });
+  }));
   const ms = performance.now() - inicio;
   tempos.push({ acao: params.acao, ms, regiao: r.headers.get("x-sb-edge-region") });
   const t = await r.text();
@@ -223,14 +227,14 @@ let ultimo = 0;
 const canais = [];
 try {
   // ---- a mesa de teste, com o Mestre e o jogador
-  const criada = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid (apagar)", p_descricao: "mesa de teste da prova real; apagada no fim" });
+  const criada = await rpc("mestre", "criar_mesa", { p_nome: "PROVA jogador (apagar)", p_descricao: "mesa de teste da prova real; apagada no fim" });
   conferir(criada.status === 200 && criada.corpo?.id, `o Mestre cria a mesa de teste (${criada.status})`);
   mesa = criada.corpo.id;
   const entrou = await rpc("jogador", "entrar_na_mesa", { p_codigo: criada.corpo.codigo_convite });
   conferir(entrou.status === 200, `o jogador de teste entra na mesa pelo código (${entrou.status})`);
 
   // ---- o mapa e o combate
-  const mapaTexto = readFileSync(`${pastaFixtures}/mapa.json`, "utf8");
+  const { texto: mapaTexto, secretaLonge } = mapaComQuarto(readFileSync(`${pastaFixtures}/mapa.json`, "utf8"));
   const mapa = await rest("mestre", "/grid_mapa", {
     method: "POST",
     body: JSON.stringify({ mesa_id: mesa, nome: "sala da prova", texto: mapaTexto, criado_por: idDoMestre }),
@@ -262,7 +266,7 @@ try {
   // deixa a de hoje existir antes do primeiro lote (sem ela a primeira mensagem do banco se perde, e o pulso cobre).
   await new Promise((r) => setTimeout(r, 3000));
   // Quem não é membro: o combate de uma segunda mesa, onde o jogador não entrou.
-  const criada2 = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid 2 (apagar)", p_descricao: "segunda mesa da prova real, sem o jogador; apagada no fim" });
+  const criada2 = await rpc("mestre", "criar_mesa", { p_nome: "PROVA jogador 2 (apagar)", p_descricao: "segunda mesa da prova real, sem o jogador; apagada no fim" });
   conferir(criada2.status === 200 && criada2.corpo?.id, `o Mestre cria a segunda mesa de teste, sem o jogador (${criada2.status})`);
   mesa2 = criada2.corpo.id;
   const mapa2 = await rest("mestre", "/grid_mapa", { method: "POST", body: JSON.stringify({ mesa_id: mesa2, nome: "sala 2", texto: mapaTexto, criado_por: idDoMestre }) });
@@ -305,6 +309,28 @@ try {
   conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1,
     `o jogador abre o combate antes da primeira intenção e já tem a vista e o mapa (${aoAbrir.status})`);
   const jog = criarJogador(aoAbrir.corpo);
+  /**
+   * O Mestre mexe na secreta sem a revelar: nenhuma mensagem, e nada do que o jogador lê muda. Conta as mensagens desde
+   * `desde` e devolve onde parou, para o momento seguinte começar dali: a que chega atrasada entre os dois também conta.
+   */
+  async function secretaSemRastro(acoes, quando, muro = 2, desde = canalJ.canal.mensagens.length) {
+    const lido = async () => (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo;
+    const antes = await lido();
+    for (const acao of acoes) {
+      const p = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, mexerNaSecreta(acao, muro));
+      const porta = p.corpo.eventos?.find((e) => e.tipo === "porta");
+      conferir(p.status === 200 && porta?.revelou === false, `o Mestre manda ${acao} a secreta sem a revelar, ${quando} (${p.status})`);
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+    const depois = await lido();
+    const ate = canalJ.canal.mensagens.length;
+    const chegaram = ate - desde;
+    conferir(chegaram === 0, `mexer na secreta ${quando} não manda mensagem ao jogador (${chegaram} em 5 s)`);
+    conferir(antes.mapa?.m === 1 && JSON.stringify(canonico(depois)) === JSON.stringify(canonico(antes)),
+      `nem muda o que ele lê: mseq ${depois.mapa?.m}, aseq ${depois.aseq}, nseq ${depois.nseq}, a vista e o mapa iguais`);
+    return ate;
+  }
+  await secretaSemRastro(["abrir", "fechar"], "sem peça na mesa");
   let primeiro = null;
   let desligado = false;
   let i = 0;
@@ -548,6 +574,12 @@ try {
     // `recebido` guarda respostas e mensagens como texto: sem as barras, o JSON dentro do JSON se lê igual.
     const leu = () => [...recebido, jog.vista].join("\n").replaceAll("\\", "");
     conferir(jog.mapa.m === 1 && !PONTAS_DA_SECRETA.some((p) => leu().includes(p)), "até aqui a porta secreta não aparece em nada do que o jogador recebeu, nem com ela aberta");
+    // Com o grupo em jogo, só fechar: abrir à vista de um aliado a revela (ADR 0018, item 15).
+    const ate = await secretaSemRastro(["fechar"], "à vista do grupo");
+    // O caso mais forte: o grupo em jogo, e uma secreta que abre e fecha onde nenhuma peça dele vê.
+    const donos = JSON.parse(jog.vista).pecas.filter((p) => typeof p.dono === "number").length;
+    conferir(donos >= 2, `há ${donos} peças de jogador na mesa`);
+    await secretaSemRastro(["abrir", "fechar", "abrir"], "longe do grupo", secretaLonge, ate);
     const r = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, REVELAR);
     conferir(r.status === 200 && Array.isArray(r.corpo.eventos), `o Mestre revela a porta secreta (${r.status})`);
     const agora = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
@@ -565,6 +597,7 @@ try {
       `as portas da vista são as aberturas do mapa, a revelada também (${portas.length})`);
     const emDia = await rpc("jogador", "grid_lotes_do_jogador", { p_combate: combate, p_aseq: jog.aseq, p_nseq: null, p_mseq: jog.mapa.m });
     conferir(emDia.status === 200 && emDia.corpo.mseq === 2 && emDia.corpo.mapa === null, "o pulso com o mapa em dia não o manda de novo");
+    conferir(!PONTAS_DA_LONGE.some((p) => leu().includes(p)), "a secreta longe do grupo, aberta, não aparece em nada do que o jogador recebeu");
   }
 
   // ---- o fim do canal
@@ -643,6 +676,7 @@ try {
 }
 
 // ---- os tempos
+relogio.desligar();
 const por = (acao) => tempos.filter((t) => t.acao === acao).map((t) => t.ms).sort((a, b) => a - b);
 const pct = (v, p) => (v.length ? v[Math.min(v.length - 1, Math.floor(p * v.length))] : NaN).toFixed(0);
 const intencoes = por("intencao");
@@ -650,6 +684,7 @@ console.log(`tempos (ms, do navegador deste computador até a função e de volt
 console.log(`intencao: ${intencoes.length} chamadas, mediana ${pct(intencoes, 0.5)}, p95 ${pct(intencoes, 0.95)}, primeira chamada (a frio) ${tempos[0] ? tempos[0].ms.toFixed(0) : "?"}; região da função: ${[...new Set(tempos.map((t) => t.regiao))].join(", ")}`);
 const jogadas = por("jogada");
 if (jogadas.length) console.log(`jogada: ${jogadas.length} chamadas, mediana ${pct(jogadas, 0.5)}, p95 ${pct(jogadas, 0.95)}`);
+for (const linha of relatorio(relogio)) console.log(linha);
 for (const a of avisos) console.log(`AVISO (não reprova; vai para o relatório): ${a}`);
 console.log(falhas.length ? `\n${falhas.length} conferência(s) falharam` : "\ntodas as conferências passaram");
 process.exit(falhas.length ? 1 : 0);

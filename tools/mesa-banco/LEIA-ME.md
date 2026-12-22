@@ -6,6 +6,7 @@ A prova real da função da mesa no projeto do Supabase, com contas de teste. Na
 - `prova-real.mjs`: cria duas mesas de teste, abre o combate, passa a partida do Mestre pela função com o jogador ouvindo o canal, confere o que o jogador e a conta de administrador não enxergam, mede os tempos e **apaga as mesas** no fim. Precisa do WebAssembly de `cargo xtask mesa` (`target/mesa/pkg`, ou `--pkg <pasta>`): é o motor com que o jogador aplica os lotes.
 - `canal-teste.mjs`: o `canal.mjs` com um WebSocket de mentira (`node tools/mesa-banco/canal-teste.mjs`): recusa do servidor é uma coisa, falha de transporte é outra.
 - `canal.mjs`: um cliente mínimo do Realtime (protocolo Phoenix, sem dependência, com o `WebSocket` do Node 22 ou mais novo) que a prova usa. Só o `phx_join` leva o token; nada o imprime.
+- `relogio.mjs`: a hora de envio de cada pedido e as paradas do próprio programa da prova (`relogio-teste.mjs` o prova, sem rede).
 - `passos.mjs`: os passos do Mestre da partida das fixtures; a prova real e o teste da função (`supabase/tests/funcao.sh`) usam os mesmos.
 
 ```
@@ -66,8 +67,8 @@ O que a prova confere, além da partida do Mestre (ADR 0018):
 - **O nome e a arte:** o Mestre põe uma peça nova ao lado do grupo, escolhe nome e arte, e o jogador lê só o número da audiência, o nome e a arte, com o `{n}` no canal; a mesma escolha de novo não manda nada; a arte do bestiário com nome próprio é recusada; só o Mestre escolhe e lê as escolhas. Um **canário** (`CANARIO-NOME-VERDADEIRO`, em `grid_peca`) não pode aparecer em nada do que o jogador recebe, respostas ou mensagens.
 - **A anotação:** o Mestre anota uma peça, troca e apaga; o jogador não anota nem lê, e o canário no texto (`CANARIO-ANOTACAO`) não aparece em nada do que ele recebe. O aviso do `esbarrou` não é provado aqui: a anotação da prova nasce depois da partida (o `anotacao.test.ts` o prova).
 - **O jogador joga:** o Mestre lista os jogadores (o N nasce aí) e põe uma peça com o N dele; o jogador abre, acha a peça na vista e a vira por `?acao=jogada`: recebe só o ok, e o lote chega pelo canal. A repetição, a peça de outro, o Mestre por esse caminho, o corpo grande e o limite de pedidos. Sem `MESA_JOGADOR=1` no projeto, essa parte vira um aviso no fim.
-- **O mapa dos jogadores:** o jogador entra e já lê a vista e o mapa, sem a secreta; no fim, o Mestre a revela, a mensagem `mapa` chega com o texto novo, e as aberturas dele são as portas da vista. Até aí, as pontas da secreta não podem aparecer em nada do que o jogador recebeu.
-- **A medida da entrega:** da chamada do Mestre ao socket do jogador (inclui a função), com a meta de 400 ms do plano do Grid.
+- **O mapa dos jogadores:** o jogador entra e já lê a vista e o mapa, sem a secreta; no fim, o Mestre a revela, a mensagem `mapa` chega com o texto novo, e as aberturas dele são as portas da vista. Até aí, as pontas da secreta não podem aparecer em nada do que o jogador recebeu. Antes disso, o Mestre abre ou fecha uma secreta sem peça na mesa, à vista do grupo (só fecha: abrir ali a revela) e longe dele, num quarto fechado que a prova acrescenta ao mapa: não pode chegar mensagem, nem mudar número nenhum que o jogador leia.
+- **A medida da entrega:** da chamada do Mestre ao socket do jogador (inclui a função), com a meta de 400 ms do plano do Grid. No fim saem a hora de envio (UTC) de todos os pedidos, as paradas deste programa de meio segundo ou mais e, para cada pedido de 1 s ou mais, se o programa parou no meio dele. Sem parada, a demora foi da rede ou do servidor, e a hora serve para achar o pedido nos registros (`supabase logs`). Nada deve compilar na máquina durante a medida.
 
 ## Antes de aplicar no projeto real (só com o aval do autor)
 
@@ -115,7 +116,7 @@ Cada migração é uma transação, e cada `*-volta.sql` também. Tudo com o log
 5. **Se a plataforma recusar a política** em `realtime.messages` (a tabela é de `supabase_realtime_admin`, e `postgres` não é desse papel; o erro esperado é `must be owner of table messages`): `grid-vista.sql` é uma transação só e nada fica aplicado. Conferir só com a leitura (as tabelas `grid_chave`, `grid_vista` e `grid_lote` não existem, o catálogo não mudou) e parar. Não improvisar (trocar o dono da tabela, usar outro papel): relatar, e o autor decide entre criar a política pelo painel do Realtime (e então aplicar uma variante do arquivo sem a linha da política) ou outro caminho.
 6. **Se a prova real for interrompida** (queda, Ctrl-C, token vencido), podem ficar mesas de teste: o script só imprime os ids no fim. Achar pela leitura e apagar com o token do Mestre de teste:
    ```
-   npx supabase@latest db query --remote=<ref> --read-only "select id, nome, criado_em from public.mesas where nome like 'PROVA grid%'"
+   npx supabase@latest db query --remote=<ref> --read-only "select id, nome, criado_em from public.mesas where nome like 'PROVA %(apagar)'"
    curl -X DELETE "<url>/rest/v1/mesas?id=eq.<id>" -H "apikey: <chave publicável>" -H "authorization: Bearer <token do Mestre>"
    ```
    (o `on delete cascade` leva mapa, combate, eventos, bases, peças, chave, vista, lotes e escolhas). Depois, a contagem de leitura das doze tabelas tem de dar 0.

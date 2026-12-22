@@ -27,9 +27,30 @@ export function textoDesfazer(seq) {
 }
 
 /** A intenção do Mestre que revela a porta secreta do mapa das fixtures. */
-export const REVELAR = JSON.stringify({ v: 1, tipo: "porta", peca: null, muro: 2, acao: "revelar" });
+export const REVELAR = mexerNaSecreta("revelar");
+/** A intenção do Mestre sobre uma porta secreta (a 2 é a das fixtures): `abrir` e `fechar` só a revelam à vista de um aliado. */
+export function mexerNaSecreta(acao, muro = 2) {
+  return JSON.stringify({ v: 1, tipo: "porta", peca: null, muro, acao });
+}
 /** As pontas dela, como aparecem num mapa ou numa vista: antes de revelar, o jogador não pode recebê-las. */
 export const PONTAS_DA_SECRETA = ["[500,500],[500,600]", '"ate":[500,600]'];
+
+/**
+ * O mapa das fixtures com um quarto fechado de muros no canto, longe do grupo, e uma segunda secreta dentro dele, que
+ * nenhuma peça da partida vê. Os muros entram no fim da lista: os números dos outros não mudam.
+ */
+export function mapaComQuarto(texto) {
+  const mapa = JSON.parse(texto);
+  const muro = (de, ate) => ({ de, ate, espessura: 10, tapa: true });
+  mapa.muros.push(
+    muro([700, 700], [950, 700]), muro([950, 700], [950, 950]), muro([950, 950], [700, 950]), muro([700, 950], [700, 700]),
+    muro([825, 700], [825, 780]), muro([825, 860], [825, 950]),
+  );
+  const secretaLonge = mapa.muros.push({ de: [825, 780], ate: [825, 860], espessura: 10, tipo: "porta", estado: "fechada", secreta: true, quem_abre: "todos" }) - 1;
+  return { texto: JSON.stringify(mapa), secretaLonge };
+}
+/** As pontas da secreta do quarto, que a prova nunca revela. */
+export const PONTAS_DA_LONGE = ["[825,780],[825,860]", '"ate":[825,860]'];
 
 /** A peça que a prova dá ao jogador, longe das outras, com o N que o banco deu a ele. */
 export function porPecaDoJogador(pastaFixtures, n) {
