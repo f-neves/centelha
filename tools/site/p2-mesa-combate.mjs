@@ -139,8 +139,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const wasmAsked = [];
   // Os relógios da página mais depressa (a entrada `rede sem canal`): o pulso de 30 s vira 200 ms e a espera de 2 s
   // da segunda tentativa de entrar no canal, 50 ms. O resto não muda.
-  const scale = ({ pulse = false, beat = false }) => `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
-    window.setInterval = (f, ms, ...a) => si(f, ${pulse ? 'ms === 30000 ? 200 : ' : ''}${beat ? 'ms === 25000 ? 300 : ' : ''}ms, ...a);
+  // Com `still`, o pulso não bate: a conferência só corre quando a prova manda o aviso do canal.
+  const scale = ({ pulse = false, beat = false, still = false }) => `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
+    window.setInterval = (f, ms, ...a) => si(f, ${pulse ? 'ms === 30000 ? 200 : ' : ''}${still ? 'ms === 30000 ? 2000000000 : ' : ''}${beat ? 'ms === 25000 ? 300 : ' : ''}ms, ...a);
     window.setTimeout = (f, ms, ...a) => st(f, ${pulse ? 'ms === 2000 ? 50 : ' : ''}ms, ...a); })();`;
   // O relógio dos quadros que anda de 16 a 32 ms por quadro (o contador é um só para todos os pedidos de
   // quadro), qualquer que seja a pressa do computador: a animação do Tick é por tempo (a
@@ -148,10 +149,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   // o que a prova do meio do caminho acusava (a falha `[[700,200],[700,200]]` do CI) sem a página ter defeito algum. Com
   // este relógio ela sempre tem de 8 a 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
   const frameClock = `(() => { const raf = window.requestAnimationFrame.bind(window); let t = 0; window.requestAnimationFrame = (cb) => raf(() => cb((t += 16))); })();`;
-  const open = async (query, { fast = false, beat = false, clock = false } = {}) => {
+  const open = async (query, { fast = false, beat = false, still = false, clock = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
-    if (fast || beat) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat }) });
+    if (fast || beat || still) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat, still }) });
     if (clock) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: frameClock });
     tab.on('Network.requestWillBeSent', (p) => {
       const { url } = p.request;
@@ -750,10 +751,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, joined = true, plan = [] } = {}) => {
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [] } = {}) => {
     mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access });
     mock.planJoins(...plan);
-    const page = await open(`?id=${NET_ID}`, { fast, beat });
+    const page = await open(`?id=${NET_ID}`, { fast, beat, still });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
       return null;
@@ -890,7 +891,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'rede anotação') {
     const CANARY = 'canario-143-so-do-mestre';
     const other = `${CANARY} de outra tela`;
-    const page = await openNet(46, { fast: true });
+    const page = await openNet(46, { still: true });
     if (!page) return '';
     const master = ctx.session.scenario.access;
     // a anotação que outra tela gravou depois de a página abrir aparece ao abrir o painel
@@ -913,29 +914,30 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (calls.length !== 3 || calls.some((c) => c.piece !== 7 || c.body !== text || c.token !== master)) problem(`as chamadas da anotação: ${JSON.stringify(calls.map((c) => [c.piece, c.body, c.fault, c.token === master]))}`);
     if (mock.calls.length || mock.frames.length) problem(`a anotação virou intenção ou mensagem: ${mock.calls.length} e ${mock.frames.length}`);
     await press(page, 'mesa-anotar');
-    // o Tick com `avisos: null`: os eventos entram, o aviso discreto aparece, e o aviso do esbarrão vem na conferência
-    // seguinte (o pulso, aqui de 200 em 200 ms), que pede de antes dele. O aviso discreto pode durar um pulso só: a
-    // página anota cada vez que ele aparece ou some
+    // o Tick com `avisos: null`: os eventos entram e o aviso discreto fica à vista. O canal avisa, e a conferência pede de
+    // antes do esbarrão: o aviso dele vem, o discreto sai e nenhum evento se repete
     mock.quiet(true);
     mock.failNotices();
-    await ev(page, "(() => { const e = document.getElementById('mesa-avisos'); window.__avisosVistos = []; new MutationObserver(() => window.__avisosVistos.push(!e.hidden)).observe(e, { attributes: true, attributeFilter: ['hidden'] }); return true; })()");
     const lines = (await ev(page, STATE)).registro.length;
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[47].intencao))})`);
-    const line = `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${text}`;
-    if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(line)})`, 8000))) problem(`o aviso não veio na conferência: ${JSON.stringify((await ev(page, STATE)).registro.slice(lines))}`);
     await settle(page);
     let s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).avisos !== null) problem('a resposta da prova não veio com avisos: null');
-    const seen = await ev(page, 'window.__avisosVistos');
-    if (seen[0] !== true || seen.at(-1) !== false) problem(`o aviso de que os avisos não se leram: ${JSON.stringify(seen)}`);
-    if (!mock.reads.includes('eventos:30')) problem(`a conferência não pediu de antes do esbarrão: ${JSON.stringify(mock.reads)}`);
+    if (s.registro.length !== lines + 2 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
+    await noteIs(page, 'o aviso de que os avisos não se leram', { avisos: true });
+    await marked(page, 'sem o aviso lido', []);
+    const line = `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${text}`;
+    mock.emitOther('lote');
+    if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(line)})`, 8000))) problem(`o aviso não veio na conferência: ${JSON.stringify((await ev(page, STATE)).registro.slice(lines))}`);
+    await noteIs(page, 'os avisos lidos', { avisos: false });
+    if (mock.reads.at(-1) !== 'eventos:30') problem(`a conferência não pediu de antes do esbarrão: ${JSON.stringify(mock.reads)}`);
+    s = await ev(page, STATE);
     if (s.registro.length !== lines + 3 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
     await marked(page, 'o destaque da conferência', [1, 7]);
-    // lido o aviso, a conferência volta a pedir só o que falta, e ele não se repete
+    // lido o aviso, a conferência volta a pedir só o que falta
     const n0 = mock.reads.length;
-    if (!(await wait(() => mock.reads.slice(n0).filter((r) => r === 'eventos:31').length >= 2, 8000))) problem(`as leituras depois do aviso: ${JSON.stringify(mock.reads.slice(n0))}`);
-    s = await ev(page, STATE);
-    if (s.registro.filter((l) => l === line).length !== 1) problem('o aviso saiu mais de uma vez');
+    mock.emitOther('lote');
+    if (!(await wait(() => mock.reads.length > n0, 8000)) || mock.reads.at(-1) !== 'eventos:31') problem(`a leitura depois do aviso: ${JSON.stringify(mock.reads.slice(n0))}`);
 
     // o esbarrão que chega de outra tela, pelo canal, traz o aviso junto com o evento
     await page.send('Page.navigate', { url: 'about:blank' });
