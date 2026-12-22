@@ -7,7 +7,6 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{Document, Element, HtmlButtonElement, HtmlElement, HtmlTextAreaElement};
 
 use super::{Line, LineKind, Mesa, by_id, click, ids, listen, with};
-use crate::math::Vec3;
 use crate::mesa::{self as m, Notebook, Notice};
 use crate::num::fixed;
 
@@ -95,20 +94,20 @@ pub(super) fn wire(doc: &Document) {
         a.read_open_note();
     });
     click(doc, ids::NOTE_SAVE, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             let text = a.notes.book.text(id).to_owned();
             a.annotate(id, text);
         }
     });
     click(doc, ids::NOTE_ERASE, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             a.annotate(id, String::new());
         }
     });
     if let Some(field) = by_id(doc, ids::NOTE_TEXT) {
         listen(field.as_ref(), "input", true, |_: web_sys::Event| {
             with(|a| {
-                if let (Some(id), Some(field)) = (a.selected_id(), &a.notes.text) {
+                if let (Some(id), Some(field)) = (a.stage.selected_id(), &a.notes.text) {
                     let text = field.value();
                     a.notes.book.write(id, text);
                     a.refresh_note();
@@ -126,7 +125,7 @@ impl Mesa {
     }
 
     pub(super) fn read_open_note(&mut self) {
-        if self.notes.open && self.selected_id().is_some() {
+        if self.notes.open && self.stage.selected_id().is_some() {
             self.read_notes();
         }
     }
@@ -187,7 +186,7 @@ impl Mesa {
 
     /// O botão e o painel da anotação da peça escolhida, e o aviso do que não se leu.
     pub(super) fn refresh_note(&mut self) {
-        let chosen = self.selected_id();
+        let chosen = self.stage.selected_id();
         let n = &self.notes;
         show(n.owed_el.as_ref(), n.book.owes());
         let id = chosen.unwrap_or_default();
@@ -269,8 +268,8 @@ impl Mesa {
         for l in self.notes.labels.drain(..) {
             l.remove();
         }
-        let layer = self.labels.first().and_then(|l| l.parent_element());
-        if let (Some(layer), Some(doc)) = (layer, self.win.document()) {
+        let layer = self.stage.labels_layer();
+        if let (Some(layer), Some(doc)) = (layer, self.stage.win.document()) {
             for id in &pieces {
                 let Some(el) = doc
                     .create_element("span")
@@ -286,23 +285,16 @@ impl Mesa {
             }
         }
         self.notes.marked = pieces;
-        self.dirty_inst = true;
-        self.request();
+        self.stage.dirty_inst = true;
+        self.stage.request();
     }
 
     pub(super) fn place_marks(&self) {
         let mut up = 0.0;
         for (el, &id) in self.notes.labels.iter().zip(&self.notes.marked) {
-            let at = self
-                .index_of(id)
-                .and_then(|i| self.scene.pieces.get(i))
-                .and_then(|p| {
-                    self.cam
-                        .project(p.pos + Vec3::new(0.0, p.height + 0.12, 0.0))
-                });
+            let at = self.stage.above(id);
             el.set_hidden(at.is_none());
-            if let Some((x, y)) = at {
-                let (px, py) = self.px(x, y);
+            if let Some((px, py)) = at {
                 let _ = el.style().set_property(
                     "transform",
                     &format!("translate({}px, {}px)", fixed(px, 0), fixed(py - up, 0)),

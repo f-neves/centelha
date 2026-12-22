@@ -1,0 +1,36 @@
+[package]
+name = "centelha-mesa-rede"
+description = "A rede comum das páginas do combate da mesa (tarefa 145): o endereço do projeto, a sessão do site com a repetição do pedido sem resposta, o canal de tempo real e, no navegador, o socket e os relógios. Os pedidos e as frases de cada página ficam no pacote dela."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+# A parte pura (o endereço, a sessão, a regra do canal): roda no nativo, nos testes.
+[dependencies]
+# O formato do id do combate e do pedido.
+centelha-grid-view = { path = "../centelha-grid-view", features = ["mesa"] }
+# O cliente do Supabase: a sessão (renovada como no resto do site), o pedido e a resposta como dados.
+centelha-supabase = { path = "../centelha-supabase" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+# O navegador: só no alvo wasm32.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock).
+wasm-bindgen-futures = "=0.4.80"
+web-sys = { workspace = true, features = [
+    "CloseEvent",
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "MessageEvent",
+    "Storage",
+    "WebSocket",
+    "Window",
+] }
+
+[lints]
+workspace = true

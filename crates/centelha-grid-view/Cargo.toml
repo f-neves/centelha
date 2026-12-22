@@ -11,10 +11,12 @@ publish.workspace = true
 web = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:web-sys", "dep:js-sys"]
 # A mesma matemática pelo `glam` (tarefa G003, item 9): só para comparar o tamanho do pacote.
 glam = ["dep:glam"]
-# A mesa de verdade do Mestre (tarefa 135): o estado pelo `Board` do motor, os gestos em intenções e o transporte
-# (o módulo `mesa`); com `web`, a tela de `mesa/combate/` (`web::mesa`). Só o pacote `centelha-mesa-combate` liga:
-# o pacote da `grid/` de demonstração fica como está.
+# O combate da mesa (tarefa 145): a cena e a fita pelo `Board` do motor (o módulo `combat`). As duas páginas do combate a
+# ligam; o pacote da `grid/` de demonstração fica como está.
 mesa = []
+# O que é só do Mestre (tarefa 135): o estado pelos eventos, os gestos em intenções, o desfazer, a anotação e o
+# transporte (o módulo `mesa`); com `web`, a tela de `mesa/combate/` (`web::mesa`). O pacote do jogador não a liga.
+mestre = ["mesa"]
 
 [dependencies]
 # O motor do Grid: o caminho, o custo e o lado do ataque saem dele (a tela não decide regra).

@@ -22,10 +22,10 @@ use centelha_grid_view::mesa::{
     Batch, FakeServer, Fed, Notice, Reply, Table, Transport as MesaTransport, close_tick_intent,
     hide_intent, intent_text, read_events, read_notes, read_reply, show_intent,
 };
-use centelha_mesa_combate::net::channel::{Input, Link, Output, State};
-use centelha_mesa_combate::net::live::{RETRY_WAIT_MS, RealTransport, Remote};
-use centelha_mesa_combate::net::request::{NO_CONNECTION, SESSION_OVER};
+use centelha_mesa_combate::net::live::{RealTransport, Remote};
 use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source};
+use centelha_mesa_rede::channel::{Input, Link, Output, State};
+use centelha_mesa_rede::session::{NO_CONNECTION, RETRY_WAIT_MS, SESSION_OVER};
 use centelha_supabase::{
     Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
 };
@@ -686,16 +686,16 @@ fn the_session_that_expired_is_renewed_and_when_it_cannot_be_the_reason_is_said(
     let b = with_four_events();
     // vencida há muito: renova, e o pedido vai com o token novo
     let r = remote_with(&b, "token-velho", 1_000);
-    assert_eq!(block_on(r.token()).unwrap(), TOKEN);
+    assert_eq!(block_on(r.session().token()).unwrap(), TOKEN);
     assert!(block_on(r.open()).is_ok());
     // a renovação recusada: a sessão acabou
     b.0.borrow_mut().auth = Auth::Refuses;
     let r = remote_with(&b, "token-velho", 1_000);
-    assert_eq!(block_on(r.token()).unwrap_err(), SESSION_OVER);
+    assert_eq!(block_on(r.session().token()).unwrap_err(), SESSION_OVER);
     // a renovação sem rede: é a rede, e não a sessão
     b.0.borrow_mut().auth = Auth::Down;
     let r = remote_with(&b, "token-velho", 1_000);
-    assert_eq!(block_on(r.token()).unwrap_err(), NO_CONNECTION);
+    assert_eq!(block_on(r.session().token()).unwrap_err(), NO_CONNECTION);
     let (intent, calls) = (hide(), b.function_calls().len());
     assert_eq!(
         block_on(r.intend(&intent, &uuid(5), &|| {})).unwrap_err(),
