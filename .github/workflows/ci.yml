@@ -191,6 +191,12 @@ jobs:
       - name: Canal da prova real (canal.mjs sem rede)
         run: node tools/mesa-banco/canal-teste.mjs
 
+      # O veredito da prova real da tela (tools/mesa-banco/fora.mjs) com medidas
+      # simuladas: a perda no Realtime é falha, a falta de lote pelo desenho não.
+      # Sem rede; menos de 1 s.
+      - name: Veredito da prova da tela (fora.mjs sem rede)
+        run: node tools/mesa-banco/fora-teste.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
