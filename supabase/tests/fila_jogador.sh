@@ -4,7 +4,9 @@
 #      listando: os N saem de 1 em diante, um por pessoa, sem buraco;
 #   2. dois jogadores e o Mestre gravam no mesmo combate, cada um tentando de novo
 #      no `conflito`: nada se perde, e cada evento aponta quem o fez;
-#   3. o mesmo jogador manda muitos pedidos juntos: só passam os do limite.
+#   3. o mesmo jogador manda muitos pedidos juntos: só passam os do limite;
+#   4. o jogador sai da mesa enquanto a gravação dele espera a trava do combate:
+#      ela não entra (a mesa se confere depois da trava, não antes).
 # Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 set -euo pipefail
 
@@ -101,6 +103,45 @@ rm -rf "$saida"
 teto=$(SQL -c "select 10 + ceil(2 * (extract(epoch from clock_timestamp()) - $inicio))")
 { [ "$passou" -ge 10 ] && [ "$passou" -le "$teto" ]; } \
   || { echo "FALHOU: passaram $passou pedidos de 40 juntos, o limite dava até $teto"; exit 1; }
+
+# ------------------------------------------------- 4. quem sai durante a espera
+# A primeira sessão trava o combate, tira o jogador 4 da mesa e só confirma quando
+# vê outra sessão à espera dela.
+antes=$(SQL -c "select seq from public.grid_combate where id = '$COMBATE'")
+SQL -o /dev/null <<SQLEOF &
+begin;
+select 1 from public.grid_combate where id = '$COMBATE' for update;
+delete from public.mesa_membros where mesa_id = '$MESA' and user_id = '$(J 4)';
+do \$\$
+begin
+  for i in 1..3000 loop
+    if exists (select 1 from pg_locks where locktype = 'transactionid' and not granted
+                 and transactionid = pg_current_xact_id()::xid) then
+      return;
+    end if;
+    perform pg_sleep(0.01);
+  end loop;
+  raise exception 'a gravação do jogador não esperou a trava do combate';
+end \$\$;
+commit;
+SQLEOF
+trava=$!
+# A gravação só começa com a trava já tomada.
+until [ "$(SQL -c "select count(*) from (select 1 from public.grid_combate where id = '$COMBATE' for update skip locked) x")" = "0" ]; do
+  kill -0 "$trava" 2>/dev/null || break
+  sleep 0.05
+done
+resposta=$(SQL 2>&1 <<SQLEOF || true
+set role service_role;
+select public.grid_anexar_do_jogador('$COMBATE', $antes, '$(J 4)', gen_random_uuid(),
+  jsonb_build_array(jsonb_build_object('v', 1, 'seq', $antes + 1, 'tipo', 'movida')),
+  'BAUG', '1111111111111111', false, null, null, null);
+SQLEOF
+)
+wait "$trava" || { echo "FALHOU: a sessão que segura a trava deu erro"; exit 1; }
+depois=$(SQL -c "select seq from public.grid_combate where id = '$COMBATE'")
+{ [[ "$resposta" == *sem_permissao* ]] && [ "$depois" = "$antes" ]; } \
+  || { echo "FALHOU: quem saiu da mesa durante a espera gravou assim mesmo: $resposta"; exit 1; }
 
 SQL -c "delete from public.mesas where id = '$MESA'; delete from auth.users where id = '$M' or id::text like 'aaaaaaaa-0000-0000-00f3-%'"
 echo "fila_jogador.sh: todas as provas passaram ($passou pedidos juntos de 40, limite até $teto)"

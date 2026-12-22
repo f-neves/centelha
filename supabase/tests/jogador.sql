@@ -219,6 +219,19 @@ begin
   end loop;
   return k;
 end $$;
+-- Quantos de `p_vezes` pedidos passam, `p_espera` depois de o limite zerar. Num
+-- comando só: o tempo entre um comando e outro não entra na conta.
+create or replace function t.recarga(p_usuario uuid, p_espera interval, p_vezes integer)
+returns integer language plpgsql as $$
+declare k integer;
+begin
+  update public.grid_jogador set fichas = 0, fichas_em = clock_timestamp() - p_espera
+   where mesa_id = 'bbbbbbbb-4444-0000-0000-00000000000a' and usuario = p_usuario;
+  perform set_config('role', 'service_role', true);
+  k := t.pede(p_usuario, p_vezes);
+  perform set_config('role', 'none', true);
+  return k;
+end $$;
 update public.grid_jogador set fichas = 10, fichas_em = clock_timestamp() + interval '1 hour';
 set role service_role;
 select t.ok(t.pede(:ja, 10) = 10, 'dez de uma vez');
@@ -231,17 +244,10 @@ select t.ok(t.pede(:ja, 20, false) = 20, 'a volta do conflito não conta');
 select t.ok(t.pede(:jb, 3) = 3, 'o limite é de cada um');
 reset role;
 select t.ok((select fichas = 10 from public.grid_jogador where mesa_id = :mesab and usuario = :ja), 'e de cada mesa');
--- Meio segundo dá um pedido; dez minutos não dão mais que dez.
-update public.grid_jogador set fichas = 0, fichas_em = clock_timestamp() - interval '500 milliseconds'
- where mesa_id = :mesaa and usuario = :ja;
-set role service_role;
-select t.ok(t.pede(:ja, 1) = 1, 'meio segundo devolve um pedido');
-reset role;
-update public.grid_jogador set fichas = 0, fichas_em = clock_timestamp() - interval '100 milliseconds'
- where mesa_id = :mesaa and usuario = :ja;
-set role service_role;
-select t.ok(t.pede(:ja, 1) = 0, 'um décimo de segundo, não');
-reset role;
+-- A recarga é de 2 por segundo, nem mais nem menos; dez minutos não dão mais que dez.
+select t.ok(t.recarga(:ja, interval '400 milliseconds', 5) = 0, 'quatro décimos de segundo não devolvem pedido');
+select t.ok(t.recarga(:ja, interval '500 milliseconds', 5) = 1, 'meio segundo devolve um');
+select t.ok(t.recarga(:ja, interval '1 second', 5) = 2, 'um segundo devolve exatamente dois');
 update public.grid_jogador set fichas = 0, fichas_em = clock_timestamp() - interval '10 minutes'
  where mesa_id = :mesaa and usuario = :ja;
 set role service_role;
