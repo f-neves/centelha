@@ -31,6 +31,7 @@ import {
   rpcComo,
   servir,
   U,
+  porComo,
 } from "./teste_apoio.ts";
 
 /** Uma intenção `virar` para a peça, numa de quatro direções (a seguinte a cada índice, para nunca repetir a de antes). */
@@ -304,6 +305,40 @@ Deno.test("quem não é o Mestre do combate não abre, não lê e não grava: se
     const m = await chamar(a.url, a.jwt, { acao: "novo_combate", mesa, mapa: outra.mapa, sistema: "pgr" });
     assertEquals([m.status, m.corpo], [404, { erro: "mapa_inexistente" }]);
     assertEquals(await contar("grid_evento", combate), 0);
+  } finally {
+    await a.parar();
+  }
+});
+
+Deno.test("os combates da mesa: o Mestre mostra, o jogador lista, e a mesa cheia recusa com o código dela", dentro, async () => {
+  const a = await ambiente();
+  try {
+    const { mesa, mapa, combate } = await abrir(a);
+    const lista = async (quem: string) => await rpcComo(quem, "grid_combates_da_mesa", { p_mesa: mesa });
+    assertEquals(await lista(U.jogador), { status: 200, corpo: [] });
+    const mostrado = await rpcComo(U.mestre, "grid_mostrar_combate", { p_combate: combate, p_nome: "A ponte" });
+    assertEquals([mostrado.status, mostrado.corpo.nome], [200, "A ponte"]);
+    assertEquals(await lista(U.jogador), { status: 200, corpo: [{ id: combate, nome: "A ponte", desde: mostrado.corpo.desde }] });
+    const doMestre = await rpcComo(U.mestre, "grid_combates_do_mestre", { p_mesa: mesa });
+    assertEquals(doMestre.corpo.map((c: any) => [c.id, c.mapa.id, c.meu]), [[combate, mapa, true]]);
+    for (const [quem, nome] of [[U.fora, "grid_combates_da_mesa"], [U.jogador, "grid_combates_do_mestre"]]) {
+      assertEquals((await rpcComo(quem, nome, { p_mesa: mesa })).corpo.code, "P0002", nome);
+    }
+
+    // Faltando um lugar: o combate 100 abre, o 101 não. O mesmo com os 50 mapas, direto pelo PostgREST.
+    const outros = Array.from({ length: 98 }, () => ({
+      mesa_id: mesa, mapa_id: mapa, sistema: "pgr", mestre_id: U.mestre, instantaneo: "\\x01", hash: "0123456789abcdef",
+    }));
+    await restOk("/grid_combate", { method: "POST", body: JSON.stringify(outros) });
+    const abre = async () => await chamar(a.url, a.jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
+    assertEquals((await abre()).status, 201);
+    const cheia = await abre();
+    assertEquals([cheia.status, cheia.corpo], [413, { erro: "combates_demais" }]);
+    const mapas = (n: number) => Array.from({ length: n }, () => ({ mesa_id: mesa, nome: "m", texto: "{}", criado_por: U.mestre }));
+    assertEquals((await porComo(U.mestre, "/grid_mapa", mapas(49))).status, 201);
+    const demais = await porComo(U.mestre, "/grid_mapa", mapas(1));
+    assertEquals([demais.status, demais.corpo.code, demais.corpo.message], [413, "PT413", "mapas_demais"]);
+    assertEquals((await porComo(U.fora, "/grid_mapa", mapas(1))).corpo.code, "42501");
   } finally {
     await a.parar();
   }

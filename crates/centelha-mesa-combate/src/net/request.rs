@@ -325,13 +325,15 @@ pub fn read_page(r: &Response) -> Result<Page, String> {
     })
 }
 
-/// Os nomes das peças na forma que a tela lê: a peça e o nome. A de nome oculto não tem texto, e fica de fora.
+/// Os nomes das peças na forma que a tela lê: a peça e o nome. Só entra o nome que o Mestre mostra: a de
+/// nome oculto fica de fora, mesmo que venha com texto (o banco não deixa, e a tela não conta com isso).
 #[must_use]
 pub fn names_list(looks: &str) -> Option<String> {
     let v: Value = serde_json::from_str(looks).ok()?;
     let list: Vec<Value> = v
         .as_array()?
         .iter()
+        .filter(|l| matches!(l["nome"]["modo"].as_str(), Some("proprio" | "bestiario")))
         .filter(|l| l["nome"]["texto"].is_string())
         .map(|l| json!({ "peca": l["peca"], "texto": l["nome"]["texto"] }))
         .collect();
@@ -395,6 +397,23 @@ mod tests {
             headers: Vec::new(),
             body: body.to_owned(),
         }
+    }
+
+    /// O nome oculto nunca vira rótulo, nem se a linha trouxer o texto dele.
+    #[test]
+    fn a_hidden_name_never_reaches_the_screen() {
+        let looks = json!([
+            { "peca": 3, "nome": { "modo": "proprio", "texto": "Lobo" } },
+            { "peca": 4, "nome": { "modo": "oculto", "texto": null } },
+            { "peca": 5, "nome": { "modo": "oculto", "texto": "SEGREDO" } },
+            { "peca": 6, "nome": { "modo": "bestiario", "texto": "Aboleth" } },
+            { "peca": 8, "nome": { "modo": "outro", "texto": "SEGREDO" } },
+            { "peca": 9, "nome": { "texto": "SEGREDO" } },
+        ]);
+        assert_eq!(
+            names_list(&looks.to_string()).unwrap(),
+            r#"[{"peca":3,"texto":"Lobo"},{"peca":6,"texto":"Aboleth"}]"#
+        );
     }
 
     #[test]

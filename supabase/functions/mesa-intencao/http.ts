@@ -126,7 +126,7 @@ function erroDeFalha(e: unknown): Resposta {
     if (e.codigo === "P0002") return erro(404, "combate_inexistente");
     if (e.codigo === "42501") return erro(404, "combate_inexistente");
     if (e.codigo === "54000") {
-      return erro(413, e.message.includes("anotacoes_demais") ? "anotacoes_demais" : "aparencias_demais");
+      return erro(413, ["anotacoes_demais", "combates_demais"].find((c) => e.message.includes(c)) ?? "aparencias_demais");
     }
     if (e.codigo === "rede") return erro(503, "banco_indisponivel");
     return erro(500, "erro_interno");
