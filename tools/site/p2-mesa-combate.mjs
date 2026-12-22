@@ -667,6 +667,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'da 3');
     await press(page, 'mesa-anotacao-gravar');
     await noteIs(page, 'a da 3', { estado: 'Peça 3: anotação gravada.', apagar: true });
+    // apagar leva também o que estava escrito e não gravado
+    await typeNote(page, 'da 3, sem gravar');
+    await noteIs(page, 'o rascunho da 3', { texto: 'da 3, sem gravar', gravar: true });
     await press(page, 'mesa-anotacao-apagar');
     await noteIs(page, 'apagada', { estado: 'Peça 3: anotação apagada.', texto: '', botao: 'Anotar', apagar: false });
     await back(page);
