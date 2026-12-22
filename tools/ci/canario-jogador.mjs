@@ -19,7 +19,7 @@ const JOGADOR = ['pkg/centelha_mesa_jogador_bg.wasm', 'pkg/centelha_mesa_jogador
 /** As marcas do Mestre: os ids da página dele, as frases da tela dele e as chamadas que só ele faz. */
 const MARCAS = [
   // a anotação e os avisos
-  'mesa-anotar', 'mesa-anotacao', 'mesa-avisos', 'Ver a anotação', 'anotação gravada', 'esbarrou em ', 'Aviso: peça ',
+  'mesa-anotar', 'mesa-anotacao', 'mesa-avisos', 'Ver a anotação', 'a mesa não gravou: ', 'esbarrou em ', 'Aviso: peça ',
   // o desfazer e as consequências
   'mesa-desfazer', 'Desfaz o evento ', 'desfaça antes', 'Por causa disso',
   // esconder, aliar, revelar, pôr e tirar
