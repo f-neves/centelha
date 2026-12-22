@@ -1,10 +1,10 @@
-//! Os pedidos à função `mesa-intencao` e ao banco (as funções `grid_visao_atual` e `grid_eventos_desde` e a tabela
-//! `grid_mapa`, pelo PostgREST), e a leitura das respostas. Tudo são dados: quem envia é o `Transport` do cliente do
+//! Os pedidos à função `mesa-intencao` e ao banco (as funções `grid_visao_atual`, `grid_eventos_com_avisos` e
+//! `grid_anotacoes_do_mestre` e a tabela `grid_mapa`, pelo PostgREST), e a leitura das respostas. Tudo são dados: quem envia é o `Transport` do cliente do
 //! Supabase (o `fetch` no navegador, uma resposta gravada nos testes).
 
 use std::fmt;
 
-use centelha_grid_view::mesa::is_uuid;
+use centelha_grid_view::mesa::{Notice, is_uuid, read_notices};
 use centelha_supabase::{Method, Request, Response};
 use serde_json::{Value, json};
 
@@ -50,13 +50,10 @@ impl Endpoint {
         )
     }
 
-    fn headers(&self, token: &str, body: bool) -> Vec<(String, String)> {
+    fn headers(&self, token: &str, body: Option<&str>) -> Vec<(String, String)> {
         let mut h = Vec::new();
-        if body {
-            h.push((
-                "Content-Type".to_owned(),
-                "application/json;charset=UTF-8".to_owned(),
-            ));
+        if let Some(kind) = body {
+            h.push(("Content-Type".to_owned(), format!("{kind};charset=UTF-8")));
         }
         h.push(("Authorization".to_owned(), format!("Bearer {token}")));
         h.push(("apikey".to_owned(), self.anon.clone()));
@@ -104,17 +101,34 @@ pub fn intention_request(
             "{}/functions/v1/mesa-intencao?acao=intencao&combate={combat}&id={id}",
             ep.url
         ),
-        headers: ep.headers(token, true),
+        headers: ep.headers(token, JSON),
         body: Some(text.to_owned()),
         bytes: None,
     })
 }
 
+/// Grava a anotação do Mestre na peça (vazia, apaga): o texto no corpo, como texto.
+#[must_use]
+pub fn note_request(ep: &Endpoint, token: &str, combat: &str, piece: u32, text: &str) -> Request {
+    Request {
+        method: Method::Post,
+        url: format!(
+            "{}/functions/v1/mesa-intencao?acao=anotacao&combate={combat}&peca={piece}",
+            ep.url
+        ),
+        headers: ep.headers(token, Some("text/plain")),
+        body: Some(text.to_owned()),
+        bytes: None,
+    }
+}
+
+const JSON: Option<&str> = Some("application/json");
+
 fn rpc(ep: &Endpoint, token: &str, name: &str, args: &Value) -> Request {
     Request {
         method: Method::Post,
         url: format!("{}/rest/v1/rpc/{name}", ep.url),
-        headers: ep.headers(token, true),
+        headers: ep.headers(token, JSON),
         body: Some(args.to_string()),
         bytes: None,
     }
@@ -131,13 +145,24 @@ pub fn open_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
     )
 }
 
-/// Os eventos depois de `since` (`grid_eventos_desde`), até [`PAGE`] por resposta.
+/// As anotações do Mestre no combate (`grid_anotacoes_do_mestre`).
+#[must_use]
+pub fn notes_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_anotacoes_do_mestre",
+        &json!({ "p_combate": combat }),
+    )
+}
+
+/// Os eventos depois de `since`, com os avisos dos esbarrões (`grid_eventos_com_avisos`), até [`PAGE`] por resposta.
 #[must_use]
 pub fn events_request(ep: &Endpoint, token: &str, combat: &str, since: u64) -> Request {
     rpc(
         ep,
         token,
-        "grid_eventos_desde",
+        "grid_eventos_com_avisos",
         &json!({ "p_combate": combat, "p_seq": since, "p_limite": PAGE }),
     )
 }
@@ -148,7 +173,7 @@ pub fn map_request(ep: &Endpoint, token: &str, map: &str) -> Option<Request> {
     is_uuid(map).then(|| Request {
         method: Method::Get,
         url: format!("{}/rest/v1/grid_mapa?id=eq.{map}&select=texto", ep.url),
-        headers: ep.headers(token, false),
+        headers: ep.headers(token, None),
         body: None,
         bytes: None,
     })
@@ -190,15 +215,23 @@ pub fn read_answer(r: &Response) -> Answer {
     if r.status == 200 {
         return Answer::Body(r.body.clone());
     }
-    let code = serde_json::from_str::<Value>(&r.body)
-        .ok()
-        .and_then(|v| v.get("erro").and_then(Value::as_str).map(str::to_owned))
-        .unwrap_or_default();
-    match (r.status, code.as_str()) {
+    let body = serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null);
+    let text = |k: &str| body.get(k).and_then(Value::as_str).unwrap_or_default();
+    let code = text("erro");
+    match (r.status, code) {
         (401, _) => fail(SESSION_OVER, false, false),
         (404, _) => fail("este combate não existe, ou não é seu", false, false),
         (409, _) => fail(
             "a mesa está ocupada com outro pedido, tente de novo",
+            false,
+            false,
+        ),
+        (400, "anotacao_invalida") if !text("frase").is_empty() => {
+            fail(text("frase"), false, false)
+        }
+        (413, "anotacao_grande") => fail("a anotação é grande demais", false, false),
+        (413, "anotacoes_demais") => fail(
+            "o combate já tem anotações demais, apague uma antes",
             false,
             false,
         ),
@@ -273,7 +306,7 @@ pub fn read_opened(r: &Response) -> Result<Opened, String> {
     })
 }
 
-/// Uma página dos eventos (`grid_eventos_desde`).
+/// Uma página dos eventos (`grid_eventos_com_avisos`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Page {
     /// O último evento gravado no combate.
@@ -284,9 +317,11 @@ pub struct Page {
     pub more: bool,
     /// O texto de cada evento, em ordem.
     pub events: Vec<String>,
+    /// Os avisos dos eventos desta página (nada: não se leram).
+    pub notices: Option<Vec<Notice>>,
 }
 
-/// Lê a resposta de `grid_eventos_desde`.
+/// Lê a resposta de `grid_eventos_com_avisos`. Os eventos valem mesmo sem os avisos.
 ///
 /// # Errors
 ///
@@ -316,6 +351,7 @@ pub fn read_page(r: &Response) -> Result<Page, String> {
             .and_then(Value::as_bool)
             .ok_or("a resposta não diz se há mais eventos")?,
         events,
+        notices: v.get("avisos").and_then(|a| read_notices(&a.to_string())),
     })
 }
 
@@ -410,7 +446,7 @@ mod tests {
         let e = events_request(&ep(), "tok", COMBAT, 41);
         assert_eq!(
             e.url,
-            "https://abc.supabase.co/rest/v1/rpc/grid_eventos_desde"
+            "https://abc.supabase.co/rest/v1/rpc/grid_eventos_com_avisos"
         );
         assert_eq!(
             e.body.as_deref(),

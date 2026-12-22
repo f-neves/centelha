@@ -32,6 +32,14 @@ use centelha_grid::{Dir, Point};
 use crate::fita::{Cell, Column};
 use crate::scene::{self, Art, Scene};
 
+mod links;
+mod notes;
+
+pub use links::Link;
+pub use notes::{
+    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
+};
+
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
 pub const SNAP_CM: i32 = 10;
 
@@ -196,21 +204,18 @@ impl Table {
         };
         match self.preview(&undo_intent(seq)) {
             Err(why) => (capital(&why.to_string()), false),
-            Ok(_) => {
-                let what = self
-                    .log
-                    .iter()
-                    .find(|e| e.seq == seq)
-                    .map(|e| event_line(&e.kind))
-                    .unwrap_or_default();
-                (format!("Desfaz o evento {seq}: {what}"), true)
-            }
+            Ok(_) => (self.undo_line(seq), true),
         }
     }
 
     /// O último evento que ainda vale, o que o Desfazer desfaz: o mais novo que não é um `desfeito` nem foi
     /// desfeito.
     pub fn last_valid(&self) -> Option<u64> {
+        self.valid().last().copied()
+    }
+
+    /// Os eventos que ainda valem, em ordem.
+    fn valid(&self) -> Vec<u64> {
         let undone: Vec<u64> = self
             .log
             .iter()
@@ -221,9 +226,9 @@ impl Table {
             .collect();
         self.log
             .iter()
-            .rev()
-            .find(|e| !matches!(e.kind, EventKind::Reverted { .. }) && !undone.contains(&e.seq))
+            .filter(|e| !matches!(e.kind, EventKind::Reverted { .. }) && !undone.contains(&e.seq))
             .map(|e| e.seq)
+            .collect()
     }
 
     /// A prévia: o que o motor responderia à intenção do Mestre no estado de agora (o `validate`, ou o `undo` com o
@@ -246,6 +251,8 @@ pub enum Reply {
         events: Vec<Event>,
         texts: Vec<String>,
         hash: String,
+        /// Os avisos dos esbarrões (nada: a mesa gravou, mas não leu os avisos).
+        notices: Option<Vec<Notice>>,
     },
     Refused {
         code: String,
@@ -286,6 +293,7 @@ pub fn read_reply(text: &str) -> Result<Reply, String> {
             events,
             texts,
             hash,
+            notices: get("avisos").map_or_else(|| Some(Vec::new()), read_notices),
         });
     }
     let code = string("recusa")
@@ -475,10 +483,13 @@ fn json_string(v: &str) -> Option<String> {
 pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 
 /// O transporte da mesa: manda a intenção (o texto exato, byte a byte, e o identificador do cliente, que faz a
-/// repetição devolver a mesma resposta) e recebe o corpo da resposta. A próxima tarefa troca o [`FakeServer`] pela
-/// função `mesa-intencao` e pelo Broadcast, sem mexer na tela.
+/// repetição devolver a mesma resposta) e recebe o corpo da resposta. O [`FakeServer`] responde no navegador; o
+/// transporte de verdade fala com a função `mesa-intencao`.
 pub trait Transport {
     fn send(&self, intent: String, id: String) -> Pending;
+    /// As anotações do Mestre: com `write`, grava a da peça (vazia ou só espaço, apaga), e a recusa volta em frase,
+    /// sem ponto final; sem ele, lê todas, como `grid_anotacoes_do_mestre` as devolve ([`read_notes`]).
+    fn notes(&self, write: Option<(u32, String)>) -> Pending;
 }
 
 /// O servidor de mentira: as chamadas do servidor do motor (`wire::intent` e `wire::undo_by_intent`, as da função
@@ -499,6 +510,8 @@ struct FakeState {
     answered: Vec<(String, String)>,
     /// As intenções recebidas, em ordem (para a P2).
     received: Vec<String>,
+    /// As anotações: a peça, o texto e o último evento quando ela nasceu.
+    notes: Vec<(u32, String, u64)>,
 }
 
 impl FakeServer {
@@ -513,12 +526,71 @@ impl FakeServer {
                 log,
                 answered: Vec::new(),
                 received: Vec::new(),
+                notes: Vec::new(),
             }),
         })
     }
 
-    /// A resposta à intenção, como a função a daria.
+    /// A resposta à intenção, como a função a daria: com os avisos dos esbarrões em peça anotada, se houver.
     pub fn answer(&self, intent: &str, id: &str) -> String {
+        let reply = self.run(intent, id);
+        let Ok(Reply::Events { events, .. }) = read_reply(&reply) else {
+            return reply;
+        };
+        let s = self.state.borrow();
+        let mut notices = Vec::new();
+        for e in &events {
+            let EventKind::Bumped {
+                into: Bump::Piece(p),
+                ..
+            } = e.kind
+            else {
+                continue;
+            };
+            for (q, text, since) in &s.notes {
+                if *q == p && *since < e.seq {
+                    notices.push(format!(
+                        "{{\"seq\":{},\"peca\":{p},\"texto\":{}}}",
+                        e.seq,
+                        json_quoted(text)
+                    ));
+                }
+            }
+        }
+        match reply.strip_suffix('}') {
+            Some(open) if !notices.is_empty() => {
+                format!("{open},\"avisos\":[{}]}}", notices.join(","))
+            }
+            _ => reply,
+        }
+    }
+
+    /// Grava a anotação da peça, com as recusas da função.
+    pub fn note(&self, piece: u32, text: &str) -> Result<(), String> {
+        let mut s = self.state.borrow_mut();
+        if text.trim().is_empty() {
+            s.notes.retain(|(p, _, _)| *p != piece);
+            return Ok(());
+        }
+        if !count_text(text).1 {
+            return Err("a anotação tem de ter até 2.000 letras".to_owned());
+        }
+        if text
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err("a anotação não leva caractere de controle".to_owned());
+        }
+        let now = s.table.seq();
+        if let Some(n) = s.notes.iter_mut().find(|(p, _, _)| *p == piece) {
+            text.clone_into(&mut n.1);
+        } else {
+            s.notes.push((piece, text.to_owned(), now));
+        }
+        Ok(())
+    }
+
+    fn run(&self, intent: &str, id: &str) -> String {
         let mut s = self.state.borrow_mut();
         s.received.push(intent.to_owned());
         if !is_uuid(id) {
@@ -542,8 +614,14 @@ impl FakeServer {
                 events,
                 texts,
                 hash,
+                ..
             }) => match s.table.take(&events) {
                 Ok(()) => {
+                    for e in &events {
+                        if let EventKind::Placed { piece, .. } = e.kind {
+                            s.notes.retain(|(p, _, _)| *p != piece);
+                        }
+                    }
                     s.log.extend(texts.iter().cloned());
                     format!(
                         "{{\"eventos\":[{}],\"hash\":\"{hash}\",\"seq\":{}}}",
@@ -576,6 +654,36 @@ impl Transport for FakeServer {
         let reply = self.answer(&intent, &id);
         Box::pin(std::future::ready(Ok(reply)))
     }
+
+    fn notes(&self, write: Option<(u32, String)>) -> Pending {
+        if let Some((piece, text)) = write {
+            let done = self.note(piece, &text).map(|()| String::new());
+            return Box::pin(std::future::ready(done));
+        }
+        let list: Vec<String> = self
+            .state
+            .borrow()
+            .notes
+            .iter()
+            .map(|(p, t, _)| format!("{{\"peca\":{p},\"texto\":{}}}", json_quoted(t)))
+            .collect();
+        Box::pin(std::future::ready(Ok(format!("[{}]", list.join(",")))))
+    }
+}
+
+/// O texto como valor JSON.
+pub fn json_quoted(t: &str) -> String {
+    let mut o = String::from("\"");
+    for c in t.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
 }
 
 fn error_json(code: &str, phrase: &str) -> String {
@@ -670,6 +778,17 @@ pub fn close_tick_intent() -> Intent {
 
 pub fn undo_intent(seq: u64) -> Intent {
     Intent::Undo { seq }
+}
+
+/// O código da recusa de desfazer um evento que não é o último que vale.
+pub const NOT_LAST: &str = "nao_e_o_ultimo";
+
+/// O evento que a intenção pede para desfazer, se ela é o desfazer.
+pub fn undo_target(intent: &str) -> Option<u64> {
+    match wire::intent_from_json(intent) {
+        Ok(Intent::Undo { seq }) => Some(seq),
+        _ => None,
+    }
 }
 
 pub fn hide_intent(piece: u32, mark: bool) -> Intent {
@@ -785,12 +904,17 @@ pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
         Ok(events) => {
             let text = events
                 .iter()
-                .map(|e| match &e.kind {
+                .enumerate()
+                .map(|(i, e)| match &e.kind {
                     EventKind::Moved { cost, .. } => {
                         format!(
                             "anda {} m de passo",
                             comma(i64::try_from(*cost).unwrap_or(i64::MAX), 100_000, 2)
                         )
+                    }
+                    // a ordem que não é o primeiro evento é a de quem perdeu o alvo de vista
+                    EventKind::Ordered { piece, .. } if i > 0 => {
+                        format!("A peça {piece} perde o alvo de vista e vai até a marca.")
                     }
                     EventKind::Ordered { .. } => "ordem para o Tick".to_owned(),
                     other => event_line(other),
@@ -1029,7 +1153,7 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     const DIR: &str = concat!(
@@ -1058,7 +1182,7 @@ mod tests {
     }
 
     /// Os eventos das respostas até o passo `upto` (incluído), em lista JSON.
-    fn log_through(upto: usize) -> String {
+    pub(super) fn log_through(upto: usize) -> String {
         let texts: Vec<String> = steps()
             .iter()
             .map(|(n, _)| read(&format!("cenario/{n}")))
@@ -1067,11 +1191,11 @@ mod tests {
         step_log(&refs, upto).unwrap()
     }
 
-    fn map() -> String {
+    pub(super) fn map() -> String {
         read("mapa.json")
     }
 
-    fn uid(n: usize) -> String {
+    pub(super) fn uid(n: usize) -> String {
         format!("0000{n:04x}-0000-4000-8000-000000000135")
     }
 
@@ -1166,7 +1290,9 @@ mod tests {
                 events,
                 texts,
                 hash,
+                notices,
             } => {
+                assert_eq!(notices, Some(Vec::new()));
                 assert_eq!(events.len(), 1);
                 assert_eq!(
                     texts,
