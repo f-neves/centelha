@@ -27,7 +27,11 @@ export function textoDesfazer(seq) {
 }
 
 /** A intenção do Mestre que revela a porta secreta do mapa das fixtures. */
-export const REVELAR = JSON.stringify({ v: 1, tipo: "porta", peca: null, muro: 2, acao: "revelar" });
+export const REVELAR = mexerNaSecreta("revelar");
+/** A intenção do Mestre sobre a porta secreta: `abrir` e `fechar` não a revelam. */
+export function mexerNaSecreta(acao) {
+  return JSON.stringify({ v: 1, tipo: "porta", peca: null, muro: 2, acao });
+}
 /** As pontas dela, como aparecem num mapa ou numa vista: antes de revelar, o jogador não pode recebê-las. */
 export const PONTAS_DA_SECRETA = ["[500,500],[500,600]", '"ate":[500,600]'];
 

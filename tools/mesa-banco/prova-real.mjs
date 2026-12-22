@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { lerPasso, PASSOS_DO_MESTRE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
+import { lerPasso, mexerNaSecreta, PASSOS_DO_MESTRE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(
@@ -223,7 +223,7 @@ let ultimo = 0;
 const canais = [];
 try {
   // ---- a mesa de teste, com o Mestre e o jogador
-  const criada = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid (apagar)", p_descricao: "mesa de teste da prova real; apagada no fim" });
+  const criada = await rpc("mestre", "criar_mesa", { p_nome: "PROVA jogador (apagar)", p_descricao: "mesa de teste da prova real; apagada no fim" });
   conferir(criada.status === 200 && criada.corpo?.id, `o Mestre cria a mesa de teste (${criada.status})`);
   mesa = criada.corpo.id;
   const entrou = await rpc("jogador", "entrar_na_mesa", { p_codigo: criada.corpo.codigo_convite });
@@ -262,7 +262,7 @@ try {
   // deixa a de hoje existir antes do primeiro lote (sem ela a primeira mensagem do banco se perde, e o pulso cobre).
   await new Promise((r) => setTimeout(r, 3000));
   // Quem não é membro: o combate de uma segunda mesa, onde o jogador não entrou.
-  const criada2 = await rpc("mestre", "criar_mesa", { p_nome: "PROVA grid 2 (apagar)", p_descricao: "segunda mesa da prova real, sem o jogador; apagada no fim" });
+  const criada2 = await rpc("mestre", "criar_mesa", { p_nome: "PROVA jogador 2 (apagar)", p_descricao: "segunda mesa da prova real, sem o jogador; apagada no fim" });
   conferir(criada2.status === 200 && criada2.corpo?.id, `o Mestre cria a segunda mesa de teste, sem o jogador (${criada2.status})`);
   mesa2 = criada2.corpo.id;
   const mapa2 = await rest("mestre", "/grid_mapa", { method: "POST", body: JSON.stringify({ mesa_id: mesa2, nome: "sala 2", texto: mapaTexto, criado_por: idDoMestre }) });
@@ -548,6 +548,19 @@ try {
     // `recebido` guarda respostas e mensagens como texto: sem as barras, o JSON dentro do JSON se lê igual.
     const leu = () => [...recebido, jog.vista].join("\n").replaceAll("\\", "");
     conferir(jog.mapa.m === 1 && !PONTAS_DA_SECRETA.some((p) => leu().includes(p)), "até aqui a porta secreta não aparece em nada do que o jogador recebeu, nem com ela aberta");
+    // Mexer na secreta sem a revelar: nenhuma mensagem, e nenhum número que o jogador leia anda.
+    const lido = async () => (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo;
+    const antes = await lido();
+    canalJ.canal.mensagens.splice(0);
+    for (const acao of ["fechar", "abrir"]) {
+      const p = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, mexerNaSecreta(acao));
+      const porta = p.corpo.eventos?.find((e) => e.tipo === "porta");
+      conferir(p.status === 200 && porta?.revelou === false, `o Mestre manda ${acao} a secreta sem a revelar (${p.status})`);
+    }
+    await new Promise((r) => setTimeout(r, 5000));
+    const depois = await lido();
+    conferir(canalJ.canal.mensagens.length === 0, `mexer na secreta sem revelar não manda mensagem ao jogador (${canalJ.canal.mensagens.length} em 5 s)`);
+    conferir(antes.mapa?.m === 1 && JSON.stringify(canonico(depois)) === JSON.stringify(canonico(antes)), `nem muda o que ele lê: mseq ${depois.mapa?.m}, aseq ${depois.aseq}, nseq ${depois.nseq}, a vista e o mapa iguais`);
     const r = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, REVELAR);
     conferir(r.status === 200 && Array.isArray(r.corpo.eventos), `o Mestre revela a porta secreta (${r.status})`);
     const agora = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
