@@ -85,6 +85,9 @@ function wsRead(buf, onText, onClose, onPing) {
 }
 
 const installed = new WeakMap();
+// As rotas daqui respondem antes das gerais de outras provas (a da página `personagem/` responde 204 a qualquer função do
+// banco): o servidor de contas falso é um só para todas as abas.
+const FIRST = { first: true };
 
 /**
  * Liga o servidor de mentira da mesa no servidor de contas falso (uma vez por servidor). Cada combate de prova tem
@@ -184,7 +187,7 @@ export function installFakeMesa(fakeAuth) {
     const down = m.noticesDown;
     m.noticesDown = false;
     return { status: 200, json: { ...out, avisos: down ? null : notices } };
-  });
+  }, FIRST);
 
   // a anotação do Mestre: não é intenção, não entra no histórico nem no canal
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'anotacao', ({ entry, session }) => {
@@ -201,21 +204,21 @@ export function installFakeMesa(fakeAuth) {
     if (text.trim() === '') m.notes.delete(piece);
     else m.notes.set(piece, { text, since: m.notes.get(piece)?.since ?? m.log.length });
     return { status: 200, json: { ok: true } };
-  });
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_anotacoes_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.noteReads += 1;
     return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
-  });
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_visao_atual', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.reads.push('visao');
     return { status: 200, raw: pgJson({ combate: { id: m.id, mesa: MESA_ID, mapa: MAP_ID, sistema: m.system, seq: m.log.length }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
-  });
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_eventos_com_avisos', ({ entry, session }) => {
     const args = JSON.parse(entry.body);
@@ -225,13 +228,13 @@ export function installFakeMesa(fakeAuth) {
     const page = m.log.slice(args.p_seq, args.p_seq + Math.min(args.p_limite, 200)).map((t) => JSON.parse(t));
     const until = args.p_seq + page.length;
     return { status: 200, raw: pgJson({ seq: m.log.length, ate: until, mais: until < m.log.length, eventos: page, avisos: noticesOf(m, page) }), type: 'application/json' };
-  });
+  }, FIRST);
 
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/grid_mapa' && q?.select === 'texto', ({ entry, session }) => {
     if (!session) return { status: 401, json: { erro: 'jwt_invalido' } };
     if (entry.query.id !== `eq.${MAP_ID}`) return { status: 200, json: [] };
     return { status: 200, json: [{ texto: MAP_TEXT }] };
-  });
+  }, FIRST);
 
   fakeAuth.onUpgrade((req, socket) => {
     if (!req.url.startsWith('/realtime/v1/websocket')) { socket.destroy(); return; }

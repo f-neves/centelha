@@ -37,6 +37,9 @@ export function openedAt(step, extra = {}) {
 }
 
 const installed = new WeakMap();
+// O servidor de contas falso é um só para todas as abas, e a prova da página `personagem/` registra uma rota que responde 204
+// a qualquer função do banco. Sem isto, a ordem das abas decidia quem respondia (a falha "erro 204" do CI).
+const FIRST = { first: true };
 
 /** O banco de mentira: cada combate tem a fila das respostas (a última se repete) e os pedidos que chegaram. */
 function installFakeSeat(fakeAuth) {
@@ -49,7 +52,7 @@ function installFakeSeat(fakeAuth) {
     c.asked.push(entry.token);
     const out = c.replies.length > 1 ? c.replies.shift() : c.replies[0];
     return out.status ? out : { status: 200, json: out };
-  });
+  }, FIRST);
   const control = { combat: (id, ...replies) => { const c = { replies, asked: [] }; combats.set(id, c); return c; } };
   installed.set(fakeAuth, control);
   return control;
