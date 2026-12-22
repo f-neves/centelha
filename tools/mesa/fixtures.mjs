@@ -4,10 +4,10 @@
 //   deno run --allow-read tools/mesa/fixtures.mjs [pkg]
 //
 // Carrega a cola de `cargo xtask mesa` (padrão `target/mesa/pkg`) com `initSync`
-// e passa pelas oito chamadas cada fixture com resposta de
+// e passa pelas chamadas cada fixture com resposta de
 // `crates/centelha-grid/tests/fixtures/mesa/`, como o `LEIA-ME.md` de lá
 // descreve: o cenário em ordem (o instantâneo de entrada, o `base_passo` e o
-// histórico), as recusas, as aceitas, as vistas e os lotes. Cada resposta tem de ser o texto exato da
+// histórico), as recusas, as aceitas, as vistas, os lotes, o número e a intenção do jogador. Cada resposta tem de ser o texto exato da
 // fixture; e o `JSON.stringify` da `resposta` lida também, que é o que o
 // LEIA-ME promete ao servidor. Para na primeira diferença, com o arquivo e o
 // byte.
@@ -232,6 +232,16 @@ for (const name of list('numero').filter((n) => n !== 'vetor.json')) {
   const n = JSON.parse(text);
   if (n.chamada !== 'peca_do_numero') fail(`${file}: chamada desconhecida ${n.chamada}`);
   check(file, text, mesa.peca_do_numero(n.chave, n.audiencia, n.numero));
+}
+
+// A intenção do jogador, nos números da audiência, no estado do passo de antes dela; ao jogador vai só o `jogador`.
+for (const name of list('jogador')) {
+  const file = `jogador/${name}`;
+  const text = read('jogador', name);
+  const j = JSON.parse(text);
+  if (j.chamada !== 'intencao_jogador') fail(`${file}: chamada desconhecida ${j.chamada}`);
+  const intent = j.intencao_texto ?? JSON.stringify(j.intencao);
+  check(file, text, mesa.intencao_jogador(snapshots[j.instantaneo_passo], map, j.papel, intent, j.chave));
 }
 
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

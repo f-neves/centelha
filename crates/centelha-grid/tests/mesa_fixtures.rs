@@ -1528,6 +1528,146 @@ fn previews(s: &Scene) -> BTreeMap<String, String> {
     }
     files
 }
+/// A intenção do jogador pela chamada dele (ADR 0018, item 11, fatia c5): cada intenção de jogador da partida, no
+/// estado de antes dela e nos números da audiência, dá ao servidor a mesma resposta do passo do cenário (os eventos
+/// e o estado, ou a recusa e a frase), mais o `jogador`: `{"ok":true}`, ou a recusa e a frase do servidor. E os
+/// casos de fora da partida: o número de peça nenhuma, a intenção acima do teto, o JSON torto, o papel do Mestre e
+/// a chave inválida.
+fn players(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    for (name, file) in &s.files {
+        let Some(rest) = name.strip_prefix("cenario/") else {
+            continue;
+        };
+        let f = json(file);
+        let role = f["papel"].as_str().unwrap_or("");
+        if f["chamada"] != "intencao" || !role.starts_with("jogador:") {
+            continue;
+        }
+        let n: usize = rest[..2].parse().unwrap_or_else(|_| bad(name));
+        let mut intent = f["intencao"].clone();
+        to_players(&mut intent);
+        let intent = text(&intent);
+        let reply = wire::player_intent(&s.snapshots[n - 1], &s.map_json, role, &intent, KEY);
+        let mut got = json(&reply);
+        let to_player = got
+            .as_object_mut()
+            .and_then(|o| o.shift_remove("jogador"))
+            .unwrap_or_else(|| bad(&format!("{name}: sem jogador")));
+        let server = &f["resposta"];
+        assert_eq!(&got, server, "{name}: {reply}");
+        let want = match server.get("recusa") {
+            Some(code) => serde_json::json!({"recusa": code, "frase": server["frase"]}),
+            None => serde_json::json!({"ok": true}),
+        };
+        assert_eq!(to_player, want, "{name}");
+        files.insert(
+            format!("jogador/{rest}"),
+            format!(
+                r#"{{"chamada":"intencao_jogador","instantaneo_passo":{},"papel":"{role}","chave":"{KEY}","intencao":{intent},"resposta":{reply}}}"#,
+                n - 1
+            ),
+        );
+    }
+    // fora da partida, no estado do passo 4
+    let base = &s.snapshots[4];
+    let board = Board::decode(base).unwrap_or_else(|e| bad(&format!("{e}")));
+    let nobody = (0..1_000)
+        .map(|n| u32::MAX - n)
+        .find(|&n| {
+            let p = json(&wire::piece_of_number(KEY, "jogadores", n))["peca"]
+                .as_u64()
+                .and_then(|p| u32::try_from(p).ok())
+                .unwrap_or_else(|| bad("volta"));
+            !board.pieces().contains(p)
+        })
+        .unwrap_or_else(|| bad("todo número é peça"));
+    let face = format!(r#"{{"v":1,"tipo":"virar","peca":{nobody},"direcao":[1,0]}}"#);
+    // a maior que vale: a rota de 256 pontos nos extremos do mapa
+    let biggest = intent_to_json(&Intent::Move {
+        piece: nobody,
+        route: (0..256)
+            .map(|k| p(if k % 2 == 0 { -32_767 } else { 32_767 }, -32_767))
+            .collect(),
+        expect: p(-32_767, -32_767),
+    })
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(
+        biggest.len() < wire::MAX_PLAYER_INTENT_BYTES,
+        "{}",
+        biggest.len()
+    );
+    let over = format!(
+        "{biggest}{}",
+        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES + 1 - biggest.len())
+    );
+    let upper = KEY.to_uppercase();
+    for (case, role, intent, key, code, to_player) in [
+        (
+            "numero-de-peca-nenhuma",
+            "jogador:7",
+            face.as_str(),
+            KEY,
+            "nao_e_sua",
+            "nao_e_sua",
+        ),
+        (
+            "a-maior-intencao",
+            "jogador:7",
+            biggest.as_str(),
+            KEY,
+            "nao_e_sua",
+            "nao_e_sua",
+        ),
+        (
+            "acima-do-teto",
+            "jogador:7",
+            over.as_str(),
+            KEY,
+            "intencao_grande",
+            "intencao_grande",
+        ),
+        (
+            "json-torto",
+            "jogador:7",
+            "{",
+            KEY,
+            "json_invalido",
+            "json_invalido",
+        ),
+        (
+            "papel-do-mestre",
+            "mestre",
+            face.as_str(),
+            KEY,
+            "nao_e_jogador",
+            "erro_do_servidor",
+        ),
+        (
+            "chave-invalida",
+            "jogador:7",
+            face.as_str(),
+            upper.as_str(),
+            "chave_invalida",
+            "erro_do_servidor",
+        ),
+    ] {
+        let reply = wire::player_intent(base, &s.map_json, role, intent, key);
+        let got = json(&reply);
+        assert_eq!(got["recusa"], code, "{case}: {reply}");
+        assert_eq!(got["jogador"]["recusa"], to_player, "{case}: {reply}");
+        assert!(!reply.contains(&upper), "{case}: a chave na resposta");
+        let intent = serde_json::to_string(intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        files.insert(
+            format!("jogador/{case}.json"),
+            format!(
+                r#"{{"chamada":"intencao_jogador","instantaneo_passo":4,"papel":"{role}","chave":"{key}","intencao_texto":{intent},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
 /// O número por audiência (ADR 0018, item 13): o vetor fixo da permutação, para o servidor e o Node conferirem a
 /// mesma conta, com os extremos e as duas chaves; a volta de um número da vista à peça; e as recusas da volta.
 fn numbers(s: &Scene) -> BTreeMap<String, String> {
@@ -1659,6 +1799,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(batches(&s));
     files.extend(numbers(&s));
     files.extend(previews(&s));
+    files.extend(players(&s));
     files.extend(s.files);
     files
 }

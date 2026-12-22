@@ -1,0 +1,1 @@
+{"chamada":"intencao_jogador","instantaneo_passo":10,"papel":"jogador:8","chave":"000102030405060708090a0b0c0d0e0f","intencao":{"v":1,"tipo":"porta","peca":60564992,"muro":0,"acao":"fechar"},"resposta":{"recusa":"porta_nao_e_abertura","frase":"aqui não há porta nem janela","jogador":{"recusa":"porta_nao_e_abertura","frase":"aqui não há porta nem janela"}}}
