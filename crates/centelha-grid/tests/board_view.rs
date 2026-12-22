@@ -2368,6 +2368,107 @@ fn the_lost_target_by_the_eyes() {
     assert_eq!(kinds_of(&events), vec![EventKind::Removed { piece: 1 }]);
 }
 
+/// O alvo tirado conta como o que sai da vista (decisão da coordenação na fatia c4): a ordem de seguir vira a ida à
+/// marca, e a vista do grupo é a mesma de quando o Mestre esconde o alvo sem marca. O alvo que o grupo já não via,
+/// tirado, só leva a ordem junto.
+#[test]
+fn the_removed_target_goes_to_the_mark() {
+    let follow = Order::Follow {
+        target: 3,
+        speed: 100,
+    };
+    let to_mark = EventKind::Ordered {
+        piece: 1,
+        order: to_mark_order(),
+    };
+    let after = |intent: &Intent| {
+        let (m, mut b) = chase_scene();
+        run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+        let before = view(&b, &m, None);
+        let events = run(&mut b, &m, Role::Master, intent);
+        (kinds_of(&events), view(&b, &m, Some(&before)), b)
+    };
+    let (removed, v_removed, b) = after(&Intent::Remove { piece: 3 });
+    assert_eq!(
+        removed,
+        vec![EventKind::Removed { piece: 3 }, to_mark.clone()]
+    );
+    assert_eq!(b.orders().get(1), Some(&to_mark_order()));
+    let (hidden, v_hidden, _) = after(&Intent::Hide {
+        piece: 3,
+        mark: false,
+    });
+    assert_eq!(hidden[1], to_mark);
+    assert_eq!(v_removed, v_hidden);
+    // o alvo fora da vista (a ordem do Mestre), tirado: só a `removida`
+    let (m, mut b) = chase_scene();
+    master(
+        &mut b,
+        &m,
+        &Intent::Hide {
+            piece: 4,
+            mark: false,
+        },
+    );
+    master(
+        &mut b,
+        &m,
+        &Intent::Order {
+            piece: 1,
+            order: Order::Follow {
+                target: 4,
+                speed: 100,
+            },
+        },
+    );
+    let events = run(&mut b, &m, Role::Master, &Intent::Remove { piece: 4 });
+    assert_eq!(kinds_of(&events), vec![EventKind::Removed { piece: 4 }]);
+    assert_eq!(b.orders().get(1), None);
+}
+
+/// A peça do Mestre com ordem que para numa escondida não dá `esbarrou`: o aviso é só da peça do jogador.
+#[test]
+fn the_master_piece_does_not_bump() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 800, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(100, 450, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: piece(200, 450, Owner::Master),
+        },
+    );
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (3, 12, 5)],
+        },
+    );
+    master(
+        &mut b,
+        &m,
+        &Intent::Order {
+            piece: 3,
+            order: Order::GoTo {
+                dest: p(300, 450),
+                speed: 200,
+                jump: false,
+            },
+        },
+    );
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert!(
+        b.pieces().get(3).is_some_and(|q| q.pos.x() < 160),
+        "{:?}",
+        b.pieces().get(3)
+    );
+}
+
 fn to_mark_order() -> Order {
     Order::GoTo {
         dest: p(700, 450),
@@ -2412,6 +2513,58 @@ fn the_undo_of_the_lost_target() {
         undo(&base, &m, Role::Master, &log, hidden).unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(again.orders().get(1), Some(&follow));
     assert!(!again.hidden().contains(3));
+}
+
+/// O desfazer do fechamento com `esbarrou`: um evento por vez, o último primeiro. Desfazer o `tick` antes do
+/// `esbarrou` dá `NotLast`; desfeito o `esbarrou`, as peças e as ordens não mudam; desfeito depois o `tick`, a peça volta e a ordem também.
+#[test]
+fn the_undo_of_the_tick_bump() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(100, 450, Owner::Player(7)));
+    master(
+        &mut b,
+        &m,
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: piece(351, 450, Owner::Master),
+        },
+    );
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6)],
+        },
+    );
+    let base = b.clone();
+    let order = Intent::Order {
+        piece: 1,
+        order: Order::GoTo {
+            dest: p(300, 450),
+            speed: 200,
+            jump: false,
+        },
+    };
+    let mut log = run(&mut b, &m, Role::Player(7), &order);
+    let ordered = b.clone();
+    log.extend(run(&mut b, &m, Role::Master, &Intent::CloseTick));
+    assert!(matches!(log[1].kind, EventKind::TickClosed { .. }));
+    assert!(matches!(log[2].kind, EventKind::Bumped { .. }));
+    let (tick, bump) = (log[1].seq, log[2].seq);
+    assert_eq!(
+        undo(&base, &m, Role::Master, &log, tick).err(),
+        Some(Refusal::NotLast)
+    );
+    let (first, back) =
+        undo(&base, &m, Role::Master, &log, bump).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(back.pieces(), b.pieces());
+    assert_eq!(back.orders(), b.orders());
+    log.push(first);
+    let (_, again) =
+        undo(&base, &m, Role::Master, &log, tick).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(again.pieces(), ordered.pieces());
+    assert_eq!(again.orders(), ordered.orders());
 }
 
 /// O `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta): a peça 1 do jogador anda
@@ -2824,7 +2977,9 @@ proptest! {
         open in any::<bool>(),
         ally in 0..4_u8,
         shut in any::<bool>(),
-        orders in prop::collection::vec((0..4_u8, 30..480_i32, 30..970_i32, 1..18_u32, 50..400_i32), 1..3),
+        orders in prop::collection::vec((0..4_u8, 30..480_i32, 30..970_i32, prop_oneof![Just(3_u32), Just(4_u32), 1..18_u32], 50..400_i32), 1..3),
+        step in 0..10_u8,
+        (sx, sy) in (30..970_i32, 30..970_i32),
     ) {
         let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
         for (k, &(kind, x, y, target, speed)) in orders.iter().enumerate() {
@@ -2847,31 +3002,105 @@ proptest! {
                 }
             }
         }
-        let (pa, pb) = (view(&a, &m, None), view(&b, &m, None));
-        prop_assert_eq!(&pa, &pb);
-        let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
-        let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
-        let (va, vb) = (view(&a, &m, Some(&pa)), view(&b, &m, Some(&pb)));
         // as peças a mais do B são as de número 5 em diante, até antes da 20 do jogador
         let only_b = |id: u32| (5..20).contains(&id);
+        let strip = |v: &View| View {
+            pieces: v.pieces.iter().filter(|q| !only_b(q.piece)).cloned().collect(),
+            marks: v.marks.iter().filter(|k| !only_b(k.piece)).copied().collect(),
+            ..v.clone()
+        };
         let told = |board: &Board, v: &View, events: &[Event]| {
             centelha_grid::board::batch::narrate(Audience::Players, board, v, events)
         };
+        let (p0a, p0b) = (view(&a, &m, None), view(&b, &m, None));
+        prop_assert_eq!(&p0a, &p0b);
+        // o passo do Mestre entre as ordens e o fechamento, que pode tirar um alvo da vista (a R1)
+        let step = match step {
+            1 => Some(Intent::Hide { piece: 3, mark: false }),
+            2 => Some(Intent::Hide { piece: 3, mark: true }),
+            3 => Some(Intent::Door { piece: None, wall: 1, action: DoorAction::Close }),
+            4 => Some(Intent::Reposition { piece: 3, to: p(sx, sy) }),
+            5 => Some(Intent::Unally { piece: 4 }),
+            6 => Some(Intent::Remove { piece: 3 }),
+            7 => Some(Intent::Remove { piece: 4 }),
+            8 => Some(Intent::Hide { piece: 4, mark: true }),
+            _ => None,
+        };
+        let (pa, pb) = match step {
+            Some(intent) => {
+                let (sa, sb) = (validate(&a, &m, Role::Master, &intent), validate(&b, &m, Role::Master, &intent));
+                match (sa, sb) {
+                    (Ok(sa), Ok(sb)) => {
+                        prop_assert_eq!(kinds_of(&sa), kinds_of(&sb), "{:?}", intent);
+                        for e in &sa {
+                            prop_assert!(apply(&mut a, &m, e).is_ok());
+                        }
+                        for e in &sb {
+                            prop_assert!(apply(&mut b, &m, e).is_ok());
+                        }
+                        let (pa, pb) = (view(&a, &m, Some(&p0a)), view(&b, &m, Some(&p0b)));
+                        prop_assert_eq!(told(&a, &pa, &sa), told(&b, &pb, &sb), "{:?}", intent);
+                        prop_assert_eq!(&strip(&pb), &pa, "{:?}", intent);
+                        (pa, pb)
+                    }
+                    // o lugar novo que só no B bate numa peça a mais: o Mestre vê a diferença, o grupo não
+                    (Ok(_), Err(_)) if matches!(intent, Intent::Reposition { .. }) => (p0a, p0b),
+                    (sa, sb) => {
+                        prop_assert_eq!(sa.map(|e| kinds_of(&e)), sb.map(|e| kinds_of(&e)), "{:?}", intent);
+                        (p0a, p0b)
+                    }
+                }
+            }
+            None => (p0a, p0b),
+        };
+        let movers: std::collections::BTreeSet<u32> = b.orders().iter().map(|(&id, _)| id).collect();
+        let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+        let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let (va, vb) = (view(&a, &m, Some(&pa)), view(&b, &m, Some(&pb)));
         prop_assert_eq!(told(&a, &va, &ea), told(&b, &vb, &eb));
         prop_assert!(
             ea.iter().all(|e| !matches!(e.kind, EventKind::Bumped { into: Bump::Piece(q), .. } if only_b(q))),
             "{:?}", ea
         );
-        let only_a = View {
-            pieces: vb.pieces.iter().filter(|q| !only_b(q.piece)).cloned().collect(),
-            marks: vb.marks.iter().filter(|k| !only_b(k.piece)).copied().collect(),
-            ..vb.clone()
-        };
-        if only_a != va {
-            let bumped = eb
-                .iter()
-                .any(|e| matches!(e.kind, EventKind::Bumped { into: Bump::Piece(q), .. } if only_b(q)));
-            prop_assert!(bumped, "{:?} {:?}", ea, eb);
+        let bumped: std::collections::BTreeSet<u32> = eb
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Bumped { piece, into: Bump::Piece(q), .. } if only_b(*q) => Some(*piece),
+                _ => None,
+            })
+            .collect();
+        // o B sem as peças a mais: a vista dele é a do B sem elas, e do A ele só difere no lugar das peças
+        let mut lean = b.clone();
+        let extra_ids: Vec<u32> = b.pieces().iter().map(|(&id, _)| id).filter(|&id| only_b(id)).collect();
+        for id in extra_ids {
+            run(&mut lean, &m, Role::Master, &Intent::Remove { piece: id });
+        }
+        let vlean = view(&lean, &m, Some(&pb));
+        prop_assert_eq!(&strip(&vb), &vlean);
+        let mut moved = std::collections::BTreeSet::new();
+        for (&id, qa) in a.pieces().iter() {
+            let ql = lean.pieces().get(id).copied();
+            prop_assert!(ql.is_some(), "{}", id);
+            if let Some(ql) = ql {
+                prop_assert_eq!(Piece { pos: qa.pos, ..ql }, *qa, "{}", id);
+                if ql.pos != qa.pos {
+                    moved.insert(id);
+                }
+            }
+        }
+        prop_assert_eq!(a.pieces().len(), lean.pieces().len());
+        prop_assert_eq!(a.doors(), lean.doors());
+        prop_assert_eq!(a.hidden(), lean.hidden());
+        prop_assert_eq!(a.allies(), lean.allies());
+        prop_assert_eq!(a.orders(), lean.orders());
+        // o lugar só muda com um esbarrou numa peça a mais, e só nas peças que andavam: a barrada e as que o
+        // assentamento mexeu
+        if !moved.is_empty() {
+            prop_assert!(!bumped.is_empty(), "{:?} {:?} {:?}", moved, ea, eb);
+            prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
+        }
+        if moved.is_empty() {
+            prop_assert_eq!(&vlean, &va);
         }
     }
 

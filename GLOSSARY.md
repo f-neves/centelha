@@ -194,7 +194,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | `GoTo`, `GoAlong` e `Approach` levam `jump` (declarar o salto) |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
-| resultado do Tick | `TickOutcome` / `resolve_tick_full` | | as posições e as quedas (`drops`) do Tick; `resolve_tick` dá só as posições |
+| resultado do Tick | `TickOutcome` / `resolve_tick_full` | | as posições, as quedas (`drops`) e, desde a fatia c4 do ADR 0018, quem barrou cada peça no caminho (`hits`) do Tick; `resolve_tick` dá só as posições |
 | Encontro | `encounter` | | |
 | Combatente | `combatant` | | |
 | Lance (resolver golpe) | `strike` | | `lance.ts` |

@@ -1532,7 +1532,8 @@ fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
 
 /// A R1 (ADR 0018, item 11): a ordem de peça de jogador que mira uma peça que o grupo via e deixou de ver com os
 /// eventos `kinds` vira um `ordem` de ir até onde o alvo estava antes deles (a marca) e parar. Vale com ou sem a
-/// marca na vista: o grupo já viu o alvo ali. A ordem que os eventos trocaram ou tiraram fica como está.
+/// marca na vista: o grupo já viu o alvo ali. O alvo tirado conta como o que saiu da vista. A ordem que os eventos
+/// trocaram, ou tiraram por outro motivo, fica como está.
 fn lost_targets(
     board: &Board,
     map: &Map,
@@ -1553,9 +1554,15 @@ fn lost_targets(
     if !kinds.iter().all(|k| apply_kind(&mut after, map, k)) {
         return Vec::new();
     }
-    // só os alvos das ordens que ficaram, e a vista de antes só dos que não estão à vista agora
+    // só os alvos das ordens que ficaram (e das que caíram porque o alvo foi tirado: para o grupo, o alvo tirado e
+    // o escondido são iguais), e a vista de antes só dos que não estão à vista agora
     let kept: Vec<(u32, &Order, u32)> = chasing()
-        .filter(|&(id, o, _)| after.orders.get(id) == Some(o))
+        .filter(|&(id, o, t)| {
+            after.orders.get(id) == Some(o)
+                || (after.orders.get(id).is_none()
+                    && after.pieces.get(id).is_some()
+                    && after.pieces.get(t).is_none())
+        })
         .collect();
     let targets: BTreeSet<u32> = kept.iter().map(|&(_, _, t)| t).collect();
     let now = seen_among(&after, map, Audience::Players, &targets);
