@@ -106,6 +106,6 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
     curl -s -o /dev/null "http://127.0.0.1:8788/" && break
     sleep 0.5
   done
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts
 fi
 echo "funcao.sh: tudo passou"

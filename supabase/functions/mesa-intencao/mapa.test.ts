@@ -214,7 +214,8 @@ Deno.test("a falha do motor no mapa recusa tudo, na abertura e na revelação, s
     ["vista com peça", { vista: () => '{"vista":{"pecas":[{"peca":1}],"marcas":[]},"hash_visao":"0123456789abcdef"}' }],
   ];
   const original = console.error;
-  console.error = () => {};
+  const log: string[] = [];
+  console.error = (...a: unknown[]) => void log.push(a.join(" "));
   try {
     for (const [nome, troca] of tortos) {
       const deps = criarDeps();
@@ -225,6 +226,8 @@ Deno.test("a falha do motor no mapa recusa tudo, na abertura e na revelação, s
         const r = await chamar(s.url, await jwtUsuario(U.mestre), { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
         assertEquals([r.status, r.corpo], [500, { erro: "projecao" }], nome);
         assertEquals(await sql(`select id from public.grid_combate where mesa_id = '${mesa}'`), [], nome);
+        const codigo = nome.startsWith("erro") ? "mapa_errado" : nome === "vista com peça" ? "nasceu_com_peca" : "resposta_torta";
+        assertEquals(log.splice(0), [`mesa-intencao: projecao ${codigo}`], `${nome}: o log diz o código`);
       } finally {
         await s.parar();
       }
