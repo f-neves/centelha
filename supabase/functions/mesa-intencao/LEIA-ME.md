@@ -1,6 +1,6 @@
 # mesa-intencao
 
-A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe a intenção do Mestre ou de um jogador, roda o motor em WebAssembly (`centelha-mesa-wasm`, ADR 0017), projeta o que os jogadores veem (ADR 0018) e grava tudo pelo banco (`supabase/migracoes/grid-mesa.sql`, `grid-evento-v2.sql` e `grid-vista.sql`). O jogador entra por uma ação própria, `jogada`, que só existe com `MESA_JOGADOR=1` no projeto (abaixo, "A jogada"); a vista ele lê pelas funções do banco.
+A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe a intenção do Mestre ou de um jogador, roda o motor em WebAssembly (`centelha-mesa-wasm`, ADR 0017), projeta o que os jogadores veem (ADR 0018) e grava tudo pelo banco (`supabase/migracoes/`). O jogador entra por uma ação própria, `jogada`, que só existe com `MESA_JOGADOR=1` no projeto (abaixo, "A jogada"); a vista ele lê pelas funções do banco.
 
 ## A chamada
 
@@ -16,7 +16,8 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 
 - O `id` é o identificador do cliente: repetir a mesma intenção com o mesmo `id` devolve os mesmos eventos, sem passar pelo motor de novo.
 - A intenção `desfazer` (`{"v":1,"tipo":"desfazer","evento":N}`) é a do motor: a função desfaz do base mais novo e desce até o mais antigo enquanto o motor responde `base_antiga`. Se a lista dos eventos passa dos tetos (100 mil eventos ou 16 MiB), a recusa é `historico_longo`.
-- **A projeção para os jogadores** (`projecao.ts`). Depois de cada intenção que o motor aceita, a função chama o `filtrar` do motor sobre o estado novo, com a vista que o BANCO guardou (nunca o pedido) e a chave do combate, e grava o lote e a vista junto com os eventos (`grid_anexar_com_vista`, uma transação só). O lote e a vista vão ao banco como o motor os escreveu, byte a byte. Lote nulo (nada mudou para os jogadores): nada se grava da vista, o `aseq` não anda e nenhuma mensagem sai. A vista guardada que o motor não lê (`vista_invalida`) se refaz com `""` (vista inteira, sem memória). Qualquer outro erro do `filtrar`, ou resposta torta, recusa a intenção inteira: 500 `projecao`, sem gravar nada (a vista guardada é sempre a do `seq` do combate). A resposta ao Mestre não muda.
+- **A projeção para os jogadores** (`projecao.ts`). Depois de cada intenção que o motor aceita, a função chama o `filtrar` do motor sobre o estado novo, com a vista que o BANCO guardou (nunca o pedido) e a chave do combate, e grava o lote e a vista junto com os eventos (`grid_anexar_com_mapa`, uma transação só). O lote e a vista vão ao banco como o motor os escreveu, byte a byte. Lote nulo (nada mudou para os jogadores): nada se grava da vista, o `aseq` não anda e nenhuma mensagem sai. A vista guardada que o motor não lê (`vista_invalida`) se refaz com `""` (vista inteira, sem memória). Qualquer outro erro do `filtrar`, ou resposta torta, recusa a intenção inteira: 500 `projecao`, sem gravar nada (a vista guardada é sempre a do `seq` do combate). A resposta ao Mestre não muda.
+- **O mapa dos jogadores.** O combate nasce com a primeira vista e com o texto do `mapa_jogadores` do motor (`grid_abrir_combate`), e o jogador os lê antes da primeira intenção. A função refaz o texto quando uma `porta` se revela (`revelou`), no desfazer e no combate de antes, que ainda não o tem; quem decide se mudou é o banco, comparando. A falha do motor aqui também é 500 `projecao`, sem gravar.
 - **Os avisos.** Quando um `esbarrou` da resposta foi numa peça que o Mestre anotou, a resposta ganha `avisos: [{"seq","peca","texto"}]`, na repetição também. Só com o papel `mestre` dado pelo banco. A leitura vem depois da gravação: se falhar, a resposta é 200 com `avisos: null`, nunca um erro, porque a intenção já entrou.
 - **A chave do combate** só entra na chamada ao motor: nunca em resposta, em log (o log diz só o código do erro do motor) ou em mensagem de erro. Na repetição da rede ela nem é carregada.
 - O papel nunca vem do pedido: é o do banco (`grid_carregar`). Quem não é o Mestre do combate recebe 404 `combate_inexistente`, igual ao combate que não existe; em `novo_combate`, 404 `mapa_inexistente`. O da jogada também é do banco (`grid_carregar_jogador`).
@@ -37,7 +38,7 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 ## Os arquivos
 
 - `index.ts`: liga a função ao ambiente (só existe montado: importa a cola e o WebAssembly embutido).
-- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar` e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
+- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
 - `*.test.ts`, `teste_*.ts`: os testes. Não vão para o pacote.
 
 ## Montar e provar

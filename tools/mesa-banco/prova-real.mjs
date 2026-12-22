@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { lerPasso, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoVirar } from "./passos.mjs";
+import { lerPasso, PASSOS_DO_MESTRE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(
@@ -123,11 +123,9 @@ function canonico(v) {
   return v;
 }
 
-const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"modo":"pgr","pecas":[],"portas":[],"marcas":[]}';
-
-/** O navegador do jogador: só aplica lotes (com o motor) e confere o hash de cada um. */
-function criarJogador() {
-  const j = { vista: VISTA_VAZIA, hash: "", aseq: 0, chegadas: new Map(), nseqs: [], buscas: 0 };
+/** O navegador do jogador: parte do que leu ao abrir, e daí só aplica lotes (com o motor) e confere o hash de cada um. */
+function criarJogador(aberto) {
+  const j = { vista: aberto.vista, hash: aberto.hash_visao, aseq: aberto.aseq, mapa: aberto.mapa, chegadas: new Map(), nseqs: [], buscas: 0 };
   j.aplicar = (lote, hashEsperado) => {
     const r = JSON.parse(mesaWasm.aplicar_lote(j.vista, lote));
     if (r.erro) return `aplicar_lote: ${r.erro}`;
@@ -164,6 +162,12 @@ async function aplicarDoCanal(j, canal, combate) {
     recebido.push(JSON.stringify(m.payload ?? null));
     if (m.evento === "aparencia") {
       j.nseqs.push(m.payload?.n);
+      continue;
+    }
+    if (m.evento === "mapa") {
+      const { m: versao, a, t } = m.payload ?? {};
+      if (typeof t !== "string") problemas.push("o mapa chegou sem o texto");
+      else j.mapa = { m: versao, a, t };
       continue;
     }
     if (m.evento !== "lote") {
@@ -297,7 +301,10 @@ try {
   if (canalJ.ok) canalJ.canal.mandar("lote", { a: 9999, h: "0000000000000000", n: 0 });
 
   // ---- a partida do Mestre pela função, com o jogador ouvindo
-  const jog = criarJogador();
+  const aoAbrir = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
+  conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1,
+    `o jogador abre o combate antes da primeira intenção e já tem a vista e o mapa (${aoAbrir.status})`);
+  const jog = criarJogador(aoAbrir.corpo);
   let primeiro = null;
   let desligado = false;
   let i = 0;
@@ -379,7 +386,7 @@ try {
     conferir(visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo), `${rotulo}: grid_visao_atual dá o mesmo erro do combate que não existe (${visao.status})`);
     const ev = await rpc(quem, "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
     conferir(ev.status !== 200, `${rotulo}: grid_eventos_desde recusa (${ev.status})`);
-    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_jogador", "grid_jogada"]) {
+    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada"]) {
       const d = await rest(quem, `/${tabela}?select=*`);
       conferir(d.status !== 200, `${rotulo}: a tabela ${tabela} não se lê direto (${d.status})`);
     }
@@ -395,7 +402,7 @@ try {
   const sem = await funcao(null, { acao: "intencao", combate, id: crypto.randomUUID() }, "{}");
   conferir(sem.status === 401, `sem JWT a função recusa (${sem.status})`);
   // Nem o Mestre lê a chave, a vista, os lotes e as escolhas direto das tabelas: só pelas funções.
-  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_jogador", "grid_jogada"]) {
+  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada"]) {
     const d = await rest("mestre", `/${tabela}?select=*`);
     conferir(d.status !== 200, `o Mestre também não lê a tabela ${tabela} direto (${d.status})`);
   }
@@ -532,6 +539,32 @@ try {
       const barrados = juntos.filter((r) => r.status === 429 && r.corpo.erro === "muitos_pedidos").length;
       conferir(passaram > 0 && barrados > 0 && passaram + barrados === 30, `o limite de pedidos: de 30 juntos, passaram ${passaram} e ${barrados} deram 429`);
     }
+  }
+
+  // ---- o mapa dos jogadores: a secreta só aparece quando o Mestre a revela
+  {
+    await aplicarDoCanal(jog, canalJ.canal, combate);
+    await buscar(jog, combate);
+    // `recebido` guarda respostas e mensagens como texto: sem as barras, o JSON dentro do JSON se lê igual.
+    const leu = () => [...recebido, jog.vista].join("\n").replaceAll("\\", "");
+    conferir(jog.mapa.m === 1 && !PONTAS_DA_SECRETA.some((p) => leu().includes(p)), "até aqui a porta secreta não aparece em nada do que o jogador recebeu, nem com ela aberta");
+    const r = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, REVELAR);
+    conferir(r.status === 200 && Array.isArray(r.corpo.eventos), `o Mestre revela a porta secreta (${r.status})`);
+    const agora = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
+    const { problemas, atrasou } = await alcancar(jog, canalJ.canal, combate, agora.corpo.aseq);
+    if (atrasou) {
+      avisos.push("o lote da porta revelada não chegou pelo canal em 5 s: veio pelo pulso");
+      const p = await rpc("jogador", "grid_lotes_do_jogador", { p_combate: combate, p_aseq: jog.aseq, p_nseq: null, p_mseq: jog.mapa.m });
+      if (p.corpo?.mapa) jog.mapa = p.corpo.mapa;
+    } else await aplicarDoCanal(jog, canalJ.canal, combate);
+    conferir(problemas.length === 0 && jog.mapa.m === 2 && jog.mapa.a === agora.corpo.aseq && jog.mapa.t === agora.corpo.mapa.t && jog.vista === agora.corpo.vista,
+      `o jogador recebe o mapa novo com a vista dele: mseq ${jog.mapa.m}, aseq ${jog.mapa.a}${problemas.length ? ` ${problemas.join("; ")}` : ""}`);
+    const aberturas = JSON.parse(jog.mapa.t).muros.flatMap((m, muro) => m.tipo === undefined ? [] : [[muro, m.de, m.ate]]);
+    const portas = JSON.parse(jog.vista).portas.map((p) => [p.muro, ...p.pontas]);
+    conferir(JSON.stringify(aberturas) === JSON.stringify(portas) && PONTAS_DA_SECRETA.every((p) => leu().includes(p)),
+      `as portas da vista são as aberturas do mapa, a revelada também (${portas.length})`);
+    const emDia = await rpc("jogador", "grid_lotes_do_jogador", { p_combate: combate, p_aseq: jog.aseq, p_nseq: null, p_mseq: jog.mapa.m });
+    conferir(emDia.status === 200 && emDia.corpo.mseq === 2 && emDia.corpo.mapa === null, "o pulso com o mapa em dia não o manda de novo");
   }
 
   // ---- o fim do canal

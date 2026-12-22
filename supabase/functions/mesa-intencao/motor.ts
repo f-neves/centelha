@@ -18,6 +18,7 @@ export interface Cola {
   aplicar_lote: Motor["aplicar_lote"];
   vista: Motor["vista"];
   numero: Motor["numero"];
+  mapa_jogadores: Motor["mapa_jogadores"];
 }
 
 /** Instancia o WebAssembly uma vez e devolve as chamadas. */
@@ -34,6 +35,7 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
     aplicar_lote: cola.aplicar_lote,
     vista: cola.vista,
     numero: cola.numero,
+    mapa_jogadores: cola.mapa_jogadores,
   };
 }
 

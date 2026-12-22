@@ -130,11 +130,12 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
     chave: CHAVE,
     vista,
     aseq: 3,
+    tem_mapa: true,
   };
   const banco: Banco = {
     carregar: () => Promise.resolve(structuredClone(carga)),
     mapaDoMestre: () => Promise.resolve(null),
-    criarCombate: () => Promise.reject(new Error("não")),
+    abrirCombate: () => Promise.reject(new Error("não")),
     chaveDoMestre: () => Promise.resolve(null),
     definirAparencia: () => Promise.reject(new Error("não")),
     definirAnotacao: () => Promise.reject(new Error("não")),

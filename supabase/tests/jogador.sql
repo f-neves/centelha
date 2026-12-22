@@ -62,7 +62,7 @@ returns jsonb language sql as $$
        from generate_series(1, p_eventos) g),
     'BAUG', '1111111111111111', false,
     case when p_vista is null then null else '{"v":1,"tipo":"vista"}' end, p_vista,
-    case when p_vista is null then null else 'aaaaaaaaaaaaaaaa' end)
+    case when p_vista is null then null else 'aaaaaaaaaaaaaaaa' end, null)
 $$;
 
 -- ------------------------------------------------------------- as concessões
@@ -170,7 +170,7 @@ select t.jwt(:jb);
 select public.grid_abrir_do_jogador(:c1)->'eu' as eub \gset
 select t.jwt(:mestre);
 select public.grid_abrir_do_jogador(:c1)->'eu' as eum \gset
-select t.ok(:'a'::jsonb = :'v'::jsonb || '{"eu": 2}' and :'eub' = '1' and :'eum' = 'null' and :'eua_b' = 'null',
+select t.ok(:'a'::jsonb = :'v'::jsonb || '{"eu": 2, "mapa": null}' and :'eub' = '1' and :'eum' = 'null' and :'eua_b' = 'null',
   'cada um lê só o seu N, o desta mesa; o resto é a vista de sempre');
 select t.jwt(:outro);
 select t.mensagem($$select public.grid_abrir_do_jogador('dddddddd-4444-0000-0000-000000000001')$$) as m1 \gset
@@ -189,7 +189,7 @@ select t.erro($$select t.carrega(gen_random_uuid(), null)$$, '22004');
 select t.erro($$select t.carrega(gen_random_uuid(), gen_random_uuid(), null)$$, '22004');
 select t.erro($$select t.carrega(gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), null)$$, '22004');
 select t.carrega(:c1, :ja) as cj \gset
-select public.grid_carregar_vista(:c1, :mestre, null) as cm \gset
+select public.grid_carregar_com_mapa(:c1, :mestre, null) as cm \gset
 select t.ok(:'cj'::jsonb = :'cm'::jsonb || '{"papel": "jogador:2"}'
   and t.carrega(:c1, :jb)->>'papel' = 'jogador:1', 'a carga é a do Mestre com o papel do jogador');
 -- Na outra mesa ninguém tem N: a primeira intenção do jogador A dá o dele, e só o dele.
@@ -263,7 +263,7 @@ select t.erro($$select t.joga('aaaaaaaa-4444-0000-0000-000000000001', 0, gen_ran
 select t.erro($$select t.joga('aaaaaaaa-4444-0000-0000-000000000004', 0, gen_random_uuid())$$, '42501'); -- de fora
 select t.erro($$select t.joga('aaaaaaaa-4444-0000-0000-000000000005', 0, gen_random_uuid())$$, '42501'); -- saiu, com N
 select t.erro($$select public.grid_anexar_do_jogador('dddddddd-4444-0000-0000-0000000000ff', 0,
-  'aaaaaaaa-4444-0000-0000-000000000002', gen_random_uuid(), '[]', 'BAUG', '1111111111111111', false, null, null, null)$$, 'P0002');
+  'aaaaaaaa-4444-0000-0000-000000000002', gen_random_uuid(), '[]', 'BAUG', '1111111111111111', false, null, null, null, null)$$, 'P0002');
 select t.erro($$select t.joga(null, 0, gen_random_uuid())$$, '22004');
 select t.erro($$select t.joga('aaaaaaaa-4444-0000-0000-000000000002', 0, null)$$, '22004');
 select t.joga(:ja, 0, :i1, t.vista(array[100], array[100], array[]::int[]), 2) as g1 \gset
