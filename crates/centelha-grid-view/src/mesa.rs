@@ -1,5 +1,5 @@
 //! A mesa de verdade do lado do Mestre (tarefa 135, passos 2 e 3 do levantamento da mesa): a parte pura da tela de
-//! `mesa/combate/`, testada no nativo.
+//! `mesa/combate/`, testada no nativo. O que ela divide com a página do jogador está em [`crate::combat`].
 //!
 //! - O estado é o [`Board`] do motor, montado pelo `replay` dos eventos do combate ([`Table::open`]). A cena, a
 //!   fita, as ordens e as portas saem dele, e não da sala de teste local.
@@ -20,20 +20,21 @@ use centelha_grid::board::wire;
 use centelha_grid::board::{
     Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, replay, undo, validate,
 };
-use centelha_grid::clock::{ById, Clock, DeclareKey, Mode, Pace, step};
+use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
 use centelha_grid::map::DoorState;
 use centelha_grid::map::Map;
-use centelha_grid::tick::{Field, Order};
-use centelha_grid::timing::TimingPhase;
+use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
-use crate::fita::{Cell, Column};
-use crate::scene::{self, Art, Scene};
+use crate::combat::{self, capital, comma, ids_of};
+use crate::scene::{Art, Scene};
 
 mod links;
 mod notes;
+
+pub use crate::combat::{fita_columns, is_uuid, json_quoted, refusal_line};
 
 pub use links::Link;
 pub use notes::{
@@ -116,7 +117,7 @@ impl Table {
 
     /// Os números das peças, em ordem.
     pub fn ids(&self) -> Vec<u32> {
-        self.board.pieces().iter().map(|(&id, _)| id).collect()
+        ids_of(&self.board)
     }
 
     pub fn piece(&self, id: u32) -> Option<&Piece> {
@@ -671,21 +672,6 @@ impl Transport for FakeServer {
     }
 }
 
-/// O texto como valor JSON.
-pub fn json_quoted(t: &str) -> String {
-    let mut o = String::from("\"");
-    for c in t.chars() {
-        match c {
-            '"' => o.push_str("\\\""),
-            '\\' => o.push_str("\\\\"),
-            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
-            c => o.push(c),
-        }
-    }
-    o.push('"');
-    o
-}
-
 fn error_json(code: &str, phrase: &str) -> String {
     let mut o = String::from("{\"erro\":\"");
     o.push_str(code);
@@ -693,19 +679,6 @@ fn error_json(code: &str, phrase: &str) -> String {
     o.push_str(&phrase.replace('\\', "\\\\").replace('"', "\\\""));
     o.push_str("\"}");
     o
-}
-
-/// Um UUID como a função `mesa-intencao` aceita (o id do combate na barra de endereço e o id de cada pedido): 36
-/// caracteres, hexadecimais em minúsculas e hífens nos lugares.
-pub fn is_uuid(t: &str) -> bool {
-    t.len() == 36
-        && t.char_indices().all(|(i, c)| {
-            if matches!(i, 8 | 13 | 18 | 23) {
-                c == '-'
-            } else {
-                c.is_ascii_digit() || ('a'..='f').contains(&c)
-            }
-        })
 }
 
 /// O combate de teste (`?fixture=`): `passo-` e dois algarismos, o estado depois daquele passo do cenário das
@@ -873,30 +846,6 @@ pub fn intent_text(i: &Intent) -> Option<String> {
     wire::intent_to_json(i).ok()
 }
 
-/// O número com vírgula e `places` casas.
-fn comma(v: i64, scale: i64, places: u32) -> String {
-    let neg = v < 0;
-    let v = v.unsigned_abs();
-    let scale = scale.unsigned_abs();
-    let unit = 10u64.pow(places);
-    let scaled = (u128::from(v) * u128::from(unit) + u128::from(scale) / 2) / u128::from(scale);
-    let (int, frac) = (scaled / u128::from(unit), scaled % u128::from(unit));
-    let mut s = String::new();
-    if neg {
-        s.push('-');
-    }
-    s.push_str(&int.to_string());
-    if places > 0 {
-        s.push(',');
-        let f = frac.to_string();
-        for _ in f.len()..places as usize {
-            s.push('0');
-        }
-        s.push_str(&f);
-    }
-    s
-}
-
 /// A régua do Mestre: o que o motor responderia ao gesto (o `validate`), em texto, e se passa.
 pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
     match r {
@@ -926,58 +875,9 @@ pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
     }
 }
 
-fn capital(t: &str) -> String {
-    let mut c = t.chars();
-    c.next()
-        .map(|f| f.to_uppercase().chain(c).collect())
-        .unwrap_or_default()
-}
-
-/// A cena do combate: o mapa do Mestre (`sala::from_map`) com as peças do `Board`, uma por número, em ordem
-/// (`ids[i]` é o número da peça `i` da cena), e as portas no estado do `Board`. `arts` são as ilustrações de
-/// teste da página (a camada de cada peça é o número menos 1, em rodízio).
+/// A cena do combate do Mestre: o mapa inteiro, com o rótulo provisório de cada peça.
 pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
-    let mut s = crate::sala::from_map(table.map(), &[]);
-    let ids = table.ids();
-    let blank = Art {
-        name: String::new(),
-        width: 1,
-        height: 1,
-    };
-    let pieces = ids
-        .iter()
-        .filter_map(|&id| {
-            let p = table.piece(id)?;
-            let layer = if arts.is_empty() {
-                0
-            } else {
-                (id.saturating_sub(1) as usize) % arts.len()
-            };
-            let art = arts.get(layer).unwrap_or(&blank);
-            let cm = (p.pos.x(), p.pos.y());
-            let mut q = scene::piece(&s.regions, 0.0, 0.0, 0.0, layer as u32, art);
-            q.cm = cm;
-            q.dir = p.facing.components();
-            q.name = table.label(id);
-            q.side = p.side;
-            q.standing = p.standing;
-            q.lift = p.overhead_lift;
-            q.reach = p.reach;
-            q.tall_cm = p.height;
-            q.size_cm = (2 * p.radius, 2 * p.radius);
-            q.support = p.support;
-            Some(q)
-        })
-        .collect();
-    s.pieces = pieces;
-    for i in 0..s.pieces.len() {
-        s.pieces[i].pos = s.pieces[i].lifted(s.foot(s.pieces[i].cm));
-    }
-    if let Some(d) = s.doors.as_mut() {
-        d.set_now(table.board().doors().clone());
-    }
-    s.selected = None;
-    (s, ids)
+    combat::scene_of(table.board(), table.map(), &|id| table.label(id), arts)
 }
 
 /// O rótulo provisório da peça (os nomes e as artes vêm da tabela de peças, numa tarefa futura): o número do motor, e se ela
@@ -1084,72 +984,6 @@ pub fn event_line(k: &EventKind) -> String {
             }
         }
     }
-}
-
-/// A linha do registro de uma recusa: a frase do motor.
-pub fn refusal_line(phrase: &str) -> String {
-    let mut t = String::from("Recusado: ");
-    t.push_str(phrase);
-    if !t.ends_with('.') {
-        t.push('.');
-    }
-    t
-}
-
-/// As colunas da fita do relógio do `Board`, de `first` em diante, para as peças `ids` (uma linha por peça):
-/// o Tick de agora e os que vêm, de uma cópia do relógio andando sem peças, como na fita da `grid/`.
-pub fn fita_columns(clock: &Clock, ids: &[u32], count: u32) -> Vec<Column> {
-    let mut ahead = clock.clone();
-    let mut out = Vec::new();
-    let (none_b, none_o, none_p) = (
-        std::collections::BTreeMap::new(),
-        std::collections::BTreeMap::new(),
-        ById::new(),
-    );
-    let end = clock.tick().saturating_add(count);
-    while ahead.tick() < end {
-        out.push(column(&ahead, ids));
-        let before = ahead.tick();
-        step(&mut ahead, &none_b, &none_o, Field::default(), &none_p);
-        if ahead.tick() == before {
-            break;
-        }
-    }
-    out
-}
-
-fn column(clock: &Clock, ids: &[u32]) -> Column {
-    use crate::fita::Movement;
-    use centelha_grid::clock::ActionKind;
-    let now = clock.tick();
-    let cells = ids
-        .iter()
-        .map(|&id| {
-            let phase = clock.phase(id)?;
-            let acting = matches!(
-                phase,
-                TimingPhase::Windup | TimingPhase::Blow(_) | TimingPhase::Recovery
-            );
-            let movement = match clock.action(id).map(|a| a.kind) {
-                Some(ActionKind::Run) if acting => Some(Movement::Run),
-                Some(ActionKind::Jump) if acting => Some(Movement::Jump),
-                _ => None,
-            };
-            let action_off_balance = clock
-                .declared_at(id)
-                .filter(|_| acting)
-                .and_then(|t| clock.off_balance(id, t));
-            Some(Cell {
-                phase,
-                guard: clock.guard(id)?,
-                stride: clock.stride(id),
-                movement,
-                off_balance: clock.off_balance(id, now)?,
-                action_off_balance,
-            })
-        })
-        .collect();
-    Column { tick: now, cells }
 }
 
 #[cfg(test)]

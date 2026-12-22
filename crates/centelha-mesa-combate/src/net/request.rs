@@ -2,88 +2,14 @@
 //! `grid_anotacoes_do_mestre` e a tabela `grid_mapa`, pelo PostgREST), e a leitura das respostas. Tudo são dados: quem envia é o `Transport` do cliente do
 //! Supabase (o `fetch` no navegador, uma resposta gravada nos testes).
 
-use std::fmt;
-
 use centelha_grid_view::mesa::{Notice, is_uuid, read_notices};
+use centelha_mesa_rede::endpoint::{Endpoint, JSON, rpc};
+use centelha_mesa_rede::session::{Answer, SESSION_OVER};
 use centelha_supabase::{Method, Request, Response};
 use serde_json::{Value, json};
 
 /// Quantos eventos cada leitura pede (o teto da função do banco).
 pub const PAGE: u32 = 200;
-
-/// O endereço do projeto (sem a barra do fim) e a chave publicável, que chegam dos `<meta>` da página.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Endpoint {
-    url: String,
-    anon: String,
-}
-
-impl Endpoint {
-    #[must_use]
-    pub fn new(url: &str, anon: &str) -> Self {
-        Self {
-            url: url.trim().trim_end_matches('/').to_owned(),
-            anon: anon.trim().to_owned(),
-        }
-    }
-
-    #[must_use]
-    pub fn url(&self) -> &str {
-        &self.url
-    }
-
-    /// O endereço do canal de tempo real (o WebSocket do projeto), com a chave na consulta como o `supabase-js`.
-    #[must_use]
-    pub fn socket_url(&self) -> String {
-        let rest = self
-            .url
-            .split_once("://")
-            .map_or(self.url.as_str(), |(_, r)| r);
-        let scheme = if self.url.starts_with("https://") {
-            "wss"
-        } else {
-            "ws"
-        };
-        format!(
-            "{scheme}://{rest}/realtime/v1/websocket?apikey={}&vsn=1.0.0",
-            percent(&self.anon)
-        )
-    }
-
-    fn headers(&self, token: &str, body: Option<&str>) -> Vec<(String, String)> {
-        let mut h = Vec::new();
-        if let Some(kind) = body {
-            h.push(("Content-Type".to_owned(), format!("{kind};charset=UTF-8")));
-        }
-        h.push(("Authorization".to_owned(), format!("Bearer {token}")));
-        h.push(("apikey".to_owned(), self.anon.clone()));
-        h.push(("Accept".to_owned(), "application/json".to_owned()));
-        h
-    }
-}
-
-// À mão: o derive mostraria a chave publicável num log.
-impl fmt::Debug for Endpoint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Endpoint")
-            .field("url", &self.url)
-            .field("anon", &"<oculta>")
-            .finish()
-    }
-}
-
-/// O texto na consulta de um endereço: só as letras, os números e `-._~` passam como estão.
-fn percent(t: &str) -> String {
-    let mut out = String::with_capacity(t.len());
-    for b in t.bytes() {
-        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~') {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
 
 /// A chamada da intenção: `POST` na função, com o texto da intenção no corpo, byte a byte. Nada se manda com um
 /// combate ou um id que não seja UUID em minúsculas (a função recusaria, e o texto iria para a consulta).
@@ -99,7 +25,7 @@ pub fn intention_request(
         method: Method::Post,
         url: format!(
             "{}/functions/v1/mesa-intencao?acao=intencao&combate={combat}&id={id}",
-            ep.url
+            ep.url()
         ),
         headers: ep.headers(token, JSON),
         body: Some(text.to_owned()),
@@ -114,22 +40,10 @@ pub fn note_request(ep: &Endpoint, token: &str, combat: &str, piece: u32, text: 
         method: Method::Post,
         url: format!(
             "{}/functions/v1/mesa-intencao?acao=anotacao&combate={combat}&peca={piece}",
-            ep.url
+            ep.url()
         ),
         headers: ep.headers(token, Some("text/plain")),
         body: Some(text.to_owned()),
-        bytes: None,
-    }
-}
-
-const JSON: Option<&str> = Some("application/json");
-
-fn rpc(ep: &Endpoint, token: &str, name: &str, args: &Value) -> Request {
-    Request {
-        method: Method::Post,
-        url: format!("{}/rest/v1/rpc/{name}", ep.url),
-        headers: ep.headers(token, JSON),
-        body: Some(args.to_string()),
         bytes: None,
     }
 }
@@ -172,7 +86,7 @@ pub fn events_request(ep: &Endpoint, token: &str, combat: &str, since: u64) -> R
 pub fn map_request(ep: &Endpoint, token: &str, map: &str) -> Option<Request> {
     is_uuid(map).then(|| Request {
         method: Method::Get,
-        url: format!("{}/rest/v1/grid_mapa?id=eq.{map}&select=texto", ep.url),
+        url: format!("{}/rest/v1/grid_mapa?id=eq.{map}&select=texto", ep.url()),
         headers: ep.headers(token, None),
         body: None,
         bytes: None,
@@ -180,34 +94,6 @@ pub fn map_request(ep: &Endpoint, token: &str, map: &str) -> Option<Request> {
 }
 
 // ------------------------------------------------------------ as respostas
-
-/// A resposta da função a uma intenção: o corpo (os eventos ou a recusa, que a tela lê), ou o motivo de não ter
-/// resposta de verdade.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Answer {
-    Body(String),
-    Fail {
-        /// A frase, sem ponto final (a tela a põe depois de "Sem resposta da mesa: ").
-        message: String,
-        /// Vale mandar de novo, com o mesmo id (o servidor devolve o mesmo resultado).
-        retry: bool,
-        /// O servidor pode ter gravado o pedido: a tela confere os eventos dela com os dele.
-        uncertain: bool,
-    },
-}
-
-fn fail(message: &str, retry: bool, uncertain: bool) -> Answer {
-    Answer::Fail {
-        message: message.to_owned(),
-        retry,
-        uncertain,
-    }
-}
-
-/// A frase de quando a sessão não vale mais.
-pub const SESSION_OVER: &str = "a sessão acabou ou não vale mais, entre de novo";
-/// A frase de quando o pedido nem chegou ao servidor.
-pub const NO_CONNECTION: &str = "sem conexão com a mesa";
 
 /// Lê a resposta da função: 200 é o corpo (`{"eventos",...}` ou `{"recusa","frase"}`); o resto vira o motivo.
 #[must_use]
@@ -219,30 +105,30 @@ pub fn read_answer(r: &Response) -> Answer {
     let text = |k: &str| body.get(k).and_then(Value::as_str).unwrap_or_default();
     let code = text("erro");
     match (r.status, code) {
-        (401, _) => fail(SESSION_OVER, false, false),
-        (404, _) => fail("este combate não existe, ou não é seu", false, false),
-        (409, _) => fail(
+        (401, _) => Answer::fail(SESSION_OVER, false, false),
+        (404, _) => Answer::fail("este combate não existe, ou não é seu", false, false),
+        (409, _) => Answer::fail(
             "a mesa está ocupada com outro pedido, tente de novo",
             false,
             false,
         ),
         (400, "anotacao_invalida") if !text("frase").is_empty() => {
-            fail(text("frase"), false, false)
+            Answer::fail(text("frase"), false, false)
         }
-        (413, "anotacao_grande") => fail("a anotação é grande demais", false, false),
-        (413, "anotacoes_demais") => fail(
+        (413, "anotacao_grande") => Answer::fail("a anotação é grande demais", false, false),
+        (413, "anotacoes_demais") => Answer::fail(
             "o combate já tem anotações demais, apague uma antes",
             false,
             false,
         ),
-        (413, _) => fail("a ação é grande demais para a mesa", false, false),
-        (400 | 405, _) => fail(
+        (413, _) => Answer::fail("a ação é grande demais para a mesa", false, false),
+        (400 | 405, _) => Answer::fail(
             &format!("a mesa não entendeu o pedido ({code})"),
             false,
             false,
         ),
-        (502..=504, _) => fail("o banco da mesa não respondeu, tente de novo", true, true),
-        (status, _) => fail(
+        (502..=504, _) => Answer::fail("o banco da mesa não respondeu, tente de novo", true, true),
+        (status, _) => Answer::fail(
             &format!("a mesa respondeu com o erro {status}"),
             false,
             true,
@@ -461,20 +347,6 @@ mod tests {
             format!("https://abc.supabase.co/rest/v1/grid_mapa?id=eq.{ID}&select=texto")
         );
         assert_eq!(m.body, None);
-    }
-
-    #[test]
-    fn the_socket_address_is_secure_for_https_and_plain_for_the_local_server() {
-        assert_eq!(
-            ep().socket_url(),
-            "wss://abc.supabase.co/realtime/v1/websocket?apikey=chave-publica&vsn=1.0.0"
-        );
-        let local = Endpoint::new("http://127.0.0.1:8123", "a b/c");
-        assert_eq!(
-            local.socket_url(),
-            "ws://127.0.0.1:8123/realtime/v1/websocket?apikey=a%20b%2Fc&vsn=1.0.0"
-        );
-        assert!(!format!("{:?}", ep()).contains("chave-publica"));
     }
 
     #[test]

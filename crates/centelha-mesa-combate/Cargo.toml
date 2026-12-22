@@ -12,14 +12,16 @@ crate-type = ["cdylib", "rlib"]
 # A parte pura da rede (pedidos, respostas, canal, pulso): roda no nativo, nos testes.
 [dependencies]
 centelha-grid = { path = "../centelha-grid" }
-centelha-grid-view = { path = "../centelha-grid-view", features = ["mesa"] }
+centelha-grid-view = { path = "../centelha-grid-view", features = ["mestre"] }
+# A rede comum às páginas do combate: o endereço, a sessão, o canal e o socket.
+centelha-mesa-rede = { path = "../centelha-mesa-rede" }
 # O cliente do Supabase: a sessão (renovada como no resto do site), o pedido e a resposta como dados.
 centelha-supabase = { path = "../centelha-supabase" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 
 # O navegador: só no alvo wasm32 (nativo, só a parte pura).
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-centelha-grid-view = { path = "../centelha-grid-view", features = ["web", "mesa"] }
+centelha-grid-view = { path = "../centelha-grid-view", features = ["web", "mestre"] }
 wasm-bindgen = { workspace = true }
 js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
