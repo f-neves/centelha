@@ -31,6 +31,7 @@ export const U = {
   mestre2: "aaaaaaaa-0000-0000-0000-000000000002",
   jogador: "aaaaaaaa-0000-0000-0000-000000000003",
   fora: "aaaaaaaa-0000-0000-0000-000000000004",
+  jogador2: "aaaaaaaa-0000-0000-0000-000000000005",
 };
 
 // ------------------------------------------------------------------ motor
@@ -106,6 +107,11 @@ export async function restOk(caminho: string, init: RequestInit = {}): Promise<u
   return texto === "" ? null : JSON.parse(texto);
 }
 
+/** Um comando no banco de teste, como o dono dele (`teste_sql` do `apoio.sql`): as linhas de um `select`, ou nulo. */
+export async function sql(comando: string): Promise<unknown> {
+  return await restOk("/rpc/teste_sql", { method: "POST", body: JSON.stringify({ p_comando: comando }) });
+}
+
 /** Uma função do banco chamada como o usuário (JWT do PostgREST com `sub`), como o navegador do Mestre faria. */
 export async function rpcComo(
   sub: string | null,
@@ -148,6 +154,7 @@ export function criarDeps(config: Partial<Config> = {}, banco?: Banco): DepsHttp
     },
     verificar: criarVerificador({ jwks: JWKS, urlProjeto: URL_PROJETO }),
     origens: ["https://site.exemplo"],
+    jogador: true,
   };
 }
 
@@ -165,7 +172,7 @@ export async function chamar(
   params: Record<string, string>,
   corpo?: string | Uint8Array,
   extra: RequestInit = {},
-): Promise<{ status: number; corpo: any; cabecalhos: Headers }> {
+): Promise<{ status: number; corpo: any; texto: string; cabecalhos: Headers }> {
   const r = await fetch(`${url}/?${new URLSearchParams(params)}`, {
     method: "POST",
     headers: { ...(jwt ? { authorization: `Bearer ${jwt}` } : {}) },
@@ -177,7 +184,7 @@ export async function chamar(
   try {
     json = t === "" ? null : JSON.parse(t);
   } catch { /* não era JSON */ }
-  return { status: r.status, corpo: json, cabecalhos: r.headers };
+  return { status: r.status, corpo: json, texto: t, cabecalhos: r.headers };
 }
 
 // -------------------------------------------------------------- asserções
@@ -199,7 +206,7 @@ export function lerFixture(caminho: string): any {
 
 export const MAPA_TEXTO = Deno.readTextFileSync(new URL("mapa.json", FIXTURES));
 
-/** Uma mesa de teste (o Mestre, um segundo Mestre e um jogador) com o mapa das fixtures. */
+/** Uma mesa de teste (o Mestre, um segundo Mestre e dois jogadores) com o mapa das fixtures. */
 export async function novaMesa(): Promise<{ mesa: string; mapa: string }> {
   const mesa = crypto.randomUUID();
   const mapa = crypto.randomUUID();
@@ -210,6 +217,7 @@ export async function novaMesa(): Promise<{ mesa: string; mapa: string }> {
       { mesa_id: mesa, user_id: U.mestre, papel: "mestre" },
       { mesa_id: mesa, user_id: U.mestre2, papel: "mestre" },
       { mesa_id: mesa, user_id: U.jogador, papel: "jogador" },
+      { mesa_id: mesa, user_id: U.jogador2, papel: "jogador" },
     ]),
   });
   await restOk("/grid_mapa", {

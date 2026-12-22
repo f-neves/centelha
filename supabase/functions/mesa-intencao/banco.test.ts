@@ -77,6 +77,48 @@ Deno.test("a gravação é a do banco da vista: os eventos, e o lote, a vista e 
   });
 });
 
+Deno.test("o jogador tem as funções dele: o carregar diz se o pedido conta, e a gravação leva quem jogou", async () => {
+  const chamadas: [string, Record<string, unknown>][] = [];
+  const banco = criarBanco({
+    urlRest: "http://rest.exemplo/rest/v1",
+    chave: "k",
+    fetch: (u, init) => {
+      chamadas.push([String(u).split("/rpc/")[1], JSON.parse((init as RequestInit).body as string)]);
+      return Promise.resolve(new Response('{"ok":true}', { status: 200 }));
+    },
+  });
+  await banco.carregarJogador("c", "u", "i", false);
+  await banco.anexarDoJogador({
+    combate: "c",
+    esperado: 3,
+    usuario: "u",
+    intencao: "i",
+    eventos: [],
+    instantaneo: "AQID",
+    hash: "0123456789abcdef",
+    base: false,
+    lote: null,
+    vista: null,
+    hashVisao: null,
+  });
+  assertEquals(chamadas, [
+    ["grid_carregar_jogador", { p_combate: "c", p_usuario: "u", p_intencao: "i", p_conta: false }],
+    ["grid_anexar_do_jogador", {
+      p_combate: "c",
+      p_usuario: "u",
+      p_intencao: "i",
+      p_esperado: 3,
+      p_eventos: [],
+      p_instantaneo: "AQID",
+      p_hash: "0123456789abcdef",
+      p_base: false,
+      p_lote: null,
+      p_vista: null,
+      p_hash_visao: null,
+    }],
+  ]);
+});
+
 Deno.test("o erro do PostgREST vira ErroBanco com o código do Postgres, e a rede que cai vira 'rede'", async () => {
   const com = (r: () => Promise<Response>) =>
     criarBanco({ urlRest: "http://x", chave: "k", fetch: () => r() });
