@@ -111,7 +111,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | fechar o Tick | `Intent::CloseTick` / `EventKind::TickClosed` | | o evento traz as posições, sem rodar o Tick de novo |
 | entrada na luta pela iniciativa (na mesa) | `Intent::Initiative` / `EventKind::Entered` (`Entering`) | | |
 | desfazer / refazer pelo histórico | `undo` / `replay` / `EventKind::Reverted` | | só o último evento que ainda vale |
-| o JSON da mesa (evento, intenção, as chamadas do servidor) | `board::wire` | | `novo_combate`, `intencao`, `desfazer`, `refazer`, `aplicar` são `new_combat`, `intent`, `undo`, `replay`, `apply` |
+| o JSON da mesa (evento, intenção, as chamadas do servidor) | `board::wire` | | `novo_combate`, `intencao`, `desfazer`, `refazer`, `aplicar` são `new_combat`, `intent`, `undo`, `replay`, `apply`; `intencao_jogador` é `player_intent` |
 | papel (mestre, jogador:N) | `Role`, `role_from_text` | | |
 | vista (o que uma audiência vê do estado da mesa) | `View` (`board::view`) | | ADR 0018; vai ao jogador no lugar do estado inteiro |
 | audiência (da vista: os jogadores; jogador:N reservado) | `board::view::Audience` (`Players`) | | não é o público do compilado (`compiled::Audience`); o Mestre não tem vista |
@@ -132,6 +132,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | esbarrou (a rota do jogador parou no que o grupo não vê) | `Bumped` / `"esbarrou"`, com `into` / `"em"` | | ADR 0018, item 11: evento do Mestre, não narrado; `em` é `Bump::Piece` / `{"peca":N}`, a peça em que a peça do jogador encostou, ou `Bump::Wall` / `{"muro":N}`, a porta fechada que o grupo não vê (o muro no número do Mestre, fatia c3); desde a fatia c4, sai também depois do `tick`, para a peça do jogador que parou ou terminou encostada numa peça que o grupo não via |
 | marca, ir até a (o alvo que sai da vista) | `Ordered` com `Order::GoTo` | | ADR 0018, item 11, fatia c4: a ordem de `encontro` ou `seguir` da peça do jogador cujo alvo sai da vista do grupo vira, na mesma intenção, a de ir até onde o grupo o viu por último |
 | prévia (do jogador) | `preview`, `board::preview` | | ADR 0018, item 11, fatia c3: a recusa que o servidor daria, calculada pela vista do grupo e pelo mapa dos jogadores |
+| intenção do jogador (a chamada) | `player_intent` / `intencao_jogador` | | ADR 0018, item 11, fatia c5: a intenção nos números da audiência; ao jogador vai só o bloco `jogador` |
+| teto da intenção do jogador | `MAX_PLAYER_INTENT_BYTES` | | 8 KiB; acima, `intencao_grande` |
+| renumerar a intenção (da audiência ao motor) | `renumber_intent` (`board::number`) | | a peça, a peça da `porta` e o `alvo` da ordem |
+| não é jogador, intenção grande, erro do servidor | `"nao_e_jogador"`, `"intencao_grande"`, `"erro_do_servidor"` | | os códigos da `intencao_jogador`; `erro_do_servidor` só no bloco `jogador`, no lugar da falha do servidor |
 | aliado (na vista) | `SeenPiece::ally` / `"aliado"` | | ADR 0018, fatia c3: a marca da peça à vista que é aliada do grupo, com ou sem as intenções |
 | modo (da vista) | `mode` / `"modo"` | | `"pgr"` ou `"simplificado"`, o sistema do combate, que a prévia precisa para as recusas do relógio |
 | código da recusa | `refusal_code` | | estável, em português com sublinhado |
