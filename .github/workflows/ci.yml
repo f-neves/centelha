@@ -197,6 +197,11 @@ jobs:
       - name: Veredito da prova da tela (fora.mjs sem rede)
         run: node tools/mesa-banco/fora-teste.mjs
 
+      # O relógio da prova real (tools/mesa-banco/relogio.mjs): a hora de envio de
+      # cada pedido e as paradas do próprio programa. Sem rede; menos de 3 s.
+      - name: Relógio da prova real (relogio.mjs sem rede)
+        run: node tools/mesa-banco/relogio-teste.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
