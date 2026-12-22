@@ -199,7 +199,10 @@ Deno.test("a escolha sobre peça à vista muda o que o jogador lê e manda o nse
     const ms = await msgs();
     assertEquals(ms.length, tinha + 1);
     assertEquals(ms.at(-1)!.evento, "aparencia");
-    assertEquals(ms.at(-1)!.payload, { n: depois.nseq });
+    // O `id` é do `realtime.send`: o cliente o ignora.
+    const { id, ...resto } = ms.at(-1)!.payload;
+    assert(/^[0-9a-f-]{36}$/.test(id));
+    assertEquals(resto, { n: depois.nseq });
 
     // A mesma escolha de novo: nada muda, nada sai.
     const igual = await chamar(s.url, jwt, p, corpo("Sombra cinzenta"));

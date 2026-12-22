@@ -379,7 +379,7 @@ try {
     conferir(visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo), `${rotulo}: grid_visao_atual dá o mesmo erro do combate que não existe (${visao.status})`);
     const ev = await rpc(quem, "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
     conferir(ev.status !== 200, `${rotulo}: grid_eventos_desde recusa (${ev.status})`);
-    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca"]) {
+    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao"]) {
       const d = await rest(quem, `/${tabela}?select=*`);
       conferir(d.status !== 200, `${rotulo}: a tabela ${tabela} não se lê direto (${d.status})`);
     }
@@ -395,7 +395,7 @@ try {
   const sem = await funcao(null, { acao: "intencao", combate, id: crypto.randomUUID() }, "{}");
   conferir(sem.status === 401, `sem JWT a função recusa (${sem.status})`);
   // Nem o Mestre lê a chave, a vista, os lotes e as escolhas direto das tabelas: só pelas funções.
-  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca"]) {
+  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao"]) {
     const d = await rest("mestre", `/${tabela}?select=*`);
     conferir(d.status !== 200, `o Mestre também não lê a tabela ${tabela} direto (${d.status})`);
   }
@@ -456,6 +456,34 @@ try {
     await aplicarDoCanal(jog, canalJ.canal, combate);
   }
 
+  // ---- a anotação do Mestre na peça: nunca chega ao jogador, e o canal não se mexe
+  {
+    const base = { acao: "anotacao", combate, peca: "50" };
+    const lidas = async () => JSON.stringify(canonico((await rpc("mestre", "grid_anotacoes_do_mestre", { p_combate: combate })).corpo));
+    const vistaAntes = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    const a1 = await funcao("mestre", base, "CANARIO-ANOTACAO: ataca quem encostar");
+    const a2 = await funcao("mestre", base, "CANARIO-ANOTACAO: foge");
+    conferir(a1.status === 200 && a2.status === 200 && (await lidas()) === JSON.stringify([{ peca: 50, texto: "CANARIO-ANOTACAO: foge" }]),
+      `o Mestre anota a peça 50, troca o texto e o lê (${a1.status}, ${a2.status})`);
+    for (const quem of ["jogador", ...(T.admin ? ["admin"] : [])]) {
+      const x = await funcao(quem, base, "invasor");
+      conferir(x.status === 404 && x.corpo.erro === "combate_inexistente", `${quem}: não anota (${x.status})`);
+      for (const [nome, corpo] of [["grid_anotacoes_do_mestre", { p_combate: combate }], ["grid_eventos_com_avisos", { p_combate: combate, p_seq: 0 }]]) {
+        const lido = await rpc(quem, nome, corpo);
+        conferir(lido.status !== 200 && JSON.stringify(lido.corpo) === JSON.stringify(inexistente.corpo), `${quem}: ${nome} dá o erro do combate que não existe (${lido.status})`);
+      }
+    }
+    const pagina = await rpc("mestre", "grid_eventos_com_avisos", { p_combate: combate, p_seq: 0 });
+    conferir(pagina.status === 200 && pagina.corpo.eventos.length > 0 && Array.isArray(pagina.corpo.avisos) && pagina.corpo.avisos.length === 0,
+      "grid_eventos_com_avisos traz os eventos, e nenhum aviso (a anotação nasceu depois de todos eles)");
+    await new Promise((r) => setTimeout(r, 1500));
+    const vistaDepois = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+    conferir(JSON.stringify(vistaAntes.corpo) === JSON.stringify(vistaDepois.corpo) && canalJ.canal.mensagens.length === 0,
+      "anotar não muda a vista do jogador, não anda aseq nem nseq e não manda mensagem");
+    const a3 = await funcao("mestre", base, "");
+    conferir(a3.status === 200 && (await lidas()) === "[]", `o corpo vazio apaga a anotação (${a3.status})`);
+  }
+
   // ---- o fim do canal
   {
     const lotesDoMestre = canalM.canal.mensagens.filter((m) => m.evento === "lote");
@@ -478,11 +506,11 @@ try {
       conferir(mediana <= 400, `a mediana da entrega, ${mediana.toFixed(0)} ms, está na meta de 400 ms`);
       if (p95 > 400) avisos.push(`p95 da entrega acima da meta: ${p95.toFixed(0)} ms (a mediana é ${mediana.toFixed(0)} ms)`);
     }
-    // O canário: nada do que o jogador e o administrador receberam (respostas, mensagens do canal, a vista que o jogador montou) tem o nome verdadeiro.
+    // O canário: nada do que o jogador e o administrador receberam (respostas, mensagens do canal, a vista que o jogador montou) tem o nome verdadeiro nem a anotação.
     recebido.push(jog.vista);
     for (const c of [canalM.canal, canalPub.canal]) for (const m of c.mensagens) recebido.push(JSON.stringify(m.payload ?? null));
     for (const c of canais) recebido.push(JSON.stringify(c.sistema));
-    conferir(!recebido.join("\n").includes("CANARIO"), `o nome verdadeiro das peças 1 e 50 não está em nada do que o jogador e o administrador receberam (${recebido.length} respostas, mensagens e vistas conferidas)`);
+    conferir(!recebido.join("\n").includes("CANARIO"), `o nome verdadeiro das peças 1 e 50 e a anotação não estão em nada do que o jogador e o administrador receberam (${recebido.length} respostas, mensagens e vistas conferidas)`);
   }
 } catch (erro) {
   conferir(false, `a prova parou: ${erro?.stack ?? erro}`);

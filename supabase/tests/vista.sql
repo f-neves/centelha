@@ -256,9 +256,10 @@ select t.ok((select payload->>'a' = '1' and payload->>'h' = 'aaaaaaaaaaaaaaaa' a
                 and jsonb_typeof(payload->'l') = 'string' and payload->>'l' = :lote1
                 and event = 'lote' and private is true and extension = 'broadcast'
                 and topic = 'combate:dddddddd-1111-0000-0000-000000000001:jogadores'
-                and (select count(*) from jsonb_object_keys(payload)) = 4
+                and payload->>'id' = id::text
+                and (select count(*) from jsonb_object_keys(payload)) = 5
                from realtime.messages where topic like '%000000000001:jogadores'),
-  'a mensagem leva aseq, hash, nseq e o lote como cadeia, no tópico privado dos jogadores');
+  'a mensagem leva aseq, hash, nseq, o lote como cadeia e o id do Realtime, no tópico privado dos jogadores');
 
 -- c. lote nulo depois de um lote: a vista fica igual, byte a byte; nada sai.
 set role service_role;
