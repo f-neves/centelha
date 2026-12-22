@@ -2307,6 +2307,67 @@ fn the_lost_target_by_door_and_by_move() {
     assert_eq!(b.orders().get(4), Some(&follow));
 }
 
+/// A R1 pelos olhos do grupo: a peça 1 anda fora de hora para trás do muro e perde o alvo; com a porta fechada, o
+/// grupo vê a 3 pelo aliado 6, do outro lado, e o Mestre desalia ou tira o aliado. Tirar a própria peça que segue
+/// não converte nada (a ordem sai com ela).
+#[test]
+fn the_lost_target_by_the_eyes() {
+    let follow = Order::Follow {
+        target: 3,
+        speed: 100,
+    };
+    let to_mark = EventKind::Ordered {
+        piece: 1,
+        order: to_mark_order(),
+    };
+    // a peça 1 atrás do muro 0, sem ver a 3; a 20 do jogador, fora da luta, a vê pela porta e anda para onde a
+    // secreta fechada tapa
+    let (m, mut b) = chase_scene();
+    to(&mut b, &m, 1, 300, 200);
+    place(&mut b, &m, 20, piece(450, 450, Owner::Player(7)));
+    run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+    let walk = Intent::Move {
+        piece: 20,
+        route: vec![p(450, 450), p(200, 750)],
+        expect: p(450, 450),
+    };
+    let events = run(&mut b, &m, Role::Player(7), &walk);
+    assert!(
+        matches!(events[0].kind, EventKind::Moved { .. }),
+        "{events:?}"
+    );
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(events[1].kind, to_mark);
+    // o aliado 6 é o único olho que vê a 3
+    let eye = || {
+        let (m, mut b) = chase_scene();
+        door(&mut b, &m, 1, DoorAction::Close);
+        place(&mut b, &m, 6, piece(900, 450, Owner::Master));
+        master(
+            &mut b,
+            &m,
+            &Intent::Ally {
+                piece: 6,
+                shows_intents: false,
+            },
+        );
+        assert!(ids(&view(&b, &m, None)).contains(&3));
+        run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+        (m, b)
+    };
+    for intent in [Intent::Unally { piece: 6 }, Intent::Remove { piece: 6 }] {
+        let (m, mut b) = eye();
+        let events = run(&mut b, &m, Role::Master, &intent);
+        assert_eq!(events.len(), 2, "{intent:?}");
+        assert_eq!(events[1].kind, to_mark, "{intent:?}");
+    }
+    // tirar a peça que segue: só a `removida`
+    let (m, mut b) = chase_scene();
+    run(&mut b, &m, Role::Player(7), &chase(follow));
+    let events = run(&mut b, &m, Role::Master, &Intent::Remove { piece: 1 });
+    assert_eq!(kinds_of(&events), vec![EventKind::Removed { piece: 1 }]);
+}
+
 fn to_mark_order() -> Order {
     Order::GoTo {
         dest: p(700, 450),
@@ -2415,6 +2476,68 @@ fn the_tick_bump_warns_the_master() {
     go(&mut b, 1, 450);
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
     assert_eq!(events.len(), 1, "{events:?}");
+}
+
+/// O `esbarrou` do contato no fim, sem barrar no caminho: a peça 1 do jogador e a 3 escondida do Mestre vão ao
+/// mesmo lugar e se encostam no assentamento do fim. A peça caída escondida no caminho da 2 não barra e não dá
+/// esbarrou, mesmo com a 2 terminando sobre ela.
+#[test]
+fn the_bump_of_the_settling_and_the_fallen() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(300, 750, Owner::Player(7)));
+    master(
+        &mut b,
+        &m,
+        &Intent::PlaceHidden {
+            piece: 3,
+            body: piece(300, 250, Owner::Master),
+        },
+    );
+    let mut lying = piece(400, 750, Owner::Master);
+    lying.standing = false;
+    master(
+        &mut b,
+        &m,
+        &Intent::PlaceHidden {
+            piece: 4,
+            body: lying,
+        },
+    );
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)],
+        },
+    );
+    let go = |id: u32, x: i32, y: i32| Intent::Order {
+        piece: id,
+        order: Order::GoTo {
+            dest: p(x, y),
+            speed: 200,
+            jump: false,
+        },
+    };
+    run(&mut b, &m, Role::Player(7), &go(1, 300, 350));
+    run(&mut b, &m, Role::Master, &go(3, 300, 350));
+    run(&mut b, &m, Role::Player(7), &go(2, 400, 750));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = b.pieces().get(1).map(|q| q.pos);
+    let bumps: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        bumps,
+        at.map(|pos| EventKind::Bumped {
+            piece: 1,
+            into: Bump::Piece(3),
+            pos
+        })
+        .into_iter()
+        .collect::<Vec<_>>(),
+        "{events:?}"
+    );
+    assert_eq!(b.pieces().get(2).map(|q| q.pos), Some(p(400, 750)));
 }
 
 /// O `esbarrou` da peça barrada que o assentamento do fim tira do lugar: no mundo B, a peça 2 para na escondida 5
