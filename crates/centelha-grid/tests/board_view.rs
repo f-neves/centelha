@@ -5,7 +5,7 @@
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
 use centelha_grid::board::preview::{board_of, preview};
-use centelha_grid::board::view::{Audience, LastSeen, View, project, seen};
+use centelha_grid::board::view::{Audience, LastSeen, View, project, seen, seen_now};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
@@ -2878,6 +2878,249 @@ fn the_tick_bump_warns_the_master() {
     assert_eq!(events.len(), 1, "{events:?}");
 }
 
+/// A cena da porta no Tick: o mapa dos testes de dois mundos (a sala com o canto atrás do muro baixo, fechado pela
+/// porta 6, que o grupo não vê), a peça 1 do jogador em (320, 160), ao sul do muro baixo, e a porta do canto
+/// fechada ou aberta. A ordem leva a 1 pela ponta do muro e para dentro do canto, pela porta.
+fn nook_scene(shut: bool) -> (Map, Board) {
+    nook_scene_in(NOOK, shut)
+}
+
+/// A [`nook_scene`] com o canto dado (a porta do canto trocada por uma secreta ou por uma janela).
+fn nook_scene_in(nook: &str, shut: bool) -> (Map, Board) {
+    let m = map_with(&format!("{WALLS}, {nook}"));
+    let mut b = Board::new(&m, Mode::Pgr);
+    if !shut {
+        door(&mut b, &m, NOOK_DOOR, DoorAction::Open);
+    }
+    place(&mut b, &m, 1, piece(320, 160, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (3, 12, 4)],
+        },
+    );
+    (m, b)
+}
+
+/// A porta fechada no Tick (ADR 0018, item 11, fatia c6): a peça 1 do jogador anda pela ponta do muro baixo até a
+/// porta do canto, que o grupo não via no começo do Tick, para encostada nela e ganha o `esbarrou` no muro, no
+/// número do Mestre, depois do `tick`; não narrado. No Tick seguinte, já encostada, não há outro. Com a porta
+/// aberta, a 1 passa e não há esbarrou. E com uma peça do grupo dentro do canto, que vê a porta, a 1 para nela sem
+/// esbarrou, como na porta vista.
+#[test]
+fn the_tick_door_bump_warns_the_master() {
+    let order = Intent::Order {
+        piece: 1,
+        order: Order::GoAlong {
+            path: vec![p(290, 55), p(100, 55)],
+            speed: 200,
+            jump: false,
+        },
+    };
+    let (m, mut b) = nook_scene(true);
+    assert!(
+        !seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &order);
+    let before = view(&b, &m, None);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = b.pieces().get(1).map(|q| q.pos);
+    assert_eq!(at, Some(p(230, 55)), "{events:?}");
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(matches!(events[0].kind, EventKind::TickClosed { .. }));
+    assert_eq!(
+        events[1].kind,
+        EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(230, 55)
+        }
+    );
+    assert_eq!(events[1].v, 2);
+    let after = view(&b, &m, Some(&before));
+    let told = centelha_grid::board::batch::narrate(Audience::Players, &b, &after, &events);
+    assert!(
+        told.iter()
+            .all(|k| matches!(k, EventKind::TickClosed { .. })),
+        "{told:?}"
+    );
+    // encostada desde o começo: sem outro
+    run(&mut b, &m, Role::Player(7), &order);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(events.len(), 1, "{events:?}");
+    // aberta: passa, sem esbarrou
+    let (m, mut b) = nook_scene(false);
+    run(&mut b, &m, Role::Player(7), &order);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert!(
+        b.pieces().get(1).is_some_and(|q| q.pos.x() < 230),
+        "{events:?}"
+    );
+    // vista por uma peça do grupo dentro do canto: para nela, sem esbarrou
+    let (m, mut b) = nook_scene(true);
+    place(&mut b, &m, 2, piece(60, 40, Owner::Player(8)));
+    assert!(
+        seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &order);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(230, 55)));
+    assert_eq!(events.len(), 1, "{events:?}");
+}
+
+/// A ordem que leva a peça 1 da [`nook_scene`] pela ponta do muro baixo até `(x, 55)`, rumo à porta do canto.
+fn into_nook(x: i32) -> Intent {
+    Intent::Order {
+        piece: 1,
+        order: Order::GoAlong {
+            path: vec![p(290, 55), p(x, 55)],
+            speed: 200,
+            jump: false,
+        },
+    }
+}
+
+/// A porta do canto no Tick, trocada por uma secreta ou por uma janela (fatia c6): a secreta não revelada é muro
+/// para o grupo e a janela barra sempre, então a peça 1 do jogador para encostada nela sem `esbarrou`. A secreta
+/// revelada (aberta à vista de uma peça do grupo, fechada e já fora da vista) dá o `esbarrou` como a porta comum.
+#[test]
+fn the_tick_door_bump_skips_the_secret_and_the_window() {
+    let secret = NOOK.replace(r#""secreta": false"#, r#""secreta": true"#);
+    let window = NOOK.replace(r#""tipo": "porta""#, r#""tipo": "janela""#);
+    for nook in [&secret, &window] {
+        let (m, mut b) = nook_scene_in(nook, true);
+        run(&mut b, &m, Role::Player(7), &into_nook(100));
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(230, 55)));
+        assert_eq!(events.len(), 1, "{nook} {events:?}");
+    }
+    // revelada: aberta pelo Mestre à vista da peça 2 dentro do canto, fechada, e a 2 tirada
+    let (m, mut b) = nook_scene_in(&secret, true);
+    place(&mut b, &m, 2, piece(60, 40, Owner::Player(8)));
+    for action in [DoorAction::Open, DoorAction::Close] {
+        door(&mut b, &m, NOOK_DOOR, action);
+    }
+    master(&mut b, &m, &Intent::Remove { piece: 2 });
+    assert!(
+        !seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &into_nook(100));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(230, 55)
+        }]
+    );
+}
+
+/// A folga do encosto na porta no Tick (fatia c6): a peça 1 do jogador que termina a 5 cm da porta do canto
+/// fechada não ganha `esbarrou`; a que termina a 1 cm, sim (a menos de 2 cm, a folga do arredondamento).
+#[test]
+fn the_tick_door_bump_slack() {
+    let (m, mut b) = nook_scene(true);
+    run(&mut b, &m, Role::Player(7), &into_nook(235));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(235, 55)));
+    assert_eq!(events.len(), 1, "{events:?}");
+    let (m, mut b) = nook_scene(true);
+    run(&mut b, &m, Role::Player(7), &into_nook(231));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(231, 55)
+        }]
+    );
+}
+
+/// A ordem dos `esbarrou` do Tick (fatia c6): a porta comum (muro 1) fica atrás do muro alto em x = 435, que tapa
+/// a vista do grupo. A peça 1 do jogador sobe rente à porta e para na 3 escondida, encostada nas duas: ganha o
+/// `esbarrou` na 3 e o na porta. A 2 do jogador, longe, para na 4 escondida. A sequência é a da peça do jogador,
+/// e, na mesma peça, a peça antes da porta.
+#[test]
+fn the_tick_bumps_in_order() {
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [435, 380], "ate": [435, 580], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(400, 620, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(100, 800, Owner::Player(8)));
+    for (id, x, y) in [(3, 470, 420), (4, 300, 800)] {
+        master(
+            &mut b,
+            &m,
+            &Intent::PlaceHidden {
+                piece: id,
+                body: piece(x, y, Owner::Master),
+            },
+        );
+    }
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5)],
+        },
+    );
+    assert!(!seen_now(&b, &m, Audience::Players).doors.contains(&1));
+    let go = |id: u32, path: Vec<Point>| Intent::Order {
+        piece: id,
+        order: Order::GoAlong {
+            path,
+            speed: 250,
+            jump: false,
+        },
+    };
+    run(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &go(1, vec![p(470, 620), p(470, 380)]),
+    );
+    run(&mut b, &m, Role::Player(8), &go(2, vec![p(260, 800)]));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = |id: u32| b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
+    let (at1, at2) = (at(1), at(2));
+    assert_eq!((at1, at2), (p(470, 470), p(250, 800)), "{events:?}");
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(3),
+                pos: at1
+            },
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Wall(1),
+                pos: at1
+            },
+            EventKind::Bumped {
+                piece: 2,
+                into: Bump::Piece(4),
+                pos: at2
+            },
+        ]
+    );
+}
+
 /// O `esbarrou` do contato no fim, sem barrar no caminho: a peça 1 do jogador e a 3 escondida do Mestre vão ao
 /// mesmo lugar e se encostam no assentamento do fim. A peça caída escondida no caminho da 2 não barra e não dá
 /// esbarrou, mesmo com a 2 terminando sobre ela.
@@ -3348,6 +3591,88 @@ proptest! {
         }
         if moved.is_empty() {
             prop_assert_eq!(&vlean, &va);
+        }
+    }
+
+    /// A porta fechada no Tick em dois mundos (fatia c6): o mundo A tem a porta do canto aberta, o B fechada, e o
+    /// grupo nunca a viu. As peças 1 e 2 do jogador recebem ordens sorteadas (ir a um ponto, ou pelo caminho que
+    /// contorna o muro baixo e entra no canto pela porta), as mesmas nos dois, e o Mestre fecha o Tick. A narração
+    /// do grupo é a mesma, o A nunca tem `esbarrou` na porta do canto, e o B só difere do A no lugar das peças com
+    /// um `esbarrou` nela. Sem esse esbarrou, os eventos dos dois são os mesmos.
+    #[test]
+    fn the_tick_door_in_two_worlds(
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        orders in prop::collection::vec((0..4_u8, 30..480_i32, 30..970_i32, 150..400_i32), 1..3),
+        nook in 30..200_i32,
+        start in prop_oneof![1 => Just(None), 3 => Just(Some((250, 170))), 1 => Just(Some((330, 230)))],
+    ) {
+        let (m, _, mut a) = two_worlds(&[], open, ally, false);
+        let (_, _, mut b) = two_worlds(&[], open, ally, true);
+        // a 3 do Mestre sai da frente do canto (em (300, 150) ela fecha a passagem pela ponta do muro baixo), e a
+        // peça 1 pode começar perto do canto, ao sul do muro baixo
+        to(&mut a, &m, 3, 420, 250);
+        to(&mut b, &m, 3, 420, 250);
+        if let Some((x, y)) = start {
+            to(&mut a, &m, 1, x, y);
+            to(&mut b, &m, 1, x, y);
+        }
+        let (p0a, p0b) = (view(&a, &m, None), view(&b, &m, None));
+        prop_assume!(!seen_now(&b, &m, Audience::Players).doors.contains(&NOOK_DOOR));
+        prop_assert_eq!(&p0a, &p0b);
+        for (k, &(kind, x, y, speed)) in orders.iter().enumerate() {
+            let (role, id) = if k == 0 { (Role::Player(7), 1) } else { (Role::Player(8), 2) };
+            let order = match kind {
+                0 => Order::GoTo { dest: p(x, y), speed, jump: false },
+                1 => Order::GoAlong { path: vec![p(x, y), p(400, 55), p(nook, 55)], speed, jump: false },
+                _ => Order::GoAlong { path: vec![p(310, 120), p(290, 55), p(nook, 55)], speed, jump: false },
+            };
+            let intent = Intent::Order { piece: id, order };
+            let (ea, eb) = (validate(&a, &m, role, &intent), validate(&b, &m, role, &intent));
+            prop_assert_eq!(ea.clone().map(|e| kinds_of(&e)), eb.clone().map(|e| kinds_of(&e)));
+            if let (Ok(ea), Ok(eb)) = (ea, eb) {
+                for e in &ea {
+                    prop_assert!(apply(&mut a, &m, e).is_ok());
+                }
+                for e in &eb {
+                    prop_assert!(apply(&mut b, &m, e).is_ok());
+                }
+            }
+        }
+        let movers: std::collections::BTreeSet<u32> = b.orders().iter().map(|(&id, _)| id).collect();
+        let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+        let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let told = |board: &Board, v: &View, events: &[Event]| {
+            centelha_grid::board::batch::narrate(Audience::Players, board, v, events)
+        };
+        let (va, vb) = (view(&a, &m, Some(&p0a)), view(&b, &m, Some(&p0b)));
+        let nook_bump = |e: &Event| matches!(e.kind, EventKind::Bumped { into: Bump::Wall(NOOK_DOOR), .. });
+        prop_assert!(!ea.iter().any(nook_bump), "{:?}", ea);
+        let bumped: std::collections::BTreeSet<u32> = eb
+            .iter()
+            .filter(|e| nook_bump(e))
+            .filter_map(|e| match e.kind {
+                EventKind::Bumped { piece, .. } => Some(piece),
+                _ => None,
+            })
+            .collect();
+        prop_assert!(bumped.is_subset(&movers), "{:?} {:?}", bumped, movers);
+        let mut moved = std::collections::BTreeSet::new();
+        for (&id, qa) in a.pieces().iter() {
+            let qb = b.pieces().get(id).copied();
+            prop_assert!(qb.is_some(), "{}", id);
+            if qb.is_some_and(|qb| qb.pos != qa.pos) {
+                moved.insert(id);
+            }
+        }
+        if moved.is_empty() {
+            let rest: Vec<Event> = eb.iter().filter(|e| !nook_bump(e)).cloned().collect();
+            prop_assert_eq!(kinds_of(&ea), kinds_of(&rest));
+            prop_assert_eq!(told(&a, &va, &ea), told(&b, &vb, &eb));
+        } else {
+            // o lugar só muda com o esbarrou na porta, e só nas peças que andavam
+            prop_assert!(!bumped.is_empty(), "{:?} {:?} {:?}", moved, ea, eb);
+            prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
         }
     }
 
