@@ -4,7 +4,7 @@
 // verdade. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
-//   abrir           o combate do passo 43 para o jogador 7: uma chamada só, com o token da sessão; o hash da vista é o da
+//   com sessão      o combate do passo 43 para o jogador 7: uma chamada só, com o token da sessão; o hash da vista é o da
 //                   fixture; a cena tem as peças da vista, com o rótulo de cada uma ("Sua peça 1", "Do grupo"), as marcas
 //                   e as portas; a fita só tem as peças do grupo; o clique escolhe a peça; e o WebAssembly baixado é o
 //                   comum e o do jogador, e nenhum do Mestre;
@@ -19,7 +19,7 @@ import { readFileSync } from 'node:fs';
 import { fakeUser } from './p2-sessao.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'abrir', 'não abre', 'abre na segunda', 'lugares', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -106,7 +106,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   ctx.session = { scenario: fakeAuth.register({ user: fakeUser('Bia') }), kind: 'valida' };
   const bank = installFakeSeat(fakeAuth);
 
-  if (viewer === 'abrir') {
+  if (viewer === 'com sessão') {
     const reply = openedAt(43);
     const c = bank.combat(id(0), reply);
     const page = await open(`?id=${id(0)}`);
