@@ -2699,6 +2699,22 @@ fn read_previous(previous_json: &str, key: &Key, audience: Audience) -> Result<O
     Ok(Some(renumber_view(&v, &|n| to_engine(key, audience, n))))
 }
 
+/// O mapa dos jogadores no estado do instantâneo (ADR 0018, item 12): as secretas não reveladas viram muro,
+/// juntas aos vizinhos, e as reveladas viram porta comum, com a numeração dos muros do mapa dos jogadores
+/// ([`crate::door::Doors::players_map`]), a mesma que a vista, a prévia e a [`player_intent`] usam. Devolve
+/// `{"mapa":{...}}`, o texto do `mapa.json` na versão 4, ou `{"erro","frase"}` com `mapa_invalido`,
+/// `instantaneo_invalido` ou `mapa_errado`. O estado das portas não vai no mapa (todas no estado inicial do
+/// mapa): o grupo sabe o estado de agora pela vista.
+pub fn players_map(snapshot: &[u8], map_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let map = read_map(map_json)?;
+        let board = Board::read(snapshot, &map)?;
+        let text = board.doors().players_map(&map).0.to_json();
+        Ok(format!(r#"{{"mapa":{text}}}"#))
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
 /// A vista da audiência (`jogadores`) no estado do instantâneo, com a memória da vista anterior
 /// (`previous_json`, a `vista` que esta chamada devolveu da última vez, ou `""` sem ela: a primeira vez, ou
 /// quando o servidor a perdeu, e a vista sai sem memória), nos números da audiência pela chave do combate

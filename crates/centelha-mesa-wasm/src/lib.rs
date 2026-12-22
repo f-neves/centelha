@@ -1,7 +1,8 @@
 //! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
 //! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer`,
-//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero`, `peca_do_numero` e `intencao_jogador`, do ADR 0018),
-//! sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
+//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero`, `peca_do_numero`, `intencao_jogador` e
+//! `mapa_jogadores`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os
+//! instantâneos em bytes
 //! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
 //! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
 //! (`tools/mesa/fixtures.mjs`).
@@ -114,6 +115,13 @@ pub mod server {
     #[wasm_bindgen(js_name = peca_do_numero)]
     pub fn piece_of_number(key_hex: &str, audience: &str, number: u32) -> String {
         wire::piece_of_number(key_hex, audience, number)
+    }
+
+    /// O mapa dos jogadores no estado do instantâneo, com as secretas não reveladas como muro: o
+    /// `wire::players_map`. É o mapa que vai ao navegador do jogador.
+    #[wasm_bindgen(js_name = mapa_jogadores)]
+    pub fn players_map(snapshot: &[u8], map_json: &str) -> String {
+        wire::players_map(snapshot, map_json)
     }
 
     /// O lote aplicado à vista, como o navegador do jogador faz: o `wire::apply_batch`. Fica aqui para as fixtures

@@ -1675,6 +1675,86 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
             format!("jogador/{case}.json"),
             format!(
                 r#"{{"chamada":"intencao_jogador","instantaneo_passo":4,"papel":"{role}","chave":"{key}","intencao_texto":{intent},"resposta":{reply}}}"#
+/// O mapa dos jogadores pela chamada do servidor (ADR 0018, item 12): no começo e no fim da partida, sem secreta
+/// revelada, é byte a byte o `mapa-jogadores.json` que a prévia usa; com a secreta revelada pelo Mestre no passo 4
+/// (`antes`), ela vira porta comum; e as duas falhas, o instantâneo de outro mapa e o que não se lê.
+fn players_maps(s: &Scene) -> BTreeMap<String, String> {
+    let mut files = BTreeMap::new();
+    let map = Map::from_json(&s.map_json).unwrap_or_else(|e| bad(&format!("{e}")));
+    let last = s.snapshots.len() - 1;
+    for n in [0, 4, last] {
+        let reply = wire::players_map(&s.snapshots[n], &s.map_json);
+        let board = Board::decode(&s.snapshots[n]).unwrap_or_else(|e| bad(&format!("{e}")));
+        let players = board.doors().players_map(&map).0.to_json();
+        assert_eq!(reply, format!(r#"{{"mapa":{players}}}"#), "passo {n}");
+        files.insert(
+            format!("mapa-jogadores/{n:02}.json"),
+            format!(r#"{{"chamada":"mapa_jogadores","instantaneo_passo":{n},"resposta":{reply}}}"#),
+        );
+    }
+    let reveal = intent_to_json(&Intent::Door {
+        piece: None,
+        wall: 2,
+        action: DoorAction::Reveal,
+    })
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let revealed = json(&wire::intent(
+        &s.snapshots[4],
+        &s.map_json,
+        "mestre",
+        &reveal,
+    ));
+    let snap = b64_decode(
+        revealed["instantaneo"]
+            .as_str()
+            .unwrap_or_else(|| bad(&format!("revelar: {revealed}"))),
+    );
+    let reply = wire::players_map(&snap, &s.map_json);
+    let before = json(&wire::players_map(&s.snapshots[4], &s.map_json));
+    let after = json(&reply);
+    let doors = |v: &Value| {
+        v["mapa"]["muros"]
+            .as_array()
+            .map_or(0, |l| l.iter().filter(|w| w.get("tipo").is_some()).count())
+    };
+    assert_eq!(doors(&after), doors(&before) + 1, "{reply}");
+    files.insert(
+        "mapa-jogadores/revelada.json".to_string(),
+        format!(
+            r#"{{"chamada":"mapa_jogadores","instantaneo_passo":4,"antes":{{"papel":"mestre","intencao":{reveal}}},"resposta":{reply}}}"#
+        ),
+    );
+    // o instantâneo de outro mapa: o mesmo mapa com outro nome
+    let other = s
+        .map_json
+        .replacen(r#""nome":"Sala da mesa""#, r#""nome":"Outra sala""#, 1);
+    assert_ne!(other, s.map_json);
+    for (name, snap, map_json, code) in [
+        (
+            "outro-mapa",
+            s.snapshots[4].as_slice(),
+            other.as_str(),
+            "mapa_errado",
+        ),
+        (
+            "instantaneo-invalido",
+            &[1_u8, 2, 3][..],
+            s.map_json.as_str(),
+            "instantaneo_invalido",
+        ),
+    ] {
+        let reply = wire::players_map(snap, map_json);
+        assert_eq!(json(&reply)["erro"], code, "{name}: {reply}");
+        let map_text = if map_json == s.map_json {
+            "null".to_string()
+        } else {
+            map_json.to_string()
+        };
+        files.insert(
+            format!("recusas/mapa-jogadores-{name}.json"),
+            format!(
+                r#"{{"chamada":"mapa_jogadores","instantaneo_base64":"{}","mapa_outro":{map_text},"resposta":{reply}}}"#,
+                wire::base64(snap)
             ),
         );
     }
@@ -1813,6 +1893,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(numbers(&s));
     files.extend(previews(&s));
     files.extend(players(&s));
+    files.extend(players_maps(&s));
     files.extend(s.files);
     files
 }

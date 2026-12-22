@@ -7,7 +7,7 @@
 // e passa pelas chamadas cada fixture com resposta de
 // `crates/centelha-grid/tests/fixtures/mesa/`, como o `LEIA-ME.md` de lá
 // descreve: o cenário em ordem (o instantâneo de entrada, o `base_passo` e o
-// histórico), as recusas, as aceitas, as vistas, os lotes, o número e a intenção do jogador. Cada resposta tem de ser o texto exato da
+// histórico), as recusas, as aceitas, as vistas, os lotes, o número, a intenção e o mapa dos jogadores. Cada resposta tem de ser o texto exato da
 // fixture; e o `JSON.stringify` da `resposta` lida também, que é o que o
 // LEIA-ME promete ao servidor. Para na primeira diferença, com o arquivo e o
 // byte.
@@ -148,6 +148,9 @@ for (const name of list('recusas')) {
     );
   } else if (r.chamada === 'aplicar_lote') {
     got = mesa.aplicar_lote(JSON.stringify(r.vista), r.lote_texto);
+  } else if (r.chamada === 'mapa_jogadores') {
+    const other = r.mapa_outro === null ? map : JSON.stringify(r.mapa_outro);
+    got = mesa.mapa_jogadores(bytes(r.instantaneo_base64), other);
   } else if (r.chamada === 'desfazer') {
     got = mesa.desfazer(
       snapshots[r.base_passo],
@@ -244,4 +247,24 @@ for (const name of list('jogador')) {
   check(file, text, mesa.intencao_jogador(snapshots[j.instantaneo_passo], map, j.papel, intent, j.chave));
 }
 
+// O mapa dos jogadores no estado de um passo (ou depois da intenção do Mestre em `antes`); sem secreta revelada,
+// é o `mapa-jogadores.json` da prévia, byte a byte.
+const playersMap = read('', 'mapa-jogadores.json');
+for (const name of list('mapa-jogadores')) {
+  const file = `mapa-jogadores/${name}`;
+  const text = read('mapa-jogadores', name);
+  const p = JSON.parse(text);
+  if (p.chamada !== 'mapa_jogadores') fail(`${file}: chamada desconhecida ${p.chamada}`);
+  let snap = snapshots[p.instantaneo_passo];
+  if (p.antes !== undefined) {
+    const r = JSON.parse(mesa.intencao(snap, map, p.antes.papel, JSON.stringify(p.antes.intencao)));
+    if (r.instantaneo === undefined) fail(`${file}: a intenção de antes foi recusada`);
+    snap = bytes(r.instantaneo);
+  }
+  const reply = check(file, text, mesa.mapa_jogadores(snap, map));
+  if (p.antes === undefined) {
+    same(`${file} (mapa-jogadores.json)`, JSON.stringify(reply.mapa), playersMap);
+    checked += 1;
+  }
+}
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);
