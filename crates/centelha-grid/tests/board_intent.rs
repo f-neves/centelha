@@ -679,20 +679,21 @@ fn the_off_beat_move_stops_at_the_hidden() {
             paid,
             EventKind::Moved {
                 piece: 1,
-                path: vec![p(300, 200), p(300, 350)],
-                cost: 150_000,
+                path: vec![p(300, 200), p(300, 348)],
+                cost: 148_000,
             },
             EventKind::Bumped {
                 piece: 1,
                 into: Bump::Piece(9),
-                pos: p(300, 350),
+                pos: p(300, 348),
             },
         ])
     );
-    // aplicado: a peça para encostada, e a dívida é a da rota pedida (280 cm são 3 metros começados)
+    // aplicado: a peça para junto dela (a 1,5 cm ou mais de encostar, a folga do que o jogador não vê), e a dívida
+    // é a da rota pedida (280 cm são 3 metros começados)
     let mut after = b.clone();
     run(&mut after, &m, me, &down).unwrap_or_else(|why| bad(&format!("{why}")));
-    assert_eq!(after.pieces().get(1).map(|q| q.pos), Some(p(300, 350)));
+    assert_eq!(after.pieces().get(1).map(|q| q.pos), Some(p(300, 348)));
     let mut whole = a.clone();
     run(&mut whole, &m, me, &down).unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(after.clock().debt(1), whole.clock().debt(1));
