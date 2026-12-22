@@ -11,8 +11,9 @@
 //      até o mais antigo enquanto o motor responde `base_antiga`; `refazer`
 //      quando o instantâneo gravado não serve);
 //   5. projeta para os jogadores (`filtrar`, ADR 0018) sobre o estado novo, com a
-//      vista que o banco guardou; falha da projeção recusa tudo, sem gravar;
-//   6. grava pelo `grid_anexar_com_vista` (os eventos e a projeção, numa
+//      vista que o banco guardou, e refaz o mapa deles se uma secreta pode ter sido
+//      revelada; falha da projeção recusa tudo, sem gravar;
+//   6. grava pelo `grid_anexar_com_mapa` (os eventos e a projeção, numa
 //      transação); se outro passou na frente (`conflito`), recarrega (inclusive a
 //      vista) e tenta de novo até o prazo;
 //   7. junta à resposta os avisos: o `esbarrou` numa peça que o Mestre anotou.
@@ -22,7 +23,7 @@
 // refazer e o que se grava.
 
 import { deBase64 } from "./motor.ts";
-import { ErroProjecao, projetar } from "./projecao.ts";
+import { ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
 import { ErroBanco } from "./banco.ts";
 import type { Aviso, Banco, Carga, Evento, Gravacao, Motor, Resposta, RespostaMotor } from "./tipos.ts";
 
@@ -84,7 +85,7 @@ function lerMotor(texto: string): RespostaMotor {
   return JSON.parse(texto);
 }
 
-/** Abre o combate no mapa, com o sistema `pgr` ou `simplificado`. */
+/** Abre o combate no mapa, com o sistema `pgr` ou `simplificado`, já com a vista e o mapa dos jogadores. */
 export async function novoCombate(
   deps: Deps,
   usuario: string,
@@ -101,14 +102,28 @@ export async function novoCombate(
   const resposta = lerMotor(deps.motor.novo_combate(texto, p.sistema));
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
   if ("erro" in resposta) return erro(500, "motor");
-  const criado = await deps.banco.criarCombate(
+  let paraJogadores;
+  try {
+    paraJogadores = {
+      ...primeiraVista(deps.motor, texto, resposta.instantaneo),
+      mapaJogadores: mapaDosJogadores(deps.motor, texto, resposta.instantaneo),
+    };
+  } catch (e) {
+    if (!(e instanceof ErroProjecao)) throw e;
+    console.error(`mesa-intencao: projecao ${e.codigo}`);
+    return erro(500, "projecao");
+  }
+  // O texto do motor pode ser um pouco maior que o do editor.
+  if (codificar.encode(paraJogadores.mapaJogadores).length > deps.config.tetoMapa) return erro(413, "mapa_grande");
+  const criado = await deps.banco.abrirCombate({
     usuario,
-    p.mesa,
-    p.mapa,
-    p.sistema,
-    resposta.instantaneo,
-    resposta.hash,
-  );
+    mesa: p.mesa,
+    mapa: p.mapa,
+    sistema: p.sistema,
+    instantaneo: resposta.instantaneo,
+    hash: resposta.hash,
+    ...paraJogadores,
+  });
   return { status: 201, corpo: { combate: criado.id, seq: criado.seq, hash: criado.hash } };
 }
 
@@ -304,8 +319,12 @@ export function prepararGravacao(
   const eventos = resposta.eventos ?? [];
   if (eventos.length === 0) return "motor_sem_eventos";
   let projecao;
+  let mapaJogadores: string | null = null;
   try {
     projecao = projetar(deps.motor, carga, carga.mapa, resposta.instantaneo, eventos);
+    if (!carga.tem_mapa || mexeNoMapa(eventos)) {
+      mapaJogadores = mapaDosJogadores(deps.motor, carga.mapa, resposta.instantaneo);
+    }
   } catch (e) {
     if (!(e instanceof ErroProjecao)) throw e;
     console.error(`mesa-intencao: projecao ${e.codigo}`);
@@ -321,6 +340,7 @@ export function prepararGravacao(
     lote: projecao.lote,
     vista: projecao.vista,
     hashVisao: projecao.hashVisao,
+    mapaJogadores,
   };
 }
 

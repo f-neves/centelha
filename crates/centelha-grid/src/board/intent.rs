@@ -37,7 +37,7 @@ pub const EVENT_VERSION: u8 = 1;
 /// O máximo de pontos de uma rota (o começo incluído).
 pub const ROUTE_MAX: usize = 256;
 
-/// Quem pede. Na função, o servidor o monta pelo banco (o JWT só diz quem é o usuário), nunca pelo corpo do pedido.
+/// Quem pede. Na função, vem do banco, pela conta do JWT, nunca do corpo do pedido.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Role {
     /// O Mestre.

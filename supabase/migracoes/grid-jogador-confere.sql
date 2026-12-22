@@ -9,7 +9,7 @@ funcoes(assinatura, quem) as (values
   ('public.grid_contar_pedido(uuid,uuid)', 'ninguem'),
   ('public.grid_jogada_feita(uuid,uuid,uuid)', 'ninguem'),
   ('public.grid_carregar_jogador(uuid,uuid,uuid,boolean)', 'servidor'),
-  ('public.grid_anexar_do_jogador(uuid,bigint,uuid,uuid,jsonb,text,text,boolean,text,text,text)', 'servidor'),
+  ('public.grid_anexar_do_jogador(uuid,bigint,uuid,uuid,jsonb,text,text,boolean,text,text,text,text)', 'servidor'),
   ('public.grid_jogadores_da_mesa(uuid)', 'navegador'),
   ('public.grid_abrir_do_jogador(uuid)', 'navegador'))
 select 'tabela ' || t.nome || ' existe com a RLS ligada e sem política' as item,

@@ -106,6 +106,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | intenção (o que o navegador pede à mesa) | `Intent` | | validada por `validate`, que devolve os eventos ou a recusa (`Refusal`) |
 | evento da mesa | `Event` / `EventKind` | | `tipo` no JSON: `colocada`, `retirada`, `movida`, `reposicionada`, `virada`, `relogio`, `porta`... |
 | papel (o Mestre ou um jogador) | `Role` (`Master`, `Player`) | | vem do banco, pela conta do JWT, nunca do corpo do pedido |
+| o mapa dos jogadores no banco (o texto, a versão, a mensagem) | `grid_mapa_jogadores`, `mseq`, evento `mapa` (`m`, `a`, `t`) | | nomes do banco; ao lado do `aseq` (a vista) e do `nseq` (nome e arte). CONTRACTS, "O mapa dos jogadores" |
 | o jogador na mesa (o N, a jogada, a ação e a chave de abrir) | `grid_jogador` (`n`), `grid_jogada`, `?acao=jogada`, `MESA_JOGADOR` | | nomes do banco e da função, em português; o N é o do `jogador:N`. CONTRACTS, "O jogador na mesa" e "A jogada" |
 | reposicionar (o Mestre põe a peça noutro lugar, sem caminho) | `Intent::Reposition` / `EventKind::Repositioned` | | mantém o tempo da peça no relógio |
 | ordem do Tick (o movimento pedido para o Tick) | `Intent::Order` / `EventKind::Ordered` / `Board::orders` | | a ordem é `tick::Order`; vale no fechamento |
