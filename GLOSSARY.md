@@ -136,6 +136,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | teto da intenção do jogador | `MAX_PLAYER_INTENT_BYTES` | | 8 KiB; acima, `intencao_grande` |
 | renumerar a intenção (da audiência ao motor) | `renumber_intent` (`board::number`) | | a peça, a peça da `porta` e o `alvo` da ordem |
 | não é jogador, intenção grande, erro do servidor | `"nao_e_jogador"`, `"intencao_grande"`, `"erro_do_servidor"` | | os códigos da `intencao_jogador`; `erro_do_servidor` só no bloco `jogador`, no lugar da falha do servidor |
+| mapa dos jogadores (a chamada) | `players_map` / `mapa_jogadores` | | ADR 0018, item 12: o mapa com as secretas não reveladas como muro, o que vai ao navegador do jogador |
 | aliado (na vista) | `SeenPiece::ally` / `"aliado"` | | ADR 0018, fatia c3: a marca da peça à vista que é aliada do grupo, com ou sem as intenções |
 | modo (da vista) | `mode` / `"modo"` | | `"pgr"` ou `"simplificado"`, o sistema do combate, que a prévia precisa para as recusas do relógio |
 | código da recusa | `refusal_code` | | estável, em português com sublinhado |

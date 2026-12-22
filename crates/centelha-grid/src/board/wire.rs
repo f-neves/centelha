@@ -2701,7 +2701,7 @@ fn read_previous(previous_json: &str, key: &Key, audience: Audience) -> Result<O
 
 /// O mapa dos jogadores no estado do instantâneo (ADR 0018, item 12): as secretas não reveladas viram muro,
 /// juntas aos vizinhos, e as reveladas viram porta comum, com a numeração dos muros do mapa dos jogadores
-/// ([`crate::door::Doors::players_map`]), a mesma que a vista, a prévia e a [`player_intent`] usam. Devolve
+/// ([`crate::door::Doors::players_map`]), a mesma que a vista, a prévia e a intenção do jogador usam. Devolve
 /// `{"mapa":{...}}`, o texto do `mapa.json` na versão 4, ou `{"erro","frase"}` com `mapa_invalido`,
 /// `instantaneo_invalido` ou `mapa_errado`. O estado das portas não vai no mapa (todas no estado inicial do
 /// mapa): o grupo sabe o estado de agora pela vista.

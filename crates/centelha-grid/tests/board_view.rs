@@ -1055,6 +1055,87 @@ fn three_secrets_in_one_wall_revealed_one_at_a_time() {
     }
 }
 
+/// O mapa dos jogadores em dois mundos (a chamada `mapa_jogadores`): a parede em x = 500 com a porta comum de 400
+/// a 500 e o resto muro, contra a mesma parede com secretas não reveladas em lugares diferentes (uma, duas
+/// coladas, uma aberta pelo Mestre antes de haver jogador, uma no outro trecho), dá o mesmo texto, byte a byte,
+/// e com a mesma numeração. Revelada, a secreta muda o mapa dos jogadores, e só ela.
+#[test]
+fn the_players_map_in_two_worlds() {
+    let wall = |a: i32, z: i32| {
+        format!(r#"{{"de": [500, {a}], "ate": [500, {z}], "espessura": 10, "tapa": true}}"#)
+    };
+    let secret = |a: i32, z: i32| {
+        format!(
+            r#"{{"de": [500, {a}], "ate": [500, {z}], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": true, "quem_abre": "todos"}}"#
+        )
+    };
+    let common = r#"{"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": false, "quem_abre": "todos"}"#;
+    let call = |m: &Map, open: &[usize], reveal: &[usize]| {
+        let mut b = Board::new(m, Mode::Pgr);
+        for &w in open {
+            door(&mut b, m, w, DoorAction::Open);
+        }
+        for &w in reveal {
+            door(&mut b, m, w, DoorAction::Reveal);
+        }
+        place(&mut b, m, 1, piece(200, 450, Owner::Player(7)));
+        let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+        wire::players_map(&snap, &m.to_json())
+    };
+    let plain = map_with(&format!("{}, {common}, {}", wall(0, 400), wall(500, 1000)));
+    let want = call(&plain, &[], &[]);
+    assert!(want.starts_with(r#"{"mapa":{"#), "{want}");
+    let one = map_with(&format!(
+        "{}, {common}, {}, {}",
+        wall(0, 400),
+        secret(500, 600),
+        wall(600, 1000)
+    ));
+    let two = map_with(&format!(
+        "{}, {common}, {}, {}, {}",
+        wall(0, 400),
+        secret(500, 550),
+        secret(550, 600),
+        wall(600, 1000)
+    ));
+    let other_side = map_with(&format!(
+        "{}, {}, {}, {common}, {}",
+        wall(0, 100),
+        secret(100, 200),
+        wall(200, 400),
+        wall(500, 1000)
+    ));
+    assert_eq!(call(&one, &[], &[]), want, "uma secreta");
+    assert_eq!(call(&one, &[2], &[]), want, "uma secreta aberta");
+    assert_eq!(call(&two, &[], &[]), want, "duas coladas");
+    assert_eq!(call(&two, &[2, 3], &[]), want, "duas coladas abertas");
+    assert_eq!(call(&other_side, &[1], &[]), want, "no outro trecho");
+    // revelada, a secreta vira porta, e a outra segue muro
+    let revealed = call(&two, &[], &[2]);
+    assert_ne!(revealed, want);
+    let doors = |text: &str| -> Vec<(i64, i64)> {
+        let v: serde_json::Value =
+            serde_json::from_str(text).unwrap_or_else(|e| bad(&format!("{e}")));
+        v["mapa"]["muros"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .filter(|w| w.get("tipo").is_some())
+            .map(|w| {
+                (
+                    w["de"][1].as_i64().unwrap_or(-1),
+                    w["ate"][1].as_i64().unwrap_or(-1),
+                )
+            })
+            .collect()
+    };
+    assert_eq!(doors(&want), [(400, 500)]);
+    assert_eq!(doors(&revealed), [(400, 500), (500, 550)]);
+}
+
 /// O JSON da vista: canônico, lido e escrito de novo dá o mesmo texto, e a leitura é estrita.
 #[test]
 fn the_view_json() {

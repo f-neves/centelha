@@ -41,6 +41,7 @@ As chamadas:
 | `filtrar(vista_anterior_json, instantaneo, mapa_json, audiencia, eventos_json)` (ADR 0018, fatia b) | `{"lote","vista","hash_visao"}` (o `lote` pode ser `null`) ou `{"erro","frase"}` |
 | `aplicar_lote(vista_json, lote_json)` (ADR 0018, fatia b; para as fixtures) | `{"vista","hash_visao"}` ou `{"erro","frase"}` |
 | `intencao_jogador(instantaneo, mapa_json, papel, intencao_json, chave)` (ADR 0018, item 11, fatia c5) | `{"eventos":[...],"hash","instantaneo","jogador":{"ok":true}}` ou `{"recusa","frase","jogador":{"recusa","frase"}}` |
+| `mapa_jogadores(instantaneo, mapa_json)` (ADR 0018, item 12) | `{"mapa":{...}}` (o mapa dos jogadores, o que vai ao navegador do jogador) ou `{"erro","frase"}` |
 
 - O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
 - O `papel` é `mestre` ou `jogador:N`, montado pelo servidor a partir do banco: o JWT só diz quem é o usuário.
