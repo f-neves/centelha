@@ -18,6 +18,7 @@ use centelha_grid::geometry::COORD_MAX;
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
+use centelha_grid::path::check_path;
 use centelha_grid::sight::Viewer;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
@@ -2359,6 +2360,23 @@ fn same_or_stops(
                 };
                 prop_assert!(validate(b, m, Role::Master, &again).is_ok(), "{:?}", path);
             }
+            // a parada é no contato com o que o esbarrou aponta: a peça ou a porta a até `SLACK` cm da borda da
+            // peça que andou (o passo de 1 cm no eixo mais longo, o arredondamento e o recuo)
+            const SLACK: i32 = 4;
+            if let Some(EventKind::Bumped { piece, into, pos }) = y.last() {
+                let me = b.pieces().get(*piece).map_or(0, |q| q.radius);
+                let touching = match into {
+                    Bump::Piece(q) => b.pieces().get(*q).is_some_and(|q| {
+                        let d =
+                            f64::from(pos.x() - q.pos.x()).hypot(f64::from(pos.y() - q.pos.y()));
+                        d <= f64::from(me + q.radius + SLACK)
+                    }),
+                    Bump::Wall(w) => m.walls().get(*w).is_some_and(|w| {
+                        check_path(me + SLACK, &[*pos, *pos], &[*w], &[], &[]).is_err()
+                    }),
+                };
+                prop_assert!(touching, "{:?} {:?}", intent, y);
+            }
         }
         (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
     }
@@ -2878,6 +2896,49 @@ fn the_tick_bump_warns_the_master() {
     assert_eq!(events.len(), 1, "{events:?}");
 }
 
+/// O corte da rota com uma peça tangenciada antes do contato (o caso do CI de 22/12/2026): a rota da 20 passa de
+/// raspão pelo aliado escondido 4, a 50,04 cm da reta, sem invadir, e bate na 5 escondida mais adiante. A peça
+/// para encostada na 5, com o `esbarrou` nela: a 4, que a rota exata não invade, não entra na busca do contato,
+/// mesmo que a reta até um ponto arredondado ao centímetro a invada por menos de meio centímetro.
+#[test]
+fn the_cut_ignores_the_grazed_piece() {
+    let (m, a, b) = two_worlds(&[(100, 900, true)], false, 2, false);
+    let intent = Intent::Move {
+        piece: 20,
+        route: vec![p(150, 450), p(85, 213), p(109, 914)],
+        expect: p(150, 450),
+    };
+    let whole =
+        validate(&a, &m, Role::Player(7), &intent).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert!(
+        matches!(&whole[..], [Event { kind: EventKind::Moved { path, .. }, .. }] if path.last() == Some(&p(109, 914))),
+        "{whole:?}"
+    );
+    let cut =
+        validate(&b, &m, Role::Player(7), &intent).unwrap_or_else(|why| bad(&format!("{why}")));
+    let [
+        Event {
+            kind: EventKind::Moved { path, .. },
+            ..
+        },
+        Event {
+            kind:
+                EventKind::Bumped {
+                    piece: 20,
+                    into: Bump::Piece(5),
+                    pos,
+                },
+            ..
+        },
+    ] = &cut[..]
+    else {
+        bad(&format!("{cut:?}"))
+    };
+    assert_eq!(path.last(), Some(pos));
+    // encostada na 5 (em (100, 900), os dois raios de 25): entre 50 e 52 cm do centro dela
+    let d = f64::from(pos.x() - 100).hypot(f64::from(pos.y() - 900));
+    assert!((50.0..52.0).contains(&d), "{pos:?} {d}");
+}
 /// A cena da porta no Tick: o mapa dos testes de dois mundos (a sala com o canto atrás do muro baixo, fechado pela
 /// porta 6, que o grupo não vê), a peça 1 do jogador em (320, 160), ao sul do muro baixo, e a porta do canto
 /// fechada ou aberta. A ordem leva a 1 pela ponta do muro e para dentro do canto, pela porta.
@@ -3292,8 +3353,9 @@ fn the_bump_survives_the_settling() {
     assert!(far, "{at:?}");
 }
 
+// A rota em dois mundos roda mais casos que as outras provas: o corte da rota depende de raspões raros.
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(ProptestConfig::with_cases(384))]
 
     /// A rota do jogador em dois mundos (fatia c2): os mundos do alvo da ordem. Cada rota sorteada é recusada nos dois
     /// com a mesma recusa, ou aceita nos dois; no B, a aceita pode parar antes, com o esbarrou, numa peça que só o B
@@ -3318,6 +3380,10 @@ proptest! {
             same_or_stops(&m, (&a, &b), &intent, &|q| matches!(q, Bump::Piece(q) if *q >= 5))?;
         }
     }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
 
     /// A porta fechada fora da vista em dois mundos (fatia c3): o mundo A tem a porta do canto aberta, o B fechada,
     /// e a vista do grupo é a mesma nos dois (o grupo nunca viu a porta). Cada rota sorteada é recusada nos dois com
