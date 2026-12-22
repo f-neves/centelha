@@ -1675,6 +1675,12 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
             format!("jogador/{case}.json"),
             format!(
                 r#"{{"chamada":"intencao_jogador","instantaneo_passo":4,"papel":"{role}","chave":"{key}","intencao_texto":{intent},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
 /// O mapa dos jogadores pela chamada do servidor (ADR 0018, item 12): no começo e no fim da partida, sem secreta
 /// revelada, é byte a byte o `mapa-jogadores.json` que a prévia usa; com a secreta revelada pelo Mestre no passo 4
 /// (`antes`), ela vira porta comum; e as duas falhas, o instantâneo de outro mapa e o que não se lê.
