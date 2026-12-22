@@ -54,13 +54,11 @@ impl People {
     /// O servidor gravou o nome (vazio, os jogadores não veem nome).
     pub fn named(&mut self, piece: u32, name: &str) {
         self.forget(piece);
-        if !name.is_empty() {
-            self.names.push(Notice {
-                seq: 0,
-                piece,
-                text: name.to_owned(),
-            });
-        }
+        self.names.push(Notice {
+            seq: 0,
+            piece,
+            text: name.to_owned(),
+        });
     }
 
     /// O que o servidor tem agora.

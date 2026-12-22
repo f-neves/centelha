@@ -794,6 +794,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: os jogadores veem Capitão.' });
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
+    // o rótulo no tabuleiro também muda, sem esperar outro evento
+    if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Peça 3 · Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
     await typeName(page, 'é'.repeat(81));
     await nameIs(page, 'o nome longo demais', { gravar: false });
     // o rascunho não passa para outra peça
@@ -1044,9 +1046,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   if (viewer === 'rede dono e nome') {
     const HTML = '<img src=x onerror="window.__injetado=1">Beto';
+    // na lista e nos rótulos o nome aparece cortado em 40 letras; gravado, fica inteiro
+    const SHOWN = `${HTML.slice(0, 40)}…`;
     const page = await openNet(4, { still: true, people: [['Ana', true], [HTML, true], ['Caio', false]], looks: { 3: { nome: { modo: 'proprio', texto: 'Lobo' }, arte: { modo: 'outra', ref: 'x.webp' } } } });
     if (!page) return '';
-    await ownersAre(page, 'a lista do banco', [['', 'Mestre'], ['1', 'Ana'], ['2', HTML]]);
+    await ownersAre(page, 'a lista do banco', [['', 'Mestre'], ['1', 'Ana'], ['2', SHOWN]]);
     if (await ev(page, '!!window.__injetado')) problem('o nome da conta virou HTML');
     if (!(await choose(page, 3))) return '';
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Lobo.') problem(`o nome do banco: ${JSON.stringify(await labelOf(page))}`);
@@ -1056,7 +1060,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'o nome de outra tela', { linha: true, nome: 'Loba' });
     await typeName(page, HTML);
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: os jogadores veem ${HTML}.` });
+    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: os jogadores veem ${SHOWN}.` });
     if (JSON.stringify(mock.looks.get(3)) !== JSON.stringify({ nome: { modo: 'proprio', texto: HTML }, arte: { modo: 'outra', ref: 'x.webp' } })) problem(`o que a função recebeu: ${JSON.stringify(mock.looks.get(3))}`);
     if (await ev(page, '!!window.__injetado')) problem('o nome da peça virou HTML');
     // a peça de que o banco recusa o nome: a frase dele
@@ -1067,7 +1071,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // quem entrou na mesa agora aparece ao abrir a lista
     mock.people.push(['Duda', true]);
     await ev(page, "document.getElementById('mesa-por-dono').focus()");
-    await ownersAre(page, 'quem entrou depois', [['', 'Mestre'], ['1', 'Ana'], ['2', HTML], ['4', 'Duda']]);
+    await ownersAre(page, 'quem entrou depois', [['', 'Mestre'], ['1', 'Ana'], ['2', SHOWN], ['4', 'Duda']]);
     if (mock.calls.length || mock.problems.length) problem(`o nome virou intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
     return `${mock.looks.size} nome`;
   }

@@ -28,7 +28,7 @@ use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
-use crate::combat::{self, capital, comma, ids_of};
+use crate::combat::{self, capital, comma, ids_of, shown_name};
 use crate::scene::{Art, Scene};
 
 mod links;
@@ -984,7 +984,7 @@ pub fn label(id: u32, who: &str, hidden: bool, ally: Option<bool>) -> String {
     let mut t = format!("Peça {id}");
     if !who.is_empty() {
         t.push_str(" · ");
-        t.push_str(who);
+        t.push_str(&shown_name(who));
     }
     if hidden {
         t.push_str(" · escondida");

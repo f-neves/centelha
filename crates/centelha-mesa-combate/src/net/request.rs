@@ -325,14 +325,14 @@ pub fn read_page(r: &Response) -> Result<Page, String> {
     })
 }
 
-/// Os nomes das peças na forma que a tela lê: a peça e o nome. A de nome oculto fica de fora.
+/// Os nomes das peças na forma que a tela lê: a peça e o nome. A de nome oculto não tem texto, e fica de fora.
 #[must_use]
 pub fn names_list(looks: &str) -> Option<String> {
     let v: Value = serde_json::from_str(looks).ok()?;
     let list: Vec<Value> = v
         .as_array()?
         .iter()
-        .filter(|l| l["nome"]["modo"] != "oculto" && l["nome"]["texto"].is_string())
+        .filter(|l| l["nome"]["texto"].is_string())
         .map(|l| json!({ "peca": l["peca"], "texto": l["nome"]["texto"] }))
         .collect();
     Some(Value::Array(list).to_string())
