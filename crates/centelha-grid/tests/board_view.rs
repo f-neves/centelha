@@ -3183,6 +3183,99 @@ proptest! {
             }
         }
     }
+    /// A prévia do jogador contra o servidor no relógio (fatia c7): no mundo B dos testes de dois mundos, uma
+    /// sequência sorteada de passos. As peças 1 e 2 do grupo mandam as intenções do relógio (declarar um ataque, uma
+    /// investida, uma recarga, a Corrida ou o Salto, com a régua sorteada; desistir; a ação fora de hora; andar fora
+    /// de hora, ou sair da área) e a ordem; o Mestre fecha o Tick, atrasa pelo espelho, derruba pelo limiar e dá a
+    /// queda, para a peça passar por todas as fases. A cada intenção do jogador, a prévia, pela vista do grupo e
+    /// pelo mapa dos jogadores, dá a recusa do servidor ou os mesmos eventos, salvo a rota que o servidor corta; e o
+    /// que o servidor aceita entra no tabuleiro.
+    #[test]
+    fn the_preview_matches_the_server_on_the_clock(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        steps in prop::collection::vec(
+            (
+                prop_oneof![3 => Just(0_u8), 2 => Just(1), 2 => Just(2), 2 => Just(3), 1 => Just(4), 5 => Just(5), 1 => Just(6), 1 => Just(7), 1 => Just(8)],
+                (1..4_u32, 1..3_u32, 0..4_u32),
+                0..5_u8,
+                any::<bool>(),
+                (30..480_i32, 30..970_i32),
+            ),
+            1..32,
+        ),
+    ) {
+        let (m, _, mut b) = two_worlds(&extra, open, ally, shut);
+        let strike = |charge: bool, reload: bool| ActionKind::Strike {
+            charge,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: reload,
+            reload,
+        };
+        for &(kind, (w, g, r), ak, second, (x, y)) in &steps {
+            let (role, id) = if second { (Role::Player(8), 2) } else { (Role::Player(7), 1) };
+            let at = b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
+            let intent = match kind {
+                0 => Intent::Declare {
+                    piece: id,
+                    action: Action {
+                        timing: Timing::new(w, g, r).unwrap_or_else(|_| bad("régua")),
+                        kind: match ak {
+                            0 => strike(false, false),
+                            1 => strike(true, false),
+                            2 => strike(false, true),
+                            3 => ActionKind::Run,
+                            _ => ActionKind::Jump,
+                        },
+                    },
+                },
+                1 => Intent::GiveUp { piece: id },
+                2 => Intent::OffBeat { piece: id, ticks: w },
+                3 => Intent::OffBeatMove { piece: id, route: vec![at, p(x, y)], expect: at, area: ak == 0 },
+                4 => Intent::Order { piece: id, order: Order::GoTo { dest: p(x, y), speed: 100, jump: false } },
+                // os passos do Mestre: valem ou não, e o que vale entra no tabuleiro
+                kind => {
+                    let intent = match kind {
+                        5 => Intent::CloseTick,
+                        6 => Intent::Delay { piece: id, ticks: w },
+                        7 => Intent::Dropped { piece: id },
+                        _ => Intent::Fall { piece: id, rest: r },
+                    };
+                    if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
+                        for e in &events {
+                            prop_assert!(apply(&mut b, &m, e).is_ok());
+                        }
+                    }
+                    continue;
+                }
+            };
+            let view = project(&b, &m, Audience::Players, None);
+            let players = b.doors().players_map(&m).0;
+            let server = validate(&b, &m, role, &intent);
+            let ours = preview(&view, &players, role, &intent);
+            match (&server, &ours) {
+                (Err(s), Err(o)) => prop_assert_eq!(s, o, "{:?}", intent),
+                (Ok(s), Ok(o)) => {
+                    let s: Vec<EventKind> = s.iter().map(|e| e.kind.clone()).collect();
+                    if &s != o {
+                        let cut = matches!(s.last(), Some(EventKind::Bumped { .. }));
+                        prop_assert!(cut, "{:?} {:?} {:?}", intent, s, o);
+                    }
+                }
+                _ => prop_assert!(false, "{:?} {:?} {:?}", intent, server, ours),
+            }
+            if let Ok(events) = server {
+                for e in &events {
+                    prop_assert!(apply(&mut b, &m, e).is_ok());
+                }
+            }
+        }
+    }
+
     /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas do lado do
     /// grupo ou comuns do outro lado da parede, e a mesma vista do grupo; nos dois, a porta pode estar aberta e pode
     /// haver um aliado, escondido ou não. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado nos dois: a
