@@ -89,6 +89,7 @@ pub fn preview(
         pieces: pieces.clone(),
         doors: seen_now(&board, players, Audience::Players).doors,
     };
-    validate_with(&board, players, role, intent, &group)
+    let before = |ids: &BTreeSet<u32>| ids.intersection(&pieces).copied().collect();
+    validate_with(&board, players, role, intent, (&group, &before))
         .map(|events| events.into_iter().map(|e| e.kind).collect())
 }

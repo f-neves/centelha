@@ -13,9 +13,9 @@
 
 use std::fmt;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use super::view::{Audience, Seen, seen_now};
+use super::view::{Audience, Seen, seen_among, seen_now};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
@@ -26,7 +26,7 @@ use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::{PathRefusal, Wall, check_path};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order};
+use crate::tick::{Body, Field, Order, TickOutcome};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
@@ -947,25 +947,35 @@ pub fn validate(
     role: Role,
     intent: &Intent,
 ) -> Result<Vec<Event>, Refusal> {
-    validate_with(board, map, role, intent, &|| {
-        seen_now(board, map, Audience::Players)
-    })
+    validate_with(
+        board,
+        map,
+        role,
+        intent,
+        (&|| seen_now(board, map, Audience::Players), &|ids| {
+            seen_among(board, map, Audience::Players, ids)
+        }),
+    )
 }
 
-/// O `validate` com as peças que o grupo vê dadas por `group`: o `validate` as calcula pela vista do estado, e a
-/// prévia as lê da vista que o navegador tem. Só o jogador as lê (o alvo da ordem e o que recusa a rota).
+/// Das peças dadas, as que o grupo via antes da intenção.
+pub(crate) type Before<'a> = &'a dyn Fn(&BTreeSet<u32>) -> BTreeSet<u32>;
+
+/// O `validate` com o que o grupo vê dado por `group`, e, das peças dadas, as que ele vê por `before`: o
+/// `validate` calcula os dois pela vista do estado, e a prévia os lê da vista que o navegador tem. O `group` só o
+/// jogador lê (o alvo da ordem e o que recusa a rota); o `before`, a conferência do alvo que sai da vista.
 pub(crate) fn validate_with(
     board: &Board,
     map: &Map,
     role: Role,
     intent: &Intent,
-    group: &dyn Fn() -> Seen,
+    (group, before): (&dyn Fn() -> Seen, Before<'_>),
 ) -> Result<Vec<Event>, Refusal> {
     if board.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
     let ground = map.ground();
-    let kinds = match intent {
+    let mut kinds = match intent {
         Intent::Place { piece, body } => {
             master(role)?;
             vec![place(board, map, *piece, body)?]
@@ -1193,13 +1203,15 @@ pub(crate) fn validate_with(
         }
         Intent::CloseTick => {
             master(role)?;
-            vec![close(board, map, &ground)]
+            close(board, map, &ground)
         }
         Intent::Undo { .. } => {
             master(role)?;
             return Err(Refusal::NeedsHistory);
         }
     };
+    let lost = lost_targets(board, map, &kinds, before);
+    kinds.extend(lost);
     let mut seq = board.seq;
     kinds
         .into_iter()
@@ -1402,7 +1414,7 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
 /// Fecha o Tick (ADR 0017, fatia 3): o `step` com todas as peças, as ordens pendentes (a peça livre até o
 /// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
 /// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos.
-fn close(board: &Board, map: &Map, ground: &Ground) -> EventKind {
+fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
     let orders: BTreeMap<u32, Order> = board
@@ -1432,7 +1444,7 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> EventKind {
         },
         &paces,
     );
-    EventKind::TickClosed {
+    let closed = EventKind::TickClosed {
         tick,
         positions: out
             .tick
@@ -1443,7 +1455,163 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> EventKind {
             .collect(),
         refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
         drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
+    };
+    let bumps = tick_bumps(board, map, &out.tick);
+    let mut all = vec![closed];
+    all.extend(bumps);
+    all
+}
+
+/// A peça de jogador.
+fn is_player(board: &Board, id: u32) -> bool {
+    board
+        .pieces
+        .get(id)
+        .is_some_and(|p| matches!(p.owner, Owner::Player(_)))
+}
+
+/// Os dois círculos se encostam ou se invadem (com 1 cm de folga para o arredondamento da parada).
+fn touches((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
+    let dx = i64::from(a.x()) - i64::from(b.x());
+    let dy = i64::from(a.y()) - i64::from(b.y());
+    let r = i64::from(ra) + i64::from(rb) + 1;
+    dx * dx + dy * dy <= r * r
+}
+
+/// Os `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta), para cada peça de jogador
+/// com ordem e cada peça de pé que o grupo não via no começo do Tick nem estava encostada nela: a que a barrou no
+/// caminho ([`TickOutcome::hits`]; o assentamento do fim pode tirá-la do lugar em que parou), e a que ela encosta
+/// no fim. Em ordem de número da peça do jogador, e depois da outra. A porta fechada no Tick não entra.
+fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
+    let movers: Vec<u32> = board
+        .orders
+        .iter()
+        .map(|(&id, _)| id)
+        .filter(|&id| is_player(board, id))
+        .collect();
+    if movers.is_empty() {
+        return Vec::new();
     }
+    let at = |id: u32, p: &Piece| (tick.positions.get(&id).copied().unwrap_or(p.pos), p.radius);
+    // os pares candidatos, sem a vista; a vista de antes só das peças desses pares
+    let mut pairs: Vec<(u32, u32, Point)> = Vec::new();
+    for id in movers {
+        let Some(me) = board.pieces.get(id) else {
+            continue;
+        };
+        let end = at(id, me);
+        for (&q, other) in board.pieces.iter() {
+            let fresh = q != id
+                && other.standing
+                && !touches((me.pos, me.radius), (other.pos, other.radius));
+            let barred = tick.hits.get(&id) == Some(&q);
+            if fresh && (barred || touches(end, at(q, other))) {
+                pairs.push((id, q, end.0));
+            }
+        }
+    }
+    if pairs.is_empty() {
+        return Vec::new();
+    }
+    let seen = seen_among(
+        board,
+        map,
+        Audience::Players,
+        &pairs.iter().map(|&(_, q, _)| q).collect(),
+    );
+    pairs
+        .into_iter()
+        .filter(|(_, q, _)| !seen.contains(q))
+        .map(|(piece, q, pos)| EventKind::Bumped {
+            piece,
+            into: Bump::Piece(q),
+            pos,
+        })
+        .collect()
+}
+
+/// A R1 (ADR 0018, item 11): a ordem de peça de jogador que mira uma peça que o grupo via e deixou de ver com os
+/// eventos `kinds` vira um `ordem` de ir até onde o alvo estava antes deles (a marca) e parar. Vale com ou sem a
+/// marca na vista: o grupo já viu o alvo ali. A ordem que os eventos trocaram ou tiraram fica como está.
+fn lost_targets(
+    board: &Board,
+    map: &Map,
+    kinds: &[EventKind],
+    before: Before<'_>,
+) -> Vec<EventKind> {
+    let chasing = || {
+        board
+            .orders
+            .iter()
+            .filter(|&(&id, _)| is_player(board, id))
+            .filter_map(|(&id, o)| target(o).map(|t| (id, o, t)))
+    };
+    if !kinds.iter().any(may_hide) || chasing().next().is_none() {
+        return Vec::new();
+    }
+    let mut after = board.clone();
+    if !kinds.iter().all(|k| apply_kind(&mut after, map, k)) {
+        return Vec::new();
+    }
+    // só os alvos das ordens que ficaram, e a vista de antes só dos que não estão à vista agora
+    let kept: Vec<(u32, &Order, u32)> = chasing()
+        .filter(|&(id, o, _)| after.orders.get(id) == Some(o))
+        .collect();
+    let targets: BTreeSet<u32> = kept.iter().map(|&(_, _, t)| t).collect();
+    let now = seen_among(&after, map, Audience::Players, &targets);
+    let lost: Vec<(u32, &Order, u32)> = kept
+        .into_iter()
+        .filter(|&(_, _, t)| !now.contains(&t))
+        .collect();
+    if lost.is_empty() {
+        return Vec::new();
+    }
+    let before = before(&lost.iter().map(|&(_, _, t)| t).collect());
+    lost.into_iter()
+        .filter(|&(_, _, t)| before.contains(&t))
+        .filter_map(|(id, o, t)| {
+            let dest = board.pieces.get(t)?.pos;
+            Some(EventKind::Ordered {
+                piece: id,
+                order: to_mark(o, dest),
+            })
+        })
+        .collect()
+}
+
+/// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
+/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam; o fechamento do
+/// Tick tira todas as ordens.
+fn may_hide(kind: &EventKind) -> bool {
+    match kind {
+        EventKind::Removed { .. }
+        | EventKind::Moved { .. }
+        | EventKind::Repositioned { .. }
+        | EventKind::Door { .. }
+        | EventKind::Hidden { .. }
+        | EventKind::Unallied { .. } => true,
+        EventKind::Placed { .. }
+        | EventKind::Faced { .. }
+        | EventKind::Clock(_)
+        | EventKind::Entered { .. }
+        | EventKind::Ordered { .. }
+        | EventKind::TickClosed { .. }
+        | EventKind::Reverted { .. }
+        | EventKind::Shown { .. }
+        | EventKind::Allied { .. }
+        | EventKind::Bumped { .. } => false,
+    }
+}
+
+/// A ordem de ir até `dest` e parar, com o passo da ordem `o` (e o salto, se ela declarava).
+fn to_mark(o: &Order, dest: Point) -> Order {
+    let (speed, jump) = match o {
+        Order::GoTo { speed, jump, .. }
+        | Order::GoAlong { speed, jump, .. }
+        | Order::Approach { speed, jump, .. } => (*speed, *jump),
+        Order::Follow { speed, .. } => (*speed, false),
+    };
+    Order::GoTo { dest, speed, jump }
 }
 
 /// Os eventos que ainda valem no histórico depois do `base` (os números, em ordem), conferindo o histórico: a

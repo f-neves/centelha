@@ -10,7 +10,7 @@ use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_j
 use std::time::Instant;
 
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
+    Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, undo, validate,
 };
 use centelha_grid::clock::{Action, ActionKind, ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
 use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
@@ -1385,6 +1385,113 @@ fn the_view_worst_case() {
     }
 }
 
+/// O custo da R1 no pior caso (fatia c4): as 1.024 peças do [`the_view_worst_case`], com a parede toda como uma
+/// porta aberta, e as 512 peças do grupo no relógio, cada uma seguindo uma peça do Mestre, à vista pela porta. A
+/// intenção cujo evento pode tirar uma peça da vista confere os alvos: uma cópia do estado e a vista de depois, só
+/// dos alvos (a de antes, só dos que não estão à vista). O Mestre pôr uma peça dele noutro lugar confere sem perder
+/// nenhum; fechar a porta tira os 512 da vista, com as duas vistas e 512 conversões. Virar não confere. O tempo sai
+/// no relatório, com o de pôr a peça noutro lugar sem as ordens e o do fechamento do Tick. Com `VALIDA_PIOR`
+/// apontando uma pasta, grava o mapa, o instantâneo e as duas intenções para a medida no WebAssembly
+/// (`tools/mesa/conversao-pior.mjs`).
+#[test]
+#[ignore = "medida: rode em release"]
+fn the_lost_target_worst_case() {
+    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 8000, "altura": 3200,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [8000, 0], [8000, 3200], [0, 3200]]}],
+        "muros": [{"de": [3000, 0], "ate": [3000, 3200], "espessura": 10, "tipo": "porta", "estado": "aberta",
+            "secreta": false, "quem_abre": "todos"}], "beiras": []}"#;
+    let m = Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")));
+    let mut pieces = ById::new();
+    for i in 0..1024_u32 {
+        let (col, row) = (
+            i32::try_from(i % 512 / 32).unwrap_or(0),
+            i32::try_from(i % 32).unwrap_or(0),
+        );
+        let (x, owner) = if i < 512 {
+            (100 + col * 100, Owner::Player(i % 4))
+        } else {
+            (3100 + col * 100, Owner::Master)
+        };
+        let mut body = piece(x, 50 + row * 100, owner);
+        body.key = Some(DeclareKey {
+            initiative: 10,
+            wits: 1,
+            alertness: 1,
+            dexterity: 1,
+            roll: 0,
+        });
+        pieces.insert(i, body);
+    }
+    let mut b = Board::from_parts(
+        Board::map_hash(&m),
+        0,
+        Clock::new(Mode::Pgr),
+        Doors::new(&m),
+        pieces,
+    )
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let rolls = (0..512).map(|i| (i, 10, 0)).collect();
+    master(&mut b, &m, &Intent::Initiative { rolls });
+    let face = Intent::Face {
+        piece: 700,
+        facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+    };
+    let time = |b: &Board, intent: &Intent| {
+        let start = Instant::now();
+        let events = validate(b, &m, Role::Master, intent);
+        let took = start.elapsed().as_millis();
+        (events, took)
+    };
+    // o pior para a conferência: um evento que pode tirar da vista (a peça do Mestre posta noutro lugar, longe)
+    let away = Intent::Reposition {
+        piece: 700,
+        to: p(7500, 1600),
+    };
+    let (_, bare) = time(&b, &away);
+    // as ordens pelo evento, sem validar (cada validação já faria a conferência com as ordens de antes)
+    for i in 0..512_u32 {
+        let order = Order::Follow {
+            target: i + 512,
+            speed: 100,
+        };
+        let e = Event {
+            v: 1,
+            seq: b.seq() + 1,
+            kind: EventKind::Ordered { piece: i, order },
+        };
+        apply(&mut b, &m, &e).unwrap_or_else(|why| bad(&format!("{why}")));
+    }
+    let (events, facing) = time(&b, &face);
+    assert_eq!(events.map(|e| e.len()), Ok(1));
+    let (events, chasing) = time(&b, &away);
+    assert_eq!(events.map(|e| e.len()), Ok(1));
+    // a porta fecha: todos os alvos saem da vista, e vai também a vista de antes deles
+    let hide = Intent::Door {
+        piece: None,
+        wall: 0,
+        action: DoorAction::Close,
+    };
+    let (events, losing) = time(&b, &hide);
+    assert_eq!(events.map(|e| e.len()), Ok(513));
+    let (events, closing) = time(&b, &Intent::CloseTick);
+    assert!(events.is_ok());
+    println!(
+        "pôr a peça noutro lugar sem ordens: {bare} ms; com 512 ordens de seguir: {chasing} ms (virar: {facing} ms); fechar a porta: {losing} ms; fechar o Tick: {closing} ms"
+    );
+    if let Ok(dir) = std::env::var("VALIDA_PIOR") {
+        let dir = std::path::Path::new(&dir);
+        let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+        let intent = wire::intent_to_json(&away).unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("mapa.json"), m.to_json()).unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("instantaneo.bin"), snapshot)
+            .unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("intencao.json"), intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let intent = wire::intent_to_json(&hide).unwrap_or_else(|e| bad(&format!("{e}")));
+        std::fs::write(dir.join("intencao-perde.json"), intent)
+            .unwrap_or_else(|e| bad(&format!("{e}")));
+    }
+}
+
 /// Uma masmorra de salas de 4 m (20 por 8, com um vão de 1 m no meio de cada parede, 584 muros), com 8 peças do
 /// grupo numa sala e 150 do Mestre espalhadas: o caso de uma mesa grande de verdade. O tempo sai no relatório.
 #[test]
@@ -2010,6 +2117,343 @@ fn same_or_stops(
     }
     Ok(())
 }
+
+/// Valida e aplica, devolvendo os eventos.
+fn run(b: &mut Board, m: &Map, role: Role, intent: &Intent) -> Vec<Event> {
+    let events =
+        validate(b, m, role, intent).unwrap_or_else(|why| bad(&format!("{intent:?}: {why}")));
+    for e in &events {
+        apply(b, m, e).unwrap_or_else(|why| bad(&format!("{e:?}: {why}")));
+    }
+    events
+}
+
+fn kinds_of(events: &[Event]) -> Vec<EventKind> {
+    events.iter().map(|e| e.kind.clone()).collect()
+}
+
+/// A cena da R1: a peça 1 do jogador em (300, 450), a 3 do Mestre do outro lado da porta comum aberta, em (700,
+/// 450), à vista pelo vão, e a 4 do Mestre do lado do grupo, em (300, 800). As três no relógio.
+fn chase_scene() -> (Map, Board) {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    place(&mut b, &m, 4, piece(300, 800, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (3, 12, 5), (4, 12, 4)],
+        },
+    );
+    door(&mut b, &m, 1, DoorAction::Open);
+    assert!(ids(&view(&b, &m, None)).contains(&3));
+    (m, b)
+}
+
+fn chase(order: Order) -> Intent {
+    Intent::Order { piece: 1, order }
+}
+
+/// A R1 (ADR 0018, item 11, fatia c4): o alvo de `seguir` ou de `encontro` que sai da vista do grupo depois da
+/// ordem aceita leva a ordem para a marca: o `ordem` de ir até onde o grupo o viu por último, na mesma intenção que
+/// o tirou da vista, com o passo da ordem e o salto do `encontro`. Com ou sem a marca, a vista do grupo depois da
+/// conversão é a mesma, salvo a própria marca, e o `ordem` vai na narração.
+#[test]
+fn the_lost_target_goes_to_the_mark() {
+    let cases = [
+        (
+            Order::Follow {
+                target: 3,
+                speed: 100,
+            },
+            false,
+        ),
+        (
+            Order::Approach {
+                target: 3,
+                speed: 120,
+                jump: true,
+            },
+            true,
+        ),
+    ];
+    for (order, jump) in cases {
+        let mut views = Vec::new();
+        for mark in [true, false] {
+            let (m, mut b) = chase_scene();
+            run(&mut b, &m, Role::Player(7), &chase(order.clone()));
+            let before = view(&b, &m, None);
+            let events = run(&mut b, &m, Role::Master, &Intent::Hide { piece: 3, mark });
+            let speed = if jump { 120 } else { 100 };
+            let to_mark = EventKind::Ordered {
+                piece: 1,
+                order: Order::GoTo {
+                    dest: p(700, 450),
+                    speed,
+                    jump,
+                },
+            };
+            assert_eq!(
+                kinds_of(&events),
+                vec![EventKind::Hidden { piece: 3, mark }, to_mark.clone()]
+            );
+            let after = view(&b, &m, Some(&before));
+            assert_eq!(
+                centelha_grid::board::batch::narrate(Audience::Players, &b, &after, &events),
+                vec![to_mark]
+            );
+            let marks: Vec<(u32, Point)> = after.marks.iter().map(|k| (k.piece, k.pos)).collect();
+            assert_eq!(marks, if mark { vec![(3, p(700, 450))] } else { vec![] });
+            views.push(View {
+                marks: Vec::new(),
+                ..after
+            });
+        }
+        assert_eq!(views[0], views[1], "{order:?}");
+    }
+}
+
+/// A R1 pelos outros jeitos de sair da vista: a porta que fecha, e o Mestre que põe o alvo noutro lugar fora da
+/// vista (a marca é onde ele estava, não o lugar novo). Ficam como estão: o alvo que muda de lugar à vista, a ordem
+/// que já mirava um alvo fora da vista (dada pelo Mestre) e a ordem de peça do Mestre.
+#[test]
+fn the_lost_target_by_door_and_by_move() {
+    let follow = Order::Follow {
+        target: 3,
+        speed: 100,
+    };
+    let to_mark = EventKind::Ordered {
+        piece: 1,
+        order: Order::GoTo {
+            dest: p(700, 450),
+            speed: 100,
+            jump: false,
+        },
+    };
+    // a porta fecha
+    let (m, mut b) = chase_scene();
+    run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+    let shut = Intent::Door {
+        piece: None,
+        wall: 1,
+        action: DoorAction::Close,
+    };
+    let events = run(&mut b, &m, Role::Master, &shut);
+    assert_eq!(events.len(), 2);
+    assert_eq!(events[1].kind, to_mark);
+    // o Mestre põe o alvo fora da vista: a marca é o lugar de antes
+    let (m, mut b) = chase_scene();
+    run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+    let away = Intent::Reposition {
+        piece: 3,
+        to: p(700, 800),
+    };
+    let events = run(&mut b, &m, Role::Master, &away);
+    assert_eq!(
+        kinds_of(&events),
+        vec![
+            EventKind::Repositioned {
+                piece: 3,
+                to: p(700, 800)
+            },
+            to_mark.clone()
+        ]
+    );
+    // escondido e movido depois: a ordem já é a da marca, e nada mais muda
+    let events = run(
+        &mut b,
+        &m,
+        Role::Master,
+        &Intent::Hide {
+            piece: 3,
+            mark: true,
+        },
+    );
+    assert_eq!(events.len(), 1);
+    assert_eq!(b.orders().get(1), Some(&to_mark_order()));
+    // o alvo que muda de lugar à vista não converte
+    let (m, mut b) = chase_scene();
+    run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+    let near = Intent::Reposition {
+        piece: 3,
+        to: p(700, 470),
+    };
+    assert_eq!(run(&mut b, &m, Role::Master, &near).len(), 1);
+    assert_eq!(b.orders().get(1), Some(&follow));
+    // a ordem do Mestre para a peça do jogador, a um alvo já fora da vista: fica
+    let (m, mut b) = chase_scene();
+    run(
+        &mut b,
+        &m,
+        Role::Master,
+        &Intent::Hide {
+            piece: 3,
+            mark: true,
+        },
+    );
+    run(&mut b, &m, Role::Master, &chase(follow.clone()));
+    assert_eq!(run(&mut b, &m, Role::Master, &shut).len(), 1);
+    assert_eq!(b.orders().get(1), Some(&follow));
+    // a ordem da peça do Mestre: fica
+    let (m, mut b) = chase_scene();
+    let of_master = Intent::Order {
+        piece: 4,
+        order: follow.clone(),
+    };
+    run(&mut b, &m, Role::Master, &of_master);
+    assert_eq!(run(&mut b, &m, Role::Master, &shut).len(), 1);
+    assert_eq!(b.orders().get(4), Some(&follow));
+}
+
+fn to_mark_order() -> Order {
+    Order::GoTo {
+        dest: p(700, 450),
+        speed: 100,
+        jump: false,
+    }
+}
+
+/// O desfazer da R1: o Mestre desfaz um evento por vez, sempre o último. O `ordem` da conversão vem depois do
+/// evento que tirou o alvo da vista; desfazer esse evento antes dá `NotLast`. Desfeito o `ordem`, a ordem de
+/// seguir volta (o alvo segue fora da vista: é escolha do Mestre); desfeito depois o `escondida`, tudo volta.
+#[test]
+fn the_undo_of_the_lost_target() {
+    let (m, mut b) = chase_scene();
+    let base = b.clone();
+    let follow = Order::Follow {
+        target: 3,
+        speed: 100,
+    };
+    let mut log = run(&mut b, &m, Role::Player(7), &chase(follow.clone()));
+    log.extend(run(
+        &mut b,
+        &m,
+        Role::Master,
+        &Intent::Hide {
+            piece: 3,
+            mark: true,
+        },
+    ));
+    let (hidden, converted) = (log[1].seq, log[2].seq);
+    assert!(matches!(log[2].kind, EventKind::Ordered { .. }));
+    assert_eq!(
+        undo(&base, &m, Role::Master, &log, hidden).err(),
+        Some(Refusal::NotLast)
+    );
+    let (first, back) =
+        undo(&base, &m, Role::Master, &log, converted).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(back.orders().get(1), Some(&follow));
+    assert!(back.hidden().contains(3));
+    log.push(first);
+    let (_, again) =
+        undo(&base, &m, Role::Master, &log, hidden).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(again.orders().get(1), Some(&follow));
+    assert!(!again.hidden().contains(3));
+}
+
+/// O `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta): a peça 1 do jogador anda
+/// até encostar na 3 escondida e ganha o `esbarrou` depois do `tick`; a 2, que encosta na 5 à vista, não. O
+/// `esbarrou` não vai na narração. No Tick seguinte, a 1 já estava encostada: não há outro.
+#[test]
+fn the_tick_bump_warns_the_master() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(300, 700, Owner::Player(7)));
+    master(
+        &mut b,
+        &m,
+        &Intent::PlaceHidden {
+            piece: 3,
+            body: piece(420, 450, Owner::Master),
+        },
+    );
+    place(&mut b, &m, 5, piece(420, 700, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5)],
+        },
+    );
+    let go = |b: &mut Board, id: u32, y: i32| {
+        let order = Order::GoTo {
+            dest: p(480, y),
+            speed: 200,
+            jump: false,
+        };
+        run(b, &m, Role::Player(7), &Intent::Order { piece: id, order });
+    };
+    go(&mut b, 1, 450);
+    go(&mut b, 2, 700);
+    let before = view(&b, &m, None);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = b.pieces().get(1).map(|q| q.pos);
+    assert_eq!(at, Some(p(370, 450)), "{events:?}");
+    assert_eq!(b.pieces().get(2).map(|q| q.pos), Some(p(370, 700)));
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(matches!(events[0].kind, EventKind::TickClosed { .. }));
+    assert_eq!(
+        events[1].kind,
+        EventKind::Bumped {
+            piece: 1,
+            into: Bump::Piece(3),
+            pos: p(370, 450)
+        }
+    );
+    assert_eq!(events[1].v, 2);
+    let after = view(&b, &m, Some(&before));
+    let told = centelha_grid::board::batch::narrate(Audience::Players, &b, &after, &events);
+    assert!(
+        told.iter()
+            .all(|k| matches!(k, EventKind::TickClosed { .. })),
+        "{told:?}"
+    );
+    // encostada desde o começo: sem outro esbarrou
+    go(&mut b, 1, 450);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(events.len(), 1, "{events:?}");
+}
+
+/// O `esbarrou` da peça barrada que o assentamento do fim tira do lugar: no mundo B, a peça 2 para na escondida 5
+/// em (200, 560), em cima de onde a peça 1 termina, e o assentamento a recua pelo próprio caminho, para longe da
+/// escondida. O esbarrou vem do `hits` do Tick, não do contato no fim.
+#[test]
+fn the_bump_survives_the_settling() {
+    let (m, mut a, mut b) = two_worlds(&[(200, 560, true)], false, 0, false);
+    for board in [&mut a, &mut b] {
+        for (id, role, dest, speed) in [
+            (1, Role::Player(7), p(220, 641), 214),
+            (2, Role::Player(8), p(30, 30), 226),
+        ] {
+            let order = Order::GoTo {
+                dest,
+                speed,
+                jump: false,
+            };
+            run(board, &m, role, &Intent::Order { piece: id, order });
+        }
+    }
+    let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+    let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(ea.len(), 1, "{ea:?}");
+    let at = b.pieces().get(2).map(|q| q.pos);
+    assert_ne!(at, a.pieces().get(2).map(|q| q.pos));
+    assert_eq!(
+        eb.last().map(|e| e.kind.clone()),
+        at.map(|pos| EventKind::Bumped {
+            piece: 2,
+            into: Bump::Piece(5),
+            pos
+        })
+    );
+    // longe da escondida no fim
+    let far = at.is_some_and(|q| (q.x() - 200).pow(2) + (q.y() - 560).pow(2) > 51 * 51);
+    assert!(far, "{at:?}");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
@@ -2171,6 +2615,68 @@ proptest! {
                     .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
             };
             prop_assert_eq!(kinds(&a), kinds(&b), "{:?}", intent);
+        }
+    }
+
+    /// O fechamento do Tick em dois mundos (fatia c4): as peças 1 e 2 do jogador recebem ordens sorteadas (ir a um
+    /// ponto, ir por um caminho, seguir ou ir de encontro a um alvo sorteado), a mesma nos dois mundos, e o Mestre
+    /// fecha o Tick. A narração do grupo é a mesma (as recusas das peças do grupo inclusive), e o `esbarrou` não vai
+    /// nela. A vista do grupo depois, sem as peças que só o B tem (que o grupo pode passar a ver), é a mesma, salvo a
+    /// colisão aceita: aí o B tem o `esbarrou` numa peça que só ele tem.
+    #[test]
+    fn the_tick_in_two_worlds(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        orders in prop::collection::vec((0..4_u8, 30..480_i32, 30..970_i32, 1..18_u32, 50..400_i32), 1..3),
+    ) {
+        let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
+        for (k, &(kind, x, y, target, speed)) in orders.iter().enumerate() {
+            let (role, id) = if k == 0 { (Role::Player(7), 1) } else { (Role::Player(8), 2) };
+            let order = match kind {
+                0 => Order::GoTo { dest: p(x, y), speed, jump: false },
+                1 => Order::GoAlong { path: vec![p(x, y), p(400, 55)], speed, jump: false },
+                2 => Order::Follow { target, speed },
+                _ => Order::Approach { target, speed, jump: false },
+            };
+            let intent = Intent::Order { piece: id, order };
+            let (ea, eb) = (validate(&a, &m, role, &intent), validate(&b, &m, role, &intent));
+            prop_assert_eq!(ea.clone().map(|e| kinds_of(&e)), eb.clone().map(|e| kinds_of(&e)));
+            if let (Ok(ea), Ok(eb)) = (ea, eb) {
+                for e in &ea {
+                    prop_assert!(apply(&mut a, &m, e).is_ok());
+                }
+                for e in &eb {
+                    prop_assert!(apply(&mut b, &m, e).is_ok());
+                }
+            }
+        }
+        let (pa, pb) = (view(&a, &m, None), view(&b, &m, None));
+        prop_assert_eq!(&pa, &pb);
+        let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+        let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let (va, vb) = (view(&a, &m, Some(&pa)), view(&b, &m, Some(&pb)));
+        // as peças a mais do B são as de número 5 em diante, até antes da 20 do jogador
+        let only_b = |id: u32| (5..20).contains(&id);
+        let told = |board: &Board, v: &View, events: &[Event]| {
+            centelha_grid::board::batch::narrate(Audience::Players, board, v, events)
+        };
+        prop_assert_eq!(told(&a, &va, &ea), told(&b, &vb, &eb));
+        prop_assert!(
+            ea.iter().all(|e| !matches!(e.kind, EventKind::Bumped { into: Bump::Piece(q), .. } if only_b(q))),
+            "{:?}", ea
+        );
+        let only_a = View {
+            pieces: vb.pieces.iter().filter(|q| !only_b(q.piece)).cloned().collect(),
+            marks: vb.marks.iter().filter(|k| !only_b(k.piece)).copied().collect(),
+            ..vb.clone()
+        };
+        if only_a != va {
+            let bumped = eb
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::Bumped { into: Bump::Piece(q), .. } if only_b(q)));
+            prop_assert!(bumped, "{:?} {:?}", ea, eb);
         }
     }
 

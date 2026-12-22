@@ -187,6 +187,17 @@ fn sighted(
     states: &[(usize, DoorState)],
     audience: Audience,
 ) -> (Vec<SeenPiece>, Vec<Viewer>) {
+    sighted_only(board, players, states, audience, &|_| true)
+}
+
+/// O [`sighted`] que só olha as peças que `only` aceita (os olhos do grupo são todos).
+fn sighted_only(
+    board: &Board,
+    players: &Map,
+    states: &[(usize, DoorState)],
+    audience: Audience,
+    only: &dyn Fn(u32) -> bool,
+) -> (Vec<SeenPiece>, Vec<Viewer>) {
     let ground = players.ground();
     let sight: Sight = players.sight_with(states);
     let party: Vec<Viewer> = board
@@ -199,6 +210,9 @@ fn sighted(
     let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.pos)).collect();
     let mut pieces = Vec::new();
     for (&id, p) in board.pieces().iter() {
+        if !only(id) {
+            continue;
+        }
         if matches!(p.owner, Owner::Player(_)) {
             pieces.push(body(id, p, false, Some(own(board, id, p))));
         } else if board.hidden().contains(id) {
@@ -304,6 +318,20 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
 /// `validate` do jogador lê só estas, para a recusa nunca dizer o que o grupo não vê (ADR 0018, item 11).
 pub fn seen(board: &Board, map: &Map, audience: Audience) -> BTreeSet<u32> {
     seen_now(board, map, audience).pieces
+}
+
+/// As peças de `ids` que a audiência vê agora: o [`seen`] que só olha essas, para a conferência do alvo que sai da
+/// vista (ADR 0018, item 11) não pagar a vista inteira.
+pub(crate) fn seen_among(
+    board: &Board,
+    map: &Map,
+    audience: Audience,
+    ids: &BTreeSet<u32>,
+) -> BTreeSet<u32> {
+    let (players, _) = board.doors().players_map(map);
+    let states = board.doors().players_states(map);
+    let (pieces, _) = sighted_only(board, &players, &states, audience, &|id| ids.contains(&id));
+    pieces.iter().map(|q| q.piece).collect()
 }
 
 /// O que a audiência vê agora, sem memória: as peças e as aberturas.
