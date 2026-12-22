@@ -133,9 +133,11 @@ select t.ok((select count(*) from public.grid_vista where audiencia = 'jogadores
 select t.ok((select count(distinct chave) from public.grid_chave) = 6, 'as chaves são diferentes');
 
 -- Muitas chaves, para pegar a fonte fraca: 200 combates, nenhuma repetida, e os
--- bytes variam (não é contador nem constante).
+-- bytes variam (não é contador nem constante). Passa do teto por mesa, que se desliga aqui.
+alter table public.grid_combate disable trigger grid_combate_teto;
 insert into public.grid_combate (mesa_id, mapa_id, sistema, mestre_id, seq, instantaneo, hash)
 select :mesaa, :mapaa, 'pgr', :mestre, 0, '\x010203', '0123456789abcdef' from generate_series(1, 200);
+alter table public.grid_combate enable trigger grid_combate_teto;
 select t.ok((select count(distinct chave) from public.grid_chave) = 206, '200 chaves novas, todas diferentes');
 select t.ok((select bool_and(d > 100) and count(*) = 16
                from (select count(distinct substr(chave, p, 1)) as d

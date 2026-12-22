@@ -140,6 +140,17 @@ export async function restComo(sub: string | null, caminho: string): Promise<{ s
   return { status: r.status, corpo };
 }
 
+/** Uma escrita direta em tabela pelo PostgREST como o usuário. */
+export async function porComo(sub: string, caminho: string, linhas: unknown[]): Promise<{ status: number; corpo: any }> {
+  const r = await fetch(`${REST}${caminho}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${await jwtRest("authenticated", sub)}` },
+    body: JSON.stringify(linhas),
+  });
+  const t = await r.text();
+  return { status: r.status, corpo: t === "" ? null : JSON.parse(t) };
+}
+
 // -------------------------------------------------------------- a função
 
 export function criarDeps(config: Partial<Config> = {}, banco?: Banco): DepsHttp {
