@@ -25,7 +25,7 @@ pub mod server {
         wire::new_combat(map_json, system)
     }
 
-    /// A intenção de quem pede (`mestre` ou `jogador:N`, do JWT) no estado do instantâneo: o `wire::intent`.
+    /// A intenção de quem pede (`mestre` ou `jogador:N`, que o servidor monta pelo banco) no estado do instantâneo: o `wire::intent`.
     #[wasm_bindgen(js_name = intencao)]
     pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
         wire::intent(snapshot, map_json, role, intent_json)

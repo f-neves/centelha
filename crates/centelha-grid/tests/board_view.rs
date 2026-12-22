@@ -926,6 +926,135 @@ fn the_remembered_door_follows_the_reveal() {
     assert_eq!(v3.doors.len(), 2);
 }
 
+/// Três secretas no mesmo muro, reveladas uma de cada vez (ADR 0018, item 11: a revelação é porta a porta). A
+/// parede em x = 500 tem muro de 0 a 200, a secreta A (1) de 200 a 300, muro de 300 a 400, a secreta B (3) de 400
+/// a 500, a secreta C (4) de 500 a 600, colada na B, e muro de 600 a 1000. As três foram abertas antes de haver
+/// peça de jogador, e seguem escondidas. A cada revelação, só a revelada vira porta no mapa dos jogadores, aberta na vista, com a peça de
+/// trás dela à vista, e o jogador a usa pelo número dela; as outras seguem muro, juntas aos vizinhos, e a porta
+/// nelas é recusada como no muro comum.
+#[test]
+fn three_secrets_in_one_wall_revealed_one_at_a_time() {
+    let secret = |a: i32, z: i32| {
+        format!(
+            r#"{{"de": [500, {a}], "ate": [500, {z}], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": true, "quem_abre": "todos"}}"#
+        )
+    };
+    let m = map_with(&format!(
+        r#"{{"de": [500, 0], "ate": [500, 200], "espessura": 10, "tapa": true}}, {},
+        {{"de": [500, 300], "ate": [500, 400], "espessura": 10, "tapa": true}}, {}, {},
+        {{"de": [500, 600], "ate": [500, 1000], "espessura": 10, "tapa": true}}"#,
+        secret(200, 300),
+        secret(400, 500),
+        secret(500, 600),
+    ));
+    // os muros do mapa dos jogadores: (número, de y, até y, se é porta)
+    let walls_of = |b: &Board| -> Vec<(usize, i64, i64, bool)> {
+        let text = b.doors().players_map(&m).0.to_json();
+        let v: serde_json::Value =
+            serde_json::from_str(&text).unwrap_or_else(|e| bad(&format!("{e}")));
+        v["muros"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+            .map(|(i, w)| {
+                let (a, z) = (
+                    w["de"][1].as_i64().unwrap_or(-1),
+                    w["ate"][1].as_i64().unwrap_or(-1),
+                );
+                (i, a.min(z), a.max(z), w.get("tipo").is_some())
+            })
+            .collect()
+    };
+    // o muro do mapa dos jogadores que passa pelo meio do trecho
+    let wall_at = |b: &Board, y: i64| -> (usize, i64, i64, bool) {
+        walls_of(b)
+            .into_iter()
+            .find(|&(_, a, z, _)| a < y && y < z)
+            .unwrap_or_else(|| bad(&format!("nenhum muro em {y}")))
+    };
+    let close = |b: &Board, wall: usize, y: i32| {
+        let mut near = b.clone();
+        to(&mut near, &m, 1, 440, y);
+        validate(
+            &near,
+            &m,
+            Role::Player(7),
+            &Intent::Door {
+                piece: Some(1),
+                wall,
+                action: DoorAction::Close,
+            },
+        )
+    };
+    // a peça do jogador bem em frente ao trecho, na altura da peça de trás: a vista dela só passa por ele
+    let behind_seen = |b: &Board, y: i32, behind: u32| {
+        let mut near = b.clone();
+        to(&mut near, &m, 1, 460, y);
+        ids(&view(&near, &m, None)).contains(&behind)
+    };
+    let mut b = Board::new(&m, Mode::Pgr);
+    // abertas antes de haver peça de jogador: ninguém viu, e elas seguem escondidas (abrir à vista revelaria)
+    for wall in [1, 3, 4] {
+        door(&mut b, &m, wall, DoorAction::Open);
+    }
+    place(&mut b, &m, 1, piece(200, 400, Owner::Player(7)));
+    place(&mut b, &m, 11, piece(560, 250, Owner::Master));
+    place(&mut b, &m, 12, piece(560, 450, Owner::Master));
+    place(&mut b, &m, 13, piece(560, 550, Owner::Master));
+    assert!(
+        [1, 3, 4]
+            .iter()
+            .all(|&w| b.doors().get(w).is_some_and(|d| !d.revealed))
+    );
+    let mut before = view(&b, &m, None);
+    assert_eq!(ids(&before), [1]);
+    assert!(before.doors.is_empty());
+    assert!(walls_of(&b).iter().all(|w| !w.3));
+    let spans = [
+        (1_usize, 200, 300, 11),
+        (3, 400, 500, 12),
+        (4, 500, 600, 13),
+    ];
+    assert!(
+        spans
+            .iter()
+            .all(|&(_, a, z, behind)| !behind_seen(&b, (a + z) / 2, behind))
+    );
+    let mut revealed: Vec<usize> = Vec::new();
+    for wall in [3, 1, 4] {
+        door(&mut b, &m, wall, DoorAction::Reveal);
+        revealed.push(wall);
+        let v = view(&b, &m, Some(&before));
+        assert_eq!(v.doors.len(), revealed.len(), "depois de revelar {wall}");
+        for &(w, a, z, behind) in &spans {
+            let mid = (a + z) / 2;
+            let (number, from, to_y, is_door) = wall_at(&b, i64::from(mid));
+            if revealed.contains(&w) {
+                // porta comum no mapa dos jogadores, só o trecho dela, aberta e vista, com a peça de trás à vista
+                assert!(is_door, "{w} depois de revelar {wall}");
+                assert_eq!((from, to_y), (i64::from(a), i64::from(z)));
+                assert_eq!(door_state(&v, number), Some(DoorState::Open), "{w}");
+                assert!(behind_seen(&b, mid, behind), "a peça atrás de {w}");
+                assert!(close(&b, number, mid).is_ok(), "{w} pelo número {number}");
+            } else {
+                // muro, junto aos vizinhos, e a peça de trás fora da vista
+                assert!(!is_door, "{w} depois de revelar {wall}");
+                assert!(to_y - from > i64::from(z - a), "{w} junto aos vizinhos");
+                assert!(!behind_seen(&b, mid, behind), "a peça atrás de {w}");
+                assert_eq!(
+                    close(&b, number, mid),
+                    Err(Refusal::Door(DoorRefusal::NotAnOpening)),
+                    "{w}"
+                );
+            }
+        }
+        before = v;
+    }
+}
+
 /// O JSON da vista: canônico, lido e escrito de novo dá o mesmo texto, e a leitura é estrita.
 #[test]
 fn the_view_json() {

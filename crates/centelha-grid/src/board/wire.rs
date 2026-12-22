@@ -1545,7 +1545,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
 }
 
 /// O papel em texto: `mestre`, ou `jogador:N` com o número do membro (sem espaço, sem sinal, sem zero à
-/// esquerda, exceto o próprio 0, e dentro do `u32`). O servidor o monta do JWT.
+/// esquerda, exceto o próprio 0, e dentro do `u32`). O servidor o monta pelo banco (o JWT só diz quem é o usuário).
 pub fn role_from_text(t: &str) -> Option<Role> {
     if t == "mestre" {
         return Some(Role::Master);
