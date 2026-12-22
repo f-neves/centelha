@@ -1481,7 +1481,9 @@ fn touches((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
 /// Os `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta), para cada peça de jogador
 /// com ordem e cada peça de pé que o grupo não via no começo do Tick nem estava encostada nela: a que a barrou no
 /// caminho ([`TickOutcome::hits`]; o assentamento do fim pode tirá-la do lugar em que parou), e a que ela encosta
-/// no fim. Em ordem de número da peça do jogador, e depois da outra. A porta fechada no Tick não entra.
+/// no fim. E a porta fechada que o grupo não via no começo do Tick em que ela termina encostada sem estar encostada
+/// no começo ([`door_bumps`]). Em ordem de número da peça do jogador, as peças (pelo número) antes das portas
+/// (pelo muro).
 fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let movers: Vec<u32> = board
         .orders
@@ -1492,6 +1494,70 @@ fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     if movers.is_empty() {
         return Vec::new();
     }
+    let mut all = piece_bumps(board, map, tick, &movers);
+    all.extend(door_bumps(board, map, tick, &movers));
+    // estável: para a mesma peça do jogador, as peças vêm antes das portas
+    all.sort_by_key(|e| match e {
+        EventKind::Bumped { piece, .. } => *piece,
+        _ => u32::MAX,
+    });
+    all
+}
+
+/// O `esbarrou` na porta fechada do fechamento do Tick (ADR 0018, item 11): a peça do jogador com ordem que
+/// termina o Tick encostada numa porta fechada (a menos de 2 cm, a folga do arredondamento da parada) em que não estava
+/// encostada no começo, quando o grupo não via essa porta no começo do Tick. Só a porta que o grupo conhece como
+/// porta: a comum e a secreta revelada (a secreta escondida é muro para o grupo, e a janela barra sempre). O `em`
+/// é o muro no número do Mestre, como na `mover`.
+fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> Vec<EventKind> {
+    let shut: Vec<(usize, Wall)> = board
+        .doors
+        .all()
+        .iter()
+        .filter(|d| d.state == DoorState::Closed)
+        .filter(|d| {
+            map.openings().iter().any(|o| {
+                o.wall() == d.wall && o.kind() == OpeningKind::Door && (d.revealed || !o.secret())
+            })
+        })
+        .filter_map(|d| map.walls().get(d.wall).map(|w| (d.wall, *w)))
+        .collect();
+    if shut.is_empty() {
+        return Vec::new();
+    }
+    let touching = |at: Point, radius: i32, w: Wall| {
+        check_path(radius + 2, &[at, at], &[w], &[], &[]).is_err()
+    };
+    let mut pairs: Vec<(u32, usize, Point)> = Vec::new();
+    for &id in movers {
+        let Some(me) = board.pieces.get(id) else {
+            continue;
+        };
+        let end = tick.positions.get(&id).copied().unwrap_or(me.pos);
+        for &(wall, w) in &shut {
+            if touching(end, me.radius, w) && !touching(me.pos, me.radius, w) {
+                pairs.push((id, wall, end));
+            }
+        }
+    }
+    if pairs.is_empty() {
+        return Vec::new();
+    }
+    let now = seen_now(board, map, Audience::Players);
+    pairs
+        .into_iter()
+        .filter(|(_, wall, _)| !now.doors.contains(wall))
+        .map(|(piece, wall, pos)| EventKind::Bumped {
+            piece,
+            into: Bump::Wall(wall),
+            pos,
+        })
+        .collect()
+}
+
+/// O `esbarrou` nas peças do fechamento do Tick: a parte de [`tick_bumps`] das peças.
+fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> Vec<EventKind> {
+    let movers = movers.to_vec();
     let at = |id: u32, p: &Piece| (tick.positions.get(&id).copied().unwrap_or(p.pos), p.radius);
     // os pares candidatos, sem a vista; a vista de antes só das peças desses pares
     let mut pairs: Vec<(u32, u32, Point)> = Vec::new();
