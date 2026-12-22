@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # O jogador que abre o combate, com sessões de verdade ao mesmo tempo:
-#   1. vários jogadores sem N abrem juntos: um N por pessoa, sem buraco, e cada um
-#      lê o que ficou gravado;
+#   1. vários jogadores sem N abrem juntos, cada um em duas sessões: um N por pessoa,
+#      sem buraco, e as duas leem o que ficou gravado;
 #   2. uma gravação entra no meio da leitura de quem abre: a vista e o mapa que ele
 #      recebe são os dois de antes dela, nunca um de cada.
 # Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
@@ -30,10 +30,10 @@ trap 'rm -rf "$pasta"' EXIT
 COMBATE=$(SQL -c "set role service_role" -c "select public.grid_abrir_combate('$M', '$MESA', '$MAPA', 'pgr', 'AQID',
   '0123456789abcdef', '{\"vista\":0}', 'aaaaaaaaaaaaaaaa', '{\"mapa\":0}')->>'id'" | tail -n 1)
 
-# O jogador `$1` abre o combate; a resposta fica em `$pasta/$1`.
+# O jogador `$1` abre o combate; a resposta fica em `$pasta/$1`, ou em `$pasta/$2`.
 abre() {
   SQL -c "set role authenticated" -c "select set_config('request.jwt.claims', '{\"sub\":\"$(J "$1")\"}', false)" \
-    -c "select public.grid_abrir_do_jogador('$COMBATE')" | tail -n 1 > "$pasta/$1"
+    -c "select public.grid_abrir_do_jogador('$COMBATE')" | tail -n 1 > "$pasta/${2:-$1}"
 }
 # Em SQL: espera até `$1` sessões pararem numa trava consultiva deste banco.
 espera() {
@@ -62,12 +62,12 @@ segurou() {
 
 # ------------------------------------------------------------- 1. juntos
 # Uma sessão segura a trava dos números até todos estarem à espera dela.
-{ echo "begin; select pg_advisory_xact_lock(hashtextextended('grid_jogador:$MESA', 0));"; espera "$JUNTOS"; echo "commit;"; } \
+{ echo "begin; select pg_advisory_xact_lock(hashtextextended('grid_jogador:$MESA', 0));"; espera $((2 * JUNTOS)); echo "commit;"; } \
   | SQL -o /dev/null &
 trava=$!
 segurou "$trava"
 pids=()
-for i in $(seq 1 "$JUNTOS"); do abre "$i" & pids+=($!); done
+for i in $(seq 1 "$JUNTOS"); do abre "$i" & pids+=($!); abre "$i" "$i-outra" & pids+=($!); done
 falhas=0
 wait "$trava" || falhas=$((falhas + 1))
 for p in "${pids[@]}"; do wait "$p" || falhas=$((falhas + 1)); done
@@ -76,7 +76,8 @@ ok=$(SQL -c "select count(*) = $JUNTOS and min(n) = 1 and max(n) = $JUNTOS and c
                from public.grid_jogador where mesa_id = '$MESA'")
 [ "$ok" = "t" ] || { echo "FALHOU: quem abriu junto ficou com número repetido, faltando ou com buraco"; exit 1; }
 for i in $(seq 1 "$JUNTOS"); do
-  ok=$(SQL -v r="$(cat "$pasta/$i")" <<< "select (:'r'::jsonb->>'eu')::bigint = n from public.grid_jogador
+  ok=$(SQL -v r="$(cat "$pasta/$i")" -v o="$(cat "$pasta/$i-outra")" \
+    <<< "select (:'r'::jsonb->>'eu')::bigint = n and (:'o'::jsonb->>'eu')::bigint = n from public.grid_jogador
                                            where mesa_id = '$MESA' and usuario = '$(J "$i")'")
   [ "$ok" = "t" ] || { echo "FALHOU: o jogador $i leu um N que não é o dele"; exit 1; }
 done
@@ -131,4 +132,4 @@ no_meio grid_aparencias_atuais "p_combate uuid, p_audiencia text" "p_combate, p_
 no_meio grid_mapa_de_agora "p_combate uuid" "p_combate" $((JUNTOS + 2)) 2
 
 SQL -c "delete from public.mesas where id = '$MESA'; delete from auth.users where id = '$M' or id::text like 'aaaaaaaa-0000-0000-00f4-%'"
-echo "fila_abrir.sh: todas as provas passaram ($JUNTOS abrindo juntos, e uma gravação no meio de cada leitura)"
+echo "fila_abrir.sh: todas as provas passaram ($JUNTOS abrindo juntos, em duas sessões cada, e uma gravação no meio de cada leitura)"
