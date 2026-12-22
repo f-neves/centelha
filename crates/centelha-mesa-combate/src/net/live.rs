@@ -5,14 +5,15 @@
 use std::future::Future;
 use std::rc::Rc;
 
-use centelha_grid_view::mesa::{Pending, Transport as MesaTransport, is_uuid};
+use centelha_grid_view::mesa::{Batch, Pending, Transport as MesaTransport, is_uuid};
 use centelha_supabase::{
     Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport,
 };
 
 use super::request::{
     Answer, Endpoint, NO_CONNECTION, Opened, SESSION_OVER, events_request, intention_request,
-    map_request, open_request, read_answer, read_map, read_opened, read_page,
+    map_request, note_request, notes_request, open_request, read_answer, read_map, read_opened,
+    read_page,
 };
 use super::sync::Source;
 
@@ -119,14 +120,17 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         read_map(&self.send(request).await?)
     }
 
-    /// Os eventos depois de `seq`, todos, de página em página: o texto de cada um, em ordem.
+    /// Os eventos depois de `seq`, todos, de página em página: o texto de cada um, em ordem, e os avisos deles.
     ///
     /// # Errors
     ///
     /// A frase do que impediu (e o banco que não avança).
-    pub async fn events_since(&self, seq: u64) -> Result<Vec<String>, String> {
+    pub async fn events_since(&self, seq: u64) -> Result<Batch, String> {
         let mut since = seq;
-        let mut out = Vec::new();
+        let mut out = Batch {
+            events: Vec::new(),
+            notices: Some(Vec::new()),
+        };
         for _ in 0..MAX_PAGES {
             let token = self.token().await?;
             let page = read_page(
@@ -134,7 +138,11 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
                     .send(events_request(&self.ep, &token, &self.combat, since))
                     .await?,
             )?;
-            out.extend(page.events);
+            out.events.extend(page.events);
+            match (&mut out.notices, page.notices) {
+                (Some(all), Some(new)) => all.extend(new),
+                (all, _) => *all = None,
+            }
             if !page.more {
                 return Ok(out);
             }
@@ -162,6 +170,26 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         let token = self.token().await?;
         let request = intention_request(&self.ep, &token, &self.combat, id, text)
             .ok_or("o pedido não tem um id válido")?;
+        self.ask(request, uncertain).await
+    }
+
+    /// As anotações do Mestre: com `write`, grava a da peça (vazia, apaga); sem ele, lê todas, no texto do banco.
+    /// Repetir não muda nada: a rede que cai manda o pedido de novo.
+    ///
+    /// # Errors
+    ///
+    /// A frase do que impediu, ou a da recusa.
+    pub async fn notes(&self, write: Option<(u32, &str)>) -> Result<String, String> {
+        let token = self.token().await?;
+        let request = match write {
+            Some((piece, text)) => note_request(&self.ep, &token, &self.combat, piece, text),
+            None => notes_request(&self.ep, &token, &self.combat),
+        };
+        self.ask(request, &|| {}).await
+    }
+
+    /// Manda um pedido à função, de novo uma vez se vale repetir.
+    async fn ask(&self, request: Request, uncertain: &dyn Fn()) -> Result<String, String> {
         let mut tries = 0u8;
         loop {
             let answer = match self.client.transport().send(request.clone()).await {
@@ -195,7 +223,7 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
 }
 
 impl<T: Transport, S: SessionStorage> Source for Remote<T, S> {
-    fn since(&self, seq: u64) -> impl Future<Output = Result<Vec<String>, String>> {
+    fn since(&self, seq: u64) -> impl Future<Output = Result<Batch, String>> {
         self.events_since(seq)
     }
 
@@ -228,5 +256,14 @@ impl<T: Transport + 'static, S: SessionStorage + 'static> MesaTransport for Real
         let remote = Rc::clone(&self.remote);
         let uncertain = Rc::clone(&self.uncertain);
         Box::pin(async move { remote.intend(&intent, &id, &*uncertain).await })
+    }
+
+    fn notes(&self, write: Option<(u32, String)>) -> Pending {
+        let remote = Rc::clone(&self.remote);
+        Box::pin(async move {
+            remote
+                .notes(write.as_ref().map(|(piece, text)| (*piece, text.as_str())))
+                .await
+        })
     }
 }

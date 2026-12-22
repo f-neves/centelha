@@ -1,6 +1,6 @@
 // O servidor de mentira da rede da mesa do Mestre (tarefa 136), para a Prova 2 de `mesa/combate/?id=` sem
-// `&fixture=`: a função `mesa-intencao`, as leituras do banco (`grid_visao_atual`, `grid_eventos_desde` e o mapa em
-// `grid_mapa`) e o canal de tempo real (o WebSocket do Realtime, protocolo Phoenix), tudo em `http://127.0.0.1`, nas
+// `&fixture=`: a função `mesa-intencao` (as intenções e a anotação do Mestre), as leituras do banco (`grid_visao_atual`,
+// `grid_eventos_com_avisos`, `grid_anotacoes_do_mestre` e o mapa em `grid_mapa`) e o canal de tempo real (o WebSocket do Realtime, protocolo Phoenix), tudo em `http://127.0.0.1`, nas
 // rotas do servidor de contas falso (`startFakeAuth`). Nada sai da máquina e nenhuma conta é de verdade.
 //
 // O servidor não tem o motor: responde pelo roteiro das fixtures da mesa do motor (`cenario/NN-*.json`). Cada
@@ -9,6 +9,9 @@
 // histórico que o banco de mentira devolve. O mesmo `id` de pedido devolve a mesma resposta, sem consumir o roteiro
 // (como a função). Um evento de outro participante (`external`) entra no histórico e avisa o canal, como o banco faz
 // quando a vista dos jogadores muda.
+//
+// As anotações (tarefa 143) ficam no combate, com o último evento de quando nasceram; os avisos saem delas a cada
+// resposta e a cada leitura, como no banco. Com `failNotices`, a próxima resposta da função traz `avisos: null`.
 //
 // As falhas que a prova manda (`failNext`): `503` (o banco não respondeu), `401` (a sessão não vale), `network` (o
 // pedido nem chega) e `lost` (o servidor grava, e a resposta se perde). O canal segue um plano de entradas
@@ -110,12 +113,20 @@ export function installFakeMesa(fakeAuth) {
     mute: false,
     quiet: false,
     system: 'pgr',
+    master: null,
+    notes: new Map(),
+    noteCalls: [],
+    noteReads: 0,
+    noteFaults: [],
+    noticesDown: false,
+    frames: [],
     problems: [],
   });
 
   const emit = (m) => {
     m.aseq += 1;
     const frame = JSON.stringify({ topic: topicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event: 'lote', payload: { a: m.aseq, h: '0000000000000000', n: 0 } }, ref: null });
+    m.frames.push(frame);
     for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame);
   };
 
@@ -136,12 +147,16 @@ export function installFakeMesa(fakeAuth) {
   const find = (session, id) => {
     if (!session) return { out: { status: 401, json: { erro: 'jwt_invalido' } } };
     const m = states.get(id);
-    return m ? { m } : { out: gone };
+    // o combate de outro e o que não existe dão o mesmo erro
+    return m && (!m.master || fakeAuth.sessionOf(m.master) === session) ? { m } : { out: gone };
   };
+  const notFound = (out) => (out.status === 500 ? { status: 404, json: { erro: 'combate_inexistente' } } : out);
+  // os avisos dos eventos dados: o esbarrão numa peça que já tinha anotação, com o texto de agora
+  const noticesOf = (m, events) => events.filter((e) => e.tipo === 'esbarrou' && m.notes.get(e.em.peca)?.since < e.seq).map((e) => ({ seq: e.seq, peca: e.em.peca, texto: m.notes.get(e.em.peca).text }));
 
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'intencao', ({ entry, session }) => {
     const { m, out: bad } = find(session, entry.query.combate);
-    if (bad) return { ...bad, status: bad.status === 500 ? 404 : bad.status, json: bad.status === 500 ? { erro: 'combate_inexistente' } : bad.json };
+    if (bad) return notFound(bad);
     const { id } = entry.query;
     const fault = m.faults.shift() ?? null;
     m.calls.push({ id, combat: entry.query.combate, body: entry.body, token: entry.token, fault });
@@ -163,7 +178,36 @@ export function installFakeMesa(fakeAuth) {
     if (fault === 'lost') return { truncated: true };
     // o hash que não é o do estado: a tela diz que saiu do passo
     if (fault === 'hash') return { status: 200, json: { ...out, hash: '0000000000000001' } };
-    return { status: 200, json: out };
+    // os avisos não ficam na resposta guardada: a repetição os lê de novo
+    const notices = noticesOf(m, out.eventos ?? []);
+    if (!notices.length) return { status: 200, json: out };
+    const down = m.noticesDown;
+    m.noticesDown = false;
+    return { status: 200, json: { ...out, avisos: down ? null : notices } };
+  });
+
+  // a anotação do Mestre: não é intenção, não entra no histórico nem no canal
+  fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'anotacao', ({ entry, session }) => {
+    const { m, out: bad } = find(session, entry.query.combate);
+    if (bad) return notFound(bad);
+    const piece = Number(entry.query.peca);
+    const text = entry.body ?? '';
+    const fault = m.noteFaults.shift() ?? null;
+    m.noteCalls.push({ piece, body: text, token: entry.token, fault });
+    if (fault === 'network') return { truncated: true };
+    if (fault === 'demais') return { status: 413, json: { erro: 'anotacoes_demais' } };
+    if (Array.from(text).length > 2000) return { status: 400, json: { erro: 'anotacao_invalida', frase: 'a anotação tem de ter até 2.000 letras' } };
+    if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(text)) return { status: 400, json: { erro: 'anotacao_invalida', frase: 'a anotação não leva caractere de controle' } };
+    if (text.trim() === '') m.notes.delete(piece);
+    else m.notes.set(piece, { text, since: m.notes.get(piece)?.since ?? m.log.length });
+    return { status: 200, json: { ok: true } };
+  });
+
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_anotacoes_do_mestre', ({ entry, session }) => {
+    const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
+    if (bad) return bad;
+    m.noteReads += 1;
+    return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
   });
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_visao_atual', ({ entry, session }) => {
@@ -173,14 +217,14 @@ export function installFakeMesa(fakeAuth) {
     return { status: 200, raw: pgJson({ combate: { id: m.id, mesa: MESA_ID, mapa: MAP_ID, sistema: m.system, seq: m.log.length }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
   });
 
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_eventos_desde', ({ entry, session }) => {
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_eventos_com_avisos', ({ entry, session }) => {
     const args = JSON.parse(entry.body);
     const { m, out: bad } = find(session, args.p_combate);
     if (bad) return bad;
     m.reads.push(`eventos:${args.p_seq}`);
     const page = m.log.slice(args.p_seq, args.p_seq + Math.min(args.p_limite, 200)).map((t) => JSON.parse(t));
     const until = args.p_seq + page.length;
-    return { status: 200, raw: pgJson({ seq: m.log.length, ate: until, mais: until < m.log.length, eventos: page }), type: 'application/json' };
+    return { status: 200, raw: pgJson({ seq: m.log.length, ate: until, mais: until < m.log.length, eventos: page, avisos: noticesOf(m, page) }), type: 'application/json' };
   });
 
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/grid_mapa' && q?.select === 'texto', ({ entry, session }) => {
@@ -232,12 +276,13 @@ export function installFakeMesa(fakeAuth) {
 
   const control = {
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
-    combat: (id, upto, { hash = null, system = 'pgr' } = {}) => {
+    combat: (id, upto, { hash = null, system = 'pgr', master = null } = {}) => {
       const old = states.get(id);
       if (old) for (const sock of old.sockets) sock.destroy();
       const m = fresh(id, upto);
       if (hash) m.hash = hash;
       m.system = system;
+      m.master = master;
       states.set(id, m);
       return {
         get seq() { return m.log.length; },
@@ -248,6 +293,14 @@ export function installFakeMesa(fakeAuth) {
         get beats() { return m.beats; },
         get problems() { return m.problems; },
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
+        get noteCalls() { return m.noteCalls; },
+        get frames() { return m.frames; },
+        /** Outra tela do Mestre anotou a peça (nada avisa ninguém). */
+        noteElsewhere: (piece, text) => m.notes.set(piece, { text, since: m.notes.get(piece)?.since ?? m.log.length }),
+        /** A próxima gravação de anotação falha: `network` ou `demais`. */
+        failNote: (kind) => m.noteFaults.push(kind),
+        /** A próxima resposta da função com avisos os traz `null` (a leitura deles falhou). */
+        failNotices: () => { m.noticesDown = true; },
         /** A próxima chamada à função falha: `503`, `401`, `network` ou `lost`. */
         failNext: (kind) => m.faults.push(kind),
         /** O plano das próximas entradas no canal: `ok`, `partition` ou `unauthorized`. */

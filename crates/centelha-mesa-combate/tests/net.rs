@@ -19,8 +19,8 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_grid::clock::Mode;
 use centelha_grid_view::mesa::{
-    FakeServer, Fed, Reply, Table, Transport as MesaTransport, hide_intent, intent_text,
-    read_events, read_reply, show_intent,
+    Batch, FakeServer, Fed, Notice, Reply, Table, Transport as MesaTransport, close_tick_intent,
+    hide_intent, intent_text, read_events, read_notes, read_reply, show_intent,
 };
 use centelha_mesa_combate::net::channel::{Input, Link, Output, State};
 use centelha_mesa_combate::net::live::{RETRY_WAIT_MS, RealTransport, Remote};
@@ -128,6 +128,8 @@ struct Inner {
     reads_down: bool,
     /// Pula um evento no meio da página (o banco que se perde).
     gap: bool,
+    /// O banco responde a página sem os avisos (`null`).
+    no_notices: bool,
     /// O que o servidor de contas faz com o pedido de renovação da sessão.
     auth: Auth,
 }
@@ -156,6 +158,7 @@ impl FakeDatabase {
             page_cap: 200,
             reads_down: false,
             gap: false,
+            no_notices: false,
             auth: Auth::Renews,
         })))
     }
@@ -205,7 +208,7 @@ impl FakeDatabase {
             .requests
             .iter()
             .rev()
-            .find(|r| r.url.ends_with("/rpc/grid_eventos_desde"))
+            .find(|r| r.url.ends_with("/rpc/grid_eventos_com_avisos"))
             .and_then(|r| r.body.clone())
             .unwrap_or_default()
     }
@@ -264,8 +267,25 @@ impl FakeDatabase {
                 Some(Fault::Status(s, b)) => return status(s, b),
                 _ => {}
             }
-            let id = req.url.split("&id=").nth(1).unwrap().to_owned();
-            let body = self.external(req.body.as_deref().unwrap(), &id);
+            let text = req.body.as_deref().unwrap();
+            let body = if let Some(piece) = req.url.split("&peca=").nth(1) {
+                assert!(
+                    req.url
+                        .contains(&format!("?acao=anotacao&combate={COMBAT}&"))
+                );
+                match self.0.borrow().server.note(piece.parse().unwrap(), text) {
+                    Ok(()) => r#"{"ok":true}"#.to_owned(),
+                    Err(why) => {
+                        return status(
+                            400,
+                            &format!(r#"{{"erro":"anotacao_invalida","frase":"{why}"}}"#),
+                        );
+                    }
+                }
+            } else {
+                let id = req.url.split("&id=").nth(1).unwrap().to_owned();
+                self.external(text, &id)
+            };
             if matches!(fault, Some(Fault::LostReply)) {
                 return Err(Error::transport("Failed to fetch"));
             }
@@ -282,7 +302,12 @@ impl FakeDatabase {
                 s.server.hash_text()
             ));
         }
-        if req.url.ends_with("/rpc/grid_eventos_desde") {
+        if req.url.ends_with("/rpc/grid_anotacoes_do_mestre") {
+            let list: Value =
+                serde_json::from_str(&block_on(s.server.notes(None)).unwrap()).unwrap();
+            return ok(pg_json(&list));
+        }
+        if req.url.ends_with("/rpc/grid_eventos_com_avisos") {
             let args: Value = serde_json::from_str(req.body.as_deref().unwrap()).unwrap();
             let since = args["p_seq"].as_u64().unwrap() as usize;
             let limit = (args["p_limite"].as_u64().unwrap() as usize).min(s.page_cap);
@@ -297,11 +322,31 @@ impl FakeDatabase {
                 page.remove(0);
             }
             let until = since + page.len();
+            // os avisos da página, com o texto de agora (o banco junta na leitura)
+            let notes: Value =
+                serde_json::from_str(&block_on(s.server.notes(None)).unwrap()).unwrap();
+            let notices: Vec<Value> = page
+                .iter()
+                .filter(|e| e["tipo"] == "esbarrou")
+                .filter_map(|e| {
+                    let n = notes
+                        .as_array()?
+                        .iter()
+                        .find(|n| n["peca"] == e["em"]["peca"])?;
+                    Some(serde_json::json!({"seq": e["seq"], "peca": n["peca"], "texto": n["texto"]}))
+                })
+                .collect();
+            let notices = if s.no_notices {
+                Value::Null
+            } else {
+                Value::Array(notices)
+            };
             return ok(format!(
-                r#"{{"seq": {}, "ate": {until}, "mais": {}, "eventos": {}}}"#,
+                r#"{{"seq": {}, "ate": {until}, "mais": {}, "eventos": {}, "avisos": {}}}"#,
                 s.events.len(),
                 until < s.events.len(),
-                pg_json(&Value::Array(page))
+                pg_json(&Value::Array(page)),
+                pg_json(&notices)
             ));
         }
         if req.url.contains("/rest/v1/grid_mapa?") {
@@ -357,6 +402,7 @@ fn uuid(n: u32) -> String {
 /// A tela de mentira: o `Table` do Mestre, que pode estar ocupado esperando uma resposta.
 struct Screen {
     table: RefCell<Table>,
+    notices: RefCell<Vec<Option<Vec<Notice>>>>,
     busy: Cell<u32>,
 }
 
@@ -371,6 +417,7 @@ impl Screen {
                 )
                 .unwrap(),
             ),
+            notices: RefCell::new(Vec::new()),
             busy: Cell::new(0),
         }
     }
@@ -389,12 +436,13 @@ impl Sink for Screen {
         Some(self.table.borrow().seq())
     }
 
-    fn feed(&self, texts: &[String]) -> Fed {
+    fn feed(&self, batch: &Batch) -> Fed {
         if self.busy.get() > 0 {
             self.busy.set(self.busy.get() - 1);
             return Fed::Busy;
         }
-        match read_events(texts).and_then(|e| self.table.borrow_mut().take_fresh(e)) {
+        self.notices.borrow_mut().push(batch.notices.clone());
+        match read_events(&batch.events).and_then(|e| self.table.borrow_mut().take_fresh(e)) {
             Ok(done) => Fed::Applied(done.len()),
             Err(_) => Fed::Failed,
         }
@@ -426,7 +474,7 @@ fn the_screen_opens_by_the_combat_the_map_and_the_events_the_database_gave() {
     assert_eq!(map, map_json());
     // duas páginas (3 e 1), cada uma com o token da sessão
     let calls_before = b.reads();
-    let events = block_on(r.events_since(0)).unwrap();
+    let events = block_on(r.events_since(0)).unwrap().events;
     assert_eq!(events.len(), 4);
     assert_eq!(b.reads() - calls_before, 2);
     // o replay do que o banco deu (com o espaçamento do Postgres) chega ao hash que o banco guardou
@@ -434,8 +482,8 @@ fn the_screen_opens_by_the_combat_the_map_and_the_events_the_database_gave() {
     assert_eq!(table.hash_text(), opened.hash);
     assert_eq!(table.seq(), 4);
     // só os que faltam
-    assert_eq!(block_on(r.events_since(3)).unwrap().len(), 1);
-    assert_eq!(block_on(r.events_since(4)).unwrap().len(), 0);
+    assert_eq!(block_on(r.events_since(3)).unwrap().events.len(), 1);
+    assert_eq!(block_on(r.events_since(4)).unwrap().events.len(), 0);
 }
 
 #[test]
@@ -664,7 +712,7 @@ impl Sink for Closed {
         None
     }
 
-    fn feed(&self, _: &[String]) -> Fed {
+    fn feed(&self, _: &Batch) -> Fed {
         panic!("a tela fechada recebeu eventos")
     }
 }
@@ -777,7 +825,7 @@ impl Future for Yield {
 }
 
 impl Source for Slow<'_> {
-    fn since(&self, seq: u64) -> impl Future<Output = Result<Vec<String>, String>> {
+    fn since(&self, seq: u64) -> impl Future<Output = Result<Batch, String>> {
         self.asked.set(self.asked.get() + 1);
         let first = !self.yielded.replace(true);
         async move {
@@ -845,6 +893,150 @@ fn the_reply_that_arrives_after_the_check_already_brought_the_events_does_not_en
     assert!(fresh.is_empty(), "o evento já estava na tela");
     assert_eq!(screen.hash(), hash);
     assert_eq!(screen.seq() as usize, b.seq());
+}
+
+// ------------------------------------------------------------ a anotação e os avisos (tarefa 143)
+
+#[test]
+fn the_note_goes_to_the_function_as_text_and_comes_back_from_the_database() {
+    let b = with_four_events();
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
+    let text = "ataca \"quem\" encostar\nação";
+    block_on(t.notes(Some((3, text.to_owned())))).unwrap();
+    let call = b.function_calls().pop().unwrap();
+    assert_eq!(
+        call.url,
+        format!("{URL}/functions/v1/mesa-intencao?acao=anotacao&combate={COMBAT}&peca=3")
+    );
+    assert_eq!(call.body.as_deref(), Some(text));
+    assert_eq!(
+        call.header("content-type"),
+        Some("text/plain;charset=UTF-8")
+    );
+    assert_eq!(b.seq(), 4, "não é evento");
+    let list = read_notes(&block_on(t.notes(None)).unwrap()).unwrap();
+    assert_eq!(
+        list.iter()
+            .map(|n| (n.piece, n.text.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(3, text)]
+    );
+    // vazia: apaga (o corpo vai, vazio)
+    block_on(t.notes(Some((3, String::new())))).unwrap();
+    assert_eq!(b.function_calls().pop().unwrap().body.as_deref(), Some(""));
+    assert_eq!(block_on(t.notes(None)).unwrap(), "[]");
+}
+
+#[test]
+fn the_note_that_fails_says_why_and_repeats_only_what_may_work() {
+    let b = with_four_events();
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
+    let save = |text: &str| block_on(t.notes(Some((3, text.to_owned()))));
+    assert_eq!(
+        save("a\u{1}b").unwrap_err(),
+        "a anotação não leva caractere de controle"
+    );
+    assert_eq!(b.function_calls().len(), 1, "a recusa não repete");
+    for (status, body, want) in [
+        (
+            413,
+            r#"{"erro":"anotacao_grande"}"#,
+            "a anotação é grande demais",
+        ),
+        (
+            413,
+            r#"{"erro":"anotacoes_demais"}"#,
+            "o combate já tem anotações demais, apague uma antes",
+        ),
+        (
+            404,
+            r#"{"erro":"combate_inexistente"}"#,
+            "este combate não existe, ou não é seu",
+        ),
+        (
+            400,
+            r#"{"erro":"anotacao_invalida"}"#,
+            "a mesa não entendeu o pedido (anotacao_invalida)",
+        ),
+        (401, r#"{"erro":"jwt_invalido"}"#, SESSION_OVER),
+    ] {
+        b.fail_next(Fault::Status(status, body));
+        assert_eq!(save("x").unwrap_err(), want);
+    }
+    assert!(b.slept().is_empty());
+    // a rede que cai manda de novo: gravar duas vezes dá no mesmo
+    b.fail_next(Fault::Network);
+    save("y").unwrap();
+    assert_eq!(b.slept(), vec![RETRY_WAIT_MS]);
+    b.0.borrow_mut().reads_down = true;
+    assert_eq!(block_on(t.notes(None)).unwrap_err(), NO_CONNECTION);
+}
+
+/// O servidor com o passo 47 do cenário (o Tick em que a peça 1 encosta na 7, escondida), e a 7 anotada antes dele.
+fn with_a_bump() -> FakeDatabase {
+    let b = FakeDatabase::new();
+    let mut names: Vec<_> = std::fs::read_dir(format!("{}/cenario", fixtures()))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    names.sort();
+    let mut log = Vec::new();
+    for p in names.iter().take(47) {
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(p).unwrap()).unwrap();
+        if matches!(v["chamada"].as_str(), Some("intencao" | "desfazer"))
+            && let Some(list) = v["resposta"]["eventos"].as_array()
+        {
+            log.extend(list.iter().map(Value::to_string));
+        }
+    }
+    {
+        let mut s = b.0.borrow_mut();
+        s.server = FakeServer::new(&s.map, Mode::Pgr, &format!("[{}]", log.join(","))).unwrap();
+        s.events = log;
+        s.server.note(7, "ataca quem encostar").unwrap();
+    }
+    b
+}
+
+#[test]
+fn the_notices_come_with_the_events_page_by_page() {
+    let b = with_a_bump();
+    let r = remote(&b);
+    let screen = Screen::open(&b);
+    b.external(&intent_text(&close_tick_intent()).unwrap(), &uuid(170));
+    assert_eq!(b.seq(), 31);
+    let want = vec![Notice {
+        seq: 31,
+        piece: 7,
+        text: "ataca quem encostar".to_owned(),
+    }];
+    // uma página por evento: os avisos de todas elas
+    b.0.borrow_mut().page_cap = 1;
+    assert_eq!(
+        block_on(Catcher::new().run(&r, &screen)),
+        Outcome::Applied(2)
+    );
+    assert_eq!(*screen.notices.borrow(), vec![Some(want.clone())]);
+    // o banco sem os avisos numa das páginas: os eventos valem, e a tela sabe que não os leu
+    b.0.borrow_mut().no_notices = true;
+    let got = block_on(r.events_since(29)).unwrap();
+    assert_eq!((got.events.len(), got.notices), (2, None));
+}
+
+/// A resposta com `avisos: null`: a leitura seguinte parte de antes do esbarrão e traz o aviso, sem repetir evento.
+#[test]
+fn the_events_asked_again_for_a_notice_do_not_enter_twice() {
+    let b = with_a_bump();
+    let screen = Screen::open(&b);
+    b.external(&intent_text(&close_tick_intent()).unwrap(), &uuid(171));
+    let r = remote(&b);
+    block_on(Catcher::new().run(&r, &screen));
+    assert_eq!(screen.seq(), 31);
+    let again = block_on(r.events_since(30)).unwrap();
+    assert_eq!(again.events.len(), 1);
+    assert_eq!(screen.feed(&again), Fed::Applied(0));
+    assert_eq!(screen.hash(), b.hash());
+    assert_eq!(again.notices.unwrap().len(), 1);
 }
 
 // ------------------------------------------------------------ o canal contra o servidor de mentira
