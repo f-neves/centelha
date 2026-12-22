@@ -5,7 +5,7 @@
 //  * só o Mestre do combate anota; o resto recebe o 404 do combate que não existe;
 //  * a partida das fixtures até a rota que esbarra: o aviso vem na resposta, na
 //    repetição da rede e no que o Mestre lê, e em nada do que o jogador alcança;
-//  * vários `esbarrou` numa resposta só (o fechamento do Tick);
+//  * vários `esbarrou` numa resposta só (o fechamento do Tick), e a partida inteira;
 //  * o papel que não é o do Mestre não recebe aviso, e a falha da leitura dos
 //    avisos não vira erro de uma intenção que já está gravada.
 
@@ -204,6 +204,34 @@ Deno.test("o fechamento do Tick com vários esbarrou: um aviso por batida em pe�
     }
     const lido = await rpcComo(U.mestre, "grid_eventos_com_avisos", { p_combate: combate, p_seq: 2 });
     assertEquals(lido.corpo.avisos, avisos.slice(1), "a leitura a partir do 2 traz só os avisos da página");
+  } finally {
+    await s.parar();
+  }
+});
+
+Deno.test("a partida INTEIRA das fixtures, com o motor de verdade: todo esbarrou em peça anotada vira aviso, e só ele", dentro, async () => {
+  const deps = criarDeps();
+  const s = servir(deps);
+  try {
+    const jwt = await jwtUsuario(U.mestre);
+    const combate = await abrir(s.url, jwt);
+    let comAviso = 0;
+    for (const nome of PASSOS) {
+      const d = lerFixture(`cenario/${nome}`);
+      if (d.chamada !== "intencao" && d.chamada !== "desfazer") continue;
+      // As peças em que este passo esbarra ganham a anotação logo antes dele.
+      const batidas = (d.resposta.eventos ?? []).filter((e: any) => e.tipo === "esbarrou" && e.em.peca !== undefined);
+      for (const e of batidas) {
+        const r = await chamar(s.url, jwt, { acao: "anotacao", combate, peca: String(e.em.peca) }, `peça ${e.em.peca}`);
+        assertEquals(r.status, 200, nome);
+      }
+      const r = await intencao(deps.nucleo, U.mestre, { combate, id: crypto.randomUUID(), texto: JSON.stringify(d.intencao) }, d.papel);
+      assertEquals(r.status, 200, nome);
+      const avisos = batidas.map((e: any) => ({ seq: e.seq, peca: e.em.peca, texto: `peça ${e.em.peca}` }));
+      assertEquals((r.corpo as any).avisos, avisos.length > 0 ? avisos : undefined, nome);
+      if (avisos.length > 0) comAviso++;
+    }
+    assert(comAviso >= 1, "nenhum passo das fixtures esbarra numa peça");
   } finally {
     await s.parar();
   }
