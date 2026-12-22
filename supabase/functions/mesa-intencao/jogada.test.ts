@@ -15,6 +15,7 @@
 import { ErroBanco } from "./banco.ts";
 import { jogada } from "./jogada.ts";
 import type { Banco, Carga, Motor } from "./tipos.ts";
+import { lerPasso, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoVirar } from "../../../tools/mesa-banco/passos.mjs";
 import {
   assert,
   assertEquals,
@@ -619,5 +620,26 @@ Deno.test("o N: o Mestre lista e escolhe o dono, e o jogador que chega antes gan
     assert((await pede(U.jogador2)).includes("nao_e_sua"));
   } finally {
     await s.parar();
+  }
+});
+
+Deno.test("a sequência da prova real para o jogador: a peça dele entra depois da partida do Mestre, e a jogada é aceita", async () => {
+  const c = await cena();
+  try {
+    const pasta = decodeURIComponent(FIXTURES.pathname).replace(/^\/([A-Za-z]:)/, "$1");
+    let ultimo = 0;
+    for (const passo of PASSOS_DO_MESTRE) {
+      ultimo = (await c.mestre(passo.desfazer_ultimo ? textoDesfazer(ultimo) : lerPasso(pasta, passo.arquivo!).texto)).seq;
+    }
+    await c.mestre(porPecaDoJogador(pasta, 8));
+    const { eu, vista } = (await rpcComo(U.jogador2, "grid_abrir_do_jogador", { p_combate: c.combate })).corpo;
+    const pecas = JSON.parse(vista).pecas;
+    // As fixtures já dão a peça 2 ao 8: a da prova é a que está em (100, 900).
+    const minha = pecas.find((p: any) => p.dono === eu && p.pos[1] === 900);
+    const alheia = pecas.find((p: any) => typeof p.dono === "number" && p.dono !== eu);
+    assertEquals((await c.joga(c.jwt.j8, textoVirar(minha.peca, [0, 1]))).texto, '{"ok":true}');
+    assertEquals((await c.joga(c.jwt.j8, textoVirar(alheia.peca, [0, 1]))).corpo.recusa, "nao_e_sua");
+  } finally {
+    await c.parar();
   }
 });

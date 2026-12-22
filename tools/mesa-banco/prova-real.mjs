@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { lerPasso, PASSOS_DO_MESTRE, textoDesfazer } from "./passos.mjs";
+import { lerPasso, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoVirar } from "./passos.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(
@@ -379,7 +379,7 @@ try {
     conferir(visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo), `${rotulo}: grid_visao_atual dá o mesmo erro do combate que não existe (${visao.status})`);
     const ev = await rpc(quem, "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
     conferir(ev.status !== 200, `${rotulo}: grid_eventos_desde recusa (${ev.status})`);
-    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao"]) {
+    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_jogador", "grid_jogada"]) {
       const d = await rest(quem, `/${tabela}?select=*`);
       conferir(d.status !== 200, `${rotulo}: a tabela ${tabela} não se lê direto (${d.status})`);
     }
@@ -395,7 +395,7 @@ try {
   const sem = await funcao(null, { acao: "intencao", combate, id: crypto.randomUUID() }, "{}");
   conferir(sem.status === 401, `sem JWT a função recusa (${sem.status})`);
   // Nem o Mestre lê a chave, a vista, os lotes e as escolhas direto das tabelas: só pelas funções.
-  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao"]) {
+  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_jogador", "grid_jogada"]) {
     const d = await rest("mestre", `/${tabela}?select=*`);
     conferir(d.status !== 200, `o Mestre também não lê a tabela ${tabela} direto (${d.status})`);
   }
@@ -484,6 +484,56 @@ try {
     conferir(a3.status === 200 && (await lidas()) === "[]", `o corpo vazio apaga a anotação (${a3.status})`);
   }
 
+  // ---- o jogador joga: o N do banco, a peça dele e a ação própria
+  {
+    const lista = await rpc("mestre", "grid_jogadores_da_mesa", { p_mesa: mesa });
+    const eu = lista.corpo?.find?.((x) => x.usuario === idDoJogador)?.n;
+    conferir(lista.status === 200 && lista.corpo.length === 1 && eu === 1 && lista.corpo[0].na_mesa === true, `o Mestre lista os jogadores, e o N nasce (${lista.status})`);
+    for (const quem of ["jogador", ...(T.admin ? ["admin"] : [])]) {
+      const x = await rpc(quem, "grid_jogadores_da_mesa", { p_mesa: mesa });
+      conferir(x.status !== 200, `${quem}: não lista os jogadores (${x.status})`);
+    }
+    const posta = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, porPecaDoJogador(pastaFixtures, eu));
+    conferir(posta.status === 200 && Array.isArray(posta.corpo.eventos), `o Mestre põe a peça do jogador (${posta.status})`);
+    await buscar(jog, combate);
+    const abriu = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
+    const pecas = JSON.parse(abriu.corpo?.vista ?? '{"pecas":[]}').pecas;
+    const minha = pecas.find((p) => p.dono === eu);
+    const alheia = pecas.find((p) => typeof p.dono === "number" && p.dono !== eu);
+    conferir(abriu.status === 200 && abriu.corpo.eu === eu && !!minha && !!alheia, `o jogador abre o combate, lê o N dele e acha a peça (${abriu.status})`);
+    const jogar = (quem, texto, id = crypto.randomUUID()) => funcao(quem, { acao: "jogada", combate, id }, texto);
+    const id = crypto.randomUUID();
+    const j1 = await jogar("jogador", textoVirar(minha.peca, [0, 1]), id);
+    if (j1.status === 400 && j1.corpo.erro === "acao_desconhecida") {
+      avisos.push("a mesa está fechada aos jogadores (sem MESA_JOGADOR=1 no projeto): a jogada não foi provada");
+    } else {
+      conferir(j1.status === 200 && JSON.stringify(j1.corpo) === '{"ok":true}', `a jogada entra, e a resposta é só o ok (${j1.status})`);
+      const chegou = await esperar(() => canalJ.canal.mensagens.some((m) => m.payload?.a > abriu.corpo.aseq), 5000);
+      await aplicarDoCanal(jog, canalJ.canal, combate);
+      if (!chegou) {
+        await buscar(jog, combate);
+        avisos.push("o lote da jogada não chegou pelo canal em 5 s: veio pelo pulso");
+      }
+      const depois = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+      conferir(jog.hash === depois.corpo.hash_visao && depois.corpo.aseq === abriu.corpo.aseq + 1, "o lote da jogada chega, e a vista do jogador é a do servidor");
+      const j2 = await jogar("jogador", textoVirar(minha.peca, [0, 1]), id);
+      conferir(j2.status === 200 && JSON.stringify(j2.corpo) === '{"ok":true}', `a repetição da rede responde o mesmo (${j2.status})`);
+      const j3 = await jogar("jogador", textoVirar(alheia.peca, [0, 1]));
+      conferir(j3.status === 200 && j3.corpo.recusa === "nao_e_sua", `a peça de outro é recusada (${j3.status})`);
+      for (const quem of ["mestre", ...(T.admin ? ["admin"] : [])]) {
+        const x = await jogar(quem, textoVirar(minha.peca, [1, 0]));
+        conferir(x.status === 404 && x.corpo.erro === "combate_inexistente", `${quem}: não joga por aqui (${x.status})`);
+      }
+      const x4 = await jogar("jogador", "x".repeat(8 * 1024 + 1));
+      conferir(x4.status === 413 && x4.corpo.erro === "intencao_grande", `a jogada acima de 8 KiB é cortada (${x4.status})`);
+      // O limite: muitos pedidos juntos, na peça de outro (nada grava). Tem de passar algum e barrar algum.
+      const juntos = await Promise.all(Array.from({ length: 30 }, () => jogar("jogador", textoVirar(alheia.peca, [0, 1]))));
+      const passaram = juntos.filter((r) => r.status === 200).length;
+      const barrados = juntos.filter((r) => r.status === 429 && r.corpo.erro === "muitos_pedidos").length;
+      conferir(passaram > 0 && barrados > 0 && passaram + barrados === 30, `o limite de pedidos: de 30 juntos, passaram ${passaram} e ${barrados} deram 429`);
+    }
+  }
+
   // ---- o fim do canal
   {
     const lotesDoMestre = canalM.canal.mensagens.filter((m) => m.evento === "lote");
@@ -565,6 +615,8 @@ const pct = (v, p) => (v.length ? v[Math.min(v.length - 1, Math.floor(p * v.leng
 const intencoes = por("intencao");
 console.log(`tempos (ms, do navegador deste computador até a função e de volta): ${tempos.map((t) => `${t.acao} ${t.ms.toFixed(0)}`).join(", ")}`);
 console.log(`intencao: ${intencoes.length} chamadas, mediana ${pct(intencoes, 0.5)}, p95 ${pct(intencoes, 0.95)}, primeira chamada (a frio) ${tempos[0] ? tempos[0].ms.toFixed(0) : "?"}; região da função: ${[...new Set(tempos.map((t) => t.regiao))].join(", ")}`);
+const jogadas = por("jogada");
+if (jogadas.length) console.log(`jogada: ${jogadas.length} chamadas, mediana ${pct(jogadas, 0.5)}, p95 ${pct(jogadas, 0.95)}`);
 for (const a of avisos) console.log(`AVISO (não reprova; vai para o relatório): ${a}`);
 console.log(falhas.length ? `\n${falhas.length} conferência(s) falharam` : "\ntodas as conferências passaram");
 process.exit(falhas.length ? 1 : 0);

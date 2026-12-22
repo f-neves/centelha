@@ -15,6 +15,8 @@
 \set ja       '''aaaaaaaa-4444-0000-0000-000000000002'''
 \set jb       '''aaaaaaaa-4444-0000-0000-000000000003'''
 \set jc       '''aaaaaaaa-4444-0000-0000-000000000005'''
+\set jd       '''aaaaaaaa-4444-0000-0000-000000000006'''
+\set je       '''aaaaaaaa-4444-0000-0000-000000000008'''
 \set outro    '''aaaaaaaa-4444-0000-0000-000000000004'''
 \set mestre2  '''aaaaaaaa-4444-0000-0000-000000000007'''
 \set mesaa    '''bbbbbbbb-4444-0000-0000-00000000000a'''
@@ -137,16 +139,16 @@ select t.ok(:'lista'::jsonb = jsonb_build_array(
   'o N de quem saiu não vai para quem chegou, mesmo com entrada mais antiga');
 -- O último número também não se reaproveita, nem com a conta apagada.
 delete from auth.users where id = :jc;
-insert into auth.users (id) values ('aaaaaaaa-4444-0000-0000-000000000006');
+insert into auth.users (id) values (:jd), (:je);
 insert into public.mesa_membros (mesa_id, user_id, papel, entrou_em) values
-  (:mesaa, 'aaaaaaaa-4444-0000-0000-000000000006', 'jogador', '2026-02-01'),
+  (:mesaa, :je, 'jogador', '2026-02-02'), (:mesaa, :jd, 'jogador', '2026-02-01'),
   (:mesaa, :ja, 'jogador', '2026-03-01');
 set role authenticated;
 select public.grid_jogadores_da_mesa(:mesaa) as lista \gset
 reset role;
 select t.ok((select jsonb_agg(jsonb_build_array(x->'n', x->'na_mesa')) from jsonb_array_elements(:'lista'::jsonb) x)
-    = '[[1, true], [2, true], [3, false], [4, true]]'
-  and :'lista'::jsonb->1->>'usuario' = :ja,
+    = '[[1, true], [2, true], [3, false], [4, true], [5, true]]'
+  and :'lista'::jsonb->1->>'usuario' = :ja and :'lista'::jsonb->3->>'usuario' = :jd,
   'a conta apagada deixa o número gasto, e quem volta tem o mesmo');
 -- O papel que muda: o jogador que vira Mestre sai da lista dos que jogam, com o N guardado.
 update public.mesa_membros set papel = 'mestre' where mesa_id = :mesaa and user_id = :jb;
@@ -190,11 +192,14 @@ select t.carrega(:c1, :ja) as cj \gset
 select public.grid_carregar_vista(:c1, :mestre, null) as cm \gset
 select t.ok(:'cj'::jsonb = :'cm'::jsonb || '{"papel": "jogador:2"}'
   and t.carrega(:c1, :jb)->>'papel' = 'jogador:1', 'a carga é a do Mestre com o papel do jogador');
--- Na outra mesa o jogador A ainda não tem N: a primeira intenção dá, e é o desta mesa.
+-- Na outra mesa ninguém tem N: a primeira intenção do jogador A dá o dele, e só o dele.
+reset role;
+insert into public.mesa_membros (mesa_id, user_id, papel, entrou_em) values (:mesab, :jd, 'jogador', '2026-01-01');
+set role service_role;
 select t.ok(t.carrega(:cb, :ja)->>'papel' = 'jogador:1', 'a primeira intenção dá o N, por mesa');
 reset role;
 select t.ok((select count(*) from public.grid_jogador where mesa_id = :mesab) = 1
-  and (select count(*) from public.grid_jogador where mesa_id = :mesaa) = 4, 'e quem foi recusado não ganhou N');
+  and (select count(*) from public.grid_jogador where mesa_id = :mesaa) = 5, 'e quem não mandou, ou foi recusado, não ganhou N');
 -- O Mestre que abriu o combate e deixou de ser Mestre: ninguém joga nele.
 update public.mesa_membros set papel = 'jogador' where mesa_id = :mesab and user_id = :outro;
 set role service_role;
