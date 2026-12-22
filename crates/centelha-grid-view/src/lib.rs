@@ -88,6 +88,26 @@ pub mod ids {
     /// O `<script type="application/json">` com o endereço do mapa e as ilustrações.
     pub const DATA: &str = "grid-dados";
 
+    /// Os `id` da página `mesa/jogador/`, o combate do lado do jogador (tarefa 145): o gerador os escreve, e a tela
+    /// (`web::player`, feature `jogador`) os procura.
+    pub mod player {
+        /// O palco, o canvas, os dois rótulos e a régua, como na `grid/`.
+        pub const STAGE: &str = "jogador-palco";
+        pub const CANVAS: &str = "jogador-tela";
+        pub const LABELS: [&str; 2] = ["jogador-rotulo-0", "jogador-rotulo-1"];
+        pub const RULER: &str = "jogador-regua";
+        /// O aviso da página (abrindo, o combate que não abre ou não começou) e o erro do desenho.
+        pub const NOTICE: &str = "jogador-aviso";
+        pub const ERROR: &str = "jogador-erro";
+        /// Quem olha: só assiste, ou ainda não tem peça.
+        pub const SEAT: &str = "jogador-lugar";
+        /// A peça escolhida, em texto, e o número do Tick.
+        pub const SELECTED: &str = "jogador-escolhida";
+        pub const TICK_N: &str = "jogador-tick-n";
+        /// A fita do tempo das peças que o grupo acompanha.
+        pub const FITA: &str = "jogador-fita";
+    }
+
     /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela
     /// (`web::mesa`, feature `mesa`) os procura.
     #[cfg(feature = "mestre")]
@@ -162,3 +182,6 @@ pub mod combat;
 // A mesa de verdade do Mestre (tarefa 135).
 #[cfg(feature = "mestre")]
 pub mod mesa;
+// O combate do lado do jogador (tarefa 145).
+#[cfg(feature = "jogador")]
+pub mod player;

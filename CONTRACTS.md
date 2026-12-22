@@ -20,6 +20,7 @@ centelha-preferencias (o pacote da página configuracoes/, de todo leitor; taref
 centelha-mesa-wasm (o motor da mesa em WebAssembly para a função do servidor, ADR 0017; depende do centelha-grid só no wasm32)
 centelha-mesa-combate (o pacote da página mesa/combate/, a mesa do Mestre e a rede dela; depende do centelha-grid-view (feature mestre, e web no wasm32), do centelha-mesa-rede, do centelha-grid, do centelha-supabase e do serde_json; tarefas 135 e 136)
 centelha-mesa-rede (a rede comum às páginas do combate, a do Mestre e a do jogador: a sessão, o endereço, o canal e o socket; depende do centelha-grid-view (feature mesa), do centelha-supabase e do serde_json; tarefa 145)
+centelha-mesa-jogador (o pacote da página mesa/jogador/, o combate do lado do jogador; depende do centelha-grid-view (feature jogador, e web no wasm32), do centelha-mesa-rede, do centelha-supabase e do serde_json; nunca da feature mestre; tarefa 145)
 centelha-ficha-card (o pacote do card da ficha resumida; depende de centelha-data e centelha-engine; o centelha-web o usa na feature ssr)
 centelha-app       (casca Tauri: carrega o dist/ gerado pelo centelha-web, sem depender dele como crate)
 xtask              (sozinho; não é dependência de ninguém)
@@ -551,6 +552,20 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 - `browser` (só no wasm32): `BrowserStorage`, `BrowserSession`, `meta`, os relógios (`after`, `every`, `clear`) e `Wire`, o socket do canal, que fala com a página por `Host` (a sessão, conferir, o aviso discreto e a linha do registro).
 
 **No `centelha-grid-view`:** a feature `mesa` traz o módulo `combat` (a cena pelo `Board` e o mapa dados, com o nome de cada peça por função, as colunas da fita, o formato do id), que as duas páginas usam. A feature `mestre` liga a `mesa` e traz o que é só do Mestre: `mesa` e `web::mesa`. O palco (`web::stage`: o canvas, a câmera, o ponteiro, os rótulos, a régua e as peças andando) é comum. O pacote do jogador nunca liga a `mestre`.
+
+## centelha-mesa-jogador
+
+**Faz:** o pacote WebAssembly da página `mesa/jogador/` (tarefa 145): o combate da mesa do lado do jogador. O navegador dele não recebe eventos nem o estado do motor: recebe a vista do grupo e o mapa dos jogadores (`grid_abrir_do_jogador`), e o tabuleiro da tela sai deles. Só essa página o baixa, por `import()`. Nesta fatia a página abre e mostra; ainda não se atualiza sozinha nem manda nada.
+
+**Expõe** (no `wasm32`): `mesa_jogador_montar()`, interface estável. `open` (a parte pura, testada no nativo em `tests/open.rs`): `open_request`, `read_open`, `open` (o que não casa se pede de novo uma vez), `Closed` (`NotStarted`, `Mismatch`, `Why`), `NO_COMBAT` e `NOT_STARTED`.
+
+**Na tela** (`centelha-grid-view`, feature `jogador`): `player::Seat` (a vista lida pelo leitor estrito do motor, com o hash conferido, o mapa, o `Board` do `board_of`, o N de quem olha e os nomes), `doors_match` (as aberturas do mapa e as portas da vista são as mesmas) e `web::player`. Os rótulos: "Sua peça" e "Do grupo" (numerados quando há mais de um), o nome que o Mestre deu, "Aliado" e "Desconhecido". A marca diz "visto por último no Tick N". A fita só tem as peças de que a vista traz o tempo.
+
+**O que nunca aparece:** o campo que a página não conhece não é lido; o nome de uma peça que não está na vista nem nas marcas é ignorado; a tela não diz por que uma peça sumiu. `tools/ci/canario-jogador.mjs` (CI, depois do teto) procura no pacote e na página do jogador os ids, as frases e as chamadas que são só do Mestre, e exige que cada marca exista nos arquivos do Mestre. **Limite aceito:** as frases de recusa e os nomes de evento do motor podem estar no pacote quando a prévia entrar, porque ela usa a mesma conta do servidor.
+
+**A página** (`centelha-web`, `site::player_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu, `noindex`. O jogador entra pelo link `mesa/jogador/?id=<uuid>`. O Mestre da mesa também a abre, só para olhar.
+
+**Prova:** `player` abre as 48 vistas da partida das fixtures; a P2 (`tools/site/p2-mesa-jogador.mjs`) tem 6 entradas, com o canário na página, no console e no armazenamento do navegador.
 
 ## O banco da mesa (supabase/)
 

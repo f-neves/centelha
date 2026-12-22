@@ -17,6 +17,9 @@ mesa = []
 # O que é só do Mestre (tarefa 135): o estado pelos eventos, os gestos em intenções, o desfazer, a anotação e o
 # transporte (o módulo `mesa`); com `web`, a tela de `mesa/combate/` (`web::mesa`). O pacote do jogador não a liga.
 mestre = ["mesa"]
+# O que é só do jogador (tarefa 145): o combate pela vista do grupo e pelo mapa dos jogadores (o módulo `player`); com
+# `web`, a tela de `mesa/jogador/` (`web::player`).
+jogador = ["mesa"]
 
 [dependencies]
 # O motor do Grid: o caminho, o custo e o lado do ataque saem dele (a tela não decide regra).

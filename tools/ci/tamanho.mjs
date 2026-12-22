@@ -93,6 +93,9 @@ const itens = [
   // O WebAssembly da mesa de verdade do Mestre (só `mesa/combate/` o baixa; tarefa 135).
   medir('WebAssembly do combate da mesa (`pkg/centelha_mesa_combate_bg.wasm`)', [join(dist, 'pkg', 'centelha_mesa_combate_bg.wasm')]),
   medir('cola JS do combate da mesa (`pkg/centelha_mesa_combate.js`)', [join(dist, 'pkg', 'centelha_mesa_combate.js')]),
+  // O mesmo combate do lado do jogador (só `mesa/jogador/` o baixa; tarefa 145).
+  medir('WebAssembly do combate do jogador (`pkg/centelha_mesa_jogador_bg.wasm`)', [join(dist, 'pkg', 'centelha_mesa_jogador_bg.wasm')]),
+  medir('cola JS do combate do jogador (`pkg/centelha_mesa_jogador.js`)', [join(dist, 'pkg', 'centelha_mesa_jogador.js')]),
   medir('HTML do combate (`regras/combate/index.html`)', [join(dist, 'regras', 'combate', 'index.html')]),
   // Cada arquivo com gzip à parte (é como o servidor manda), somados.
   medir('índice da busca (`pagefind/`, todos os arquivos)', existsSync(pagefind) ? arquivos(pagefind) : []),
