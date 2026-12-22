@@ -268,6 +268,17 @@ mod tests {
             );
         assert_ne!(moved, map("47"));
         assert_eq!(open(&v, &h, &moved), Broken::Doors);
+        // a porta e o muro vizinho trocados, sem mudar trecho nenhum: a abertura é outra
+        let mut other: Value = serde_json::from_str(&map("47")).unwrap();
+        let (door, wall) = (other["muros"][1].clone(), other["muros"][2].clone());
+        let at = |mut w: Value, place: &Value| {
+            w["de"] = place["de"].clone();
+            w["ate"] = place["ate"].clone();
+            w
+        };
+        other["muros"][1] = at(wall.clone(), &door);
+        other["muros"][2] = at(door, &wall);
+        assert_eq!(open(&v, &h, &other.to_string()), Broken::Doors);
     }
 
     /// O dono da peça é o número da mesa: 7 tem duas peças no passo 43, e 8, uma.
@@ -295,6 +306,10 @@ mod tests {
         let s = seat("43", None, &[]);
         assert!(!s.has_piece() && s.watching() && !s.is_mine(a));
         assert_eq!(s.label(a), "Do grupo 2");
+        // nem a peça do Mestre, que também não tem dono na vista, passa por dele
+        let s = seat("44", None, &[]);
+        assert!(s.ids().into_iter().any(|i| s.label(i) == UNKNOWN));
+        assert!(!s.has_piece() && s.ids().into_iter().all(|i| !s.is_mine(i)));
         let s = seat("43", Some(9), &[]);
         assert!(!s.has_piece() && !s.watching());
     }

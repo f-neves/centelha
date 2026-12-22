@@ -211,6 +211,27 @@ fn who_may_not_see_it_gets_the_same_words_as_when_it_does_not_exist() {
     assert!(s.asked.borrow().is_empty(), "sem sessão nada sai");
 }
 
+/// Sem número na mesa (o Mestre, a TV), quem abre só assiste. O nome em branco é como nenhum.
+#[test]
+fn without_a_number_one_only_watches_and_a_blank_name_is_no_name() {
+    let mut v = opened("44");
+    v["eu"] = Value::Null;
+    let numbers: Vec<Value> = serde_json::from_str::<Value>(v["vista"].as_str().unwrap()).unwrap()
+        ["pecas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| json!({ "numero": p["peca"], "nome": "  " }))
+        .collect();
+    v["aparencias"] = json!(numbers);
+    let s = Server::default();
+    s.replies.borrow_mut().push_back(ok(&v));
+    let seat = block_on(open(&session(&s, true))).unwrap();
+    assert!(seat.watching() && !seat.has_piece());
+    let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
+    assert!(labels.contains(&"Desconhecido".to_owned()), "{labels:?}");
+}
+
 /// O que veio a mais, e o nome de um número que não está na vista, não chegam a lugar nenhum.
 #[test]
 fn a_field_nobody_knows_and_a_name_of_nobody_go_nowhere() {
