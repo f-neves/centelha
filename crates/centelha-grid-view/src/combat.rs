@@ -116,6 +116,26 @@ pub fn capital(t: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Quantas letras de um nome um rótulo mostra.
+const NAME_SHOWN: usize = 40;
+
+/// Um nome escrito por uma pessoa (o da peça, o da conta), pronto para ficar no meio de um rótulo: sem os caracteres
+/// invisíveis que mudam a direção do texto vizinho, cortado no tamanho de um rótulo, e isolado quando é de uma escrita da
+/// direita para a esquerda. O que se grava continua como foi escrito; isto é só para mostrar.
+pub fn shown_name(name: &str) -> String {
+    let plain = |c: &char| !matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    let mut letters = name.chars().filter(plain);
+    let mut t: String = letters.by_ref().take(NAME_SHOWN).collect();
+    if letters.next().is_some() {
+        t.push('…');
+    }
+    let leftward = |c: char| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}');
+    if t.contains(leftward) {
+        t = format!("\u{2068}{t}\u{2069}");
+    }
+    t
+}
+
 /// O texto como valor JSON.
 pub fn json_quoted(t: &str) -> String {
     let mut o = String::from("\"");
@@ -198,4 +218,21 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
         })
         .collect();
     Column { tick: now, cells }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_cannot_turn_or_flood_the_label() {
+        assert_eq!(shown_name("Capitão Zé"), "Capitão Zé");
+        // o que inverte o resto da linha some
+        assert_eq!(shown_name("Lobo\u{202e}oãtipaC\u{2069}"), "LobooãtipaC");
+        assert_eq!(shown_name("\u{200f}\u{61c}"), "");
+        // a escrita da direita para a esquerda fica, isolada
+        assert_eq!(shown_name("דוד"), "\u{2068}דוד\u{2069}");
+        assert_eq!(shown_name(&"é".repeat(40)), "é".repeat(40));
+        assert_eq!(shown_name(&"é".repeat(41)), format!("{}…", "é".repeat(40)));
+    }
 }

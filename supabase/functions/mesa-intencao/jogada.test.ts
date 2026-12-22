@@ -586,18 +586,22 @@ Deno.test("o jogador que esbarra na peça escondida recebe só o ok; o Mestre l�
   }
 });
 
-Deno.test("o N: o Mestre lista e escolhe o dono, e o jogador que chega antes ganha o dele na primeira jogada", async () => {
+Deno.test("o N: o Mestre lista e escolhe o dono, e o jogador que chega antes ganha o dele na primeira jogada ou ao abrir", async () => {
   const deps = criarDeps();
   const s = servir(deps);
   try {
     const jwt = await jwtUsuario(U.mestre);
     const { mesa, mapa } = await novaMesa();
     const combate = (await chamar(s.url, jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" })).corpo.combate;
-    assertEquals((await rpcComo(U.jogador2, "grid_abrir_do_jogador", { p_combate: combate })).corpo.eu, null);
     // O jogador 2 manda antes de o Mestre listar: a recusa é a comum, e o N dele é o primeiro.
     const cedo = await chamar(s.url, await jwtUsuario(U.jogador2), { acao: "jogada", combate, id: crypto.randomUUID() },
       JSON.stringify({ v: 1, tipo: "virar", peca: 1, direcao: [0, 1] }));
     assertEquals([cedo.status, cedo.corpo.recusa], [200, "nao_e_sua"]);
+    // O outro só abre, também antes da lista. O pedido não escolhe o N, e o Mestre só assiste.
+    const comN = await rpcComo(U.jogador, "grid_abrir_do_jogador", { p_combate: combate, n: 9, papel: "jogador" });
+    assertEquals([comN.status, comN.corpo.code], [404, "PGRST202"]);
+    const eu = async (sub: string) => (await rpcComo(sub, "grid_abrir_do_jogador", { p_combate: combate })).corpo.eu;
+    assertEquals([await eu(U.jogador), await eu(U.mestre), await eu(U.jogador)], [2, null, 2]);
     const lista = await rpcComo(U.mestre, "grid_jogadores_da_mesa", { p_mesa: mesa });
     assertEquals([lista.status, lista.corpo], [200, [
       { n: 1, usuario: U.jogador2, na_mesa: true },

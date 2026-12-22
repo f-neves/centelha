@@ -8,11 +8,12 @@ O que o Centelha em Rust põe no projeto do Supabase, só em acréscimo ao site 
 - `migracoes/grid-anotacao.sql`: a anotação do Mestre na peça e o aviso quando um jogador esbarra nela. Só do Mestre. Com volta e confere. Depois de `grid-vista.sql`.
 - `migracoes/grid-mapa-jogadores.sql`: o mapa que o jogador lê (as secretas não reveladas como muro) e a primeira vista, já na abertura do combate. Com volta e confere. Depois de `grid-anotacao.sql`.
 - `migracoes/grid-jogador.sql`: o número de cada jogador na mesa e o caminho da intenção dele. Com volta e confere. Depois de `grid-mapa-jogadores.sql`.
+- `migracoes/grid-jogador-abrir.sql`: o jogador ganha o número dele ao abrir o combate. Com volta e confere. Sempre depois de `grid-jogador.sql`, que, aplicado de novo, traz de volta a função antiga.
 - `migracoes/grid-vista.sql`: o banco da vista dos jogadores (ADR 0018): a chave do combate, a vista, os lotes e a política do canal. `grid-vista-volta.sql` desfaz (antes do `grid-mesa-volta.sql`); `grid-vista-confere.sql` confere. Depois do `grid-mesa.sql`.
 - `tests/`: a prova. `rodar.sh` roda tudo num Postgres vazio (`PGHOST`, `PGPORT`, `PGUSER` e `PGPASSWORD` no ambiente; recria o banco `grid_teste`). Local: qualquer Postgres 15 ou mais novo. No CI, o job `Banco da mesa`.
   - `apoio.sql`: o molde do site (`mesas`, `mesa_membros`, `personagens`) e do Supabase (`auth.uid()`, os papéis e os privilégios padrão do esquema `public`). Não é o esquema do site: só o que as tabelas novas usam.
   - `catalogo.sql`: o resumo md5 do catálogo do site. Tem de ser o mesmo antes e depois da migração e do desfazer.
-  - `banco.sql`, `vista.sql`, `aparencia.sql`, `anotacao.sql`, `mapa_jogadores.sql`, `jogador.sql`, `fila.sh`, `fila_vista.sh` e `fila_jogador.sh`: as provas. O `apoio.sql` traz também um `realtime` de mentira (só a lógica das políticas; o servidor do Realtime fica para a prova real).
+  - `banco.sql`, `vista.sql`, `aparencia.sql`, `anotacao.sql`, `mapa_jogadores.sql`, `jogador.sql`, `abrir_jogador.sql`, `fila.sh`, `fila_vista.sh`, `fila_jogador.sh` e `fila_abrir.sh`: as provas. O `apoio.sql` traz também um `realtime` de mentira (só a lógica das políticas; o servidor do Realtime fica para a prova real).
 
 ## Aplicar no projeto real
 
@@ -22,7 +23,7 @@ O `ref` é o do projeto de hoje. A migração é idempotente e roda numa transa�
 
 ## Ordem no projeto real
 
-Depois do merge, e só depois do aval do autor: `grid-mesa.sql` (já está), `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-mapa-jogadores.sql`, `grid-jogador.sql` e, por último, a função nova (`mesa-intencao`), num projeto com o segredo `MESA_ORIGENS` (o `LEIA-ME.md` da função diz como). A função nova grava eventos de versão 2 e chama as funções de `grid-mapa-jogadores.sql`: sem as migrações antes dela, nem abrir o combate funciona. A função de antes segue funcionando com elas aplicadas. Antes de cada passo, `grid-*-confere.sql` com `--read-only`; antes da função, `functions list` (só leitura) e a construção a partir de um tronco limpo do dia.
+Depois do merge, e só depois do aval do autor: `grid-mesa.sql` (já está), `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-mapa-jogadores.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql` e, por último, a função nova (`mesa-intencao`), num projeto com o segredo `MESA_ORIGENS` (o `LEIA-ME.md` da função diz como). A função nova grava eventos de versão 2 e chama as funções de `grid-mapa-jogadores.sql`: sem as migrações antes dela, nem abrir o combate funciona. A função de antes segue funcionando com elas aplicadas. Antes de cada passo, `grid-*-confere.sql` com `--read-only`; antes da função, `functions list` (só leitura) e a construção a partir de um tronco limpo do dia.
 
 ## Limites conhecidos do canal dos jogadores
 

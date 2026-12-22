@@ -206,7 +206,10 @@ impl Mesa {
                         if name.is_empty() {
                             format!("Peça {piece}: os jogadores não veem nome.")
                         } else {
-                            format!("Peça {piece}: os jogadores veem {name}.")
+                            format!(
+                                "Peça {piece}: os jogadores veem {}.",
+                                crate::combat::shown_name(&name)
+                            )
                         }
                     }
                 };
@@ -263,7 +266,7 @@ impl Mesa {
         for p in self.table.people().present() {
             if let Ok(o) = doc.create_element("option") {
                 let _ = o.set_attribute("value", &p.number.to_string());
-                o.set_text_content(Some(&p.name));
+                o.set_text_content(Some(&crate::combat::shown_name(&p.name)));
                 let _ = list.append_child(&o);
             }
         }

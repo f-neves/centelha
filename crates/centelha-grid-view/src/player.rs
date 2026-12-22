@@ -138,14 +138,18 @@ impl Seat {
     pub fn label(&self, id: u32) -> String {
         let mine = |p: &SeenPiece| self.is_mine(p.piece);
         let group = |p: &SeenPiece| Self::owner(p).is_some() && !self.is_mine(p.piece);
-        let name = self.names.iter().find(|(n, _)| *n == id);
+        let name = self
+            .names
+            .iter()
+            .find(|(n, _)| *n == id)
+            .map(|(_, n)| combat::shown_name(n));
         match self.piece(id) {
             Some(p) if mine(p) => format!("Sua peça{}", self.nth(id, &mine)),
             Some(p) if group(p) => format!("Do grupo{}", self.nth(id, &group)),
             Some(p) if p.ally => {
-                name.map_or_else(|| "Aliado".to_owned(), |(_, n)| format!("{n} · aliado"))
+                name.map_or_else(|| "Aliado".to_owned(), |n| format!("{n} · aliado"))
             }
-            _ => name.map_or_else(|| UNKNOWN.to_owned(), |(_, n)| n.clone()),
+            _ => name.unwrap_or_else(|| UNKNOWN.to_owned()),
         }
     }
 
@@ -329,6 +333,17 @@ mod tests {
             &[(foe, "Lobo"), (5, "canario-fora-da-vista")],
         );
         assert_eq!(s.label(foe), "Lobo");
+        // o nome de uma peça não muda o rótulo de outra (a partida das fixtures só mostra uma por vez: a segunda é cópia dela)
+        let mut pair = seat("44", Some(7), &[(foe, "Lobo")]);
+        let mut twin = pair.piece(foe).unwrap().clone();
+        twin.piece = foe ^ 1;
+        pair.view.pieces.push(twin);
+        assert_eq!(
+            (pair.label(foe), pair.label(foe ^ 1)),
+            ("Lobo".to_owned(), UNKNOWN.to_owned())
+        );
+        let s2 = seat("44", Some(7), &[(foe, "Lo\u{202e}bo")]);
+        assert_eq!(s2.label(foe), "Lobo");
         let all: String = s
             .ids()
             .into_iter()
