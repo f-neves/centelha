@@ -42,6 +42,7 @@ export function julgar({ aseqAntes, aseqDepois, lotes, t0, chegou, marca, seq })
   }
   const telaMs = chegou && marca ? marca - t0 : null;
   if (!chegou) falhas.push(`a tela não chegou ao evento ${seq}`);
+  else if (!marca) falhas.push(`a tela chegou ao evento ${seq}, mas a marca de tempo não foi registrada`);
   if (chegou && doEvento && andou && marca - doEvento.w > TELA_APOS_LOTE_MS) {
     falhas.push(`o lote chegou e a tela só mudou ${marca - doEvento.w} ms depois dele`);
   }
