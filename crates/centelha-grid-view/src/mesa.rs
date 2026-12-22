@@ -33,6 +33,7 @@ use crate::scene::{Art, Scene};
 
 mod links;
 mod notes;
+mod people;
 
 pub use crate::combat::{fita_columns, is_uuid, json_quoted, refusal_line};
 
@@ -40,6 +41,7 @@ pub use links::Link;
 pub use notes::{
     Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
 };
+pub use people::{NAME_MAX, People, Player, clean_name, player_link};
 
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
 pub const SNAP_CM: i32 = 10;
@@ -74,6 +76,8 @@ pub struct Table {
     base: Board,
     board: Board,
     log: Vec<Event>,
+    /// Os jogadores e os nomes das peças: só para os rótulos, fora do estado.
+    people: People,
 }
 
 impl Table {
@@ -90,6 +94,7 @@ impl Table {
             base,
             board,
             log,
+            people: People::default(),
         })
     }
 
@@ -135,7 +140,26 @@ impl Table {
 
     /// O rótulo provisório da peça, com o que o Mestre precisa saber dela.
     pub fn label(&self, id: u32) -> String {
-        label(id, self.hidden(id), self.ally(id))
+        let who = match self.piece(id).map(|p| p.owner) {
+            Some(Owner::Player(n)) => self.people.player(n).unwrap_or_default(),
+            _ => self.people.name(id),
+        };
+        label(id, who, self.hidden(id), self.ally(id))
+    }
+
+    pub fn people(&self) -> &People {
+        &self.people
+    }
+
+    pub fn people_mut(&mut self) -> &mut People {
+        &mut self.people
+    }
+
+    /// A lista dos jogadores da mesa chegou. Diz se ela mudou.
+    pub fn meet(&mut self, players: Vec<Player>) -> bool {
+        let new = players != self.people.players;
+        self.people.players = players;
+        new
     }
 
     /// A peça está no relógio (na luta): anda pela ordem do Tick.
@@ -187,6 +211,12 @@ impl Table {
             }
         }
         self.take(&fresh)?;
+        for e in &fresh {
+            // a peça nova começa sem nome, como no servidor
+            if let EventKind::Placed { piece, .. } = e.kind {
+                self.people.forget(piece);
+            }
+        }
         Ok(fresh)
     }
 
@@ -488,9 +518,37 @@ pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 /// transporte de verdade fala com a função `mesa-intencao`.
 pub trait Transport {
     fn send(&self, intent: String, id: String) -> Pending;
-    /// As anotações do Mestre: com `write`, grava a da peça (vazia ou só espaço, apaga), e a recusa volta em frase,
-    /// sem ponto final; sem ele, lê todas, como `grid_anotacoes_do_mestre` as devolve ([`read_notes`]).
-    fn notes(&self, write: Option<(u32, String)>) -> Pending;
+    /// O que o Mestre pede fora do combate. A recusa volta em frase, sem ponto final.
+    fn aside(&self, what: Aside) -> Pending;
+}
+
+/// O que o Mestre lê e grava ao lado do combate: não é intenção, não gera evento e não muda o estado.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Aside {
+    /// Todas as anotações ([`read_notes`]).
+    Notes,
+    /// Grava a anotação da peça (vazia ou só espaço, apaga).
+    Note(u32, String),
+    /// Os nomes que os jogadores veem ([`read_notes`]: a peça e o nome; a que não vem está oculta).
+    Names,
+    /// Grava o nome da peça (vazio, oculta).
+    Name(u32, String),
+    /// Os jogadores da mesa ([`read_players`]: o número, o nome, e o `seq` 1 em quem ainda está nela).
+    Players,
+}
+
+/// Lê a lista dos jogadores que [`Aside::Players`] devolve.
+pub fn read_players(list: &str) -> Option<Vec<Player>> {
+    Some(
+        read_notes(list)?
+            .into_iter()
+            .map(|p| Player {
+                number: p.piece,
+                name: p.text,
+                here: p.seq == 1,
+            })
+            .collect(),
+    )
 }
 
 /// O servidor de mentira: as chamadas do servidor do motor (`wire::intent` e `wire::undo_by_intent`, as da função
@@ -513,6 +571,8 @@ struct FakeState {
     received: Vec<String>,
     /// As anotações: a peça, o texto e o último evento quando ela nasceu.
     notes: Vec<(u32, String, u64)>,
+    /// Os nomes que os jogadores veem.
+    names: Vec<(u32, String)>,
 }
 
 impl FakeServer {
@@ -528,6 +588,7 @@ impl FakeServer {
                 answered: Vec::new(),
                 received: Vec::new(),
                 notes: Vec::new(),
+                names: Vec::new(),
             }),
         })
     }
@@ -591,6 +652,19 @@ impl FakeServer {
         Ok(())
     }
 
+    /// Grava o nome da peça, com a recusa da função.
+    fn name(&self, piece: u32, text: String) -> Result<(), String> {
+        if text.chars().any(char::is_control) {
+            return Err("o nome não leva caractere de controle".to_owned());
+        }
+        let mut s = self.state.borrow_mut();
+        s.names.retain(|(p, _)| *p != piece);
+        if !text.is_empty() {
+            s.names.push((piece, text));
+        }
+        Ok(())
+    }
+
     fn run(&self, intent: &str, id: &str) -> String {
         let mut s = self.state.borrow_mut();
         s.received.push(intent.to_owned());
@@ -621,6 +695,7 @@ impl FakeServer {
                     for e in &events {
                         if let EventKind::Placed { piece, .. } = e.kind {
                             s.notes.retain(|(p, _, _)| *p != piece);
+                            s.names.retain(|(p, _)| *p != piece);
                         }
                     }
                     s.log.extend(texts.iter().cloned());
@@ -656,19 +731,38 @@ impl Transport for FakeServer {
         Box::pin(std::future::ready(Ok(reply)))
     }
 
-    fn notes(&self, write: Option<(u32, String)>) -> Pending {
-        if let Some((piece, text)) = write {
-            let done = self.note(piece, &text).map(|()| String::new());
-            return Box::pin(std::future::ready(done));
-        }
-        let list: Vec<String> = self
-            .state
-            .borrow()
-            .notes
-            .iter()
-            .map(|(p, t, _)| format!("{{\"peca\":{p},\"texto\":{}}}", json_quoted(t)))
-            .collect();
-        Box::pin(std::future::ready(Ok(format!("[{}]", list.join(",")))))
+    fn aside(&self, what: Aside) -> Pending {
+        let list = |items: Vec<(u32, String, u64)>| {
+            let items: Vec<String> = items
+                .iter()
+                .map(|(p, t, seq)| {
+                    format!(
+                        "{{\"seq\":{seq},\"peca\":{p},\"texto\":{}}}",
+                        json_quoted(t)
+                    )
+                })
+                .collect();
+            Ok(format!("[{}]", items.join(",")))
+        };
+        let done = match what {
+            Aside::Notes => {
+                let notes = &self.state.borrow().notes;
+                list(notes.iter().map(|(p, t, _)| (*p, t.clone(), 0)).collect())
+            }
+            Aside::Names => {
+                let names = &self.state.borrow().names;
+                list(names.iter().map(|(p, t)| (*p, t.clone(), 0)).collect())
+            }
+            // os donos das peças das fixtures, e um que saiu da mesa
+            Aside::Players => list(vec![
+                (7, "Ana".to_owned(), 1),
+                (8, "Beto".to_owned(), 1),
+                (9, "Caio".to_owned(), 0),
+            ]),
+            Aside::Note(piece, text) => self.note(piece, &text).map(|()| String::new()),
+            Aside::Name(piece, text) => self.name(piece, text).map(|()| String::new()),
+        };
+        Box::pin(std::future::ready(done))
     }
 }
 
@@ -880,10 +974,13 @@ pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
     combat::scene_of(table.board(), table.map(), &|id| table.label(id), arts)
 }
 
-/// O rótulo provisório da peça (os nomes e as artes vêm da tabela de peças, numa tarefa futura): o número do motor, e se ela
-/// está escondida ou é aliada (com as intenções à vista do grupo ou não).
-pub fn label(id: u32, hidden: bool, ally: Option<bool>) -> String {
+/// O rótulo da peça: o número do motor, o jogador dono dela ou o nome que os jogadores veem (`who`), e se ela está escondida ou é aliada (com as intenções à vista do grupo ou não).
+pub fn label(id: u32, who: &str, hidden: bool, ally: Option<bool>) -> String {
     let mut t = format!("Peça {id}");
+    if !who.is_empty() {
+        t.push_str(" · ");
+        t.push_str(who);
+    }
     if hidden {
         t.push_str(" · escondida");
     }
@@ -1449,10 +1546,10 @@ pub(super) mod tests {
             refusal_line("a peça já está escondida"),
             "Recusado: a peça já está escondida."
         );
-        assert_eq!(label(3, true, None), "Peça 3 · escondida");
-        assert_eq!(label(3, false, Some(false)), "Peça 3 · aliada");
+        assert_eq!(label(3, "", true, None), "Peça 3 · escondida");
+        assert_eq!(label(3, "", false, Some(false)), "Peça 3 · aliada");
         assert_eq!(
-            label(4, true, Some(true)),
+            label(4, "", true, Some(true)),
             "Peça 4 · escondida · aliada, com as intenções"
         );
         let allied = Table::open(&map(), Mode::Pgr, &log_through(32)).unwrap();
