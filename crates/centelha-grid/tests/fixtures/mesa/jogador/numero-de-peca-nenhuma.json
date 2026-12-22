@@ -1,0 +1,1 @@
+{"chamada":"intencao_jogador","instantaneo_passo":4,"papel":"jogador:7","chave":"000102030405060708090a0b0c0d0e0f","intencao_texto":"{\"v\":1,\"tipo\":\"virar\",\"peca\":4294967295,\"direcao\":[1,0]}","resposta":{"recusa":"nao_e_sua","frase":"esta peça não é sua","jogador":{"recusa":"nao_e_sua","frase":"esta peça não é sua"}}}

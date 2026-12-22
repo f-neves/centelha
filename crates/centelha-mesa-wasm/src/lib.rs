@@ -1,6 +1,7 @@
 //! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
 //! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer`,
-//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero` e `peca_do_numero`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
+//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero`, `peca_do_numero` e `intencao_jogador`, do ADR 0018),
+//! sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os instantâneos em bytes
 //! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
 //! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
 //! (`tools/mesa/fixtures.mjs`).
@@ -28,6 +29,19 @@ pub mod server {
     #[wasm_bindgen(js_name = intencao)]
     pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
         wire::intent(snapshot, map_json, role, intent_json)
+    }
+
+    /// A intenção do jogador (`jogador:N`, do banco), nos números da audiência, com a chave do combate: o
+    /// `wire::player_intent` (ADR 0018, item 11, fatia c5). Ao jogador vai só o campo `jogador` da resposta.
+    #[wasm_bindgen(js_name = intencao_jogador)]
+    pub fn player_intent(
+        snapshot: &[u8],
+        map_json: &str,
+        role: &str,
+        intent_json: &str,
+        key_hex: &str,
+    ) -> String {
+        wire::player_intent(snapshot, map_json, role, intent_json, key_hex)
     }
 
     /// O Mestre desfaz pela intenção `desfazer`, com o base e o histórico depois dele: o `wire::undo_by_intent`.

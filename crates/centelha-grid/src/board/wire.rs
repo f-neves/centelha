@@ -27,7 +27,7 @@ use std::fmt;
 use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter as filter_view,
 };
-use super::number::{Key, renumber_batch, renumber_view, to_audience, to_engine};
+use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
     ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent,
@@ -2435,6 +2435,116 @@ pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) ->
         finish(o)
     };
     run().unwrap_or_else(|f| f.json("recusa"))
+}
+
+/// O teto do texto da intenção do jogador, em bytes (ADR 0018, item 11, fatia c5). A maior intenção que vale é a
+/// rota de [`super::ROUTE_MAX`] pontos (a `mover`, a `mover_fora_de_hora` ou a ordem de ir por um caminho), que no
+/// texto canônico, com os pontos nos extremos do mapa ([`crate::geometry::COORD_MAX`]), dá menos de 4.500 bytes: o
+/// teto é quase o dobro. O jogador é menos confiável que o Mestre: o teto dele é bem menor que o [`MAX_JSON_BYTES`]
+/// e vem antes de ler o mapa e o instantâneo.
+pub const MAX_PLAYER_INTENT_BYTES: usize = 8 * 1024;
+
+/// O código e a frase que o jogador recebe quando a falha é do servidor (o papel, a chave, o mapa, o instantâneo):
+/// o motivo de verdade fica só na resposta ao servidor.
+const SERVER_FAULT: (&str, &str) = (
+    "erro_do_servidor",
+    "o servidor não conseguiu atender a intenção agora",
+);
+
+/// A resposta da falha: o código e a frase para o servidor e, em `jogador`, o que vai ao jogador.
+fn reply_both(server: &Fail, player: &Fail) -> String {
+    let mut o = Out::default();
+    o.open()
+        .key("recusa")
+        .word(&server.code)
+        .key("frase")
+        .word(&server.phrase)
+        .key("jogador")
+        .open()
+        .key("recusa")
+        .word(&player.code)
+        .key("frase")
+        .word(&player.phrase)
+        .close();
+    o.close();
+    o.s
+}
+
+/// A intenção do jogador (ADR 0018, item 11, fatia c5), como ela chega do navegador: nos números de peça da
+/// audiência `jogadores` (a peça, a do `porta`, o `alvo` da ordem, que a chave do combate, `key_hex`, leva de volta
+/// aos do motor) e com a porta no número do mapa dos jogadores. `role` é o `jogador:N` que o banco deu.
+///
+/// Aceita, devolve `{"eventos":[...],"hash","instantaneo","jogador":{"ok":true}}`: os eventos nos números do motor e
+/// o estado depois deles são do servidor (para gravar e para o `filtrar`), e ao jogador vai só o `jogador`; ele vê
+/// o efeito pelo lote. Recusada, `{"recusa","frase","jogador":{"recusa","frase"}}`, com o mesmo código e a mesma
+/// frase nos dois quando a recusa vem da intenção (a leitura, o teto [`MAX_PLAYER_INTENT_BYTES`], com
+/// `intencao_grande`, e as regras do [`super::validate`]), e `erro_do_servidor` no `jogador` quando a falha é do
+/// servidor (`papel_invalido`, `nao_e_jogador` para o papel `mestre`, `chave_invalida`, o mapa, o instantâneo).
+/// Nenhuma recusa carrega número de peça, e a peça que não existe e a que o jogador não vê dão a mesma.
+pub fn player_intent(
+    snapshot: &[u8],
+    map_json: &str,
+    role: &str,
+    intent_json: &str,
+    key_hex: &str,
+) -> String {
+    let fault = Fail::new(SERVER_FAULT.0, SERVER_FAULT.1);
+    let server = |f: Fail| reply_both(&f, &fault);
+    let player = |f: Fail| reply_both(&f, &f);
+    let role = match read_role(role) {
+        Ok(r @ Role::Player(_)) => r,
+        Ok(Role::Master) => {
+            return server(Fail::new(
+                "nao_e_jogador",
+                "a chamada é a do jogador; o Mestre usa a intencao",
+            ));
+        }
+        Err(f) => return server(f),
+    };
+    let key = match read_key(key_hex) {
+        Ok(k) => k,
+        Err(f) => return server(f),
+    };
+    if intent_json.len() > MAX_PLAYER_INTENT_BYTES {
+        return player(Fail::new(
+            "intencao_grande",
+            format!("a intenção passa de {MAX_PLAYER_INTENT_BYTES} bytes"),
+        ));
+    }
+    let intent = match intent_from_json(intent_json) {
+        Ok(i) => i,
+        Err(e) => return player(e.into()),
+    };
+    let map = match read_map(map_json) {
+        Ok(m) => m,
+        Err(f) => return server(f),
+    };
+    let mut board = match Board::read(snapshot, &map) {
+        Ok(b) => b,
+        Err(e) => return server(e.into()),
+    };
+    let intent = renumber_intent(&intent, &|n| to_engine(&key, Audience::Players, n));
+    let events = match super::validate(&board, &map, role, &intent) {
+        Ok(events) => events,
+        // o `Board::read` já confere o mapa; o braço fica para o caso de o `validate` passar a conferir mais
+        Err(r @ Refusal::MapMismatch) => return server(r.into()),
+        Err(r) => return player(r.into()),
+    };
+    let mut o = Out::default();
+    o.open().key("eventos").list();
+    for e in &events {
+        write_event(&mut o, e);
+        if let Err(err) = super::apply(&mut board, &map, e) {
+            return server(err.into());
+        }
+    }
+    o.end();
+    if let Err(f) = write_state(&mut o, &board) {
+        return server(f);
+    }
+    o.key("jogador").open().key("ok").flag(true).close();
+    o.close();
+    finish(o).unwrap_or_else(server)
 }
 
 /// A prévia do jogador (ADR 0018, item 11, fatia c3; [`super::preview`]): a intenção `intent_json` de quem pede

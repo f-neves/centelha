@@ -16,7 +16,7 @@ use core::fmt;
 
 use super::batch::{Change, ViewBatch};
 use super::view::{Audience, SeenPiece, View};
-use super::{Bump, EventKind};
+use super::{Bump, EventKind, Intent};
 use crate::clock::ClockEvent;
 use crate::tick::Order;
 
@@ -292,6 +292,44 @@ pub fn renumber_batch(b: &ViewBatch, f: &dyn Fn(u32) -> u32) -> ViewBatch {
                 kind_mut(k, f);
             }
         }
+    }
+    out
+}
+
+/// A intenção com cada número de peça passado por `f`: a peça, a do `porta`, as da iniciativa e o alvo da ordem
+/// (ADR 0018, item 11, fatia c5: a intenção do jogador chega nos números da audiência). A ordem das listas fica.
+pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
+    let mut out = intent.clone();
+    match &mut out {
+        Intent::Place { piece, .. }
+        | Intent::Remove { piece }
+        | Intent::Move { piece, .. }
+        | Intent::Reposition { piece, .. }
+        | Intent::Face { piece, .. }
+        | Intent::Declare { piece, .. }
+        | Intent::GiveUp { piece }
+        | Intent::OffBeat { piece, .. }
+        | Intent::OffBeatMove { piece, .. }
+        | Intent::Delay { piece, .. }
+        | Intent::Dropped { piece }
+        | Intent::NoTarget { piece }
+        | Intent::Fall { piece, .. }
+        | Intent::Hide { piece, .. }
+        | Intent::Show { piece }
+        | Intent::PlaceHidden { piece, .. }
+        | Intent::Ally { piece, .. }
+        | Intent::Unally { piece } => *piece = f(*piece),
+        Intent::Door { piece, .. } => *piece = piece.map(f),
+        Intent::Initiative { rolls } => {
+            for r in rolls.iter_mut() {
+                r.0 = f(r.0);
+            }
+        }
+        Intent::Order { piece, order } => {
+            *piece = f(*piece);
+            order_mut(order, f);
+        }
+        Intent::CloseTick | Intent::Undo { .. } => {}
     }
     out
 }

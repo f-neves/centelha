@@ -14,6 +14,7 @@ use centelha_grid::board::{
 };
 use centelha_grid::clock::{Action, ActionKind, ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
 use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
+use centelha_grid::geometry::COORD_MAX;
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
@@ -3104,6 +3105,127 @@ proptest! {
         }
     }
 
+    /// A chamada inteira da intenção do jogador em dois mundos (fatia c5): cada intenção sorteada, nos números da
+    /// audiência (a rota da 20, a ordem da 1 a um alvo sorteado ou a um número qualquer, a porta, virar uma peça
+    /// sorteada, a intenção do Mestre, andar a peça de outro), passa pelo `wire::player_intent` nos dois mundos.
+    /// O que vai ao jogador (o `jogador` da resposta) é o mesmo byte a byte, e a frase da recusa não traz o número
+    /// de peça nenhuma, nem o do motor nem o da audiência. Os eventos para o servidor são os do `validate` com a
+    /// intenção levada aos números do motor; a vista e a narração do grupo depois são as mesmas, salvo a rota
+    /// cortada numa peça que só o B tem (com o `esbarrou` nela).
+    #[test]
+    fn the_player_intent_in_two_worlds(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        intents in prop::collection::vec((0..7_u8, 30..480_i32, 30..970_i32, 1..20_u32, any::<u32>()), 1..6),
+        near in any::<bool>(),
+    ) {
+        let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
+        // a peça 1 junto da porta comum, ao alcance dela, nos dois mundos
+        if near {
+            to(&mut a, &m, 1, 440, 380);
+            to(&mut b, &m, 1, 440, 380);
+        }
+        // junto da porta, a 1 pode ver uma peça que só o B tem: aí os mundos já não são os mesmos para o grupo
+        prop_assume!(seen(&a, &m, Audience::Players) == seen(&b, &m, Audience::Players));
+        let map_json = m.to_json();
+        let key = Key::from_hex(KEY).unwrap_or_else(|| bad("chave"));
+        let au = |id: u32| to_audience(&key, Audience::Players, id);
+        let only_b = |id: u32| (5..20).contains(&id);
+        let strip = |v: &View| View {
+            pieces: v.pieces.iter().filter(|q| !only_b(q.piece)).cloned().collect(),
+            marks: v.marks.iter().filter(|k| !only_b(k.piece)).copied().collect(),
+            ..v.clone()
+        };
+        let told = |board: &Board, v: &View, events: &[Event]| {
+            centelha_grid::board::batch::narrate(Audience::Players, board, v, events)
+        };
+        // os únicos números que uma frase de recusa traz (as pernas, o salto e o teto da rota): qualquer outro
+        // falha, o de uma peça inclusive
+        const ALLOWED: [&str; 4] = ["1", "2", "6", "256"];
+        let (mut pa, mut pb) = (view(&a, &m, None), view(&b, &m, None));
+        for &(kind, x, y, t, raw) in &intents {
+            // a intenção nos números dados: os da audiência para a chamada, e os do motor (com o `to_engine` do número
+            // sorteado) para a conta de referência, sem passar pelo `renumber_intent`, que é o que se prova
+            let build = |num: &dyn Fn(u32) -> u32, target: u32| match kind {
+                0 => Intent::Move { piece: num(20), route: vec![p(150, 450), p(x, y)], expect: p(150, 450) },
+                1 => Intent::Order { piece: num(1), order: Order::Follow { target: num(t), speed: 100 } },
+                2 => Intent::Order { piece: num(1), order: Order::Approach { target, speed: 100, jump: false } },
+                3 => Intent::Door {
+                    piece: Some(num(if t % 2 == 0 { 1 } else { 20 })),
+                    wall: if t % 3 == 0 { usize::try_from(t % 7).unwrap_or(0) } else { 1 },
+                    action: if x % 2 == 0 { DoorAction::Close } else { DoorAction::Open },
+                },
+                4 => Intent::Face {
+                    piece: num(t),
+                    facing: Dir::new(x - 250, y - 500).or_else(|_| Dir::new(1, 0)).unwrap_or_else(|_| bad("direção")),
+                },
+                5 => Intent::Hide { piece: num(3), mark: false },
+                _ => Intent::Move { piece: num(t), route: vec![p(300, 150), p(x, y)], expect: p(300, 150) },
+            };
+            let intent = build(&au, raw);
+            let in_engine = build(&|id| id, centelha_grid::board::number::to_engine(&key, Audience::Players, raw));
+            let text = wire::intent_to_json(&intent).unwrap_or_else(|e| bad(&format!("{e}")));
+            let call = |board: &Board| {
+                let bytes = board.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+                let reply = wire::player_intent(&bytes, &map_json, "jogador:7", &text, KEY);
+                serde_json::from_str::<serde_json::Value>(&reply).unwrap_or_else(|e| bad(&format!("{e}")))
+            };
+            let (ra, rb) = (call(&a), call(&b));
+            prop_assert_eq!(&ra["jogador"], &rb["jogador"], "{:?}", intent);
+            let to_player = ra["jogador"].as_object().cloned().unwrap_or_default();
+            let keys: Vec<&str> = to_player.keys().map(String::as_str).collect();
+            prop_assert!(keys == ["ok"] || keys == ["recusa", "frase"], "{:?}", keys);
+            let phrase = to_player.get("frase").and_then(|f| f.as_str()).unwrap_or("");
+            for run in phrase.split(|c: char| !c.is_ascii_digit()).filter(|r| !r.is_empty()) {
+                prop_assert!(ALLOWED.contains(&run), "{} {:?}", phrase, intent);
+            }
+            // os eventos do servidor são os do `validate` com a intenção nos números do motor
+            let engine = |board: &Board| {
+                validate(board, &m, Role::Player(7), &in_engine)
+            };
+            let (ea, eb) = (engine(&a), engine(&b));
+            for (r, e) in [(&ra, &ea), (&rb, &eb)] {
+                match e {
+                    Ok(events) => {
+                        let got: Vec<String> = r["eventos"].as_array().cloned().unwrap_or_default()
+                            .iter().map(serde_json::Value::to_string).collect();
+                        let want: Vec<String> = events.iter()
+                            .map(|ev| wire::event_to_json(ev).unwrap_or_else(|e| bad(&format!("{e}"))))
+                            .collect();
+                        prop_assert_eq!(got, want);
+                    }
+                    Err(why) => {
+                        let code = wire::refusal_code(why);
+                        prop_assert_eq!(r["recusa"].as_str(), Some(code.as_str()));
+                    }
+                }
+            }
+            if let (Ok(ea), Ok(eb)) = (ea, eb) {
+                for e in &ea {
+                    prop_assert!(apply(&mut a, &m, e).is_ok());
+                }
+                for e in &eb {
+                    prop_assert!(apply(&mut b, &m, e).is_ok());
+                }
+                let (va, vb) = (view(&a, &m, Some(&pa)), view(&b, &m, Some(&pb)));
+                let cut = eb.iter().any(|e| matches!(e.kind, EventKind::Bumped { into: Bump::Piece(q), .. } if only_b(q)));
+                if !cut {
+                    prop_assert_eq!(told(&a, &va, &ea), told(&b, &vb, &eb));
+                    prop_assert_eq!(&strip(&vb), &va);
+                }
+                // a rota cortada (o B seguiu outro caminho) ou a peça do grupo que passou a ver uma peça que só o B
+                // tem: dali em diante os mundos já não são os mesmos para o grupo, e a prova para
+                if cut || vb.pieces.iter().any(|q| only_b(q.piece)) {
+                    return Ok(());
+                }
+                pa = va;
+                pb = vb;
+            }
+        }
+    }
+
     /// O vazamento: o Mestre anda cada peça fora da vista para outro lugar fora da vista, troca as chaves, o
     /// alcance e os passos das peças vistas, e abre a secreta longe da vista. A vista dos jogadores não muda um
     /// byte, nem o hash.
@@ -3200,4 +3322,176 @@ proptest! {
         prop_assert_eq!(view_to_json(&back).ok(), Some(text));
         prop_assert_eq!(back, v);
     }
+}
+
+/// Nenhuma recusa carrega número de peça (fatia c5): cada variante da `Refusal` e das recusas de dentro dela, com o
+/// que carrega. Uma variante nova não compila aqui até alguém dizer o que ela carrega; a que carregar número de
+/// peça não pode ir à frase. A frase de cada uma é a do `Display`, sem o número do trecho da rota.
+#[test]
+fn no_refusal_carries_a_piece_number() {
+    use centelha_grid::clock::ClockRefusal;
+    fn clock(r: ClockRefusal) -> &'static str {
+        match r {
+            ClockRefusal::Busy(_)
+            | ClockRefusal::NoOffBeatNow(_)
+            | ClockRefusal::NotDelayable(_)
+            | ClockRefusal::PastTheWindup(_)
+            | ClockRefusal::NotInBlow(_) => "a fase",
+            ClockRefusal::UnknownPiece
+            | ClockRefusal::AttackAfterGiveUp
+            | ClockRefusal::WindupDoesNotReact
+            | ClockRefusal::BeforeFirstAction
+            | ClockRefusal::OneOffBeatPerAction
+            | ClockRefusal::NoAction
+            | ClockRefusal::NotEntered
+            | ClockRefusal::BetweenBlows
+            | ClockRefusal::JumpCannotStop
+            | ClockRefusal::OnlyInPgr
+            | ClockRefusal::NoTicks
+            | ClockRefusal::TooLong
+            | ClockRefusal::ChargeNeedsMelee => "nada",
+        }
+    }
+    fn door(r: DoorRefusal) -> &'static str {
+        match r {
+            DoorRefusal::NotAnOpening
+            | DoorRefusal::MasterOpens
+            | DoorRefusal::AlreadyOpen
+            | DoorRefusal::AlreadyClosed
+            | DoorRefusal::MasterReveals
+            | DoorRefusal::NotSecret
+            | DoorRefusal::AlreadyRevealed => "nada",
+        }
+    }
+    fn moving(r: MoveRefusal) -> &'static str {
+        match r {
+            MoveRefusal::Blow
+            | MoveRefusal::Recovery
+            | MoveRefusal::Debt
+            | MoveRefusal::FallRest
+            | MoveRefusal::NotFirstTick
+            | MoveRefusal::NoPace
+            | MoveRefusal::Reload
+            | MoveRefusal::NotEntered => "nada",
+        }
+    }
+    fn carries(r: &Refusal) -> &'static str {
+        match r {
+            Refusal::Blocked { .. } => "o trecho da rota, que não vai à frase",
+            Refusal::Climb(_) => "a subida, que não vai à frase",
+            Refusal::Clock(c) => clock(*c),
+            Refusal::Door(d) => door(*d),
+            Refusal::Move(m) => moving(*m),
+            Refusal::MapMismatch
+            | Refusal::MasterOnly
+            | Refusal::NotYours
+            | Refusal::UnknownPiece
+            | Refusal::Taken
+            | Refusal::TooMany
+            | Refusal::BadPiece
+            | Refusal::Occupied
+            | Refusal::Moved
+            | Refusal::BadRoute
+            | Refusal::InCombat
+            | Refusal::TooLong
+            | Refusal::Reach
+            | Refusal::NeedsPiece
+            | Refusal::Overflow
+            | Refusal::AlreadyIn
+            | Refusal::Repeated
+            | Refusal::BadRoll
+            | Refusal::BadOrder
+            | Refusal::NeedsHistory
+            | Refusal::BadHistory
+            | Refusal::OlderBase
+            | Refusal::NothingToUndo
+            | Refusal::NotLast
+            | Refusal::UndoUndo
+            | Refusal::AlreadyHidden
+            | Refusal::NotHidden
+            | Refusal::PlayerPiece
+            | Refusal::AlreadyAlly
+            | Refusal::NotAlly => "nada",
+        }
+    }
+    // o trecho não vai à frase: a de dois trechos diferentes é a mesma
+    let blocked = |segment: u32| Refusal::Blocked { segment }.to_string();
+    assert_eq!(blocked(0), blocked(4_000_000));
+    assert!(!blocked(4_000_000).contains('4'));
+    assert_eq!(
+        carries(&Refusal::Blocked { segment: 1 }),
+        "o trecho da rota, que não vai à frase"
+    );
+    assert_eq!(carries(&Refusal::NotYours), "nada");
+}
+
+/// O teto da intenção do jogador (fatia c5): a maior intenção que vale, a rota de 256 pontos nos extremos do mapa
+/// no texto canônico, cabe; um byte acima do teto dá `intencao_grande` antes de ler o mapa e o instantâneo, e vai
+/// igual ao jogador. As falhas do servidor (o papel do Mestre, a chave, o instantâneo) dão `erro_do_servidor` ao
+/// jogador.
+#[test]
+fn the_player_intent_ceiling() {
+    let big = Intent::Move {
+        piece: u32::MAX,
+        route: (0..256)
+            .map(|k| p(if k % 2 == 0 { -COORD_MAX } else { COORD_MAX }, -COORD_MAX))
+            .collect(),
+        expect: p(-COORD_MAX, -COORD_MAX),
+    };
+    let text = wire::intent_to_json(&big).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(text.len() < 4_500, "{}", text.len());
+    assert!(text.len() < wire::MAX_PLAYER_INTENT_BYTES);
+    let reply = |snapshot: &[u8], role: &str, intent: &str, key: &str| {
+        let r = wire::player_intent(snapshot, "{}", role, intent, key);
+        serde_json::from_str::<serde_json::Value>(&r).unwrap_or_else(|e| bad(&format!("{e}")))
+    };
+    // com o mapa e o instantâneo inválidos: o teto vem antes deles
+    let over = format!(
+        "{text}{}",
+        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES + 1 - text.len())
+    );
+    let r = reply(b"", "jogador:7", &over, KEY);
+    assert_eq!(r["recusa"], "intencao_grande");
+    assert_eq!(r["jogador"]["recusa"], "intencao_grande");
+    assert_eq!(r["jogador"]["frase"], r["frase"]);
+    // exatamente no teto ainda passa: segue para o mapa, que aqui é inválido
+    let at = format!(
+        "{text}{}",
+        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES - text.len())
+    );
+    assert_eq!(at.len(), wire::MAX_PLAYER_INTENT_BYTES);
+    let r = reply(b"", "jogador:7", &at, KEY);
+    assert_eq!(r["recusa"], "mapa_invalido");
+    let r = reply(b"", "jogador:7", &text, KEY);
+    assert_eq!(r["recusa"], "mapa_invalido");
+    assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
+    let r = reply(b"", "jogador:7", "{", KEY);
+    assert_eq!(r["recusa"], r["jogador"]["recusa"]);
+    for (role, key, code) in [
+        ("mestre", KEY, "nao_e_jogador"),
+        ("jogador:x", KEY, "papel_invalido"),
+        ("jogador:7", "00", "chave_invalida"),
+    ] {
+        let r = reply(b"", role, &text, key);
+        assert_eq!(r["recusa"], code);
+        assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
+        assert_eq!(r["jogador"].as_object().map(|o| o.len()), Some(2));
+    }
+    // o instantâneo de outro mapa é falha do servidor, e o jogador não sabe qual
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(100, 100, Owner::Player(7)));
+    let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    let r = reply(&snap, "jogador:7", &text, KEY);
+    assert_eq!(r["recusa"], "mapa_invalido", "{r}");
+    let r = wire::player_intent(
+        &snap,
+        &room_with_screen().to_json(),
+        "jogador:7",
+        &text,
+        KEY,
+    );
+    let r: serde_json::Value = serde_json::from_str(&r).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(r["recusa"], "mapa_errado", "{r}");
+    assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
 }

@@ -1,0 +1,1 @@
+{"chamada":"intencao_jogador","instantaneo_passo":7,"papel":"jogador:8","chave":"000102030405060708090a0b0c0d0e0f","intencao":{"v":1,"tipo":"mover","peca":3678285863,"rota":[[440,450],[400,450]],"visto":[440,450]},"resposta":{"recusa":"nao_e_sua","frase":"esta peça não é sua","jogador":{"recusa":"nao_e_sua","frase":"esta peça não é sua"}}}
