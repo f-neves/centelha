@@ -40,6 +40,7 @@ P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 P -f "$mig/grid-aparencia.sql"
 P -f "$mig/grid-anotacao.sql"
+P -f "$mig/grid-mapa-jogadores.sql"
 P -f "$mig/grid-jogador.sql"
 
 SENHA="$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null || python -c 'import secrets; print(secrets.token_hex(16))')"
