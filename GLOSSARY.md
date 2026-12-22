@@ -84,7 +84,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | porta secreta | `Opening::secret` / `"secreta"` | | começa fechada; na versão dos jogadores (`Map::for_players`) chega como muro comum |
 | estado da porta (aberta, fechada) | `DoorState` (`Open`, `Closed`) / `"estado"` | | o inicial vem do mapa, os da partida vêm da mesa |
 | quem abre (o Mestre, todos) | `Opener` (`Master`, `Everyone`) / `"quem_abre"` | | `"mestre"` ou `"todos"` |
-| versão dos jogadores (do mapa) | `Map::for_players`, `players_json` | | CB12: o que vai ao navegador do jogador, sem o que o Mestre esconde |
+| versão dos jogadores (do mapa) | `Map::for_players`, `players_json`, `players_text` | | CB12: o que vai ao navegador do jogador, sem o que o Mestre esconde; o `players_text` escreve o mapa que já é o dos jogadores, e sem abertura a versão cai para 3 |
 | peça escondida (do Mestre) | `hidden`, `Board::hidden` | | ADR 0018, item 14: o Mestre tira a peça dele da vista dos jogadores; não tem relação com a Furtividade (`stealth`) do livro: esconder é decisão do Mestre na mesa, não teste |
 | esconder | `Hide` / `"esconder"` | | a intenção do Mestre; dá o evento `escondida` |
 | mostrar | `Show` / `"mostrar"` | | a intenção do Mestre; dá o evento `mostrada` |
