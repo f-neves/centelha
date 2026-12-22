@@ -35,6 +35,12 @@ export interface Carga {
   aseq: number | null;
 }
 
+/**
+ * O que `grid_carregar_jogador` devolve (nulo a quem não é `jogador` da mesa do combate): passou do limite de
+ * pedidos, ou este jogador já gravou esta intenção, ou a carga de sempre com o `papel` `jogador:N` do banco.
+ */
+export type CargaJogador = { limite: true } | { feita: true } | Carga;
+
 export interface Repetida {
   seq_de: number;
   seq_ate: number;
@@ -83,10 +89,37 @@ export type RespostaMotor =
   | { recusa: string; frase: string }
   | { erro: string; frase: string };
 
+/** A resposta da `intencao_jogador`: a do Mestre, que fica no servidor, mais o `jogador`, a única parte que sai. */
+export type RespostaMotorJogador = RespostaMotor & {
+  jogador?: { ok: true } | { recusa: string; frase: string };
+};
+
+/** O que uma intenção aceita grava, seja do Mestre ou de um jogador. */
+export interface Gravacao {
+  /** O `seq` do combate quando o estado foi lido. */
+  esperado: number;
+  eventos: Evento[];
+  instantaneo: string;
+  hash: string;
+  base: boolean;
+  /** O que o `filtrar` devolveu: o lote, a vista e o hash dela (os três nulos quando não há lote). */
+  lote: string | null;
+  vista: string | null;
+  hashVisao: string | null;
+}
+
 /** O WebAssembly da mesa (`cargo xtask mesa`): as chamadas do servidor, em texto. */
 export interface Motor {
   novo_combate(mapaJson: string, sistema: string): string;
   intencao(instantaneo: Uint8Array, mapaJson: string, papel: string, intencaoJson: string): string;
+  /** A intenção de um jogador, nos números de peça da audiência dele (ADR 0018, item 11). */
+  intencao_jogador(
+    instantaneo: Uint8Array,
+    mapaJson: string,
+    papel: string,
+    intencaoJson: string,
+    chave: string,
+  ): string;
   desfazer(
     base: Uint8Array,
     mapaJson: string,
@@ -147,20 +180,11 @@ export interface Banco {
   definirAnotacao(a: { combate: string; usuario: string; peca: number; texto: string | null }): Promise<{ ok: boolean }>;
   /** Os avisos dos eventos de `de` a `ate` (vazio a quem não é o Mestre do combate). */
   avisos(combate: string, usuario: string, de: number, ate: number): Promise<Aviso[]>;
-  anexar(args: {
-    combate: string;
-    esperado: number;
-    autor: string;
-    intencao: string;
-    eventos: Evento[];
-    instantaneo: string;
-    hash: string;
-    base: boolean;
-    /** O que o `filtrar` devolveu: o lote, a vista e o hash dela (os três nulos quando não há lote). */
-    lote: string | null;
-    vista: string | null;
-    hashVisao: string | null;
-  }): Promise<ResultadoAnexo>;
+  anexar(args: Gravacao & { combate: string; autor: string; intencao: string }): Promise<ResultadoAnexo>;
+  /** O estado para a intenção de um jogador. `conta` diz se este pedido entra no limite dele. */
+  carregarJogador(combate: string, usuario: string, intencao: string, conta: boolean): Promise<CargaJogador | null>;
+  /** A gravação de sempre, com o registro de que jogador a fez. */
+  anexarDoJogador(args: Gravacao & { combate: string; usuario: string; intencao: string }): Promise<{ ok: boolean }>;
 }
 
 /** O que a função responde: o estado HTTP e o corpo JSON. */

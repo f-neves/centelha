@@ -4,11 +4,11 @@
 #
 #   1. o molde do site e do Supabase (apoio.sql);
 #   2. o resumo do catálogo do site, ANTES da migração;
-#   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql e grid-anotacao.sql),
-#      e o resumo DEPOIS: igual (só acrescenta);
+#   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql,
+#      grid-anotacao.sql e grid-jogador.sql), e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
-#   5. as provas (banco.sql, vista.sql, aparencia.sql, anotacao.sql) e a fila com sessões de verdade
-#      (fila.sh, fila_vista.sh);
+#   5. as provas (banco.sql, vista.sql, aparencia.sql, anotacao.sql, jogador.sql) e a fila com
+#      sessões de verdade (fila.sh, fila_vista.sh, fila_jogador.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
 #      de novo.
@@ -44,6 +44,7 @@ P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 P -f "$mig/grid-aparencia.sql"
 P -f "$mig/grid-anotacao.sql"
+P -f "$mig/grid-jogador.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -53,6 +54,7 @@ P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 P -f "$mig/grid-aparencia.sql"
 P -f "$mig/grid-anotacao.sql"
+P -f "$mig/grid-jogador.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -81,6 +83,12 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-anotacao.txt" || true)
 grep '|f$' "$aqui/../../target/confere-anotacao.txt" || true
 echo "conferência da anotação: $total itens, $ruins ruins"
 [ "$total" -ge 28 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da anotação"; exit 1; }
+P -At -F '|' -f "$mig/grid-jogador-confere.sql" > "$aqui/../../target/confere-jogador.txt"
+total=$(wc -l < "$aqui/../../target/confere-jogador.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-jogador.txt" || true)
+grep '|f$' "$aqui/../../target/confere-jogador.txt" || true
+echo "conferência do jogador: $total itens, $ruins ruins"
+[ "$total" -ge 49 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do jogador"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -92,10 +100,13 @@ P -o /dev/null -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
 P -f "$mig/grid-aparencia.sql"
 P -o /dev/null -v vista="$mig/grid-vista.sql" -v aparencia="$mig/grid-aparencia.sql" -f "$aqui/aparencia.sql"
 P -o /dev/null -v anotacao="$mig/grid-anotacao.sql" -f "$aqui/anotacao.sql"
+P -o /dev/null -v jogador_sql="$mig/grid-jogador.sql" -f "$aqui/jogador.sql"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
+bash "$aqui/fila_jogador.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-jogador-volta.sql"
 P -f "$mig/grid-anotacao-volta.sql"
 P -f "$mig/grid-aparencia-volta.sql"
 P -f "$mig/grid-vista-volta.sql"
@@ -113,4 +124,5 @@ P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 P -f "$mig/grid-aparencia.sql"
 P -f "$mig/grid-anotacao.sql"
+P -f "$mig/grid-jogador.sql"
 echo "rodar.sh: tudo passou"

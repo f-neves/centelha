@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A função `mesa-intencao` de ponta a ponta: um Postgres vazio com o molde do
 # site e as migrações (a da mesa, a do evento v2, a da vista, a do nome e da
-# arte e a da anotação), um PostgREST de verdade na frente e o `deno test` da função
+# arte, a da anotação e a do jogador), um PostgREST de verdade na frente e o `deno test` da função
 # (supabase/functions/mesa-intencao/*.test.ts) com o WebAssembly de
 # `cargo xtask mesa` (target/mesa/pkg/).
 #
@@ -40,6 +40,7 @@ P -f "$mig/grid-evento-v2.sql"
 P -f "$mig/grid-vista.sql"
 P -f "$mig/grid-aparencia.sql"
 P -f "$mig/grid-anotacao.sql"
+P -f "$mig/grid-jogador.sql"
 
 SENHA="$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null || python -c 'import secrets; print(secrets.token_hex(16))')"
 P -d postgres <<SQL
@@ -54,7 +55,8 @@ SQL
 P <<'SQL'
 insert into auth.users (id) values
   ('aaaaaaaa-0000-0000-0000-000000000001'), ('aaaaaaaa-0000-0000-0000-000000000002'),
-  ('aaaaaaaa-0000-0000-0000-000000000003'), ('aaaaaaaa-0000-0000-0000-000000000004');
+  ('aaaaaaaa-0000-0000-0000-000000000003'), ('aaaaaaaa-0000-0000-0000-000000000004'),
+  ('aaaaaaaa-0000-0000-0000-000000000005');
 SQL
 
 pids=()
@@ -96,13 +98,13 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   servico="$(python3 -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])' 2>/dev/null || python -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])')"
   ( cd "$dir" && SUPABASE_URL="https://teste.supabase.co" SUPABASE_JWKS="$jwks" \
       SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA=8788 \
-      MESA_ORIGENS="https://site.exemplo" exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
+      MESA_ORIGENS="https://site.exemplo" MESA_JOGADOR=1 exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
       > "${TMPDIR:-/tmp}/mesa-montada.log" 2>&1 ) &
   pids+=($!)
   for _ in $(seq 1 60); do
     curl -s -o /dev/null "http://127.0.0.1:8788/" && break
     sleep 0.5
   done
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts
 fi
 echo "funcao.sh: tudo passou"

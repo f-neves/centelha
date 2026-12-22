@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use centelha_grid::clock::Mode;
-use centelha_grid_view::mesa::{Fed, Table, is_uuid};
+use centelha_grid_view::mesa::{Batch, Fed, Table, is_uuid};
 use centelha_grid_view::web::mesa as screen;
 use centelha_supabase::{FetchTransport, SessionStorage};
 use wasm_bindgen::JsCast;
@@ -158,7 +158,7 @@ async fn load(remote: &Real) -> Result<Table, String> {
     };
     let map = remote.map_text(&opened.map).await?;
     let events = remote.events_since(0).await?;
-    let table = Table::open(&map, mode, &format!("[{}]", events.join(",")))?;
+    let table = Table::open(&map, mode, &format!("[{}]", events.events.join(",")))?;
     // um evento que entrou entre as duas leituras muda o último número: aí não há o que conferir
     if table.seq() == opened.seq && table.hash_text() != opened.hash {
         return Err("o estado refeito pela tela não bate com o que o servidor guardou".to_owned());
@@ -175,8 +175,8 @@ impl Sink for ScreenSink {
         screen::known_seq()
     }
 
-    fn feed(&self, texts: &[String]) -> Fed {
-        screen::feed(texts)
+    fn feed(&self, batch: &Batch) -> Fed {
+        screen::feed(batch)
     }
 }
 

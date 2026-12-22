@@ -10,6 +10,8 @@
 //!   evento. A recusa vai ao registro com a frase do motor.
 //! - Os eventos de outras telas chegam por [`feed`] (o canal, o pulso): entram os que a tela ainda não tem, e só com
 //!   a tela livre (sem resposta pendente nem peça andando).
+//! - A anotação da peça e o aviso do esbarrão ficam em [`notes`]: o painel, o destaque no mapa e o aviso do que não
+//!   se leu. O registro põe a consequência debaixo do evento que a causou (`Table::line`).
 //! - `window.centelhaMesa`: `estado()`, `tela(x, y)`, `peca(id)`, `muro(i)` e `mandar(texto)` (a intenção dada,
 //!   pelo mesmo caminho dos gestos), para a P2.
 
@@ -39,13 +41,17 @@ use crate::camera::Camera;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent, close_tick_intent,
-    door_intent, floor_intent, hide_intent, initiative_intent, intent_text, place_intent,
-    remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
+    self as m, Batch, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent,
+    close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
+    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
 use crate::pick::{Hit, pick, ray_region, to_cm};
 use crate::scene::{Art, Scene};
+
+mod notes;
+
+use notes::Notes;
 
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
 const WALK_M_PER_S: f32 = 4.0;
@@ -96,6 +102,33 @@ struct ArtSrc {
 struct Sent {
     /// A peça que já foi ao destino na tela (índice e onde estava), para voltar se vier a recusa.
     moved: Option<(usize, (i32, i32))>,
+    /// O evento que ela pede para desfazer.
+    undo: Option<u64>,
+}
+
+/// Uma linha do registro.
+#[derive(Debug, Clone)]
+struct Line {
+    text: String,
+    kind: LineKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LineKind {
+    Plain,
+    /// A consequência do evento de antes.
+    Because,
+    /// O aviso de um esbarrão em peça anotada.
+    Notice,
+}
+
+impl From<String> for Line {
+    fn from(text: String) -> Self {
+        Self {
+            text,
+            kind: LineKind::Plain,
+        }
+    }
 }
 
 struct Mesa {
@@ -145,7 +178,10 @@ struct Mesa {
     replies: Vec<String>,
     /// Os ids dos pedidos, em ordem (para a P2).
     requests: Vec<String>,
-    lines: Vec<String>,
+    lines: Vec<Line>,
+    /// Quantas linhas já estão na página.
+    drawn: usize,
+    notes: Notes,
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
@@ -313,15 +349,16 @@ pub fn open_real(table: Table, transport: Rc<dyn Transport>, on_gap: Rc<dyn Fn()
     open(&win, &doc, table, transport, arts, Some(on_gap));
 }
 
-/// O último evento que a tela conhece (de onde se pedem os que faltam), ou nada enquanto a tela não abriu.
+/// De onde se pedem os eventos: depois do último que a tela conhece, ou de antes do esbarrão cujo aviso ela não leu.
+/// Nada enquanto a tela não abriu.
 pub fn known_seq() -> Option<u64> {
-    with(|a| a.table.seq())
+    with(|a| a.notes.book.since(a.table.seq()))
 }
 
 /// Entrega à tela os eventos do combate que chegaram de fora (o canal, o pulso, a volta de uma queda): um texto por
-/// evento. Não entram os que a tela já tem.
-pub fn feed(texts: &[String]) -> Fed {
-    with(|a| a.on_remote(texts)).unwrap_or(Fed::Failed)
+/// evento, e os avisos deles. Não entram os que a tela já tem.
+pub fn feed(batch: &Batch) -> Fed {
+    with(|a| a.on_remote(batch)).unwrap_or(Fed::Failed)
 }
 
 /// O aviso discreto do canal ("sem tempo real"): o texto dado, ou nada para esconder.
@@ -347,7 +384,7 @@ pub fn net_note(text: Option<&str>) {
 /// Uma linha no registro da tela (o que não é evento do combate: a conexão que caiu e voltou).
 pub fn log_line(text: &str) {
     with(|a| {
-        a.lines.push(text.to_owned());
+        a.say(text.to_owned());
         a.refresh_panels();
     });
 }
@@ -444,6 +481,8 @@ fn open(
         replies: Vec::new(),
         requests: Vec::new(),
         lines: Vec::new(),
+        drawn: 0,
+        notes: Notes::new(doc),
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
@@ -458,6 +497,7 @@ fn open(
     with(|a| {
         a.read_size();
         a.refresh_panels();
+        a.read_notes();
         a.request();
     });
     if let Some(e) = by_id(doc, ids::NOTICE) {
@@ -552,6 +592,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
                     if a.armed.is_some() {
                         a.arm(None);
                     } else {
+                        a.mark(Vec::new());
                         a.select(None);
                     }
                 });
@@ -598,6 +639,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             a.send(unally_intent(id), None);
         }
     });
+    notes::wire(doc);
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
     });
@@ -787,8 +829,13 @@ impl Mesa {
             self.dirty_inst = true;
             self.route_dirty = true;
             self.refresh_panels();
+            self.read_open_note();
             self.request();
         }
+    }
+
+    fn say(&mut self, text: String) {
+        self.lines.push(text.into());
     }
 
     fn set_goal(&mut self, goal: Option<Point>) {
@@ -914,8 +961,7 @@ impl Mesa {
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
         if self.waiting.is_some() || self.anim.is_some() {
             // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-            self.lines
-                .push("Espere a resposta da mesa antes da próxima ação.".to_owned());
+            self.say("Espere a resposta da mesa antes da próxima ação.".to_owned());
             self.refresh_panels();
             return false;
         }
@@ -924,7 +970,9 @@ impl Mesa {
         self.sent.push(text.clone());
         self.waiting = Some(Sent {
             moved: moved.map(|(i, from, _)| (i, from)),
+            undo: m::undo_target(&text),
         });
+        self.mark(Vec::new());
         // a peça só vai ao destino com a intenção já saída: barrada aqui, ela fica onde o motor a tem
         if let Some((i, _, to)) = moved {
             self.put(i, to);
@@ -946,25 +994,39 @@ impl Mesa {
             m::read_reply(&t)
         });
         match reply {
-            Ok(Reply::Events { events, hash, .. }) => {
-                if self.apply_events(events, Some(&hash)).is_none()
+            Ok(Reply::Events {
+                events,
+                hash,
+                notices,
+                ..
+            }) => {
+                if self.apply_events(events, Some(&hash), notices).is_none()
                     && let Some(on_gap) = self.on_gap.clone()
                 {
                     on_gap();
                 }
             }
-            Ok(Reply::Refused { phrase, .. }) => {
+            Ok(Reply::Refused { code, phrase }) => {
                 // a peça volta para onde estava
                 if let Some((i, from)) = sent.moved {
                     self.put(i, from);
                 }
-                self.lines.push(m::refusal_line(&phrase));
+                match sent.undo.filter(|_| code == m::NOT_LAST) {
+                    Some(seq) => {
+                        self.say(self.table.not_last_line(seq));
+                        // a mesa pode ter um evento que a tela ainda não tem
+                        if let Some(on_gap) = self.on_gap.clone() {
+                            on_gap();
+                        }
+                    }
+                    None => self.say(m::refusal_line(&phrase)),
+                }
             }
             Err(e) => {
                 if let Some((i, from)) = sent.moved {
                     self.put(i, from);
                 }
-                self.lines.push(format!("Sem resposta da mesa: {e}."));
+                self.say(format!("Sem resposta da mesa: {e}."));
             }
         }
         self.route_dirty = true;
@@ -973,8 +1035,14 @@ impl Mesa {
     }
 
     /// Os eventos de uma resposta (com o hash dela) ou de fora: entram os que a tela ainda não tem, cada um com a
-    /// linha no registro, e a cena anda pelo caminho deles. Diz quantos entraram, ou nada se não casam.
-    fn apply_events(&mut self, events: Vec<Event>, hash: Option<&str>) -> Option<usize> {
+    /// linha no registro (e o aviso, se a peça em que alguém esbarrou tem anotação), e a cena anda pelo caminho
+    /// deles. Diz quantos entraram, ou nada se não casam.
+    fn apply_events(
+        &mut self,
+        events: Vec<Event>,
+        hash: Option<&str>,
+        notices: Option<Vec<m::Notice>>,
+    ) -> Option<usize> {
         let before: Vec<(u32, (i32, i32))> = self
             .ids
             .iter()
@@ -982,8 +1050,11 @@ impl Mesa {
             .map(|(&id, p)| (id, p.cm))
             .collect();
         let last = events.last().map(|e| e.seq);
-        match self.table.take_fresh(events) {
+        match self.table.take_fresh(events.clone()) {
             Ok(fresh) => {
+                self.notes.book.happened(&fresh);
+                let mut notices = self.notes.book.notices(&events, notices);
+                let mut marks = Vec::new();
                 // o hash da resposta vale para o estado dela: só se compara quando a tela está nele
                 if let Some(h) = hash
                     && last == Some(self.table.seq())
@@ -991,10 +1062,24 @@ impl Mesa {
                     self.out_of_step = self.table.hash_text() != h;
                 }
                 for e in &fresh {
-                    self.lines.push(m::event_line(&e.kind));
+                    let (text, because) = self.table.line(e.seq);
+                    let kind = if because {
+                        LineKind::Because
+                    } else {
+                        LineKind::Plain
+                    };
+                    self.lines.push(Line { text, kind });
+                    while let Some(i) = notices.iter().position(|n| n.seq == e.seq) {
+                        let n = notices.remove(i);
+                        self.notice(&n, &mut marks);
+                    }
+                }
+                // os de esbarrões que a tela já tinha: a leitura dos avisos deles falhou antes
+                for n in &notices {
+                    self.notice(n, &mut marks);
                 }
                 if self.out_of_step {
-                    self.lines.push(
+                    self.say(
                         "O estado da tela não bate com o do servidor: recarregue a página."
                             .to_owned(),
                     );
@@ -1003,11 +1088,13 @@ impl Mesa {
                     &before,
                     &fresh.iter().map(|e| e.kind.clone()).collect::<Vec<_>>(),
                 );
+                if !marks.is_empty() {
+                    self.mark(marks);
+                }
                 Some(fresh.len())
             }
             Err(e) => {
-                self.lines
-                    .push(format!("A tela não aplicou a resposta: {e}."));
+                self.say(format!("A tela não aplicou a resposta: {e}."));
                 // nada entrou no estado: a cena volta ao que o Board tem, sem animar o que não aconteceu
                 self.rebuild(&before, &[]);
                 None
@@ -1016,20 +1103,19 @@ impl Mesa {
     }
 
     /// Os eventos que chegaram de fora (o canal, o pulso): só com a tela livre.
-    fn on_remote(&mut self, texts: &[String]) -> Fed {
+    fn on_remote(&mut self, batch: &Batch) -> Fed {
         if self.waiting.is_some() || self.anim.is_some() {
             return Fed::Busy;
         }
-        let events = match m::read_events(texts) {
+        let events = match m::read_events(&batch.events) {
             Ok(v) => v,
             Err(e) => {
-                self.lines
-                    .push(format!("A tela não abriu o que veio da mesa: {e}."));
+                self.say(format!("A tela não abriu o que veio da mesa: {e}."));
                 self.refresh_panels();
                 return Fed::Failed;
             }
         };
-        let done = self.apply_events(events, None);
+        let done = self.apply_events(events, None, batch.notices.clone());
         self.route_dirty = true;
         self.refresh_panels();
         self.request();
@@ -1178,9 +1264,39 @@ impl Mesa {
                 let _ = el.set_attribute("data-pecas", &want);
             }
         }
-        if let Some(el) = &self.log_el {
-            el.set_text_content(Some(&self.lines.join(" ")));
-            el.set_scroll_top(el.scroll_height());
+        self.refresh_log();
+        self.refresh_note();
+    }
+
+    /// O registro: só as linhas novas entram na página (o leitor de tela diz o que chega), e a primeira delas fica à
+    /// vista, ou o primeiro aviso, se veio algum. O texto vai como texto: a anotação é livre.
+    fn refresh_log(&mut self) {
+        let (Some(el), Some(doc)) = (&self.log_el, self.win.document()) else {
+            return;
+        };
+        let mut first: Option<(bool, HtmlElement)> = None;
+        for l in self.lines.get(self.drawn..).unwrap_or_default() {
+            let Ok(row) = doc.create_element("span") else {
+                return;
+            };
+            row.set_text_content(Some(&l.text));
+            let class = match l.kind {
+                LineKind::Plain => "mesa-linha",
+                LineKind::Because => "mesa-linha mesa-por-causa",
+                LineKind::Notice => "mesa-linha mesa-linha-aviso",
+            };
+            let _ = row.set_attribute("class", class);
+            let _ = el.append_child(&row);
+            let notice = l.kind == LineKind::Notice;
+            if first.as_ref().is_none_or(|(n, _)| notice && !n)
+                && let Ok(row) = row.dyn_into()
+            {
+                first = Some((notice, row));
+            }
+        }
+        self.drawn = self.lines.len();
+        if let Some((_, row)) = first {
+            el.set_scroll_top(row.offset_top());
         }
     }
 
@@ -1263,7 +1379,7 @@ impl Mesa {
         match self.armed {
             Some(Armed::Place) => {
                 if self.ids.len() >= super::gl::MAX_PIECES {
-                    self.lines.push(format!(
+                    self.say(format!(
                         "A tela desenha até {} peças: tire uma antes de pôr outra.",
                         super::gl::MAX_PIECES
                     ));
@@ -1369,7 +1485,7 @@ impl Mesa {
         self.refresh_route();
         let Some(r) = self.r.as_mut() else { return };
         if self.dirty_inst {
-            r.update_instances(&self.scene, None, &[]);
+            r.update_instances(&self.scene, None, &self.notes.bands(&self.ids));
             self.dirty_inst = false;
         }
         let (w, h) = self.size;
@@ -1378,6 +1494,7 @@ impl Mesa {
         }
         let _ = r.gl.take();
         self.place_labels();
+        self.place_marks();
         self.place_ruler();
         if pending {
             self.chain();
@@ -1470,19 +1587,7 @@ impl Mesa {
 
     /// O estado da tela em JSON, para a P2.
     fn state(&self) -> String {
-        let q = |t: &str| {
-            let mut o = String::from("\"");
-            for c in t.chars() {
-                match c {
-                    '"' => o.push_str("\\\""),
-                    '\\' => o.push_str("\\\\"),
-                    c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
-                    c => o.push(c),
-                }
-            }
-            o.push('"');
-            o
-        };
+        let q = m::json_quoted;
         let list = |items: Vec<String>| format!("[{}]", items.join(","));
         let b = self.table.board();
         let pieces = self
@@ -1524,7 +1629,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{}}}",
             opt(self
                 .scene
                 .hovered
@@ -1555,7 +1660,8 @@ impl Mesa {
             list(self.sent.iter().map(|t| q(t)).collect()),
             list(self.replies.iter().map(|t| q(t)).collect()),
             list(self.requests.iter().map(|t| q(t)).collect()),
-            list(self.lines.iter().map(|t| q(t)).collect()),
+            list(self.lines.iter().map(|l| q(&l.text)).collect()),
+            list(self.notes.marked.iter().map(u32::to_string).collect()),
         )
     }
 }

@@ -73,6 +73,21 @@
 //                   o banco com o hash que não bate com o dos eventos, e o sistema que a tela não conhece: o aviso
 //                   diz por que o combate não abriu, e nada é desenhado.
 //
+// As entradas da anotação e das consequências (tarefa 143):
+//
+//   anotação        do passo 45, com o servidor de mentira que roda o motor: o painel da peça escolhida (o botão, o
+//                   contador de letras, gravar, trocar, a recusa do servidor em português com o rascunho no campo, o
+//                   texto longo demais, o rascunho por peça, apagar); esconder o alvo (passo 46) com a ordem
+//                   convertida debaixo do esconder, no registro; o fechamento do Tick com duas peças anotadas no
+//                   caminho: os dois avisos na mesma resposta, o texto como texto (nada de HTML), as três peças em
+//                   destaque no mapa e o Esc que o tira; o Desfazer que diz a consequência e a causa, e a recusa de
+//                   desfazer a causa antes ("desfaça antes: ...");
+//   rede anotação   a função recebe o texto, o combate, a peça e o token; a rede que cai manda de novo; a anotação
+//                   de outra tela aparece ao abrir o painel; a resposta com `avisos: null` mostra o aviso discreto, e
+//                   a conferência seguinte pede de antes do esbarrão e traz o aviso, sem repetir evento; o esbarrão
+//                   que chega de outra tela traz o aviso; e o canário: o texto da anotação só sai da página no pedido
+//                   de gravar, não vai em mensagem do canal, e a conta de um jogador não recebe nada dele.
+//
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
 // mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
 // histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
@@ -81,7 +96,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -112,7 +127,7 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (/GPU stall due to ReadPixels/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     // as entradas da rede mandam de propósito o 401, o 503 e a rede que cai à função: o navegador as conta como erro
     // de carregamento
-    if (viewer === 'com sessão') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_visao_atual/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    if (viewer === 'com sessão' || viewer === 'rede anotação') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(visao_atual|anotacoes_do_mestre|eventos_com_avisos)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -124,18 +139,20 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const wasmAsked = [];
   // Os relógios da página mais depressa (a entrada `rede sem canal`): o pulso de 30 s vira 200 ms e a espera de 2 s
   // da segunda tentativa de entrar no canal, 50 ms. O resto não muda.
-  const scale = ({ pulse = false, beat = false }) => `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
-    window.setInterval = (f, ms, ...a) => si(f, ${pulse ? 'ms === 30000 ? 200 : ' : ''}${beat ? 'ms === 25000 ? 300 : ' : ''}ms, ...a);
+  // Com `still`, o pulso não bate: a conferência só corre quando a prova manda o aviso do canal.
+  const scale = ({ pulse = false, beat = false, still = false }) => `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
+    window.setInterval = (f, ms, ...a) => si(f, ${pulse ? 'ms === 30000 ? 200 : ' : ''}${still ? 'ms === 30000 ? 2000000000 : ' : ''}${beat ? 'ms === 25000 ? 300 : ' : ''}ms, ...a);
     window.setTimeout = (f, ms, ...a) => st(f, ${pulse ? 'ms === 2000 ? 50 : ' : ''}ms, ...a); })();`;
-  // O relógio dos quadros de 16 ms em 16 ms, qualquer que seja a pressa do computador: a animação do Tick é por tempo (a
+  // O relógio dos quadros que anda de 16 a 32 ms por quadro (o contador é um só para todos os pedidos de
+  // quadro), qualquer que seja a pressa do computador: a animação do Tick é por tempo (a
   // peça anda 4 m/s, no mínimo 250 ms), e num quadro lento demais ela pula da partida à chegada sem nenhum quadro no meio,
   // o que a prova do meio do caminho acusava (a falha `[[700,200],[700,200]]` do CI) sem a página ter defeito algum. Com
-  // este relógio ela sempre tem uns 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
+  // este relógio ela sempre tem de 8 a 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
   const frameClock = `(() => { const raf = window.requestAnimationFrame.bind(window); let t = 0; window.requestAnimationFrame = (cb) => raf(() => cb((t += 16))); })();`;
-  const open = async (query, { fast = false, beat = false, clock = false } = {}) => {
+  const open = async (query, { fast = false, beat = false, still = false, clock = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
-    if (fast || beat) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat }) });
+    if (fast || beat || still) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat, still }) });
     if (clock) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: frameClock });
     tab.on('Network.requestWillBeSent', (p) => {
       const { url } = p.request;
@@ -581,19 +598,163 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await away(page);
     return `recusa: ${refused.frase}`;
   }
+  // ------------------------------------------------------------ a anotação (tarefa 143)
+  // o painel como está na página
+  const notePanel = (page) => ev(page, `(() => { const g = (id) => document.getElementById(id); return {
+    botao: g('mesa-anotar').textContent, botaoLigado: !g('mesa-anotar').disabled, expandido: g('mesa-anotar').getAttribute('aria-expanded'),
+    aberto: !g('mesa-anotacao').hidden, titulo: g('mesa-anotacao-titulo').textContent, texto: g('mesa-anotacao-texto').value,
+    letras: g('mesa-anotacao-letras').textContent, cabe: g('mesa-anotacao-letras').dataset.ok, estado: g('mesa-anotacao-estado').textContent,
+    gravar: !g('mesa-anotacao-gravar').disabled, apagar: !g('mesa-anotacao-apagar').disabled, avisos: !g('mesa-avisos').hidden,
+  }; })()`);
+  // espera o painel chegar ao que se quer; se não chega, diz o que há nele
+  const noteIs = async (page, why, want) => {
+    let now = null;
+    for (const end = Date.now() + 8000; Date.now() < end; await sleep(40)) {
+      now = await notePanel(page);
+      if (Object.entries(want).every(([k, v]) => now[k] === v)) return true;
+    }
+    problem(`${why}: o painel está em ${JSON.stringify(Object.fromEntries(Object.keys(want).map((k) => [k, now[k]])))}, e devia estar em ${JSON.stringify(want)}`);
+    return false;
+  };
+  // troca o texto do campo pela digitação do navegador (o evento `input` é o de verdade)
+  const typeNote = async (page, text) => {
+    await ev(page, "(() => { const t = document.getElementById('mesa-anotacao-texto'); t.focus({ preventScroll: true }); t.select(); return true; })()");
+    await page.send('Input.insertText', { text });
+  };
+  // as linhas do registro na página: o texto e o tipo de cada uma
+  const logRows = (page) => ev(page, "[...document.querySelectorAll('#mesa-registro > .mesa-linha')].map((e) => ({ t: e.textContent, porCausa: e.classList.contains('mesa-por-causa'), aviso: e.classList.contains('mesa-linha-aviso') }))");
+  // o painel muda a altura da faixa do topo: o tabuleiro no lugar e a página parada antes do próximo clique no mapa
+  const back = async (page) => {
+    await ev(page, "(() => { document.activeElement?.blur(); document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()");
+    await frame(page);
+  };
+  const marked = async (page, why, want) => {
+    await frame(page);
+    const s = await ev(page, STATE);
+    const labels = await ev(page, "[...document.querySelectorAll('.mesa-alvo')].filter((e) => !e.hidden).map((e) => e.dataset.nome)");
+    if (JSON.stringify([...s.destacadas].sort()) !== JSON.stringify(want)) problem(`${why}: as peças em destaque são ${JSON.stringify(s.destacadas)}, e não ${JSON.stringify(want)}`);
+    if (JSON.stringify(labels.sort()) !== JSON.stringify(want.map((n) => `Aviso: peça ${n}`))) problem(`${why}: os rótulos do destaque são ${JSON.stringify(labels)}`);
+  };
+
+  if (viewer === 'anotação') {
+    const page = await openStep(45);
+    if (!page) return '';
+    await noteIs(page, 'sem peça escolhida', { botao: 'Anotar', botaoLigado: false, aberto: false, avisos: false });
+    if (!(await choose(page, 7))) return '';
+    await press(page, 'mesa-anotar');
+    await noteIs(page, 'o painel aberto', { expandido: 'true', aberto: true, titulo: 'Anotação da peça 7 (só você lê)', texto: '', letras: '0 de 2000 letras', gravar: false, apagar: false, estado: '' });
+    // gravar
+    await typeNote(page, 'ataca quem encostar');
+    await noteIs(page, 'o texto escrito', { texto: 'ataca quem encostar', letras: '19 de 2000 letras', gravar: true, apagar: false });
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'gravada', { estado: 'Peça 7: anotação gravada.', botao: 'Ver a anotação', gravar: false, apagar: true });
+    // a recusa do servidor: a frase dele, e o texto continua no campo
+    await ev(page, "(() => { const t = document.getElementById('mesa-anotacao-texto'); t.value = 'a\\u0001b'; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a recusa', { estado: 'Peça 7: a mesa não gravou: a anotação não leva caractere de controle.', texto: 'a\u0001b', gravar: true });
+    // o texto longo demais não sai daqui
+    await typeNote(page, 'é'.repeat(2001));
+    await noteIs(page, 'longa demais', { letras: '2001 de 2000 letras', cabe: '0', gravar: false });
+    // trocar, com o que um HTML faria se o texto não fosse como texto
+    const seven = 'ataca <b>quem</b> encostar <img src=x onerror="window.__injetado=1">';
+    await typeNote(page, seven);
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'trocada', { estado: 'Peça 7: anotação gravada.', texto: seven, gravar: false });
+    // o rascunho é de cada peça
+    await typeNote(page, 'rascunho da 7');
+    await back(page);
+    if (!(await choose(page, 3))) return '';
+    await noteIs(page, 'a peça 3', { titulo: 'Anotação da peça 3 (só você lê)', texto: '', botao: 'Anotar', apagar: false });
+    await typeNote(page, 'da 3');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a da 3', { estado: 'Peça 3: anotação gravada.', apagar: true });
+    // apagar leva também o que estava escrito e não gravado
+    await typeNote(page, 'da 3, sem gravar');
+    await noteIs(page, 'o rascunho da 3', { texto: 'da 3, sem gravar', gravar: true });
+    await press(page, 'mesa-anotacao-apagar');
+    await noteIs(page, 'apagada', { estado: 'Peça 3: anotação apagada.', texto: '', botao: 'Anotar', apagar: false });
+    await back(page);
+    if (!(await choose(page, 7))) return '';
+    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Ver a anotação', gravar: true });
+    await typeNote(page, seven);
+    await noteIs(page, 'o texto gravado de novo no campo', { gravar: false });
+    const quiet = await ev(page, STATE);
+    if (quiet.intencoes.length || quiet.seq !== 27) problem(`a anotação mandou intenção ou andou o evento: ${JSON.stringify(quiet.intencoes)}, evento ${quiet.seq}`);
+
+    // esconder o alvo: a ordem convertida debaixo do esconder
+    await step(page, 46, async () => { await ev(page, "document.getElementById('mesa-marca').checked = true"); await press(page, 'mesa-esconder'); });
+    let rows = await logRows(page);
+    const want46 = [{ t: 'Peça 7 escondida, com a marca.', porCausa: false, aviso: false }, { t: 'Por causa disso: a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300).', porCausa: true, aviso: false }];
+    if (JSON.stringify(rows) !== JSON.stringify(want46)) problem(`o registro do passo 46: ${JSON.stringify(rows)}`);
+    // a peça 8, também escondida, onde a peça 1 vai parar: o Tick dá dois esbarrões
+    await press(page, 'mesa-anotar');
+    await back(page);
+    await place(page, { side: 1, owner: null, hidden: true }, [350, 250]);
+    await settle(page);
+    await away(page);
+    if (!(await ev(page, STATE)).pecas.some((p) => p.id === 8 && p.pos[0] === 350 && p.pos[1] === 250)) { problem('a peça 8 não entrou em (350, 250)'); return ''; }
+    if (!(await choose(page, 8))) return '';
+    await press(page, 'mesa-anotar');
+    await noteIs(page, 'a peça 8', { aberto: true, texto: '', titulo: 'Anotação da peça 8 (só você lê)' });
+    await typeNote(page, 'a oito\nem duas linhas');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a da 8', { estado: 'Peça 8: anotação gravada.' });
+    await press(page, 'mesa-tick');
+    await settle(page);
+    let s = await ev(page, STATE);
+    const reply = JSON.parse(s.respostas.at(-1));
+    if (JSON.stringify(reply.avisos) !== JSON.stringify([{ seq: 33, peca: 7, texto: seven }, { seq: 34, peca: 8, texto: 'a oito\nem duas linhas' }])) problem(`os avisos da resposta: ${JSON.stringify(reply.avisos)}`);
+    rows = (await logRows(page)).slice(-5);
+    const wantTick = [
+      { t: 'Tick 2 fechado: 1 peça(s) andaram.', porCausa: false, aviso: false },
+      { t: 'Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).', porCausa: true, aviso: false },
+      { t: `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${seven}`, porCausa: false, aviso: true },
+      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (350, 300).', porCausa: true, aviso: false },
+      { t: 'Aviso: a peça 1 esbarrou em Peça 8 · escondida: a oito\nem duas linhas', porCausa: false, aviso: true },
+    ];
+    if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com dois esbarrões: ${JSON.stringify(rows)}`);
+    if (await ev(page, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem('a anotação virou HTML no registro');
+    // o primeiro aviso fica à vista no registro
+    if (!(await ev(page, "(() => { const l = document.getElementById('mesa-registro'); const a = l.getBoundingClientRect(); const b = [...l.children].at(-3).getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; })()"))) problem('o primeiro aviso não está à vista no registro');
+    await marked(page, 'o destaque do Tick', [1, 7, 8]);
+    // o Desfazer: a consequência e de onde ela veio
+    if (s.previaDesfazer !== 'Desfaz o evento 34: A peça 1 esbarrou na peça 8 e parou em (350, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
+    const { hash } = s;
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'desfazer', evento: 32 }))})`);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
+    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 34 (a peça 1 esbarrou na peça 8 e parou em (350, 300)), depois o evento 33 (a peça 1 esbarrou na peça 7 e parou em (350, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
+    await marked(page, 'depois de outra ação', []);
+    for (const [seq, next] of [[34, 'Desfaz o evento 33: A peça 1 esbarrou na peça 7'], [33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31: ']]) {
+      await press(page, 'mesa-desfazer');
+      await settle(page);
+      s = await ev(page, STATE);
+      if (s.registro.at(-1) !== `Desfeito o evento ${seq}.` || !s.previaDesfazer.startsWith(next) || s.hashRefeito !== s.hash) problem(`desfazer o ${seq}: ${JSON.stringify([s.registro.at(-1), s.previaDesfazer])}`);
+    }
+    // fechar de novo, e o Esc tira o destaque
+    await press(page, 'mesa-tick');
+    await settle(page);
+    await marked(page, 'o destaque de novo', [1, 7, 8]);
+    await ev(page, 'document.activeElement?.blur()');
+    await escape(page);
+    await marked(page, 'depois do Esc', []);
+    return `evento ${(await ev(page, STATE)).seq}`;
+  }
+
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, joined = true, plan = [] } = {}) => {
-    mock = fakeMesa.combat(NET_ID, upto);
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [] } = {}) => {
+    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access });
     mock.planJoins(...plan);
-    const page = await open(`?id=${NET_ID}`, { fast, beat });
+    const page = await open(`?id=${NET_ID}`, { fast, beat, still });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
       return null;
@@ -725,6 +886,86 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `${mock.calls.length} chamadas, evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede anotação') {
+    const CANARY = 'canario-143-so-do-mestre';
+    const other = `${CANARY} de outra tela`;
+    const page = await openNet(46, { still: true });
+    if (!page) return '';
+    const master = ctx.session.scenario.access;
+    // a anotação que outra tela gravou depois de a página abrir aparece ao abrir o painel
+    mock.noteElsewhere(3, other);
+    if (!(await choose(page, 3))) return '';
+    await press(page, 'mesa-anotar');
+    await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Ver a anotação' });
+    await back(page);
+    if (!(await choose(page, 7))) return '';
+    const text = `${CANARY}: ataca "quem" encostar\nação`;
+    await typeNote(page, text);
+    // o servidor recusa; depois a rede cai uma vez, e o mesmo texto vai de novo
+    mock.failNote('demais');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a recusa do servidor', { estado: 'Peça 7: a mesa não gravou: o combate já tem anotações demais, apague uma antes.', texto: text, gravar: true });
+    mock.failNote('network');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'gravada na segunda tentativa', { estado: 'Peça 7: anotação gravada.', apagar: true });
+    const calls = mock.noteCalls;
+    if (calls.length !== 3 || calls.some((c) => c.piece !== 7 || c.body !== text || c.token !== master)) problem(`as chamadas da anotação: ${JSON.stringify(calls.map((c) => [c.piece, c.body, c.fault, c.token === master]))}`);
+    if (mock.calls.length || mock.frames.length) problem(`a anotação virou intenção ou mensagem: ${mock.calls.length} e ${mock.frames.length}`);
+    await press(page, 'mesa-anotar');
+    // o Tick com `avisos: null`: os eventos entram e o aviso discreto fica à vista. O canal avisa, e a conferência pede de
+    // antes do esbarrão: o aviso dele vem, o discreto sai e nenhum evento se repete
+    mock.quiet(true);
+    mock.failNotices();
+    const lines = (await ev(page, STATE)).registro.length;
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[47].intencao))})`);
+    await settle(page);
+    let s = await ev(page, STATE);
+    if (JSON.parse(s.respostas.at(-1)).avisos !== null) problem('a resposta da prova não veio com avisos: null');
+    if (s.registro.length !== lines + 2 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
+    await noteIs(page, 'o aviso de que os avisos não se leram', { avisos: true });
+    await marked(page, 'sem o aviso lido', []);
+    const line = `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${text}`;
+    mock.emitOther('lote');
+    if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(line)})`, 8000))) problem(`o aviso não veio na conferência: ${JSON.stringify((await ev(page, STATE)).registro.slice(lines))}`);
+    await noteIs(page, 'os avisos lidos', { avisos: false });
+    if (mock.reads.at(-1) !== 'eventos:30') problem(`a conferência não pediu de antes do esbarrão: ${JSON.stringify(mock.reads)}`);
+    s = await ev(page, STATE);
+    if (s.registro.length !== lines + 3 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
+    await marked(page, 'o destaque da conferência', [1, 7]);
+    // lido o aviso, a conferência volta a pedir só o que falta
+    const n0 = mock.reads.length;
+    mock.emitOther('lote');
+    if (!(await wait(() => mock.reads.length > n0, 8000)) || mock.reads.at(-1) !== 'eventos:31') problem(`a leitura depois do aviso: ${JSON.stringify(mock.reads.slice(n0))}`);
+
+    // o esbarrão que chega de outra tela, pelo canal, traz o aviso junto com o evento
+    await page.send('Page.navigate', { url: 'about:blank' });
+    const two = await openNet(46);
+    if (!two) return '';
+    mock.noteElsewhere(7, text);
+    s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
+    await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
+    if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
+
+    // o canário: o texto só saiu do navegador do Mestre nos três pedidos de gravar
+    const out = fakeAuth.requests.filter((r) => r.token === master && JSON.stringify([r.path, r.query, r.body]).includes(CANARY));
+    if (out.length !== 3 || out.some((r) => r.query?.acao !== 'anotacao')) problem(`o texto da anotação saiu em ${out.length} pedidos: ${JSON.stringify(out.map((r) => [r.path, r.query?.acao]))}`);
+    // a conta de um jogador no mesmo combate: nada abre, e nada da anotação chega a ela
+    // (a sessão da prova se grava uma vez por contexto: a do Mestre sai antes)
+    await ev(two, 'localStorage.clear()');
+    await two.send('Page.navigate', { url: 'about:blank' });
+    ctx.session = { scenario: fakeAuth.register({ user: fakeUser('Bia') }), kind: 'valida' };
+    const player = await open(`?id=${NET_ID}`);
+    if (!(await until(player, "document.getElementById('mesa-aviso')?.textContent === 'O combate não abriu: este combate não existe, ou você não é o Mestre dele.'"))) problem(`a conta do jogador vê ${JSON.stringify(await notice(player))}`);
+    const shown = await ev(player, "document.documentElement.outerHTML + (window.centelhaMesa ? window.centelhaMesa.estado() : '')");
+    if (shown.includes(CANARY) || shown.includes('esbarrou em')) problem('a página do jogador mostra a anotação');
+    // nem perguntando direto ao servidor, com o token dele
+    const asked = await ev(player, `(async () => { const m = (n) => document.querySelector('meta[name="' + n + '"]').content; const headers = { Authorization: 'Bearer ${ctx.session.scenario.access}', apikey: m('centelha-supabase-anon'), 'Content-Type': 'application/json' }; const out = []; for (const [n, a] of [['grid_anotacoes_do_mestre', {}], ['grid_eventos_com_avisos', { p_seq: 0, p_limite: 200 }]]) { const r = await fetch(m('centelha-supabase-url') + '/rest/v1/rpc/' + n, { method: 'POST', headers, body: JSON.stringify({ p_combate: '${NET_ID}', ...a }) }); out.push([r.status, await r.text()]); } return out; })()`);
+    if (asked.length !== 2 || asked.some(([st, body]) => st !== 500 || !body.includes('P0002') || body.includes(CANARY))) problem(`o servidor respondeu ao jogador: ${JSON.stringify(asked)}`);
+    if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
+    return `${out.length} pedidos de gravar, evento ${s.seq}`;
   }
 
   if (viewer === 'rede pulso em silêncio') {

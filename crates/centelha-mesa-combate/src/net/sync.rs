@@ -6,22 +6,23 @@
 use std::cell::Cell;
 use std::future::Future;
 
-use centelha_grid_view::mesa::Fed;
+use centelha_grid_view::mesa::{Batch, Fed};
 
 /// De onde vêm os eventos.
 pub trait Source {
-    /// Os eventos depois de `seq`, o texto de cada um, em ordem.
-    fn since(&self, seq: u64) -> impl Future<Output = Result<Vec<String>, String>>;
+    /// Os eventos depois de `seq`, o texto de cada um, em ordem, e os avisos deles.
+    fn since(&self, seq: u64) -> impl Future<Output = Result<Batch, String>>;
     /// Espera `ms` milissegundos.
     fn pause(&self, ms: u32) -> impl Future<Output = ()>;
 }
 
 /// Para onde vão: a tela.
 pub trait Sink {
-    /// O último evento que a tela conhece, ou nada enquanto ela não abriu.
+    /// De onde pedir: depois do último evento que a tela conhece, ou de antes de um esbarrão cujo aviso ela não leu.
+    /// Nada enquanto ela não abriu.
     fn known(&self) -> Option<u64>;
     /// Entrega os eventos à tela.
-    fn feed(&self, texts: &[String]) -> Fed;
+    fn feed(&self, batch: &Batch) -> Fed;
 }
 
 /// Quantas vezes se espera a tela ficar livre (ela espera uma resposta ou anima), e quanto cada vez, em ms.
@@ -88,15 +89,15 @@ async fn pass<S: Source, K: Sink>(src: &S, sink: &K) -> Outcome {
     let Some(known) = sink.known() else {
         return Outcome::Quiet;
     };
-    let texts = match src.since(known).await {
+    let batch = match src.since(known).await {
         Ok(t) => t,
         Err(why) => return Outcome::Offline(why),
     };
-    if texts.is_empty() {
+    if batch.events.is_empty() {
         return Outcome::Quiet;
     }
     for _ in 0..BUSY_TRIES {
-        match sink.feed(&texts) {
+        match sink.feed(&batch) {
             Fed::Applied(n) => return Outcome::Applied(n),
             Fed::Failed => return Outcome::Broken,
             Fed::Busy => src.pause(BUSY_WAIT_MS).await,
