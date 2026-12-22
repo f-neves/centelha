@@ -1,0 +1,29 @@
+[package]
+name = "centelha-mesa-jogador"
+description = "O pacote WebAssembly de mesa/jogador/ (tarefa 145): o combate da mesa do lado do jogador, pela vista do grupo e pelo mapa dos jogadores, sem o Leptos e sem nada do que é só do Mestre. Só mesa/jogador/ o carrega."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# A parte pura (o que pedir e como ler): roda no nativo, nos testes. A feature `mestre` do centelha-grid-view nunca entra
+# aqui: o canário do pacote (tools/ci/canario-jogador.mjs) confere.
+[dependencies]
+centelha-grid-view = { path = "../centelha-grid-view", features = ["jogador"] }
+centelha-mesa-rede = { path = "../centelha-mesa-rede" }
+centelha-supabase = { path = "../centelha-supabase" }
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+# O navegador: só no alvo wasm32 (nativo, só a parte pura).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+centelha-grid-view = { path = "../centelha-grid-view", features = ["web", "jogador"] }
+wasm-bindgen = { workspace = true }
+# A mesma versão que o Leptos já traz (Cargo.lock).
+wasm-bindgen-futures = "=0.4.80"
+web-sys = { workspace = true, features = ["Location", "UrlSearchParams", "Window"] }
+
+[lints]
+workspace = true

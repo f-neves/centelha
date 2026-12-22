@@ -549,6 +549,23 @@ impl Stage {
         self.labels.first()?.parent_element()
     }
 
+    /// O ponto do chão em `cm`, em pixels do canvas.
+    #[cfg(feature = "jogador")]
+    pub(super) fn floor(&self, cm: (i32, i32)) -> Option<(f64, f64)> {
+        let (x, y) = self.cam.project(self.scene.foot(cm))?;
+        Some(self.px(x, y))
+    }
+
+    /// O meio do cartão da peça de número `id`, em pixels do canvas (para a P2).
+    #[cfg(feature = "jogador")]
+    pub(super) fn middle(&self, id: u32) -> Option<(f64, f64)> {
+        let p = self.scene.pieces.get(self.index_of(id)?)?;
+        let (x, y) = self
+            .cam
+            .project(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0))?;
+        Some(self.px(x, y))
+    }
+
     /// O ponto logo acima da peça de número `id`, em pixels do canvas.
     pub(super) fn above(&self, id: u32) -> Option<(f64, f64)> {
         let p = self.scene.pieces.get(self.index_of(id)?)?;

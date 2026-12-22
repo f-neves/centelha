@@ -306,8 +306,8 @@ try {
 
   // ---- a partida do Mestre pela função, com o jogador ouvindo
   const aoAbrir = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
-  conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1,
-    `o jogador abre o combate antes da primeira intenção e já tem a vista e o mapa (${aoAbrir.status})`);
+  conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1 && aoAbrir.corpo.eu === 1,
+    `o jogador abre o combate antes da primeira intenção e já tem o N, a vista e o mapa (${aoAbrir.status})`);
   const jog = criarJogador(aoAbrir.corpo);
   /**
    * O Mestre mexe na secreta sem a revelar: nenhuma mensagem, e nada do que o jogador lê muda. Conta as mensagens desde
@@ -412,7 +412,7 @@ try {
     conferir(visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo), `${rotulo}: grid_visao_atual dá o mesmo erro do combate que não existe (${visao.status})`);
     const ev = await rpc(quem, "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
     conferir(ev.status !== 200, `${rotulo}: grid_eventos_desde recusa (${ev.status})`);
-    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada"]) {
+    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada", "grid_combate_mostrado"]) {
       const d = await rest(quem, `/${tabela}?select=*`);
       conferir(d.status !== 200, `${rotulo}: a tabela ${tabela} não se lê direto (${d.status})`);
     }
@@ -428,7 +428,7 @@ try {
   const sem = await funcao(null, { acao: "intencao", combate, id: crypto.randomUUID() }, "{}");
   conferir(sem.status === 401, `sem JWT a função recusa (${sem.status})`);
   // Nem o Mestre lê a chave, a vista, os lotes e as escolhas direto das tabelas: só pelas funções.
-  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada"]) {
+  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada", "grid_combate_mostrado"]) {
     const d = await rest("mestre", `/${tabela}?select=*`);
     conferir(d.status !== 200, `o Mestre também não lê a tabela ${tabela} direto (${d.status})`);
   }
@@ -517,11 +517,32 @@ try {
     conferir(a3.status === 200 && (await lidas()) === "[]", `o corpo vazio apaga a anotação (${a3.status})`);
   }
 
+  // ---- a lista de combates da mesa: o jogador só vê o que o Mestre mostrou
+  {
+    const lista = async (quem = "jogador") => await rpc(quem, "grid_combates_da_mesa", { p_mesa: mesa });
+    const antes = await lista();
+    conferir(antes.status === 200 && JSON.stringify(antes.corpo) === "[]", `o combate que o Mestre não mostrou não aparece ao jogador (${antes.status})`);
+    const m = await rpc("mestre", "grid_mostrar_combate", { p_combate: combate, p_nome: "A sala da prova" });
+    const depois = await lista();
+    conferir(m.status === 200 && JSON.stringify(canonico(depois.corpo)) === JSON.stringify(canonico([{ id: combate, nome: "A sala da prova", desde: m.corpo?.desde }])),
+      `o mostrado aparece com o id, o nome e a hora, e só (${m.status}, ${depois.status})`);
+    const todos = await rpc("mestre", "grid_combates_do_mestre", { p_mesa: mesa });
+    conferir(todos.status === 200 && todos.corpo.length === 1 && todos.corpo[0].id === combate && todos.corpo[0].meu === true, `o Mestre lista os combates da mesa (${todos.status})`);
+    for (const [nome, args] of [["grid_combates_do_mestre", { p_mesa: mesa }], ["grid_mostrar_combate", { p_combate: combate, p_nome: null }]]) {
+      const x = await rpc("jogador", nome, args);
+      conferir(x.status !== 200 && x.corpo?.code === "P0002", `o jogador não chama ${nome} (${x.status})`);
+    }
+    const fora = await rpc("jogador", "grid_combates_da_mesa", { p_mesa: crypto.randomUUID() });
+    conferir(fora.corpo?.code === "P0002", `a mesa que não existe é recusada (${fora.status})`);
+    await rpc("mestre", "grid_mostrar_combate", { p_combate: combate, p_nome: null });
+    conferir(JSON.stringify((await lista()).corpo) === "[]", "e o Mestre o tira da lista");
+  }
+
   // ---- o jogador joga: o N do banco, a peça dele e a ação própria
   {
     const lista = await rpc("mestre", "grid_jogadores_da_mesa", { p_mesa: mesa });
     const eu = lista.corpo?.find?.((x) => x.usuario === idDoJogador)?.n;
-    conferir(lista.status === 200 && lista.corpo.length === 1 && eu === 1 && lista.corpo[0].na_mesa === true, `o Mestre lista os jogadores, e o N nasce (${lista.status})`);
+    conferir(lista.status === 200 && lista.corpo.length === 1 && eu === 1 && lista.corpo[0].na_mesa === true, `o Mestre lista os jogadores, e o N é o que o jogador ganhou ao abrir (${lista.status})`);
     for (const quem of ["jogador", ...(T.admin ? ["admin"] : [])]) {
       const x = await rpc(quem, "grid_jogadores_da_mesa", { p_mesa: mesa });
       conferir(x.status !== 200, `${quem}: não lista os jogadores (${x.status})`);

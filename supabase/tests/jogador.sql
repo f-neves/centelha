@@ -98,13 +98,6 @@ select t.jwt(null);
 set role service_role;  select t.nega(false, true); reset role;
 
 -- --------------------------------------------------------------------- o N
--- O jogador que abre antes de ter N: `eu` nulo, e abrir não dá N a ninguém.
-set role authenticated; select t.jwt(:ja);
-select public.grid_abrir_do_jogador(:c1) as abriu \gset
-reset role;
-select t.ok(:'abriu'::jsonb ? 'eu' and :'abriu'::jsonb->'eu' = 'null'
-  and (select count(*) from public.grid_jogador) = 0, 'sem N, `eu` é nulo, e ler não dá N');
-
 -- Só o Mestre da mesa lista, e listar dá o N a todos, na ordem de entrada.
 set role authenticated;
 select t.jwt(:ja);
@@ -165,13 +158,12 @@ set role authenticated;
 select t.jwt(:ja);
 select public.grid_abrir_do_jogador(:c1) as a \gset
 select public.grid_visao_jogador(:c1) as v \gset
-select public.grid_abrir_do_jogador(:cb)->'eu' as eua_b \gset
 select t.jwt(:jb);
 select public.grid_abrir_do_jogador(:c1)->'eu' as eub \gset
 select t.jwt(:mestre);
 select public.grid_abrir_do_jogador(:c1)->'eu' as eum \gset
-select t.ok(:'a'::jsonb = :'v'::jsonb || '{"eu": 2, "mapa": null}' and :'eub' = '1' and :'eum' = 'null' and :'eua_b' = 'null',
-  'cada um lê só o seu N, o desta mesa; o resto é a vista de sempre');
+select t.ok(:'a'::jsonb = :'v'::jsonb || '{"eu": 2, "mapa": null}' and :'eub' = '1' and :'eum' = 'null',
+  'cada um lê só o seu N; o resto é a vista de sempre');
 select t.jwt(:outro);
 select t.mensagem($$select public.grid_abrir_do_jogador('dddddddd-4444-0000-0000-000000000001')$$) as m1 \gset
 select t.mensagem($$select public.grid_abrir_do_jogador('dddddddd-4444-0000-0000-0000000000ff')$$) as m2 \gset
@@ -198,6 +190,10 @@ insert into public.mesa_membros (mesa_id, user_id, papel, entrou_em) values (:me
 set role service_role;
 select t.ok(t.carrega(:cb, :ja)->>'papel' = 'jogador:1', 'a primeira intenção dá o N, por mesa');
 reset role;
+set role authenticated; select t.jwt(:ja);
+select t.ok(public.grid_abrir_do_jogador(:cb)->'eu' = '1' and public.grid_abrir_do_jogador(:c1)->'eu' = '2',
+  'e ele lê o de cada mesa');
+reset role; select t.jwt(null);
 select t.ok((select count(*) from public.grid_jogador where mesa_id = :mesab) = 1
   and (select count(*) from public.grid_jogador where mesa_id = :mesaa) = 5, 'e quem não mandou, ou foi recusado, não ganhou N');
 -- O Mestre que abriu o combate e deixou de ser Mestre: ninguém joga nele.

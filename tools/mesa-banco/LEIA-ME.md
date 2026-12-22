@@ -40,6 +40,7 @@ union all select 'grid_anotacao', count(*) from public.grid_anotacao where comba
 union all select 'grid_mapa_jogadores', count(*) from public.grid_mapa_jogadores where combate_id = '<combate>'
 union all select 'grid_jogador', count(*) from public.grid_jogador where mesa_id = '<mesa>'
 union all select 'grid_jogada', count(*) from public.grid_jogada where combate_id = '<combate>'
+union all select 'grid_combate_mostrado', count(*) from public.grid_combate_mostrado where mesa_id = '<mesa>'
 "
 ```
 
@@ -66,29 +67,33 @@ O que a prova confere, além da partida do Mestre (ADR 0018):
 - **A reconexão:** no meio da partida o socket fecha; no fim o jogador reentra, busca por `grid_lotes_desde(aseq local)`, e chega à vista e ao hash do servidor; o pulso com o `aseq` em dia não traz nada; um `aseq` à frente do servidor manda recomeçar.
 - **O nome e a arte:** o Mestre põe uma peça nova ao lado do grupo, escolhe nome e arte, e o jogador lê só o número da audiência, o nome e a arte, com o `{n}` no canal; a mesma escolha de novo não manda nada; a arte do bestiário com nome próprio é recusada; só o Mestre escolhe e lê as escolhas. Um **canário** (`CANARIO-NOME-VERDADEIRO`, em `grid_peca`) não pode aparecer em nada do que o jogador recebe, respostas ou mensagens.
 - **A anotação:** o Mestre anota uma peça, troca e apaga; o jogador não anota nem lê, e o canário no texto (`CANARIO-ANOTACAO`) não aparece em nada do que ele recebe. O aviso do `esbarrou` não é provado aqui: a anotação da prova nasce depois da partida (o `anotacao.test.ts` o prova).
-- **O jogador joga:** o Mestre lista os jogadores (o N nasce aí) e põe uma peça com o N dele; o jogador abre, acha a peça na vista e a vira por `?acao=jogada`: recebe só o ok, e o lote chega pelo canal. A repetição, a peça de outro, o Mestre por esse caminho, o corpo grande e o limite de pedidos. Sem `MESA_JOGADOR=1` no projeto, essa parte vira um aviso no fim.
+- **O jogador joga:** o Mestre lista os jogadores (o N já nasceu quando o jogador abriu o combate) e põe uma peça com o N dele; o jogador abre, acha a peça na vista e a vira por `?acao=jogada`: recebe só o ok, e o lote chega pelo canal. A repetição, a peça de outro, o Mestre por esse caminho, o corpo grande e o limite de pedidos. Sem `MESA_JOGADOR=1` no projeto, essa parte vira um aviso no fim.
 - **O mapa dos jogadores:** o jogador entra e já lê a vista e o mapa, sem a secreta; no fim, o Mestre a revela, a mensagem `mapa` chega com o texto novo, e as aberturas dele são as portas da vista. Até aí, as pontas da secreta não podem aparecer em nada do que o jogador recebeu. Antes disso, o Mestre abre ou fecha uma secreta sem peça na mesa, à vista do grupo (só fecha: abrir ali a revela) e longe dele, num quarto fechado que a prova acrescenta ao mapa: não pode chegar mensagem, nem mudar número nenhum que o jogador leia.
+- **A lista de combates da mesa:** o jogador só vê o combate que o Mestre mostrou. Estas conferências falham até o `grid-combates.sql` entrar no projeto.
 - **A medida da entrega:** da chamada do Mestre ao socket do jogador (inclui a função), com a meta de 400 ms do plano do Grid. No fim saem a hora de envio (UTC) de todos os pedidos, as paradas deste programa de meio segundo ou mais e, para cada pedido de 1 s ou mais, se o programa parou no meio dele. Sem parada, a demora foi da rede ou do servidor, e a hora serve para achar o pedido nos registros (`supabase logs`). Nada deve compilar na máquina durante a medida.
 
 ## Antes de aplicar no projeto real (só com o aval do autor)
 
-A ordem: `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-mapa-jogadores.sql`, `grid-jogador.sql`, e por último a função. O segredo `MESA_ORIGENS` do projeto é pré-condição (o `LEIA-ME.md` da função diz como). Antes de cada migração, só leitura (`supabase db query --remote=<ref> --read-only`), e as recomendações da revisão do banco da vista:
+A ordem: `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-mapa-jogadores.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, e por último a função. O segredo `MESA_ORIGENS` do projeto é pré-condição (o `LEIA-ME.md` da função diz como). Antes de cada migração, só leitura (`supabase db query --remote=<ref> --read-only`), e as recomendações da revisão do banco da vista:
 - **pgcrypto no esquema `extensions`:** `select extname, extnamespace::regnamespace from pg_extension where extname = 'pgcrypto'` tem de dar `extensions`. O gatilho de `grid-vista.sql` chama `extensions.gen_random_bytes`.
 - **A política em `realtime.messages`** é criada como `postgres`, e a tabela é particionada: `select c.relkind, pg_get_userbyid(c.relowner) from pg_class c where c.oid = 'realtime.messages'::regclass` (relkind `p`) e as políticas que já existem nela: `select policyname, cmd, roles from pg_policies where schemaname = 'realtime' and tablename = 'messages'`. Depois da migração, a de `grid_ouvir_combate_jogadores` aparece com `SELECT` e `{authenticated}`, e as outras ficam como estavam.
 - **As partições de `realtime.messages`:** a tabela é particionada por dia e `realtime.send` não cria partição; quem cria é a entrada de um cliente num canal (e uma limpeza de umas horas). Em 20/12/2026 a última partição do projeto era de 10/10/2026: a primeira mensagem do banco sem ninguém conectado antes se perde, e o pulso de 30 s (`grid_lotes_desde`) cobre. A prova real entra nos canais e espera 3 s antes do primeiro lote.
 - **A política na tabela de outro dono:** `realtime.messages` é de `supabase_realtime_admin`, e `postgres` não é desse papel (`storage.objects`, de `supabase_storage_admin`, está na mesma situação e tem políticas do site). A migração é uma transação só: se a plataforma recusar a política, nada é aplicado.
 - **O resumo md5 do catálogo do site** (`supabase/tests/catalogo.sql`) antes e depois, igual.
 - Depois de cada migração, o `grid-*-confere.sql` correspondente, sem nenhum `f`.
+- **Depois de `grid-jogador-abrir.sql`**, abrir um combate como jogador, por `POST`: a função passa a escrever, e o PostgREST só a roda em transação de escrita depois de reler o esquema (a migração pede isso com `notify pgrst`). Até lá, o jogador sem N recebe 405 com o código `25006`; se durar, repetir `notify pgrst, 'reload schema'`.
 - A função: `functions list` (só leitura) antes, e a construção a partir de um tronco limpo do dia.
 
-Depois da prova, a contagem de leitura das **quinze** tabelas `grid_` (as seis da mesa, mais `grid_chave`, `grid_vista`, `grid_lote`, `grid_aparencia`, `grid_vista_peca`, `grid_anotacao`, `grid_mapa_jogadores`, `grid_jogador` e `grid_jogada`) tem de dar 0 para o id da mesa e do combate que a prova imprimiu (as duas mesas).
+Depois da prova, a contagem de leitura das **dezesseis** tabelas `grid_` (as seis da mesa, mais `grid_chave`, `grid_vista`, `grid_lote`, `grid_aparencia`, `grid_vista_peca`, `grid_anotacao`, `grid_mapa_jogadores`, `grid_jogador`, `grid_jogada` e `grid_combate_mostrado`) tem de dar 0 para o id da mesa e do combate que a prova imprimiu (as duas mesas).
 
 ## Como voltar atrás (se algo der errado depois de aplicar)
 
 Cada migração é uma transação, e cada `*-volta.sql` também. Tudo com o login do autor e `--yes` (escrita), um passo de cada vez e só com a autorização de quem coordena:
 
-1. **O banco, na ordem inversa da aplicação:** `grid-jogador-volta.sql`, depois `grid-mapa-jogadores-volta.sql`, depois `grid-anotacao-volta.sql`, depois `grid-aparencia-volta.sql`, depois `grid-vista-volta.sql`, depois `grid-evento-v2-volta.sql`.
+1. **O banco, na ordem inversa da aplicação:** `grid-combates-volta.sql`, depois `grid-jogador-abrir-volta.sql`, depois `grid-jogador-volta.sql`, depois `grid-mapa-jogadores-volta.sql`, depois `grid-anotacao-volta.sql`, depois `grid-aparencia-volta.sql`, depois `grid-vista-volta.sql`, depois `grid-evento-v2-volta.sql`.
    ```
+   npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-combates-volta.sql
+   npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-jogador-abrir-volta.sql
    npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-jogador-volta.sql
    npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-mapa-jogadores-volta.sql
    npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-anotacao-volta.sql
@@ -96,7 +101,7 @@ Cada migração é uma transação, e cada `*-volta.sql` também. Tudo com o log
    npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-vista-volta.sql
    npx supabase@latest db query --remote=<ref> --yes --file supabase/migracoes/grid-evento-v2-volta.sql
    ```
-   O que cada uma apaga: a do jogador, o N de cada um e o registro de quem jogou (aplicar de novo dá números novos: as peças que já têm dono têm de ser conferidas); a anotação, os textos do Mestre; a aparência, as escolhas e o que o jogador via de nome e arte; a vista, a chave, os lotes e a política `grid_ouvir_combate_jogadores` de `realtime.messages`; o evento v2, que só devolve o CHECK de `grid_evento` ao de `grid-mesa.sql` (`not valid`: os eventos v2 já gravados ficam). As tabelas da mesa, os eventos e os combates **não** são tocados. Depois, `grid-vista-confere.sql` e `grid-aparencia-confere.sql` têm de falhar em tudo (nada existe), e o catálogo tem de voltar ao de antes (item 4).
+   O que cada uma apaga: a dos combates da mesa, os nomes que o Mestre deu na lista dos jogadores; a do N ao abrir, nada (os números já dados ficam); a do jogador, o N de cada um e o registro de quem jogou (aplicar de novo dá números novos: as peças que já têm dono têm de ser conferidas); a anotação, os textos do Mestre; a aparência, as escolhas e o que o jogador via de nome e arte; a vista, a chave, os lotes e a política `grid_ouvir_combate_jogadores` de `realtime.messages`; o evento v2, que só devolve o CHECK de `grid_evento` ao de `grid-mesa.sql` (`not valid`: os eventos v2 já gravados ficam). As tabelas da mesa, os eventos e os combates **não** são tocados. Depois, `grid-vista-confere.sql` e `grid-aparencia-confere.sql` têm de falhar em tudo (nada existe), e o catálogo tem de voltar ao de antes (item 4).
 2. **A função, para a versão 1:** reimplantar a de `main` no commit `b423c89e` (a de 19/12, a que está em produção hoje). Ela só usa `grid_carregar` e `grid_anexar_eventos`, que as migrações novas não trocam, então roda com o banco novo ou com o banco voltado. Numa árvore limpa:
    ```
    git worktree add ../centelha-volta b423c89e

@@ -84,6 +84,11 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 curl -sf "$POSTGREST_URL/" >/dev/null || { echo "o PostgREST não subiu"; docker logs pgrst-grid 2>&1 | tail -20 || true; exit 1; }
+# Com o PostgREST já no ar, como na produção: esta troca uma função `stable` por uma que
+# escreve, e sem o `notify pgrst` dela o PostgREST a rodaria em transação só de leitura (o
+# jogador sem N receberia 405; o `jogada.test.ts` pega).
+P -f "$mig/grid-jogador-abrir.sql"
+P -f "$mig/grid-combates.sql"
 
 cd "$raiz/supabase/functions/mesa-intencao"
 export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"
