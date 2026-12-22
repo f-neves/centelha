@@ -106,18 +106,27 @@ mod tests {
 
     fn step(t: &Table, piece: u32, dx: i32) -> Intent {
         let p = t.piece(piece).unwrap().pos;
-        floor_intent(t, piece, &[p, Point::new(p.x() + dx, p.y()).unwrap()], false).unwrap()
+        floor_intent(
+            t,
+            piece,
+            &[p, Point::new(p.x() + dx, p.y()).unwrap()],
+            false,
+        )
+        .unwrap()
     }
 
     #[test]
     fn the_piece_that_has_not_entered_says_when_and_what_to_do() {
         let t = fight();
-        assert_eq!((t.enters_at(1), t.enters_at(2), t.enters_at(99)), (None, Some(2), None));
+        assert_eq!(
+            (t.enters_at(1), t.enters_at(2), t.enters_at(99)),
+            (None, Some(2), None)
+        );
         assert_eq!(t.label(2), "Peça 2 · entra no Tick 2");
         assert_eq!(t.label(1), "Peça 1");
         let order = step(&t, 2, -30);
         let want = "a peça 2 só entra na luta no Tick 2. Feche o Tick até chegar lá";
-        assert_eq!(t.tell(&order, Some(30_000)), (super::super::capital(want), false));
+        assert_eq!(t.tell(&order, Some(30_000)), (capital(want), false));
         // a recusa do servidor vira a mesma frase
         let f = FakeServer::new(&map(), Mode::Pgr, &log_through(14)).unwrap();
         let text = intent_text(&order).unwrap();
@@ -135,8 +144,14 @@ mod tests {
 
     #[test]
     fn the_order_says_how_much_fits_in_the_tick() {
-        assert_eq!(order_text(210_000, 250), "Chega neste Tick: 2,10 m de passo");
-        assert_eq!(order_text(250_000, 250), "Chega neste Tick: 2,50 m de passo");
+        assert_eq!(
+            order_text(210_000, 250),
+            "Chega neste Tick: 2,10 m de passo"
+        );
+        assert_eq!(
+            order_text(250_000, 250),
+            "Chega neste Tick: 2,50 m de passo"
+        );
         assert_eq!(
             order_text(640_000, 250),
             "Anda 2,50 m dos 6,40 m neste Tick. O resto pede outra ordem no Tick seguinte"
@@ -153,7 +168,10 @@ mod tests {
     fn the_door_under_the_pointer_says_what_the_click_does() {
         let t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
         let door = |open, reveal| t.tell(&door_intent(None, 1, Some(open), reveal), None);
-        assert_eq!(door(false, false), ("Clique para abrir a porta".to_owned(), true));
+        assert_eq!(
+            door(false, false),
+            ("Clique para abrir a porta".to_owned(), true)
+        );
         // a porta 2 é a secreta, aberta no passo 1
         assert_eq!(
             t.tell(&door_intent(None, 2, Some(true), false), None),

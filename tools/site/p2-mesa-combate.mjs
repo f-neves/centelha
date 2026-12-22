@@ -882,8 +882,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, STATE)).intencoes.length !== 1) problem('soltar a peça mandou intenção');
     // a ordem: quanto cabe no Tick
     if (!(await choose(page, 1))) return '';
-    r = await ruler(1, -60);
-    if (!/^Chega neste Tick: 0,\d\d m de passo$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem curta: ${JSON.stringify(r?.previa)}`);
+    r = await ruler(1, -120);
+    if (!/^Chega neste Tick: 1,\d\d m de passo$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem curta: ${JSON.stringify(r?.previa)}`);
     r = await ruler(1, -340, 100);
     if (!/^Anda 2,50 m dos \d,\d\d m neste Tick\. O resto pede outra ordem no Tick seguinte$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
     // a porta 4 (a janela do canto) e a 1: longe para a peça, e o Mestre abre
@@ -906,20 +906,22 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça tinha ordem.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
     // a câmera: gira, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
-    const start = await where();
+    const start = JSON.parse(await where());
     const mid = await point(page, 'centelhaMesa.tela(300, 700)');
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mid.x, y: mid.y, button: 'left', clickCount: 1, buttons: 1 });
     for (const d of [20, 60, 90]) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mid.x + d, y: mid.y, button: 'left', buttons: 1 });
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mid.x + 90, y: mid.y, button: 'left', clickCount: 1, buttons: 0 });
     await frame(page);
     const turned = JSON.parse(await where());
-    if (JSON.stringify(turned) === start) problem('arrastar não girou a câmera');
+    const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (far(turned, start) < 40) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
     await page.send('Page.reload');
     await sleep(300);
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) { problem('a página não reabriu'); return ''; }
     await frame(page);
     const after = JSON.parse(await where());
-    if (!after || Math.hypot(after[0] - turned[0], after[1] - turned[1]) > 2) problem(`depois de recarregar, a câmera está em ${JSON.stringify(after)}, e estava em ${JSON.stringify(turned)}`);
+    // (a barra tem outra altura sem peça escolhida, e o tabuleiro muda uns pixels de tamanho)
+    if (!after || far(after, turned) > 8) problem(`depois de recarregar, a câmera está em ${JSON.stringify(after)}, e estava em ${JSON.stringify(turned)}`);
     if (!(await ev(page, "(() => { const d = document.querySelector('.mesa-ajuda'); return !!d && !d.open && d.querySelectorAll('li').length >= 6 && document.querySelectorAll('.mesa-legenda span').length === 4; })()"))) problem('a ajuda ou a legenda não está na página');
     return `evento ${s.seq}`;
   }

@@ -3709,7 +3709,10 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 #mesa-anotacao-letras[data-ok="0"] { color: var(--perigo); font-weight: 600; }
 /* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }
-.mesa-ajuda { margin: 1rem 0; }
+.mesa-ajuda { font-size: .9rem; }
+/* aberta, ocupa a linha inteira, sem empurrar o tabuleiro para fora da janela */
+.mesa-ajuda[open] { flex: 1 0 100%; max-height: 40vh; overflow-y: auto; }
+.mesa-ajuda ul { margin: .3rem 0; }
 .mesa-ajuda summary { cursor: pointer; font-weight: 600; }
 .mesa-legenda { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .9rem; }
 .mesa-legenda span::before { content: ""; display: inline-block; width: .9em; height: .9em; margin-right: .4em; vertical-align: -.1em; border: 1px solid var(--rule); background: var(--cor); }

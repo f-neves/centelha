@@ -745,7 +745,9 @@ impl Mesa {
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
         if self.waiting.is_some() || self.stage.moving() {
             // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-            self.say("A mesa ainda está respondendo: espere um instante e faça de novo.".to_owned());
+            self.say(
+                "A mesa ainda está respondendo: espere um instante e faça de novo.".to_owned(),
+            );
             self.refresh_panels();
             return false;
         }
