@@ -42,6 +42,7 @@ mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
     ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
+    MESA_JOGADOR_PKG_NAME,
     PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
@@ -139,6 +140,13 @@ const PACKAGES: &[Package] = &[
         feature: None,
         stem: "centelha_mesa_combate",
         name: MESA_COMBATE_PKG_NAME,
+    },
+    // O mesmo combate do lado do jogador (tarefa 145): só `mesa/jogador/` o carrega.
+    Package {
+        krate: "centelha-mesa-jogador",
+        feature: None,
+        stem: "centelha_mesa_jogador",
+        name: MESA_JOGADOR_PKG_NAME,
     },
 ];
 /// O que o `wasm-opt` faz além do `-Oz` (medida de 18/12/2026, no pacote do Grid: −1.233 B com gzip):
