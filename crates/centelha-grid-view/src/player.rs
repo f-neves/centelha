@@ -1,0 +1,362 @@
+//! O combate do lado do jogador (tarefa 145): a parte pura da tela de `mesa/jogador/`, testada no nativo.
+//!
+//! O navegador do jogador não recebe eventos nem o estado do motor: recebe a vista do grupo e o mapa dos jogadores, e
+//! o tabuleiro da tela sai deles pelo `board_of` do motor. Os números das peças são os da vista, que não são os do
+//! Mestre. O que não está na vista não existe para esta tela: ela não supõe nem comenta por que uma peça sumiu.
+
+use centelha_grid::Point;
+use centelha_grid::board::preview::board_of;
+use centelha_grid::board::view::{LastSeen, SeenPiece, View};
+use centelha_grid::board::{Board, Owner, wire};
+use centelha_grid::map::Map;
+
+use crate::combat;
+use crate::scene::{Art, Scene};
+
+/// O nome de uma peça que o Mestre não nomeou.
+const UNKNOWN: &str = "Desconhecido";
+
+/// Por que o que chegou não virou tabuleiro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Broken {
+    /// A vista ou o mapa não se leem: a frase.
+    Unread(String),
+    /// O hash da vista não é o que o servidor disse.
+    Hash,
+    /// As portas da vista não são as aberturas do mapa: um dos dois é mais velho que o outro.
+    Doors,
+}
+
+/// O combate como o grupo o vê, com o lugar de quem olha.
+#[derive(Debug, Clone)]
+pub struct Seat {
+    view: View,
+    map: Map,
+    board: Board,
+    /// O número de quem olha na mesa; nada para quem só assiste.
+    me: Option<u32>,
+    /// O nome que o Mestre deu às peças dele, pelo número da vista.
+    names: Vec<(u32, String)>,
+}
+
+/// As aberturas do mapa e as portas da vista são as mesmas, uma a uma: o número do muro e as pontas.
+pub fn doors_match(view: &View, map: &Map) -> bool {
+    let walls = map.walls();
+    map.openings().len() == view.doors.len()
+        && map.openings().iter().zip(&view.doors).all(|(o, d)| {
+            o.wall() == d.wall && walls.get(d.wall).is_some_and(|w| (w.a(), w.b()) == d.ends)
+        })
+}
+
+impl Seat {
+    /// O combate pela vista e pelo mapa, como o servidor os mandou, com o hash da vista conferido.
+    ///
+    /// # Errors
+    ///
+    /// O que não casa: a tela não desenha nada de que não tenha certeza.
+    pub fn open(
+        view: &str,
+        hash: &str,
+        map: &str,
+        me: Option<u32>,
+        names: Vec<(u32, String)>,
+    ) -> Result<Self, Broken> {
+        let view = wire::view_from_json(view)
+            .map_err(|e| Broken::Unread(format!("a vista não abre: {e}")))?;
+        if wire::view_hash_text(&view) != hash {
+            return Err(Broken::Hash);
+        }
+        let map =
+            Map::from_json(map).map_err(|e| Broken::Unread(format!("o mapa não abre: {e}")))?;
+        if !doors_match(&view, &map) {
+            return Err(Broken::Doors);
+        }
+        Ok(Self {
+            board: board_of(&view, &map),
+            view,
+            map,
+            me,
+            names,
+        })
+    }
+
+    pub fn board(&self) -> &Board {
+        &self.board
+    }
+
+    pub fn map(&self) -> &Map {
+        &self.map
+    }
+
+    /// O hash da vista, em 16 dígitos hexadecimais.
+    pub fn hash_text(&self) -> String {
+        wire::view_hash_text(&self.view)
+    }
+
+    /// Quem olha só assiste: não tem lugar de jogador na mesa.
+    pub fn watching(&self) -> bool {
+        self.me.is_none()
+    }
+
+    fn piece(&self, id: u32) -> Option<&SeenPiece> {
+        self.view.pieces.iter().find(|p| p.piece == id)
+    }
+
+    fn owner(p: &SeenPiece) -> Option<u32> {
+        match p.own.as_ref()?.owner {
+            Owner::Player(n) => Some(n),
+            Owner::Master => None,
+        }
+    }
+
+    /// A peça é de quem olha.
+    pub fn is_mine(&self, id: u32) -> bool {
+        self.me.is_some() && self.piece(id).is_some_and(|p| Self::owner(p) == self.me)
+    }
+
+    /// Quem olha tem ao menos uma peça neste combate.
+    pub fn has_piece(&self) -> bool {
+        self.view.pieces.iter().any(|p| self.is_mine(p.piece))
+    }
+
+    /// Entre as peças da mesma sorte, em ordem de número: qual é esta, se há mais de uma.
+    fn nth(&self, id: u32, same: &dyn Fn(&SeenPiece) -> bool) -> String {
+        let all: Vec<u32> = self
+            .view
+            .pieces
+            .iter()
+            .filter(|p| same(p))
+            .map(|p| p.piece)
+            .collect();
+        match all.iter().position(|&n| n == id) {
+            Some(i) if all.len() > 1 => format!(" {}", i + 1),
+            _ => String::new(),
+        }
+    }
+
+    /// O rótulo da peça ou da marca.
+    pub fn label(&self, id: u32) -> String {
+        let mine = |p: &SeenPiece| self.is_mine(p.piece);
+        let group = |p: &SeenPiece| Self::owner(p).is_some() && !self.is_mine(p.piece);
+        let name = self.names.iter().find(|(n, _)| *n == id);
+        match self.piece(id) {
+            Some(p) if mine(p) => format!("Sua peça{}", self.nth(id, &mine)),
+            Some(p) if group(p) => format!("Do grupo{}", self.nth(id, &group)),
+            Some(p) if p.ally => {
+                name.map_or_else(|| "Aliado".to_owned(), |(_, n)| format!("{n} · aliado"))
+            }
+            _ => name.map_or_else(|| UNKNOWN.to_owned(), |(_, n)| n.clone()),
+        }
+    }
+
+    /// Os números das peças da vista, em ordem.
+    pub fn ids(&self) -> Vec<u32> {
+        combat::ids_of(&self.board)
+    }
+
+    /// As peças que o grupo acompanha no relógio (as dele e as dos aliados que mostram as intenções), em ordem: as
+    /// linhas da fita. Do tempo das outras a vista não diz nada.
+    pub fn timed(&self) -> Vec<u32> {
+        self.view
+            .pieces
+            .iter()
+            .filter(|p| p.own.is_some())
+            .map(|p| p.piece)
+            .collect()
+    }
+
+    /// As marcas: o rótulo e onde a peça foi vista por último.
+    pub fn marks(&self) -> Vec<(u32, String, Point)> {
+        self.view
+            .marks
+            .iter()
+            .map(|&LastSeen { piece, pos, tick }| {
+                (
+                    piece,
+                    format!("{}: visto por último no Tick {tick}", self.label(piece)),
+                    pos,
+                )
+            })
+            .collect()
+    }
+
+    /// A cena, com as peças da vista, e o número de cada uma.
+    pub fn scene(&self, arts: &[Art]) -> (Scene, Vec<u32>) {
+        combat::scene_of(&self.board, &self.map, &|id| self.label(id), arts)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    const DIR: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../centelha-grid/tests/fixtures/mesa"
+    );
+
+    fn fixture(path: &str) -> Value {
+        serde_json::from_str(&std::fs::read_to_string(format!("{DIR}/{path}")).unwrap()).unwrap()
+    }
+
+    fn map(name: &str) -> String {
+        fixture(&format!("mapa-jogadores/{name}.json"))["resposta"]["mapa"].to_string()
+    }
+
+    /// A vista e o hash de um passo da partida das fixtures.
+    fn view(name: &str) -> (String, String) {
+        let r = &fixture(&format!("vistas/{name}.json"))["resposta"];
+        (
+            r["vista"].to_string(),
+            r["hash_visao"].as_str().unwrap().to_owned(),
+        )
+    }
+
+    fn seat(step: &str, me: Option<u32>, names: &[(u32, &str)]) -> Seat {
+        let (v, h) = view(step);
+        let names = names.iter().map(|&(n, t)| (n, t.to_owned())).collect();
+        Seat::open(&v, &h, &map("47"), me, names).unwrap()
+    }
+
+    /// Cada vista da partida abre sobre o mapa dos jogadores, com as peças dela e mais nenhuma.
+    #[test]
+    fn every_view_of_the_game_opens_and_shows_only_its_pieces() {
+        for n in 0..=47 {
+            let name = format!("{n:02}");
+            let s = seat(&name, Some(7), &[]);
+            let v = &fixture(&format!("vistas/{name}.json"))["resposta"]["vista"];
+            let want: Vec<u64> = v["pecas"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|p| p["peca"].as_u64().unwrap())
+                .collect();
+            let (scene, ids) = s.scene(&[]);
+            assert_eq!(
+                ids.iter().map(|&i| u64::from(i)).collect::<Vec<_>>(),
+                want,
+                "{name}"
+            );
+            assert_eq!(scene.pieces.len(), want.len(), "{name}");
+            for (p, q) in scene.pieces.iter().zip(v["pecas"].as_array().unwrap()) {
+                assert_eq!(
+                    (i64::from(p.cm.0), i64::from(p.cm.1)),
+                    (q["pos"][0].as_i64().unwrap(), q["pos"][1].as_i64().unwrap()),
+                    "{name}"
+                );
+            }
+            assert_eq!(s.marks().len(), v["marcas"].as_array().unwrap().len());
+        }
+    }
+
+    #[test]
+    fn what_does_not_match_does_not_open() {
+        let (v, h) = view("47");
+        let open = |v: &str, h: &str, m: &str| Seat::open(v, h, m, None, Vec::new()).unwrap_err();
+        assert_eq!(open(&v, "0000000000000000", &map("47")), Broken::Hash);
+        assert!(matches!(open("{}", &h, &map("47")), Broken::Unread(_)));
+        assert!(matches!(open(&v, &h, "{}"), Broken::Unread(_)));
+        // o mapa com a secreta revelada numera os muros de outro jeito: a vista é de antes dele
+        assert_eq!(open(&v, &h, &map("revelada")), Broken::Doors);
+        // um muro trocado de lugar, com o mesmo número de aberturas
+        let moved = map("47")
+            .replace("[500,800],\"ate\":[500,900]", "[500,800],\"ate\":[500,890]")
+            .replace(
+                "[500,900],\"ate\":[500,1000]",
+                "[500,890],\"ate\":[500,1000]",
+            );
+        assert_ne!(moved, map("47"));
+        assert_eq!(open(&v, &h, &moved), Broken::Doors);
+    }
+
+    /// O dono da peça é o número da mesa: 7 tem duas peças no passo 43, e 8, uma.
+    #[test]
+    fn the_labels_say_whose_piece_it_is_and_nothing_of_the_rest() {
+        let s = seat("43", Some(7), &[]);
+        let (a, b, other) = (1_634_685_445, 3_678_285_863, 60_564_992);
+        assert!(s.is_mine(a) && s.is_mine(b) && !s.is_mine(other));
+        assert_eq!(
+            (s.label(a), s.label(b), s.label(other)),
+            (
+                "Sua peça 1".to_owned(),
+                "Sua peça 2".to_owned(),
+                "Do grupo".to_owned()
+            )
+        );
+        let s = seat("43", Some(8), &[]);
+        assert_eq!(s.label(other), "Sua peça");
+        assert_eq!(
+            (s.label(a), s.label(b)),
+            ("Do grupo 1".into(), "Do grupo 2".into())
+        );
+        assert!(s.has_piece() && !s.watching());
+        // quem assiste não tem peça, nem quem ainda não recebeu uma
+        let s = seat("43", None, &[]);
+        assert!(!s.has_piece() && s.watching() && !s.is_mine(a));
+        assert_eq!(s.label(a), "Do grupo 2");
+        let s = seat("43", Some(9), &[]);
+        assert!(!s.has_piece() && !s.watching());
+    }
+
+    #[test]
+    fn the_name_is_what_the_master_gave_and_a_name_of_nobody_goes_nowhere() {
+        // a peça do Mestre à vista no passo 44
+        let s = seat("44", Some(7), &[]);
+        let foe = s
+            .ids()
+            .into_iter()
+            .find(|&i| s.label(i) == UNKNOWN)
+            .unwrap();
+        let s = seat(
+            "44",
+            Some(7),
+            &[(foe, "Lobo"), (5, "canario-fora-da-vista")],
+        );
+        assert_eq!(s.label(foe), "Lobo");
+        let all: String = s
+            .ids()
+            .into_iter()
+            .map(|i| s.label(i))
+            .chain(s.marks().into_iter().map(|m| m.1))
+            .chain(s.scene(&[]).0.pieces.into_iter().map(|p| p.name))
+            .collect();
+        assert!(all.contains("Lobo") && !all.contains("canario"), "{all}");
+        // o nome dado não troca o da peça do jogador
+        let mine = s.ids().into_iter().find(|&i| s.is_mine(i)).unwrap();
+        let s = seat("44", Some(7), &[(mine, "Lobo")]);
+        assert!(s.label(mine).starts_with("Sua peça"));
+        // o aliado, com e sem nome
+        let ally = |names| {
+            let s = seat("32", Some(7), names);
+            let id = s
+                .ids()
+                .into_iter()
+                .find(|&i| s.piece(i).unwrap().ally)
+                .unwrap();
+            (id, s.label(id))
+        };
+        let (id, bare) = ally(&[]);
+        assert_eq!(bare, "Aliado");
+        assert_eq!(ally(&[(id, "Guia")]).1, "Guia · aliado");
+    }
+
+    /// A marca diz onde e quando, com o nome que se conhecia; a fita leva só quem o grupo acompanha.
+    #[test]
+    fn the_marks_tell_when_and_the_fita_only_has_whom_the_group_follows() {
+        let with_marks = (0..=47)
+            .map(|n| seat(&format!("{n:02}"), Some(7), &[]))
+            .find(|s| !s.marks().is_empty())
+            .unwrap();
+        let (_, text, at) = with_marks.marks()[0].clone();
+        assert!(
+            text.starts_with("Desconhecido: visto por último no Tick "),
+            "{text}"
+        );
+        assert_eq!(at, with_marks.view.marks[0].pos);
+        assert!(!with_marks.ids().contains(&with_marks.marks()[0].0));
+        let s = seat("44", Some(7), &[]);
+        assert!(s.timed().len() < s.ids().len());
+        assert!(s.timed().iter().all(|&i| s.label(i) != UNKNOWN));
+    }
+}
