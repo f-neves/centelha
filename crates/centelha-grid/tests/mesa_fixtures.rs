@@ -870,6 +870,39 @@ fn scenario(map_json: &str) -> Scene {
     assert_eq!(r["eventos"][0]["tipo"], Value::from("movida"));
     assert_eq!(r["eventos"][1]["tipo"], Value::from("esbarrou"));
     assert_eq!(r["eventos"][1]["em"]["peca"], Value::from(4));
+    // 44 a 47: o alvo que sai da vista e o esbarrou do Tick (fatia c4). A peça 7 do Mestre, à vista, perto da 1; o
+    // jogador manda a 1 segui-la; o Mestre a esconde, e na mesma intenção a ordem vira a de ir à marca; no
+    // fechamento do Tick, a 1 para encostada na 7 escondida, com o esbarrou depois do `tick`
+    s.intent(
+        "por-a-peca-7",
+        "mestre",
+        &Intent::Place {
+            piece: 7,
+            body: piece(300, 300, Owner::Master),
+        },
+        None,
+    );
+    s.intent(
+        "seguir-a-7",
+        "jogador:7",
+        &Intent::Order {
+            piece: 1,
+            order: Order::Follow {
+                target: 7,
+                speed: 100,
+            },
+        },
+        None,
+    );
+    let r = s.intent("esconder-o-alvo", "mestre", &hide(7, true), None);
+    assert_eq!(r["eventos"][0]["tipo"], Value::from("escondida"));
+    assert_eq!(r["eventos"][1]["tipo"], Value::from("ordem"));
+    assert_eq!(r["eventos"][1]["peca"], Value::from(1));
+    let r = s.intent("fechar-com-esbarrao", "mestre", &Intent::CloseTick, None);
+    assert_eq!(r["eventos"][0]["tipo"], Value::from("tick"));
+    assert_eq!(r["eventos"][1]["tipo"], Value::from("esbarrou"));
+    assert_eq!(r["eventos"][1]["peca"], Value::from(1));
+    assert_eq!(r["eventos"][1]["em"]["peca"], Value::from(7));
     s
 }
 

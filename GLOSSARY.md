@@ -129,7 +129,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally`, `Board::allies` | | ADR 0018, item 15; o padrão é desmarcado |
 | aliar, desaliar | `Ally` / `"aliar"`, `Unally` / `"desaliar"` | | as intenções do Mestre; dão os eventos `aliado` e `sem_aliado` |
 | mostra as intenções (do aliado) | `shows_intents` / `"mostra_intencoes"` | | o grupo vê fase, ordem, alcance e passos do aliado; não é a `Intent` da mesa |
-| esbarrou (a rota do jogador parou no que o grupo não vê) | `Bumped` / `"esbarrou"`, com `into` / `"em"` | | ADR 0018, item 11: evento do Mestre, não narrado; `em` é `Bump::Piece` / `{"peca":N}`, a peça em que a peça do jogador encostou, ou `Bump::Wall` / `{"muro":N}`, a porta fechada que o grupo não vê (o muro no número do Mestre, fatia c3) |
+| esbarrou (a rota do jogador parou no que o grupo não vê) | `Bumped` / `"esbarrou"`, com `into` / `"em"` | | ADR 0018, item 11: evento do Mestre, não narrado; `em` é `Bump::Piece` / `{"peca":N}`, a peça em que a peça do jogador encostou, ou `Bump::Wall` / `{"muro":N}`, a porta fechada que o grupo não vê (o muro no número do Mestre, fatia c3); desde a fatia c4, sai também depois do `tick`, para a peça do jogador que parou ou terminou encostada numa peça que o grupo não via |
+| marca, ir até a (o alvo que sai da vista) | `Ordered` com `Order::GoTo` | | ADR 0018, item 11, fatia c4: a ordem de `encontro` ou `seguir` da peça do jogador cujo alvo sai da vista do grupo vira, na mesma intenção, a de ir até onde o grupo o viu por último |
 | prévia (do jogador) | `preview`, `board::preview` | | ADR 0018, item 11, fatia c3: a recusa que o servidor daria, calculada pela vista do grupo e pelo mapa dos jogadores |
 | aliado (na vista) | `SeenPiece::ally` / `"aliado"` | | ADR 0018, fatia c3: a marca da peça à vista que é aliada do grupo, com ou sem as intenções |
 | modo (da vista) | `mode` / `"modo"` | | `"pgr"` ou `"simplificado"`, o sistema do combate, que a prévia precisa para as recusas do relógio |
@@ -193,7 +194,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Alcance (do ataque, no Grid) | `reach` | | de borda a borda |
 | ordem de movimento no Tick (ir a, ir por um caminho, ir de encontro, seguir) | `Order` (`GoTo`, `GoAlong`, `Approach`, `Follow`) | | `GoTo`, `GoAlong` e `Approach` levam `jump` (declarar o salto) |
 | peça no Tick / chão do Tick | `Body` / `Field` | | |
-| resultado do Tick | `TickOutcome` / `resolve_tick_full` | | as posições e as quedas (`drops`) do Tick; `resolve_tick` dá só as posições |
+| resultado do Tick | `TickOutcome` / `resolve_tick_full` | | as posições, as quedas (`drops`) e, desde a fatia c4 do ADR 0018, quem barrou cada peça no caminho (`hits`) do Tick; `resolve_tick` dá só as posições |
 | Encontro | `encounter` | | |
 | Combatente | `combatant` | | |
 | Lance (resolver golpe) | `strike` | | `lance.ts` |

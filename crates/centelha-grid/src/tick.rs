@@ -733,6 +733,9 @@ pub struct TickOutcome {
     pub positions: BTreeMap<u32, Point>,
     /// Os saltos, pela peça: a altura e o pouso, para o motor de regras decidir a queda.
     pub drops: BTreeMap<u32, JumpDown>,
+    /// Quem barrou, pela peça: a peça de pé parada em que ela parou no caminho (não o alvo de `Approach` ou de
+    /// `Follow`, nem o assentamento do fim). A mesa usa para o `esbarrou` do fechamento do Tick.
+    pub hits: BTreeMap<u32, u32>,
 }
 
 /// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
@@ -775,6 +778,7 @@ pub fn resolve_tick_full(
         tracks[*i] = Some(t);
     }
     let mut progress: Vec<i64> = vec![0; all.len()];
+    let mut hit: Vec<Option<usize>> = vec![None; all.len()];
     // parada: quem não tem ordem, ou cujo trajeto não sai do lugar (nem passa de um ponto do caminho)
     let mut stopped: Vec<bool> = all
         .iter()
@@ -806,6 +810,7 @@ pub fn resolve_tick_full(
         let mut fixed: Vec<Option<(i64, bool)>> = vec![None; all.len()];
         // o limite pelas peças paradas não depende de ninguém mais: uma vez só
         let mut blocked: Vec<Option<i64>> = vec![None; all.len()];
+        let mut barrier: Vec<Option<usize>> = vec![None; all.len()];
         for &(i, _) in &active {
             let (body, Some(track)) = (&all[i], tracks[i].as_ref()) else {
                 continue;
@@ -841,11 +846,12 @@ pub fn resolve_tick_full(
                     && lo(a.y(), b.y()) <= i64::from(y1) + pad
                     && hi(a.y(), b.y()) >= i64::from(y0) - pad
             };
-            let others: Vec<Shape> = still
+            let near: Vec<(usize, Shape)> = still
                 .iter()
                 .filter(|(o, s)| *o != i && near_box(s))
-                .map(|(_, s)| *s)
+                .copied()
                 .collect();
+            let others: Vec<Shape> = near.iter().map(|&(_, s)| s).collect();
             let ok = |u: i64| {
                 let path_ok =
                     |path: &[Point]| check_path(body.radius, path, &[], &others, &[]).is_ok();
@@ -867,6 +873,16 @@ pub fn resolve_tick_full(
                     }
                 }
                 blocked[i] = Some(lo);
+                // quem barra: a primeira parada, em ordem de número, que o trecho até `hi` invade
+                let span = if track.legs.len() <= 1 {
+                    vec![track.at(from, units), track.at(hi, units)]
+                } else {
+                    track.span(from, hi, units)
+                };
+                barrier[i] = near
+                    .iter()
+                    .find(|&&(_, s)| check_path(body.radius, &span, &[], &[s], &[]).is_err())
+                    .map(|&(j, _)| j);
             }
         }
         // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
@@ -934,6 +950,10 @@ pub fn resolve_tick_full(
             };
             progress[i] = reached;
             cur[i] = track.at(reached, units);
+            // parou na peça parada (e não antes, no alvo): anota quem barrou
+            if stops && blocked[i] == Some(reached) {
+                hit[i] = barrier[i];
+            }
             // chegou ao fim do trajeto (destino ou teto): também fica parada
             let done = track.at(reached, units) == track.at_cost(track.cap)
                 && (track.legs.len() <= 1
@@ -992,8 +1012,17 @@ pub fn resolve_tick_full(
             }
         }
     }
+    let hits = hit
+        .iter()
+        .enumerate()
+        .filter_map(|(i, j)| Some((*ids.get(i)?, *ids.get((*j)?)?)))
+        .collect();
     let positions = ids.into_iter().zip(cur).collect();
-    TickOutcome { positions, drops }
+    TickOutcome {
+        positions,
+        drops,
+        hits,
+    }
 }
 
 /// Duas peças de pé terminam uma sobre a outra: aplica o caso 3 (mesmo destino). Os pares são vistos em ordem
