@@ -62,7 +62,9 @@ create table if not exists realtime.messages (
   event       text,
   payload     jsonb,
   private     boolean default false,
-  inserted_at timestamptz not null default now()
+  inserted_at timestamptz not null default now(),
+  -- Só do molde: a ordem de saída das mensagens de uma transação.
+  ordem       bigint generated always as identity
 );
 alter table realtime.messages enable row level security;
 grant select, insert on realtime.messages to authenticated;
@@ -90,7 +92,7 @@ create or replace function public.teste_canal(p_combate uuid) returns jsonb
 language sql stable security definer as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'topico', m.topic, 'evento', m.event, 'privado', m.private, 'payload', m.payload)
-           order by m.inserted_at, m.id), '[]'::jsonb)
+           order by m.ordem), '[]'::jsonb)
     from realtime.messages m
    where m.topic like '%' || p_combate::text || '%'
 $$;

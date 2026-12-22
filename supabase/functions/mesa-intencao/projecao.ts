@@ -1,7 +1,8 @@
 // A projeção para os jogadores (ADR 0018): depois de cada intenção do Mestre, a
 // chamada `filtrar` do motor dá o lote, a vista nova e o hash dela. O que sai
-// daqui vai ao banco junto com os eventos (`grid_anexar_com_vista`), na mesma
-// transação.
+// daqui vai ao banco junto com os eventos (`grid_anexar_com_mapa`), na mesma
+// transação. O mapa dos jogadores (`mapa_jogadores`) e a primeira vista, a da
+// abertura do combate, também saem daqui.
 //
 //  * A vista anterior vem do BANCO (`carga.vista`), nunca do pedido: quem a
 //    forjasse sondaria os números das peças do Mestre.
@@ -14,7 +15,7 @@
 import { deBase64 } from "./motor.ts";
 import type { Carga, Evento, Motor } from "./tipos.ts";
 
-/** O que vai para `grid_anexar_com_vista`: os três nulos quando não há lote. */
+/** O que vai para `grid_anexar_com_mapa`: os três nulos quando não há lote. */
 export interface Projecao {
   lote: string | null;
   vista: string | null;
@@ -102,12 +103,57 @@ export function projetar(
     console.error("mesa-intencao: vista_guardada_refeita");
     texto = chamar("");
   }
-  if (texto.startsWith('{"erro":')) {
-    let codigo = "erro_do_motor";
-    try {
-      codigo = String(JSON.parse(texto).erro);
-    } catch { /* o texto do erro não era JSON */ }
-    throw new ErroProjecao(codigo);
-  }
+  recusarErro(texto);
   return separarFiltro(texto);
+}
+
+/** O `{"erro":...}` do motor vira `ErroProjecao`, com o código. */
+function recusarErro(texto: string): void {
+  if (!texto.startsWith('{"erro":')) return;
+  let codigo = "erro_do_motor";
+  try {
+    codigo = String(JSON.parse(texto).erro);
+  } catch { /* o texto do erro não era JSON */ }
+  throw new ErroProjecao(codigo);
+}
+
+/**
+ * O mapa dos jogadores no estado do instantâneo (em base64), o texto do motor sem reescrever: as secretas não
+ * reveladas são muro nele. O mapa do combate nunca vai a um jogador.
+ */
+export function mapaDosJogadores(motor: Motor, mapa: string, instantaneoBase64: string): string {
+  const texto = motor.mapa_jogadores(deBase64(instantaneoBase64), mapa);
+  recusarErro(texto);
+  const a = '{"mapa":'.length;
+  if (!texto.startsWith('{"mapa":{') || fimDoValor(texto, a) !== texto.length - 1 || !texto.endsWith("}")) {
+    throw new ErroProjecao("resposta_torta");
+  }
+  return texto.slice(a, -1);
+}
+
+/**
+ * Os eventos podem ter mudado o mapa dos jogadores? Só a secreta que se revela muda (na `porta`, com `revelou`), e
+ * o desfazer, que pode escondê-la de novo. Quem decide se mudou mesmo é o banco, pelo texto.
+ */
+export function mexeNoMapa(eventos: Evento[]): boolean {
+  return eventos.some((e) => (e.tipo === "porta" && e.revelou === true) || e.tipo === "desfeito");
+}
+
+/**
+ * A vista do combate que acabou de nascer, antes de o banco sortear a chave: sem peça nenhuma, a chave (que só
+ * troca os números delas) não entra na conta. Se um dia o combate nascer com peça, isto falha em vez de mostrar o
+ * número verdadeiro dela.
+ */
+export function primeiraVista(motor: Motor, mapa: string, instantaneoBase64: string): { vista: string; hashVisao: string } {
+  const texto = motor.vista(deBase64(instantaneoBase64), mapa, "jogadores", "", "0".repeat(32));
+  recusarErro(texto);
+  const a = '{"vista":'.length;
+  if (!texto.startsWith('{"vista":')) throw new ErroProjecao("resposta_torta");
+  const fim = fimDoValor(texto, a);
+  const m = /^,"hash_visao":"([0-9a-f]{16})"\}$/.exec(texto.slice(fim));
+  if (m === null) throw new ErroProjecao("resposta_torta");
+  const vista = texto.slice(a, fim);
+  const { pecas, marcas } = JSON.parse(vista);
+  if (pecas?.length !== 0 || marcas?.length !== 0) throw new ErroProjecao("nasceu_com_peca");
+  return { vista, hashVisao: m[1] };
 }

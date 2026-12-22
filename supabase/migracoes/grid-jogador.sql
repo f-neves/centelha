@@ -2,9 +2,9 @@
 -- Centelha · O jogador na mesa do Grid: o número dele e o caminho da intenção
 -- (ADR 0017 e ADR 0018, item 11).
 --
--- SÓ ACRÉSCIMOS e prefixo `grid_`. Vem depois de `grid-vista.sql`. Nada do site é
+-- SÓ ACRÉSCIMOS e prefixo `grid_`. Vem depois de `grid-mapa-jogadores.sql`. Nada do site é
 -- tocado (`mesa_membros` só é lida) e nenhuma função das migrações anteriores é
--- trocada: as novas chamam `grid_carregar_vista`, `grid_anexar_com_vista` e
+-- trocada: as novas chamam `grid_carregar_com_mapa`, `grid_anexar_com_mapa` e
 -- `grid_visao_jogador` por dentro. O caminho do Mestre é o mesmo de antes.
 -- Idempotente, numa transação. O desfazer está em `grid-jogador-volta.sql`; a
 -- conferência, em `grid-jogador-confere.sql`.
@@ -145,7 +145,7 @@ revoke execute on function
 -- (a função responde igual nos três). Senão, um destes:
 --   {"limite": true}   passou do limite de pedidos;
 --   {"feita": true}    este jogador já gravou esta intenção (a repetição da rede);
---   o `grid_carregar_vista` de sempre, com `papel` `jogador:N`.
+--   o `grid_carregar_com_mapa` de sempre, com `papel` `jogador:N`.
 -- `p_conta` falso é a volta depois de um conflito: o mesmo pedido, já contado.
 create or replace function public.grid_carregar_jogador(
   p_combate uuid, p_usuario uuid, p_intencao uuid, p_conta boolean)
@@ -168,7 +168,7 @@ begin
     return jsonb_build_object('feita', true);
   end if;
 
-  r := public.grid_carregar_vista(p_combate, c.mestre_id, null);
+  r := public.grid_carregar_com_mapa(p_combate, c.mestre_id, null);
   if r is null then return null; end if;
   select n into strict numero from public.grid_jogador
    where mesa_id = c.mesa_id and usuario = p_usuario;
@@ -176,7 +176,7 @@ begin
 end;
 $$;
 
--- A gravação da intenção de um jogador: `grid_anexar_com_vista` em nome do Mestre
+-- A gravação da intenção de um jogador: `grid_anexar_com_mapa` em nome do Mestre
 -- do combate, e a linha de `grid_jogada` na MESMA transação, com os `seq` dos
 -- eventos. Sob a trava do combate, confere de novo que a conta é `jogador` da
 -- mesa: quem saiu entre o carregar e o gravar não grava. Conflito volta como lá;
@@ -184,7 +184,7 @@ $$;
 create or replace function public.grid_anexar_do_jogador(
   p_combate uuid, p_esperado bigint, p_usuario uuid, p_intencao uuid,
   p_eventos jsonb, p_instantaneo text, p_hash text, p_base boolean,
-  p_lote text, p_vista text, p_hash_visao text)
+  p_lote text, p_vista text, p_hash_visao text, p_mapa text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare c record; r jsonb; numero bigint;
 begin
@@ -204,9 +204,9 @@ begin
     return jsonb_build_object('ok', true, 'repetida', true);
   end if;
 
-  r := public.grid_anexar_com_vista(
+  r := public.grid_anexar_com_mapa(
     p_combate, p_esperado, c.mestre_id, p_intencao, p_eventos, p_instantaneo, p_hash,
-    p_base, p_lote, p_vista, p_hash_visao);
+    p_base, p_lote, p_vista, p_hash_visao, p_mapa);
   if (r->>'ok')::boolean then
     insert into public.grid_jogada (combate_id, id, seq_de, seq_ate, n, usuario)
     values (p_combate, p_intencao, (r->>'seq_de')::bigint, (r->>'seq_ate')::bigint, numero, p_usuario);
@@ -217,11 +217,11 @@ $$;
 
 revoke execute on function
   public.grid_carregar_jogador(uuid, uuid, uuid, boolean),
-  public.grid_anexar_do_jogador(uuid, bigint, uuid, uuid, jsonb, text, text, boolean, text, text, text)
+  public.grid_anexar_do_jogador(uuid, bigint, uuid, uuid, jsonb, text, text, boolean, text, text, text, text)
   from public, anon, authenticated;
 grant execute on function
   public.grid_carregar_jogador(uuid, uuid, uuid, boolean),
-  public.grid_anexar_do_jogador(uuid, bigint, uuid, uuid, jsonb, text, text, boolean, text, text, text)
+  public.grid_anexar_do_jogador(uuid, bigint, uuid, uuid, jsonb, text, text, boolean, text, text, text, text)
   to service_role;
 
 -- --------------------------------------------------- leitura (do navegador)
@@ -245,11 +245,13 @@ end;
 $$;
 
 -- O que o jogador lê ao abrir: `grid_visao_jogador` (o mesmo erro a quem não é da
--- mesa) mais `eu`, o N dele. Nulo se ele ainda não tem N, ou se não é `jogador`.
+-- mesa) mais `eu`, o N dele (nulo se ele ainda não tem N, ou se não é `jogador`), e
+-- `mapa`, o mapa dos jogadores de agora, da mesma foto do banco que a vista.
 create or replace function public.grid_abrir_do_jogador(p_combate uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
-  return public.grid_visao_jogador(p_combate) || jsonb_build_object('eu', (
+  return public.grid_visao_jogador(p_combate) || jsonb_build_object(
+    'mapa', public.grid_mapa_de_agora(p_combate), 'eu', (
     select j.n from public.grid_jogador j
       join public.grid_combate c on c.mesa_id = j.mesa_id
      where c.id = p_combate and j.usuario = auth.uid()

@@ -39,6 +39,7 @@ function daGravacao(g: Gravacao): Record<string, unknown> {
     p_lote: g.lote,
     p_vista: g.vista,
     p_hash_visao: g.hashVisao,
+    p_mapa: g.mapaJogadores,
   };
 }
 
@@ -74,7 +75,7 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
 
   return {
     carregar: (combate, usuario, intencao) =>
-      rpc<Carga | null>("grid_carregar_vista", {
+      rpc<Carga | null>("grid_carregar_com_mapa", {
         p_combate: combate,
         p_usuario: usuario,
         p_intencao: intencao,
@@ -85,14 +86,17 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_mesa: mesa,
         p_mapa: mapa,
       }),
-    criarCombate: (usuario, mesa, mapa, sistema, instantaneo, hash) =>
-      rpc("grid_criar_combate", {
-        p_usuario: usuario,
-        p_mesa: mesa,
-        p_mapa: mapa,
-        p_sistema: sistema,
-        p_instantaneo: instantaneo,
-        p_hash: hash,
+    abrirCombate: (a) =>
+      rpc("grid_abrir_combate", {
+        p_usuario: a.usuario,
+        p_mesa: a.mesa,
+        p_mapa: a.mapa,
+        p_sistema: a.sistema,
+        p_instantaneo: a.instantaneo,
+        p_hash: a.hash,
+        p_vista: a.vista,
+        p_hash_visao: a.hashVisao,
+        p_mapa_jogadores: a.mapaJogadores,
       }),
     historico: (combate, base) =>
       rpc<Historico | null>("grid_historico", { p_combate: combate, p_base: base }),
@@ -119,7 +123,7 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
     avisos: (combate, usuario, de, ate) =>
       rpc<Aviso[]>("grid_avisos", { p_combate: combate, p_usuario: usuario, p_de: de, p_ate: ate }),
     anexar: (a) =>
-      rpc<ResultadoAnexo>("grid_anexar_com_vista", {
+      rpc<ResultadoAnexo>("grid_anexar_com_mapa", {
         p_combate: a.combate,
         p_autor: a.autor,
         p_intencao: a.intencao,
