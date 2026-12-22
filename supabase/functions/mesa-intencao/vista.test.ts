@@ -39,7 +39,6 @@ const FIXTURES = new URL("../../../crates/centelha-grid/tests/fixtures/mesa/", i
 const PASSOS = [...Deno.readDirSync(new URL("cenario/", FIXTURES))].map((e) => e.name)
   .filter((n) => n.endsWith(".json")).sort();
 const CHAVE_DAS_FIXTURES: string = lerFixture("lotes/00.json").chave;
-const VISTA_VAZIA = '{"v":1,"audiencia":"jogadores","tick":0,"modo":"pgr","pecas":[],"portas":[],"marcas":[]}';
 
 // ------------------------------------------------------------------ apoio
 
@@ -139,15 +138,25 @@ async function passar(c: Cena, p: { nome: string; d: any }): Promise<{ status: n
 
 /** O jogador simulado: só aplica os lotes que o canal recebeu (e busca o que a mensagem trouxe sem o lote). */
 class JogadorSimulado {
-  vista = VISTA_VAZIA;
+  vista = "";
   hash = "";
   aseq = 0;
   aplicados: string[] = [];
   constructor(private combate: string) {}
 
+  /** O que ele lê ao entrar: a vista de agora, que o combate já traz desde que nasce. */
+  static async entrar(combate: string): Promise<JogadorSimulado> {
+    const j = new JogadorSimulado(combate);
+    const r = await rpcComo(U.jogador, "grid_abrir_do_jogador", { p_combate: combate });
+    assertEquals(r.status, 200);
+    [j.vista, j.hash, j.aseq] = [r.corpo.vista, r.corpo.hash_visao, r.corpo.aseq];
+    return j;
+  }
+
   async sincronizar(): Promise<void> {
     const msgs = await canal(this.combate);
     for (const m of msgs) {
+      if (m.evento === "mapa") continue; // o mapa.test.ts prova
       assertEquals(m.topico, `combate:${this.combate}:jogadores`);
       assertEquals(m.evento, "lote");
       assertEquals(m.privado, true);
@@ -192,14 +201,6 @@ Deno.test("a partida das fixtures: a vista e os lotes gravados são os das fixtu
       }
       const esperadaVista = JSON.stringify(f.resposta.vista);
       if (f.resposta.lote === null) {
-        if (antes.vista === null) {
-          // O servidor ainda não tem vista (a fixture parte da do passo 00): a primeira vez pode mandar a inteira.
-          if (depois.aseq > antes.aseq) {
-            assertEquals(depois.vista, esperadaVista, `${p.nome}: a primeira vista`);
-            assertEquals(JSON.parse(lotes.at(-1)!.lote).tipo, "vista");
-          }
-          continue;
-        }
         // Nada para os jogadores: a vista guardada fica a mesma, byte a byte, e o aseq não anda.
         assertEquals(depois, antes, `${p.nome}: lote nulo não toca na vista`);
         assertEquals(depois.vista, esperadaVista, `${p.nome}: a vista`);
@@ -207,8 +208,7 @@ Deno.test("a partida das fixtures: a vista e os lotes gravados são os das fixtu
       }
       assertEquals(depois.aseq, antes.aseq + 1, `${p.nome}: o aseq anda de 1 em 1`);
       assertEquals(lotes.length, depois.aseq);
-      // A vista de agora é a da fixture. O lote só é igual quando o servidor partiu da mesma vista anterior
-      // (o servidor não tem a vista do passo 00: a primeira vez recebe a inteira).
+      // A vista de agora é a da fixture. O lote só é igual quando o servidor partiu da mesma vista anterior.
       assertEquals(depois.vista, esperadaVista, `${p.nome}: a vista guardada`);
       assertEquals(depois.hash_visao, f.resposta.hash_visao, `${p.nome}: o hash da vista`);
       const lote = lotes.at(-1)!;
@@ -230,7 +230,7 @@ Deno.test("o jogador simulado, que só aplica os lotes do canal, chega à vista 
   const c = await nova();
   try {
     const chave = await chaveDe(c.combate);
-    const jogador = new JogadorSimulado(c.combate);
+    const jogador = await JogadorSimulado.entrar(c.combate);
     const erros = recolherErros();
     const corpos: string[] = [];
     let semLote = 0;
@@ -485,7 +485,7 @@ Deno.test("seis intenções ao mesmo tempo: o aseq sai de 1 em 1 e o jogador sim
     const lotes = await lotesGuardados(c.combate);
     assertEquals(lotes.map((l) => l.aseq), lotes.map((_, i) => i + 1), "sem buraco e sem repetição");
     assert(depois.aseq >= antes.aseq);
-    const jogador = new JogadorSimulado(c.combate);
+    const jogador = await JogadorSimulado.entrar(c.combate);
     await jogador.sincronizar();
     assertEquals(jogador.aseq, depois.aseq);
     assertEquals(jogador.vista, depois.vista);
@@ -498,7 +498,7 @@ Deno.test("seis intenções ao mesmo tempo: o aseq sai de 1 em 1 e o jogador sim
 Deno.test("o desfazer do que mudou a vista manda a vista inteira", dentro, async () => {
   const c = await nova();
   try {
-    const jogador = new JogadorSimulado(c.combate);
+    const jogador = await JogadorSimulado.entrar(c.combate);
     let desfeitos = 0;
     for (const p of passosDeIntencao().filter((q) => q.n <= 21)) {
       const antes = await vistaGuardada(c.combate);

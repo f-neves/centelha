@@ -3,6 +3,7 @@
 //
 // A chamada vai na URL e o corpo é o texto da intenção, byte a byte:
 //   POST ?acao=intencao&combate=<uuid>&id=<uuid>      corpo: a intenção JSON
+//   POST ?acao=jogada&combate=<uuid>&id=<uuid>        corpo: a intenção de um jogador (só com a mesa aberta a eles)
 //   POST ?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado
 //   POST ?acao=aparencia&combate=<uuid>&peca=<número>  corpo: {"nome":{...},"arte":{...}}
 //   POST ?acao=anotacao&combate=<uuid>&peca=<número>   corpo: o texto (vazio apaga)
@@ -10,6 +11,7 @@
 // leitura estrita recusa o que o `JSON.parse` do JavaScript aceitaria.)
 
 import { ErroBanco } from "./banco.ts";
+import { jogada } from "./jogada.ts";
 import { anotacao, aparencia, type Deps, intencao, novoCombate } from "./nucleo.ts";
 import type { Resposta } from "./tipos.ts";
 import type { Verificador } from "./jwt.ts";
@@ -21,6 +23,8 @@ export interface DepsHttp {
   verificar: Verificador;
   /** As origens do navegador que podem chamar (o site e o instalável). Vazio: nenhuma. */
   origens: string[];
+  /** A mesa está aberta aos jogadores? Sem isto, `?acao=jogada` é uma ação desconhecida. */
+  jogador: boolean;
 }
 
 export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response> {
@@ -35,14 +39,13 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (req.method !== "POST") return responder(erro(405, "metodo"));
 
-    const autorizacao = req.headers.get("authorization") ?? "";
-    const token = autorizacao.toLowerCase().startsWith("bearer ") ? autorizacao.slice(7).trim() : "";
-    if (token === "") return responder(erro(401, "sem_jwt"));
-    const usuario = await deps.verificar(token);
-    if (usuario === null) return responder(erro(401, "jwt_invalido"));
-
     const url = new URL(req.url);
     const acao = url.searchParams.get("acao");
+    if (acao === "jogada" && deps.jogador) return responder(await responderJogada(deps, req, url));
+
+    const usuario = await quemPede(deps, req);
+    if (typeof usuario !== "string") return responder(usuario);
+
     try {
       if (acao === "novo_combate") {
         const mesa = url.searchParams.get("mesa") ?? "";
@@ -80,6 +83,36 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
       return responder(erroDeFalha(e));
     }
   };
+}
+
+/** A conta do JWT, ou o 401. */
+async function quemPede(deps: DepsHttp, req: Request): Promise<string | Resposta> {
+  const autorizacao = req.headers.get("authorization") ?? "";
+  const token = autorizacao.toLowerCase().startsWith("bearer ") ? autorizacao.slice(7).trim() : "";
+  if (token === "") return erro(401, "sem_jwt");
+  return await deps.verificar(token) ?? erro(401, "jwt_invalido");
+}
+
+/**
+ * A intenção de um jogador. O tamanho se corta antes do token e do banco; o pedido só diz o combate, o
+ * identificador e a intenção (o papel e o N são do banco); e toda falha do servidor sai como `erro_do_servidor`,
+ * com o motivo só no log: o tamanho do estado ou do mapa já diria algo do que está escondido.
+ */
+async function responderJogada(deps: DepsHttp, req: Request, url: URL): Promise<Resposta> {
+  try {
+    const texto = await lerCorpo(req, deps.nucleo.config.tetoJogada);
+    if (texto === "demais") return erro(413, "intencao_grande");
+    const usuario = await quemPede(deps, req);
+    if (typeof usuario !== "string") return usuario;
+    const combate = url.searchParams.get("combate") ?? "";
+    const id = url.searchParams.get("id") ?? "";
+    if (!UUID.test(combate) || !UUID.test(id)) return erro(400, "pedido_invalido");
+    if (texto === "utf8") return erro(400, "utf8_invalido");
+    return await jogada(deps.nucleo, usuario, { combate, id, texto });
+  } catch (e) {
+    const r = erroDeFalha(e);
+    return r.status === 404 ? r : erro(500, "erro_do_servidor");
+  }
 }
 
 function erro(status: number, codigo: string): Resposta {

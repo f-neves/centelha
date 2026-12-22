@@ -2,7 +2,7 @@
 // (a de `service_role`, injetada pela plataforma na função; nunca no
 // repositório). Cada função do banco é uma transação.
 
-import type { Aviso, Banco, Carga, Evento, Historico, ResultadoAnexo } from "./tipos.ts";
+import type { Aviso, Banco, Carga, CargaJogador, Gravacao, Historico, ResultadoAnexo } from "./tipos.ts";
 
 /** Um erro do banco (ou da rede) com o código do Postgres, quando houver. */
 export class ErroBanco extends Error {
@@ -26,6 +26,21 @@ export interface OpcoesBanco {
 export function cabecalhosDaChave(chave: string): Record<string, string> {
   if (chave.startsWith("sb_secret_")) return { apikey: chave };
   return { apikey: chave, authorization: `Bearer ${chave}` };
+}
+
+/** Os argumentos da gravação que o Mestre e o jogador têm em comum. */
+function daGravacao(g: Gravacao): Record<string, unknown> {
+  return {
+    p_esperado: g.esperado,
+    p_eventos: g.eventos,
+    p_instantaneo: g.instantaneo,
+    p_hash: g.hash,
+    p_base: g.base,
+    p_lote: g.lote,
+    p_vista: g.vista,
+    p_hash_visao: g.hashVisao,
+    p_mapa: g.mapaJogadores,
+  };
 }
 
 export function criarBanco(opcoes: OpcoesBanco): Banco {
@@ -60,7 +75,7 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
 
   return {
     carregar: (combate, usuario, intencao) =>
-      rpc<Carga | null>("grid_carregar_vista", {
+      rpc<Carga | null>("grid_carregar_com_mapa", {
         p_combate: combate,
         p_usuario: usuario,
         p_intencao: intencao,
@@ -71,14 +86,17 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_mesa: mesa,
         p_mapa: mapa,
       }),
-    criarCombate: (usuario, mesa, mapa, sistema, instantaneo, hash) =>
-      rpc("grid_criar_combate", {
-        p_usuario: usuario,
-        p_mesa: mesa,
-        p_mapa: mapa,
-        p_sistema: sistema,
-        p_instantaneo: instantaneo,
-        p_hash: hash,
+    abrirCombate: (a) =>
+      rpc("grid_abrir_combate", {
+        p_usuario: a.usuario,
+        p_mesa: a.mesa,
+        p_mapa: a.mapa,
+        p_sistema: a.sistema,
+        p_instantaneo: a.instantaneo,
+        p_hash: a.hash,
+        p_vista: a.vista,
+        p_hash_visao: a.hashVisao,
+        p_mapa_jogadores: a.mapaJogadores,
       }),
     historico: (combate, base) =>
       rpc<Historico | null>("grid_historico", { p_combate: combate, p_base: base }),
@@ -105,18 +123,25 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
     avisos: (combate, usuario, de, ate) =>
       rpc<Aviso[]>("grid_avisos", { p_combate: combate, p_usuario: usuario, p_de: de, p_ate: ate }),
     anexar: (a) =>
-      rpc<ResultadoAnexo>("grid_anexar_com_vista", {
+      rpc<ResultadoAnexo>("grid_anexar_com_mapa", {
         p_combate: a.combate,
-        p_esperado: a.esperado,
         p_autor: a.autor,
         p_intencao: a.intencao,
-        p_eventos: a.eventos as Evento[],
-        p_instantaneo: a.instantaneo,
-        p_hash: a.hash,
-        p_base: a.base,
-        p_lote: a.lote,
-        p_vista: a.vista,
-        p_hash_visao: a.hashVisao,
+        ...daGravacao(a),
+      }),
+    carregarJogador: (combate, usuario, intencao, conta) =>
+      rpc<CargaJogador | null>("grid_carregar_jogador", {
+        p_combate: combate,
+        p_usuario: usuario,
+        p_intencao: intencao,
+        p_conta: conta,
+      }),
+    anexarDoJogador: (a) =>
+      rpc<{ ok: boolean }>("grid_anexar_do_jogador", {
+        p_combate: a.combate,
+        p_usuario: a.usuario,
+        p_intencao: a.intencao,
+        ...daGravacao(a),
       }),
   };
 }

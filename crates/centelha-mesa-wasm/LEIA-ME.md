@@ -41,9 +41,10 @@ As chamadas:
 | `filtrar(vista_anterior_json, instantaneo, mapa_json, audiencia, eventos_json)` (ADR 0018, fatia b) | `{"lote","vista","hash_visao"}` (o `lote` pode ser `null`) ou `{"erro","frase"}` |
 | `aplicar_lote(vista_json, lote_json)` (ADR 0018, fatia b; para as fixtures) | `{"vista","hash_visao"}` ou `{"erro","frase"}` |
 | `intencao_jogador(instantaneo, mapa_json, papel, intencao_json, chave)` (ADR 0018, item 11, fatia c5) | `{"eventos":[...],"hash","instantaneo","jogador":{"ok":true}}` ou `{"recusa","frase","jogador":{"recusa","frase"}}` |
+| `mapa_jogadores(instantaneo, mapa_json)` (ADR 0018, item 12) | `{"mapa":{...}}` (o mapa dos jogadores, o que vai ao navegador do jogador) ou `{"erro","frase"}` |
 
 - O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
-- O `papel` é `mestre` ou `jogador:N`, montado do JWT.
+- O `papel` é `mestre` ou `jogador:N`, montado pelo servidor a partir do banco: o JWT só diz quem é o usuário.
 - O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, como ela chega do navegador.
 - Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).
 - A `intencao_jogador` é a intenção do jogador como o navegador dele a manda: nos números de peça da audiência `jogadores`, que a `chave` do combate leva aos do motor, e com o `papel` `jogador:N` que o banco deu. Os eventos, o `hash` e o `instantaneo` são do servidor (gravar e `filtrar`); ao jogador vai só o `jogador`, byte a byte. Quando a falha é do servidor (o papel, a chave, o mapa, o instantâneo), o `jogador` traz `erro_do_servidor`, e o motivo de verdade fica no `recusa` de fora.

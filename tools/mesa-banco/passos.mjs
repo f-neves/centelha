@@ -26,6 +26,22 @@ export function textoDesfazer(seq) {
   return JSON.stringify({ v: 1, tipo: "desfazer", evento: seq });
 }
 
+/** A intenção do Mestre que revela a porta secreta do mapa das fixtures. */
+export const REVELAR = JSON.stringify({ v: 1, tipo: "porta", peca: null, muro: 2, acao: "revelar" });
+/** As pontas dela, como aparecem num mapa ou numa vista: antes de revelar, o jogador não pode recebê-las. */
+export const PONTAS_DA_SECRETA = ["[500,500],[500,600]", '"ate":[500,600]'];
+
+/** A peça que a prova dá ao jogador, longe das outras, com o N que o banco deu a ele. */
+export function porPecaDoJogador(pastaFixtures, n) {
+  const { corpo } = JSON.parse(lerPasso(pastaFixtures, "42-por-a-peca-6.json").texto);
+  return JSON.stringify({ v: 1, tipo: "por", peca: 60, corpo: { ...corpo, pos: [100, 900], dono: n } });
+}
+
+/** O texto da intenção `virar` (a do jogador leva o número da peça na vista dele). */
+export function textoVirar(peca, direcao) {
+  return JSON.stringify({ v: 1, tipo: "virar", peca, direcao });
+}
+
 export function lerPasso(pastaFixtures, arquivo) {
   const d = JSON.parse(readFileSync(`${pastaFixtures}/cenario/${arquivo}`, "utf8"));
   return { texto: JSON.stringify(d.intencao), papel: d.papel, resposta: d.resposta };

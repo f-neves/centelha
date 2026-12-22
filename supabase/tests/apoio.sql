@@ -62,7 +62,9 @@ create table if not exists realtime.messages (
   event       text,
   payload     jsonb,
   private     boolean default false,
-  inserted_at timestamptz not null default now()
+  inserted_at timestamptz not null default now(),
+  -- Só do molde: a ordem de saída das mensagens de uma transação.
+  ordem       bigint generated always as identity
 );
 alter table realtime.messages enable row level security;
 grant select, insert on realtime.messages to authenticated;
@@ -90,10 +92,26 @@ create or replace function public.teste_canal(p_combate uuid) returns jsonb
 language sql stable security definer as $$
   select coalesce(jsonb_agg(jsonb_build_object(
            'topico', m.topic, 'evento', m.event, 'privado', m.private, 'payload', m.payload)
-           order by m.inserted_at, m.id), '[]'::jsonb)
+           order by m.ordem), '[]'::jsonb)
     from realtime.messages m
    where m.topic like '%' || p_combate::text || '%'
 $$;
+
+-- Também só para os testes da função: um comando como o dono do banco, para pôr o
+-- estado que o servidor não pode pôr (o N das fixtures, a chave do combate) e ler o
+-- que ele não pode ler. Só o `service_role` a executa. Não existe no projeto real.
+create or replace function public.teste_sql(p_comando text) returns jsonb
+language plpgsql security definer as $$
+declare r jsonb;
+begin
+  if p_comando ~* '^\s*select' then
+    execute 'select coalesce(jsonb_agg(to_jsonb(x)), ''[]''::jsonb) from (' || p_comando || ') x' into r;
+    return r;
+  end if;
+  execute p_comando;
+  return null;
+end $$;
+revoke execute on function public.teste_sql(text) from public, anon, authenticated;
 
 -- O site atual (formato de migracao.sql).
 create table if not exists public.mesas (

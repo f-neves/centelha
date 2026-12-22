@@ -11,16 +11,21 @@
 //      até o mais antigo enquanto o motor responde `base_antiga`; `refazer`
 //      quando o instantâneo gravado não serve);
 //   5. projeta para os jogadores (`filtrar`, ADR 0018) sobre o estado novo, com a
-//      vista que o banco guardou; falha da projeção recusa tudo, sem gravar;
-//   6. grava pelo `grid_anexar_com_vista` (os eventos e a projeção, numa
+//      vista que o banco guardou, e refaz o mapa deles se uma secreta pode ter sido
+//      revelada; falha da projeção recusa tudo, sem gravar;
+//   6. grava pelo `grid_anexar_com_mapa` (os eventos e a projeção, numa
 //      transação); se outro passou na frente (`conflito`), recarrega (inclusive a
 //      vista) e tenta de novo até o prazo;
 //   7. junta à resposta os avisos: o `esbarrou` numa peça que o Mestre anotou.
+//
+// A intenção de um jogador tem caminho próprio, em `jogada.ts`, que usa daqui o
+// que é igual para os dois: a insistência no conflito, os tetos do estado, o
+// refazer e o que se grava.
 
 import { deBase64 } from "./motor.ts";
-import { ErroProjecao, projetar } from "./projecao.ts";
+import { ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
 import { ErroBanco } from "./banco.ts";
-import type { Aviso, Banco, Carga, Evento, Motor, Resposta, RespostaMotor } from "./tipos.ts";
+import type { Aviso, Banco, Carga, Evento, Gravacao, Motor, Resposta, RespostaMotor } from "./tipos.ts";
 
 export interface Config {
   /** Fora da luta, grava um base quando o `seq` passa tantos do base mais novo. */
@@ -29,6 +34,8 @@ export interface Config {
   prazoConflitoMs: number;
   /** Os tetos do LEIA-ME do `centelha-mesa-wasm`, em bytes. */
   tetoIntencao: number;
+  /** A intenção de um jogador (`MAX_PLAYER_INTENT_BYTES` do motor). */
+  tetoJogada: number;
   tetoInstantaneo: number;
   tetoMapa: number;
   tetoHistorico: number;
@@ -43,6 +50,7 @@ export const PADRAO: Config = {
   baseACada: 10_000,
   prazoConflitoMs: 300,
   tetoIntencao: 256 * 1024,
+  tetoJogada: 8 * 1024,
   tetoInstantaneo: 4 * 1024 * 1024,
   tetoMapa: 4 * 1024 * 1024,
   tetoHistorico: 16 * 1024 * 1024,
@@ -63,7 +71,7 @@ export interface Deps {
 
 const codificar = new TextEncoder();
 
-function erro(status: number, codigo: string, frase?: string): Resposta {
+export function erro(status: number, codigo: string, frase?: string): Resposta {
   return { status, corpo: frase ? { erro: codigo, frase } : { erro: codigo } };
 }
 
@@ -77,7 +85,7 @@ function lerMotor(texto: string): RespostaMotor {
   return JSON.parse(texto);
 }
 
-/** Abre o combate no mapa, com o sistema `pgr` ou `simplificado`. */
+/** Abre o combate no mapa, com o sistema `pgr` ou `simplificado`, já com a vista e o mapa dos jogadores. */
 export async function novoCombate(
   deps: Deps,
   usuario: string,
@@ -94,14 +102,28 @@ export async function novoCombate(
   const resposta = lerMotor(deps.motor.novo_combate(texto, p.sistema));
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
   if ("erro" in resposta) return erro(500, "motor");
-  const criado = await deps.banco.criarCombate(
+  let paraJogadores;
+  try {
+    paraJogadores = {
+      ...primeiraVista(deps.motor, texto, resposta.instantaneo),
+      mapaJogadores: mapaDosJogadores(deps.motor, texto, resposta.instantaneo),
+    };
+  } catch (e) {
+    if (!(e instanceof ErroProjecao)) throw e;
+    console.error(`mesa-intencao: projecao ${e.codigo}`);
+    return erro(500, "projecao");
+  }
+  // O texto do motor pode ser um pouco maior que o do editor.
+  if (codificar.encode(paraJogadores.mapaJogadores).length > deps.config.tetoMapa) return erro(413, "mapa_grande");
+  const criado = await deps.banco.abrirCombate({
     usuario,
-    p.mesa,
-    p.mapa,
-    p.sistema,
-    resposta.instantaneo,
-    resposta.hash,
-  );
+    mesa: p.mesa,
+    mapa: p.mapa,
+    sistema: p.sistema,
+    instantaneo: resposta.instantaneo,
+    hash: resposta.hash,
+    ...paraJogadores,
+  });
   return { status: 201, corpo: { combate: criado.id, seq: criado.seq, hash: criado.hash } };
 }
 
@@ -260,13 +282,66 @@ export async function intencao(
   /** Só os testes passam outro papel; a função usa o que o banco devolve (`mestre`). */
   papelForcado?: string,
 ): Promise<Resposta> {
+  return await insistir(deps, () => tentar(deps, usuario, p, papelForcado));
+}
+
+/** Repete a tentativa enquanto outro passa na frente (`conflito`), até o prazo. */
+export async function insistir(
+  deps: Deps,
+  tentativa: (vez: number) => Promise<Resposta | "conflito">,
+): Promise<Resposta> {
   const inicio = deps.agora();
-  for (;;) {
-    const r = await tentar(deps, usuario, p, papelForcado);
+  for (let vez = 0;; vez++) {
+    const r = await tentativa(vez);
     if (r !== "conflito") return r;
     if (deps.agora() - inicio >= deps.config.prazoConflitoMs) return erro(409, "fila_ocupada");
     await deps.dormir(5 + Math.floor(deps.acaso() * 35));
   }
+}
+
+/** O estado que passa dos tetos do motor: o código, ou nulo se cabe. */
+export function estadoDemais(carga: Carga, config: Config): "estado_grande" | "mapa_grande" | null {
+  if (bytesDoBase64(carga.instantaneo) > config.tetoInstantaneo) return "estado_grande";
+  if (codificar.encode(carga.mapa).length > config.tetoMapa) return "mapa_grande";
+  return null;
+}
+
+/**
+ * O que uma resposta aceita do motor grava: os eventos, o estado novo e o que os jogadores veem depois disto. Uma
+ * falha aqui (o código, em texto) recusa a intenção inteira, sem gravar: a vista guardada é sempre a do `seq` do
+ * combate, e a vista anterior da próxima intenção está certa.
+ */
+export function prepararGravacao(
+  deps: Deps,
+  carga: Carga,
+  resposta: { eventos?: Evento[]; hash: string; instantaneo: string },
+): Gravacao | "motor_sem_eventos" | "projecao" {
+  const eventos = resposta.eventos ?? [];
+  if (eventos.length === 0) return "motor_sem_eventos";
+  let projecao;
+  let mapaJogadores: string | null = null;
+  try {
+    projecao = projetar(deps.motor, carga, carga.mapa, resposta.instantaneo, eventos);
+    if (!carga.tem_mapa || mexeNoMapa(eventos)) {
+      mapaJogadores = mapaDosJogadores(deps.motor, carga.mapa, resposta.instantaneo);
+    }
+  } catch (e) {
+    if (!(e instanceof ErroProjecao)) throw e;
+    console.error(`mesa-intencao: projecao ${e.codigo}`);
+    return "projecao";
+  }
+  const seqNovo = carga.seq + eventos.length;
+  return {
+    esperado: carga.seq,
+    eventos,
+    instantaneo: resposta.instantaneo,
+    hash: resposta.hash,
+    base: eventos.some((e) => e.tipo === "tick") || seqNovo - (carga.base ?? 0) >= deps.config.baseACada,
+    lote: projecao.lote,
+    vista: projecao.vista,
+    hashVisao: projecao.hashVisao,
+    mapaJogadores,
+  };
 }
 
 async function tentar(
@@ -275,7 +350,7 @@ async function tentar(
   p: { combate: string; id: string; texto: string },
   papelForcado?: string,
 ): Promise<Resposta | "conflito"> {
-  const { banco, motor, config } = deps;
+  const { banco, motor } = deps;
   const carga = await banco.carregar(p.combate, usuario, p.id);
   if (carga === null) return erro(404, "combate_inexistente");
   if (carga.repetida) {
@@ -284,8 +359,8 @@ async function tentar(
   }
   const papel = papelForcado ?? carga.papel;
 
-  if (bytesDoBase64(carga.instantaneo) > config.tetoInstantaneo) return erro(413, "estado_grande");
-  if (codificar.encode(carga.mapa).length > config.tetoMapa) return erro(413, "mapa_grande");
+  const demais = estadoDemais(carga, deps.config);
+  if (demais !== null) return erro(413, demais);
 
   let resposta: RespostaMotor;
   if (ehDesfazer(p.texto)) {
@@ -309,36 +384,10 @@ async function tentar(
 
   if ("erro" in resposta) return erro(500, "motor");
   if ("recusa" in resposta) return { status: 200, corpo: resposta };
-  const eventos = resposta.eventos ?? [];
-  if (eventos.length === 0) return erro(500, "motor_sem_eventos");
-
-  // O que os jogadores veem depois disto. Falha aqui recusa a intenção inteira, sem gravar: a vista
-  // guardada é sempre a do `seq` do combate, e a vista anterior da próxima intenção está certa.
-  let projecao;
-  try {
-    projecao = projetar(motor, carga, carga.mapa, resposta.instantaneo, eventos);
-  } catch (e) {
-    if (!(e instanceof ErroProjecao)) throw e;
-    console.error(`mesa-intencao: projecao ${e.codigo}`);
-    return erro(500, "projecao");
-  }
-
-  const seqNovo = carga.seq + eventos.length;
-  const base = eventos.some((e) => e.tipo === "tick") ||
-    seqNovo - (carga.base ?? 0) >= config.baseACada;
-  const anexo = await banco.anexar({
-    combate: p.combate,
-    esperado: carga.seq,
-    autor: usuario,
-    intencao: p.id,
-    eventos,
-    instantaneo: resposta.instantaneo,
-    hash: resposta.hash,
-    base,
-    lote: projecao.lote,
-    vista: projecao.vista,
-    hashVisao: projecao.hashVisao,
-  });
+  const gravacao = prepararGravacao(deps, carga, resposta);
+  if (typeof gravacao === "string") return erro(500, gravacao);
+  const { eventos } = gravacao;
+  const anexo = await banco.anexar({ ...gravacao, combate: p.combate, autor: usuario, intencao: p.id });
   if (!anexo.ok) return "conflito";
   if (anexo.repetida) {
     return await responderEventos(deps, p.combate, usuario, carga.papel, {
@@ -403,7 +452,7 @@ async function desfazer(
 }
 
 /** O estado refeito pelos eventos desde o base mais novo. */
-async function refazer(
+export async function refazer(
   deps: Deps,
   combate: string,
   carga: Carga,

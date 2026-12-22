@@ -10,6 +10,7 @@ export interface Cola {
   initSync(modulo: { module: BufferSource }): unknown;
   novo_combate: Motor["novo_combate"];
   intencao: Motor["intencao"];
+  intencao_jogador: Motor["intencao_jogador"];
   desfazer: Motor["desfazer"];
   refazer: Motor["refazer"];
   aplicar: Motor["aplicar"];
@@ -17,6 +18,7 @@ export interface Cola {
   aplicar_lote: Motor["aplicar_lote"];
   vista: Motor["vista"];
   numero: Motor["numero"];
+  mapa_jogadores: Motor["mapa_jogadores"];
 }
 
 /** Instancia o WebAssembly uma vez e devolve as chamadas. */
@@ -25,6 +27,7 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
   return {
     novo_combate: cola.novo_combate,
     intencao: cola.intencao,
+    intencao_jogador: cola.intencao_jogador,
     desfazer: cola.desfazer,
     refazer: cola.refazer,
     aplicar: cola.aplicar,
@@ -32,6 +35,7 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
     aplicar_lote: cola.aplicar_lote,
     vista: cola.vista,
     numero: cola.numero,
+    mapa_jogadores: cola.mapa_jogadores,
   };
 }
 
