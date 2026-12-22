@@ -42,6 +42,7 @@ P -f "$mig/grid-aparencia.sql"
 P -f "$mig/grid-anotacao.sql"
 P -f "$mig/grid-mapa-jogadores.sql"
 P -f "$mig/grid-jogador.sql"
+P -f "$mig/grid-jogador-abrir.sql"
 
 SENHA="$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null || python -c 'import secrets; print(secrets.token_hex(16))')"
 P -d postgres <<SQL

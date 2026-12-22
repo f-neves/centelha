@@ -306,8 +306,8 @@ try {
 
   // ---- a partida do Mestre pela função, com o jogador ouvindo
   const aoAbrir = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
-  conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1,
-    `o jogador abre o combate antes da primeira intenção e já tem a vista e o mapa (${aoAbrir.status})`);
+  conferir(aoAbrir.status === 200 && aoAbrir.corpo.aseq === 0 && typeof aoAbrir.corpo.vista === "string" && aoAbrir.corpo.mapa?.m === 1 && aoAbrir.corpo.eu === 1,
+    `o jogador abre o combate antes da primeira intenção e já tem o N, a vista e o mapa (${aoAbrir.status})`);
   const jog = criarJogador(aoAbrir.corpo);
   /**
    * O Mestre mexe na secreta sem a revelar: nenhuma mensagem, e nada do que o jogador lê muda. Conta as mensagens desde
@@ -521,7 +521,7 @@ try {
   {
     const lista = await rpc("mestre", "grid_jogadores_da_mesa", { p_mesa: mesa });
     const eu = lista.corpo?.find?.((x) => x.usuario === idDoJogador)?.n;
-    conferir(lista.status === 200 && lista.corpo.length === 1 && eu === 1 && lista.corpo[0].na_mesa === true, `o Mestre lista os jogadores, e o N nasce (${lista.status})`);
+    conferir(lista.status === 200 && lista.corpo.length === 1 && eu === 1 && lista.corpo[0].na_mesa === true, `o Mestre lista os jogadores, e o N é o que o jogador ganhou ao abrir (${lista.status})`);
     for (const quem of ["jogador", ...(T.admin ? ["admin"] : [])]) {
       const x = await rpc(quem, "grid_jogadores_da_mesa", { p_mesa: mesa });
       conferir(x.status !== 200, `${quem}: não lista os jogadores (${x.status})`);
