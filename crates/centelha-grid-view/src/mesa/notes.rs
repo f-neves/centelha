@@ -396,6 +396,18 @@ mod tests {
         // sem esbarrão em peça, a falha não deve nada
         b.notices(&events(27)[..1], None);
         assert!(!b.owes());
+        // nem o esbarrão numa porta: o servidor não avisa dele (num caderno novo, que ainda não disse nada)
+        let mut b = Notebook::default();
+        let mut door = events(30);
+        for e in &mut door {
+            if let EventKind::Bumped { into, .. } = &mut e.kind {
+                *into = Bump::Wall(1);
+            }
+        }
+        assert_eq!(door.len(), 1);
+        b.notices(&door, None);
+        assert!(!b.owes());
+        assert_eq!(b.since(31), 31);
     }
 
     /// O passo 47 com a peça 7 anotada, no motor de verdade: um aviso. Com a peça 8 também escondida no caminho e
