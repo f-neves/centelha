@@ -3141,12 +3141,9 @@ proptest! {
         let told = |board: &Board, v: &View, events: &[Event]| {
             centelha_grid::board::batch::narrate(Audience::Players, board, v, events)
         };
-        let numbers: Vec<String> = b
-            .pieces()
-            .iter()
-            .flat_map(|(&id, _)| [id.to_string(), au(id).to_string()])
-            .filter(|n| n.len() > 3)
-            .collect();
+        // os únicos números que uma frase de recusa traz (as pernas, o salto e o teto da rota): qualquer outro
+        // falha, o de uma peça inclusive
+        const ALLOWED: [&str; 4] = ["1", "2", "6", "256"];
         let (mut pa, mut pb) = (view(&a, &m, None), view(&b, &m, None));
         for &(kind, x, y, t, raw) in &intents {
             // a intenção nos números dados: os da audiência para a chamada, e os do motor (com o `to_engine` do número
@@ -3182,7 +3179,7 @@ proptest! {
             prop_assert!(keys == ["ok"] || keys == ["recusa", "frase"], "{:?}", keys);
             let phrase = to_player.get("frase").and_then(|f| f.as_str()).unwrap_or("");
             for run in phrase.split(|c: char| !c.is_ascii_digit()).filter(|r| !r.is_empty()) {
-                prop_assert!(!numbers.iter().any(|n| n == run), "{} {:?}", phrase, intent);
+                prop_assert!(ALLOWED.contains(&run), "{} {:?}", phrase, intent);
             }
             // os eventos do servidor são os do `validate` com a intenção nos números do motor
             let engine = |board: &Board| {
@@ -3457,6 +3454,14 @@ fn the_player_intent_ceiling() {
     assert_eq!(r["recusa"], "intencao_grande");
     assert_eq!(r["jogador"]["recusa"], "intencao_grande");
     assert_eq!(r["jogador"]["frase"], r["frase"]);
+    // exatamente no teto ainda passa: segue para o mapa, que aqui é inválido
+    let at = format!(
+        "{text}{}",
+        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES - text.len())
+    );
+    assert_eq!(at.len(), wire::MAX_PLAYER_INTENT_BYTES);
+    let r = reply(b"", "jogador:7", &at, KEY);
+    assert_eq!(r["recusa"], "mapa_invalido");
     let r = reply(b"", "jogador:7", &text, KEY);
     assert_eq!(r["recusa"], "mapa_invalido");
     assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");

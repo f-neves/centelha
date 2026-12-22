@@ -1601,6 +1601,11 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
         "{biggest}{}",
         " ".repeat(wire::MAX_PLAYER_INTENT_BYTES + 1 - biggest.len())
     );
+    // exatamente no teto ainda vale
+    let at = format!(
+        "{biggest}{}",
+        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES - biggest.len())
+    );
     let upper = KEY.to_uppercase();
     for (case, role, intent, key, code, to_player) in [
         (
@@ -1615,6 +1620,14 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
             "a-maior-intencao",
             "jogador:7",
             biggest.as_str(),
+            KEY,
+            "nao_e_sua",
+            "nao_e_sua",
+        ),
+        (
+            "no-teto",
+            "jogador:7",
+            at.as_str(),
             KEY,
             "nao_e_sua",
             "nao_e_sua",
