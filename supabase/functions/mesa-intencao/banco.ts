@@ -2,7 +2,7 @@
 // (a de `service_role`, injetada pela plataforma na função; nunca no
 // repositório). Cada função do banco é uma transação.
 
-import type { Banco, Carga, Evento, Historico, ResultadoAnexo } from "./tipos.ts";
+import type { Aviso, Banco, Carga, Evento, Historico, ResultadoAnexo } from "./tipos.ts";
 
 /** Um erro do banco (ou da rede) com o código do Postgres, quando houver. */
 export class ErroBanco extends Error {
@@ -95,6 +95,15 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_arte_modo: a.arteModo,
         p_arte_ref: a.arteRef,
       }),
+    definirAnotacao: (a) =>
+      rpc("grid_definir_anotacao", {
+        p_combate: a.combate,
+        p_usuario: a.usuario,
+        p_peca: a.peca,
+        p_texto: a.texto,
+      }),
+    avisos: (combate, usuario, de, ate) =>
+      rpc<Aviso[]>("grid_avisos", { p_combate: combate, p_usuario: usuario, p_de: de, p_ate: ate }),
     anexar: (a) =>
       rpc<ResultadoAnexo>("grid_anexar_com_vista", {
         p_combate: a.combate,
