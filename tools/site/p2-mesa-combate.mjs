@@ -127,10 +127,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const scale = ({ pulse = false, beat = false }) => `(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window);
     window.setInterval = (f, ms, ...a) => si(f, ${pulse ? 'ms === 30000 ? 200 : ' : ''}${beat ? 'ms === 25000 ? 300 : ' : ''}ms, ...a);
     window.setTimeout = (f, ms, ...a) => st(f, ${pulse ? 'ms === 2000 ? 50 : ' : ''}ms, ...a); })();`;
-  const open = async (query, { fast = false, beat = false } = {}) => {
+  // O relógio dos quadros de 16 ms em 16 ms, qualquer que seja a pressa do computador: a animação do Tick é por tempo (a
+  // peça anda 4 m/s, no mínimo 250 ms), e num quadro lento demais ela pula da partida à chegada sem nenhum quadro no meio,
+  // o que a prova do meio do caminho acusava (a falha `[[700,200],[700,200]]` do CI) sem a página ter defeito algum. Com
+  // este relógio ela sempre tem uns 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
+  const frameClock = `(() => { const raf = window.requestAnimationFrame.bind(window); let t = 0; window.requestAnimationFrame = (cb) => raf(() => cb((t += 16))); })();`;
+  const open = async (query, { fast = false, beat = false, clock = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
     if (fast || beat) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat }) });
+    if (clock) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: frameClock });
     tab.on('Network.requestWillBeSent', (p) => {
       const { url } = p.request;
       if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
@@ -157,8 +163,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
   ctx.session = { scenario: fakeAuth.register({ user: fakeUser('Ana') }), kind: 'valida' };
   const notice = (page) => ev(page, "(() => { const e = document.getElementById('mesa-aviso'); return e && !e.hidden ? e.textContent : null; })()");
   // a tela aberta no passo `n`: o desenho ligado e a cena pronta
-  const openStep = async (n) => {
-    const page = await open(`?id=${COMBAT_ID}&fixture=passo-${String(n).padStart(2, '0')}`);
+  const openStep = async (n, options) => {
+    const page = await open(`?id=${COMBAT_ID}&fixture=passo-${String(n).padStart(2, '0')}`, options);
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`o passo ${n} não abriu: ${JSON.stringify(await notice(page))}, erro ${JSON.stringify(await ev(page, "document.getElementById('mesa-erro').hidden ? null : document.getElementById('mesa-erro').textContent"))}`);
       return null;
@@ -335,22 +341,29 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'passos 16 a 19') {
-    const page = await openStep(15);
+    const page = await openStep(15, { clock: true });
     if (!page) return '';
     await viaText(page, 16);
     // o Tick animado pelo evento: as peças saem de onde estavam e param nas posições do `tick`
     const before = await ev(page, STATE);
     const moves = STEPS[17].resposta.eventos[0].posicoes;
-    const seen = [];
-    await step(page, 17, async () => {
-      await press(page, 'mesa-tick');
-      for (let i = 0; i < 60; i++) {
-        const s = await ev(page, STATE);
-        seen.push({ animando: s.animando, tela: Object.fromEntries(s.pecas.map((p) => [p.id, p.tela])) });
-        if (!s.animando && i > 2) break;
-        await sleep(30);
-      }
-    });
+    // As leituras da animação saem de dentro da página, uma por quadro desenhado (um `requestAnimationFrame` que lê o estado):
+    // a animação do Tick dura uns 250 ms (o piso de `step_anim`), e as leituras pelo protocolo, com cada ida e volta de dezenas de ms sob carga, às
+    // vezes só pegavam o quadro de partida (a falha `[[700,200],[700,200]]` do CI). O gravador começa antes do clique e
+    // para quando a animação, já vista, termina (ou em 1200 quadros, para nunca ficar rodando).
+    await ev(page, `(() => {
+      window.__quadrosTick = []; window.__quadrosPara = false; let viu = false;
+      const ler = () => {
+        const s = JSON.parse(window.centelhaMesa.estado());
+        window.__quadrosTick.push({ animando: s.animando, tela: Object.fromEntries(s.pecas.map((p) => [p.id, p.tela])) });
+        viu = viu || s.animando;
+        if (!window.__quadrosPara && (!viu || s.animando) && window.__quadrosTick.length < 1200) requestAnimationFrame(ler);
+      };
+      requestAnimationFrame(ler);
+      return true;
+    })()`);
+    await step(page, 17, () => press(page, 'mesa-tick'));
+    const seen = await ev(page, '(() => { window.__quadrosPara = true; return window.__quadrosTick; })()');
     if (!seen.some((x) => x.animando)) problem('passo 17: as peças não andaram na tela');
     const mid = seen.filter((x) => x.animando).map((x) => x.tela[3]);
     const from = before.pecas.find((p) => p.id === 3).tela;

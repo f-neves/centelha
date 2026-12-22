@@ -5416,7 +5416,9 @@ async function checkGridFita(page, say0, STATE) {
   await same('com a Rajada');
   // O foco, as setas e o ponteiro mostram a Defesa da célula.
   const shown = () => page.eval("document.getElementById('grid-fita-defesa').textContent");
-  await page.eval("document.querySelector('#grid-fita-grade td[data-p=\"0\"][data-t=\"5\"]').focus()");
+  // o foco sem rolagem suave: um `focus()` simples numa célula fora da janela começa uma rolagem que o `scrollIntoView` de
+  // depois não cancela (ver `focusSteady`), e o ponteiro era medido com a página ainda andando (y negativo)
+  await focusSteady(page, '#grid-fita-grade td[data-p="0"][data-t="5"]');
   const label = (p, t) => page.eval(`document.querySelector('#grid-fita-grade td[data-p="${p}"][data-t="${t}"]').getAttribute('aria-label')`);
   if ((await shown()) !== (await label(0, 5))) say(`o foco na célula (0, 5) mostrou "${await shown()}"`);
   for (const [key, code, p, t] of [['ArrowRight', 39, 0, 6], ['ArrowDown', 40, 1, 6], ['ArrowLeft', 37, 1, 5]]) {
@@ -5426,14 +5428,18 @@ async function checkGridFita(page, say0, STATE) {
     if (JSON.stringify(at) !== JSON.stringify([p, t, 0])) say(`${key} levou o foco a ${JSON.stringify(at)}, e não a (${p}, ${t})`);
     if ((await shown()) !== (await label(p, t))) say(`com ${key}, a Defesa mostrada é "${await shown()}"`);
   }
-  // a célula no meio da tela; o retângulo é lido dois quadros depois de rolar, quando a página parou
-  const box = await page.eval("new Promise((ok) => { const c = document.querySelector('#grid-fita-grade td[data-p=\"1\"][data-t=\"8\"]'); c.scrollIntoView({ block: 'center', behavior: 'instant' }); requestAnimationFrame(() => requestAnimationFrame(() => { const r = c.getBoundingClientRect(); ok({ x: r.x + r.width / 2, y: r.y + r.height / 2 }); })); })");
-  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
-  await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
-  const over = await page.eval("(() => { const e = document.elementFromPoint(" + box.x + ", " + box.y + "); const c = e && e.closest('td[data-p]'); return c ? [Number(c.dataset.p), Number(c.dataset.t)] : null; })()");
-  // vale a célula que está de fato sob o ponteiro (a página pode ter deslizado uma linha)
-  if (!over) say(`o ponteiro em ${JSON.stringify(box)} não ficou sobre nenhuma célula`);
-  else if ((await shown()) !== (await label(...over))) say(`o ponteiro na célula (${over}) mostrou "${await shown()}"`);
+  // a célula no meio da tela, medida quando a página parou: o centro só vale depois de duas leituras iguais, e rola de novo se
+  // ele estiver fora da janela (`stableCenter`)
+  const box = await stableCenter(page, '#grid-fita-grade td[data-p="1"][data-t="8"]');
+  if (!box) say('a célula (1, 8) da fita não tem caixa para o ponteiro');
+  else {
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: box.x, y: box.y });
+    await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+    const over = await page.eval("(() => { const e = document.elementFromPoint(" + box.x + ", " + box.y + "); const c = e && e.closest('td[data-p]'); return c ? [Number(c.dataset.p), Number(c.dataset.t)] : null; })()");
+    // vale a célula que está de fato sob o ponteiro (a página pode ter deslizado uma linha)
+    if (!over) say(`o ponteiro em ${JSON.stringify(box)} não ficou sobre nenhuma célula`);
+    else if ((await shown()) !== (await label(...over))) say(`o ponteiro na célula (${over}) mostrou "${await shown()}"`);
+  }
 
   const contrast = await page.eval("(() => { const c = document.querySelector('#grid-fita-grade td.fita-golpe'); if (!c) return null; const s = getComputedStyle(c); return [s.color, s.backgroundColor]; })()");
   if (!contrast) say('nenhuma célula de Golpe na tabela');
