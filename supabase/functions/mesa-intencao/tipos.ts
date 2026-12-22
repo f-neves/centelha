@@ -10,7 +10,7 @@ export interface Evento {
   [campo: string]: unknown;
 }
 
-/** O que `grid_carregar_vista` devolve ao Mestre do combate (nulo a quem não é): o `grid_carregar` mais a projeção. */
+/** O que `grid_carregar_com_mapa` devolve ao Mestre do combate (nulo a quem não é): o `grid_carregar` mais a projeção. */
 export interface Carga {
   mesa: string;
   sistema: string;
@@ -33,6 +33,8 @@ export interface Carga {
   vista: string | null;
   /** O `aseq` da vista guardada. Nulo na repetição. */
   aseq: number | null;
+  /** O banco já guarda o mapa dos jogadores? Falso só no combate aberto antes de ele existir. */
+  tem_mapa: boolean;
 }
 
 /**
@@ -106,6 +108,8 @@ export interface Gravacao {
   lote: string | null;
   vista: string | null;
   hashVisao: string | null;
+  /** O mapa dos jogadores depois disto, quando a intenção pode tê-lo mudado; nulo quando não. */
+  mapaJogadores: string | null;
 }
 
 /** O WebAssembly da mesa (`cargo xtask mesa`): as chamadas do servidor, em texto. */
@@ -148,20 +152,26 @@ export interface Motor {
     chave: string,
   ): string;
   numero(chave: string, audiencia: string, peca: number): string;
+  /** O mapa que vai ao navegador do jogador: o do combate com as secretas não reveladas como muro (ADR 0018, item 12). */
+  mapa_jogadores(instantaneo: Uint8Array, mapaJson: string): string;
 }
 
 /** O banco, pelas funções que só o servidor executa. */
 export interface Banco {
   carregar(combate: string, usuario: string, intencao: string | null): Promise<Carga | null>;
   mapaDoMestre(usuario: string, mesa: string, mapa: string): Promise<string | null>;
-  criarCombate(
-    usuario: string,
-    mesa: string,
-    mapa: string,
-    sistema: string,
-    instantaneo: string,
-    hash: string,
-  ): Promise<{ id: string; seq: number; hash: string }>;
+  /** Abre o combate já com a primeira vista e o mapa dos jogadores, numa transação. */
+  abrirCombate(a: {
+    usuario: string;
+    mesa: string;
+    mapa: string;
+    sistema: string;
+    instantaneo: string;
+    hash: string;
+    vista: string;
+    hashVisao: string;
+    mapaJogadores: string;
+  }): Promise<{ id: string; seq: number; hash: string }>;
   historico(combate: string, base: number | null): Promise<Historico | null>;
   /** A chave do combate, só ao Mestre dele (nulo a quem não é). Só vai ao motor. */
   chaveDoMestre(combate: string, usuario: string): Promise<string | null>;
