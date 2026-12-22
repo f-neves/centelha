@@ -108,6 +108,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | papel (o Mestre ou um jogador) | `Role` (`Master`, `Player`) | | vem do banco, pela conta do JWT, nunca do corpo do pedido |
 | o mapa dos jogadores no banco (o texto, a versão, a mensagem) | `grid_mapa_jogadores`, `mseq`, evento `mapa` (`m`, `a`, `t`) | | nomes do banco; ao lado do `aseq` (a vista) e do `nseq` (nome e arte). CONTRACTS, "O mapa dos jogadores" |
 | o jogador na mesa (o N, a jogada, a ação e a chave de abrir) | `grid_jogador` (`n`), `grid_jogada`, `?acao=jogada`, `MESA_JOGADOR` | | nomes do banco e da função, em português; o N é o do `jogador:N`. CONTRACTS, "O jogador na mesa" e "A jogada" |
+| os combates da mesa (a lista do Mestre, a dos jogadores e o que está mostrado) | `grid_combates_do_mestre`, `grid_combates_da_mesa`, `grid_mostrar_combate`, `grid_combate_mostrado` | | nomes do banco. CONTRACTS, "Os combates da mesa" |
 | reposicionar (o Mestre põe a peça noutro lugar, sem caminho) | `Intent::Reposition` / `EventKind::Repositioned` | | mantém o tempo da peça no relógio |
 | ordem do Tick (o movimento pedido para o Tick) | `Intent::Order` / `EventKind::Ordered` / `Board::orders` | | a ordem é `tick::Order`; vale no fechamento |
 | fechar o Tick | `Intent::CloseTick` / `EventKind::TickClosed` | | o evento traz as posições, sem rodar o Tick de novo |
