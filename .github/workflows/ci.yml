@@ -185,6 +185,12 @@ jobs:
       - name: Preferências (account.js sem navegador)
         run: node tools/site/preferencias.mjs
 
+      # O cliente do canal da prova real da mesa (tools/mesa-banco/canal.mjs) com
+      # um WebSocket de mentira: a recusa do servidor é uma coisa, a falha de
+      # transporte é outra. Sem rede; menos de 2 s.
+      - name: Canal da prova real (canal.mjs sem rede)
+        run: node tools/mesa-banco/canal-teste.mjs
+
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
