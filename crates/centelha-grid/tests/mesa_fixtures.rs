@@ -1464,7 +1464,7 @@ fn previews(s: &Scene) -> BTreeMap<String, String> {
         }
         let n: usize = rest[..2].parse().unwrap_or_else(|_| bad(name));
         let board = Board::decode(&s.snapshots[n - 1]).unwrap_or_else(|e| bad(&format!("{e}")));
-        let map_json = board.doors().players_map(&map).0.to_json();
+        let map_json = board.doors().players_map(&map).0.players_text();
         // o mapa dos jogadores não muda na partida: vai uma vez, em `mapa-jogadores.json`
         assert!(players.as_ref().is_none_or(|p| p == &map_json), "{name}");
         players = Some(map_json.clone());
@@ -1691,7 +1691,7 @@ fn players_maps(s: &Scene) -> BTreeMap<String, String> {
     for n in [0, 4, last] {
         let reply = wire::players_map(&s.snapshots[n], &s.map_json);
         let board = Board::decode(&s.snapshots[n]).unwrap_or_else(|e| bad(&format!("{e}")));
-        let players = board.doors().players_map(&map).0.to_json();
+        let players = board.doors().players_map(&map).0.players_text();
         assert_eq!(reply, format!(r#"{{"mapa":{players}}}"#), "passo {n}");
         files.insert(
             format!("mapa-jogadores/{n:02}.json"),

@@ -223,13 +223,19 @@ impl Map {
     /// Sem nenhuma abertura sobrando, o arquivo sai na versão 3 (a 4 só existe por causa delas), para a versão
     /// não dizer que o mapa tinha porta secreta.
     pub fn players_json(&self) -> String {
-        let players = self.for_players();
-        let version = if players.openings.is_empty() {
-            players.version.min(3)
+        self.for_players().players_text()
+    }
+
+    /// O texto de um mapa que já é o dos jogadores (o de `for_players`, ou o de `Doors::players_map`, com as
+    /// secretas reveladas até aqui): sem nenhuma abertura, a versão cai para 3, pela mesma regra do
+    /// [`Map::players_json`], senão um mapa com só secretas não reveladas sairia na 4 e o de sem porta nenhuma na 3.
+    pub fn players_text(&self) -> String {
+        let version = if self.openings.is_empty() {
+            self.version.min(3)
         } else {
-            players.version
+            self.version
         };
-        players.write(version)
+        self.write(version)
     }
 }
 

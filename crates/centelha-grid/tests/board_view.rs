@@ -1134,6 +1134,42 @@ fn the_players_map_in_two_worlds() {
     };
     assert_eq!(doors(&want), [(400, 500)]);
     assert_eq!(doors(&revealed), [(400, 500), (500, 550)]);
+    // sem porta comum: o mapa sem abertura nenhuma (na versão 3 e na 4) contra o só com secretas não reveladas,
+    // byte a byte; a versão sai 3 nos três, senão ela diria que há secreta
+    let bare = |version: u8, walls: &str| {
+        let text = format!(
+            r#"{{"version": {version}, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000,
+            "altura": 1000, "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+            "muros": [{walls}], "beiras": []}}"#
+        );
+        Map::from_json(&text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+    };
+    let whole = wall(0, 1000);
+    let v3 = call(&bare(3, &whole), &[], &[]);
+    assert!(v3.starts_with(r#"{"mapa":{"version":3,"#), "{v3}");
+    assert_eq!(
+        call(&bare(4, &whole), &[], &[]),
+        v3,
+        "a versão 4 sem abertura"
+    );
+    let hidden = format!(
+        "{}, {}, {}",
+        wall(0, 500),
+        secret(500, 600),
+        wall(600, 1000)
+    );
+    assert_eq!(
+        call(&bare(4, &hidden), &[], &[]),
+        v3,
+        "só a secreta não revelada"
+    );
+    assert_eq!(
+        call(&bare(4, &hidden), &[1], &[]),
+        v3,
+        "só a secreta aberta e não revelada"
+    );
+    // revelada, ela é abertura, e a versão é a 4
+    assert!(call(&bare(4, &hidden), &[], &[1]).starts_with(r#"{"mapa":{"version":4,"#));
 }
 
 /// O JSON da vista: canônico, lido e escrito de novo dá o mesmo texto, e a leitura é estrita.
