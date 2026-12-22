@@ -48,5 +48,5 @@ O cenário mostra o que o servidor precisa ver:
 - O `hash` vem em 16 dígitos hexadecimais, porque o `u64` não cabe no número do JavaScript. Todo número dos eventos fica dentro de ±(2^53 − 1).
 - O instantâneo e o hash são só do Mestre e do servidor. Ao jogador vai a vista (ADR 0018), e só depois da fatia d.
 - As chaves destas fixtures são de teste e públicas. A chave de um combate o servidor sorteia ao criar o combate (16 bytes, `gen_random_bytes`), guarda onde o jogador não lê e passa às chamadas `vista`, `filtrar`, `numero` e `peca_do_numero` em 32 dígitos hexadecimais minúsculos (`encode(..., 'hex')`). Nenhuma resposta traz a chave, nem a de erro. O servidor guarda a última `vista` de cada audiência e a manda como `vista_anterior` na chamada seguinte; se a perder, manda `""`.
-- O `papel` vem do JWT, nunca do corpo do pedido.
+- O `papel` vem do banco, pela conta do JWT, nunca do corpo do pedido.
 - Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).
