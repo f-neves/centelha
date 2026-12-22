@@ -63,6 +63,11 @@ impl People {
         }
     }
 
+    /// O que o servidor tem agora.
+    pub fn read_names(&mut self, names: Vec<Notice>) {
+        self.names = names;
+    }
+
     pub(super) fn forget(&mut self, piece: u32) {
         self.names.retain(|n| n.piece != piece);
     }

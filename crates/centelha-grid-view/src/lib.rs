@@ -140,6 +140,12 @@ pub mod ids {
         pub const NOTE_SAVE: &str = "mesa-anotacao-gravar";
         pub const NOTE_ERASE: &str = "mesa-anotacao-apagar";
         pub const NOTE_STATUS: &str = "mesa-anotacao-estado";
+        /// O nome que os jogadores veem da peça do Mestre, no mesmo painel: a linha, o campo e o botão de gravar.
+        pub const NAME_ROW: &str = "mesa-nome-linha";
+        pub const NAME_TEXT: &str = "mesa-nome";
+        pub const NAME_SAVE: &str = "mesa-nome-gravar";
+        /// O botão que copia o link da página do jogador.
+        pub const PLAYER_LINK: &str = "mesa-link-jogador";
         /// O aviso discreto de quando os avisos dos esbarrões não se leram.
         pub const NOTICES_NOTE: &str = "mesa-avisos";
         /// O `<script type="application/json">` com os endereços das fixtures e as ilustrações.

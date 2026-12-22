@@ -121,7 +121,9 @@ pub fn CombatPage(base: String) -> impl IntoView {
                             <option value="0">"jogadores"</option>
                             <option value="1" selected>"inimigos"</option>
                         </select></label>
-                        <label>"Jogador " <input type="number" id=ids::PLACE_OWNER min="1" inputmode="numeric" placeholder="Mestre" size="5"/></label>
+                        <label>"Dono " <select id=ids::PLACE_OWNER>
+                            <option value="">"Mestre"</option>
+                        </select></label>
                         <label><input type="checkbox" id=ids::PLACE_HIDDEN/>" já escondida"</label>
                     </span>
                     <button type="button" class="btn" id=ids::REMOVE>"Tirar"</button>
@@ -136,7 +138,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
                         <label><input type="checkbox" id=ids::ALLY_INTENTS/>" o grupo vê as intenções"</label>
                         <button type="button" class="btn" id=ids::UNALLY>"Desaliar"</button>
                     </span>
-                    <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Anotar"</button>
+                    <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
                     <button type="button" class="btn" id=ids::REVEAL aria-pressed="false">"Revelar uma porta"</button>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Fechar o Tick"</button>
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
@@ -147,6 +149,11 @@ pub fn CombatPage(base: String) -> impl IntoView {
                 </div>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
                 <div class="mesa-anotacao" id=ids::NOTE_PANEL role="group" aria-labelledby=ids::NOTE_TITLE hidden>
+                    <p class="mesa-anotacao-pe" id=ids::NAME_ROW hidden>
+                        <label for=ids::NAME_TEXT>"Nome que os jogadores veem"</label>
+                        <input type="text" id=ids::NAME_TEXT size="24" autocomplete="off" placeholder="sem nome"/>
+                        <button type="button" class="btn" id=ids::NAME_SAVE disabled>"Gravar o nome"</button>
+                    </p>
                     <label id=ids::NOTE_TITLE for=ids::NOTE_TEXT>"Anotação da peça"</label>
                     <textarea id=ids::NOTE_TEXT rows="3" aria-describedby=ids::NOTE_COUNT placeholder="Volta como aviso quando a peça de um jogador esbarrar nesta."></textarea>
                     <div class="mesa-anotacao-pe">
@@ -175,6 +182,9 @@ pub fn CombatPage(base: String) -> impl IntoView {
             <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande."</p>
             <div id=ids::INITIATIVE_LIST></div>
             <button type="button" class="btn" id=ids::INITIATIVE>"Entrar na luta"</button>
+            <h3>"Jogadores"</h3>
+            <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
+            <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
         </section>
         <p class="muted">"Clique numa peça para escolhê-la (de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão, e a régua diz o que o motor responderia: fora da luta, a peça anda o caminho; na luta, o clique dá a ordem para o Tick. Clique numa porta para abri-la ou fechá-la (age a peça escolhida, ou o Mestre sem peça). Pôr, Reposicionar e Revelar armam o próximo clique no tabuleiro. Cada ação vai para a mesa, e a tela só muda com a resposta; a recusa aparece no registro com o motivo. A anotação da peça só você lê: se a peça de um jogador esbarrar nela, o texto volta no registro e as duas ficam em destaque no tabuleiro, até a sua próxima ação ou Esc."</p>
         <script type="application/json" id=ids::DATA inner_html=data></script>

@@ -129,6 +129,11 @@ impl Table {
         self.board.pieces().get(id)
     }
 
+    /// A peça é do Mestre: só ela tem um nome dado por ele.
+    pub fn is_master_piece(&self, id: u32) -> bool {
+        self.piece(id).is_some_and(|p| p.owner == Owner::Master)
+    }
+
     pub fn hidden(&self, id: u32) -> bool {
         self.board.hidden().contains(id)
     }

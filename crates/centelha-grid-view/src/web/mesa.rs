@@ -38,7 +38,7 @@ use crate::board;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Batch, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent,
+    self as m, Aside, Batch, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
@@ -392,6 +392,7 @@ fn open(
         a.stage.read_size();
         a.refresh_panels();
         a.read_notes();
+        a.ask(Aside::Players);
         a.stage.request();
     });
     if let Some(e) = by_id(doc, ids::NOTICE) {
@@ -502,6 +503,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         }
     });
     notes::wire(doc);
+    click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
     });
@@ -672,9 +674,9 @@ impl Mesa {
         let side = by_id(&doc, ids::PLACE_SIDE)
             .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
             .map_or(1, |s| s.value().parse().unwrap_or(1));
-        let owner_text = self
-            .input(ids::PLACE_OWNER)
-            .map(|i| i.value())
+        let owner_text = by_id(&doc, ids::PLACE_OWNER)
+            .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
+            .map(|s| s.value())
             .unwrap_or_default();
         let owner = match owner_text.trim().parse::<u32>() {
             Ok(n) => Owner::Player(n),
@@ -982,6 +984,32 @@ impl Mesa {
         }
         self.refresh_log();
         self.refresh_note();
+    }
+
+    /// Copia o link da página do jogador neste combate. Se o navegador não deixa, o registro o mostra.
+    fn copy_player_link(&mut self) {
+        let Some(link) = self
+            .stage
+            .win
+            .location()
+            .href()
+            .ok()
+            .and_then(|h| m::player_link(&h))
+        else {
+            return;
+        };
+        let copied = self.stage.win.navigator().clipboard().write_text(&link);
+        spawn_local(async move {
+            let ok = JsFuture::from(copied).await.is_ok();
+            with(|a| {
+                a.say(if ok {
+                    format!("Link do jogador copiado: {link}")
+                } else {
+                    format!("O navegador não deixou copiar. O link do jogador é: {link}")
+                });
+                a.refresh_panels();
+            });
+        });
     }
 
     /// O registro: só as linhas novas entram na página (o leitor de tela diz o que chega), e a primeira delas fica à

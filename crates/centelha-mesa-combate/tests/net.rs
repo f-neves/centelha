@@ -19,8 +19,9 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_grid::clock::Mode;
 use centelha_grid_view::mesa::{
-    Batch, FakeServer, Fed, Notice, Reply, Table, Transport as MesaTransport, close_tick_intent,
-    hide_intent, intent_text, read_events, read_notes, read_reply, show_intent,
+    Aside, Batch, FakeServer, Fed, Notice, Reply, Table, Transport as MesaTransport,
+    close_tick_intent, hide_intent, intent_text, read_events, read_notes, read_players, read_reply,
+    show_intent,
 };
 use centelha_mesa_combate::net::live::{RealTransport, Remote};
 use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source};
@@ -56,6 +57,20 @@ fn fixtures() -> String {
 
 fn map_json() -> String {
     std::fs::read_to_string(format!("{}/mapa.json", fixtures())).unwrap()
+}
+
+const ANA: &str = "00000000-0000-4000-8000-00000000000a";
+const BETO: &str = "00000000-0000-4000-8000-00000000000b";
+
+/// A função grava o nome e a arte juntos, no lugar do que havia.
+fn set_look(s: &Rc<RefCell<Inner>>, req: &Request) -> String {
+    let piece: u32 = req.url.split("&peca=").nth(1).unwrap().parse().unwrap();
+    let v: Value = serde_json::from_str(req.body.as_deref().unwrap()).unwrap();
+    let mut s = s.borrow_mut();
+    s.looks.retain(|l| l["peca"] != piece);
+    s.looks
+        .push(serde_json::json!({"peca": piece, "nome": v["nome"], "arte": v["arte"]}));
+    r#"{"ok":true,"mudou":true}"#.to_owned()
 }
 
 /// As quatro primeiras intenções do cenário das fixtures, do Mestre (a porta secreta e as peças 1, 2 e 3): o texto de
@@ -130,6 +145,10 @@ struct Inner {
     gap: bool,
     /// O banco responde a página sem os avisos (`null`).
     no_notices: bool,
+    /// Os nomes e as artes das peças, como o banco os guarda.
+    looks: Vec<Value>,
+    /// A leitura dos nomes das contas falha.
+    no_accounts: bool,
     /// O que o servidor de contas faz com o pedido de renovação da sessão.
     auth: Auth,
 }
@@ -159,6 +178,8 @@ impl FakeDatabase {
             reads_down: false,
             gap: false,
             no_notices: false,
+            looks: Vec::new(),
+            no_accounts: false,
             auth: Auth::Renews,
         })))
     }
@@ -268,7 +289,9 @@ impl FakeDatabase {
                 _ => {}
             }
             let text = req.body.as_deref().unwrap();
-            let body = if let Some(piece) = req.url.split("&peca=").nth(1) {
+            let body = if req.url.contains("?acao=aparencia&") {
+                set_look(&self.0, &req)
+            } else if let Some(piece) = req.url.split("&peca=").nth(1) {
                 assert!(
                     req.url
                         .contains(&format!("?acao=anotacao&combate={COMBAT}&"))
@@ -302,9 +325,28 @@ impl FakeDatabase {
                 s.server.hash_text()
             ));
         }
+        if req.url.ends_with("/rpc/grid_aparencias_do_mestre") {
+            return ok(pg_json(&Value::Array(s.looks.clone())));
+        }
+        if req.url.ends_with("/rpc/grid_jogadores_da_mesa") {
+            assert!(req.body.as_deref().unwrap().contains(MAP_ID), "a mesa");
+            return ok(pg_json(&serde_json::json!([
+                {"n": 1, "usuario": ANA, "na_mesa": true},
+                {"n": 2, "usuario": BETO, "na_mesa": false},
+                {"n": 3, "usuario": "torto,x", "na_mesa": true},
+            ])));
+        }
+        if req.url.contains("/rest/v1/profiles?") {
+            if s.no_accounts {
+                return status(500, "{}");
+            }
+            return ok(format!(
+                r#"[{{"id":"{ANA}","nome":"Ana"}},{{"id":"{BETO}","nome":" "}}]"#
+            ));
+        }
         if req.url.ends_with("/rpc/grid_anotacoes_do_mestre") {
             let list: Value =
-                serde_json::from_str(&block_on(s.server.notes(None)).unwrap()).unwrap();
+                serde_json::from_str(&block_on(s.server.aside(Aside::Notes)).unwrap()).unwrap();
             return ok(pg_json(&list));
         }
         if req.url.ends_with("/rpc/grid_eventos_com_avisos") {
@@ -324,7 +366,7 @@ impl FakeDatabase {
             let until = since + page.len();
             // os avisos da página, com o texto de agora (o banco junta na leitura)
             let notes: Value =
-                serde_json::from_str(&block_on(s.server.notes(None)).unwrap()).unwrap();
+                serde_json::from_str(&block_on(s.server.aside(Aside::Notes)).unwrap()).unwrap();
             let notices: Vec<Value> = page
                 .iter()
                 .filter(|e| e["tipo"] == "esbarrou")
@@ -915,7 +957,7 @@ fn the_note_goes_to_the_function_as_text_and_comes_back_from_the_database() {
     let b = with_four_events();
     let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
     let text = "ataca \"quem\" encostar\nação";
-    block_on(t.notes(Some((3, text.to_owned())))).unwrap();
+    block_on(t.aside(Aside::Note(3, text.to_owned()))).unwrap();
     let call = b.function_calls().pop().unwrap();
     assert_eq!(
         call.url,
@@ -927,7 +969,7 @@ fn the_note_goes_to_the_function_as_text_and_comes_back_from_the_database() {
         Some("text/plain;charset=UTF-8")
     );
     assert_eq!(b.seq(), 4, "não é evento");
-    let list = read_notes(&block_on(t.notes(None)).unwrap()).unwrap();
+    let list = read_notes(&block_on(t.aside(Aside::Notes)).unwrap()).unwrap();
     assert_eq!(
         list.iter()
             .map(|n| (n.piece, n.text.as_str()))
@@ -935,16 +977,16 @@ fn the_note_goes_to_the_function_as_text_and_comes_back_from_the_database() {
         vec![(3, text)]
     );
     // vazia: apaga (o corpo vai, vazio)
-    block_on(t.notes(Some((3, String::new())))).unwrap();
+    block_on(t.aside(Aside::Note(3, String::new()))).unwrap();
     assert_eq!(b.function_calls().pop().unwrap().body.as_deref(), Some(""));
-    assert_eq!(block_on(t.notes(None)).unwrap(), "[]");
+    assert_eq!(block_on(t.aside(Aside::Notes)).unwrap(), "[]");
 }
 
 #[test]
 fn the_note_that_fails_says_why_and_repeats_only_what_may_work() {
     let b = with_four_events();
     let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
-    let save = |text: &str| block_on(t.notes(Some((3, text.to_owned()))));
+    let save = |text: &str| block_on(t.aside(Aside::Note(3, text.to_owned())));
     assert_eq!(
         save("a\u{1}b").unwrap_err(),
         "a anotação não leva caractere de controle"
@@ -982,7 +1024,106 @@ fn the_note_that_fails_says_why_and_repeats_only_what_may_work() {
     save("y").unwrap();
     assert_eq!(b.slept(), vec![RETRY_WAIT_MS]);
     b.0.borrow_mut().reads_down = true;
-    assert_eq!(block_on(t.notes(None)).unwrap_err(), NO_CONNECTION);
+    assert_eq!(block_on(t.aside(Aside::Notes)).unwrap_err(), NO_CONNECTION);
+}
+
+// ------------------------------------------------------------ o nome da peça e os jogadores (tarefa 145, fatia 5)
+
+/// Gravar o nome não mexe na arte, que a função recebe junto; vazio, o nome fica oculto.
+#[test]
+fn the_name_is_written_with_the_art_that_was_there() {
+    let b = with_four_events();
+    let t = RealTransport::new(Rc::new(remote(&b)), Rc::new(|| {}));
+    let art = serde_json::json!({"modo": "outra", "ref": "x.webp"});
+    b.0.borrow_mut().looks = vec![
+        serde_json::json!({"peca": 3, "nome": {"modo": "oculto", "texto": null}, "arte": art}),
+        serde_json::json!({"peca": 9, "nome": {"modo": "bestiario", "texto": "Lobo"}, "arte": {"modo": "oculta", "ref": null}}),
+    ];
+    let names = || {
+        read_notes(&block_on(t.aside(Aside::Names)).unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|n| (n.piece, n.text))
+            .collect::<Vec<_>>()
+    };
+    let last = || -> Value {
+        serde_json::from_str(b.function_calls().pop().unwrap().body.as_deref().unwrap()).unwrap()
+    };
+    assert_eq!(names(), vec![(9, "Lobo".to_owned())]);
+    block_on(t.aside(Aside::Name(3, "Capitão \"Zé\"".to_owned()))).unwrap();
+    let url = b.function_calls().pop().unwrap().url;
+    assert!(
+        url.ends_with(&format!("?acao=aparencia&combate={COMBAT}&peca=3")),
+        "{url}"
+    );
+    assert_eq!(
+        last(),
+        serde_json::json!({"nome": {"modo": "proprio", "texto": "Capitão \"Zé\""}, "arte": art})
+    );
+    assert_eq!(names().len(), 2);
+    block_on(t.aside(Aside::Name(3, String::new()))).unwrap();
+    assert_eq!(
+        last(),
+        serde_json::json!({"nome": {"modo": "oculto"}, "arte": art})
+    );
+    assert_eq!(names(), vec![(9, "Lobo".to_owned())]);
+    // a peça de que o banco não sabe nada vai com a arte oculta
+    block_on(t.aside(Aside::Name(4, "Guarda".to_owned()))).unwrap();
+    assert_eq!(last()["arte"], serde_json::json!({"modo": "oculta"}));
+    assert_eq!(b.seq(), 4, "não é evento");
+    // a recusa da função, com a frase dela
+    for (status, body, want) in [
+        (
+            400,
+            r#"{"erro":"aparencia_invalida","frase":"o nome tem de ter de 1 a 80 letras"}"#,
+            "o nome tem de ter de 1 a 80 letras",
+        ),
+        (
+            413,
+            r#"{"erro":"aparencias_demais"}"#,
+            "o combate já tem nomes demais, oculte um antes",
+        ),
+    ] {
+        b.fail_next(Fault::Status(status, body));
+        assert_eq!(
+            block_on(t.aside(Aside::Name(3, "x".to_owned()))).unwrap_err(),
+            want
+        );
+    }
+}
+
+/// A lista dos jogadores junta o número do banco com o nome da conta. Sem o nome, vale o número.
+#[test]
+fn the_players_come_with_their_names_and_who_left_is_marked() {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    block_on(r.open()).unwrap();
+    let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
+    let players = || {
+        read_players(&block_on(t.aside(Aside::Players)).unwrap())
+            .unwrap()
+            .into_iter()
+            .map(|p| (p.number, p.name, p.here))
+            .collect::<Vec<_>>()
+    };
+    let named = |a: &str| {
+        vec![
+            (1, a.to_owned(), true),
+            (2, "Jogador 2".to_owned(), false),
+            (3, "Jogador 3".to_owned(), true),
+        ]
+    };
+    assert_eq!(players(), named("Ana"));
+    // o identificador torto não vai para o endereço
+    let asked = b.0.borrow().requests.last().unwrap().url.clone();
+    assert!(
+        asked.ends_with(&format!(
+            "/rest/v1/profiles?select=id,nome&id=in.({ANA},{BETO})"
+        )),
+        "{asked}"
+    );
+    b.0.borrow_mut().no_accounts = true;
+    assert_eq!(players(), named("Jogador 1"));
 }
 
 /// O servidor com o passo 47 do cenário (o Tick em que a peça 1 encosta na 7, escondida), e a 7 anotada antes dele.
