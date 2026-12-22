@@ -2526,6 +2526,7 @@ pub fn player_intent(
     let intent = renumber_intent(&intent, &|n| to_engine(&key, Audience::Players, n));
     let events = match super::validate(&board, &map, role, &intent) {
         Ok(events) => events,
+        // o Board::read já confere o mapa; o braço fica para o caso de o alidate passar a conferir mais
         Err(r @ Refusal::MapMismatch) => return server(r.into()),
         Err(r) => return player(r.into()),
     };

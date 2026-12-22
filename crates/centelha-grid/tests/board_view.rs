@@ -3149,19 +3149,26 @@ proptest! {
             .collect();
         let (mut pa, mut pb) = (view(&a, &m, None), view(&b, &m, None));
         for &(kind, x, y, t, raw) in &intents {
-            let intent = match kind {
-                0 => Intent::Move { piece: au(20), route: vec![p(150, 450), p(x, y)], expect: p(150, 450) },
-                1 => Intent::Order { piece: au(1), order: Order::Follow { target: au(t), speed: 100 } },
-                2 => Intent::Order { piece: au(1), order: Order::Approach { target: raw, speed: 100, jump: false } },
+            // a intenção nos números dados: os da audiência para a chamada, e os do motor (com o `to_engine` do número
+            // sorteado) para a conta de referência, sem passar pelo `renumber_intent`, que é o que se prova
+            let build = |num: &dyn Fn(u32) -> u32, target: u32| match kind {
+                0 => Intent::Move { piece: num(20), route: vec![p(150, 450), p(x, y)], expect: p(150, 450) },
+                1 => Intent::Order { piece: num(1), order: Order::Follow { target: num(t), speed: 100 } },
+                2 => Intent::Order { piece: num(1), order: Order::Approach { target, speed: 100, jump: false } },
                 3 => Intent::Door {
-                    piece: Some(au(if t % 2 == 0 { 1 } else { 20 })),
+                    piece: Some(num(if t % 2 == 0 { 1 } else { 20 })),
                     wall: if t % 3 == 0 { usize::try_from(t % 7).unwrap_or(0) } else { 1 },
                     action: if x % 2 == 0 { DoorAction::Close } else { DoorAction::Open },
                 },
-                4 => Intent::Face { piece: au(t), facing: Dir::new(x - 250, y - 500).unwrap_or_else(|_| bad("direção")) },
-                5 => Intent::Hide { piece: au(3), mark: false },
-                _ => Intent::Move { piece: au(t), route: vec![p(300, 150), p(x, y)], expect: p(300, 150) },
+                4 => Intent::Face {
+                    piece: num(t),
+                    facing: Dir::new(x - 250, y - 500).or_else(|_| Dir::new(1, 0)).unwrap_or_else(|_| bad("direção")),
+                },
+                5 => Intent::Hide { piece: num(3), mark: false },
+                _ => Intent::Move { piece: num(t), route: vec![p(300, 150), p(x, y)], expect: p(300, 150) },
             };
+            let intent = build(&au, raw);
+            let in_engine = build(&|id| id, centelha_grid::board::number::to_engine(&key, Audience::Players, raw));
             let text = wire::intent_to_json(&intent).unwrap_or_else(|e| bad(&format!("{e}")));
             let call = |board: &Board| {
                 let bytes = board.encode().unwrap_or_else(|e| bad(&format!("{e}")));
@@ -3179,10 +3186,7 @@ proptest! {
             }
             // os eventos do servidor são os do `validate` com a intenção nos números do motor
             let engine = |board: &Board| {
-                validate(board, &m, Role::Player(7), &centelha_grid::board::number::renumber_intent(
-                    &intent,
-                    &|n| centelha_grid::board::number::to_engine(&key, Audience::Players, n),
-                ))
+                validate(board, &m, Role::Player(7), &in_engine)
             };
             let (ea, eb) = (engine(&a), engine(&b));
             for (r, e) in [(&ra, &ea), (&rb, &eb)] {
@@ -3468,4 +3472,21 @@ fn the_player_intent_ceiling() {
         assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
         assert_eq!(r["jogador"].as_object().map(|o| o.len()), Some(2));
     }
+    // o instantâneo de outro mapa é falha do servidor, e o jogador não sabe qual
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(100, 100, Owner::Player(7)));
+    let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    let r = reply(&snap, "jogador:7", &text, KEY);
+    assert_eq!(r["recusa"], "mapa_invalido", "{r}");
+    let r = wire::player_intent(
+        &snap,
+        &room_with_screen().to_json(),
+        "jogador:7",
+        &text,
+        KEY,
+    );
+    let r: serde_json::Value = serde_json::from_str(&r).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(r["recusa"], "mapa_errado", "{r}");
+    assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
 }
