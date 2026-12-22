@@ -293,6 +293,23 @@ mod tests {
                 ("Peça 1 com ordem para o Tick.".to_owned(), false)
             );
         }
+        // a ordem de ir aonde o alvo está, depois de um evento que não tira ninguém da vista: foi dada por alguém
+        let (mut t, f) = at(45);
+        let turn = Intent::Face {
+            piece: 3,
+            facing: Dir::new(0, 1).unwrap(),
+        };
+        go(&mut t, &f, &turn);
+        let there = Intent::Order {
+            piece: 1,
+            order: Order::GoTo {
+                dest: Point::new(300, 300).unwrap(),
+                speed: 100,
+                jump: false,
+            },
+        };
+        let seq = go(&mut t, &f, &there)[0];
+        assert_eq!(t.link(seq), None);
         // e o esconder de uma peça que ninguém persegue não puxa nada
         let (mut t, f) = at(44);
         assert_eq!(go(&mut t, &f, &hide_intent(7, true)), vec![28 - 1]);
@@ -324,9 +341,28 @@ mod tests {
                 ..
             }
         ));
-        t2.take(&[again]).unwrap();
+        t2.take(std::slice::from_ref(&again)).unwrap();
         assert_eq!(t2.link(t.seq()).unwrap().cause, t.seq() - 1);
         assert_eq!(t2.link(t2.seq()), None);
+        // logo depois de outra peça andar, também não: a `movida` tem de ser a da peça que esbarrou
+        let (mut t3, f) = at(43);
+        let from = t3.piece(4).unwrap().pos;
+        let to = Point::new(from.x(), from.y() + 20).unwrap();
+        go(
+            &mut t3,
+            &f,
+            &floor_intent(&t, 4, &[from, to], false).unwrap(),
+        );
+        assert!(matches!(
+            t3.log().last().unwrap().kind,
+            EventKind::Moved { piece: 4, .. }
+        ));
+        t3.take(&[Event {
+            seq: t3.seq() + 1,
+            ..again
+        }])
+        .unwrap();
+        assert_eq!(t3.link(t3.seq()), None);
     }
 
     /// O Desfazer com uma consequência no fim: diz o que sai e de onde veio; depois dela, a causa.
