@@ -2882,7 +2882,12 @@ fn the_tick_bump_warns_the_master() {
 /// porta 6, que o grupo não vê), a peça 1 do jogador em (320, 160), ao sul do muro baixo, e a porta do canto
 /// fechada ou aberta. A ordem leva a 1 pela ponta do muro e para dentro do canto, pela porta.
 fn nook_scene(shut: bool) -> (Map, Board) {
-    let m = map_with(&format!("{WALLS}, {NOOK}"));
+    nook_scene_in(NOOK, shut)
+}
+
+/// A [`nook_scene`] com o canto dado (a porta do canto trocada por uma secreta ou por uma janela).
+fn nook_scene_in(nook: &str, shut: bool) -> (Map, Board) {
+    let m = map_with(&format!("{WALLS}, {nook}"));
     let mut b = Board::new(&m, Mode::Pgr);
     if !shut {
         door(&mut b, &m, NOOK_DOOR, DoorAction::Open);
@@ -2968,6 +2973,152 @@ fn the_tick_door_bump_warns_the_master() {
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
     assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(230, 55)));
     assert_eq!(events.len(), 1, "{events:?}");
+}
+
+/// A ordem que leva a peça 1 da [`nook_scene`] pela ponta do muro baixo até `(x, 55)`, rumo à porta do canto.
+fn into_nook(x: i32) -> Intent {
+    Intent::Order {
+        piece: 1,
+        order: Order::GoAlong {
+            path: vec![p(290, 55), p(x, 55)],
+            speed: 200,
+            jump: false,
+        },
+    }
+}
+
+/// A porta do canto no Tick, trocada por uma secreta ou por uma janela (fatia c6): a secreta não revelada é muro
+/// para o grupo e a janela barra sempre, então a peça 1 do jogador para encostada nela sem `esbarrou`. A secreta
+/// revelada (aberta à vista de uma peça do grupo, fechada e já fora da vista) dá o `esbarrou` como a porta comum.
+#[test]
+fn the_tick_door_bump_skips_the_secret_and_the_window() {
+    let secret = NOOK.replace(r#""secreta": false"#, r#""secreta": true"#);
+    let window = NOOK.replace(r#""tipo": "porta""#, r#""tipo": "janela""#);
+    for nook in [&secret, &window] {
+        let (m, mut b) = nook_scene_in(nook, true);
+        run(&mut b, &m, Role::Player(7), &into_nook(100));
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(230, 55)));
+        assert_eq!(events.len(), 1, "{nook} {events:?}");
+    }
+    // revelada: aberta pelo Mestre à vista da peça 2 dentro do canto, fechada, e a 2 tirada
+    let (m, mut b) = nook_scene_in(&secret, true);
+    place(&mut b, &m, 2, piece(60, 40, Owner::Player(8)));
+    for action in [DoorAction::Open, DoorAction::Close] {
+        door(&mut b, &m, NOOK_DOOR, action);
+    }
+    master(&mut b, &m, &Intent::Remove { piece: 2 });
+    assert!(
+        !seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &into_nook(100));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(230, 55)
+        }]
+    );
+}
+
+/// A folga do encosto na porta no Tick (fatia c6): a peça 1 do jogador que termina a 5 cm da porta do canto
+/// fechada não ganha `esbarrou`; a que termina a 1 cm, sim (a menos de 2 cm, a folga do arredondamento).
+#[test]
+fn the_tick_door_bump_slack() {
+    let (m, mut b) = nook_scene(true);
+    run(&mut b, &m, Role::Player(7), &into_nook(235));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(235, 55)));
+    assert_eq!(events.len(), 1, "{events:?}");
+    let (m, mut b) = nook_scene(true);
+    run(&mut b, &m, Role::Player(7), &into_nook(231));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(231, 55)
+        }]
+    );
+}
+
+/// A ordem dos `esbarrou` do Tick (fatia c6): a porta comum (muro 1) fica atrás do muro alto em x = 435, que tapa
+/// a vista do grupo. A peça 1 do jogador sobe rente à porta e para na 3 escondida, encostada nas duas: ganha o
+/// `esbarrou` na 3 e o na porta. A 2 do jogador, longe, para na 4 escondida. A sequência é a da peça do jogador,
+/// e, na mesma peça, a peça antes da porta.
+#[test]
+fn the_tick_bumps_in_order() {
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [435, 380], "ate": [435, 580], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(400, 620, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(100, 800, Owner::Player(8)));
+    for (id, x, y) in [(3, 470, 420), (4, 300, 800)] {
+        master(
+            &mut b,
+            &m,
+            &Intent::PlaceHidden {
+                piece: id,
+                body: piece(x, y, Owner::Master),
+            },
+        );
+    }
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5)],
+        },
+    );
+    assert!(!seen_now(&b, &m, Audience::Players).doors.contains(&1));
+    let go = |id: u32, path: Vec<Point>| Intent::Order {
+        piece: id,
+        order: Order::GoAlong {
+            path,
+            speed: 250,
+            jump: false,
+        },
+    };
+    run(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &go(1, vec![p(470, 620), p(470, 380)]),
+    );
+    run(&mut b, &m, Role::Player(8), &go(2, vec![p(260, 800)]));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = |id: u32| b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
+    let (at1, at2) = (at(1), at(2));
+    assert_eq!((at1, at2), (p(470, 470), p(250, 800)), "{events:?}");
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(3),
+                pos: at1
+            },
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Wall(1),
+                pos: at1
+            },
+            EventKind::Bumped {
+                piece: 2,
+                into: Bump::Piece(4),
+                pos: at2
+            },
+        ]
+    );
 }
 
 /// O `esbarrou` do contato no fim, sem barrar no caminho: a peça 1 do jogador e a 3 escondida do Mestre vão ao
