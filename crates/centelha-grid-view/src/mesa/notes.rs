@@ -396,7 +396,8 @@ mod tests {
         // sem esbarrão em peça, a falha não deve nada
         b.notices(&events(27)[..1], None);
         assert!(!b.owes());
-        // nem o esbarrão numa porta: o servidor não avisa dele
+        // nem o esbarrão numa porta: o servidor não avisa dele (num caderno novo, que ainda não disse nada)
+        let mut b = Notebook::default();
         let mut door = events(30);
         for e in &mut door {
             if let EventKind::Bumped { into, .. } = &mut e.kind {
