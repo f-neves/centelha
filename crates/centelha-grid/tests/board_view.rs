@@ -2540,6 +2540,78 @@ fn the_bump_of_the_settling_and_the_fallen() {
     assert_eq!(b.pieces().get(2).map(|q| q.pos), Some(p(400, 750)));
 }
 
+/// Quem é o esbarrado, em três cenas, cada uma com a peça 1 do jogador andando e peças escondidas do Mestre:
+/// - a peça que para no alvo (`encontro` da 3, à vista) antes de chegar à escondida 4 que barraria o resto do
+///   passo não esbarra nela;
+/// - a escondida 5, perto do caminho mas fora dele, não é quem barra: é a 6, no caminho, mesmo com número maior;
+/// - a peça que termina a 1 cm da escondida 4 esbarra nela (a folga do contato).
+#[test]
+fn the_bump_names_the_right_piece() {
+    let scene = |hidden: &[(u32, i32, i32)], target: Option<(i32, i32)>, order: Order| {
+        let m = room();
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(100, 450, Owner::Player(7)));
+        if let Some((x, y)) = target {
+            place(&mut b, &m, 3, piece(x, y, Owner::Master));
+        }
+        for &(id, x, y) in hidden {
+            master(
+                &mut b,
+                &m,
+                &Intent::PlaceHidden {
+                    piece: id,
+                    body: piece(x, y, Owner::Master),
+                },
+            );
+        }
+        master(
+            &mut b,
+            &m,
+            &Intent::Initiative {
+                rolls: vec![(1, 12, 6)],
+            },
+        );
+        run(
+            &mut b,
+            &m,
+            Role::Player(7),
+            &Intent::Order { piece: 1, order },
+        );
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let into: Vec<Bump> = events
+            .iter()
+            .filter_map(|e| match &e.kind {
+                EventKind::Bumped { into, .. } => Some(*into),
+                _ => None,
+            })
+            .collect();
+        (into, b.pieces().get(1).map(|q| q.pos))
+    };
+    let approach = Order::Approach {
+        target: 3,
+        speed: 200,
+        jump: false,
+    };
+    let (into, at) = scene(&[(4, 215, 495)], Some((330, 450)), approach);
+    assert!(into.is_empty(), "{into:?} {at:?}");
+    assert!(at.is_some_and(|q| q.x() < 200), "{at:?}");
+    let diagonal = Order::GoTo {
+        dest: p(400, 750),
+        speed: 200,
+        jump: false,
+    };
+    let (into, at) = scene(&[(5, 213, 458), (6, 200, 550)], None, diagonal);
+    assert_eq!(into, vec![Bump::Piece(6)], "{at:?}");
+    let short = Order::GoTo {
+        dest: p(300, 450),
+        speed: 200,
+        jump: false,
+    };
+    let (into, at) = scene(&[(4, 351, 450)], None, short);
+    assert_eq!(at, Some(p(300, 450)));
+    assert_eq!(into, vec![Bump::Piece(4)]);
+}
+
 /// O `esbarrou` da peça barrada que o assentamento do fim tira do lugar: no mundo B, a peça 2 para na escondida 5
 /// em (200, 560), em cima de onde a peça 1 termina, e o assentamento a recua pelo próprio caminho, para longe da
 /// escondida. O esbarrou vem do `hits` do Tick, não do contato no fim.
