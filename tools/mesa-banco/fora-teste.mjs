@@ -18,3 +18,9 @@ caso("o lote é de outro evento (a fora do intervalo): conta como ausente", { as
 caso("não andou, mas chegou lote de outro: nota, sem falha", { aseqAntes: 6, aseqDepois: 6, lotes: [{ a: 6, w: 1100 }], chegou: true, marca: 25000 }, { falhas: 0, via: "pulso", andou: false });
 caso("o aseq não leu: falha", { aseqAntes: null, aseqDepois: null, lotes: [], chegou: true, marca: 1100 }, { falhas: 1, andou: null });
 caso("lote sem o campo a: não casa com evento nenhum", { aseqAntes: 5, aseqDepois: 6, lotes: [{ w: 1200 }], chegou: true, marca: 1300 }, { falhas: 1, via: "pulso", loteMs: null });
+caso("a tela chegou e a marca de tempo não veio: falha de medida", { aseqAntes: 6, aseqDepois: 6, lotes: [], chegou: true, marca: null }, { falhas: 1, telaMs: null });
+caso("o aseq andou 2 (dois lotes): o lote do evento é o que cai no intervalo", { aseqAntes: 6, aseqDepois: 8, lotes: [{ a: 7, w: 1100 }, { a: 8, w: 1150 }], chegou: true, marca: 1300 }, { falhas: 0, via: "lote", loteMs: 100, telaMs: 300 });
+caso("o lote chega antes de a função responder (relógio igual ao do pedido): vale", { aseqAntes: 6, aseqDepois: 7, lotes: [{ a: 7, w: 1000 }], chegou: true, marca: 1100 }, { falhas: 0, via: "lote", loteMs: 0 });
+caso("o lote no limite de 3 s: vale", { aseqAntes: 6, aseqDepois: 7, lotes: [{ a: 7, w: 4000 }], chegou: true, marca: 4100 }, { falhas: 0, via: "lote", loteMs: 3000 });
+caso("o lote com 3001 ms: tarde", { aseqAntes: 6, aseqDepois: 7, lotes: [{ a: 7, w: 4001 }], chegou: true, marca: 4100 }, { falhas: 1, via: "lote" });
+caso("o lote veio e a tela mudou no limite de 3 s dele: vale", { aseqAntes: 6, aseqDepois: 7, lotes: [{ a: 7, w: 1100 }], chegou: true, marca: 4100 }, { falhas: 0, via: "lote" });

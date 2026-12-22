@@ -80,6 +80,8 @@ const POE = ["02-por-a-peca-1", "03-por-a-peca-2", "04-por-a-peca-3"].map((n) =>
 const ESCONDE = JSON.stringify(passo("22-esconder-com-marca"));
 const MOSTRA = JSON.stringify(passo("24-mostrar"));
 const ESCONDE_SEM_MARCA = JSON.stringify(passo("23-esconder-de-novo"));
+// uma peça de jogador posta à vista (as peças 1 e 2 deram lote quando entraram): muda a vista dos jogadores, o `aseq` anda
+const POE_A_VISTA = JSON.stringify(passo("42-por-a-peca-6"));
 const mapaTexto = readFileSync(`${fixtures}/mapa.json`, "utf8");
 
 let mesa = null;
@@ -165,7 +167,10 @@ try {
     return v.status === 200 && Number.isInteger(v.corpo?.aseq) ? v.corpo.aseq : null;
   };
   const lotesDesde = (n) => page.eval(`window.__canal.slice(${n}).filter((f) => f.canalEvento === "lote").map((f) => ({ a: f.a, w: f.w }))`);
-  for (const [i, texto] of [ESCONDE, MOSTRA, ESCONDE_SEM_MARCA, MOSTRA].entries()) {
+  // o primeiro mexe na vista dos jogadores (o lote tem de chegar pelo canal); os outros mexem só na peça 3, que está fora
+  // da vista deles (sem lote, pelo desenho: a tela os pega no pulso)
+  let andaram = 0;
+  for (const [i, texto] of [POE_A_VISTA, ESCONDE, MOSTRA, ESCONDE_SEM_MARCA, MOSTRA].entries()) {
     const antes = await estado();
     const aseqAntes = await aseqDosJogadores();
     const quadros = await page.eval("window.__canal.length");
@@ -182,9 +187,11 @@ try {
       await sleep(50);
       lotes = await lotesDesde(quadros);
     }
-    const chegou = ok && (await page.waitFor(`JSON.parse(window.centelhaMesa.estado()).seq >= ${seq}`, andou ? ESPERA_CANAL_MS : ESPERA_PULSO_MS).then(() => true, () => false));
+    // a espera é pela marca de tempo da própria página (o poller de 10 ms), não pelo estado: assim o tempo nunca fica sem leitura
+    const chegou = ok && (await page.waitFor(`window.__marcas.some(([sq]) => sq >= ${seq})`, andou ? ESPERA_CANAL_MS : ESPERA_PULSO_MS).then(() => true, () => false));
     lotes = await lotesDesde(quadros);
     const marca = chegou ? (await page.eval("window.__marcas")).find(([sq]) => sq >= seq)?.[1] ?? null : null;
+    if (andou) andaram += 1;
     const v = julgar({ aseqAntes, aseqDepois, lotes, t0, chegou: !!chegou, marca, seq });
     if (v.via && v.telaMs !== null) tempos[v.via].push(v.telaMs);
     const partes = [
@@ -199,6 +206,8 @@ try {
     if (!ok || !chegou) console.log(`       a tela estava no evento ${antes.seq}, a função deu ${JSON.stringify(r.corpo)?.slice(0, 200)}`);
     await sleep(300);
   }
+
+  conferir(andaram > 0, `pelo menos um evento de outra tela mexeu na vista dos jogadores (o aseq andou em ${andaram}), e assim o caminho do lote foi exercido`);
 
   // ---- o estado da tela é o do banco
   s = await estado();
