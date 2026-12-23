@@ -2423,6 +2423,7 @@ impl App {
             board::Outcome::Over => "passa",
             board::Outcome::Refused(_) => "recusado",
             board::Outcome::NoRoom(_) => "sem_lugar",
+            board::Outcome::OnAlly => "sobre_aliado",
             board::Outcome::NoPath => "sem_caminho",
             board::Outcome::Climb(_) => "subida_recusada",
             board::Outcome::Jump => "salto",

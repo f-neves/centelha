@@ -18,6 +18,9 @@
 //!    FAH igual, as duas recuam juntas, cada uma pelo próprio caminho, até encostar.
 //! 4. Uma segue a outra (`Order::Follow`): mira a posição do alvo no começo do Tick e para ao encostar.
 //!
+//! Atravessar (combate, no livro): a aliada de pé deixa passar, parada ou não, e quem pararia sobre uma que não andou
+//! recua pelo próprio caminho até o último ponto livre. A inimiga de pé barra. A caída, de qualquer lado, não barra.
+//!
 //! O destino de `Approach` e de `Follow` é a posição do alvo no começo do Tick; a distância de parada é medida
 //! ao longo do caminho, contra onde o alvo está no mesmo instante. A busca do encontro mede em 1/16 de
 //! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
@@ -597,7 +600,7 @@ impl Track {
                 }
             }
         }
-        cap = self.last_free((radius, height), field, cap, &|spent| spent);
+        cap = self.last_free((radius, height), field, cap, &|spent| spent, &mut |_| true);
         if jump
             && let (Some((li, _, Some(edge))), Some(ground)) = (limit, field.ground)
             && let Some(leap) = self.leap(radius, height, field.walls, ground, (li, edge), cap)
@@ -610,13 +613,15 @@ impl Track {
 
     /// O último instante até `u` cujo ponto inteiro a reta do começo do trecho alcança sem invadir muro nem subir ou
     /// descer demais: o ponto exato passa, mas o arredondado pode ficar a menos de 1 cm dentro de um muro. `spent` dá o
-    /// gasto do instante, e não diminui com ele. Anda para trás de ponto em ponto; o começo do trecho sempre alcança.
+    /// gasto do instante, e não diminui com ele, e `clear` recusa o ponto por outro motivo (uma peça ali). Anda
+    /// para trás de ponto em ponto; o começo do trecho sempre alcança.
     fn last_free(
         &self,
         (radius, height): (i32, i32),
         field: Field<'_>,
         mut u: u64,
         spent: &dyn Fn(u64) -> u64,
+        clear: &mut dyn FnMut(Point) -> bool,
     ) -> u64 {
         while let Some((i, walked)) = self.locate(spent(u)) {
             let at = self.at_cost(spent(u));
@@ -627,13 +632,14 @@ impl Track {
                     == 0
             };
             let (from, to) = (self.points[i], self.points[i + 1]);
-            if u == 0
-                || (whole(from.x(), to.x()) && whole(from.y(), to.y()))
-                || (check_path(radius, &[from, at], field.walls, &[], &[]).is_ok()
-                    && field
-                        .ground
-                        .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
-            {
+            let reached = || {
+                (whole(from.x(), to.x()) && whole(from.y(), to.y()))
+                    || (check_path(radius, &[from, at], field.walls, &[], &[]).is_ok()
+                        && field
+                            .ground
+                            .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
+            };
+            if u == 0 || (reached() && clear(at)) {
                 break;
             }
             // o maior instante antes deste ponto: dentro do trecho a posição só anda para a frente, então a busca corta ao
@@ -975,6 +981,13 @@ pub fn resolve_tick_full(
         })
         .collect();
 
+    // a aliada de pé deixa passar (o livro, Atravessar o espaço de outra criatura), salvo a que a ordem mira
+    let mut aims: Vec<Option<usize>> = vec![None; all.len()];
+    for &(i, order, _) in &moving {
+        aims[i] = stop_distance(order, &all[i]).and_then(|(target, _)| index(target));
+    }
+    let lets_pass = |i: usize, j: usize| all[i].side == all[j].side && aims[i] != Some(j);
+
     // o que cada uma tem à frente, contra as paradas que já se conhecem: a parada mais cedo, e as coladas
     let mut ahead: Vec<Option<Ahead>> = vec![None; all.len()];
     let mut glued: Vec<Vec<usize>> = vec![Vec::new(); all.len()];
@@ -1027,7 +1040,10 @@ pub fn resolve_tick_full(
                     let within = |v: i32, lo: i32, hi: i32| {
                         (i64::from(lo) - pad..=i64::from(hi) + pad).contains(&i64::from(v))
                     };
-                    j != i && within(snapshot[j].x(), x0, x1) && within(snapshot[j].y(), y0, y1)
+                    j != i
+                        && !lets_pass(i, j)
+                        && within(snapshot[j].x(), x0, x1)
+                        && within(snapshot[j].y(), y0, y1)
                 }));
             }
             for j in check {
@@ -1157,6 +1173,7 @@ pub fn resolve_tick_full(
                     field,
                     u64::try_from(reached).unwrap_or(0),
                     &|u| track.spent_at(i64::try_from(u).unwrap_or(0), units),
+                    &mut |_| true,
                 );
                 progress[i] = i64::try_from(back).unwrap_or(reached);
                 cur[i] = track.at(progress[i], units);
@@ -1167,7 +1184,7 @@ pub fn resolve_tick_full(
         }
     }
     // o gasto final de cada uma; quem saltou e foi parado antes do pouso fica na beira
-    let spent: Vec<u64> = tracks
+    let mut spent: Vec<u64> = tracks
         .iter()
         .zip(&progress)
         .map(|(t, &u)| {
@@ -1185,6 +1202,7 @@ pub fn resolve_tick_full(
             cur[i] = t.at_cost(spent[i]);
         }
     }
+    let mut pushes = step_back(&all, field, &tracks, &mut spent, &mut cur);
     // o caminho que cada uma andou, para o recuo do assentamento ser pelo próprio caminho
     let mut trails: Vec<Trail> = tracks
         .iter()
@@ -1194,7 +1212,7 @@ pub fn resolve_tick_full(
             Trail::new(t.as_ref().map_or_else(|| vec![b.pos], |t| t.walked_path(s)))
         })
         .collect();
-    let pushes = settle(&all, field, &mut trails, &mut cur);
+    pushes.extend(settle(&all, field, &mut trails, &mut cur));
     let mut drops = BTreeMap::new();
     if let Some(ground) = field.ground {
         for (i, t) in tracks.iter().enumerate() {
@@ -1235,6 +1253,62 @@ pub fn resolve_tick_full(
         hits,
         pushes,
     }
+}
+
+/// Ninguém termina o movimento sobre uma aliada (o livro, Atravessar o espaço de outra criatura): quem parou sobre
+/// uma do mesmo lado que não andou recua pelo próprio caminho até o último ponto a 2 cm ou mais de encostar nas
+/// aliadas de pé que não andaram. As que andaram ficam para o assentamento. Quem saltou e recua fica na beira ou
+/// antes dela.
+///
+/// A inimiga não entra na conta: o caminho até a parada já não invade nenhuma, e a que ficou rente, sem barrar, não
+/// pode mudar onde a peça para (o grupo pode não a ver).
+///
+/// Devolve, de cada lugar que a peça deixou, as aliadas que a tiraram dele.
+fn step_back(
+    all: &[Body],
+    field: Field<'_>,
+    tracks: &[Option<Track>],
+    spent: &mut [u64],
+    cur: &mut [Point],
+) -> Vec<(usize, Vec<usize>)> {
+    let still: Vec<usize> = (0..all.len())
+        .filter(|&j| all[j].standing && cur[j] == all[j].pos)
+        .collect();
+    let mut left = Vec::new();
+    for (i, me) in all.iter().enumerate() {
+        let (Some(track), false) = (tracks[i].as_ref(), cur[i] == me.pos || !me.standing) else {
+            continue;
+        };
+        let end = cur[i];
+        // as aliadas paradas que a peça invade em `q`; fora do fim, contam as que ficam a menos de 2 cm de encostar
+        let near = |q: Point| -> Vec<usize> {
+            let cm = if q == end { 0 } else { 2 };
+            let close = |j: usize| {
+                let x = i128::from(q.x()) - i128::from(cur[j].x());
+                let y = i128::from(q.y()) - i128::from(cur[j].y());
+                let reach = i128::from(me.radius) + i128::from(all[j].radius) + cm;
+                x * x + y * y < reach * reach
+            };
+            let friend = |&j: &usize| all[j].side == me.side && close(j);
+            still.iter().copied().filter(friend).collect()
+        };
+        let over = near(end);
+        if over.is_empty() {
+            continue;
+        }
+        left.push((i, over));
+        let top = track.jump.map_or(spent[i], |j| spent[i].min(j.pre));
+        spent[i] = track.last_free((me.radius, me.height), field, top, &|s| s, &mut |q| {
+            let by = near(q);
+            let free = by.is_empty();
+            if !free && left.last().is_none_or(|(_, last)| *last != by) {
+                left.push((i, by));
+            }
+            free
+        });
+        cur[i] = track.at_cost(spent[i]);
+    }
+    left
 }
 
 /// Duas peças de pé terminam uma sobre a outra: aplica o caso 3 (mesmo destino). Os pares são vistos em ordem

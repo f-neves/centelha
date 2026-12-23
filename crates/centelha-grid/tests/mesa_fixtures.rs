@@ -983,6 +983,28 @@ fn declared(s: &mut Scene) {
         None,
     );
     s.intent("fechar-com-a-divida", "mestre", &Intent::CloseTick, None);
+    // 60 a 62: fora da luta, a peça 6 passa por uma aliada de pé, e não termina sobre ela
+    let near = Intent::Place {
+        piece: 8,
+        body: piece(170, 380, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-8", "mestre", &near, None);
+    let back = |x: i32| Intent::Move {
+        piece: 6,
+        route: vec![p(248, 380), p(x, 380)],
+        expect: p(248, 380),
+    };
+    let on = s.intent(
+        "rota-sobre-a-aliada",
+        "jogador:7",
+        &back(170),
+        Some("sobre_aliado"),
+    );
+    assert_eq!(
+        on["frase"],
+        Value::from("não dá para parar em cima de um aliado")
+    );
+    s.intent("rota-pela-aliada", "jogador:7", &back(100), None);
 }
 
 /// As leituras recusadas, contra o instantâneo do passo 4 do cenário (as três peças postas).
@@ -1554,7 +1576,11 @@ fn previews(s: &Scene) -> BTreeMap<String, String> {
         let n: usize = rest[..2].parse().unwrap_or_else(|_| bad(name));
         let board = Board::decode(&s.snapshots[n - 1]).unwrap_or_else(|e| bad(&format!("{e}")));
         let map_json = board.doors().players_map(&map).0.players_text();
-        // o mapa dos jogadores não muda na partida: vai uma vez, em `mapa-jogadores.json`
+        // o mapa dos jogadores vai uma vez, em `mapa-jogadores.json`, e muda quando a secreta é revelada, no passo 48: as
+        // intenções de depois não têm prévia gravada (o `sobre_aliado` da prévia é do `board_view`)
+        if n > 48 {
+            continue;
+        }
         assert!(players.as_ref().is_none_or(|p| p == &map_json), "{name}");
         players = Some(map_json.clone());
         let mut intent = f["intencao"].clone();

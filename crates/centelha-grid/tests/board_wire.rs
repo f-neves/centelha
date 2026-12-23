@@ -483,6 +483,7 @@ fn the_refusal_codes() {
         Refusal::BadRoute,
         Refusal::InCombat,
         Refusal::Blocked { segment: 0 },
+        Refusal::OnAlly,
         Refusal::TooLong,
         Refusal::Reach,
         Refusal::NeedsPiece,

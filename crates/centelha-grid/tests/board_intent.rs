@@ -402,15 +402,18 @@ fn moving_out_of_combat() {
     )
     .unwrap_or_else(|why| bad(&format!("{why}")));
     assert!(validate(&b, &m, me, &moving(1, &through_door)).is_ok());
-    // a peça de pé barra, a caída não
+    // a peça de pé do outro lado barra, a caída não
     let past_two = [at, p(300, 900)];
+    let mut foe = Board::new(&m, Mode::Pgr);
+    place(&mut foe, &m, 1, piece(300, 300, Owner::Player(7)));
+    place(&mut foe, &m, 2, piece(300, 800, Owner::Master));
     assert_eq!(
-        validate(&b, &m, me, &moving(1, &past_two)),
+        validate(&foe, &m, me, &moving(1, &past_two)),
         Err(Refusal::Blocked { segment: 0 })
     );
     let lying = Piece {
         standing: false,
-        ..piece(300, 800, Owner::Player(8))
+        ..piece(300, 800, Owner::Master)
     };
     let mut fallen = Board::new(&m, Mode::Pgr);
     place(&mut fallen, &m, 1, piece(300, 300, Owner::Player(7)));
