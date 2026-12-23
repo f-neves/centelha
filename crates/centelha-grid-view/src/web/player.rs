@@ -46,6 +46,8 @@ struct Player {
     turning: bool,
     /// A outra peça clicada com uma peça na luta escolhida: os botões de seguir e ir de encontro valem para ela.
     target: Option<u32>,
+    /// O Mestre encerrou o combate: nenhum gesto vale.
+    closed: bool,
     /// Um gesto está com a mesa.
     waiting: bool,
     /// Manda a jogada: o id do pedido e a intenção.
@@ -106,6 +108,7 @@ pub fn open(seat: Seat, play: Play) {
         said_el: by_id(&doc, ids::SAID),
         turning: false,
         target: None,
+        closed: false,
         waiting: false,
         play,
     };
@@ -152,6 +155,29 @@ pub fn settle(said: Option<&str>) {
         a.stage.route_dirty = true;
         a.refresh_panels();
         a.stage.request();
+    });
+}
+
+/// O que se diz ao encerrar e ao reabrir. O aviso da página só aparece e some, e nem todo leitor de tela conta isso; a fala é
+/// uma região que está sempre na página.
+const ENDED: &str = "O Mestre encerrou este combate: nenhum gesto vale.";
+const REOPENED: &str = "O Mestre reabriu este combate.";
+
+/// O combate está encerrado, ou aberto: o aviso, a fala (que troca a do gesto recusado), e os gestos que deixam ou voltam a
+/// valer.
+pub fn closed(closed: bool) {
+    with(|a| {
+        if a.closed == closed {
+            return;
+        }
+        a.closed = closed;
+        a.turning = false;
+        a.target = None;
+        if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
+            let _ = e.toggle_attribute_with_force("hidden", !closed);
+        }
+        a.say(Some(if closed { ENDED } else { REOPENED }));
+        a.changed();
     });
 }
 
@@ -340,9 +366,11 @@ impl Player {
         self.place_marks();
     }
 
-    /// A peça escolhida, se é de quem olha.
+    /// A peça escolhida, se é de quem olha e o combate está aberto: só ela tem gesto.
     fn mine(&self) -> Option<u32> {
-        self.stage.selected_id().filter(|&id| self.seat.is_mine(id))
+        self.stage
+            .selected_id()
+            .filter(|&id| !self.closed && self.seat.is_mine(id))
     }
 
     /// Algo mudou na escolha: a régua e os painéis se refazem.

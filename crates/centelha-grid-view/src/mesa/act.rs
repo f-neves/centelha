@@ -1,0 +1,645 @@
+//! A ação que o Mestre declara por qualquer peça (tarefa 145, F7a): o que cabe na fase dela, a ação do formulário, a
+//! prévia no relógio e as frases do registro. A régua, a recusa e a fase são do motor.
+//!
+//! Três regras do autor, cada uma num lugar só:
+//! 1. a lista das armas do livro com a régua pronta vem no bloco de dados da página (`armas`, em `combat_page`); sem ela, o
+//!    formulário fica com a Corrida, o Salto e a régua digitada;
+//! 2. a peça livre só aparece na lista ([`Table::free`]) e não impede de fechar o Tick (o botão do Tick não a consulta);
+//! 3. o golpe não tem alvo na mesa: quem o diz é a frase do painel, na página.
+
+use centelha_grid::board::{Event, EventKind, Intent};
+use centelha_grid::clock::{Action, ActionKind, Clock, ClockEvent, OffBeat};
+use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
+
+use super::{Table, fita_columns};
+use crate::combat::{self, capital, comma};
+use crate::fita::{self, Declaration, Weapon};
+
+/// Até quantos Ticks adiante a prévia procura o fim da ação.
+const HORIZON: u32 = 60;
+
+/// O que o Mestre escolheu na lista de ações.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Choice {
+    #[default]
+    Nothing,
+    Run,
+    Jump,
+    /// Uma arma do livro, pelo índice na lista da página.
+    Weapon(usize),
+    /// A régua digitada.
+    Other,
+}
+
+impl Choice {
+    /// O valor da opção na lista.
+    pub fn read(value: &str) -> Self {
+        match value {
+            "corrida" => Self::Run,
+            "salto" => Self::Jump,
+            "outra" => Self::Other,
+            n => n.parse().map_or(Self::Nothing, Self::Weapon),
+        }
+    }
+
+    pub fn value(self) -> String {
+        match self {
+            Self::Nothing => String::new(),
+            Self::Run => "corrida".to_owned(),
+            Self::Jump => "salto".to_owned(),
+            Self::Other => "outra".to_owned(),
+            Self::Weapon(i) => i.to_string(),
+        }
+    }
+
+    pub fn strikes(self) -> bool {
+        matches!(self, Self::Weapon(_) | Self::Other)
+    }
+}
+
+/// O formulário da ação. A tela guarda um por peça: ela costuma repetir a mesma arma.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Form {
+    pub choice: Choice,
+    /// A régua digitada: Preparo, Golpes e Recuperação.
+    pub typed: (u32, u32, u32),
+    /// A arma da régua digitada é a distância.
+    pub ranged: bool,
+    pub with: Declaration,
+}
+
+impl Default for Form {
+    fn default() -> Self {
+        Self {
+            choice: Choice::Nothing,
+            typed: (0, 1, 0),
+            ranged: false,
+            with: Declaration {
+                flurry: 1,
+                aim: 0,
+                charge: false,
+            },
+        }
+    }
+}
+
+impl Form {
+    /// A ação, com a recusa da régua em texto; nada enquanto não há escolha.
+    pub fn action(&self, weapons: &[Weapon]) -> Option<Result<Action, String>> {
+        let movement = |kind| {
+            Some(Ok(Action {
+                timing: MOVEMENT_TIMING,
+                kind,
+            }))
+        };
+        let strike = |w: &Weapon, with: Declaration| {
+            Some(fita::timing(w, with).map(|t| fita::strike(t, w, with.charge)))
+        };
+        match self.choice {
+            Choice::Nothing => None,
+            // a régua ainda por digitar não é um erro
+            Choice::Other if self.typed.0 == 0 => None,
+            Choice::Run => movement(ActionKind::Run),
+            Choice::Jump => movement(ActionKind::Jump),
+            Choice::Weapon(i) => strike(weapons.get(i)?, self.with),
+            Choice::Other => strike(
+                &Weapon {
+                    name: String::new(),
+                    line: Ok(self.typed),
+                    flurry_cap: 1,
+                    ranged: self.ranged,
+                    reload: false,
+                },
+                // os golpes já vêm digitados
+                Declaration {
+                    flurry: 1,
+                    ..self.with
+                },
+            ),
+        }
+    }
+
+    /// O nome da arma do livro, para o registro desta tela: o evento guarda só a régua.
+    pub fn weapon<'a>(&self, weapons: &'a [Weapon]) -> Option<&'a str> {
+        match self.choice {
+            Choice::Weapon(i) => weapons.get(i).map(|w| w.name.as_str()),
+            _ => None,
+        }
+    }
+}
+
+/// O que o painel mostra para a peça escolhida.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Acting {
+    /// A situação dela, em frase.
+    pub text: String,
+    /// Está livre: dá para declarar.
+    pub free: bool,
+    /// O motor deixa desistir agora.
+    pub can_give_up: bool,
+}
+
+/// `3`, `3 e 4`, `3, 4 e 5`.
+fn ticks(list: &[u32]) -> String {
+    let words: Vec<String> = list.iter().map(u32::to_string).collect();
+    match words.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} e {last}", rest.join(", ")),
+        _ => words.concat(),
+    }
+}
+
+/// Os golpes que faltam e o Tick em que a peça fica livre, com o relógio andando sozinho.
+fn course(clock: &Clock, piece: u32) -> String {
+    let columns = fita_columns(clock, &[piece], HORIZON);
+    let mut blows = Vec::new();
+    let mut free = None;
+    for c in &columns {
+        match c
+            .cells
+            .first()
+            .copied()
+            .flatten()
+            .map(|c| (c.phase, c.movement))
+        {
+            Some((TimingPhase::Idle, _)) => {
+                free = Some(c.tick);
+                break;
+            }
+            Some((TimingPhase::Blow(_), None)) => blows.push(c.tick),
+            _ => {}
+        }
+    }
+    let free = free.map_or_else(
+        || "livre só bem mais adiante".to_owned(),
+        |t| format!("livre no Tick {t}"),
+    );
+    match blows.as_slice() {
+        [] => free,
+        [one] => format!("golpe no Tick {one}, {free}"),
+        many => format!("golpes nos Ticks {}, {free}", ticks(many)),
+    }
+}
+
+impl Table {
+    /// As peças livres neste Tick: as que ainda podem declarar. A ordem é a do número até as peças terem os atributos da
+    /// ficha, que a ordem de declaração do livro pede.
+    pub fn free(&self) -> Vec<u32> {
+        let clock = self.board().clock();
+        self.ids()
+            .into_iter()
+            .filter(|&id| clock.phase(id) == Some(TimingPhase::Idle))
+            .collect()
+    }
+
+    /// A situação da peça no relógio e o que cabe nela.
+    pub fn acting(&self, id: u32) -> Acting {
+        let clock = self.board().clock();
+        let who = self.label(id);
+        let phase = clock.phase(id);
+        let text = match phase {
+            None => format!("{who} está fora da luta. Para entrar, dê a Iniciativa dela, abaixo."),
+            Some(TimingPhase::OutOfCombat) => match combat::enters_at(self.board(), id) {
+                Some(t) => format!("{who} entra na luta no Tick {t}."),
+                None => format!("{who} ainda não entrou na luta."),
+            },
+            Some(TimingPhase::Idle) => format!("{who} está livre neste Tick."),
+            Some(p) => {
+                let what = match clock.action(id).map(|a| a.kind) {
+                    Some(ActionKind::Run) => "na Corrida",
+                    Some(ActionKind::Jump) => "no Salto",
+                    _ => match p {
+                        TimingPhase::Windup => "no Preparo de um ataque",
+                        TimingPhase::Blow(_) => "no Golpe",
+                        TimingPhase::Recovery => "na Recuperação",
+                        TimingPhase::Debt => "pagando Ticks de ação fora de hora",
+                        _ => "se recuperando de uma queda",
+                    },
+                };
+                format!("{who} está {what}: {}.", course(clock, id))
+            }
+        };
+        Acting {
+            text,
+            free: phase == Some(TimingPhase::Idle),
+            can_give_up: self.preview(&give_up_intent(id)).is_ok(),
+        }
+    }
+
+    /// O que acontece se a peça declarar a ação agora: a frase, e o relógio com ela dentro (nada, se o motor a recusa).
+    pub fn if_declared(&self, piece: u32, action: Action) -> (String, Option<Clock>) {
+        if let Err(why) = self.preview(&declare_intent(piece, action)) {
+            return (format!("{}.", capital(&why.to_string())), None);
+        }
+        // o `validate` já passou pelo mesmo relógio: aqui ele não recusa
+        let mut clock = self.board().clock().clone();
+        let _ = clock.apply(ClockEvent::Declare { piece, action });
+        (
+            format!("Se declarar: {}.", course(&clock, piece)),
+            Some(clock),
+        )
+    }
+}
+
+pub fn declare_intent(piece: u32, action: Action) -> Intent {
+    Intent::Declare { piece, action }
+}
+
+pub fn give_up_intent(piece: u32) -> Intent {
+    Intent::GiveUp { piece }
+}
+
+/// A linha da declaração. `weapon` é o nome da arma, que só a tela que declarou sabe.
+fn declared(piece: u32, action: &Action, weapon: Option<&str>) -> String {
+    let t = action.timing;
+    match action.kind {
+        ActionKind::Run => format!("Peça {piece} declarou a Corrida."),
+        ActionKind::Jump => format!("Peça {piece} declarou o Salto."),
+        ActionKind::Strike { charge, .. } => format!(
+            "Peça {piece} declarou {}{}: Preparo {}, Golpe {}, Recuperação {}.",
+            weapon.map_or_else(|| "um ataque".to_owned(), |w| format!("um ataque com {w}")),
+            if charge { ", em Investida" } else { "" },
+            t.windup(),
+            t.blows(),
+            t.recovery()
+        ),
+    }
+}
+
+/// A linha do registro de um evento do relógio.
+pub(super) fn clock_line(e: &ClockEvent) -> String {
+    let many = |n: u32| {
+        if n == 1 {
+            "1 Tick".to_owned()
+        } else {
+            format!("{n} Ticks")
+        }
+    };
+    let meters = |cm: i32| comma(i64::from(cm), 100, 2);
+    match e {
+        ClockEvent::Declare { piece, action } => declared(*piece, action, None),
+        ClockEvent::GiveUp { piece } => format!("Peça {piece} desistiu da ação."),
+        ClockEvent::OffBeat { piece, what } => match what {
+            OffBeat::Move { cm } => format!("Peça {piece} andou {} m fora de hora.", meters(*cm)),
+            OffBeat::AreaDodge { cm } => {
+                format!(
+                    "Peça {piece} saiu de uma área fora de hora, andando {} m.",
+                    meters(*cm)
+                )
+            }
+            OffBeat::Other { ticks } => {
+                format!(
+                    "Peça {piece} pagou {} por uma ação fora de hora.",
+                    many(*ticks)
+                )
+            }
+        },
+        ClockEvent::Delay { piece, ticks } => {
+            format!("A ação da peça {piece} atrasou {}.", many(*ticks))
+        }
+        ClockEvent::Dropped { piece } => format!("Peça {piece} perdeu a ação no Preparo."),
+        ClockEvent::NoTarget { piece } => format!("Peça {piece} ficou sem alvo no Golpe."),
+        ClockEvent::Fall { piece, rest } => {
+            format!("Peça {piece} caiu, com {} de Recuperação.", many(*rest))
+        }
+    }
+}
+
+/// A declaração que esta tela mandou com uma arma do livro: o evento só guarda a régua, e o nome fica aqui.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    pub piece: u32,
+    pub action: Action,
+    pub weapon: String,
+}
+
+/// A linha da declaração que esta tela mandou, com o nome da arma. Nada para os outros eventos, e nem para a declaração de
+/// outra peça ou de outra ação, que outra tela pode ter feito antes.
+pub fn declared_line(e: &Event, sent: &Sent) -> Option<String> {
+    match &e.kind {
+        EventKind::Clock(ClockEvent::Declare { piece, action })
+            if *piece == sent.piece && *action == sent.action =>
+        {
+            Some(declared(*piece, action, Some(&sent.weapon)))
+        }
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{log_through, map, uid};
+    use super::super::*;
+    use super::*;
+    use centelha_grid::timing::Timing;
+
+    /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, a 2, no Tick 2, e as outras estão fora da luta.
+    fn fight() -> Table {
+        Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap()
+    }
+
+    fn weapons() -> Vec<Weapon> {
+        let one = |name: &str, line, flurry_cap, ranged| Weapon {
+            name: name.to_owned(),
+            line: Ok(line),
+            flurry_cap,
+            ranged,
+            reload: false,
+        };
+        vec![
+            one("Adaga", (2, 1, 1), 3, false),
+            one("Arco", (4, 1, 1), 1, true),
+        ]
+    }
+
+    fn plan(f: &Form) -> Result<Action, String> {
+        f.action(&weapons()).unwrap()
+    }
+
+    fn with(choice: Choice) -> Form {
+        Form {
+            choice,
+            ..Form::default()
+        }
+    }
+
+    fn send(t: &mut Table, intent: &Intent) -> Vec<Event> {
+        let events = t.preview(intent).unwrap();
+        t.take_fresh(events).unwrap()
+    }
+
+    /// As intenções saem byte a byte como as das fixtures do motor.
+    #[test]
+    fn the_gestures_are_the_intents_of_the_engine() {
+        let read = |n: &str| {
+            std::fs::read_to_string(format!(
+                "{}/../centelha-grid/tests/fixtures/mesa/intencoes/{n}.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap()
+        };
+        let f = Form {
+            typed: (2, 1, 2),
+            ..with(Choice::Other)
+        };
+        let i = declare_intent(1, plan(&f).unwrap());
+        assert_eq!(intent_text(&i).unwrap(), read("declarar").trim());
+        assert_eq!(
+            intent_text(&give_up_intent(1)).unwrap(),
+            read("desistir").trim()
+        );
+    }
+
+    #[test]
+    fn the_choice_goes_to_the_list_and_back() {
+        for c in [
+            Choice::Nothing,
+            Choice::Run,
+            Choice::Jump,
+            Choice::Other,
+            Choice::Weapon(0),
+            Choice::Weapon(41),
+        ] {
+            assert_eq!(Choice::read(&c.value()), c);
+        }
+        assert_eq!(Choice::read("-1"), Choice::Nothing);
+        assert!(with(Choice::Nothing).action(&weapons()).is_none());
+        assert!(with(Choice::Weapon(9)).action(&weapons()).is_none());
+    }
+
+    #[test]
+    fn the_form_makes_the_line_of_the_book() {
+        let line = |a: Action| (a.timing.windup(), a.timing.blows(), a.timing.recovery());
+        let mut f = with(Choice::Weapon(0));
+        assert_eq!(line(plan(&f).unwrap()), (2, 1, 1));
+        assert_eq!(f.weapon(&weapons()), Some("Adaga"));
+        // a Rajada e o Mirar são contas do motor
+        f.with.flurry = 3;
+        f.with.aim = 2;
+        let t = Timing::new(2, 1, 1)
+            .unwrap()
+            .flurry(3, 3)
+            .unwrap()
+            .aim(2)
+            .unwrap();
+        assert_eq!(plan(&f).unwrap().timing, t);
+        f.with.flurry = 4;
+        assert!(plan(&f).is_err(), "passou do teto da arma");
+        // a digitada traz os golpes nela: a Rajada que ficou no campo da outra arma não conta
+        f.choice = Choice::Other;
+        f.typed = (3, 2, 2);
+        f.with.aim = 0;
+        assert_eq!(line(plan(&f).unwrap()), (3, 2, 2));
+        assert_eq!(f.weapon(&weapons()), None);
+        f.typed = (0, 1, 0);
+        assert!(
+            f.action(&weapons()).is_none(),
+            "o Preparo ainda por digitar"
+        );
+        f.typed = (1, 0, 0);
+        assert!(plan(&f).is_err(), "sem Golpe");
+        assert_eq!(plan(&with(Choice::Run)).unwrap().kind, ActionKind::Run);
+        assert_eq!(plan(&with(Choice::Jump)).unwrap().kind, ActionKind::Jump);
+    }
+
+    #[test]
+    fn the_panel_says_where_the_piece_is_and_what_fits() {
+        let mut t = fight();
+        let see = |t: &Table, id| {
+            let a = t.acting(id);
+            (a.text, a.free, a.can_give_up)
+        };
+        assert_eq!(t.free(), vec![1, 3]);
+        assert_eq!(
+            see(&t, 1),
+            ("Peça 1 está livre neste Tick.".to_owned(), true, false)
+        );
+        assert_eq!(
+            see(&t, 2),
+            ("Peça 2 entra na luta no Tick 2.".to_owned(), false, false)
+        );
+        let before = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        assert_eq!(
+            see(&before, 1),
+            (
+                "Peça 1 está fora da luta. Para entrar, dê a Iniciativa dela, abaixo.".to_owned(),
+                false,
+                false
+            )
+        );
+        assert_eq!(before.free(), Vec::<u32>::new());
+
+        // a adaga: Preparo 1 e 2, Golpe 3, Recuperação 4, livre no 5
+        let dagger = plan(&with(Choice::Weapon(0))).unwrap();
+        let (text, clock) = t.if_declared(1, dagger);
+        assert_eq!(text, "Se declarar: golpe no Tick 3, livre no Tick 5.");
+        let ahead = fita_columns(&clock.unwrap(), &[1], 5);
+        assert_eq!(t.free(), vec![1, 3], "a prévia não muda nada");
+        send(&mut t, &declare_intent(1, dagger));
+        // e o que se viu é o que acontece
+        assert_eq!(fita_columns(t.board().clock(), &[1], 5), ahead);
+        assert_eq!(t.free(), vec![3]);
+        assert_eq!(
+            see(&t, 1),
+            (
+                "Peça 1 está no Preparo de um ataque: golpe no Tick 3, livre no Tick 5.".to_owned(),
+                false,
+                true
+            )
+        );
+        let (why, none) = t.if_declared(1, dagger);
+        assert!(
+            none.is_none() && why.starts_with("Só quem está livre declara"),
+            "{why}"
+        );
+        send(&mut t, &close_tick_intent());
+        send(&mut t, &close_tick_intent());
+        assert_eq!(
+            see(&t, 1),
+            (
+                "Peça 1 está no Golpe: golpe no Tick 3, livre no Tick 5.".to_owned(),
+                false,
+                false
+            )
+        );
+        send(&mut t, &close_tick_intent());
+        assert_eq!(
+            see(&t, 1),
+            (
+                "Peça 1 está na Recuperação: livre no Tick 5.".to_owned(),
+                false,
+                false
+            )
+        );
+    }
+
+    #[test]
+    fn who_gives_up_is_free_and_does_not_attack_in_the_same_tick() {
+        let mut t = fight();
+        let dagger = plan(&with(Choice::Weapon(0))).unwrap();
+        send(&mut t, &declare_intent(1, dagger));
+        send(&mut t, &give_up_intent(1));
+        assert_eq!(t.free(), vec![1, 3]);
+        assert_eq!(
+            t.if_declared(1, dagger).0,
+            "Quem desistiu não ataca no mesmo Tick."
+        );
+        let run = plan(&with(Choice::Run)).unwrap();
+        assert_eq!(t.if_declared(1, run).0, "Se declarar: livre no Tick 4.");
+        send(&mut t, &declare_intent(1, run));
+        assert!(t.acting(1).text.contains("está na Corrida") && t.acting(1).can_give_up);
+        let jump = plan(&with(Choice::Jump)).unwrap();
+        send(&mut t, &declare_intent(3, jump));
+        assert!(t.acting(3).text.contains("está no Salto") && !t.acting(3).can_give_up);
+    }
+
+    #[test]
+    fn a_flurry_names_each_blow() {
+        let mut f = with(Choice::Weapon(0));
+        f.with.flurry = 3;
+        let (text, _) = fight().if_declared(1, plan(&f).unwrap());
+        assert_eq!(
+            text,
+            "Se declarar: golpes nos Ticks 3, 4 e 5, livre no Tick 9."
+        );
+        assert_eq!(
+            (ticks(&[]), ticks(&[2]), ticks(&[2, 3])),
+            (String::new(), "2".into(), "2 e 3".into())
+        );
+    }
+
+    #[test]
+    fn the_log_tells_each_clock_event() {
+        let mut t = fight();
+        let mut f = with(Choice::Weapon(0));
+        f.with.charge = true;
+        let e = send(&mut t, &declare_intent(1, plan(&f).unwrap())).remove(0);
+        assert_eq!(
+            t.line(e.seq).0,
+            "Peça 1 declarou um ataque, em Investida: Preparo 2, Golpe 1, Recuperação 1."
+        );
+        let sent = Sent {
+            piece: 1,
+            action: plan(&f).unwrap(),
+            weapon: "Adaga".to_owned(),
+        };
+        // a de outra peça, ou com outra régua, não leva o nome desta
+        let other = Sent {
+            piece: 3,
+            ..sent.clone()
+        };
+        assert_eq!(declared_line(&e, &other), None);
+        let run = Sent {
+            action: plan(&with(Choice::Run)).unwrap(),
+            ..sent.clone()
+        };
+        assert_eq!(declared_line(&e, &run), None);
+        assert_eq!(
+            declared_line(&e, &sent).unwrap(),
+            "Peça 1 declarou um ataque com Adaga, em Investida: Preparo 2, Golpe 1, Recuperação 1."
+        );
+        let e = send(&mut t, &give_up_intent(1)).remove(0);
+        assert_eq!(declared_line(&e, &sent), None);
+        assert_eq!(t.line(e.seq).0, "Peça 1 desistiu da ação.");
+        for (e, want) in [
+            (
+                ClockEvent::OffBeat {
+                    piece: 2,
+                    what: OffBeat::Move { cm: 150 },
+                },
+                "Peça 2 andou 1,50 m fora de hora.",
+            ),
+            (
+                ClockEvent::OffBeat {
+                    piece: 2,
+                    what: OffBeat::AreaDodge { cm: 90 },
+                },
+                "Peça 2 saiu de uma área fora de hora, andando 0,90 m.",
+            ),
+            (
+                ClockEvent::OffBeat {
+                    piece: 2,
+                    what: OffBeat::Other { ticks: 1 },
+                },
+                "Peça 2 pagou 1 Tick por uma ação fora de hora.",
+            ),
+            (
+                ClockEvent::Delay { piece: 2, ticks: 3 },
+                "A ação da peça 2 atrasou 3 Ticks.",
+            ),
+            (
+                ClockEvent::Dropped { piece: 2 },
+                "Peça 2 perdeu a ação no Preparo.",
+            ),
+            (
+                ClockEvent::NoTarget { piece: 2 },
+                "Peça 2 ficou sem alvo no Golpe.",
+            ),
+            (
+                ClockEvent::Fall { piece: 2, rest: 2 },
+                "Peça 2 caiu, com 2 Ticks de Recuperação.",
+            ),
+        ] {
+            assert_eq!(event_line(&EventKind::Clock(e)), want);
+        }
+    }
+
+    /// O servidor de mentira roda a mesma chamada da função: o que a tela prevê é o que ele grava.
+    #[test]
+    fn the_server_records_what_the_screen_foresaw() {
+        let mut t = fight();
+        let f = FakeServer::new(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let dagger = plan(&with(Choice::Weapon(0))).unwrap();
+        for (n, i) in [declare_intent(3, dagger), give_up_intent(3)]
+            .iter()
+            .enumerate()
+        {
+            let text = intent_text(i).unwrap();
+            let Ok(Reply::Events { events, hash, .. }) = read_reply(&f.answer(&text, &uid(n)))
+            else {
+                panic!("recusado");
+            };
+            t.take_fresh(events).unwrap();
+            assert_eq!(t.hash_text(), hash);
+        }
+    }
+}
