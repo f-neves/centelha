@@ -128,6 +128,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
     - **O que o servidor manda:** o motor diz quais peças a audiência vê. O servidor junta o nome e a arte só dessas.
     - **O nome que os jogadores veem de uma peça do Mestre** (resposta do autor). Por peça, o Mestre escolhe: o nome oculto, o nome da criatura no bestiário ou um nome escrito por ele. Com o nome oculto, a peça vai sem nome. Não há nome automático ("Criatura 1"): se a tela precisar distinguir duas peças sem nome, isso é da tela, não do servidor. É do servidor e da tela; o motor não muda.
     - **A arte que os jogadores veem** (resposta do autor): como o nome. Por peça, o Mestre escolhe entre a arte oculta (uma silhueta genérica), a do bestiário ou outra imagem.
+    - **A peça de um jogador** (resposta do autor, 23/12/2026): o mesmo vale para ela. Só o Mestre dá o nome e a arte, por ora, e o grupo inteiro os vê. Sem nome, a tela segue com "Sua peça" e "Do grupo"; com nome, a do dono mostra "Nome (você)". O nome não vem da ficha: num disfarce, o Mestre escreve outro.
 
 11. **A recusa pelo que o jogador vê** (CB8). O `validate` do jogador passa a conferir o caminho contra a vista do grupo. É da fatia c.
     - **A escondida no caminho** (resposta do autor): por padrão, a peça do jogador anda até encostar na escondida e para, como numa colisão, e a escondida não aparece. Parar já diz que há algo ali, e o autor aceitou.
