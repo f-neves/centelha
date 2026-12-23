@@ -3076,6 +3076,42 @@ proptest! {
         }
     }
 }
+/// O esbarrou é a escondida do primeiro passo que bate, mesmo de número maior (ADR 0018, item 11): a rota da 20
+/// sobe de (150, 450); a 6, à frente em (150, 300), bate no passo de y 350, e a 5, de lado em (199, 335), bate no
+/// passo seguinte, de y 349. A peça para a 2 cm ou mais de encostar na 6.
+#[test]
+fn the_bump_is_the_first_step() {
+    let Some((m, b)) = hidden_world(&[(199, 335), (150, 300)]) else {
+        panic!("a cena");
+    };
+    let got = walk_20(&b, &m, &[p(150, 450), p(150, 200)]);
+    assert!(
+        matches!(
+            got.as_deref(),
+            Ok([EventKind::Moved { path, .. }, EventKind::Bumped { into: Bump::Piece(6), pos, .. }])
+                if path.last() == Some(pos) && (351..=353).contains(&pos.y()) && pos.x() == 150
+        ),
+        "{got:?}"
+    );
+    // sem a 6, a 5 bate um passo depois
+    let Some((m, b)) = hidden_world(&[(199, 335)]) else {
+        panic!("a cena");
+    };
+    let got = walk_20(&b, &m, &[p(150, 450), p(150, 200)]);
+    assert!(
+        matches!(
+            got.as_deref(),
+            Ok([
+                _,
+                EventKind::Bumped {
+                    into: Bump::Piece(5),
+                    ..
+                }
+            ])
+        ),
+        "{got:?}"
+    );
+}
 /// A medida do resíduo das rentes (ADR 0018, item 11): 30.000 sorteios fixos da rota da 20 que bate numa escondida
 /// adiante, com uma ou duas rentes antes dela, do mesmo lado ou dos dois, de 0 a 1,3 cm de encostar. Fora das que
 /// barram também (a rota passa a menos de 1 cm de encostar nela antes de a outra barrar), os eventos com as rentes
