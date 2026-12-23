@@ -118,7 +118,7 @@ fn HowToUse() -> impl IntoView {
             <ul>
                 <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique com o botão da direita, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
-                <li><b>"A ordem vale um Tick só: "</b>"se a peça não chegou, dê outra ordem no Tick seguinte. A régua diz quanto ela anda agora."</li>
+                <li><b>"A ordem vale um Tick só: "</b>"se a peça não chegou, dê outra ordem no Tick seguinte. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela, e ela precisa alcançar. O botão “Porta pelo Mestre” abre de qualquer lugar."</li>
                 <li><b>"Pôr, Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>

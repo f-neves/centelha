@@ -829,8 +829,9 @@ pub fn event_line(k: &EventKind) -> String {
             refused,
             ..
         } => {
-            let mut t = if positions.is_empty() && refused.is_empty() {
-                format!("Tick {tick} fechado: nenhuma peça tinha ordem")
+            // só quem saiu do lugar está em `positions`: quem tinha ordem e não andou não aparece aqui
+            let mut t = if positions.is_empty() {
+                format!("Tick {tick} fechado: nenhuma peça andou")
             } else {
                 format!("Tick {tick} fechado: {} peça(s) andaram", positions.len())
             };
