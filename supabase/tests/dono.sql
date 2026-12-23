@@ -12,17 +12,21 @@
 \set mesa     '''bbbbbbbb-9999-0000-0000-000000000001'''
 \set mesab    '''bbbbbbbb-9999-0000-0000-000000000002'''
 \set mapa     '''cccccccc-9999-0000-0000-000000000001'''
+\set mapab    '''cccccccc-9999-0000-0000-000000000002'''
 \set c1       '''dddddddd-9999-0000-0000-000000000001'''
+\set c2       '''dddddddd-9999-0000-0000-000000000002'''
 
 reset role;
 select t.jwt(null);
 insert into auth.users (id) values (:mestre), (:ja), (:jb), (:jc);
 insert into public.mesas (id, nome, mestre_id) values (:mesa, 'Mesa do dono', :mestre), (:mesab, 'Outra', :mestre);
 insert into public.mesa_membros (mesa_id, user_id, papel) values
-  (:mesa, :mestre, 'mestre'), (:mesa, :ja, 'jogador'), (:mesa, :jb, 'jogador'), (:mesab, :jc, 'jogador'), (:mesab, :ja, 'jogador');
+  (:mesa, :mestre, 'mestre'), (:mesa, :ja, 'jogador'), (:mesa, :jb, 'jogador'), (:mesab, :jc, 'jogador'), (:mesab, :ja, 'jogador'), (:mesab, :jb, 'jogador');
 insert into public.grid_jogador (mesa_id, n, usuario) values (:mesa, 1, :ja), (:mesa, 2, :jb), (:mesab, 3, :jc), (:mesab, 4, :ja);
-insert into public.grid_mapa (id, mesa_id, nome, texto, criado_por) values (:mapa, :mesa, 'Sala', '{"v":4}', :mestre);
-select t.combate(:c1, :mesa, :mapa, :mestre);
+insert into public.grid_mapa (id, mesa_id, nome, texto, criado_por) values
+  (:mapa, :mesa, 'Sala', '{"v":4}', :mestre), (:mapab, :mesab, 'Sala', '{"v":4}', :mestre);
+-- A outra mesa também tem combate: o N dela não pode valer aqui por causa dele.
+select t.combate(:c1, :mesa, :mapa, :mestre), t.combate(:c2, :mesab, :mapab, :mestre);
 
 -- Grava os eventos a partir do `seq` de agora, como o servidor: `entrou`, ou o erro.
 create or replace function t.grava_dono(p_id uuid, variadic p_eventos jsonb[]) returns text language plpgsql as $$
@@ -51,7 +55,7 @@ select t.ok(t.grava_dono(gen_random_uuid(), t.peca(5, '1'), t.peca(6, '9')) = '2
   and (select seq = :antes and (select count(*) from public.grid_evento where combate_id = :c1) = :antes
          from public.grid_combate where id = :c1), 'um dono ruim recusa a gravação inteira');
 
--- Quem sai: a peça dele fica, e o que não é peça nova segue; peça nova, não.
+-- Quem sai (e segue jogador na outra mesa): a peça dele fica, e o que não é peça nova segue; peça nova, não.
 select t.grava_dono(t.uid(9901), t.peca(7, '2')) as posta \gset
 delete from public.mesa_membros where mesa_id = :mesa and user_id = :jb;
 select t.ok(:'posta' = 'entrou' and t.poe_de('2') = '23503: dono_invalido', 'a de quem saiu da mesa não entra');

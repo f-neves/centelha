@@ -434,6 +434,29 @@ Deno.test("a peça de quem não é jogador da mesa é recusada com a frase, sem 
   }
 });
 
+Deno.test("a recusa do dono pede o código e a mensagem do banco: só um dos dois é uma falha, 500", async () => {
+  const c = await cena();
+  try {
+    const nucleo = c.deps.nucleo;
+    const casos: [string, string, number][] = [
+      ["23503", "grid_anexar_com_mapa: dono_invalido", 200],
+      ["23503", 'grid_anexar_com_mapa: violates foreign key constraint "segredo"', 500],
+      ["XX000", "grid_anexar_com_mapa: dono_invalido", 500],
+    ];
+    for (const [codigo, mensagem, status] of casos) {
+      c.deps.nucleo = { ...nucleo, banco: { ...nucleo.banco, anexar: () => Promise.reject(new ErroBanco(409, codigo, mensagem)) } };
+      await comErros(async () => {
+        const r = await chamar(c.url, c.jwt.mestre, { acao: "intencao", combate: c.combate, id: crypto.randomUUID() }, JSON.stringify(PECA_1));
+        const esperado = status === 200 ? "dono_invalido" : "erro_interno";
+        assertEquals([r.status, r.corpo.recusa ?? r.corpo.erro], [status, esperado], `${codigo} ${mensagem}`);
+        assert(!r.texto.includes("segredo"), r.texto);
+      });
+    }
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("o limite: o décimo primeiro pedido seguido dá 429, as recusas contam, e o outro jogador segue", async () => {
   const c = await cena();
   try {
