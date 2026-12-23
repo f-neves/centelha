@@ -6,15 +6,16 @@ funcoes(assinatura, quem) as (values
   ('public.grid_encerrar_combate(uuid,boolean)', 'authenticated'),
   ('public.grid_combates_da_mesa(uuid)', 'authenticated'),
   ('public.grid_mostrar_combate(uuid,text)', 'authenticated'),
-  ('public.grid_teto_da_mesa()', 'ninguem'),
+  ('public.grid_confere_teto_dos_combates(uuid,text)', 'ninguem'),
+  ('public.grid_teto_ao_abrir()', 'ninguem'),
   ('public.grid_recusa_encerrado()', 'ninguem'),
   ('public.grid_so_no_aberto()', 'ninguem')),
 -- O trecho que a função de `grid-combates.sql` não tem.
 trocadas(assinatura, trecho) as (values
   ('public.grid_combates_da_mesa(uuid)', '''encerrado'', s.encerrado'),
-  ('public.grid_mostrar_combate(uuid,text)', 'combate_encerrado'),
-  ('public.grid_teto_da_mesa()', 'encerrado_em is null')),
+  ('public.grid_mostrar_combate(uuid,text)', 'combate_encerrado')),
 gatilhos(tabela, gatilho, definicao) as (values
+  ('grid_combate', 'grid_combate_teto', '%AFTER INSERT ON public.grid_combate REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION %grid_teto_ao_abrir()'),
   ('grid_combate', 'grid_combate_encerrado', '%BEFORE UPDATE OF seq ON public.grid_combate FOR EACH ROW WHEN ((old.encerrado_em IS NOT NULL)) EXECUTE FUNCTION %grid_recusa_encerrado()'),
   ('grid_aparencia', 'grid_aparencia_encerrado', '%AFTER INSERT OR DELETE OR UPDATE ON public.grid_aparencia FOR EACH ROW EXECUTE FUNCTION %grid_so_no_aberto()'),
   ('grid_anotacao', 'grid_anotacao_encerrado', '%AFTER INSERT OR DELETE OR UPDATE ON public.grid_anotacao FOR EACH ROW EXECUTE FUNCTION %grid_so_no_aberto()'))
@@ -60,4 +61,8 @@ union all
 select 'a marca da lista bate com o combate em todas as linhas',
        not exists (select 1 from public.grid_combate_mostrado s join public.grid_combate c on c.id = s.combate_id
                     where s.encerrado <> (c.encerrado_em is not null))
+union all
+select 'nenhuma mesa passa de 100 combates abertos ou de 1000 no total',
+       not exists (select 1 from public.grid_combate c group by c.mesa_id
+                   having count(*) filter (where c.encerrado_em is null) > 100 or count(*) > 1000)
 order by 1;

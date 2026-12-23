@@ -8,7 +8,7 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 
 | chamada | URL | corpo | resposta |
 |---|---|---|---|
-| abrir o combate | `?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr` (ou `simplificado`) | vazio | 201 `{"combate","seq":0,"hash"}`, ou 200 `{"recusa","frase"}` (mapa que o motor não lê), ou 413 `combates_demais` (a mesa já tem 100 abertos) |
+| abrir o combate | `?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr` (ou `simplificado`) | vazio | 201 `{"combate","seq":0,"hash"}`, ou 200 `{"recusa","frase"}` (mapa que o motor não lê), ou 413 `combates_demais` (a mesa já tem 100 abertos, ou 1000 contando os encerrados) |
 | o nome e a arte de uma peça | `?acao=aparencia&combate=<uuid>&peca=<número do motor>` | `{"nome":{"modo":"oculto"\|"bestiario"\|"proprio","texto"},"arte":{"modo":"oculta"\|"bestiario"\|"outra","ref"}}` (até 8 KiB) | 200 `{"ok":true,"mudou"}`, 400 `aparencia_invalida` com a frase, 404 |
 | a anotação numa peça | `?acao=anotacao&combate=<uuid>&peca=<número do motor>` | o texto, até 2.000 letras (até 8 KiB); vazio apaga | 200 `{"ok":true}`, 400 `anotacao_invalida` com a frase, 404 |
 | a jogada de um jogador | `?acao=jogada&combate=<uuid>&id=<uuid>` | o JSON da intenção, nos números de peça da vista dele (até 8 KiB) | 200 `{"ok":true}` ou 200 `{"recusa","frase"}` |

@@ -1,10 +1,10 @@
 -- =====================================================================
 -- Centelha · Encerrar e reabrir um combate da mesa.
 --
--- Vem depois de `grid-combates.sql` e troca três funções dele: `grid_combates_da_mesa`
--- (o item ganha `encerrado`), `grid_mostrar_combate` (recusa o encerrado) e
--- `grid_teto_da_mesa` (só conta os combates abertos). Aplicar aquele de novo traz as
--- três antigas: este vem sempre depois. Idempotente, numa transação. O desfazer está em
+-- Vem depois de `grid-combates.sql` e troca três coisas dele: `grid_combates_da_mesa`
+-- (o item ganha `encerrado`), `grid_mostrar_combate` (recusa o encerrado) e o gatilho
+-- `grid_combate_teto` (100 abertos e 1000 no total). Aplicar aquele de novo traz as três
+-- antigas: este vem sempre depois. Idempotente, numa transação. O desfazer está em
 -- `grid-encerrar-volta.sql`; a conferência, em `grid-encerrar-confere.sql`.
 --
 -- O combate encerrado se lê como antes, e nada se grava nele: `PT409`
@@ -109,33 +109,47 @@ begin
 end;
 $$;
 
--- ------------------------------------------------------- o teto, dos abertos
+-- ------------------------------------------------------- o teto dos combates
 
-create or replace function public.grid_teto_da_mesa()
+-- Os dois números, só aqui, sem medida e a rever com o uso: 100 abertos, e 1000 com os
+-- encerrados (sem o total, abrir e encerrar sem parar encheria o banco). Confere a mesa
+-- como ela ficou, depois de abrir ou de reabrir: a trava é por mesa, a mesma do teto de
+-- antes, e a conta vem depois dela, já com o que o outro gravou.
+create or replace function public.grid_confere_teto_dos_combates(p_mesa uuid, p_codigo text)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended('grid_combate:' || p_mesa::text, 0));
+  if (select count(*) filter (where encerrado_em is null) > 100 or count(*) > 1000
+        from public.grid_combate where mesa_id = p_mesa) then
+    raise exception 'combates_demais' using errcode = p_codigo;
+  end if;
+end;
+$$;
+
+-- Ao abrir, o código é `54000`, que a função `mesa-intencao` traduz.
+create or replace function public.grid_teto_ao_abrir()
 returns trigger language plpgsql security definer set search_path = '' as $$
-declare m uuid; n bigint;
+declare m uuid;
 begin
   for m in select distinct x.mesa_id from novas x order by 1 loop
-    perform pg_advisory_xact_lock(hashtextextended(tg_table_name || ':' || m::text, 0));
-    if tg_table_name = 'grid_mapa' then
-      select count(*) into n from public.grid_mapa where mesa_id = m;
-    else
-      select count(*) into n from public.grid_combate where mesa_id = m and encerrado_em is null;
-    end if;
-    if n > tg_argv[0]::bigint then
-      raise exception '%', tg_argv[1] using errcode = tg_argv[2];
-    end if;
+    perform public.grid_confere_teto_dos_combates(m, '54000');
   end loop;
   return null;
 end;
 $$;
+drop trigger if exists grid_combate_teto on public.grid_combate;
+create trigger grid_combate_teto
+  after insert on public.grid_combate referencing new table as novas
+  for each statement execute function public.grid_teto_ao_abrir();
+
+revoke execute on function public.grid_confere_teto_dos_combates(uuid, text), public.grid_teto_ao_abrir()
+  from public, anon, authenticated, service_role;
 
 -- --------------------------------------------------------- encerrar e reabrir
 
 -- Encerra (`true`) ou reabre (`false`), e devolve `{"encerrado_em"}`, nulo no aberto. Só o
 -- Mestre do combate. Pedir o que já está não muda nada, nem a hora. Reabrir só limpa a
--- data. Com a mesa no teto dos abertos (o mesmo 100 do gatilho `grid_combate_teto`, com a
--- mesma trava), reabrir é recusado: 413 `combates_demais`.
+-- data. Com a mesa no teto dos abertos, reabrir é recusado: 413 `combates_demais`.
 create or replace function public.grid_encerrar_combate(p_combate uuid, p_encerrar boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare c record; quando timestamptz;
@@ -154,17 +168,12 @@ begin
     return jsonb_build_object('encerrado_em', c.encerrado_em);
   end if;
 
-  if p_encerrar then
-    quando := now();
-  else
-    perform pg_advisory_xact_lock(hashtextextended('grid_combate:' || c.mesa_id::text, 0));
-    if (select count(*) from public.grid_combate
-         where mesa_id = c.mesa_id and encerrado_em is null) >= 100 then
-      raise exception 'combates_demais' using errcode = 'PT413';
-    end if;
-  end if;
+  if p_encerrar then quando := now(); end if;
   update public.grid_combate set encerrado_em = quando where id = p_combate;
   update public.grid_combate_mostrado set encerrado = p_encerrar where combate_id = p_combate;
+  if not p_encerrar then
+    perform public.grid_confere_teto_dos_combates(c.mesa_id, 'PT413');
+  end if;
   return jsonb_build_object('encerrado_em', quando);
 end;
 $$;

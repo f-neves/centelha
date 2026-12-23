@@ -4,7 +4,7 @@
 -- `encerrar_sql`, `volta_sql` e `combates_sql`, os caminhos dos três arquivos.
 --
 -- Ordem: quem encerra, o que o encerrado recusa e o que deixa, a leitura igual, a lista
--- do jogador, reabrir sem perder nada, o teto dos abertos, e a migração de novo e a volta.
+-- do jogador, reabrir sem perder nada, os dois tetos, e a migração de novo e a volta.
 -- Encerrar com um lance junto: `fila_encerrar.sh`.
 
 \set ON_ERROR_STOP on
@@ -164,6 +164,25 @@ select t.ok(t.encerra(:mestre2, :c1, false) = 'P0002: combate_inexistente', 'que
 select t.ok(t.encerra(:mestre, :c2, false) = '{"encerrado_em": null}', 'reabrir o que já está aberto não esbarra no teto');
 select t.encerra(:mestre, :c2, true);
 select t.ok(t.encerra(:mestre, :c1, false) = '{"encerrado_em": null}', 'com um lugar, reabre');
+-- O total, contando os encerrados: 1000. A mesa tem 101 (100 abertos e o 2, encerrado).
+update public.grid_combate set encerrado_em = now() where mesa_id = :mesa and id <> :c1;
+do $$
+begin
+  for i in 1..9 loop
+    perform t.combate(gen_random_uuid(), 'bbbbbbbb-8888-0000-0000-000000000001', 'cccccccc-8888-0000-0000-000000000001', 'aaaaaaaa-8888-0000-0000-000000000001')
+      from generate_series(1, 99);
+    update public.grid_combate set encerrado_em = now()
+     where mesa_id = 'bbbbbbbb-8888-0000-0000-000000000001' and id <> 'dddddddd-8888-0000-0000-000000000001';
+  end loop;
+end $$;
+select t.combate(gen_random_uuid(), :mesa, :mapa, :mestre) from generate_series(1, 7);
+select t.ok((select count(*) = 999 and count(*) filter (where encerrado_em is null) = 8 from public.grid_combate where mesa_id = :mesa),
+  'a mesa tem 999 combates, 8 abertos');
+select t.ok(t.abre_mais() is null, 'o combate 1000 abre');
+select t.ok(t.abre_mais() = '54000: combates_demais', 'o 1001 não, mesmo com 9 abertos');
+select t.encerra(:mestre, :c1, true);
+select t.ok(t.abre_mais() = '54000: combates_demais', 'e encerrar não abre lugar no total');
+select t.ok(t.encerra(:mestre, :c1, false) = '{"encerrado_em": null}', 'com 1000, reabrir ainda vale');
 
 -- --------------------------------------------- a migração de novo, e a volta
 select t.mostra(:mestre, :c1, 'A ponte');
@@ -171,15 +190,17 @@ select t.encerra(:mestre, :c1, true);
 \i :encerrar_sql
 select t.ok(t.lance(6, t.uid(8811), :mestre) = 'PT409: combate_encerrado', 'a migração de novo mantém o encerrado');
 create or replace function t.as_tres() returns text language sql as $$
-  select md5(string_agg(pg_get_functiondef(p.oid) || p.proacl::text, '' order by p.proname)) from pg_proc p
-   where p.pronamespace = 'public'::regnamespace and p.proname in ('grid_combates_da_mesa', 'grid_mostrar_combate', 'grid_teto_da_mesa')
+  select md5(string_agg(pg_get_functiondef(p.oid) || p.proacl::text, '' order by p.proname)
+    || (select pg_get_triggerdef(x.oid) from pg_trigger x where x.tgrelid = 'public.grid_combate'::regclass and x.tgname = 'grid_combate_teto'))
+    from pg_proc p
+   where p.pronamespace = 'public'::regnamespace and p.proname in ('grid_combates_da_mesa', 'grid_mostrar_combate')
 $$;
 \i :volta_sql
 select t.as_tres() as da_volta \gset
 select t.ok(t.entrou(t.lance(6, t.uid(8811), :mestre)), 'a volta devolve a gravação');
 select t.ok(jsonb_array_length(t.lista(:ja, :mesa)::jsonb) = 1 and not (t.lista(:ja, :mesa)::jsonb->0 ? 'encerrado'), 'e a lista de antes');
 \i :combates_sql
-select t.ok(t.as_tres() = :'da_volta', 'as três funções da volta são as do grid-combates.sql');
+select t.ok(t.as_tres() = :'da_volta', 'as duas funções e o gatilho da volta são os do grid-combates.sql');
 \i :encerrar_sql
 select t.ok(t.lista(:ja, :mesa)::jsonb->0->'encerrado' = 'true', 'aplicar de novo põe a marca em quem já estava encerrado');
 

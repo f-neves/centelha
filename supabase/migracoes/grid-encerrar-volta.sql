@@ -1,5 +1,5 @@
--- Desfaz `grid-encerrar.sql`: apaga o encerrar e o reabrir e devolve as três funções de
--- `grid-combates.sql`. O combate encerrado volta a aceitar gravação e a contar no teto; a
+-- Desfaz `grid-encerrar.sql`: apaga o encerrar e o reabrir e devolve as duas funções e o
+-- gatilho do teto de `grid-combates.sql`. O combate encerrado volta a aceitar gravação e a contar no teto; a
 -- data em `encerrado_em` fica, e aplicar o `grid-encerrar.sql` de novo o encerra outra vez.
 --
 -- Roda ANTES de `grid-combates-volta.sql`.
@@ -46,24 +46,12 @@ begin
 end;
 $$;
 
-create or replace function public.grid_teto_da_mesa()
-returns trigger language plpgsql security definer set search_path = '' as $$
-declare m uuid; n bigint;
-begin
-  for m in select distinct x.mesa_id from novas x order by 1 loop
-    perform pg_advisory_xact_lock(hashtextextended(tg_table_name || ':' || m::text, 0));
-    if tg_table_name = 'grid_mapa' then
-      select count(*) into n from public.grid_mapa where mesa_id = m;
-    else
-      select count(*) into n from public.grid_combate where mesa_id = m;
-    end if;
-    if n > tg_argv[0]::bigint then
-      raise exception '%', tg_argv[1] using errcode = tg_argv[2];
-    end if;
-  end loop;
-  return null;
-end;
-$$;
+drop trigger if exists grid_combate_teto on public.grid_combate;
+create trigger grid_combate_teto
+  after insert on public.grid_combate referencing new table as novas
+  for each statement execute function public.grid_teto_da_mesa('100', 'combates_demais', '54000');
+drop function if exists public.grid_teto_ao_abrir();
+drop function if exists public.grid_confere_teto_dos_combates(uuid, text);
 
 alter table public.grid_combate_mostrado drop column if exists encerrado;
 
