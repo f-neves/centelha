@@ -534,3 +534,38 @@ fn the_step_back_of_a_displaced_piece_goes_around_the_room() {
         }
     }
 }
+
+#[test]
+fn without_a_free_place_the_displaced_piece_goes_back_to_the_start() {
+    // um corredor inclinado, com menos de 3 cm de folga de cada lado, no meio de duas das 16 direções em que o
+    // assentamento procura: as aliadas chegam juntas, uma de cada ponta, e não cabe ninguém ao lado da 1
+    let walls = [
+        wall((-307, -23), (293, 97), 20),
+        wall((-293, -97), (307, 23), 20),
+    ];
+    let bodies = BTreeMap::from([(1, token(200, 40, 0)), (2, token(-200, -40, 0))]);
+    let orders = BTreeMap::from([(1, go(0, 0, 600)), (2, go(0, 0, 600))]);
+    let out = tick(&bodies, &orders, &walls);
+    assert_eq!(out, BTreeMap::from([(1, p(0, 0)), (2, p(-200, -40))]));
+}
+
+#[test]
+fn the_way_to_the_winner_may_graze_the_tip_of_a_wall() {
+    // a peça 2, de 1 cm de raio, termina sobre a 1 a 1,41 cm dela, com a ponta de um muro a 1 cm de cada uma: a reta entre
+    // as duas passa a 0,71 cm da ponta, sem a cruzar
+    let walls = [wall((1, 0), (1, -50), 0), wall((-10, 2), (-10, 10), 0)];
+    let small = |x, y| Body {
+        radius: 1,
+        ..token(x, y, 0)
+    };
+    let bodies = BTreeMap::from([(1, small(30, 1)), (2, small(-40, 300))]);
+    let around = Order::GoAlong {
+        path: vec![p(-40, -2), p(0, 0)],
+        speed: 343,
+        jump: false,
+    };
+    let orders = BTreeMap::from([(1, go(1, 1, 29)), (2, around)]);
+    for end in tick(&bodies, &orders, &walls).into_values() {
+        assert!(dry(1, end, &walls), "{end:?}");
+    }
+}
