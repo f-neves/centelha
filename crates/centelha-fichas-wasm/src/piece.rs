@@ -285,7 +285,7 @@ pub(crate) fn tables() -> Result<&'static Tables, PieceError> {
         .map_err(Clone::clone)
 }
 
-/// A peça de uma ficha, no JSON de [`answer`].
+/// A peça de uma ficha: os números com os avisos ao Mestre, ou o erro, no JSON do `CONTRACTS.md`.
 pub fn from_sheet_json(text: &str) -> String {
     let numbers = || {
         if text.len() > MAX_SHEET_BYTES {

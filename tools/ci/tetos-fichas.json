@@ -4,9 +4,9 @@
   "pacotes": [
     {
       "arquivo": "pkg/centelha_fichas_bg.wasm",
-      "base": 267864,
+      "base": 268102,
       "teto": 274000,
-      "motivo": "O módulo das fichas para a função do servidor (crate centelha-fichas-wasm), fora do pacote do site e à parte do módulo da mesa: só quem põe uma peça o carrega. Leva o motor da ficha, as regras, as raças, as armas, as armaduras e os escudos (sem os textos de explicação) e a tabela enxuta das 333 criaturas. 267.864 B com gzip -9, medida de 23/12/2026 fora do CI. Teto de 274.000 B: a base mais 2% (273.222 B), arredondado ao milhar seguinte."
+      "motivo": "O módulo das fichas para a função do servidor (crate centelha-fichas-wasm), fora do pacote do site e à parte do módulo da mesa: só quem põe uma peça o carrega. Leva o motor da ficha, as regras, as raças, as armas, as armaduras e os escudos (sem os textos de explicação) e a tabela enxuta das 333 criaturas. 268.102 B com gzip -9, medida no GitHub Actions em 23/12/2026 (run 51390027849 em 2ac30040). Teto de 274.000 B: a base mais 2% (273.465 B), arredondado ao milhar seguinte."
     }
   ]
 }
