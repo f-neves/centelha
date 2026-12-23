@@ -14,6 +14,7 @@ use std::rc::Rc;
 use js_sys::{Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::spawn_local;
 use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
@@ -429,7 +430,8 @@ impl Player {
         self.say(Some("Esperando a mesa…"));
         self.changed();
         let (play, id) = (Rc::clone(&self.play), request_id(&self.stage.win));
-        play(id, text);
+        // depois do clique: a resposta pode vir na hora, e a tela ainda está ocupada com ele
+        spawn_local(async move { play(id, text) });
     }
 
     fn say(&self, text: Option<&str>) {

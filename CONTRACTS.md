@@ -583,7 +583,7 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **A página** (`centelha-web`, `site::player_page`): pede login (`LOGIN_REQUIRED`), fora da busca e do menu, `noindex`. O jogador entra pelo link `mesa/jogador/?id=<uuid>`. O Mestre da mesa também a abre, só para olhar.
 
-**Prova:** `player` abre as 48 vistas da partida das fixtures; a P2 (`tools/site/p2-mesa-jogador.mjs`) tem 10 entradas, com o canal e o banco de mentira, e o canário na página, no console e no armazenamento do navegador.
+**Prova:** `player` abre as 48 vistas da partida das fixtures; a P2 (`tools/site/p2-mesa-jogador.mjs`) tem 11 entradas, com o canal e o banco de mentira, e o canário na página, no console e no armazenamento do navegador.
 
 ## O banco da mesa (supabase/)
 

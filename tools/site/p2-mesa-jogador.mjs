@@ -19,6 +19,8 @@
 //   em dia          o que se perde: o lote que falta (pede só dali em diante), o que passou calado (o pulso traz), o mapa
 //                   sem o texto, o hash que não casa e a volta ao começo (abre de novo), a rede que cai (o aviso) e volta,
 //                   o canal que a plataforma recusa e o que cai;
+//   revelar         o Mestre revela a porta secreta à vista do grupo: o mapa novo chega antes do lote e entra com ele; e o mapa
+//                   que se perde: a tela fica no desenho de antes, sem aceitar gesto, até o banco trazer o mapa;
 //   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
 //                   encontro; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
 //                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
@@ -33,7 +35,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'joga', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'joga', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -81,14 +83,16 @@ function installFakeSeat(fakeAuth) {
     return out.status ? out : { status: 200, json: out };
   }, FIRST);
   // como o `grid_lotes_do_jogador` do banco: os lotes depois do `p_aseq`, os nomes e o mapa só se são outros
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_lotes_do_jogador', ({ entry, session }) => {
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_lotes_do_jogador', async ({ entry, session }) => {
     const { c, bad } = find(entry, session);
     if (bad) return bad;
     const q = JSON.parse(entry.body);
     c.pages.push(q);
     const fault = c.faults.shift();
     if (fault === 'network') return { truncated: true };
-    if (fault) return fault;
+    // `hold`: a resposta fica no ar até a prova a soltar
+    if (fault?.hold) await fault.hold;
+    else if (fault) return fault;
     const again = c.restart || q.p_aseq > c.aseq;
     c.restart = false;
     return { status: 200, json: { aseq: c.aseq, nseq: c.nseq, ate: c.aseq, mais: false, recomecar: again, lotes: again ? [] : c.batches.filter((b) => b.aseq > q.p_aseq), aparencias: q.p_nseq < c.nseq ? c.names : null, mseq: c.map.m, mapa: q.p_mseq === c.map.m ? null : c.map, nota: CANARY } };
@@ -455,6 +459,51 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     return 'quatro combates';
   }
 
+  if (viewer === 'revelar') {
+    const hash = (page) => page.eval('window.centelhaJogador.hashDaVista()');
+    const doors = async (page) => JSON.stringify((await state(page)).portas);
+    const doorsAt = (step) => JSON.stringify(read(`vistas/${step}.json`).resposta.vista.portas.map((d) => ({ muro: d.muro, aberta: d.estado === 'aberta' })));
+    const before = doorsAt(47);
+    const after = doorsAt(48);
+    if (before === after || batchAt(48).hash_visao !== read('vistas/48.json').resposta.hash_visao) problem('o passo 48 das fixtures não revela porta nenhuma');
+    const text = JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa);
+    // o mapa e depois o lote, como o banco os manda
+    let { c, page } = await table(0, 47);
+    if (!page) return '';
+    c.map = { m: 2, a: c.aseq + 1, t: text };
+    c.channel.send('mapa', { ...c.map, id: CANARY });
+    await sleep(200);
+    if ((await doors(page)) !== before) problem('o mapa novo mudou as portas antes do lote dele');
+    const want = c.push(48);
+    if (!(await wait(async () => (await hash(page)) === want))) problem(`a revelação não entrou: ${await hash(page)}`);
+    if ((await doors(page)) !== after) problem(`as portas depois da revelação: ${await doors(page)}`);
+    if (c.pages.length !== 1 || c.asked.length !== 1) problem(`com o mapa e o lote pelo canal, a tela perguntou ${c.pages.length} vezes`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // o mapa se perde e o lote chega: a resposta do banco fica no ar, e a tela espera sem misturar os dois
+    ({ c, page } = await table(1, 47));
+    if (!page) return '';
+    const mine = (await state(page)).pecas.find((p) => p.minha);
+    await tap(page, await seekPiece(page, mine.id));
+    let release;
+    c.faults.push({ hold: new Promise((ok) => { release = ok; }) });
+    c.map = { m: 2, a: c.aseq + 1, t: text };
+    c.push(48);
+    if (!(await wait(() => c.pages.length === 2)) || c.pages[1].p_mseq !== 1 || c.pages[1].p_aseq !== c.aseq) problem(`o pedido do mapa perdido: ${JSON.stringify(c.pages[1])}`);
+    if ((await doors(page)) !== before || (await hash(page)) !== read('vistas/47.json').resposta.hash_visao) problem('sem o mapa, a tela misturou a vista nova com o desenho velho');
+    await press(page, 'virar');
+    await tap(page, await seekGoal(page, `tela(${mine.pos[0] - 100}, ${mine.pos[1]})`));
+    if (c.plays.length || (await said(page)) !== 'O mapa da mesa mudou: espere um instante e faça de novo.') problem(`o gesto sem o mapa: ${c.plays.length} pedidos, e a tela diz ${JSON.stringify(await said(page))}`);
+    release();
+    if (!(await wait(async () => (await hash(page)) === want))) problem('o mapa perdido não voltou');
+    if ((await doors(page)) !== after || c.asked.length !== 1) problem(`depois do mapa: ${await doors(page)}, ${c.asked.length} aberturas`);
+    // e o gesto volta a valer
+    await press(page, 'virar');
+    await tap(page, await seekGoal(page, `tela(${mine.pos[0] - 100}, ${mine.pos[1]})`));
+    if (!(await wait(() => c.plays.length === 1))) problem('com o mapa de volta, o gesto não saiu');
+    return 'duas revelações';
+  }
+
   if (viewer === 'joga') {
     // fora da luta: andar. O clique manda a rota, e a peça só anda quando o lote chega
     let { c, page, view } = await table(0, 5);
@@ -612,7 +661,6 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     release();
     if (!(await wait(async () => (await page.eval('window.centelhaJogador.hashDaVista()')) === batchAt(14).hash_visao, 8000))) problem('a mudança que o canal não trouxe não foi buscada');
     if ((await state(page)).esperando) problem('a mudança chegou, e a tela ainda espera');
-    // o mapa que não casa com a vista trava os gestos: provado no nativo (`torn`)
     return `${c.plays.length} pedidos`;
   }
 
