@@ -75,13 +75,15 @@ impl People {
 }
 
 impl Table {
-    /// O que dizer do nome que acabou de ser gravado. O nome só chega aos jogadores com a peça à vista deles: a do grupo está
-    /// sempre, a escondida não está, e das outras a tela não afirma nada.
+    /// O que dizer do nome que acabou de ser gravado. O nome só chega aos jogadores com a peça à vista deles. Pela projeção do
+    /// motor (`board::view`): a escondida nunca vai; a de jogador, que não se esconde, e a aliada vão sempre; as outras, só
+    /// quando alguém do grupo as vê, e isso esta tela não calcula.
     pub fn name_kept(&self, piece: u32) -> String {
         let name = shown_name(self.people.name(piece));
         let party = self
             .piece(piece)
-            .is_some_and(|p| matches!(p.owner, Owner::Player(_)));
+            .is_some_and(|p| matches!(p.owner, Owner::Player(_)))
+            || self.ally(piece).is_some();
         if name.is_empty() {
             format!("Peça {piece}: os jogadores não veem nome.")
         } else if self.hidden(piece) {
@@ -223,6 +225,46 @@ mod tests {
         );
         t.people_mut().named(4, "");
         assert_eq!(t.name_kept(4), "Peça 4: os jogadores não veem nome.");
+    }
+
+    /// Em cada passo da partida, contra a vista que o motor projeta para o grupo: quem a frase diz que os jogadores veem está
+    /// nela, e quem ela diz que está escondida, não.
+    #[test]
+    fn the_kept_name_agrees_with_the_view_of_the_players() {
+        use centelha_grid::board::view::{Audience, project};
+        let last = std::fs::read_dir(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../centelha-grid/tests/fixtures/mesa/cenario"
+        ))
+        .unwrap()
+        .count()
+            - 1;
+        let (mut always, mut never, mut ally, mut depends) = (0, 0, 0, [false; 2]);
+        for step in 0..=last {
+            let mut t = table(step);
+            let view = project(t.board(), t.map(), Audience::Players, None);
+            for id in t.ids() {
+                t.people_mut().named(id, "Lobo");
+                let seen = view.pieces.iter().any(|q| q.piece == id);
+                let says = t.name_kept(id);
+                if says.ends_with(": os jogadores veem Lobo.") {
+                    assert!(seen, "passo {step}: {says}");
+                    always += 1;
+                    ally += u32::from(t.ally(id).is_some());
+                } else if says.contains("está escondida") {
+                    assert!(!seen, "passo {step}: {says}");
+                    never += 1;
+                } else {
+                    depends[usize::from(seen)] = true;
+                }
+            }
+        }
+        // a partida passa por todos os casos, e o que depende da vista aparece dos dois jeitos
+        assert!(
+            always > 0 && never > 0 && ally > 0,
+            "{always} {never} {ally}"
+        );
+        assert_eq!(depends, [true, true]);
     }
 
     #[test]
