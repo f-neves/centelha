@@ -4091,8 +4091,11 @@ fn the_bump_of_the_settling_and_the_fallen() {
 /// Uma peça de uma cena do encontro: o número, onde está, se é do Mestre, se é escondida, a FAH, e aonde vai, com o passo.
 type Met = (u32, (i32, i32), bool, bool, u32, Option<((i32, i32), i32)>);
 
+/// Onde cada peça terminou.
+type Ends = Vec<(u32, Point)>;
+
 /// Fecha o Tick de uma cena do encontro: onde cada peça terminou, e quem esbarrou em quem.
-fn encounter(list: &[Met]) -> (Vec<(u32, Point)>, Vec<(u32, u32)>) {
+fn encounter(list: &[Met]) -> (Ends, Vec<(u32, u32)>) {
     let m = room();
     let mut b = Board::new(&m, Mode::Pgr);
     for &(id, (x, y), master_owned, hidden, overhead_lift, _) in list {
@@ -4125,7 +4128,7 @@ fn encounter(list: &[Met]) -> (Vec<(u32, Point)>, Vec<(u32, u32)>) {
         }
     }
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
-    let ends: Vec<(u32, Point)> = b.pieces().iter().map(|(&id, q)| (id, q.pos)).collect();
+    let ends: Ends = b.pieces().iter().map(|(&id, q)| (id, q.pos)).collect();
     let bumps = events[1..].iter().map(|e| match e.kind {
         EventKind::Bumped {
             piece,
