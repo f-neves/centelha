@@ -32,7 +32,7 @@ use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
-use super::{by_id, listen};
+use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
@@ -387,15 +387,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     if let Some(win) = web_sys::window() {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
-            // só onde se escreve o Esc é do campo; numa caixa de marcar, num botão ou numa lista ele é da tela
-            let typing = e
-                .target()
-                .and_then(|t| t.dyn_into::<Element>().ok())
-                .is_some_and(|el| {
-                    el.matches("textarea, input:not([type=checkbox])")
-                        .unwrap_or(false)
-                });
-            if !typing && e.key() == "Escape" {
+            if e.key() == "Escape" && !typing(&e) {
                 with(|a| a.cancel());
             }
         });
@@ -492,19 +484,7 @@ fn expose(win: &Window) {
     set("peca", peca.as_ref());
     peca.forget();
     let muro = Closure::<dyn Fn(u32) -> String>::new(|i: u32| {
-        with(|a| {
-            a.stage.scene.drawn_wall(i as usize).map_or_else(
-                || "null".to_owned(),
-                |w| {
-                    a.stage.screen_json(Vec3::new(
-                        (w.a.0 + w.b.0) * 0.5,
-                        w.base + w.height * 0.5,
-                        (w.a.1 + w.b.1) * 0.5,
-                    ))
-                },
-            )
-        })
-        .unwrap_or_default()
+        with(|a| a.stage.wall_json(i as usize)).unwrap_or_default()
     });
     set("muro", muro.as_ref());
     muro.forget();
@@ -1227,40 +1207,4 @@ impl Mesa {
             list(self.notes.marked.iter().map(u32::to_string).collect()),
         )
     }
-}
-
-/// O id do pedido: um UUID v4 em minúsculas (o `crypto.randomUUID()` do navegador), como a função `mesa-intencao`
-/// exige para reconhecer o pedido repetido. Sem ele (fora de contexto seguro), monta um v4 pelo `Math.random`.
-fn request_id(win: &Window) -> String {
-    let from_crypto = Reflect::get(win, &JsValue::from_str("crypto"))
-        .ok()
-        .and_then(|c| {
-            let f = Reflect::get(&c, &JsValue::from_str("randomUUID"))
-                .ok()?
-                .dyn_into::<js_sys::Function>()
-                .ok()?;
-            f.call0(&c).ok()?.as_string()
-        })
-        .map(|t| t.to_ascii_lowercase())
-        .filter(|t| m::is_uuid(t));
-    from_crypto.unwrap_or_else(|| {
-        let hex = |n: usize| -> String {
-            (0..n)
-                .map(|_| {
-                    let d = (js_sys::Math::random() * 16.0) as u32 & 15;
-                    char::from_digit(d, 16).unwrap_or('0')
-                })
-                .collect()
-        };
-        let variant =
-            char::from_digit(8 + ((js_sys::Math::random() * 4.0) as u32 & 3), 16).unwrap_or('8');
-        format!(
-            "{}-{}-4{}-{variant}{}-{}",
-            hex(8),
-            hex(4),
-            hex(3),
-            hex(3),
-            hex(12)
-        )
-    })
 }

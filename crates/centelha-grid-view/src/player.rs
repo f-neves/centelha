@@ -13,9 +13,12 @@ use centelha_grid::map::Map;
 use crate::combat;
 use crate::scene::{Art, Scene};
 
+mod act;
 mod keep;
+mod look;
 mod trail;
 
+pub use act::Aim;
 pub use keep::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
 pub use trail::Trail;
 
