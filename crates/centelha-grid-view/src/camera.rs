@@ -50,6 +50,19 @@ pub struct Camera {
 }
 
 impl Camera {
+    /// Põe a câmera onde ela estava, dentro dos limites. Um número que não é número não muda nada.
+    pub fn restore(&mut self, x: f32, z: f32, yaw: f32, pitch: f32, distance: f32) {
+        if ![x, z, yaw, pitch, distance].iter().all(|v| v.is_finite()) {
+            return;
+        }
+        let [x0, z0, x1, z1] = self.bounds;
+        self.target.x = clamp(x, x0, x1);
+        self.target.z = clamp(z, z0, z1);
+        self.yaw = yaw;
+        self.pitch = clamp(pitch, radians(PITCH_MIN_DEG), radians(PITCH_MAX_DEG));
+        self.distance = clamp(distance, DISTANCE_MIN, DISTANCE_MAX);
+    }
+
     /// A câmera inicial, olhando o centro do mapa de `w` × `h` metros.
     pub fn new(w: f32, h: f32, aspect: f32) -> Self {
         Self {
@@ -145,6 +158,23 @@ impl Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_saved_camera_comes_back_inside_the_limits() {
+        let mut c = Camera::new(10.0, 10.0, 1.6);
+        c.orbit(0.3, 0.1);
+        c.zoom(0.5);
+        let was = c;
+        let mut d = Camera::new(10.0, 10.0, 1.6);
+        d.restore(c.target.x, c.target.z, c.yaw, c.pitch, c.distance);
+        assert_eq!(d, was);
+        d.restore(f32::NAN, 1.0, 0.0, 1.0, 5.0);
+        assert_eq!(d, was);
+        d.restore(1e9, -1e9, 0.0, 9.0, 1e9);
+        assert_eq!(d.distance, DISTANCE_MAX);
+        assert_eq!(d.pitch, radians(PITCH_MAX_DEG));
+        assert_eq!((d.target.x, d.target.z), (d.bounds[2], d.bounds[1]));
+    }
 
     #[test]
     fn pitch_stays_between_20_and_75_degrees() {

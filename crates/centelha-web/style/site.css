@@ -3696,7 +3696,7 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
 /* A anotação da peça e o aviso do esbarrão (tarefa 143). O registro tem uma linha por evento, com a consequência
    recuada debaixo da causa; é a referência da posição das linhas, para a rolagem parar na primeira nova. */
-.mesa-combate .grid-registro { position: relative; height: 3.9em; }
+.mesa-combate .grid-registro { position: relative; height: 5.2em; min-height: 2.6em; resize: vertical; }
 .mesa-linha { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mesa-por-causa { padding-left: 1.2em; }
 .mesa-linha-aviso { padding-left: .5em; border-left: 3px solid var(--gold); color: var(--ink); font-weight: 600; }
@@ -3707,6 +3707,19 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-anotacao-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
 .mesa-anotacao-pe .btn { padding-block: .2rem; }
 #mesa-anotacao-letras[data-ok="0"] { color: var(--perigo); font-weight: 600; }
+/* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
+.grid-palco[data-esperando] .grid-tela { cursor: progress; }
+.mesa-ajuda { font-size: .9rem; }
+/* aberta, ocupa a linha inteira, sem empurrar o tabuleiro para fora da janela */
+.mesa-ajuda[open] { flex: 1 0 100%; max-height: 40vh; overflow-y: auto; }
+.mesa-ajuda ul { margin: .3rem 0; }
+.mesa-ajuda summary { cursor: pointer; font-weight: 600; }
+.mesa-legenda { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .9rem; }
+.mesa-legenda span::before { content: ""; display: inline-block; width: .9em; height: .9em; margin-right: .4em; vertical-align: -.1em; border: 1px solid var(--rule); background: var(--cor); }
+.mesa-cor-porta { --cor: #85572e; }
+.mesa-cor-aberta { --cor: #b38047; }
+.mesa-cor-janela { --cor: #73a8c7; }
+.mesa-cor-secreta { --cor: repeating-linear-gradient(0deg, #bf338c 0 .2em, #aa6086 .2em .4em); }
 .mesa-alvo { border-color: rgba(250, 153, 46, .9); }
 /* O combate do lado do jogador (tarefa 145): o aviso da abertura e as marcas do que o grupo viu por último. */
 .mesa-jogador .mesa-aviso { margin: 0; flex: 1 0 100%; font-size: .9rem; color: var(--ink-soft); }

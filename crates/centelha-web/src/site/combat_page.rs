@@ -98,6 +98,28 @@ pub fn data_json(base: &str) -> String {
     format!("{{\"fixtures\":\"{base}{FIXTURES_DIR}/\",\"artes\":[]}}")
 }
 
+/// A ajuda da página (tarefa 146): os gestos e a legenda das cores do desenho.
+#[component]
+fn HowToUse() -> impl IntoView {
+    view! {
+        <details class="mesa-ajuda">
+            <summary>"Como usar"</summary>
+            <ul>
+                <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique com o botão da direita, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
+                <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
+                <li><b>"A ordem vale um Tick só: "</b>"se a peça não chegou, dê outra ordem no Tick seguinte. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
+                <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
+                <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela, e ela precisa alcançar. O botão “Porta pelo Mestre” abre de qualquer lugar."</li>
+                <li><b>"Pôr, Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
+                <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>
+                <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
+                <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar."</li>
+            </ul>
+            <p class="mesa-legenda"><span class="mesa-cor-porta">"porta fechada"</span><span class="mesa-cor-aberta">"porta aberta (a folha fica virada)"</span><span class="mesa-cor-janela">"janela"</span><span class="mesa-cor-secreta">"porta secreta, que os jogadores não veem"</span></p>
+        </details>
+    }
+}
+
 /// `mesa/combate/`.
 #[component]
 #[expect(
@@ -112,6 +134,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
             <div class="grid-topo">
                 <h1>{TITLE}</h1>
                 <p class="grid-aviso" id=ids::MODE_NOTE role="note" hidden></p>
+                <HowToUse/>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
@@ -140,11 +163,13 @@ pub fn CombatPage(base: String) -> impl IntoView {
                     </span>
                     <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
                     <button type="button" class="btn" id=ids::REVEAL aria-pressed="false">"Revelar uma porta"</button>
+                    <button type="button" class="btn" id=ids::MASTER_DOOR aria-pressed="false">"Porta pelo Mestre"</button>
                     <button type="button" class="btn grid-tick" id=ids::TICK>"Fechar o Tick"</button>
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
                     <button type="button" class="btn" id=ids::UNDO aria-describedby=ids::UNDO_PREVIEW>"Desfazer"</button>
                     <span class="grid-tick-n" id=ids::UNDO_PREVIEW role="status"></span>
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
+                    <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
@@ -186,7 +211,6 @@ pub fn CombatPage(base: String) -> impl IntoView {
             <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
             <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
         </section>
-        <p class="muted">"Clique numa peça para escolhê-la (de novo, ou Esc, para soltar). Com uma peça escolhida, o caminho até o ponteiro aparece no chão, e a régua diz o que o motor responderia: fora da luta, a peça anda o caminho; na luta, o clique dá a ordem para o Tick. Clique numa porta para abri-la ou fechá-la (age a peça escolhida, ou o Mestre sem peça). Pôr, Reposicionar e Revelar armam o próximo clique no tabuleiro. Cada ação vai para a mesa, e a tela só muda com a resposta; a recusa aparece no registro com o motivo. A anotação da peça só você lê: se a peça de um jogador esbarrar nela, o texto volta no registro e as duas ficam em destaque no tabuleiro, até a sua próxima ação ou Esc."</p>
         <script type="application/json" id=ids::DATA inner_html=data></script>
         <script type="module" inner_html=script></script>
     }
