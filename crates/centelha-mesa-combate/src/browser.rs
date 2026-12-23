@@ -4,7 +4,7 @@
 //!
 //! A rota `mesa/combate/?id=<uuid>` abre o combate de verdade: o estado e o mapa pelo banco, os gestos pela função
 //! `mesa-intencao`, e os eventos de outras telas pelo canal do combate, com o pulso de 30 s se o canal não abre.
-//! Com `&fixture=passo-NN` abre o combate de teste, com o servidor de mentira, como na tarefa 135.
+//! O pacote de prova abre também os combates de teste, com o servidor de mentira.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -25,19 +25,15 @@ use crate::net::live::{RealTransport, Remote};
 use crate::net::sync::{Catcher, Outcome, Sink};
 
 /// Monta `mesa/combate/`: o módulo da página a chama com o caminho base do site, depois de carregar o pacote.
-/// Com `?fixture=`, abre o combate de teste com o servidor de mentira; sem ele, o combate de verdade.
+/// O pacote de prova abre também os combates de teste, com o servidor de mentira.
 #[wasm_bindgen]
 pub async fn mesa_combate_montar(base: String) {
-    let fixture = web_sys::window()
-        .and_then(|w| w.location().search().ok())
-        .and_then(|q| UrlSearchParams::new_with_str(&q).ok())
-        .and_then(|q| q.get("fixture"))
-        .unwrap_or_default();
-    if fixture.is_empty() {
-        start_real().await;
-    } else {
-        screen::start(&base).await;
+    #[cfg(feature = "prova")]
+    if screen::proof::opened(&base).await {
+        return;
     }
+    let _ = base;
+    start_real().await;
 }
 
 // ------------------------------------------------------------ a sessão e o endereço

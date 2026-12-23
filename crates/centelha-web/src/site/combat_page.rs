@@ -5,10 +5,9 @@
 //! A tela vem no pacote próprio da página (`centelha-mesa-combate`): o desenho do Grid com o `Board` do motor. O
 //! módulo da página ([`mount_script`]) o carrega na abertura. `?id=<uuid>` abre o combate da mesa: o estado e o mapa
 //! pelo banco, cada gesto como intenção para a função `mesa-intencao`, e os eventos de outras telas pelo canal do
-//! combate. `?id=<uuid>&fixture=passo-NN` abre um combate de teste, o das fixtures da mesa do motor
-//! (`crates/centelha-grid/tests/fixtures/mesa/`), que o gerador grava em `mesa/combate/fixtures/` (o `mapa.json` e um
-//! `passo-NN.json` por passo do cenário, os eventos até ele); aí as intenções vão a um servidor de mentira que roda
-//! as chamadas do servidor no navegador, sem rede.
+//! combate. O pacote de prova, que nunca é publicado, abre também `&fixture=passo-NN`: um combate de teste, o das
+//! fixtures da mesa do motor (`crates/centelha-grid/tests/fixtures/mesa/`), com um servidor de mentira no navegador. O
+//! gerador grava os arquivos dele fora do site ([`write_fixtures`]).
 
 use centelha_grid_view::ids::mesa as ids;
 use centelha_grid_view::mesa::step_log;
@@ -24,7 +23,7 @@ pub const TITLE: &str = "Combate";
 pub const DESCRIPTION: &str =
     "O combate da mesa do lado do Mestre: o tabuleiro, a fita do tempo e as ações.";
 
-/// A pasta das fixtures em `dist/`, sem o caminho base.
+/// A pasta das fixtures no `dist-prova/`, sem o caminho base.
 pub const FIXTURES_DIR: &str = "mesa/combate/fixtures";
 
 /// O texto do aviso quando o pacote não carrega.
@@ -74,6 +73,21 @@ pub fn fixture_files() -> Result<Vec<(String, String)>, String> {
     Ok(files)
 }
 
+/// Grava os combates de teste em `<dir>/mesa/combate/fixtures/`. `dir` é a pasta de prova, nunca a do site.
+///
+/// # Errors
+///
+/// Um passo do cenário que não se lê, ou um arquivo que não se grava.
+pub fn write_fixtures(dir: &std::path::Path) -> Result<(), String> {
+    let dir = dir.join(FIXTURES_DIR);
+    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    for (name, text) in fixture_files()? {
+        let path = dir.join(name);
+        std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 /// O módulo da página: carrega o pacote e monta a tela.
 #[must_use]
 pub fn mount_script(base: &str) -> String {
@@ -92,11 +106,8 @@ pub fn mount_script(base: &str) -> String {
     )
 }
 
-/// O bloco de dados da página: onde estão as fixtures. As ilustrações das peças ficam para a tarefa das fichas.
-#[must_use]
-pub fn data_json(base: &str) -> String {
-    format!("{{\"fixtures\":\"{base}{FIXTURES_DIR}/\",\"artes\":[]}}")
-}
+/// O bloco de dados da página. As ilustrações das peças ficam para a tarefa das fichas.
+pub const DATA_JSON: &str = r#"{"artes":[]}"#;
 
 /// `mesa/combate/`.
 #[component]
@@ -106,7 +117,6 @@ pub fn data_json(base: &str) -> String {
 )]
 pub fn CombatPage(base: String) -> impl IntoView {
     let script = mount_script(&base);
-    let data = data_json(&base);
     view! {
         <div class="grid-jogo mesa-combate">
             <div class="grid-topo">
@@ -203,7 +213,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
             <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
             <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
         </section>
-        <script type="application/json" id=ids::DATA inner_html=data></script>
+        <script type="application/json" id=ids::DATA inner_html=DATA_JSON></script>
         <script type="module" inner_html=script></script>
     }
 }
@@ -218,10 +228,7 @@ mod tests {
         assert!(s.contains("import(\"/centelha/pkg/centelha_mesa_combate.js\")"));
         assert!(s.contains("mesa_combate_montar(\"/centelha/\")"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
-        assert_eq!(
-            data_json("/c/"),
-            r#"{"fixtures":"/c/mesa/combate/fixtures/","artes":[]}"#
-        );
+        assert!(!s.contains("fixture") && !DATA_JSON.contains("fixture"));
     }
 
     #[test]

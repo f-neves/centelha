@@ -381,6 +381,12 @@ jobs:
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
         run: node tools/ci/canario-jogador.mjs dist
 
+      # Nada das provas (o servidor de mentira, o ?fixture=) no que o site publica.
+      - &canario-publicado
+        name: Canário do pacote publicado
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: node tools/ci/canario-publicado.mjs dist dist-prova
+
       # Todo href e src interno do dist/ cai num arquivo e num id que existem.
       # Link para página ainda não portada só entra na lista do resumo.
       - &links
@@ -489,6 +495,14 @@ jobs:
           retention-days: 1
           include-hidden-files: true
 
+      # Os pacotes e os combates de teste da Prova 2: nunca publicados.
+      - name: Guardar o pacote de prova (release)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: prova-release
+          path: dist-prova/
+          retention-days: 1
+
       - name: Montar o site (WebAssembly de depuração)
         run: cargo xtask site --dev
 
@@ -499,6 +513,14 @@ jobs:
           path: dist/
           retention-days: 1
           include-hidden-files: true
+
+      # Os pacotes e os combates de teste da Prova 2: nunca publicados.
+      - name: Guardar o pacote de prova (depuração)
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: prova-depuracao
+          path: dist-prova/
+          retention-days: 1
 
   # Os clippies, o rustdoc e os testes do site (tarefa 076): saíram do "Site"
   # para a P2 e as Capturas não esperarem por eles (só precisam dos dois
@@ -621,6 +643,12 @@ jobs:
           name: dist-${{ matrix.modo }}
           path: dist
 
+      - name: Baixar o pacote de prova
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: prova-${{ matrix.modo }}
+          path: dist-prova
+
       - name: Prova de hidratação
         env:
           HYDRATION_SHARD: ${{ matrix.parte }}/12
@@ -669,6 +697,12 @@ jobs:
         with:
           name: dist-${{ matrix.modo }}
           path: dist
+
+      - name: Baixar o pacote de prova
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: prova-${{ matrix.modo }}
+          path: dist-prova
 
       - name: Prova de hidratação, só as páginas pedidas, repetida
         env:
@@ -776,6 +810,7 @@ jobs:
       - *guardar-medida
       - *teto
       - *canario-jogador
+      - *canario-publicado
       - *links
       - *botao-em-link
       - *contraste

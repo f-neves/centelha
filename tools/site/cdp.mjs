@@ -64,6 +64,8 @@ function readdirSorted(dir) {
  * `opts.transformHtml` muda o HTML na saída; `opts.hold = { path, gate }` segura a resposta do arquivo `path`
  * (relativo ao base) até a promessa `hold.gate` resolver: o gerador troca o `gate` a cada página e solta quando o
  * estado que espera chega, em vez de esperar um tempo.
+ * `opts.swap = { dir, only(caminho) }`: os arquivos que `only` escolhe vêm de `dir`, e só de lá: o que falta em `dir` é
+ * 404, nunca o de `dist` (a prova que pede o pacote de prova não pode rodar o publicado sem saber).
  */
 export async function serve(dist, base, opts = {}) {
   const server = createServer(async (req, res) => {
@@ -75,8 +77,9 @@ export async function serve(dist, base, opts = {}) {
     }
     path = path.slice(base.length);
     if (path === '' || path.endsWith('/')) path += 'index.html';
-    const file = normalize(join(dist, path));
-    if (!file.startsWith(normalize(dist) + sep) && file !== normalize(dist)) {
+    const root = opts.swap?.only(path) ? opts.swap.dir : dist;
+    const file = normalize(join(root, path));
+    if (!file.startsWith(normalize(root) + sep) && file !== normalize(root)) {
       res.writeHead(403).end();
       return;
     }

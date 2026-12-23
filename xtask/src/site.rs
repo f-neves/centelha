@@ -18,6 +18,9 @@
 //!    `dist/pagefind/`, sem as interfaces prontas dele (a busca do site tem
 //!    interface própria). O texto das páginas não depende dele.
 //!
+//! Ao lado do site sai a pasta `dist-prova/` (`<out>-prova`), que só a Prova 2 usa e que nunca é publicada: os pacotes
+//! com a feature `prova` e os combates de teste.
+//!
 //! Opções: `--dev` compila o WebAssembly sem otimizar e pula o `wasm-opt` (o
 //! WebAssembly de depuração escreve os avisos de hidratação no console);
 //! `--out <pasta>` grava noutro lugar; `--busca` exige o índice da busca (sem
@@ -148,6 +151,14 @@ const PACKAGES: &[Package] = &[
         name: MESA_JOGADOR_PKG_NAME,
     },
 ];
+/// Os pacotes que só a Prova 2 carrega (`dist-prova/`, nunca publicado): o mesmo crate com a feature `prova`, que só
+/// acrescenta (`proof.rs`).
+const PROOF_PACKAGES: &[Package] = &[Package {
+    krate: "centelha-mesa-combate",
+    feature: Some("prova"),
+    stem: "centelha_mesa_combate",
+    name: MESA_COMBATE_PKG_NAME,
+}];
 /// O que o `wasm-opt` faz além do `-Oz` (medida de 18/12/2026, no pacote do Grid: −1.233 B com gzip):
 /// `--converge` repete as passadas até o arquivo parar de encolher, e os dois `--strip` tiram as seções
 /// `producers` (os nomes e versões das ferramentas) e `target_features` (a lista de recursos, que o navegador
@@ -334,6 +345,92 @@ pub(crate) fn repo_root() -> PathBuf {
         .to_path_buf()
 }
 
+/// As ferramentas e as pastas de uma montagem.
+struct Kit {
+    cargo: String,
+    root: PathBuf,
+    bindgen: String,
+    opt: String,
+    dev: bool,
+    target_dir: PathBuf,
+}
+
+impl Kit {
+    /// Compila o pacote e grava a cola e o WebAssembly em `pkg`.
+    fn build(&self, package: &Package, pkg: &Path) -> Result<(), String> {
+        let (name, wasm) = (
+            package.name,
+            self.target_dir
+                .join("wasm32-unknown-unknown")
+                .join(if self.dev { "debug" } else { "release" })
+                .join(format!("{}.wasm", package.stem)),
+        );
+        let mut build = Command::new(&self.cargo);
+        build.current_dir(&self.root).args([
+            "build",
+            "-p",
+            package.krate,
+            "--lib",
+            "--target",
+            "wasm32-unknown-unknown",
+        ]);
+        if let Some(feature) = package.feature {
+            build.args(["--features", feature]);
+        }
+        if !self.dev {
+            build.arg("--release");
+            // Todo pacote WebAssembly compila com `opt-level = "z"`: o `wasm-opt -Oz` sozinho
+            // deixa o código que o `rustc` já inlinou e desenrolou (nível 3). O ganho medido é
+            // de uns 20% com gzip no pacote da ficha e de uns 7% no comum (as bases estão em
+            // `tools/ci/tetos.json`). O perfil do workspace, o gerador e o `--dev` não mudam.
+            build.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "z");
+        }
+        exec(&mut build, &format!("compilação do WebAssembly ({name})"))?;
+
+        // A cola.
+        let mut bind = Command::new(&self.bindgen);
+        bind.args([
+            "--target",
+            "web",
+            "--no-typescript",
+            "--out-name",
+            name,
+            "--out-dir",
+        ])
+        .arg(pkg)
+        .arg(&wasm);
+        if self.dev {
+            bind.arg("--debug").arg("--keep-debug");
+        }
+        exec(&mut bind, &format!("wasm-bindgen ({name})"))?;
+
+        // O encolhimento.
+        if !self.dev {
+            let final_wasm = pkg.join(format!("{name}_bg.wasm"));
+            exec(
+                Command::new(&self.opt)
+                    .arg("-Oz")
+                    .args(WASM_OPT_EXTRA)
+                    .args(WASM_FEATURES)
+                    .arg("-o")
+                    .arg(&final_wasm)
+                    .arg(&final_wasm),
+                &format!("wasm-opt ({name})"),
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// A pasta dos pacotes de prova, ao lado da do site: `dist` dá `dist-prova`.
+fn proof_dir(out: &Path) -> PathBuf {
+    let mut name = out
+        .file_name()
+        .map_or_else(|| "dist".into(), std::ffi::OsStr::to_os_string);
+    name.push("-prova");
+    out.with_file_name(name)
+}
+
 #[expect(
     clippy::too_many_lines,
     reason = "os passos da montagem do site em ordem; quebrar só pela lint espalharia a sequência"
@@ -342,13 +439,18 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let root = repo_root();
     let options = parse(args, &root)?;
     check_out(&options.out, &root)?;
+    let proof_out = proof_dir(&options.out);
+    check_out(&proof_out, &root)?;
+    crate::proof::check(&root)?;
     let (bindgen, opt) = check_tools(options.dev)?;
     let pagefind = check_pagefind(options.search)?;
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
 
-    if options.out.exists() {
-        std::fs::remove_dir_all(&options.out)
-            .map_err(|e| format!("{}: não apaguei ({e})", options.out.display()))?;
+    for dir in [&options.out, &proof_out] {
+        if dir.exists() {
+            std::fs::remove_dir_all(dir)
+                .map_err(|e| format!("{}: não apaguei ({e})", dir.display()))?;
+        }
     }
 
     // 2. As páginas. O gerador compila sem informação de depuração: com ela, o
@@ -372,77 +474,37 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
             ])
             .arg(root.join("content"))
             .arg("--out")
-            .arg(&options.out),
+            .arg(&options.out)
+            .arg("--provas")
+            .arg(&proof_out),
         "gerador do site",
     )?;
 
     // 3 a 5. Os WebAssembly das ilhas: o comum, o da ficha e o do bestiário.
-    let profile = if options.dev { "debug" } else { "release" };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
         .map_or_else(|| root.join("target"), |dir| root.join(dir));
+    let kit = Kit {
+        cargo,
+        root,
+        bindgen,
+        opt,
+        dev: options.dev,
+        target_dir,
+    };
     let pkg = options.out.join("pkg");
     for package in PACKAGES {
-        let (name, wasm) = (
-            package.name,
-            target_dir
-                .join("wasm32-unknown-unknown")
-                .join(profile)
-                .join(format!("{}.wasm", package.stem)),
-        );
-        let mut build = Command::new(&cargo);
-        build.current_dir(&root).args([
-            "build",
-            "-p",
-            package.krate,
-            "--lib",
-            "--target",
-            "wasm32-unknown-unknown",
-        ]);
-        if let Some(feature) = package.feature {
-            build.args(["--features", feature]);
-        }
-        if !options.dev {
-            build.arg("--release");
-            // Todo pacote WebAssembly compila com `opt-level = "z"`: o `wasm-opt -Oz` sozinho
-            // deixa o código que o `rustc` já inlinou e desenrolou (nível 3). O ganho medido é
-            // de uns 20% com gzip no pacote da ficha e de uns 7% no comum (as bases estão em
-            // `tools/ci/tetos.json`). O perfil do workspace, o gerador e o `--dev` não mudam.
-            build.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "z");
-        }
-        exec(&mut build, &format!("compilação do WebAssembly ({name})"))?;
-
-        // A cola.
-        let mut bind = Command::new(&bindgen);
-        bind.args([
-            "--target",
-            "web",
-            "--no-typescript",
-            "--out-name",
-            name,
-            "--out-dir",
-        ])
-        .arg(&pkg)
-        .arg(&wasm);
-        if options.dev {
-            bind.arg("--debug").arg("--keep-debug");
-        }
-        exec(&mut bind, &format!("wasm-bindgen ({name})"))?;
-
-        // O encolhimento.
-        if !options.dev {
-            let final_wasm = pkg.join(format!("{name}_bg.wasm"));
-            exec(
-                Command::new(&opt)
-                    .arg("-Oz")
-                    .args(WASM_OPT_EXTRA)
-                    .args(WASM_FEATURES)
-                    .arg("-o")
-                    .arg(&final_wasm)
-                    .arg(&final_wasm),
-                &format!("wasm-opt ({name})"),
-            )?;
-        }
+        kit.build(package, &pkg)?;
     }
+    // O pacote de prova: o mesmo crate, a mesma árvore e o mesmo comando, só com a feature a mais.
+    let started = std::time::Instant::now();
+    for package in PROOF_PACKAGES {
+        kit.build(package, &proof_out.join("pkg"))?;
+    }
+    println!(
+        "pacotes de prova em {} ({} s a mais; nunca publicados)",
+        proof_out.display(),
+        started.elapsed().as_secs()
+    );
 
     // 6. O índice da busca, sobre o site pronto.
     if let Some(pagefind) = &pagefind {
@@ -488,6 +550,12 @@ mod tests {
         assert!(check_out(&root.join("."), &root).is_err());
         assert!(check_out(root.parent().unwrap(), &root).is_err());
         assert!(check_out(&root.join("xtask"), &root).is_err());
+    }
+
+    #[test]
+    fn the_proof_folder_is_beside_the_site() {
+        assert_eq!(proof_dir(Path::new("a/dist")), Path::new("a/dist-prova"));
+        assert_eq!(proof_dir(Path::new("fora")), Path::new("fora-prova"));
     }
 
     #[test]
