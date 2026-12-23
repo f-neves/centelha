@@ -1507,11 +1507,13 @@ fn is_player(board: &Board, id: u32) -> bool {
         .is_some_and(|p| matches!(p.owner, Owner::Player(_)))
 }
 
-/// Os dois círculos se encostam ou se invadem (com 1 cm de folga para o arredondamento da parada).
+/// Os dois círculos se encostam ou se invadem, sem folga: o Tick para a peça a 2 cm ou mais de encostar na que a
+/// barra, e a menos de 1 cm de nenhuma outra no caminho exato, então o fim arredondado (a até 0,71 cm da reta) só
+/// encosta na colada.
 fn touches((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
     let dx = i64::from(a.x()) - i64::from(b.x());
     let dy = i64::from(a.y()) - i64::from(b.y());
-    let r = i64::from(ra) + i64::from(rb) + 1;
+    let r = i64::from(ra) + i64::from(rb);
     dx * dx + dy * dy <= r * r
 }
 

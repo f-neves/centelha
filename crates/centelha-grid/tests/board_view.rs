@@ -3076,6 +3076,92 @@ proptest! {
         }
     }
 }
+/// O fechamento do Tick com a ordem da peça 1 do jogador, de (300, 450) até `dest`, com a velocidade `speed`: os
+/// eventos da ordem e do fechamento.
+fn tick_1(b: &Board, m: &Map, dest: Point, speed: i32) -> Result<Vec<EventKind>, Refusal> {
+    let mut b = b.clone();
+    let order = Order::GoTo {
+        dest,
+        speed,
+        jump: false,
+    };
+    let mut out = Vec::new();
+    for intent in [Intent::Order { piece: 1, order }, Intent::CloseTick] {
+        let role = if matches!(intent, Intent::CloseTick) {
+            Role::Master
+        } else {
+            Role::Player(7)
+        };
+        let events = validate(&b, m, role, &intent)?;
+        for e in &events {
+            apply(&mut b, m, e).map_err(|_| Refusal::NotYours)?;
+        }
+        out.extend(events.into_iter().map(|e| e.kind));
+    }
+    Ok(out)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 2000, max_global_rejects: 100_000, ..ProptestConfig::default() })]
+
+    /// A escondida rente no Tick, em pares de mundos (ADR 0018, item 11): a ordem da peça 1 bate numa escondida,
+    /// a 5, e uma ou duas escondidas ficam rentes à reta antes dela, de um lado ou dos dois, de 0 a 1,2 cm de
+    /// encostar. O fechamento do Tick sem elas e com elas dá os mesmos eventos, byte a byte, salvo quando uma delas
+    /// barra também (a divergência aceita, como na rota).
+    #[test]
+    fn the_tick_grazed_hidden_changes_nothing(
+        (ex, ey) in (30..480_i32, 130..970_i32),
+        u in 0.35_f64..0.95,
+        (t, eps) in (0.05_f64..0.8, 0.0_f64..1.2),
+        side in any::<bool>(),
+        second in prop::option::of((0.05_f64..0.8, 0.0_f64..1.2)),
+    ) {
+        let s = (300.0_f64, 450.0_f64);
+        let d = (f64::from(ex) - s.0, f64::from(ey) - s.1);
+        let len = d.0.hypot(d.1);
+        prop_assume!(len > 100.0 && u * len < 380.0);
+        let nrm = (-d.1 / len, d.0 / len);
+        let sg = if side { 1.0 } else { -1.0 };
+        #[allow(clippy::cast_possible_truncation)]
+        let at = |tt: f64, off: f64| {
+            ((s.0 + d.0 * tt + nrm.0 * off).round() as i32, (s.1 + d.1 * tt + nrm.1 * off).round() as i32)
+        };
+        prop_assume!(t < u - 0.12);
+        let barrier = at(u, 0.0);
+        let mut pts = vec![barrier, at(t, sg * (50.0 + eps))];
+        if let Some((t2, e2)) = second {
+            prop_assume!(t2 < u - 0.12);
+            pts.push(at(t2, -sg * (50.0 + e2)));
+        }
+        let dest = p(ex, ey);
+        let (Some((m, x)), Some((_, y))) = (hidden_world(&[barrier]), hidden_world(&pts)) else {
+            return Ok(());
+        };
+        prop_assume!(seen(&x, &m, Audience::Players) == seen(&y, &m, Audience::Players));
+        let (ox, oy) = (tick_1(&x, &m, dest, 400), tick_1(&y, &m, dest, 400));
+        let gone = |r: &Result<Vec<EventKind>, Refusal>| {
+            r.as_ref().ok().and_then(|v| {
+                v.iter().rev().find_map(|k| match k {
+                    EventKind::Moved { piece: 1, path, .. } => path.last().copied(),
+                    _ => None,
+                })
+            })
+            .map_or(0.0, |q| f64::from(q.x() - 300).hypot(f64::from(q.y() - 450)))
+        };
+        let bumped = |r: &Result<Vec<EventKind>, Refusal>| {
+            r.as_ref().is_ok_and(|v| v.iter().any(|k| matches!(k, EventKind::Bumped { piece: 1, .. })))
+        };
+        let bars = pts[1..].iter().any(|&g| {
+            hidden_world(&[g]).is_some_and(|(_, w)| {
+                let alone = tick_1(&w, &m, dest, 400);
+                bumped(&alone) && gone(&alone) <= gone(&ox) + 2.0
+            })
+        });
+        if !bars {
+            prop_assert_eq!(ox, oy, "{:?}", pts);
+        }
+    }
+}
 /// A medida do resíduo das rentes (ADR 0018, item 11): 30.000 sorteios fixos da rota da 20 que bate numa escondida
 /// adiante, com uma ou duas rentes antes dela, do mesmo lado ou dos dois, de 0 a 1,3 cm de encostar. Fora das que
 /// barram também (a rota passa a menos de 1 cm de encostar nela antes de a outra barrar), os eventos com as rentes

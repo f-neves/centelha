@@ -27,7 +27,7 @@ use std::collections::BTreeMap;
 use crate::geometry::{Point, Shape, length_millis, lerp, prev_turn};
 use crate::ground::{Ground, JumpDown, Support, walked_limit};
 use crate::path::{
-    Param, Wall, check_path, difficult_cuts, inside_at, prefix_free, segment_pieces,
+    Param, Wall, check_path, difficult_cuts, inside_at, piece_free, prefix_free, segment_pieces,
 };
 
 /// O maior passo de um subpasso, em centímetros.
@@ -368,6 +368,29 @@ impl Track {
         out.extend(self.points.iter().take(i1 + 1).skip(i0 + 1));
         out.push(self.at(to, units));
         out
+    }
+
+    /// Se o pedaço exato do trajeto entre os instantes `from` e `to` (sem arredondar as pontas ao centímetro) passa
+    /// pelos eixos `walls` sem invadir nenhum, com a peça de raio `radius` ([`piece_free`] trecho a trecho). O
+    /// pedaço só cresce com `to`, então o resultado nunca volta a ser `true` quando `to` cresce.
+    fn span_free(&self, radius: i32, (from, to): (i64, i64), units: i64, walls: &[Wall]) -> bool {
+        let (Some((i0, w0)), Some((i1, w1))) = (
+            self.locate(self.spent_at(from, units)),
+            self.locate(self.spent_at(to, units)),
+        ) else {
+            let s = self.points[0];
+            return piece_free(radius, (s, s), (0, 0), 1, walls);
+        };
+        (i0..=i1).all(|i| {
+            let (Some(&a), Some(&b), Some(leg)) =
+                (self.points.get(i), self.points.get(i + 1), self.legs.get(i))
+            else {
+                return true;
+            };
+            let lo = if i == i0 { w0 } else { 0 };
+            let hi = if i == i1 { w1 } else { leg.full };
+            piece_free(radius, (a, b), (lo, hi), leg.full, walls)
+        })
     }
 
     /// O caminho do começo até gastar `spent`: os pontos do trajeto já passados e a posição.
@@ -835,10 +858,10 @@ pub fn resolve_tick_full(
                 (i32::MAX, i32::MIN, i32::MAX, i32::MIN),
                 |(x0, x1, y0, y1), q| (x0.min(q.x()), x1.max(q.x()), y0.min(q.y()), y1.max(q.y())),
             );
-            // só as paradas perto do caminho do subpasso (a caixa dele com os dois raios em volta)
+            // só as paradas perto do caminho do subpasso (a caixa dele com os dois raios e a folga em volta)
             let near_box = |s: &Shape| {
                 let (a, b) = s.axis();
-                let pad = i64::from(body.radius) + i64::from(s.radius());
+                let pad = i64::from(body.radius) + i64::from(s.radius()) + 2;
                 let lo = |p: i32, q: i32| i64::from(p.min(q));
                 let hi = |p: i32, q: i32| i64::from(p.max(q));
                 lo(a.x(), b.x()) <= i64::from(x1) + pad
@@ -851,41 +874,78 @@ pub fn resolve_tick_full(
                 .filter(|(o, s)| *o != i && near_box(s))
                 .copied()
                 .collect();
-            let others: Vec<Shape> = near.iter().map(|&(_, s)| s).collect();
-            let ok = |u: i64| {
-                let path_ok =
-                    |path: &[Point]| check_path(body.radius, path, &[], &others, &[]).is_ok();
-                // numa reta, sem montar a lista (o caminho do subpasso é só as duas pontas)
-                if track.legs.len() <= 1 {
-                    path_ok(&[track.at(from, units), track.at(u, units)])
-                } else {
-                    path_ok(&track.span(from, u, units))
-                }
+            // a peça parada como eixo com espessura (o diâmetro), e a folga em dobro na espessura
+            let bars: Vec<(usize, Wall)> = near
+                .iter()
+                .filter_map(|&(j, s)| {
+                    let (p, q) = s.axis();
+                    Some((j, Wall::new(p, q, 2 * s.radius()).ok()?))
+                })
+                .collect();
+            let thicker = |w: Wall, cm: i32| Wall {
+                thickness: w.thickness.saturating_add(2 * cm),
+                ..w
             };
-            if !ok(to) {
-                let (mut lo, mut hi) = (from, to);
+            let free =
+                |u: i64, walls: &[Wall]| track.span_free(body.radius, (from, u), units, walls);
+            // a colada, a menos de 1 cm de encostar no começo do subpasso, barra sem folga: a peça pode sair dela
+            let glued: Vec<bool> = bars
+                .iter()
+                .map(|&(_, w)| !free(from, &[thicker(w, 1)]))
+                .collect();
+            let padded = |cm: i32| -> Vec<Wall> {
+                bars.iter()
+                    .zip(&glued)
+                    .map(|(&(_, w), &g)| thicker(w, if g { 0 } else { cm }))
+                    .collect()
+            };
+            let hit = padded(1);
+            // o maior instante, de `from` a `top`, em que o pedaço exato passa pelos eixos dados
+            let last_free = |walls: &[Wall], top: i64| {
+                if free(top, walls) {
+                    return top;
+                }
+                let (mut lo, mut hi) = (from, top);
                 while hi - lo > 1 {
                     let mid = lo + (hi - lo) / 2;
-                    if ok(mid) {
+                    if free(mid, walls) {
                         lo = mid;
                     } else {
                         hi = mid;
                     }
                 }
-                blocked[i] = Some(lo);
-                // quem barra: a primeira parada, em ordem de número, que o trecho até `hi` invade
-                let span = if track.legs.len() <= 1 {
-                    vec![track.at(from, units), track.at(hi, units)]
+                lo
+            };
+            if !free(to, &hit) {
+                // o primeiro instante em que o pedaço passa a menos de 1 cm de encostar numa parada
+                let hi = if free(from, &hit) {
+                    last_free(&hit, to) + 1
                 } else {
-                    track.span(from, hi, units)
+                    from
                 };
-                barrier[i] = near
-                    .iter()
-                    .find(|&&(_, s)| check_path(body.radius, &span, &[], &[s], &[]).is_err())
+                let bumps = |k: usize| {
+                    hit.get(k)
+                        .is_some_and(|w| !free(hi, std::slice::from_ref(w)))
+                };
+                // quem barra: a primeira, em ordem de número, de que o pedaço até `hi` passa a menos de 1 cm
+                barrier[i] = (0..bars.len())
+                    .find(|&k| bumps(k))
+                    .and_then(|k| bars.get(k))
                     .map(|&(j, _)| j);
+                // a parada: o último instante a 2 cm ou mais de encostar nas que barraram
+                let stoppers: Vec<Wall> = padded(2)
+                    .into_iter()
+                    .enumerate()
+                    .filter(|&(k, _)| bumps(k))
+                    .map(|(_, w)| w)
+                    .collect();
+                blocked[i] = Some(if free(from, &stoppers) {
+                    last_free(&stoppers, hi.max(from))
+                } else {
+                    from
+                });
             }
-        }
-        // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
+        } // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
         loop {
             let mut candidates: Vec<(i64, usize)> = Vec::new();
             for &(i, order) in &active {
