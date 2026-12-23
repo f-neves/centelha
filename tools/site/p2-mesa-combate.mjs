@@ -1274,7 +1274,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.calls.length !== 1) problem(`o gesto recusado foi mandado ${mock.calls.length} vezes`);
     // quem abre depois já o vê encerrado
     const late = await open(`?id=${NET_ID}`, { still: true });
-    if (!(await until(late, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !document.getElementById('mesa-encerrado').hidden", 30000))) problem('quem abre um combate encerrado não é avisado');
+    // já na abertura, e não só na conferência de quando o canal entra (1,5 s depois)
+    if (!(await until(late, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')", 30000)) || (await ev(late, "document.getElementById('mesa-encerrado').hidden"))) problem('quem abre um combate encerrado não é avisado');
     return 'encerrou, reabriu e encerrou';
   }
 
