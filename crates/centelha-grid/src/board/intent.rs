@@ -21,7 +21,7 @@ use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
 };
-use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening};
+use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening, touch_reach};
 use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map, OpeningKind};
@@ -1004,8 +1004,15 @@ fn door(
         return Err(Refusal::Door(e));
     }
     if let Some(p) = who
-        && !reaches_opening(map, &board.doors, actor, viewer(ground, p), p.reach, wall)
-            .unwrap_or(false)
+        && !reaches_opening(
+            map,
+            &board.doors,
+            actor,
+            viewer(ground, p),
+            touch_reach(p.support, p.height, p.reach),
+            wall,
+        )
+        .unwrap_or(false)
     {
         return Err(Refusal::Reach);
     }

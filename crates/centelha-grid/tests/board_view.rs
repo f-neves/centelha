@@ -5634,3 +5634,104 @@ fn the_hidden_behind_a_wall_changes_nothing() {
     }
     assert!(pairs > 250, "{pairs}");
 }
+
+// O que a ficha muda na peça do Mestre, em dois mundos.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// Dois tabuleiros que só diferem no que a ficha muda numa peça do Mestre, menos o raio (a altura, o apoio, o alcance,
+    /// os passos, a FAH e as chaves), dão ao grupo a mesma vista, o mesmo hash, o mesmo texto e o mesmo lote: com a
+    /// peça à vista, de pé ou caída, aliada sem as intenções ou não, ao pôr, ao andar no Tick e ao sair da vista. A
+    /// peça inteira é desmontada campo a campo: um campo novo no `Piece` não compila aqui sem entrar na conta.
+    #[test]
+    fn the_sheet_of_the_master_piece_does_not_show(
+        (height, reach, lift) in (1..3_000_i32, 0..3_000_i32, 0..5_000_u32),
+        support in prop::sample::select(vec![Support::Biped, Support::Quadruped, Support::Other]),
+        (movement_cm, dash_cm, run_cm) in (300..2_000_i32, 0..3_000_i32, 0..5_000_i32),
+        key in prop::option::of((0..10_i32, 0..10_i32, 0..10_i32)),
+        standing in any::<bool>(),
+        ally in any::<bool>(),
+        (dx, dy) in (-60..60_i32, -60..60_i32),
+    ) {
+        let m = room();
+        let plain = Piece { standing, ..piece(300, 700, Owner::Master) };
+        let Piece {
+            pos, radius, facing, standing, side, owner,
+            overhead_lift: _, reach: _, height: _, support: _, pace: _, key: _,
+        } = plain;
+        let other = Piece {
+            pos, radius, facing, standing, side, owner,
+            overhead_lift: lift,
+            reach,
+            height,
+            support,
+            pace: Pace { movement_cm, dash_cm, run_cm },
+            key: key.map(|(wits, alertness, dexterity)| DeclareKey { initiative: 0, wits, alertness, dexterity, roll: 0 }),
+        };
+        let mut worlds = [plain, other].map(|body| {
+            let mut b = Board::new(&m, Mode::Pgr);
+            place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+            (b, body, None::<View>)
+        });
+        let mut steps = vec![None];
+        if ally {
+            steps.push(Some(Intent::Ally { piece: 3, shows_intents: false }));
+        }
+        let rolls = vec![(1, 9, 0), (3, 9, 0)];
+        steps.push(Some(Intent::Initiative { rolls }));
+        if standing {
+            let order = Order::GoTo { dest: p(300 + dx, 700 + dy), speed: 200, jump: false };
+            steps.push(Some(Intent::Order { piece: 3, order }));
+        }
+        steps.push(Some(Intent::CloseTick));
+        steps.push(Some(Intent::Hide { piece: 3, mark: true }));
+        for step in steps {
+            let [a, b] = worlds.each_mut().map(|(board, body, before)| {
+                let intent = step.clone().unwrap_or(Intent::Place { piece: 3, body: *body });
+                let events = validate(board, &m, Role::Master, &intent)
+                    .unwrap_or_else(|why| bad(&format!("{intent:?}: {why}")));
+                for e in &events {
+                    apply(board, &m, e).unwrap_or_else(|why| bad(&format!("{e:?}: {why}")));
+                }
+                let (batch, now) = filter(before.as_ref(), board, &m, Audience::Players, &events);
+                *before = Some(now.clone());
+                (batch, view_to_json(&now), now.hash(), now)
+            });
+            prop_assert_eq!(a, b, "{:?}", step);
+        }
+    }
+}
+
+/// O aliado que mostra as intenções segue com a altura e o apoio certos.
+#[test]
+fn the_ally_with_intents_keeps_its_height() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    let tall = Piece {
+        height: 230,
+        support: Support::Quadruped,
+        ..piece(300, 700, Owner::Master)
+    };
+    place(&mut b, &m, 3, tall);
+    let said = |b: &Board| {
+        let v = view(b, &m, None);
+        let q = v.pieces.iter().find(|q| q.piece == 3);
+        q.map(|q| (q.height, q.support))
+    };
+    assert_eq!(said(&b), Some((170, Support::Biped)));
+    for (shows_intents, expected) in [
+        (false, (170, Support::Biped)),
+        (true, (230, Support::Quadruped)),
+    ] {
+        master(
+            &mut b,
+            &m,
+            &Intent::Ally {
+                piece: 3,
+                shows_intents,
+            },
+        );
+        assert_eq!(said(&b), Some(expected));
+    }
+}

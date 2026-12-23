@@ -13,7 +13,9 @@
 //!   fechada, a prévia corta a rota no contato com ela, mesmo que no servidor esteja aberta e a rota passe; se o mapa
 //!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
 //!   vem no número do mapa dos jogadores);
-//! - o aliado escondido, olho do grupo que não está na vista, não conta para as portas vistas agora.
+//! - o aliado escondido, olho do grupo que não está na vista, não conta para as portas vistas agora;
+//! - o aliado que não mostra as intenções vem na vista com 1,70 m, seja qual for a altura dele, e a prévia pode errar se
+//!   ele vê uma porta por cima de um muro baixo.
 //!
 //! O aliado à vista vem marcado (`aliado`) e é olho.
 
