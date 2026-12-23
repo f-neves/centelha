@@ -105,7 +105,11 @@ fn the_piece_has_the_numbers_the_site_shows() {
             );
             count("com régua");
         }
-        let ranged = matches!(site["classe"].as_str(), Some("distancia" | "arremesso"));
+        // A arma sem classe escrita: a ficha a tira do catálogo ou da Velocidade, e o resumo do site não a diz.
+        let ranged = match site["classe"].as_str() {
+            Some(class) => ["distancia", "arremesso"].contains(&class),
+            None => attack["distancia"] == true,
+        };
         assert_eq!(attack["distancia"], ranged, "{id}: {n}");
         let cap = match site["classe"].as_str() {
             Some("leve" | "media") => Some(3),
@@ -120,7 +124,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
             assert!((1.0..=3.0).contains(&int(&attack["teto"])), "{id}: {n}");
         }
         // A arma criada à mão pode não dizer a classe, e sem ela não há conta: o Mestre recebe o aviso.
-        let unknown = site["classe"].is_null();
+        let unknown = site["classe"].is_null() && !ranged;
         assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
         assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{id}: {n}");
         if ranged || unknown {
@@ -157,6 +161,47 @@ fn the_piece_has_the_numbers_the_site_shows() {
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
+    }
+}
+
+/// A arma feita à mão não traz a classe escrita, e a ficha a tira do nome ou da Velocidade: a distância, a régua, a
+/// recarga e o teto têm de dizer a mesma arma, senão o tiro entra como corpo a corpo.
+#[test]
+fn the_handmade_weapon_says_one_thing_only() {
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    for (name, ticks, class, ranged, reload) in [
+        ("Arco Longo", Some(7), None, true, false),
+        ("Besta Média", Some(7), None, true, true),
+        ("Arco Longo", Some(7), Some("media"), false, false),
+        ("Cano de ferro", Some(5), None, false, false),
+        ("Coisa", Some(6), Some("arremesso"), true, false),
+        // sem a Velocidade não há linha no livro, e continua sendo tiro
+        ("Arco Longo", None, None, true, false),
+    ] {
+        let mut weapon = json!({});
+        if let Some(ticks) = ticks {
+            weapon["ticks"] = json!(ticks);
+        }
+        if let Some(class) = class {
+            weapon["classe"] = json!(class);
+        }
+        let item = json!({"ref": "c", "nome": name, "item": {"nome": name, "tipo": "arma", "arma": weapon}});
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), item);
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        let n = ask(&v);
+        let attack = &n["ataques"][0];
+        assert_eq!(attack["nome"], name, "{n}");
+        assert_eq!(attack["regua"].is_null(), ticks.is_none(), "{name}: {n}");
+        assert_eq!(attack["distancia"], ranged, "{name} {class:?}: {n}");
+        assert_eq!(attack["recarga"], reload, "{name} {class:?}: {n}");
+        assert_eq!(attack["teto"] == 1, ranged, "{name} {class:?}: {n}");
+        // no tiro, a falta do alcance não é dúvida; na de corpo a corpo sem classe, é
+        let unknown = !ranged && class.is_none();
+        assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{n}");
+        assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{name}: {n}");
     }
 }
 

@@ -3,9 +3,9 @@
 
 use std::sync::OnceLock;
 
-use centelha_data::bestiary::{AttackClass, Timing};
+use centelha_data::bestiary::{AttackClass, Body, Timing};
 use centelha_engine::body::{SWARM_RADIUS_CM, radius_of_width};
-use centelha_engine::creature::lifted_weight;
+use centelha_engine::creature::{lifted_weight, lifting_mass};
 use centelha_engine::reach::ReachBody;
 use centelha_engine::sheet::overhead_lift;
 use centelha_engine::ticks::{BookLine, creature_line, flurry_cap_ticks};
@@ -55,7 +55,15 @@ impl Tables {
                 .and_then(|m| centimeters(m, "passos"))
         };
         let rules = self.sheet.rules();
-        let lifted = match c.get("kg").and_then(Value::as_f64) {
+        let of_mass = |k: &str| c.pointer(&format!("/corpo/{k}"));
+        let mass = Body {
+            mass: of_mass("massa").and_then(Value::as_f64),
+            massless: of_mass("semMassa") == Some(&Value::Bool(true)),
+            volume: of_mass("volume").and_then(Value::as_f64),
+            cannot_lift: of_mass("naoErgue") == Some(&Value::Bool(true)),
+            ..Body::default()
+        };
+        let lifted = match lifting_mass(&self.mass_band, &mass) {
             None => 0.0,
             Some(kg) => lifted_weight(
                 rules,
