@@ -260,7 +260,10 @@ Deno.test("o jogador simulado, que só aplica os lotes do canal, chega à vista 
     }
     assert(semLote >= 5, `esperava vários passos sem lote, e foram ${semLote}`);
     const lotes = await lotesGuardados(c.combate);
-    const msgs = await canal(c.combate);
+    // A secreta revelada no passo 48 manda também o mapa novo, uma vez só.
+    const todas = await canal(c.combate);
+    const msgs = todas.filter((m) => m.evento !== "mapa");
+    assertEquals(todas.length - msgs.length, 1, "um mapa novo, o da secreta revelada");
     assertEquals(msgs.length, lotes.length, "uma mensagem por lote, e nenhuma para o lote nulo");
     assertEquals(lotes.map((l) => l.aseq), lotes.map((_, i) => i + 1), "o aseq vai de 1 em 1");
     for (const m of msgs) if (m.payload.l !== undefined) assertEquals(m.payload.l, lotes[m.payload.a - 1].lote);
@@ -284,7 +287,7 @@ Deno.test("o jogador simulado, que só aplica os lotes do canal, chega à vista 
       ...erros.linhas,
       JSON.stringify(await rpcComo(U.jogador, "grid_visao_jogador", { p_combate: c.combate })),
       JSON.stringify(await rpcComo(U.jogador, "grid_lotes_desde", { p_combate: c.combate, p_aseq: 0 })),
-      JSON.stringify(msgs),
+      JSON.stringify(todas),
       JSON.stringify(lotes),
       JSON.stringify(await vistaGuardada(c.combate)),
     ].join("\n");
