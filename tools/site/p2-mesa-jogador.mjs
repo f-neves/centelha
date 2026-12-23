@@ -38,7 +38,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'joga', 'encerrado', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'ação', 'joga', 'encerrado', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -709,6 +709,32 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!late.page) return '';
     if (!(await notice(late.page))) problem('quem abre um combate encerrado não é avisado');
     return 'três encerramentos';
+  }
+
+  // o Mestre declara pelas peças (os passos 51 a 59): o grupo vê a ação das peças dele, e a do inimigo só depois de ele virar
+  // aliado com as intenções à mostra
+  if (viewer === 'ação') {
+    // depois do passo 48, o mapa dos jogadores é o da secreta revelada
+    const { c, page } = await table(0, 50, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } });
+    if (!page) return '';
+    const rows = () => page.eval("[...document.querySelectorAll('#jogador-fita tbody tr')].map((r) => r.querySelector('td').textContent)");
+    const { peca: foe } = read('vistas/56.json').resposta.vista.pecas.find((p) => p.aliado);
+    const phase = { preparo: 'P', golpe: 'G', recuperacao: 'R', divida: 'D' };
+    let quiet = 0;
+    for (let n = 51; n <= 59; n += 1) {
+      const { lote, hash_visao: hash } = read(`lotes/${n}.json`).resposta;
+      // o passo que não muda nada para o grupo não gera lote: a declaração do inimigo é um deles
+      if (lote) c.push(n); else quiet += 1;
+      if (!(await wait(async () => (await page.eval('window.centelhaJogador.hashDaVista()')) === hash && !(await state(page)).andando))) problem(`o lote ${n} não entrou`);
+      // uma linha por peça de que o grupo sabe o tempo, com a fase de agora
+      const known = read(`vistas/${n}.json`).resposta.vista.pecas.filter((p) => 'dono' in p);
+      const now = (await rows()).map((r) => r[0] ?? '');
+      const want = known.map((p) => phase[p.fase] ?? '');
+      if (now.sort().join() !== want.sort().join()) problem(`passo ${n}: a fita mostra ${JSON.stringify(now)}, e a vista tem ${JSON.stringify(want)}`);
+      if (known.some((p) => p.peca === foe) !== n >= 56) problem(`passo ${n}: o tempo do inimigo ${n < 56 ? 'chegou ao grupo' : 'não chegou, e ele é aliado'}`);
+    }
+    if (quiet !== 1) problem(`${quiet} passos sem lote, e era só o da declaração do inimigo`);
+    return `${9 - quiet} lotes`;
   }
 
   if (viewer === 'respostas') {

@@ -112,6 +112,7 @@
 //
 //   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
 //                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
+//   passos 51 a 59  o Mestre declara pelas três peças com a régua digitada, a 2 desiste, e os Ticks passam até a dívida;
 //   rede encerrado  outra tela encerra o combate: o aviso à vista, a linha no registro, e nenhum gesto sai; reabre, e o gesto
 //                   sai; encerra sem aviso: o gesto volta com 409, uma vez só, e a conferência traz o aviso da página;
 //
@@ -124,7 +125,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -490,6 +491,37 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.tick !== tick + 1) problem('com gente livre, o Tick não se fechou');
     if (s.hash !== s.hashRefeito || s.foraDePasso) problem('o estado da tela não é o do servidor');
     return `${(await sent()).length} gestos`;
+  }
+
+  if (viewer === 'passos 51 a 59') {
+    const page = await openStep(50, { clock: true });
+    if (!page) return '';
+    const set = (id, v) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(String(v))}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    // a peça escolhida pela lista de quem está livre
+    const pick = (n) => ev(page, `document.querySelector('#mesa-livres button[data-peca="${n}"]').click()`);
+    for (const n of [51, 52, 53]) {
+      const { peca, acao } = STEPS[n].intencao;
+      await step(page, n, async () => {
+        await pick(peca);
+        await set('mesa-acao-qual', 'outra');
+        for (const [k, id] of ['preparo', 'golpes', 'recuperacao'].entries()) await set(`mesa-acao-${id}`, acao.regua[k]);
+        await press(page, 'mesa-acao-mandar');
+      });
+    }
+    await step(page, 54, async () => { if (await choose(page, STEPS[54].intencao.peca)) await press(page, 'mesa-acao-desistir'); });
+    await step(page, 55, () => press(page, 'mesa-tick'));
+    await viaText(page, 56);
+    await step(page, 57, () => press(page, 'mesa-tick'));
+    // a ação fora de hora ainda não tem botão
+    await viaText(page, 58);
+    const s = await step(page, 59, () => press(page, 'mesa-tick'));
+    if (await choose(page, STEPS[58].intencao.peca)) {
+      const says = await ev(page, "document.getElementById('mesa-acao-peca').textContent");
+      // falta 1 Tick de Recuperação, e a dívida empurra o fim
+      const free = s.tick + 1 + STEPS[58].intencao.ticks;
+      if (!says.endsWith(` está na Recuperação: livre no Tick ${free}.`)) problem(`a peça que deve Ticks, no Tick ${s.tick}: ${JSON.stringify(says)}`);
+    }
+    return `hash ${s?.hash}`;
   }
 
   if (viewer === 'passos 16 a 19') {
