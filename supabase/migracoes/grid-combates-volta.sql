@@ -1,7 +1,7 @@
 -- Desfaz `grid-combates.sql`: apaga as listas, o que o Mestre mostrou (os nomes) e o
 -- teto por mesa. Os mapas e os combates ficam.
 --
--- Roda ANTES de todos os outros `*-volta.sql`.
+-- Roda depois de `grid-encerrar-volta.sql` e ANTES de todos os outros `*-volta.sql`.
 begin;
 
 drop trigger if exists grid_combate_teto on public.grid_combate;
