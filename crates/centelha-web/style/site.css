@@ -3827,6 +3827,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .fita-bloco.fita-livre { border: 1px dotted var(--ink-soft); }
 .fita-bloco.fita-divida, .fita-peca.fita-divida { border: 2px solid var(--perigo); }
 .fita-bloco.fita-previa, .fita-peca.fita-previa { border: 2px dashed var(--ink); }
+/* sobre o fundo do Golpe, a tinta some: vale a cor do texto dele */
+.fita-bloco.fita-golpe.fita-previa { border-color: var(--on-accent-strong); }
 
 /* variação B: fita por Tick */
 .fita-colunas { display: grid; grid-template-columns: repeat(6, minmax(9rem, 1fr)); gap: .5rem; min-width: 56rem; }

@@ -727,7 +727,6 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
-        let weapon = self.acts.sent.take();
         let reply = res.and_then(|t| {
             self.replies.push(t.clone());
             m::read_reply(&t)
@@ -739,7 +738,6 @@ impl Mesa {
                 notices,
                 ..
             }) => {
-                self.acts.sent = weapon;
                 if self.apply_events(events, Some(&hash), notices).is_none()
                     && let Some(on_gap) = self.on_gap.clone()
                 {
@@ -747,6 +745,7 @@ impl Mesa {
                 }
             }
             Ok(Reply::Refused { code, phrase }) => {
+                self.acts.sent = None;
                 // a peça volta para onde estava
                 if let Some((i, from)) = sent.moved {
                     self.stage.put(i, from);
@@ -810,11 +809,7 @@ impl Mesa {
                 }
                 for e in &fresh {
                     let (mut text, because) = self.table.line(e.seq);
-                    if let Some(said) = self
-                        .acts
-                        .sent
-                        .as_deref()
-                        .and_then(|w| m::declared_line(e, w))
+                    if let Some(said) = self.acts.sent.as_ref().and_then(|d| m::declared_line(e, d))
                     {
                         text = said;
                         self.acts.sent = None;

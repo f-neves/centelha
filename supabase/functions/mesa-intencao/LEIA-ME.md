@@ -31,6 +31,7 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 
 - **Quem:** a conta com papel `jogador` em `mesa_membros` da mesa do combate, com o N que o banco deu a ela (`grid_jogador`). Todo o resto recebe 404 `combate_inexistente`: o Mestre do combate, o segundo Mestre da mesa, quem é de fora, quem saiu.
 - **O que volta:** só o bloco `jogador` da `intencao_jogador` do motor. Nunca os eventos, o hash, o `seq` ou o instantâneo. O que mudou para ele chega pelo lote, no canal.
+- **O que ele pede:** mover, ordem, virar e porta. Declarar, desistir e as ações fora de hora voltam com `mestre_declara`, sem olhar o estado; o que é só do Mestre, com `so_mestre`. A lista é do motor (CONTRACTS, `player_intent`).
 - **A ordem:** o tamanho se corta antes do token e do banco; depois o token, os identificadores, a mesa, o limite, a repetição (`id` já gravado por ele: `{"ok":true}` sem motor), o motor e a gravação, que confere a mesa de novo sob a trava do combate.
 - **O limite:** 10 pedidos de uma vez e 2 por segundo, por jogador e mesa. Conta tudo o que chega ao banco, também a recusa e a repetição; a volta do conflito, dentro da função, não conta.
 - **Erros:** 400 (`pedido_invalido`, `utf8_invalido`), 401, 404 `combate_inexistente`, 409 `fila_ocupada` (mande de novo com o mesmo `id`) ou `combate_encerrado`, 413 `intencao_grande`, 429 `muitos_pedidos` e 500 `erro_do_servidor`. Este vale para toda falha do servidor, sem dizer qual: o tamanho do estado ou do mapa já diria algo do que está escondido. O motivo fica no log, só com o código.

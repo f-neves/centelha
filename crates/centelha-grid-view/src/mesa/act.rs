@@ -1,7 +1,7 @@
 //! A ação que o Mestre declara por qualquer peça (tarefa 145, F7a): o que cabe na fase dela, a ação do formulário, a
 //! prévia no relógio e as frases do registro. A régua, a recusa e a fase são do motor.
 //!
-//! Três escolhas são hipótese até o autor responder, e cada uma mora num lugar só:
+//! Três regras do autor, cada uma num lugar só:
 //! 1. a lista das armas do livro com a régua pronta vem no bloco de dados da página (`armas`, em `combat_page`); sem ela, o
 //!    formulário fica com a Corrida, o Salto e a régua digitada;
 //! 2. a peça livre só aparece na lista ([`Table::free`]) e não impede de fechar o Tick (o botão do Tick não a consulta);
@@ -97,6 +97,8 @@ impl Form {
         };
         match self.choice {
             Choice::Nothing => None,
+            // a régua ainda por digitar não é um erro
+            Choice::Other if self.typed.0 == 0 => None,
             Choice::Run => movement(ActionKind::Run),
             Choice::Jump => movement(ActionKind::Jump),
             Choice::Weapon(i) => strike(weapons.get(i)?, self.with),
@@ -302,11 +304,22 @@ pub(super) fn clock_line(e: &ClockEvent) -> String {
     }
 }
 
-/// A linha da declaração que esta tela mandou, com o nome da arma. Nada para os outros eventos.
-pub fn declared_line(e: &Event, weapon: &str) -> Option<String> {
+/// A declaração que esta tela mandou com uma arma do livro: o evento só guarda a régua, e o nome fica aqui.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sent {
+    pub piece: u32,
+    pub action: Action,
+    pub weapon: String,
+}
+
+/// A linha da declaração que esta tela mandou, com o nome da arma. Nada para os outros eventos, e nem para a declaração de
+/// outra peça ou de outra ação, que outra tela pode ter feito antes.
+pub fn declared_line(e: &Event, sent: &Sent) -> Option<String> {
     match &e.kind {
-        EventKind::Clock(ClockEvent::Declare { piece, action }) => {
-            Some(declared(*piece, action, Some(weapon)))
+        EventKind::Clock(ClockEvent::Declare { piece, action })
+            if *piece == sent.piece && *action == sent.action =>
+        {
+            Some(declared(*piece, action, Some(&sent.weapon)))
         }
         _ => None,
     }
@@ -418,7 +431,12 @@ mod tests {
         assert_eq!(line(plan(&f).unwrap()), (3, 2, 2));
         assert_eq!(f.weapon(&weapons()), None);
         f.typed = (0, 1, 0);
-        assert!(plan(&f).is_err(), "sem Preparo");
+        assert!(
+            f.action(&weapons()).is_none(),
+            "o Preparo ainda por digitar"
+        );
+        f.typed = (1, 0, 0);
+        assert!(plan(&f).is_err(), "sem Golpe");
         assert_eq!(plan(&with(Choice::Run)).unwrap().kind, ActionKind::Run);
         assert_eq!(plan(&with(Choice::Jump)).unwrap().kind, ActionKind::Jump);
     }
@@ -539,12 +557,28 @@ mod tests {
             t.line(e.seq).0,
             "Peça 1 declarou um ataque, em Investida: Preparo 2, Golpe 1, Recuperação 1."
         );
+        let sent = Sent {
+            piece: 1,
+            action: plan(&f).unwrap(),
+            weapon: "Adaga".to_owned(),
+        };
+        // a de outra peça, ou com outra régua, não leva o nome desta
+        let other = Sent {
+            piece: 3,
+            ..sent.clone()
+        };
+        assert_eq!(declared_line(&e, &other), None);
+        let run = Sent {
+            action: plan(&with(Choice::Run)).unwrap(),
+            ..sent.clone()
+        };
+        assert_eq!(declared_line(&e, &run), None);
         assert_eq!(
-            declared_line(&e, "Adaga").unwrap(),
+            declared_line(&e, &sent).unwrap(),
             "Peça 1 declarou um ataque com Adaga, em Investida: Preparo 2, Golpe 1, Recuperação 1."
         );
         let e = send(&mut t, &give_up_intent(1)).remove(0);
-        assert_eq!(declared_line(&e, "Adaga"), None);
+        assert_eq!(declared_line(&e, &sent), None);
         assert_eq!(t.line(e.seq).0, "Peça 1 desistiu da ação.");
         for (e, want) in [
             (
