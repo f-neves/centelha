@@ -9,6 +9,7 @@
 
 use std::collections::BTreeMap;
 
+use centelha_engine::sheet::overhead_lift;
 use centelha_fichas_wasm::piece::{MAX_SHEET_BYTES, Tables, from_sheet_json};
 use serde_json::{Value, json};
 
@@ -28,6 +29,10 @@ fn ask(sheet: &Value) -> Value {
 #[test]
 fn the_piece_has_the_numbers_the_site_shows() {
     let mut seen: BTreeMap<&str, u32> = BTreeMap::new();
+    let int = |v: &Value| v.as_f64().unwrap_or(0.0);
+    let rules = centelha_data::parse_rules(include_str!("../../../content/data/regras.json"))
+        .unwrap()
+        .into();
     let mut count = |k| *seen.entry(k).or_default() += 1;
     for s in sheets() {
         let id = s["id"].as_str().unwrap();
@@ -36,6 +41,8 @@ fn the_piece_has_the_numbers_the_site_shows() {
         // As duas formas da ficha dão a mesma peça.
         assert_eq!(n, ask(&s["leitura"]), "{id}: a forma de leitura");
         assert_eq!(n, ask(&s["gravar"]), "{id}: a forma gravada");
+        let overhead = overhead_lift(&rules, int(&s["numeros"]["pesoErguido"]));
+        assert_eq!(int(&n["fah"]), overhead.floor(), "{id}: acima da cabeça");
         // O `combate` da referência lê a ficha crua: na forma gravada ele não acha os Atributos nem as Habilidades.
         // Ali a prova é a igualdade de cima, com a forma de leitura.
         let site = &s["combate"];
@@ -43,7 +50,6 @@ fn the_piece_has_the_numbers_the_site_shows() {
             count("forma gravada");
             continue;
         }
-        let int = |v: &Value| v.as_f64().unwrap_or(0.0);
         assert_eq!(
             int(&n["raciocinio"]),
             int(&site["atributos"]["raciocinio"]),
@@ -168,5 +174,37 @@ fn the_height_comes_from_the_body_or_from_the_text() {
             "{} {text}",
             v["corpo"]
         );
+    }
+}
+
+/// Um bípede de 1,70 m alcança 68 cm; cada arma soma o que a ponta passa da mão (`combate.alcance.corpoACorpo`), e a
+/// régua é a linha da tabela do livro.
+#[test]
+fn each_weapon_in_hand_gives_its_reach_and_its_line() {
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    for (weapon, reach, line, ranged, reload) in [
+        ("desarmado", json!(68), json!([1, 1, 3]), false, false),
+        ("adaga", json!(108), json!([1, 1, 3]), false, false),
+        ("espada-longa", json!(148), json!([2, 1, 3]), false, false),
+        ("montante", json!(178), json!([3, 1, 3]), false, false),
+        ("lanca", json!(228), json!([2, 1, 3]), false, false),
+        ("alabarda", json!(318), json!([3, 1, 3]), false, false),
+        ("arco-longo", Value::Null, Value::Null, true, false),
+        ("besta-media", Value::Null, Value::Null, true, true),
+    ] {
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), json!({"ref": format!("a:{weapon}")}));
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        let attack = ask(&v)["ataques"][0].clone();
+        assert_eq!(attack["alcance"], reach, "{weapon}: {attack}");
+        assert_eq!(attack["distancia"], ranged, "{weapon}: {attack}");
+        assert_eq!(attack["recarga"], reload, "{weapon}: {attack}");
+        if line.is_null() {
+            assert!(attack["regua"].is_array(), "{weapon}: {attack}");
+        } else {
+            assert_eq!(attack["regua"], line, "{weapon}: {attack}");
+        }
     }
 }
