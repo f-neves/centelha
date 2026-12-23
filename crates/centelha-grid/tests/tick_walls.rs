@@ -289,6 +289,21 @@ fn the_stop_midway_is_out_of_the_wall() {
 }
 
 #[test]
+fn the_step_back_stays_on_the_leg_of_the_stop() {
+    // o caminho passa por (-48, -8), dá uma volta e torna ao mesmo lugar, onde o muro barra. O recuo ao ponto anterior é
+    // no trecho da volta, em (-49, -8), e não antes da primeira passagem, que chega por outro lado, em (-50, -7)
+    let walls = [wall((0, 0), (-180, 100), 10)];
+    let bodies = BTreeMap::from([(1, token(-207, -3, 0))]);
+    let order = Order::GoAlong {
+        path: vec![p(-48, -8), p(-111, 41), p(15, -57)],
+        speed: 5000,
+        jump: false,
+    };
+    let out = tick(&bodies, &BTreeMap::from([(1, order)]), &walls);
+    assert_eq!(out.get(&1), Some(&p(-49, -8)));
+}
+
+#[test]
 fn the_pair_that_backs_off_stays_out_of_the_wall() {
     // inimigas de FAH igual no mesmo lugar: as duas recuam juntas, e o recuo arredondado de uma delas entraria no muro.
     // Recuam até a fração em que as duas estão livres, e não ao começo
