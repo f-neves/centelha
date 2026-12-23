@@ -8,9 +8,9 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
 #[cfg(target_arch = "wasm32")]
-pub use browser::montar;
+pub use browser::{montar, montar_grupo};
 
-use centelha_supabase::{CombatsApi, Remote, TableCombat};
+use centelha_supabase::{CombatsApi, Remote, SharedCombat, SharedCombatsApi, TableCombat};
 
 use crate::{UNREACHABLE_TEXT, escape, login_url};
 
@@ -27,13 +27,23 @@ pub enum Act {
     Copy,
     End,
     Reopen,
+    /// Mostrar aos jogadores, ou trocar o nome com que eles o veem.
+    Show,
+    /// Tirar da lista dos jogadores.
+    Unshow,
 }
 
 impl Act {
     pub fn read(value: &str) -> Option<Self> {
-        [Self::Copy, Self::End, Self::Reopen]
-            .into_iter()
-            .find(|a| a.name() == value)
+        [
+            Self::Copy,
+            Self::End,
+            Self::Reopen,
+            Self::Show,
+            Self::Unshow,
+        ]
+        .into_iter()
+        .find(|a| a.name() == value)
     }
 
     pub fn name(self) -> &'static str {
@@ -41,6 +51,8 @@ impl Act {
             Self::Copy => "link",
             Self::End => "encerrar",
             Self::Reopen => "reabrir",
+            Self::Show => "mostrar",
+            Self::Unshow => "tirar",
         }
     }
 }
@@ -55,6 +67,15 @@ pub trait Page {
     fn date(&self, iso: &str) -> String;
     /// `uiConfirmar`.
     fn confirm(&self, title: &str, message: &str, ok: &str) -> impl Future<Output = bool>;
+    /// `uiPerguntar`, com um campo de texto; nada, se a pessoa desiste.
+    fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        label: &str,
+        value: &str,
+        ok: &str,
+    ) -> impl Future<Output = Option<String>>;
     /// Põe o texto na área de transferência; diz se deu.
     fn copy(&self, text: &str) -> impl Future<Output = bool>;
     /// Leva o foco ao botão que ficou no lugar do que se clicou.
@@ -100,6 +121,21 @@ fn row_html(c: &TableCombat, date: &dyn Fn(&str) -> String, base: &str) -> Strin
     }
     acts.push_str(&button(Act::Copy, "Copiar o link dos jogadores"));
     if c.mine {
+        if c.ended.is_none() {
+            acts.push_str(&button(
+                Act::Show,
+                if c.shown.is_some() {
+                    "Trocar o nome"
+                } else {
+                    "Mostrar aos jogadores"
+                },
+            ));
+        }
+        if c.shown.is_some() {
+            acts.push_str(&button(Act::Unshow, "Tirar da lista dos jogadores"));
+        }
+    }
+    if c.mine {
         acts.push_str(&if c.ended.is_none() {
             button(Act::End, "Encerrar")
         } else {
@@ -108,8 +144,14 @@ fn row_html(c: &TableCombat, date: &dyn Fn(&str) -> String, base: &str) -> Strin
     } else {
         acts.push_str("<span class=\"cb-outro\">conduzido por outro Mestre</span>");
     }
+    let seen = c.shown.as_ref().map_or_else(String::new, |s| {
+        format!(
+            " <span class=\"cb-quando cb-visto\">os jogadores veem como <b>{}</b></span>",
+            escape(&s.name)
+        )
+    });
     format!(
-        "<li class=\"cb-combate\" data-combate=\"{id}\"><span class=\"cb-quem\"><b>{map}</b> <span class=\"cb-quando\">{when}</span></span><span class=\"bloco-acoes\">{acts}</span></li>"
+        "<li class=\"cb-combate\" data-combate=\"{id}\"><span class=\"cb-quem\"><b>{map}</b> <span class=\"cb-quando\">{when}</span>{seen}</span><span class=\"bloco-acoes\">{acts}</span></li>"
     )
 }
 
@@ -146,6 +188,52 @@ pub fn list_html(
         ));
     }
     html
+}
+
+/// O teto do nome no banco.
+const NAME_MAX: usize = 80;
+
+/// O nome que serve: sem as bordas, de 1 a [`NAME_MAX`] letras e sem caractere de controle.
+fn good_name(text: &str) -> Option<&str> {
+    let t = text.trim();
+    let n = t.chars().count();
+    ((1..=NAME_MAX).contains(&n) && !t.chars().any(char::is_control)).then_some(t)
+}
+
+/// A lista da aba Grupo: só o que o Mestre mostrou, com o link da página do jogador.
+pub fn shared_html(rows: &[SharedCombat], date: &dyn Fn(&str) -> String, base: &str) -> String {
+    if rows.is_empty() {
+        return "<p class=\"vazio\">O Mestre ainda não mostrou nenhum combate.</p>".to_owned();
+    }
+    let of: Vec<String> = rows
+        .iter()
+        .map(|c| {
+            let name = escape(&c.name);
+            let since = escape(&date(&c.since));
+            let state = if c.ended { ", encerrado" } else { "" };
+            format!(
+                "<li class=\"cb-combate\" data-combate=\"{}\"><span class=\"cb-quem\"><b>{name}</b> <span class=\"cb-quando\">desde {since}{state}</span></span><span class=\"bloco-acoes\"><a class=\"btn mini\" href=\"{}\" aria-label=\"Abrir: {name}{state}\">Abrir</a></span></li>",
+                escape(&c.id),
+                escape(&player_href(base, &c.id)),
+            )
+        })
+        .collect();
+    format!("<ul class=\"cb-lista\">{}</ul>", of.concat())
+}
+
+/// Lê a lista do grupo e a mostra.
+pub async fn show_shared(
+    page: &impl Page,
+    api: &impl SharedCombatsApi,
+    base: &str,
+    table_id: &str,
+) {
+    let rows = ready(page, base, api.shared_combats(table_id).await, |why| {
+        page.html(&format!("<p class=\"erro\">{}</p>", escape(why)));
+    });
+    if let Some(rows) = rows {
+        page.html(&shared_html(&rows, &|iso| page.date(iso), base));
+    }
 }
 
 /// O que a leitura ou o botão deu: o valor, ou nada (a página foi para a entrada, ou a fala disse por quê).
@@ -221,6 +309,9 @@ pub async fn act(
             true
         }
         Act::Reopen => false,
+        Act::Show | Act::Unshow => {
+            return share(page, api, base, table_id, combat, act).await;
+        }
     };
     page.say(if end { "Encerrando…" } else { "Reabrindo…" });
     ready(page, base, api.end_combat(&combat.id, end).await, |why| {
@@ -233,5 +324,78 @@ pub async fn act(
     page.say(&done);
     let rows = show(page, api, base, table_id, end, Some(&done)).await?;
     page.focus(&combat.id, if end { Act::Reopen } else { Act::End });
+    Some(rows)
+}
+
+/// Mostrar aos jogadores, trocar o nome, ou tirar da lista. Dar o nome já mostra o combate ao grupo: a pergunta diz isso antes do
+/// botão, para ninguém o revelar achando que só o batiza.
+async fn share(
+    page: &impl Page,
+    api: &impl CombatsApi,
+    base: &str,
+    table_id: &str,
+    combat: &TableCombat,
+    act: Act,
+) -> Option<Vec<TableCombat>> {
+    let map = &combat.map.name;
+    let typed;
+    let (name, done) = if act == Act::Show {
+        let was = combat.shown.as_ref().map(|s| s.name.as_str());
+        typed = page
+            .ask(
+                if was.is_some() {
+                    "Trocar o nome do combate"
+                } else {
+                    "Mostrar o combate aos jogadores"
+                },
+                if was.is_some() {
+                    "O grupo inteiro já vê este combate na aba Grupo. O nome novo aparece no lugar do antigo."
+                } else {
+                    "O grupo inteiro passa a ver este combate na aba Grupo, com este nome, e a poder abri-lo."
+                },
+                "Nome que os jogadores veem",
+                was.unwrap_or_default(),
+                if was.is_some() {
+                    "Trocar o nome"
+                } else {
+                    "Mostrar aos jogadores"
+                },
+            )
+            .await?;
+        let Some(name) = good_name(&typed) else {
+            page.say("O nome tem de ter de 1 a 80 letras. O combate ficou como estava.");
+            return None;
+        };
+        (
+            Some(name),
+            format!("Os jogadores veem o combate como {name}."),
+        )
+    } else {
+        (
+            None,
+            format!("{map} saiu da lista dos jogadores. Quem tem o link ainda o abre."),
+        )
+    };
+    page.say("Gravando…");
+    ready(page, base, api.show_combat(&combat.id, name).await, |why| {
+        page.say(why);
+    })?;
+    page.say(&done);
+    let rows = show(
+        page,
+        api,
+        base,
+        table_id,
+        combat.ended.is_some(),
+        Some(&done),
+    )
+    .await?;
+    // o encerrado que saiu da lista não tem como voltar a ela: o foco vai ao botão que ficou
+    let left = if combat.ended.is_some() {
+        Act::Reopen
+    } else {
+        Act::Show
+    };
+    page.focus(&combat.id, left);
     Some(rows)
 }

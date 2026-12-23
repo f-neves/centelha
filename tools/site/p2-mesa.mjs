@@ -296,6 +296,18 @@ function addRoutes(fakeAuth) {
     c.encerrado_em = end ? '2026-12-23T12:00:00+00:00' : null;
     return { json: { encerrado_em: c.encerrado_em } };
   });
+  // mostrar aos jogadores e a lista do grupo, como o `grid_mostrar_combate` e o `grid_combates_da_mesa`
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_mostrar_combate', ({ entry, session }) => {
+    if (!session) return denied;
+    const { p_combate: id, p_nome: nome } = JSON.parse(entry.body);
+    const c = COMBATS.find((x) => x.id === id);
+    if (!c?.meu) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
+    c.mostrado = nome === null ? null : { nome, desde: '2026-12-23T12:30:00+00:00' };
+    return { json: c.mostrado };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_da_mesa', ({ session }) => (session
+    ? { json: [{ id: COMBAT(1), nome: 'A <i>travessia</i>', desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: 'A torre', desde: '2026-12-21T12:30:00+00:00', encerrado: true }] }
+    : denied));
   // o Grupo: os colegas vistos por fora, o resumo gravado
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
     ? { json: [{ id: 'p2-g9', nome: 'Colega', conceito: null, dono_id: 'outra-pessoa', imagem_path: null, nivel: 'fisico', dados: { forca: 2, destreza: 3, vigor: 1, aparencia: 2, raca: 'elfo' }, extra: { pv: 14 } }] }
@@ -574,6 +586,11 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   // o Grupo do jogador: a minha ficha, o colega visto por fora, sem as tabelas do mestre
   await page.waitFor("document.querySelectorAll('#pers-grade .pc-card').length > 1 && document.querySelectorAll('#membros li').length > 0", 15000)
     .catch(() => problem('o Grupo do jogador não desenhou'));
+  // os combates que o Mestre mostrou: o nome dado, o link da página do jogador e nenhum botão
+  await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 2", 10000).catch(() => problem('a lista dos combates do grupo não chegou'));
+  const seen = await ev(page, "[...document.querySelectorAll('#combates [data-combate]')].map((li) => [li.querySelector('b').textContent, li.querySelector('a').getAttribute('href'), li.querySelector('.cb-quando').textContent.endsWith(', encerrado'), li.querySelectorAll('button').length])");
+  if (JSON.stringify(seen) !== JSON.stringify([['A <i>travessia</i>', `${base}mesa/jogador/?id=${COMBAT(1)}`, false, 0], ['A torre', `${base}mesa/jogador/?id=${COMBAT(3)}`, true, 0]])) problem(`os combates do grupo: ${JSON.stringify(seen)}`);
+  if (calls.some((c) => c.path === '/rest/v1/rpc/grid_combates_do_mestre')) problem('a página do jogador pediu a lista do Mestre');
   const g = await ev(page, GROUP);
   const sayG = (m) => problem(`Grupo do jogador, ${m}: ${JSON.stringify(g)}`);
   if (JSON.stringify(g.nomes) !== JSON.stringify(['Minha <ficha>']) || JSON.stringify(g.deFora) !== JSON.stringify(['Colega'])) sayG('os cartões');
@@ -621,7 +638,10 @@ let combatsDown = false;
 let combatsFull = false;
 
 /** O bloco dos combates no Escudo: quem vê cada botão, a confirmação, encerrar, reabrir, o teto, a falha e a largura do telefone. */
-async function checkCombats({ page, ev, press, problem, calls, waitUntil, base, dialogOpen }) {
+async function checkCombats({ page, ev, press: tap, problem, calls, waitUntil, base, dialogOpen }) {
+  // a lista atende um botão por vez, e a fala sai antes de ela ficar livre: o clique seguinte espera um pouco, como o de uma pessoa
+  const rest = () => new Promise((ok) => setTimeout(ok, 200));
+  const press = async (...a) => { await rest(); return tap(...a); };
   const list = () => ev(page, `[...document.querySelectorAll('#combates [data-combate]')].map((li) => ({ id: li.dataset.combate, nome: li.querySelector('b').textContent, fim: !!li.closest('details'), abrir: li.querySelector('a')?.getAttribute('href') ?? null, atos: [...li.querySelectorAll('[data-ato]')].map((b) => b.dataset.ato).join() }))`);
   const said = () => ev(page, "document.getElementById('combates-fala').textContent");
   const says = async (want) => { if (!(await page.waitFor(`document.getElementById('combates-fala').textContent === ${JSON.stringify(want)}`, 5000).then(() => true, () => false))) problem(`Combates: a fala é ${JSON.stringify(await said())}, e era ${JSON.stringify(want)}`); };
@@ -631,7 +651,7 @@ async function checkCombats({ page, ev, press, problem, calls, waitUntil, base, 
   await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 3", 15000).catch(() => problem('a lista dos combates não chegou'));
   const got = await list();
   const want = [
-    { id: COMBAT(1), nome: 'Ponte <b>velha</b>', fim: false, abrir: `${base}mesa/combate/?id=${COMBAT(1)}`, atos: 'link,encerrar' },
+    { id: COMBAT(1), nome: 'Ponte <b>velha</b>', fim: false, abrir: `${base}mesa/combate/?id=${COMBAT(1)}`, atos: 'link,mostrar,encerrar' },
     { id: COMBAT(2), nome: 'Sala', fim: false, abrir: null, atos: 'link' },
     { id: COMBAT(3), nome: 'Torre', fim: true, abrir: `${base}mesa/combate/?id=${COMBAT(3)}`, atos: 'link,reabrir' },
   ];
@@ -660,18 +680,32 @@ async function checkCombats({ page, ev, press, problem, calls, waitUntil, base, 
   await says('Esta mesa já tem 100 combates abertos. Encerre um antes de reabrir este.');
   combatsFull = false;
   // reabrir não pergunta, e o segundo clique, com o pedido no ar, não manda outro
+  await rest();
   await ev(page, `(() => { const b = document.querySelector(${JSON.stringify(button(1, 'reabrir'))}); b.click(); b.click(); })()`);
   await says('Combate reaberto: Ponte <b>velha</b>.');
   if (await ev(page, "!!document.querySelector('dialog.ui-dlg[open]')")) problem('Reabrir perguntou');
   await waitUntil(() => ends().length >= 3);
   if (ends().length !== 3) problem(`encerrar e reabrir mandaram ${ends().length} pedidos, e eram 3`);
-  if ((await list())[0].atos !== 'link,encerrar') problem('o combate reaberto não voltou aos abertos');
+  if ((await list())[0].atos !== 'link,mostrar,encerrar') problem('o combate reaberto não voltou aos abertos');
   // a leitura que cai depois do botão: as duas notícias, e a lista de antes
   combatsDown = true;
   await press(page, button(3, 'reabrir'));
   if (!(await page.waitFor("document.getElementById('combates-fala').textContent.startsWith('Combate reaberto: Torre. A lista não se atualizou. ')", 5000).then(() => true, () => false))) problem(`a leitura que caiu: ${await said()}`);
   if ((await list()).length !== 3) problem('a leitura que caiu apagou a lista');
   combatsDown = false;
+  // mostrar aos jogadores: a pergunta avisa antes, o nome vai sem as bordas, e a linha conta
+  const shows = () => calls.filter((c) => c.path === '/rest/v1/rpc/grid_mostrar_combate').map((c) => JSON.parse(c.body).p_nome);
+  await press(page, button(1, 'mostrar'));
+  await dialogOpen(page);
+  if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg').textContent")).startsWith('O grupo inteiro passa a ver este combate')) problem('mostrar não avisa antes de revelar');
+  await ev(page, "(() => { document.querySelector('dialog.ui-dlg[open] [name=v]').value = '  A <i>travessia</i> '; })()");
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await says('Os jogadores veem o combate como A <i>travessia</i>.');
+  if (!(await page.waitFor(`document.querySelector('[data-combate="${COMBAT(1)}"] .cb-visto b')?.textContent === 'A <i>travessia</i>'`, 5000).then(() => true, () => false))) problem('a linha não diz como os jogadores veem o combate');
+  if ((await focused()) !== `${COMBAT(1)},mostrar`) problem(`depois de mostrar, o foco está em ${await focused()}`);
+  await press(page, button(1, 'tirar'));
+  if (!(await page.waitFor(`!document.querySelector('[data-combate="${COMBAT(1)}"] [data-ato="tirar"]')`, 5000).then(() => true, () => false))) problem('tirar da lista não mudou a linha');
+  if (JSON.stringify(shows()) !== JSON.stringify(['A <i>travessia</i>', null])) problem(`os pedidos de mostrar: ${JSON.stringify(shows())}`);
   // no telefone, nada passa da largura
   await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
   await new Promise((ok) => setTimeout(ok, 200));

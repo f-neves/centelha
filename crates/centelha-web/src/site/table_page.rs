@@ -411,6 +411,11 @@ fn group_body() -> impl IntoView {
             <div id="pers-grade" class="pers-grade"><p class="vazio">"Carregando…"</p></div>
         </section>
 
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
+            <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
+        </section>
+
         <section class="bloco" id="sec-passivos" hidden>
             <div class="bloco-cab">
                 <h2>"Passivos do grupo " <small>"· para rolar atrás do escudo"</small></h2>

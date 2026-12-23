@@ -4,15 +4,15 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use centelha_supabase::{CombatsApi, TableCombat};
+use centelha_supabase::{CombatsApi, SharedCombatsApi, TableCombat};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Document, Element, HtmlElement, Window};
 
 use crate::dom::listen;
-use crate::ui_dialog::{self, Dialog};
+use crate::ui_dialog::{self, Dialog, Field};
 
-use super::{Act, Page, act, ids, show};
+use super::{Act, Page, act, ids, show, show_shared};
 
 struct DomPage {
     window: Window,
@@ -51,6 +51,30 @@ impl Page for DomPage {
             danger: true,
         };
         ui_dialog::open(&self.doc, &d).await.is_some()
+    }
+
+    async fn ask(
+        &self,
+        title: &str,
+        message: &str,
+        label: &str,
+        value: &str,
+        ok: &str,
+    ) -> Option<String> {
+        let d = Dialog {
+            title,
+            message: Some(message),
+            field: Some(Field {
+                label,
+                value,
+                placeholder: "",
+                long: false,
+            }),
+            ok,
+            cancel: Some("Cancelar"),
+            danger: false,
+        };
+        ui_dialog::open(&self.doc, &d).await
     }
 
     async fn copy(&self, text: &str) -> bool {
@@ -150,4 +174,21 @@ pub async fn montar<A: CombatsApi + 'static>(
     if let Some(got) = show(&*page, &*api, base, &table_id, false, None).await {
         *rows.borrow_mut() = got;
     }
+}
+
+/// Monta a lista do grupo (a aba Grupo). Sem o bloco na página, não faz nada.
+pub async fn montar_grupo<A: SharedCombatsApi>(
+    doc: &Document,
+    base: &str,
+    table_id: &str,
+    api: Rc<A>,
+) {
+    let (Some(window), Some(_)) = (web_sys::window(), doc.get_element_by_id(ids::LIST)) else {
+        return;
+    };
+    let page = DomPage {
+        window,
+        doc: doc.clone(),
+    };
+    show_shared(&page, &*api, base, table_id).await;
 }

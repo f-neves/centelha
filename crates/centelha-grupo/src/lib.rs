@@ -24,6 +24,14 @@ pub mod browser {
         else {
             return;
         };
+        // os combates não esperam as fichas, nem elas por eles
+        {
+            let (doc, base) = (doc.clone(), base.clone());
+            let (id, api) = (header.table.id.clone(), Rc::clone(&api));
+            wasm_bindgen_futures::spawn_local(async move {
+                centelha_telas::combates::montar_grupo(&doc, &base, &id, api).await;
+            });
+        }
         centelha_telas::mesa::montar_grupo(&doc, &base, &header.table, api).await;
     }
 }
