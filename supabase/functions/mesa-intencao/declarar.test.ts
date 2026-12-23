@@ -77,9 +77,18 @@ Deno.test("o Mestre declara, desiste e vira por qualquer peça, e o que não val
       assertEquals(await c.faz({ v: 1, tipo: "desistir", peca }), relogio(peca, "desistir"));
       assertEquals(await c.recusa({ v: 1, tipo: "desistir", peca }), "relogio_sem_acao");
     }
+    assertEquals(await c.recusa({ v: 1, tipo: "virar", peca: 99, direcao: [0, 1] }), "peca_desconhecida");
+    assertEquals(await c.recusa({ v: 1, tipo: "virar", peca: 1, direcao: [0, 0] }), "json_invalido");
     // O golpe não leva alvo: o campo a mais é recusado, e não ignorado.
     assertEquals(await c.recusa({ ...declarar(2, [2, 1, 2]), alvo: 4 }), "json_invalido");
     assertEquals(await c.recusa({ v: 1, tipo: "iniciativa", rolagens: [{ peca: 2, iniciativa: 9, d6: 1 }] }), "ja_na_luta");
+    // Livre, a peça só sai de uma área; e, com a dívida disso, não reage antes da primeira ação dela.
+    const andar = { v: 1, tipo: "andar_fora_de_hora", peca: 2, rota: [[300, 550], [300, 600]], visto: [300, 550], area: false };
+    assertEquals(await c.recusa(andar), "relogio_sem_fora_de_hora_agora");
+    await c.faz({ ...andar, area: true });
+    assertEquals(await c.recusa({ ...andar, rota: [[300, 600], [300, 550]], visto: [300, 600] }), "relogio_antes_da_primeira_acao");
+    // Quem cai pode estar livre: a queda se aceita sem ação em curso.
+    assertEquals(await c.faz({ v: 1, tipo: "queda", peca: 4, recuperacao: 1 }), relogio(4, "queda", { recuperacao: 1 }));
   } finally {
     await c.parar();
   }
@@ -91,12 +100,17 @@ Deno.test("a ordem com alvo anda ao fechar o Tick, e o desfazer tira a declaraç
     for (const ordem of [{ tipo: "seguir", alvo: 4, passo: 100 }, { tipo: "encontro", alvo: 4, passo: 100, salto: false }]) {
       assertEquals(await c.faz({ v: 1, tipo: "ordem", peca: 2, ordem }), [{ tipo: "ordem", peca: 2, ordem }]);
     }
+    const seguir = (peca: number, alvo: number) => ({ v: 1, tipo: "ordem", peca, ordem: { tipo: "seguir", alvo, passo: 100 } });
+    assertEquals(await c.recusa(seguir(2, 99)), "ordem_invalida");
+    assertEquals(await c.recusa(seguir(99, 4)), "peca_desconhecida");
     const [tick] = await c.faz(FECHAR);
     assertEquals([tick.tipo, tick.posicoes.map((p: any) => p.peca)], ["tick", [2]]);
     assert(tick.posicoes[0].pos[1] < 550, "a peça 2 vai de encontro à 4");
     const antes = await estado(c.combate);
     await c.faz(declarar(1, [2, 1, 2]));
     const { seq } = await estado(c.combate);
+    // Só o último evento que vale se desfaz: nem o que não existe, nem o primeiro.
+    for (const evento of [99999, 1]) assertEquals(await c.recusa({ v: 1, tipo: "desfazer", evento }), "nao_e_o_ultimo");
     assertEquals(await c.faz({ v: 1, tipo: "desfazer", evento: seq }), [{ tipo: "desfeito", evento: seq }]);
     // O hash leva o `seq`, que não volta: a prova é que a peça está livre de novo.
     assertEquals([(await estado(c.combate)).seq, seq], [antes.seq + 2, antes.seq + 1]);
@@ -108,8 +122,16 @@ Deno.test("a ordem com alvo anda ao fechar o Tick, e o desfazer tira a declaraç
 
 Deno.test("fora de hora, uma por ação; e o espelho, o limiar, o sem alvo e a queda, que o Mestre julga", async () => {
   const c = await luta();
+  const sair = { v: 1, tipo: "andar_fora_de_hora", peca: 1, rota: [[300, 200], [300, 150]], visto: [300, 200], area: true };
   try {
+    // Sem ação em curso não há o que atrasar, interromper nem perder.
+    for (const gesto of [{ tipo: "espelho", ticks: 1 }, { tipo: "limiar" }, { tipo: "sem_alvo" }]) {
+      assertEquals(await c.recusa({ v: 1, peca: 1, ...gesto }), "relogio_sem_acao", gesto.tipo);
+    }
+    // A queda não passa do teto da régua.
+    assertEquals(await c.recusa({ v: 1, tipo: "queda", peca: 1, recuperacao: 1001 }), "relogio_longa_demais");
     await c.faz(declarar(1, [1, 1, 3]));
+    assertEquals(await c.recusa(sair), "relogio_preparo_nao_reage");
     await c.faz(declarar(2, [3, 1, 2]));
     await c.faz(declarar(4, [3, 1, 2]));
     assertEquals(await c.faz({ v: 1, tipo: "espelho", peca: 2, ticks: 1 }), relogio(2, "espelho", { ticks: 1 }));
@@ -117,10 +139,11 @@ Deno.test("fora de hora, uma por ação; e o espelho, o limiar, o sem alvo e a q
     await c.faz(FECHAR);
     assertEquals(await c.faz({ v: 1, tipo: "sem_alvo", peca: 1 }), relogio(1, "sem_alvo"));
     await c.faz(FECHAR);
+    assertEquals(await c.recusa({ v: 1, tipo: "fora_de_hora", peca: 1, ticks: 0 }), "relogio_sem_ticks");
     assertEquals(await c.faz({ v: 1, tipo: "fora_de_hora", peca: 1, ticks: 1 }), relogio(1, "fora_de_hora", { ticks: 1 }));
     assertEquals(await c.recusa({ v: 1, tipo: "fora_de_hora", peca: 1, ticks: 1 }), "relogio_uma_fora_de_hora_por_acao");
     // O desvio de área não conta no limite de uma: o relógio cobra e a peça anda, na mesma intenção.
-    const andou = await c.faz({ v: 1, tipo: "andar_fora_de_hora", peca: 1, rota: [[300, 200], [300, 150]], visto: [300, 200], area: true });
+    const andou = await c.faz(sair);
     assertEquals(andou.map((e: any) => e.evento ?? e.tipo), ["sair_da_area", "movida"]);
     assertEquals(await c.faz({ v: 1, tipo: "queda", peca: 2, recuperacao: 2 }), relogio(2, "queda", { recuperacao: 2 }));
   } finally {
