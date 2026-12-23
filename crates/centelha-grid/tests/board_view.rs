@@ -5189,9 +5189,9 @@ fn same_as_closed(
     door && players_numbers(&server) == ours
 }
 
-/// A porta que o grupo nunca viu, na prévia: a do canto, fechada no mapa. A rota que a cruza e a que só passa rente a
-/// ela (a 30 cm da ponta, por fora do muro baixo) param na prévia no mesmo lugar, esteja a porta aberta ou fechada no
-/// servidor; o servidor corta ali com ela fechada e aceita a rota inteira com ela aberta.
+/// A porta que o grupo nunca viu, na prévia: a do canto, fechada no mapa. A rota que a cruza para na prévia no mesmo
+/// lugar, esteja a porta aberta ou fechada no servidor; o servidor corta ali com ela fechada e aceita a rota inteira
+/// com ela aberta. A que só passa rente à ponta dela, a 30 cm, por fora do muro baixo, passa inteira nos dois.
 #[test]
 fn the_preview_takes_the_unseen_door_as_the_map_brings_it() {
     let scene = |shut| {
@@ -5203,7 +5203,7 @@ fn the_preview_takes_the_unseen_door_as_the_map_brings_it() {
     let (_, closed) = scene(true);
     let crossing: &[(i32, i32)] = &[(400, 200), (400, 55), (100, 55)];
     let grazing: &[(i32, i32)] = &[(193, 130), (30, 130)];
-    for (points, stop) in [(crossing, p(232, 55)), (grazing, p(193, 132))] {
+    for (points, stop) in [(crossing, Some(p(232, 55))), (grazing, None)] {
         let mut route = vec![p(150, 450)];
         route.extend(points.iter().map(|&(x, y)| p(x, y)));
         let intent = Intent::Move {
@@ -5218,18 +5218,172 @@ fn the_preview_takes_the_unseen_door_as_the_map_brings_it() {
         };
         let shown = ours(&open);
         assert_eq!(shown, ours(&closed));
+        let server = |b: &Board| -> Vec<EventKind> {
+            let events = validate(b, &m, Role::Player(7), &intent).unwrap();
+            events.into_iter().map(|e| e.kind).collect()
+        };
+        let whole = server(&open);
         assert!(
-            matches!(shown.last(), Some(EventKind::Bumped { pos, .. }) if *pos == stop),
-            "{shown:?}"
-        );
-        assert!(
-            same_as_closed(&closed, &m, (Role::Player(7), &intent), &shown),
-            "{shown:?}"
-        );
-        let whole = validate(&open, &m, Role::Player(7), &intent).unwrap();
-        assert!(
-            matches!(&whole[..], [e] if matches!(&e.kind, EventKind::Moved { path, .. } if *path == route)),
+            matches!(&whole[..], [EventKind::Moved { path, .. }] if *path == route),
             "{whole:?}"
         );
+        if let Some(stop) = stop {
+            assert!(
+                matches!(shown.last(), Some(EventKind::Bumped { pos, .. }) if *pos == stop),
+                "{shown:?}"
+            );
+            assert!(
+                same_as_closed(&closed, &m, (Role::Player(7), &intent), &shown),
+                "{shown:?}"
+            );
+        } else {
+            assert_eq!(shown, whole);
+            assert_eq!(server(&closed), whole);
+        }
     }
+}
+
+/// Os eventos do jogador 7 à intenção, sem o número deles.
+fn answer(b: &Board, m: &Map, intent: &Intent) -> Result<Vec<EventKind>, Refusal> {
+    validate(b, m, Role::Player(7), intent)
+        .map(|events| events.into_iter().map(|e| e.kind).collect())
+}
+
+/// O Tick com a peça 1, posta em `from`, andando em reta até `dest`: os eventos do fechamento, ou a recusa da ordem.
+fn tick_from(b: &Board, m: &Map, from: (i32, i32), dest: Point) -> Result<Vec<EventKind>, Refusal> {
+    let mut b = b.clone();
+    to(&mut b, m, 1, from.0, from.1);
+    let order = Order::GoTo {
+        dest,
+        speed: 200,
+        jump: false,
+    };
+    let intent = Intent::Order { piece: 1, order };
+    validate(&b, m, Role::Player(7), &intent)?;
+    run(&mut b, m, Role::Player(7), &intent);
+    let events = run(&mut b, m, Role::Master, &Intent::CloseTick);
+    Ok(events.into_iter().map(|e| e.kind).collect())
+}
+
+/// A porta atrás do muro que o jogador vê (ADR 0018, item 11): a do canto termina no eixo do muro baixo, do outro
+/// lado dele. Rente ao muro, por fora, a rota (subindo e deslizando) e o fechamento do Tick dão os mesmos eventos com a
+/// porta fechada, com ela aberta e num mapa sem ela. E a peça que está ali quando a porta fecha sai para onde sairia
+/// com ela aberta.
+#[test]
+fn the_door_behind_a_wall_changes_nothing() {
+    let (m, _, open) = two_worlds(&[], false, 0, false);
+    let (_, _, shut) = two_worlds(&[], false, 0, true);
+    // o mesmo mundo sem a porta: os dois muros do canto, com o pedaço de cima até o canto do mapa
+    let walls: Vec<&str> = NOOK.split("},").collect();
+    let bare = map_with(&format!("{WALLS}, {}}}, {}}}", walls[0], walls[1]));
+    let mut none = Board::new(&bare, Mode::Pgr);
+    for (id, x, y, owner) in [
+        (1, 300, 450, Owner::Player(7)),
+        (2, 300, 800, Owner::Player(8)),
+        (3, 300, 150, Owner::Master),
+    ] {
+        place(&mut none, &bare, id, piece(x, y, owner));
+    }
+    let rolls = vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)];
+    master(&mut none, &bare, &Intent::Initiative { rolls });
+    place(&mut none, &bare, 20, piece(150, 450, Owner::Player(7)));
+
+    let start = p(150, 450);
+    let mut pairs = 0;
+    for x in 150..=250 {
+        for y in 130..=133 {
+            let ways = [
+                vec![p(x, y)],
+                vec![p(x, 300), p(x, y)],
+                vec![p(60, y), p(x, y)],
+                vec![p(350, y), p(x, y)],
+            ];
+            for way in ways {
+                let mut route = vec![start];
+                route.extend(way);
+                let intent = Intent::Move {
+                    piece: 20,
+                    route,
+                    expect: start,
+                };
+                let free = answer(&open, &m, &intent);
+                assert_eq!(answer(&shut, &m, &intent), free, "{intent:?}");
+                assert_eq!(answer(&none, &bare, &intent), free, "{intent:?}");
+                pairs += u32::from(free.is_ok());
+            }
+        }
+    }
+    assert!(pairs > 1_000, "{pairs}");
+
+    let mut ticks = 0;
+    for from in [(170, 200), (200, 200), (230, 200), (200, 260)] {
+        for x in (180..=220).step_by(2) {
+            for y in 130..=133 {
+                let free = tick_from(&open, &m, from, p(x, y));
+                assert_eq!(
+                    tick_from(&shut, &m, from, p(x, y)),
+                    free,
+                    "{from:?} {x} {y}"
+                );
+                let bare = tick_from(&none, &bare, from, p(x, y));
+                assert_eq!(bare, free, "{from:?} {x} {y}");
+                ticks += u32::from(free.is_ok());
+            }
+        }
+    }
+    assert!(ticks > 300, "{ticks}");
+
+    // a peça junto do muro, na ponta da porta, quando ela fecha
+    let here = p(200, 130);
+    let (mut open, mut shut) = (open, shut);
+    for b in [&mut open, &mut shut] {
+        to(b, &m, 20, 200, 130);
+    }
+    let mut ways = 0;
+    for q in [
+        (140, 130),
+        (240, 130),
+        (150, 180),
+        (200, 190),
+        (250, 180),
+        (170, 132),
+    ] {
+        let intent = Intent::Move {
+            piece: 20,
+            route: vec![here, p(q.0, q.1)],
+            expect: here,
+        };
+        let free = answer(&open, &m, &intent);
+        assert_eq!(answer(&shut, &m, &intent), free, "{q:?}");
+        ways += u32::from(matches!(free.as_deref(), Ok([EventKind::Moved { .. }])));
+    }
+    assert_eq!(ways, 6);
+}
+
+/// A peça escondida atrás do muro que o jogador vê (ADR 0018, item 11): encostada na face de dentro do muro baixo, de
+/// 10 cm, ela fica a 10 cm da que passa rente por fora, longe da folga. A rota e o Tick dão os mesmos eventos com ela
+/// e sem ela.
+#[test]
+fn the_hidden_behind_a_wall_changes_nothing() {
+    let (m, bare, _) = two_worlds(&[], false, 0, false);
+    let start = p(150, 450);
+    let mut pairs = 0;
+    for hx in (80..=160).step_by(20) {
+        let (_, _, b) = two_worlds(&[(hx, 70, true)], false, 0, false);
+        for x in (hx - 30..=hx + 30).step_by(3) {
+            for y in 130..=132 {
+                let intent = Intent::Move {
+                    piece: 20,
+                    route: vec![start, p(x, y)],
+                    expect: start,
+                };
+                let free = answer(&bare, &m, &intent);
+                assert_eq!(answer(&b, &m, &intent), free, "{hx} {x} {y}");
+                pairs += u32::from(free.is_ok());
+                let free = tick_from(&bare, &m, (x, 200), p(x, y));
+                assert_eq!(tick_from(&b, &m, (x, 200), p(x, y)), free, "{hx} {x} {y}");
+            }
+        }
+    }
+    assert!(pairs > 250, "{pairs}");
 }

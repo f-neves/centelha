@@ -129,7 +129,7 @@ function canonico(v) {
 
 /** O navegador do jogador: parte do que leu ao abrir, e daí só aplica lotes (com o motor) e confere o hash de cada um. */
 function criarJogador(aberto) {
-  const j = { vista: aberto.vista, hash: aberto.hash_visao, aseq: aberto.aseq, mapa: aberto.mapa, chegadas: new Map(), nseqs: [], buscas: 0 };
+  const j = { vista: aberto.vista, hash: aberto.hash_visao, aseq: aberto.aseq, mapa: aberto.mapa, chegadas: new Map(), nseqs: [], encerrares: [], buscas: 0 };
   j.aplicar = (lote, hashEsperado) => {
     const r = JSON.parse(mesaWasm.aplicar_lote(j.vista, lote));
     if (r.erro) return `aplicar_lote: ${r.erro}`;
@@ -166,6 +166,10 @@ async function aplicarDoCanal(j, canal, combate) {
     recebido.push(JSON.stringify(m.payload ?? null));
     if (m.evento === "aparencia") {
       j.nseqs.push(m.payload?.n);
+      continue;
+    }
+    if (m.evento === "combate") {
+      j.encerrares.push(m.payload);
       continue;
     }
     if (m.evento === "mapa") {
@@ -535,17 +539,33 @@ try {
     const fora = await rpc("jogador", "grid_combates_da_mesa", { p_mesa: crypto.randomUUID() });
     conferir(fora.corpo?.code === "P0002", `a mesa que não existe é recusada (${fora.status})`);
     // Encerrado, nada se grava, e o jogador segue lendo. Reaberto, tudo segue: o resto da prova joga nele.
-    const leitura = async () => JSON.stringify(canonico((await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo));
-    const lida = await leitura();
+    // De uma troca para outra, a leitura só muda na marca e no contador do canal.
+    const abrir = async () => (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo;
+    const leitura = async () => {
+      const { encerrado, nseq, ...resto } = await abrir();
+      return JSON.stringify(canonico(resto));
+    };
+    const [lida, { encerrado: aberto, aseq, nseq }] = [await leitura(), await abrir()];
+    conferir(aberto === false, "o combate aberto se lê aberto");
+    jog.encerrares.length = 0;
+    const avisado = async (e, n) => {
+      await esperar(() => canalJ.canal.mensagens.some((m) => m.evento === "combate"), 5000);
+      await aplicarDoCanal(jog, canalJ.canal, combate);
+      const { id, ...x } = jog.encerrares.at(-1) ?? {};
+      return JSON.stringify(canonico(x)) === JSON.stringify(canonico({ e, a: aseq, n }));
+    };
     const fim = await rpc("mestre", "grid_encerrar_combate", { p_combate: combate, p_encerrar: true });
     conferir(fim.status === 200 && !!fim.corpo?.encerrado_em && (await lista()).corpo?.[0]?.encerrado === true, `o Mestre encerra o combate, e a lista do jogador o marca (${fim.status})`);
     const recusado = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, porPecaDoJogador(pastaFixtures, 1));
     conferir(recusado.status === 409 && recusado.corpo?.erro === "combate_encerrado", `o lance no combate encerrado é recusado (${recusado.status})`);
     const renomeia = await rest("mestre", `/grid_peca?combate_id=eq.${combate}&peca=eq.1`, { method: "PATCH", body: JSON.stringify({ nome: "CANARIO-NOME-TROCADO" }) });
     conferir(renomeia.status === 409 && renomeia.corpo?.code === "PT409", `trocar o nome da peça também (${renomeia.status})`);
-    conferir((await leitura()) === lida, "o jogador lê o combate encerrado como antes");
+    conferir((await leitura()) === lida && (await abrir()).encerrado === true, "o jogador lê o combate encerrado como antes, com a marca");
+    conferir((await rpc("mestre", "grid_visao_atual", { p_combate: combate })).corpo?.encerrado === true, "o Mestre também lê a marca");
+    conferir(await avisado(true, nseq + 1), "o canal avisa que encerrou, com o último lote e o contador, e mais nada");
     const volta = await rpc("mestre", "grid_encerrar_combate", { p_combate: combate, p_encerrar: false });
     conferir(volta.status === 200 && volta.corpo?.encerrado_em === null && (await lista()).corpo?.[0]?.encerrado === false, `o Mestre o reabre (${volta.status})`);
+    conferir((await abrir()).encerrado === false && (await avisado(false, nseq + 2)), "o canal avisa que reabriu, e a leitura também");
     await rpc("mestre", "grid_mostrar_combate", { p_combate: combate, p_nome: null });
     conferir(JSON.stringify((await lista()).corpo) === "[]", "e o Mestre o tira da lista");
   }
@@ -666,6 +686,47 @@ try {
         `o jogador vê a peça dele parada ali, com a vista do servidor${problemas.length ? `: ${problemas.join("; ")}` : ""}`);
       conferir(!recebido.join("\n").includes("esbarrou"), "e nada do que ele recebeu fala do esbarrou");
     }
+  }
+
+  // ---- o nome e a arte juntos: na peça de jogador à vista o grupo os lê; na que ninguém vê, nada chega
+  {
+    const abrir = () => rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
+    const escolher = (peca, texto, ref) =>
+      funcao("mestre", { acao: "aparencia", combate, peca }, JSON.stringify({ nome: { modo: "proprio", texto }, arte: { modo: "outra", ref } }));
+    const novaArte = () => `${combate}/${crypto.randomUUID()}.webp`;
+    // O que sai da fila do canal vai antes para o `recebido`: a busca do canário no fim olha tudo.
+    const esvaziar = () => {
+      for (const m of canalJ.canal.mensagens.splice(0)) recebido.push(JSON.stringify(m.payload ?? null));
+    };
+    const antes = await abrir();
+    // A peça 60: na porta do canto, ou onde nasceu, se a mesa está fechada aos jogadores.
+    const minha = JSON.parse(antes.corpo.vista).pecas.find((p) => p.dono === antes.corpo.eu && [[100, 900], NA_PORTA_DO_CANTO].some((l) => JSON.stringify(l) === JSON.stringify(p.pos)));
+    esvaziar();
+    const arte = novaArte();
+    const deu = await escolher("60", "Kael com arte", arte);
+    const lido = await abrir();
+    const linhas = lido.corpo.aparencias.filter((x) => x.numero === minha?.peca);
+    conferir(deu.corpo?.mudou === true && linhas.length === 1 && linhas[0].nome === "Kael com arte" && linhas[0].arte === arte,
+      `o jogador lê o nome e a arte da peça de jogador à vista (${deu.status}, ${linhas.length} linha)`);
+    const chegou = await esperar(() => canalJ.canal.mensagens.some((m) => m.evento === "aparencia" && m.payload?.n === lido.corpo.nseq), 5000);
+    conferir(chegou && lido.corpo.nseq === antes.corpo.nseq + 1, `e o canal avisa, com o nseq seguinte (${antes.corpo.nseq} para ${lido.corpo.nseq})`);
+    esvaziar();
+    // A peça 70, do Mestre, posta já escondida: a escolha se grava, e nada do que o jogador recebe muda.
+    const { corpo } = JSON.parse(lerPasso(pastaFixtures, "30-por-escondida.json").texto);
+    const posta = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify({ v: 2, tipo: "por_escondida", peca: 70, corpo }));
+    conferir(Array.isArray(posta.corpo.eventos), `o Mestre põe uma peça já escondida (${posta.status} ${posta.corpo.recusa ?? ""})`);
+    await new Promise((r) => setTimeout(r, 1500));
+    const semNome = await abrir();
+    conferir(JSON.stringify(semNome.corpo) === JSON.stringify(lido.corpo) && canalJ.canal.mensagens.length === 0,
+      `e o jogador não lê nada de novo nem recebe mensagem (${canalJ.canal.mensagens.length})`);
+    esvaziar();
+    const oculta = await escolher("70", "SEGREDO da escondida", novaArte());
+    await new Promise((r) => setTimeout(r, 1500));
+    const comNome = await abrir();
+    conferir(oculta.status === 200 && oculta.corpo.mudou === false && JSON.stringify(comNome.corpo) === JSON.stringify(semNome.corpo) && canalJ.canal.mensagens.length === 0,
+      `o nome e a arte da peça fora da vista não mudam o que o jogador lê nem mandam mensagem (${oculta.status} ${JSON.stringify(oculta.corpo)})`);
+    const doMestre = await rpc("mestre", "grid_aparencias_do_mestre", { p_combate: combate });
+    conferir(doMestre.corpo.some((x) => x.peca === 70) && !recebido.join("\n").includes("SEGREDO"), "o Mestre lê essa escolha, e o texto não está em nada do que o jogador recebeu");
   }
 
   // ---- o fim do canal
