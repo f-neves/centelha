@@ -86,6 +86,54 @@ begin
           private);
 end $$;
 
+-- O Storage, só o que o Grid usa, com as colunas, as concessões, o gatilho que barra apagar
+-- por SQL e as políticas do site, como no projeto real (lido em 23/12/2026). Não é o serviço
+-- de arquivos: prova a lógica das políticas. O limite de tamanho e o tipo quem confere é o
+-- serviço, e ficam para a prova real.
+create schema if not exists storage;
+grant usage on schema storage to anon, authenticated, service_role;
+create table if not exists storage.buckets (
+  id                 text primary key,
+  name               text not null unique,
+  public             boolean default false,
+  file_size_limit    bigint,
+  allowed_mime_types text[]
+);
+create table if not exists storage.objects (
+  id         uuid primary key default gen_random_uuid(),
+  bucket_id  text references storage.buckets(id),
+  name       text,
+  owner_id   text,
+  metadata   jsonb,
+  created_at timestamptz default now(),
+  unique (bucket_id, name)
+);
+alter table storage.buckets enable row level security;
+alter table storage.objects enable row level security;
+grant all on storage.buckets, storage.objects to anon, authenticated, service_role;
+create or replace function storage.foldername(name text) returns text[] language sql immutable as $$
+  select (string_to_array(name, '/'))[1 : array_length(string_to_array(name, '/'), 1) - 1]
+$$;
+create or replace function storage.protect_delete() returns trigger language plpgsql as $$
+begin
+  if coalesce(current_setting('storage.allow_delete_query', true), 'false') != 'true' then
+    raise exception 'Direct deletion from storage tables is not allowed. Use the Storage API instead.'
+      using errcode = '42501';
+  end if;
+  return null;
+end $$;
+create or replace trigger protect_objects_delete before delete on storage.objects
+  for each statement execute function storage.protect_delete();
+create or replace trigger protect_buckets_delete before delete on storage.buckets
+  for each statement execute function storage.protect_delete();
+insert into storage.buckets (id, name, public, file_size_limit) values
+  ('itens', 'itens', true, 2097152), ('mesa', 'mesa', false, null) on conflict do nothing;
+drop policy if exists itens_leitura on storage.objects;
+create policy itens_leitura on storage.objects for select using (bucket_id = 'itens');
+drop policy if exists itens_envio on storage.objects;
+create policy itens_envio on storage.objects for insert to authenticated
+  with check (bucket_id = 'itens' and (storage.foldername(name))[1] = auth.uid()::text);
+
 -- Só para os testes da função: o que o canal dos jogadores recebeu (o PostgREST
 -- não expõe o esquema `realtime`). Não existe no projeto real.
 create or replace function public.teste_canal(p_combate uuid) returns jsonb

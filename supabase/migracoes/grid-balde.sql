@@ -1,0 +1,102 @@
+-- =====================================================================
+-- Centelha · O balde das ilustrações das peças (`grid-pecas`).
+--
+-- Só acrescenta: um balde, quatro funções e três políticas em `storage.objects`, todas
+-- presas a este balde. Os baldes e as políticas do site ficam como estão.
+--
+-- O caminho é `<combate>/<uuid>.webp`, o mesmo que a função exige na arte "outra".
+--   ler      qualquer um, pelo endereço exato (balde público). O nome é sorteado.
+--   listar   só o Mestre do combate, na pasta dele: o Supabase pede a leitura da linha
+--            para apagar. O jogador e quem não entrou não listam nada.
+--   enviar   o Mestre do combate aberto, até o teto. Só webp e até 2 MB, pelo balde.
+--   trocar   ninguém: imagem nova, nome novo.
+--   apagar   o Mestre do combate, e só o que nenhuma peça usa, nem a marca que o grupo vê.
+--
+-- "O Mestre do combate" é o da aparência: quem o abriu, enquanto for `mestre` da mesa.
+-- O combate apagado não leva os arquivos: quem enviou ainda os lista e apaga.
+--
+-- Vem depois de `grid-aviso-encerrar.sql`. Idempotente, numa transação. O desfazer está em
+-- `grid-balde-volta.sql`; a conferência, em `grid-balde-confere.sql`.
+-- =====================================================================
+
+begin;
+
+-- A política trava a tabela dos arquivos por um instante. Se alguém a segura, em 5 s dá
+-- erro e nada é aplicado: rode de novo.
+set local lock_timeout = '5s';
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('grid-pecas', 'grid-pecas', true, 2097152, array['image/webp'])
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- O combate do caminho, ou nulo se o caminho não tem a forma certa.
+create or replace function public.grid_combate_da_imagem(p_nome text)
+returns uuid language sql immutable set search_path = '' as $$
+  select case when p_nome ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.webp$'
+              then left(p_nome, 36)::uuid end;
+$$;
+
+-- Do Mestre do combate; ou, com o combate já apagado, de quem enviou.
+create or replace function public.grid_imagem_minha(p_nome text, p_dono text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce(
+    public.grid_mestre_do_combate(i.combate)
+    or (p_dono = auth.uid()::text
+        and not exists (select 1 from public.grid_combate c where c.id = i.combate)), false)
+    from (select public.grid_combate_da_imagem(p_nome) as combate) i
+   where i.combate is not null;
+$$;
+
+-- Os tetos: 100 arquivos e 50 MB por combate, 200 MB por conta (vários combates e mesas).
+-- A conta é antes do envio: o último arquivo, e os que chegam juntos, podem passar um pouco.
+create or replace function public.grid_cabe_imagem(p_nome text)
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+declare c uuid := public.grid_combate_da_imagem(p_nome); n bigint; dele bigint; da_conta bigint;
+begin
+  if c is null or not public.grid_mestre_do_combate(c) or public.grid_esta_encerrado(c) then
+    return false;
+  end if;
+  select count(*), coalesce(sum((o.metadata->>'size')::bigint), 0) into n, dele
+    from storage.objects o where o.bucket_id = 'grid-pecas' and o.name like c::text || '/%';
+  select coalesce(sum((o.metadata->>'size')::bigint), 0) into da_conta
+    from storage.objects o where o.bucket_id = 'grid-pecas' and o.owner_id = auth.uid()::text;
+  return n < 100 and dele < 50 * 1048576 and da_conta < 200 * 1048576;
+end;
+$$;
+
+-- Pode apagar: é minha, nenhuma peça do combate a escolheu, e o grupo não a vê, nem numa marca.
+create or replace function public.grid_imagem_livre(p_nome text, p_dono text)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select public.grid_imagem_minha(p_nome, p_dono)
+     and not exists (select 1 from public.grid_aparencia a
+                      where a.combate_id = public.grid_combate_da_imagem(p_nome) and a.arte_ref = p_nome)
+     and not exists (select 1 from public.grid_vista_peca v
+                      where v.combate_id = public.grid_combate_da_imagem(p_nome) and v.arte = p_nome);
+$$;
+
+revoke execute on function public.grid_combate_da_imagem(text), public.grid_imagem_minha(text, text),
+  public.grid_cabe_imagem(text), public.grid_imagem_livre(text, text)
+  from public, anon, authenticated, service_role;
+-- As políticas rodam como quem pede.
+grant execute on function public.grid_imagem_minha(text, text), public.grid_cabe_imagem(text),
+  public.grid_imagem_livre(text, text) to authenticated;
+
+drop policy if exists grid_pecas_le on storage.objects;
+create policy grid_pecas_le on storage.objects
+  for select to authenticated
+  using (bucket_id = 'grid-pecas' and public.grid_imagem_minha(name, owner_id));
+
+drop policy if exists grid_pecas_envia on storage.objects;
+create policy grid_pecas_envia on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'grid-pecas' and public.grid_cabe_imagem(name));
+
+drop policy if exists grid_pecas_apaga on storage.objects;
+create policy grid_pecas_apaga on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'grid-pecas' and public.grid_imagem_livre(name, owner_id));
+
+commit;
