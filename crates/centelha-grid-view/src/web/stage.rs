@@ -401,6 +401,17 @@ impl Stage {
         (!d.moved).then(|| e.button())
     }
 
+    /// Põe a câmera que `f` escolher para a cena, dadas as proporções da tela.
+    #[cfg(feature = "jogador")]
+    pub(super) fn look(&mut self, f: impl FnOnce(&Scene, &[u32], f32) -> Camera) {
+        let aspect = if self.css.1 > 0.0 {
+            (self.css.0 / self.css.1) as f32
+        } else {
+            self.cam.aspect
+        };
+        self.cam = f(&self.scene, &self.ids, aspect);
+    }
+
     /// Onde a câmera está, em texto, para guardar e voltar a ela.
     #[cfg(feature = "mestre")]
     pub(super) fn camera(&self) -> String {

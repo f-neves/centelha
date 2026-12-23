@@ -15,6 +15,7 @@ use crate::scene::{Art, Scene};
 
 mod act;
 mod keep;
+mod look;
 mod trail;
 
 pub use act::Aim;

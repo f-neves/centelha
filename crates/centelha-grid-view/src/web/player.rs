@@ -117,6 +117,9 @@ pub fn open(seat: Seat, play: Play) {
     expose(&win);
     with(|a| {
         a.stage.read_size();
+        let seat = &a.seat;
+        a.stage
+            .look(|scene, ids, aspect| seat.first_look(scene, ids, aspect));
         a.draw_marks();
         a.refresh_panels();
         a.stage.request();

@@ -6,7 +6,7 @@
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
 //   com sessão      o combate do passo 43 para o jogador 7: uma chamada só, com o token da sessão; o hash da vista é o da
-//                   fixture; a cena tem as peças da vista, com o rótulo de cada uma ("Sua peça 1", "Do grupo"), as marcas
+//                   fixture; a vista inicial mostra as peças do grupo; a cena tem as peças da vista, com o rótulo de cada uma ("Sua peça 1", "Do grupo"), as marcas
 //                   e as portas; a fita só tem as peças do grupo; o clique escolhe a peça; e o WebAssembly baixado é o
 //                   comum e o do jogador, e nenhum do Mestre;
 //   não abre        o endereço sem combate, o combate que não existe ou de outra mesa (a mesma frase), o combate que não
@@ -197,6 +197,48 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   ctx.session = { scenario: fakeAuth.register({ user: fakeUser('Bia') }), kind: 'valida' };
   const bank = installFakeSeat(fakeAuth);
 
+  // os gestos com o ponteiro
+  const box = (page) => page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
+  const spot = async (page, expr) => { const b = await box(page); const at = JSON.parse(await page.eval(`window.centelhaJogador.${expr}`)); if (!at || at[0] < 4 || at[1] < 4 || at[0] > b.w - 4 || at[1] > b.h - 4) { problem(`${expr} está fora da tela`); return null; } return { x: b.x + at[0], y: b.y + at[1] }; };
+  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return state(page); };
+  const tap = async (page, at, button = 'left') => { await hover(page, at); for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button, clickCount: 1, buttons: type === 'mousePressed' ? (button === 'left' ? 1 : 2) : 0 }); await frame(page); };
+  // um oitavo de volta na câmera
+  const turn = async (page) => {
+    const b = await box(page);
+    const [x, y] = [b.x + 40, b.y + b.h - 40];
+    const move = (type, dx, buttons) => page.send('Input.dispatchMouseEvent', { type, x: x + dx, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons });
+    await move('mousePressed', 0, 1);
+    for (let dx = 26; dx <= 130; dx += 26) await move('mouseMoved', dx, 1);
+    await move('mouseReleased', 130, 0);
+    await frame(page);
+  };
+  // o lugar de `expr` na tela, com o ponteiro nele: gira a câmera até que nada tampe (uma parede, outra peça), que é
+  // quando o estado da tela diz `ok`
+  const seek = async (page, expr, ok) => {
+    for (let i = 0; i < 8; i += 1) {
+      const at = await spot(page, expr);
+      if (!at) return null;
+      if (ok(await hover(page, at))) return at;
+      await turn(page);
+    }
+    problem(`nada de ${expr} à vista em volta nenhuma da câmera: ${JSON.stringify((await state(page)).previa)}`);
+    return { x: 2, y: 2 };
+  };
+  const seekPiece = (page, n) => seek(page, `peca(${n})`, (s) => s.sob === n);
+  const seekGoal = (page, expr) => seek(page, expr, (s) => s.previa !== null && s.sob === null);
+  const press = async (page, what) => { await page.eval(`document.getElementById('jogador-${what}').click()`); await frame(page); };
+  const shown = (page, what) => page.eval(`!document.getElementById('jogador-${what}').hidden`);
+  const said = (page) => page.eval("document.getElementById('jogador-fala').textContent");
+  const table = async (n, step, extra = {}) => {
+    const c = bank.combat(id(n), openedAt(step, extra));
+    const page = await open(`?id=${id(n)}`);
+    if (!(await ready(page)) || !(await live(page, c))) return {};
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
+    return { c, page, view: JSON.parse(c.replies[0].vista) };
+  };
+  const wants = (n) => read(`previa/${n}.json`).intencao;
+
   if (viewer === 'com sessão') {
     const reply = openedAt(43);
     const c = bank.combat(id(0), reply);
@@ -217,13 +259,20 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (s.tick !== view.tick || (await page.eval("document.getElementById('jogador-tick-n').textContent")) !== String(view.tick)) problem(`o Tick da tela é ${s.tick}`);
     const rows = await page.eval("[...document.querySelectorAll('#jogador-fita tbody th')].map((e) => e.textContent)");
     if ([...rows].sort().join(', ') !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`a fita tem ${JSON.stringify(rows)}`);
+    // a vista inicial mostra as peças do grupo: o ponteiro no meio de cada uma a acha, sem girar a câmera
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
+    for (const p of view.pecas.filter((q) => 'dono' in q)) {
+      const at = await spot(page, `peca(${p.peca})`);
+      if (at && (await hover(page, at)).sob !== p.peca) problem(`na vista inicial, a peça ${p.peca} do grupo está tampada`);
+    }
     // o clique numa peça sua a escolhe
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
     const mine = s.pecas.find((p) => p.minha);
-    const box = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
+    const corner = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
     const at = JSON.parse(await page.eval(`window.centelhaJogador.peca(${mine.id})`));
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + at[0], y: box[1] + at[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: corner[0] + at[0], y: corner[1] + at[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
     await frame(page);
     const text = await page.eval("document.getElementById('jogador-escolhida').textContent");
     if ((await state(page)).escolhida !== mine.id || text !== `Escolhida: ${mine.nome}.`) problem(`o clique na peça ${mine.nome} deu ${JSON.stringify(text)}`);
@@ -298,9 +347,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
     const walker = read('lotes/43.json').resposta.lote.narracao.find((e) => e.tipo === 'movida');
-    const box = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
+    const corner = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
     const tapAt = JSON.parse(await page.eval(`window.centelhaJogador.peca(${walker.peca})`));
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + tapAt[0], y: box[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: corner[0] + tapAt[0], y: corner[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
     await frame(page);
     // cada quadro com alguma peça andando: onde cada uma das que interessam está na tela
     const watch = (tab, ids) => tab.eval(`(() => { window.__p2 = { andou: 0, em: ${JSON.stringify(ids)}.map(() => []) }; const go = () => { if (JSON.parse(window.centelhaJogador.estado()).andando) { window.__p2.andou += 1; ${JSON.stringify(ids)}.forEach((n, i) => { const t = window.centelhaJogador.peca(n); if (!window.__p2.em[i].includes(t)) window.__p2.em[i].push(t); }); } requestAnimationFrame(go); }; go(); })()`);
@@ -396,48 +445,6 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await reach(page, c.push(45), 'sem canal');
     return 'quatro combates';
   }
-
-  // os gestos com o ponteiro
-  const box = (page) => page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
-  const spot = async (page, expr) => { const b = await box(page); const at = JSON.parse(await page.eval(`window.centelhaJogador.${expr}`)); if (!at || at[0] < 4 || at[1] < 4 || at[0] > b.w - 4 || at[1] > b.h - 4) { problem(`${expr} está fora da tela`); return null; } return { x: b.x + at[0], y: b.y + at[1] }; };
-  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return state(page); };
-  const tap = async (page, at, button = 'left') => { await hover(page, at); for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button, clickCount: 1, buttons: type === 'mousePressed' ? (button === 'left' ? 1 : 2) : 0 }); await frame(page); };
-  // um oitavo de volta na câmera
-  const turn = async (page) => {
-    const b = await box(page);
-    const [x, y] = [b.x + 40, b.y + b.h - 40];
-    const move = (type, dx, buttons) => page.send('Input.dispatchMouseEvent', { type, x: x + dx, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons });
-    await move('mousePressed', 0, 1);
-    for (let dx = 26; dx <= 130; dx += 26) await move('mouseMoved', dx, 1);
-    await move('mouseReleased', 130, 0);
-    await frame(page);
-  };
-  // o lugar de `expr` na tela, com o ponteiro nele: gira a câmera até que nada tampe (uma parede, outra peça), que é
-  // quando o estado da tela diz `ok`
-  const seek = async (page, expr, ok) => {
-    for (let i = 0; i < 8; i += 1) {
-      const at = await spot(page, expr);
-      if (!at) return null;
-      if (ok(await hover(page, at))) return at;
-      await turn(page);
-    }
-    problem(`nada de ${expr} à vista em volta nenhuma da câmera: ${JSON.stringify((await state(page)).previa)}`);
-    return { x: 2, y: 2 };
-  };
-  const seekPiece = (page, n) => seek(page, `peca(${n})`, (s) => s.sob === n);
-  const seekGoal = (page, expr) => seek(page, expr, (s) => s.previa !== null && s.sob === null);
-  const press = async (page, what) => { await page.eval(`document.getElementById('jogador-${what}').click()`); await frame(page); };
-  const shown = (page, what) => page.eval(`!document.getElementById('jogador-${what}').hidden`);
-  const said = (page) => page.eval("document.getElementById('jogador-fala').textContent");
-  const table = async (n, step, extra = {}) => {
-    const c = bank.combat(id(n), openedAt(step, extra));
-    const page = await open(`?id=${id(n)}`);
-    if (!(await ready(page)) || !(await live(page, c))) return {};
-    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
-    await frame(page);
-    return { c, page, view: JSON.parse(c.replies[0].vista) };
-  };
-  const wants = (n) => read(`previa/${n}.json`).intencao;
 
   if (viewer === 'joga') {
     // fora da luta: andar. O clique manda a rota, e a peça só anda quando o lote chega
