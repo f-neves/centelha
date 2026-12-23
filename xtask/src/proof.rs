@@ -187,6 +187,15 @@ mod tests {
     const VIEW: &str = "crates/centelha-grid-view/Cargo.toml";
     const COMBAT: &str = "crates/centelha-mesa-combate/Cargo.toml";
 
+    /// O arquivo de código, ou o manifesto, passa sem nada a dizer.
+    fn code_ok(rel: &str, text: &str) -> bool {
+        source_problems(rel, text).is_empty()
+    }
+
+    fn manifest_ok(rel: &str, text: &str) -> bool {
+        manifest_problems(rel, text).is_empty()
+    }
+
     #[test]
     fn the_repo_only_adds_with_the_proof_feature() {
         check(&crate::site::repo_root()).unwrap();
@@ -212,26 +221,23 @@ mod tests {
             "macro_rules! m { ($f:literal) => { #[cfg(not(feature = $f))] fn a() {} } } m!(\"prova\");",
         ] {
             // sozinho, no lugar do uso certo, e escondido ao lado dele
-            assert!(
-                !source_problems("crates/x/src/lib.rs", bad).is_empty(),
-                "{bad}"
-            );
-            assert!(!source_problems(HERE, bad).is_empty(), "{bad}");
-            assert!(
-                !source_problems(HERE, &format!("{GOOD}{bad}")).is_empty(),
-                "{bad}"
-            );
+            assert!(!code_ok("crates/x/src/lib.rs", bad), "{bad}");
+            assert!(!code_ok(HERE, bad), "{bad}");
+            assert!(!code_ok(HERE, &format!("{GOOD}{bad}")), "{bad}");
         }
-        assert!(!source_problems("crates/x/build.rs", "env!(\"CARGO_FEATURE_PROVA\")").is_empty());
+        assert!(!code_ok(
+            "crates/x/build.rs",
+            "env!(\"CARGO_FEATURE_PROVA\")"
+        ));
     }
 
     #[test]
     fn a_place_out_of_the_list_and_one_use_too_many_are_refused() {
         let lib = "crates/centelha-grid/src/lib.rs";
-        assert!(!source_problems(lib, GOOD).is_empty());
-        assert!(!source_problems(HERE, &GOOD.repeat(2)).is_empty());
-        assert!(!source_problems(HERE, "").is_empty());
-        assert!(source_problems(lib, "fn a() {} // a prova de que").is_empty());
+        assert!(!code_ok(lib, GOOD));
+        assert!(!code_ok(HERE, &GOOD.repeat(2)));
+        assert!(!code_ok(HERE, ""));
+        assert!(code_ok(lib, "fn a() {} // a prova de que"));
     }
 
     /// O manifesto com as linhas da lista e, no lugar da primeira que é `from`, `to`.
@@ -239,9 +245,9 @@ mod tests {
         let mut out = String::from("[package]\ndescription = \"a prova 2\"\n");
         for (_, section, line) in LINES.iter().filter(|(f, _, _)| *f == rel) {
             let line = if *line == from { to } else { line };
-            out.push_str(&format!(
-                "{section}\n# comentário da prova = \"prova\"\n{line}\n"
-            ));
+            for part in [section, "\n# comentário da prova = \"prova\"\n", line, "\n"] {
+                out.push_str(part);
+            }
         }
         out
     }
@@ -253,9 +259,9 @@ mod tests {
                 manifest_problems(rel, &manifest(rel, "", "")),
                 Vec::<String>::new()
             );
-            assert!(!manifest_problems(rel, "").is_empty(), "sem as linhas");
+            assert!(!manifest_ok(rel, ""), "sem as linhas");
             let twice = manifest(rel, "", "").repeat(2);
-            assert!(!manifest_problems(rel, &twice).is_empty());
+            assert!(!manifest_ok(rel, &twice));
         }
         let (view, combat) = (LINES[0].2, LINES[1].2);
         for (rel, line, bad) in [
@@ -289,19 +295,19 @@ mod tests {
             ),
         ] {
             let text = manifest(rel, line, bad);
-            assert!(!manifest_problems(rel, &text).is_empty(), "{bad}");
+            assert!(!manifest_ok(rel, &text), "{bad}");
         }
         for bad in [
             "prova = []",
             "x = { features = [\"prova\"] }",
             "y = [\"centelha-grid-view/prova\"]",
         ] {
-            assert!(
-                !manifest_problems("crates/x/Cargo.toml", bad).is_empty(),
-                "{bad}"
-            );
+            assert!(!manifest_ok("crates/x/Cargo.toml", bad), "{bad}");
         }
-        assert!(manifest_problems("crates/x/Cargo.toml", "description = \"a prova 2\"").is_empty());
+        assert!(manifest_ok(
+            "crates/x/Cargo.toml",
+            "description = \"a prova 2\""
+        ));
     }
 
     /// Uma árvore de mentira com tudo no lugar, e o que cada mudança nela dá.
