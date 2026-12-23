@@ -15,6 +15,9 @@ use crate::open::{Closed, NO_COMBAT, open, read_names};
 const PAGE: u32 = 200;
 /// Quantas vezes uma conferência abre o combate de novo antes de desistir.
 const REOPENS: u8 = 2;
+/// Quantos pedidos uma conferência faz antes de parar: o banco guarda os 256 lotes mais novos, e dois pedidos os trazem.
+/// Um servidor que sempre tenha mais a dizer não prende a página num laço: o pulso seguinte continua.
+const ROUNDS: u8 = 20;
 
 /// O que falta à tela (`grid_lotes_do_jogador`).
 #[must_use]
@@ -177,7 +180,7 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
 
     async fn rounds(&self, show: &dyn Fn()) -> Outcome {
         let mut reopened = 0;
-        loop {
+        for _ in 0..ROUNDS {
             self.again.set(false);
             let (asked, page) = match self.page().await {
                 Ok(p) => p,
@@ -204,6 +207,7 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
                 }
             }
         }
+        Outcome::Failed("a mesa muda mais depressa do que a tela acompanha".to_owned())
     }
 
     /// O pedido do que falta, e a resposta dele.

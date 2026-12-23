@@ -142,7 +142,7 @@ fn walk_text(events: &[EventKind]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use centelha_grid::board::wire;
+    use centelha_grid::board::{Bump, wire};
     use serde_json::Value;
 
     use super::super::tests::{DIR, fixture, map, view};
@@ -256,6 +256,21 @@ mod tests {
             )
         );
         assert_eq!(walk_text(&[]), "A peça não sai do lugar");
+        // a rota cortada numa porta que o mapa do grupo traz fechada: a régua diz que para, e quanto gasta
+        let walked = EventKind::Moved {
+            piece: me,
+            path: near.to_vec(),
+            cost: 40_000,
+        };
+        let bumped = EventKind::Bumped {
+            piece: me,
+            into: Bump::Wall(1),
+            pos: near[1],
+        };
+        assert_eq!(
+            walk_text(&[walked, bumped]),
+            "Para no caminho: gasta 0,40 m de movimento"
+        );
     }
 
     /// Só a peça de quem olha tem gesto: nem a do grupo, nem a do Mestre, nem nada para quem só assiste.

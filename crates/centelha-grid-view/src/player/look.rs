@@ -123,6 +123,44 @@ mod tests {
         assert_eq!(group_hidden, 0);
     }
 
+    /// Uma peça do grupo na frente da outra, vista do lado do grupo: a câmera gira até mostrar as duas.
+    #[test]
+    fn the_look_turns_until_nothing_hides_the_group() {
+        let (v, h) = view("05");
+        let mut s = Seat::open(&v, &h, &map("47"), Some(7), Vec::new()).unwrap();
+        let own: Vec<usize> = (0..s.view.pieces.len())
+            .filter(|&i| s.view.pieces[i].own.is_some())
+            .collect();
+        let at = |x, y| centelha_grid::Point::new(x, y).unwrap();
+        // as duas na diagonal que vai do centro do mapa ao canto do grupo
+        s.view.pieces[own[0]].pos = at(250, 250);
+        s.view.pieces[own[1]].pos = at(215, 215);
+        let s = {
+            let (view, map) = (s.view.clone(), s.map.clone());
+            s.see(view, map);
+            s
+        };
+        let (scene, ids) = s.scene(&[]);
+        let all = |cam: &Camera| {
+            let sees = |id| in_sight(cam, &scene, ids.iter().position(|&n| n == id).unwrap());
+            own.iter()
+                .filter(|&&i| sees(s.view.pieces[i].piece))
+                .count()
+        };
+        let cam = s.first_look(&scene, &ids, 1.16);
+        assert_eq!(all(&cam), 2);
+        // do lado do grupo, sem girar, uma tampa a outra
+        let mut straight = cam;
+        straight.restore(
+            cam.target.x,
+            cam.target.z,
+            atan2(-1.0, -1.0),
+            radians(50.0),
+            cam.distance,
+        );
+        assert_eq!(all(&straight), 1);
+    }
+
     #[test]
     fn without_a_piece_of_the_group_the_look_is_the_usual() {
         let (v, h) = view("00");

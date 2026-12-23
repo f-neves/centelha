@@ -12,6 +12,7 @@
 mod server;
 
 use std::cell::Cell;
+use std::rc::Rc;
 
 use centelha_grid_view::player::News;
 use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
@@ -156,6 +157,50 @@ fn what_does_not_fit_opens_the_combat_again_and_asks_from_there() {
         assert_eq!(asked(&s, "grid_abrir_do_jogador").len(), 1);
         assert_eq!(asked(&s, "grid_lotes_do_jogador")[1]["p_aseq"], 14);
     }
+}
+
+/// O canal fala enquanto o pedido está no ar: a resposta é do pedido de antes. A vazia não reabre o combate: a tela
+/// pergunta de novo, já com o que tem.
+#[test]
+fn what_the_channel_says_during_the_request_makes_the_answer_old() {
+    let (f, s) = follow("44");
+    let f = Rc::new(f);
+    let r = &fixture("lotes/45.json")["resposta"];
+    let lote = json!({ "a": 13, "h": r["hash_visao"], "n": 0, "l": r["lote"].to_string() });
+    // a resposta velha diz `recomecar`: vale para o lote 12, e a tela já está no 13
+    let old = with(page(&[]), "recomecar", json!(true));
+    answer(&s, &[ok(&old), ok(&page(&[]))]);
+    let hearing = Rc::clone(&f);
+    *s.meanwhile.borrow_mut() = Some(Box::new(move || {
+        assert!(!hearing.hear("lote", &lote));
+    }));
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    let pages = asked(&s, "grid_lotes_do_jogador");
+    let from: Vec<&Value> = pages.iter().map(|p| &p["p_aseq"]).collect();
+    assert_eq!(from, [&json!(12), &json!(13)]);
+    assert!(asked(&s, "grid_abrir_do_jogador").is_empty());
+    assert_eq!(hash(&f), hash_of("45"));
+}
+
+/// Um servidor que sempre tem mais um nome a dar não prende a tela: a conferência para, e a seguinte continua.
+#[test]
+fn a_server_that_never_ends_does_not_hold_the_page() {
+    let (f, s) = follow("44");
+    let f = Rc::new(f);
+    // a cada pedido o canal avisa outro nome: sempre falta uma volta
+    let again = Cell::new(0u64);
+    let show = || {
+        again.set(again.get() + 1);
+        assert_eq!(block_on(f.catch_up(&|| {})), Outcome::Busy);
+        answer(&s, &[ok(&page(&[]))]);
+    };
+    answer(&s, &[ok(&page(&[]))]);
+    let out = block_on(f.catch_up(&show));
+    assert!(matches!(out, Outcome::Failed(_)), "{out:?}");
+    assert_eq!(asked(&s, "grid_lotes_do_jogador").len(), 20);
+    s.replies.borrow_mut().clear();
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
 }
 
 #[test]

@@ -58,11 +58,15 @@ pub(crate) fn opened(step: &str) -> Value {
 /// Uma resposta do servidor: o estado e o corpo, ou nada quando a rede caiu.
 pub(crate) type Reply = Option<(u16, String)>;
 
+pub(crate) type Meanwhile = Box<dyn FnOnce()>;
+
 /// O servidor: as respostas em ordem e os pedidos que chegaram.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Server {
     pub(crate) replies: Rc<RefCell<VecDeque<Reply>>>,
     pub(crate) asked: Rc<RefCell<Vec<Request>>>,
+    /// O que acontece enquanto o próximo pedido está no ar.
+    pub(crate) meanwhile: Rc<RefCell<Option<Meanwhile>>>,
     /// As esperas pedidas, em milissegundos.
     pub(crate) waits: Rc<RefCell<Vec<f64>>>,
 }
@@ -70,6 +74,11 @@ pub(crate) struct Server {
 impl Transport for Server {
     fn send(&self, r: Request) -> impl Future<Output = Result<Response, Error>> {
         self.asked.borrow_mut().push(r);
+        // o laço sem fim morre aqui, e não quando a memória da máquina acaba
+        assert!(self.asked.borrow().len() < 100, "pedidos demais");
+        if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
+            meanwhile();
+        }
         let out = match self.replies.borrow_mut().pop_front().flatten() {
             Some((status, body)) => Ok(Response {
                 status,
@@ -99,4 +108,13 @@ pub(crate) fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage
 
 pub(crate) fn ok(v: &Value) -> Reply {
     Some((200, v.to_string()))
+}
+
+impl std::fmt::Debug for Server {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Server")
+            .field("replies", &self.replies)
+            .field("asked", &self.asked)
+            .finish_non_exhaustive()
+    }
 }
