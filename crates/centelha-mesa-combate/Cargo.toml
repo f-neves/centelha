@@ -9,6 +9,10 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# O pacote de prova: o mesmo código, mais o servidor de mentira e os combates de teste (`?fixture=`). O publicado não a liga.
+prova = ["centelha-grid-view/prova"]
+
 # A parte pura da rede (pedidos, respostas, canal, pulso): roda no nativo, nos testes.
 [dependencies]
 centelha-grid = { path = "../centelha-grid" }
@@ -39,6 +43,9 @@ web-sys = { workspace = true, features = [
     "WebSocket",
     "Window",
 ] }
+
+[dev-dependencies]
+centelha-grid-view = { path = "../centelha-grid-view", features = ["prova"] }
 
 [lints]
 workspace = true

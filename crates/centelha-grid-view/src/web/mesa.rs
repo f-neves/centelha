@@ -3,8 +3,8 @@
 //! intenções (`crate::mesa`). Só o pacote `centelha-mesa-combate` a liga (feature `mestre`).
 //! O canvas, a câmera e o ponteiro são do palco comum às páginas do combate (`super::stage`).
 //!
-//! - Ao abrir: o mapa e os eventos do combate de teste (`?fixture=`, [`start`]) ou do combate da mesa (o pacote da
-//!   página os lê do banco e chama [`open_real`]), o `replay` do motor e a cena dele.
+//! - Ao abrir: o mapa e os eventos do combate da mesa (o pacote da página os lê do banco e chama [`open_real`]), o
+//!   `replay` do motor e a cena dele. O pacote de prova abre também os combates de teste (`proof.rs`).
 //! - O clique no chão, na porta e os botões montam a intenção e a mandam ao transporte; a tela não muda nada antes
 //!   da resposta, a não ser a peça que anda (ela vai ao destino e volta se vier a recusa).
 //! - Os eventos que chegam passam pelo `Table::take`; o Tick fechado e a peça movida andam na tela pelo caminho do
@@ -25,11 +25,10 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
     Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
-    PointerEvent, ResizeObserver, Response, UrlSearchParams, WheelEvent, Window,
+    PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
 use centelha_grid::board::{Event, EventKind, Intent, Owner};
-use centelha_grid::clock::Mode;
 use centelha_grid::{Point, map::DoorState};
 
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
@@ -38,7 +37,7 @@ use crate::board;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Aside, Batch, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent,
+    self as m, Aside, Batch, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
@@ -47,6 +46,8 @@ use crate::pick::Hit;
 use crate::scene::Art;
 
 mod notes;
+#[cfg(feature = "prova")]
+pub mod proof;
 
 use notes::Notes;
 
@@ -154,24 +155,13 @@ fn notice(doc: &Document, text: &str) {
     }
 }
 
-async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!("{url}: {}", resp.status())));
-    }
-    JsFuture::from(resp.text()?)
-        .await?
-        .as_string()
-        .ok_or_else(|| JsValue::from_str("resposta sem texto"))
-}
-
-/// Os dados da página: o endereço das fixtures e as ilustrações.
-fn page_data(doc: &Document) -> (String, Vec<ArtSrc>) {
+/// Os dados da página: as ilustrações.
+fn page_arts(doc: &Document) -> Vec<ArtSrc> {
     let text = by_id(doc, ids::DATA)
         .and_then(|e| e.text_content())
         .unwrap_or_default();
     let Ok(data) = js_sys::JSON::parse(&text) else {
-        return (String::new(), Vec::new());
+        return Vec::new();
     };
     let s = |o: &JsValue, k: &str| {
         Reflect::get(o, &JsValue::from_str(k))
@@ -185,7 +175,7 @@ fn page_data(doc: &Document) -> (String, Vec<ArtSrc>) {
             .and_then(|v| v.as_f64())
             .unwrap_or(1.0) as u32
     };
-    let arts = Reflect::get(&data, &JsValue::from_str("artes"))
+    Reflect::get(&data, &JsValue::from_str("artes"))
         .ok()
         .map(|v| Array::from(&v))
         .map(|a| {
@@ -200,72 +190,10 @@ fn page_data(doc: &Document) -> (String, Vec<ArtSrc>) {
                 })
                 .collect()
         })
-        .unwrap_or_default();
-    (s(&data, "fixtures"), arts)
+        .unwrap_or_default()
 }
 
-/// Liga a tela na página `mesa/combate/` (`base`, o caminho base do site): confere o id do combate e o combate de teste, baixa o mapa e os eventos,
-/// e abre.
-pub async fn start(base: &str) {
-    let Some(win) = web_sys::window() else { return };
-    let Some(doc) = win.document() else { return };
-    let q = UrlSearchParams::new_with_str(&win.location().search().unwrap_or_default()).ok();
-    let get = |k: &str| q.as_ref().and_then(|q| q.get(k)).unwrap_or_default();
-    let (id, fixture) = (get("id"), get("fixture"));
-    if !m::is_uuid(&id) {
-        notice(&doc, "Combate não informado.");
-        return;
-    }
-    if !m::fixture_name(&fixture) {
-        notice(
-            &doc,
-            "Este combate de teste não existe. Use &fixture=passo-00 (ou outro passo do cenário de teste) no endereço.",
-        );
-        return;
-    }
-    let (fixtures, arts) = page_data(&doc);
-    let fixtures = if fixtures.is_empty() {
-        format!("{base}mesa/combate/fixtures/")
-    } else {
-        fixtures
-    };
-    let got = async {
-        let map = fetch_text(&win, &format!("{fixtures}mapa.json")).await?;
-        let log = fetch_text(&win, &format!("{fixtures}{fixture}.json")).await?;
-        Ok::<_, JsValue>((map, log))
-    }
-    .await;
-    let (map, log) = match got {
-        Ok(v) => v,
-        Err(e) => {
-            notice(
-                &doc,
-                &format!(
-                    "O combate de teste não abriu: {}",
-                    e.as_string().unwrap_or_default()
-                ),
-            );
-            return;
-        }
-    };
-    let opened = Table::open(&map, Mode::Pgr, &log).and_then(|t| {
-        let fake = FakeServer::new(&map, Mode::Pgr, &log)?;
-        Ok((t, fake))
-    });
-    let (table, fake) = match opened {
-        Ok(v) => v,
-        Err(e) => {
-            notice(&doc, &format!("O combate de teste não abriu: {e}"));
-            return;
-        }
-    };
-    mode_note(&doc, TEST_NOTE);
-    open(&win, &doc, table, Rc::new(fake), arts, None);
-}
-
-/// O aviso do combate de teste (a rota com `?fixture=`).
-const TEST_NOTE: &str = "Versão de teste. O combate é um dos combates de teste e roda só neste navegador: nada vai para a mesa.";
-/// O aviso do combate de verdade (a rota só com `?id=`).
+/// O aviso do combate de verdade.
 const REAL_NOTE: &str = "Combate da mesa. Cada ação vai para o servidor e fica gravada; a tela só muda com a resposta, e as mudanças feitas em outra tela chegam sozinhas.";
 
 fn mode_note(doc: &Document, text: &str) {
@@ -282,15 +210,14 @@ pub fn show_notice(text: &str) {
     }
 }
 
-/// Abre a tela com o combate que o servidor deu e o transporte da rede (a rota `mesa/combate/?id=`, sem
-/// `?fixture=`): o mesmo desenho e os mesmos gestos, com a função `mesa-intencao` no lugar do servidor de mentira.
+/// Abre a tela com o combate que o servidor deu e o transporte da rede (a rota `mesa/combate/?id=`).
 /// `on_gap`: chamado quando a resposta de um pedido não casa com o estado da tela (faltam eventos no meio, porque
 /// o que o Mestre faz fora da vista dos jogadores não gera aviso no canal): quem o dá confere a tela com o servidor
 /// na hora, sem esperar o pulso.
 pub fn open_real(table: Table, transport: Rc<dyn Transport>, on_gap: Rc<dyn Fn()>) {
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
-    let (_, arts) = page_data(&doc);
+    let arts = page_arts(&doc);
     mode_note(&doc, REAL_NOTE);
     open(&win, &doc, table, transport, arts, Some(on_gap));
 }
