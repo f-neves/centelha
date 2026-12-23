@@ -262,10 +262,19 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     // a vista inicial mostra as peças do grupo: o ponteiro no meio de cada uma a acha, sem girar a câmera
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
-    for (const p of view.pecas.filter((q) => 'dono' in q)) {
-      const at = await spot(page, `peca(${p.peca})`);
-      if (at && (await hover(page, at)).sob !== p.peca) problem(`na vista inicial, a peça ${p.peca} do grupo está tampada`);
+    // (no passo 7, a parede do meio tampava a peça do jogador na câmera de antes)
+    bank.combat(id(2), openedAt(7));
+    const wall = await open(`?id=${id(2)}`);
+    if (!(await ready(wall))) return '';
+    await wall.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(wall);
+    for (const [tab, seen] of [[page, view], [wall, read('vistas/07.json').resposta.vista]]) {
+      for (const p of seen.pecas.filter((q) => 'dono' in q)) {
+        const at = await spot(tab, `peca(${p.peca})`);
+        if (at && (await hover(tab, at)).sob !== p.peca) problem(`na vista inicial do Tick ${seen.tick}, a peça ${p.peca} do grupo está tampada`);
+      }
     }
+    await wall.send('Page.navigate', { url: 'about:blank' });
     // o clique numa peça sua a escolhe
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
@@ -484,6 +493,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     c.push(7);
     if (!(await wait(async () => (await state(page)).portas.find((d) => d.muro === 1)?.aberta && !(await state(page)).esperando))) problem('a porta não abriu na tela');
     if (c.plays[0].id === c.plays[1].id) problem('dois gestos com o mesmo id');
+    // a mudança que chegou solta a tela na hora: ninguém precisou perguntar ao banco
+    if (c.pages.length !== 1) problem(`com o canal trazendo as mudanças, a tela perguntou ${c.pages.length} vezes`);
     // virar: arma, o clique no chão diz para onde, e desarma
     await press(page, 'virar');
     const eye = await seekGoal(page, 'tela(200, 450)');
