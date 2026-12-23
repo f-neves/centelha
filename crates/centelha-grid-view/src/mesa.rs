@@ -557,6 +557,8 @@ pub enum Aside {
     Name(u32, String),
     /// Os jogadores da mesa ([`read_players`]: o número, o nome, e o `seq` 1 em quem ainda está nela).
     Players,
+    /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
+    End(bool),
 }
 
 /// Lê a lista dos jogadores que [`Aside::Players`] devolve.

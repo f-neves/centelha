@@ -12,9 +12,9 @@ use centelha_supabase::{SessionStorage, Transport};
 use serde_json::Value;
 
 use super::request::{
-    Opened, accounts_request, events_request, intention_request, looks_request, map_request,
-    name_request, names_list, note_request, notes_request, open_request, players_list,
-    players_request, read_answer, read_map, read_opened, read_page,
+    Opened, accounts_request, end_request, events_request, intention_request, looks_request,
+    map_request, name_request, names_list, note_request, notes_request, open_request, players_list,
+    players_request, read_answer, read_end, read_map, read_opened, read_page,
 };
 use super::sync::Source;
 
@@ -192,6 +192,10 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
             Aside::Name(piece, name) => {
                 let looks = ask(looks_request(ep, &token, combat)).await?;
                 write(name_request(ep, &token, combat, piece, &name, &looks)).await
+            }
+            Aside::End(end) => {
+                s.ask(end_request(ep, &token, combat, end), read_end, uncertain)
+                    .await
             }
             Aside::Players => {
                 let table = self.table.borrow().clone();

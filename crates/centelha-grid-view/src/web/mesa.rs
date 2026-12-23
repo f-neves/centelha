@@ -47,12 +47,15 @@ use crate::pick::Hit;
 use crate::scene::Art;
 
 mod act;
+mod end;
 mod notes;
 #[cfg(feature = "prova")]
 pub mod proof;
 
 use act::Acts;
 use notes::Notes;
+
+pub use end::closed;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
@@ -139,6 +142,8 @@ struct Mesa {
     drawn: usize,
     notes: Notes,
     acts: Acts,
+    /// O pedido de encerrar ou reabrir está no ar.
+    ending: bool,
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
@@ -244,23 +249,6 @@ pub fn feed(batch: &Batch) -> Fed {
     with(|a| a.on_remote(batch)).unwrap_or(Fed::Failed)
 }
 
-/// O combate está encerrado, ou aberto: o aviso da página, e os gestos que deixam ou voltam a valer.
-pub fn closed(closed: bool) {
-    with(|a| {
-        if a.closed == closed {
-            return;
-        }
-        a.closed = closed;
-        if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
-            let _ = e.toggle_attribute_with_force("hidden", !closed);
-        }
-        a.say(if closed { CLOSED } else { REOPENED }.to_owned());
-        a.notes.reopened();
-        a.refresh_panels();
-        a.stage.request();
-    });
-}
-
 /// O aviso discreto do canal ("sem tempo real"): o texto dado, ou nada para esconder.
 pub fn net_note(text: Option<&str>) {
     let Some(e) = web_sys::window()
@@ -335,6 +323,7 @@ fn open(
         drawn: 0,
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
+        ending: false,
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
@@ -465,6 +454,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     });
     notes::wire(doc);
     act::wire(doc);
+    end::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
@@ -528,6 +518,23 @@ fn expose(win: &Window) {
 }
 
 impl Mesa {
+    fn set_closed(&mut self, closed: bool) {
+        if self.closed == closed {
+            return;
+        }
+        self.closed = closed;
+        if let Some(doc) = self.stage.win.document() {
+            if let Some(e) = by_id(&doc, ids::CLOSED) {
+                let _ = e.toggle_attribute_with_force("hidden", !closed);
+            }
+            end::relabel(&doc, closed);
+        }
+        self.say(if closed { CLOSED } else { REOPENED }.to_owned());
+        self.notes.reopened();
+        self.refresh_panels();
+        self.stage.request();
+    }
+
     fn input(&self, id: &str) -> Option<HtmlInputElement> {
         self.stage
             .win

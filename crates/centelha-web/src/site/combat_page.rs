@@ -245,6 +245,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-tick-n" id=ids::UNDO_PREVIEW role="status"></span>
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
                     <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
+                    <button type="button" class="btn" id=ids::END>"Encerrar o combate"</button>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
@@ -275,6 +276,14 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
             </div>
         </div>
+        <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
+            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
+            <div class="ui-dlg-corpo"><p class="ui-dlg-msg">"Ninguém mais age neste combate até você reabrir. Nada se apaga."</p></div>
+            <div class="ui-dlg-pe">
+                <button type="button" class="btn" id=ids::END_NO>"Cancelar"</button>
+                <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
+            </div>
+        </dialog>
         <ActionPanel actions=actions/>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>

@@ -113,6 +113,7 @@
 //   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
 //                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
 //   passos 51 a 59  o Mestre declara pelas três peças com a régua digitada, a 2 desiste, e os Ticks passam até a dívida;
+//   rede encerrar   o botão da barra: a pergunta, desistir dela, encerrar, reabrir sem pergunta, o teto e a rede que cai;
 //   rede encerrado  outra tela encerra o combate: o aviso à vista, a linha no registro, e nenhum gesto sai; reabre, e o gesto
 //                   sai; encerra sem aviso: o gesto volta com 409, uma vez só, e a conferência traz o aviso da página;
 //
@@ -125,7 +126,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -162,6 +163,8 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     // as entradas da rede mandam de propósito o 401, o 503 e a rede que cai à função: o navegador as conta como erro
     // de carregamento
     if (viewer === 'com sessão' || viewer === 'rede anotação') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(visao_atual|anotacoes_do_mestre|eventos_com_avisos)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    // o teto e a rede que cai, que a prova de encerrar manda de propósito
+    if (viewer === 'rede encerrar') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_encerrar_combate/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -1097,7 +1100,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede encerrar': '00000000-0000-4000-8000-000000000152' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -1364,6 +1367,49 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (last !== 'Recusado: O dono da peça não é um jogador desta mesa.') problem(`a recusa do dono: ${JSON.stringify(last)}`);
     await ownersAre(page, 'depois da recusa do dono', [['', 'Mestre'], ['1', 'Ana'], ['4', 'Duda']]);
     return `${mock.looks.size} nome`;
+  }
+
+  if (viewer === 'rede encerrar') {
+    const page = await openNet(4, { still: true });
+    if (!page) return '';
+    const label = () => ev(page, "document.getElementById('mesa-encerrar').textContent");
+    const asking = () => ev(page, "document.getElementById('mesa-encerrar-pergunta').open");
+    const becomes = (on) => until(page, `document.getElementById('mesa-encerrado').hidden === ${!on}`, 10000);
+    const lines = async () => (await ev(page, STATE)).registro;
+    const before = (await lines()).length;
+    if ((await label()) !== 'Encerrar o combate') problem(`o botão diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-encerrar');
+    if (!(await asking()) || mock.endCalls.length) problem('Encerrar não perguntou antes');
+    await press(page, 'mesa-encerrar-nao');
+    if ((await asking()) || mock.endCalls.length) problem('desistir da pergunta mandou o pedido');
+    // a resposta basta: o aviso do canal deste se perde
+    mock.failEnd('calado');
+    await press(page, 'mesa-encerrar');
+    await press(page, 'mesa-encerrar-sim');
+    if ((await asking()) || !(await becomes(true))) problem('encerrar pela tela não a fechou');
+    if ((await label()) !== 'Reabrir o combate') problem(`encerrado, o botão diz ${JSON.stringify(await label())}`);
+    if ((await lines()).length !== before + 1 || (await lines()).at(-1) !== 'O combate está encerrado: nada se grava nele até reabrir.') problem(`o registro ao encerrar: ${JSON.stringify((await lines()).slice(before))}`);
+    // o teto: a frase, e continua encerrado
+    mock.failEnd('cheia');
+    await press(page, 'mesa-encerrar');
+    if (!(await until(page, `${STATE}.registro.at(-1) === 'O combate não foi reaberto: esta mesa já tem 100 combates abertos, encerre um antes.'`, 5000))) problem(`o teto: ${(await lines()).at(-1)}`);
+    if (await asking()) problem('Reabrir perguntou');
+    if ((await label()) !== 'Reabrir o combate') problem('a recusa mudou o botão');
+    // a rede cai uma vez: o pedido se repete, e reabre; o segundo clique, com ele no ar, não manda outro
+    const at = (await lines()).length;
+    mock.failEnd('network');
+    await ev(page, "(() => { const b = document.getElementById('mesa-encerrar'); b.click(); b.click(); })()");
+    if (!(await becomes(false)) || (await label()) !== 'Encerrar o combate') problem('reabrir pela tela não a devolveu');
+    // a resposta e o aviso do canal contam uma vez só no registro
+    await sleep(600);
+    if (JSON.stringify((await lines()).slice(at)) !== JSON.stringify(['O combate foi reaberto.'])) problem(`o registro ao reabrir: ${JSON.stringify((await lines()).slice(at))}`);
+    if (JSON.stringify(mock.endCalls) !== JSON.stringify([true, false, false, false])) problem(`os pedidos: ${JSON.stringify(mock.endCalls)}`);
+    await press(page, 'mesa-tick');
+    if (!(await wait(() => mock.calls.length === 1))) problem('reaberto, o gesto não saiu');
+    // e quando outra tela encerra, o botão acompanha
+    mock.close(true);
+    if (!(await becomes(true)) || (await label()) !== 'Reabrir o combate') problem('o botão não acompanhou a outra tela');
+    return `${mock.endCalls.length} pedidos`;
   }
 
   if (viewer === 'rede encerrado') {
