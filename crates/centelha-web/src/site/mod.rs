@@ -1223,13 +1223,6 @@ impl Site {
             std::fs::create_dir_all(dir).map_err(io_error(dir))?;
         }
         std::fs::write(&map, grid_page::MAP_BYTES).map_err(io_error(&map))?;
-        // o combate de teste da mesa (tarefa 135): o mapa e os eventos de cada passo das fixtures do motor
-        let fixtures = out_dir.join(combat_page::FIXTURES_DIR);
-        std::fs::create_dir_all(&fixtures).map_err(io_error(&fixtures))?;
-        for (name, text) in combat_page::fixture_files().map_err(SiteError::Page)? {
-            let path = fixtures.join(name);
-            std::fs::write(&path, text).map_err(io_error(&path))?;
-        }
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
@@ -1402,12 +1395,6 @@ impl Site {
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
         files.push(grid_page::MAP_FILE.to_string());
-        files.extend(
-            combat_page::fixture_files()
-                .map_err(SiteError::Page)?
-                .into_iter()
-                .map(|(name, _)| format!("{}/{name}", combat_page::FIXTURES_DIR)),
-        );
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;
