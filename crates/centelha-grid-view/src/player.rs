@@ -155,19 +155,31 @@ impl Seat {
         }
     }
 
-    /// O rótulo da peça ou da marca.
-    pub fn label(&self, id: u32) -> String {
-        let mine = |p: &SeenPiece| self.is_mine(p.piece);
-        let group = |p: &SeenPiece| Self::owner(p).is_some() && !self.is_mine(p.piece);
-        let name = self
-            .names
+    /// O nome que o Mestre deu à peça, pronto para mostrar. Nada, se não deu ou se não sobra letra que se veja.
+    fn name(&self, id: u32) -> Option<String> {
+        self.names
             .iter()
             .find(|(n, _)| *n == id)
             .map(|(_, n)| combat::shown_name(n))
-            .filter(|n| !n.is_empty());
+            .filter(|n| !n.is_empty())
+    }
+
+    /// O rótulo da peça ou da marca.
+    pub fn label(&self, id: u32) -> String {
+        // a conta só entra em quem não tem nome: "Sua peça 2" ao lado de "Corvo (você)" não diria nada
+        let mine = |p: &SeenPiece| self.is_mine(p.piece) && self.name(p.piece).is_none();
+        let group = |p: &SeenPiece| {
+            Self::owner(p).is_some() && !self.is_mine(p.piece) && self.name(p.piece).is_none()
+        };
+        let name = self.name(id);
         match self.piece(id) {
-            Some(p) if mine(p) => format!("Sua peça{}", self.nth(id, &mine)),
-            Some(p) if group(p) => format!("Do grupo{}", self.nth(id, &group)),
+            Some(p) if self.is_mine(p.piece) => name.map_or_else(
+                || format!("Sua peça{}", self.nth(id, &mine)),
+                |n| format!("{n} (você)"),
+            ),
+            Some(p) if Self::owner(p).is_some() => {
+                name.unwrap_or_else(|| format!("Do grupo{}", self.nth(id, &group)))
+            }
             Some(p) if p.ally => {
                 name.map_or_else(|| "Aliado".to_owned(), |n| format!("{n} · aliado"))
             }
@@ -374,10 +386,31 @@ pub(super) mod tests {
             .chain(s.scene(&[]).0.pieces.into_iter().map(|p| p.name))
             .collect();
         assert!(all.contains("Lobo") && !all.contains("canario"), "{all}");
-        // o nome dado não troca o da peça do jogador
-        let mine = s.ids().into_iter().find(|&i| s.is_mine(i)).unwrap();
-        let s = seat("44", Some(7), &[(mine, "Lobo")]);
-        assert!(s.label(mine).starts_with("Sua peça"));
+        // o nome dado à peça de um jogador: o dono sabe que é a dele, e os outros veem o nome
+        let own: Vec<u32> = s.ids().into_iter().filter(|&i| s.is_mine(i)).collect();
+        let [first, second] = own[..] else {
+            panic!("o jogador 7 tem duas peças");
+        };
+        assert_eq!(
+            (s.label(first), s.label(second)),
+            ("Sua peça 1".to_owned(), "Sua peça 2".to_owned())
+        );
+        let names = [(first, "Corvo\u{202e}")];
+        let s = seat("44", Some(7), &names);
+        assert_eq!(
+            (s.label(first), s.label(second)),
+            ("Corvo (você)".to_owned(), "Sua peça".to_owned())
+        );
+        let other = seat("44", Some(8), &names);
+        assert_eq!(
+            (other.label(first), other.label(second)),
+            ("Corvo".to_owned(), "Do grupo".to_owned())
+        );
+        assert_eq!(seat("44", None, &names).label(first), "Corvo");
+        assert_eq!(
+            seat("44", Some(7), &[(first, "\u{200f}")]).label(first),
+            "Sua peça 1"
+        );
         // o aliado, com e sem nome
         let ally = |names: &[(u32, &str)]| {
             let s = seat("32", Some(7), names);
