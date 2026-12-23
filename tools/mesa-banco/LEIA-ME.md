@@ -83,7 +83,7 @@ A ordem: `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-ano
 - **O resumo md5 do catálogo do site** (`supabase/tests/catalogo.sql`) antes e depois, igual.
 - Depois de cada migração, o `grid-*-confere.sql` correspondente, sem nenhum `f`.
 - **Depois de `grid-jogador-abrir.sql`**, abrir um combate como jogador, por `POST`: a função passa a escrever, e o PostgREST só a roda em transação de escrita depois de reler o esquema (a migração pede isso com `notify pgrst`). Até lá, o jogador sem N recebe 405 com o código `25006`; se durar, repetir `notify pgrst, 'reload schema'`.
-- **Antes de `grid-nome-jogador.sql`**, as escolhas já gravadas em peças de jogador à vista, que aparecem ao aplicar. Com uma ou mais, a coordenação decide antes se aqueles nomes devem aparecer:
+- **Antes de `grid-nome-jogador.sql`**, as escolhas já gravadas em peças de jogador à vista, que aparecem ao aplicar. Com uma ou mais, a coordenação decide antes se aqueles nomes devem aparecer. Se a migração ou a volta der `lock timeout`, um combate estava preso por mais de 5 s: nada mudou, e é só aplicar de novo.
 
   ```sql
   select a.combate_id, a.peca, a.nome_modo, a.arte_modo
