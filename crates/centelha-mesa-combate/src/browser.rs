@@ -25,9 +25,9 @@ use crate::net::live::{RealTransport, Remote};
 use crate::net::sync::{Catcher, Outcome, Sink};
 
 /// Monta `mesa/combate/`: o módulo da página a chama com o caminho base do site, depois de carregar o pacote.
-/// O pacote de prova abre também os combates de teste, com o servidor de mentira.
 #[wasm_bindgen]
 pub async fn mesa_combate_montar(base: String) {
+    // o pacote de prova abre também os combates de teste; o comentário fica aqui dentro porque o de cima vai para a cola
     #[cfg(feature = "prova")]
     if screen::proof::opened(&base).await {
         return;

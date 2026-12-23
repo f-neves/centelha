@@ -556,6 +556,20 @@ mod tests {
         assert!(check_out(&root.join("xtask"), &root).is_err());
     }
 
+    /// O pacote de prova é o publicado com a feature `prova`, e mais nada.
+    #[test]
+    fn each_proof_package_is_a_published_one_plus_the_feature() {
+        assert!(!PROOF_PACKAGES.is_empty());
+        for proof in PROOF_PACKAGES {
+            let same =
+                |p: &&Package| (p.krate, p.stem, p.name) == (proof.krate, proof.stem, proof.name);
+            let published: Vec<&Package> = PACKAGES.iter().filter(same).collect();
+            assert_eq!(published.len(), 1, "{}", proof.krate);
+            assert_eq!(published[0].feature, None, "{}", proof.krate);
+            assert_eq!(proof.feature, Some("prova"), "{}", proof.krate);
+        }
+    }
+
     #[test]
     fn the_proof_folder_is_beside_the_site() {
         assert_eq!(proof_dir(Path::new("a/dist")), Path::new("a/dist-prova"));
