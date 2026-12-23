@@ -4,15 +4,16 @@
 use std::sync::OnceLock;
 
 use centelha_data::bestiary::{AttackClass, Timing};
+use centelha_engine::body::{SWARM_RADIUS_CM, radius_of_width};
 use centelha_engine::creature::lifted_weight;
 use centelha_engine::reach::ReachBody;
 use centelha_engine::sheet::overhead_lift;
-use centelha_engine::ticks::{BookLine, creature_line};
+use centelha_engine::ticks::{BookLine, creature_line, flurry_cap_ticks};
 use serde_json::{Map, Value, json};
 
 use crate::piece::{
-    Paces, PieceAttack, PieceError, PieceNumbers, SWARM_RADIUS_CM, Tables, WithoutReach, answer,
-    centimeters, centimeters_up, kilos, tables, whole,
+    Paces, PieceAttack, PieceError, PieceNumbers, Tables, WithoutReach, answer, centimeters,
+    centimeters_up, kilos, tables, whole,
 };
 
 /// A tabela que o `build.rs` tira de `content/data/bestiario/`.
@@ -91,9 +92,9 @@ impl Tables {
             radius: if swarm {
                 SWARM_RADIUS_CM
             } else {
-                centimeters_up(number("largura")?, 2, "largura")?.max(1)
+                radius_of_width(number("largura")?).ok_or(PieceError::BadNumber("largura"))?
             },
-            height: centimeters_up(number("altura")?, 1, "altura")?.max(1),
+            height: centimeters_up(number("altura")?, "altura")?.max(1),
             assumed_height: false,
             swarm,
             overhead_lift: kilos(overhead_lift(rules, lifted))?,
@@ -104,15 +105,24 @@ impl Tables {
 
     fn creature_attack(&self, a: &Value) -> Result<PieceAttack, PieceError> {
         let text = |k: &str| a.get(k).and_then(Value::as_str);
-        let line = match text("arma") {
+        let (line, flurry_cap) = match text("arma") {
             Some(id) => self
                 .weapons
                 .iter()
                 .find(|w| w.id == id)
                 .and_then(|w| Some((w, w.stats.as_ref()?)))
                 .map(|(w, stats)| json!({"id": id, "nome": w.name, "ticks": stats.ticks}))
-                .map_or(Ok(None), |w| self.weapon_line(&w))?,
-            None => Some(natural_line(a)?),
+                .map_or(Ok((None, 1)), |w| {
+                    Ok::<_, PieceError>((self.weapon_line(&w)?, self.flurry_cap(&w)?))
+                })?,
+            None => {
+                let class = natural_class(a)?;
+                let cap = class.map_or(Ok(1), |c| {
+                    flurry_cap_ticks(self.sheet.rules(), c.into())
+                        .map_err(|_| PieceError::BadNumber("teto da Rajada"))
+                })?;
+                (Some(natural_line(a, class)?), cap.max(1))
+            }
         };
         let reach = match a.get("alcance").and_then(Value::as_f64) {
             Some(m) => Ok(centimeters(m, "alcance")?),
@@ -123,16 +133,20 @@ impl Tables {
             name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
+            flurry_cap,
         })
     }
 }
 
 /// A linha de um ataque natural: o `pgr` e a classe da fonte.
-fn natural_line(a: &Value) -> Result<BookLine, PieceError> {
+fn natural_line(a: &Value, class: Option<AttackClass>) -> Result<BookLine, PieceError> {
     let bad = PieceError::BadNumber("Velocidade do ataque");
-    let field = |k: &str| a.get(k).cloned().unwrap_or(Value::Null);
-    let timing: Timing = serde_json::from_value(field("pgr")).map_err(|_| bad.clone())?;
-    let class: Option<AttackClass> =
-        serde_json::from_value(field("classe")).map_err(|_| bad.clone())?;
+    let timing: Timing = serde_json::from_value(a.get("pgr").cloned().unwrap_or(Value::Null))
+        .map_err(|_| bad.clone())?;
     creature_line(&timing, class).map_err(|_| bad)
+}
+
+fn natural_class(a: &Value) -> Result<Option<AttackClass>, PieceError> {
+    serde_json::from_value(a.get("classe").cloned().unwrap_or(Value::Null))
+        .map_err(|_| PieceError::BadNumber("classe do ataque"))
 }

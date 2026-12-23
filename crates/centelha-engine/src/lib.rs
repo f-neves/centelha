@@ -22,6 +22,7 @@ pub mod bestiary_editor;
 pub mod bestiary_page;
 mod bestiary_powers;
 pub mod bestiary_source;
+pub mod body;
 pub mod card_text;
 pub mod casting;
 pub mod character;

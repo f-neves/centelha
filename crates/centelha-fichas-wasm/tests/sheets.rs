@@ -9,11 +9,9 @@
 
 use std::collections::BTreeMap;
 
-use centelha_data::bestiary::Size;
+use centelha_engine::body::{DEFAULT_HEIGHT_CM, height_of};
 use centelha_engine::sheet::overhead_lift;
-use centelha_fichas_wasm::piece::{
-    DEFAULT_HEIGHT_CM, MAX_SHEET_BYTES, Tables, from_sheet_json, height_of, radius_of,
-};
+use centelha_fichas_wasm::piece::{MAX_SHEET_BYTES, Tables, from_sheet_json};
 use serde_json::{Value, json};
 
 fn sheets() -> Vec<Value> {
@@ -109,6 +107,18 @@ fn the_piece_has_the_numbers_the_site_shows() {
         }
         let ranged = matches!(site["classe"].as_str(), Some("distancia" | "arremesso"));
         assert_eq!(attack["distancia"], ranged, "{id}: {n}");
+        let cap = match site["classe"].as_str() {
+            Some("leve" | "media") => Some(3),
+            Some("haste" | "pesada") => Some(2),
+            Some(_) => Some(1),
+            // a arma sem classe: a ficha a tira do catálogo ou da Velocidade
+            None => None,
+        };
+        if let Some(cap) = cap {
+            assert_eq!(attack["teto"], cap, "{id}: o teto da Rajada");
+        } else {
+            assert!((1.0..=3.0).contains(&int(&attack["teto"])), "{id}: {n}");
+        }
         // A arma criada à mão pode não dizer a classe, e sem ela não há conta: o Mestre recebe o aviso.
         let unknown = site["classe"].is_null();
         assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
@@ -241,8 +251,6 @@ fn the_ancestry_gives_the_height_and_the_base_the_sheet_lacks() {
     v["raca"] = json!("nenhuma");
     let n = ask(&v);
     assert_eq!((&n["altura"], &n["raio"]), (&json!(170), &json!(23)));
-    let table = Size::ALL.map(radius_of);
-    assert_eq!(table, [2, 6, 15, 23, 40, 75, 120, 230]);
 }
 
 /// O meio da faixa de altura em metros do texto da Raça (`**1,20 a 1,50 m**`, `**1,40–1,70 m**`, `**80 cm a 1,20 m**`),

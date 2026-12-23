@@ -172,6 +172,14 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
             assert_eq!(sum, num(&m["speed"]), "{what}: a régua soma a Velocidade");
             let ranged = matches!(m["classe"].as_str(), Some("distancia" | "arremesso"));
             assert_eq!(a["distancia"], ranged, "{what}");
+            // combate.md, "Rajada": 3 golpes a Leve e a Média, 2 a Haste e a Pesada, só corpo a corpo
+            let cap = match m["classe"].as_str() {
+                Some("leve" | "media") => 3,
+                Some("haste" | "pesada") => 2,
+                Some("distancia" | "arremesso") => 1,
+                other => panic!("{what}: a classe {other:?}"),
+            };
+            assert_eq!(a["teto"], cap, "{what}: o teto da Rajada");
             if s["alcance"].is_null() {
                 assert_eq!(a["alcance"], Value::Null, "{what}");
                 *seen

@@ -5,11 +5,12 @@ use std::sync::OnceLock;
 
 use centelha_data::Weapon;
 use centelha_data::bestiary::Size;
+use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, SheetTables, TraitKind, derived_terms, for_reading, for_saving, sheet_numbers,
-    strength_numbers, trait_value,
+    Catalog, SheetTables, TraitKind, derived_terms, for_reading, for_saving, sheet_flurry_cap,
+    sheet_numbers, strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use serde_json::{Value, json};
@@ -21,39 +22,6 @@ const MAX_WHOLE: f64 = 1_000_000.0;
 
 /// Em metros.
 const MAX_HEIGHT: f64 = 10.0;
-
-/// O raio da porção de um enxame, em centímetros: a que enche o espaço de um Médio conta como Médio.
-pub const SWARM_RADIUS_CM: u32 = 23;
-/// A altura de quem não a diz na ficha e cuja Raça não tem faixa no livro (o humano, o meio-orc), em centímetros.
-pub const DEFAULT_HEIGHT_CM: u32 = 170;
-
-/// O raio da base de quem não tem a largura na ficha, em centímetros, pelo Tamanho: a metade da largura mediana do
-/// bestiário.
-pub fn radius_of(size: Size) -> u32 {
-    match size {
-        Size::Minuscule => 2,
-        Size::Tiny => 6,
-        Size::Small => 15,
-        Size::Medium => 23,
-        Size::Large => 40,
-        Size::Huge => 75,
-        Size::Immense => 120,
-        Size::Colossal => 230,
-    }
-}
-
-/// A altura de quem não a diz na ficha, em centímetros: o meio da faixa da Raça no livro (`racas.md`).
-pub fn height_of(ancestry: &str) -> u32 {
-    match ancestry {
-        "anao" => 135,
-        "elfo" => 155,
-        "gnomo" => 115,
-        "halfling" => 100,
-        "meio-elfo" => 175,
-        "orc" => 205,
-        _ => DEFAULT_HEIGHT_CM,
-    }
-}
 
 macro_rules! content {
     ($file:literal) => {
@@ -140,6 +108,8 @@ pub struct PieceAttack {
     pub line: Option<BookLine>,
     /// O alcance de borda a borda, em centímetros.
     pub reach: Result<u32, WithoutReach>,
+    /// Quantos golpes a Rajada com ele dá, pela classe (`combate.rajada.teto`); 1 em quem não faz Rajada.
+    pub flurry_cap: u32,
 }
 
 /// O que a peça pede.
@@ -216,7 +186,7 @@ impl Tables {
             run: centimeters(terms.movement.run.result, "Corrida")?,
         };
         let written = height(self.sheet.catalog(), sheet)
-            .map(|h| centimeters_up(h, 1, "altura"))
+            .map(|h| centimeters_up(h, "altura"))
             .transpose()?;
         let ancestry = self
             .sheet
@@ -291,7 +261,14 @@ impl Tables {
             name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
+            flurry_cap: self.flurry_cap(weapon)?,
         })
+    }
+
+    /// O teto da Rajada de uma arma, o mesmo que a ficha mostra.
+    pub(crate) fn flurry_cap(&self, weapon: &Value) -> Result<u32, PieceError> {
+        let cap = sheet_flurry_cap(self.sheet.rules(), &self.weapons, weapon);
+        whole(cap.max(1.0), "teto da Rajada")
     }
 
     /// A linha do livro de uma arma, ou `None` na arma editada que a tabela não tem.
@@ -319,14 +296,9 @@ pub(crate) fn centimeters(meters: f64, what: &'static str) -> Result<u32, PieceE
     whole(js::round(meters * 100.0), what)
 }
 
-/// Metros divididos por `parts`, em centímetros inteiros, para cima. A conta passa por décimos de milímetro inteiros: o
-/// menor corpo do bestiário tem 1,5 mm, e o erro do `f64` não sobe um centímetro.
-pub(crate) fn centimeters_up(
-    meters: f64,
-    parts: u32,
-    what: &'static str,
-) -> Result<u32, PieceError> {
-    Ok(whole(js::round(meters * 10_000.0), what)?.div_ceil(100 * parts))
+/// Metros em centímetros inteiros, para cima.
+pub(crate) fn centimeters_up(meters: f64, what: &'static str) -> Result<u32, PieceError> {
+    cm_up(meters).ok_or(PieceError::BadNumber(what))
 }
 
 /// Quilos inteiros, para baixo; o negativo é zero.
@@ -385,6 +357,7 @@ fn to_json(n: &PieceNumbers) -> Value {
             "distancia": a.reach == Err(WithoutReach::Ranged),
             "recarga": a.line.is_some_and(|l| l.reload),
             "alcance": a.reach.ok(),
+            "teto": a.flurry_cap,
         })
     });
     json!({
