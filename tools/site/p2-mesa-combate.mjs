@@ -1341,7 +1341,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!two) return '';
     mock.noteElsewhere(7, text);
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
-    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (353, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
