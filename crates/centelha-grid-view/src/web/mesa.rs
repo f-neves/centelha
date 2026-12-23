@@ -124,6 +124,8 @@ struct Mesa {
     on_gap: Option<Rc<dyn Fn()>>,
     armed: Option<Armed>,
     waiting: Option<Sent>,
+    /// O combate está encerrado: nenhum gesto sai.
+    closed: bool,
     /// As intenções mandadas e as respostas, em ordem (para a P2).
     sent: Vec<String>,
     replies: Vec<String>,
@@ -193,6 +195,9 @@ fn page_arts(doc: &Document) -> Vec<ArtSrc> {
         .unwrap_or_default()
 }
 
+/// As linhas do registro sobre o encerramento.
+const CLOSED: &str = "O combate está encerrado: nada se grava nele até reabrir.";
+const REOPENED: &str = "O combate foi reaberto.";
 /// O aviso do combate de verdade.
 const REAL_NOTE: &str = "Combate da mesa. Cada ação vai para o servidor e fica gravada; a tela só muda com a resposta, e as mudanças feitas em outra tela chegam sozinhas.";
 
@@ -232,6 +237,23 @@ pub fn known_seq() -> Option<u64> {
 /// evento, e os avisos deles. Não entram os que a tela já tem.
 pub fn feed(batch: &Batch) -> Fed {
     with(|a| a.on_remote(batch)).unwrap_or(Fed::Failed)
+}
+
+/// O combate está encerrado, ou aberto: o aviso da página, e os gestos que deixam ou voltam a valer.
+pub fn closed(closed: bool) {
+    with(|a| {
+        if a.closed == closed {
+            return;
+        }
+        a.closed = closed;
+        if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
+            let _ = e.toggle_attribute_with_force("hidden", !closed);
+        }
+        a.say(if closed { CLOSED } else { REOPENED }.to_owned());
+        a.notes.reopened();
+        a.refresh_panels();
+        a.stage.request();
+    });
 }
 
 /// O aviso discreto do canal ("sem tempo real"): o texto dado, ou nada para esconder.
@@ -300,6 +322,7 @@ fn open(
         on_gap,
         armed: None,
         waiting: None,
+        closed: false,
         sent: Vec::new(),
         replies: Vec::new(),
         requests: Vec::new(),
@@ -651,6 +674,11 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
+        if self.closed {
+            self.say(CLOSED.to_owned());
+            self.refresh_panels();
+            return false;
+        }
         if self.waiting.is_some() || self.stage.moving() {
             // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
             self.say(

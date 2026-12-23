@@ -110,6 +110,9 @@
 //                   direita, pelo clique fora do tabuleiro e pelo botão; a porta sob o ponteiro diz o que o clique faz, e o
 //                   "Porta pelo Mestre" a abre com uma peça longe escolhida; recarregar a página mantém a câmera.
 //
+//   rede encerrado  outra tela encerra o combate: o aviso à vista, a linha no registro, e nenhum gesto sai; reabre, e o gesto
+//                   sai; encerra sem aviso: o gesto volta com 409, uma vez só, e a conferência traz o aviso da página;
+//
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
 // mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
 // histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
@@ -119,7 +122,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -834,7 +837,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeName(page, '  Capitão  ');
     await nameIs(page, 'o nome escrito', { gravar: true });
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: os jogadores veem Capitão.' });
+    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: nome guardado. Os jogadores veem Capitão quando a peça está à vista deles.' });
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
     // o rótulo no tabuleiro também muda, sem esperar outro evento
@@ -976,7 +979,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -1220,7 +1223,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'o nome de outra tela', { linha: true, nome: 'Loba' });
     await typeName(page, HTML);
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: os jogadores veem ${SHOWN}.` });
+    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: nome guardado. Os jogadores veem ${SHOWN} quando a peça está à vista deles.` });
     if (JSON.stringify(mock.looks.get(3)) !== JSON.stringify({ nome: { modo: 'proprio', texto: HTML }, arte: { modo: 'outra', ref: 'x.webp' } })) problem(`o que a função recebeu: ${JSON.stringify(mock.looks.get(3))}`);
     if (await ev(page, '!!window.__injetado')) problem('o nome da peça virou HTML');
     // a peça de que o banco recusa o nome: a frase dele
@@ -1243,6 +1246,68 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (last !== 'Recusado: O dono da peça não é um jogador desta mesa.') problem(`a recusa do dono: ${JSON.stringify(last)}`);
     await ownersAre(page, 'depois da recusa do dono', [['', 'Mestre'], ['1', 'Ana'], ['4', 'Duda']]);
     return `${mock.looks.size} nome`;
+  }
+
+  if (viewer === 'rede encerrado') {
+    const page = await openNet(4, { still: true });
+    if (!page) return '';
+    const notice = () => ev(page, "!document.getElementById('mesa-encerrado').hidden");
+    const becomes = (on) => until(page, `document.getElementById('mesa-encerrado').hidden === ${!on}`, 10000);
+    const last = async () => (await ev(page, STATE)).registro.at(-1);
+    const CLOSED = 'O combate está encerrado: nada se grava nele até reabrir.';
+    if (await notice()) problem('o combate aberto aparece encerrado');
+    const board = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()");
+    const at = await board();
+    mock.close(true);
+    if (!(await becomes(true))) problem('o encerramento de outra tela não apareceu');
+    await frame(page);
+    if ((await board()) !== at) problem(`o aviso do encerramento tirou o tabuleiro do lugar: ${at} virou ${await board()}`);
+    if ((await last()) !== CLOSED) problem(`o registro do encerramento: ${JSON.stringify(await last())}`);
+    await press(page, 'mesa-tick');
+    await settle(page);
+    if (mock.calls.length) problem('com o combate encerrado, o gesto saiu');
+    mock.close(false);
+    if (!(await becomes(false))) problem('o combate reaberto segue encerrado na tela');
+    if ((await last()) !== 'O combate foi reaberto.') problem(`o registro de reabrir: ${JSON.stringify(await last())}`);
+    // encerrado sem que o aviso chegue: o servidor recusa, e a conferência conta
+    mock.close(true, { quiet: true });
+    await press(page, 'mesa-tick');
+    if (!(await wait(() => mock.calls.length === 1)) || !(await becomes(true))) problem('sem o aviso, a recusa não levou a tela a conferir');
+    const lines = (await ev(page, STATE)).registro;
+    if (!lines.includes('Sem resposta da mesa: este combate está encerrado, e nada se grava nele.') || lines.at(-1) !== CLOSED) problem(`o registro da recusa: ${JSON.stringify(lines.slice(-3))}`);
+    if (mock.calls.length !== 1) problem(`o gesto recusado foi mandado ${mock.calls.length} vezes`);
+    // o nome e a anotação também não se gravam: com o aviso à vista, nada sai, e o painel diz por quê
+    if (!(await choose(page, 3))) return '';
+    mock.noteElsewhere(3, 'a chave');
+    await press(page, 'mesa-anotar');
+    const status = () => ev(page, "document.getElementById('mesa-anotacao-estado').textContent");
+    const write = (id, v) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const kept = '#mesa-anotacao-texto:not([disabled])';
+    if (!(await until(page, `!!document.querySelector(${JSON.stringify(kept)})`, 10000))) problem('as anotações não se leram com o combate encerrado');
+    const SAVES = [['mesa-nome-gravar', () => write('mesa-nome', 'Lobo')], ['mesa-anotacao-gravar', () => write('mesa-anotacao-texto', 'outra')], ['mesa-anotacao-apagar', () => {}]];
+    const wrote = () => mock.nameCalls + mock.noteCalls.length;
+    for (const [id, fill] of SAVES) {
+      const seen = wrote();
+      await fill();
+      if (await ev(page, `document.getElementById(${JSON.stringify(id)}).disabled`)) problem(`${id} está desligado, e a prova não provou nada`);
+      await press(page, id);
+      await sleep(150);
+      if (wrote() !== seen) problem(`com o combate encerrado, ${id} mandou a gravação`);
+      if ((await status()) !== CLOSED) problem(`${id} com o combate encerrado diz ${JSON.stringify(await status())}`);
+      mock.close(false);
+      if (!(await becomes(false)) || (await status())) problem(`o painel não voltou ao reabrir: ${JSON.stringify(await status())}`);
+      // e com o aviso perdido, o pedido volta recusado, uma vez só, e a tela confere na hora
+      mock.close(true, { quiet: true });
+      await press(page, id);
+      if (!(await becomes(true))) problem(`${id}: a recusa não levou a tela a conferir`);
+      if (wrote() !== seen + 1) problem(`${id}: a gravação recusada foi mandada ${wrote() - seen} vezes`);
+      if (!(await until(page, "document.getElementById('mesa-anotacao-estado').textContent.endsWith('a mesa não gravou: este combate está encerrado, e nada se grava nele.')", 3000))) problem(`${id}: o painel diz ${JSON.stringify(await status())}`);
+    }
+    // quem abre depois já o vê encerrado
+    const late = await open(`?id=${NET_ID}`, { still: true });
+    // já na abertura, e não só na conferência de quando o canal entra (1,5 s depois)
+    if (!(await until(late, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')", 30000)) || (await ev(late, "document.getElementById('mesa-encerrado').hidden"))) problem('quem abre um combate encerrado não é avisado');
+    return 'encerrou, reabriu e encerrou';
   }
 
   if (viewer === 'rede pulso em silêncio') {

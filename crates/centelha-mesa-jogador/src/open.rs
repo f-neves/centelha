@@ -69,7 +69,7 @@ pub fn read_open(r: &Response) -> Result<Keeper, Closed> {
     };
     let me = v["eu"].as_u64().and_then(|n| u32::try_from(n).ok());
     Seat::open(&view, &hash, &map, me, read_names(&v["aparencias"]))
-        .map(|seat| Keeper::new(seat, at))
+        .map(|seat| Keeper::new(seat, at).closed_as(v["encerrado"].as_bool()))
         .map_err(|e| match e {
             Broken::Hash | Broken::Doors => Closed::Mismatch,
             Broken::Unread(t) => Closed::Why(format!("O combate não abriu: {t}.")),

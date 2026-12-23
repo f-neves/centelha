@@ -201,6 +201,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
             </div>
             <div class="grid-palco" id=ids::STAGE>
                 <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
+                <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
                     <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>

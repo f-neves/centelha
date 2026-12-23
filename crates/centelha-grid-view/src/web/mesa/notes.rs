@@ -91,6 +91,13 @@ impl Notes {
         }
     }
 
+    /// O encerramento mudou: a frase que dizia que nada se grava já não vale, ou ainda não foi dita.
+    pub(super) fn reopened(&mut self) {
+        if self.status == super::CLOSED {
+            self.status.clear();
+        }
+    }
+
     /// A faixa do anel de cada peça da cena.
     pub(super) fn bands(&self, ids: &[u32]) -> Vec<u8> {
         ids.iter()
@@ -164,9 +171,14 @@ impl Mesa {
         self.write_aside(Aside::Note(piece, text));
     }
 
-    /// Grava, uma coisa por vez.
+    /// Grava, uma coisa por vez, e nada com o combate encerrado.
     fn write_aside(&mut self, what: Aside) {
         if self.notes.saving {
+            return;
+        }
+        if self.closed {
+            super::CLOSED.clone_into(&mut self.notes.status);
+            self.refresh_note();
             return;
         }
         self.notes.saving = true;
@@ -203,12 +215,7 @@ impl Mesa {
                             f.set_value(&name);
                         }
                         self.relabel();
-                        let shown = crate::combat::shown_name(&name);
-                        if shown.is_empty() {
-                            format!("Peça {piece}: os jogadores não veem nome.")
-                        } else {
-                            format!("Peça {piece}: os jogadores veem {shown}.")
-                        }
+                        self.table.name_kept(piece)
                     }
                 };
             }

@@ -76,6 +76,7 @@ async fn start(session: BrowserSession) {
                     draw.seat,
                     Rc::new(move |id, intent| Rc::clone(&player).play(id, intent)),
                 );
+                screen::closed(host.follower.closed());
             }
             Rc::new(Wire::new(host)).dispatch(Input::Start);
         }
@@ -113,6 +114,7 @@ impl Player {
                 screen::settle(None);
             }
         }
+        screen::closed(self.follower.closed());
     }
 
     /// Manda o gesto da tela. O que ele muda chega pelo canal; se demora, a tela pergunta uma vez e segue.
@@ -168,6 +170,11 @@ impl Player {
                     after(COOL_MS, || {
                         screen::settle(Some("Devagar: espere um instante e tente de novo."));
                     });
+                }
+                Played::Closed => {
+                    screen::settle(Some("O gesto não valeu: este combate foi encerrado."));
+                    // o aviso do encerramento pode ter se perdido: quem diz é o banco
+                    self.catch_up();
                 }
                 Played::Failed(why) => screen::settle(Some(&format!("O gesto não valeu: {why}."))),
                 Played::Unsure(why) => {
