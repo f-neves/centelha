@@ -28,7 +28,9 @@
 begin;
 
 -- Toda gravação num combate começa travando a linha dele: assim nenhuma corre enquanto a função
--- troca e os combates se acertam. As leituras seguem.
+-- troca e os combates se acertam. As leituras seguem. Se uma transação longa segura a tabela, em
+-- 5 s dá erro e nada é aplicado, para a fila das gravações não crescer atrás desta: rode de novo.
+set local lock_timeout = '5s';
 lock table public.grid_combate in exclusive mode;
 
 create or replace function public.grid_atualizar_aparencias(
