@@ -24,7 +24,7 @@
 //! alvo).
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, dist2_segment_segment, length_millis, lerp, prev_turn};
 use crate::ground::{Ground, JumpDown, Support, walked_limit};
@@ -898,7 +898,8 @@ pub struct TickOutcome {
     /// Quem mudou o lugar da peça no assentamento do fim: a peça, e as que juntas a tiraram de um lugar. São a que
     /// ficou com o lugar (ou que recuou com ela) e, para cada lugar em volta que só outras peças ocupavam, essas
     /// peças: sem todas elas, a peça ficaria ali.
-    pub pushes: BTreeSet<(u32, Vec<u32>)>,
+    /// O mesmo par pode vir mais de uma vez.
+    pub pushes: Vec<(u32, Vec<u32>)>,
 }
 
 /// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
@@ -1219,9 +1220,9 @@ fn settle(
     field: Field<'_>,
     trails: &mut [Trail],
     cur: &mut [Point],
-) -> BTreeSet<(usize, Vec<usize>)> {
+) -> Vec<(usize, Vec<usize>)> {
     let n = all.len();
-    let mut pushes = BTreeSet::new();
+    let mut pushes = Vec::new();
     let moved = |cur: &[Point], i: usize| cur[i] != all[i].pos;
     let overlapping = |cur: &[Point], a: usize, b: usize| {
         let (ba, bb) = (&all[a], &all[b]);
@@ -1263,7 +1264,7 @@ fn settle(
                 match winner.map(|w| (w, if w == a { b } else { a })) {
                     Some((winner, loser)) if moved(cur, loser) || !moved(cur, winner) => {
                         for by in displace(all, (winner, loser), field, trails, cur) {
-                            pushes.insert((loser, by));
+                            pushes.push((loser, by));
                         }
                     }
                     // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho. Ou quem perdeu
@@ -1271,10 +1272,10 @@ fn settle(
                     _ => back_off_pair(all, field.walls, trails, (a, b), cur),
                 }
                 if cur[a] != was.0 {
-                    pushes.insert((a, vec![b]));
+                    pushes.push((a, vec![b]));
                 }
                 if cur[b] != was.1 {
-                    pushes.insert((b, vec![a]));
+                    pushes.push((b, vec![a]));
                 }
             }
         }
@@ -1312,7 +1313,7 @@ fn settle(
         let Some((i, by)) = back else {
             break;
         };
-        pushes.insert((i, vec![by]));
+        pushes.push((i, vec![by]));
         cur[i] = all[i].pos;
     }
     pushes

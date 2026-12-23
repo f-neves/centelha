@@ -1732,23 +1732,26 @@ fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
         .copied()
         .collect();
     let seen = seen_among(board, map, Audience::Players, &ids);
-    let pairs: BTreeSet<(u32, u32)> = met
-        .iter()
-        .filter(|(id, by)| seen.contains(id) && !by.iter().any(|q| seen.contains(q)))
-        .flat_map(|(id, by)| by.iter().map(|&q| (*id, q)))
-        .collect();
-    pairs
-        .into_iter()
-        .filter_map(|(piece, q)| {
-            let (me, other) = (board.pieces.get(piece)?, board.pieces.get(q)?);
+    met.retain(|(_, by)| !by.iter().any(|q| seen.contains(q)));
+    // em ordem da peça e depois da outra, cada par uma vez
+    let mut bumps = Vec::new();
+    for &piece in &seen {
+        let by = met.iter().filter(|(id, _)| *id == piece);
+        let by: BTreeSet<u32> = by.flat_map(|(_, by)| by.iter().copied()).collect();
+        let Some(me) = board.pieces.get(piece) else {
+            continue;
+        };
+        bumps.extend(by.into_iter().filter_map(|q| {
+            let other = board.pieces.get(q)?;
             let new = other.standing && !glued_at((me.pos, me.radius), (other.pos, other.radius));
             new.then(|| EventKind::Bumped {
                 piece,
                 into: Bump::Piece(q),
                 pos: end(piece, me),
             })
-        })
-        .collect()
+        }));
+    }
+    bumps
 }
 
 /// A R1 (ADR 0018, item 11): a ordem de peça de jogador que mira uma peça que o grupo via e deixou de ver com os
