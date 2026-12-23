@@ -3153,7 +3153,8 @@ proptest! {
                     })
                 })
                 .map_or(0.0, |q| f64::from(q.x() - 300).hypot(f64::from(q.y() - 450)))
-        };        // a rente barra também quando, sozinha, ela para a peça antes do mundo vazio e até onde a 5 para (a colada
+        };
+        // a rente barra também quando, sozinha, ela para a peça antes do mundo vazio e até onde a 5 para (a colada
         // barra sem esbarrou: a peça já estava junto dela)
         let free_run = hidden_world(&[]).map_or(0.0, |(_, w)| gone(&tick_1(&w, &m, dest, 400)));
         let bars = pts[1..].iter().any(|&g| {
