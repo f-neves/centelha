@@ -5,6 +5,8 @@
 -- Roda ANTES de `grid-combates-volta.sql`.
 begin;
 
+drop trigger if exists grid_peca_muda_encerrado on public.grid_peca;
+drop trigger if exists grid_peca_encerrado on public.grid_peca;
 drop trigger if exists grid_anotacao_encerrado on public.grid_anotacao;
 drop trigger if exists grid_aparencia_encerrado on public.grid_aparencia;
 drop trigger if exists grid_combate_encerrado on public.grid_combate;

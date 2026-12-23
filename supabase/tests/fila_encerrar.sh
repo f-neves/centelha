@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Encerrar e gravar ao mesmo tempo, com sessões de verdade. Uma segura a trava do combate
 # até as outras esperarem por ela, nas duas ordens:
-#   1. o encerrar na frente: o lance do Mestre, a jogada, o nome, a anotação e o mostrar que
-#      já esperavam são recusados, e nada deles fica;
+#   1. o encerrar na frente: o lance do Mestre, a jogada, o nome, a anotação, o mostrar e a
+#      peça que já esperavam são recusados, e nada deles fica; um segundo encerrar não muda
+#      a hora do primeiro;
 #   2. o lance na frente: ele entra, e o encerrar vem depois, com o lance gravado;
-#   3. reabrir com um lugar só na mesa: vários juntos, um consegue.
+#   3. uma rajada de encerrar e reabrir: a marca da lista nunca se separa da data;
+#   4. reabrir com um lugar só na mesa: vários juntos, um consegue.
 # Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 set -euo pipefail
 
@@ -26,6 +28,7 @@ insert into public.mesa_membros (mesa_id, user_id, papel) values ('$MESA', '$M',
 insert into public.grid_mapa (id, mesa_id, nome, texto, criado_por) values ('$MAPA', '$MESA', 'Sala', '{}', '$M');
 insert into public.grid_combate (id, mesa_id, mapa_id, sistema, mestre_id, seq, instantaneo, hash)
   values ('$C', '$MESA', '$MAPA', 'pgr', '$M', 0, '\x010203', '0123456789abcdef');
+insert into public.grid_peca (combate_id, peca, nome) values ('$C', 1, 'Guarda');
 select public.grid_dar_numeros('$MESA', '$J');
 SQLEOF
 
@@ -47,7 +50,7 @@ NA_MESA="select count(*) from pg_locks where locktype = 'advisory' and not grant
 
 # Roda $1 numa transação e só a confirma quando $3 sessões esperam (a conta é $2).
 segura() {
-  SQL -o /dev/null <<SQLEOF &
+  SQL -o "$pasta/segura" <<SQLEOF &
 begin;
 $1;
 reset role;
@@ -77,25 +80,32 @@ manda() { SQL -c "$2" > "$pasta/$1" 2>&1 & pids+=($!); }
 espera() { for p in "${pids[@]}"; do wait "$p" || true; done; pids=(); }
 
 # ------------------------------------------------- 1. o encerrar na frente
-segura "$(encerra "$C" true)" "$NA_LINHA" 5
+segura "$(encerra "$C" true)" "$NA_LINHA" 7
 ate_travar "$COMBATE_TRAVADO"
 manda mestre "$(lance grid_anexar_com_mapa "$M")"
 manda jogada "$(lance grid_anexar_do_jogador "$J")"
 manda nome "$COMO_SERVIDOR; select public.grid_definir_aparencia('$C', '$M', 1, 1, 'proprio', 'x', 'oculta', null)"
 manda anotacao "$COMO_SERVIDOR; select public.grid_definir_anotacao('$C', '$M', 1, 'x')"
 manda mostrar "$COMO_MESTRE; select public.grid_mostrar_combate('$C', 'x')"
+manda peca "$COMO_MESTRE; update public.grid_peca set nome = 'x' where combate_id = '$C'"
+manda encerrar "$(encerra "$C" true)"
 wait "$trava" || { echo "FALHOU: a sessão que encerra deu erro"; exit 1; }
 espera
-for q in mestre jogada nome anotacao mostrar; do
+for q in mestre jogada nome anotacao mostrar peca; do
   grep -q combate_encerrado "$pasta/$q" || { echo "FALHOU: $q esperou o encerrar e não foi recusado: $(cat "$pasta/$q")"; exit 1; }
 done
 ok=$(SQL -c "select c.seq = 0 and c.encerrado_em is not null
     and not exists (select 1 from public.grid_evento e where e.combate_id = c.id)
+    and exists (select 1 from public.grid_peca p where p.combate_id = c.id and p.nome = 'Guarda')
     and not exists (select 1 from public.grid_aparencia a where a.combate_id = c.id)
     and not exists (select 1 from public.grid_anotacao a where a.combate_id = c.id)
     and not exists (select 1 from public.grid_combate_mostrado s where s.combate_id = c.id)
   from public.grid_combate c where c.id = '$C'")
 [ "$ok" = t ] || { echo "FALHOU: ficou algo gravado no combate encerrado"; exit 1; }
+hora=$(grep '"encerrado_em": "' "$pasta/segura")
+{ [ -n "$hora" ] && [ "$(grep encerrado_em "$pasta/encerrar")" = "$hora" ] \
+  && [ "$(SQL -c "select jsonb_build_object('encerrado_em', encerrado_em) from public.grid_combate where id = '$C'")" = "$hora" ]; } \
+  || { echo "FALHOU: dois encerrar juntos, e a hora não ficou a do primeiro"; exit 1; }
 
 # --------------------------------------------------- 2. o lance na frente
 SQL -o /dev/null -c "$(encerra "$C" false)"
@@ -106,7 +116,21 @@ wait "$trava" || { echo "FALHOU: a sessão do lance deu erro"; exit 1; }
 ok=$(SQL -c "select seq = 1 and encerrado_em is not null from public.grid_combate where id = '$C'")
 [ "$ok" = t ] || { echo "FALHOU: o lance que chegou antes se perdeu, ou o combate não encerrou"; exit 1; }
 
-# -------------------------------------------------- 3. reabrir no último lugar
+# ------------------------------------------- 3. a rajada de encerrar e reabrir
+SQL -o /dev/null -c "$(encerra "$C" false); select public.grid_mostrar_combate('$C', 'A ponte')"
+: > "$pasta/vezes.sql"
+for i in $(seq 1 25); do printf '%s;\n%s;\n' "$(encerra "$C" true)" "$(encerra "$C" false)" >> "$pasta/vezes.sql"; done
+for i in $(seq 1 "$JUNTOS"); do SQL -o /dev/null -f "$pasta/vezes.sql" > "$pasta/vez$i" 2>&1 & pids+=($!); done
+SEPARADAS="select count(*) from public.grid_combate_mostrado s join public.grid_combate c on c.id = s.combate_id
+  where c.id = '$C' and s.encerrado <> (c.encerrado_em is not null)"
+for i in $(seq 1 200); do echo "$SEPARADAS;"; done > "$pasta/olha.sql"
+separadas=$(SQL -f "$pasta/olha.sql" | sort -u)
+for p in "${pids[@]}"; do wait "$p" || { echo "FALHOU: a rajada deu erro: $(cat "$pasta"/vez*)"; exit 1; }; done
+pids=()
+{ [ "$separadas" = 0 ] && [ "$(SQL -c "$SEPARADAS")" = 0 ]; } || { echo "FALHOU: a marca da lista se separou da data"; exit 1; }
+SQL -o /dev/null -c "$(encerra "$C" true)"
+
+# -------------------------------------------------- 4. reabrir no último lugar
 E() { printf 'eeeeeeee-0000-0000-0000-0000000000%02d' "$1"; }
 SQL <<SQLEOF
 insert into public.grid_combate (mesa_id, mapa_id, sistema, mestre_id, seq, instantaneo, hash)
@@ -128,4 +152,4 @@ abertos=$(SQL -c "select count(*) from public.grid_combate where mesa_id = '$MES
   || { echo "FALHOU: $abriram reabriram e $recusados recusados; a mesa ficou com $abertos abertos"; exit 1; }
 
 SQL -c "delete from public.mesas where id = '$MESA'; delete from auth.users where id in ('$M', '$J')"
-echo "fila_encerrar.sh: todas as provas passaram (5 gravações à espera do encerrar, todas recusadas; o lance que chega antes fica; $JUNTOS reabrindo juntos por um lugar: 1)"
+echo "fila_encerrar.sh: todas as provas passaram (6 gravações à espera do encerrar, todas recusadas; dois encerrar com a mesma hora; o lance que chega antes fica; a marca bate com a data em $((JUNTOS * 50)) trocas; $JUNTOS reabrindo juntos por um lugar: 1)"

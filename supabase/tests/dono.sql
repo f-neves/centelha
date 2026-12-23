@@ -19,8 +19,8 @@ select t.jwt(null);
 insert into auth.users (id) values (:mestre), (:ja), (:jb), (:jc);
 insert into public.mesas (id, nome, mestre_id) values (:mesa, 'Mesa do dono', :mestre), (:mesab, 'Outra', :mestre);
 insert into public.mesa_membros (mesa_id, user_id, papel) values
-  (:mesa, :mestre, 'mestre'), (:mesa, :ja, 'jogador'), (:mesa, :jb, 'jogador'), (:mesab, :jc, 'jogador');
-insert into public.grid_jogador (mesa_id, n, usuario) values (:mesa, 1, :ja), (:mesa, 2, :jb), (:mesab, 3, :jc);
+  (:mesa, :mestre, 'mestre'), (:mesa, :ja, 'jogador'), (:mesa, :jb, 'jogador'), (:mesab, :jc, 'jogador'), (:mesab, :ja, 'jogador');
+insert into public.grid_jogador (mesa_id, n, usuario) values (:mesa, 1, :ja), (:mesa, 2, :jb), (:mesab, 3, :jc), (:mesab, 4, :ja);
 insert into public.grid_mapa (id, mesa_id, nome, texto, criado_por) values (:mapa, :mesa, 'Sala', '{"v":4}', :mestre);
 select t.combate(:c1, :mesa, :mapa, :mestre);
 
@@ -45,8 +45,8 @@ select t.ok(t.poe_de('1') = 'entrou' and t.poe_de('2') = 'entrou', 'a peça de u
 select t.ok(t.poe_de('"mestre"') = 'entrou', 'a do Mestre também');
 select seq as antes from public.grid_combate where id = :c1 \gset
 select t.ok((select bool_and(t.poe_de(d) = '23503: dono_invalido') from (values
-    ('3'::jsonb), ('0'), ('9'), ('4294967295'), ('99999999999999999999'), ('1.5'), ('-1')) v(d)),
-  'o N que a mesa não tem não entra: o seguinte, o de outra mesa e os sem sentido');
+    ('3'::jsonb), ('4'), ('0'), ('9'), ('4294967295'), ('99999999999999999999'), ('1.5'), ('-1')) v(d)),
+  'o N que a mesa não tem não entra: o seguinte, o de outra mesa (também o de quem joga nas duas) e os sem sentido');
 select t.ok(t.grava_dono(gen_random_uuid(), t.peca(5, '1'), t.peca(6, '9')) = '23503: dono_invalido'
   and (select seq = :antes and (select count(*) from public.grid_evento where combate_id = :c1) = :antes
          from public.grid_combate where id = :c1), 'um dono ruim recusa a gravação inteira');

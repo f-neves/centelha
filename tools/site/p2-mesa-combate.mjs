@@ -88,6 +88,16 @@
 //                   que chega de outra tela traz o aviso; e o canário: o texto da anotação só sai da página no pedido
 //                   de gravar, não vai em mensagem do canal, e a conta de um jogador não recebe nada dele.
 //
+// As entradas do dono e do nome (tarefa 145, fatia 5):
+//
+//   dono e nome     do passo 4: a lista de donos tem o Mestre e quem está na mesa; pôr uma peça para um jogador da lista; o
+//                   rótulo com o nome do dono; o nome que os jogadores veem, só na peça do Mestre (gravar, a recusa, longo
+//                   demais, ocultar); o botão que copia o link do jogador;
+//   rede dono e nome
+//                   a lista vem da função do banco e dos nomes das contas, e um nome com HTML entra como texto; gravar o nome
+//                   manda a arte que já havia; o nome que outra tela gravou aparece ao abrir o painel; quem entra na mesa
+//                   depois aparece ao abrir a lista de donos.
+//
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
 // mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
 // histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
@@ -96,7 +106,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -639,7 +649,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'anotação') {
     const page = await openStep(45);
     if (!page) return '';
-    await noteIs(page, 'sem peça escolhida', { botao: 'Anotar', botaoLigado: false, aberto: false, avisos: false });
+    await noteIs(page, 'sem peça escolhida', { botao: 'Nome e anotação', botaoLigado: false, aberto: false, avisos: false });
     if (!(await choose(page, 7))) return '';
     await press(page, 'mesa-anotar');
     await noteIs(page, 'o painel aberto', { expandido: 'true', aberto: true, titulo: 'Anotação da peça 7 (só você lê)', texto: '', letras: '0 de 2000 letras', gravar: false, apagar: false, estado: '' });
@@ -647,7 +657,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'ataca quem encostar');
     await noteIs(page, 'o texto escrito', { texto: 'ataca quem encostar', letras: '19 de 2000 letras', gravar: true, apagar: false });
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'gravada', { estado: 'Peça 7: anotação gravada.', botao: 'Ver a anotação', gravar: false, apagar: true });
+    await noteIs(page, 'gravada', { estado: 'Peça 7: anotação gravada.', botao: 'Nome e anotação (tem)', gravar: false, apagar: true });
     // a recusa do servidor: a frase dele, e o texto continua no campo
     await ev(page, "(() => { const t = document.getElementById('mesa-anotacao-texto'); t.value = 'a\\u0001b'; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
     await press(page, 'mesa-anotacao-gravar');
@@ -664,7 +674,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'rascunho da 7');
     await back(page);
     if (!(await choose(page, 3))) return '';
-    await noteIs(page, 'a peça 3', { titulo: 'Anotação da peça 3 (só você lê)', texto: '', botao: 'Anotar', apagar: false });
+    await noteIs(page, 'a peça 3', { titulo: 'Anotação da peça 3 (só você lê)', texto: '', botao: 'Nome e anotação', apagar: false });
     await typeNote(page, 'da 3');
     await press(page, 'mesa-anotacao-gravar');
     await noteIs(page, 'a da 3', { estado: 'Peça 3: anotação gravada.', apagar: true });
@@ -672,10 +682,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'da 3, sem gravar');
     await noteIs(page, 'o rascunho da 3', { texto: 'da 3, sem gravar', gravar: true });
     await press(page, 'mesa-anotacao-apagar');
-    await noteIs(page, 'apagada', { estado: 'Peça 3: anotação apagada.', texto: '', botao: 'Anotar', apagar: false });
+    await noteIs(page, 'apagada', { estado: 'Peça 3: anotação apagada.', texto: '', botao: 'Nome e anotação', apagar: false });
     await back(page);
     if (!(await choose(page, 7))) return '';
-    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Ver a anotação', gravar: true });
+    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (tem)', gravar: true });
     await typeNote(page, seven);
     await noteIs(page, 'o texto gravado de novo no campo', { gravar: false });
     const quiet = await ev(page, STATE);
@@ -742,17 +752,83 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `evento ${(await ev(page, STATE)).seq}`;
   }
 
+  // ------------------------------------------------------------ o dono e o nome (tarefa 145, fatia 5)
+  const owners = (page) => ev(page, "[...document.getElementById('mesa-por-dono').options].map((o) => [o.value, o.textContent])");
+  const ownersAre = async (page, why, want) => {
+    if (!(await until(page, `JSON.stringify([...document.getElementById('mesa-por-dono').options].map((o) => [o.value, o.textContent])) === ${JSON.stringify(JSON.stringify(want))}`, 8000))) problem(`${why}: a lista de donos é ${JSON.stringify(await owners(page))}, e não ${JSON.stringify(want)}`);
+  };
+  const namePanel = (page) => ev(page, "(() => { const g = (id) => document.getElementById(id); return { linha: !g('mesa-nome-linha').hidden, nome: g('mesa-nome').value, gravar: !g('mesa-nome-gravar').disabled, estado: g('mesa-anotacao-estado').textContent }; })()");
+  const nameIs = async (page, why, want) => {
+    let now = null;
+    for (const end = Date.now() + 8000; Date.now() < end; await sleep(40)) { now = await namePanel(page); if (Object.entries(want).every(([k, v]) => now[k] === v)) return; }
+    problem(`${why}: o nome está em ${JSON.stringify(now)}, e devia estar em ${JSON.stringify(want)}`);
+  };
+  const typeName = async (page, text) => {
+    await ev(page, "(() => { const t = document.getElementById('mesa-nome'); t.focus({ preventScroll: true }); t.select(); return true; })()");
+    if (text) await page.send('Input.insertText', { text });
+    else await ev(page, "(() => { const t = document.getElementById('mesa-nome'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+  };
+  const labelOf = async (page) => ev(page, "document.getElementById('mesa-escolhida').textContent");
+
+  if (viewer === 'dono e nome') {
+    const page = await openStep(4);
+    if (!page) return '';
+    // o jogador 9 das provas saiu da mesa: não está na lista
+    await ownersAre(page, 'ao abrir', [['', 'Mestre'], ['7', 'Ana'], ['8', 'Beto']]);
+    await place(page, { side: 0, owner: 8, hidden: false }, [300, 380]);
+    await settle(page);
+    let s = await ev(page, STATE);
+    const sent = JSON.parse(s.intencoes.at(-1));
+    if (sent.tipo !== 'por' || sent.corpo.dono !== 8) problem(`a peça do Beto saiu com o dono ${JSON.stringify(sent.corpo?.dono)}`);
+    await back(page);
+    if (!(await choose(page, 1))) return '';
+    if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Ana.') problem(`a peça da Ana aparece como ${JSON.stringify(await labelOf(page))}`);
+    await press(page, 'mesa-anotar');
+    await nameIs(page, 'a peça do jogador', { linha: false });
+    await back(page);
+    if (!(await choose(page, 3))) return '';
+    await nameIs(page, 'a peça do Mestre', { linha: true, nome: '', gravar: false });
+    await typeName(page, '  Capitão  ');
+    await nameIs(page, 'o nome escrito', { gravar: true });
+    await press(page, 'mesa-nome-gravar');
+    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: os jogadores veem Capitão.' });
+    if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
+    if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
+    // o rótulo no tabuleiro também muda, sem esperar outro evento
+    if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Peça 3 · Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
+    await typeName(page, 'é'.repeat(81));
+    await nameIs(page, 'o nome longo demais', { gravar: false });
+    // o rascunho não passa para outra peça
+    await back(page);
+    if (!(await choose(page, 1)) || !(await choose(page, 3))) return '';
+    await nameIs(page, 'de volta à peça 3', { nome: 'Capitão', gravar: false });
+    await typeName(page, '');
+    await press(page, 'mesa-nome-gravar');
+    await nameIs(page, 'o nome oculto', { nome: '', estado: 'Peça 3: os jogadores não veem nome.' });
+    s = await ev(page, STATE);
+    if (s.intencoes.length !== 1) problem(`o nome virou intenção: ${s.intencoes.length}`);
+    // o link: o navegador da prova pode não deixar copiar, e aí o registro o mostra
+    await ev(page, "(() => { window.__copiado = null; navigator.clipboard.writeText = (t) => { window.__copiado = t; return Promise.resolve(); }; return true; })()");
+    await press(page, 'mesa-link-jogador');
+    const link = `${env.server.origin}${base}mesa/jogador/?id=${COMBAT_ID}`;
+    if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(`Link do jogador copiado: ${link}`)})`, 5000)) || (await ev(page, 'window.__copiado')) !== link) problem(`o link copiado: ${JSON.stringify(await ev(page, 'window.__copiado'))}`);
+    await ev(page, "(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('não')); return true; })()");
+    await press(page, 'mesa-link-jogador');
+    if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(`O navegador não deixou copiar. O link do jogador é: ${link}`)})`, 5000))) problem('sem poder copiar, o link não aparece no registro');
+    return `${(await owners(page)).length} donos`;
+  }
+
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [] } = {}) => {
-    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access });
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {} } = {}) => {
+    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks });
     mock.planJoins(...plan);
     const page = await open(`?id=${NET_ID}`, { fast, beat, still });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
@@ -898,7 +974,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     mock.noteElsewhere(3, other);
     if (!(await choose(page, 3))) return '';
     await press(page, 'mesa-anotar');
-    await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Ver a anotação' });
+    await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Nome e anotação (tem)' });
     await back(page);
     if (!(await choose(page, 7))) return '';
     const text = `${CANARY}: ataca "quem" encostar\nação`;
@@ -966,6 +1042,38 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (asked.length !== 2 || asked.some(([st, body]) => st !== 500 || !body.includes('P0002') || body.includes(CANARY))) problem(`o servidor respondeu ao jogador: ${JSON.stringify(asked)}`);
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     return `${out.length} pedidos de gravar, evento ${s.seq}`;
+  }
+
+  if (viewer === 'rede dono e nome') {
+    const HTML = '<img src=x onerror="window.__injetado=1">Beto';
+    // na lista e nos rótulos o nome aparece cortado em 40 letras; gravado, fica inteiro
+    const SHOWN = `${HTML.slice(0, 40)}…`;
+    const page = await openNet(4, { still: true, people: [['Ana', true], [HTML, true], ['Caio', false]], looks: { 3: { nome: { modo: 'proprio', texto: 'Lobo' }, arte: { modo: 'outra', ref: 'x.webp' } } } });
+    if (!page) return '';
+    await ownersAre(page, 'a lista do banco', [['', 'Mestre'], ['1', 'Ana'], ['2', SHOWN]]);
+    if (await ev(page, '!!window.__injetado')) problem('o nome da conta virou HTML');
+    if (!(await choose(page, 3))) return '';
+    if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Lobo.') problem(`o nome do banco: ${JSON.stringify(await labelOf(page))}`);
+    // outra tela troca o nome: aparece ao abrir o painel
+    mock.looks.set(3, { nome: { modo: 'proprio', texto: 'Loba' }, arte: { modo: 'outra', ref: 'x.webp' } });
+    await press(page, 'mesa-anotar');
+    await nameIs(page, 'o nome de outra tela', { linha: true, nome: 'Loba' });
+    await typeName(page, HTML);
+    await press(page, 'mesa-nome-gravar');
+    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: os jogadores veem ${SHOWN}.` });
+    if (JSON.stringify(mock.looks.get(3)) !== JSON.stringify({ nome: { modo: 'proprio', texto: HTML }, arte: { modo: 'outra', ref: 'x.webp' } })) problem(`o que a função recebeu: ${JSON.stringify(mock.looks.get(3))}`);
+    if (await ev(page, '!!window.__injetado')) problem('o nome da peça virou HTML');
+    // a peça de que o banco recusa o nome: a frase dele
+    await typeName(page, 'a\u0001b');
+    await ev(page, "(() => { const t = document.getElementById('mesa-nome'); t.value = 'a\\u0001b'; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+    await press(page, 'mesa-nome-gravar');
+    await nameIs(page, 'a recusa', { estado: 'Peça 3: a mesa não gravou: o nome não leva caractere de controle.' });
+    // quem entrou na mesa agora aparece ao abrir a lista
+    mock.people.push(['Duda', true]);
+    await ev(page, "document.getElementById('mesa-por-dono').focus()");
+    await ownersAre(page, 'quem entrou depois', [['', 'Mestre'], ['1', 'Ana'], ['2', SHOWN], ['4', 'Duda']]);
+    if (mock.calls.length || mock.problems.length) problem(`o nome virou intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
+    return `${mock.looks.size} nome`;
   }
 
   if (viewer === 'rede pulso em silêncio') {

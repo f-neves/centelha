@@ -34,13 +34,15 @@ create trigger grid_combate_encerrado
   for each row when (old.encerrado_em is not null)
   execute function public.grid_recusa_encerrado();
 
--- O nome, a arte e a anotação de uma peça. Apagar a mesa ou o combate leva estas linhas
--- com ele já fora do banco, e por isso passa.
+-- O nome, a arte e a anotação de uma peça, e o `grid_peca`, que a tela do Mestre grava
+-- direto. A trava espera o encerrar que estiver no meio, e a conta vem depois dela.
+-- Apagar a mesa ou o combate leva estas linhas com ele já fora do banco, e por isso passa.
 create or replace function public.grid_so_no_aberto()
 returns trigger language plpgsql security definer set search_path = '' as $$
 begin
+  perform 1 from public.grid_combate where id in (new.combate_id, old.combate_id) order by id for key share;
   if exists (select 1 from public.grid_combate c
-              where c.id = coalesce(new.combate_id, old.combate_id) and c.encerrado_em is not null) then
+              where c.id in (new.combate_id, old.combate_id) and c.encerrado_em is not null) then
     raise exception 'combate_encerrado' using errcode = 'PT409';
   end if;
   return null;
@@ -54,6 +56,19 @@ drop trigger if exists grid_anotacao_encerrado on public.grid_anotacao;
 create trigger grid_anotacao_encerrado
   after insert or update or delete on public.grid_anotacao
   for each row execute function public.grid_so_no_aberto();
+drop trigger if exists grid_peca_encerrado on public.grid_peca;
+create trigger grid_peca_encerrado
+  after insert or delete on public.grid_peca
+  for each row execute function public.grid_so_no_aberto();
+-- A mudança que só solta a ficha passa: é a que o banco faz quando alguém apaga a ficha no
+-- site, e um combate encerrado não pode impedir isso.
+drop trigger if exists grid_peca_muda_encerrado on public.grid_peca;
+create trigger grid_peca_muda_encerrado
+  after update on public.grid_peca
+  for each row when (new.ficha_id is not null
+    or (old.combate_id, old.peca, old.nome, old.ilustracao, old.enquadramento, old.criatura)
+       is distinct from (new.combate_id, new.peca, new.nome, new.ilustracao, new.enquadramento, new.criatura))
+  execute function public.grid_so_no_aberto();
 
 revoke execute on function public.grid_recusa_encerrado(), public.grid_so_no_aberto()
   from public, anon, authenticated, service_role;
