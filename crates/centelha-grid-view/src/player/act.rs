@@ -201,7 +201,9 @@ mod tests {
         // andar, fora da luta
         let s = seat("05", Some(7));
         let me = s.ids().into_iter().find(|&i| s.is_mine(i)).unwrap();
-        let route = [p(1, 1), p(440, 450)];
+        let end = &fixture("previa/06-mover.json")["intencao"]["rota"][1];
+        let cm = |i: usize| i32::try_from(end[i].as_i64().unwrap()).unwrap();
+        let route = [p(1, 1), p(cm(0), cm(1))];
         assert_eq!(text(&s.go(me, &route).unwrap()), want("06-mover"));
         assert_eq!(s.go(me, &route[..1]), None);
         // abrir a porta de longe: a intenção é a mesma, e a prévia recusa
@@ -298,6 +300,22 @@ mod tests {
                 !s.fights(id) && s.go(id, &[at(id), to(id)]).is_none() && s.door(id, 1).is_none()
             }));
         }
+    }
+
+    /// A rota que o servidor vai cortar em algo que o grupo não vê passa na prévia, sem sinal nenhum de que há algo ali.
+    #[test]
+    fn what_the_group_does_not_see_is_not_hinted() {
+        let q = fixture("previa/43-rota-que-esbarra.json");
+        let s = seat("42", Some(7));
+        let intent = wire::intent_from_json(&q["intencao"].to_string()).unwrap();
+        let (t, ok) = s.tell(&intent, None);
+        assert!(ok && t.starts_with("O caminho custa ") && t.ends_with(", pelo que você vê"), "{t}");
+        // e de fato o servidor a corta: a peça para antes do fim da rota
+        let after = seat("43", Some(7));
+        let Intent::Move { piece, route, .. } = &intent else {
+            panic!("não é uma rota");
+        };
+        assert_ne!(after.piece(*piece).unwrap().pos, route[route.len() - 1]);
     }
 
     #[test]

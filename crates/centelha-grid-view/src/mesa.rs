@@ -850,6 +850,7 @@ pub fn event_line(k: &EventKind) -> String {
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use centelha_grid::tick::Order;
 
     const DIR: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),

@@ -339,6 +339,7 @@ dependencies = [
  "centelha-grid-view",
  "centelha-mesa-rede",
  "centelha-supabase",
+ "js-sys",
  "serde_json",
  "wasm-bindgen",
  "wasm-bindgen-futures",
