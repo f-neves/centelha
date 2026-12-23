@@ -34,6 +34,7 @@ use centelha_grid::{Point, map::DoorState};
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
+use crate::fita::Weapon;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
@@ -45,10 +46,12 @@ use crate::num::fixed;
 use crate::pick::Hit;
 use crate::scene::Art;
 
+mod act;
 mod notes;
 #[cfg(feature = "prova")]
 pub mod proof;
 
+use act::Acts;
 use notes::Notes;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
@@ -135,6 +138,7 @@ struct Mesa {
     /// Quantas linhas já estão na página.
     drawn: usize,
     notes: Notes,
+    acts: Acts,
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
@@ -157,14 +161,15 @@ fn notice(doc: &Document, text: &str) {
     }
 }
 
-/// Os dados da página: as ilustrações.
-fn page_arts(doc: &Document) -> Vec<ArtSrc> {
+/// Os dados da página: as ilustrações e as armas do livro.
+fn page_data(doc: &Document) -> (Vec<ArtSrc>, Vec<Weapon>) {
     let text = by_id(doc, ids::DATA)
         .and_then(|e| e.text_content())
         .unwrap_or_default();
     let Ok(data) = js_sys::JSON::parse(&text) else {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     };
+    let weapons = super::fita::weapons(&data);
     let s = |o: &JsValue, k: &str| {
         Reflect::get(o, &JsValue::from_str(k))
             .ok()
@@ -177,7 +182,7 @@ fn page_arts(doc: &Document) -> Vec<ArtSrc> {
             .and_then(|v| v.as_f64())
             .unwrap_or(1.0) as u32
     };
-    Reflect::get(&data, &JsValue::from_str("artes"))
+    let arts = Reflect::get(&data, &JsValue::from_str("artes"))
         .ok()
         .map(|v| Array::from(&v))
         .map(|a| {
@@ -192,7 +197,8 @@ fn page_arts(doc: &Document) -> Vec<ArtSrc> {
                 })
                 .collect()
         })
-        .unwrap_or_default()
+        .unwrap_or_default();
+    (arts, weapons)
 }
 
 /// As linhas do registro sobre o encerramento.
@@ -222,9 +228,8 @@ pub fn show_notice(text: &str) {
 pub fn open_real(table: Table, transport: Rc<dyn Transport>, on_gap: Rc<dyn Fn()>) {
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
-    let arts = page_arts(&doc);
     mode_note(&doc, REAL_NOTE);
-    open(&win, &doc, table, transport, arts, Some(on_gap));
+    open(&win, &doc, table, transport, Some(on_gap));
 }
 
 /// De onde se pedem os eventos: depois do último que a tela conhece, ou de antes do esbarrão cujo aviso ela não leu.
@@ -288,13 +293,13 @@ fn open(
     doc: &Document,
     table: Table,
     transport: Rc<dyn Transport>,
-    arts: Vec<ArtSrc>,
     on_gap: Option<Rc<dyn Fn()>>,
 ) {
     let Some(canvas) = by_id(doc, ids::CANVAS).and_then(|e| e.dyn_into::<HtmlCanvasElement>().ok())
     else {
         return;
     };
+    let (arts, weapons) = page_data(doc);
     let arts_list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
     let (scene, piece_ids) = m::scene_of(&table, &arts_list);
     let stage = Stage::new(
@@ -328,6 +333,7 @@ fn open(
         lines: Vec::new(),
         drawn: 0,
         notes: Notes::new(doc),
+        acts: Acts::new(weapons),
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
@@ -457,6 +463,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         }
     });
     notes::wire(doc);
+    act::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
@@ -712,6 +719,7 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
+        let weapon = self.acts.sent.take();
         let reply = res.and_then(|t| {
             self.replies.push(t.clone());
             m::read_reply(&t)
@@ -723,6 +731,7 @@ impl Mesa {
                 notices,
                 ..
             }) => {
+                self.acts.sent = weapon;
                 if self.apply_events(events, Some(&hash), notices).is_none()
                     && let Some(on_gap) = self.on_gap.clone()
                 {
@@ -792,7 +801,16 @@ impl Mesa {
                     self.out_of_step = self.table.hash_text() != h;
                 }
                 for e in &fresh {
-                    let (text, because) = self.table.line(e.seq);
+                    let (mut text, because) = self.table.line(e.seq);
+                    if let Some(said) = self
+                        .acts
+                        .sent
+                        .as_deref()
+                        .and_then(|w| m::declared_line(e, w))
+                    {
+                        text = said;
+                        self.acts.sent = None;
+                    }
                     let kind = if because {
                         LineKind::Because
                     } else {
@@ -920,16 +938,9 @@ impl Mesa {
             el.set_text_content(Some(&text));
             let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
         }
-        if let Some(el) = &self.fita_el {
-            let names: Vec<String> = self
-                .stage
-                .ids
-                .iter()
-                .map(|&id| self.table.label(id))
-                .collect();
-            let cols = m::fita_columns(self.table.board().clock(), &self.stage.ids, FITA_TICKS);
-            let now = self.table.board().clock().tick();
-            el.set_inner_html(&crate::fita::html(&names, &cols, now, (0, now)));
+        self.refresh_fita();
+        if let Some(doc) = self.stage.win.document() {
+            self.refresh_action(&doc);
         }
         if let Some(el) = &self.init_el {
             let out: Vec<u32> = self
@@ -957,6 +968,30 @@ impl Mesa {
         }
         self.refresh_log();
         self.refresh_note();
+    }
+
+    /// A fita, com a ação do formulário prevista na linha da peça escolhida.
+    fn refresh_fita(&self) {
+        let Some(el) = &self.fita_el else { return };
+        let names: Vec<String> = self
+            .stage
+            .ids
+            .iter()
+            .map(|&id| self.table.label(id))
+            .collect();
+        let clock = self.table.board().clock();
+        let ahead = self.foreseen();
+        let shown = ahead.as_ref().map_or(clock, |(_, c)| c);
+        let cols = m::fita_columns(shown, &self.stage.ids, FITA_TICKS);
+        let planned = ahead.as_ref().and_then(|(id, _)| self.stage.index_of(*id));
+        let now = clock.tick();
+        el.set_inner_html(&crate::fita::html_with(
+            &names,
+            &cols,
+            now,
+            (0, now),
+            planned,
+        ));
     }
 
     /// Copia o link da página do jogador neste combate. Se o navegador não deixa, o registro o mostra.

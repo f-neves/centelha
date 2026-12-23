@@ -110,6 +110,8 @@
 //                   direita, pelo clique fora do tabuleiro e pelo botão; a porta sob o ponteiro diz o que o clique faz, e o
 //                   "Porta pelo Mestre" a abre com uma peça longe escolhida; recarregar a página mantém a câmera.
 //
+//   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
+//                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
 //   rede encerrado  outra tela encerra o combate: o aviso à vista, a linha no registro, e nenhum gesto sai; reabre, e o gesto
 //                   sai; encerra sem aviso: o gesto volta com 409, uma vez só, e a conferência traz o aviso da página;
 //
@@ -122,7 +124,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -404,6 +406,84 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const ini = await ev(page, "document.getElementById('mesa-iniciativa-lista').textContent");
     if (ini !== 'Todas as peças já estão na luta.') problem(`a lista da Iniciativa depois da entrada: ${JSON.stringify(ini)}`);
     return `hash ${s.hash}`;
+  }
+
+  if (viewer === 'declarar') {
+    const page = await openStep(14, { clock: true });
+    if (!page) return '';
+    const text = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).textContent`);
+    const hidden = (id) => ev(page, `document.getElementById(${JSON.stringify(id)}).hidden`);
+    const sent = async () => (await ev(page, STATE)).intencoes.map((t) => JSON.parse(t));
+    const last = async () => (await ev(page, STATE)).registro.at(-1);
+    const free = () => ev(page, "[...document.querySelectorAll('#mesa-livres button')].map((b) => Number(b.dataset.peca))");
+    const pick = (n) => ev(page, `document.querySelector('#mesa-livres button[data-peca="${n}"]').click()`);
+    const set = (id, v) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); if (e.type === 'checkbox') e.checked = ${JSON.stringify(v)}; else e.value = ${JSON.stringify(String(v))}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    // as células tracejadas: o Tick de cada uma, na linha da peça
+    const planned = () => ev(page, "[...document.querySelectorAll('#mesa-fita .fita-previa')].map((c) => [Number(c.dataset.p), Number(c.dataset.t), c.getAttribute('aria-label').endsWith(', prévia')])");
+    const says = async (id, want, why) => { const t = await text(id); if (t !== want) problem(`${why}: ${JSON.stringify(t)}, e era ${JSON.stringify(want)}`); };
+    const go = async (id) => { await press(page, id); await settle(page); };
+    const sword = await ev(page, "[...document.querySelectorAll('#mesa-acao-qual option')].find((o) => o.textContent === 'Espada Longa (P 2, G 1, R 3)')?.value");
+    if (sword === undefined) { problem('a Espada Longa não está na lista das armas do livro'); return ''; }
+
+    if ((await free()).join() !== '1,3') problem(`livres no Tick 1: ${await free()}`);
+    if (!(await hidden('mesa-acao-declarar')) || !(await hidden('mesa-acao-desistir'))) problem('sem peça escolhida, o painel oferece ação');
+    await pick(1);
+    if ((await ev(page, STATE)).escolhida !== 1) problem('o nome na lista não escolheu a peça');
+    if (!(await text('mesa-acao-peca')).endsWith(' está livre neste Tick.')) problem(`a peça livre: ${await text('mesa-acao-peca')}`);
+    if (!(await ev(page, "document.getElementById('mesa-acao-mandar').disabled"))) problem('sem ação escolhida, dá para declarar');
+
+    // a prévia: a frase e a fita, e nada sai
+    await set('mesa-acao-qual', sword);
+    await says('mesa-acao-previa', 'Se declarar: golpe no Tick 3, livre no Tick 7.', 'a prévia');
+    const cells = await planned();
+    if (cells.map((c) => c[1]).join() !== '1,2,3,4,5,6' || new Set(cells.map((c) => c[0])).size !== 1 || !cells.every((c) => c[2])) problem(`a linha prevista na fita: ${JSON.stringify(cells)}`);
+    await set('mesa-acao-rajada', 9);
+    if (!(await ev(page, "document.getElementById('mesa-acao-mandar').disabled")) || (await planned()).length || !(await text('mesa-acao-previa'))) problem(`a Rajada acima do teto: ${await text('mesa-acao-previa')}`);
+    await set('mesa-acao-rajada', 1);
+    if ((await sent()).length) problem('mexer no formulário mandou intenção');
+    await go('mesa-acao-mandar');
+    const flags = { investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false };
+    const same = async (want, why) => { const got = (await sent()).at(-1); if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`); };
+    await same({ v: 1, tipo: 'declarar', peca: 1, acao: { regua: [2, 1, 3], tipo: 'ataque', ...flags } }, 'a declaração da arma');
+    if ((await last()) !== 'Peça 1 declarou um ataque com Espada Longa: Preparo 2, Golpe 1, Recuperação 3.') problem(`a linha da declaração: ${await last()}`);
+    if ((await planned()).length || !(await hidden('mesa-acao-declarar')) || (await hidden('mesa-acao-desistir'))) problem('depois de declarar, o painel não mudou');
+    if (!(await text('mesa-acao-peca')).endsWith(' está no Preparo de um ataque: golpe no Tick 3, livre no Tick 7.')) problem(`a peça em Preparo: ${await text('mesa-acao-peca')}`);
+
+    // a régua digitada, na outra peça
+    await pick(3);
+    await set('mesa-acao-qual', 'outra');
+    if (!(await hidden('mesa-acao-rajada-linha')) || (await hidden('mesa-acao-digitada'))) problem('o ataque digitado não mostra a régua, ou mostra a Rajada');
+    await set('mesa-acao-preparo', 2);
+    await set('mesa-acao-recuperacao', 2);
+    await set('mesa-acao-distancia', true);
+    await set('mesa-acao-investida', true);
+    if (!(await ev(page, "document.getElementById('mesa-acao-mandar').disabled"))) problem('a Investida a distância passou');
+    await set('mesa-acao-investida', false);
+    await go('mesa-acao-mandar');
+    await same({ v: 1, tipo: 'declarar', peca: 3, acao: { regua: [2, 1, 2], tipo: 'ataque', ...flags, distancia: true } }, 'a declaração digitada');
+    await says('mesa-livres', 'Ninguém está livre neste Tick.', 'a lista vazia');
+
+    // o Tick passa; a 1 desiste, e a arma dela continua no formulário
+    await go('mesa-tick');
+    if ((await free()).join() !== '2') problem(`livres no Tick 2: ${await free()}`);
+    await choose(page, 1);
+    await go('mesa-acao-desistir');
+    await same({ v: 1, tipo: 'desistir', peca: 1 }, 'desistir');
+    if ((await last()) !== 'Peça 1 desistiu da ação.') problem(`a linha de desistir: ${await last()}`);
+    if ((await ev(page, "document.getElementById('mesa-acao-qual').value")) !== sword) problem('a peça perdeu a arma do formulário');
+    await says('mesa-acao-previa', 'Quem desistiu não ataca no mesmo Tick.', 'o ataque depois de desistir');
+    await set('mesa-acao-qual', 'corrida');
+    await go('mesa-acao-mandar');
+    if ((await sent()).at(-1).acao?.tipo !== 'corrida' || (await last()) !== 'Peça 1 declarou a Corrida.') problem(`a Corrida: ${await last()}`);
+    // desfazer a devolve livre, e o Tick se fecha com gente livre
+    await go('mesa-desfazer');
+    if ((await free()).join() !== '1,2') problem(`livres depois de desfazer: ${await free()}`);
+    const tick = (await ev(page, STATE)).tick;
+    await go('mesa-tick');
+    const s = await ev(page, STATE);
+    if (s.tick !== tick + 1) problem('com gente livre, o Tick não se fechou');
+    if (s.hash !== s.hashRefeito || s.foraDePasso) problem('o estado da tela não é o do servidor');
+    return `${(await sent()).length} gestos`;
   }
 
   if (viewer === 'passos 16 a 19') {
