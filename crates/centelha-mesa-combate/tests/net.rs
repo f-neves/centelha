@@ -417,9 +417,9 @@ impl Transport for FakeDatabase {
         async move { r }
     }
 
-    fn sleep(&self, ms: f64) -> impl Future<Output = ()> {
+    // a espera só conta quando corre: a do prazo de um pedido que respondeu nem começa
+    async fn sleep(&self, ms: f64) {
         self.0.borrow_mut().slept.push(ms);
-        async {}
     }
 }
 

@@ -216,6 +216,9 @@ struct Track {
     /// O trecho da ordem de cada trecho do trajeto (os pontos repetidos em seguida não fazem trecho).
     src: Vec<u32>,
     cap: u64,
+    /// A beira do que barra o trajeto (muro ou chão): o gasto que chega a ela, o trecho e o milésimo andado, o último
+    /// que passa. Sem ela, o gasto em milésimos inteiros pode pular esse milésimo, numa rampa que desce.
+    brink: Option<(u64, usize, u64)>,
     speed_millis: u64,
     /// O salto, quando a peça o declarou e tem passo para chegar ao pouso: o teto é então o gasto até o pouso.
     jump: Option<Leap>,
@@ -266,6 +269,7 @@ impl Track {
             cap: speed_millis,
             speed_millis,
             jump: None,
+            brink: None,
         }
     }
 
@@ -274,6 +278,11 @@ impl Track {
     /// do seguinte. Sem trecho nenhum, `None`: ela não sai do começo.
     fn locate(&self, spent: u64) -> Option<(usize, u64)> {
         let last = self.legs.len().checked_sub(1)?;
+        if let Some((at, i, walked)) = self.brink
+            && spent.min(self.cap) == at
+        {
+            return Some((i, walked));
+        }
         let mut left = spent.min(self.cap);
         for (i, leg) in self.legs.iter().enumerate() {
             if i < last && left >= leg.cost {
@@ -464,6 +473,10 @@ impl Track {
                     }
                 }
                 cap = lo;
+                // a beira do que barra: o passo que chega a ela anda até o último milésimo que passa
+                if self.locate(cap).is_some_and(|(i, _)| i == li) {
+                    self.brink = Some((cap, li, lw));
+                }
             }
         }
         // os pontos inteiros do trecho, do mais longe para trás, até um que a reta do começo do trecho alcança;

@@ -3,7 +3,7 @@
 //! andasse e o servidor a parasse, a volta dela chamaria a atenção para o ponto.
 
 use centelha_mesa_rede::endpoint::Endpoint;
-use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER, Session};
+use centelha_mesa_rede::session::{GESTURE_MS, NO_CONNECTION, SESSION_OVER, Session, TOO_LATE};
 use centelha_supabase::{Method, Request, Response, SessionStorage, Transport};
 use serde_json::Value;
 
@@ -27,6 +27,8 @@ pub enum Played {
     Failed(String),
     /// Não se sabe se valeu: a tela confere.
     Unsure(String),
+    /// A tela já tinha desistido de esperar: nada mais saiu.
+    Dropped,
 }
 
 /// O pedido da jogada: a intenção é o corpo, byte a byte, com os números da vista.
@@ -79,12 +81,15 @@ fn read(r: &Response) -> Answer {
 }
 
 /// Manda a jogada. A fila ocupada e a rede que caiu mandam de novo com o mesmo `id`, que o servidor reconhece; o resto
-/// não se repete. `luck` é o sorteio de 0 a 1 que espalha as esperas de quem bateu na fila junto.
+/// não se repete: são no máximo 4 pedidos. `luck` é o sorteio de 0 a 1 que espalha as esperas de quem bateu na fila junto.
+/// `wanted` diz se a tela ainda espera: antes de cada pedido, se ela já desistiu, ele não sai. Um gesto que chegasse
+/// depois, com a pessoa já fazendo outra coisa, seria uma surpresa.
 pub async fn play<T: Transport, S: SessionStorage>(
     s: &Session<T, S>,
     id: &str,
     intent: &str,
     luck: f64,
+    wanted: &dyn Fn() -> bool,
 ) -> Played {
     let token = match s.token().await {
         Ok(t) => t,
@@ -93,10 +98,17 @@ pub async fn play<T: Transport, S: SessionStorage>(
     let mut queue = QUEUE_WAITS_MS.iter();
     let mut lost = false;
     loop {
-        let sent = s
-            .send(play_request(s.endpoint(), &token, s.combat(), id, intent))
-            .await;
-        match sent.map_or(Answer::Lost, |r| read(&r)) {
+        if !wanted() {
+            return Played::Dropped;
+        }
+        let request = play_request(s.endpoint(), &token, s.combat(), id, intent);
+        let answer = match s.send_within(request, GESTURE_MS).await {
+            Ok(r) => read(&r),
+            // já se esperou o bastante: não vale outro pedido, e a mesa pode ter atendido este
+            Err(why) if why == TOO_LATE => Answer::End(Played::Unsure(why)),
+            Err(_) => Answer::Lost,
+        };
+        match answer {
             Answer::End(p) => return p,
             Answer::Queue => match queue.next() {
                 Some(ms) => s.wait(ms * (1.0 + luck / 2.0)).await,

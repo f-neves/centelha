@@ -256,7 +256,7 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
         "keydown",
         true,
         |e: web_sys::KeyboardEvent| {
-            if e.key() == "Escape" {
+            if e.key() == "Escape" && !super::typing(&e) {
                 with(Player::cancel);
             }
         },
@@ -390,24 +390,29 @@ impl Player {
                 let Some((id, to)) = self.mine().zip(crate::board::point((x_cm, z_cm))) else {
                     return;
                 };
+                if self.busy() {
+                    return;
+                }
                 if self.turning {
                     self.turning = false;
                     let intent = self.seat.face(id, to);
                     self.send(intent);
                 } else {
-                    self.stage.set_goal(Some(to));
-                    self.refresh_route();
+                    // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
                     let intent = self
                         .stage
-                        .route
-                        .as_ref()
+                        .scene
+                        .selected
+                        .and_then(|i| self.stage.board.route_with(&self.stage.scene, i, to, false))
                         .and_then(|r| self.seat.go(id, &r.points));
                     self.send(intent);
                 }
             }
             Some(Hit::Wall(w)) => {
                 let intent = self.mine().and_then(|id| self.seat.door(id, w));
-                self.send(intent);
+                if intent.is_some() && !self.busy() {
+                    self.send(intent);
+                }
             }
         }
     }
@@ -428,7 +433,23 @@ impl Player {
         self.changed();
     }
 
+    /// Um gesto por vez: com um na mesa, ou com peça andando na tela, o próximo não sai, e a tela diz por quê.
+    fn busy(&self) -> bool {
+        let why = if self.waiting {
+            "A mesa ainda está respondendo: espere um instante e faça de novo."
+        } else if self.stage.moving() {
+            "Espere a peça parar e faça de novo."
+        } else {
+            return false;
+        };
+        self.say(Some(why));
+        true
+    }
+
     fn aim(&mut self, how: Aim) {
+        if self.busy() {
+            return;
+        }
         let intent = self
             .mine()
             .zip(self.target.take())
@@ -436,17 +457,11 @@ impl Player {
         self.send(intent);
     }
 
-    /// Manda o gesto, um por vez.
+    /// Manda o gesto. Quem chama já viu que a tela está livre ([`Self::busy`]).
     fn send(&mut self, intent: Option<centelha_grid::board::Intent>) {
         let Some(text) = intent.as_ref().and_then(intent_text) else {
             return self.changed();
         };
-        if self.waiting {
-            self.say(Some(
-                "A mesa ainda está respondendo: espere um instante e faça de novo.",
-            ));
-            return;
-        }
         self.waiting = true;
         self.say(Some("Esperando a mesa…"));
         self.changed();
@@ -633,7 +648,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"alvo\":{},\"previa\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"previa\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -651,6 +666,10 @@ impl Player {
             self.seat.watching(),
             self.waiting,
             self.turning,
+            self.stage.goal.is_some(),
+            self.stage
+                .wall
+                .map_or_else(|| "null".to_owned(), |v| v.to_string()),
             self.target
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
             self.stage.preview.as_ref().map_or_else(

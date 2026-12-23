@@ -32,7 +32,7 @@ use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
-use super::{by_id, listen, request_id};
+use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
@@ -409,15 +409,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     if let Some(win) = web_sys::window() {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
-            // só onde se escreve o Esc é do campo; numa caixa de marcar, num botão ou numa lista ele é da tela
-            let typing = e
-                .target()
-                .and_then(|t| t.dyn_into::<Element>().ok())
-                .is_some_and(|el| {
-                    el.matches("textarea, input:not([type=checkbox])")
-                        .unwrap_or(false)
-                });
-            if !typing && e.key() == "Escape" {
+            if e.key() == "Escape" && !typing(&e) {
                 with(|a| a.cancel());
             }
         });

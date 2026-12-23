@@ -746,7 +746,8 @@ pub struct JumpDown {
     pub segment: u32,
     /// A beira: onde a peça pararia sem saltar, o último ponto inteiro antes da divisa.
     pub edge: Point,
-    /// O pouso: o primeiro ponto inteiro do trecho depois da divisa, já no nível de baixo.
+    /// O pouso: o primeiro ponto inteiro do trecho depois da divisa que serve ([`Ground::check_climb_jump`]), já no
+    /// nível de baixo e abaixo da beira.
     pub land: Point,
     /// A altura da queda, em cm: [`Ground::fall_height`] do chão exato do nível de cima, na divisa, ao pouso.
     pub height: i32,
@@ -1041,8 +1042,10 @@ impl Ground {
     ///
     /// Os pontos inteiros são os do Tick: o ponto a `w / full` do trecho, em milésimos de centímetro, arredondado
     /// para o lado do começo. A beira é o último deles, até a divisa, cuja reta do começo do trecho passa andando;
-    /// o pouso, o primeiro depois da divisa (no milésimo andado) cuja reta do começo do trecho salta uma divisa e
-    /// fica, de lá até ele, no nível de baixo. O pouso é procurado em até 256 pontos depois da divisa.
+    /// o pouso, o primeiro depois da divisa (no milésimo andado) cuja reta do começo do trecho salta entre os mesmos
+    /// dois níveis da descida que barra o caminho e fica, de lá até ele, no nível de baixo, com o chão abaixo da beira.
+    /// O pouso é procurado em até 256 pontos depois da divisa. A altura é a do pé na divisa do caminho, e não na da
+    /// reta até o pouso, ao chão do pouso.
     pub fn check_climb_jump(
         &self,
         height: i32,
@@ -1081,9 +1084,9 @@ impl Ground {
     }
 
     /// O pouso do salto no trecho `a-b` de `full` milésimos, cuja divisa exata está logo depois do milésimo
-    /// `from`: o primeiro ponto inteiro ([`lerp`]) depois dele, até o milésimo `until`, cuja reta desde `a` salta e pousa nele
-    /// ([`Ground::jump_to`]) e que `ok` aceita. Olha no máximo `LANDING_TRIES` pontos. Devolve o milésimo, o ponto
-    /// e o pé na beira (cm).
+    /// `from`: o primeiro ponto inteiro ([`lerp`]) depois dele, até o milésimo `until`, cuja reta desde `a` salta e
+    /// pousa nele ([`Ground::jump_to`]) entre os mesmos dois níveis da divisa, com o chão abaixo da beira, e que `ok`
+    /// aceita. Olha no máximo `LANDING_TRIES` pontos. Devolve o milésimo, o ponto e o pé na beira (cm).
     pub(crate) fn landing(
         &self,
         height: i32,
@@ -1092,15 +1095,19 @@ impl Ground {
         (from, until, full): (u64, u64, u64),
         ok: impl Fn(Point) -> bool,
     ) -> Option<(u64, Point, i32)> {
+        // a divisa é a da rota, e não a que a reta até o ponto inteiro, um pouco torta, encontrar antes: os dois níveis
+        // e o pé na beira, o chão exato do nível de cima
+        let sw = self.sweep(a, b, &[]);
+        let (e, _) = self.first_refusal(0, height, a, b, &sw)?;
+        let over = (sw.levels[e - 1], sw.levels[e]);
+        let foot = self.z_of(over.0, a, b, sw.params[e / 2]);
         let mut w = from.checked_add(1)?;
         for _ in 0..LANDING_TRIES {
             if w > until.min(full) {
                 return None;
             }
             let p = lerp(a, b, w, full);
-            if let Some(foot) = self.jump_to(height, a, p)
-                && ok(p)
-            {
+            if self.jump_to(height, a, p) == Some(over) && self.fall_height(foot, p) > 0 && ok(p) {
                 return Some((w, p, foot));
             }
             w = next_turn(a, b, w, full)?;
@@ -1109,9 +1116,9 @@ impl Ground {
     }
 
     /// Se a reta de `a` a `p` é um salto que pousa em `p`: o primeiro ponto dela que barra quem anda é uma descida
-    /// numa divisa (não o paredão), e dali até `p` ela fica no mesmo nível. Devolve o pé na beira: o chão exato do
-    /// nível de cima na divisa, em cm.
-    fn jump_to(&self, height: i32, a: Point, p: Point) -> Option<i32> {
+    /// numa divisa (não o paredão), e dali até `p` ela fica no mesmo nível. Devolve os dois níveis dessa divisa, o de
+    /// cima e o de baixo.
+    fn jump_to(&self, height: i32, a: Point, p: Point) -> Option<(Option<usize>, Option<usize>)> {
         if a == p {
             return None;
         }
@@ -1121,7 +1128,7 @@ impl Ground {
         if !is_drop(&r) || sw.levels[e..].iter().any(|&l| l != below) {
             return None;
         }
-        Some(self.z_of(sw.levels[e - 1], a, p, sw.params[e / 2]))
+        Some((sw.levels[e - 1], below))
     }
 
     /// A beira do trecho `a-b` de `full` milésimos: do milésimo `from` (a divisa exata) para trás, o primeiro
@@ -1731,6 +1738,54 @@ mod tests {
     #[allow(clippy::panic)]
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(20_000))]
+
+        // o salto é o da descida que barra a rota: a reta do começo ao pouso salta entre os mesmos dois níveis, a
+        // altura é a do pé nessa divisa ao chão do pouso, e o pouso fica abaixo da beira
+        #[test]
+        fn the_jump_is_over_the_drop_that_stops_the_route(
+            levels in prop::collection::vec(
+                (
+                    prop::collection::vec((-30_i32..=60, -30_i32..=60), 3..5),
+                    (-30_i32..=60, -30_i32..=60, -80_i32..=80),
+                    (-30_i32..=60, -30_i32..=60, -80_i32..=80),
+                    any::<bool>(),
+                ),
+                1..4,
+            ),
+            (ax, ay, bx, by) in (-30_i32..=60, -30_i32..=60, -30_i32..=60, -30_i32..=60),
+            height in 8_i32..=60,
+        ) {
+            let g = Ground::new(levels.into_iter().map(|(poly, (fx, fy, zf), (tx, ty, zt), ramp)| {
+                let slope = if ramp && (fx, fy) != (tx, ty) {
+                    Slope::Ramp { from: p(fx, fy), z_from: zf, to: p(tx, ty), z_to: zt }
+                } else {
+                    Slope::Flat(zf)
+                };
+                GroundLevel::new(poly.into_iter().map(|(x, y)| p(x, y)).collect(), slope)
+            }).collect());
+            let (a, b) = (p(ax, ay), p(bx, by));
+            let Ok(Some(d)) = g.check_climb_jump(height, &[a, b]) else {
+                return Ok(());
+            };
+            // os níveis e o pé da primeira divisa que barra na reta `a-q`
+            let over = |q: Point| {
+                let sw = g.sweep(a, q, &[]);
+                g.first_refusal(0, height, a, q, &sw).map(|(e, _)| {
+                    let (up, down) = (sw.levels[e - 1], sw.levels[e]);
+                    ((up, down), g.z_of(up, a, q, sw.params[e / 2]))
+                })
+            };
+            let Some((route, foot)) = over(b) else {
+                return Err(TestCaseError::fail("a rota que salta não barra"));
+            };
+            prop_assert_eq!(over(d.land).map(|o| o.0), Some(route));
+            prop_assert_eq!(d.height, foot - g.floor_at(d.land));
+            prop_assert!(d.height > 0);
+        }
     }
 
     proptest! {

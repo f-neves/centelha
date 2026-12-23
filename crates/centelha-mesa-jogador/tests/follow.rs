@@ -17,7 +17,7 @@ use std::rc::Rc;
 use centelha_grid_view::player::News;
 use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
 use centelha_mesa_jogador::open::open;
-use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER};
+use centelha_mesa_rede::session::{NO_CONNECTION, READ_MS, SESSION_OVER, TOO_LATE};
 use centelha_supabase::MemoryStorage;
 use serde_json::{Value, json};
 use server::{CANARY, COMBAT, Reply, Server, URL, block_on, fixture, ok, opened, session};
@@ -259,6 +259,18 @@ fn what_went_wrong_is_said_and_the_screen_stays() {
     }
 }
 
+/// A leitura que nunca responde não prende a tela: o prazo acaba, e a conferência seguinte corre.
+#[test]
+fn the_read_that_never_answers_has_a_deadline() {
+    let (f, s) = follow("44");
+    s.hangs.set(1);
+    assert_eq!(catch_up(&f), Outcome::Failed(TOO_LATE.to_owned()));
+    assert_eq!(*s.waits.borrow(), [READ_MS]);
+    answer(&s, &[ok(&page(&[batch("45", 13)]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(hash(&f), hash_of("45"));
+}
+
 #[test]
 fn the_channel_brings_the_batch_whole_or_asks_for_it() {
     let (f, s) = follow("44");
@@ -295,13 +307,22 @@ fn the_closed_combat_is_told_by_the_channel_and_by_the_database() {
     );
     assert_eq!(catch_up(&f), Outcome::Fine);
     assert!(!f.closed());
+    // o banco que não traz o campo não diz nada, nem que está aberto
+    assert!(!f.hear("combate", &json!({ "e": true, "a": 12, "n": 3 })));
+    answer(&s, &[ok(&with(page(&[]), "nseq", json!(4)))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(f.closed());
+    let open_again = with(page(&[]), "encerrado", json!(false));
+    answer(&s, &[ok(&with(open_again, "nseq", json!(4)))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(!f.closed());
     // quem perdeu o aviso lê no banco
     answer(
         &s,
         &[ok(&with(
             with(page(&[]), "encerrado", json!(true)),
             "nseq",
-            json!(3),
+            json!(5),
         ))],
     );
     assert_eq!(catch_up(&f), Outcome::Fine);

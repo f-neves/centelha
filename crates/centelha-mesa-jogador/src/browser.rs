@@ -10,6 +10,7 @@ use centelha_mesa_rede::browser::{
     BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Wire, after, meta, now_ms,
 };
 use centelha_mesa_rede::channel::Input;
+use centelha_mesa_rede::session::TOO_LATE;
 use centelha_supabase::FetchTransport;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -25,6 +26,10 @@ const ASK_AGAIN_MS: u32 = 30_000;
 /// O aviso de quando o que o servidor manda não casa, nem abrindo de novo.
 /// Quanto se espera a mudança de um gesto que valeu, antes de perguntar por ela, em milissegundos.
 const CHANGE_MS: u32 = 3_000;
+/// Quanto a tela espera por um gesto, com a renovação da sessão e as repetições dentro, em milissegundos.
+const GIVE_UP_MS: u32 = 15_000;
+/// Quanto uma conferência corre antes de a tela dizer que não está em dia, em milissegundos.
+const SLOW_MS: u32 = 40_000;
 /// Quanto a tela espera depois de um aviso de pedidos demais, em milissegundos.
 const COOL_MS: u32 = 1_000;
 const BROKEN: &str =
@@ -62,6 +67,8 @@ async fn start(session: BrowserSession) {
                 trouble: RefCell::new(None),
                 expecting: Cell::new(None),
                 plays: Cell::new(0),
+                pending: Cell::new(None),
+                checks: Cell::new(0),
             });
             if let Some(draw) = host.follower.take() {
                 let player = Rc::clone(&host);
@@ -93,6 +100,10 @@ struct Player {
     /// O gesto que valeu e cuja mudança ainda não chegou à tela, e quantos já saíram.
     expecting: Cell<Option<u32>>,
     plays: Cell<u32>,
+    /// O gesto cuja resposta a tela ainda espera.
+    pending: Cell<Option<u32>>,
+    /// Quantas conferências acabaram.
+    checks: Cell<u32>,
 }
 
 impl Player {
@@ -118,11 +129,30 @@ impl Player {
         self.plays.set(n);
         // a mudança pode chegar pelo canal antes da resposta
         self.expecting.set(None);
+        self.pending.set(Some(n));
+        let host = Rc::clone(&self);
+        after(GIVE_UP_MS, move || {
+            if host.pending.get() == Some(n) {
+                host.pending.set(None);
+                screen::settle(Some(
+                    "Sem resposta da mesa: ela demorou a responder. A tela vai conferir.",
+                ));
+                host.catch_up();
+            }
+        });
         let before = self.follower.at();
         spawn_local(async move {
             let luck = js_sys::Math::random();
             let line = |t: &str| screen::refusal(t);
-            match play(self.follower.session(), &id, &intent, luck).await {
+            let wanted = || self.pending.get() == Some(n);
+            let played = play(self.follower.session(), &id, &intent, luck, &wanted).await;
+            // a tela já desistiu deste: se ele valeu, a mudança chega como as outras
+            if !wanted() {
+                return;
+            }
+            self.pending.set(None);
+            match played {
+                Played::Dropped => {}
                 Played::Done if self.follower.at() != before => screen::settle(None),
                 Played::Done => {
                     self.expecting.set(Some(n));
@@ -169,6 +199,14 @@ impl Host for Player {
     }
 
     fn catch_up(self: Rc<Self>) {
+        let (host, checks) = (Rc::clone(&self), self.checks.get());
+        after(SLOW_MS, move || {
+            if host.checks.get() == checks {
+                *host.trouble.borrow_mut() =
+                    Some(format!("O combate não está em dia: {TOO_LATE}."));
+                host.tell();
+            }
+        });
         spawn_local(async move {
             let trouble = match self.follower.catch_up(&|| self.show()).await {
                 Outcome::Busy => return,
@@ -176,6 +214,7 @@ impl Host for Player {
                 Outcome::Failed(why) => Some(format!("O combate não está em dia: {why}.")),
                 Outcome::Broken => Some(BROKEN.to_owned()),
             };
+            self.checks.set(self.checks.get().wrapping_add(1));
             *self.trouble.borrow_mut() = trouble;
             self.tell();
         });
