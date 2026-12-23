@@ -57,8 +57,13 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
                     <span class="grid-tick-n" id=ids::SEAT role="status"></span>
+                    <button type="button" class="btn" id=ids::TURN aria-pressed="false" title="Depois, clique no ponto para onde a peça vai olhar" hidden>"Virar"</button>
+                    <button type="button" class="btn" id=ids::FOLLOW title="Vai para onde o alvo está e para ao encostar" hidden>"Seguir"</button>
+                    <button type="button" class="btn" id=ids::APPROACH title="Vai até a distância de combate do alvo" hidden>"Ir de encontro"</button>
+                    <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar"</button>
                 </div>
             </div>
+            <p class="muted mesa-fala" id=ids::SAID role="status"></p>
             <div class="grid-palco" id=ids::STAGE>
                 <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
                 <div class="grid-rotulos" aria-hidden="true">
@@ -74,7 +79,13 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             <p class="muted">"As peças do grupo. Os Ticks depois do de agora mostram o que acontece se ninguém agir de novo."</p>
             <div class="fita-rolagem" id=ids::FITA></div>
         </section>
-        <p class="muted">"Clique numa peça para ver de quem ela é. Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar."</p>
+        <ul class="muted">
+            <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. A peça precisa alcançar a porta."</li>
+            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior."</li>
+            <li>"Na luta, clique noutra peça para segui-la ou ir de encontro a ela."</li>
+            <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
+            <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar."</li>
+        </ul>
         <script type="module" inner_html=script></script>
     }
 }

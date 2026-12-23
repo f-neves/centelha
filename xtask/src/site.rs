@@ -361,6 +361,8 @@ struct Kit {
     opt: String,
     dev: bool,
     target_dir: PathBuf,
+    /// A feature de prova só acrescenta: sem a conferência, nenhum pacote se monta.
+    _checked: crate::proof::Checked,
 }
 
 impl Kit {
@@ -445,7 +447,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     check_out(&options.out, &root)?;
     let proof_out = proof_dir(&options.out);
     check_out(&proof_out, &root)?;
-    crate::proof::check(&root)?;
+    let checked = crate::proof::check(&root)?;
     let (bindgen, opt) = check_tools(options.dev)?;
     let pagefind = check_pagefind(options.search)?;
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_string());
@@ -494,6 +496,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         opt,
         dev: options.dev,
         target_dir,
+        _checked: checked,
     };
     let pkg = options.out.join("pkg");
     for package in PACKAGES {
