@@ -837,7 +837,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeName(page, '  Capitão  ');
     await nameIs(page, 'o nome escrito', { gravar: true });
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: os jogadores veem Capitão.' });
+    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: nome guardado. Os jogadores veem Capitão quando a peça está à vista deles.' });
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
     // o rótulo no tabuleiro também muda, sem esperar outro evento
@@ -1223,7 +1223,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'o nome de outra tela', { linha: true, nome: 'Loba' });
     await typeName(page, HTML);
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: os jogadores veem ${SHOWN}.` });
+    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: nome guardado. Os jogadores veem ${SHOWN} quando a peça está à vista deles.` });
     if (JSON.stringify(mock.looks.get(3)) !== JSON.stringify({ nome: { modo: 'proprio', texto: HTML }, arte: { modo: 'outra', ref: 'x.webp' } })) problem(`o que a função recebeu: ${JSON.stringify(mock.looks.get(3))}`);
     if (await ev(page, '!!window.__injetado')) problem('o nome da peça virou HTML');
     // a peça de que o banco recusa o nome: a frase dele

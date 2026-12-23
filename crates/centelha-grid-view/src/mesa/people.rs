@@ -1,7 +1,10 @@
 //! De quem é cada peça, para o Mestre (tarefa 145, fatia 5): os jogadores da mesa, com o número que o servidor deu a cada
 //! um, e o nome que os jogadores veem de uma peça do Mestre. Nada disto é evento nem entra no estado.
 
-use super::Notice;
+use centelha_grid::board::Owner;
+
+use super::{Notice, Table};
+use crate::combat::shown_name;
 
 /// Quantas letras o nome de uma peça leva (o teto do servidor).
 pub const NAME_MAX: usize = 80;
@@ -68,6 +71,30 @@ impl People {
 
     pub(super) fn forget(&mut self, piece: u32) {
         self.names.retain(|n| n.piece != piece);
+    }
+}
+
+impl Table {
+    /// O que dizer do nome que acabou de ser gravado. O nome só chega aos jogadores com a peça à vista deles: a do grupo está
+    /// sempre, a escondida não está, e das outras a tela não afirma nada.
+    pub fn name_kept(&self, piece: u32) -> String {
+        let name = shown_name(self.people.name(piece));
+        let party = self
+            .piece(piece)
+            .is_some_and(|p| matches!(p.owner, Owner::Player(_)));
+        if name.is_empty() {
+            format!("Peça {piece}: os jogadores não veem nome.")
+        } else if self.hidden(piece) {
+            format!(
+                "Peça {piece}: nome guardado. Ela está escondida: os jogadores só verão {name} quando você a mostrar e ela estiver à vista deles."
+            )
+        } else if party {
+            format!("Peça {piece}: os jogadores veem {name}.")
+        } else {
+            format!(
+                "Peça {piece}: nome guardado. Os jogadores veem {name} quando a peça está à vista deles."
+            )
+        }
     }
 }
 
@@ -172,6 +199,30 @@ mod tests {
         };
         let (kept, server) = go(&place_intent(3, &again).unwrap(), 2);
         assert_eq!((kept.as_str(), server.as_str()), ("", "[]"));
+    }
+
+    /// Gravar o nome não diz que os jogadores o veem quando a peça está escondida, ou pode estar fora da vista.
+    #[test]
+    fn the_kept_name_says_who_sees_it_and_when() {
+        let mut before = table(14);
+        assert!(!before.hidden(3));
+        before.people_mut().named(3, "Lobo");
+        let mut t = table(30);
+        assert!(t.hidden(4));
+        for id in [1, 4] {
+            t.people_mut().named(id, "Lobo");
+        }
+        assert_eq!(t.name_kept(1), "Peça 1: os jogadores veem Lobo.");
+        assert_eq!(
+            before.name_kept(3),
+            "Peça 3: nome guardado. Os jogadores veem Lobo quando a peça está à vista deles."
+        );
+        assert_eq!(
+            t.name_kept(4),
+            "Peça 4: nome guardado. Ela está escondida: os jogadores só verão Lobo quando você a mostrar e ela estiver à vista deles."
+        );
+        t.people_mut().named(4, "");
+        assert_eq!(t.name_kept(4), "Peça 4: os jogadores não veem nome.");
     }
 
     #[test]

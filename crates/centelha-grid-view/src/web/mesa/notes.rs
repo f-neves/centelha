@@ -203,12 +203,7 @@ impl Mesa {
                             f.set_value(&name);
                         }
                         self.relabel();
-                        let shown = crate::combat::shown_name(&name);
-                        if shown.is_empty() {
-                            format!("Peça {piece}: os jogadores não veem nome.")
-                        } else {
-                            format!("Peça {piece}: os jogadores veem {shown}.")
-                        }
+                        self.table.name_kept(piece)
                     }
                 };
             }
