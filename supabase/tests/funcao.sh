@@ -3,7 +3,8 @@
 # site e as migrações (a da mesa, a do evento v2, a da vista, a do nome e da
 # arte, a da anotação e a do jogador), um PostgREST de verdade na frente e o `deno test` da função
 # (supabase/functions/mesa-intencao/*.test.ts) com o WebAssembly de
-# `cargo xtask mesa` (target/mesa/pkg/).
+# `cargo xtask mesa` e `cargo xtask fichas` (target/mesa/pkg/ e target/fichas/pkg/;
+# o `cargo xtask mesa --funcao` monta os dois).
 #
 # Precisa de: PGHOST, PGPORT, PGUSER e PGPASSWORD (se houver) no ambiente; o
 # `deno` (a versão do Edge, 2.1.4) em DENO ou no PATH; o PostgREST pelo
@@ -27,6 +28,8 @@ export PGOPTIONS="${PGOPTIONS:-} -c client_min_messages=warning"
 so_local_servidor || exit 1
 export MESA_PKG="${MESA_PKG:-$raiz/target/mesa/pkg}"
 [ -f "$MESA_PKG/centelha_mesa_bg.wasm" ] || { echo "falta o WebAssembly: cargo xtask mesa"; exit 1; }
+export FICHAS_PKG="${FICHAS_PKG:-$raiz/target/fichas/pkg}"
+[ -f "$FICHAS_PKG/centelha_fichas_bg.wasm" ] || { echo "falta o WebAssembly das fichas: cargo xtask fichas"; exit 1; }
 
 # O segredo do PostgREST nasce a cada rodada e só existe neste processo.
 export PGRST_JWT_SECRET="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))' 2>/dev/null || python -c 'import secrets; print(secrets.token_urlsafe(48))')"
@@ -115,6 +118,7 @@ P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
+P -f "$mig/grid-peca-origem.sql"
 
 cd "$raiz/supabase/functions/mesa-intencao"
 export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"
@@ -137,6 +141,6 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
     curl -s -o /dev/null "http://127.0.0.1:8788/" && break
     sleep 0.5
   done
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts
 fi
 echo "funcao.sh: tudo passou"

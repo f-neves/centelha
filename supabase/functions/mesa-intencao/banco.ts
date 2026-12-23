@@ -2,7 +2,17 @@
 // (a de `service_role`, injetada pela plataforma na função; nunca no
 // repositório). Cada função do banco é uma transação.
 
-import type { Aviso, Banco, Carga, CargaJogador, Gravacao, Historico, ResultadoAnexo } from "./tipos.ts";
+import type {
+  Aviso,
+  Banco,
+  Carga,
+  CargaJogador,
+  CargaParaPor,
+  Gravacao,
+  Historico,
+  PecaDoMestre,
+  ResultadoAnexo,
+} from "./tipos.ts";
 
 /** Um erro do banco (ou da rede) com o código do Postgres, quando houver. */
 export class ErroBanco extends Error {
@@ -128,6 +138,25 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_autor: a.autor,
         p_intencao: a.intencao,
         ...daGravacao(a),
+      }),
+    carregarParaPor: (combate, usuario, intencao, ficha) =>
+      rpc<CargaParaPor | null>("grid_carregar_para_por", {
+        p_combate: combate,
+        p_usuario: usuario,
+        p_intencao: intencao,
+        p_ficha: ficha,
+      }),
+    anexarPeca: (a) =>
+      rpc<ResultadoAnexo & { peca?: PecaDoMestre | null }>("grid_anexar_peca", {
+        p_combate: a.combate,
+        p_autor: a.autor,
+        p_intencao: a.intencao,
+        ...daGravacao(a),
+        p_nome: a.nome,
+        p_origem: a.origem,
+        p_ficha: a.ficha,
+        p_criatura: a.criatura,
+        p_numeros: a.numeros,
       }),
     carregarJogador: (combate, usuario, intencao, conta) =>
       rpc<CargaJogador | null>("grid_carregar_jogador", {
