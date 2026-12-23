@@ -1,4 +1,5 @@
 //! O gerador do site estático: `centelha-site --content <pasta> --out <pasta>`.
+//! `--provas <pasta>` grava também os combates de teste, fora do site, para a prova de tela.
 //!
 //! O caminho base vem de `SITE_BASE_PATH` (padrão `/centelha/`). Quem chama
 //! normalmente é o `cargo xtask site`, que depois grava o WebAssembly em
@@ -18,13 +19,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use centelha_web::site::{DEFAULT_BASE, Site};
+use centelha_web::site::{DEFAULT_BASE, Site, combat_page};
 
 fn main() -> ExitCode {
     let mut content = PathBuf::from("content");
     let mut out = PathBuf::from("dist");
     // `--test-page`: grava também a página de teste das ilhas (fora do build).
     let mut test_page = false;
+    let mut proofs: Option<PathBuf> = None;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--test-page" {
@@ -35,8 +37,11 @@ fn main() -> ExitCode {
         match (arg.as_str(), value) {
             ("--content", Some(v)) => content = PathBuf::from(v),
             ("--out", Some(v)) => out = PathBuf::from(v),
+            ("--provas", Some(v)) => proofs = Some(PathBuf::from(v)),
             _ => {
-                eprintln!("uso: centelha-site [--content <pasta>] [--out <pasta>]");
+                eprintln!(
+                    "uso: centelha-site [--content <pasta>] [--out <pasta>] [--provas <pasta>]"
+                );
                 return ExitCode::from(2);
             }
         }
@@ -70,6 +75,12 @@ fn main() -> ExitCode {
                 out.display(),
                 site.base()
             );
+            if let Some(dir) = &proofs
+                && let Err(e) = combat_page::write_fixtures(dir)
+            {
+                eprintln!("erro: {e}");
+                return ExitCode::FAILURE;
+            }
             // Aviso, sem falhar: links para páginas que ainda não existem.
             match site.missing_links(&pages) {
                 Ok(missing) if !missing.is_empty() => {
