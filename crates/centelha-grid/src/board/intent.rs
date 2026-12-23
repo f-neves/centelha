@@ -24,7 +24,7 @@ use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening};
 use crate::geometry::{Dir, Point, REACH_MAX, Shape};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map, OpeningKind};
-use crate::path::{PathRefusal, Wall, check_path};
+use crate::path::{PathRefusal, Wall, check_path, prefix_free};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{Body, Field, Order, TickOutcome};
 use crate::timing::TimingPhase;
@@ -695,69 +695,106 @@ fn along(a: Point, b: Point, j: i64, n: i64) -> Point {
 }
 
 /// A rota da peça de raio `radius` até o primeiro contato com uma das peças `others` ou das portas `doors` (as que
-/// o jogador não vê), e o que ela esbarrou. No trecho que bate, a peça para no último ponto inteiro (em passos de 1
-/// cm no eixo mais longo) em que ela ainda não invadiu nenhuma, nem os muros `walls` e as peças `fixed` que a rota
-/// já passou (o ponto arredondado sai até meio centímetro da reta); encostar pode, como no `check_path`. O
-/// esbarrão é a primeira peça, em ordem de número, que barra o trecho até o passo seguinte, ou, sem peça, a
-/// primeira porta. Sem contato, a rota inteira e nada.
+/// o jogador não vê), e o que ela esbarrou. Sem contato, a rota inteira e nada.
+///
+/// O que o jogador não vê barra com 1 cm de folga, pela rota exata (`prefix_free`, em frações, sem arredondar): a
+/// rota bate na peça ou na porta de que o trecho exato passa a menos de 1 cm de encostar, e o esbarrão é a
+/// primeira dessas, em ordem de número (as peças antes das portas), no primeiro passo de 1 cm do eixo mais longo
+/// em que alguma bate. A peça para no ponto inteiro do último passo cujo pedaço exato fica a 2 cm ou mais de
+/// encostar nas que barraram. Como o ponto arredondado sai no máximo 0,71 cm da reta, nem ele nem a reta até ele
+/// chegam a 1 cm do que o jogador não vê, e a parada não depende do que a rota não bateu: a escondida que passa
+/// rente, de um lado ou do outro, ou barra (com a folga) ou não muda nada. A peça parada fica a mais de 1 cm de
+/// encostar, livre para a rota seguinte. O recuo, um passo de cada vez, é só pelos muros `walls` e pelas peças
+/// `fixed` que o jogador vê.
+///
+/// A colada, a peça ou a porta fora da vista que já está a menos de 1 cm de encostar no começo da rota (posta ali
+/// pelo Mestre, ou pelo fechamento do Tick), barra desde o começo, qualquer que seja a rota: a peça não sai do
+/// lugar, e o esbarrão é a primeira colada. Assim a parada nunca depende do lado em que a colada está. Não precisa de
+/// conta à parte: o começo do trecho 0 já fica a menos de 1 cm dela, então a rota bate no primeiro passo e a
+/// parada a 2 cm ou mais de encostar é o próprio começo.
 fn cut(
     radius: i32,
     route: &[Point],
     (walls, fixed): (&[Wall], &[Shape]),
     (others, doors): (&[Numbered], &[(usize, Wall)]),
 ) -> (Vec<Point>, Option<Bump>) {
-    let unseen: Vec<Shape> = others.iter().map(|&(_, s)| s).collect();
-    let shut: Vec<Wall> = doors.iter().map(|&(_, w)| w).collect();
-    let Err(PathRefusal::Blocked { segment, .. }) = check_path(radius, route, &shut, &unseen, &[])
+    let whole = || (route.to_vec(), None);
+
+    // a folga em dobro na espessura: 1 cm de cada lado do eixo é 2 cm a mais
+    let thicker = |w: Wall, cm: i32| Wall {
+        thickness: w.thickness.saturating_add(2 * cm),
+        ..w
+    };
+    // o que barra, como eixo com espessura (a peça é o eixo dela com o diâmetro), em ordem: as peças, depois as portas
+    let bars: Vec<(Bump, Wall)> = others
+        .iter()
+        .filter_map(|&(id, sh)| {
+            let (p, q) = sh.axis();
+            Some((Bump::Piece(id), Wall::new(p, q, 2 * sh.radius()).ok()?))
+        })
+        .chain(doors.iter().map(|&(w, wall)| (Bump::Wall(w), wall)))
+        .collect();
+    let padded = |cm: i32| -> Vec<Wall> { bars.iter().map(|&(_, bar)| thicker(bar, cm)).collect() };
+    let hit = padded(1);
+
+    let Some(s) = route
+        .windows(2)
+        .position(|w| !prefix_free(radius, w[0], w[1], 1, 1, &hit))
     else {
-        return (route.to_vec(), None);
+        return whole();
     };
-    let s = usize::try_from(segment).unwrap_or(0);
     let (Some(&a), Some(&b)) = (route.get(s), route.get(s + 1)) else {
-        return (route.to_vec(), None);
+        return whole();
     };
-    let mut all = unseen.clone();
-    all.extend_from_slice(fixed);
-    let mut every = shut.clone();
-    every.extend_from_slice(walls);
-    let clear = |to: Point, walls: &[Wall], list: &[Shape]| {
-        check_path(radius, &[a, to], walls, list, &[]).is_ok()
-    };
-    let n = i64::from((b.x() - a.x()).abs().max((b.y() - a.y()).abs()).max(1));
-    // a busca só olha o que o jogador não vê: `hi` sempre bate numa delas, e `lo` é o maior que não bate. O recuo
-    // confere tudo, porque o ponto arredondado sai até meio centímetro da reta que já passou nos muros e nas vistas
-    let (mut lo, mut hi) = (0, n);
-    while hi - lo > 1 {
-        let mid = lo + (hi - lo) / 2;
-        if clear(along(a, b, mid, n), &shut, &unseen) {
-            lo = mid;
-        } else {
-            hi = mid;
+    let n = (b.x() - a.x()).abs().max((b.y() - a.y()).abs()).max(1);
+    let steps = u64::from(n.unsigned_abs());
+    // o maior passo em que o pedaço exato passa por todos os eixos dados; nunca volta a passar quando o passo cresce
+    let last_free = |bars: &[Wall], top: u64| {
+        if prefix_free(radius, a, b, top, steps, bars) {
+            return top;
         }
-    }
-    while lo > 0 && !clear(along(a, b, lo, n), &every, &all) {
+        let (mut lo, mut hi) = (0, top);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if prefix_free(radius, a, b, mid, steps, bars) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        lo
+    };
+    let before = last_free(&hit, steps);
+    // as que barram: as que o pedaço exato até o passo seguinte bate
+    let bumps = |k: usize| {
+        hit.get(k).is_some_and(|bar| {
+            !prefix_free(radius, a, b, before + 1, steps, std::slice::from_ref(bar))
+        })
+    };
+    let into = (0..bars.len())
+        .find(|&k| bumps(k))
+        .and_then(|k| bars.get(k))
+        .map(|x| x.0);
+    // a parada: o último passo a 2 cm ou mais de encostar nas que barraram
+    let stoppers: Vec<Wall> = padded(2)
+        .into_iter()
+        .enumerate()
+        .filter(|&(k, _)| bumps(k))
+        .map(|(_, bar)| bar)
+        .collect();
+    let mut lo = last_free(&stoppers, before);
+    // o recuo, só pelo que o jogador vê: o ponto arredondado sai até 0,71 cm da reta que já passou
+    let at = |j: u64| along(a, b, i64::try_from(j).unwrap_or(0), i64::from(n));
+    while lo > 0 && check_path(radius, &[a, at(lo)], walls, fixed, &[]).is_err() {
         lo -= 1;
     }
-    let stop = along(a, b, lo, n);
-    // até `stop` nada bate, e até `hi` alguma bate: o esbarrão é a primeira dessas
-    let next = along(a, b, hi, n);
-    let into = others
-        .iter()
-        .find(|&&(_, sh)| !clear(next, &[], &[sh]))
-        .map(|&(id, _)| Bump::Piece(id))
-        .or_else(|| {
-            doors
-                .iter()
-                .find(|&&(_, w)| !clear(next, &[w], &[]))
-                .map(|&(w, _)| Bump::Wall(w))
-        });
+    let stop = at(lo);
     let mut path = route.get(..=s).unwrap_or(&[]).to_vec();
     if stop != a {
         path.push(stop);
     }
     (path, into)
 }
-
 /// Os eventos da rota andada: a `movida` (se a peça saiu do lugar) e o `esbarrou` (se parou numa peça que o
 /// jogador não vê).
 fn walked(
