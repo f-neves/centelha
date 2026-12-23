@@ -3332,6 +3332,68 @@ fn the_glued_hidden_never_overlaps() {
     }
     assert!(checked > 300, "{checked}");
 }
+/// A medida da porta rente no Tick (ADR 0018, item 11): o mundo A tem a porta do canto aberta, o B fechada, e a
+/// peça 1 vem do leste e para rente a ela, do lado de fora (a porta vai de y 10 a 100 em x 200, com 10 cm de
+/// espessura). Conta os pares em que a parada difere sem que o caminho exato do A invada a porta fechada, e se o
+/// grupo via a porta no começo do Tick. Rodar com
+/// `cargo test -p centelha-grid --release --test board_view the_tick_door_graze -- --ignored --nocapture`.
+#[test]
+#[ignore = "medida"]
+fn the_tick_door_graze() {
+    let door = map_with(&format!("{WALLS}, {NOOK}"))
+        .walls()
+        .get(NOOK_DOOR)
+        .copied()
+        .unwrap_or_else(|| bad("porta"));
+    let (mut pairs, mut differ, mut unseen, mut worst) = (0_u32, 0_u32, 0_u32, 0_i32);
+    for sx in (300..=460).step_by(40) {
+        for sy in (30..=75).step_by(15) {
+            for dx in (224..=242).step_by(1) {
+                for dy in (20..=90).step_by(7) {
+                    let (m, _, mut a) = two_worlds(&[], false, 0, false);
+                    let (_, _, mut b) = two_worlds(&[], false, 0, true);
+                    for w in [&mut a, &mut b] {
+                        to(w, &m, 3, 420, 250);
+                        to(w, &m, 1, sx, sy);
+                    }
+                    let hidden = !seen_now(&b, &m, Audience::Players)
+                        .doors
+                        .contains(&NOOK_DOOR);
+                    let order = Order::GoTo {
+                        dest: p(dx, dy),
+                        speed: 400,
+                        jump: false,
+                    };
+                    let intent = Intent::Order { piece: 1, order };
+                    if validate(&a, &m, Role::Player(7), &intent).is_err()
+                        || validate(&b, &m, Role::Player(7), &intent).is_err()
+                    {
+                        continue;
+                    }
+                    run(&mut a, &m, Role::Player(7), &intent);
+                    run(&mut b, &m, Role::Player(7), &intent);
+                    run(&mut a, &m, Role::Master, &Intent::CloseTick);
+                    run(&mut b, &m, Role::Master, &Intent::CloseTick);
+                    pairs += 1;
+                    let (qa, qb) = (
+                        a.pieces().get(1).map(|q| q.pos),
+                        b.pieces().get(1).map(|q| q.pos),
+                    );
+                    let (Some(qa), Some(qb)) = (qa, qb) else {
+                        continue;
+                    };
+                    let crossed = check_path(25, &[p(sx, sy), qa], &[door], &[], &[]).is_err();
+                    if qa != qb && !crossed {
+                        differ += 1;
+                        unseen += u32::from(hidden);
+                        worst = worst.max((qa.x() - qb.x()).abs() + (qa.y() - qb.y()).abs());
+                    }
+                }
+            }
+        }
+    }
+    println!("PORTA pares={pairs} diferentes={differ} sem_ver={unseen} pior={worst} cm");
+}
 /// O esbarrou é a escondida do primeiro passo que bate, mesmo de número maior (ADR 0018, item 11): a rota da 20
 /// sobe de (150, 450); a 6, à frente em (150, 300), bate no passo de y 350, e a 5, de lado em (199, 335), bate no
 /// passo seguinte, de y 349. A peça para a 2 cm ou mais de encostar na 6.
