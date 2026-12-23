@@ -724,6 +724,35 @@ mod tests {
         assert_eq!((k.closed(), k.ask().names), (true, 6));
     }
 
+    /// O nome mudou, o Mestre encerrou logo depois, e os dois avisos chegam trocados: o do nome, de número menor, não se perde.
+    #[test]
+    fn the_name_change_that_comes_after_the_closing_is_not_lost() {
+        let mut k = first();
+        let shut = News::Closing {
+            closed: true,
+            batch: 0,
+            version: 2,
+        };
+        assert_eq!(k.hear(shut), Need::Ask);
+        assert_eq!((k.closed(), k.ask().names), (true, 0), "o 1 não foi lido");
+        // enquanto a resposta não vem, o aviso do nome ainda pede
+        assert_eq!(k.hear(News::Names { version: 1 }), Need::Ask);
+        // a resposta que saiu antes do nome não o dá por lido
+        let of = |names: Option<&str>, names_version| Page {
+            names: names.map(|n| vec![(5, n.to_owned())]),
+            names_version,
+            closed: Some(names_version == 2),
+            ..Page::default()
+        };
+        assert_eq!(reply(&mut k, &of(None, 0)), Need::Nothing);
+        assert_eq!((k.closed(), k.ask().names), (true, 0));
+        assert_eq!(reply(&mut k, &of(Some("Corvo"), 2)), Need::Nothing);
+        assert_eq!(k.take().unwrap().seat.names, vec![(5, "Corvo".to_owned())]);
+        assert_eq!((k.closed(), k.ask().names), (true, 2));
+        // só então o aviso atrasado não diz mais nada
+        assert_eq!(k.hear(News::Names { version: 1 }), Need::Nothing);
+    }
+
     /// Quem diz é o banco, na versão dele. O de antes do aviso não diz, e isso não abre nem fecha nada.
     #[test]
     fn the_database_says_if_it_is_closed_and_its_silence_says_nothing() {
