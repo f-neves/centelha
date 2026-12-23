@@ -17,18 +17,18 @@ use super::{
 #[derive(Debug)]
 pub struct FakeServer {
     map_json: String,
-    state: RefCell<FakeState>,
+    pub(super) state: RefCell<FakeState>,
 }
 
 #[derive(Debug)]
-struct FakeState {
-    table: Table,
+pub(super) struct FakeState {
+    pub(super) table: Table,
     /// Os textos dos eventos, na ordem do histórico (o `eventos_desde` do desfazer).
-    log: Vec<String>,
+    pub(super) log: Vec<String>,
     /// As respostas já dadas, pelo identificador.
     answered: Vec<(String, String)>,
     /// As intenções recebidas, em ordem (para a P2).
-    received: Vec<String>,
+    pub(super) received: Vec<String>,
     /// As anotações: a peça, o texto e o último evento quando ela nasceu.
     notes: Vec<(u32, String, u64)>,
     /// Os nomes que os jogadores veem.

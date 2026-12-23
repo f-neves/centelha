@@ -431,10 +431,6 @@ fn proof_dir(out: &Path) -> PathBuf {
     out.with_file_name(name)
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "os passos da montagem do site em ordem; quebrar só pela lint espalharia a sequência"
-)]
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let root = repo_root();
     let options = parse(args, &root)?;

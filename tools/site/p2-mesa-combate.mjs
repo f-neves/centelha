@@ -168,6 +168,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     problem(`falta o pacote de prova em ${env.proofDir}: monte o site com \`cargo xtask site\``);
     return '';
   }
+  const { origin } = isPublished(viewer) ? env.server : env.proofServer;
   const wasmAsked = [];
   const fixturesAsked = [];
   // Os relógios da página mais depressa (a entrada `rede sem canal`): o pulso de 30 s vira 200 ms e a espera de 2 s
@@ -192,7 +193,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
       if (url.includes('/fixtures/')) fixturesAsked.push(url);
     });
-    const { page } = await env.openWithIslands(env.contextId, ctx, `${(isPublished(viewer) ? env.server : env.proofServer).origin}${base}${rel}${query}`, tab);
+    const { page } = await env.openWithIslands(env.contextId, ctx, `${origin}${base}${rel}${query}`, tab);
     return page;
   };
   const ev = (page, e) => page.eval(e);
@@ -846,7 +847,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o link: o navegador da prova pode não deixar copiar, e aí o registro o mostra
     await ev(page, "(() => { window.__copiado = null; navigator.clipboard.writeText = (t) => { window.__copiado = t; return Promise.resolve(); }; return true; })()");
     await press(page, 'mesa-link-jogador');
-    const link = `${env.server.origin}${base}mesa/jogador/?id=${COMBAT_ID}`;
+    const link = `${origin}${base}mesa/jogador/?id=${COMBAT_ID}`;
     if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(`Link do jogador copiado: ${link}`)})`, 5000)) || (await ev(page, 'window.__copiado')) !== link) problem(`o link copiado: ${JSON.stringify(await ev(page, 'window.__copiado'))}`);
     await ev(page, "(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('não')); return true; })()");
     await press(page, 'mesa-link-jogador');
