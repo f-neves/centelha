@@ -65,6 +65,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Forma (da peça no chão) | `Shape` | | no Grid, círculo ou cápsula; não confundir com a forma de criatura (`form`) |
 | Ao alcance | `within` | | no Grid, de borda a borda, a borda incluída |
 | Colado | `close` | | no Grid, a até 1 m de borda a borda (`is_close`) |
+| a colada (o que barra o caminho e já está junto da peça no começo dele) | `glued` | | ADR 0018, item 11: a menos de 1 cm de encostar; barra o ponto inteiro, e a peça pode sair dela. Não confundir com `Colado` (`close`) |
 | Área (de efeito, no Grid) | `Area` | | um molde do Arcano posto no chão |
 | Explosão / Leque / Linha (moldes) | `Burst` / `Fan` / `Line` | | `arcano.moldes.lista` |
 | faixa de dano da área (inteiro, metade, metade com teste, fora) | `AreaBand` (`Full`, `Half`, `Light`, `Out`) | | pela fração do corpo dentro |

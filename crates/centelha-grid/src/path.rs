@@ -142,11 +142,9 @@ pub fn check_path(
 }
 
 /// CB8 no ponto exato da ordem: se a peça de raio `radius`, andando em reta de `s` até o ponto a `w / full` do
-/// caminho de `s` a `e` (que não precisa cair num inteiro), não invade nenhum muro. É a conta de `check_path`
-/// (invade quem fica a menos de raio + espessura/2 do eixo; encostar pode), em frações: a menor distância entre o
-/// pedaço andado e o eixo é zero, se eles se cruzam, ou a de uma das quatro pontas ao outro segmento. Andar mais
-/// só aumenta o pedaço, então o resultado nunca volta a ser `true` quando `w` cresce. As contas cabem no `i128`:
-/// coordenadas até 2^16, `full` até 2^27 (o trecho mais longo do mapa em milésimos), produtos até cerca de 2^124.
+/// caminho de `s` a `e` (que não precisa cair num inteiro), não invade nenhum muro. É [`piece_free`] do começo
+/// do caminho até `w`. Andar mais só aumenta o pedaço, então o resultado nunca volta a ser `true` quando `w`
+/// cresce.
 pub(crate) fn prefix_free(
     radius: i32,
     s: Point,
@@ -155,12 +153,30 @@ pub(crate) fn prefix_free(
     full: u64,
     walls: &[Wall],
 ) -> bool {
-    let (f, w) = (i128::from(full.max(1)), i128::from(w.min(full)));
+    piece_free(radius, (s, e), (0, w), full, walls)
+}
+
+/// Se a peça de raio `radius`, andando em reta do ponto a `w0 / full` ao ponto a `w1 / full` do caminho de `s` a
+/// `e` (`w0 <= w1`, pontas que não precisam cair num inteiro), não invade nenhum muro. É a conta de `check_path`
+/// (invade quem fica a menos de raio + espessura/2 do eixo; encostar pode), em frações: a menor distância entre o
+/// pedaço andado e o eixo é zero, se eles se cruzam, ou a de uma das quatro pontas ao outro segmento. As contas
+/// cabem no `i128`: coordenadas até 2^16, `full` até 2^27 (o trecho mais longo do mapa em milésimos), produtos
+/// até cerca de 2^124.
+pub(crate) fn piece_free(
+    radius: i32,
+    (s, e): (Point, Point),
+    (w0, w1): (u64, u64),
+    full: u64,
+    walls: &[Wall],
+) -> bool {
+    let f = i128::from(full.max(1));
+    let (w1, w0) = (i128::from(w1.min(full)), i128::from(w0.min(w1.min(full))));
     let v = |p: Point| (i128::from(p.x()), i128::from(p.y()));
     let (sp, ep) = (v(s), v(e));
     let dir = (ep.0 - sp.0, ep.1 - sp.1);
-    // o ponto andado vezes `f`, e cada ponto inteiro vezes `f`
-    let pf = (sp.0 * f + dir.0 * w, sp.1 * f + dir.1 * w);
+    // as pontas do pedaço vezes `f`, e cada ponto inteiro vezes `f`
+    let p0 = (sp.0 * f + dir.0 * w0, sp.1 * f + dir.1 * w0);
+    let p1 = (sp.0 * f + dir.0 * w1, sp.1 * f + dir.1 * w1);
     let scaled = |p: (i128, i128)| (p.0 * f, p.1 * f);
     let sub = |p: (i128, i128), q: (i128, i128)| (p.0 - q.0, p.1 - q.1);
     let dot = |p: (i128, i128), q: (i128, i128)| p.0 * q.0 + p.1 * q.1;
@@ -172,54 +188,54 @@ pub(crate) fn prefix_free(
         let ab = sub(b, a);
         let den_ab = dot(ab, ab);
         // (1) o pedaço e o eixo se cruzam (fechados), nas coordenadas vezes `f`
-        let (sf, af, bf) = (scaled(sp), scaled(a), scaled(b));
+        let (af, bf) = (scaled(a), scaled(b));
         let side = |p: (i128, i128), q: (i128, i128), r: (i128, i128)| {
             cross(sub(q, p), sub(r, p)).signum()
         };
         let within = |p: (i128, i128), q: (i128, i128), r: (i128, i128)| {
             r.0 >= p.0.min(q.0) && r.0 <= p.0.max(q.0) && r.1 >= p.1.min(q.1) && r.1 <= p.1.max(q.1)
         };
-        let (o1, o2) = (side(sf, pf, af), side(sf, pf, bf));
-        let (o3, o4) = (side(af, bf, sf), side(af, bf, pf));
+        let (o1, o2) = (side(p0, p1, af), side(p0, p1, bf));
+        let (o3, o4) = (side(af, bf, p0), side(af, bf, p1));
         let cross_ok = if o1 == 0 && o2 == 0 && o3 == 0 && o4 == 0 {
-            within(sf, pf, af) || within(sf, pf, bf) || within(af, bf, sf) || within(af, bf, pf)
+            within(p0, p1, af) || within(p0, p1, bf) || within(af, bf, p0) || within(af, bf, p1)
         } else {
             o1 * o2 <= 0 && o3 * o4 <= 0
         };
         if cross_ok {
             return t2 <= 0;
         }
-        // (2) as pontas do pedaço ao eixo: `s` inteiro, e o ponto andado (vezes `f`)
-        let point_to_axis = |pf: (i128, i128), scale: i128| -> bool {
-            // `pf` é o ponto vezes `scale`; passa se 4·dist² >= twice²
-            let ap = sub(pf, (a.0 * scale, a.1 * scale));
+        // (2) as pontas do pedaço ao eixo (vezes `f`): passa se 4·dist² >= twice²
+        let point_to_axis = |pf: (i128, i128)| -> bool {
+            let ap = sub(pf, af);
             let t = dot(ap, ab);
             if den_ab == 0 || t <= 0 {
-                return 4 * dot(ap, ap) >= t2 * scale * scale;
+                return 4 * dot(ap, ap) >= t2 * f * f;
             }
-            if t >= den_ab * scale {
-                let bp = sub(pf, (b.0 * scale, b.1 * scale));
-                return 4 * dot(bp, bp) >= t2 * scale * scale;
+            if t >= den_ab * f {
+                let bp = sub(pf, bf);
+                return 4 * dot(bp, bp) >= t2 * f * f;
             }
-            4 * (dot(ap, ap) * den_ab - t * t) >= t2 * den_ab * scale * scale
+            4 * (dot(ap, ap) * den_ab - t * t) >= t2 * den_ab * f * f
         };
-        if !point_to_axis(sp, 1) || !point_to_axis(pf, f) {
+        if !point_to_axis(p0) || !point_to_axis(p1) {
             return false;
         }
-        // (3) as pontas do eixo ao pedaço: a projeção na reta da ordem, `u = dot(q - s, dir) / |dir|²`, presa
-        // entre 0 e `w / f`
+        // (3) as pontas do eixo ao pedaço: a projeção na reta da ordem a partir de `p0`, presa entre 0 e
+        // `w1 - w0` (em `|dir|²`)
         let den_d = dot(dir, dir);
         let end_to_piece = |q: (i128, i128)| -> bool {
-            let sq = sub(q, sp);
+            let sq = sub(scaled(q), p0);
             let u = dot(sq, dir);
             if den_d == 0 || u <= 0 {
-                return 4 * dot(sq, sq) >= t2;
+                return 4 * dot(sq, sq) >= t2 * f * f;
             }
-            if u * f >= w * den_d {
-                let pq = sub(scaled(q), pf);
+            if u >= (w1 - w0) * den_d {
+                let pq = sub(scaled(q), p1);
                 return 4 * dot(pq, pq) >= t2 * f * f;
             }
-            4 * (dot(sq, sq) * den_d - u * u) >= t2 * den_d
+            let c = cross(sq, dir);
+            4 * c * c >= t2 * den_d * f * f
         };
         end_to_piece(a) && end_to_piece(b)
     })
