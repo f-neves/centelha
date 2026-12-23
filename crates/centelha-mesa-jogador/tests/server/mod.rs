@@ -1,0 +1,98 @@
+//! O servidor de mentira dos testes do jogador: as respostas em fila, com as fixtures da mesa do motor, e a sessão em
+//! memória.
+
+#![allow(dead_code, reason = "cada arquivo de teste usa a sua parte")]
+
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::future::Future;
+use std::pin::pin;
+use std::rc::Rc;
+use std::task::{Context, Poll, Waker};
+
+use centelha_mesa_rede::session::Session;
+use centelha_supabase::{
+    Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
+};
+use serde_json::{Value, json};
+
+pub const URL: &str = "https://abc.supabase.co";
+pub const ANON: &str = "chave-publica";
+pub const COMBAT: &str = "00000000-0000-4000-8000-000000000145";
+pub const CANARY: &str = "canario-145";
+
+pub fn block_on<F: Future>(f: F) -> F::Output {
+    let mut f = pin!(f);
+    let mut cx = Context::from_waker(Waker::noop());
+    loop {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+}
+
+pub fn fixture(path: &str) -> Value {
+    let dir = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../centelha-grid/tests/fixtures/mesa"
+    );
+    serde_json::from_str(&std::fs::read_to_string(format!("{dir}/{path}")).unwrap()).unwrap()
+}
+
+/// O que `grid_abrir_do_jogador` devolve no passo dado da partida das fixtures, para o jogador 7.
+pub fn opened(step: &str) -> Value {
+    let v = &fixture(&format!("vistas/{step}.json"))["resposta"];
+    let map = &fixture("mapa-jogadores/47.json")["resposta"]["mapa"];
+    json!({
+        "combate": COMBAT,
+        "aseq": 12,
+        "nseq": 0,
+        "vista": v["vista"].to_string(),
+        "hash_visao": v["hash_visao"],
+        "aparencias": [],
+        "mapa": { "m": 1, "a": 0, "t": map.to_string() },
+        "eu": 7,
+    })
+}
+
+/// Uma resposta do servidor: o estado e o corpo, ou nada quando a rede caiu.
+pub type Reply = Option<(u16, String)>;
+
+/// O servidor: as respostas em ordem e os pedidos que chegaram.
+#[derive(Clone, Default)]
+pub struct Server {
+    pub replies: Rc<RefCell<VecDeque<Reply>>>,
+    pub asked: Rc<RefCell<Vec<Request>>>,
+}
+
+impl Transport for Server {
+    fn send(&self, r: Request) -> impl Future<Output = Result<Response, Error>> {
+        self.asked.borrow_mut().push(r);
+        let out = match self.replies.borrow_mut().pop_front().flatten() {
+            Some((status, body)) => Ok(Response {
+                status,
+                headers: Vec::new(),
+                body,
+            }),
+            None => Err(Error::transport("Failed to fetch")),
+        };
+        async move { out }
+    }
+
+    async fn sleep(&self, _: f64) {}
+}
+
+pub fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
+    let storage = MemoryStorage::new();
+    if logged {
+        storage.set(
+            &storage_key(&Config::new(URL, ANON)),
+            r#"{"access_token":"tok","refresh_token":"r","expires_at":4102444800,"token_type":"bearer","user":{"id":"u1"}}"#,
+        );
+    }
+    Session::new(URL, ANON, COMBAT, s.clone(), storage, || 1_800_000_000_000).unwrap()
+}
+
+pub fn ok(v: &Value) -> Reply {
+    Some((200, v.to_string()))
+}

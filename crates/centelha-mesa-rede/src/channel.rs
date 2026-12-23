@@ -82,9 +82,10 @@ pub enum Frame {
     },
     /// A resposta ao sinal de vida.
     Beat,
-    /// Um aviso do canal (`lote`, `aparencia`).
+    /// Um aviso do canal (`lote`, `mapa`, `aparencia`) e o que ele traz.
     Broadcast {
         event: String,
+        payload: Value,
     },
     /// Um erro de sistema do canal (a política recusou, a partição não existe, o token venceu).
     SystemError(String),
@@ -130,6 +131,11 @@ pub fn read_frame(text: &str, combat: &str) -> Frame {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned(),
+            payload: v
+                .get("payload")
+                .and_then(|p| p.get("payload"))
+                .cloned()
+                .unwrap_or_default(),
         },
         "system" if ours => {
             let p = v.get("payload");

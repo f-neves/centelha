@@ -158,7 +158,7 @@ impl Host for Master {
         });
     }
 
-    fn note(&self, text: Option<&str>) {
+    fn note(&self, text: Option<&'static str>) {
         screen::net_note(text);
     }
 

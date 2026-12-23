@@ -1,4 +1,4 @@
-//! A feature `prova` só acrescenta: o pacote de prova tem todo o código do publicado, mais o servidor de mentira. A
+//! A feature `prova` só acrescenta: o pacote de prova tem todo o código do publicado, mais o que é só das provas. A
 //! garantia vem daqui: ela só pode aparecer nestes lugares, sozinha ou com `test`, e nunca negada. Um `cfg` que tirasse ou
 //! trocasse código com ela faria a Prova 2 rodar outra tela que não a publicada.
 
@@ -12,6 +12,8 @@ const PLACES: &[(&str, usize)] = &[
     ("crates/centelha-grid-view/src/web/mesa.rs", 1),
     // a chamada dele, antes de abrir o combate de verdade
     ("crates/centelha-mesa-combate/src/browser.rs", 1),
+    // o hash da vista do jogador: a função e a chamada dela
+    ("crates/centelha-grid-view/src/web/player.rs", 2),
 ];
 /// As formas aceitas, sem os espaços.
 const FORMS: &[&str] = &[
@@ -22,6 +24,7 @@ const FORMS: &[&str] = &[
 const MANIFESTS: &[&str] = &[
     "crates/centelha-grid-view/Cargo.toml",
     "crates/centelha-mesa-combate/Cargo.toml",
+    "crates/centelha-mesa-jogador/Cargo.toml",
 ];
 
 /// O que está errado num arquivo (`rel`, com barras), ou nada.
@@ -142,7 +145,7 @@ mod tests {
         );
         assert!(problem("crates/x/Cargo.toml", "x = { features = [\"prova\"] }").is_some());
         assert!(problem("crates/x/Cargo.toml", "y = [\"centelha-grid-view/prova\"]").is_some());
-        assert_eq!(problem(MANIFESTS[0], "prova = [\"mestre\"]"), None);
+        assert_eq!(problem(MANIFESTS[0], "prova = []"), None);
         assert_eq!(
             problem("crates/x/Cargo.toml", "description = \"a prova 2\""),
             None

@@ -9,116 +9,34 @@
     reason = "arquivo de teste: a falha do teste é o aviso"
 )]
 
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::future::Future;
-use std::pin::pin;
-use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
+mod server;
 
 use centelha_mesa_jogador::open::{Closed, NO_COMBAT, open};
-use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER, Session};
-use centelha_supabase::{
-    Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
-};
+use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER};
 use serde_json::{Value, json};
-
-const URL: &str = "https://abc.supabase.co";
-const ANON: &str = "chave-publica";
-const COMBAT: &str = "00000000-0000-4000-8000-000000000145";
-const CANARY: &str = "canario-145";
-
-fn block_on<F: Future>(f: F) -> F::Output {
-    let mut f = pin!(f);
-    let mut cx = Context::from_waker(Waker::noop());
-    loop {
-        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
-            return v;
-        }
-    }
-}
-
-fn fixture(path: &str) -> Value {
-    let dir = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../centelha-grid/tests/fixtures/mesa"
-    );
-    serde_json::from_str(&std::fs::read_to_string(format!("{dir}/{path}")).unwrap()).unwrap()
-}
-
-/// O que `grid_abrir_do_jogador` devolve no passo dado da partida das fixtures, para o jogador 7.
-fn opened(step: &str) -> Value {
-    let v = &fixture(&format!("vistas/{step}.json"))["resposta"];
-    let map = &fixture("mapa-jogadores/47.json")["resposta"]["mapa"];
-    json!({
-        "combate": COMBAT,
-        "aseq": 12,
-        "nseq": 0,
-        "vista": v["vista"].to_string(),
-        "hash_visao": v["hash_visao"],
-        "aparencias": [],
-        "mapa": { "m": 1, "a": 0, "t": map.to_string() },
-        "eu": 7,
-    })
-}
-
-/// Uma resposta do servidor: o estado e o corpo, ou nada quando a rede caiu.
-type Reply = Option<(u16, String)>;
-
-/// O servidor: as respostas em ordem e os pedidos que chegaram.
-#[derive(Clone, Default)]
-struct Server {
-    replies: Rc<RefCell<VecDeque<Reply>>>,
-    asked: Rc<RefCell<Vec<Request>>>,
-}
-
-impl Transport for Server {
-    fn send(&self, r: Request) -> impl Future<Output = Result<Response, Error>> {
-        self.asked.borrow_mut().push(r);
-        let out = match self.replies.borrow_mut().pop_front().flatten() {
-            Some((status, body)) => Ok(Response {
-                status,
-                headers: Vec::new(),
-                body,
-            }),
-            None => Err(Error::transport("Failed to fetch")),
-        };
-        async move { out }
-    }
-
-    async fn sleep(&self, _: f64) {}
-}
-
-fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
-    let storage = MemoryStorage::new();
-    if logged {
-        storage.set(
-            &storage_key(&Config::new(URL, ANON)),
-            r#"{"access_token":"tok","refresh_token":"r","expires_at":4102444800,"token_type":"bearer","user":{"id":"u1"}}"#,
-        );
-    }
-    Session::new(URL, ANON, COMBAT, s.clone(), storage, || 1_800_000_000_000).unwrap()
-}
+use server::{CANARY, COMBAT, Reply, Server, URL, block_on, fixture, ok, opened, session};
 
 /// Abre com as respostas dadas; devolve também quantas vezes perguntou.
 fn run(replies: &[Reply]) -> (Result<Vec<String>, Closed>, usize) {
     let s = Server::default();
     s.replies.borrow_mut().extend(replies.iter().cloned());
-    let out = block_on(open(&session(&s, true)))
-        .map(|seat| seat.ids().into_iter().map(|i| seat.label(i)).collect());
+    let out = block_on(open(&session(&s, true))).map(|k| {
+        k.seat()
+            .ids()
+            .into_iter()
+            .map(|i| k.seat().label(i))
+            .collect()
+    });
     let n = s.asked.borrow().len();
     (out, n)
-}
-
-fn ok(v: &Value) -> Reply {
-    Some((200, v.to_string()))
 }
 
 #[test]
 fn the_combat_opens_with_one_call_of_the_player() {
     let s = Server::default();
     s.replies.borrow_mut().push_back(ok(&opened("43")));
-    let seat = block_on(open(&session(&s, true))).unwrap();
+    let opened = block_on(open(&session(&s, true))).unwrap();
+    let seat = opened.seat();
     let asked = s.asked.borrow();
     assert_eq!(asked.len(), 1);
     assert_eq!(
@@ -226,7 +144,8 @@ fn without_a_number_one_only_watches_and_a_blank_name_is_no_name() {
     v["aparencias"] = json!(numbers);
     let s = Server::default();
     s.replies.borrow_mut().push_back(ok(&v));
-    let seat = block_on(open(&session(&s, true))).unwrap();
+    let opened = block_on(open(&session(&s, true))).unwrap();
+    let seat = opened.seat();
     assert!(seat.watching() && !seat.has_piece());
     let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
     assert!(labels.contains(&"Desconhecido".to_owned()), "{labels:?}");
@@ -257,7 +176,8 @@ fn a_field_nobody_knows_and_a_name_of_nobody_go_nowhere() {
     ]);
     let s = Server::default();
     s.replies.borrow_mut().push_back(ok(&v));
-    let seat = block_on(open(&session(&s, true))).unwrap();
+    let opened = block_on(open(&session(&s, true))).unwrap();
+    let seat = opened.seat();
     let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
     assert!(labels.contains(&"Lobo".to_owned()), "{labels:?}");
     assert!(!labels.join(" ").contains(CANARY));
@@ -286,7 +206,8 @@ fn a_hidden_name_is_nowhere_on_the_player_screen() {
         v["aparencias"] = json!([hidden]);
         let s = Server::default();
         s.replies.borrow_mut().push_back(ok(&v));
-        let seat = block_on(open(&session(&s, true))).unwrap();
+        let opened = block_on(open(&session(&s, true))).unwrap();
+        let seat = opened.seat();
         let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
         assert_eq!(labels, plain);
         assert!(!format!("{seat:?}").contains(CANARY), "{hidden}");
