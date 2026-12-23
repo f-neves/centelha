@@ -11,8 +11,8 @@ use centelha_engine::ticks::{BookLine, creature_line};
 use serde_json::{Map, Value, json};
 
 use crate::piece::{
-    Paces, PieceAttack, PieceError, PieceNumbers, Tables, WithoutReach, answer, centimeters, kilos,
-    tables, whole,
+    Paces, PieceAttack, PieceError, PieceNumbers, SWARM_RADIUS_CM, Tables, WithoutReach, answer,
+    centimeters, centimeters_up, kilos, tables, whole,
 };
 
 /// A tabela que o `build.rs` tira de `content/data/bestiario/`.
@@ -76,6 +76,7 @@ impl Tables {
             height: Some(number("altura")?),
             length: c.get("comprimento").and_then(Value::as_f64),
         };
+        let swarm = c.get("enxame") == Some(&Value::Bool(true));
         Ok(PieceNumbers {
             wits: whole(number("raciocinio")?, "Raciocínio")?,
             alertness: whole(number("prontidao")?, "Prontidão")?,
@@ -87,9 +88,14 @@ impl Tables {
             },
             mode: text("modo").to_owned(),
             support: text("apoio").to_owned(),
-            height: centimeters(number("altura")?, "altura")?.max(1),
+            radius: if swarm {
+                SWARM_RADIUS_CM
+            } else {
+                centimeters_up(number("largura")?, 2, "largura")?.max(1)
+            },
+            height: centimeters_up(number("altura")?, 1, "altura")?.max(1),
             assumed_height: false,
-            swarm: c.get("enxame") == Some(&Value::Bool(true)),
+            swarm,
             overhead_lift: kilos(overhead_lift(rules, lifted))?,
             reach: self.piece_reach(&attacks, &body)?,
             attacks,

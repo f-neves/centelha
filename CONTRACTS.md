@@ -527,7 +527,9 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Os avisos** são o que a peça não sabe e o Mestre decide: `altura_padrao`, `passos_de_outro_modo` (com `modo`), `sem_ataque`, `sem_alcance`, `ataque_sem_alcance` e `ataque_sem_regua` (com `ataque`), e `corpo_de_um_individuo` (o enxame).
 
-**Os valores provisórios** moram em `piece.rs`: `BASE_RADIUS_CM` (25) e `DEFAULT_HEIGHT_CM` (170).
+**O `raio` da base** é a metade da largura do corpo, para cima, no mínimo 1 cm. O enxame tem 23 cm (`SWARM_RADIUS_CM`): a porção que enche o espaço de um Médio conta como Médio. Quem não tem largura na ficha (o personagem) fica com o do Tamanho da Raça (`radius_of`): Pequeno 15, Médio 23. A peça comprida ainda é um círculo: a cápsula espera o motor do Tick.
+
+**A `altura`** é a do corpo, para cima, no mínimo 1 cm. O personagem sem altura na ficha fica com o meio da faixa que o livro dá à Raça (`height_of`), ou com 170 cm se ela não tem faixa (o humano e o meio-orc), com o aviso `altura_padrao`.
 
 **Monta:** `cargo xtask fichas` grava em `target/fichas/pkg/`. O `build.rs` tira de `content/data/` as tabelas embutidas a cada compilação. O teto fica em `tools/ci/tetos-fichas.json`.
 

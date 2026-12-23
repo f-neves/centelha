@@ -4,6 +4,7 @@ use std::fmt;
 use std::sync::OnceLock;
 
 use centelha_data::Weapon;
+use centelha_data::bestiary::Size;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
@@ -21,10 +22,38 @@ const MAX_WHOLE: f64 = 1_000_000.0;
 /// Em metros.
 const MAX_HEIGHT: f64 = 10.0;
 
-/// O raio da base de toda peça, em centímetros. Provisório: o livro ainda não diz a base de cada Tamanho.
-pub const BASE_RADIUS_CM: u32 = 25;
-/// A altura da peça cuja ficha não diz a sua, em centímetros. Provisória, como o raio.
+/// O raio da porção de um enxame, em centímetros: a que enche o espaço de um Médio conta como Médio.
+pub const SWARM_RADIUS_CM: u32 = 23;
+/// A altura de quem não a diz na ficha e cuja Raça não tem faixa no livro (o humano, o meio-orc), em centímetros.
 pub const DEFAULT_HEIGHT_CM: u32 = 170;
+
+/// O raio da base de quem não tem a largura na ficha, em centímetros, pelo Tamanho: a metade da largura mediana do
+/// bestiário.
+pub fn radius_of(size: Size) -> u32 {
+    match size {
+        Size::Minuscule => 2,
+        Size::Tiny => 6,
+        Size::Small => 15,
+        Size::Medium => 23,
+        Size::Large => 40,
+        Size::Huge => 75,
+        Size::Immense => 120,
+        Size::Colossal => 230,
+    }
+}
+
+/// A altura de quem não a diz na ficha, em centímetros: o meio da faixa da Raça no livro (`racas.md`).
+pub fn height_of(ancestry: &str) -> u32 {
+    match ancestry {
+        "anao" => 135,
+        "elfo" => 155,
+        "gnomo" => 115,
+        "halfling" => 100,
+        "meio-elfo" => 175,
+        "orc" => 205,
+        _ => DEFAULT_HEIGHT_CM,
+    }
+}
 
 macro_rules! content {
     ($file:literal) => {
@@ -124,9 +153,12 @@ pub struct PieceNumbers {
     pub mode: String,
     /// `bipede`, `quadrupede` ou `outro`.
     pub support: String,
-    /// Em centímetros, no mínimo 1 (o Grid não aceita a peça sem altura).
+    /// O raio da base, em centímetros, no mínimo 1: a metade da largura do corpo. Sem ela, o do Tamanho
+    /// ([`radius_of`]).
+    pub radius: u32,
+    /// Em centímetros, para cima, no mínimo 1 (o Grid não aceita a peça sem altura).
     pub height: u32,
-    /// A ficha não diz a altura, e entrou a [`DEFAULT_HEIGHT_CM`].
+    /// A ficha não diz a altura, e entrou a da Raça ([`height_of`]).
     pub assumed_height: bool,
     /// O enxame: a altura e o alcance da fonte são os de um indivíduo só.
     pub swarm: bool,
@@ -184,9 +216,14 @@ impl Tables {
             run: centimeters(terms.movement.run.result, "Corrida")?,
         };
         let written = height(self.sheet.catalog(), sheet)
-            .map(|h| centimeters(h, "altura"))
+            .map(|h| centimeters_up(h, 1, "altura"))
             .transpose()?;
-        let height = written.unwrap_or(DEFAULT_HEIGHT_CM).max(1);
+        let ancestry = self
+            .sheet
+            .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null));
+        let height = written
+            .unwrap_or_else(|| ancestry.map_or(DEFAULT_HEIGHT_CM, |a| height_of(&a.id)))
+            .max(1);
         let body = ReachBody {
             support: Some("bipede"),
             height: Some(f64::from(height) / 100.0),
@@ -200,6 +237,7 @@ impl Tables {
             paces,
             mode: "terra".into(),
             support: "bipede".into(),
+            radius: radius_of(ancestry.and_then(|a| a.size).unwrap_or(Size::Medium)),
             height,
             assumed_height: written.is_none(),
             swarm: false,
@@ -281,6 +319,16 @@ pub(crate) fn centimeters(meters: f64, what: &'static str) -> Result<u32, PieceE
     whole(js::round(meters * 100.0), what)
 }
 
+/// Metros divididos por `parts`, em centímetros inteiros, para cima. A conta passa por décimos de milímetro inteiros: o
+/// menor corpo do bestiário tem 1,5 mm, e o erro do `f64` não sobe um centímetro.
+pub(crate) fn centimeters_up(
+    meters: f64,
+    parts: u32,
+    what: &'static str,
+) -> Result<u32, PieceError> {
+    Ok(whole(js::round(meters * 10_000.0), what)?.div_ceil(100 * parts))
+}
+
 /// Quilos inteiros, para baixo; o negativo é zero.
 pub(crate) fn kilos(kg: f64) -> Result<u32, PieceError> {
     whole(js::max(0.0, kg).floor(), "levantar acima da cabeça")
@@ -345,7 +393,7 @@ fn to_json(n: &PieceNumbers) -> Value {
         "prontidao": n.alertness,
         "destreza": n.dexterity,
         "passos": {"batalha": n.paces.battle, "arranque": n.paces.dash, "corrida": n.paces.run},
-        "raio": BASE_RADIUS_CM,
+        "raio": n.radius,
         "altura": n.height,
         "apoio": n.support,
         "fah": n.overhead_lift,

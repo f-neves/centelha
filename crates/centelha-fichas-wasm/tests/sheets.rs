@@ -9,9 +9,10 @@
 
 use std::collections::BTreeMap;
 
+use centelha_data::bestiary::Size;
 use centelha_engine::sheet::overhead_lift;
 use centelha_fichas_wasm::piece::{
-    BASE_RADIUS_CM, DEFAULT_HEIGHT_CM, MAX_SHEET_BYTES, Tables, from_sheet_json,
+    DEFAULT_HEIGHT_CM, MAX_SHEET_BYTES, Tables, from_sheet_json, height_of, radius_of,
 };
 use serde_json::{Value, json};
 
@@ -124,9 +125,11 @@ fn the_piece_has_the_numbers_the_site_shows() {
         if ranged {
             count("a distância");
         }
-        assert_eq!(int(&n["raio"]), f64::from(BASE_RADIUS_CM), "{id}");
+        let race = s["ficha"]["raca"].as_str().unwrap_or("");
+        let small = ["gnomo", "halfling"].contains(&race);
+        assert_eq!(int(&n["raio"]), if small { 15.0 } else { 23.0 }, "{id}");
         if warned(&n, "altura_padrao") {
-            assert_eq!(int(&n["altura"]), f64::from(DEFAULT_HEIGHT_CM), "{id}");
+            assert_eq!(int(&n["altura"]), f64::from(height_of(race)), "{id}");
             count("sem altura");
         } else {
             count("com altura");
@@ -195,6 +198,71 @@ fn the_height_comes_from_the_body_or_from_the_text() {
         assert_eq!(n.height, expected.unwrap_or(DEFAULT_HEIGHT_CM), "{text}");
         assert_eq!(warned(&ask(&v), "altura_padrao"), expected.is_none());
     }
+}
+
+/// Sem a altura na ficha, vale o meio da faixa que o livro dá à Raça; sem faixa, 1,70 m. O raio é o do Tamanho dela. A
+/// faixa se lê do capítulo: se o livro mudar, este teste avisa.
+#[test]
+fn the_ancestry_gives_the_height_and_the_base_the_sheet_lacks() {
+    let chapter = include_str!("../../../content/chapters/racas.md");
+    let races: Value =
+        serde_json::from_str(include_str!("../../../content/data/racas.json")).unwrap();
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({});
+    v["id"]["altura"] = json!("");
+    let mut without_band = Vec::new();
+    for race in races.as_array().unwrap() {
+        let (id, name) = (race["id"].as_str().unwrap(), race["nome"].as_str().unwrap());
+        let section = chapter
+            .split("\n### ")
+            .find(|s| {
+                s.lines()
+                    .next()
+                    .is_some_and(|l| l.trim().eq_ignore_ascii_case(name))
+            })
+            .unwrap_or("");
+        let expected = band(section).unwrap_or_else(|| {
+            without_band.push(id);
+            DEFAULT_HEIGHT_CM
+        });
+        v["raca"] = json!(id);
+        let n = ask(&v);
+        assert_eq!(n["altura"], expected, "{id}: {n}");
+        assert!(warned(&n, "altura_padrao"), "{id}");
+        let radius = match race["porte"].as_str().unwrap() {
+            "pequeno" => 15,
+            "medio" => 23,
+            other => panic!("{id}: {other}"),
+        };
+        assert_eq!(n["raio"], radius, "{id}");
+    }
+    assert_eq!(without_band, ["humano", "meio-orc"]);
+    // a Raça que não existe
+    v["raca"] = json!("nenhuma");
+    let n = ask(&v);
+    assert_eq!((&n["altura"], &n["raio"]), (&json!(170), &json!(23)));
+    let table = Size::ALL.map(radius_of);
+    assert_eq!(table, [2, 6, 15, 23, 40, 75, 120, 230]);
+}
+
+/// O meio da faixa de altura em metros do texto da Raça (`**1,20 a 1,50 m**`, `**1,40–1,70 m**`, `**80 cm a 1,20 m**`),
+/// em centímetros.
+fn band(section: &str) -> Option<u32> {
+    let number = |t: &str| -> Option<f64> {
+        let t = t.trim();
+        let (digits, scale) = match t.strip_suffix(" cm") {
+            Some(cm) => (cm, 1.0),
+            None => (t.strip_suffix(" m").unwrap_or(t), 100.0),
+        };
+        Some(digits.replace(',', ".").parse::<f64>().ok()? * scale)
+    };
+    section
+        .split("**")
+        .filter(|b| b.ends_with(" m"))
+        .find_map(|b| {
+            let (low, high) = b.split_once(" a ").or_else(|| b.split_once('\u{2013}'))?;
+            Some(((number(low)? + number(high)?) / 2.0).round() as u32)
+        })
 }
 
 /// Um bípede de 1,70 m alcança 68 cm; cada arma soma o que a ponta passa da mão (`combate.alcance.corpoACorpo`), e a

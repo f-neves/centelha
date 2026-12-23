@@ -16,7 +16,6 @@ use centelha_data::{
 use centelha_engine::creature::{Tables, derive};
 use centelha_engine::sheet::overhead_lift;
 use centelha_fichas_wasm::creature::{from_creature_id, ids};
-use centelha_fichas_wasm::piece::BASE_RADIUS_CM;
 use centelha_grid::board::Intent;
 use centelha_grid::board::wire::intent_from_json;
 use serde_json::{Value, json};
@@ -51,6 +50,17 @@ const ONLY_THE_BODY: [(&str, f64); 3] = [
     ("arconte-lanterna", 18.0),
     ("ra-venenosa", 1.0),
     ("sapo", 3.0),
+];
+
+/// O raio de algumas criaturas, em centímetros, contado à mão: do menor corpo ao maior, e um enxame.
+const KNOWN_BASES: [(&str, f64); 7] = [
+    ("doninha", 2.0),
+    ("goblin", 15.0),
+    ("orc", 25.0),
+    ("cavalo", 31.0),
+    ("aboleth", 43.0),
+    ("kraken", 480.0),
+    ("enxame-de-ratos", 23.0),
 ];
 
 fn data(name: &str) -> PathBuf {
@@ -96,6 +106,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
     let files = std::fs::read_dir(data("bestiario")).unwrap().count();
     assert_eq!((ids.len(), site.len()), (files, files));
 
+    let mut bases = Vec::new();
     let (mut without, mut without_reach, mut only_body) = (Vec::new(), Vec::new(), Vec::new());
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
     for id in ids {
@@ -123,10 +134,22 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
                 &format!("{id} {pace}"),
             );
         }
-        let height = (num(&source["corpo"]["altura"]) * 100.0).round().max(1.0);
+        // para cima, com folga para o erro do f64 (a fonte tem no máximo quatro casas)
+        let up = |v: &Value, parts: f64| {
+            let cm = num(v) * 100.0 / parts;
+            (cm - 1e-6).ceil().max(1.0)
+        };
+        let height = up(&source["corpo"]["altura"], 1.0);
         assert_eq!(num(&n["altura"]), height, "{id}: a altura");
         assert_eq!(n["apoio"], source["corpo"]["apoio"], "{id}");
-        assert_eq!(n["raio"], BASE_RADIUS_CM, "{id}");
+        let swarm = !source["enxame"].is_null();
+        let radius = if swarm {
+            23.0
+        } else {
+            up(&source["corpo"]["largura"], 2.0)
+        };
+        assert_eq!(num(&n["raio"]), radius, "{id}: o raio");
+        bases.push((id, num(&n["raio"])));
         let lifted = derive(&tables, &parse_creature(&text).unwrap()).lifted_weight;
         let overhead = overhead_lift(&sheet_rules, lifted.unwrap_or(0.0)).floor();
         assert_eq!(num(&n["fah"]), overhead, "{id}: acima da cabeça");
@@ -190,6 +213,9 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
             warned.insert(0, json!({"codigo": "corpo_de_um_individuo"}));
         }
         assert_eq!(n["avisos"], Value::Array(warned), "{id}: os avisos");
+    }
+    for known in KNOWN_BASES {
+        assert!(bases.contains(&known), "{known:?}");
     }
     let without: Vec<(&str, &str)> = without.iter().map(|(c, a)| (*c, a.as_str())).collect();
     assert_eq!(without, WITHOUT_MEASURE);
