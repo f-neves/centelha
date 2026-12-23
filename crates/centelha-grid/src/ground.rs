@@ -746,7 +746,8 @@ pub struct JumpDown {
     pub segment: u32,
     /// A beira: onde a peça pararia sem saltar, o último ponto inteiro antes da divisa.
     pub edge: Point,
-    /// O pouso: o primeiro ponto inteiro do trecho depois da divisa, já no nível de baixo.
+    /// O pouso: o primeiro ponto inteiro do trecho depois da divisa que serve ([`Ground::check_climb_jump`]), já no
+    /// nível de baixo e abaixo da beira.
     pub land: Point,
     /// A altura da queda, em cm: [`Ground::fall_height`] do chão exato do nível de cima, na divisa, ao pouso.
     pub height: i32,
@@ -1041,8 +1042,10 @@ impl Ground {
     ///
     /// Os pontos inteiros são os do Tick: o ponto a `w / full` do trecho, em milésimos de centímetro, arredondado
     /// para o lado do começo. A beira é o último deles, até a divisa, cuja reta do começo do trecho passa andando;
-    /// o pouso, o primeiro depois da divisa (no milésimo andado) cuja reta do começo do trecho salta uma divisa e
-    /// fica, de lá até ele, no nível de baixo. O pouso é procurado em até 256 pontos depois da divisa.
+    /// o pouso, o primeiro depois da divisa (no milésimo andado) cuja reta do começo do trecho salta entre os mesmos
+    /// dois níveis da descida que barra o caminho e fica, de lá até ele, no nível de baixo, com o chão abaixo da beira.
+    /// O pouso é procurado em até 256 pontos depois da divisa. A altura é a do pé na divisa do caminho, e não na da
+    /// reta até o pouso, ao chão do pouso.
     pub fn check_climb_jump(
         &self,
         height: i32,
@@ -1081,9 +1084,9 @@ impl Ground {
     }
 
     /// O pouso do salto no trecho `a-b` de `full` milésimos, cuja divisa exata está logo depois do milésimo
-    /// `from`: o primeiro ponto inteiro ([`lerp`]) depois dele, até o milésimo `until`, cuja reta desde `a` salta e pousa nele
-    /// ([`Ground::jump_to`]) entre os mesmos dois níveis da divisa, com o chão abaixo da beira, e que `ok` aceita. Olha no máximo `LANDING_TRIES` pontos. Devolve o milésimo, o ponto
-    /// e o pé na beira (cm).
+    /// `from`: o primeiro ponto inteiro ([`lerp`]) depois dele, até o milésimo `until`, cuja reta desde `a` salta e
+    /// pousa nele ([`Ground::jump_to`]) entre os mesmos dois níveis da divisa, com o chão abaixo da beira, e que `ok`
+    /// aceita. Olha no máximo `LANDING_TRIES` pontos. Devolve o milésimo, o ponto e o pé na beira (cm).
     pub(crate) fn landing(
         &self,
         height: i32,

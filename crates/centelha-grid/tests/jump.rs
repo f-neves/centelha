@@ -388,10 +388,10 @@ fn along(a: (i32, i32), b: (i32, i32), q: Point) -> i64 {
     i64::from(q.x() - a.0) * i64::from(b.0 - a.0) + i64::from(q.y() - a.1) * i64::from(b.1 - a.1)
 }
 
-/// O salto é o da descida que barra a rota. A rota de (37, 28) a (-3, -18) entra na rampa descendo 17 cm, no limite
+/// O salto é o da descida que barra a rota. A rota de (37, 28) a (-3, -18) entra na rampa descendo 16 cm, o limite
 /// da peça de 14 cm, e só barra adiante, ao cair no triângulo. A reta até (3, -12), o primeiro ponto inteiro depois
-/// dali, já barraria na entrada da rampa: não é o mesmo salto. O pouso é (1, -13), dentro do
-/// triângulo, 18 cm abaixo da beira.
+/// dali, sai um pouco torta, desce 17 cm na entrada da rampa e barraria nela: não é o mesmo salto. O pouso é (1, -13),
+/// dentro do triângulo, 18 cm abaixo da beira.
 #[test]
 fn the_landing_is_past_the_drop_that_stops_the_route() {
     let ramp = Slope::Ramp {
@@ -417,6 +417,74 @@ fn the_landing_is_past_the_drop_that_stops_the_route() {
         height: 18,
     };
     assert_eq!(g.check_climb_jump(14, &route), Ok(Some(jump)));
+}
+
+/// Os dois níveis contam, e não só o de baixo. A rota de (-14, 17) a (29, 0) cruza a ponta do triângulo de cima, a -4,
+/// e barra ao cair dele no de baixo, a -20. A reta até (8, 9) já cairia do chão 0 no de baixo, sem passar pela ponta.
+#[test]
+fn the_landing_counts_the_level_above() {
+    let g = Ground::new(vec![
+        flat(vec![p(38, 16), p(1, 3), p(20, 22)], -4),
+        flat(vec![p(8, -5), p(17, 10), p(6, 25)], -20),
+    ]);
+    let jump = JumpDown {
+        segment: 0,
+        edge: p(7, 9),
+        land: p(8, 8),
+        height: 16,
+    };
+    assert_eq!(
+        g.check_climb_jump(8, &[p(-14, 17), p(29, 0)]),
+        Ok(Some(jump))
+    );
+}
+
+/// A altura sai do pé na divisa da rota. A de (6, 8) a (-1, 5) desce uma rampa e cai dela a 25 cm do chão; a reta até o
+/// pouso, (0, 6), sai da rampa noutro ponto, a 24 cm.
+#[test]
+fn the_height_is_from_the_foot_on_the_route() {
+    let ramp = Slope::Ramp {
+        from: p(-3, 17),
+        z_from: 7,
+        to: p(9, 7),
+        z_to: 36,
+    };
+    let g = Ground::new(vec![GroundLevel::new(
+        vec![p(1, 3), p(-7, 32), p(27, 18)],
+        ramp,
+    )]);
+    let jump = JumpDown {
+        segment: 0,
+        edge: p(1, 6),
+        land: p(0, 6),
+        height: 25,
+    };
+    assert_eq!(g.check_climb_jump(19, &[p(6, 8), p(-1, 5)]), Ok(Some(jump)));
+}
+
+/// A beira diante de um muro também é exata: descendo a rampa, a peça chega a (18, 0), o último ponto antes do muro, e
+/// não para em (17, 0) porque o passo pulou o último milésimo.
+#[test]
+fn the_tick_reaches_the_wall_down_a_ramp() {
+    let ramp = Slope::Ramp {
+        from: p(28, 2),
+        z_from: -19,
+        to: p(5, 4),
+        z_to: 6,
+    };
+    let g = Ground::new(vec![GroundLevel::new(rect(14, -9, 35, 7), ramp)]);
+    let walls = [Wall::new(p(29, -19), p(20, 0), 4).unwrap_or_else(|_| bad("muro"))];
+    let mut piece = body(7, 0);
+    piece.height = 38;
+    piece.radius = 0;
+    let bodies = BTreeMap::from([(1, piece)]);
+    let field = Field {
+        walls: &walls,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    let out = resolve_tick_full(&bodies, &order((28, 0), 5_000, false), field);
+    assert_eq!(out.positions[&1], p(18, 0));
 }
 
 /// O pouso fica abaixo da beira. A rota de (24, 52) a (25, -2) barra ao cair do chão 0 na rampa, em y = 50, e só o fim

@@ -216,8 +216,8 @@ struct Track {
     /// O trecho da ordem de cada trecho do trajeto (os pontos repetidos em seguida não fazem trecho).
     src: Vec<u32>,
     cap: u64,
-    /// A beira de uma descida: o gasto que chega a ela, o trecho e o milésimo andado, o último antes da divisa. Sem
-    /// ele, o gasto em milésimos inteiros pode pular esse milésimo.
+    /// A beira do que barra o trajeto (muro ou chão): o gasto que chega a ela, o trecho e o milésimo andado, o último
+    /// que passa. Sem ela, o gasto em milésimos inteiros pode pular esse milésimo, numa rampa que desce.
     brink: Option<(u64, usize, u64)>,
     speed_millis: u64,
     /// O salto, quando a peça o declarou e tem passo para chegar ao pouso: o teto é então o gasto até o pouso.
@@ -456,7 +456,7 @@ impl Track {
                     .map(|(g, _)| (g, by_walls.unwrap_or(leg.full)));
                 w.map(|w| (i, w, leap))
             });
-        if let Some((li, lw, leap)) = limit {
+        if let Some((li, lw, _)) = limit {
             let passes = |spent: u64| {
                 self.locate(spent)
                     .is_none_or(|(i, walked)| i < li || (i == li && walked <= lw))
@@ -473,8 +473,8 @@ impl Track {
                     }
                 }
                 cap = lo;
-                // a beira da descida: o passo que chega a ela anda até o último milésimo antes da divisa
-                if leap.is_some() && self.locate(cap).is_some_and(|(i, _)| i == li) {
+                // a beira do que barra: o passo que chega a ela anda até o último milésimo que passa
+                if self.locate(cap).is_some_and(|(i, _)| i == li) {
                     self.brink = Some((cap, li, lw));
                 }
             }
