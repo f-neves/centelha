@@ -847,6 +847,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     };
     if (!(await choose(page, 2))) return '';
     if ((await label()) !== 'Escolhida: Peça 2 · Beto · entra no Tick 2.') problem(`o rótulo de quem não entrou: ${JSON.stringify(await label())}`);
+    // a fita já mostra a entrada: a coluna do nome fica sem ela, e nada sai cortado
+    const rows = JSON.parse(await ev(page, "JSON.stringify([...document.querySelectorAll('#mesa-fita th.fita-quem')].map((e) => [e.textContent, e.scrollWidth > e.clientWidth]))"));
+    if (JSON.stringify(rows) !== JSON.stringify([['Peça 1 · Ana', false], ['Peça 2 · Beto', false], ['Peça 3', false]])) problem(`os nomes na fita: ${JSON.stringify(rows)}`);
     let r = await ruler(2, -100);
     if (!r) return '';
     const early = 'peça 2 só entra na luta no Tick 2. Feche o Tick até chegar lá';

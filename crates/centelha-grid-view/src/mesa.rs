@@ -150,7 +150,13 @@ impl Table {
             Some(Owner::Player(n)) => self.people.player(n).unwrap_or_default(),
             _ => self.people.name(id),
         };
-        let mut t = label(id, who, self.hidden(id), self.ally(id));
+        label(id, who, self.hidden(id), self.ally(id))
+    }
+
+    /// O mesmo rótulo, com o Tick em que a peça entra na luta, se ela ainda não entrou. A fita usa o outro: ela já
+    /// mostra a entrada, e a coluna do nome é estreita.
+    pub fn full_label(&self, id: u32) -> String {
+        let mut t = self.label(id);
         if let Some(tick) = self.enters_at(id) {
             t.push_str(&format!(" · entra no Tick {tick}"));
         }
@@ -981,7 +987,7 @@ pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
 
 /// A cena do combate do Mestre: o mapa inteiro, com o rótulo provisório de cada peça.
 pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
-    combat::scene_of(table.board(), table.map(), &|id| table.label(id), arts)
+    combat::scene_of(table.board(), table.map(), &|id| table.full_label(id), arts)
 }
 
 /// O rótulo da peça: o número do motor, o jogador dono dela ou o nome que os jogadores veem (`who`), e se ela está escondida ou é aliada (com as intenções à vista do grupo ou não).

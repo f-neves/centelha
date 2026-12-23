@@ -967,7 +967,7 @@ impl Mesa {
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
                 || "Nenhuma peça escolhida.".to_owned(),
-                |id| format!("Escolhida: {}.", self.table.label(id)),
+                |id| format!("Escolhida: {}.", self.table.full_label(id)),
             );
             el.set_text_content(Some(&text));
         }

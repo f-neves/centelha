@@ -122,8 +122,11 @@ mod tests {
             (t.enters_at(1), t.enters_at(2), t.enters_at(99)),
             (None, Some(2), None)
         );
-        assert_eq!(t.label(2), "Peça 2 · entra no Tick 2");
-        assert_eq!(t.label(1), "Peça 1");
+        assert_eq!(t.full_label(2), "Peça 2 · entra no Tick 2");
+        assert_eq!(
+            (t.label(2), t.full_label(1)),
+            ("Peça 2".to_owned(), "Peça 1".to_owned())
+        );
         let order = step(&t, 2, -30);
         let want = "a peça 2 só entra na luta no Tick 2. Feche o Tick até chegar lá";
         assert_eq!(t.tell(&order, Some(30_000)), (capital(want), false));
