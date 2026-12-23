@@ -1390,6 +1390,33 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const lines = (await ev(page, STATE)).registro;
     if (!lines.includes('Sem resposta da mesa: este combate está encerrado, e nada se grava nele.') || lines.at(-1) !== CLOSED) problem(`o registro da recusa: ${JSON.stringify(lines.slice(-3))}`);
     if (mock.calls.length !== 1) problem(`o gesto recusado foi mandado ${mock.calls.length} vezes`);
+    // o nome e a anotação também não se gravam: com o aviso à vista, nada sai, e o painel diz por quê
+    if (!(await choose(page, 3))) return '';
+    mock.noteElsewhere(3, 'a chave');
+    await press(page, 'mesa-anotar');
+    const status = () => ev(page, "document.getElementById('mesa-anotacao-estado').textContent");
+    const write = (id, v) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const kept = '#mesa-anotacao-texto:not([disabled])';
+    if (!(await until(page, `!!document.querySelector(${JSON.stringify(kept)})`, 10000))) problem('as anotações não se leram com o combate encerrado');
+    const SAVES = [['mesa-nome-gravar', () => write('mesa-nome', 'Lobo')], ['mesa-anotacao-gravar', () => write('mesa-anotacao-texto', 'outra')], ['mesa-anotacao-apagar', () => {}]];
+    const wrote = () => mock.nameCalls + mock.noteCalls.length;
+    for (const [id, fill] of SAVES) {
+      const seen = wrote();
+      await fill();
+      if (await ev(page, `document.getElementById(${JSON.stringify(id)}).disabled`)) problem(`${id} está desligado, e a prova não provou nada`);
+      await press(page, id);
+      await sleep(150);
+      if (wrote() !== seen) problem(`com o combate encerrado, ${id} mandou a gravação`);
+      if ((await status()) !== CLOSED) problem(`${id} com o combate encerrado diz ${JSON.stringify(await status())}`);
+      mock.close(false);
+      if (!(await becomes(false)) || (await status())) problem(`o painel não voltou ao reabrir: ${JSON.stringify(await status())}`);
+      // e com o aviso perdido, o pedido volta recusado, uma vez só, e a tela confere na hora
+      mock.close(true, { quiet: true });
+      await press(page, id);
+      if (!(await becomes(true))) problem(`${id}: a recusa não levou a tela a conferir`);
+      if (wrote() !== seen + 1) problem(`${id}: a gravação recusada foi mandada ${wrote() - seen} vezes`);
+      if (!(await until(page, "document.getElementById('mesa-anotacao-estado').textContent.endsWith('a mesa não gravou: este combate está encerrado, e nada se grava nele.')", 3000))) problem(`${id}: o painel diz ${JSON.stringify(await status())}`);
+    }
     // quem abre depois já o vê encerrado
     const late = await open(`?id=${NET_ID}`, { still: true });
     // já na abertura, e não só na conferência de quando o canal entra (1,5 s depois)

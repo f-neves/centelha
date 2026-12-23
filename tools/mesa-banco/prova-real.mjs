@@ -23,6 +23,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { criarBalde, limparBalde, provarBalde } from "./balde.mjs";
 import { abrirCanal, esperar } from "./canal.mjs";
 import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
@@ -119,6 +120,9 @@ async function funcao(quem, params, corpo) {
   } catch { /* corpo que não é JSON */ }
   return { status: r.status, corpo: json ?? t.slice(0, 200) };
 }
+
+/** O serviço de arquivos, e tudo o que a prova tentou pôr nele. */
+const balde = criarBalde({ url, chave: args.chave, tokens: T, medir: (nome, f) => relogio.medir(nome, f), receber: (t) => recebido.push(t) });
 
 /** O valor com as chaves em ordem, para comparar JSON sem depender da ordem. */
 function canonico(v) {
@@ -227,6 +231,8 @@ let mesa = null;
 let combate = null;
 let mesa2 = null;
 let combate2 = null;
+/** A imagem que fica no balde até depois de a mesa ser apagada. */
+let sobra = null;
 let ultimo = 0;
 const canais = [];
 try {
@@ -729,6 +735,12 @@ try {
     conferir(doMestre.corpo.some((x) => x.peca === 70) && !recebido.join("\n").includes("SEGREDO"), "o Mestre lê essa escolha, e o texto não está em nada do que o jogador recebeu");
   }
 
+  // ---- o balde das ilustrações (grid-balde.sql)
+  {
+    const escolher = (arte) => funcao("mestre", { acao: "aparencia", combate, peca: "70" }, JSON.stringify({ nome: { modo: "proprio", texto: "SEGREDO da escondida" }, arte }));
+    sobra = await provarBalde(balde, { conferir, escolher, mesa, combate, combate2, idDoJogador, contas: ["jogador", ...(T.admin ? ["admin"] : [])] });
+  }
+
   // ---- o fim do canal
   {
     const lotesDoMestre = canalM.canal.mensagens.filter((m) => m.evento === "lote");
@@ -800,8 +812,24 @@ try {
       console.error(`!!!   (o Mestre de teste a apaga em Minhas mesas, ou: DELETE /rest/v1/mesas?id=eq.${id} com o token do Mestre)`);
     }
   }
+  // Os arquivos saem antes da mesa; um fica, para provar que o cascade não o leva e que quem enviou ainda o apaga.
+  let restam = await limparBalde(balde, balde.tentados, sobra);
   if (mesa2) await apagarMesa(mesa2, "a segunda mesa de teste", combate2);
   if (mesa) await apagarMesa(mesa, "a mesa de teste", combate);
+  if (sobra) {
+    try {
+      const antes = await balde.listar("mestre", combate);
+      conferir(antes.nomes?.length === 1 && sobra.endsWith(antes.nomes[0]), `a mesa apagada deixa a imagem, e quem enviou ainda a lista (${antes.status}, ${antes.nomes?.length})`);
+    } catch (e) {
+      conferir(false, `a lista das imagens que a mesa deixou parou: ${e?.message ?? e}`);
+    }
+  }
+  restam = await limparBalde(balde, restam);
+  conferir(restam.length === 0, `não sobra arquivo da prova no serviço (${balde.tentados.length} tentados, ${restam.length} restam)`);
+  if (restam.length) {
+    console.error("\n!!! ATENÇÃO: estes arquivos da prova podem estar no serviço. Apague à mão, no painel do Supabase (Storage):");
+    for (const t of restam) console.error(`!!!   ${t.balde}/${t.nome}`);
+  }
 }
 
 // ---- os tempos

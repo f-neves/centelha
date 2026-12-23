@@ -170,26 +170,28 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
     }
 
     /// O que o Mestre lê e grava ao lado do combate, no texto que a tela espera. Repetir não muda nada: a rede que cai
-    /// manda o pedido de novo.
+    /// manda o pedido de novo. `uncertain` é chamado se uma gravação pode ter valido sem a resposta chegar, ou se o combate está
+    /// encerrado e a tela pode não saber.
     ///
     /// # Errors
     ///
     /// A frase do que impediu, ou a da recusa.
-    pub async fn aside(&self, what: Aside) -> Result<String, String> {
+    pub async fn aside(&self, what: Aside, uncertain: &dyn Fn()) -> Result<String, String> {
         let s = &self.session;
         let (ep, combat) = (s.endpoint(), s.combat());
         let token = s.token().await?;
         let ask = |r| s.ask(r, read_answer, &|| {});
+        let write = |r| s.ask(r, read_answer, uncertain);
         match what {
             Aside::Notes => ask(notes_request(ep, &token, combat)).await,
-            Aside::Note(piece, text) => ask(note_request(ep, &token, combat, piece, &text)).await,
+            Aside::Note(piece, text) => write(note_request(ep, &token, combat, piece, &text)).await,
             Aside::Names => {
                 let looks = ask(looks_request(ep, &token, combat)).await?;
                 names_list(&looks).ok_or_else(|| "a resposta do banco não abre".to_owned())
             }
             Aside::Name(piece, name) => {
                 let looks = ask(looks_request(ep, &token, combat)).await?;
-                ask(name_request(ep, &token, combat, piece, &name, &looks)).await
+                write(name_request(ep, &token, combat, piece, &name, &looks)).await
             }
             Aside::Players => {
                 let table = self.table.borrow().clone();
@@ -247,6 +249,7 @@ impl<T: Transport + 'static, S: SessionStorage + 'static> MesaTransport for Real
 
     fn aside(&self, what: Aside) -> Pending {
         let remote = Rc::clone(&self.remote);
-        Box::pin(async move { remote.aside(what).await })
+        let uncertain = Rc::clone(&self.uncertain);
+        Box::pin(async move { remote.aside(what, &*uncertain).await })
     }
 }
