@@ -579,6 +579,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (during.andando && (await said(back.page)) !== 'Espere a peça parar e faça de novo.') problem(`com a peça andando a tela diz ${JSON.stringify(await said(back.page))}`);
     if (!during.andando) problem('a peça parou antes do clique da prova: ela não provou nada');
     if (!(await wait(async () => !(await state(back.page)).andando))) problem('a peça não parou');
+    await frame(back.page);
+    if (await said(back.page)) problem(`com a peça parada a tela ainda diz ${JSON.stringify(await said(back.page))}`);
     // parada, o mesmo clique sai, e para onde se clicou
     await tap(back.page, second);
     const again = (await wait(() => back.c.plays.length === 2)) ? JSON.parse(back.c.plays[1].body).rota.at(-1) : null;
