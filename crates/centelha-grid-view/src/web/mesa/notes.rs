@@ -241,7 +241,7 @@ impl Mesa {
     /// Os rótulos mudaram: os do tabuleiro e os dos painéis.
     fn relabel(&mut self) {
         for (id, p) in self.stage.ids.iter().zip(&mut self.stage.scene.pieces) {
-            p.name = self.table.label(*id);
+            p.name = self.table.full_label(*id);
         }
         self.stage.request();
         self.refresh_panels();

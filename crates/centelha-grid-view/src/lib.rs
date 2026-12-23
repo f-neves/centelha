@@ -164,6 +164,9 @@ pub mod ids {
         pub const NAME_ROW: &str = "mesa-nome-linha";
         pub const NAME_TEXT: &str = "mesa-nome";
         pub const NAME_SAVE: &str = "mesa-nome-gravar";
+        /// Soltar a peça escolhida, e agir na porta como Mestre mesmo com peça escolhida.
+        pub const RELEASE: &str = "mesa-soltar";
+        pub const MASTER_DOOR: &str = "mesa-porta-mestre";
         /// O botão que copia o link da página do jogador.
         pub const PLAYER_LINK: &str = "mesa-link-jogador";
         /// O aviso discreto de quando os avisos dos esbarrões não se leram.
