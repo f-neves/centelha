@@ -30,6 +30,7 @@ import {
   motor,
   novaMesa,
   porComo,
+  restOk,
   rpcComo,
   servir,
   sql,
@@ -344,6 +345,15 @@ Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a 
       await rpcComo(U.jogador, "grid_abrir_do_jogador", { p_combate: combate }),
     ];
     const antes = await ler();
+    /** O que se lê depois de `n` trocas: só a marca e o contador do canal mudam. */
+    const lido = (encerrado: boolean, n: number) => [
+      { ...antes[0], corpo: { ...antes[0].corpo, encerrado } },
+      { ...antes[1], corpo: { ...antes[1].corpo, encerrado, nseq: antes[1].corpo.nseq + n } },
+    ];
+    assertEquals(antes, lido(false, 0), "aberto, as duas leituras dizem que está aberto");
+    const avisos = async () =>
+      ((await restOk("/rpc/teste_canal", { method: "POST", body: JSON.stringify({ p_combate: combate }) })) as any[])
+        .filter((m) => m.evento === "combate").map(({ privado, payload: { id: _, ...resto } }) => [privado, resto]);
     const repetir = async () => [
       (await doMestre({ acao: "intencao", id: idMestre }, PECA_1)).texto,
       (await c.joga(c.jwt.j7, virar(1, 0), idJogada)).texto,
@@ -368,7 +378,9 @@ Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a 
     const peca = () => porComo(U.mestre, "/grid_peca", [{ combate_id: combate, peca: 1, nome: "Guarda" }]);
     const naoPoe = await peca();
     assertEquals([naoPoe.status, naoPoe.corpo.code, naoPoe.corpo.message], [409, "PT409", "combate_encerrado"]);
-    assertEquals(await ler(), antes, "nada mudou, e o Mestre e o jogador leem o mesmo");
+    assertEquals(await ler(), lido(true, 1), "nada mudou além da marca, e o Mestre e o jogador leem o mesmo");
+    const { aseq: a, nseq: n } = antes[1].corpo;
+    assertEquals(await avisos(), [[true, { e: true, a, n: n + 1 }]], "o canal avisa quem está com a tela aberta");
 
     // A repetição de um lance já gravado: a mesma resposta de antes de encerrar, byte a byte.
     assertEquals(await repetir(), repetidas);
@@ -396,7 +408,8 @@ Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a 
     assertEquals([cheia.status, cheia.corpo.code, cheia.corpo.message], [413, "PT413", "combates_demais"]);
     await sql(`delete from public.grid_combate where mesa_id = '${mesa}' and id <> '${combate}'`);
     assertEquals((await encerrar(false)).corpo, { encerrado_em: null });
-    assertEquals(await ler(), antes, "reaberto, tudo como estava");
+    assertEquals(await ler(), lido(false, 4), "reaberto, tudo como estava");
+    assertEquals((await avisos()).map(([, x]) => [x.e, x.n - n]), [[true, 1], [false, 2], [true, 3], [false, 4]], "o reabrir recusado não avisa");
     await encher(mesa);
     assertEquals((await gravar()).map((r) => r[0]), Array(5).fill(200), "e tudo volta a gravar");
     assertEquals((await peca()).status, 201);
