@@ -479,41 +479,7 @@ impl Track {
                 }
             }
         }
-        // os pontos inteiros do trecho, do mais longe para trás, até um que a reta do começo do trecho alcança;
-        // o começo do trecho sempre alcança
-        while let Some((i, walked)) = self.locate(cap) {
-            let at = self.at_cost(cap);
-            // o ponto exato já é inteiro: a reta até ele é a da ordem, já conferida
-            let whole = |a: i32, b: i32| {
-                (i128::from(b) - i128::from(a)) * i128::from(walked)
-                    % i128::from(self.legs[i].full.max(1))
-                    == 0
-            };
-            let (from, to) = (self.points[i], self.points[i + 1]);
-            if (whole(from.x(), to.x()) && whole(from.y(), to.y()))
-                || (check_path(radius, &[from, at], field.walls, &[], &[]).is_ok()
-                    && field
-                        .ground
-                        .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
-            {
-                break;
-            }
-            // o maior gasto antes deste ponto: a posição anda para a frente com o gasto, então a busca é
-            // uma bissecção entre o começo do trecho (outro ponto, porque o começo passa) e `cap`
-            let mut lo = self.legs[..i]
-                .iter()
-                .fold(0_u64, |acc, leg| acc.saturating_add(leg.cost));
-            let mut hi = cap;
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                if self.at_cost(mid) == at {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            cap = lo;
-        }
+        cap = self.last_free((radius, height), field, cap, &|spent| spent);
         if jump
             && let (Some((li, _, Some(edge))), Some(ground)) = (limit, field.ground)
             && let Some(leap) = self.leap(radius, height, field.walls, ground, (li, edge), cap)
@@ -522,6 +488,51 @@ impl Track {
             self.jump = Some(leap.1);
         }
         self.cap = cap;
+    }
+
+    /// O último instante até `u` cujo ponto inteiro a reta do começo do trecho alcança sem invadir muro nem subir ou
+    /// descer demais: o ponto exato passa, mas o arredondado pode ficar a menos de 1 cm dentro de um muro. `spent` dá o
+    /// gasto do instante, e não diminui com ele. Anda para trás de ponto em ponto; o começo do trecho sempre alcança.
+    fn last_free(
+        &self,
+        (radius, height): (i32, i32),
+        field: Field<'_>,
+        mut u: u64,
+        spent: &dyn Fn(u64) -> u64,
+    ) -> u64 {
+        while let Some((i, walked)) = self.locate(spent(u)) {
+            let at = self.at_cost(spent(u));
+            // o ponto exato já é inteiro: a reta até ele é a da ordem, já conferida
+            let whole = |a: i32, b: i32| {
+                (i128::from(b) - i128::from(a)) * i128::from(walked)
+                    % i128::from(self.legs[i].full.max(1))
+                    == 0
+            };
+            let (from, to) = (self.points[i], self.points[i + 1]);
+            if u == 0
+                || (whole(from.x(), to.x()) && whole(from.y(), to.y()))
+                || (check_path(radius, &[from, at], field.walls, &[], &[]).is_ok()
+                    && field
+                        .ground
+                        .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
+            {
+                break;
+            }
+            // o maior instante antes deste ponto: dentro do trecho a posição só anda para a frente, então a busca corta ao
+            // meio. O que está no trecho anterior também conta como antes
+            let before = |v: u64| self.leg_at(spent(v)) < i || self.at_cost(spent(v)) != at;
+            let (mut lo, mut hi) = (0, u);
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                if before(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            u = lo;
+        }
+        u
     }
 
     /// O salto do trecho `li`, cuja divisa exata está logo depois do milésimo `from` e cujos muros deixam passar
@@ -1041,6 +1052,17 @@ pub fn resolve_tick_full(
             let done = track.at(reached, units) == track.at_cost(track.cap)
                 && (track.legs.len() <= 1
                     || track.leg_at(track.spent_at(reached, units)) == track.leg_at(track.cap));
+            // parou no meio do caminho: o fim do trajeto já é um ponto inteiro livre dos muros, e este pode não ser
+            if stops && !done {
+                let back = track.last_free(
+                    (all[i].radius, all[i].height),
+                    field,
+                    u64::try_from(reached).unwrap_or(0),
+                    &|u| track.spent_at(i64::try_from(u).unwrap_or(0), units),
+                );
+                progress[i] = i64::try_from(back).unwrap_or(reached);
+                cur[i] = track.at(progress[i], units);
+            }
             if stops || done {
                 stopped[i] = true;
             }
@@ -1151,7 +1173,7 @@ fn settle(all: &[Body], field: Field<'_>, walked: &[Vec<Point>], cur: &mut [Poin
                     b
                 } else {
                     // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho
-                    back_off_pair(all, walked, a, b, cur);
+                    back_off_pair(all, field.walls, walked, (a, b), cur);
                     continue;
                 };
                 let loser = if winner == a { b } else { a };
@@ -1159,7 +1181,7 @@ fn settle(all: &[Body], field: Field<'_>, walked: &[Vec<Point>], cur: &mut [Poin
                     displace(all, winner, loser, field, cur);
                 } else {
                     // quem perdeu estava parado: quem chegou não fica, volta pelo próprio caminho
-                    back_off_pair(all, walked, a, b, cur);
+                    back_off_pair(all, field.walls, walked, (a, b), cur);
                 }
             }
         }
@@ -1233,8 +1255,14 @@ fn along(path: &[Point], u: u64) -> Option<Point> {
 }
 
 /// Recua `a` e `b` juntas, cada uma pelo caminho de onde veio e na mesma fração dele, até a última fração em que
-/// não se invadem. A mesma conta para as duas, sem depender de qual vem primeiro.
-fn back_off_pair(all: &[Body], walked: &[Vec<Point>], a: usize, b: usize, cur: &mut [Point]) {
+/// não se invadem nem invadem muro. A mesma conta para as duas, sem depender de qual vem primeiro.
+fn back_off_pair(
+    all: &[Body],
+    walls: &[Wall],
+    walked: &[Vec<Point>],
+    (a, b): (usize, usize),
+    cur: &mut [Point],
+) {
     let (ba, bb) = (&all[a], &all[b]);
     let (ea, eb) = (cur[a], cur[b]);
     let (wa, wb) = (way_back(all, walked, a, ea), way_back(all, walked, b, eb));
@@ -1258,12 +1286,19 @@ fn back_off_pair(all: &[Body], walked: &[Vec<Point>], a: usize, b: usize, cur: &
             hi = mid;
         }
     }
+    // o ponto arredondado do caminho pode ficar a menos de 1 cm dentro de um muro: recua mais, no máximo até o começo
+    let dry = |b: &Body, q: Point| check_path(b.radius, &[q, q], walls, &[], &[]).is_ok();
+    while lo > 0 && !(clear(lo) && dry(ba, at(lo).0) && dry(bb, at(lo).1)) {
+        lo -= 1;
+    }
     let (pa, pb) = at(lo);
     cur[a] = pa;
     cur[b] = pb;
 }
 
-/// Põe `loser` no lugar livre mais perto, encostado em `winner`, começando pelo lado de onde ele veio.
+/// Põe `loser` no lugar livre mais perto, encostado em `winner`, começando pelo lado de onde ele veio. A reta do centro
+/// de `winner` até o lugar não cruza muro nem porta fechada: a peça não troca de lado. Sem lugar livre, volta ao começo
+/// do Tick.
 fn displace(all: &[Body], winner: usize, loser: usize, field: Field<'_>, cur: &mut [Point]) {
     let (w, l) = (&all[winner], &all[loser]);
     let wp = cur[winner];
@@ -1327,6 +1362,7 @@ fn displace(all: &[Body], winner: usize, loser: usize, field: Field<'_>, cur: &m
         let free = all.iter().enumerate().all(|(i, b)| {
             i == loser || !b.standing || shape(b, cur[i]).is_none_or(|s| !s.overlaps(ls))
         }) && check_path(l.radius, &[spot, spot], field.walls, &[], &[]).is_ok()
+            && check_path(1, &[wp, spot], field.walls, &[], &[]).is_ok()
             && field
                 .ground
                 .is_none_or(|g| g.check_climb(l.height, &[wp, spot]).is_ok());
