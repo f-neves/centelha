@@ -83,6 +83,8 @@ pub fn read_page(r: &Response) -> Result<Page, String> {
                 Value::Null => None,
                 m => Some(read_map(m)?),
             },
+            // o banco de antes do aviso de encerramento não diz: não saber não é estar aberto
+            closed: v["encerrado"].as_bool(),
         })
     };
     read().ok_or_else(|| "a resposta do servidor não é a esperada".to_owned())
@@ -104,6 +106,11 @@ pub fn read_news(event: &str, v: &Value) -> Option<News> {
             text: text(&v["t"]),
         }),
         "aparencia" => Some(News::Names {
+            version: v["n"].as_u64()?,
+        }),
+        "combate" => Some(News::Closing {
+            closed: v["e"].as_bool()?,
+            batch: v["a"].as_u64()?,
             version: v["n"].as_u64()?,
         }),
         _ => None,
@@ -154,6 +161,11 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
     /// A tela espera o mapa que casa com a vista: nenhum gesto vale até ele chegar.
     pub fn torn(&self) -> bool {
         self.keeper.borrow().torn()
+    }
+
+    /// O combate está encerrado: dá para olhar, e nenhum gesto vale.
+    pub fn closed(&self) -> bool {
+        self.keeper.borrow().closed()
     }
 
     /// O último lote que entrou.

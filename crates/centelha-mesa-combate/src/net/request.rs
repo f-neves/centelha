@@ -184,6 +184,11 @@ pub fn read_answer(r: &Response) -> Answer {
     match (r.status, code) {
         (401, _) => Answer::fail(SESSION_OVER, false, false),
         (404, _) => Answer::fail("este combate não existe, ou não é seu", false, false),
+        (409, "combate_encerrado") => Answer::fail(
+            "este combate está encerrado, e nada se grava nele",
+            false,
+            true,
+        ),
         (409, _) => Answer::fail(
             "a mesa está ocupada com outro pedido, tente de novo",
             false,
@@ -246,6 +251,8 @@ pub struct Opened {
     pub seq: u64,
     /// O hash do estado nele, 16 dígitos hexadecimais.
     pub hash: String,
+    /// O combate está encerrado. Nada, se o banco não disse.
+    pub closed: Option<bool>,
 }
 
 /// Lê a resposta de `grid_visao_atual`.
@@ -274,6 +281,7 @@ pub fn read_opened(r: &Response) -> Result<Opened, String> {
             .and_then(Value::as_u64)
             .ok_or("a resposta não traz o último evento")?,
         hash: text(&v, "hash")?,
+        closed: v["encerrado"].as_bool(),
     })
 }
 
@@ -290,6 +298,8 @@ pub struct Page {
     pub events: Vec<String>,
     /// Os avisos dos eventos desta página (nada: não se leram).
     pub notices: Option<Vec<Notice>>,
+    /// O combate está encerrado. Nada, se o banco não disse.
+    pub closed: Option<bool>,
 }
 
 /// Lê a resposta de `grid_eventos_com_avisos`. Os eventos valem mesmo sem os avisos.
@@ -323,6 +333,7 @@ pub fn read_page(r: &Response) -> Result<Page, String> {
             .ok_or("a resposta não diz se há mais eventos")?,
         events,
         notices: v.get("avisos").and_then(|a| read_notices(&a.to_string())),
+        closed: v["encerrado"].as_bool(),
     })
 }
 
@@ -573,7 +584,8 @@ mod tests {
                 map: ID.to_owned(),
                 system: "pgr".to_owned(),
                 seq: 12,
-                hash: "0123456789abcdef".to_owned()
+                hash: "0123456789abcdef".to_owned(),
+                closed: None,
             }
         );
         // o PostgREST traduz o P0002 como 500

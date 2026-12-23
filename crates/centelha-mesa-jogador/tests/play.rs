@@ -73,7 +73,7 @@ fn what_is_final_is_not_sent_again() {
         ),
         (
             reply(409, r#"{"erro":"combate_encerrado"}"#),
-            failed("este combate foi encerrado"),
+            Played::Closed,
         ),
         (
             reply(413, r#"{"erro":"intencao_grande"}"#),
