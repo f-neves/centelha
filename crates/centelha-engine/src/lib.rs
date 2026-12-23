@@ -34,6 +34,7 @@ pub mod js_regex;
 pub mod markers;
 pub mod probabilities;
 pub mod pt_number;
+pub mod reach;
 pub mod reward;
 pub mod rng;
 pub mod sheet;

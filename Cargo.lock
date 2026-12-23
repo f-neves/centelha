@@ -280,6 +280,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "centelha-fichas-wasm"
+version = "0.1.0"
+dependencies = [
+ "centelha-data",
+ "centelha-engine",
+ "serde_json",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "centelha-grid"
 version = "0.1.0"
 dependencies = [

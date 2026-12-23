@@ -1,0 +1,172 @@
+//! Os números da peça contra os que o motor do site dá à mesma ficha (tests/parity/sheets.json: `combate`, `numeros`), e
+//! as recusas.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+use std::collections::BTreeMap;
+
+use centelha_fichas_wasm::piece::{MAX_SHEET_BYTES, Tables, from_sheet_json};
+use serde_json::{Value, json};
+
+fn sheets() -> Vec<Value> {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tests/parity/sheets.json"
+    );
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    v["sheets"].as_array().unwrap().clone()
+}
+
+fn ask(sheet: &Value) -> Value {
+    serde_json::from_str(&from_sheet_json(&sheet.to_string())).unwrap()
+}
+
+#[test]
+fn the_piece_has_the_numbers_the_site_shows() {
+    let mut seen: BTreeMap<&str, u32> = BTreeMap::new();
+    let mut count = |k| *seen.entry(k).or_default() += 1;
+    for s in sheets() {
+        let id = s["id"].as_str().unwrap();
+        let n = ask(&s["ficha"]);
+        assert_eq!(n["erro"], Value::Null, "{id}: {n}");
+        // As duas formas da ficha dão a mesma peça.
+        assert_eq!(n, ask(&s["leitura"]), "{id}: a forma de leitura");
+        assert_eq!(n, ask(&s["gravar"]), "{id}: a forma gravada");
+        // O `combate` da referência lê a ficha crua: na forma gravada ele não acha os Atributos nem as Habilidades.
+        // Ali a prova é a igualdade de cima, com a forma de leitura.
+        let site = &s["combate"];
+        if s["ficha"].get("attrs").is_none() {
+            count("forma gravada");
+            continue;
+        }
+        let int = |v: &Value| v.as_f64().unwrap_or(0.0);
+        assert_eq!(
+            int(&n["raciocinio"]),
+            int(&site["atributos"]["raciocinio"]),
+            "{id}"
+        );
+        assert_eq!(
+            int(&n["destreza"]),
+            int(&site["atributos"]["destreza"]),
+            "{id}"
+        );
+        assert_eq!(
+            int(&n["prontidao"]),
+            int(&site["pericias"]["prontidao"]),
+            "{id}"
+        );
+        assert_eq!(
+            int(&n["raciocinio"]) + int(&n["prontidao"]),
+            int(&s["numeros"]["iniciativa"]["bonus"]),
+            "{id}: a iniciativa"
+        );
+        // Atletismo é Habilidade primária. Sem ela, o resumo de combate do site aceita uma secundária de mesmo nome (só o
+        // sorteio a tem), e a ficha não: a peça segue a ficha.
+        let athletics = |group: &str| int(&s["ficha"][group]["atletismo"]);
+        if athletics("skills") == 0.0 && athletics("skills2") > 0.0 {
+            count("Atletismo secundário");
+            continue;
+        }
+        for pace in ["batalha", "arranque", "corrida"] {
+            let (cm, m) = (int(&n["passos"][pace]), int(&site["passo"][pace]));
+            assert!(
+                (cm - m * 100.0).abs() < 1e-6,
+                "{id} {pace}: {cm} cm, e o site diz {m} m"
+            );
+        }
+        let attack = &n["ataques"][0];
+        if attack["regua"].is_null() {
+            count("sem linha no livro");
+        } else {
+            let sum: f64 = attack["regua"].as_array().unwrap().iter().map(int).sum();
+            assert_eq!(
+                sum,
+                int(&site["velocidade"]),
+                "{id}: a régua soma a Velocidade"
+            );
+            count("com régua");
+        }
+        let ranged = matches!(site["classe"].as_str(), Some("distancia" | "arremesso"));
+        assert_eq!(
+            attack["distancia"].as_bool().unwrap(),
+            ranged && !attack["regua"].is_null(),
+            "{id}"
+        );
+        if ranged {
+            count("a distância");
+        }
+        count(if n["altura"].is_null() {
+            "sem altura"
+        } else {
+            "com altura"
+        });
+        assert_eq!(
+            attack["alcance"].is_null(),
+            n["altura"].is_null() || ranged,
+            "{id}: o alcance {n}"
+        );
+    }
+    assert!(seen["Atletismo secundário"] < 10, "{seen:?}");
+    for (what, min) in [
+        ("com régua", 100),
+        ("a distância", 5),
+        ("com altura", 1),
+        ("sem altura", 1),
+        ("forma gravada", 60),
+        ("Atletismo secundário", 1),
+    ] {
+        let n = seen.get(what).copied().unwrap_or(0);
+        assert!(n >= min, "{what}: só {n} ({seen:?})");
+    }
+}
+
+#[test]
+fn what_is_not_a_filled_sheet_is_refused() {
+    let base = &sheets()[0]["ficha"];
+    let without = |group: &str, key: &str| {
+        let mut v = base.clone();
+        v[group].as_object_mut().unwrap().shift_remove(key);
+        v
+    };
+    for (sheet, code) in [
+        (json!({}), "ficha_incompleta"),
+        (json!([]), "ficha_invalida"),
+        (json!(null), "ficha_invalida"),
+        (without("attrs", "raciocinio"), "ficha_incompleta"),
+        (without("attrs", "destreza"), "ficha_incompleta"),
+    ] {
+        assert_eq!(ask(&sheet)["erro"], code, "{sheet}");
+    }
+    let parse = |t: &str| serde_json::from_str::<Value>(&from_sheet_json(t)).unwrap();
+    assert_eq!(parse("{")["erro"], "ficha_invalida");
+    assert_eq!(
+        parse(&" ".repeat(MAX_SHEET_BYTES + 1))["erro"],
+        "ficha_longa_demais"
+    );
+}
+
+#[test]
+fn the_height_comes_from_the_body_or_from_the_text() {
+    let t = Tables::embedded().unwrap();
+    let mut v = sheets()[0]["ficha"].clone();
+    for (body, text, expected) in [
+        (json!({"altura": 1.8}), "", Some(180)),
+        (json!({}), "1,74 m", Some(174)),
+        (json!({}), "174 cm", None),
+        (json!({}), "alto", None),
+        (json!({"altura": 0}), "", None),
+    ] {
+        v["corpo"] = body;
+        v["id"]["altura"] = json!(text);
+        assert_eq!(
+            t.piece(&v).unwrap().height,
+            expected,
+            "{} {text}",
+            v["corpo"]
+        );
+    }
+}
