@@ -1111,7 +1111,8 @@ pub fn resolve_tick_full(
                     segment: j.segment,
                     edge: j.edge,
                     land: at,
-                    height: ground.fall_height(j.foot, at),
+                    // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
+                    height: ground.fall_height(j.foot, j.land),
                 };
                 drops.insert(ids[i], drop);
             }

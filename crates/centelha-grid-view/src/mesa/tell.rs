@@ -2,21 +2,16 @@
 //! motor; aqui só se escolhem as palavras.
 
 use centelha_grid::board::{Event, EventKind, Intent, Refusal, wire};
-use centelha_grid::clock::{ClockRefusal, MoveRefusal};
 use centelha_grid::door::DoorAction;
 use centelha_grid::tick::Order;
 
 use super::{Table, preview_text, refusal_line};
-use crate::combat::meters;
+use crate::combat::{self, order_text};
 
 impl Table {
     /// O Tick em que a peça entra na luta, se ela ainda não entrou.
     pub fn enters_at(&self, id: u32) -> Option<u32> {
-        let clock = self.board().clock();
-        clock
-            .entry(id)
-            .map(|e| e.tick)
-            .filter(|&t| t > clock.tick())
+        combat::enters_at(self.board(), id)
     }
 
     /// A recusa de quem ainda não entrou na luta, com o Tick em que entra e o que fazer.
@@ -24,13 +19,12 @@ impl Table {
         let (Intent::Order { piece, .. } | Intent::Move { piece, .. }) = intent else {
             return None;
         };
-        matches!(
-            why,
-            Refusal::Move(MoveRefusal::NotEntered) | Refusal::Clock(ClockRefusal::NotEntered)
-        )
-        .then(|| self.enters_at(*piece))
-        .flatten()
-        .map(|t| format!("a peça {piece} só entra na luta no Tick {t}. Feche o Tick até chegar lá"))
+        combat::not_entered(why)
+            .then(|| self.enters_at(*piece))
+            .flatten()
+            .map(|t| {
+                format!("a peça {piece} só entra na luta no Tick {t}. Feche o Tick até chegar lá")
+            })
     }
 
     /// A linha do registro da recusa que o servidor deu à intenção `text`: a frase dele, ou uma que diz mais.
@@ -79,26 +73,12 @@ fn ordered(events: &[Event]) -> bool {
     )
 }
 
-/// O que a ordem custa e o que a peça gasta por Tick. O custo é o do motor (conta o terreno e a subida), e não a
-/// distância; e uma peça, um muro ou a fase podem parar a peça antes: por isso o "pode" e o "até".
-fn order_text(cost: u64, speed: i32) -> String {
-    let step = u64::from(speed.unsigned_abs()) * 1000;
-    let cost_m = meters(cost);
-    if cost <= step {
-        format!("O caminho custa {cost_m} m de movimento: pode chegar neste Tick, se nada barrar")
-    } else {
-        format!(
-            "O caminho custa {cost_m} m de movimento, e neste Tick a peça gasta até {} m. O resto pede outra ordem",
-            meters(step)
-        )
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::tests::{log_through, map, uid};
     use super::super::*;
     use super::*;
+    use centelha_grid::clock::MoveRefusal;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
     fn fight() -> Table {

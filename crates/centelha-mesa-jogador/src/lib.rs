@@ -6,6 +6,7 @@
 
 pub mod follow;
 pub mod open;
+pub mod play;
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser;

@@ -3,6 +3,10 @@
 //! envio é o `Transport` do cliente do Supabase. O que cada resposta quer dizer é de cada página ([`Session::ask`]
 //! recebe o leitor).
 
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
+
 use centelha_grid_view::combat::is_uuid;
 use centelha_supabase::{
     Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport,
@@ -15,10 +19,30 @@ pub const RETRIES: u8 = 1;
 /// A espera antes de mandar de novo, em milissegundos.
 pub const RETRY_WAIT_MS: f64 = 400.0;
 
+/// Quanto se espera a resposta de uma leitura do banco, em milissegundos: um mapa grande numa rede lenta demora.
+pub const READ_MS: f64 = 30_000.0;
+/// Quanto se espera a resposta de um gesto, em milissegundos.
+pub const GESTURE_MS: f64 = 10_000.0;
+
 /// A frase de quando a sessão não vale mais.
 pub const SESSION_OVER: &str = "a sessão acabou ou não vale mais, entre de novo";
 /// A frase de quando o pedido nem chegou ao servidor.
 pub const NO_CONNECTION: &str = "sem conexão com a mesa";
+
+/// A frase de quando a resposta não chegou no prazo.
+pub const TOO_LATE: &str = "a mesa demorou a responder";
+
+/// O que `work` dá, ou nada se `alarm` acabar antes. O que passou do prazo é abandonado: só para pedidos que se podem
+/// repetir ou perder.
+pub async fn within<F: Future>(work: F, alarm: impl Future<Output = ()>) -> Option<F::Output> {
+    let mut work = pin!(work);
+    let mut alarm = pin!(alarm);
+    poll_fn(|cx| match work.as_mut().poll(cx) {
+        Poll::Ready(v) => Poll::Ready(Some(v)),
+        Poll::Pending => alarm.as_mut().poll(cx).map(|()| None),
+    })
+    .await
+}
 
 /// A resposta da função: o corpo, ou o motivo de não ter resposta de verdade.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -102,17 +126,27 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
         }
     }
 
-    /// Manda um pedido, uma vez.
+    /// Manda uma leitura, uma vez, com o prazo [`READ_MS`].
     ///
     /// # Errors
     ///
-    /// O pedido não chegou ao servidor: a frase.
+    /// O pedido não chegou ao servidor, ou a resposta não chegou no prazo: a frase.
     pub async fn send(&self, request: Request) -> Result<Response, String> {
-        self.client
-            .transport()
-            .send(request)
-            .await
-            .map_err(|_| NO_CONNECTION.to_owned())
+        self.send_within(request, READ_MS).await
+    }
+
+    /// Manda um pedido, uma vez, e espera a resposta por até `ms` milissegundos. O servidor pode ter atendido o que passou
+    /// do prazo.
+    ///
+    /// # Errors
+    ///
+    /// [`NO_CONNECTION`] ou [`TOO_LATE`].
+    pub async fn send_within(&self, request: Request, ms: f64) -> Result<Response, String> {
+        let transport = self.client.transport();
+        match within(transport.send(request), transport.sleep(ms)).await {
+            Some(sent) => sent.map_err(|_| NO_CONNECTION.to_owned()),
+            None => Err(TOO_LATE.to_owned()),
+        }
     }
 
     /// Espera `ms` milissegundos (o relógio do `Transport`).
@@ -135,9 +169,9 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
     ) -> Result<String, String> {
         let mut tries = 0u8;
         loop {
-            let answer = match self.client.transport().send(request.clone()).await {
+            let answer = match self.send_within(request.clone(), GESTURE_MS).await {
                 Ok(r) => read(&r),
-                Err(_) => Answer::fail(NO_CONNECTION, true, true),
+                Err(why) => Answer::fail(&why, true, true),
             };
             match answer {
                 Answer::Body(body) => return Ok(body),

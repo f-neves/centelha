@@ -108,6 +108,13 @@ pub mod ids {
         pub const TICK_N: &str = "jogador-tick-n";
         /// A fita do tempo das peças que o grupo acompanha.
         pub const FITA: &str = "jogador-fita";
+        /// Os gestos: virar (arma o próximo clique no chão), soltar a peça, e os dois com outra peça como alvo.
+        pub const TURN: &str = "jogador-virar";
+        pub const RELEASE: &str = "jogador-soltar";
+        pub const FOLLOW: &str = "jogador-seguir";
+        pub const APPROACH: &str = "jogador-encontro";
+        /// O que a mesa respondeu ao último gesto.
+        pub const SAID: &str = "jogador-fala";
     }
 
     /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela

@@ -1,12 +1,12 @@
 // As entradas da página `mesa/jogador/` na Prova 2 (tarefa 145): o combate da mesa do lado do jogador. A página pede login e
 // abre `?id=<uuid>` pela função do banco `grid_abrir_do_jogador`, que aqui é de mentira, em `http://127.0.0.1`, com as
 // vistas e os mapas dos jogadores das fixtures da mesa do motor. Nenhum pedido sai da máquina e nenhuma conta é de
-// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo` e `canário` rodam o pacote publicado; as outras, o de prova
+// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo`, `joga` e `canário` rodam o pacote publicado; as outras, o de prova
 // (`dist-prova/`), que tem também `centelhaJogador.hashDaVista()`. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
 //   com sessão      o combate do passo 43 para o jogador 7: uma chamada só, com o token da sessão; o hash da vista é o da
-//                   fixture; a cena tem as peças da vista, com o rótulo de cada uma ("Sua peça 1", "Do grupo"), as marcas
+//                   fixture; a vista inicial mostra as peças do grupo; a cena tem as peças da vista, com o rótulo de cada uma ("Sua peça 1", "Do grupo"), as marcas
 //                   e as portas; a fita só tem as peças do grupo; o clique escolhe a peça; e o WebAssembly baixado é o
 //                   comum e o do jogador, e nenhum do Mestre;
 //   não abre        o endereço sem combate, o combate que não existe ou de outra mesa (a mesma frase), o combate que não
@@ -19,6 +19,13 @@
 //   em dia          o que se perde: o lote que falta (pede só dali em diante), o que passou calado (o pulso traz), o mapa
 //                   sem o texto, o hash que não casa e a volta ao começo (abre de novo), a rede que cai (o aviso) e volta,
 //                   o canal que a plataforma recusa e o que cai;
+//   revelar         o Mestre revela a porta secreta à vista do grupo: o mapa novo chega antes do lote e entra com ele; e o mapa
+//                   que se perde: a tela fica no desenho de antes, sem aceitar gesto, até o banco trazer o mapa;
+//   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
+//                   encontro; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
+//                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
+//   respostas       o que cada resposta da mesa faz: a recusa, a fila ocupada (de novo, com o mesmo id), o combate
+//                   encerrado (uma vez só), pedidos demais, a rede que cai, a mudança que demora e o gesto durante a espera;
 //   canário         o servidor manda o que não devia (um nome para uma peça fora da vista, campos a mais com o texto de
 //                   uma anotação): nada disso aparece na página, no estado da tela, no console nem no que o navegador
 //                   guarda.
@@ -28,9 +35,9 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'joga', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -76,24 +83,37 @@ function installFakeSeat(fakeAuth) {
     return out.status ? out : { status: 200, json: out };
   }, FIRST);
   // como o `grid_lotes_do_jogador` do banco: os lotes depois do `p_aseq`, os nomes e o mapa só se são outros
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_lotes_do_jogador', ({ entry, session }) => {
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_lotes_do_jogador', async ({ entry, session }) => {
     const { c, bad } = find(entry, session);
     if (bad) return bad;
     const q = JSON.parse(entry.body);
     c.pages.push(q);
     const fault = c.faults.shift();
     if (fault === 'network') return { truncated: true };
-    if (fault) return fault;
+    // `hold`: a resposta fica no ar até a prova a soltar
+    if (fault?.hold) await fault.hold;
+    else if (fault) return fault;
     const again = c.restart || q.p_aseq > c.aseq;
     c.restart = false;
     return { status: 200, json: { aseq: c.aseq, nseq: c.nseq, ate: c.aseq, mais: false, recomecar: again, lotes: again ? [] : c.batches.filter((b) => b.aseq > q.p_aseq), aparencias: q.p_nseq < c.nseq ? c.names : null, mseq: c.map.m, mapa: q.p_mseq === c.map.m ? null : c.map, nota: CANARY } };
+  }, FIRST);
+  // a jogada: a fila das respostas (`{ok:true}` se vazia), e o que cada pedido trouxe
+  fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'jogada', async ({ entry, session }) => {
+    const c = combats.get(entry.query.combate);
+    if (!session) return { status: 401, json: { erro: 'jwt_invalido' } };
+    if (!c) return { status: 404, json: { erro: 'combate_inexistente' } };
+    c.plays.push({ id: entry.query.id, body: entry.body, token: entry.token });
+    const out = c.answers.shift() ?? { ok: true };
+    if (out === 'network') return { truncated: true };
+    if (out.hold) await out.hold;
+    return out.status ? out : { status: 200, json: out.hold ? { ok: true } : out };
   }, FIRST);
   const control = {
     combat: (id, ...replies) => {
       const first = replies.find((r) => r.vista) ?? {};
       const channel = mesa.channel(id);
       const c = {
-        replies, channel, asked: [], pages: [], faults: [], batches: [], names: [], restart: false,
+        replies, channel, asked: [], pages: [], plays: [], answers: [], faults: [], batches: [], names: [], restart: false,
         aseq: first.aseq ?? 0, nseq: first.nseq ?? 0, map: first.mapa ?? { m: 1, a: 0, t: '{}' },
         /** O passo `step` entra no banco e no canal. `quiet`: sem mensagem; `bare`: a mensagem sem o texto; `hash`: outro hash na mensagem. */
         push: (step, { quiet = false, bare = false, hash = null } = {}) => {
@@ -120,7 +140,7 @@ export async function checkPlayerPart(env, rel, ctx, viewer) {
   } finally {
     // o aviso de desempenho do SwiftShader, do navegador da prova (o mesmo que a prova do `mesa/combate/` tira), e as
     // respostas de erro que a entrada `não abre` manda de propósito
-    const drop = viewer === 'não abre' || viewer === 'em dia' ? /GPU stall due to ReadPixels|Failed to load resource: .*\/rpc\/grid_(abrir|lotes)_do_jogador/ : /GPU stall due to ReadPixels/;
+    const drop = viewer === 'não abre' || viewer === 'em dia' || viewer === 'respostas' ? /GPU stall due to ReadPixels|Failed to load resource: .*(\/rpc\/grid_(abrir|lotes)_do_jogador|\/functions\/v1\/mesa-intencao)/ : /GPU stall due to ReadPixels/;
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -129,7 +149,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   const { fakeAuth, base } = env;
   const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const id = (n) => `00000000-0000-4000-8000-0000000145${String(VIEWERS.indexOf(viewer) * 10 + n).padStart(2, '0')}`;
+  const id = (n) => `00000000-0000-4000-8000-00000145${String(VIEWERS.indexOf(viewer) * 10 + n).padStart(4, '0')}`;
   const wasm = [];
   const published = PUBLISHED.includes(viewer);
   if (!published && !existsSync(join(env.proofDir, 'pkg/centelha_mesa_jogador_bg.wasm'))) {
@@ -139,10 +159,12 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   const { origin } = published ? env.server : env.proofServer;
   // `fast`: o pulso de 30 s vira 200 ms, e as esperas do canal, 50 ms
   const FAST = '(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window); window.setInterval = (f, ms, ...a) => si(f, ms === 30000 ? 200 : ms, ...a); window.setTimeout = (f, ms, ...a) => st(f, ms === 2000 || ms === 1000 ? 50 : ms, ...a); })();';
-  const open = async (query, { fast = false } = {}) => {
+  const open = async (query, { fast = false, soon = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
     if (fast) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAST });
+    // `soon`: a prova escolhe, com a página já aberta, o prazo (`__cedo`) que passa a acabar em 400 ms
+    if (soon) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => { const st = window.setTimeout.bind(window); window.setTimeout = (f, ms, ...a) => st(f, ms === window.__cedo ? 400 : ms, ...a); })();` });
     tab.on('Network.requestWillBeSent', (p) => {
       const file = p.request.url.split('?')[0];
       if (file.includes('/pkg/') && file.endsWith('.wasm')) wasm.push(file.split('/').pop());
@@ -181,6 +203,48 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   ctx.session = { scenario: fakeAuth.register({ user: fakeUser('Bia') }), kind: 'valida' };
   const bank = installFakeSeat(fakeAuth);
 
+  // os gestos com o ponteiro
+  const box = (page) => page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
+  const spot = async (page, expr) => { const b = await box(page); const at = JSON.parse(await page.eval(`window.centelhaJogador.${expr}`)); if (!at || at[0] < 4 || at[1] < 4 || at[0] > b.w - 4 || at[1] > b.h - 4) { problem(`${expr} está fora da tela`); return null; } return { x: b.x + at[0], y: b.y + at[1] }; };
+  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return state(page); };
+  const tap = async (page, at, button = 'left') => { await hover(page, at); for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button, clickCount: 1, buttons: type === 'mousePressed' ? (button === 'left' ? 1 : 2) : 0 }); await frame(page); };
+  // um oitavo de volta na câmera
+  const turn = async (page) => {
+    const b = await box(page);
+    const [x, y] = [b.x + 40, b.y + b.h - 40];
+    const move = (type, dx, buttons) => page.send('Input.dispatchMouseEvent', { type, x: x + dx, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons });
+    await move('mousePressed', 0, 1);
+    for (let dx = 26; dx <= 130; dx += 26) await move('mouseMoved', dx, 1);
+    await move('mouseReleased', 130, 0);
+    await frame(page);
+  };
+  // o lugar de `expr` na tela, com o ponteiro nele: gira a câmera até que nada tampe (uma parede, outra peça), que é
+  // quando o estado da tela diz `ok`
+  const seek = async (page, expr, ok) => {
+    for (let i = 0; i < 8; i += 1) {
+      const at = await spot(page, expr);
+      if (!at) return null;
+      if (ok(await hover(page, at))) return at;
+      await turn(page);
+    }
+    problem(`nada de ${expr} à vista em volta nenhuma da câmera: ${JSON.stringify((await state(page)).previa)}`);
+    return { x: 2, y: 2 };
+  };
+  const seekPiece = (page, n) => seek(page, `peca(${n})`, (s) => s.sob === n);
+  const seekGoal = (page, expr) => seek(page, expr, (s) => s.previa !== null && s.sob === null);
+  const press = async (page, what) => { await page.eval(`document.getElementById('jogador-${what}').click()`); await frame(page); };
+  const shown = (page, what) => page.eval(`!document.getElementById('jogador-${what}').hidden`);
+  const said = (page) => page.eval("document.getElementById('jogador-fala').textContent");
+  const table = async (n, step, extra = {}, options = {}) => {
+    const c = bank.combat(id(n), openedAt(step, extra));
+    const page = await open(`?id=${id(n)}`, options);
+    if (!(await ready(page)) || !(await live(page, c))) return {};
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
+    return { c, page, view: JSON.parse(c.replies[0].vista) };
+  };
+  const wants = (n) => read(`previa/${n}.json`).intencao;
+
   if (viewer === 'com sessão') {
     const reply = openedAt(43);
     const c = bank.combat(id(0), reply);
@@ -201,13 +265,29 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (s.tick !== view.tick || (await page.eval("document.getElementById('jogador-tick-n').textContent")) !== String(view.tick)) problem(`o Tick da tela é ${s.tick}`);
     const rows = await page.eval("[...document.querySelectorAll('#jogador-fita tbody th')].map((e) => e.textContent)");
     if ([...rows].sort().join(', ') !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`a fita tem ${JSON.stringify(rows)}`);
+    // a vista inicial mostra as peças do grupo: o ponteiro no meio de cada uma a acha, sem girar a câmera
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
+    // (no passo 7, a parede do meio tampava a peça do jogador na câmera de antes)
+    bank.combat(id(2), openedAt(7));
+    const wall = await open(`?id=${id(2)}`);
+    if (!(await ready(wall))) return '';
+    await wall.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(wall);
+    for (const [tab, seen] of [[page, view], [wall, read('vistas/07.json').resposta.vista]]) {
+      for (const p of seen.pecas.filter((q) => 'dono' in q)) {
+        const at = await spot(tab, `peca(${p.peca})`);
+        if (at && (await hover(tab, at)).sob !== p.peca) problem(`na vista inicial do Tick ${seen.tick}, a peça ${p.peca} do grupo está tampada`);
+      }
+    }
+    await wall.send('Page.navigate', { url: 'about:blank' });
     // o clique numa peça sua a escolhe
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
     const mine = s.pecas.find((p) => p.minha);
-    const box = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
+    const corner = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
     const at = JSON.parse(await page.eval(`window.centelhaJogador.peca(${mine.id})`));
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + at[0], y: box[1] + at[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: corner[0] + at[0], y: corner[1] + at[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
     await frame(page);
     const text = await page.eval("document.getElementById('jogador-escolhida').textContent");
     if ((await state(page)).escolhida !== mine.id || text !== `Escolhida: ${mine.nome}.`) problem(`o clique na peça ${mine.nome} deu ${JSON.stringify(text)}`);
@@ -282,9 +362,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
     const walker = read('lotes/43.json').resposta.lote.narracao.find((e) => e.tipo === 'movida');
-    const box = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
+    const corner = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
     const tapAt = JSON.parse(await page.eval(`window.centelhaJogador.peca(${walker.peca})`));
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + tapAt[0], y: box[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: corner[0] + tapAt[0], y: corner[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
     await frame(page);
     // cada quadro com alguma peça andando: onde cada uma das que interessam está na tela
     const watch = (tab, ids) => tab.eval(`(() => { window.__p2 = { andou: 0, em: ${JSON.stringify(ids)}.map(() => []) }; const go = () => { if (JSON.parse(window.centelhaJogador.estado()).andando) { window.__p2.andou += 1; ${JSON.stringify(ids)}.forEach((n, i) => { const t = window.centelhaJogador.peca(n); if (!window.__p2.em[i].includes(t)) window.__p2.em[i].push(t); }); } requestAnimationFrame(go); }; go(); })()`);
@@ -379,6 +459,271 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!(await wait(async () => (await note(page)) === 'Sem tempo real: a mesa confere a cada 30 s.'))) problem(`sem canal, o aviso é ${JSON.stringify(await note(page))}`);
     await reach(page, c.push(45), 'sem canal');
     return 'quatro combates';
+  }
+
+  if (viewer === 'revelar') {
+    const hash = (page) => page.eval('window.centelhaJogador.hashDaVista()');
+    const doors = async (page) => JSON.stringify((await state(page)).portas);
+    const doorsAt = (step) => JSON.stringify(read(`vistas/${step}.json`).resposta.vista.portas.map((d) => ({ muro: d.muro, aberta: d.estado === 'aberta' })));
+    const before = doorsAt(47);
+    const after = doorsAt(48);
+    if (before === after || batchAt(48).hash_visao !== read('vistas/48.json').resposta.hash_visao) problem('o passo 48 das fixtures não revela porta nenhuma');
+    const text = JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa);
+    // o mapa e depois o lote, como o banco os manda
+    let { c, page } = await table(0, 47);
+    if (!page) return '';
+    c.map = { m: 2, a: c.aseq + 1, t: text };
+    c.channel.send('mapa', { ...c.map, id: CANARY });
+    // o nome que chega depois do mapa faz a tela perguntar: a pergunta diz que o mapa já foi lido
+    c.rename([]);
+    if (!(await wait(() => c.pages.length === 2)) || c.pages[1].p_mseq !== 2) problem(`depois do mapa novo a tela diz ter o ${c.pages[1]?.p_mseq}`);
+    await frame(page);
+    if ((await doors(page)) !== before) problem('o mapa novo mudou as portas antes do lote dele');
+    const want = c.push(48);
+    if (!(await wait(async () => (await hash(page)) === want))) problem(`a revelação não entrou: ${await hash(page)}`);
+    if ((await doors(page)) !== after) problem(`as portas depois da revelação: ${await doors(page)}`);
+    if (c.pages.length !== 2 || c.asked.length !== 1) problem(`com o mapa e o lote pelo canal, a tela perguntou ${c.pages.length} vezes`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // o mapa se perde e o lote chega: a resposta do banco fica no ar, e a tela espera sem misturar os dois
+    ({ c, page } = await table(1, 47));
+    if (!page) return '';
+    const mine = (await state(page)).pecas.find((p) => p.minha);
+    await tap(page, await seekPiece(page, mine.id));
+    let release;
+    c.faults.push({ hold: new Promise((ok) => { release = ok; }) });
+    c.map = { m: 2, a: c.aseq + 1, t: text };
+    c.push(48);
+    if (!(await wait(() => c.pages.length === 2)) || c.pages[1].p_mseq !== 1 || c.pages[1].p_aseq !== c.aseq) problem(`o pedido do mapa perdido: ${JSON.stringify(c.pages[1])}`);
+    if ((await doors(page)) !== before || (await hash(page)) !== read('vistas/47.json').resposta.hash_visao) problem('sem o mapa, a tela misturou a vista nova com o desenho velho');
+    await press(page, 'virar');
+    await tap(page, await seekGoal(page, `tela(${mine.pos[0] - 100}, ${mine.pos[1]})`));
+    if (c.plays.length || (await said(page)) !== 'O mapa da mesa mudou: espere um instante e faça de novo.') problem(`o gesto sem o mapa: ${c.plays.length} pedidos, e a tela diz ${JSON.stringify(await said(page))}`);
+    release();
+    if (!(await wait(async () => (await hash(page)) === want))) problem('o mapa perdido não voltou');
+    if ((await doors(page)) !== after || c.asked.length !== 1) problem(`depois do mapa: ${await doors(page)}, ${c.asked.length} aberturas`);
+    // e o gesto volta a valer
+    await press(page, 'virar');
+    await tap(page, await seekGoal(page, `tela(${mine.pos[0] - 100}, ${mine.pos[1]})`));
+    if (!(await wait(() => c.plays.length === 1))) problem('com o mapa de volta, o gesto não saiu');
+    return 'duas revelações';
+  }
+
+  if (viewer === 'joga') {
+    // fora da luta: andar. O clique manda a rota, e a peça só anda quando o lote chega
+    let { c, page, view } = await table(0, 5);
+    if (!page) return '';
+    const walk = wants('06-mover');
+    const me = view.pecas.find((p) => p.dono === 7);
+    const other = view.pecas.find((p) => p.dono !== 7);
+    // com a peça do grupo escolhida, o clique no chão e na porta não faz nada
+    await tap(page, await seekPiece(page, other.peca));
+    if ((await shown(page, 'virar')) || !(await shown(page, 'soltar'))) problem('com a peça do grupo escolhida, os botões são os da peça própria');
+    await tap(page, await seek(page, 'tela(200, 400)', (q) => q.chao));
+    await tap(page, await seek(page, 'muro(1)', (q) => q.muro === 1));
+    if (c.plays.length || (await state(page)).previa) problem(`a peça do grupo mandou ${c.plays.length} gestos`);
+    await tap(page, await seekPiece(page, me.peca));
+    if (!(await shown(page, 'virar')) || (await shown(page, 'seguir'))) problem('os botões da peça própria, fora da luta');
+    const to = await seekGoal(page, `tela(${walk.rota[1][0]}, ${walk.rota[1][1]})`);
+    let s = await hover(page, to);
+    if (!/^O caminho custa \d,\d\d m de movimento, pelo que você vê$/.test(s.previa?.texto ?? '') || !s.previa.ok) problem(`a prévia de andar: ${JSON.stringify(s.previa)}`);
+    await tap(page, to);
+    if (!(await wait(() => c.plays.length === 1))) { problem('o clique no chão não mandou nada'); return ''; }
+    const sent = JSON.parse(c.plays[0].body);
+    if (sent.tipo !== 'mover' || sent.peca !== me.peca || JSON.stringify(sent.visto) !== JSON.stringify(me.pos) || Math.hypot(sent.rota.at(-1)[0] - walk.rota[1][0], sent.rota.at(-1)[1] - walk.rota[1][1]) > 12) problem(`o gesto de andar: ${c.plays[0].body}`);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(c.plays[0].id) || c.plays[0].token !== ctx.session.scenario.access) problem(`o pedido: ${JSON.stringify(c.plays[0])}`);
+    s = await state(page);
+    if (place(s) !== viewOf('05') || !s.esperando || s.andando) problem('a peça andou antes de a mesa responder com a mudança');
+    if ((await said(page)) !== 'Esperando a mesa…' || !(await page.eval("document.getElementById('jogador-palco').hasAttribute('data-esperando')"))) problem(`a espera: ${JSON.stringify(await said(page))}`);
+    c.push(6);
+    if (!(await wait(async () => { const q = await state(page); return place(q) === viewOf('06') && !q.esperando && !q.andando; }))) problem('a mudança chegou, e a tela não a mostrou ou seguiu esperando');
+    if (await said(page)) problem(`depois da mudança a tela diz ${JSON.stringify(await said(page))}`);
+    // a porta, agora ao alcance
+    const door = await seekGoal(page, 'muro(1)');
+    s = await hover(page, door);
+    if (s.previa?.texto !== 'Clique para abrir a porta') problem(`a prévia da porta: ${JSON.stringify(s.previa)}`);
+    await tap(page, door);
+    if (!(await wait(() => c.plays.length === 2)) || c.plays[1].body !== JSON.stringify({ v: 1, tipo: 'porta', peca: me.peca, muro: 1, acao: 'abrir' })) problem(`o gesto da porta: ${c.plays[1]?.body}`);
+    c.push(7);
+    if (!(await wait(async () => (await state(page)).portas.find((d) => d.muro === 1)?.aberta && !(await state(page)).esperando))) problem('a porta não abriu na tela');
+    if (c.plays[0].id === c.plays[1].id) problem('dois gestos com o mesmo id');
+    // a mudança que chegou solta a tela na hora: ninguém precisou perguntar ao banco
+    if (c.pages.length !== 1) problem(`com o canal trazendo as mudanças, a tela perguntou ${c.pages.length} vezes`);
+    // com a peça ainda andando na tela, o clique não sai: a rota da régua seria a de antes, e o destino, o errado
+    const back = await table(4, 5);
+    if (!back.page) return '';
+    await tap(back.page, await seekPiece(back.page, me.peca));
+    const first = await seekGoal(back.page, `tela(${walk.rota[1][0]}, ${walk.rota[1][1]})`);
+    const second = await spot(back.page, 'tela(200, 300)');
+    await tap(back.page, first);
+    if (!(await wait(() => back.c.plays.length === 1))) problem('o primeiro gesto não saiu');
+    back.c.push(6);
+    if (!(await wait(async () => (await state(back.page)).andando, 5000))) problem('a peça não andou');
+    await tap(back.page, second);
+    const during = await state(back.page);
+    if (during.andando && back.c.plays.length !== 1) problem(`com a peça andando saiu ${back.c.plays[1]?.body}`);
+    if (during.andando && (await said(back.page)) !== 'Espere a peça parar e faça de novo.') problem(`com a peça andando a tela diz ${JSON.stringify(await said(back.page))}`);
+    if (!during.andando) problem('a peça parou antes do clique da prova: ela não provou nada');
+    if (!(await wait(async () => !(await state(back.page)).andando))) problem('a peça não parou');
+    // parada, o mesmo clique sai, e para onde se clicou
+    await tap(back.page, second);
+    const again = (await wait(() => back.c.plays.length === 2)) ? JSON.parse(back.c.plays[1].body).rota.at(-1) : null;
+    if (!again || Math.hypot(again[0] - 200, again[1] - 300) > 12) problem(`o clique depois de parar foi para ${JSON.stringify(again)}`);
+    await back.page.send('Page.navigate', { url: 'about:blank' });
+    // virar: arma, o clique no chão diz para onde, e desarma
+    await press(page, 'virar');
+    const eye = await seekGoal(page, 'tela(200, 450)');
+    s = await hover(page, eye);
+    if (!s.virando || s.previa?.texto !== 'Clique para virar para cá') problem(`armado para virar: ${JSON.stringify([s.virando, s.previa])}`);
+    await tap(page, eye);
+    if (!(await wait(() => c.plays.length === 3)) || !/^\{"v":1,"tipo":"virar",/.test(c.plays[2].body) || (await state(page)).virando) problem(`o gesto de virar: ${c.plays[2]?.body}`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // na luta: a ordem do Tick e os gestos com alvo
+    ({ c, page, view } = await table(1, 44));
+    if (!page) return '';
+    const fighter = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    const foe = view.pecas.find((p) => !('dono' in p));
+    await tap(page, await seekPiece(page, fighter.peca));
+    // ao lado da peça do Mestre não cabe outra: a régua avisa
+    const beside = await hover(page, await seekGoal(page, `tela(${foe.pos[0] + 40}, ${foe.pos[1]})`));
+    if (beside.previa?.texto !== 'Algo à vista barra o caminho: a peça deve parar antes') problem(`a prévia do lugar tomado: ${JSON.stringify(beside.previa)}`);
+    const near = await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`);
+    s = await hover(page, near);
+    if (!/^O caminho custa \d,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(s.previa?.texto ?? '')) problem(`a prévia da ordem: ${JSON.stringify(s.previa)}`);
+    await tap(page, near);
+    if (!(await wait(() => c.plays.length === 1)) || JSON.parse(c.plays[0].body).ordem?.tipo !== 'caminho') problem(`a ordem do Tick: ${c.plays[0]?.body}`);
+    c.rename([]);
+    c.push(45);
+    if (!(await wait(async () => !(await state(page)).esperando))) problem('a ordem ficou esperando');
+    for (const [button, kind] of [['seguir', 'seguir'], ['encontro', 'encontro']]) {
+      const n = c.plays.length;
+      await tap(page, await seekPiece(page, foe.peca));
+      s = await state(page);
+      if (s.alvo !== foe.peca || s.escolhida !== fighter.peca || !(await shown(page, button))) problem(`o alvo: ${JSON.stringify([s.alvo, s.escolhida])}`);
+      await press(page, button);
+      const order = (await wait(() => c.plays.length === n + 1)) ? JSON.parse(c.plays[n].body).ordem : null;
+      if (order?.tipo !== kind || order.alvo !== foe.peca) problem(`${button}: ${JSON.stringify(order)}`);
+      if ((await state(page)).alvo !== null) problem(`${button}: o alvo ficou`);
+      // nenhuma mudança vem: a tela pergunta uma vez e segue
+      if (!(await wait(async () => !(await state(page)).esperando, 8000))) problem(`${button}: a tela ficou presa esperando`);
+    }
+    // soltar: o alvo primeiro, depois a peça; pelo Esc, pela direita e pelo botão
+    const esc = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await frame(page); };
+    await tap(page, await seekPiece(page, foe.peca));
+    await esc();
+    s = await state(page);
+    if (s.alvo !== null || s.escolhida !== fighter.peca) problem(`o Esc com alvo: ${JSON.stringify([s.alvo, s.escolhida])}`);
+    // o Esc de quem escreve num campo é do campo
+    const typed = await page.eval("(() => { const e = document.createElement('input'); e.id = 'p2-campo'; document.body.append(e); e.focus({ preventScroll: true }); return document.activeElement === e; })()");
+    await esc();
+    if (!typed || (await state(page)).escolhida !== fighter.peca) problem('o Esc num campo de texto soltou a peça');
+    await page.eval("document.getElementById('p2-campo').remove()");
+    const release = [['o Esc', esc], ['o botão da direita', async () => tap(page, await spot(page, 'tela(200, 400)'), 'right')], ['o botão Soltar', () => press(page, 'soltar')]];
+    for (const [why, act] of release) {
+      if ((await state(page)).escolhida !== fighter.peca) await tap(page, await seekPiece(page, fighter.peca));
+      await act();
+      if ((await state(page)).escolhida !== null) problem(`${why} não soltou a peça`);
+    }
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // a rota que o servidor corta em algo que o grupo não vê: a prévia passa, a peça para antes, e a tela não comenta
+    ({ c, page, view } = await table(3, 42));
+    if (!page) return '';
+    const cut = wants('43-rota-que-esbarra');
+    const goal = cut.rota.at(-1);
+    await tap(page, await seekPiece(page, cut.peca));
+    const end = await seekGoal(page, `tela(${goal[0]}, ${goal[1]})`);
+    s = await hover(page, end);
+    if (!s.previa?.ok || !s.previa.texto.endsWith(', pelo que você vê')) problem(`a prévia da rota que será cortada: ${JSON.stringify(s.previa)}`);
+    await page.eval("window.__falas = []; new MutationObserver(() => window.__falas.push(document.getElementById('jogador-fala').textContent)).observe(document.getElementById('jogador-fala'), { childList: true, characterData: true, subtree: true })");
+    await tap(page, end);
+    if (!(await wait(() => c.plays.length === 1))) problem('a rota não saiu');
+    c.push(43);
+    if (!(await wait(async () => { const q = await state(page); return place(q) === viewOf('43') && !q.esperando && !q.andando; }))) problem('a peça que o servidor parou não está onde a vista diz');
+    const stopped = (await state(page)).pecas.find((p) => p.id === cut.peca).pos;
+    if (JSON.stringify(stopped) === JSON.stringify(goal)) problem('a fixture não corta mais a rota: a prova não prova nada');
+    s = await hover(page, end);
+    const spoken = await page.eval('window.__falas');
+    if (JSON.stringify(spoken) !== JSON.stringify(['Esperando a mesa…', ''])) problem(`a tela comentou a parada: ${JSON.stringify(spoken)}`);
+    if (!s.previa?.ok || !s.previa.texto.endsWith(', pelo que você vê')) problem(`depois da parada, a prévia dali ao mesmo destino: ${JSON.stringify(s.previa)}`);
+    if (/parou|esbarr|barrad|bloque|escondid/i.test(await page.eval("document.querySelector('.mesa-jogador').textContent"))) problem('a página fala da parada');
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // quem só assiste: as mesmas peças, e nenhum gesto
+    ({ c, page } = await table(2, 5, { eu: null }));
+    if (!page) return '';
+    await tap(page, await seekPiece(page, me.peca));
+    await tap(page, await seek(page, 'tela(200, 400)', (q) => q.chao));
+    await tap(page, await seek(page, 'muro(1)', (q) => q.muro === 1));
+    if (c.plays.length || (await shown(page, 'virar'))) problem(`quem só assiste mandou ${c.plays.length} gestos`);
+    return 'seis gestos';
+  }
+
+  if (viewer === 'respostas') {
+    const { c, page, view } = await table(0, 7);
+    if (!page) return '';
+    const me = view.pecas.find((p) => p.dono === 7);
+    await tap(page, await seekPiece(page, me.peca));
+    const here = await seekGoal(page, 'muro(1)');
+    const door = () => here;
+    const act = async (...answers) => { const n = c.plays.length; c.answers.push(...answers); await tap(page, await door()); await wait(() => c.plays.length > n && c.answers.length === 0); return () => c.plays.slice(n); };
+    const says = async (why, want, sent, count) => {
+      if (!(await wait(async () => (await said(page)) === want && !(await state(page)).esperando))) problem(`${why}: a tela diz ${JSON.stringify(await said(page))}`);
+      const got = sent();
+      if (got.length !== count || new Set(got.map((p) => p.id)).size !== 1) problem(`${why}: ${got.length} pedidos, ids ${JSON.stringify(got.map((p) => p.id))}`);
+    };
+    await says('a recusa', 'Recusado: a peça não alcança a porta.', await act({ recusa: 'nao_alcanca', frase: 'a peça não alcança a porta' }), 1);
+    const queue = { status: 409, json: { erro: 'fila_ocupada' } };
+    await says('a fila ocupada', 'O gesto não valeu: a mesa está ocupada, tente de novo.', await act(queue, queue, queue), 3);
+    await says('o combate encerrado', 'O gesto não valeu: este combate foi encerrado.', await act({ status: 409, json: { erro: 'combate_encerrado' } }), 1);
+    await says('pedidos demais', 'Devagar: espere um instante e tente de novo.', await act({ status: 429, json: { erro: 'muitos_pedidos' } }), 1);
+    await says('a mesa fechada aos jogadores', 'O gesto não valeu: a mesa ainda não está aberta aos jogadores.', await act({ status: 400, json: { erro: 'acao_desconhecida' } }), 1);
+    const pages = c.pages.length;
+    await says('a rede que cai', 'Sem resposta da mesa: sem conexão com a mesa. A tela vai conferir.', await act('network', 'network'), 2);
+    if (!(await wait(() => c.pages.length > pages))) problem('sem saber se valeu, a tela não conferiu');
+    // o prazo de um gesto não solta a espera do seguinte: o primeiro muda a mesa logo, e o segundo não muda nada
+    const settled = async () => { const t = Date.now(); await wait(async () => !(await state(page)).esperando, 8000); return Date.now() - t; };
+    await act({ ok: true });
+    c.push(14);
+    if (!(await wait(async () => !(await state(page)).esperando, 2000))) problem('a mudança do primeiro gesto não soltou a tela');
+    await sleep(1200);
+    await act({ ok: true });
+    const took = await settled();
+    if (took < 2500) problem(`o segundo gesto esperou só ${took} ms: o prazo do primeiro o soltou`);
+    // o gesto durante a espera não sai; a fila que passa na segunda vale, e a mudança que o canal não trouxe é buscada
+    let release;
+    const hold = new Promise((ok) => { release = ok; });
+    const sent = await act({ hold });
+    await tap(page, await door());
+    if ((await said(page)) !== 'A mesa ainda está respondendo: espere um instante e faça de novo.' || sent().length !== 1) problem(`o gesto durante a espera: ${sent().length} pedidos, e a tela diz ${JSON.stringify(await said(page))}`);
+    c.push(15, { quiet: true });
+    release();
+    if (!(await wait(async () => (await page.eval('window.centelhaJogador.hashDaVista()')) === batchAt(15).hash_visao, 8000))) problem('a mudança que o canal não trouxe não foi buscada');
+    if ((await state(page)).esperando) problem('a mudança chegou, e a tela ainda espera');
+    await page.send('Page.navigate', { url: 'about:blank' });
+    // a resposta que nunca chega: o prazo do pedido, e o da tela (que cobre também a renovação da sessão), a soltam
+    for (const [n, soon, want] of [[1, 10000, 'Sem resposta da mesa: a mesa demorou a responder. A tela vai conferir.'], [2, 15000, 'Sem resposta da mesa: ela demorou a responder. A tela vai conferir.']]) {
+      const stuck = await table(n, 7, {}, { soon: true });
+      if (!stuck.page) return '';
+      await stuck.page.eval(`window.__cedo = ${soon}`);
+      await tap(stuck.page, await seekPiece(stuck.page, me.peca));
+      const there = await seekGoal(stuck.page, 'muro(1)');
+      let late;
+      stuck.c.answers.push({ hold: new Promise((ok) => { late = ok; }) });
+      await tap(stuck.page, there);
+      if (!(await wait(async () => (await said(stuck.page)) === want && !(await state(stuck.page)).esperando, 8000))) problem(`a resposta presa: a tela diz ${JSON.stringify(await said(stuck.page))}`);
+      if (!(await wait(() => stuck.c.pages.length >= 2))) problem('a tela desistiu de esperar e não conferiu');
+      if (stuck.c.plays.length !== 1) problem(`a resposta presa: ${stuck.c.plays.length} pedidos`);
+      // a jogada tinha valido: a mudança chega como as outras, e a resposta atrasada não muda o que a tela diz
+      const hash = stuck.c.push(14);
+      late();
+      if (!(await wait(async () => (await stuck.page.eval('window.centelhaJogador.hashDaVista()')) === hash))) problem('a mudança da jogada atrasada não entrou');
+      await frame(stuck.page);
+      if ((await said(stuck.page)) !== want || (await state(stuck.page)).esperando) problem(`a resposta atrasada mudou a tela: ${JSON.stringify(await said(stuck.page))}`);
+      await stuck.page.send('Page.navigate', { url: 'about:blank' });
+    }
+    return `${c.plays.length} pedidos`;
   }
 
   if (viewer === 'canário') {

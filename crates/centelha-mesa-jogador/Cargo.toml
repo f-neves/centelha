@@ -25,6 +25,7 @@ serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_ord
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 centelha-grid-view = { path = "../centelha-grid-view", features = ["web", "jogador"] }
 wasm-bindgen = { workspace = true }
+js-sys = { workspace = true }
 # A mesma versão que o Leptos já traz (Cargo.lock).
 wasm-bindgen-futures = "=0.4.80"
 web-sys = { workspace = true, features = ["Location", "UrlSearchParams", "Window"] }
