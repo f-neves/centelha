@@ -749,7 +749,10 @@ fn an_empty_path_stays_and_blocks() {
     ]);
     let out = resolve_tick(&bodies, &orders, Field::default());
     assert_eq!(at(&out, 1), p(0, 0));
-    // parada a 2 cm ou mais de encostar na 1 (a folga do Tick)
+    // parada de 2 a 3 cm de encostar na 1 (a folga do Tick; aqui, 3 cm exatos)
+    let b = at(&out, 2);
+    let gap = f64::from(b.x()).hypot(f64::from(b.y())) - 50.0;
+    assert!((2.0..=3.0).contains(&gap), "{b:?}");
 }
 
 #[test]

@@ -240,6 +240,7 @@ pub(crate) fn piece_free(
         end_to_piece(a) && end_to_piece(b)
     })
 }
+
 /// Uma posição ao longo de um trecho: a fração `n / d` dele, com `d > 0`.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Param {

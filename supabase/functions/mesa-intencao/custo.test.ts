@@ -40,7 +40,7 @@ function mapaDoPiorCaso(): string {
     `{"de":[7000,0],"ate":[7000,3200],"espessura":10,"tapa":true},${portas}],"beiras":[]}`;
 }
 
-function por(i: number): string {
+function por(i: number, pos?: [number, number]): string {
   const grupo = i < 512;
   const col = Math.floor((i % 512) / 32);
   const linha = i % 32;
@@ -50,7 +50,7 @@ function por(i: number): string {
     tipo: "por",
     peca: i,
     corpo: {
-      pos: [x, 50 + linha * 100],
+      pos: pos ?? [x, 50 + linha * 100],
       raio: 25,
       direcao: [1, 0],
       de_pe: true,
@@ -234,6 +234,53 @@ Deno.test("o custo do maior evento, o fechamento do Tick com 1.024 peças andand
   const eventos = (r.ultima.corpo as { eventos?: Evento[] }).eventos;
   assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
   console.log(`o evento do Tick tem ${JSON.stringify(eventos).length} bytes`);
+  assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
+
+/**
+ * O Tick com coladas: as 1.024 peças em pares encostados (a de número ímpar 50 cm abaixo da par, parada). As pares
+ * andam 45 cm de lado, rente às coladas, sem invadi-las: o Tick confere o ponto inteiro de cada instante contra elas, o caminho inteiro, o pior caso da colada.
+ */
+function tickColado() {
+  const mapa = mapaDoPiorCaso();
+  const novo = JSON.parse(motor.novo_combate(mapa, "pgr"));
+  let instantaneo: Uint8Array = deBase64(novo.instantaneo);
+  let seq = 0;
+  let hash = novo.hash as string;
+  const aplica = (texto: string) => {
+    const r = resposta(motor.intencao(instantaneo, mapa, "mestre", texto));
+    instantaneo = deBase64(r.instantaneo);
+    seq += r.eventos.length;
+    hash = r.hash;
+  };
+  const onde = (i: number): [number, number] => {
+    const k = i >> 1;
+    const col = Math.floor((k % 256) / 16);
+    const x = i < 512 ? 100 + col * 100 : 3100 + col * 100;
+    return [x, 50 + (k % 16) * 100 * 2 + (i % 2) * 50];
+  };
+  for (let i = 0; i < 1024; i++) aplica(por(i, onde(i)));
+  aplica(JSON.stringify({
+    v: 1,
+    tipo: "iniciativa",
+    rolagens: Array.from({ length: 1024 }, (_, i) => ({ peca: i, iniciativa: 10, d6: 0 })),
+  }));
+  for (let i = 0; i < 1024; i += 2) {
+    const [x, y] = onde(i);
+    aplica(JSON.stringify({ v: 1, tipo: "ordem", peca: i, ordem: { tipo: "ir", destino: [x + 45, y], passo: 150, salto: false } }));
+  }
+  const v = JSON.parse(motor.vista(instantaneo, mapa, "jogadores", "", CHAVE));
+  const estado = { instantaneo: paraBase64(instantaneo), seq, hash };
+  return { mapa, estado, vista: JSON.stringify(v.vista) };
+}
+
+Deno.test("o fechamento do Tick com 1.024 peças e as coladas cabe no teto de 600 ms", async () => {
+  const c = tickColado();
+  const p = { ...pior(), mapa: c.mapa };
+  const r = await medir("fechar o Tick com coladas", p, c.estado, c.vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
+  const eventos = (r.ultima.corpo as { eventos?: Evento[] }).eventos;
+  assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
+  console.log(`o Tick com coladas: ${JSON.stringify(eventos).slice(0, 160)}`);
   assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
 });
 

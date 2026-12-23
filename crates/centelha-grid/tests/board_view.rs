@@ -2834,9 +2834,72 @@ fn the_undo_of_the_tick_bump() {
     assert_eq!(again.orders(), ordered.orders());
 }
 
+/// O esbarrou pela distância do começo (ADR 0018, item 11): a escondida 3 fica de 0 a 5 cm de encostar na peça 1,
+/// na frente da ordem. A colada (0 cm, a menos de 1 cm de encostar) não avisa; de 1 cm em diante, a escondida barra
+/// a peça (que não sai do lugar, ou anda até ficar de 2 a 3 cm dela) e o Mestre recebe o `esbarrou`, sempre.
+#[test]
+fn the_tick_bump_by_the_gap() {
+    let m = room();
+    for g in 0..=5 {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+        master(
+            &mut b,
+            &m,
+            &Intent::PlaceHidden {
+                piece: 3,
+                body: piece(350 + g, 450, Owner::Master),
+            },
+        );
+        master(
+            &mut b,
+            &m,
+            &Intent::Initiative {
+                rolls: vec![(1, 12, 6)],
+            },
+        );
+        let order = Order::GoTo {
+            dest: p(480, 450),
+            speed: 200,
+            jump: false,
+        };
+        run(
+            &mut b,
+            &m,
+            Role::Player(7),
+            &Intent::Order { piece: 1, order },
+        );
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let end = b.pieces().get(1).map_or_else(|| bad("peça"), |q| q.pos);
+        let gap = end.x().abs_diff(350 + g) - 50;
+        // a peça nunca chega mais perto do que estava, nem passa de 3 cm quando anda
+        assert!(
+            gap >= g.unsigned_abs().min(2) && gap <= g.unsigned_abs().max(3),
+            "{g} {end:?}"
+        );
+        let bumps: Vec<&EventKind> = events
+            .iter()
+            .map(|e| &e.kind)
+            .filter(|k| matches!(k, EventKind::Bumped { .. }))
+            .collect();
+        let want = EventKind::Bumped {
+            piece: 1,
+            into: Bump::Piece(3),
+            pos: end,
+        };
+        // a colada (a menos de 1 cm de encostar no começo) não avisa; a partir de 1 cm, a que barra avisa sempre
+        if g == 0 {
+            assert!(bumps.is_empty(), "{g} {events:?}");
+        } else {
+            assert_eq!(bumps, vec![&want], "{g} {events:?}");
+        }
+    }
+}
+
 /// O `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta): a peça 1 do jogador anda
 /// até encostar na 3 escondida e ganha o `esbarrou` depois do `tick`; a 2, que encosta na 5 à vista, não. O
-/// `esbarrou` não vai na narração. No Tick seguinte, a 1 já estava encostada: não há outro.
+/// `esbarrou` não vai na narração. No Tick seguinte, a 1, barrada de novo pela 3 (a 3 cm dela, não colada), dá
+/// outro.
 #[test]
 fn the_tick_bump_warns_the_master() {
     let m = room();
@@ -2892,10 +2955,18 @@ fn the_tick_bump_warns_the_master() {
             .all(|k| matches!(k, EventKind::TickClosed { .. })),
         "{told:?}"
     );
-    // encostada desde o começo: sem outro esbarrou
+    // parada a 3 cm dela, não colada: anda 1 cm, barrada de novo, e avisa de novo
     go(&mut b, 1, 450);
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
-    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert_eq!(
+        events[1].kind,
+        EventKind::Bumped {
+            piece: 1,
+            into: Bump::Piece(3),
+            pos: p(368, 450)
+        }
+    );
 }
 
 /// O caso do CI de 22/12/2026: a rota da 20 passa a 50,04 cm do centro do aliado escondido 4 (a 0,04 cm de
@@ -3159,10 +3230,16 @@ proptest! {
         let free_run = hidden_world(&[]).map_or(0.0, |(_, w)| gone(&tick_1(&w, &m, dest, 400)));
         let bars = pts[1..].iter().any(|&g| {
             hidden_world(&[g]).is_some_and(|(_, w)| {
-                let alone = gone(&tick_1(&w, &m, dest, 400));
-                alone < free_run && alone <= gone(&ox) + 2.0
+                let events = tick_1(&w, &m, dest, 400);
+                let alone = gone(&events);
+                // ou barra no fim exato do passo do Tick: a mesma parada do mundo vazio, com o esbarrou nela
+                let bumped = events
+                    .as_ref()
+                    .is_ok_and(|v| v.iter().any(|k| matches!(k, EventKind::Bumped { .. })));
+                (alone < free_run || bumped) && alone <= gone(&ox) + 2.0
             })
-        });        if !bars {
+        });
+        if !bars {
             prop_assert_eq!(ox, oy, "{:?}", pts);
         }
     }
@@ -3244,6 +3321,7 @@ fn the_tick_glued_residual() {
         "COLADAS TICK pares={pairs} barram={barring} diferentes={differ} pior={worst:.2} cm {sample:?}"
     );
 }
+
 /// A colada em Ticks seguidos (ADR 0018, item 11): a escondida T fica colada na peça 1 (de 0 a 0,9 cm de encostar,
 /// de vários lados) e a peça vai e volta rente a ela, oito Ticks, com ordens que passam de raspão, se afastam e se
 /// aproximam. A peça nunca termina sobre a T, em nenhum Tick; depois, a `mover_fora_de_hora` do jogador (para longe
@@ -3333,6 +3411,7 @@ fn the_glued_hidden_never_overlaps() {
     }
     assert!(checked > 300, "{checked}");
 }
+
 /// A medida da porta rente no Tick (ADR 0018, item 11): o mundo A tem a porta do canto aberta, o B fechada, e a
 /// peça 1 vem do leste e para rente a ela, do lado de fora (a porta vai de y 10 a 100 em x 200, com 10 cm de
 /// espessura). Conta os pares em que a parada difere sem que o caminho exato do A invada a porta fechada, e se o
@@ -3395,6 +3474,7 @@ fn the_tick_door_graze() {
     }
     println!("PORTA pares={pairs} diferentes={differ} sem_ver={unseen} pior={worst} cm");
 }
+
 /// O esbarrou é a escondida do primeiro passo que bate, mesmo de número maior (ADR 0018, item 11): a rota da 20
 /// sobe de (150, 450); a 6, à frente em (150, 300), bate no passo de y 350, e a 5, de lado em (199, 335), bate no
 /// passo seguinte, de y 349. A peça para a 2 cm ou mais de encostar na 6.
@@ -3530,6 +3610,7 @@ fn the_grazed_residual() {
         shifts.iter().take(4).collect::<Vec<_>>()
     );
 }
+
 /// As coladas (ADR 0018, item 11): a escondida a menos de 1 cm de encostar na peça 20 no começo da rota barra o
 /// ponto inteiro: a peça pode se afastar dela e nunca termina sobre ela. Com a colada de qualquer lado, a 0, 0,3,
 /// 0,6 ou 0,9 cm de encostar, e a rota para qualquer direção, com ou sem outra escondida adiante, os eventos são os
@@ -3831,7 +3912,10 @@ fn the_tick_bumps_in_order() {
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
     let at = |id: u32| b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
     let (at1, at2) = (at(1), at(2));
-    // as peças param a 2 cm ou mais de encostar nas escondidas (a folga do Tick)
+    // as peças param de 2 a 3 cm de encostar nas escondidas (a folga do Tick)
+    let gap = |a: Point, b: Point| f64::from(a.x() - b.x()).hypot(f64::from(a.y() - b.y())) - 50.0;
+    assert!((2.0..=3.0).contains(&gap(at1, p(470, 420))), "{at1:?}");
+    assert!((2.0..=3.0).contains(&gap(at2, p(300, 800))), "{at2:?}");
     let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
     assert_eq!(
         kinds,

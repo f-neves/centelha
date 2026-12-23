@@ -949,7 +949,8 @@ pub fn resolve_tick_full(
                 blocked[i] = Some(lo);
                 barrier[i] = by;
             }
-        } // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
+        }
+        // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
         loop {
             let mut candidates: Vec<(i64, usize)> = Vec::new();
             for &(i, order) in &active {

@@ -1550,8 +1550,8 @@ fn is_player(board: &Board, id: u32) -> bool {
 }
 
 /// Os dois círculos se encostam ou se invadem, sem folga: o Tick para a peça a 2 cm ou mais de encostar na que a
-/// barra, e a menos de 1 cm de nenhuma outra no caminho exato, então o fim arredondado (a até 0,71 cm da reta) só
-/// encosta na colada.
+/// barra, e a menos de 1 cm de nenhuma outra no caminho exato, então o fim (o ponto truncado do Tick, a menos de
+/// 1 cm da reta) só pode encostar na colada.
 fn touches((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
     let dx = i64::from(a.x()) - i64::from(b.x());
     let dy = i64::from(a.y()) - i64::from(b.y());
@@ -1560,11 +1560,11 @@ fn touches((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
 }
 
 /// Os `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta), para cada peça de jogador
-/// com ordem e cada peça de pé que o grupo não via no começo do Tick nem estava encostada nela: a que a barrou no
-/// caminho ([`TickOutcome::hits`]; o assentamento do fim pode tirá-la do lugar em que parou), e a que ela encosta
-/// no fim. E a porta fechada que o grupo não via no começo do Tick em que ela termina encostada sem estar encostada
-/// no começo ([`door_bumps`]). Em ordem de número da peça do jogador, as peças (pelo número) antes das portas
-/// (pelo muro).
+/// com ordem e cada peça de pé que o grupo não via no começo do Tick nem estava colada nela ([`glued_at`]): a que a
+/// barrou no caminho ([`TickOutcome::hits`]; o assentamento do fim pode tirá-la do lugar em que parou), e a que ela
+/// encosta no fim. E a porta fechada que o grupo não via no começo do Tick em que ela termina encostada sem estar
+/// encostada no começo ([`door_bumps`]). Em ordem de número da peça do jogador, as peças (pelo número) antes das
+/// portas (pelo muro).
 fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let movers: Vec<u32> = board
         .orders
@@ -1636,6 +1636,12 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> V
         .collect()
 }
 
+/// A colada do Tick (`crate::tick`): a peça de raio `ra` em `a` está a menos de 1 cm de encostar na de raio `rb` em
+/// `b`, pela mesma conta da partição do Tick (o eixo parado com a espessura do diâmetro e mais 1 cm de cada lado).
+fn glued_at((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
+    Wall::new(b, b, 2 * rb + 2).is_ok_and(|w| !prefix_free(ra, a, a, 0, 1, &[w]))
+}
+
 /// O `esbarrou` nas peças do fechamento do Tick: a parte de [`tick_bumps`] das peças.
 fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> Vec<EventKind> {
     let movers = movers.to_vec();
@@ -1648,10 +1654,10 @@ fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> 
         };
         let end = at(id, me);
         for (&q, other) in board.pieces.iter() {
-            // já junto dela no começo (a até 3 cm, a parada do Tick anterior com o arredondamento): não é novo
+            // colada nela no começo do Tick (o critério da colada do Tick): não é novo
             let fresh = q != id
                 && other.standing
-                && !touches((me.pos, me.radius + 3), (other.pos, other.radius));
+                && !glued_at((me.pos, me.radius), (other.pos, other.radius));
             let barred = tick.hits.get(&id) == Some(&q);
             if fresh && (barred || touches(end, at(q, other))) {
                 pairs.push((id, q, end.0));
