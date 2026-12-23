@@ -5,14 +5,16 @@ use std::sync::OnceLock;
 
 use centelha_data::Weapon;
 use centelha_data::bestiary::Size;
+use centelha_data::rules::MassBand;
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
     Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, derived_terms, for_reading, for_saving,
-    player_mass, sheet_flurry_cap, sheet_numbers, strength_numbers, trait_value,
+    player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class, strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
+use centelha_engine::timeline::TimeClass;
 use serde_json::{Value, json};
 
 /// O maior texto de ficha aceito, em bytes.
@@ -57,6 +59,7 @@ macro_rules! content {
 pub struct Tables {
     pub(crate) sheet: SheetTables,
     pub(crate) weapons: Vec<Weapon>,
+    pub(crate) mass_band: MassBand,
     reach: ReachRules,
 }
 
@@ -174,9 +177,11 @@ impl Tables {
     pub fn embedded() -> Result<Self, PieceError> {
         let e = |e: &dyn fmt::Display| PieceError::Tables(e.to_string());
         let (rules, weapons) = (content!("regras.json"), content!("armas.json"));
+        let parsed = centelha_data::parse_rules(rules).map_err(|x| e(&x))?;
         Ok(Self {
+            mass_band: parsed.creature.mass_band.clone(),
             sheet: SheetTables::new(
-                centelha_data::parse_rules(rules).map_err(|x| e(&x))?,
+                parsed,
                 centelha_data::parse_ancestries(content!("racas.json")).map_err(|x| e(&x))?,
                 Catalog::from_json(
                     weapons,
@@ -313,7 +318,14 @@ impl Tables {
                 size: None,
             }
         };
+        // Quem diz se é tiro é a classe de tempo, a mesma da linha e do teto: a arma feita à mão pode não trazer a
+        // classe escrita.
+        let ranged = matches!(
+            sheet_time_class(&self.weapons, weapon),
+            TimeClass::Ranged | TimeClass::Thrown
+        );
         let reach = match self.reach.attack(body, blow) {
+            _ if ranged => Err(WithoutReach::Ranged),
             Ok(m) => Ok(centimeters(m, "alcance")?),
             Err(NoReach::Ranged) => Err(WithoutReach::Ranged),
             Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),

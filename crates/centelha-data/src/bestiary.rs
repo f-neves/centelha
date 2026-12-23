@@ -315,7 +315,7 @@ impl AttributesPatch {
 }
 
 /// O corpo: o que entra no Tamanho, na faixa, no PV e no peso erguido.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 pub struct Body {
     #[serde(rename = "massa", default)]
     pub mass: Option<f64>,
