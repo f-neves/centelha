@@ -11,8 +11,10 @@
 
 mod server;
 
+use std::cell::Cell;
+
 use centelha_mesa_jogador::play::{LOST_WAIT_MS, Played, QUEUE_WAITS_MS, play};
-use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER};
+use centelha_mesa_rede::session::{GESTURE_MS, NO_CONNECTION, SESSION_OVER, TOO_LATE};
 use centelha_supabase::Method;
 use server::{COMBAT, Reply, Server, URL, block_on, session};
 
@@ -27,7 +29,7 @@ fn reply(status: u16, body: &str) -> Reply {
 fn send(replies: &[Reply], luck: f64) -> (Played, Server) {
     let s = Server::default();
     s.replies.borrow_mut().extend(replies.iter().cloned());
-    let out = block_on(play(&session(&s, true), ID, INTENT, luck));
+    let out = block_on(play(&session(&s, true), ID, INTENT, luck, &|| true));
     (out, s)
 }
 
@@ -138,7 +140,59 @@ fn the_lost_one_is_sent_again_once_with_the_same_id() {
 #[test]
 fn without_a_session_nothing_goes_out() {
     let s = Server::default();
-    let out = block_on(play(&session(&s, false), ID, INTENT, 0.0));
+    let out = block_on(play(&session(&s, false), ID, INTENT, 0.0, &|| true));
     assert_eq!(out, Played::Failed(SESSION_OVER.to_owned()));
     assert!(s.asked.borrow().is_empty());
+}
+
+/// Misturadas, as repetições ainda têm o teto de cada uma: 4 pedidos, em qualquer ordem.
+#[test]
+fn the_mixed_repetitions_stop_at_four_requests() {
+    let busy = || reply(409, r#"{"erro":"fila_ocupada"}"#);
+    let queue = Played::Failed("a mesa está ocupada, tente de novo".to_owned());
+    let lost = Played::Unsure(NO_CONNECTION.to_owned());
+    for (replies, want) in [
+        (vec![busy(), busy(), None, busy()], &queue),
+        (vec![busy(), None, busy(), busy()], &queue),
+        (vec![None, busy(), busy(), busy()], &queue),
+        (vec![busy(), busy(), None, None], &lost),
+        (vec![busy(), None, None], &lost),
+    ] {
+        let n = replies.len();
+        // depois das respostas dadas, a mesa segue ocupada: um pedido a mais apareceria
+        let all: Vec<Reply> = replies.into_iter().chain((0..5).map(|_| busy())).collect();
+        let (out, s) = send(&all, 0.0);
+        assert_eq!((&out, s.asked.borrow().len()), (want, n));
+        assert!(n <= 4);
+    }
+}
+
+/// A resposta que não chega: o prazo acaba, nada se repete, e não se sabe se valeu.
+#[test]
+fn the_answer_that_never_comes_has_a_deadline() {
+    let s = Server::default();
+    s.hangs.set(1);
+    let out = block_on(play(&session(&s, true), ID, INTENT, 0.0, &|| true));
+    assert_eq!(out, Played::Unsure(TOO_LATE.to_owned()));
+    assert_eq!(
+        (s.asked.borrow().len(), s.waits.borrow().clone()),
+        (1, vec![GESTURE_MS])
+    );
+}
+
+/// A tela que desistiu de esperar não deixa o gesto sair atrasado, nem de novo.
+#[test]
+fn a_gesture_nobody_waits_for_does_not_go_out() {
+    let s = Server::default();
+    let out = block_on(play(&session(&s, true), ID, INTENT, 0.0, &|| false));
+    assert_eq!((out, s.asked.borrow().len()), (Played::Dropped, 0));
+    // desistiu entre a fila ocupada e a repetição
+    let s = Server::default();
+    s.replies
+        .borrow_mut()
+        .push_back(reply(409, r#"{"erro":"fila_ocupada"}"#));
+    let asked = Cell::new(0);
+    let wanted = || asked.replace(asked.get() + 1) == 0;
+    let out = block_on(play(&session(&s, true), ID, INTENT, 0.0, &wanted));
+    assert_eq!((out, s.asked.borrow().len()), (Played::Dropped, 1));
 }
