@@ -499,11 +499,10 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const fighter = view.pecas.find((p) => p.dono === 7 && p.tempo);
     const foe = view.pecas.find((p) => !('dono' in p));
     await tap(page, await seekPiece(page, fighter.peca));
-    const near = await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`);
-    s = await hover(page, near);
     // ao lado da peça do Mestre não cabe outra: a régua avisa
     const beside = await hover(page, await seekGoal(page, `tela(${foe.pos[0] + 40}, ${foe.pos[1]})`));
     if (beside.previa?.texto !== 'Algo à vista barra o caminho: a peça deve parar antes') problem(`a prévia do lugar tomado: ${JSON.stringify(beside.previa)}`);
+    const near = await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`);
     s = await hover(page, near);
     if (!/^O caminho custa \d,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(s.previa?.texto ?? '')) problem(`a prévia da ordem: ${JSON.stringify(s.previa)}`);
     await tap(page, near);
