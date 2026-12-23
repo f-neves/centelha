@@ -2,10 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use centelha_grid::geometry::length_millis;
+use centelha_grid::geometry::{REACH_MAX, length_millis};
 use centelha_grid::ground::Support;
 use centelha_grid::path::{Wall, check_path};
-use centelha_grid::tick::{Body, Field, Order, resolve_tick};
+use centelha_grid::tick::{Body, Field, Order, resolve_tick, resolve_tick_full};
 use centelha_grid::{Point, Shape};
 use proptest::prelude::*;
 
@@ -1014,6 +1014,214 @@ fn following_meets_a_target_walking_a_corner() {
     let a = at(&out, 1);
     assert!(near(a, 442, 189, 2), "{out:?}");
     assert!(edge(a, at(&out, 2)) >= 0, "{out:?}");
+}
+
+/// O assentamento do fim não depende de quantas peças a mesa tem. Estas sete vão para quase o mesmo lugar e levam 42
+/// voltas para se assentar; com o teto de voltas pelo número de peças, uma escondida a mais, longe e parada, mudava onde
+/// elas terminam.
+#[test]
+fn a_far_still_piece_does_not_change_the_settling() {
+    let group = [
+        ((243, 491), 50, 0, 0, (884, 816), 1592),
+        ((589, 686), 10, 0, 20, (846, 821), 606),
+        ((554, 149), 50, 2, 20, (884, 809), 1861),
+        ((246, 650), 50, 0, 0, (845, 827), 1179),
+        ((469, 311), 10, 0, 20, (844, 809), 1872),
+        ((762, 688), 25, 1, 20, (874, 813), 482),
+        ((31, 426), 10, 1, 10, (852, 800), 803),
+    ];
+    let mut bodies = BTreeMap::new();
+    let mut orders = BTreeMap::new();
+    for (id, ((x, y), radius, side, lift, to, speed)) in (1..).zip(group) {
+        bodies.insert(
+            id,
+            Body {
+                radius,
+                ..body(x, y, side, lift)
+            },
+        );
+        let dest = p(to.0, to.1);
+        orders.insert(
+            id,
+            Order::GoTo {
+                dest,
+                speed,
+                jump: false,
+            },
+        );
+    }
+    let alone = resolve_tick(&bodies, &orders, Field::default());
+    for far in 1..=8 {
+        bodies.insert(
+            100 + far,
+            body(6_000 + 200 * i32::try_from(far).unwrap_or(0), 0, 1, 0),
+        );
+        let mut out = resolve_tick(&bodies, &orders, Field::default());
+        out.retain(|&id, _| id < 100);
+        assert_eq!(out, alone, "com {far} a mais");
+    }
+}
+
+/// Uma peça sorteada: onde, o raio (de três), o lado, a FAH, e a ordem (o tipo, dois pontos, o alvo e o passo).
+type Drawn = (
+    (i32, i32),
+    usize,
+    u32,
+    u32,
+    (u8, (i32, i32), (i32, i32), u32, i32),
+);
+
+/// Peças sorteadas numa sala de `side` cm, com o passo de cada faixa.
+fn drawn(
+    side: i32,
+    speed: impl Strategy<Value = i32> + Clone + 'static,
+    count: std::ops::Range<usize>,
+) -> impl Strategy<Value = Vec<Drawn>> {
+    let spot = move || (60..side - 60, 60..side - 60);
+    let order = (0..8_u8, spot(), spot(), 0..64_u32, speed);
+    prop::collection::vec((spot(), 0..3_usize, 0..2_u32, 0..3_u32, order), count)
+}
+
+/// Põe as peças sorteadas a partir do número `first`, deslocadas de `dx`, sem começar uma sobre a outra nem num muro, e
+/// devolve quantas entraram. Os alvos são da mesma leva.
+fn put(
+    (bodies, orders): (&mut BTreeMap<u32, Body>, &mut BTreeMap<u32, Order>),
+    walls: &[Wall],
+    first: u32,
+    dx: i32,
+    list: &[Drawn],
+    walk: bool,
+) {
+    let n = u32::try_from(list.len()).unwrap_or(1);
+    let shape = |b: &Body| Shape::circle(b.pos, b.radius).unwrap_or_else(|_| bad("forma"));
+    for (id, &((x, y), r, side, lift, (kind, d1, d2, target, speed))) in (first..).zip(list) {
+        let b = Body {
+            radius: [10, 25, 50][r],
+            ..body(x + dx, y, side, lift * 10)
+        };
+        if bodies.values().any(|o| shape(o).overlaps(shape(&b)))
+            || check_path(b.radius, &[b.pos, b.pos], walls, &[], &[]).is_err()
+        {
+            continue;
+        }
+        bodies.insert(id, b);
+        let (d1, d2) = (p(d1.0 + dx, d1.1), p(d2.0 + dx, d2.1));
+        let target = first + target % n;
+        let order = match kind {
+            0 => continue,
+            1..=3 => Order::GoTo {
+                dest: d1,
+                speed,
+                jump: false,
+            },
+            4 | 5 => Order::GoAlong {
+                path: vec![d1, d2],
+                speed,
+                jump: false,
+            },
+            _ if target == id => continue,
+            6 => Order::Approach {
+                target,
+                speed,
+                jump: false,
+            },
+            _ => Order::Follow { target, speed },
+        };
+        if walk {
+            orders.insert(id, order);
+        }
+    }
+}
+
+/// As quatro paredes de uma sala de `side` cm, de `x0` em diante.
+fn closed_room(x0: i32, side: i32) -> Vec<Wall> {
+    let (a, b, c, d) = (p(x0, 0), p(x0 + side, 0), p(x0 + side, side), p(x0, side));
+    [(a, b), (b, c), (c, d), (d, a)]
+        .into_iter()
+        .map(|(a, b)| Wall::new(a, b, 20).unwrap_or_else(|_| bad("muro")))
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// As escondidas numa sala fechada, sem poder encostar em ninguém do grupo, com passo de 0 ao maior que o motor
+    /// aceita (1 km): o grupo termina no mesmo lugar, e barrado pelas mesmas peças, com elas andando, com elas paradas
+    /// ou sem elas. Os números delas vêm antes ou depois dos do grupo.
+    #[test]
+    fn a_closed_room_of_hidden_changes_nothing(
+        group in drawn(1200, 50..1500_i32, 2..9),
+        hidden in drawn(900, prop_oneof![0..1500_i32, 0..=REACH_MAX], 1..12),
+        before in any::<bool>(),
+        (wx, wy, vx, vy) in (100..1100_i32, 100..1100_i32, -300..300_i32, -300..300_i32),
+    ) {
+        let mut walls = closed_room(5_000, 900);
+        walls.push(Wall::new(p(wx, wy), p(wx + vx, wy + vy), 20).unwrap_or_else(|_| bad("muro")));
+        let world = |hidden: &[Drawn], walk: bool| {
+            let (mut bodies, mut orders) = (BTreeMap::new(), BTreeMap::new());
+            put((&mut bodies, &mut orders), &walls, 100, 0, &group, true);
+            let first = if before { 1 } else { 200 };
+            put((&mut bodies, &mut orders), &walls, first, 5_000, hidden, walk);
+            let field = Field { walls: &walls, difficult: &[], ground: None };
+            let mut out = resolve_tick_full(&bodies, &orders, field);
+            out.positions.retain(|id, _| (100..200).contains(id));
+            out.hits.retain(|id, _| (100..200).contains(id));
+            out
+        };
+        let alone = world(&[], false);
+        prop_assert_eq!(&world(&hidden, false), &alone, "paradas");
+        prop_assert_eq!(&world(&hidden, true), &alone, "andando");
+    }
+
+    /// O fim do Tick, com qualquer mistura de ordens e passos até 1 km: ninguém de pé termina sobre outra, nem num muro,
+    /// nem fora da sala; e quem terminou na própria reta (sem o assentamento a tirar dela) não atravessou muro nem peça
+    /// que ficou parada o Tick inteiro.
+    #[test]
+    fn the_end_of_the_tick_is_sound(
+        list in drawn(1000, prop_oneof![50..1500_i32, 0..=REACH_MAX], 2..14),
+        inner in prop::collection::vec((60..940_i32, 60..940_i32, -400..400_i32, -400..400_i32), 0..3),
+    ) {
+        let mut walls = closed_room(0, 1000);
+        for (x, y, vx, vy) in inner {
+            walls.push(Wall::new(p(x, y), p(x + vx, y + vy), 20).unwrap_or_else(|_| bad("muro")));
+        }
+        let (mut bodies, mut orders) = (BTreeMap::new(), BTreeMap::new());
+        put((&mut bodies, &mut orders), &walls, 1, 0, &list, true);
+        let field = Field { walls: &walls, difficult: &[], ground: None };
+        let out = resolve_tick(&bodies, &orders, field);
+        let shape = |q: Point, r: i32| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
+        for (id, b) in &bodies {
+            let q = at(&out, *id);
+            prop_assert!(check_path(b.radius, &[q, q], &walls, &[], &[]).is_ok(), "{} no muro: {:?}", id, q);
+            prop_assert!((0..=1000).contains(&q.x()) && (0..=1000).contains(&q.y()), "{} fora: {:?}", id, q);
+            for (other, o) in bodies.range(id + 1..) {
+                prop_assert!(
+                    !shape(q, b.radius).overlaps(shape(at(&out, *other), o.radius)),
+                    "{} sobre {}: {:?}", id, other, out
+                );
+            }
+            let Some(Order::GoTo { dest, .. }) = orders.get(id) else {
+                continue;
+            };
+            // na própria reta: a menos de 1 cm dela
+            let (dx, dy) = (i64::from(dest.x() - b.pos.x()), i64::from(dest.y() - b.pos.y()));
+            let (ex, ey) = (i64::from(q.x() - b.pos.x()), i64::from(q.y() - b.pos.y()));
+            let cross = dx * ey - dy * ex;
+            if cross * cross > dx * dx + dy * dy || dx * ex + dy * ey < 0 {
+                continue;
+            }
+            // 2 cm a menos no raio: o que a peça parada na reta pode raspar pelo arredondamento
+            let still: Vec<Shape> = bodies
+                .iter()
+                .filter(|(o, _)| *o != id && !orders.contains_key(o) && at(&out, **o) == bodies[*o].pos)
+                .map(|(_, o)| shape(o.pos, o.radius))
+                .collect();
+            prop_assert!(
+                check_path(b.radius - 2, &[b.pos, q], &walls, &still, &[]).is_ok(),
+                "{} atravessou: {:?} a {:?}", id, b.pos, q
+            );
+        }
+    }
 }
 
 proptest! {
