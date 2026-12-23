@@ -507,7 +507,8 @@ fn token(x: i32, y: i32, radius: i32, side: u32, reach: i32) -> Body {
 fn approaching_meets_where_the_mud_bends_the_walk() {
     // as duas mudam de ritmo nas divisas da lama dentro do mesmo subpasso (uma entra, a outra sai). Sem cortar o
     // subpasso nas divisas, a corda entre as pontas não chega ao alcance e quem vai de encontro passa do ponto
-    // (terminaria em (13, 34)); o encontro de verdade é perto de (2,7; 34,1)
+    // (terminaria em (13, 34)); o encontro de verdade é perto de (2,7; 34,1), e o primeiro ponto inteiro no alcance vem
+    // logo depois
     let mud = vec![vec![p(9, 18), p(45, 18), p(45, 47), p(9, 47)]];
     let field = Field {
         walls: &[],
@@ -535,7 +536,7 @@ fn approaching_meets_where_the_mud_bends_the_walk() {
     ]);
     let a = at(&resolve_tick(&bodies, &orders, field), 1);
     assert!(
-        (1..=3).contains(&a.x()) && (34..=35).contains(&a.y()),
+        (2..=4).contains(&a.x()) && (34..=35).contains(&a.y()),
         "{a:?}"
     );
 }
@@ -1554,5 +1555,102 @@ proptest! {
         if !s(p(x1, y1)).overlaps(s(p(x2, y2))) {
             prop_assert!(!s(at(&out, 1)).overlaps(s(at(&out, 2))), "{:?}", out);
         }
+    }
+}
+
+/// Quem vai de encontro, com `reach` de alcance.
+fn seeker(pos: Point, radius: i32, reach: i32) -> Body {
+    Body {
+        radius,
+        reach,
+        ..body(pos.x(), pos.y(), 0, 0)
+    }
+}
+
+fn approach(target: u32, speed: i32) -> Order {
+    Order::Approach {
+        target,
+        speed,
+        jump: false,
+    }
+}
+
+/// O alvo está no alcance, pela conta exata da régua.
+fn reached(a: &Body, at: Point, b: &Body, to: Point) -> bool {
+    let shape = |q, r| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
+    let (x, y) = (shape(at, a.radius), shape(to, b.radius));
+    assert!(!x.overlaps(y), "{at:?} sobre {to:?}");
+    x.within(y, a.reach).unwrap_or(false)
+}
+
+/// Rente a um muro, a peça para antes do alcance e dali a reta até o alvo já bate no muro: a ordem não se completa
+/// (CONTRACTS, `tick`). É o caso medido, a 4,19 cm.
+#[test]
+fn the_approach_along_a_wall_may_not_arrive() {
+    let walls = [Wall::new(p(1940, 2480), p(2060, 1520), 10).unwrap_or_else(|_| bad("muro"))];
+    let field = Field {
+        walls: &walls,
+        ..Field::default()
+    };
+    let target = p(1960, 2401);
+    let mut at = p(1894, 2983);
+    for _ in 0..6 {
+        let bodies = BTreeMap::from([(1, seeker(at, 5, 10)), (2, seeker(target, 5, 10))]);
+        at = resolve_tick(&bodies, &BTreeMap::from([(1, approach(2, 250))]), field)[&1];
+    }
+    let gap = f64::from(at.x() - target.x()).hypot(f64::from(at.y() - target.y())) - 20.0;
+    assert!((4.18..4.20).contains(&gap), "{at:?} {gap}");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4_000))]
+
+    /// Ir de encontro com passo de sobra e nada no caminho termina dentro do alcance, sem invadir o alvo, a menos de 3 cm
+    /// da borda do alcance e sem passar do passo. Vale para um alvo parado, para as duas que se procuram, e para quem já
+    /// começa fora por até 2 cm. Com passo curto, a peça anda o passo.
+    #[test]
+    fn the_approach_ends_within_reach(
+        (x, y) in (-900..900_i32, -900..900_i32),
+        near in any::<bool>(),
+        (ra, rb) in (1..100_i32, 1..100_i32),
+        reach in 4..200_i32,
+        both in prop::option::of(1..1500_i32),
+        short in 0..900_i32,
+    ) {
+        let full = f64::from(ra + rb + reach);
+        let len = f64::from(x).hypot(f64::from(y)).max(1.0);
+        let scale = if near { (full + 2.0) / len } else { 1.0 };
+        #[allow(clippy::cast_possible_truncation)]
+        let start = p((f64::from(x) * scale) as i32, (f64::from(y) * scale) as i32);
+        let far = |q: Point, t: Point| f64::from(q.x() - t.x()).hypot(f64::from(q.y() - t.y()));
+        prop_assume!(far(start, p(0, 0)) > full);
+        let (a, b) = (seeker(start, ra, reach), seeker(p(0, 0), rb, reach));
+        let bodies = BTreeMap::from([(1, a), (2, b)]);
+        let mut orders = BTreeMap::from([(1, approach(2, 1500))]);
+        orders.extend(both.map(|speed| (2, approach(1, speed))));
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        let (q, t) = (at(&out, 1), at(&out, 2));
+        prop_assert!(reached(&a, q, &b, t), "{:?} {:?}", q, t);
+        prop_assert!(far(q, t) > full - 3.0, "{:?} {:?}", q, t);
+        let out = resolve_tick(&bodies, &BTreeMap::from([(1, approach(2, short))]), Field::default());
+        let q = at(&out, 1);
+        prop_assert!(walked(start, q) <= u64::from(short.unsigned_abs()) * 1000);
+        let missing = far(start, p(0, 0)) - full;
+        prop_assert!(reached(&a, q, &b, p(0, 0)) || f64::from(short) < missing + 2.0, "{:?} {}", q, missing);
+    }
+
+    /// Duas que se procuram com alcance de 1 a 3 cm: o ponto inteiro pode pular do lado de fora para cima da outra. Param
+    /// antes, e o assentamento não precisa tirar ninguém do lugar.
+    #[test]
+    fn the_short_approach_does_not_run_over(
+        (x, y) in (-900..900_i32, -900..900_i32),
+        reach in 1..4_i32,
+        (sa, sb) in (1..1500_i32, 1..1500_i32),
+    ) {
+        prop_assume!(x * x + y * y > 60 * 60);
+        let bodies = BTreeMap::from([(1, seeker(p(x, y), 25, reach)), (2, seeker(p(0, 0), 25, reach))]);
+        let orders = BTreeMap::from([(1, approach(2, sa)), (2, approach(1, sb))]);
+        let out = resolve_tick_full(&bodies, &orders, Field::default());
+        prop_assert!(out.pushes.is_empty(), "{:?}", out);
     }
 }

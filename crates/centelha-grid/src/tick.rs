@@ -799,36 +799,69 @@ struct Mover<'a> {
     track: &'a Track,
 }
 
+/// O alvo de quem vai de encontro ou segue, no subpasso: onde está em cada instante, em centímetros e na medida fina, as
+/// dobras do trajeto e o instante do próximo ponto inteiro dele.
+struct Target<'a> {
+    body: &'a Body,
+    at: &'a dyn Fn(i64) -> Point,
+    fine: &'a dyn Fn(i64) -> (i128, i128),
+    kinks: &'a [i64],
+    next: &'a dyn Fn(i64) -> Option<i64>,
+}
+
 /// O primeiro instante em `[from, to]` em que `me` chega a `dist` (de borda a borda) do alvo, que está em
-/// `target_at(u)`. Devolve o instante em que ela para: o do contato, se ali ela não invade o alvo; senão o de
+/// `target.at(u)`. Devolve o instante em que ela para: o do contato, se ali ela não invade o alvo; senão o de
 /// antes. A busca olha o caminho inteiro do subpasso, pedaço a pedaço, e não só as pontas: quem cruza o alvo no
 /// meio do subpasso para no encontro. A busca mede em 1/16 de centímetro; a parada é conferida nas posições em
 /// centímetros.
+///
+/// Com `dist` maior que zero (ir de encontro), ela segue do contato exato, de ponto inteiro em ponto inteiro, até o
+/// primeiro que também está no alcance: o ponto truncado do contato ficaria até 2 cm fora dele, e a peça não o
+/// completaria nunca. Sem esse ponto neste subpasso, `None`: a peça continua.
 fn first_contact(
     me: &Mover<'_>,
-    target: &Body,
-    target_at: &dyn Fn(i64) -> Point,
-    target_fine: &dyn Fn(i64) -> (i128, i128),
-    target_kinks: &[i64],
+    target: &Target<'_>,
     dist: i32,
     (from, to, units): (i64, i64, i64),
 ) -> Option<i64> {
-    let reach = i128::from(me.body.radius) + i128::from(target.radius) + i128::from(dist.max(0));
+    let reach =
+        i128::from(me.body.radius) + i128::from(target.body.radius) + i128::from(dist.max(0));
     let fine_reach = reach * SUB_CM;
     // o caminho relativo em 1/16 de cm, para achar o encontro; a parada confere as posições de verdade
     let rf = |u: i64| {
-        let (m, t) = (me.track.fine(u, units), target_fine(u));
+        let (m, t) = (me.track.fine(u, units), (target.fine)(u));
         (m.0 - t.0, m.1 - t.1)
     };
-    let r = |u: i64| rel(me.track.at(u, units), target_at(u));
+    let r = |u: i64| rel(me.track.at(u, units), (target.at)(u));
+    let hits = |u: i64| {
+        let shapes = (
+            shape(me.body, me.track.at(u, units)),
+            shape(target.body, (target.at)(u)),
+        );
+        !matches!(shapes, (Some(x), Some(y)) if !x.overlaps(y))
+    };
+    // do contato exato em `u` ao primeiro ponto inteiro no alcance, o dela ou o do alvo que anda
+    let enter = |mut u: i64| {
+        loop {
+            if hits(u) {
+                return Some((u - 1).max(from));
+            }
+            if passes_within(r(u), r(u), reach) {
+                return Some(u);
+            }
+            let next = [me.track.next_point(u, to, units), (target.next)(u)];
+            u = next.into_iter().flatten().min()?;
+        }
+    };
     // só pela medida fina: a posição arredondada ao centímetro inventaria um contato no começo de cada subpasso
     if passes_within(rf(from), rf(from), fine_reach) {
-        return Some(from);
+        return if dist > 0 { enter(from) } else { Some(from) };
     }
     let mut cuts = vec![from, to];
     kinks(me.track, units, from, to, &mut cuts);
     cuts.extend(
-        target_kinks
+        target
+            .kinks
             .iter()
             .copied()
             .filter(|u| from < *u && *u < to),
@@ -850,18 +883,11 @@ fn first_contact(
                 lo = mid;
             }
         }
-        let clean = match (
-            shape(me.body, me.track.at(hi, units)),
-            shape(target, target_at(hi)),
-        ) {
-            (Some(x), Some(y)) => !x.overlaps(y),
-            _ => false,
-        };
-        return Some(if clean && passes_within(r(hi), r(hi), reach) {
-            hi
-        } else {
-            lo
-        });
+        if dist > 0 {
+            return enter(hi);
+        }
+        let touches = !hits(hi) && passes_within(r(hi), r(hi), reach);
+        return Some(if touches { hi } else { lo });
     }
     None
 }
@@ -1073,6 +1099,8 @@ pub fn resolve_tick_full(
                     let still_fine = (i128::from(tpos.x()) * SUB_CM, i128::from(tpos.y()) * SUB_CM);
                     let target_fine =
                         |u: i64| moving_target.map_or(still_fine, |t| t.fine(capped(u), units));
+                    let target_next =
+                        |u: i64| moving_target.and_then(|t| t.next_point(u, to, units));
                     let mut tk = Vec::new();
                     if let Some(t) = moving_target {
                         kinks(t, units, from, to, &mut tk);
@@ -1083,15 +1111,14 @@ pub fn resolve_tick_full(
                         tk.push(c);
                     }
                     let me = Mover { body, track };
-                    if let Some(u) = first_contact(
-                        &me,
-                        tb,
-                        &target_at,
-                        &target_fine,
-                        &tk,
-                        dist,
-                        (from, to, units),
-                    ) {
+                    let target = Target {
+                        body: tb,
+                        at: &target_at,
+                        fine: &target_fine,
+                        kinks: &tk,
+                        next: &target_next,
+                    };
+                    if let Some(u) = first_contact(&me, &target, dist, (from, to, units)) {
                         when = Some(when.map_or(u, |w| w.min(u)));
                     }
                 }
