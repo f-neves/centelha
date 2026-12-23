@@ -6,10 +6,10 @@
 #   2. o resumo do catálogo do site, ANTES da migração;
 #   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql,
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
-#      grid-combates.sql e grid-encerrar.sql), e o resumo DEPOIS: igual (só acrescenta);
+#      grid-combates.sql, grid-encerrar.sql e grid-dono.sql), e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, anotacao.sql, mapa_jogadores.sql,
-#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql) e a fila com sessões de
+#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, dono.sql) e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
 #      fila_encerrar.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
@@ -52,6 +52,7 @@ P -f "$mig/grid-jogador.sql"
 P -f "$mig/grid-jogador-abrir.sql"
 P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
+P -f "$mig/grid-dono.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -66,6 +67,7 @@ P -f "$mig/grid-jogador.sql"
 P -f "$mig/grid-jogador-abrir.sql"
 P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
+P -f "$mig/grid-dono.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -124,6 +126,12 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-encerrar.txt" || true)
 grep '|f$' "$aqui/../../target/confere-encerrar.txt" || true
 echo "conferência do encerrar: $total itens, $ruins ruins"
 [ "$total" -ge 47 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do encerrar"; exit 1; }
+P -At -F '|' -f "$mig/grid-dono-confere.sql" > "$aqui/../../target/confere-dono.txt"
+total=$(wc -l < "$aqui/../../target/confere-dono.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-dono.txt" || true)
+grep '|f$' "$aqui/../../target/confere-dono.txt" || true
+echo "conferência do dono: $total itens, $ruins ruins"
+[ "$total" -ge 6 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do dono"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -144,6 +152,7 @@ P -o /dev/null -v abrir_sql="$mig/grid-jogador-abrir.sql" -v volta_sql="$mig/gri
 P -o /dev/null -v combates_sql="$mig/grid-combates.sql" -v encerrar_sql="$mig/grid-encerrar.sql" -f "$aqui/combates.sql"
 P -o /dev/null -v encerrar_sql="$mig/grid-encerrar.sql" -v volta_sql="$mig/grid-encerrar-volta.sql" \
   -v combates_sql="$mig/grid-combates.sql" -f "$aqui/encerrar.sql"
+P -o /dev/null -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
 bash "$aqui/fila_jogador.sh"
@@ -152,6 +161,7 @@ bash "$aqui/fila_teto.sh"
 bash "$aqui/fila_encerrar.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-dono-volta.sql"
 P -f "$mig/grid-encerrar-volta.sql"
 P -f "$mig/grid-combates-volta.sql"
 P -f "$mig/grid-jogador-abrir-volta.sql"
@@ -179,4 +189,5 @@ P -f "$mig/grid-jogador.sql"
 P -f "$mig/grid-jogador-abrir.sql"
 P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
+P -f "$mig/grid-dono.sql"
 echo "rodar.sh: tudo passou"

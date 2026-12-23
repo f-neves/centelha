@@ -49,11 +49,6 @@ const FALHA = { erro: "erro_do_servidor" };
 /** O número da peça na audiência dos jogadores, com a chave das fixtures. */
 const au = (peca: number): number => JSON.parse(motor.numero(CHAVE, "jogadores", peca)).numero;
 
-/** Dá aos dois jogadores o N das fixtures (7 e 8), como o banco daria se fossem o sétimo e o oitavo da mesa. */
-const numerar = (mesa: string) =>
-  sql(`insert into public.grid_jogador (mesa_id, n, usuario) values
-    ('${mesa}', 7, '${U.jogador}'), ('${mesa}', 8, '${U.jogador2}')`);
-
 /** Troca a chave sorteada do combate pela das fixtures, para os números de peça serem os delas. */
 const porChave = (combate: string) =>
   sql(`update public.grid_chave set chave = decode('${CHAVE}', 'hex') where combate_id = '${combate}'`);
@@ -93,7 +88,6 @@ async function cena(opcoes: { banco?: Banco; config?: object; motor?: Partial<Mo
   const r = await chamar(s.url, jwt.mestre, { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
   assertEquals(r.status, 201, JSON.stringify(r.corpo));
   const combate = r.corpo.combate as string;
-  await numerar(mesa);
   await porChave(combate);
   const texto = (i: unknown) => typeof i === "string" ? i : JSON.stringify(i);
   return {
@@ -667,7 +661,7 @@ Deno.test("o N: o Mestre lista e escolhe o dono, e o jogador que chega antes gan
   const s = servir(deps);
   try {
     const jwt = await jwtUsuario(U.mestre);
-    const { mesa, mapa } = await novaMesa();
+    const { mesa, mapa } = await novaMesa(undefined, false);
     const combate = (await chamar(s.url, jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" })).corpo.combate;
     // O jogador 2 manda antes de o Mestre listar: a recusa é a comum, e o N dele é o primeiro.
     const cedo = await chamar(s.url, await jwtUsuario(U.jogador2), { acao: "jogada", combate, id: crypto.randomUUID() },
