@@ -53,6 +53,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                 <h1>{TITLE}</h1>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
+                <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"O Mestre encerrou este combate. Dá para olhar, mas nenhum gesto vale."</p>
                 <div class="grid-ordens">
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>

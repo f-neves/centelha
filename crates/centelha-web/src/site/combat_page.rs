@@ -146,6 +146,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
                 <p class="grid-aviso" id=ids::MODE_NOTE role="note" hidden></p>
                 <HowToUse/>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
+                <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
                     <span class="grid-grupo" role="group" aria-label="Pôr uma peça">

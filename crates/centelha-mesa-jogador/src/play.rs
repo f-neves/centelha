@@ -21,6 +21,8 @@ pub enum Played {
     Refused(String),
     /// Pedidos demais: espera um instante, e não manda de novo sozinha.
     TooFast,
+    /// O Mestre encerrou o combate: nada mais vale nele.
+    Closed,
     /// Não valeu, e a tela não muda.
     Failed(String),
     /// Não se sabe se valeu: a tela confere.
@@ -65,7 +67,7 @@ fn read(r: &Response) -> Answer {
         (401, _) => failed(SESSION_OVER),
         (404, _) => failed("este combate não existe, ou você não está na mesa dele"),
         // o mesmo número para duas coisas: a fila passa logo, o combate encerrado não
-        (409, "combate_encerrado") => failed("este combate foi encerrado"),
+        (409, "combate_encerrado") => Answer::End(Played::Closed),
         (409, _) => Answer::Queue,
         (413, _) => failed("o caminho é grande demais"),
         (429, _) => Answer::End(Played::TooFast),

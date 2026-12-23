@@ -2,7 +2,7 @@
 //! (o estado de agora, o mapa e os eventos que faltam). A sessão é a do site (a mesma chave do `localStorage`, renovada
 //! como no resto das páginas), o envio é o `Transport` do cliente do Supabase.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::future::Future;
 use std::rc::Rc;
 
@@ -27,6 +27,8 @@ pub struct Remote<T: Transport, S: SessionStorage> {
     session: Session<T, S>,
     /// A mesa do combate, que a abertura diz.
     table: RefCell<String>,
+    /// O combate está encerrado, pela última leitura que o disse.
+    closed: Cell<Option<bool>>,
 }
 
 impl<T: Transport, S: SessionStorage> Remote<T, S> {
@@ -42,6 +44,7 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         Session::new(url, anon, combat, transport, storage, now).map(|session| Self {
             session,
             table: RefCell::default(),
+            closed: Cell::new(None),
         })
     }
 
@@ -73,7 +76,19 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
                 .await?,
         )?;
         self.table.borrow_mut().clone_from(&opened.table);
+        self.told(opened.closed);
         Ok(opened)
+    }
+
+    /// O combate está encerrado. Sem saber, não.
+    pub fn closed(&self) -> bool {
+        self.closed.get() == Some(true)
+    }
+
+    fn told(&self, closed: Option<bool>) {
+        if closed.is_some() {
+            self.closed.set(closed);
+        }
     }
 
     /// O texto do mapa do combate.
@@ -112,6 +127,7 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
                     ))
                     .await?,
             )?;
+            self.told(page.closed);
             out.events.extend(page.events);
             match (&mut out.notices, page.notices) {
                 (Some(all), Some(new)) => all.extend(new),

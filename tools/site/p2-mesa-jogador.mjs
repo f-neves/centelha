@@ -1,7 +1,7 @@
 // As entradas da página `mesa/jogador/` na Prova 2 (tarefa 145): o combate da mesa do lado do jogador. A página pede login e
 // abre `?id=<uuid>` pela função do banco `grid_abrir_do_jogador`, que aqui é de mentira, em `http://127.0.0.1`, com as
 // vistas e os mapas dos jogadores das fixtures da mesa do motor. Nenhum pedido sai da máquina e nenhuma conta é de
-// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo`, `joga` e `canário` rodam o pacote publicado; as outras, o de prova
+// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo`, `joga`, `encerrado` e `canário` rodam o pacote publicado; as outras, o de prova
 // (`dist-prova/`), que tem também `centelhaJogador.hashDaVista()`. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
@@ -24,8 +24,11 @@
 //   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
 //                   encontro; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
 //                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
-//   respostas       o que cada resposta da mesa faz: a recusa, a fila ocupada (de novo, com o mesmo id), o combate
-//                   encerrado (uma vez só), pedidos demais, a rede que cai, a mudança que demora e o gesto durante a espera;
+//   encerrado       o Mestre encerra o combate: o aviso, e nenhum gesto vale; reabre, e valem de novo; o último lote chega depois
+//                   do aviso, e a tela o busca antes de se fechar; o aviso que se perde: a recusa leva a tela a conferir; e
+//                   quem abre depois já o vê encerrado;
+//   respostas       o que cada resposta da mesa faz: a recusa, a fila ocupada (de novo, com o mesmo id),
+//                   pedidos demais, a rede que cai, a mudança que demora e o gesto durante a espera;
 //   canário         o servidor manda o que não devia (um nome para uma peça fora da vista, campos a mais com o texto de
 //                   uma anotação): nada disso aparece na página, no estado da tela, no console nem no que o navegador
 //                   guarda.
@@ -35,9 +38,9 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'joga', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'joga', 'encerrado', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -95,7 +98,7 @@ function installFakeSeat(fakeAuth) {
     else if (fault) return fault;
     const again = c.restart || q.p_aseq > c.aseq;
     c.restart = false;
-    return { status: 200, json: { aseq: c.aseq, nseq: c.nseq, ate: c.aseq, mais: false, recomecar: again, lotes: again ? [] : c.batches.filter((b) => b.aseq > q.p_aseq), aparencias: q.p_nseq < c.nseq ? c.names : null, mseq: c.map.m, mapa: q.p_mseq === c.map.m ? null : c.map, nota: CANARY } };
+    return { status: 200, json: { aseq: c.aseq, nseq: c.nseq, ate: c.aseq, mais: false, recomecar: again, lotes: again ? [] : c.batches.filter((b) => b.aseq > q.p_aseq), aparencias: q.p_nseq < c.nseq ? c.names : null, mseq: c.map.m, mapa: q.p_mseq === c.map.m ? null : c.map, ...(c.closed === null ? {} : { encerrado: c.closed }), nota: CANARY } };
   }, FIRST);
   // a jogada: a fila das respostas (`{ok:true}` se vazia), e o que cada pedido trouxe
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'jogada', async ({ entry, session }) => {
@@ -113,7 +116,7 @@ function installFakeSeat(fakeAuth) {
       const first = replies.find((r) => r.vista) ?? {};
       const channel = mesa.channel(id);
       const c = {
-        replies, channel, asked: [], pages: [], plays: [], answers: [], faults: [], batches: [], names: [], restart: false,
+        replies, channel, asked: [], pages: [], plays: [], answers: [], faults: [], batches: [], names: [], restart: false, closed: null,
         aseq: first.aseq ?? 0, nseq: first.nseq ?? 0, map: first.mapa ?? { m: 1, a: 0, t: '{}' },
         /** O passo `step` entra no banco e no canal. `quiet`: sem mensagem; `bare`: a mensagem sem o texto; `hash`: outro hash na mensagem. */
         push: (step, { quiet = false, bare = false, hash = null } = {}) => {
@@ -123,6 +126,8 @@ function installFakeSeat(fakeAuth) {
           if (!quiet) channel.send('lote', { a: c.aseq, h: hash ?? b.hash_visao, n: c.nseq, ...(bare ? {} : { l: b.lote }), id: CANARY });
           return b.hash_visao;
         },
+        /** O Mestre encerrou o combate, ou o reabriu: anda a conta dos nomes, sem mudar nenhum. `quiet`: o aviso se perde. */
+        close: (closed, { quiet = false } = {}) => { c.closed = closed; c.nseq += 1; if (!quiet) channel.send('combate', { e: closed, a: c.aseq, n: c.nseq, id: CANARY }); },
         /** O Mestre deu nomes: a mensagem só tem o número. */
         rename: (names) => { c.nseq += 1; c.names = names; channel.send('aparencia', { n: c.nseq, id: CANARY }); },
       };
@@ -140,7 +145,7 @@ export async function checkPlayerPart(env, rel, ctx, viewer) {
   } finally {
     // o aviso de desempenho do SwiftShader, do navegador da prova (o mesmo que a prova do `mesa/combate/` tira), e as
     // respostas de erro que a entrada `não abre` manda de propósito
-    const drop = viewer === 'não abre' || viewer === 'em dia' || viewer === 'respostas' ? /GPU stall due to ReadPixels|Failed to load resource: .*(\/rpc\/grid_(abrir|lotes)_do_jogador|\/functions\/v1\/mesa-intencao)/ : /GPU stall due to ReadPixels/;
+    const drop = viewer === 'não abre' || viewer === 'em dia' || viewer === 'respostas' || viewer === 'encerrado' ? /GPU stall due to ReadPixels|Failed to load resource: .*(\/rpc\/grid_(abrir|lotes)_do_jogador|\/functions\/v1\/mesa-intencao)/ : /GPU stall due to ReadPixels/;
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -638,6 +643,41 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     return 'seis gestos';
   }
 
+  if (viewer === 'encerrado') {
+    const { c, page, view } = await table(0, 44);
+    if (!page) return '';
+    const notice = (tab) => shown(tab, 'encerrado');
+    const fighter = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    await tap(page, await seekPiece(page, fighter.peca));
+    const near = await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`);
+    if (await notice(page)) problem('o combate aberto aparece encerrado');
+    c.close(true);
+    if (!(await wait(() => notice(page)))) problem('o encerramento não apareceu');
+    await tap(page, near);
+    if (c.plays.length || (await state(page)).previa || (await shown(page, 'virar'))) problem('com o combate encerrado, os gestos ainda valem');
+    if ((await state(page)).escolhida !== fighter.peca) problem('encerrar soltou a peça escolhida');
+    c.close(false);
+    if (!(await wait(async () => !(await notice(page))))) problem('o combate reaberto segue encerrado');
+    if (c.pages.length !== 1) problem(`encerrar e reabrir fizeram a tela perguntar ${c.pages.length - 1} vezes`);
+    // o lote que veio logo antes de encerrar se perde: a tela o busca, e só então se fecha
+    c.push(45, { quiet: true });
+    c.close(true);
+    if (!(await wait(() => notice(page))) || place(await state(page)) !== viewOf(45)) problem('a tela se fechou sem o último lote');
+    c.close(false);
+    if (!(await wait(async () => !(await notice(page))))) problem('o segundo reabrir não chegou');
+    // o aviso se perde: o gesto volta recusado, uma vez só, e a conferência conta
+    c.close(true, { quiet: true });
+    c.answers.push({ status: 409, json: { erro: 'combate_encerrado' } });
+    await tap(page, near);
+    if (!(await wait(() => notice(page))) || c.plays.length !== 1) problem(`a recusa não levou a tela a conferir: ${c.plays.length} pedidos`);
+    if ((await said(page)) !== 'O gesto não valeu: este combate foi encerrado.' || (await state(page)).esperando) problem(`depois da recusa a tela diz ${JSON.stringify(await said(page))}`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+    const late = await table(1, 44, { encerrado: true });
+    if (!late.page) return '';
+    if (!(await notice(late.page))) problem('quem abre um combate encerrado não é avisado');
+    return 'três encerramentos';
+  }
+
   if (viewer === 'respostas') {
     const { c, page, view } = await table(0, 7);
     if (!page) return '';
@@ -654,7 +694,6 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await says('a recusa', 'Recusado: a peça não alcança a porta.', await act({ recusa: 'nao_alcanca', frase: 'a peça não alcança a porta' }), 1);
     const queue = { status: 409, json: { erro: 'fila_ocupada' } };
     await says('a fila ocupada', 'O gesto não valeu: a mesa está ocupada, tente de novo.', await act(queue, queue, queue), 3);
-    await says('o combate encerrado', 'O gesto não valeu: este combate foi encerrado.', await act({ status: 409, json: { erro: 'combate_encerrado' } }), 1);
     await says('pedidos demais', 'Devagar: espere um instante e tente de novo.', await act({ status: 429, json: { erro: 'muitos_pedidos' } }), 1);
     await says('a mesa fechada aos jogadores', 'O gesto não valeu: a mesa ainda não está aberta aos jogadores.', await act({ status: 400, json: { erro: 'acao_desconhecida' } }), 1);
     const pages = c.pages.length;

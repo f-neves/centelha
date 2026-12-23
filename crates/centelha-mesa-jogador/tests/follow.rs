@@ -275,6 +275,44 @@ fn the_channel_brings_the_batch_whole_or_asks_for_it() {
     assert_eq!(hash(&f), None);
 }
 
+/// O encerramento pelo canal, pela leitura e ao abrir; e o combate reaberto.
+#[test]
+fn the_closed_combat_is_told_by_the_channel_and_by_the_database() {
+    let (f, s) = follow("44");
+    assert!(!f.closed());
+    assert!(!f.hear(
+        "combate",
+        &json!({ "e": true, "a": 12, "n": 1, "id": CANARY })
+    ));
+    assert!(f.closed());
+    answer(
+        &s,
+        &[ok(&with(
+            with(page(&[]), "encerrado", json!(false)),
+            "nseq",
+            json!(2),
+        ))],
+    );
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(!f.closed());
+    // quem perdeu o aviso lê no banco
+    answer(
+        &s,
+        &[ok(&with(
+            with(page(&[]), "encerrado", json!(true)),
+            "nseq",
+            json!(3),
+        ))],
+    );
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(f.closed());
+    let s = Server::default();
+    s.replies
+        .borrow_mut()
+        .push_back(ok(&with(opened("44"), "encerrado", json!(true))));
+    assert!(block_on(open(&session(&s, true))).unwrap().closed());
+}
+
 #[test]
 fn an_unknown_message_is_not_news() {
     for (event, v) in [
@@ -283,6 +321,7 @@ fn an_unknown_message_is_not_news() {
         ("lote", json!({ "a": -1, "h": "x", "n": 0 })),
         ("mapa", json!({ "m": "2", "a": 1 })),
         ("aparencia", Value::Null),
+        ("combate", json!({ "e": 1, "a": 1, "n": 1 })),
     ] {
         assert_eq!(read_news(event, &v), None, "{event} {v}");
     }
