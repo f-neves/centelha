@@ -1,9 +1,13 @@
 -- Desfaz `grid-nome-jogador.sql`: a função volta à de `grid-aparencia.sql`, que pula as peças
--- do grupo. As escolhas do Mestre ficam gravadas; o nome que o grupo já via some no lote
--- seguinte, ou na escolha seguinte.
+-- do grupo. As escolhas do Mestre ficam gravadas, e o nome e a arte das peças de jogador somem da
+-- vista do grupo ali mesmo: a volta acerta todos os combates, como a migração.
 --
 -- Roda ANTES de `grid-aparencia-volta.sql`.
 begin;
+
+-- Toda gravação num combate começa travando a linha dele: assim nenhuma corre enquanto a função
+-- troca e os combates se acertam. As leituras seguem.
+lock table public.grid_combate in exclusive mode;
 
 create or replace function public.grid_atualizar_aparencias(
   p_combate uuid, p_audiencia text, p_vista text)
@@ -45,6 +49,22 @@ begin
       returning 1)
   select (select count(*) from apaga) + (select count(*) from poe) into n;
   return n > 0;
+end;
+$$;
+
+do $$
+declare c record; novo bigint;
+begin
+  for c in select combate_id, vista from public.grid_vista
+            where audiencia = 'jogadores' and vista is not null order by combate_id loop
+    if public.grid_atualizar_aparencias(c.combate_id, 'jogadores', c.vista) then
+      update public.grid_vista set nseq = nseq + 1
+       where combate_id = c.combate_id and audiencia = 'jogadores'
+      returning nseq into novo;
+      perform realtime.send(jsonb_build_object('n', novo), 'aparencia',
+                            'combate:' || c.combate_id::text || ':jogadores', true);
+    end if;
+  end loop;
 end;
 $$;
 

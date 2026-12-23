@@ -6,8 +6,19 @@
 -- jogador. Sem escolha, ou oculta, a peça continua sem nome. O resto é igual: a peça nova
 -- começa oculta, a marca guarda o que o grupo viu, e só o Mestre do combate escolhe.
 --
--- A escolha já gravada numa peça de jogador passa a aparecer no lote seguinte, ou na
--- escolha seguinte: conte-as antes de aplicar.
+-- A escolha já gravada numa peça de jogador à vista passa a aparecer AO APLICAR: a migração
+-- acerta todos os combates ali mesmo, na transação dela. Sem isso, o nome antigo apareceria na
+-- primeira escolha seguinte, e dar nome a uma peça que o grupo não vê mexeria no que ele lê.
+--
+-- ANTES DE APLICAR, conte essas escolhas (só leitura). Com uma ou mais, a coordenação decide
+-- antes se aqueles nomes devem aparecer:
+--
+--   select a.combate_id, a.peca, a.nome_modo, a.arte_modo
+--     from public.grid_aparencia a
+--     join public.grid_vista v on v.combate_id = a.combate_id and v.audiencia = 'jogadores'
+--    cross join lateral jsonb_array_elements(coalesce(v.vista::jsonb->'pecas', '[]'::jsonb)) q
+--    where (q->>'peca')::bigint = a.numero_jogadores and jsonb_typeof(q->'dono') = 'number'
+--      and (a.nome_texto is not null or a.arte_ref is not null);
 --
 -- Vem sempre depois de `grid-aparencia.sql`, que, aplicado de novo, traz a função antiga.
 -- Idempotente, numa transação. O desfazer está em `grid-nome-jogador-volta.sql`; a
@@ -15,6 +26,10 @@
 -- =====================================================================
 
 begin;
+
+-- Toda gravação num combate começa travando a linha dele: assim nenhuma corre enquanto a função
+-- troca e os combates se acertam. As leituras seguem.
+lock table public.grid_combate in exclusive mode;
 
 create or replace function public.grid_atualizar_aparencias(
   p_combate uuid, p_audiencia text, p_vista text)
@@ -60,5 +75,22 @@ $$;
 
 revoke execute on function public.grid_atualizar_aparencias(uuid, text, text)
   from public, anon, authenticated, service_role;
+
+-- Acerta o que cada combate já mostra. Só o que muda anda o `nseq` e avisa o canal.
+do $$
+declare c record; novo bigint;
+begin
+  for c in select combate_id, vista from public.grid_vista
+            where audiencia = 'jogadores' and vista is not null order by combate_id loop
+    if public.grid_atualizar_aparencias(c.combate_id, 'jogadores', c.vista) then
+      update public.grid_vista set nseq = nseq + 1
+       where combate_id = c.combate_id and audiencia = 'jogadores'
+      returning nseq into novo;
+      perform realtime.send(jsonb_build_object('n', novo), 'aparencia',
+                            'combate:' || c.combate_id::text || ':jogadores', true);
+    end if;
+  end loop;
+end;
+$$;
 
 commit;

@@ -12,7 +12,7 @@
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
 #      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, dono.sql) e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
-#      fila_encerrar.sh);
+#      fila_encerrar.sh, fila_nome.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
 #      de novo.
@@ -140,7 +140,7 @@ total=$(wc -l < "$aqui/../../target/confere-nome.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere-nome.txt" || true)
 grep '|f$' "$aqui/../../target/confere-nome.txt" || true
 echo "conferência do nome da peça de jogador: $total itens, $ruins ruins"
-[ "$total" -ge 6 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do nome da peça de jogador"; exit 1; }
+[ "$total" -ge 7 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do nome da peça de jogador"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -151,9 +151,8 @@ P -o /dev/null -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
 # O vista.sql troca os pontos de extensão para provar que sobrevivem; a migração do nome e da arte os põe de volta.
 P -f "$mig/grid-aparencia.sql"
 P -o /dev/null -v vista="$mig/grid-vista.sql" -v aparencia="$mig/grid-aparencia.sql" -f "$aqui/aparencia.sql"
-# O aparencia.sql roda com a função de antes, que pula as peças do grupo; daqui em diante, a nova.
-P -f "$mig/grid-nome-jogador.sql"
-P -o /dev/null -v nome_sql="$mig/grid-nome-jogador.sql" -v volta_sql="$mig/grid-nome-jogador-volta.sql" -f "$aqui/nome_jogador.sql"
+# O aparencia.sql roda com a função de antes, que pula as peças do grupo; o nome_jogador.sql põe a nova, que fica.
+P -o /dev/null -v aparencia_sql="$mig/grid-aparencia.sql" -v nome_sql="$mig/grid-nome-jogador.sql" -v volta_sql="$mig/grid-nome-jogador-volta.sql" -f "$aqui/nome_jogador.sql"
 P -o /dev/null -v anotacao="$mig/grid-anotacao.sql" -f "$aqui/anotacao.sql"
 P -o /dev/null -v mapa_sql="$mig/grid-mapa-jogadores.sql" -f "$aqui/mapa_jogadores.sql"
 P -o /dev/null -v jogador_sql="$mig/grid-jogador.sql" -f "$aqui/jogador.sql"
@@ -171,6 +170,7 @@ bash "$aqui/fila_jogador.sh"
 bash "$aqui/fila_abrir.sh"
 bash "$aqui/fila_teto.sh"
 bash "$aqui/fila_encerrar.sh"
+bash "$aqui/fila_nome.sh"
 
 echo "== o desfazer"
 P -f "$mig/grid-nome-jogador-volta.sql"
