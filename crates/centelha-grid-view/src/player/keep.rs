@@ -711,6 +711,17 @@ mod tests {
         // um número pulado é um nome que se perdeu: pede, e não o dá por lido
         assert_eq!(k.hear(said(false, 2, 5)), Need::Ask);
         assert_eq!((k.closed(), k.ask().names), (false, 3));
+        // uma resposta de antes do aviso pulado não o desfaz; a de depois dele, com o que falta, diz de novo
+        let page = |closed, names_version| Page {
+            closed: Some(closed),
+            names_version,
+            names: Some(Vec::new()),
+            ..Page::default()
+        };
+        assert_eq!(reply(&mut k, &page(true, 4)), Need::Nothing);
+        assert!(!k.closed());
+        assert_eq!(reply(&mut k, &page(true, 6)), Need::Nothing);
+        assert_eq!((k.closed(), k.ask().names), (true, 6));
     }
 
     /// Quem diz é o banco, na versão dele. O de antes do aviso não diz, e isso não abre nem fecha nada.
