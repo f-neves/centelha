@@ -4334,7 +4334,7 @@ proptest! {
                         prop_assert_eq!(&players_numbers(x), y, "{:?}", intent);
                     } else if x != y {
                         let cut = matches!(x.last(), Some(EventKind::Bumped { .. }));
-                        let supposed = !shut && same_as_closed(&closed, &m, intent, y);
+                        let supposed = !shut && same_as_closed(&closed, &m, (Role::Player(7), intent), y);
                         prop_assert!(cut || supposed, "{:?} {:?} {:?}", intent, x, y);
                     }
                 }
@@ -4342,6 +4342,126 @@ proptest! {
             }
         }
     }
+}
+
+// A prévia no relógio roda mais casos: o passo já pago fora de hora só aparece em sequências raras.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    /// A prévia do jogador contra o servidor no relógio (fatia c7): no mundo B dos testes de dois mundos, uma
+    /// sequência sorteada de passos. As peças do grupo (a 1 e a 20, do jogador 7, e a 2, do 8) mandam as intenções do
+    /// relógio (declarar um ataque, uma
+    /// investida, uma recarga, a Corrida ou o Salto, com a régua sorteada; desistir; a ação fora de hora; andar fora
+    /// de hora, ou sair da área) e a ordem; o Mestre fecha o Tick, atrasa pelo espelho, derruba pelo limiar e dá a
+    /// queda, para a peça passar por todas as fases. A 20 entra na luta com atraso, de até 4 Ticks, e tenta agir
+    /// antes; e os jogadores também pedem por peça que não é deles, a do outro e a 3, do Mestre. A prévia, pela vista
+    /// do grupo e pelo mapa dos jogadores, dá a recusa do servidor ou os mesmos eventos, salvo a rota que o servidor corta e a
+    /// que só a prévia corta, na porta que o grupo nunca viu ([`same_as_closed`]); e o que o servidor aceita entra no
+    /// tabuleiro.
+    #[test]
+    fn the_preview_matches_the_server_on_the_clock(
+        late in 0..=24_i32,
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        steps in prop::collection::vec(
+            (
+                prop_oneof![3 => Just(0_u8), 2 => Just(1), 2 => Just(2), 2 => Just(3), 1 => Just(4), 5 => Just(5), 1 => Just(6), 1 => Just(7), 1 => Just(8)],
+                (1..4_u32, 1..3_u32, 0..4_u32),
+                0..5_u8,
+                prop_oneof![
+                    4 => Just((7, 1)), 4 => Just((8, 2)), 4 => Just((7, 20)),
+                    1 => Just((7, 2)), 1 => Just((8, 1)), 1 => Just((8, 20)), 1 => Just((7, 3)), 1 => Just((8, 3))
+                ],
+                (30..480_i32, 30..970_i32),
+            ),
+            1..32,
+        ),
+    ) {
+        let (m, _, mut b) = two_worlds(&extra, open, ally, shut);
+        // a 20 entra 1 Tick depois a cada 6 pontos atrás da 30, do Mestre, longe do grupo
+        place(&mut b, &m, 30, piece(950, 60, Owner::Master));
+        master(&mut b, &m, &Intent::Initiative { rolls: vec![(20, 24 - late, 1), (30, 24, 1)] });
+        let strike = |charge: bool, reload: bool| ActionKind::Strike {
+            charge,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: reload,
+            reload,
+        };
+        for &(kind, (w, g, r), ak, (player, id), (x, y)) in &steps {
+            let role = Role::Player(player);
+            let at = b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
+            let intent = match kind {
+                0 => Intent::Declare {
+                    piece: id,
+                    action: Action {
+                        timing: Timing::new(w, g, r).unwrap_or_else(|_| bad("régua")),
+                        kind: match ak {
+                            0 => strike(false, false),
+                            1 => strike(true, false),
+                            2 => strike(false, true),
+                            3 => ActionKind::Run,
+                            _ => ActionKind::Jump,
+                        },
+                    },
+                },
+                1 => Intent::GiveUp { piece: id },
+                2 => Intent::OffBeat { piece: id, ticks: w },
+                3 => Intent::OffBeatMove { piece: id, route: vec![at, p(x, y)], expect: at, area: ak == 0 },
+                4 => Intent::Order { piece: id, order: Order::GoTo { dest: p(x, y), speed: 100, jump: false } },
+                // os passos do Mestre: valem ou não, e o que vale entra no tabuleiro
+                kind => {
+                    let intent = match kind {
+                        5 => Intent::CloseTick,
+                        6 => Intent::Delay { piece: id, ticks: w },
+                        7 => Intent::Dropped { piece: id },
+                        _ => Intent::Fall { piece: id, rest: r },
+                    };
+                    if let Ok(events) = validate(&b, &m, Role::Master, &intent) {
+                        for e in &events {
+                            prop_assert!(apply(&mut b, &m, e).is_ok());
+                        }
+                    }
+                    continue;
+                }
+            };
+            let view = project(&b, &m, Audience::Players, None);
+            let players = b.doors().players_map(&m).0;
+            let server = validate(&b, &m, role, &intent);
+            let ours = preview(&view, &players, role, &intent);
+            match (&server, &ours) {
+                (Err(s), Err(o)) => prop_assert_eq!(s, o, "{:?}", intent),
+                (Ok(s), Ok(o)) => {
+                    let s: Vec<EventKind> = s.iter().map(|e| e.kind.clone()).collect();
+                    if &s != o {
+                        let cut = matches!(s.last(), Some(EventKind::Bumped { .. }));
+                        // o mesmo mundo com a porta do canto fechada pelo Mestre: é o que a prévia supõe
+                        let supposed = !cut && !shut && {
+                            let mut closed = b.clone();
+                            let close = Intent::Door { piece: None, wall: NOOK_DOOR, action: DoorAction::Close };
+                            master(&mut closed, &m, &close);
+                            same_as_closed(&closed, &m, (role, &intent), o)
+                        };
+                        prop_assert!(cut || supposed, "{:?} {:?} {:?}", intent, s, o);
+                    }
+                }
+                _ => prop_assert!(false, "{:?} {:?} {:?}", intent, server, ours),
+            }
+            if let Ok(events) = server {
+                for e in &events {
+                    prop_assert!(apply(&mut b, &m, e).is_ok());
+                }
+            }
+        }
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
+
     /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas do lado do
     /// grupo ou comuns do outro lado da parede, e a mesma vista do grupo; nos dois, a porta pode estar aberta e pode
     /// haver um aliado, escondido ou não. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado nos dois: a
@@ -5004,8 +5124,13 @@ fn players_numbers(events: &[EventKind]) -> Vec<EventKind> {
 
 /// A prévia `ours` cortou a rota na porta do canto, e o servidor, no mundo `closed` (o mesmo, com essa porta fechada),
 /// dá os mesmos eventos: a mesma parada, o mesmo custo e o esbarrou na mesma porta, cada um no seu número.
-fn same_as_closed(closed: &Board, m: &Map, intent: &Intent, ours: &[EventKind]) -> bool {
-    let Ok(server) = validate(closed, m, Role::Player(7), intent) else {
+fn same_as_closed(
+    closed: &Board,
+    m: &Map,
+    (role, intent): (Role, &Intent),
+    ours: &[EventKind],
+) -> bool {
+    let Ok(server) = validate(closed, m, role, intent) else {
         return false;
     };
     let server: Vec<EventKind> = server.into_iter().map(|e| e.kind).collect();
@@ -5062,7 +5187,10 @@ fn the_preview_takes_the_unseen_door_as_the_map_brings_it() {
                 matches!(shown.last(), Some(EventKind::Bumped { pos, .. }) if *pos == stop),
                 "{shown:?}"
             );
-            assert!(same_as_closed(&closed, &m, &intent, &shown), "{shown:?}");
+            assert!(
+                same_as_closed(&closed, &m, (Role::Player(7), &intent), &shown),
+                "{shown:?}"
+            );
         } else {
             assert_eq!(shown, whole);
             assert_eq!(server(&closed), whole);
