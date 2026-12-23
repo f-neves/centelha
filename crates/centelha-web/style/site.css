@@ -3705,6 +3705,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-acao .grid-grupo { flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 /* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
 .mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
+/* a altura de um botão fica reservada na linha da peça escolhida: o "Soltar" aparece sem empurrar o tabuleiro */
+#mesa-escolhida { display: inline-flex; align-items: center; min-height: 2rem; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
 /* A anotação da peça e o aviso do esbarrão (tarefa 143). O registro tem uma linha por evento, com a consequência
    recuada debaixo da causa; é a referência da posição das linhas, para a rolagem parar na primeira nova. */

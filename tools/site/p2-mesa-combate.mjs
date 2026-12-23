@@ -267,7 +267,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.escolhida !== null) await escape(page);
     const at = await point(page, `centelhaMesa.peca(${id})`);
     if (!at) { problem(`a peça ${id} está fora da tela`); return false; }
-    const under = await hover(page, at);
+    const spot = { ...at };
+    // o meio do cartão pode estar atrás de outra peça: vale qualquer parte dele que apareça
+    let under = await hover(page, at);
+    for (const [dx, dy] of [[14, 0], [-14, 0], [0, 10], [0, -10], [14, 10], [-14, 10], [14, -10], [-14, -10]]) {
+      if (under.sob === id) break;
+      const near = { x: spot.x + dx, y: spot.y + dy };
+      under = await hover(page, near);
+      if (under.sob === id) Object.assign(at, near);
+    }
     if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
     await tap(page, at);
     s = await ev(page, STATE);
@@ -1040,7 +1048,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
       await until(page, `!!${STATE}.previa`, 3000);
       return { at, previa: (await ev(page, STATE)).previa };
     };
+    // escolher uma peça põe texto e um botão na barra: o tabuleiro não sai do lugar
+    const board = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.y, r.height].join(); })()");
+    const at = await board();
     if (!(await choose(page, 2))) return '';
+    if ((await board()) !== at) problem(`escolher a peça tirou o tabuleiro do lugar: ${at} virou ${await board()}`);
     if ((await label()) !== 'Escolhida: Peça 2 · Beto · entra no Tick 2.') problem(`o rótulo de quem não entrou: ${JSON.stringify(await label())}`);
     // a fita já mostra a entrada: a coluna do nome fica sem ela, e nada sai cortado
     const rows = JSON.parse(await ev(page, "JSON.stringify([...document.querySelectorAll('#mesa-fita th.fita-quem')].map((e) => [e.textContent, e.scrollWidth > e.clientWidth]))"));
@@ -1112,7 +1124,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await frame(page);
     const turned = JSON.parse(await where());
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (far(turned, start) < 40) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
+    // quantos pixels o ponto anda depende da altura do tabuleiro: 25 já é giro, e não tremor
+    if (far(turned, start) < 25) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
     // a roda, depois de soltar o botão: também fica guardada
     const span = async () => { const [a, b] = await ev(page, '[centelhaMesa.tela(300, 300), centelhaMesa.tela(600, 300)]').then((v) => v.map((t) => JSON.parse(t))); return far(a, b); };
     const wide = await span();
@@ -1445,7 +1458,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await wait(() => mock.calls.length === 1))) problem('reaberto, o gesto não saiu');
     // e quando outra tela encerra, o botão acompanha
     mock.close(true);
-    if (!(await becomes(true)) || (await label()) !== 'Reabrir o combate') problem('o botão não acompanhou a outra tela');
+    if (!(await becomes(true))) problem('o encerramento de outra tela não chegou');
+    if ((await label()) !== 'Reabrir o combate') problem('o botão não acompanhou a outra tela');
     return `${mock.endCalls.length} pedidos`;
   }
 
