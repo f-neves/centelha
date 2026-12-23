@@ -226,12 +226,16 @@ fn a_piece_on_the_landing_keeps_the_jumper_on_the_edge() {
         )]);
         resolve_tick_full(&bodies, &orders, field(&g))
     };
-    // parada em 450, ela barra antes do pouso: a peça fica na beira, sem salto
+    // parada em 450, ela barra antes da beira (a 1 cm de folga): a peça para 2 cm antes de encostar, sem salto
     let out = run(450);
+    assert!((397..=398).contains(&out.positions[&1].x()), "{out:?}");
+    assert!(out.drops.is_empty());
+    // em 451, ela barra depois da beira e antes do pouso: a peça fica na beira, sem salto
+    let out = run(451);
     assert_eq!(out.positions[&1], p(400, 0));
     assert!(out.drops.is_empty());
-    // em 451, o pouso encosta e não invade
-    let out = run(451);
+    // em 452, o pouso fica a 1 cm de encostar: não barra
+    let out = run(452);
     assert_eq!(out.positions[&1], p(401, 0));
     assert_eq!(out.drops.get(&1).map(|d| d.land), Some(p(401, 0)));
 }
