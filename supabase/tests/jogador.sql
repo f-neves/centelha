@@ -162,7 +162,7 @@ select t.jwt(:jb);
 select public.grid_abrir_do_jogador(:c1)->'eu' as eub \gset
 select t.jwt(:mestre);
 select public.grid_abrir_do_jogador(:c1)->'eu' as eum \gset
-select t.ok(:'a'::jsonb = :'v'::jsonb || '{"eu": 2, "mapa": null}' and :'eub' = '1' and :'eum' = 'null',
+select t.ok(:'a'::jsonb = :'v'::jsonb || '{"eu": 2, "mapa": null, "encerrado": false}' and :'eub' = '1' and :'eum' = 'null',
   'cada um lê só o seu N; o resto é a vista de sempre');
 select t.jwt(:outro);
 select t.mensagem($$select public.grid_abrir_do_jogador('dddddddd-4444-0000-0000-000000000001')$$) as m1 \gset

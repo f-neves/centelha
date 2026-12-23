@@ -182,8 +182,8 @@ select public.grid_eventos_com_avisos(:c1, null) as ea_nulo \gset
 select public.grid_eventos_com_avisos(:c1, 7) as ea_dia \gset
 select public.grid_anotacoes_do_mestre(:c1) as am \gset
 reset role;
-select t.ok((:'ea'::jsonb - 'avisos') = :'ed'::jsonb and jsonb_array_length(:'ea'::jsonb->'avisos') = 3,
-  'grid_eventos_com_avisos é o grid_eventos_desde mais os avisos');
+select t.ok((:'ea'::jsonb - 'avisos') = :'ed'::jsonb || '{"encerrado": false}' and jsonb_array_length(:'ea'::jsonb->'avisos') = 3,
+  'grid_eventos_com_avisos é o grid_eventos_desde mais os avisos e a marca de encerrado');
 select t.ok((:'ea_pag'::jsonb->>'ate') = '5' and (:'ea_pag'::jsonb->'avisos') = '[]',
   'os avisos são só os dos eventos da página');
 select t.ok(:'ea_nulo'::jsonb = :'ea'::jsonb and (:'ea_dia'::jsonb->'avisos') = '[]', 'seq nulo é do começo; em dia, nada');
