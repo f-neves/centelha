@@ -2,41 +2,35 @@
 //! (o estado de agora, o mapa e os eventos que faltam). A sessão é a do site (a mesma chave do `localStorage`, renovada
 //! como no resto das páginas), o envio é o `Transport` do cliente do Supabase.
 
+use std::cell::RefCell;
 use std::future::Future;
 use std::rc::Rc;
 
-use centelha_grid_view::mesa::{Batch, Pending, Transport as MesaTransport, is_uuid};
-use centelha_supabase::{
-    Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport,
-};
+use centelha_grid_view::mesa::{Aside, Batch, Pending, Transport as MesaTransport};
+use centelha_mesa_rede::session::Session;
+use centelha_supabase::{SessionStorage, Transport};
+use serde_json::Value;
 
 use super::request::{
-    Answer, Endpoint, NO_CONNECTION, Opened, SESSION_OVER, events_request, intention_request,
-    map_request, note_request, notes_request, open_request, read_answer, read_map, read_opened,
-    read_page,
+    Opened, accounts_request, events_request, intention_request, looks_request, map_request,
+    name_request, names_list, note_request, notes_request, open_request, players_list,
+    players_request, read_answer, read_map, read_opened, read_page,
 };
 use super::sync::Source;
 
-/// Quantas vezes um pedido sem resposta de verdade (a rede caiu, o banco não respondeu) vai de novo, com o mesmo id.
-pub const RETRIES: u8 = 1;
-/// A espera antes de mandar de novo, em milissegundos.
-pub const RETRY_WAIT_MS: f64 = 400.0;
 /// O teto de páginas numa leitura dos eventos (200 por página: 100 mil eventos é o teto do combate).
 const MAX_PAGES: u32 = 600;
 
-/// Quem fala com o servidor pelo combate `combat`: o endereço, o cliente (com o `Transport`) e a sessão.
+/// Quem fala com o servidor pelo combate, do lado do Mestre: a sessão no combate e o que só ele pede.
 #[derive(Debug)]
 pub struct Remote<T: Transport, S: SessionStorage> {
-    ep: Endpoint,
-    combat: String,
-    client: Client<T>,
-    auth: Auth<S>,
-    now: fn() -> i64,
+    session: Session<T, S>,
+    /// A mesa do combate, que a abertura diz.
+    table: RefCell<String>,
 }
 
 impl<T: Transport, S: SessionStorage> Remote<T, S> {
-    /// O servidor do combate. Nada sem o endereço do projeto (`https://`, ou `http://127.0.0.1` no servidor local)
-    /// e a chave, nem com um id de combate que não é UUID.
+    /// O servidor do combate, com as condições de [`Session::new`].
     pub fn new(
         url: &str,
         anon: &str,
@@ -45,53 +39,20 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         storage: S,
         now: fn() -> i64,
     ) -> Option<Self> {
-        let config = Config::from_optional(Some(url), Some(anon))?;
-        is_uuid(combat).then(|| Self {
-            ep: Endpoint::new(url, anon),
-            combat: combat.to_owned(),
-            client: Client::new(config, transport),
-            auth: Auth::new(storage),
-            now,
+        Session::new(url, anon, combat, transport, storage, now).map(|session| Self {
+            session,
+            table: RefCell::default(),
         })
     }
 
     #[must_use]
-    pub fn endpoint(&self) -> &Endpoint {
-        &self.ep
-    }
-
-    #[must_use]
-    pub fn combat(&self) -> &str {
-        &self.combat
-    }
-
-    /// O token de acesso de agora (a sessão guardada, renovada se estiver perto de vencer).
-    ///
-    /// # Errors
-    ///
-    /// Sem sessão, ou sem rede para renová-la: a frase.
-    pub async fn token(&self) -> Result<String, String> {
-        match self.auth.session(&self.client, (self.now)()).await {
-            Ok(s) => s
-                .access_token()
-                .map(str::to_owned)
-                .ok_or_else(|| SESSION_OVER.to_owned()),
-            Err(NoSession::Unreachable) => Err(NO_CONNECTION.to_owned()),
-            Err(_) => Err(SESSION_OVER.to_owned()),
-        }
-    }
-
-    async fn send(&self, request: Request) -> Result<Response, String> {
-        self.client
-            .transport()
-            .send(request)
-            .await
-            .map_err(|_| NO_CONNECTION.to_owned())
+    pub fn session(&self) -> &Session<T, S> {
+        &self.session
     }
 
     /// Espera `ms` milissegundos (o relógio do `Transport`).
     pub async fn wait(&self, ms: f64) {
-        self.client.transport().sleep(ms).await;
+        self.session.wait(ms).await;
     }
 
     /// O combate como o banco o tem agora.
@@ -100,12 +61,19 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
     ///
     /// A frase do que impediu.
     pub async fn open(&self) -> Result<Opened, String> {
-        let token = self.token().await?;
-        read_opened(
+        let token = self.session.token().await?;
+        let opened = read_opened(
             &self
-                .send(open_request(&self.ep, &token, &self.combat))
+                .session
+                .send(open_request(
+                    self.session.endpoint(),
+                    &token,
+                    self.session.combat(),
+                ))
                 .await?,
-        )
+        )?;
+        self.table.borrow_mut().clone_from(&opened.table);
+        Ok(opened)
     }
 
     /// O texto do mapa do combate.
@@ -114,10 +82,10 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
     ///
     /// A frase do que impediu.
     pub async fn map_text(&self, map: &str) -> Result<String, String> {
-        let token = self.token().await?;
-        let request =
-            map_request(&self.ep, &token, map).ok_or("o mapa do combate não tem um id válido")?;
-        read_map(&self.send(request).await?)
+        let token = self.session.token().await?;
+        let request = map_request(self.session.endpoint(), &token, map)
+            .ok_or("o mapa do combate não tem um id válido")?;
+        read_map(&self.session.send(request).await?)
     }
 
     /// Os eventos depois de `seq`, todos, de página em página: o texto de cada um, em ordem, e os avisos deles.
@@ -132,10 +100,16 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
             notices: Some(Vec::new()),
         };
         for _ in 0..MAX_PAGES {
-            let token = self.token().await?;
+            let token = self.session.token().await?;
             let page = read_page(
                 &self
-                    .send(events_request(&self.ep, &token, &self.combat, since))
+                    .session
+                    .send(events_request(
+                        self.session.endpoint(),
+                        &token,
+                        self.session.combat(),
+                        since,
+                    ))
                     .await?,
             )?;
             out.events.extend(page.events);
@@ -167,56 +141,53 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         id: &str,
         uncertain: &dyn Fn(),
     ) -> Result<String, String> {
-        let token = self.token().await?;
-        let request = intention_request(&self.ep, &token, &self.combat, id, text)
-            .ok_or("o pedido não tem um id válido")?;
-        self.ask(request, uncertain).await
+        let token = self.session.token().await?;
+        let request = intention_request(
+            self.session.endpoint(),
+            &token,
+            self.session.combat(),
+            id,
+            text,
+        )
+        .ok_or("o pedido não tem um id válido")?;
+        self.session.ask(request, read_answer, uncertain).await
     }
 
-    /// As anotações do Mestre: com `write`, grava a da peça (vazia, apaga); sem ele, lê todas, no texto do banco.
-    /// Repetir não muda nada: a rede que cai manda o pedido de novo.
+    /// O que o Mestre lê e grava ao lado do combate, no texto que a tela espera. Repetir não muda nada: a rede que cai
+    /// manda o pedido de novo.
     ///
     /// # Errors
     ///
     /// A frase do que impediu, ou a da recusa.
-    pub async fn notes(&self, write: Option<(u32, &str)>) -> Result<String, String> {
-        let token = self.token().await?;
-        let request = match write {
-            Some((piece, text)) => note_request(&self.ep, &token, &self.combat, piece, text),
-            None => notes_request(&self.ep, &token, &self.combat),
-        };
-        self.ask(request, &|| {}).await
-    }
-
-    /// Manda um pedido à função, de novo uma vez se vale repetir.
-    async fn ask(&self, request: Request, uncertain: &dyn Fn()) -> Result<String, String> {
-        let mut tries = 0u8;
-        loop {
-            let answer = match self.client.transport().send(request.clone()).await {
-                Ok(r) => read_answer(&r),
-                Err(_) => Answer::Fail {
-                    message: NO_CONNECTION.to_owned(),
-                    retry: true,
-                    uncertain: true,
-                },
-            };
-            match answer {
-                Answer::Body(body) => return Ok(body),
-                Answer::Fail {
-                    message,
-                    retry,
-                    uncertain: unsure,
-                } => {
-                    if retry && tries < RETRIES {
-                        tries += 1;
-                        self.wait(RETRY_WAIT_MS).await;
-                        continue;
-                    }
-                    if unsure {
-                        uncertain();
-                    }
-                    return Err(message);
-                }
+    pub async fn aside(&self, what: Aside) -> Result<String, String> {
+        let s = &self.session;
+        let (ep, combat) = (s.endpoint(), s.combat());
+        let token = s.token().await?;
+        let ask = |r| s.ask(r, read_answer, &|| {});
+        match what {
+            Aside::Notes => ask(notes_request(ep, &token, combat)).await,
+            Aside::Note(piece, text) => ask(note_request(ep, &token, combat, piece, &text)).await,
+            Aside::Names => {
+                let looks = ask(looks_request(ep, &token, combat)).await?;
+                names_list(&looks).ok_or_else(|| "a resposta do banco não abre".to_owned())
+            }
+            Aside::Name(piece, name) => {
+                let looks = ask(looks_request(ep, &token, combat)).await?;
+                ask(name_request(ep, &token, combat, piece, &name, &looks)).await
+            }
+            Aside::Players => {
+                let table = self.table.borrow().clone();
+                let read = |t: String| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null);
+                let players = read(ask(players_request(ep, &token, &table)).await?);
+                let ids: Vec<&str> = players
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| p["usuario"].as_str())
+                    .collect();
+                // sem os nomes das contas a lista ainda serve, com os números
+                let accounts = ask(accounts_request(ep, &token, &ids)).await;
+                Ok(players_list(&players, &read(accounts.unwrap_or_default())).to_string())
             }
         }
     }
@@ -258,12 +229,8 @@ impl<T: Transport + 'static, S: SessionStorage + 'static> MesaTransport for Real
         Box::pin(async move { remote.intend(&intent, &id, &*uncertain).await })
     }
 
-    fn notes(&self, write: Option<(u32, String)>) -> Pending {
+    fn aside(&self, what: Aside) -> Pending {
         let remote = Rc::clone(&self.remote);
-        Box::pin(async move {
-            remote
-                .notes(write.as_ref().map(|(piece, text)| (*piece, text.as_str())))
-                .await
-        })
+        Box::pin(async move { remote.aside(what).await })
     }
 }

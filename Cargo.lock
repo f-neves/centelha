@@ -323,6 +323,33 @@ version = "0.1.0"
 dependencies = [
  "centelha-grid",
  "centelha-grid-view",
+ "centelha-mesa-rede",
+ "centelha-supabase",
+ "js-sys",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "centelha-mesa-jogador"
+version = "0.1.0"
+dependencies = [
+ "centelha-grid-view",
+ "centelha-mesa-rede",
+ "centelha-supabase",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "centelha-mesa-rede"
+version = "0.1.0"
+dependencies = [
+ "centelha-grid-view",
  "centelha-supabase",
  "js-sys",
  "serde_json",

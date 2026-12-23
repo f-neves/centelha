@@ -85,6 +85,9 @@ function wsRead(buf, onText, onClose, onPing) {
 }
 
 const installed = new WeakMap();
+// As rotas daqui respondem antes das gerais de outras provas (a da página `personagem/` responde 204 a qualquer função do
+// banco): o servidor de contas falso é um só para todas as abas.
+const FIRST = { first: true };
 
 /**
  * Liga o servidor de mentira da mesa no servidor de contas falso (uma vez por servidor). Cada combate de prova tem
@@ -115,6 +118,8 @@ export function installFakeMesa(fakeAuth) {
     system: 'pgr',
     master: null,
     notes: new Map(),
+    looks: new Map(),
+    people: [],
     noteCalls: [],
     noteReads: 0,
     noteFaults: [],
@@ -184,7 +189,7 @@ export function installFakeMesa(fakeAuth) {
     const down = m.noticesDown;
     m.noticesDown = false;
     return { status: 200, json: { ...out, avisos: down ? null : notices } };
-  });
+  }, FIRST);
 
   // a anotação do Mestre: não é intenção, não entra no histórico nem no canal
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'anotacao', ({ entry, session }) => {
@@ -201,21 +206,49 @@ export function installFakeMesa(fakeAuth) {
     if (text.trim() === '') m.notes.delete(piece);
     else m.notes.set(piece, { text, since: m.notes.get(piece)?.since ?? m.log.length });
     return { status: 200, json: { ok: true } };
-  });
+  }, FIRST);
+
+  // o nome e a arte que os jogadores veem (gravados juntos), e os jogadores da mesa, com o nome de cada conta
+  fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'aparencia', ({ entry, session }) => {
+    const { m, out: bad } = find(session, entry.query.combate);
+    if (bad) return notFound(bad);
+    const v = JSON.parse(entry.body);
+    if (Object.keys(v).sort().join() !== 'arte,nome') return { status: 400, json: { erro: 'aparencia_invalida', frase: 'esperava {nome:{modo,texto}, arte:{modo,ref}}' } };
+    if (/[\u0000-\u001f\u007f-\u009f]/.test(v.nome.texto ?? '')) return { status: 400, json: { erro: 'aparencia_invalida', frase: 'o nome não leva caractere de controle' } };
+    m.looks.set(Number(entry.query.peca), v);
+    return { status: 200, json: { ok: true, mudou: true } };
+  }, FIRST);
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_aparencias_do_mestre', ({ entry, session }) => {
+    const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
+    if (bad) return bad;
+    return { status: 200, raw: pgJson([...m.looks].map(([peca, v]) => ({ peca, ...v }))), type: 'application/json' };
+  }, FIRST);
+  const ownedBy = (session) => [...states.values()].filter((m) => m.master && fakeAuth.sessionOf(m.master) === session).at(-1);
+  const account = (m, i) => `00000000-0000-4000-8${m.id.slice(-3)}-${String(i + 1).padStart(12, '0')}`;
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_jogadores_da_mesa', ({ entry, session }) => {
+    const m = session && ownedBy(session);
+    if (!m || JSON.parse(entry.body).p_mesa !== MESA_ID) return { status: 500, json: { code: 'P0002', message: 'mesa_inexistente' } };
+    return { status: 200, json: m.people.map(([, here], i) => ({ n: i + 1, usuario: account(m, i), na_mesa: here })) };
+  }, FIRST);
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/profiles' && q?.select === 'id,nome', ({ entry, session }) => {
+    const m = session && ownedBy(session);
+    if (!m) return { next: true };
+    return { status: 200, json: m.people.map(([nome], i) => ({ id: account(m, i), nome })).filter((r) => entry.query.id.includes(r.id)) };
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_anotacoes_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.noteReads += 1;
     return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
-  });
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_visao_atual', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.reads.push('visao');
     return { status: 200, raw: pgJson({ combate: { id: m.id, mesa: MESA_ID, mapa: MAP_ID, sistema: m.system, seq: m.log.length }, hash: m.hash, instantaneo: 'AAAA' }), type: 'application/json' };
-  });
+  }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_eventos_com_avisos', ({ entry, session }) => {
     const args = JSON.parse(entry.body);
@@ -225,13 +258,13 @@ export function installFakeMesa(fakeAuth) {
     const page = m.log.slice(args.p_seq, args.p_seq + Math.min(args.p_limite, 200)).map((t) => JSON.parse(t));
     const until = args.p_seq + page.length;
     return { status: 200, raw: pgJson({ seq: m.log.length, ate: until, mais: until < m.log.length, eventos: page, avisos: noticesOf(m, page) }), type: 'application/json' };
-  });
+  }, FIRST);
 
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/grid_mapa' && q?.select === 'texto', ({ entry, session }) => {
     if (!session) return { status: 401, json: { erro: 'jwt_invalido' } };
     if (entry.query.id !== `eq.${MAP_ID}`) return { status: 200, json: [] };
     return { status: 200, json: [{ texto: MAP_TEXT }] };
-  });
+  }, FIRST);
 
   fakeAuth.onUpgrade((req, socket) => {
     if (!req.url.startsWith('/realtime/v1/websocket')) { socket.destroy(); return; }
@@ -276,13 +309,15 @@ export function installFakeMesa(fakeAuth) {
 
   const control = {
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
-    combat: (id, upto, { hash = null, system = 'pgr', master = null } = {}) => {
+    combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {} } = {}) => {
       const old = states.get(id);
       if (old) for (const sock of old.sockets) sock.destroy();
       const m = fresh(id, upto);
       if (hash) m.hash = hash;
       m.system = system;
       m.master = master;
+      m.people = [...people];
+      for (const [k, v] of Object.entries(looks)) m.looks.set(Number(k), v);
       states.set(id, m);
       return {
         get seq() { return m.log.length; },
@@ -293,6 +328,9 @@ export function installFakeMesa(fakeAuth) {
         get beats() { return m.beats; },
         get problems() { return m.problems; },
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
+        /** Os nomes e as artes das peças, e os jogadores da mesa (o nome da conta e se ainda está nela). */
+        get looks() { return m.looks; },
+        get people() { return m.people; },
         get noteCalls() { return m.noteCalls; },
         get frames() { return m.frames; },
         /** Outra tela do Mestre anotou a peça (nada avisa ninguém). */

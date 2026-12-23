@@ -1,0 +1,94 @@
+//! A página `mesa/jogador/` (tarefa 145): o combate da mesa do lado do jogador. Pede login (a marca
+//! `centelha-exige-login`), fica fora do menu e da busca, com `noindex`; o jogador entra pelo link que o Mestre manda,
+//! `mesa/jogador/?id=<uuid>`.
+//!
+//! A tela vem no pacote próprio da página (`centelha-mesa-jogador`), que não leva nada do que é só do Mestre. O módulo da
+//! página ([`mount_script`]) o carrega na abertura.
+
+use centelha_grid_view::ids::player as ids;
+use leptos::prelude::*;
+
+use super::MESA_JOGADOR_PKG_NAME;
+
+/// O caminho da página.
+pub const PATH: &str = "mesa/jogador";
+/// O título.
+pub const TITLE: &str = "Combate do grupo";
+/// A descrição.
+pub const DESCRIPTION: &str =
+    "O combate da mesa do lado do jogador: o que o grupo vê no tabuleiro e a fita do tempo.";
+
+/// O texto do aviso quando o pacote não carrega.
+pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
+
+/// O módulo da página: carrega o pacote e monta a tela.
+#[must_use]
+pub fn mount_script(base: &str) -> String {
+    let url = format!("{base}pkg/{MESA_JOGADOR_PKG_NAME}.js");
+    let notice = ids::NOTICE;
+    format!(
+        "try {{
+  const {{ default: init, mesa_jogador_montar }} = await import(\"{url}\");
+  await init();
+  mesa_jogador_montar();
+}} catch (e) {{
+  const s = document.getElementById(\"{notice}\");
+  s.textContent = \"{PACKAGE_FAILED_TEXT}\";
+  s.hidden = false;
+}}"
+    )
+}
+
+/// `mesa/jogador/`.
+#[component]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "componente do Leptos: as props chegam por valor"
+)]
+pub fn PlayerPage(base: String) -> impl IntoView {
+    let script = mount_script(&base);
+    view! {
+        <div class="grid-jogo mesa-jogador">
+            <div class="grid-topo">
+                <h1>{TITLE}</h1>
+                <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
+                <p class="grid-aviso" role="note">"Versão de teste: a página ainda não se atualiza sozinha. Recarregue para ver o que mudou."</p>
+                <div class="grid-ordens">
+                    <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
+                    <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
+                    <span class="grid-tick-n" id=ids::SEAT role="status"></span>
+                </div>
+            </div>
+            <div class="grid-palco" id=ids::STAGE>
+                <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
+                <div class="grid-rotulos" aria-hidden="true">
+                    <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
+                    <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
+                    <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
+                </div>
+                <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
+            </div>
+        </div>
+        <section class="grid-fita" aria-labelledby="jogador-fita-titulo">
+            <h2 id="jogador-fita-titulo">"A fita do tempo"</h2>
+            <p class="muted">"As peças do grupo. Os Ticks depois do de agora mostram o que acontece se ninguém agir de novo."</p>
+            <div class="fita-rolagem" id=ids::FITA></div>
+        </section>
+        <p class="muted">"Clique numa peça para ver de quem ela é. Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar."</p>
+        <script type="module" inner_html=script></script>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_module_mounts_the_screen_from_its_own_package() {
+        let s = mount_script("/centelha/");
+        assert!(s.contains("import(\"/centelha/pkg/centelha_mesa_jogador.js\")"));
+        assert!(s.contains("mesa_jogador_montar()"));
+        assert!(s.contains(PACKAGE_FAILED_TEXT));
+        assert!(!s.contains("mesa_combate"));
+    }
+}

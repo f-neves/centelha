@@ -32,6 +32,7 @@ pub mod nav;
 pub mod pages;
 pub mod paths_pages;
 pub mod personagem_page;
+pub mod player_page;
 pub mod preferences_page;
 pub mod ref_index;
 pub mod refs;
@@ -76,7 +77,7 @@ mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
     ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
-    PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    MESA_JOGADOR_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -179,6 +180,7 @@ pub const LOGIN_REQUIRED: &[&str] = &[
     table_page::PAGES[3].path,
     table_page::PAGES[4].path,
     combat_page::PATH,
+    player_page::PATH,
 ];
 
 /// O caminho base com `/` no começo e no fim (`centelha` vira `/centelha/`;
@@ -767,6 +769,22 @@ impl Site {
                 },
                 Some(combat_page::DESCRIPTION),
                 move || view! { <combat_page::CombatPage base=base.clone()/> }.into_any(),
+            ),
+        });
+        // O mesmo combate do lado do jogador (tarefa 145): pede login, fora do menu e da busca; o pacote é outro.
+        let base = self.base.clone();
+        pages.push(Page {
+            path: format!("{}/index.html", player_page::PATH),
+            html: self.document(
+                PageInfo {
+                    path: player_page::PATH.to_string(),
+                    title: player_page::TITLE.to_string(),
+                    wide: true,
+                    toc: Vec::new(),
+                    refs: false,
+                },
+                Some(player_page::DESCRIPTION),
+                move || view! { <player_page::PlayerPage base=base.clone()/> }.into_any(),
             ),
         });
         // O ensaio de papel da fita do tempo (tarefa G006): estático, fora do menu e da busca, com `noindex`; só
@@ -1541,6 +1559,7 @@ pub(crate) fn out_of_search(path: &str) -> bool {
         table_page::PAGES[3].path,
         table_page::PAGES[4].path,
         combat_page::PATH,
+        player_page::PATH,
     ]
     .contains(&path)
 }

@@ -2483,5 +2483,17 @@ impl App {
 
 // A tela da mesa de verdade do Mestre (tarefa 135). No fim do arquivo para não mudar as linhas do código de antes: o
 // pacote da `grid/` leva o arquivo e a linha de cada pânico, e ficaria diferente sem mudar nada.
-#[cfg(feature = "mesa")]
+#[cfg(feature = "mestre")]
 pub mod mesa;
+// A tela do jogador e o palco das duas páginas do combate (tarefa 145).
+#[cfg(feature = "jogador")]
+pub mod player;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+#[cfg_attr(
+    not(feature = "mestre"),
+    allow(
+        dead_code,
+        reason = "a tela do jogador ainda não anda, não age e não tem ilustração"
+    )
+)]
+mod stage;

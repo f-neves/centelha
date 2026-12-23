@@ -1,6 +1,7 @@
 //! A tela da mesa de verdade do Mestre, `mesa/combate/` (tarefa 135): o mesmo desenho da `grid/` (o contexto, o
 //! desenhista, a câmera, o clique por raio, os rótulos e a régua), com o estado do `Board` do motor e os gestos em
-//! intenções (`crate::mesa`). Só o pacote `centelha-mesa-combate` a liga (feature `mesa`).
+//! intenções (`crate::mesa`). Só o pacote `centelha-mesa-combate` a liga (feature `mestre`).
+//! O canvas, a câmera e o ponteiro são do palco comum às páginas do combate (`super::stage`).
 //!
 //! - Ao abrir: o mapa e os eventos do combate de teste (`?fixture=`, [`start`]) ou do combate da mesa (o pacote da
 //!   página os lê do banco e chama [`open_real`]), o `replay` do motor e a cena dele.
@@ -24,37 +25,31 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
     Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
-    ImageBitmap, ImageBitmapOptions, PointerEvent, PremultiplyAlpha, ResizeObserver, ResizeQuality,
-    Response, UrlSearchParams, WheelEvent, Window,
+    PointerEvent, ResizeObserver, Response, UrlSearchParams, WheelEvent, Window,
 };
 
 use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::clock::Mode;
 use centelha_grid::{Point, map::DoorState};
 
-use super::gl::Renderer;
-use super::{
-    Config, Drag, MAX_PIXELS, bitmap, by_id, config, context, fetch_blob, listen, show_error,
-};
-use crate::board::{self, Board, Route};
-use crate::camera::Camera;
+use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
+use super::{by_id, listen};
+use crate::board;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Batch, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent,
+    self as m, Aside, Batch, FakeServer, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
-use crate::pick::{Hit, pick, ray_region, to_cm};
-use crate::scene::{Art, Scene};
+use crate::pick::Hit;
+use crate::scene::Art;
 
 mod notes;
 
 use notes::Notes;
 
-/// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
-const WALK_M_PER_S: f32 = 4.0;
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
 
@@ -74,27 +69,6 @@ impl Armed {
             Self::Reveal => "revelar",
         }
     }
-}
-
-/// Uma peça andando na tela: pelo caminho do evento, de ponto em ponto.
-#[derive(Debug, Clone)]
-struct Walk {
-    piece: usize,
-    via: Vec<(i32, i32)>,
-}
-
-#[derive(Debug, Clone)]
-struct Anim {
-    walks: Vec<Walk>,
-    started: Option<f64>,
-    ms: f64,
-}
-
-/// A ilustração da página.
-#[derive(Debug, Clone)]
-struct ArtSrc {
-    src: String,
-    art: Art,
 }
 
 /// O que a tela mandou e ainda espera.
@@ -132,45 +106,17 @@ impl From<String> for Line {
 }
 
 struct Mesa {
-    cfg: Config,
-    win: Window,
-    canvas: HtmlCanvasElement,
-    labels: Vec<HtmlElement>,
-    ruler_el: Option<HtmlElement>,
-    error_el: Option<HtmlElement>,
+    stage: Stage,
     log_el: Option<Element>,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
     tick_el: Option<Element>,
     undo_el: Option<Element>,
     init_el: Option<Element>,
-    scene: Scene,
-    /// O número da peça de cada índice da cena.
-    ids: Vec<u32>,
-    cam: Camera,
-    arts: Vec<ArtSrc>,
-    r: Option<Renderer>,
-    art_bmp: Vec<Option<ImageBitmap>>,
-    art_queue: Vec<u32>,
-    raf_pending: bool,
-    chained: bool,
-    dirty_inst: bool,
-    drag: Option<Drag>,
-    css: (f64, f64),
-    size: (i32, i32),
-    resize: bool,
-    /// O tabuleiro da tela para a régua (os muros, as portas de agora e a grade da busca).
-    board: Board,
     table: Table,
     transport: Rc<dyn Transport>,
     /// Pede a conferência com o servidor quando uma resposta chega com buraco de número.
     on_gap: Option<Rc<dyn Fn()>>,
-    goal: Option<Point>,
-    route: Option<Route>,
-    route_dirty: bool,
-    /// A prévia do motor para o gesto sob o ponteiro: o texto e se passa.
-    preview: Option<(String, bool)>,
-    anim: Option<Anim>,
     armed: Option<Armed>,
     waiting: Option<Sent>,
     /// As intenções mandadas e as respostas, em ordem (para a P2).
@@ -189,12 +135,8 @@ struct Mesa {
 /// A peça que anda na tela assim que a intenção sai: o índice, de onde sai e aonde chega (em cm).
 type Walked = (usize, (i32, i32), (i32, i32));
 
-/// O quadro: um só, guardado para sempre.
-type FrameCb = Closure<dyn FnMut(f64)>;
-
 thread_local! {
     static MESA: RefCell<Option<Mesa>> = const { RefCell::new(None) };
-    static RAF: RefCell<Option<FrameCb>> = const { RefCell::new(None) };
 }
 
 fn with<R>(f: impl FnOnce(&mut Mesa) -> R) -> Option<R> {
@@ -401,80 +343,30 @@ fn open(
     else {
         return;
     };
-    let cfg = config(&win.location().search().unwrap_or_default());
-    let error_el = by_id(doc, ids::ERROR).and_then(|e| e.dyn_into::<HtmlElement>().ok());
-    let list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
-    let (scene, piece_ids) = m::scene_of(&table, &list);
-    let cam = Camera::new(scene.width, scene.height, 1.6);
-    let r = match context(&canvas, cfg) {
-        Some((ctx, _)) => {
-            let layers = arts.len().max(1);
-            let fog = vec![255u8; crate::fog::size(&scene).0 * crate::fog::size(&scene).1];
-            match Renderer::new(
-                ctx.clone(),
-                &scene,
-                cfg.layer,
-                layers,
-                cfg.aa,
-                cfg.aniso,
-                &fog,
-            ) {
-                Ok(r) => Some(r),
-                Err(e) => {
-                    show_error(error_el.as_ref(), &e);
-                    None
-                }
-            }
-        }
-        None => {
-            if let Some(e) = &error_el {
-                e.set_hidden(false);
-            }
-            None
-        }
-    };
-    let board = Board::new(&scene);
-    let labels = ids::LABELS
-        .iter()
-        .filter_map(|id| by_id(doc, id).and_then(|e| e.dyn_into::<HtmlElement>().ok()))
-        .collect();
-    let n_arts = arts.len();
+    let arts_list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
+    let (scene, piece_ids) = m::scene_of(&table, &arts_list);
+    let stage = Stage::new(
+        win,
+        canvas.clone(),
+        &StageIds {
+            labels: &ids::LABELS,
+            ruler: ids::RULER,
+            error: ids::ERROR,
+        },
+        (scene, piece_ids),
+        arts,
+    );
     let app = Mesa {
-        cfg,
-        win: win.clone(),
-        canvas: canvas.clone(),
-        labels,
-        ruler_el: by_id(doc, ids::RULER).and_then(|e| e.dyn_into::<HtmlElement>().ok()),
-        error_el,
+        stage,
         log_el: by_id(doc, ids::LOG),
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
         tick_el: by_id(doc, ids::TICK_N),
         undo_el: by_id(doc, ids::UNDO_PREVIEW),
         init_el: by_id(doc, ids::INITIATIVE_LIST),
-        scene,
-        ids: piece_ids,
-        cam,
-        arts,
-        r,
-        art_bmp: vec![None; n_arts],
-        art_queue: Vec::new(),
-        raf_pending: false,
-        chained: false,
-        dirty_inst: true,
-        drag: None,
-        css: (0.0, 0.0),
-        size: (0, 0),
-        resize: true,
-        board,
         table,
         transport,
         on_gap,
-        goal: None,
-        route: None,
-        route_dirty: false,
-        preview: None,
-        anim: None,
         armed: None,
         waiting: None,
         sent: Vec::new(),
@@ -486,56 +378,28 @@ fn open(
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
-    RAF.with(|c| {
-        *c.borrow_mut() = Some(Closure::new(|ts: f64| {
-            with(|a| a.frame(ts));
-        }));
+    on_frame(|ts| {
+        with(|a| a.frame(ts));
     });
     wire(doc, &canvas);
     expose(win);
-    load_arts(cfg);
+    if let Some((cfg, arts)) = with(|a| (a.stage.cfg, a.stage.arts.clone())) {
+        load_arts(cfg, arts, |i, res| {
+            with(|a| a.stage.art_came(i, res));
+        });
+    }
     with(|a| {
-        a.read_size();
+        a.stage.read_size();
         a.refresh_panels();
         a.read_notes();
-        a.request();
+        a.ask(Aside::Players);
+        a.stage.request();
     });
     if let Some(e) = by_id(doc, ids::NOTICE) {
         let _ = e.set_attribute("hidden", "");
     }
     if let Some(e) = by_id(doc, ids::STAGE) {
         let _ = e.set_attribute("data-pronto", "");
-    }
-}
-
-/// Baixa as ilustrações (cada uma pede um quadro ao chegar).
-fn load_arts(cfg: Config) {
-    let Some(win) = web_sys::window() else { return };
-    let arts = with(|a| a.arts.clone()).unwrap_or_default();
-    for (i, art) in arts.into_iter().enumerate() {
-        let win = win.clone();
-        spawn_local(async move {
-            let res = async {
-                let blob = fetch_blob(&win, &art.src).await?;
-                let o = ImageBitmapOptions::new();
-                o.set_resize_width(cfg.layer as u32);
-                o.set_resize_height(cfg.layer as u32);
-                o.set_resize_quality(ResizeQuality::High);
-                o.set_premultiply_alpha(PremultiplyAlpha::Premultiply);
-                bitmap(win.create_image_bitmap_with_blob_and_image_bitmap_options(&blob, &o)).await
-            }
-            .await;
-            with(|a| match res {
-                Ok(bmp) => {
-                    if let Some(slot) = a.art_bmp.get_mut(i) {
-                        *slot = Some(bmp);
-                        a.art_queue.push(i as u32);
-                        a.request();
-                    }
-                }
-                Err(e) => show_error(a.error_el.as_ref(), &e),
-            });
-        });
     }
 }
 
@@ -551,7 +415,7 @@ fn click(doc: &Document, id: &str, f: impl Fn(&mut Mesa) + 'static) {
 fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     let target: &web_sys::EventTarget = canvas.as_ref();
     listen(target, "pointerdown", true, |e: PointerEvent| {
-        with(|a| a.pointer_down(&e));
+        with(|a| a.stage.pointer_down(&e));
     });
     listen(target, "pointermove", true, |e: PointerEvent| {
         with(|a| a.pointer_move(&e));
@@ -560,19 +424,18 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         with(|a| a.pointer_up(&e));
     });
     listen(target, "pointercancel", true, |_: PointerEvent| {
-        with(|a| a.drag = None);
+        with(|a| a.stage.drop_drag());
     });
     listen(target, "pointerleave", true, |_: PointerEvent| {
         with(|a| {
-            a.hover(None);
-            a.set_goal(None);
+            a.stage.hover(None);
+            a.stage.set_goal(None);
         });
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
         with(|a| {
-            a.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
-            a.request();
+            a.stage.zoom(&e);
         });
     });
     listen(target, "contextmenu", false, |e: web_sys::Event| {
@@ -601,8 +464,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     }
     let ro = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
         with(|a| {
-            a.read_size();
-            a.request();
+            a.stage.read_size();
+            a.stage.request();
         });
     });
     if let Ok(obs) = ResizeObserver::new(ro.as_ref().unchecked_ref()) {
@@ -613,33 +476,34 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::REMOVE, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             a.send(remove_intent(id), None);
         }
     });
     click(doc, ids::HIDE, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             let mark = a.checked(ids::MARK);
             a.send(hide_intent(id, mark), None);
         }
     });
     click(doc, ids::SHOW, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             a.send(show_intent(id), None);
         }
     });
     click(doc, ids::ALLY, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             let shows = a.checked(ids::ALLY_INTENTS);
             a.send(ally_intent(id, shows), None);
         }
     });
     click(doc, ids::UNALLY, |a| {
-        if let Some(id) = a.selected_id() {
+        if let Some(id) = a.stage.selected_id() {
             a.send(unally_intent(id), None);
         }
     });
     notes::wire(doc);
+    click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
     });
@@ -666,17 +530,21 @@ fn expose(win: &Window) {
     set("estado", estado.as_ref());
     estado.forget();
     let tela = Closure::<dyn Fn(i32, i32) -> String>::new(|x: i32, y: i32| {
-        with(|a| a.screen_json(a.scene.foot((x, y)))).unwrap_or_default()
+        with(|a| a.stage.screen_json(a.stage.scene.foot((x, y)))).unwrap_or_default()
     });
     set("tela", tela.as_ref());
     tela.forget();
     let peca = Closure::<dyn Fn(u32) -> String>::new(|id: u32| {
         with(|a| {
-            a.index_of(id)
-                .and_then(|i| a.scene.pieces.get(i))
+            a.stage
+                .index_of(id)
+                .and_then(|i| a.stage.scene.pieces.get(i))
                 .map_or_else(
                     || "null".to_owned(),
-                    |p| a.screen_json(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0)),
+                    |p| {
+                        a.stage
+                            .screen_json(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0))
+                    },
                 )
         })
         .unwrap_or_default()
@@ -685,10 +553,10 @@ fn expose(win: &Window) {
     peca.forget();
     let muro = Closure::<dyn Fn(u32) -> String>::new(|i: u32| {
         with(|a| {
-            a.scene.drawn_wall(i as usize).map_or_else(
+            a.stage.scene.drawn_wall(i as usize).map_or_else(
                 || "null".to_owned(),
                 |w| {
-                    a.screen_json(Vec3::new(
+                    a.stage.screen_json(Vec3::new(
                         (w.a.0 + w.b.0) * 0.5,
                         w.base + w.height * 0.5,
                         (w.a.1 + w.b.1) * 0.5,
@@ -710,76 +578,9 @@ fn expose(win: &Window) {
 }
 
 impl Mesa {
-    fn request(&mut self) {
-        if self.raf_pending {
-            return;
-        }
-        self.raf_pending = true;
-        let win = &self.win;
-        RAF.with(|c| {
-            if let Some(cb) = c.borrow().as_ref() {
-                let _ = win.request_animation_frame(cb.as_ref().unchecked_ref());
-            }
-        });
-    }
-
-    fn chain(&mut self) {
-        self.request();
-        self.chained = true;
-    }
-
-    fn read_size(&mut self) {
-        let (w, h) = (
-            f64::from(self.canvas.client_width()),
-            f64::from(self.canvas.client_height()),
-        );
-        if (w, h) != self.css {
-            self.css = (w, h);
-            self.resize = true;
-        }
-    }
-
-    fn apply_size(&mut self) {
-        let dpr = self.win.device_pixel_ratio().max(1.0);
-        let (mut w, mut h) = (
-            self.css.0 * dpr * self.cfg.scale,
-            self.css.1 * dpr * self.cfg.scale,
-        );
-        if w * h > MAX_PIXELS {
-            let k = (MAX_PIXELS / (w * h)).sqrt();
-            w *= k;
-            h *= k;
-        }
-        let (w, h) = ((w.round() as i32).max(1), (h.round() as i32).max(1));
-        if (w, h) != self.size {
-            self.size = (w, h);
-            self.canvas.set_width(w as u32);
-            self.canvas.set_height(h as u32);
-        }
-        self.cam.aspect = w as f32 / h as f32;
-        self.resize = false;
-    }
-
-    /// Põe a peça `i` da cena no ponto, no chão.
-    fn put(&mut self, i: usize, cm: (i32, i32)) {
-        let foot = self.scene.foot(cm);
-        if let Some(p) = self.scene.pieces.get_mut(i) {
-            p.cm = cm;
-            p.pos = p.lifted(foot);
-            self.dirty_inst = true;
-        }
-    }
-
-    fn index_of(&self, id: u32) -> Option<usize> {
-        self.ids.iter().position(|&n| n == id)
-    }
-
-    fn selected_id(&self) -> Option<u32> {
-        self.scene.selected.and_then(|i| self.ids.get(i).copied())
-    }
-
     fn input(&self, id: &str) -> Option<HtmlInputElement> {
-        self.win
+        self.stage
+            .win
             .document()
             .and_then(|d| by_id(&d, id))
             .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
@@ -789,61 +590,19 @@ impl Mesa {
         self.input(id).is_some_and(|i| i.checked())
     }
 
-    /// O que está sob o ponteiro. Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não
-    /// tapa o lugar.
-    fn pick_at(&self, e: &PointerEvent) -> Option<Hit> {
-        let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
-        let x = (2.0 * f64::from(e.offset_x()) / w - 1.0) as f32;
-        let y = (1.0 - 2.0 * f64::from(e.offset_y()) / h) as f32;
-        let ray = self.cam.ray(x, y)?;
-        if matches!(self.armed, Some(Armed::Place | Armed::Reposition)) {
-            let t = self
-                .scene
-                .regions
-                .iter()
-                .filter_map(|r| ray_region(&ray, r))
-                .fold(None, |best: Option<f32>, t| {
-                    Some(best.map_or(t, |b| b.min(t)))
-                })?;
-            let p = ray.at(t);
-            return Some(Hit::Floor {
-                x_cm: to_cm(p.x)?,
-                z_cm: to_cm(p.z)?,
-                y: p.y,
-            });
-        }
-        pick(&self.scene, &ray, self.cam.right())
-    }
-
-    fn hover(&mut self, piece: Option<usize>) {
-        if self.scene.hovered != piece {
-            self.scene.hovered = piece;
-            self.dirty_inst = true;
-            self.request();
-        }
-    }
-
     fn select(&mut self, piece: Option<usize>) {
-        if self.scene.selected != piece {
-            self.scene.selected = piece;
-            self.dirty_inst = true;
-            self.route_dirty = true;
+        if self.stage.scene.selected != piece {
+            self.stage.scene.selected = piece;
+            self.stage.dirty_inst = true;
+            self.stage.route_dirty = true;
             self.refresh_panels();
             self.read_open_note();
-            self.request();
+            self.stage.request();
         }
     }
 
     fn say(&mut self, text: String) {
         self.lines.push(text.into());
-    }
-
-    fn set_goal(&mut self, goal: Option<Point>) {
-        if self.goal != goal {
-            self.goal = goal;
-            self.route_dirty = true;
-            self.request();
-        }
     }
 
     fn toggle_arm(&mut self, what: Armed) {
@@ -853,7 +612,7 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
-        if let Some(doc) = self.win.document() {
+        if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
                 (ids::PLACE, Armed::Place),
                 (ids::REPOSITION, Armed::Reposition),
@@ -865,57 +624,59 @@ impl Mesa {
                 }
             }
         }
-        self.route_dirty = true;
-        self.request();
+        self.stage.route_dirty = true;
+        self.stage.request();
+    }
+
+    fn frame(&mut self, ts: f64) {
+        if !self.stage.begin(ts) {
+            return;
+        }
+        self.refresh_route();
+        let bands = self.notes.bands(&self.stage.ids);
+        self.stage.draw(&bands);
+        self.place_marks();
     }
 
     /// O caminho até o ponteiro (a busca da régua) e a prévia do motor para o clique ali.
     fn refresh_route(&mut self) {
-        if !self.route_dirty || self.anim.is_some() {
+        if !self.stage.route_dirty || self.stage.moving() {
             return;
         }
-        self.route_dirty = false;
-        let piece = self.scene.selected.filter(|_| self.armed.is_none());
-        self.route = match (piece, self.goal) {
-            (Some(i), Some(g)) => self.board.route_with(&self.scene, i, g, false),
+        self.stage.route_dirty = false;
+        let piece = self.stage.scene.selected.filter(|_| self.armed.is_none());
+        self.stage.route = match (piece, self.stage.goal) {
+            (Some(i), Some(g)) => self.stage.board.route_with(&self.stage.scene, i, g, false),
             _ => None,
         };
-        self.preview = match (self.armed, self.goal) {
+        self.stage.preview = match (self.armed, self.stage.goal) {
             (Some(Armed::Place), Some(g)) => self
                 .new_piece(g)
                 .and_then(|p| place_intent(self.table.next_number(), &p))
                 .map(|i| m::preview_text(&self.table.preview(&i))),
-            (Some(Armed::Reposition), Some(g)) => self
-                .selected_id()
-                .zip(snap(g))
-                .map(|(id, to)| m::preview_text(&self.table.preview(&reposition_intent(id, to)))),
-            _ => match (&self.route, self.selected_id()) {
+            (Some(Armed::Reposition), Some(g)) => {
+                self.stage.selected_id().zip(snap(g)).map(|(id, to)| {
+                    m::preview_text(&self.table.preview(&reposition_intent(id, to)))
+                })
+            }
+            _ => match (&self.stage.route, self.stage.selected_id()) {
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
                     .map(|i| m::preview_text(&self.table.preview(&i))),
                 _ => None,
             },
         };
-        let (line, kinds) = self
-            .route
-            .as_ref()
-            .map(|route| self.board.drawn(&self.scene, route))
-            .unwrap_or_default();
-        self.scene.path = line.clone();
-        let (bytes, n) = crate::mesh::paths(&[(line, kinds)], 0.12);
-        if let Some(r) = self.r.as_mut() {
-            r.set_path(&bytes.0, n);
-        }
+        self.stage.show_route();
     }
 
     /// A peça nova do botão Pôr no ponto: o lado e o dono dos campos ao lado do botão.
     fn new_piece(&self, at: Point) -> Option<NewPiece> {
-        let doc = self.win.document()?;
+        let doc = self.stage.win.document()?;
         let side = by_id(&doc, ids::PLACE_SIDE)
             .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
             .map_or(1, |s| s.value().parse().unwrap_or(1));
-        let owner_text = self
-            .input(ids::PLACE_OWNER)
-            .map(|i| i.value())
+        let owner_text = by_id(&doc, ids::PLACE_OWNER)
+            .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
+            .map(|s| s.value())
             .unwrap_or_default();
         let owner = match owner_text.trim().parse::<u32>() {
             Ok(n) => Owner::Player(n),
@@ -935,7 +696,12 @@ impl Mesa {
             return Vec::new();
         };
         let mut out = Vec::new();
-        for &id in self.ids.iter().filter(|&&id| !self.table.in_clock(id)) {
+        for &id in self
+            .stage
+            .ids
+            .iter()
+            .filter(|&&id| !self.table.in_clock(id))
+        {
             let val = |k: &str| {
                 list.query_selector(&format!("[data-peca=\"{id}\"] [data-k=\"{k}\"]"))
                     .ok()
@@ -959,13 +725,13 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
-        if self.waiting.is_some() || self.anim.is_some() {
+        if self.waiting.is_some() || self.stage.moving() {
             // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
             self.say("Espere a resposta da mesa antes da próxima ação.".to_owned());
             self.refresh_panels();
             return false;
         }
-        let id = request_id(&self.win);
+        let id = request_id(&self.stage.win);
         self.requests.push(id.clone());
         self.sent.push(text.clone());
         self.waiting = Some(Sent {
@@ -975,7 +741,7 @@ impl Mesa {
         self.mark(Vec::new());
         // a peça só vai ao destino com a intenção já saída: barrada aqui, ela fica onde o motor a tem
         if let Some((i, _, to)) = moved {
-            self.put(i, to);
+            self.stage.put(i, to);
         }
         let pending = self.transport.send(text, id);
         spawn_local(async move {
@@ -1009,7 +775,7 @@ impl Mesa {
             Ok(Reply::Refused { code, phrase }) => {
                 // a peça volta para onde estava
                 if let Some((i, from)) = sent.moved {
-                    self.put(i, from);
+                    self.stage.put(i, from);
                 }
                 match sent.undo.filter(|_| code == m::NOT_LAST) {
                     Some(seq) => {
@@ -1024,14 +790,14 @@ impl Mesa {
             }
             Err(e) => {
                 if let Some((i, from)) = sent.moved {
-                    self.put(i, from);
+                    self.stage.put(i, from);
                 }
                 self.say(format!("Sem resposta da mesa: {e}."));
             }
         }
-        self.route_dirty = true;
+        self.stage.route_dirty = true;
         self.refresh_panels();
-        self.request();
+        self.stage.request();
     }
 
     /// Os eventos de uma resposta (com o hash dela) ou de fora: entram os que a tela ainda não tem, cada um com a
@@ -1044,9 +810,10 @@ impl Mesa {
         notices: Option<Vec<m::Notice>>,
     ) -> Option<usize> {
         let before: Vec<(u32, (i32, i32))> = self
+            .stage
             .ids
             .iter()
-            .zip(&self.scene.pieces)
+            .zip(&self.stage.scene.pieces)
             .map(|(&id, p)| (id, p.cm))
             .collect();
         let last = events.last().map(|e| e.seq);
@@ -1104,7 +871,7 @@ impl Mesa {
 
     /// Os eventos que chegaram de fora (o canal, o pulso): só com a tela livre.
     fn on_remote(&mut self, batch: &Batch) -> Fed {
-        if self.waiting.is_some() || self.anim.is_some() {
+        if self.waiting.is_some() || self.stage.moving() {
             return Fed::Busy;
         }
         let events = match m::read_events(&batch.events) {
@@ -1116,17 +883,17 @@ impl Mesa {
             }
         };
         let done = self.apply_events(events, None, batch.notices.clone());
-        self.route_dirty = true;
+        self.stage.route_dirty = true;
         self.refresh_panels();
-        self.request();
+        self.stage.request();
         done.map_or(Fed::Failed, Fed::Applied)
     }
 
     /// Refaz a cena pelo estado novo, mantendo a escolha e a câmera; quem andou (o Tick, a peça movida) anda na
     /// tela pelo caminho do evento.
     fn rebuild(&mut self, before: &[(u32, (i32, i32))], kinds: &[EventKind]) {
-        let chosen = self.selected_id();
-        let list: Vec<Art> = self.arts.iter().map(|a| a.art.clone()).collect();
+        let chosen = self.stage.selected_id();
+        let list: Vec<Art> = self.stage.arts.iter().map(|a| a.art.clone()).collect();
         let (mut scene, ids) = m::scene_of(&self.table, &list);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
         let doors_changed = kinds.iter().any(|k| matches!(k, EventKind::Door { .. }))
@@ -1159,67 +926,12 @@ impl Mesa {
                 _ => {}
             }
         }
-        for w in &walks {
-            if let Some(&from) = w.via.first() {
-                let foot = scene.foot(from);
-                if let Some(p) = scene.pieces.get_mut(w.piece) {
-                    p.pos = p.lifted(foot);
-                }
-            }
-        }
-        self.scene = scene;
-        self.ids = ids;
-        self.board = Board::new(&self.scene);
-        if doors_changed && let Some(r) = self.r.as_mut() {
-            r.set_walls(&self.scene);
-        }
-        if !walks.is_empty() {
-            let far = walks
-                .iter()
-                .map(|w| crate::tick::via_len(&w.via))
-                .fold(0.0f32, f32::max)
-                / 100.0;
-            self.anim = Some(Anim {
-                walks,
-                started: None,
-                ms: f64::from(far / WALK_M_PER_S * 1000.0).max(250.0),
-            });
-            self.scene.path.clear();
-            if let Some(r) = self.r.as_mut() {
-                r.set_path(&[], 0);
-            }
-        }
-        self.dirty_inst = true;
-    }
-
-    fn step_anim(&mut self, ts: f64) {
-        let Some(a) = self.anim.as_mut() else { return };
-        let t0 = *a.started.get_or_insert(ts);
-        let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
-        let done = ts - t0 >= a.ms;
-        for w in &a.walks {
-            let at = if done {
-                w.via.last().copied()
-            } else {
-                Some(crate::tick::at_distance(&w.via, walked))
-            };
-            let Some(at) = at else { continue };
-            let foot = self.scene.foot(at);
-            if let Some(p) = self.scene.pieces.get_mut(w.piece) {
-                p.pos = p.lifted(foot);
-            }
-        }
-        self.dirty_inst = true;
-        if done {
-            self.anim = None;
-            self.route_dirty = true;
-        }
-        self.chain();
+        self.stage.replace(scene, ids, walks, doors_changed);
     }
 
     /// Os painéis fora do canvas: a escolhida, o Tick, a fita, a lista da iniciativa e o registro.
     fn refresh_panels(&mut self) {
-        let chosen = self.selected_id();
+        let chosen = self.stage.selected_id();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
                 || "Nenhuma peça escolhida.".to_owned(),
@@ -1236,13 +948,19 @@ impl Mesa {
             let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
         }
         if let Some(el) = &self.fita_el {
-            let names: Vec<String> = self.ids.iter().map(|&id| self.table.label(id)).collect();
-            let cols = m::fita_columns(self.table.board().clock(), &self.ids, FITA_TICKS);
+            let names: Vec<String> = self
+                .stage
+                .ids
+                .iter()
+                .map(|&id| self.table.label(id))
+                .collect();
+            let cols = m::fita_columns(self.table.board().clock(), &self.stage.ids, FITA_TICKS);
             let now = self.table.board().clock().tick();
             el.set_inner_html(&crate::fita::html(&names, &cols, now, (0, now)));
         }
         if let Some(el) = &self.init_el {
             let out: Vec<u32> = self
+                .stage
                 .ids
                 .iter()
                 .copied()
@@ -1268,10 +986,36 @@ impl Mesa {
         self.refresh_note();
     }
 
+    /// Copia o link da página do jogador neste combate. Se o navegador não deixa, o registro o mostra.
+    fn copy_player_link(&mut self) {
+        let Some(link) = self
+            .stage
+            .win
+            .location()
+            .href()
+            .ok()
+            .and_then(|h| m::player_link(&h))
+        else {
+            return;
+        };
+        let copied = self.stage.win.navigator().clipboard().write_text(&link);
+        spawn_local(async move {
+            let ok = JsFuture::from(copied).await.is_ok();
+            with(|a| {
+                a.say(if ok {
+                    format!("Link do jogador copiado: {link}")
+                } else {
+                    format!("O navegador não deixou copiar. O link do jogador é: {link}")
+                });
+                a.refresh_panels();
+            });
+        });
+    }
+
     /// O registro: só as linhas novas entram na página (o leitor de tela diz o que chega), e a primeira delas fica à
     /// vista, ou o primeiro aviso, se veio algum. O texto vai como texto: a anotação é livre.
     fn refresh_log(&mut self) {
-        let (Some(el), Some(doc)) = (&self.log_el, self.win.document()) else {
+        let (Some(el), Some(doc)) = (&self.log_el, self.stage.win.document()) else {
             return;
         };
         let mut first: Option<(bool, HtmlElement)> = None;
@@ -1300,64 +1044,25 @@ impl Mesa {
         }
     }
 
-    fn pointer_down(&mut self, e: &PointerEvent) {
-        if self.drag.is_some() {
-            return;
-        }
-        let _ = self.canvas.set_pointer_capture(e.pointer_id());
-        self.drag = Some(Drag {
-            id: e.pointer_id(),
-            x: f64::from(e.client_x()),
-            y: f64::from(e.client_y()),
-            moved: false,
-            pan: e.button() == 2 || e.shift_key(),
-        });
+    /// Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não tapa o lugar.
+    fn floor_only(&self) -> bool {
+        matches!(self.armed, Some(Armed::Place | Armed::Reposition))
     }
 
     fn pointer_move(&mut self, e: &PointerEvent) {
-        let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
-            let hit = self.pick_at(e);
-            self.hover(match hit {
-                Some(Hit::Piece(i)) => Some(i),
-                _ => None,
-            });
-            let floor = match hit {
-                Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
-                _ => None,
-            };
-            self.set_goal(floor);
-            return;
-        };
-        let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
-        let (dx, dy) = ((x - d.x) as f32, (y - d.y) as f32);
-        if !d.moved && dx.abs() + dy.abs() < 4.0 {
-            return;
-        }
-        d.moved = true;
-        d.x = x;
-        d.y = y;
-        if d.pan {
-            self.cam.pan(dx, dy, self.css.1 as f32);
-        } else {
-            self.cam.orbit(-dx * 0.006, dy * 0.004);
-        }
-        self.drag = Some(d);
-        self.request();
+        let floor_only = self.floor_only();
+        self.stage.pointer_move(e, floor_only);
     }
 
     /// O clique: na peça, escolhe (ou solta); no chão, o gesto armado (pôr, reposicionar) ou o da peça escolhida
     /// (andar fora da luta, a ordem na luta); no muro, a porta (ou revelar, armado).
     fn pointer_up(&mut self, e: &PointerEvent) {
-        let Some(d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
-            return;
-        };
-        self.drag = None;
-        if d.moved || e.button() != 0 {
+        if !self.stage.clicked(e) {
             return;
         }
-        match self.pick_at(e) {
+        match self.stage.pick_at(e, self.floor_only()) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
-                let next = if self.scene.selected == Some(i) {
+                let next = if self.stage.scene.selected == Some(i) {
                     None
                 } else {
                     Some(i)
@@ -1372,13 +1077,13 @@ impl Mesa {
             Some(Hit::Wall(w)) => self.wall_click(w),
             _ => {}
         }
-        self.request();
+        self.stage.request();
     }
 
     fn floor_click(&mut self, g: Point) {
         match self.armed {
             Some(Armed::Place) => {
-                if self.ids.len() >= super::gl::MAX_PIECES {
+                if self.stage.ids.len() >= super::gl::MAX_PIECES {
                     self.say(format!(
                         "A tela desenha até {} peças: tire uma antes de pôr outra.",
                         super::gl::MAX_PIECES
@@ -1393,27 +1098,30 @@ impl Mesa {
                 }
             }
             Some(Armed::Reposition) => {
-                if let (Some(id), Some(to)) = (self.selected_id(), snap(g)) {
+                if let (Some(id), Some(to)) = (self.stage.selected_id(), snap(g)) {
                     self.arm(None);
                     self.send(reposition_intent(id, to), None);
                 }
             }
             Some(Armed::Reveal) => {}
             None => {
-                let Some(i) = self.scene.selected else { return };
-                let Some(id) = self.ids.get(i).copied() else {
+                let Some(i) = self.stage.scene.selected else {
+                    return;
+                };
+                let Some(id) = self.stage.ids.get(i).copied() else {
                     return;
                 };
                 let route = self
+                    .stage
                     .board
-                    .route_with(&self.scene, i, g, false)
+                    .route_with(&self.stage.scene, i, g, false)
                     .map(|r| r.points)
                     .unwrap_or_default();
                 let Some(intent) = floor_intent(&self.table, id, &route, false) else {
                     return;
                 };
                 // fora da luta, a peça vai ao destino quando a intenção sai; volta se vier a recusa
-                let moved = match (&intent, self.scene.pieces.get(i)) {
+                let moved = match (&intent, self.stage.scene.pieces.get(i)) {
                     (Intent::Move { route, .. }, Some(p)) => {
                         route.last().map(|to| (i, p.cm, (to.x(), to.y())))
                     }
@@ -1435,154 +1143,10 @@ impl Mesa {
             .doors()
             .get(wall)
             .map(|d| d.state == DoorState::Open);
-        self.send(door_intent(self.selected_id(), wall, open, reveal), None);
-    }
-
-    fn uploads(&mut self) -> bool {
-        let Some(r) = self.r.as_mut() else {
-            return false;
-        };
-        let mut n = 0;
-        while n < 2 {
-            if self.art_queue.is_empty() {
-                break;
-            }
-            let i = self.art_queue.remove(0);
-            if let Some(Some(bmp)) = self.art_bmp.get(i as usize) {
-                let _ = r.upload_art(i, bmp);
-                self.dirty_inst = true;
-            }
-            n += 1;
-        }
-        r.finish_arts();
-        !self.art_queue.is_empty()
-    }
-
-    fn frame(&mut self, ts: f64) {
-        self.raf_pending = false;
-        self.chained = false;
-        if self.resize {
-            self.apply_size();
-        }
-        let status = match self.r.as_mut() {
-            Some(r) => r.ready(&self.scene),
-            None => return,
-        };
-        match status {
-            Ok(true) => {}
-            Ok(false) => {
-                self.chain();
-                return;
-            }
-            Err(e) => {
-                show_error(self.error_el.as_ref(), &e);
-                self.r = None;
-                return;
-            }
-        }
-        let pending = self.uploads();
-        self.step_anim(ts);
-        self.refresh_route();
-        let Some(r) = self.r.as_mut() else { return };
-        if self.dirty_inst {
-            r.update_instances(&self.scene, None, &self.notes.bands(&self.ids));
-            self.dirty_inst = false;
-        }
-        let (w, h) = self.size;
-        if let Err(e) = r.draw(&self.cam, w, h) {
-            show_error(self.error_el.as_ref(), &e);
-        }
-        let _ = r.gl.take();
-        self.place_labels();
-        self.place_marks();
-        self.place_ruler();
-        if pending {
-            self.chain();
-        }
-    }
-
-    fn px(&self, x: f32, y: f32) -> (f64, f64) {
-        (
-            ((f64::from(x) * 0.5 + 0.5) * self.css.0).round(),
-            ((0.5 - f64::from(y) * 0.5) * self.css.1).round(),
-        )
-    }
-
-    fn place_labels(&self) {
-        let mut shown = [self.scene.selected, None];
-        if self.scene.hovered != self.scene.selected {
-            shown[1] = self.scene.hovered;
-        }
-        for (el, piece) in self.labels.iter().zip(shown) {
-            let at = piece.and_then(|i| self.scene.pieces.get(i)).and_then(|p| {
-                let top = p.pos + Vec3::new(0.0, p.height + 0.12, 0.0);
-                self.cam.project(top).map(|s| (s, p.name.as_str()))
-            });
-            let Some(((x, y), name)) = at else {
-                el.set_hidden(true);
-                continue;
-            };
-            let (px, py) = self.px(x, y);
-            if el.get_attribute("data-nome").as_deref() != Some(name) {
-                let _ = el.set_attribute("data-nome", name);
-            }
-            let _ = el.style().set_property(
-                "transform",
-                &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
-            );
-            el.set_hidden(false);
-        }
-    }
-
-    /// A régua: o caminho desenhado e, no ponto de chegada, a prévia do motor.
-    fn place_ruler(&self) {
-        let Some(el) = &self.ruler_el else { return };
-        let at = match (&self.preview, self.anim.is_none()) {
-            (Some((text, ok)), true) => {
-                let end = self
-                    .scene
-                    .path
-                    .last()
-                    .copied()
-                    .or_else(|| self.goal.map(|g| self.scene.foot((g.x(), g.y()))));
-                end.and_then(|p| self.cam.project(p))
-                    .map(|s| (s, text, *ok))
-            }
-            _ => None,
-        };
-        let Some(((x, y), text, ok)) = at else {
-            el.set_hidden(true);
-            return;
-        };
-        let (px, py) = self.px(x, y);
-        if el.get_attribute("data-nome").as_deref() != Some(text.as_str()) {
-            let _ = el.set_attribute("data-nome", text);
-        }
-        let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
-        el.set_hidden(false);
-        let half = f64::from(el.offset_width()) * 0.5;
-        let px = if self.css.0 > 2.0 * half {
-            px.max(half).min(self.css.0 - half)
-        } else {
-            self.css.0 * 0.5
-        };
-        let _ = el.style().set_property(
-            "transform",
-            &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+        self.send(
+            door_intent(self.stage.selected_id(), wall, open, reveal),
+            None,
         );
-    }
-
-    fn screen_json(&self, p: Vec3) -> String {
-        self.cam.project(p).map_or_else(
-            || "null".to_owned(),
-            |(x, y)| {
-                format!(
-                    "[{},{}]",
-                    fixed((f64::from(x) * 0.5 + 0.5) * self.css.0, 1),
-                    fixed((0.5 - f64::from(y) * 0.5) * self.css.1, 1)
-                )
-            },
-        )
     }
 
     /// O estado da tela em JSON, para a P2.
@@ -1590,13 +1154,13 @@ impl Mesa {
         let q = m::json_quoted;
         let list = |items: Vec<String>| format!("[{}]", items.join(","));
         let b = self.table.board();
-        let pieces = self
+        let pieces = self.stage
             .ids
             .iter()
             .enumerate()
             .filter_map(|(i, &id)| {
                 let p = self.table.piece(id)?;
-                let s = self.scene.pieces.get(i)?;
+                let s = self.stage.scene.pieces.get(i)?;
                 Some(format!(
                     "{{\"id\":{id},\"pos\":[{},{}],\"tela\":[{},{}],\"escondida\":{},\"aliada\":{},\"lado\":{},\"naLuta\":{}}}",
                     p.pos.x(),
@@ -1623,7 +1187,7 @@ impl Mesa {
                 )
             })
             .collect();
-        let preview = self.preview.as_ref().map_or_else(
+        let preview = self.stage.preview.as_ref().map_or_else(
             || "null".to_owned(),
             |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", q(t)),
         );
@@ -1631,28 +1195,29 @@ impl Mesa {
         format!(
             "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{}}}",
             opt(self
+                .stage
                 .scene
                 .hovered
-                .and_then(|i| self.ids.get(i))
+                .and_then(|i| self.stage.ids.get(i))
                 .map(u32::to_string)),
             true,
-            self.r.is_some(),
+            self.stage.drawing(),
             q(&self.table.hash_text()),
             b.seq(),
             b.clock().tick(),
             list(pieces),
             list(doors),
-            opt(self.selected_id().map(|v| v.to_string())),
+            opt(self.stage.selected_id().map(|v| v.to_string())),
             opt(self.armed.map(|a| q(a.name()))),
             preview,
-            opt(self.route.as_ref().map(|r| list(
+            opt(self.stage.route.as_ref().map(|r| list(
                 r.points
                     .iter()
                     .map(|p| format!("[{},{}]", p.x(), p.y()))
                     .collect()
             ))),
             self.waiting.is_some(),
-            self.anim.is_some(),
+            self.stage.moving(),
             self.out_of_step,
             opt(self.table.last_valid().map(|v| v.to_string())),
             opt(self.table.replayed_hash().map(|h| q(&h))),

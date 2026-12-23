@@ -3,9 +3,8 @@
 //! navegador) lê as mensagens com [`read_frame`] e entrega a [`Link`] o que aconteceu, e executa o que ela manda.
 //!
 //! O canal é `combate:<id>:jogadores`, privado. Ele leva o lote da vista dos jogadores (`{a, h, n, l}`), que o banco
-//! manda a cada intenção que muda o que os jogadores veem; o Mestre não monta a mesa por ele (o lote é filtrado,
-//! com os números das peças permutados), usa-o só como aviso de que há eventos novos, e os pede pela função
-//! `grid_eventos_desde`. O que o Mestre faz longe da vista dos jogadores não gera mensagem: o pulso cobre.
+//! manda a cada intenção que muda o que os jogadores veem. A tela do Mestre o usa só como aviso de que há eventos
+//! novos. O que não muda a vista dos jogadores não gera mensagem: o pulso cobre.
 
 use serde_json::{Value, json};
 

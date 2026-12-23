@@ -48,6 +48,7 @@ import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.m
 import { CONTA_ADMIN_ENTRIES, CONTA_ADMIN_RELS, checkContaAdminPart, expectedFailure as contaAdminFailure, isContaAdminEntry } from './p2-conta-admin.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry } from './p2-mesa-combate.mjs';
+import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
@@ -297,6 +298,11 @@ entries.push(...repeated(MESA_ENTRIES.filter((e) => allPages.includes(e.rel) && 
   dropPlain(COMBAT_REL);
   entries.push(...repeated(COMBAT_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer)))));
 }
+// `mesa/jogador/` (tarefa 145), o mesmo combate do lado do jogador: também pede login, e entram as de `p2-mesa-jogador.mjs`.
+{
+  dropPlain(PLAYER_REL);
+  entries.push(...repeated(PLAYER_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer)))));
+}
 // O "Adicionar à Mesa" do bestiário (tarefa 108, `p2-bestiario-mesa.mjs`): uma entrada por cenário, contra o servidor
 // de contas falso. Com `PAGES`, `bestiario/[mesa: com mesas]` roda só a dela.
 entries.push(...BESTIARY_TABLE_ENTRIES.filter((e) => allPages.includes(e.rel) && (!onlyEntry.has(e.rel) || onlyEntry.get(e.rel).includes(e.viewer))));
@@ -517,7 +523,7 @@ const browser = await launch(undefined, BROWSER_ARGS);
 // outras páginas rodam, a página grid/ roda num navegador à parte, aberto só se ela estiver na fila. A página
 // mesa/combate/ (tarefa 135) desenha com o mesmo código e roda no mesmo navegador.
 let webglBrowser = null;
-const browserFor = (rel) => (rel === 'grid/' || rel === COMBAT_REL ? (webglBrowser ??= launch(undefined, ['--enable-unsafe-swiftshader', ...BROWSER_ARGS])) : Promise.resolve(browser));
+const browserFor = (rel) => (rel === 'grid/' || rel === COMBAT_REL || rel === PLAYER_REL ? (webglBrowser ??= launch(undefined, ['--enable-unsafe-swiftshader', ...BROWSER_ARGS])) : Promise.resolve(browser));
 
 // A ligação da sessão falsa, conferida antes de qualquer página (tarefa 070):
 // uma aba aberta pelo `newTab` acusa um pedido para fora (a guarda está
@@ -670,7 +676,7 @@ async function runPage(contextId, { rel, part, viewer }, owner = browser) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isCombatEntry(rel, viewer) ? checkCombatPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isContaAdminEntry(rel, viewer) ? checkContaAdminPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isCombatEntry(rel, viewer) ? checkCombatPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPlayerEntry(rel, viewer) ? checkPlayerPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isContaAdminEntry(rel, viewer) ? checkContaAdminPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).

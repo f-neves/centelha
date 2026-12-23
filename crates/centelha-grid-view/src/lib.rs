@@ -88,8 +88,29 @@ pub mod ids {
     /// O `<script type="application/json">` com o endereço do mapa e as ilustrações.
     pub const DATA: &str = "grid-dados";
 
+    /// Os `id` da página `mesa/jogador/`, o combate do lado do jogador (tarefa 145): o gerador os escreve, e a tela
+    /// (`web::player`, feature `jogador`) os procura.
+    pub mod player {
+        /// O palco, o canvas, os dois rótulos e a régua, como na `grid/`.
+        pub const STAGE: &str = "jogador-palco";
+        pub const CANVAS: &str = "jogador-tela";
+        pub const LABELS: [&str; 2] = ["jogador-rotulo-0", "jogador-rotulo-1"];
+        pub const RULER: &str = "jogador-regua";
+        /// O aviso da página (abrindo, o combate que não abre ou não começou) e o erro do desenho.
+        pub const NOTICE: &str = "jogador-aviso";
+        pub const ERROR: &str = "jogador-erro";
+        /// Quem olha: só assiste, ou ainda não tem peça.
+        pub const SEAT: &str = "jogador-lugar";
+        /// A peça escolhida, em texto, e o número do Tick.
+        pub const SELECTED: &str = "jogador-escolhida";
+        pub const TICK_N: &str = "jogador-tick-n";
+        /// A fita do tempo das peças que o grupo acompanha.
+        pub const FITA: &str = "jogador-fita";
+    }
+
     /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela
     /// (`web::mesa`, feature `mesa`) os procura.
+    #[cfg(feature = "mestre")]
     pub mod mesa {
         /// O palco, o canvas, os dois rótulos e a régua, como na `grid/`.
         pub const STAGE: &str = "mesa-palco";
@@ -139,6 +160,12 @@ pub mod ids {
         pub const NOTE_SAVE: &str = "mesa-anotacao-gravar";
         pub const NOTE_ERASE: &str = "mesa-anotacao-apagar";
         pub const NOTE_STATUS: &str = "mesa-anotacao-estado";
+        /// O nome que os jogadores veem da peça do Mestre, no mesmo painel: a linha, o campo e o botão de gravar.
+        pub const NAME_ROW: &str = "mesa-nome-linha";
+        pub const NAME_TEXT: &str = "mesa-nome";
+        pub const NAME_SAVE: &str = "mesa-nome-gravar";
+        /// O botão que copia o link da página do jogador.
+        pub const PLAYER_LINK: &str = "mesa-link-jogador";
         /// O aviso discreto de quando os avisos dos esbarrões não se leram.
         pub const NOTICES_NOTE: &str = "mesa-avisos";
         /// O `<script type="application/json">` com os endereços das fixtures e as ilustrações.
@@ -149,6 +176,12 @@ pub mod ids {
     }
 }
 
-// A mesa de verdade do Mestre (tarefa 135), no fim do arquivo como o `web::mesa`.
+// O combate da mesa (tarefa 145), no fim do arquivo como o `web::mesa`: o que as duas páginas dividem.
 #[cfg(feature = "mesa")]
+pub mod combat;
+// A mesa de verdade do Mestre (tarefa 135).
+#[cfg(feature = "mestre")]
 pub mod mesa;
+// O combate do lado do jogador (tarefa 145).
+#[cfg(feature = "jogador")]
+pub mod player;

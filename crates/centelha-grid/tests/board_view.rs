@@ -5,7 +5,7 @@
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
 use centelha_grid::board::preview::{board_of, preview};
-use centelha_grid::board::view::{Audience, LastSeen, View, project, seen};
+use centelha_grid::board::view::{Audience, LastSeen, View, project, seen, seen_now};
 use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
@@ -18,6 +18,7 @@ use centelha_grid::geometry::COORD_MAX;
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
+use centelha_grid::path::check_path;
 use centelha_grid::sight::Viewer;
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
@@ -678,19 +679,19 @@ fn the_bump_names_the_lower_number() {
         },
     )
     .map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>());
-    // encostam a 40 cm em x (30 em y, 50 entre os centros)
+    // encostam a 40 cm em x (30 em y, 50 entre os centros); a peça para 3 cm antes, a 2 cm ou mais de encostar
     assert_eq!(
         got,
         Ok(vec![
             EventKind::Moved {
                 piece: 1,
-                path: vec![p(100, 450), p(260, 450)],
-                cost: 160_000
+                path: vec![p(100, 450), p(257, 450)],
+                cost: 157_000
             },
             EventKind::Bumped {
                 piece: 1,
                 into: Bump::Piece(3),
-                pos: p(260, 450)
+                pos: p(257, 450)
             }
         ])
     );
@@ -721,7 +722,7 @@ fn the_route_stops_at_the_unseen() {
         kinds(&b, Role::Player(7), &down),
         Err(Refusal::Blocked { segment: 0 })
     );
-    // escondida, corta: a peça para encostada (centros a 50 cm), e o esbarrou diz em quem
+    // escondida, corta: a peça para junto dela (centros a 52 cm: a folga do que o jogador não vê), e o esbarrou diz em
     master(
         &mut b,
         &m,
@@ -738,7 +739,7 @@ fn the_route_stops_at_the_unseen() {
         matches!(cut.as_slice(), [
             EventKind::Moved { piece: 1, path, .. },
             EventKind::Bumped { piece: 1, into: Bump::Piece(3), pos },
-        ] if *path == vec![p(300, 450), p(300, 600)] && *pos == p(300, 600)),
+        ] if *path == vec![p(300, 450), p(300, 598)] && *pos == p(300, 598)),
         "{cut:?}"
     );
     assert_eq!(
@@ -752,7 +753,7 @@ fn the_route_stops_at_the_unseen() {
     for e in &events {
         apply(&mut after, &m, e).unwrap_or_else(|e| bad(&format!("{e}")));
     }
-    assert_eq!(after.pieces().get(1).map(|q| q.pos), Some(p(300, 600)));
+    assert_eq!(after.pieces().get(1).map(|q| q.pos), Some(p(300, 598)));
     // encostada desde o começo: só o esbarrou, sem movida
     master(
         &mut b,
@@ -784,7 +785,7 @@ fn the_route_stops_at_the_unseen() {
         matches!(got.as_ref().map(Vec::as_slice), Ok([
             EventKind::Moved { path, .. },
             EventKind::Bumped { into: Bump::Piece(4), pos, .. },
-        ]) if path.len() == 4 && path.last() == Some(&p(250, 200)) && *pos == p(250, 200)),
+        ]) if path.len() == 4 && path.last() == Some(&p(248, 200)) && *pos == p(248, 200)),
         "{got:?}"
     );
 }
@@ -2016,8 +2017,9 @@ fn the_unseen_closed_door_cuts_the_route() {
         )
         .map(|events| events.into_iter().map(|e| e.kind).collect::<Vec<_>>())
     };
-    // a porta do canto (x = 200, espessura 10): a peça de raio 25 para com o centro em x = 230
-    let stop = p(230, 55);
+    // a porta do canto (x = 200, espessura 10): a peça de raio 25 encosta com o centro em x = 230 e para 2 cm antes,
+    // a folga do que o jogador não vê
+    let stop = p(232, 55);
     assert_eq!(
         kinds(vec![p(150, 450), p(400, 200), p(400, 55), p(100, 55)]),
         Ok(vec![
@@ -2358,6 +2360,24 @@ fn same_or_stops(
                     expect: path[0],
                 };
                 prop_assert!(validate(b, m, Role::Master, &again).is_ok(), "{:?}", path);
+            }
+            // a parada é junto do que o esbarrou aponta: a peça ou a porta a menos de `SLACK` cm da borda da peça
+            // que andou. O pedaço exato para a 2 cm ou mais de encostar e a menos de 2 cm mais um passo (até 1,42 cm
+            // na diagonal); o arredondamento soma até 0,71 cm: menos de 4,13 cm
+            const SLACK: i32 = 5;
+            if let Some(EventKind::Bumped { piece, into, pos }) = y.last() {
+                let me = b.pieces().get(*piece).map_or(0, |q| q.radius);
+                let touching = match into {
+                    Bump::Piece(q) => b.pieces().get(*q).is_some_and(|q| {
+                        let d =
+                            f64::from(pos.x() - q.pos.x()).hypot(f64::from(pos.y() - q.pos.y()));
+                        d <= f64::from(me + q.radius + SLACK)
+                    }),
+                    Bump::Wall(w) => m.walls().get(*w).is_some_and(|w| {
+                        check_path(me + SLACK, &[*pos, *pos], &[*w], &[], &[]).is_err()
+                    }),
+                };
+                prop_assert!(touching, "{:?} {:?}", intent, y);
             }
         }
         (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
@@ -2878,6 +2898,633 @@ fn the_tick_bump_warns_the_master() {
     assert_eq!(events.len(), 1, "{events:?}");
 }
 
+/// O caso do CI de 22/12/2026: a rota da 20 passa a 50,04 cm do centro do aliado escondido 4 (a 0,04 cm de
+/// encostar) e, só no mundo B, bate depois na 5 escondida. Antes, a busca do contato saía da ordem e a peça parava
+/// longe, com o esbarrou na 4 só no B. Agora o que o jogador não vê barra com 1 cm de folga: a 4 barra nos dois
+/// mundos, no mesmo ponto, junto dela, e os dois mundos dão os mesmos eventos.
+#[test]
+fn the_cut_ignores_the_grazed_piece() {
+    let (m, a, b) = two_worlds(&[(100, 900, true)], false, 2, false);
+    let intent = Intent::Move {
+        piece: 20,
+        route: vec![p(150, 450), p(85, 213), p(109, 914)],
+        expect: p(150, 450),
+    };
+    let kinds = |board: &Board| {
+        validate(board, &m, Role::Player(7), &intent)
+            .map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+    };
+    assert_eq!(kinds(&a), kinds(&b));
+    let cut = kinds(&b).unwrap_or_else(|why| bad(&format!("{why}")));
+    let [
+        EventKind::Moved { path, .. },
+        EventKind::Bumped {
+            piece: 20,
+            into: Bump::Piece(4),
+            pos,
+        },
+    ] = &cut[..]
+    else {
+        bad(&format!("{cut:?}"))
+    };
+    assert_eq!(path.last(), Some(pos));
+    // junto da 4 (em (150, 650), os dois raios de 25), com a folga: o pedaço exato para a 51,5 cm ou mais do centro
+    // dela, o passo é de até 1,42 cm e o arredondamento tira até meio
+    let d = f64::from(pos.x() - 150).hypot(f64::from(pos.y() - 650));
+    assert!((51.0..53.5).contains(&d), "{pos:?} {d}");
+}
+/// A escondida rente à rota não desloca a parada (ADR 0018, item 11): a rota da peça 1 bate na escondida 5, e uma
+/// segunda escondida, a 4, fica rente à rota, de um lado, do outro, ou não existe. Quando a 4 não barra (a rota
+/// passa a 1 cm ou mais de encostar nela), os eventos são os do mundo sem ela, iguais; quando barra, o esbarrou é
+/// nela. O teste confere que os dois casos acontecem.
+#[test]
+fn the_grazed_piece_changes_nothing() {
+    let m = room();
+    let events = |graze: Option<(i32, i32)>, end: i32| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(85, 213, Owner::Player(7)));
+        let hidden = [(5, Some((100, 900))), (4, graze)];
+        for (id, at) in hidden {
+            if let Some((x, y)) = at {
+                master(
+                    &mut b,
+                    &m,
+                    &Intent::PlaceHidden {
+                        piece: id,
+                        body: piece(x, y, Owner::Master),
+                    },
+                );
+            }
+        }
+        let intent = Intent::Move {
+            piece: 1,
+            route: vec![p(85, 213), p(end, 914)],
+            expect: p(85, 213),
+        };
+        validate(&b, &m, Role::Player(7), &intent)
+            .map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>())
+    };
+    let (mut same, mut bars) = (0, 0);
+    for end in 95..126 {
+        let alone = events(None, end);
+        for x in [48, 49, 50, 51, 149, 150, 151, 152] {
+            for y in [640, 650, 660] {
+                let with = events(Some((x, y)), end);
+                let on_graze = matches!(
+                    with.as_deref(),
+                    Ok([
+                        ..,
+                        EventKind::Bumped {
+                            into: Bump::Piece(4),
+                            ..
+                        }
+                    ])
+                );
+                if on_graze {
+                    bars += 1;
+                } else {
+                    same += 1;
+                    assert_eq!(with, alone, "{end} ({x}, {y})");
+                }
+            }
+        }
+    }
+    assert!(same > 100 && bars > 100, "{same} {bars}");
+}
+/// O mundo dos testes de rota rente: o A dos dois mundos, sem extras, com as escondidas `extra` do Mestre (a partir
+/// da 5).
+fn hidden_world(extra: &[(i32, i32)]) -> Option<(Map, Board)> {
+    let (m, _, mut b) = two_worlds(&[], false, 0, false);
+    for (k, &(x, y)) in extra.iter().enumerate() {
+        let id = 5 + u32::try_from(k).ok()?;
+        let intent = Intent::PlaceHidden {
+            piece: id,
+            body: piece(x, y, Owner::Master),
+        };
+        for e in &validate(&b, &m, Role::Master, &intent).ok()? {
+            apply(&mut b, &m, e).ok()?;
+        }
+    }
+    Some((m, b))
+}
+
+/// Os eventos da rota da peça 20 do jogador.
+fn walk_20(b: &Board, m: &Map, route: &[Point]) -> Result<Vec<EventKind>, Refusal> {
+    let intent = Intent::Move {
+        piece: 20,
+        route: route.to_vec(),
+        expect: p(150, 450),
+    };
+    validate(b, m, Role::Player(7), &intent).map(|e| e.into_iter().map(|e| e.kind).collect())
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 2000, max_global_rejects: 100_000, ..ProptestConfig::default() })]
+
+    /// A escondida rente à rota em pares de mundos (ADR 0018, item 11): a rota da 20 bate numa escondida, a 5, e
+    /// uma ou duas escondidas ficam rentes à reta antes dela, de um lado ou dos dois, de 0 a 1,2 cm de encostar. O
+    /// mundo sem elas e o mundo com elas dão a mesma recusa, ou os mesmos eventos, byte a byte; a única divergência
+    /// aceita é a rota que bate numa delas (passa a menos de 1 cm de encostar), com o esbarrou nela.
+    #[test]
+    fn the_grazed_hidden_changes_nothing(
+        (ex, ey) in (30..480_i32, 130..970_i32),
+        u in 0.35_f64..0.95,
+        (t, eps) in (0.05_f64..0.8, 0.0_f64..1.2),
+        side in any::<bool>(),
+        second in prop::option::of((0.05_f64..0.8, 0.0_f64..1.2)),
+    ) {
+        let s = (150.0_f64, 450.0_f64);
+        let d = (f64::from(ex) - s.0, f64::from(ey) - s.1);
+        let len = d.0.hypot(d.1);
+        prop_assume!(len > 100.0);
+        let nrm = (-d.1 / len, d.0 / len);
+        let sg = if side { 1.0 } else { -1.0 };
+        #[allow(clippy::cast_possible_truncation)]
+        let at = |tt: f64, off: f64| {
+            ((s.0 + d.0 * tt + nrm.0 * off).round() as i32, (s.1 + d.1 * tt + nrm.1 * off).round() as i32)
+        };
+        prop_assume!(t < u - 0.12);
+        let barrier = at(u, 0.0);
+        let mut pts = vec![barrier, at(t, sg * (50.0 + eps))];
+        if let Some((t2, e2)) = second {
+            prop_assume!(t2 < u - 0.12);
+            pts.push(at(t2, -sg * (50.0 + e2)));
+        }
+        let route = [p(150, 450), p(ex, ey)];
+        let (Some((m, x)), Some((_, y))) = (hidden_world(&[barrier]), hidden_world(&pts)) else {
+            return Ok(());
+        };
+        prop_assert_eq!(seen(&x, &m, Audience::Players), seen(&y, &m, Audience::Players));
+        let (ox, oy) = (walk_20(&x, &m, &route), walk_20(&y, &m, &route));
+        // a rente que barra também (a rota passa a menos de 1 cm de encostar nela) até onde a 5 barra: a
+        // divergência aceita, mesmo que o esbarrou diga a 5, de número menor, quando as duas barram no mesmo passo
+        let gone = |r: &Result<Vec<EventKind>, Refusal>| match r.as_deref() {
+            Ok([EventKind::Moved { path, .. }, ..]) => path.last().map_or(0.0, |q| {
+                f64::from(q.x() - 150).hypot(f64::from(q.y() - 450))
+            }),
+            _ => 0.0,
+        };
+        let bars = pts[1..].iter().any(|&g| {
+            hidden_world(&[g]).is_some_and(|(_, w)| {
+                let alone = walk_20(&w, &m, &route);
+                matches!(alone.as_deref(), Ok([.., EventKind::Bumped { .. }]))
+                    && gone(&alone) <= gone(&ox) + 2.0
+            })
+        });
+        if !bars {
+            prop_assert_eq!(ox, oy, "{:?}", pts);
+        }
+    }
+}
+/// O esbarrou é a escondida do primeiro passo que bate, mesmo de número maior (ADR 0018, item 11): a rota da 20
+/// sobe de (150, 450); a 6, à frente em (150, 300), bate no passo de y 350, e a 5, de lado em (199, 335), bate no
+/// passo seguinte, de y 349. A peça para a 2 cm ou mais de encostar na 6.
+#[test]
+fn the_bump_is_the_first_step() {
+    let Some((m, b)) = hidden_world(&[(199, 335), (150, 300)]) else {
+        panic!("a cena");
+    };
+    let got = walk_20(&b, &m, &[p(150, 450), p(150, 200)]);
+    assert!(
+        matches!(
+            got.as_deref(),
+            Ok([EventKind::Moved { path, .. }, EventKind::Bumped { into: Bump::Piece(6), pos, .. }])
+                if path.last() == Some(pos) && (351..=353).contains(&pos.y()) && pos.x() == 150
+        ),
+        "{got:?}"
+    );
+    // sem a 6, a 5 bate um passo depois
+    let Some((m, b)) = hidden_world(&[(199, 335)]) else {
+        panic!("a cena");
+    };
+    let got = walk_20(&b, &m, &[p(150, 450), p(150, 200)]);
+    assert!(
+        matches!(
+            got.as_deref(),
+            Ok([
+                _,
+                EventKind::Bumped {
+                    into: Bump::Piece(5),
+                    ..
+                }
+            ])
+        ),
+        "{got:?}"
+    );
+}
+/// A medida do resíduo das rentes (ADR 0018, item 11): 30.000 sorteios fixos da rota da 20 que bate numa escondida
+/// adiante, com uma ou duas rentes antes dela, do mesmo lado ou dos dois, de 0 a 1,3 cm de encostar. Fora das que
+/// barram também (a rota passa a menos de 1 cm de encostar nela antes de a outra barrar), os eventos com as rentes
+/// são os mesmos, byte a byte: nenhum deslocamento. Rodar com
+/// `cargo test -p centelha-grid --test board_view the_grazed_residual -- --ignored --nocapture`.
+#[test]
+#[ignore = "medida longa"]
+fn the_grazed_residual() {
+    let mut s = 0x9E37_79B9_7F4A_7C15_u64;
+    let mut rnd = || {
+        s ^= s << 13;
+        s ^= s >> 7;
+        s ^= s << 17;
+        #[allow(clippy::cast_precision_loss)]
+        let r = (s >> 11) as f64 / (1_u64 << 53) as f64;
+        r
+    };
+    let gone = |r: &Result<Vec<EventKind>, Refusal>| match r.as_deref() {
+        Ok([EventKind::Moved { path, .. }, ..]) => path.last().map_or(0.0, |q| {
+            f64::from(q.x() - 150).hypot(f64::from(q.y() - 450))
+        }),
+        _ => 0.0,
+    };
+    let (mut cases, mut barring, mut shifts) = (0_u32, 0_u32, Vec::new());
+    for _ in 0..30_000 {
+        #[allow(clippy::cast_possible_truncation)]
+        let (ex, ey) = (30 + (rnd() * 450.0) as i32, 130 + (rnd() * 840.0) as i32);
+        let (u, t, eps, eps2, t2) = (
+            0.3 + rnd() * 0.65,
+            0.03 + rnd() * 0.97,
+            rnd() * 1.3,
+            rnd() * 1.3,
+            0.03 + rnd() * 0.97,
+        );
+        let d = (f64::from(ex) - 150.0, f64::from(ey) - 450.0);
+        let len = d.0.hypot(d.1);
+        if len < 100.0 {
+            continue;
+        }
+        let nrm = (-d.1 / len, d.0 / len);
+        #[allow(clippy::cast_possible_truncation)]
+        let at = |tt: f64, off: f64| {
+            (
+                (150.0 + d.0 * tt + nrm.0 * off).round() as i32,
+                (450.0 + d.1 * tt + nrm.1 * off).round() as i32,
+            )
+        };
+        let barrier = at(u, 0.0);
+        let route = [p(150, 450), p(ex, ey)];
+        let Some((m, x)) = hidden_world(&[barrier]) else {
+            continue;
+        };
+        let ox = walk_20(&x, &m, &route);
+        let (tp, tm, tp2, tm2) = (
+            at(t, 50.0 + eps),
+            at(t, -50.0 - eps),
+            at(t2, 50.0 + eps2),
+            at(t2, -50.0 - eps2),
+        );
+        for (name, pts) in [
+            ("T+", vec![tp]),
+            ("T-", vec![tm]),
+            ("T+T+", vec![tp, tp2]),
+            ("T+T-", vec![tp, tm2]),
+        ] {
+            let mut all = vec![barrier];
+            all.extend(&pts);
+            let Some((_, y)) = hidden_world(&all) else {
+                continue;
+            };
+            cases += 1;
+            let bars = pts.iter().any(|&g| {
+                hidden_world(&[g]).is_some_and(|(_, w)| {
+                    let alone = walk_20(&w, &m, &route);
+                    matches!(alone.as_deref(), Ok([.., EventKind::Bumped { .. }]))
+                        && gone(&alone) <= gone(&ox) + 2.0
+                })
+            });
+            if bars {
+                barring += 1;
+                continue;
+            }
+            let oy = walk_20(&y, &m, &route);
+            if oy != ox {
+                shifts.push(format!("{name} {route:?} {all:?}: {ox:?} {oy:?}"));
+            }
+        }
+    }
+    println!(
+        "RESIDUO casos={cases} barram={barring} deslocamentos={}",
+        shifts.len()
+    );
+    assert!(
+        shifts.is_empty() && cases > 20_000,
+        "{cases} {:?}",
+        shifts.iter().take(4).collect::<Vec<_>>()
+    );
+}
+/// As coladas (ADR 0018, item 11): a escondida a menos de 1 cm de encostar na peça 20 no começo da rota barra desde
+/// o começo, qualquer que seja a rota. Com a colada de qualquer lado, a 0, 0,3, 0,6 ou 0,9 cm de encostar, e a rota
+/// para qualquer direção, com ou sem outra escondida adiante, a peça não sai do lugar e o esbarrou é na colada:
+/// os mesmos eventos em todos os casos. A 1,2 cm, ela não cola, e a rota que se afasta passa.
+#[test]
+fn the_glued_hidden_freezes_the_route() {
+    #[allow(clippy::cast_possible_truncation)]
+    let pt = |r: f64, a: f64| {
+        (
+            (150.0 + r * a.cos()).round() as i32,
+            (450.0 + r * a.sin()).round() as i32,
+        )
+    };
+    let (mut frozen, mut free) = (0, 0);
+    for deg in (0..360).step_by(15) {
+        let th = f64::from(deg).to_radians();
+        let end = pt(300.0, th);
+        if !(30..=480).contains(&end.0) || !(30..=970).contains(&end.1) {
+            continue;
+        }
+        let route = [p(150, 450), p(end.0, end.1)];
+        for ahead in [None, Some(pt(130.0, th))] {
+            for side in [-120.0_f64, -90.0, -60.0, 60.0, 90.0, 120.0] {
+                let a = th + side.to_radians();
+                for gap in [0.0, 0.3, 0.6, 0.9, 1.2] {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let glued = {
+                        let g = pt(50.0 + gap, a);
+                        let d = f64::from(g.0 - 150).hypot(f64::from(g.1 - 450));
+                        (g, d)
+                    };
+                    let (g, d) = glued;
+                    let mut pts = vec![g];
+                    pts.extend(ahead);
+                    let Some((m, y)) = hidden_world(&pts) else {
+                        continue;
+                    };
+                    let got = walk_20(&y, &m, &route);
+                    // a recusa pelo que o grupo vê (a peça 1 do grupo, os muros) vem antes, e é a mesma sem a colada
+                    let base = hidden_world(&pts[1..]).map(|(_, x)| walk_20(&x, &m, &route));
+                    if let Some(Err(why)) = base {
+                        assert_eq!(got, Err(why), "{deg} {side} {gap}");
+                        continue;
+                    }
+                    if d < 51.0 {
+                        frozen += 1;
+                        let still = vec![EventKind::Bumped {
+                            piece: 20,
+                            into: Bump::Piece(5),
+                            pos: p(150, 450),
+                        }];
+                        assert_eq!(got, Ok(still), "{deg} {side} {gap} {g:?}");
+                    } else if (side.abs() - 90.0).abs() > 1.0
+                        && side.abs() > 90.0
+                        && ahead.is_none()
+                    {
+                        // a 1 cm ou mais e atrás da direção da rota: a rota se afasta e passa
+                        free += 1;
+                        assert!(
+                            matches!(
+                                got.as_deref(),
+                                Ok([EventKind::Moved { path, .. }]) if path.last() == Some(&route[1])
+                            ),
+                            "{deg} {side} {gap} {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    assert!(frozen > 100 && free > 10, "{frozen} {free}");
+}
+/// A cena da porta no Tick: o mapa dos testes de dois mundos (a sala com o canto atrás do muro baixo, fechado pela
+/// porta 6, que o grupo não vê), a peça 1 do jogador em (320, 160), ao sul do muro baixo, e a porta do canto
+/// fechada ou aberta. A ordem leva a 1 pela ponta do muro e para dentro do canto, pela porta.
+fn nook_scene(shut: bool) -> (Map, Board) {
+    nook_scene_in(NOOK, shut)
+}
+
+/// A [`nook_scene`] com o canto dado (a porta do canto trocada por uma secreta ou por uma janela).
+fn nook_scene_in(nook: &str, shut: bool) -> (Map, Board) {
+    let m = map_with(&format!("{WALLS}, {nook}"));
+    let mut b = Board::new(&m, Mode::Pgr);
+    if !shut {
+        door(&mut b, &m, NOOK_DOOR, DoorAction::Open);
+    }
+    place(&mut b, &m, 1, piece(320, 160, Owner::Player(7)));
+    place(&mut b, &m, 3, piece(700, 450, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (3, 12, 4)],
+        },
+    );
+    (m, b)
+}
+
+/// A porta fechada no Tick (ADR 0018, item 11, fatia c6): a peça 1 do jogador anda pela ponta do muro baixo até a
+/// porta do canto, que o grupo não via no começo do Tick, para encostada nela e ganha o `esbarrou` no muro, no
+/// número do Mestre, depois do `tick`; não narrado. No Tick seguinte, já encostada, não há outro. Com a porta
+/// aberta, a 1 passa e não há esbarrou. E com uma peça do grupo dentro do canto, que vê a porta, a 1 para nela sem
+/// esbarrou, como na porta vista.
+#[test]
+fn the_tick_door_bump_warns_the_master() {
+    let order = Intent::Order {
+        piece: 1,
+        order: Order::GoAlong {
+            path: vec![p(290, 55), p(100, 55)],
+            speed: 200,
+            jump: false,
+        },
+    };
+    let (m, mut b) = nook_scene(true);
+    assert!(
+        !seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &order);
+    let before = view(&b, &m, None);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = b.pieces().get(1).map(|q| q.pos);
+    assert_eq!(at, Some(p(230, 55)), "{events:?}");
+    assert_eq!(events.len(), 2, "{events:?}");
+    assert!(matches!(events[0].kind, EventKind::TickClosed { .. }));
+    assert_eq!(
+        events[1].kind,
+        EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(230, 55)
+        }
+    );
+    assert_eq!(events[1].v, 2);
+    let after = view(&b, &m, Some(&before));
+    let told = centelha_grid::board::batch::narrate(Audience::Players, &b, &after, &events);
+    assert!(
+        told.iter()
+            .all(|k| matches!(k, EventKind::TickClosed { .. })),
+        "{told:?}"
+    );
+    // encostada desde o começo: sem outro
+    run(&mut b, &m, Role::Player(7), &order);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(events.len(), 1, "{events:?}");
+    // aberta: passa, sem esbarrou
+    let (m, mut b) = nook_scene(false);
+    run(&mut b, &m, Role::Player(7), &order);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert!(
+        b.pieces().get(1).is_some_and(|q| q.pos.x() < 230),
+        "{events:?}"
+    );
+    // vista por uma peça do grupo dentro do canto: para nela, sem esbarrou
+    let (m, mut b) = nook_scene(true);
+    place(&mut b, &m, 2, piece(60, 40, Owner::Player(8)));
+    assert!(
+        seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &order);
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(230, 55)));
+    assert_eq!(events.len(), 1, "{events:?}");
+}
+
+/// A ordem que leva a peça 1 da [`nook_scene`] pela ponta do muro baixo até `(x, 55)`, rumo à porta do canto.
+fn into_nook(x: i32) -> Intent {
+    Intent::Order {
+        piece: 1,
+        order: Order::GoAlong {
+            path: vec![p(290, 55), p(x, 55)],
+            speed: 200,
+            jump: false,
+        },
+    }
+}
+
+/// A porta do canto no Tick, trocada por uma secreta ou por uma janela (fatia c6): a secreta não revelada é muro
+/// para o grupo e a janela barra sempre, então a peça 1 do jogador para encostada nela sem `esbarrou`. A secreta
+/// revelada (aberta à vista de uma peça do grupo, fechada e já fora da vista) dá o `esbarrou` como a porta comum.
+#[test]
+fn the_tick_door_bump_skips_the_secret_and_the_window() {
+    let secret = NOOK.replace(r#""secreta": false"#, r#""secreta": true"#);
+    let window = NOOK.replace(r#""tipo": "porta""#, r#""tipo": "janela""#);
+    for nook in [&secret, &window] {
+        let (m, mut b) = nook_scene_in(nook, true);
+        run(&mut b, &m, Role::Player(7), &into_nook(100));
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(230, 55)));
+        assert_eq!(events.len(), 1, "{nook} {events:?}");
+    }
+    // revelada: aberta pelo Mestre à vista da peça 2 dentro do canto, fechada, e a 2 tirada
+    let (m, mut b) = nook_scene_in(&secret, true);
+    place(&mut b, &m, 2, piece(60, 40, Owner::Player(8)));
+    for action in [DoorAction::Open, DoorAction::Close] {
+        door(&mut b, &m, NOOK_DOOR, action);
+    }
+    master(&mut b, &m, &Intent::Remove { piece: 2 });
+    assert!(
+        !seen_now(&b, &m, Audience::Players)
+            .doors
+            .contains(&NOOK_DOOR)
+    );
+    run(&mut b, &m, Role::Player(7), &into_nook(100));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(230, 55)
+        }]
+    );
+}
+
+/// A folga do encosto na porta no Tick (fatia c6): a peça 1 do jogador que termina a 5 cm da porta do canto
+/// fechada não ganha `esbarrou`; a que termina a 1 cm, sim (a menos de 2 cm, a folga do arredondamento).
+#[test]
+fn the_tick_door_bump_slack() {
+    let (m, mut b) = nook_scene(true);
+    run(&mut b, &m, Role::Player(7), &into_nook(235));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(235, 55)));
+    assert_eq!(events.len(), 1, "{events:?}");
+    let (m, mut b) = nook_scene(true);
+    run(&mut b, &m, Role::Player(7), &into_nook(231));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![EventKind::Bumped {
+            piece: 1,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(231, 55)
+        }]
+    );
+}
+
+/// A ordem dos `esbarrou` do Tick (fatia c6): a porta comum (muro 1) fica atrás do muro alto em x = 435, que tapa
+/// a vista do grupo. A peça 1 do jogador sobe rente à porta e para na 3 escondida, encostada nas duas: ganha o
+/// `esbarrou` na 3 e o na porta. A 2 do jogador, longe, para na 4 escondida. A sequência é a da peça do jogador,
+/// e, na mesma peça, a peça antes da porta.
+#[test]
+fn the_tick_bumps_in_order() {
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [435, 380], "ate": [435, 580], "espessura": 10, "tapa": true}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(400, 620, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(100, 800, Owner::Player(8)));
+    for (id, x, y) in [(3, 470, 420), (4, 300, 800)] {
+        master(
+            &mut b,
+            &m,
+            &Intent::PlaceHidden {
+                piece: id,
+                body: piece(x, y, Owner::Master),
+            },
+        );
+    }
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6), (2, 12, 5)],
+        },
+    );
+    assert!(!seen_now(&b, &m, Audience::Players).doors.contains(&1));
+    let go = |id: u32, path: Vec<Point>| Intent::Order {
+        piece: id,
+        order: Order::GoAlong {
+            path,
+            speed: 250,
+            jump: false,
+        },
+    };
+    run(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &go(1, vec![p(470, 620), p(470, 380)]),
+    );
+    run(&mut b, &m, Role::Player(8), &go(2, vec![p(260, 800)]));
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let at = |id: u32| b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
+    let (at1, at2) = (at(1), at(2));
+    assert_eq!((at1, at2), (p(470, 470), p(250, 800)), "{events:?}");
+    let kinds: Vec<EventKind> = events[1..].iter().map(|e| e.kind.clone()).collect();
+    assert_eq!(
+        kinds,
+        vec![
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(3),
+                pos: at1
+            },
+            EventKind::Bumped {
+                piece: 1,
+                into: Bump::Wall(1),
+                pos: at1
+            },
+            EventKind::Bumped {
+                piece: 2,
+                into: Bump::Piece(4),
+                pos: at2
+            },
+        ]
+    );
+}
+
 /// O `esbarrou` do contato no fim, sem barrar no caminho: a peça 1 do jogador e a 3 escondida do Mestre vão ao
 /// mesmo lugar e se encostam no assentamento do fim. A peça caída escondida no caminho da 2 não barra e não dá
 /// esbarrou, mesmo com a 2 terminando sobre ela.
@@ -3049,8 +3696,9 @@ fn the_bump_survives_the_settling() {
     assert!(far, "{at:?}");
 }
 
+// A rota em dois mundos roda mais casos que as outras provas: o corte da rota depende de raspões raros.
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(ProptestConfig::with_cases(384))]
 
     /// A rota do jogador em dois mundos (fatia c2): os mundos do alvo da ordem. Cada rota sorteada é recusada nos dois
     /// com a mesma recusa, ou aceita nos dois; no B, a aceita pode parar antes, com o esbarrou, numa peça que só o B
@@ -3075,6 +3723,10 @@ proptest! {
             same_or_stops(&m, (&a, &b), &intent, &|q| matches!(q, Bump::Piece(q) if *q >= 5))?;
         }
     }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
 
     /// A porta fechada fora da vista em dois mundos (fatia c3): o mundo A tem a porta do canto aberta, o B fechada,
     /// e a vista do grupo é a mesma nos dois (o grupo nunca viu a porta). Cada rota sorteada é recusada nos dois com
@@ -3441,6 +4093,88 @@ proptest! {
         }
         if moved.is_empty() {
             prop_assert_eq!(&vlean, &va);
+        }
+    }
+
+    /// A porta fechada no Tick em dois mundos (fatia c6): o mundo A tem a porta do canto aberta, o B fechada, e o
+    /// grupo nunca a viu. As peças 1 e 2 do jogador recebem ordens sorteadas (ir a um ponto, ou pelo caminho que
+    /// contorna o muro baixo e entra no canto pela porta), as mesmas nos dois, e o Mestre fecha o Tick. A narração
+    /// do grupo é a mesma, o A nunca tem `esbarrou` na porta do canto, e o B só difere do A no lugar das peças com
+    /// um `esbarrou` nela. Sem esse esbarrou, os eventos dos dois são os mesmos.
+    #[test]
+    fn the_tick_door_in_two_worlds(
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        orders in prop::collection::vec((0..4_u8, 30..480_i32, 30..970_i32, 150..400_i32), 1..3),
+        nook in 30..200_i32,
+        start in prop_oneof![1 => Just(None), 3 => Just(Some((250, 170))), 1 => Just(Some((330, 230)))],
+    ) {
+        let (m, _, mut a) = two_worlds(&[], open, ally, false);
+        let (_, _, mut b) = two_worlds(&[], open, ally, true);
+        // a 3 do Mestre sai da frente do canto (em (300, 150) ela fecha a passagem pela ponta do muro baixo), e a
+        // peça 1 pode começar perto do canto, ao sul do muro baixo
+        to(&mut a, &m, 3, 420, 250);
+        to(&mut b, &m, 3, 420, 250);
+        if let Some((x, y)) = start {
+            to(&mut a, &m, 1, x, y);
+            to(&mut b, &m, 1, x, y);
+        }
+        let (p0a, p0b) = (view(&a, &m, None), view(&b, &m, None));
+        prop_assume!(!seen_now(&b, &m, Audience::Players).doors.contains(&NOOK_DOOR));
+        prop_assert_eq!(&p0a, &p0b);
+        for (k, &(kind, x, y, speed)) in orders.iter().enumerate() {
+            let (role, id) = if k == 0 { (Role::Player(7), 1) } else { (Role::Player(8), 2) };
+            let order = match kind {
+                0 => Order::GoTo { dest: p(x, y), speed, jump: false },
+                1 => Order::GoAlong { path: vec![p(x, y), p(400, 55), p(nook, 55)], speed, jump: false },
+                _ => Order::GoAlong { path: vec![p(310, 120), p(290, 55), p(nook, 55)], speed, jump: false },
+            };
+            let intent = Intent::Order { piece: id, order };
+            let (ea, eb) = (validate(&a, &m, role, &intent), validate(&b, &m, role, &intent));
+            prop_assert_eq!(ea.clone().map(|e| kinds_of(&e)), eb.clone().map(|e| kinds_of(&e)));
+            if let (Ok(ea), Ok(eb)) = (ea, eb) {
+                for e in &ea {
+                    prop_assert!(apply(&mut a, &m, e).is_ok());
+                }
+                for e in &eb {
+                    prop_assert!(apply(&mut b, &m, e).is_ok());
+                }
+            }
+        }
+        let movers: std::collections::BTreeSet<u32> = b.orders().iter().map(|(&id, _)| id).collect();
+        let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+        let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let told = |board: &Board, v: &View, events: &[Event]| {
+            centelha_grid::board::batch::narrate(Audience::Players, board, v, events)
+        };
+        let (va, vb) = (view(&a, &m, Some(&p0a)), view(&b, &m, Some(&p0b)));
+        let nook_bump = |e: &Event| matches!(e.kind, EventKind::Bumped { into: Bump::Wall(NOOK_DOOR), .. });
+        prop_assert!(!ea.iter().any(nook_bump), "{:?}", ea);
+        let bumped: std::collections::BTreeSet<u32> = eb
+            .iter()
+            .filter(|e| nook_bump(e))
+            .filter_map(|e| match e.kind {
+                EventKind::Bumped { piece, .. } => Some(piece),
+                _ => None,
+            })
+            .collect();
+        prop_assert!(bumped.is_subset(&movers), "{:?} {:?}", bumped, movers);
+        let mut moved = std::collections::BTreeSet::new();
+        for (&id, qa) in a.pieces().iter() {
+            let qb = b.pieces().get(id).copied();
+            prop_assert!(qb.is_some(), "{}", id);
+            if qb.is_some_and(|qb| qb.pos != qa.pos) {
+                moved.insert(id);
+            }
+        }
+        if moved.is_empty() {
+            let rest: Vec<Event> = eb.iter().filter(|e| !nook_bump(e)).cloned().collect();
+            prop_assert_eq!(kinds_of(&ea), kinds_of(&rest));
+            prop_assert_eq!(told(&a, &va, &ea), told(&b, &vb, &eb));
+        } else {
+            // o lugar só muda com o esbarrou na porta, e só nas peças que andavam
+            prop_assert!(!bumped.is_empty(), "{:?} {:?} {:?}", moved, ea, eb);
+            prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
         }
     }
 

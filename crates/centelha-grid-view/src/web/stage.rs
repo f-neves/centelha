@@ -1,0 +1,654 @@
+//! O palco das páginas do combate da mesa (tarefa 145): o canvas com a cena, a câmera, o ponteiro, o que está sob ele,
+//! os rótulos, a régua e as peças andando. A página do Mestre e a do jogador o têm por dentro; o que cada clique faz,
+//! a prévia e os painéis são delas.
+
+use std::cell::RefCell;
+
+use wasm_bindgen::JsCast;
+use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::spawn_local;
+use web_sys::{
+    Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapOptions, PointerEvent,
+    PremultiplyAlpha, ResizeQuality, WheelEvent, Window,
+};
+
+use centelha_grid::Point;
+
+use super::gl::Renderer;
+use super::{Config, Drag, MAX_PIXELS, bitmap, by_id, config, context, fetch_blob, show_error};
+use crate::board::{self, Board, Route};
+use crate::camera::Camera;
+use crate::math::Vec3;
+use crate::num::fixed;
+use crate::pick::{Hit, pick, ray_region, to_cm};
+use crate::scene::{Art, Scene};
+
+/// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
+const WALK_M_PER_S: f32 = 4.0;
+/// Uma peça andando na tela: pelo caminho do evento, de ponto em ponto.
+#[derive(Debug, Clone)]
+pub(super) struct Walk {
+    pub(super) piece: usize,
+    pub(super) via: Vec<(i32, i32)>,
+}
+
+#[derive(Debug, Clone)]
+struct Anim {
+    walks: Vec<Walk>,
+    started: Option<f64>,
+    ms: f64,
+}
+
+/// A ilustração da página.
+#[derive(Debug, Clone)]
+pub(super) struct ArtSrc {
+    pub(super) src: String,
+    pub(super) art: Art,
+}
+
+/// O quadro: um só, guardado para sempre.
+type FrameCb = Closure<dyn FnMut(f64)>;
+
+thread_local! {
+    static RAF: RefCell<Option<FrameCb>> = const { RefCell::new(None) };
+}
+
+/// O que a página faz a cada quadro pedido.
+pub(super) fn on_frame(f: fn(f64)) {
+    RAF.with(|c| *c.borrow_mut() = Some(Closure::new(f)));
+}
+
+/// Os `id` do palco na página: os dois rótulos, a régua e o erro do desenho.
+pub(super) struct StageIds {
+    pub(super) labels: &'static [&'static str; 2],
+    pub(super) ruler: &'static str,
+    pub(super) error: &'static str,
+}
+
+pub(super) struct Stage {
+    pub(super) cfg: Config,
+    pub(super) win: Window,
+    canvas: HtmlCanvasElement,
+    labels: Vec<HtmlElement>,
+    ruler_el: Option<HtmlElement>,
+    error_el: Option<HtmlElement>,
+    pub(super) scene: Scene,
+    /// O número da peça de cada índice da cena.
+    pub(super) ids: Vec<u32>,
+    cam: Camera,
+    pub(super) arts: Vec<ArtSrc>,
+    r: Option<Renderer>,
+    art_bmp: Vec<Option<ImageBitmap>>,
+    art_queue: Vec<u32>,
+    raf_pending: bool,
+    chained: bool,
+    pub(super) dirty_inst: bool,
+    drag: Option<Drag>,
+    css: (f64, f64),
+    size: (i32, i32),
+    resize: bool,
+    /// O tabuleiro da tela para a régua (os muros, as portas de agora e a grade da busca).
+    pub(super) board: Board,
+    pub(super) goal: Option<Point>,
+    pub(super) route: Option<Route>,
+    pub(super) route_dirty: bool,
+    /// A prévia do motor para o gesto sob o ponteiro: o texto e se passa.
+    pub(super) preview: Option<(String, bool)>,
+    anim: Option<Anim>,
+}
+
+/// Baixa as ilustrações: `came` recebe cada uma (o índice e a imagem, ou o erro).
+pub(super) fn load_arts(
+    cfg: Config,
+    arts: Vec<ArtSrc>,
+    came: fn(usize, Result<ImageBitmap, JsValue>),
+) {
+    let Some(win) = web_sys::window() else { return };
+    for (i, art) in arts.into_iter().enumerate() {
+        let win = win.clone();
+        spawn_local(async move {
+            let res = async {
+                let blob = fetch_blob(&win, &art.src).await?;
+                let o = ImageBitmapOptions::new();
+                o.set_resize_width(cfg.layer as u32);
+                o.set_resize_height(cfg.layer as u32);
+                o.set_resize_quality(ResizeQuality::High);
+                o.set_premultiply_alpha(PremultiplyAlpha::Premultiply);
+                bitmap(win.create_image_bitmap_with_blob_and_image_bitmap_options(&blob, &o)).await
+            }
+            .await;
+            came(i, res);
+        });
+    }
+}
+
+impl Stage {
+    pub(super) fn new(
+        win: &Window,
+        canvas: HtmlCanvasElement,
+        at: &StageIds,
+        (scene, ids): (Scene, Vec<u32>),
+        arts: Vec<ArtSrc>,
+    ) -> Self {
+        let el = |id| {
+            win.document()
+                .and_then(|d| by_id(&d, id))
+                .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        };
+        let cfg = config(&win.location().search().unwrap_or_default());
+        let error_el = el(at.error);
+        let r = match context(&canvas, cfg) {
+            Some((ctx, _)) => {
+                let layers = arts.len().max(1);
+                let fog = vec![255u8; crate::fog::size(&scene).0 * crate::fog::size(&scene).1];
+                match Renderer::new(
+                    ctx.clone(),
+                    &scene,
+                    cfg.layer,
+                    layers,
+                    cfg.aa,
+                    cfg.aniso,
+                    &fog,
+                ) {
+                    Ok(r) => Some(r),
+                    Err(e) => {
+                        show_error(error_el.as_ref(), &e);
+                        None
+                    }
+                }
+            }
+            None => {
+                if let Some(e) = &error_el {
+                    e.set_hidden(false);
+                }
+                None
+            }
+        };
+        Self {
+            cfg,
+            win: win.clone(),
+            canvas,
+            labels: at.labels.iter().filter_map(|id| el(id)).collect(),
+            ruler_el: el(at.ruler),
+            error_el,
+            cam: Camera::new(scene.width, scene.height, 1.6),
+            board: Board::new(&scene),
+            scene,
+            ids,
+            art_bmp: vec![None; arts.len()],
+            arts,
+            r,
+            art_queue: Vec::new(),
+            raf_pending: false,
+            chained: false,
+            dirty_inst: true,
+            drag: None,
+            css: (0.0, 0.0),
+            size: (0, 0),
+            resize: true,
+            goal: None,
+            route: None,
+            route_dirty: false,
+            preview: None,
+            anim: None,
+        }
+    }
+
+    /// O desenho ligou.
+    pub(super) fn drawing(&self) -> bool {
+        self.r.is_some()
+    }
+
+    /// As peças estão andando na tela.
+    pub(super) fn moving(&self) -> bool {
+        self.anim.is_some()
+    }
+
+    /// A ilustração `i` chegou (ou não).
+    pub(super) fn art_came(&mut self, i: usize, res: Result<ImageBitmap, JsValue>) {
+        match res {
+            Ok(bmp) => {
+                if let Some(slot) = self.art_bmp.get_mut(i) {
+                    *slot = Some(bmp);
+                    self.art_queue.push(i as u32);
+                    self.request();
+                }
+            }
+            Err(e) => show_error(self.error_el.as_ref(), &e),
+        }
+    }
+
+    pub(super) fn request(&mut self) {
+        if self.raf_pending {
+            return;
+        }
+        self.raf_pending = true;
+        let win = &self.win;
+        RAF.with(|c| {
+            if let Some(cb) = c.borrow().as_ref() {
+                let _ = win.request_animation_frame(cb.as_ref().unchecked_ref());
+            }
+        });
+    }
+
+    fn chain(&mut self) {
+        self.request();
+        self.chained = true;
+    }
+
+    pub(super) fn read_size(&mut self) {
+        let (w, h) = (
+            f64::from(self.canvas.client_width()),
+            f64::from(self.canvas.client_height()),
+        );
+        if (w, h) != self.css {
+            self.css = (w, h);
+            self.resize = true;
+        }
+    }
+
+    fn apply_size(&mut self) {
+        let dpr = self.win.device_pixel_ratio().max(1.0);
+        let (mut w, mut h) = (
+            self.css.0 * dpr * self.cfg.scale,
+            self.css.1 * dpr * self.cfg.scale,
+        );
+        if w * h > MAX_PIXELS {
+            let k = (MAX_PIXELS / (w * h)).sqrt();
+            w *= k;
+            h *= k;
+        }
+        let (w, h) = ((w.round() as i32).max(1), (h.round() as i32).max(1));
+        if (w, h) != self.size {
+            self.size = (w, h);
+            self.canvas.set_width(w as u32);
+            self.canvas.set_height(h as u32);
+        }
+        self.cam.aspect = w as f32 / h as f32;
+        self.resize = false;
+    }
+
+    /// Põe a peça `i` da cena no ponto, no chão.
+    pub(super) fn put(&mut self, i: usize, cm: (i32, i32)) {
+        let foot = self.scene.foot(cm);
+        if let Some(p) = self.scene.pieces.get_mut(i) {
+            p.cm = cm;
+            p.pos = p.lifted(foot);
+            self.dirty_inst = true;
+        }
+    }
+
+    pub(super) fn index_of(&self, id: u32) -> Option<usize> {
+        self.ids.iter().position(|&n| n == id)
+    }
+
+    pub(super) fn selected_id(&self) -> Option<u32> {
+        self.scene.selected.and_then(|i| self.ids.get(i).copied())
+    }
+
+    /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
+    pub(super) fn pick_at(&self, e: &PointerEvent, floor_only: bool) -> Option<Hit> {
+        let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
+        let x = (2.0 * f64::from(e.offset_x()) / w - 1.0) as f32;
+        let y = (1.0 - 2.0 * f64::from(e.offset_y()) / h) as f32;
+        let ray = self.cam.ray(x, y)?;
+        if floor_only {
+            let t = self
+                .scene
+                .regions
+                .iter()
+                .filter_map(|r| ray_region(&ray, r))
+                .fold(None, |best: Option<f32>, t| {
+                    Some(best.map_or(t, |b| b.min(t)))
+                })?;
+            let p = ray.at(t);
+            return Some(Hit::Floor {
+                x_cm: to_cm(p.x)?,
+                z_cm: to_cm(p.z)?,
+                y: p.y,
+            });
+        }
+        pick(&self.scene, &ray, self.cam.right())
+    }
+
+    pub(super) fn hover(&mut self, piece: Option<usize>) {
+        if self.scene.hovered != piece {
+            self.scene.hovered = piece;
+            self.dirty_inst = true;
+            self.request();
+        }
+    }
+
+    pub(super) fn set_goal(&mut self, goal: Option<Point>) {
+        if self.goal != goal {
+            self.goal = goal;
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
+    pub(super) fn zoom(&mut self, e: &WheelEvent) {
+        self.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
+        self.request();
+    }
+
+    pub(super) fn pointer_down(&mut self, e: &PointerEvent) {
+        if self.drag.is_some() {
+            return;
+        }
+        let _ = self.canvas.set_pointer_capture(e.pointer_id());
+        self.drag = Some(Drag {
+            id: e.pointer_id(),
+            x: f64::from(e.client_x()),
+            y: f64::from(e.client_y()),
+            moved: false,
+            pan: e.button() == 2 || e.shift_key(),
+        });
+    }
+
+    pub(super) fn pointer_move(&mut self, e: &PointerEvent, floor_only: bool) {
+        let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
+            let hit = self.pick_at(e, floor_only);
+            self.hover(match hit {
+                Some(Hit::Piece(i)) => Some(i),
+                _ => None,
+            });
+            let floor = match hit {
+                Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
+                _ => None,
+            };
+            self.set_goal(floor);
+            return;
+        };
+        let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
+        let (dx, dy) = ((x - d.x) as f32, (y - d.y) as f32);
+        if !d.moved && dx.abs() + dy.abs() < 4.0 {
+            return;
+        }
+        d.moved = true;
+        d.x = x;
+        d.y = y;
+        if d.pan {
+            self.cam.pan(dx, dy, self.css.1 as f32);
+        } else {
+            self.cam.orbit(-dx * 0.006, dy * 0.004);
+        }
+        self.drag = Some(d);
+        self.request();
+    }
+
+    /// O ponteiro que arrastava saiu.
+    pub(super) fn drop_drag(&mut self) {
+        self.drag = None;
+    }
+
+    /// O ponteiro soltou: foi um clique (o botão principal, sem arrastar)?
+    pub(super) fn clicked(&mut self, e: &PointerEvent) -> bool {
+        let Some(d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
+            return false;
+        };
+        self.drag = None;
+        !d.moved && e.button() == 0
+    }
+
+    /// Desenha o caminho achado no chão.
+    pub(super) fn show_route(&mut self) {
+        let (line, kinds) = self
+            .route
+            .as_ref()
+            .map(|route| self.board.drawn(&self.scene, route))
+            .unwrap_or_default();
+        self.scene.path = line.clone();
+        let (bytes, n) = crate::mesh::paths(&[(line, kinds)], 0.12);
+        if let Some(r) = self.r.as_mut() {
+            r.set_path(&bytes.0, n);
+        }
+    }
+
+    /// Troca a cena pela nova; quem está em `walks` anda na tela pelo caminho dado, de onde estava.
+    pub(super) fn replace(
+        &mut self,
+        mut scene: Scene,
+        ids: Vec<u32>,
+        walks: Vec<Walk>,
+        doors_changed: bool,
+    ) {
+        for w in &walks {
+            if let Some(&from) = w.via.first() {
+                let foot = scene.foot(from);
+                if let Some(p) = scene.pieces.get_mut(w.piece) {
+                    p.pos = p.lifted(foot);
+                }
+            }
+        }
+        self.scene = scene;
+        self.ids = ids;
+        self.board = Board::new(&self.scene);
+        if doors_changed && let Some(r) = self.r.as_mut() {
+            r.set_walls(&self.scene);
+        }
+        if !walks.is_empty() {
+            let far = walks
+                .iter()
+                .map(|w| crate::tick::via_len(&w.via))
+                .fold(0.0f32, f32::max)
+                / 100.0;
+            self.anim = Some(Anim {
+                walks,
+                started: None,
+                ms: f64::from(far / WALK_M_PER_S * 1000.0).max(250.0),
+            });
+            self.scene.path.clear();
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&[], 0);
+            }
+        }
+        self.dirty_inst = true;
+    }
+
+    fn step_anim(&mut self, ts: f64) {
+        let Some(a) = self.anim.as_mut() else { return };
+        let t0 = *a.started.get_or_insert(ts);
+        let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
+        let done = ts - t0 >= a.ms;
+        for w in &a.walks {
+            let at = if done {
+                w.via.last().copied()
+            } else {
+                Some(crate::tick::at_distance(&w.via, walked))
+            };
+            let Some(at) = at else { continue };
+            let foot = self.scene.foot(at);
+            if let Some(p) = self.scene.pieces.get_mut(w.piece) {
+                p.pos = p.lifted(foot);
+            }
+        }
+        self.dirty_inst = true;
+        if done {
+            self.anim = None;
+            self.route_dirty = true;
+        }
+        self.chain();
+    }
+
+    fn uploads(&mut self) -> bool {
+        let Some(r) = self.r.as_mut() else {
+            return false;
+        };
+        let mut n = 0;
+        while n < 2 {
+            if self.art_queue.is_empty() {
+                break;
+            }
+            let i = self.art_queue.remove(0);
+            if let Some(Some(bmp)) = self.art_bmp.get(i as usize) {
+                let _ = r.upload_art(i, bmp);
+                self.dirty_inst = true;
+            }
+            n += 1;
+        }
+        r.finish_arts();
+        !self.art_queue.is_empty()
+    }
+
+    /// O começo do quadro: o tamanho, as ilustrações que chegaram e as peças andando. Diz se há o que desenhar.
+    pub(super) fn begin(&mut self, ts: f64) -> bool {
+        self.raf_pending = false;
+        self.chained = false;
+        if self.resize {
+            self.apply_size();
+        }
+        let status = match self.r.as_mut() {
+            Some(r) => r.ready(&self.scene),
+            None => return false,
+        };
+        match status {
+            Ok(true) => {}
+            Ok(false) => {
+                self.chain();
+                return false;
+            }
+            Err(e) => {
+                show_error(self.error_el.as_ref(), &e);
+                self.r = None;
+                return false;
+            }
+        }
+        if self.uploads() {
+            self.chain();
+        }
+        self.step_anim(ts);
+        true
+    }
+
+    /// Desenha a cena, com a faixa do anel de cada peça, e põe os rótulos e a régua.
+    pub(super) fn draw(&mut self, bands: &[u8]) {
+        let Some(r) = self.r.as_mut() else { return };
+        if self.dirty_inst {
+            r.update_instances(&self.scene, None, bands);
+            self.dirty_inst = false;
+        }
+        let (w, h) = self.size;
+        if let Err(e) = r.draw(&self.cam, w, h) {
+            show_error(self.error_el.as_ref(), &e);
+        }
+        let _ = r.gl.take();
+        self.place_labels();
+        self.place_ruler();
+    }
+
+    fn px(&self, x: f32, y: f32) -> (f64, f64) {
+        (
+            ((f64::from(x) * 0.5 + 0.5) * self.css.0).round(),
+            ((0.5 - f64::from(y) * 0.5) * self.css.1).round(),
+        )
+    }
+
+    /// Onde ficam os rótulos, por cima do canvas.
+    pub(super) fn labels_layer(&self) -> Option<Element> {
+        self.labels.first()?.parent_element()
+    }
+
+    /// O ponto do chão em `cm`, em pixels do canvas.
+    #[cfg(feature = "jogador")]
+    pub(super) fn floor(&self, cm: (i32, i32)) -> Option<(f64, f64)> {
+        let (x, y) = self.cam.project(self.scene.foot(cm))?;
+        Some(self.px(x, y))
+    }
+
+    /// O meio do cartão da peça de número `id`, em pixels do canvas (para a P2).
+    #[cfg(feature = "jogador")]
+    pub(super) fn middle(&self, id: u32) -> Option<(f64, f64)> {
+        let p = self.scene.pieces.get(self.index_of(id)?)?;
+        let (x, y) = self
+            .cam
+            .project(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0))?;
+        Some(self.px(x, y))
+    }
+
+    /// O ponto logo acima da peça de número `id`, em pixels do canvas.
+    pub(super) fn above(&self, id: u32) -> Option<(f64, f64)> {
+        let p = self.scene.pieces.get(self.index_of(id)?)?;
+        let (x, y) = self
+            .cam
+            .project(p.pos + Vec3::new(0.0, p.height + 0.12, 0.0))?;
+        Some(self.px(x, y))
+    }
+
+    fn place_labels(&self) {
+        let mut shown = [self.scene.selected, None];
+        if self.scene.hovered != self.scene.selected {
+            shown[1] = self.scene.hovered;
+        }
+        for (el, piece) in self.labels.iter().zip(shown) {
+            let at = piece.and_then(|i| self.scene.pieces.get(i)).and_then(|p| {
+                let top = p.pos + Vec3::new(0.0, p.height + 0.12, 0.0);
+                self.cam.project(top).map(|s| (s, p.name.as_str()))
+            });
+            let Some(((x, y), name)) = at else {
+                el.set_hidden(true);
+                continue;
+            };
+            let (px, py) = self.px(x, y);
+            if el.get_attribute("data-nome").as_deref() != Some(name) {
+                let _ = el.set_attribute("data-nome", name);
+            }
+            let _ = el.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+            );
+            el.set_hidden(false);
+        }
+    }
+
+    /// A régua: o caminho desenhado e, no ponto de chegada, a prévia do motor.
+    fn place_ruler(&self) {
+        let Some(el) = &self.ruler_el else { return };
+        let at = match (&self.preview, self.anim.is_none()) {
+            (Some((text, ok)), true) => {
+                let end = self
+                    .scene
+                    .path
+                    .last()
+                    .copied()
+                    .or_else(|| self.goal.map(|g| self.scene.foot((g.x(), g.y()))));
+                end.and_then(|p| self.cam.project(p))
+                    .map(|s| (s, text, *ok))
+            }
+            _ => None,
+        };
+        let Some(((x, y), text, ok)) = at else {
+            el.set_hidden(true);
+            return;
+        };
+        let (px, py) = self.px(x, y);
+        if el.get_attribute("data-nome").as_deref() != Some(text.as_str()) {
+            let _ = el.set_attribute("data-nome", text);
+        }
+        let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
+        el.set_hidden(false);
+        let half = f64::from(el.offset_width()) * 0.5;
+        let px = if self.css.0 > 2.0 * half {
+            px.max(half).min(self.css.0 - half)
+        } else {
+            self.css.0 * 0.5
+        };
+        let _ = el.style().set_property(
+            "transform",
+            &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
+        );
+    }
+
+    pub(super) fn screen_json(&self, p: Vec3) -> String {
+        self.cam.project(p).map_or_else(
+            || "null".to_owned(),
+            |(x, y)| {
+                format!(
+                    "[{},{}]",
+                    fixed((f64::from(x) * 0.5 + 0.5) * self.css.0, 1),
+                    fixed((0.5 - f64::from(y) * 0.5) * self.css.1, 1)
+                )
+            },
+        )
+    }
+}
