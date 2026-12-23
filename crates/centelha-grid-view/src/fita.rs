@@ -606,6 +606,18 @@ pub fn cell_text(name: &str, tick: u32, cell: Option<Cell>) -> String {
 /// nas colunas, o Tick de agora marcado. Só a célula `focus` (peça, Tick) entra na ordem do Tab; as setas andam
 /// pelas outras (a tela cuida disso).
 pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) -> String {
+    html_with(names, cols, now, focus, None)
+}
+
+/// A fita com a linha `planned` prevista: a ação que a peça ainda não declarou, com a borda tracejada e o rótulo que diz
+/// que é prévia.
+pub fn html_with(
+    names: &[String],
+    cols: &[Column],
+    now: u32,
+    focus: (usize, u32),
+    planned: Option<usize>,
+) -> String {
     let mut o = String::from(
         "<table class=\"fita-grade\" role=\"grid\" aria-label=\"A fita do tempo: uma linha por peça, um Tick por coluna\"><thead><tr><th scope=\"col\">Peça</th>",
     );
@@ -627,6 +639,10 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
             let cell = c.cells.get(i).copied().flatten();
             let mut class = String::from("fita-bloco ");
             class.push_str(cell.map_or("fita-fora", Cell::class));
+            let foreseen = planned == Some(i) && cell.is_some_and(|c| c.phase != TimingPhase::Idle);
+            if foreseen {
+                class.push_str(" fita-previa");
+            }
             if c.tick == now {
                 class.push_str(" fita-agora");
             } else if c.tick < now {
@@ -641,9 +657,10 @@ pub fn html(names: &[String], cols: &[Column], now: u32, focus: (usize, u32)) ->
                 dice.push_str("</span>");
             }
             o.push_str(&format!(
-                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}\">{letter}{dice}</td>",
+                "<td role=\"gridcell\" class=\"{class}\" tabindex=\"{tab}\" data-p=\"{i}\" data-t=\"{t}\" aria-label=\"{label}{foreseen}\">{letter}{dice}</td>",
                 t = c.tick,
                 label = cell_text(&name, c.tick, cell),
+                foreseen = if foreseen { ", prévia" } else { "" },
                 letter = cell.map_or("", Cell::letter),
             ));
         }

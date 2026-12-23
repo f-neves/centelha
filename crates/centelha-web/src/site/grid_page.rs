@@ -38,15 +38,42 @@ pub struct GridData {
     pub actions: Vec<String>,
 }
 
-/// As ações da fita (G016): a de teste e as armas do catálogo, com a linha do livro tirada pelo motor de regras
-/// (`weapon_line`, a mesma da ficha) e o teto da Rajada da classe. O pacote só monta a régua com elas.
-fn actions(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
+/// As armas do catálogo, com a linha do livro tirada pelo motor de regras (`weapon_line`, a mesma da ficha) e o teto da
+/// Rajada da classe. O pacote só monta a régua com elas. A página do combate usa a mesma lista.
+pub fn weapons(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
     let path = content_dir.join("data").join("regras.json");
     let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
     let rules = centelha_data::parse_sheet_rules(&text)?;
     let weapons = centelha_data::load_weapons(content_dir)?;
+    Ok(fita::catalog(&rules, &weapons))
+}
+
+/// As armas no bloco de dados: o nome, a linha `[P, G, R]` ou o motivo da recusa, o teto da Rajada e, com a linha,
+/// `distancia` e `recarga`.
+pub fn weapons_json(list: &[fita::Weapon]) -> Value {
+    list.iter()
+        .map(|w| match &w.line {
+            Ok((p, g, r)) => json!({
+                "nome": w.name,
+                "linha": [p, g, r],
+                "teto": w.flurry_cap,
+                "distancia": w.ranged,
+                "recarga": w.reload,
+            }),
+            Err(why) => json!({ "nome": w.name, "recusa": why, "teto": w.flurry_cap }),
+        })
+        .collect()
+}
+
+/// O texto de um bloco de dados: dentro de `<script>`, `</` fecharia a etiqueta.
+pub fn script_text(data: &Value) -> String {
+    data.to_string().replace("</", "<\\/")
+}
+
+/// As ações da fita (G016): a de teste e as armas do catálogo.
+fn actions(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
     let mut list = vec![fita::test_action()];
-    list.extend(fita::catalog(&rules, &weapons));
+    list.extend(weapons(content_dir)?);
     Ok(list)
 }
 
@@ -85,27 +112,13 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
         arts.push(art);
     }
     let list = actions(content_dir)?;
-    let weapons: Vec<Value> = list
-        .iter()
-        .map(|w| match &w.line {
-            Ok((p, g, r)) => json!({
-                "nome": w.name,
-                "linha": [p, g, r],
-                "teto": w.flurry_cap,
-                "distancia": w.ranged,
-                "recarga": w.reload,
-            }),
-            Err(why) => json!({ "nome": w.name, "recusa": why, "teto": w.flurry_cap }),
-        })
-        .collect();
     let data = json!({
         "mapa": format!("{base}{MAP_FILE}"),
         "artes": Value::Array(arts),
-        "armas": Value::Array(weapons),
+        "armas": weapons_json(&list),
     });
-    // Dentro de <script>, `</` fecharia a etiqueta.
     Ok(GridData {
-        json: data.to_string().replace("</", "<\\/"),
+        json: script_text(&data),
         actions: list.iter().map(fita::action_label).collect(),
     })
 }
