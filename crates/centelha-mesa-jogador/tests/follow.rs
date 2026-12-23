@@ -17,7 +17,7 @@ use std::rc::Rc;
 use centelha_grid_view::player::News;
 use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
 use centelha_mesa_jogador::open::open;
-use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER};
+use centelha_mesa_rede::session::{NO_CONNECTION, READ_MS, SESSION_OVER, TOO_LATE};
 use centelha_supabase::MemoryStorage;
 use serde_json::{Value, json};
 use server::{CANARY, COMBAT, Reply, Server, URL, block_on, fixture, ok, opened, session};
@@ -257,6 +257,18 @@ fn what_went_wrong_is_said_and_the_screen_stays() {
         assert_eq!(catch_up(&f), Outcome::Fine);
         assert_eq!(hash(&f), hash_of("45"));
     }
+}
+
+/// A leitura que nunca responde não prende a tela: o prazo acaba, e a conferência seguinte corre.
+#[test]
+fn the_read_that_never_answers_has_a_deadline() {
+    let (f, s) = follow("44");
+    s.hangs.set(1);
+    assert_eq!(catch_up(&f), Outcome::Failed(TOO_LATE.to_owned()));
+    assert_eq!(*s.waits.borrow(), [READ_MS]);
+    answer(&s, &[ok(&page(&[batch("45", 13)]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(hash(&f), hash_of("45"));
 }
 
 #[test]

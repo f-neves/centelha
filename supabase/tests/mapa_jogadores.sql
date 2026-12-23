@@ -129,7 +129,7 @@ select t.ok(:'abriu'::jsonb->'mapa' = jsonb_build_object('m', 1, 'a', 0, 't', :m
   and :'abriu'::jsonb->>'vista' = '{"v":1,"pecas":[]}' and :'abriu'::jsonb->'aseq' = '0',
   'quem entra antes da primeira intenção já tem a vista e o mapa, com os mesmos bytes');
 select t.ok(:'l0'::jsonb->'mapa' = :'abriu'::jsonb->'mapa' and :'l7'::jsonb->'mapa' = :'abriu'::jsonb->'mapa'
-  and :'l1'::jsonb = :'desde'::jsonb || '{"mapa": null, "mseq": 1}' and :'lm'::jsonb = :'l0'::jsonb,
+  and :'l1'::jsonb = :'desde'::jsonb || '{"mapa": null, "mseq": 1, "encerrado": false}' and :'lm'::jsonb = :'l0'::jsonb,
   'o mapa só vem a quem não tem o de agora; o resto é o `grid_lotes_desde`');
 select t.ok(:'m1x' = :'m2x' and :'m1x' like 'P0002%', 'quem não é da mesa recebe o erro do combate que não existe');
 select t.ok(position('secreta' in :'abriu') = 0 and position('secreta' in :'l0') = 0, 'o mapa do Mestre não sai');
@@ -154,6 +154,15 @@ select t.ok(:'g3'::jsonb->'aseq' = '3' and t.guardado(:'cid') = jsonb_build_arra
   and t.canal(:'cid')->3->0 = '"lote"' and t.canal(:'cid')->3->1->'a' = '3'
   and jsonb_array_length(t.canal(:'cid')) = 4,
   'o texto novo anda o mseq, e a mensagem sai antes do lote, com o aseq dele');
+-- Com lotes gravados, os quatro pedidos do jogador chegam inteiros ao `grid_lotes_desde`: de onde, os nomes e o limite.
+set role authenticated;
+select t.jwt(:ja);
+select bool_and(public.grid_lotes_do_jogador(:'cid', a, n, 0, l) - 'mapa' - 'mseq' - 'encerrado' = public.grid_lotes_desde(:'cid', a, n, l)) as iguais,
+       min(jsonb_array_length(public.grid_lotes_do_jogador(:'cid', a, n, 0, l)->'lotes')) as menos
+  from (values (0, null::bigint, 1), (0, 0, 2), (1, 9, 1), (1, null, 200)) x(a, n, l) \gset
+reset role;
+select t.jwt(null);
+select t.ok(:'iguais' and :menos = 1, 'os lotes pedidos são os do `grid_lotes_desde`, com o mesmo limite');
 -- A repetição e o conflito não tocam no mapa, mesmo com outro texto.
 set role service_role;
 select t.grava(:'cid', 2, :m1, true, :i1) as rep \gset

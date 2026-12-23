@@ -2483,6 +2483,18 @@ impl App {
 
 // A tela da mesa de verdade do Mestre (tarefa 135). No fim do arquivo para não mudar as linhas do código de antes: o
 // pacote da `grid/` leva o arquivo e a linha de cada pânico, e ficaria diferente sem mudar nada.
+/// O foco da tecla está onde se escreve: só ali o Esc é do campo. Numa caixa de marcar, num botão ou numa lista, ele é da
+/// tela.
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+fn typing(e: &web_sys::KeyboardEvent) -> bool {
+    e.target()
+        .and_then(|t| t.dyn_into::<Element>().ok())
+        .is_some_and(|el| {
+            el.matches("textarea, input:not([type=checkbox])")
+                .unwrap_or(false)
+        })
+}
+
 /// O id do pedido: um UUID v4 em minúsculas (o `crypto.randomUUID()` do navegador), como a função `mesa-intencao`
 /// exige para reconhecer o pedido repetido. Sem ele (fora de contexto seguro), monta um v4 pelo `Math.random`.
 #[cfg(any(feature = "mestre", feature = "jogador"))]

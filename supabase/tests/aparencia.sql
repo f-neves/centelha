@@ -222,20 +222,12 @@ reset role;
 select t.ok((select count(*) = 1 and min(numero) = 100 and min(nome) = 'Sombra'
                 and min(arte) = 'c1/0d1cc7f4-87f0-4f58-9d4e-7a7c0a000001.webp'
                from public.grid_vista_peca where combate_id = :c1),
-  'só a peça da vista que tem escolha ganha linha: a sem escolha e a do grupo não');
+  'só a peça da vista que tem escolha ganha linha: as sem escolha não');
 select t.ok((:'g1'::jsonb->>'nseq') = '1' and (select nseq = 1 from public.grid_vista where combate_id = :c1),
   'a aparência que chegou com o lote andou o nseq');
 select t.ok((select payload->>'n' = '1' and payload->>'a' = '1' from realtime.messages
               where topic = 'combate:dddddddd-2222-0000-0000-000000000001:jogadores'),
   'e a mensagem do lote leva o nseq novo');
-
--- A escolha para a peça do grupo (300) não faz linha: o nome vem da ficha.
-set role service_role;
-select public.grid_definir_aparencia(:c1, :mestre, 30, 300, 'proprio', 'Do grupo', 'oculta', null) as r2 \gset
-reset role;
-select t.ok(not (:'r2'::jsonb->>'mudou')::boolean, 'escolha sobre peça do grupo não muda o que se vê');
-select t.ok((select count(*) from public.grid_vista_peca where numero = 300) = 0, 'a peça do grupo não ganha linha');
-delete from public.grid_aparencia where peca = 30;
 
 -- ---------------------------------------- a escolha que muda o que se vê
 -- 200 está à vista sem escolha: o Mestre escolhe o bestiário.

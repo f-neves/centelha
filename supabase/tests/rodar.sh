@@ -6,11 +6,12 @@
 #   2. o resumo do catálogo do site, ANTES da migração;
 #   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql,
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
-#      grid-combates.sql, grid-encerrar.sql, grid-dono.sql e grid-nome-jogador.sql), e o resumo
-#      DEPOIS: igual (só acrescenta);
+#      grid-combates.sql, grid-encerrar.sql, grid-dono.sql, grid-nome-jogador.sql e
+#      grid-aviso-encerrar.sql), e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
-#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, dono.sql) e a fila com sessões de
+#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql), cada uma
+#      sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
 #      fila_encerrar.sh, fila_nome.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
@@ -55,6 +56,14 @@ P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
+# As cinco funções que o grid-aviso-encerrar.sql troca, inteiras e com quem as executa: a volta tem de dar nelas.
+as_cinco() {
+  P -At -c "select p.proname, md5(pg_get_functiondef(p.oid)), p.proacl from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname in ('grid_encerrar_combate', 'grid_leitura_do_jogador',
+      'grid_lotes_do_jogador', 'grid_visao_atual', 'grid_eventos_com_avisos') order by 1"
+}
+cinco=$(as_cinco)
+P -f "$mig/grid-aviso-encerrar.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -71,6 +80,7 @@ P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
+P -f "$mig/grid-aviso-encerrar.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -141,29 +151,52 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-nome.txt" || true)
 grep '|f$' "$aqui/../../target/confere-nome.txt" || true
 echo "conferência do nome da peça de jogador: $total itens, $ruins ruins"
 [ "$total" -ge 7 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do nome da peça de jogador"; exit 1; }
+P -At -F '|' -f "$mig/grid-aviso-encerrar-confere.sql" > "$aqui/../../target/confere-aviso.txt"
+total=$(wc -l < "$aqui/../../target/confere-aviso.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-aviso.txt" || true)
+grep '|f$' "$aqui/../../target/confere-aviso.txt" || true
+echo "conferência do aviso de encerrar: $total itens, $ruins ruins"
+[ "$total" -ge 30 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do aviso de encerrar"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
 
 echo "== as provas"
-P -o /dev/null -f "$aqui/banco.sql"
-P -o /dev/null -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
-# O vista.sql troca os pontos de extensão para provar que sobrevivem; a migração do nome e da arte os põe de volta.
-P -f "$mig/grid-aparencia.sql"
-P -o /dev/null -v vista="$mig/grid-vista.sql" -v aparencia="$mig/grid-aparencia.sql" -f "$aqui/aparencia.sql"
-# O aparencia.sql roda com a função de antes, que pula as peças do grupo; o nome_jogador.sql põe a nova, que fica.
-P -o /dev/null -v aparencia_sql="$mig/grid-aparencia.sql" -v nome_sql="$mig/grid-nome-jogador.sql" -v volta_sql="$mig/grid-nome-jogador-volta.sql" -f "$aqui/nome_jogador.sql"
-P -o /dev/null -v anotacao="$mig/grid-anotacao.sql" -f "$aqui/anotacao.sql"
-P -o /dev/null -v mapa_sql="$mig/grid-mapa-jogadores.sql" -f "$aqui/mapa_jogadores.sql"
-P -o /dev/null -v jogador_sql="$mig/grid-jogador.sql" -f "$aqui/jogador.sql"
-# O jogador.sql aplica o grid-jogador.sql de novo, que traz a função antiga de abrir.
-P -f "$mig/grid-jogador-abrir.sql"
-P -o /dev/null -v abrir_sql="$mig/grid-jogador-abrir.sql" -v volta_sql="$mig/grid-jogador-abrir-volta.sql" \
+# Cada bateria roda sobre a definição que as migrações deixam no fim. Algumas aplicam uma migração antiga de
+# novo, que traz de volta função que outra trocou: antes de cada uma entram de novo as que trocam função de outra,
+# e tudo tem de ser igual ao que ficou depois das migrações. Quem precisa delas no meio usa `\i :finais`.
+finais="$aqui/../../target/finais.sql"
+cat "$mig/grid-aparencia.sql" "$mig/grid-jogador-abrir.sql" "$mig/grid-encerrar.sql" "$mig/grid-nome-jogador.sql" \
+  "$mig/grid-aviso-encerrar.sql" > "$finais"
+definicoes() {
+  P -At -c "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)),
+      (select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a)
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'grid\\_%' order by 1::text" \
+    -c "select md5(pg_get_triggerdef(t.oid)), t.tgname, t.tgenabled from pg_trigger t
+    where t.tgname like 'grid\\_%' and not t.tgisinternal order by 2, 1"
+}
+definicoes > "$aqui/../../target/definicoes.txt"
+[ "$(wc -l < "$aqui/../../target/definicoes.txt")" -gt 60 ] || { echo "FALHOU: a lista das definições veio curta"; exit 1; }
+bateria() {
+  P -f "$finais"
+  definicoes | diff "$aqui/../../target/definicoes.txt" - || { echo "FALHOU: uma função não é a do fim das migrações"; exit 1; }
+  P -o /dev/null -v finais="$finais" "$@"
+}
+bateria -f "$aqui/banco.sql"
+bateria -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
+bateria -v vista="$mig/grid-vista.sql" -v aparencia="$mig/grid-aparencia.sql" -f "$aqui/aparencia.sql"
+bateria -v aparencia_sql="$mig/grid-aparencia.sql" -v nome_sql="$mig/grid-nome-jogador.sql" -v volta_sql="$mig/grid-nome-jogador-volta.sql" -f "$aqui/nome_jogador.sql"
+bateria -v anotacao="$mig/grid-anotacao.sql" -f "$aqui/anotacao.sql"
+bateria -v mapa_sql="$mig/grid-mapa-jogadores.sql" -f "$aqui/mapa_jogadores.sql"
+bateria -v jogador_sql="$mig/grid-jogador.sql" -f "$aqui/jogador.sql"
+bateria -v abrir_sql="$mig/grid-jogador-abrir.sql" -v volta_sql="$mig/grid-jogador-abrir-volta.sql" \
   -v jogador_sql="$mig/grid-jogador.sql" -f "$aqui/abrir_jogador.sql"
-P -o /dev/null -v combates_sql="$mig/grid-combates.sql" -v encerrar_sql="$mig/grid-encerrar.sql" -f "$aqui/combates.sql"
-P -o /dev/null -v encerrar_sql="$mig/grid-encerrar.sql" -v volta_sql="$mig/grid-encerrar-volta.sql" \
+bateria -v combates_sql="$mig/grid-combates.sql" -v encerrar_sql="$mig/grid-encerrar.sql" -f "$aqui/combates.sql"
+bateria -v encerrar_sql="$mig/grid-encerrar.sql" -v volta_sql="$mig/grid-encerrar-volta.sql" \
   -v combates_sql="$mig/grid-combates.sql" -f "$aqui/encerrar.sql"
-P -o /dev/null -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
+bateria -v aviso_sql="$mig/grid-aviso-encerrar.sql" -v volta_sql="$mig/grid-aviso-encerrar-volta.sql" -f "$aqui/aviso_encerrar.sql"
+bateria -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
+P -f "$finais"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
 bash "$aqui/fila_jogador.sh"
@@ -173,6 +206,8 @@ bash "$aqui/fila_encerrar.sh"
 bash "$aqui/fila_nome.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-aviso-encerrar-volta.sql"
+[ "$(wc -l <<< "$cinco")" = 5 ] && [ "$(as_cinco)" = "$cinco" ] || { echo "FALHOU: a volta do aviso de encerrar não devolve as funções de antes"; exit 1; }
 P -f "$mig/grid-nome-jogador-volta.sql"
 P -f "$mig/grid-dono-volta.sql"
 P -f "$mig/grid-encerrar-volta.sql"
@@ -204,4 +239,5 @@ P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
+P -f "$mig/grid-aviso-encerrar.sql"
 echo "rodar.sh: tudo passou"

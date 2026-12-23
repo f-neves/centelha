@@ -3,7 +3,7 @@
 
 #![allow(dead_code, reason = "cada arquivo de teste usa a sua parte")]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::pin;
@@ -67,6 +67,8 @@ pub(crate) struct Server {
     pub(crate) asked: Rc<RefCell<Vec<Request>>>,
     /// O que acontece enquanto o próximo pedido está no ar.
     pub(crate) meanwhile: Rc<RefCell<Option<Meanwhile>>>,
+    /// Quantos dos próximos pedidos ficam sem resposta nenhuma, nem a da rede que caiu.
+    pub(crate) hangs: Rc<Cell<usize>>,
     /// As esperas pedidas, em milissegundos.
     pub(crate) waits: Rc<RefCell<Vec<f64>>>,
 }
@@ -87,7 +89,13 @@ impl Transport for Server {
             }),
             None => Err(Error::transport("Failed to fetch")),
         };
-        async move { out }
+        let hangs = self.hangs.replace(self.hangs.get().saturating_sub(1)) > 0;
+        async move {
+            if hangs {
+                std::future::pending::<()>().await;
+            }
+            out
+        }
     }
 
     async fn sleep(&self, ms: f64) {
