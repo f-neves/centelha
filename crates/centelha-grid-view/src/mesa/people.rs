@@ -121,9 +121,16 @@ mod tests {
         assert_eq!(t.label(1), "Peça 1 · Ana");
         assert_eq!(t.label(2), "Peça 2 · Beto");
         assert_eq!(t.label(4), "Peça 4 · Lobo · escondida");
-        // o nome que o Mestre dá não troca o do dono
-        t.people_mut().named(1, "Lobo");
+        // o nome que o Mestre dá à peça de um jogador vem com o do dono; sem o dono na lista, vem só ele
+        t.people_mut().named(1, "Corvo");
+        assert_eq!(t.label(1), "Peça 1 · Corvo (Ana)");
+        t.people_mut().named(1, &"é".repeat(60));
+        assert_eq!(t.label(1), format!("Peça 1 · {}… (Ana)", "é".repeat(40)));
+        t.people_mut().named(1, "\u{200f}");
         assert_eq!(t.label(1), "Peça 1 · Ana");
+        let mut alone = table(30);
+        alone.people_mut().named(1, "Corvo");
+        assert_eq!(alone.label(1), "Peça 1 · Corvo");
         // quem saiu da mesa não recebe peça nova
         let here: Vec<u32> = t.people().present().map(|p| p.number).collect();
         assert_eq!(here, vec![7]);
