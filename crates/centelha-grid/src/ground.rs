@@ -749,7 +749,8 @@ pub struct JumpDown {
     /// O pouso: o primeiro ponto inteiro do trecho depois da divisa que serve ([`Ground::check_climb_jump`]), já no
     /// nível de baixo e abaixo da beira.
     pub land: Point,
-    /// A altura da queda, em cm: [`Ground::fall_height`] do chão exato do nível de cima, na divisa, ao pouso.
+    /// A altura da queda, em cm: [`Ground::fall_height`] do chão exato do nível de cima, na divisa, ao pouso. No Tick, a
+    /// peça que o assentamento empurra depois do pouso termina em `land`, e a altura segue a do pouso original.
     pub height: i32,
 }
 
