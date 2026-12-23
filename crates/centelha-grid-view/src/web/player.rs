@@ -288,6 +288,9 @@ fn expose_hash(obj: &Object) {
     hash.forget();
 }
 
+/// O clique com a peça ainda andando na tela.
+const WAIT: &str = "Espere a peça parar e faça de novo.";
+
 impl Player {
     /// Troca o combate à mostra, mantendo a escolha e a câmera.
     fn replace(&mut self, draw: Draw) {
@@ -316,8 +319,13 @@ impl Player {
     }
 
     fn frame(&mut self, ts: f64) {
+        let moving = self.stage.moving();
         if !self.stage.begin(ts) {
             return;
+        }
+        // a peça parou: o pedido de esperar já não vale
+        if moving && !self.stage.moving() {
+            self.unsay(WAIT);
         }
         if !self.stage.moving()
             && let Some(seat) = self.next.take()
@@ -417,7 +425,7 @@ impl Player {
         let why = if self.waiting {
             "A mesa ainda está respondendo: espere um instante e faça de novo."
         } else if self.stage.moving() {
-            "Espere a peça parar e faça de novo."
+            WAIT
         } else {
             return false;
         };
@@ -452,6 +460,17 @@ impl Player {
     fn say(&self, text: Option<&str>) {
         if let Some(e) = &self.said_el {
             e.set_text_content(text);
+        }
+    }
+
+    /// Apaga o que a tela disse, se ainda é `text`.
+    fn unsay(&self, text: &str) {
+        if self
+            .said_el
+            .as_ref()
+            .is_some_and(|e| e.text_content().as_deref() == Some(text))
+        {
+            self.say(None);
         }
     }
 
