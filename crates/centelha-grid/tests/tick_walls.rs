@@ -240,6 +240,163 @@ fn scene(seed: u64) -> Scene {
     sc
 }
 
+/// Uma sala fechada, com cantos, no meio de um lugar aberto, e tudo amontoado em volta dos muros e dos cantos dela:
+/// muros de `thicknesses`, raios de `radii` e passo até `reach`. Metade das ordens é de caminho com dobras, que dá a
+/// volta na sala.
+fn closed_room(
+    seed: u64,
+    thicknesses: &[i32],
+    radii: &[i32],
+    reach: i32,
+) -> (Scene, (Point, Point)) {
+    let rng = &mut Rng(seed);
+    let (w, h) = (rng.int(120, 500), rng.int(120, 500));
+    let thickness = rng.pick(thicknesses);
+    let corners = [
+        (400, 400),
+        (400 + w, 400),
+        (400 + w, 400 + h),
+        (400, 400 + h),
+    ];
+    let mut sc = Scene {
+        side: 1300,
+        walls: (0..4)
+            .map(|i| wall(corners[i], corners[(i + 1) % 4], thickness))
+            .collect(),
+        bodies: BTreeMap::new(),
+        orders: BTreeMap::new(),
+    };
+    // os pontos disputados: junto de um canto ou do meio de um muro
+    let hot: Vec<(i32, i32)> = (0..rng.int(1, 4))
+        .map(|_| {
+            let (x, y) = (rng.pick(&[0, w / 2, w]), rng.pick(&[0, h / 2, h]));
+            (400 + x + rng.int(-50, 51), 400 + y + rng.int(-50, 51))
+        })
+        .collect();
+    let mut ids = Vec::new();
+    for id in 1..=u32::try_from(rng.int(3, 16)).unwrap_or(0) {
+        let radius = rng.pick(radii);
+        let Some(pos) = spot(rng, &sc, radius, (0, 1300)) else {
+            continue;
+        };
+        let body = Body {
+            radius,
+            side: u32::try_from(rng.below(3)).unwrap_or(0),
+            overhead_lift: u32::try_from(rng.below(2) * 10).unwrap_or(0),
+            ..token(pos.x(), pos.y(), 0)
+        };
+        sc.bodies.insert(id, body);
+        ids.push(id);
+    }
+    for &id in &ids {
+        let speed = rng.int(1, reach + 1);
+        let order = if rng.below(100) < 50 {
+            let turns = rng.int(1, 3);
+            let mut path: Vec<Point> = (0..turns)
+                .map(|_| p(rng.pick(&[340, 460 + w]), rng.pick(&[340, 460 + h])))
+                .collect();
+            path.push(target_point(rng, 1300, &hot));
+            Some(Order::GoAlong {
+                path,
+                speed,
+                jump: false,
+            })
+        } else {
+            order(rng, id, 1300, &hot, &ids, speed)
+        };
+        if let Some(o) = order {
+            sc.orders.insert(id, o);
+        }
+    }
+    (sc, (p(400, 400), p(400 + w, 400 + h)))
+}
+
+/// A sala fechada de cantos (-200, 0) e (0, 200) em que a peça 2 dá a volta por fora, perde o lugar para a aliada 1 e é
+/// posta rente ao muro; a 3 e a 4, inimigas de FAH igual, voltam ao começo, e a 3 fica sobre a 2, que recua. A reta do
+/// último ponto do caminho dela até o lugar em que foi posta corta a sala. Com `thick`, os muros têm 20 cm; sem, 0. Cada
+/// ponto muda até `by` cm para cada lado.
+fn pushed_by_the_room(rng: &mut Rng, thick: bool, by: i32) -> Scene {
+    let mut near = |x: i32, y: i32| (x + rng.int(-by, by + 1), y + rng.int(-by, by + 1));
+    // de cada peça: o começo, o raio, o lado, o caminho e o passo
+    let list = if thick {
+        [
+            (near(70, -294), 60, 0, vec![near(70, 6)], 300),
+            (
+                near(-484, 236),
+                1,
+                0,
+                vec![near(-314, -106), near(70, 6)],
+                782,
+            ),
+            (near(13, 31), 2, 1, vec![near(13, 34)], 3),
+            (near(13, 35), 2, 2, vec![near(13, 36)], 1),
+        ]
+    } else {
+        [
+            (near(13, -222), 25, 0, vec![near(13, -22)], 200),
+            (
+                near(-178, 440),
+                1,
+                0,
+                vec![near(-320, 440), near(-320, -22), near(13, -22)],
+                937,
+            ),
+            (near(3, 5), 3, 1, vec![near(3, 8)], 3),
+            (near(3, 11), 3, 2, vec![near(3, 12)], 1),
+        ]
+    };
+    let corners = [(-200, 0), (0, 0), (0, 200), (-200, 200)];
+    let mut sc = Scene {
+        side: 0,
+        walls: (0..4)
+            .map(|i| wall(corners[i], corners[(i + 1) % 4], if thick { 20 } else { 0 }))
+            .collect(),
+        bodies: BTreeMap::new(),
+        orders: BTreeMap::new(),
+    };
+    let circle = |q, r| Shape::circle(q, r).unwrap_or_else(|_| bad("círculo"));
+    for (id, ((x, y), radius, side, path, speed)) in (1..).zip(list) {
+        let at = p(x, y);
+        let clear = sc
+            .bodies
+            .values()
+            .all(|o| !circle(o.pos, o.radius).overlaps(circle(at, radius)));
+        if clear && dry(radius, at, &sc.walls) {
+            sc.bodies.insert(
+                id,
+                Body {
+                    radius,
+                    ..token(x, y, side)
+                },
+            );
+            let order = Order::GoAlong {
+                path: path.into_iter().map(|(x, y)| p(x, y)).collect(),
+                speed,
+                jump: false,
+            };
+            sc.orders.insert(id, order);
+        }
+    }
+    sc
+}
+
+/// Quem termina dentro de um muro e quem entrou na sala fechada de cantos `a` e `c`, ou saiu dela.
+fn wrong_room(sc: &Scene, (a, c): (Point, Point)) -> (Vec<u32>, Vec<u32>) {
+    let out = tick(&sc.bodies, &sc.orders, &sc.walls);
+    let inside = |q: Point| a.x() < q.x() && q.x() < c.x() && a.y() < q.y() && q.y() < c.y();
+    let (mut stuck, mut crossed) = (Vec::new(), Vec::new());
+    for (&id, b) in &sc.bodies {
+        let end = out.get(&id).copied().unwrap_or_else(|| bad("peça sumiu"));
+        if !dry(b.radius, end, &sc.walls) {
+            stuck.push(id);
+        }
+        if inside(b.pos) != inside(end) {
+            crossed.push(id);
+        }
+    }
+    (stuck, crossed)
+}
+
 /// Quem termina dentro de um muro e quem trocou de lado da sala.
 fn wrong(sc: &Scene) -> (Vec<u32>, Vec<u32>) {
     let out = tick(&sc.bodies, &sc.orders, &sc.walls);
@@ -259,7 +416,8 @@ fn wrong(sc: &Scene) -> (Vec<u32>, Vec<u32>) {
     )
 }
 
-/// As sementes que já falharam: as cinco primeiras com 40 subpassos fixos, as outras com os subpassos de 25 cm.
+/// As sementes que já falharam antes do conserto: as cinco primeiras só com o corte fixo de 40 subpassos, as outras oito
+/// com os subpassos de até 25 cm.
 const FAILED: [u64; 13] = [
     7_002_793, 7_000_420, 7_001_307, 7_001_399, 7_001_526, 14_001_395, 14_014_831, 21_001_680,
     21_002_246, 14_002_940, 14_004_973, 21_007_953, 21_010_614,
@@ -349,4 +507,30 @@ fn the_displaced_piece_stays_on_its_side_of_the_wall() {
     assert_eq!(ends, [p(2, 29), p(22, -19)]);
     let crosses = |to: Point| check_path(1, &[ends[0], to], &walls, &[], &[]).is_err();
     assert!(crosses(p(-18, -19)) && !crosses(ends[1]));
+}
+
+#[test]
+fn nobody_goes_through_the_wall_of_a_closed_room() {
+    for seed in 1..=600 {
+        let (sc, room) = closed_room(seed, &[0, 1, 10, 20], &[1, 2, 5, 25, 60], 1500);
+        assert_eq!(wrong_room(&sc, room), (vec![], vec![]), "semente {seed}");
+    }
+}
+
+#[test]
+fn the_step_back_of_a_displaced_piece_goes_around_the_room() {
+    let room = (p(-200, 0), p(0, 200));
+    for thick in [false, true] {
+        for seed in 0..=2000 {
+            // a primeira é a cena sem mexer
+            let by = i32::try_from(seed.min(2)).unwrap_or(0);
+            let sc = pushed_by_the_room(&mut Rng(seed), thick, by);
+            assert!(by > 0 || sc.bodies.len() == 4);
+            assert_eq!(
+                wrong_room(&sc, room),
+                (vec![], vec![]),
+                "{thick}, semente {seed}"
+            );
+        }
+    }
 }
