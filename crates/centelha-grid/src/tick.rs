@@ -23,9 +23,10 @@
 //! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
 //! alvo).
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use crate::geometry::{Point, Shape, length_millis, lerp, prev_turn};
+use crate::geometry::{Point, Shape, dist2_segment_segment, length_millis, lerp, prev_turn};
 use crate::ground::{Ground, JumpDown, Support, walked_limit};
 use crate::path::{
     Param, Wall, check_path, difficult_cuts, inside_at, piece_free, prefix_free, segment_pieces,
@@ -1257,12 +1258,16 @@ fn settle(all: &[Body], field: Field<'_>, trails: &mut [Trail], cur: &mut [Point
         }
     }
     // o que cada uma fez, andando, posta de lado e recuando, não atravessa muro
+    // (o centro não chega ao muro; a folga de 1 cm não vale no trecho até a vencedora, que pode passar rente à ponta de um)
     debug_assert!(
         trails.iter().zip(all).zip(cur.iter()).all(|((t, b), q)| {
-            let open = |w: &[Point]| {
-                w[0] == w[1] || check_path(b.radius.min(1), w, field.walls, &[], &[]).is_ok()
+            let crosses = |w: &[Point]| {
+                field.walls.iter().any(|wall| {
+                    let d2 = dist2_segment_segment(w[0], w[1], wall.a, wall.b);
+                    b.radius > 0 && d2.cmp_int(0) == Ordering::Equal
+                }) || check_path(0, w, field.walls, &[], &[]).is_err()
             };
-            t.points.last() == Some(q) && t.points.windows(2).all(open)
+            t.points.last() == Some(q) && !t.points.windows(2).any(|w| w[0] != w[1] && crosses(w))
         }),
         "{trails:?}"
     );

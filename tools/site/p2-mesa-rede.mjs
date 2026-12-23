@@ -169,6 +169,8 @@ export function installFakeMesa(fakeAuth) {
     if (fault === 'slow-401') { await new Promise((ok) => { m.release = ok; }); return { status: 401, json: { erro: 'jwt_invalido' } }; }
     if (fault === '401') return { status: 401, json: { erro: 'jwt_invalido' } };
     if (fault === 'network') return { truncated: true };
+    // a função confere o dono da peça nova antes do motor
+    if (fault === 'dono') return { status: 200, json: { recusa: 'dono_invalido', frase: 'O dono da peça não é um jogador desta mesa.' } };
     let out = m.answered.get(id);
     if (!out) {
       const at = STEPS.findIndex((st, i) => i >= m.cursor && ['intencao', 'desfazer'].includes(st.chamada) && JSON.stringify(st.intencao) === entry.body);

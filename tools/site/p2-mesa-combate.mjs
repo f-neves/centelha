@@ -821,7 +821,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 1))) return '';
     if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Ana.') problem(`a peça da Ana aparece como ${JSON.stringify(await labelOf(page))}`);
     await press(page, 'mesa-anotar');
-    await nameIs(page, 'a peça do jogador', { linha: false });
+    // a peça de um jogador também tem nome, e o rótulo do Mestre diz os dois
+    await nameIs(page, 'a peça do jogador', { linha: true, nome: '', gravar: false });
+    if ((await ev(page, "document.querySelector('label[for=mesa-nome]').textContent")) !== 'Nome que o grupo inteiro vê') problem('o campo do nome não diz que o grupo inteiro o vê');
+    await typeName(page, 'Corvo');
+    await press(page, 'mesa-nome-gravar');
+    await nameIs(page, 'o nome da peça do jogador', { nome: 'Corvo', gravar: false, estado: 'Peça 1: os jogadores veem Corvo.' });
+    if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Corvo (Ana).') problem(`o rótulo da peça da Ana com nome: ${JSON.stringify(await labelOf(page))}`);
     await back(page);
     if (!(await choose(page, 3))) return '';
     await nameIs(page, 'a peça do Mestre', { linha: true, nome: '', gravar: false });
@@ -1227,6 +1233,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await ev(page, "document.getElementById('mesa-por-dono').focus()");
     await ownersAre(page, 'quem entrou depois', [['', 'Mestre'], ['1', 'Ana'], ['2', SHOWN], ['4', 'Duda']]);
     if (mock.calls.length || mock.problems.length) problem(`o nome virou intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
+    // o dono escolhido saiu da mesa enquanto a lista estava aberta: a frase da recusa, e a lista se relê sozinha
+    await back(page);
+    mock.people[1][1] = false;
+    mock.failNext('dono');
+    await place(page, { side: 0, owner: 2, hidden: false }, [300, 380]);
+    await settle(page);
+    const last = (await ev(page, STATE)).registro.at(-1);
+    if (last !== 'Recusado: O dono da peça não é um jogador desta mesa.') problem(`a recusa do dono: ${JSON.stringify(last)}`);
+    await ownersAre(page, 'depois da recusa do dono', [['', 'Mestre'], ['1', 'Ana'], ['4', 'Duda']]);
     return `${mock.looks.size} nome`;
   }
 
