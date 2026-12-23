@@ -132,11 +132,6 @@ impl Table {
         self.board.pieces().get(id)
     }
 
-    /// A peça é do Mestre: só ela tem um nome dado por ele.
-    pub fn is_master_piece(&self, id: u32) -> bool {
-        self.piece(id).is_some_and(|p| p.owner == Owner::Master)
-    }
-
     pub fn hidden(&self, id: u32) -> bool {
         self.board.hidden().contains(id)
     }
@@ -148,11 +143,18 @@ impl Table {
 
     /// O rótulo provisório da peça, com o que o Mestre precisa saber dela.
     pub fn label(&self, id: u32) -> String {
-        let who = match self.piece(id).map(|p| p.owner) {
-            Some(Owner::Player(n)) => self.people.player(n).unwrap_or_default(),
-            _ => self.people.name(id),
+        let name = shown_name(self.people.name(id));
+        let player = match self.piece(id).map(|p| p.owner) {
+            Some(Owner::Player(n)) => shown_name(self.people.player(n).unwrap_or_default()),
+            _ => String::new(),
         };
-        label(id, who, self.hidden(id), self.ally(id))
+        // a peça de jogador diz também de quem é, que o nome dado pelo Mestre não diz
+        let who = match (name.is_empty(), player.is_empty()) {
+            (true, _) => player,
+            (false, true) => name,
+            (false, false) => format!("{name} ({player})"),
+        };
+        label(id, &who, self.hidden(id), self.ally(id))
     }
 
     /// O mesmo rótulo, com o Tick em que a peça entra na luta, se ela ainda não entrou. A fita usa o outro: ela já
@@ -634,6 +636,8 @@ pub fn undo_intent(seq: u64) -> Intent {
     Intent::Undo { seq }
 }
 
+/// A recusa da peça nova cujo dono não é jogador da mesa. É da função do servidor, e não do motor.
+pub const OWNER_GONE: &str = "dono_invalido";
 /// O código da recusa de desfazer um evento que não é o último que vale.
 pub const NOT_LAST: &str = "nao_e_o_ultimo";
 
@@ -732,13 +736,13 @@ pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
     combat::scene_of(table.board(), table.map(), &|id| table.full_label(id), arts)
 }
 
-/// O rótulo da peça: o número do motor, o jogador dono dela ou o nome que os jogadores veem (`who`), e se ela está escondida ou é aliada (com as intenções à vista do grupo ou não).
+/// O rótulo da peça: o número do motor, quem ela é (`who`, já pronto para mostrar: o nome que os jogadores veem, o jogador
+/// dono dela, ou os dois), e se ela está escondida ou é aliada (com as intenções à vista do grupo ou não).
 pub fn label(id: u32, who: &str, hidden: bool, ally: Option<bool>) -> String {
     let mut t = format!("Peça {id}");
-    let who = shown_name(who);
     if !who.is_empty() {
         t.push_str(" · ");
-        t.push_str(&who);
+        t.push_str(who);
     }
     if hidden {
         t.push_str(" · escondida");

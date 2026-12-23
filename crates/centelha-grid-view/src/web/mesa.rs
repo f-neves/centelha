@@ -723,7 +723,13 @@ impl Mesa {
                             on_gap();
                         }
                     }
-                    None => self.say(self.table.refused(&sent.text, &phrase)),
+                    None => {
+                        self.say(self.table.refused(&sent.text, &phrase));
+                        // o dono escolhido já saiu da mesa: a lista de jogadores estava velha
+                        if code == m::OWNER_GONE {
+                            self.ask(Aside::Players);
+                        }
+                    }
                 }
             }
             Err(e) => {

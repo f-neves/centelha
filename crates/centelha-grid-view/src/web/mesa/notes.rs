@@ -324,8 +324,8 @@ impl Mesa {
             n.title.as_ref(),
             &format!("Anotação da peça {id} (só você lê)"),
         );
-        let mine = chosen.is_some_and(|id| self.table.is_master_piece(id));
-        show(n.name_row.as_ref(), mine);
+        // o nome vale para toda peça, também a de um jogador: só o Mestre o dá
+        show(n.name_row.as_ref(), true);
         let read = n.book.is_read();
         if let Some(field) = &n.text {
             // escrever o mesmo valor levaria o cursor para o fim
