@@ -153,7 +153,7 @@ export async function startFakeAuth() {
       res.writeHead(204, cors(origin)).end();
       return;
     }
-    const matching = routes.filter((r) => r.method === req.method && r.test(url.pathname, entry.query));
+    const matching = routes.filter((r) => r.method === req.method && r.test(url.pathname, entry.query)).sort((a, b) => Number(a.last) - Number(b.last));
     const custom = matching[0];
     requests.push(entry);
     // a rota aberta (uma imagem pedida pelo `<img>`) não leva a chave anônima
@@ -338,9 +338,10 @@ export async function startFakeAuth() {
     /**
      * Acrescenta uma rota: `method`, `test(caminho)` e `handle({ entry, session })` (a sessão do token, ou
      * `null`). `open`: aceita o pedido sem a chave anônima (o `<img>` não manda cabeçalho). `first`: a rota entra
-     * antes das que já existem (e devolve `{ next: true }` para o pedido que não for dela).
+     * antes das que já existem (e devolve `{ next: true }` para o pedido que não for dela). `last`: a rota geral, que só
+     * responde o que nenhuma outra quis, em qualquer ordem que as provas as registrem.
      */
-    route: (method, test, handle, { open = false, first = false } = {}) => routes[first ? "unshift" : "push"]({ method, test, handle, open }),
+    route: (method, test, handle, { open = false, first = false, last = false } = {}) => routes[first ? "unshift" : "push"]({ method, test, handle, open, last }),
     /** A sessão de um token de acesso registrado, ou `null` (o canal de tempo real confere o token da entrada). */
     sessionOf: (token) => tokens.get(token) ?? null,
     /** Liga um tratador ao `upgrade` do servidor (o WebSocket do canal de tempo real, tarefa 136). */
