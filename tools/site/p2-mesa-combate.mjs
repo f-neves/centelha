@@ -141,7 +141,7 @@ function hashAt(n) {
 /** As entradas do pacote publicado: a sessão e a rede simuladas. As outras abrem um combate de teste, com o pacote de prova. */
 const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
 /** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
-export const isProofFile = (path) => /^pkg\/centelha_mesa_combate(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
+export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
 
 const STATE = '(window.centelhaMesa ? JSON.parse(window.centelhaMesa.estado()) : null)';
 
