@@ -33,6 +33,26 @@ const WITHOUT_MEASURE: [(&str, &str); 7] = [
     ("xorn", "Mordida"),
 ];
 
+/// As peças que saem sem alcance: as seis de cima, e os enxames em que o gravado é zero.
+const WITHOUT_REACH: [&str; 9] = [
+    "elemental-do-ar-grande",
+    "elemental-do-ar-medio",
+    "elemental-do-ar-pequeno",
+    "enxame-de-aranhas",
+    "enxame-de-formigas",
+    "enxame-de-vespas",
+    "fogo-fatuo",
+    "vargouille",
+    "xorn",
+];
+
+/// Quem não tem ataque de corpo a corpo fica com o alcance do corpo, em centímetros.
+const ONLY_THE_BODY: [(&str, f64); 3] = [
+    ("arconte-lanterna", 18.0),
+    ("ra-venenosa", 1.0),
+    ("sapo", 3.0),
+];
+
 fn data(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../content/data")
@@ -76,7 +96,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
     let files = std::fs::read_dir(data("bestiario")).unwrap().count();
     assert_eq!((ids.len(), site.len()), (files, files));
 
-    let mut without = Vec::new();
+    let (mut without, mut without_reach, mut only_body) = (Vec::new(), Vec::new(), Vec::new());
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
     for id in ids {
         let n = ask(id);
@@ -143,6 +163,18 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
                 *seen.entry("com alcance".into()).or_default() += 1;
             }
         }
+        let longest = of_source
+            .iter()
+            .filter_map(|s| s["alcance"].as_f64())
+            .reduce(f64::max);
+        match longest {
+            Some(m) if m > 0.0 => close(&n["alcance"], &json!(m), &format!("{id}: o maior")),
+            _ if n["alcance"].is_null() => {
+                warned.insert(0, json!({"codigo": "sem_alcance"}));
+                without_reach.push(id);
+            }
+            _ => only_body.push((id, num(&n["alcance"]))),
+        }
         if attacks.is_empty() {
             warned.insert(0, json!({"codigo": "sem_ataque"}));
         }
@@ -161,6 +193,8 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
     }
     let without: Vec<(&str, &str)> = without.iter().map(|(c, a)| (*c, a.as_str())).collect();
     assert_eq!(without, WITHOUT_MEASURE);
+    assert_eq!(without_reach, WITHOUT_REACH);
+    assert_eq!(only_body, ONLY_THE_BODY);
     let expected = [
         ("com alcance", 489),
         ("sem alcance, distância false", 7),
@@ -174,12 +208,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
 fn the_grid_accepts_the_body_of_every_creature() {
     for id in ids().unwrap() {
         let n = ask(id);
-        let reach = n["ataques"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|a| a["alcance"].as_u64())
-            .max();
+        let reach = n["alcance"].as_u64();
         let text = json!({"v": 1, "tipo": "por", "peca": 1, "corpo": {
             "pos": [100, 100], "raio": n["raio"], "direcao": [1, 0], "de_pe": true, "lado": 1,
             "fah": n["fah"], "alcance": reach.unwrap_or(0), "altura": n["altura"], "apoio": n["apoio"],

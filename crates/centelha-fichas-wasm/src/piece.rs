@@ -132,6 +132,9 @@ pub struct PieceNumbers {
     pub swarm: bool,
     /// O peso que levanta acima da cabeça, em quilos inteiros (para baixo).
     pub overhead_lift: u32,
+    /// O alcance da peça, em centímetros: o do ataque de corpo a corpo que chega mais longe, ou o do corpo sozinho em
+    /// quem não tem nenhum (só o arco na mão). `None` sem a medida do corpo, ou se a conta dá zero.
+    pub reach: Option<u32>,
     pub attacks: Vec<PieceAttack>,
 }
 
@@ -184,6 +187,12 @@ impl Tables {
             .map(|h| centimeters(h, "altura"))
             .transpose()?;
         let height = written.unwrap_or(DEFAULT_HEIGHT_CM).max(1);
+        let body = ReachBody {
+            support: Some("bipede"),
+            height: Some(f64::from(height) / 100.0),
+            length: None,
+        };
+        let attacks = vec![self.attack(sheet, &body)?];
         Ok(PieceNumbers {
             wits,
             alertness,
@@ -195,11 +204,30 @@ impl Tables {
             assumed_height: written.is_none(),
             swarm: false,
             overhead_lift: kilos(strength_numbers(&self.sheet, sheet).overhead)?,
-            attacks: vec![self.attack(sheet, f64::from(height) / 100.0)?],
+            reach: self.piece_reach(&attacks, &body)?,
+            attacks,
         })
     }
 
-    fn attack(&self, sheet: &Value, height: f64) -> Result<PieceAttack, PieceError> {
+    /// O alcance da peça, pelos ataques dela e pelo corpo.
+    pub(crate) fn piece_reach(
+        &self,
+        attacks: &[PieceAttack],
+        body: &ReachBody<'_>,
+    ) -> Result<Option<u32>, PieceError> {
+        let reach = match attacks.iter().filter_map(|a| a.reach.ok()).max() {
+            Some(cm) => Some(cm),
+            None => self
+                .reach
+                .attack(body, ReachBlow::Unarmed)
+                .ok()
+                .map(|m| centimeters(m, "alcance"))
+                .transpose()?,
+        };
+        Ok(reach.filter(|cm| *cm > 0))
+    }
+
+    fn attack(&self, sheet: &Value, body: &ReachBody<'_>) -> Result<PieceAttack, PieceError> {
         let hands = sheet_numbers(&self.sheet, sheet).hands;
         let weapon = &hands.attack_weapon;
         let text = |k: &str| weapon.get(k).and_then(Value::as_str);
@@ -216,12 +244,7 @@ impl Tables {
                 size: None,
             }
         };
-        let body = ReachBody {
-            support: Some("bipede"),
-            height: Some(height),
-            length: None,
-        };
-        let reach = match self.reach.attack(&body, blow) {
+        let reach = match self.reach.attack(body, blow) {
             Ok(m) => Ok(centimeters(m, "alcance")?),
             Err(NoReach::Ranged) => Err(WithoutReach::Ranged),
             Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),
@@ -326,6 +349,7 @@ fn to_json(n: &PieceNumbers) -> Value {
         "altura": n.height,
         "apoio": n.support,
         "fah": n.overhead_lift,
+        "alcance": n.reach,
         "ataques": attacks.collect::<Vec<_>>(),
         "avisos": warnings(n),
     })
@@ -345,6 +369,9 @@ fn warnings(n: &PieceNumbers) -> Vec<Value> {
     }
     if n.attacks.is_empty() {
         out.push(json!({"codigo": "sem_ataque"}));
+    }
+    if n.reach.is_none() {
+        out.push(json!({"codigo": "sem_alcance"}));
     }
     for a in &n.attacks {
         if a.reach == Err(WithoutReach::Unknown) {

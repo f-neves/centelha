@@ -122,6 +122,7 @@ fn row(c: &Value, density: f64) -> Option<(String, Value)> {
             "passos": [battle, pace("arranque"), pace("corrida")],
             "apoio": body.get("apoio")?,
             "altura": body.get("altura")?,
+            "comprimento": body.get("comprimento"),
             "kg": kg,
             "enxame": c.get("enxame").is_some_and(|v| !v.is_null()),
             "ataques": attacks,

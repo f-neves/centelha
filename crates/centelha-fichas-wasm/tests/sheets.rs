@@ -112,6 +112,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
         let unknown = site["classe"].is_null();
         assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
         assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{id}: {n}");
+        if ranged || unknown {
+            let body = (int(&n["altura"]) * 0.4).round();
+            assert_eq!(int(&n["alcance"]), body, "{id}: só o corpo");
+        } else {
+            assert_eq!(n["alcance"], attack["alcance"], "{id}: o do ataque");
+        }
         if unknown {
             count("arma sem classe");
         }
@@ -211,7 +217,11 @@ fn each_weapon_in_hand_gives_its_reach_and_its_line() {
         set.insert("habil".into(), json!({"ref": format!("a:{weapon}")}));
         set.insert("inabil".into(), Value::Null);
         set.insert("ativo".into(), json!(true));
-        let attack = ask(&v)["ataques"][0].clone();
+        let n = ask(&v);
+        // Com o arco na mão a peça fica com o alcance do corpo.
+        let piece = if ranged { json!(68) } else { reach.clone() };
+        assert_eq!(n["alcance"], piece, "{weapon}: {n}");
+        let attack = n["ataques"][0].clone();
         assert_eq!(attack["alcance"], reach, "{weapon}: {attack}");
         assert_eq!(attack["distancia"], ranged, "{weapon}: {attack}");
         assert_eq!(attack["recarga"], reload, "{weapon}: {attack}");

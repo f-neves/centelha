@@ -521,9 +521,11 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Faz:** tira da ficha de um personagem, ou de uma criatura do bestiário, os números que a peça do Grid pede. Fica à parte do módulo da mesa: só quem põe uma peça o carrega. A função do servidor ainda não o usa.
 
-**Expõe** (no `wasm32`, pelo `wasm-bindgen`): `numeros_da_ficha(ficha_json)`, nas duas formas da ficha, e `numeros_da_criatura(id)`. As duas devolvem o mesmo JSON: `{"v": 1, "raciocinio", "prontidao", "destreza", "passos": {"batalha", "arranque", "corrida"}, "raio", "altura", "apoio", "fah", "ataques": [{"nome", "regua", "distancia", "recarga", "alcance"}], "avisos"}`, com as medidas em centímetros, ou `{"v": 1, "erro", "detalhe"}`. Os códigos de erro são `ficha_longa_demais`, `ficha_invalida`, `ficha_incompleta`, `ficha_numero_invalido`, `criatura_desconhecida` e `tabelas_invalidas`.
+**Expõe** (no `wasm32`, pelo `wasm-bindgen`): `numeros_da_ficha(ficha_json)`, nas duas formas da ficha, e `numeros_da_criatura(id)`. As duas devolvem o mesmo JSON: `{"v": 1, "raciocinio", "prontidao", "destreza", "passos": {"batalha", "arranque", "corrida"}, "raio", "altura", "apoio", "fah", "alcance", "ataques": [{"nome", "regua", "distancia", "recarga", "alcance"}], "avisos"}`, com as medidas em centímetros, ou `{"v": 1, "erro", "detalhe"}`. Os códigos de erro são `ficha_longa_demais`, `ficha_invalida`, `ficha_incompleta`, `ficha_numero_invalido`, `criatura_desconhecida` e `tabelas_invalidas`.
 
-**Os avisos** são o que a peça não sabe e o Mestre decide: `altura_padrao`, `passos_de_outro_modo` (com `modo`), `sem_ataque`, `ataque_sem_alcance` e `ataque_sem_regua` (com `ataque`), e `corpo_de_um_individuo` (o enxame).
+**O `alcance` da peça** é o do ataque de corpo a corpo que chega mais longe. Quem não tem nenhum (só o arco na mão) fica com o do corpo sozinho. Sai `null`, com o aviso `sem_alcance`, quando falta a medida do corpo ou a conta dá zero.
+
+**Os avisos** são o que a peça não sabe e o Mestre decide: `altura_padrao`, `passos_de_outro_modo` (com `modo`), `sem_ataque`, `sem_alcance`, `ataque_sem_alcance` e `ataque_sem_regua` (com `ataque`), e `corpo_de_um_individuo` (o enxame).
 
 **Os valores provisórios** moram em `piece.rs`: `BASE_RADIUS_CM` (25) e `DEFAULT_HEIGHT_CM` (170).
 

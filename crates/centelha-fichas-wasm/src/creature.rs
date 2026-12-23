@@ -5,6 +5,7 @@ use std::sync::OnceLock;
 
 use centelha_data::bestiary::{AttackClass, Timing};
 use centelha_engine::creature::lifted_weight;
+use centelha_engine::reach::ReachBody;
 use centelha_engine::sheet::overhead_lift;
 use centelha_engine::ticks::{BookLine, creature_line};
 use serde_json::{Map, Value, json};
@@ -63,6 +64,18 @@ impl Tables {
                 number("musculatura")?,
             ),
         };
+        let attacks = c
+            .get("ataques")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .map(|a| self.creature_attack(a))
+            .collect::<Result<Vec<_>, _>>()?;
+        let body = ReachBody {
+            support: Some(text("apoio")),
+            height: Some(number("altura")?),
+            length: c.get("comprimento").and_then(Value::as_f64),
+        };
         Ok(PieceNumbers {
             wits: whole(number("raciocinio")?, "Raciocínio")?,
             alertness: whole(number("prontidao")?, "Prontidão")?,
@@ -78,13 +91,8 @@ impl Tables {
             assumed_height: false,
             swarm: c.get("enxame") == Some(&Value::Bool(true)),
             overhead_lift: kilos(overhead_lift(rules, lifted))?,
-            attacks: c
-                .get("ataques")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .map(|a| self.creature_attack(a))
-                .collect::<Result<_, _>>()?,
+            reach: self.piece_reach(&attacks, &body)?,
+            attacks,
         })
     }
 
