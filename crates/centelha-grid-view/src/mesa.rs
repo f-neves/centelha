@@ -29,6 +29,7 @@ use centelha_grid::{Dir, Point};
 use crate::combat::{self, capital, comma, ids_of, shown_name};
 use crate::scene::{Art, Scene};
 
+mod act;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
 mod links;
@@ -38,6 +39,9 @@ mod tell;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
+pub use act::{
+    Acting, Choice, Form, Sent as Declared, declare_intent, declared_line, give_up_intent,
+};
 #[cfg(any(test, feature = "prova"))]
 pub use fake::{FakeServer, fixture_name};
 pub use links::Link;
@@ -775,7 +779,7 @@ pub fn event_line(k: &EventKind) -> String {
             format!("Peça {piece} reposicionada em ({}, {}).", to.x(), to.y())
         }
         EventKind::Faced { piece, .. } => format!("Peça {piece} virou."),
-        EventKind::Clock(_) => "Relógio: evento da mesa.".to_owned(),
+        EventKind::Clock(e) => act::clock_line(e),
         EventKind::Door {
             wall,
             state,

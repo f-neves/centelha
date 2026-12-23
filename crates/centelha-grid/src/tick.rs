@@ -1325,16 +1325,6 @@ fn settle(
     let n = all.len();
     let mut pushes = Vec::new();
     let moved = |cur: &[Point], i: usize| cur[i] != all[i].pos;
-    let overlapping = |cur: &[Point], a: usize, b: usize| {
-        let (ba, bb) = (&all[a], &all[b]);
-        if !ba.standing || !bb.standing {
-            return false; // quem está de pé pode terminar sobre o caído
-        }
-        match (shape(ba, cur[a]), shape(bb, cur[b])) {
-            (Some(x), Some(y)) => x.overlaps(y),
-            _ => false,
-        }
-    };
     for _ in 0..SETTLE_ROUNDS {
         let before = cur.to_vec();
         for a in 0..n {
@@ -1342,7 +1332,7 @@ fn settle(
                 if !moved(cur, a) && !moved(cur, b) {
                     continue;
                 }
-                if !overlapping(cur, a, b) {
+                if !overlapping(all, cur, a, b) {
                     continue;
                 }
                 let (ba, bb) = (&all[a], &all[b]);
@@ -1398,13 +1388,34 @@ fn settle(
         }),
         "{trails:?}"
     );
-    // o que sobrou: quem ainda invade alguém volta ao começo, até ninguém invadir
+    send_back(all, cur, &mut pushes);
+    pushes
+}
+
+/// Se as duas peças de pé se invadem onde estão. Quem está de pé pode terminar sobre a caída.
+fn overlapping(all: &[Body], cur: &[Point], a: usize, b: usize) -> bool {
+    let (ba, bb) = (&all[a], &all[b]);
+    if !ba.standing || !bb.standing {
+        return false;
+    }
+    match (shape(ba, cur[a]), shape(bb, cur[b])) {
+        (Some(x), Some(y)) => x.overlaps(y),
+        _ => false,
+    }
+}
+
+/// O que sobrou do assentamento: quem ainda invade alguém volta ao começo do Tick, até ninguém invadir. Dos dois de um
+/// par, volta o de menor número que andou, e o par é olhado de novo. Anota em `pushes` quem fez cada uma voltar.
+fn send_back(all: &[Body], cur: &mut [Point], pushes: &mut Vec<(usize, Vec<usize>)>) {
+    let n = all.len();
     loop {
         let mut back = None;
         'pairs: for a in 0..n {
             for b in a + 1..n {
-                if overlapping(cur, a, b) {
-                    back = [(a, b), (b, a)].into_iter().find(|&(i, _)| moved(cur, i));
+                if overlapping(all, cur, a, b) {
+                    back = [(a, b), (b, a)]
+                        .into_iter()
+                        .find(|&(i, _)| cur[i] != all[i].pos);
                     if back.is_some() {
                         break 'pairs;
                     }
@@ -1412,12 +1423,11 @@ fn settle(
             }
         }
         let Some((i, by)) = back else {
-            break;
+            return;
         };
         pushes.push((i, vec![by]));
         cur[i] = all[i].pos;
     }
-    pushes
 }
 
 /// O caminho que a peça fez no Tick, do começo até onde ela está: o que andou, e os trechos a que o assentamento a
@@ -1645,7 +1655,7 @@ fn displace(
 mod tests {
     use super::{
         Body, Field, Point, Support, Track, Trail, Wall, back_off_pair, check_path, displace,
-        open_line,
+        open_line, send_back,
     };
     use proptest::prelude::*;
 
@@ -1657,6 +1667,37 @@ mod tests {
     #[allow(clippy::panic)]
     fn wall(a: Point, b: Point) -> Wall {
         Wall::new(a, b, 0).unwrap_or_else(|_| panic!("muro"))
+    }
+
+    // a volta ao começo, sem voltas de assentamento antes: do par que se invade volta só a de menor número que andou
+    #[test]
+    fn the_first_that_moved_goes_back() {
+        let body = |x: i32| Body {
+            pos: p(x, 0),
+            radius: 25,
+            side: 0,
+            standing: true,
+            overhead_lift: 0,
+            reach: 100,
+            height: 170,
+            support: Support::Biped,
+        };
+        let all = [body(0), body(200), body(400)];
+        let end = |ends: [i32; 3]| {
+            let mut cur = ends.map(|x| p(x, 0));
+            let mut pushes = Vec::new();
+            send_back(&all, &mut cur, &mut pushes);
+            let by: Vec<(usize, usize)> = pushes.iter().map(|(i, q)| (*i, q[0])).collect();
+            (cur.map(Point::x), by)
+        };
+        assert_eq!(end([100, 100, 400]), ([0, 100, 400], vec![(0, 1)]));
+        // a que não andou não volta: volta a outra
+        assert_eq!(end([0, 30, 400]), ([0, 200, 400], vec![(1, 0)]));
+        // a que volta invade a que tomou o lugar dela, que volta também
+        assert_eq!(
+            end([200, 0, 200]),
+            ([0, 200, 400], vec![(0, 2), (1, 0), (2, 1)])
+        );
     }
 
     // o caminho de quem foi posta de lado: a reta direta, se está livre; senão, por onde a peça foi posta

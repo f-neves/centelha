@@ -48,6 +48,13 @@ pub enum News {
     Names {
         version: u64,
     },
+    /// O Mestre encerrou o combate, ou o reabriu: o último lote antes disso, e a versão que o aviso ocupa na conta dos
+    /// nomes, sem mudar nenhum.
+    Closing {
+        closed: bool,
+        batch: u64,
+        version: u64,
+    },
 }
 
 /// A resposta do banco a [`Keeper::ask`].
@@ -63,6 +70,8 @@ pub struct Page {
     pub names_version: u64,
     /// O mapa de agora, se é outro.
     pub map: Option<MapText>,
+    /// O combate está encerrado. Nada, se o banco não disse.
+    pub closed: Option<bool>,
 }
 
 /// O que a tela tem, para o banco mandar só o que falta: o lote, a versão dos nomes e a do mapa.
@@ -106,6 +115,15 @@ pub struct Keeper {
     changed: bool,
     batches: u32,
     trails: Vec<Trail>,
+    /// O que se sabe do encerramento: vale o de versão maior, e só depois do último lote antes dele.
+    closing: Option<Closing>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Closing {
+    closed: bool,
+    batch: u64,
+    version: u64,
 }
 
 impl Keeper {
@@ -120,6 +138,33 @@ impl Keeper {
             changed: true,
             batches: 0,
             trails: Vec::new(),
+            closing: None,
+        }
+    }
+
+    /// O que o banco disse do encerramento ao abrir. Nada, se ele não disse.
+    #[must_use]
+    pub fn closed_as(mut self, closed: Option<bool>) -> Self {
+        self.told(closed);
+        self
+    }
+
+    /// O combate está encerrado, e a tela já mostra o último lote dele. Sem saber, não.
+    pub fn closed(&self) -> bool {
+        self.closing
+            .is_some_and(|c| c.closed && c.batch <= self.at.batch)
+    }
+
+    /// O banco disse, na versão que a tela tem agora.
+    fn told(&mut self, closed: Option<bool>) {
+        if let Some(closed) = closed
+            && self.closing.is_none_or(|c| c.version <= self.at.names)
+        {
+            self.closing = Some(Closing {
+                closed,
+                batch: 0,
+                version: self.at.names,
+            });
         }
     }
 
@@ -171,6 +216,31 @@ impl Keeper {
                     need => need,
                 }
             }
+            // o aviso velho: o banco, ou outro aviso, já disse mais
+            News::Closing { version, .. } if self.closing.is_some_and(|c| version <= c.version) => {
+                Need::Nothing
+            }
+            News::Closing {
+                closed,
+                batch,
+                version,
+            } => {
+                self.closing = Some(Closing {
+                    closed,
+                    batch,
+                    version,
+                });
+                // o aviso ocupa um número da conta dos nomes: o seguinte ao que a tela tem não esconde nome nenhum
+                let next = version == self.at.names + 1;
+                if next {
+                    self.at.names = version;
+                }
+                if batch > self.at.batch || version > self.at.names {
+                    Need::Ask
+                } else {
+                    Need::Nothing
+                }
+            }
             News::Names { version } if version <= self.at.names => Need::Nothing,
             News::Names { .. } => Need::Ask,
         }
@@ -210,6 +280,9 @@ impl Keeper {
                 self.seat.names.clone_from(names);
                 self.changed = true;
             }
+        }
+        if !page.more && page.names_version >= self.at.names {
+            self.told(page.closed);
         }
         if page.more {
             // sem andar nada, pedir de novo não acabaria nunca
@@ -602,6 +675,129 @@ mod tests {
         let mut lost = first();
         assert_eq!(lost.hear(news(&batch)), Need::Ask);
         assert_eq!(reply(&mut lost, &Page::default()), Need::Reopen);
+    }
+
+    /// O aviso de encerrar e reabrir: vale o de versão maior, a tela só se fecha depois do último lote, e o número que ele
+    /// ocupa na conta dos nomes não faz a tela perguntar à toa.
+    #[test]
+    fn the_closing_counts_by_version_and_waits_for_its_last_batch() {
+        let all = party();
+        let said = |closed, batch, version| News::Closing {
+            closed,
+            batch,
+            version,
+        };
+        let mut k = first();
+        assert!(!k.closed());
+        assert_eq!(k.hear(said(true, 0, 1)), Need::Nothing);
+        assert_eq!((k.closed(), k.ask().names), (true, 1));
+        // o lote seguinte, com a mesma conta, não pede nada
+        let after = News::Batch {
+            number: 1,
+            hash: all[0].hash.clone(),
+            names: 1,
+            text: Some(all[0].text.clone()),
+        };
+        assert_eq!(k.hear(after), Need::Nothing);
+        // o reabrir, e o aviso velho que chega depois dele
+        assert_eq!(k.hear(said(false, 1, 2)), Need::Nothing);
+        assert_eq!(k.hear(said(true, 0, 1)), Need::Nothing);
+        assert!(!k.closed());
+        // atrás do último lote: pede, e só se fecha com ele na tela
+        assert_eq!(k.hear(said(true, 2, 3)), Need::Ask);
+        assert!(!k.closed());
+        assert_eq!(k.hear(news(&all[1])), Need::Nothing);
+        assert!(k.closed());
+        // um número pulado é um nome que se perdeu: pede, e não o dá por lido
+        assert_eq!(k.hear(said(false, 2, 5)), Need::Ask);
+        assert_eq!((k.closed(), k.ask().names), (false, 3));
+        // uma resposta de antes do aviso pulado não o desfaz; a de depois dele, com o que falta, diz de novo
+        let page = |closed, names_version| Page {
+            closed: Some(closed),
+            names_version,
+            names: Some(Vec::new()),
+            ..Page::default()
+        };
+        assert_eq!(reply(&mut k, &page(true, 4)), Need::Nothing);
+        assert!(!k.closed());
+        assert_eq!(reply(&mut k, &page(true, 6)), Need::Nothing);
+        assert_eq!((k.closed(), k.ask().names), (true, 6));
+    }
+
+    /// A resposta que diz "encerrado" com lotes ainda por vir não fecha a tela: só a última página fecha.
+    #[test]
+    fn a_page_with_more_to_come_does_not_close_the_screen() {
+        let all = party();
+        let mut k = first();
+        let of = |list: &[BatchText], more| Page {
+            more,
+            closed: Some(true),
+            ..page(list)
+        };
+        assert_eq!(reply(&mut k, &of(&all[..2], true)), Need::Ask);
+        assert!(!k.closed(), "faltam lotes");
+        assert_eq!(reply(&mut k, &of(&all[2..], false)), Need::Nothing);
+        assert!(k.closed());
+    }
+
+    /// O nome mudou, o Mestre encerrou logo depois, e os dois avisos chegam trocados: o do nome, de número menor, não se perde.
+    #[test]
+    fn the_name_change_that_comes_after_the_closing_is_not_lost() {
+        let mut k = first();
+        let shut = News::Closing {
+            closed: true,
+            batch: 0,
+            version: 2,
+        };
+        assert_eq!(k.hear(shut), Need::Ask);
+        assert_eq!((k.closed(), k.ask().names), (true, 0), "o 1 não foi lido");
+        // enquanto a resposta não vem, o aviso do nome ainda pede
+        assert_eq!(k.hear(News::Names { version: 1 }), Need::Ask);
+        // a resposta que saiu antes do nome não o dá por lido
+        let of = |names: Option<&str>, names_version| Page {
+            names: names.map(|n| vec![(5, n.to_owned())]),
+            names_version,
+            closed: Some(names_version == 2),
+            ..Page::default()
+        };
+        assert_eq!(reply(&mut k, &of(None, 0)), Need::Nothing);
+        assert_eq!((k.closed(), k.ask().names), (true, 0));
+        assert_eq!(reply(&mut k, &of(Some("Corvo"), 2)), Need::Nothing);
+        assert_eq!(k.take().unwrap().seat.names, vec![(5, "Corvo".to_owned())]);
+        assert_eq!((k.closed(), k.ask().names), (true, 2));
+        // só então o aviso atrasado não diz mais nada
+        assert_eq!(k.hear(News::Names { version: 1 }), Need::Nothing);
+    }
+
+    /// Quem diz é o banco, na versão dele. O de antes do aviso não diz, e isso não abre nem fecha nada.
+    #[test]
+    fn the_database_says_if_it_is_closed_and_its_silence_says_nothing() {
+        let of = |closed, names_version| Page {
+            closed,
+            names_version,
+            ..Page::default()
+        };
+        assert!(first().closed_as(Some(true)).closed());
+        assert!(!first().closed_as(None).closed());
+        let mut k = first();
+        assert_eq!(reply(&mut k, &of(Some(true), 0)), Need::Nothing);
+        assert!(k.closed());
+        assert_eq!(reply(&mut k, &of(None, 0)), Need::Nothing);
+        assert!(k.closed());
+        assert_eq!(reply(&mut k, &of(Some(false), 0)), Need::Nothing);
+        assert!(!k.closed());
+        // a resposta de antes do aviso não o desfaz
+        let asked = k.ask();
+        let shut = News::Closing {
+            closed: true,
+            batch: 0,
+            version: 1,
+        };
+        assert_eq!(k.hear(shut), Need::Nothing);
+        assert_eq!(k.answer(asked, &of(Some(false), 0)), Need::Nothing);
+        assert!(k.closed());
+        assert_eq!(reply(&mut k, &of(Some(false), 1)), Need::Nothing);
+        assert!(!k.closed());
     }
 
     /// O pedido saiu, e o canal entregou o lote que abre a porta antes de a resposta chegar: ela é de antes, e não diz que
