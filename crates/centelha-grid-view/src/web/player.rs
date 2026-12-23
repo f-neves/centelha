@@ -3,7 +3,8 @@
 //!
 //! A tela abre ([`open`]) e se refaz a cada novidade ([`show`]): a cena, as marcas do que foi visto por último, a fita e
 //! de quem é cada peça. A peça cujo caminho se sabe anda por ele; as outras aparecem no lugar novo.
-//! `window.centelhaJogador` (`estado()` e `peca(id)`) é para a P2; o pacote de prova tem também `hash()`.
+//! `window.centelhaJogador` (`estado()` e `peca(id)`) é para a P2; o pacote de prova tem também
+//! `hashDaVista()`.
 
 use std::cell::RefCell;
 
@@ -195,7 +196,7 @@ fn expose(win: &Window) {
 fn expose_hash(obj: &Object) {
     let hash =
         Closure::<dyn Fn() -> String>::new(|| with(|a| a.seat.hash_text()).unwrap_or_default());
-    let _ = Reflect::set(obj, &JsValue::from_str("hash"), hash.as_ref());
+    let _ = Reflect::set(obj, &JsValue::from_str("hashDaVista"), hash.as_ref());
     hash.forget();
 }
 

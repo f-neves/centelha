@@ -140,7 +140,9 @@ impl Keeper {
     /// O que chegou pelo canal.
     pub fn hear(&mut self, news: News) -> Need {
         match news {
+            // o repetido vem antes de tudo, com ou sem o texto
             News::Map { version, .. } if version <= self.at.map => Need::Nothing,
+            News::Batch { number, .. } if number <= self.at.batch => Need::Nothing,
             News::Map { text: None, .. } | News::Batch { text: None, .. } => Need::Ask,
             News::Map {
                 version,
@@ -157,7 +159,6 @@ impl Keeper {
                 }
                 self.settle()
             }
-            News::Batch { number, .. } if number <= self.at.batch => Need::Nothing,
             News::Batch {
                 number,
                 hash,
@@ -175,10 +176,16 @@ impl Keeper {
         }
     }
 
-    /// A resposta do banco. O que chegou pelo canal enquanto ela vinha não atrapalha: o repetido não faz nada.
-    pub fn answer(&mut self, page: &Page) -> Need {
+    /// A resposta do banco ao pedido `asked`. O que chegou pelo canal enquanto ela vinha não atrapalha: o repetido não
+    /// faz nada, e a resposta velha não serve para concluir que falta algo sem conserto.
+    pub fn answer(&mut self, asked: Ask, page: &Page) -> Need {
+        let hopeless = if self.at == asked {
+            Need::Reopen
+        } else {
+            Need::Ask
+        };
         if page.restart {
-            return Need::Reopen;
+            return hopeless;
         }
         if let Some(map) = &page.map
             && map.version > self.at.map
@@ -209,12 +216,12 @@ impl Keeper {
             return if self.at.batch > from {
                 Need::Ask
             } else {
-                Need::Reopen
+                hopeless
             };
         }
         match self.settle() {
             // o banco acabou de dizer tudo, e ainda não casa
-            Need::Ask => Need::Reopen,
+            Need::Ask => hopeless,
             need => need,
         }
     }
@@ -334,6 +341,11 @@ mod tests {
         )
     }
 
+    /// A resposta ao pedido que a tela faria agora.
+    fn reply(k: &mut Keeper, page: &Page) -> Need {
+        k.answer(k.ask(), page)
+    }
+
     fn news(b: &BatchText) -> News {
         News::Batch {
             number: b.number,
@@ -367,7 +379,7 @@ mod tests {
         assert_eq!(k.seat().hash_text(), hash);
         // os mesmos lotes de uma vez, pela resposta do banco
         let mut at_once = first();
-        assert_eq!(at_once.answer(&page(&all)), Need::Nothing);
+        assert_eq!(reply(&mut at_once, &page(&all)), Need::Nothing);
         assert_eq!(at_once.seat().hash_text(), hash);
         assert_eq!(at_once.ask().batch, all.len() as u64);
         assert_eq!(at_once.take().unwrap().trails, Vec::new());
@@ -383,16 +395,16 @@ mod tests {
         assert!(k.take().is_none());
         assert_eq!(k.ask().batch, 0);
         // a resposta traz os dois; o 1 que o canal traz depois é repetido
-        assert_eq!(k.answer(&page(&all[..2])), Need::Nothing);
+        assert_eq!(reply(&mut k, &page(&all[..2])), Need::Nothing);
         assert_eq!(k.hear(news(&all[0])), Need::Nothing);
         assert_eq!(k.hear(news(&all[1])), Need::Nothing);
         assert_eq!(k.ask().batch, 2);
         // a resposta que chega atrasada, com o que o canal já trouxe
         assert_eq!(k.hear(news(&all[2])), Need::Nothing);
-        assert_eq!(k.answer(&page(&all[..4])), Need::Nothing);
+        assert_eq!(reply(&mut k, &page(&all[..4])), Need::Nothing);
         assert_eq!(k.ask().batch, 4);
         // a resposta com buraco, ou que começa adiante
-        assert_eq!(k.answer(&page(&all[5..6])), Need::Reopen);
+        assert_eq!(reply(&mut k, &page(&all[5..6])), Need::Reopen);
         // sem o texto, busca
         let bare = News::Batch {
             number: 5,
@@ -402,6 +414,14 @@ mod tests {
         };
         assert_eq!(k.hear(bare), Need::Ask);
         assert_eq!(k.ask().batch, 4);
+        // o repetido sem o texto também não faz nada
+        let again = News::Batch {
+            number: 4,
+            hash: all[3].hash.clone(),
+            names: 0,
+            text: None,
+        };
+        assert_eq!(k.hear(again), Need::Nothing);
     }
 
     #[test]
@@ -424,7 +444,7 @@ mod tests {
             let mut k = first();
             k.take();
             assert_eq!(k.hear(news(&bad)), Need::Reopen, "{bad:?}");
-            assert_eq!(k.answer(&page(&[bad])), Need::Reopen);
+            assert_eq!(reply(&mut k, &page(&[bad])), Need::Reopen);
             assert!(k.take().is_none());
             assert_eq!(k.ask().batch, 0);
         }
@@ -433,7 +453,7 @@ mod tests {
             restart: true,
             ..Page::default()
         };
-        assert_eq!(k.answer(&restart), Need::Reopen);
+        assert_eq!(reply(&mut k, &restart), Need::Reopen);
     }
 
     #[test]
@@ -444,9 +464,9 @@ mod tests {
             more: true,
             ..page(list)
         };
-        assert_eq!(k.answer(&some(&all[..3])), Need::Ask);
-        assert_eq!(k.answer(&some(&all[..3])), Need::Reopen);
-        assert_eq!(k.answer(&page(&all[3..])), Need::Nothing);
+        assert_eq!(reply(&mut k, &some(&all[..3])), Need::Ask);
+        assert_eq!(reply(&mut k, &some(&all[..3])), Need::Reopen);
+        assert_eq!(reply(&mut k, &page(&all[3..])), Need::Nothing);
     }
 
     #[test]
@@ -462,10 +482,10 @@ mod tests {
             names_version: version,
             ..Page::default()
         };
-        assert_eq!(k.answer(&named(2, "Lobo")), Need::Nothing);
+        assert_eq!(reply(&mut k, &named(2, "Lobo")), Need::Nothing);
         assert_eq!(k.ask().names, 2);
         assert_eq!(k.take().unwrap().seat.names, vec![(5, "Lobo".to_owned())]);
-        assert_eq!(k.answer(&named(1, "Velho")), Need::Nothing);
+        assert_eq!(reply(&mut k, &named(1, "Velho")), Need::Nothing);
         assert!(k.take().is_none());
         assert_eq!(k.ask().names, 2);
         // o lote que diz que há nome novo entra, e pede os nomes
@@ -546,7 +566,7 @@ mod tests {
             }),
             ..Page::default()
         };
-        assert_eq!(late.answer(&with_map), Need::Nothing);
+        assert_eq!(reply(&mut late, &with_map), Need::Nothing);
         assert_eq!((doors(&late), late.torn()), ((was.0 + 1, was.1 + 1), false));
         assert!(late.take().is_some());
         // tudo numa resposta só: o mapa vem antes do lote que o usa
@@ -555,12 +575,80 @@ mod tests {
             batches: vec![batch.clone()],
             ..with_map
         };
-        assert_eq!(both.answer(&all_in), Need::Nothing);
+        assert_eq!(reply(&mut both, &all_in), Need::Nothing);
         assert_eq!(doors(&both), (was.0 + 1, was.1 + 1));
         // o banco diz que não há mapa novo, e não casa: abre de novo
         let mut lost = first();
         assert_eq!(lost.hear(news(&batch)), Need::Ask);
-        assert_eq!(lost.answer(&Page::default()), Need::Reopen);
+        assert_eq!(reply(&mut lost, &Page::default()), Need::Reopen);
+    }
+
+    /// O pedido saiu, e o canal entregou o lote que abre a porta antes de a resposta chegar: ela é de antes, e não diz que
+    /// falta algo sem conserto.
+    #[test]
+    fn an_old_answer_asks_again_instead_of_opening_again() {
+        for old in [
+            Page::default(),
+            Page {
+                more: true,
+                ..Page::default()
+            },
+            Page {
+                restart: true,
+                ..Page::default()
+            },
+        ] {
+            let mut k = first();
+            let (batch, text) = revealed(&k);
+            let asked = k.ask();
+            assert_eq!(k.hear(news(&batch)), Need::Ask);
+            assert!(k.torn());
+            assert_eq!(k.answer(asked, &old), Need::Ask);
+            // a resposta ao pedido novo traz o mapa
+            let with_map = Page {
+                map: Some(MapText {
+                    version: 2,
+                    since: 1,
+                    text,
+                }),
+                ..Page::default()
+            };
+            assert_eq!(reply(&mut k, &with_map), Need::Nothing);
+            assert!(!k.torn());
+        }
+    }
+
+    /// Dois mapas fora de ordem, pelo canal e pela resposta atrasada: vale o mais novo.
+    #[test]
+    fn an_older_map_never_replaces_a_newer_one() {
+        let (old, new) = (map("47"), map("revelada"));
+        let of = |version, text: &str| News::Map {
+            version,
+            since: 1,
+            text: Some(text.to_owned()),
+        };
+        let late = Page {
+            map: Some(MapText {
+                version: 2,
+                since: 1,
+                text: old.clone(),
+            }),
+            ..Page::default()
+        };
+        for by_channel in [true, false] {
+            let mut k = first();
+            let (batch, _) = revealed(&k);
+            let asked = k.ask();
+            assert_eq!(k.hear(of(3, &new)), Need::Nothing);
+            if by_channel {
+                assert_eq!(k.hear(of(2, &old)), Need::Nothing);
+            } else {
+                assert_eq!(k.answer(asked, &late), Need::Nothing);
+            }
+            assert_eq!(k.ask().map, 3);
+            assert_eq!(k.hear(news(&batch)), Need::Nothing);
+            assert_eq!(k.seat().map(), &Map::from_json(&new).unwrap());
+        }
     }
 
     #[test]
@@ -583,7 +671,7 @@ mod tests {
             }),
             ..Page::default()
         };
-        assert_eq!(k.answer(&page), Need::Reopen);
+        assert_eq!(reply(&mut k, &page), Need::Reopen);
         assert_eq!(k.ask().map, 1);
     }
 
@@ -615,7 +703,7 @@ mod tests {
         let mut two = first();
         two.take();
         let i = all.iter().position(|b| b.text.contains("movida")).unwrap();
-        two.answer(&page(&all[..i]));
+        reply(&mut two, &page(&all[..i]));
         two.hear(news(&all[i]));
         assert_eq!(two.take().unwrap().trails, Vec::new());
     }

@@ -169,11 +169,11 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         let mut reopened = 0;
         loop {
             self.again.set(false);
-            let page = match self.page().await {
+            let (asked, page) = match self.page().await {
                 Ok(p) => p,
                 Err(why) => return Outcome::Failed(why),
             };
-            let need = self.keeper.borrow_mut().answer(&page);
+            let need = self.keeper.borrow_mut().answer(asked, &page);
             show();
             match need {
                 Need::Nothing if self.again.get() => {}
@@ -196,7 +196,8 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         }
     }
 
-    async fn page(&self) -> Result<Page, String> {
+    /// O pedido do que falta, e a resposta dele.
+    async fn page(&self) -> Result<(Ask, Page), String> {
         let token = self.session.token().await?;
         let at = self.keeper.borrow().ask();
         let r = self
@@ -208,6 +209,6 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
                 at,
             ))
             .await?;
-        read_page(&r)
+        read_page(&r).map(|page| (at, page))
     }
 }

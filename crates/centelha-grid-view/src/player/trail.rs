@@ -36,7 +36,8 @@ pub(super) fn trails(before: &View, batch: &ViewBatch, after: &View) -> Vec<Trai
             });
             let via = match told {
                 Some(path) => path,
-                None if closed => ordered(was, now.pos)?,
+                // a peça parada não anda, mesmo com ordem
+                None if closed && was.pos != now.pos => ordered(was, now.pos)?,
                 None => return None,
             };
             let fits =
@@ -144,5 +145,54 @@ mod tests {
             speed: 250,
         };
         assert_eq!(go(Some(follow), p(150, 100)), None);
+    }
+
+    /// O que não foi andado não se anima: a peça reposicionada, mesmo com uma ordem que passaria por ali, e a `movida`
+    /// cujas pontas não são o lugar de antes e o de depois.
+    #[test]
+    fn what_was_not_walked_is_not_shown_walking() {
+        use super::super::tests::fixture;
+        let view = fixture("lotes/17.json")["vista_anterior"].to_string();
+        let mut before = centelha_grid::board::wire::view_from_json(&view).unwrap();
+        let i = before.pieces.iter().position(|p| p.own.is_some()).unwrap();
+        let (from, middle, end) = (p(100, 100), p(150, 100), p(200, 100));
+        before.pieces[i].pos = from;
+        before.pieces[i].own.as_mut().unwrap().order = Some(Order::GoTo {
+            dest: end,
+            speed: 250,
+            jump: false,
+        });
+        let piece = before.pieces[i].piece;
+        let mut after = before.clone();
+        after.pieces[i].pos = middle;
+        let batch = |narration| ViewBatch::Diff {
+            audience: before.audience,
+            changes: Vec::new(),
+            narration,
+        };
+        let closed = || EventKind::TickClosed {
+            tick: 1,
+            positions: Vec::new(),
+            refused: Vec::new(),
+            drops: Vec::new(),
+        };
+        let walked = |path| EventKind::Moved {
+            piece,
+            path,
+            cost: 0,
+        };
+        let shown = |narration| trails(&before, &batch(narration), &after);
+        // com o Tick fechado, a ordem explica o lugar novo; sem ele, não
+        let by_order = vec![Trail {
+            piece,
+            via: vec![from, middle],
+        }];
+        assert_eq!(shown(vec![closed()]), by_order);
+        assert_eq!(shown(Vec::new()), Vec::new());
+        // a `movida` que casa, e as que não casam numa ponta ou na outra
+        assert_eq!(shown(vec![walked(vec![from, middle])]), by_order);
+        for path in [vec![from, end], vec![end, middle], vec![middle]] {
+            assert_eq!(shown(vec![walked(path)]), Vec::new());
+        }
     }
 }
