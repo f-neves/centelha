@@ -66,7 +66,8 @@ try {
   if (!versao) throw new Error('o runtime não subiu');
   const pede = async (c) => {
     const antes = memoria();
-    const r = await fetch(`http://127.0.0.1:${PORTA}/${c.funcao}`, { method: 'POST', body: c.corpo });
+    // Sem compressão: o `main` repassa o corpo como veio do trabalhador, sem o cabeçalho que a diria.
+    const r = await fetch(`http://127.0.0.1:${PORTA}/${c.funcao}`, { method: 'POST', body: c.corpo, headers: { 'accept-encoding': 'identity' } });
     const texto = await r.text();
     if (r.status !== 200) throw new Error(`${c.rotulo}: ${r.status} ${texto.slice(0, 400)}`);
     const corpo = JSON.parse(texto);
