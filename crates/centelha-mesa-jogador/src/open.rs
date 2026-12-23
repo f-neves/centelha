@@ -2,7 +2,7 @@
 //! mesa" e "O mapa dos jogadores"). Tudo vem de uma foto só do banco. O campo que a tela não conhece não é lido nem
 //! aparece em lugar nenhum.
 
-use centelha_grid_view::player::{Broken, Seat};
+use centelha_grid_view::player::{Ask, Broken, Keeper, Seat};
 use centelha_mesa_rede::endpoint::{Endpoint, rpc};
 use centelha_mesa_rede::session::{SESSION_OVER, Session};
 use centelha_supabase::{Request, Response, SessionStorage, Transport};
@@ -40,7 +40,7 @@ pub enum Closed {
 /// # Errors
 ///
 /// Por que não há combate para mostrar.
-pub fn read_open(r: &Response) -> Result<Seat, Closed> {
+pub fn read_open(r: &Response) -> Result<Keeper, Closed> {
     let v = serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null);
     let why = |t: &str| Closed::Why(t.to_owned());
     match r.status {
@@ -54,21 +54,30 @@ pub fn read_open(r: &Response) -> Result<Seat, Closed> {
         }
     }
     let (view, map) = (&v["vista"], &v["mapa"]);
+    let map_version = map["m"].clone();
     if view.is_null() || map.is_null() {
         return Err(Closed::NotStarted);
     }
     let torn = || why("O combate não abriu: a resposta do servidor não é a esperada.");
     let text = |v: &Value| v.as_str().map(str::to_owned).ok_or_else(torn);
     let (view, hash, map) = (text(view)?, text(&v["hash_visao"])?, text(&map["t"])?);
+    let number = |v: &Value| v.as_u64().ok_or_else(torn);
+    let at = Ask {
+        batch: number(&v["aseq"])?,
+        names: number(&v["nseq"])?,
+        map: number(&map_version)?,
+    };
     let me = v["eu"].as_u64().and_then(|n| u32::try_from(n).ok());
-    Seat::open(&view, &hash, &map, me, read_names(&v["aparencias"])).map_err(|e| match e {
-        Broken::Hash | Broken::Doors => Closed::Mismatch,
-        Broken::Unread(t) => Closed::Why(format!("O combate não abriu: {t}.")),
-    })
+    Seat::open(&view, &hash, &map, me, read_names(&v["aparencias"]))
+        .map(|seat| Keeper::new(seat, at))
+        .map_err(|e| match e {
+            Broken::Hash | Broken::Doors => Closed::Mismatch,
+            Broken::Unread(t) => Closed::Why(format!("O combate não abriu: {t}.")),
+        })
 }
 
 /// Os nomes que o Mestre deu, pelo número da vista. A peça sem nome fica de fora.
-fn read_names(list: &Value) -> Vec<(u32, String)> {
+pub(crate) fn read_names(list: &Value) -> Vec<(u32, String)> {
     list.as_array()
         .into_iter()
         .flatten()
@@ -85,14 +94,14 @@ fn read_names(list: &Value) -> Vec<(u32, String)> {
 /// # Errors
 ///
 /// Por que não há combate para mostrar.
-pub async fn open<T: Transport, S: SessionStorage>(s: &Session<T, S>) -> Result<Seat, Closed> {
+pub async fn open<T: Transport, S: SessionStorage>(s: &Session<T, S>) -> Result<Keeper, Closed> {
     match once(s).await {
         Err(Closed::Mismatch) => once(s).await,
         other => other,
     }
 }
 
-async fn once<T: Transport, S: SessionStorage>(s: &Session<T, S>) -> Result<Seat, Closed> {
+async fn once<T: Transport, S: SessionStorage>(s: &Session<T, S>) -> Result<Keeper, Closed> {
     let fail = |why: String| Closed::Why(format!("O combate não abriu: {why}."));
     let token = s.token().await.map_err(fail)?;
     let r = s

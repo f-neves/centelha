@@ -1,8 +1,10 @@
 //! A tela do combate do lado do jogador, `mesa/jogador/` (tarefa 145): o palco comum com o combate que a vista do grupo
 //! descreve (`crate::player`). Só o pacote `centelha-mesa-jogador` a liga (feature `jogador`).
 //!
-//! Nesta fatia a tela abre e mostra: a cena, as marcas do que foi visto por último, a fita e de quem é cada peça.
-//! `window.centelhaJogador` (`estado()`, `tela(x, y)` e `peca(id)`) é para a P2.
+//! A tela abre ([`open`]) e se refaz a cada novidade ([`show`]): a cena, as marcas do que foi visto por último, a fita e
+//! de quem é cada peça. A peça cujo caminho se sabe anda por ele; as outras aparecem no lugar novo.
+//! `window.centelhaJogador` (`estado()` e `peca(id)`) é para a P2; o pacote de prova tem também
+//! `hashDaVista()`.
 
 use std::cell::RefCell;
 
@@ -10,17 +12,16 @@ use js_sys::{Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::{
-    Document, Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent,
-    Window,
+    Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
-use super::stage::{Stage, StageIds, on_frame};
+use super::stage::{Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen};
 use crate::combat::{fita_columns, json_quoted};
 use crate::ids::player as ids;
 use crate::num::fixed;
 use crate::pick::Hit;
-use crate::player::Seat;
+use crate::player::{Draw, Seat};
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
@@ -28,6 +29,8 @@ const FITA_TICKS: u32 = 12;
 struct Player {
     stage: Stage,
     seat: Seat,
+    /// O que chegou com peças andando na tela: entra quando elas param.
+    next: Option<Seat>,
     /// Os rótulos das marcas, na ordem de [`Seat::marks`].
     marks: Vec<HtmlElement>,
     fita_el: Option<Element>,
@@ -78,6 +81,7 @@ pub fn open(seat: Seat) {
     let app = Player {
         stage,
         seat,
+        next: None,
         marks: Vec::new(),
         fita_el: by_id(&doc, ids::FITA),
         selected_el: by_id(&doc, ids::SELECTED),
@@ -92,7 +96,7 @@ pub fn open(seat: Seat) {
     expose(&win);
     with(|a| {
         a.stage.read_size();
-        a.draw_marks(&doc);
+        a.draw_marks();
         a.refresh_panels();
         a.stage.request();
     });
@@ -101,6 +105,28 @@ pub fn open(seat: Seat) {
     }
     if let Some(e) = by_id(&doc, ids::STAGE) {
         let _ = e.set_attribute("data-pronto", "");
+    }
+}
+
+/// Mostra o que mudou no combate.
+pub fn show(draw: Draw) {
+    with(|a| {
+        if a.stage.moving() {
+            a.next = Some(draw.seat);
+        } else {
+            a.replace(draw);
+        }
+    });
+}
+
+/// O aviso discreto da rede: o texto, ou nada para tirá-lo.
+pub fn net_note(text: Option<&str>) {
+    if let Some(e) = web_sys::window()
+        .and_then(|w| w.document())
+        .and_then(|d| by_id(&d, ids::NET_NOTE))
+    {
+        e.set_text_content(text);
+        let _ = e.toggle_attribute_with_force("hidden", text.is_none());
     }
 }
 
@@ -160,13 +186,55 @@ fn expose(win: &Window) {
     });
     set("peca", peca.as_ref());
     peca.forget();
+    #[cfg(feature = "prova")]
+    expose_hash(&obj);
     let _ = Reflect::set(win, &JsValue::from_str("centelhaJogador"), &obj);
 }
 
+/// O hash da vista à mostra, só no pacote de prova: a página publicada não o dá a ninguém.
+#[cfg(feature = "prova")]
+fn expose_hash(obj: &Object) {
+    let hash =
+        Closure::<dyn Fn() -> String>::new(|| with(|a| a.seat.hash_text()).unwrap_or_default());
+    let _ = Reflect::set(obj, &JsValue::from_str("hashDaVista"), hash.as_ref());
+    hash.forget();
+}
+
 impl Player {
+    /// Troca o combate à mostra, mantendo a escolha e a câmera.
+    fn replace(&mut self, draw: Draw) {
+        let chosen = self.stage.selected_id();
+        let (mut scene, ids) = draw.seat.scene(&[]);
+        scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
+        let walks = draw
+            .trails
+            .into_iter()
+            .filter_map(|t| {
+                Some(Walk {
+                    piece: ids.iter().position(|&n| n == t.piece)?,
+                    via: t.via.iter().map(|p| (p.x(), p.y())).collect(),
+                })
+            })
+            .collect();
+        let walls = self.seat.walls_differ(&draw.seat);
+        self.seat = draw.seat;
+        self.stage.replace(scene, ids, walks, walls);
+        self.draw_marks();
+        self.refresh_panels();
+        self.stage.request();
+    }
+
     fn frame(&mut self, ts: f64) {
         if !self.stage.begin(ts) {
             return;
+        }
+        if !self.stage.moving()
+            && let Some(seat) = self.next.take()
+        {
+            self.replace(Draw {
+                seat,
+                trails: Vec::new(),
+            });
         }
         self.stage.draw(&[]);
         self.place_marks();
@@ -187,11 +255,12 @@ impl Player {
     }
 
     /// Os rótulos das marcas, por cima do canvas.
-    fn draw_marks(&mut self, doc: &Document) {
+    fn draw_marks(&mut self) {
         for l in self.marks.drain(..) {
             l.remove();
         }
-        let Some(layer) = self.stage.labels_layer() else {
+        let (Some(layer), Some(doc)) = (self.stage.labels_layer(), self.stage.win.document())
+        else {
             return;
         };
         for (_, text, _) in self.seat.marks() {
@@ -300,9 +369,9 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"hash\":\"{}\",\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"assistindo\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"assistindo\":{}}}",
             self.stage.drawing(),
-            self.seat.hash_text(),
+            self.stage.moving(),
             self.seat.board().clock().tick(),
             pieces.join(","),
             marks.join(","),

@@ -52,7 +52,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             <div class="grid-topo">
                 <h1>{TITLE}</h1>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
-                <p class="grid-aviso" role="note">"Versão de teste: a página ainda não se atualiza sozinha. Recarregue para ver o que mudou."</p>
+                <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <div class="grid-ordens">
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>

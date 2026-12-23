@@ -16,6 +16,8 @@ const PLACES: &[(&str, usize)] = &[
     ("crates/centelha-grid-view/src/web/mesa.rs", 1),
     // a chamada dele, antes de abrir o combate de verdade
     ("crates/centelha-mesa-combate/src/browser.rs", 1),
+    // o hash da vista do jogador: a função e a chamada dela
+    ("crates/centelha-grid-view/src/web/player.rs", 2),
 ];
 /// As formas aceitas no código, sem os espaços.
 const FORMS: &[&str] = &[
@@ -28,10 +30,15 @@ const LINES: &[(&str, &str, &str)] = &[
     (
         "crates/centelha-grid-view/Cargo.toml",
         "[features]",
-        "prova=[\"mestre\"]",
+        "prova=[]",
     ),
     (
         "crates/centelha-mesa-combate/Cargo.toml",
+        "[features]",
+        "prova=[\"centelha-grid-view/prova\"]",
+    ),
+    (
+        "crates/centelha-mesa-jogador/Cargo.toml",
         "[features]",
         "prova=[\"centelha-grid-view/prova\"]",
     ),
@@ -186,6 +193,7 @@ mod tests {
     const GOOD: &str = "#[cfg(feature = \"prova\")]\nif opened() {}\n";
     const VIEW: &str = "crates/centelha-grid-view/Cargo.toml";
     const COMBAT: &str = "crates/centelha-mesa-combate/Cargo.toml";
+    const PLAYER: &str = "crates/centelha-mesa-jogador/Cargo.toml";
 
     /// O arquivo de código, ou o manifesto, passa sem nada a dizer.
     fn code_ok(rel: &str, text: &str) -> bool {
@@ -254,7 +262,7 @@ mod tests {
 
     #[test]
     fn a_manifest_that_turns_on_anything_else_is_refused() {
-        for rel in [VIEW, COMBAT] {
+        for rel in [VIEW, COMBAT, PLAYER] {
             assert_eq!(
                 manifest_problems(rel, &manifest(rel, "", "")),
                 Vec::<String>::new()
@@ -265,17 +273,13 @@ mod tests {
         }
         let (view, combat) = (LINES[0].2, LINES[1].2);
         for (rel, line, bad) in [
-            (VIEW, view, "prova = [\"mestre\", \"glam\"]"),
-            (VIEW, view, "prova = [\"mestre\", \"dep:glam\"]"),
-            (
-                VIEW,
-                view,
-                "prova = [\"mestre\", \"so_prova\"]\nso_prova = []",
-            ),
+            (VIEW, view, "prova = [\"glam\"]"),
+            (VIEW, view, "prova = [\"dep:glam\"]"),
+            (VIEW, view, "prova = [\"so_prova\"]\nso_prova = []"),
             (VIEW, view, "prova = [\n  \"mestre\",\n  \"glam\",\n]"),
-            (VIEW, view, "prova = []"),
-            (VIEW, view, "prova = [\"mestre\"]\ndefault = [\"prova\"]"),
-            (VIEW, view, "prova = [\"mestre\"]\ndefault = ['prova']"),
+            (VIEW, view, "prova = [\"mestre\"]"),
+            (VIEW, view, "prova = []\ndefault = [\"prova\"]"),
+            (VIEW, view, "prova = []\ndefault = ['prova']"),
             (
                 COMBAT,
                 combat,
@@ -290,7 +294,7 @@ mod tests {
             // a dependência dos testes passando para a de verdade
             (
                 COMBAT,
-                LINES[2].2,
+                LINES[3].2,
                 "[dependencies]\ncentelha-grid-view = { path = \"../centelha-grid-view\", features = [\"prova\"] }",
             ),
         ] {
@@ -325,7 +329,7 @@ mod tests {
             for (rel, n) in PLACES {
                 write(rel, &GOOD.repeat(*n));
             }
-            for rel in [VIEW, COMBAT] {
+            for rel in [VIEW, COMBAT, PLAYER] {
                 write(rel, &manifest(rel, "", ""));
             }
         };

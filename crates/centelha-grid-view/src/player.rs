@@ -13,6 +13,12 @@ use centelha_grid::map::Map;
 use crate::combat;
 use crate::scene::{Art, Scene};
 
+mod keep;
+mod trail;
+
+pub use keep::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
+pub use trail::Trail;
+
 /// O nome de uma peça que o Mestre não nomeou.
 const UNKNOWN: &str = "Desconhecido";
 
@@ -80,12 +86,24 @@ impl Seat {
         })
     }
 
+    /// Troca a vista e o mapa por outros que casam.
+    fn see(&mut self, view: View, map: Map) {
+        self.board = board_of(&view, &map);
+        self.view = view;
+        self.map = map;
+    }
+
     pub fn board(&self) -> &Board {
         &self.board
     }
 
     pub fn map(&self) -> &Map {
         &self.map
+    }
+
+    /// As portas ou os muros de `other` não são os daqui: o desenho deles muda.
+    pub fn walls_differ(&self, other: &Self) -> bool {
+        self.view.doors != other.view.doors || self.map != other.map
     }
 
     /// O hash da vista, em 16 dígitos hexadecimais.
@@ -192,25 +210,25 @@ impl Seat {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use serde_json::Value;
 
-    const DIR: &str = concat!(
+    pub(super) const DIR: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../centelha-grid/tests/fixtures/mesa"
     );
 
-    fn fixture(path: &str) -> Value {
+    pub(super) fn fixture(path: &str) -> Value {
         serde_json::from_str(&std::fs::read_to_string(format!("{DIR}/{path}")).unwrap()).unwrap()
     }
 
-    fn map(name: &str) -> String {
+    pub(super) fn map(name: &str) -> String {
         fixture(&format!("mapa-jogadores/{name}.json"))["resposta"]["mapa"].to_string()
     }
 
     /// A vista e o hash de um passo da partida das fixtures.
-    fn view(name: &str) -> (String, String) {
+    pub(super) fn view(name: &str) -> (String, String) {
         let r = &fixture(&format!("vistas/{name}.json"))["resposta"];
         (
             r["vista"].to_string(),
