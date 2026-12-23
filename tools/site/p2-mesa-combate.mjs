@@ -431,6 +431,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, STATE)).escolhida !== 1) problem('o nome na lista não escolheu a peça');
     if (!(await text('mesa-acao-peca')).endsWith(' está livre neste Tick.')) problem(`a peça livre: ${await text('mesa-acao-peca')}`);
     if (!(await ev(page, "document.getElementById('mesa-acao-mandar').disabled"))) problem('sem ação escolhida, dá para declarar');
+    if (!(await hidden('mesa-acao-desistir'))) problem('a peça livre pode desistir de uma ação que não tem');
 
     // a prévia: a frase e a fita, e nada sai
     await set('mesa-acao-qual', sword);
@@ -440,6 +441,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await set('mesa-acao-rajada', 9);
     if (!(await ev(page, "document.getElementById('mesa-acao-mandar').disabled")) || (await planned()).length || !(await text('mesa-acao-previa'))) problem(`a Rajada acima do teto: ${await text('mesa-acao-previa')}`);
     await set('mesa-acao-rajada', 1);
+    // cada peça tem o seu formulário: o da 3 vem vazio, e o da 1 volta como estava
+    await pick(3);
+    if ((await ev(page, "document.getElementById('mesa-acao-qual').value")) || (await planned()).length) problem('a peça 3 herdou a ação da peça 1');
+    await pick(1);
+    if ((await planned()).length !== 6) problem('a peça 1 perdeu a ação do formulário');
     if ((await sent()).length) problem('mexer no formulário mandou intenção');
     await go('mesa-acao-mandar');
     const flags = { investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false };
