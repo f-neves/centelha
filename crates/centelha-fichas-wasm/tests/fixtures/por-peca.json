@@ -62,6 +62,14 @@
       "status": "rascunho",
       "vaga": null,
       "raca": "humano"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000108",
+      "nome": "Exagerada",
+      "dono_id": "00000000-0000-4000-8000-000000000007",
+      "status": "enviado",
+      "vaga": null,
+      "raca": "humano"
     }
   ],
   "respostas": [
@@ -1026,6 +1034,32 @@
       "resposta": {
         "recusa": "ficha_longa_demais",
         "frase": "a ficha é longa demais"
+      }
+    },
+    {
+      "nome": "ficha-acima-do-teto",
+      "pedido": {
+        "peca": 26,
+        "nome": "Exagerada",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000108"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_acima_do_teto",
+        "frase": "Destreza passa do teto da ficha, que é 6"
       }
     },
     {

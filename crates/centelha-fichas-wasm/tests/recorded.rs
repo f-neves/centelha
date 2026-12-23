@@ -72,7 +72,8 @@ struct Sheet {
     text: String,
 }
 
-/// As fichas da mesa: a completa, a de baixa estatura sem altura, a vaga, as três estragadas e a por preencher.
+/// As fichas da mesa: a completa, a de baixa estatura sem altura, a vaga, as três estragadas, a por preencher e a que
+/// passa do teto.
 fn sheets() -> Vec<Sheet> {
     let complete = json!({"raca": "humano", "corpo": {"altura": 1.78, "massa": 74},
         "atributos": {"raciocinio": 3, "destreza": 4, "forca": 3, "vigor": 3},
@@ -85,6 +86,7 @@ fn sheets() -> Vec<Sheet> {
     let slot = json!({"raca": "elfo", "corpo": {"altura": 1.62},
         "atributos": {"raciocinio": 3, "destreza": 4, "forca": 2, "vigor": 2},
         "habilidades": {"prontidao": 3}, "equipamento": {}});
+    let above = json!({"raca": "humano", "atributos": {"raciocinio": 3, "destreza": 40}});
     let empty = json!({"raca": "humano", "atributos": {"destreza": 3}});
     let long = json!({"raca": "elfo", "notas": "a".repeat(600 * 1024)});
     [
@@ -101,6 +103,7 @@ fn sheets() -> Vec<Sheet> {
         ("Quebrada", MASTER, "enviado", None, broken.to_string()),
         ("Comprida", MASTER, "rascunho", None, long.to_string()),
         ("Por preencher", PLAYER, "rascunho", None, empty.to_string()),
+        ("Exagerada", PLAYER, "enviado", None, above.to_string()),
     ]
     .into_iter()
     .zip(1..)
@@ -292,6 +295,10 @@ fn requests() -> Vec<(&'static str, Value)> {
         (
             "ficha-longa-demais",
             ask(26, "Comprida", [900, 900], sheet(6)),
+        ),
+        (
+            "ficha-acima-do-teto",
+            ask(26, "Exagerada", [900, 900], sheet(8)),
         ),
         (
             "criatura-desconhecida",

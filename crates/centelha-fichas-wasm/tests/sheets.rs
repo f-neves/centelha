@@ -46,6 +46,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
     for s in sheets() {
         let id = s["id"].as_str().unwrap();
         let n = ask(&s["ficha"]);
+        if int(&s["ficha"]["attrs"]["forca"]) > 7.0 {
+            // só as duas que a referência inventa, para a corda do arco
+            assert_eq!(n["erro"], "ficha_acima_do_teto", "{id}: {n}");
+            count("acima do teto");
+            continue;
+        }
         assert_eq!(n["erro"], Value::Null, "{id}: {n}");
         // As duas formas da ficha dão a mesma peça.
         assert_eq!(n, ask(&s["leitura"]), "{id}: a forma de leitura");
@@ -154,6 +160,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
         ("arma sem classe", 1),
         ("forma gravada", 60),
         ("Atletismo secundário", 1),
+        ("acima do teto", 2),
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
@@ -185,6 +192,89 @@ fn what_is_not_a_filled_sheet_is_refused() {
     );
 }
 
+/// O jogador escreve a própria ficha, e pode gravar o que quiser nela.
+#[test]
+fn the_sheet_cannot_give_more_than_the_site_lets_it() {
+    let base = json!({"raca": "humano",
+        "atributos": {"raciocinio": 6, "destreza": 6, "forca": 6, "vigor": 6},
+        "habilidades": {"prontidao": 6, "atletismo": 6},
+        "habilidadesSec": {"halterofilismo": 6, "musculatura": 6},
+        "corpo": {"altura": 1.8, "massa": 90}, "equipamento": {}});
+    let with = |group: &str, key: &str, x: Value| {
+        let mut v = base.clone();
+        v[group][key] = x;
+        v
+    };
+    let top = ask(&base);
+    assert_eq!(top["erro"], Value::Null, "{top}");
+    for (group, key) in [
+        ("atributos", "raciocinio"),
+        ("atributos", "destreza"),
+        ("atributos", "forca"),
+        ("habilidades", "prontidao"),
+        ("habilidades", "atletismo"),
+        ("habilidadesSec", "atletismo"),
+        ("habilidadesSec", "halterofilismo"),
+        ("habilidadesSec", "musculatura"),
+    ] {
+        for (x, code) in [
+            (json!(7), "ficha_acima_do_teto"),
+            (json!(100), "ficha_acima_do_teto"),
+            (json!(-1), "ficha_numero_invalido"),
+            (json!(2.5), "ficha_numero_invalido"),
+            (json!(1e300), "ficha_numero_invalido"),
+        ] {
+            let n = ask(&with(group, key, x.clone()));
+            assert_eq!(n["erro"], code, "{group}.{key} = {x}: {n}");
+        }
+    }
+    // a Raça sobe o teto do Atributo dela, e só o dela
+    let mut elf = with("atributos", "destreza", json!(7));
+    elf["raca"] = json!("elfo");
+    let n = ask(&elf);
+    assert_eq!(n["destreza"], 7, "{n}");
+    // nenhuma ficha anda mais que esta
+    assert_eq!(
+        n["passos"],
+        json!({"batalha": 500, "arranque": 900, "corrida": 1200})
+    );
+    elf["atributos"]["forca"] = json!(7);
+    assert_eq!(ask(&elf)["erro"], "ficha_acima_do_teto");
+    assert_eq!(
+        ask(&with("corpo", "massa", json!(301)))["erro"],
+        "ficha_numero_invalido"
+    );
+    assert_eq!(
+        ask(&with("corpo", "massa", json!(300)))["erro"],
+        Value::Null
+    );
+}
+
+/// A armadura e a arma editadas na ficha: a Penalidade negativa daria passo, e o nome vai à tela do Mestre.
+#[test]
+fn what_the_player_edits_in_the_gear_stays_in_the_rules() {
+    let mut v = sheets()[0]["ficha"].clone();
+    let set = v["conjuntos"][0].as_object_mut().unwrap();
+    let long = format!("Lâmina\u{7}\n{}", "a".repeat(200));
+    set.insert(
+        "habil".into(),
+        json!({"ref": "c", "nome": long, "classe": "media", "ticks": 6}),
+    );
+    set.insert("ativo".into(), json!(true));
+    let n = ask(&v);
+    let name = n["ataques"][0]["nome"].as_str().unwrap();
+    assert_eq!(name.chars().count(), 80, "{n}");
+    assert!(name.starts_with("Lâminaaa"), "{n}");
+    let mut edited = sheets()
+        .iter()
+        .find(|s| s["id"] == "formato/item-inteiro-editado")
+        .unwrap()["ficha"]
+        .clone();
+    assert_eq!(ask(&edited)["erro"], Value::Null);
+    edited["equip"]["armaduras"][0]["item"]["armadura"]["penalidade"] = json!(-20);
+    assert_eq!(ask(&edited)["erro"], "ficha_numero_invalido");
+}
+
 #[test]
 fn the_height_comes_from_the_body_or_from_the_text() {
     let t = Tables::embedded().unwrap();
@@ -195,6 +285,11 @@ fn the_height_comes_from_the_body_or_from_the_text() {
         (json!({}), "174 cm", None),
         (json!({}), "alto", None),
         (json!({"altura": 0}), "", None),
+        (json!({"altura": 3}), "", Some(300)),
+        (json!({"altura": 3.01}), "", None),
+        (json!({"altura": 0.5}), "", Some(50)),
+        (json!({"altura": 0.49}), "", None),
+        (json!({"altura": 9.9}), "", None),
     ] {
         v["corpo"] = body;
         v["id"]["altura"] = json!(text);

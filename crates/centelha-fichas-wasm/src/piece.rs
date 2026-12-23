@@ -9,8 +9,8 @@ use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, SheetTables, TraitKind, derived_terms, for_reading, for_saving, sheet_flurry_cap,
-    sheet_numbers, strength_numbers, trait_value,
+    Catalog, SheetTables, TraitKind, derived_terms, for_reading, for_saving, player_mass,
+    sheet_flurry_cap, sheet_numbers, strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use serde_json::{Value, json};
@@ -20,8 +20,27 @@ pub const MAX_SHEET_BYTES: usize = 512 * 1024;
 /// O maior número que sai daqui, em centímetros ou em pontos: acima disso a ficha está estragada.
 const MAX_WHOLE: f64 = 1_000_000.0;
 
-/// Em metros.
-const MAX_HEIGHT: f64 = 10.0;
+/// A altura que vale numa ficha, em metros. Fora daí é erro de quem a escreveu: entra a da Raça, com o aviso.
+const HEIGHT: std::ops::RangeInclusive<f64> = 0.5..=3.0;
+/// A maior massa de um personagem, em quilos.
+const MAX_MASS: f64 = 300.0;
+/// O teto de um Atributo ou de uma Habilidade na ficha do site; a Raça soma o dela ao do Atributo.
+const TRAIT_CAP: u32 = 6;
+/// O maior nome de ataque, em letras.
+const MAX_NAME: usize = 80;
+
+/// Os traços que entram nas contas da peça. O jogador grava a própria ficha direto no banco: sem o teto, ele poria uma
+/// peça de dez metros de passo.
+const TRAITS: [(TraitKind, &str, &str); 8] = [
+    (TraitKind::Attribute, "raciocinio", "Raciocínio"),
+    (TraitKind::Attribute, "destreza", "Destreza"),
+    (TraitKind::Attribute, "forca", "Força"),
+    (TraitKind::Skill, "prontidao", "Prontidão"),
+    (TraitKind::Skill, "atletismo", "Atletismo"),
+    (TraitKind::Secondary, "atletismo", "Atletismo"),
+    (TraitKind::Secondary, "halterofilismo", "Halterofilismo"),
+    (TraitKind::Secondary, "musculatura", "Musculatura"),
+];
 
 macro_rules! content {
     ($file:literal) => {
@@ -48,6 +67,8 @@ pub enum PieceError {
     Missing(&'static str),
     /// Um número quebrado, negativo ou grande demais.
     BadNumber(&'static str),
+    /// O traço passa do teto da ficha.
+    AboveCap(&'static str, u32),
     /// O bestiário não tem a criatura.
     UnknownCreature,
     /// O catálogo embutido não abre (não acontece com o conteúdo conferido).
@@ -62,6 +83,7 @@ impl PieceError {
             Self::NotASheet => "ficha_invalida",
             Self::Missing(_) => "ficha_incompleta",
             Self::BadNumber(_) => "ficha_numero_invalido",
+            Self::AboveCap(..) => "ficha_acima_do_teto",
             Self::UnknownCreature => "criatura_desconhecida",
             Self::Tables(_) => "tabelas_invalidas",
         }
@@ -75,6 +97,9 @@ impl fmt::Display for PieceError {
             Self::NotASheet => f.write_str("o texto não é uma ficha"),
             Self::Missing(what) => write!(f, "a ficha não tem {what}"),
             Self::BadNumber(what) => write!(f, "o número de {what} não serve"),
+            Self::AboveCap(what, cap) => {
+                write!(f, "{what} passa do teto da ficha, que é {cap}")
+            }
             Self::UnknownCreature => f.write_str("o bestiário não tem esta criatura"),
             Self::Tables(e) => write!(f, "as tabelas não abrem: {e}"),
         }
@@ -178,7 +203,12 @@ impl Tables {
             attribute("raciocinio", "Raciocínio")?,
             attribute("destreza", "Destreza")?,
         );
+        self.within_the_caps(sheet)?;
         let terms = derived_terms(&self.sheet, sheet);
+        // a armadura editada com Penalidade negativa daria passo a mais
+        if terms.movement.penalty < 0.0 {
+            return Err(PieceError::BadNumber("Penalidade"));
+        }
         let alertness = whole(terms.initiative.alertness, "Prontidão")?;
         let paces = Paces {
             battle: centimeters(terms.movement.battle.result, "Batalha")?,
@@ -215,6 +245,28 @@ impl Tables {
             reach: self.piece_reach(&attacks, &body)?,
             attacks,
         })
+    }
+
+    /// Os traços que as contas leem são inteiros e cabem no teto da ficha do site, e a massa é a de uma pessoa.
+    fn within_the_caps(&self, sheet: &Value) -> Result<(), PieceError> {
+        let ancestry = self
+            .sheet
+            .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null));
+        for (kind, id, name) in TRAITS {
+            let value = whole(trait_value(sheet, kind, id), name)?;
+            let racial = match kind {
+                TraitKind::Attribute => ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0),
+                _ => 0.0,
+            };
+            let cap = TRAIT_CAP + whole(js::max(0.0, racial), name)?;
+            if value > cap {
+                return Err(PieceError::AboveCap(name, cap));
+            }
+        }
+        if player_mass(&self.sheet, sheet) > MAX_MASS {
+            return Err(PieceError::BadNumber("massa"));
+        }
+        Ok(())
     }
 
     /// O alcance da peça, pelos ataques dela e pelo corpo.
@@ -258,7 +310,7 @@ impl Tables {
             Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),
         };
         Ok(PieceAttack {
-            name: text("nome").unwrap_or_default().to_owned(),
+            name: attack_name(text("nome").unwrap_or_default()),
             line,
             reach,
             flurry_cap: self.flurry_cap(weapon)?,
@@ -288,7 +340,15 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
         .get("corpo")?
         .get("altura")?
         .as_f64()
-        .filter(|h| *h > 0.0 && *h < MAX_HEIGHT)
+        .filter(|h| HEIGHT.contains(h))
+}
+
+/// O nome da arma é de quem escreveu a ficha: sai sem caractere de controle e cortado.
+fn attack_name(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME)
+        .collect()
 }
 
 /// Metros em centímetros inteiros. O passo da ficha tem no máximo duas casas; o que sobra é o erro da conta em `f64`.
