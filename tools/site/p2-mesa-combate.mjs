@@ -886,9 +886,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // a ordem: quanto cabe no Tick
     if (!(await choose(page, 1))) return '';
     r = await ruler(1, -120);
-    if (!/^Chega neste Tick: 1,\d\d m de passo$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem curta: ${JSON.stringify(r?.previa)}`);
+    if (!/^O caminho custa 1,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem curta: ${JSON.stringify(r?.previa)}`);
     r = await ruler(1, -340, 100);
-    if (!/^Anda 2,50 m dos \d,\d\d m neste Tick\. O resto pede outra ordem no Tick seguinte$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
+    if (!/^O caminho custa \d,\d\d m de movimento, e neste Tick a peça gasta até 2,50 m\. O resto pede outra ordem$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
     // a porta 4 (a janela do canto) e a 1: longe para a peça, e o Mestre abre
     const door = await point(page, 'centelhaMesa.muro(4)');
     let h = await hover(page, door);
@@ -906,8 +906,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-tick');
     await settle(page);
     s = await ev(page, STATE);
-    if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça tinha ordem.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
-    // a câmera: gira, recarrega e volta ao mesmo lugar
+    if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
+    // a câmera: gira, aproxima com a roda, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
     const start = JSON.parse(await where());
     const mid = await point(page, 'centelhaMesa.tela(300, 700)');
@@ -918,13 +918,24 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const turned = JSON.parse(await where());
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
     if (far(turned, start) < 40) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
+    // a roda, depois de soltar o botão: também fica guardada
+    const span = async () => { const [a, b] = await ev(page, '[centelhaMesa.tela(300, 300), centelhaMesa.tela(600, 300)]').then((v) => v.map((t) => JSON.parse(t))); return far(a, b); };
+    const wide = await span();
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mid.x, y: mid.y, deltaX: 0, deltaY: -200 });
+    await sleep(100);
+    await frame(page);
+    const near = await span();
+    if (near < wide * 1.1) problem(`a roda não aproximou a câmera: ${wide} e ${near}`);
+    const zoomed = JSON.parse(await where());
     await page.send('Page.reload');
     await sleep(300);
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) { problem('a página não reabriu'); return ''; }
     await frame(page);
     const after = JSON.parse(await where());
     // (a barra tem outra altura sem peça escolhida, e o tabuleiro muda uns pixels de tamanho)
-    if (!after || far(after, turned) > 8) problem(`depois de recarregar, a câmera está em ${JSON.stringify(after)}, e estava em ${JSON.stringify(turned)}`);
+    if (!after || far(after, zoomed) > 8) problem(`depois de recarregar, a câmera está em ${JSON.stringify(after)}, e estava em ${JSON.stringify(zoomed)}`);
+    const again2 = await span();
+    if (Math.abs(again2 - near) > near * 0.04) problem(`depois de recarregar, a aproximação é ${again2}, e era ${near}`);
     if (!(await ev(page, "(() => { const d = document.querySelector('.mesa-ajuda'); return !!d && !d.open && d.querySelectorAll('li').length >= 6 && document.querySelectorAll('.mesa-legenda span').length === 4; })()"))) problem('a ajuda ou a legenda não está na página');
     return `evento ${s.seq}`;
   }

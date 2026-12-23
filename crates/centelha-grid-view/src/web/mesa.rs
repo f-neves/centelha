@@ -451,6 +451,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         e.prevent_default();
         with(|a| {
             a.stage.zoom(&e);
+            a.keep_camera();
         });
     });
     listen(target, "contextmenu", false, |e: web_sys::Event| {

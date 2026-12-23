@@ -79,16 +79,17 @@ fn ordered(events: &[Event]) -> bool {
     )
 }
 
-/// Quanto da ordem cabe no Tick: a ordem vale um Tick só, e a peça que não chega precisa de outra.
-fn order_text(way: u64, speed: i32) -> String {
+/// O que a ordem custa e o que a peça gasta por Tick. O custo é o do motor (conta o terreno e a subida), e não a
+/// distância; e uma peça, um muro ou a fase podem parar a peça antes: por isso o "pode" e o "até".
+fn order_text(cost: u64, speed: i32) -> String {
     let step = u64::from(speed.unsigned_abs()) * 1000;
-    if way <= step {
-        format!("Chega neste Tick: {} m de passo", meters(way))
+    let cost_m = meters(cost);
+    if cost <= step {
+        format!("O caminho custa {cost_m} m de movimento: pode chegar neste Tick, se nada barrar")
     } else {
         format!(
-            "Anda {} m dos {} m neste Tick. O resto pede outra ordem no Tick seguinte",
-            meters(step),
-            meters(way)
+            "O caminho custa {cost_m} m de movimento, e neste Tick a peça gasta até {} m. O resto pede outra ordem",
+            meters(step)
         )
     }
 }
@@ -149,22 +150,53 @@ mod tests {
     fn the_order_says_how_much_fits_in_the_tick() {
         assert_eq!(
             order_text(210_000, 250),
-            "Chega neste Tick: 2,10 m de passo"
+            "O caminho custa 2,10 m de movimento: pode chegar neste Tick, se nada barrar"
         );
         assert_eq!(
             order_text(250_000, 250),
-            "Chega neste Tick: 2,50 m de passo"
+            "O caminho custa 2,50 m de movimento: pode chegar neste Tick, se nada barrar"
         );
         assert_eq!(
             order_text(640_000, 250),
-            "Anda 2,50 m dos 6,40 m neste Tick. O resto pede outra ordem no Tick seguinte"
+            "O caminho custa 6,40 m de movimento, e neste Tick a peça gasta até 2,50 m. O resto pede outra ordem"
         );
         let t = fight();
         assert_eq!(
             t.tell(&step(&t, 1, -30), Some(30_000)),
-            ("Chega neste Tick: 0,30 m de passo".to_owned(), true)
+            (
+                "O caminho custa 0,30 m de movimento: pode chegar neste Tick, se nada barrar"
+                    .to_owned(),
+                true
+            )
         );
         assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Ordem para este Tick");
+    }
+
+    /// O Tick em que ninguém saiu do lugar: a tela diz só isso, e não por quê (havia ordem que não andou, ou recusada).
+    #[test]
+    fn the_closed_tick_says_what_moved_and_never_why_not() {
+        let closed = |positions: Vec<(u32, Point)>, refused: Vec<(u32, MoveRefusal)>| {
+            event_line(&EventKind::TickClosed {
+                tick: 3,
+                positions,
+                refused,
+                drops: Vec::new(),
+            })
+        };
+        let at = Point::new(100, 100).unwrap();
+        let no = || vec![(1, MoveRefusal::NotEntered)];
+        assert_eq!(
+            closed(vec![], vec![]),
+            "Tick 3 fechado: nenhuma peça andou."
+        );
+        assert_eq!(
+            closed(vec![], no()),
+            "Tick 3 fechado: nenhuma peça andou, 1 ordem(ns) recusada(s)."
+        );
+        assert_eq!(
+            closed(vec![(2, at)], no()),
+            "Tick 3 fechado: 1 peça(s) andaram, 1 ordem(ns) recusada(s)."
+        );
     }
 
     #[test]
