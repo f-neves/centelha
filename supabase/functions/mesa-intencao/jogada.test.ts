@@ -16,7 +16,7 @@
 import { ErroBanco } from "./banco.ts";
 import { jogada } from "./jogada.ts";
 import type { Banco, Carga, Motor } from "./tipos.ts";
-import { INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoOrdemAPorta, textoVirar } from "../../../tools/mesa-banco/passos.mjs";
+import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoOrdemAPorta, textoVirar } from "../../../tools/mesa-banco/passos.mjs";
 import {
   assert,
   assertEquals,
@@ -49,11 +49,6 @@ const FALHA = { erro: "erro_do_servidor" };
 
 /** O número da peça na audiência dos jogadores, com a chave das fixtures. */
 const au = (peca: number): number => JSON.parse(motor.numero(CHAVE, "jogadores", peca)).numero;
-
-/** Dá aos dois jogadores o N das fixtures (7 e 8), como o banco daria se fossem o sétimo e o oitavo da mesa. */
-const numerar = (mesa: string) =>
-  sql(`insert into public.grid_jogador (mesa_id, n, usuario) values
-    ('${mesa}', 7, '${U.jogador}'), ('${mesa}', 8, '${U.jogador2}')`);
 
 /** Troca a chave sorteada do combate pela das fixtures, para os números de peça serem os delas. */
 const porChave = (combate: string) =>
@@ -94,7 +89,6 @@ async function cena(opcoes: { banco?: Banco; config?: object; motor?: Partial<Mo
   const r = await chamar(s.url, jwt.mestre, { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
   assertEquals(r.status, 201, JSON.stringify(r.corpo));
   const combate = r.corpo.combate as string;
-  await numerar(mesa);
   await porChave(combate);
   const texto = (i: unknown) => typeof i === "string" ? i : JSON.stringify(i);
   return {
@@ -411,6 +405,58 @@ Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a 
   }
 });
 
+Deno.test("a peça de quem não é jogador da mesa é recusada com a frase, sem gravar; a repetição e o desfazer seguem valendo", async () => {
+  const c = await cena();
+  try {
+    const RECUSA = '{"recusa":"dono_invalido","frase":"O dono da peça não é um jogador desta mesa."}';
+    const por = (dono: number, id: string = crypto.randomUUID()) =>
+      chamar(c.url, c.jwt.mestre, { acao: "intencao", combate: c.combate, id }, JSON.stringify({ ...PECA_1, corpo: { ...PECA_1.corpo, dono } }));
+    const antes = await estado(c.combate);
+    // O 9 seria de quem entrasse em seguida.
+    for (const n of [9, 0, 4294967295]) {
+      const r = await por(n);
+      assertEquals([r.status, r.texto], [200, RECUSA], `${n}`);
+    }
+    assertEquals(await estado(c.combate), antes, "nada gravado");
+    const id = crypto.randomUUID();
+    const posta = await por(7, id);
+    assert(posta.corpo.eventos, posta.texto);
+    const tirada = await c.mestre({ v: 1, tipo: "tirar", peca: 1 });
+    // O 7 sai da mesa: a peça dele não entra de novo, e a que já entrou volta pelo desfazer.
+    await sql(`delete from public.mesa_membros where mesa_id = '${c.mesa}' and user_id = '${U.jogador}'`);
+    assertEquals((await por(7)).texto, RECUSA);
+    assertEquals((await por(7, id)).corpo, posta.corpo, "a repetição devolve o que gravou");
+    await c.mestre({ v: 1, tipo: "desfazer", evento: tirada.seq });
+    const vista = JSON.parse((await rpcComo(U.jogador2, "grid_abrir_do_jogador", { p_combate: c.combate })).corpo.vista);
+    assertEquals(vista.pecas.map((p: any) => p.dono), [7]);
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("a recusa do dono pede o código e a mensagem do banco: só um dos dois é uma falha, 500", dentro, async () => {
+  const c = await cena();
+  try {
+    const nucleo = c.deps.nucleo;
+    const casos: [string, string, number][] = [
+      ["23503", "grid_anexar_com_mapa: dono_invalido", 200],
+      ["23503", 'grid_anexar_com_mapa: violates foreign key constraint "segredo"', 500],
+      ["XX000", "grid_anexar_com_mapa: dono_invalido", 500],
+    ];
+    for (const [codigo, mensagem, status] of casos) {
+      c.deps.nucleo = { ...nucleo, banco: { ...nucleo.banco, anexar: () => Promise.reject(new ErroBanco(409, codigo, mensagem)) } };
+      await comErros(async () => {
+        const r = await chamar(c.url, c.jwt.mestre, { acao: "intencao", combate: c.combate, id: crypto.randomUUID() }, JSON.stringify(PECA_1));
+        const esperado = status === 200 ? "dono_invalido" : "erro_interno";
+        assertEquals([r.status, r.corpo.recusa ?? r.corpo.erro], [status, esperado], `${codigo} ${mensagem}`);
+        assert(!r.texto.includes("segredo"), r.texto);
+      });
+    }
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("o limite: o décimo primeiro pedido seguido dá 429, as recusas contam, e o outro jogador segue", async () => {
   const c = await cena();
   try {
@@ -672,7 +718,7 @@ Deno.test("o N: o Mestre lista e escolhe o dono, e o jogador que chega antes gan
   const s = servir(deps);
   try {
     const jwt = await jwtUsuario(U.mestre);
-    const { mesa, mapa } = await novaMesa();
+    const { mesa, mapa } = await novaMesa(undefined, false);
     const combate = (await chamar(s.url, jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" })).corpo.combate;
     // O jogador 2 manda antes de o Mestre listar: a recusa é a comum, e o N dele é o primeiro.
     const cedo = await chamar(s.url, await jwtUsuario(U.jogador2), { acao: "jogada", combate, id: crypto.randomUUID() },
@@ -715,18 +761,20 @@ Deno.test("a sequência da prova real para o jogador: a peça dele entra depois 
   try {
     let ultimo = 0;
     for (const passo of PASSOS_DO_MESTRE) {
-      ultimo = (await c.mestre(passo.desfazer_ultimo ? textoDesfazer(ultimo) : lerPasso(pasta, passo.arquivo!).texto)).seq;
+      ultimo = (await c.mestre(passo.desfazer_ultimo ? textoDesfazer(ultimo) : comDono(lerPasso(pasta, passo.arquivo!).texto, 8))).seq;
     }
     await c.mestre(porPecaDoJogador(pasta, 8));
+    // A 50 da prova real, do Mestre, à vista do grupo.
+    await c.mestre({ ...PECA_3, peca: 50, corpo: { ...PECA_3.corpo, pos: [350, 250] } });
     const { eu, vista, mapa: doJogo } = (await rpcComo(U.jogador2, "grid_abrir_do_jogador", { p_combate: c.combate })).corpo;
     const { pecas, portas } = JSON.parse(vista);
     // A porta que ele nunca viu está no mapa e na vista dele, como as outras: a prova real confere o mesmo.
     assertEquals(portas.map((p: any) => [p.muro, ...p.pontas]),
       JSON.parse(doJogo.t).muros.flatMap((m: any, i: number) => m.tipo === undefined ? [] : [[i, m.de, m.ate]]));
     assertEquals(portas.length, 3);
-    // As fixtures já dão a peça 2 ao 8: a da prova é a que está em (100, 900).
+    // As peças de jogador da partida também são do 8: a da prova é a que está em (100, 900).
     const minha = pecas.find((p: any) => p.dono === eu && p.pos[1] === 900);
-    const alheia = pecas.find((p: any) => typeof p.dono === "number" && p.dono !== eu);
+    const alheia = pecas.find((p: any) => typeof p.dono !== "number");
     assertEquals((await c.joga(c.jwt.j8, textoVirar(minha.peca, [0, 1]))).texto, '{"ok":true}');
     assertEquals((await c.joga(c.jwt.j8, textoVirar(alheia.peca, [0, 1]))).corpo.recusa, "nao_e_sua");
     // A porta do canto, fechada e fora da vista do grupo, barra a peça no fechar do Tick.
