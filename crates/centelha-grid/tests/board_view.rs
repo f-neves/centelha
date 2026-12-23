@@ -3837,7 +3837,7 @@ proptest! {
                 (Ok(x), Ok(y)) => {
                     if x != y {
                         let cut = matches!(x.last(), Some(EventKind::Bumped { .. }));
-                        let supposed = !shut && same_as_closed(&closed, &m, intent, y);
+                        let supposed = !shut && same_as_closed(&closed, &m, (Role::Player(7), intent), y);
                         prop_assert!(cut || supposed, "{:?} {:?} {:?}", intent, x, y);
                     }
                 }
@@ -3845,13 +3845,20 @@ proptest! {
             }
         }
     }
+}
+
+// A prévia no relógio roda mais casos: o passo já pago fora de hora só aparece em sequências raras.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
     /// A prévia do jogador contra o servidor no relógio (fatia c7): no mundo B dos testes de dois mundos, uma
     /// sequência sorteada de passos. As peças 1 e 2 do grupo mandam as intenções do relógio (declarar um ataque, uma
     /// investida, uma recarga, a Corrida ou o Salto, com a régua sorteada; desistir; a ação fora de hora; andar fora
     /// de hora, ou sair da área) e a ordem; o Mestre fecha o Tick, atrasa pelo espelho, derruba pelo limiar e dá a
     /// queda, para a peça passar por todas as fases. A cada intenção do jogador, a prévia, pela vista do grupo e
-    /// pelo mapa dos jogadores, dá a recusa do servidor ou os mesmos eventos, salvo a rota que o servidor corta; e o
-    /// que o servidor aceita entra no tabuleiro.
+    /// pelo mapa dos jogadores, dá a recusa do servidor ou os mesmos eventos, salvo a rota que o servidor corta e a
+    /// que só a prévia corta, na porta que o grupo nunca viu ([`same_as_closed`]); e o que o servidor aceita entra no
+    /// tabuleiro.
     #[test]
     fn the_preview_matches_the_server_on_the_clock(
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
@@ -3925,7 +3932,14 @@ proptest! {
                     let s: Vec<EventKind> = s.iter().map(|e| e.kind.clone()).collect();
                     if &s != o {
                         let cut = matches!(s.last(), Some(EventKind::Bumped { .. }));
-                        prop_assert!(cut, "{:?} {:?} {:?}", intent, s, o);
+                        // o mesmo mundo com a porta do canto fechada pelo Mestre: é o que a prévia supõe
+                        let supposed = !cut && !shut && {
+                            let mut closed = b.clone();
+                            let close = Intent::Door { piece: None, wall: NOOK_DOOR, action: DoorAction::Close };
+                            master(&mut closed, &m, &close);
+                            same_as_closed(&closed, &m, (role, &intent), o)
+                        };
+                        prop_assert!(cut || supposed, "{:?} {:?} {:?}", intent, s, o);
                     }
                 }
                 _ => prop_assert!(false, "{:?} {:?} {:?}", intent, server, ours),
@@ -3937,6 +3951,11 @@ proptest! {
             }
         }
     }
+
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(48))]
 
     /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas do lado do
     /// grupo ou comuns do outro lado da parede, e a mesma vista do grupo; nos dois, a porta pode estar aberta e pode
@@ -4581,8 +4600,13 @@ fn the_player_intent_ceiling() {
 
 /// A prévia `ours` cortou a rota na porta do canto, e o servidor, no mundo `closed` (o mesmo, com essa porta fechada),
 /// dá os mesmos eventos: a mesma parada, o mesmo custo e o esbarrou na mesma porta, cada um no seu número.
-fn same_as_closed(closed: &Board, m: &Map, intent: &Intent, ours: &[EventKind]) -> bool {
-    let Ok(server) = validate(closed, m, Role::Player(7), intent) else {
+fn same_as_closed(
+    closed: &Board,
+    m: &Map,
+    (role, intent): (Role, &Intent),
+    ours: &[EventKind],
+) -> bool {
+    let Ok(server) = validate(closed, m, role, intent) else {
         return false;
     };
     let server: Vec<EventKind> = server
@@ -4643,7 +4667,10 @@ fn the_preview_takes_the_unseen_door_as_the_map_brings_it() {
             matches!(shown.last(), Some(EventKind::Bumped { pos, .. }) if *pos == stop),
             "{shown:?}"
         );
-        assert!(same_as_closed(&closed, &m, &intent, &shown), "{shown:?}");
+        assert!(
+            same_as_closed(&closed, &m, (Role::Player(7), &intent), &shown),
+            "{shown:?}"
+        );
         let whole = validate(&open, &m, Role::Player(7), &intent).unwrap();
         assert!(
             matches!(&whole[..], [e] if matches!(&e.kind, EventKind::Moved { path, .. } if *path == route)),
