@@ -950,7 +950,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const span = async () => { const [a, b] = await ev(page, '[centelhaMesa.tela(300, 300), centelhaMesa.tela(600, 300)]').then((v) => v.map((t) => JSON.parse(t))); return far(a, b); };
     const wide = await span();
     await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: mid.x, y: mid.y, deltaX: 0, deltaY: -200 });
-    await sleep(100);
+    for (const end = Date.now() + 5000; Date.now() < end && Math.abs((await span()) - wide) < 1; await sleep(40));
     await frame(page);
     const near = await span();
     if (near < wide * 1.1) problem(`a roda não aproximou a câmera: ${wide} e ${near}`);

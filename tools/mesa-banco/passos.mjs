@@ -37,7 +37,9 @@ export const PONTAS_DA_SECRETA = ["[500,500],[500,600]", '"ate":[500,600]'];
 
 /**
  * O mapa das fixtures com um quarto fechado de muros no canto, longe do grupo, e uma segunda secreta dentro dele, que
- * nenhuma peça da partida vê. Os muros entram no fim da lista: os números dos outros não mudam.
+ * nenhuma peça da partida vê; e, embaixo da peça do jogador, um corredor com uma porta comum fechada atrás da quina
+ * (`portaDoCanto`), que o grupo só vê de dentro dele. No mapa das fixtures as portas ficam à vista do grupo. Os muros
+ * entram no fim da lista: os números dos outros não mudam.
  */
 export function mapaComQuarto(texto) {
   const mapa = JSON.parse(texto);
@@ -47,7 +49,9 @@ export function mapaComQuarto(texto) {
     muro([825, 700], [825, 780]), muro([825, 860], [825, 950]),
   );
   const secretaLonge = mapa.muros.push({ de: [825, 780], ate: [825, 860], espessura: 10, tipo: "porta", estado: "fechada", secreta: true, quem_abre: "todos" }) - 1;
-  return { texto: JSON.stringify(mapa), secretaLonge };
+  mapa.muros.push(muro([160, 920], [160, 820]), muro([160, 820], [300, 820]), muro([300, 820], [300, 1000]), muro([160, 900], [200, 900]), muro([280, 900], [300, 900]));
+  const portaDoCanto = mapa.muros.push({ de: [200, 900], ate: [280, 900], espessura: 10, tipo: "porta", estado: "fechada", secreta: false, quem_abre: "todos" }) - 1;
+  return { texto: JSON.stringify(mapa), secretaLonge, portaDoCanto };
 }
 /** As pontas da secreta do quarto, que a prova nunca revela. */
 export const PONTAS_DA_LONGE = ["[825,780],[825,860]", '"ate":[825,860]'];
@@ -57,6 +61,15 @@ export function porPecaDoJogador(pastaFixtures, n) {
   const { corpo } = JSON.parse(lerPasso(pastaFixtures, "42-por-a-peca-6.json").texto);
   return JSON.stringify({ v: 1, tipo: "por", peca: 60, corpo: { ...corpo, pos: [100, 900], dono: n } });
 }
+
+/** A entrada da peça de `porPecaDoJogador` na luta, sozinha: no Tick de agora. Sem ela a ordem é recusada. */
+export const INICIATIVA_DO_JOGADOR = JSON.stringify({ v: 1, tipo: "iniciativa", rolagens: [{ peca: 60, iniciativa: 12, d6: 3 }] });
+/** A ordem do jogador que leva a peça de `porPecaDoJogador` pelo corredor até a `portaDoCanto`, num Tick só. */
+export function textoOrdemAPorta(peca) {
+  return JSON.stringify({ v: 1, tipo: "ordem", peca, ordem: { tipo: "caminho", pontos: [[100, 960], [240, 960], [240, 850]], passo: 250, salto: false } });
+}
+/** Onde ela para: encostada na porta (a face em y = 905, o raio de 25). */
+export const NA_PORTA_DO_CANTO = [240, 930];
 
 /** O texto da intenção `virar` (a do jogador leva o número da peça na vista dele). */
 export function textoVirar(peca, direcao) {
