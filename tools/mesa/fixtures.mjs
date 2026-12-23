@@ -262,7 +262,8 @@ for (const name of list('mapa-jogadores')) {
     snap = bytes(r.instantaneo);
   }
   const reply = check(file, text, mesa.mapa_jogadores(snap, map));
-  if (p.antes === undefined) {
+  const revealed = events.slice(0, p.instantaneo_passo + 1).flat().some((e) => e.revelou === true);
+  if (p.antes === undefined && !revealed) {
     same(`${file} (mapa-jogadores.json)`, JSON.stringify(reply.mapa), playersMap);
     checked += 1;
   }

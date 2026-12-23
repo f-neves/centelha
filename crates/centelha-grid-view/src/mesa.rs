@@ -941,7 +941,7 @@ pub(super) mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 29);
+        assert_eq!(checked, 30);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
