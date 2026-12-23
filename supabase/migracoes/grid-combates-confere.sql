@@ -1,5 +1,6 @@
 -- Confere `grid-combates.sql` sem mudar nada (só `select`): uma linha por item, e `ok`
--- tem de ser verdadeiro em todas.
+-- tem de ser verdadeiro em todas. O gatilho do teto dos combates pode ser já o de
+-- `grid-encerrar.sql`, que o confere inteiro.
 with
 papeis(papel) as (values ('anon'), ('authenticated'), ('service_role')),
 funcoes(assinatura, quem) as (values
@@ -43,6 +44,7 @@ select 'gatilho ' || t.gatilho || ': depois do insert, por comando, com o teto d
        exists (select 1 from pg_trigger g
                 where g.tgrelid = to_regclass('public.' || t.tabela) and g.tgname = t.gatilho
                   and g.tgenabled = 'O' and g.tgtype = 4
-                  and pg_get_triggerdef(g.oid) like '%' || t.chamada)
+                  and (pg_get_triggerdef(g.oid) like '%' || t.chamada
+                    or (t.tabela = 'grid_combate' and pg_get_triggerdef(g.oid) like '%grid_teto_ao_abrir()')))
   from tetos t
 order by 1;
