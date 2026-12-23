@@ -695,10 +695,8 @@ fn the_call_errors() {
         piece: 1,
         body: piece(100, 100),
     };
-    for e in centelha_grid::board::validate(&b, &m, Role::Master, &place)
-        .unwrap_or_else(|e| bad(&format!("{e}")))
-    {
-        centelha_grid::board::apply(&mut b, &m, &e).unwrap_or_else(|e| bad(&format!("{e}")));
+    for e in validate(&b, &m, Role::Master, &place).unwrap_or_else(|e| bad(&format!("{e}"))) {
+        apply(&mut b, &m, &e).unwrap_or_else(|e| bad(&format!("{e}")));
     }
     let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
     let face = |id: u32| format!(r#"{{"v":1,"tipo":"virar","peca":{id},"direcao":[0,1]}}"#);

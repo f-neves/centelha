@@ -1698,7 +1698,7 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
     let upper = KEY.to_uppercase();
     // o que só o Mestre declara (item 11): a peça 1, do jogador 7, e o número de peça nenhuma dão a mesma resposta
     let mine = json(&wire::audience_number(KEY, "jogadores", 1))["numero"].to_string();
-    let run = r#""acao":{"regua":[2,1,2],"tipo":"corrida"}"#;
+    let run = r#""acao":{"regua":[2,1,2],"tipo":"corrida","investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false}"#;
     let declare = format!(r#"{{"v":1,"tipo":"declarar","peca":{mine},{run}}}"#);
     let declare_nobody = format!(r#"{{"v":1,"tipo":"declarar","peca":{nobody},{run}}}"#);
     let give_up = format!(r#"{{"v":1,"tipo":"desistir","peca":{mine}}}"#);
