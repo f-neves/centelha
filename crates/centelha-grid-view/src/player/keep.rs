@@ -299,7 +299,8 @@ mod tests {
     use super::*;
 
     /// Os lotes da partida das fixtures, em ordem, numerados de 1 em diante (o 0 é a vista com que se abre). O passo que
-    /// não muda a vista não tem lote.
+    /// não muda a vista não tem lote. Vai até o 47: no 48 o Mestre revela a secreta, e o lote só entra com o mapa novo
+    /// ([`the_revealed_door_waits_for_its_map`]).
     fn party() -> Vec<BatchText> {
         let mut names: Vec<String> = std::fs::read_dir(format!("{DIR}/lotes"))
             .unwrap()
@@ -309,6 +310,7 @@ mod tests {
         names
             .iter()
             .skip(1)
+            .filter(|n| n.as_str() < "48")
             .map(|n| fixture(&format!("lotes/{n}"))["resposta"].clone())
             .filter(|r| !r["lote"].is_null())
             .zip(1u64..)
@@ -383,6 +385,25 @@ mod tests {
         assert_eq!(at_once.seat().hash_text(), hash);
         assert_eq!(at_once.ask().batch, all.len() as u64);
         assert_eq!(at_once.take().unwrap().trails, Vec::new());
+    }
+
+    /// O lote em que a secreta vira porta não casa com o mapa de antes: a tela pede o que falta e não o mostra.
+    #[test]
+    fn the_revealed_door_waits_for_its_map() {
+        let all = party();
+        let mut k = first();
+        assert_eq!(reply(&mut k, &page(&all)), Need::Nothing);
+        k.take();
+        let before = k.seat().hash_text();
+        let r = &fixture("lotes/48.json")["resposta"];
+        let revealed = BatchText {
+            number: all.len() as u64 + 1,
+            text: r["lote"].to_string(),
+            hash: r["hash_visao"].as_str().unwrap().to_owned(),
+        };
+        assert_eq!(k.hear(news(&revealed)), Need::Ask);
+        assert!(k.take().is_none());
+        assert_eq!(k.seat().hash_text(), before);
     }
 
     #[test]
