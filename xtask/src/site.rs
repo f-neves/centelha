@@ -151,14 +151,22 @@ const PACKAGES: &[Package] = &[
         name: MESA_JOGADOR_PKG_NAME,
     },
 ];
-/// Os pacotes que só a Prova 2 carrega (`dist-prova/`, nunca publicado): o mesmo crate com a feature `prova`, que só
+/// Os pacotes que só a Prova 2 carrega (`dist-prova/`, nunca publicados): o mesmo crate com a feature `prova`, que só
 /// acrescenta (`proof.rs`).
-const PROOF_PACKAGES: &[Package] = &[Package {
-    krate: "centelha-mesa-combate",
-    feature: Some("prova"),
-    stem: "centelha_mesa_combate",
-    name: MESA_COMBATE_PKG_NAME,
-}];
+const PROOF_PACKAGES: &[Package] = &[
+    Package {
+        krate: "centelha-mesa-combate",
+        feature: Some("prova"),
+        stem: "centelha_mesa_combate",
+        name: MESA_COMBATE_PKG_NAME,
+    },
+    Package {
+        krate: "centelha-mesa-jogador",
+        feature: Some("prova"),
+        stem: "centelha_mesa_jogador",
+        name: MESA_JOGADOR_PKG_NAME,
+    },
+];
 /// O que o `wasm-opt` faz além do `-Oz` (medida de 18/12/2026, no pacote do Grid: −1.233 B com gzip):
 /// `--converge` repete as passadas até o arquivo parar de encolher, e os dois `--strip` tiram as seções
 /// `producers` (os nomes e versões das ferramentas) e `target_features` (a lista de recursos, que o navegador

@@ -4,6 +4,7 @@
 //!
 //! A interface (`mesa_jogador_montar`) é estável entre versões: os arquivos não têm hash no nome.
 
+pub mod follow;
 pub mod open;
 
 #[cfg(target_arch = "wasm32")]

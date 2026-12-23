@@ -125,8 +125,12 @@ pub trait Host: 'static {
     fn session(&self) -> &BrowserSession;
     /// Confere a tela com o servidor.
     fn catch_up(self: Rc<Self>);
+    /// Um aviso do canal, com o que ele traz. Diz se a página cuidou dele: se não, o `lote` vira uma conferência.
+    fn heard(self: Rc<Self>, _event: &str, _payload: &serde_json::Value) -> bool {
+        false
+    }
     /// O aviso discreto do canal: o texto, ou nada para tirá-lo.
-    fn note(&self, text: Option<&str>);
+    fn note(&self, text: Option<&'static str>);
     /// Uma linha no registro.
     fn log(&self, line: &str);
 }
@@ -325,8 +329,8 @@ impl<H: Host> Wire<H> {
             } => self.join_failed(sock, reason),
             Frame::Reply { .. } | Frame::Other => {}
             Frame::Beat => sock.beat_pending.set(false),
-            Frame::Broadcast { event } => {
-                if event == "lote" {
+            Frame::Broadcast { event, payload } => {
+                if !Rc::clone(&self.host).heard(&event, &payload) && event == "lote" {
                     self.dispatch(Input::Lote);
                 }
             }

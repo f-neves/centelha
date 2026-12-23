@@ -9,6 +9,10 @@ publish.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# O pacote de prova: o mesmo código, mais o hash da vista à mostra. O publicado não a liga.
+prova = ["centelha-grid-view/prova"]
+
 # A parte pura (o que pedir e como ler): roda no nativo, nos testes. A feature `mestre` do centelha-grid-view nunca entra
 # aqui: o canário do pacote (tools/ci/canario-jogador.mjs) confere.
 [dependencies]

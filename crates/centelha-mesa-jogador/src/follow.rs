@@ -1,0 +1,214 @@
+//! Seguir o combate (tarefa 145, fatia 3): o que chega pelo canal e o que se pede ao banco, entregues ao [`Keeper`], que
+//! decide. Uma conferência por vez; o que se pede enquanto uma corre vira mais uma volta no fim dela.
+
+use std::cell::{Cell, RefCell};
+
+use centelha_grid_view::player::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
+use centelha_mesa_rede::endpoint::{Endpoint, rpc};
+use centelha_mesa_rede::session::{SESSION_OVER, Session};
+use centelha_supabase::{Request, Response, SessionStorage, Transport};
+use serde_json::{Value, json};
+
+use crate::open::{Closed, NO_COMBAT, open, read_names};
+
+/// Quantos lotes por resposta (o banco não dá mais que isto).
+const PAGE: u32 = 200;
+/// Quantas vezes uma conferência abre o combate de novo antes de desistir.
+const REOPENS: u8 = 2;
+
+/// O que falta à tela (`grid_lotes_do_jogador`).
+#[must_use]
+pub fn page_request(ep: &Endpoint, token: &str, combat: &str, at: Ask) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_lotes_do_jogador",
+        &json!({
+            "p_combate": combat,
+            "p_aseq": at.batch,
+            "p_nseq": at.names,
+            "p_mseq": at.map,
+            "p_limite": PAGE,
+        }),
+    )
+}
+
+fn text(v: &Value) -> Option<String> {
+    v.as_str().map(str::to_owned)
+}
+
+fn read_map(v: &Value) -> Option<MapText> {
+    Some(MapText {
+        version: v["m"].as_u64()?,
+        since: v["a"].as_u64()?,
+        text: text(&v["t"])?,
+    })
+}
+
+/// Lê a resposta do banco. O campo que a tela não conhece não é lido.
+///
+/// # Errors
+///
+/// A frase, sem ponto final.
+pub fn read_page(r: &Response) -> Result<Page, String> {
+    let v = serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null);
+    match r.status {
+        200 => {}
+        401 => return Err(SESSION_OVER.to_owned()),
+        _ if v["code"] == "P0002" => return Err(NO_COMBAT.trim_end_matches('.').to_owned()),
+        s => return Err(format!("o servidor respondeu com o erro {s}")),
+    }
+    let batch = |b: &Value| {
+        Some(BatchText {
+            number: b["aseq"].as_u64()?,
+            text: text(&b["lote"])?,
+            hash: text(&b["hash_visao"])?,
+        })
+    };
+    let read = || {
+        Some(Page {
+            batches: v["lotes"]
+                .as_array()?
+                .iter()
+                .map(batch)
+                .collect::<Option<_>>()?,
+            more: v["mais"].as_bool()?,
+            restart: v["recomecar"].as_bool()?,
+            names: (!v["aparencias"].is_null()).then(|| read_names(&v["aparencias"])),
+            names_version: v["nseq"].as_u64()?,
+            map: match &v["mapa"] {
+                Value::Null => None,
+                m => Some(read_map(m)?),
+            },
+        })
+    };
+    read().ok_or_else(|| "a resposta do servidor não é a esperada".to_owned())
+}
+
+/// Lê um aviso do canal. O que a tela não conhece, ou não lê, não é novidade.
+#[must_use]
+pub fn read_news(event: &str, v: &Value) -> Option<News> {
+    match event {
+        "lote" => Some(News::Batch {
+            number: v["a"].as_u64()?,
+            hash: text(&v["h"])?,
+            names: v["n"].as_u64()?,
+            text: text(&v["l"]),
+        }),
+        "mapa" => Some(News::Map {
+            version: v["m"].as_u64()?,
+            since: v["a"].as_u64()?,
+            text: text(&v["t"]),
+        }),
+        "aparencia" => Some(News::Names {
+            version: v["n"].as_u64()?,
+        }),
+        _ => None,
+    }
+}
+
+/// Como acabou uma conferência.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    /// A tela está em dia.
+    Fine,
+    /// Já havia uma conferência correndo: ela dá mais uma volta.
+    Busy,
+    /// Não deu para perguntar, ou o servidor não quis responder: a frase, sem ponto final.
+    Failed(String),
+    /// O que o servidor manda não casa, nem abrindo de novo.
+    Broken,
+}
+
+/// O combate aberto, seguido.
+#[derive(Debug)]
+pub struct Follower<T: Transport, S: SessionStorage> {
+    session: Session<T, S>,
+    keeper: RefCell<Keeper>,
+    busy: Cell<bool>,
+    again: Cell<bool>,
+}
+
+impl<T: Transport, S: SessionStorage> Follower<T, S> {
+    pub fn new(session: Session<T, S>, keeper: Keeper) -> Self {
+        Self {
+            session,
+            keeper: RefCell::new(keeper),
+            busy: Cell::new(false),
+            again: Cell::new(false),
+        }
+    }
+
+    pub fn session(&self) -> &Session<T, S> {
+        &self.session
+    }
+
+    /// O que há de novo para desenhar, uma vez.
+    pub fn take(&self) -> Option<Draw> {
+        self.keeper.borrow_mut().take()
+    }
+
+    /// Entrega um aviso do canal. Diz se é preciso conferir com o servidor.
+    pub fn hear(&self, event: &str, payload: &Value) -> bool {
+        read_news(event, payload)
+            .is_some_and(|news| self.keeper.borrow_mut().hear(news) != Need::Nothing)
+    }
+
+    /// Confere a tela com o servidor. `show` é chamado a cada resposta que entrou.
+    pub async fn catch_up(&self, show: &dyn Fn()) -> Outcome {
+        if self.busy.replace(true) {
+            self.again.set(true);
+            return Outcome::Busy;
+        }
+        let out = self.rounds(show).await;
+        self.busy.set(false);
+        out
+    }
+
+    async fn rounds(&self, show: &dyn Fn()) -> Outcome {
+        let mut reopened = 0;
+        loop {
+            self.again.set(false);
+            let (asked, page) = match self.page().await {
+                Ok(p) => p,
+                Err(why) => return Outcome::Failed(why),
+            };
+            let need = self.keeper.borrow_mut().answer(asked, &page);
+            show();
+            match need {
+                Need::Nothing if self.again.get() => {}
+                Need::Nothing => return Outcome::Fine,
+                Need::Ask => {}
+                Need::Reopen if reopened == REOPENS => return Outcome::Broken,
+                Need::Reopen => {
+                    reopened += 1;
+                    // a foto nova pode ser mais velha que o canal: a volta seguinte pergunta de novo
+                    match open(&self.session).await {
+                        Ok(k) => *self.keeper.borrow_mut() = k,
+                        Err(Closed::Mismatch | Closed::NotStarted) => return Outcome::Broken,
+                        Err(Closed::Why(t)) => {
+                            return Outcome::Failed(t.trim_end_matches('.').to_owned());
+                        }
+                    }
+                    show();
+                }
+            }
+        }
+    }
+
+    /// O pedido do que falta, e a resposta dele.
+    async fn page(&self) -> Result<(Ask, Page), String> {
+        let token = self.session.token().await?;
+        let at = self.keeper.borrow().ask();
+        let r = self
+            .session
+            .send(page_request(
+                self.session.endpoint(),
+                &token,
+                self.session.combat(),
+                at,
+            ))
+            .await?;
+        read_page(&r).map(|page| (at, page))
+    }
+}
