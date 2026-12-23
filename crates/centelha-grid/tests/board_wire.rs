@@ -6,7 +6,7 @@ use centelha_grid::board::wire::{
     event_from_json, event_to_json, intent_from_json, log_from_json, refusal_code, role_from_text,
 };
 use centelha_grid::board::{
-    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role,
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode,
@@ -695,10 +695,8 @@ fn the_call_errors() {
         piece: 1,
         body: piece(100, 100),
     };
-    for e in centelha_grid::board::validate(&b, &m, Role::Master, &place)
-        .unwrap_or_else(|e| bad(&format!("{e}")))
-    {
-        centelha_grid::board::apply(&mut b, &m, &e).unwrap_or_else(|e| bad(&format!("{e}")));
+    for e in validate(&b, &m, Role::Master, &place).unwrap_or_else(|e| bad(&format!("{e}"))) {
+        apply(&mut b, &m, &e).unwrap_or_else(|e| bad(&format!("{e}")));
     }
     let snap = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
     let face = |id: u32| format!(r#"{{"v":1,"tipo":"virar","peca":{id},"direcao":[0,1]}}"#);
@@ -1089,4 +1087,250 @@ fn the_spellings() {
         log_from_json(r#"[{"v":1,"seq":1,"tipo":"retirada","peca":-0}]"#),
         Err(WireError::Syntax { at: 41 })
     );
+}
+
+/// O que o jogador pede pela porta dele (ADR 0018, item 11): cada intenção do motor, com a peça dele, com a de outro e
+/// com a que não existe. Mover, a ordem nos quatro tipos, virar e a porta seguem para as regras; o que é do relógio dá
+/// `mestre_declara`, a mesma resposta byte a byte para qualquer peça e sem ler o mapa nem o instantâneo; o resto segue
+/// com `so_mestre`. A prévia dá o mesmo código. O Mestre segue declarando.
+#[test]
+fn what_the_player_may_ask() {
+    const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+    let m = map();
+    let mut b = Board::new(&m, Mode::Pgr);
+    for (id, x, owner) in [
+        (1, 100, Owner::Player(7)),
+        (2, 300, Owner::Player(8)),
+        (3, 500, Owner::Master),
+    ] {
+        let body = Piece {
+            owner,
+            ..piece(x, 100)
+        };
+        run(&mut b, &m, &Intent::Place { piece: id, body });
+    }
+    let rolls = vec![(1, 12, 3), (2, 12, 2), (3, 12, 1)];
+    run(&mut b, &m, &Intent::Initiative { rolls });
+    let snapshot = b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+    let view: serde_json::Value =
+        serde_json::from_str(&wire::view(&snapshot, MAP, "jogadores", "", KEY))
+            .unwrap_or_else(|e| bad(&format!("{e}")));
+    let view = view["vista"].to_string();
+    let number = |id: u32| {
+        let r: serde_json::Value =
+            serde_json::from_str(&wire::audience_number(KEY, "jogadores", id))
+                .unwrap_or_else(|e| bad(&format!("{e}")));
+        r["numero"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or_else(|| bad("número"))
+    };
+    let action = Action {
+        timing: Timing::new(2, 1, 2).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Run,
+    };
+    let route = vec![p(100, 100), p(100, 200)];
+    // (nome, a intenção, o código esperado: `None` segue para as regras)
+    let all = |id: u32| -> Vec<(Intent, Option<&'static str>)> {
+        let order = |order: Order| Intent::Order { piece: id, order };
+        let (declares, master) = (Some("mestre_declara"), Some("so_mestre"));
+        vec![
+            (
+                Intent::Move {
+                    piece: id,
+                    route: route.clone(),
+                    expect: route[0],
+                },
+                None,
+            ),
+            (
+                order(Order::GoTo {
+                    dest: p(100, 200),
+                    speed: 100,
+                    jump: false,
+                }),
+                None,
+            ),
+            (
+                order(Order::GoAlong {
+                    path: vec![p(100, 200)],
+                    speed: 100,
+                    jump: false,
+                }),
+                None,
+            ),
+            (
+                order(Order::Approach {
+                    target: number(2),
+                    speed: 100,
+                    jump: false,
+                }),
+                None,
+            ),
+            (
+                order(Order::Follow {
+                    target: number(2),
+                    speed: 100,
+                }),
+                None,
+            ),
+            (
+                Intent::Face {
+                    piece: id,
+                    facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+                },
+                None,
+            ),
+            (
+                Intent::Door {
+                    piece: Some(id),
+                    wall: 0,
+                    action: DoorAction::Open,
+                },
+                None,
+            ),
+            (Intent::Declare { piece: id, action }, declares),
+            (Intent::GiveUp { piece: id }, declares),
+            (
+                Intent::OffBeat {
+                    piece: id,
+                    ticks: 1,
+                },
+                declares,
+            ),
+            (
+                Intent::OffBeatMove {
+                    piece: id,
+                    route: route.clone(),
+                    expect: route[0],
+                    area: false,
+                },
+                declares,
+            ),
+            (
+                Intent::OffBeatMove {
+                    piece: id,
+                    route: route.clone(),
+                    expect: route[0],
+                    area: true,
+                },
+                declares,
+            ),
+            (
+                Intent::Place {
+                    piece: id,
+                    body: piece(700, 700),
+                },
+                master,
+            ),
+            (
+                Intent::PlaceHidden {
+                    piece: id,
+                    body: piece(700, 700),
+                },
+                master,
+            ),
+            (Intent::Remove { piece: id }, master),
+            (
+                Intent::Reposition {
+                    piece: id,
+                    to: p(700, 700),
+                },
+                master,
+            ),
+            (
+                Intent::Hide {
+                    piece: id,
+                    mark: false,
+                },
+                master,
+            ),
+            (Intent::Show { piece: id }, master),
+            (
+                Intent::Ally {
+                    piece: id,
+                    shows_intents: true,
+                },
+                master,
+            ),
+            (Intent::Unally { piece: id }, master),
+            (
+                Intent::Delay {
+                    piece: id,
+                    ticks: 1,
+                },
+                master,
+            ),
+            (Intent::Dropped { piece: id }, master),
+            (Intent::NoTarget { piece: id }, master),
+            (Intent::Fall { piece: id, rest: 1 }, master),
+            (
+                Intent::Initiative {
+                    rolls: vec![(id, 1, 1)],
+                },
+                master,
+            ),
+            (Intent::CloseTick, master),
+            (Intent::Undo { seq: 1 }, master),
+        ]
+    };
+    let text = |i: &Intent| wire::intent_to_json(i).unwrap_or_else(|e| bad(&format!("{e}")));
+    let of = |reply: &str| -> serde_json::Value {
+        serde_json::from_str(reply).unwrap_or_else(|e| bad(&format!("{e}")))
+    };
+    let lists = [number(1), number(2), number(3), 4_000_000_001].map(all);
+    for row in 0..lists[0].len() {
+        let mut replies = Vec::new();
+        for (which, list) in lists.iter().enumerate() {
+            let (intent, want) = &list[row];
+            let json = text(intent);
+            let reply = wire::player_intent(&snapshot, MAP, "jogador:7", &json, KEY);
+            let got = of(&reply);
+            let ours = of(&wire::preview(&view, MAP, "jogador:7", &json));
+            match want {
+                Some(code) => {
+                    assert_eq!(got["recusa"], *code, "{json}: {reply}");
+                    assert_eq!(got["jogador"]["recusa"], *code, "{json}: {reply}");
+                    assert_eq!(got["jogador"]["frase"], got["frase"], "{json}: {reply}");
+                    assert_eq!(ours["recusa"], *code, "{json}: {ours}");
+                    assert_eq!(ours["frase"], got["frase"], "{json}: {ours}");
+                    replies.push(reply);
+                }
+                None => {
+                    for r in [&got, &ours] {
+                        let code = r["recusa"].as_str().unwrap_or("");
+                        assert!(
+                            !["mestre_declara", "so_mestre"].contains(&code),
+                            "{json}: {r}"
+                        );
+                    }
+                    // a peça dele, na luta: a ordem e o virar valem
+                    if which == 0 && matches!(intent, Intent::Order { .. } | Intent::Face { .. }) {
+                        assert_eq!(got["jogador"], serde_json::json!({"ok": true}), "{json}");
+                    }
+                }
+            }
+            // sem mapa e sem instantâneo: só o que o Mestre declara já tem resposta
+            let blind = wire::player_intent(b"", "{}", "jogador:7", &json, KEY);
+            if *want == Some("mestre_declara") {
+                assert_eq!(replies.last(), Some(&blind), "{json}");
+            } else {
+                assert_eq!(of(&blind)["recusa"], "mapa_invalido", "{json}: {blind}");
+            }
+        }
+        replies.dedup();
+        assert!(replies.len() <= 1, "{replies:?}");
+    }
+    // o Mestre declara pela peça do jogador
+    let declare = text(&Intent::Declare { piece: 1, action });
+    let r = of(&wire::intent(&snapshot, MAP, "mestre", &declare));
+    assert!(r["eventos"].is_array(), "{r}");
+}
+
+/// O Mestre faz `intent`, que tem de valer.
+fn run(b: &mut Board, m: &Map, intent: &Intent) {
+    let events = validate(b, m, Role::Master, intent).unwrap_or_else(|e| bad(&format!("{e}")));
+    for e in &events {
+        apply(b, m, e).unwrap_or_else(|e| bad(&format!("{e}")));
+    }
 }
