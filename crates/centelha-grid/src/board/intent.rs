@@ -756,9 +756,10 @@ impl Bar {
 /// que faz a peça parar antes, entre as que batem no primeiro passo de 1 cm do eixo mais longo em que alguma bate
 /// (no empate, a primeira em ordem de número, as peças antes das portas). A peça para no ponto inteiro do último
 /// passo cujo pedaço exato fica a 2 cm ou mais de encostar nela. A folga não atravessa o muro que o jogador vê: a
-/// porta barra com folga sem as pontas encostadas nele ([`trimmed`]), e inteira no contato exato. Como o ponto arredondado sai no máximo 0,71 cm da reta, nem ele nem a reta até ele
-/// chegam a 1 cm do que o jogador não vê, e a parada não depende do que a rota não bateu: a escondida que passa
-/// rente, de um lado ou do outro, ou barra (com a folga) ou não muda nada. A peça parada fica a mais de 1 cm de
+/// porta barra com folga sem as pontas encostadas nele ([`trimmed`]), e inteira no contato exato. Como o ponto
+/// arredondado sai no máximo 0,71 cm da reta, nem ele nem a reta até ele chegam a 1 cm do que o jogador não vê, e a
+/// parada não depende do que a rota não bateu: a escondida que passa rente, de um lado ou do outro, ou barra (com a
+/// folga) ou não muda nada. A peça parada fica a mais de 1 cm de
 /// encostar, livre para a rota seguinte. O recuo, um passo de cada vez, é só pelos muros `walls` e pelas peças
 /// `fixed` que o jogador vê.
 ///
@@ -1990,6 +1991,26 @@ mod tests {
             ),
             None
         );
+    }
+
+    /// O muro mais fino que a porta não a recua: a ponta redonda dela sobra 3 cm para fora dele. A rota de cima passa
+    /// rente à ponta, sem tocá-la, e a escondida 5 a corta logo depois. Sem a folga da porta, a peça pararia no ponto
+    /// arredondado (1006, 1019), sobre a porta; com ela, para antes.
+    #[test]
+    fn the_door_thicker_than_the_wall_keeps_its_gap() {
+        let thin = wall(p(700, 1000), p(1300, 1000), 4);
+        let door = wall(p(1000, 1000), p(1000, 900), 10);
+        let route = [p(900, 1032), p(1027, 1017)];
+        let hidden = [(5, circle(p(1037, 1030), 15))];
+        let clear = |route: &[Point]| check_path(15, route, &[door], &[], &[]).is_ok();
+        assert!(clear(&route));
+        let (bare, _) = cut(15, &route, (&[thin], &[]), (&hidden, &[]));
+        assert_eq!(bare.last(), Some(&p(1006, 1019)));
+        assert!(!clear(&[p(1006, 1019), p(1006, 1019)]));
+        let (path, into) = cut(15, &route, (&[thin], &[]), (&hidden, &[(1, door)]));
+        let end = path.last().copied().unwrap_or(route[0]);
+        assert_eq!(into, Some(Bump::Wall(1)), "{path:?}");
+        assert!(end != route[0] && clear(&[end, end]), "{path:?}");
     }
 
     /// O `esbarrou` é no que define a parada: a rota bate no mesmo passo na escondida 5, à frente, e na porta em
