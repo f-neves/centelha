@@ -1654,12 +1654,16 @@ fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> 
         };
         let end = at(id, me);
         for (&q, other) in board.pieces.iter() {
-            // colada nela no começo do Tick (o critério da colada do Tick): não é novo
-            let fresh = q != id
-                && other.standing
-                && !glued_at((me.pos, me.radius), (other.pos, other.radius));
+            if q == id || !other.standing {
+                continue;
+            }
+            // a conta exata da colada é cara: só nos pares em que a peça foi barrada ou encosta
             let barred = tick.hits.get(&id) == Some(&q);
-            if fresh && (barred || touches(end, at(q, other))) {
+            if !barred && !touches(end, at(q, other)) {
+                continue;
+            }
+            // colada nela no começo do Tick (o critério da colada do Tick): não é novo
+            if !glued_at((me.pos, me.radius), (other.pos, other.radius)) {
                 pairs.push((id, q, end.0));
             }
         }

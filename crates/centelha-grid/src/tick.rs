@@ -933,8 +933,13 @@ pub fn resolve_tick_full(
             // inteiro a invadiria. Assim ela pode se afastar, e nunca termina sobre a colada
             if !glued.is_empty() {
                 let top = stop.map_or(to, |s| s.0);
-                let over = |u: i64| {
+                // o ponto inteiro muda poucas vezes no subpasso: só confere quando ele muda
+                let mut last = None;
+                let mut over = |u: i64| {
                     let q = track.at(u, units);
+                    if last.replace(q) == Some(q) {
+                        return None;
+                    }
                     glued.iter().find(|&&&(_, _, s)| {
                         check_path(body.radius, &[q, q], &[], &[s], &[]).is_err()
                     })
