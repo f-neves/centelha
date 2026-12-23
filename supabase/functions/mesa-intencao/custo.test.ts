@@ -239,7 +239,8 @@ Deno.test("o custo do maior evento, o fechamento do Tick com 1.024 peças andand
 
 /**
  * O Tick com coladas: as 1.024 peças em pares encostados (a de número ímpar 50 cm abaixo da par, parada). As pares
- * andam 45 cm de lado, rente às coladas, sem invadi-las: o Tick confere o ponto inteiro de cada instante contra elas, o caminho inteiro, o pior caso da colada.
+ * andam 45 cm de lado, rente às coladas, sem invadi-las: o Tick confere o ponto inteiro de cada instante contra
+ * elas, o caminho inteiro, o pior caso da colada.
  */
 function tickColado() {
   const mapa = mapaDoPiorCaso();

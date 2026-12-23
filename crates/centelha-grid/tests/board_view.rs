@@ -3328,8 +3328,7 @@ fn the_tick_glued_residual() {
 /// A colada em Ticks seguidos (ADR 0018, item 11): a escondida T fica colada na peça 1 (de 0 a 0,9 cm de encostar,
 /// de vários lados) e a peça vai e volta rente a ela, oito Ticks, com ordens que passam de raspão, se afastam e se
 /// aproximam. A peça nunca termina sobre a T, em nenhum Tick; depois, a `mover_fora_de_hora` do jogador (para longe
-/// da T) e o `validate` do Mestre
-/// aceitam o estado.
+/// da T) e o `validate` do Mestre aceitam o estado.
 #[test]
 fn the_glued_hidden_never_overlaps() {
     let mut checked = 0;
@@ -3612,6 +3611,81 @@ fn the_grazed_residual() {
         "{cases} {:?}",
         shifts.iter().take(4).collect::<Vec<_>>()
     );
+}
+
+/// A colada deixa sair, na rota (ADR 0018, item 11): com a escondida 5 encostada (0 cm) à direita da peça 20, a rota
+/// para a esquerda, para baixo ou para cima sai inteira, sem `esbarrou`; para a direita, a peça fica, com o
+/// `esbarrou` na 5.
+#[test]
+fn the_glued_hidden_frees_the_route() {
+    let (m, b) = hidden_world(&[(200, 450)]).unwrap_or_else(|| bad("cena"));
+    let start = p(150, 450);
+    for end in [p(60, 450), p(150, 560), p(150, 340)] {
+        let events = walk_20(&b, &m, &[start, end]).unwrap();
+        assert!(
+            matches!(&events[..], [EventKind::Moved { piece: 20, path, .. }] if path[..] == [start, end]),
+            "{end:?} {events:?}"
+        );
+    }
+    let events = walk_20(&b, &m, &[start, p(230, 450)]).unwrap();
+    assert_eq!(
+        events,
+        [EventKind::Bumped {
+            piece: 20,
+            into: Bump::Piece(5),
+            pos: start,
+        }]
+    );
+}
+
+/// Onde a peça 1 termina o Tick com a ordem de ir a `dest`, e o que ela esbarrou.
+fn tick_end(b: &Board, m: &Map, dest: Point, speed: i32) -> (Point, Vec<Bump>) {
+    let mut b = b.clone();
+    let order = Order::GoTo {
+        dest,
+        speed,
+        jump: false,
+    };
+    run(
+        &mut b,
+        m,
+        Role::Player(7),
+        &Intent::Order { piece: 1, order },
+    );
+    let events = kinds_of(&run(&mut b, m, Role::Master, &Intent::CloseTick));
+    let bumps = events.into_iter().filter_map(|e| match e {
+        EventKind::Bumped { piece: 1, into, .. } => Some(into),
+        _ => None,
+    });
+    let end = b.pieces().get(1).map_or_else(|| bad("peça"), |q| q.pos);
+    (end, bumps.collect())
+}
+
+/// A colada deixa sair, no Tick (ADR 0018, item 11): com a escondida encostada (0 cm) à direita da peça 1, a ordem
+/// para baixo chega; a para a esquerda só para na peça 20, que o grupo vê; e a para a direita não sai do lugar, sem
+/// `esbarrou`, porque a colada não avisa de novo.
+#[test]
+fn the_glued_hidden_frees_the_tick() {
+    let (m, b) = hidden_world(&[(350, 450)]).unwrap_or_else(|| bad("cena"));
+    assert_eq!(tick_end(&b, &m, p(300, 560), 200), (p(300, 560), vec![]));
+    let (end, bumps) = tick_end(&b, &m, p(200, 450), 200);
+    assert_eq!(end, p(203, 450));
+    assert!(!bumps.contains(&Bump::Piece(5)), "{bumps:?}");
+    assert_eq!(tick_end(&b, &m, p(400, 450), 200), (p(300, 450), vec![]));
+}
+
+/// As duas escondidas que barram no mesmo instante do Tick, uma de cada lado do caminho: um `esbarrou` só, na de
+/// número menor, qualquer que seja a posta primeiro.
+#[test]
+fn the_tick_bump_names_the_lower_number() {
+    for sides in [[(370, 415), (370, 485)], [(370, 485), (370, 415)]] {
+        let (m, b) = hidden_world(&sides).unwrap_or_else(|| bad("cena"));
+        assert_eq!(
+            tick_end(&b, &m, p(450, 450), 400),
+            (p(331, 450), vec![Bump::Piece(5)]),
+            "{sides:?}"
+        );
+    }
 }
 
 /// As coladas (ADR 0018, item 11): a escondida a menos de 1 cm de encostar na peça 20 no começo da rota barra o
