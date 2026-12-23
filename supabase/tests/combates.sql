@@ -1,7 +1,7 @@
 -- Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
--- As provas dos combates da mesa (grid-combates.sql), depois do `aparencia.sql` (usa as
--- funções `t.*` de lá). Roda com `psql -v ON_ERROR_STOP=1 -v combates_sql=<caminho>`
--- como dono.
+-- As provas dos combates da mesa (grid-combates.sql, com o grid-encerrar.sql por cima),
+-- depois do `aparencia.sql` (usa as funções `t.*` de lá). Roda como dono, com `-v` em
+-- `combates_sql` e `encerrar_sql`, os caminhos dos dois arquivos.
 --
 -- Ordem: as concessões, o que o jogador lê (nada do que não foi mostrado), mostrar e
 -- tirar, a lista do Mestre, os tetos, a migração de novo e apagar. Vários pedidos juntos
@@ -94,9 +94,9 @@ select t.combate(:c2, :mesa, :mapa, :mestre, '2026-01-02');
 select t.ok(t.lista(:ja) = '[]' and t.lista(:mestre) = '[]', 'com combates que o Mestre não mostrou, a mesma lista vazia');
 select t.mostra(:mestre, :c1, 'A ponte') as m \gset
 select t.lista(:ja) as l \gset
-select t.ok(:'l'::jsonb = jsonb_build_array(jsonb_build_object('id', :c1, 'nome', 'A ponte', 'desde', s.mostrado_em))
+select t.ok(:'l'::jsonb = jsonb_build_array(jsonb_build_object('id', :c1, 'nome', 'A ponte', 'desde', s.mostrado_em, 'encerrado', false))
   and :'m'::jsonb = jsonb_build_object('nome', 'A ponte', 'desde', s.mostrado_em)
-  and s.mostrado_em > '2026-06-01', 'o mostrado sai com o id, o nome e a hora em que foi mostrado, e só')
+  and s.mostrado_em > '2026-06-01', 'o mostrado sai com o id, o nome, a hora em que foi mostrado e a marca de encerrado, e só')
   from public.grid_combate_mostrado s where s.combate_id = :c1;
 -- Mais combates escondidos: a resposta é a mesma, e ela nem precisa da tabela deles.
 select t.combate(gen_random_uuid(), :mesa, :mapa, :mestre) from generate_series(1, 20);
@@ -142,7 +142,7 @@ select t.ok(:'d'::jsonb = jsonb_build_array(
     jsonb_build_object('id', c2.id, 'mapa', jsonb_build_object('id', :mapa, 'nome', 'Covil do lich'), 'sistema', 'pgr',
       'criado_em', c2.criado_em, 'encerrado_em', null, 'mostrado', null, 'meu', true),
     jsonb_build_object('id', c1.id, 'mapa', jsonb_build_object('id', :mapa, 'nome', 'Covil do lich'), 'sistema', 'pgr',
-      'criado_em', c1.criado_em, 'encerrado_em', null, 'mostrado', (t.lista(:ja)::jsonb->0) - 'id', 'meu', true)),
+      'criado_em', c1.criado_em, 'encerrado_em', null, 'mostrado', (t.lista(:ja)::jsonb->0) - 'id' - 'encerrado', 'meu', true)),
   'o Mestre lê todos, do mais novo ao mais antigo, com o que os jogadores leem')
   from public.grid_combate c1, public.grid_combate c2 where c1.id = :c1 and c2.id = :c2;
 select t.ok(t.do_mestre(:mestre2) = replace(:'d', '"meu": true', '"meu": false'), 'o segundo Mestre lê os mesmos, que não são dele');
@@ -190,6 +190,7 @@ select t.ok((select count(*) from public.grid_combate where mesa_id = :mesa) = 1
 -- ------------------------------------------ a migração de novo, e o cascade
 select t.lista(:ja) as l \gset
 \i :combates_sql
+\i :encerrar_sql
 select t.ok(t.lista(:ja) = :'l', 'a migração de novo não muda o que foi mostrado');
 delete from public.grid_combate where id = :c1;
 select t.ok(t.lista(:ja) = '[]', 'apagar o combate o tira da lista');
