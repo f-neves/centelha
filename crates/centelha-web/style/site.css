@@ -3691,6 +3691,10 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-combate .mesa-aviso[hidden] { display: none; }
 .mesa-ini { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: .3rem 0; font-size: .9rem; }
 .mesa-ini input { width: 4.5em; }
+.mesa-livres { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .5rem; }
+.mesa-livres .btn { padding-block: .2rem; }
+.mesa-livres[hidden], .mesa-acao .grid-grupo[hidden] { display: none; }
+.mesa-acao .grid-grupo { flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 /* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
 .mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
@@ -3815,6 +3819,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .fita-bloco.fita-livre { border: 1px dotted var(--ink-soft); }
 .fita-bloco.fita-divida, .fita-peca.fita-divida { border: 2px solid var(--perigo); }
 .fita-bloco.fita-previa, .fita-peca.fita-previa { border: 2px dashed var(--ink); }
+/* sobre o fundo do Golpe, a tinta some: vale a cor do texto dele */
+.fita-bloco.fita-golpe.fita-previa { border-color: var(--on-accent-strong); }
 
 /* variação B: fita por Tick */
 .fita-colunas { display: grid; grid-template-columns: repeat(6, minmax(9rem, 1fr)); gap: .5rem; min-width: 56rem; }
