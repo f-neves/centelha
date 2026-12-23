@@ -174,7 +174,7 @@ impl Player {
 
     /// O clique na peça a escolhe, ou solta.
     fn pointer_up(&mut self, e: &PointerEvent) {
-        if !self.stage.clicked(e) {
+        if self.stage.clicked(e) != Some(0) {
             return;
         }
         let Some(Hit::Piece(i)) = self.stage.pick_at(e, false) else {

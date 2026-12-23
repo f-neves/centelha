@@ -290,7 +290,7 @@ mod tests {
             assert_eq!(t.link(seq), None, "{dest:?} {speed}");
             assert_eq!(
                 t.line(seq),
-                ("Peça 1 com ordem para o Tick.".to_owned(), false)
+                ("Peça 1 com ordem, só para este Tick.".to_owned(), false)
             );
         }
         // a ordem de ir aonde o alvo está, depois de um evento que não tira ninguém da vista: foi dada por alguém
