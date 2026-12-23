@@ -57,8 +57,8 @@ $$;
 -- Sem trava: os envios simultâneos veem a mesma conta e passam todos. O teto é contra abuso, e
 -- o excesso só se limita pelos pedidos que chegam juntos.
 --
--- `p_dados` é o `metadata` da linha. Na primeira conferência de um envio ele vem sem `size`; na
--- que grava, completo.
+-- `p_dados` é o `metadata` da linha, e sempre traz o tipo. O tamanho (`size`) só falta na
+-- primeira das duas conferências de um envio, a de antes de o arquivo chegar.
 create or replace function public.grid_cabe_imagem(p_nome text, p_dados jsonb)
 returns boolean language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.grid_combate_da_imagem(p_nome); n bigint; dele bigint; da_conta bigint;
@@ -69,8 +69,7 @@ begin
   if current_setting('storage.operation', true) is distinct from 'storage.object.upload' then
     return false;
   end if;
-  if p_dados is not null and (p_dados->>'mimetype' is distinct from 'image/webp'
-                              or (p_dados->>'size')::bigint > 2097152) then
+  if p_dados->>'mimetype' is distinct from 'image/webp' or (p_dados->>'size')::bigint > 2097152 then
     return false;
   end if;
   if c is null or not public.grid_mestre_do_combate(c) or public.grid_esta_encerrado(c) then

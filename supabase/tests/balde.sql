@@ -82,11 +82,11 @@ select t.ok(t.como(:mestre, format('insert into storage.objects (bucket_id, name
   'a política não abre outro balde');
 
 -- O que o serviço grava na linha.
-select t.ok(t.envia(:mestre, t.imagem(:c2, 1), x.dados) = '42501', 'a linha recusa: ' || x.dados::text)
+select t.ok(t.envia(:mestre, t.imagem(:c2, 1), x.dados) = '42501', 'a linha recusa: ' || coalesce(x.dados::text, 'nulo'))
   from (values ('{"size":1000,"mimetype":"text/html"}'::jsonb), ('{"size":1000,"mimetype":"image/png"}'), ('{"size":1000}'), ('{}'),
-    ('{"size":2097153,"mimetype":"image/webp"}'), ('{"mimetype":"image/svg+xml"}')) x(dados);
-select t.ok(t.envia(:mestre, t.imagem(:c2, x.n), x.dados) = '1' and t.apaga(:mestre, t.imagem(:c2, x.n)) = '1', 'a linha aceita: ' || coalesce(x.dados::text, 'nulo'))
-  from (values (1, null::jsonb), (2, '{"mimetype":"image/webp","contentLength":3000000}'), (3, '{"size":2097152,"mimetype":"image/webp"}')) x(n, dados);
+    ('{"size":2097153,"mimetype":"image/webp"}'), ('{"mimetype":"image/svg+xml"}'), (null)) x(dados);
+select t.ok(t.envia(:mestre, t.imagem(:c2, x.n), x.dados) = '1' and t.apaga(:mestre, t.imagem(:c2, x.n)) = '1', 'a linha aceita: ' || x.dados::text)
+  from (values (2, '{"mimetype":"image/webp","contentLength":1000}'::jsonb), (3, '{"size":2097152,"mimetype":"image/webp"}')) x(n, dados);
 
 -- Só o envio comum: o resto, e a operação que o serviço não disser, não passa.
 create or replace function t.envia_por(p_operacao text, p_usuario uuid, p_nome text) returns text language plpgsql as $$
@@ -99,7 +99,7 @@ begin
 end $$;
 select t.ok(t.envia_por(x.op, :mestre, t.imagem(:c2, 1)) = '42501', 'a operação não envia: ' || x.op)
   from (values (''), ('storage.object.sign_upload_url'), ('storage.object.upload_signed'), ('storage.object.upload_update'), ('storage.object.copy'),
-    ('storage.object.move'), ('storage.tus.upload.create'), ('storage.tus.upload.part'), ('storage.s3.upload'), ('storage.s3.upload.part'), ('object.upload')) x(op);
+    ('storage.object.move'), ('storage.tus.upload.create'), ('storage.tus.upload.part'), ('storage.s3.upload'), ('storage.s3.upload.part'), ('object.upload'), ('storage.object.nova')) x(op);
 
 -- ---------------------------------------------------------------- listar e trocar
 select t.ok(t.envia(:outro, t.imagem(:cb, 1)) = '1', 'o outro Mestre envia no dele');
