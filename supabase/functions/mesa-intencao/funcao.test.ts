@@ -318,7 +318,7 @@ Deno.test("os combates da mesa: o Mestre mostra, o jogador lista, e a mesa cheia
     assertEquals(await lista(U.jogador), { status: 200, corpo: [] });
     const mostrado = await rpcComo(U.mestre, "grid_mostrar_combate", { p_combate: combate, p_nome: "A ponte" });
     assertEquals([mostrado.status, mostrado.corpo.nome], [200, "A ponte"]);
-    assertEquals(await lista(U.jogador), { status: 200, corpo: [{ id: combate, nome: "A ponte", desde: mostrado.corpo.desde }] });
+    assertEquals(await lista(U.jogador), { status: 200, corpo: [{ id: combate, nome: "A ponte", desde: mostrado.corpo.desde, encerrado: false }] });
     const doMestre = await rpcComo(U.mestre, "grid_combates_do_mestre", { p_mesa: mesa });
     assertEquals(doMestre.corpo.map((c: any) => [c.id, c.mapa.id, c.meu]), [[combate, mapa, true]]);
     for (const [quem, nome] of [[U.fora, "grid_combates_da_mesa"], [U.jogador, "grid_combates_do_mestre"]]) {

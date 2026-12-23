@@ -43,7 +43,7 @@ pede() {
 # $1: a tabela; $2: o teto; $3: a mensagem. Uma sessão segura a trava da mesa até todos
 # esperarem por ela e o pedido da outra mesa ter entrado.
 corrida() {
-  local saidas="$pasta/$1" antes trava pids=() p entraram recusados total
+  local saidas="$pasta/$1-$2" antes trava pids=() p entraram recusados total
   mkdir "$saidas"
   antes=$(SQL -c "select count(*) from public.$1 where mesa_id = '$OUTRA'")
   SQL -o /dev/null <<SQLEOF &
@@ -81,6 +81,14 @@ SQLEOF
 }
 corrida grid_mapa 50 mapas_demais
 corrida grid_combate 100 combates_demais
+# O teto do total: 999 combates, só 5 abertos, para o dos abertos não segurar no lugar dele.
+SQL <<SQLEOF
+update public.grid_combate set encerrado_em = now() where mesa_id = '$MESA'
+  and id not in (select id from public.grid_combate where mesa_id = '$MESA' order by id limit 5);
+insert into public.grid_combate (mesa_id, mapa_id, sistema, mestre_id, seq, instantaneo, hash, encerrado_em)
+  select '$MESA', '$MAPA', 'pgr', '$M', 0, '\x010203', '0123456789abcdef', now() from generate_series(1, 899);
+SQLEOF
+corrida grid_combate 1000 combates_demais
 
 SQL -c "delete from public.mesas where id in ('$MESA', '$OUTRA'); delete from auth.users where id = '$M'"
-echo "fila_teto.sh: todas as provas passaram ($JUNTOS juntos por um lugar: 1 entrou, nos mapas e nos combates)"
+echo "fila_teto.sh: todas as provas passaram ($JUNTOS juntos por um lugar: 1 entrou, nos mapas, nos combates abertos e no total)"
