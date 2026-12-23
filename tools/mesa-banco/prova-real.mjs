@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
+import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -344,7 +344,7 @@ try {
       console.log("       (o jogador perde a rede: o socket fecha, os lotes seguintes ele busca ao reconectar)");
     }
     i++;
-    const texto = passo.desfazer_ultimo ? textoDesfazer(ultimo) : lerPasso(pastaFixtures, passo.arquivo).texto;
+    const texto = passo.desfazer_ultimo ? textoDesfazer(ultimo) : comDono(lerPasso(pastaFixtures, passo.arquivo).texto, aoAbrir.corpo.eu);
     const id = crypto.randomUUID();
     const t0 = performance.now();
     const r = await funcao("mestre", { acao: "intencao", combate, id }, texto);
@@ -559,13 +559,16 @@ try {
       const x = await rpc(quem, "grid_jogadores_da_mesa", { p_mesa: mesa });
       conferir(x.status !== 200, `${quem}: não lista os jogadores (${x.status})`);
     }
+    const deNinguem = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, porPecaDoJogador(pastaFixtures, eu + 1));
+    conferir(deNinguem.status === 200 && deNinguem.corpo.recusa === "dono_invalido" && !!deNinguem.corpo.frase, `a peça de um jogador que a mesa não tem é recusada (${deNinguem.status} ${JSON.stringify(deNinguem.corpo)})`);
     const posta = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, porPecaDoJogador(pastaFixtures, eu));
     conferir(posta.status === 200 && Array.isArray(posta.corpo.eventos), `o Mestre põe a peça do jogador (${posta.status})`);
     await buscar(jog, combate);
     const abriu = await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
     const pecas = JSON.parse(abriu.corpo?.vista ?? '{"pecas":[]}').pecas;
-    const minha = pecas.find((p) => p.dono === eu);
-    const alheia = pecas.find((p) => typeof p.dono === "number" && p.dono !== eu);
+    // As peças de jogador da partida também são dele: a da prova é a que está em (100, 900), e a alheia, a do Mestre.
+    const minha = pecas.find((p) => p.dono === eu && p.pos[1] === 900);
+    const alheia = pecas.find((p) => typeof p.dono !== "number");
     conferir(abriu.status === 200 && abriu.corpo.eu === eu && !!minha && !!alheia, `o jogador abre o combate, lê o N dele e acha a peça (${abriu.status})`);
     const jogar = (quem, texto, id = crypto.randomUUID()) => funcao(quem, { acao: "jogada", combate, id }, texto);
     const id = crypto.randomUUID();
@@ -636,7 +639,7 @@ try {
   // ---- a porta fechada que o grupo não via: a peça do jogador para nela no fechar do Tick, e só o Mestre sabe
   {
     const eu = (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo.eu;
-    const minha = JSON.parse(jog.vista).pecas.find((p) => p.dono === eu);
+    const minha = JSON.parse(jog.vista).pecas.find((p) => p.dono === eu && p.pos[1] === 900);
     const luta = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, INICIATIVA_DO_JOGADOR);
     conferir(luta.status === 200 && Array.isArray(luta.corpo.eventos), `a peça do jogador entra na luta (${luta.status})`);
     const ordem = await funcao("jogador", { acao: "jogada", combate, id: crypto.randomUUID() }, textoOrdemAPorta(minha?.peca));
