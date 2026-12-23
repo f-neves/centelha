@@ -1085,6 +1085,101 @@ fn a_glued_piece_stops_the_walk_before_the_overlap() {
     assert_eq!(at(&out, 1), p(41, 144));
 }
 
+/// A fronteira da colada: a 1 cm exato de encostar, a peça ainda não está colada, e a parada a barra onde ela está, em
+/// todo Tick. A menos de 1 cm (aqui, 0,99), está colada, e anda até o último ponto inteiro que não a invade.
+#[test]
+fn a_piece_one_centimetre_away_is_not_glued() {
+    let stop = |from: Point| {
+        let bodies = BTreeMap::from([
+            (
+                1,
+                Body {
+                    pos: from,
+                    ..body(0, 0, 0, 0)
+                },
+            ),
+            (2, body(0, 0, 1, 0)),
+        ]);
+        let go = Order::GoTo {
+            dest: p(-300, 0),
+            speed: 600,
+            jump: false,
+        };
+        let out = resolve_tick_full(&bodies, &BTreeMap::from([(1, go)]), Field::default());
+        (at(&out.positions, 1), out.hits.get(&1).copied())
+    };
+    assert_eq!(stop(p(51, 0)), (p(51, 0), Some(2)));
+    // (50, 10) está a 50,99 cm: a menos de 1 cm de encostar
+    assert_eq!(stop(p(50, 10)), (p(49, 10), Some(2)));
+    // de 2 cm ou mais, a parada fica a mais de 1 cm
+    for x in 52..=60 {
+        let (end, by) = stop(p(x, 0));
+        assert!(end.x() > 51 && by == Some(2), "{x}: {end:?}");
+    }
+}
+
+/// Quem anda pode estar raspando outra que anda quando ela para: a que parou já conta como colada. Se o ponto inteiro
+/// seguinte não a invade, quem anda segue; se invade, para ali. Quem segue não a atravessa: do ponto em que estava ao
+/// destino, o caminho não entra 2 cm nela.
+#[test]
+fn a_piece_grazing_the_one_that_stops_goes_on_only_outwards() {
+    let (mut grazing, mut held) = (0, 0);
+    for k in 0..40_000_i32 {
+        // sorteio fixo, por multiplicação
+        let draw = |salt: i32, n: i32| {
+            let h = (i64::from(k) * 7_919 + i64::from(salt) * 104_729) * 48_271 % 2_147_483_647;
+            i32::try_from(h % i64::from(n)).unwrap_or(0)
+        };
+        // a 2 para em (0, 0) no subpasso `n`; a 1 está perto dela nesse instante, e vai a `dest`
+        let n = 5 + draw(1, 30);
+        let near = (draw(2, 105) - 52, draw(3, 105) - 52);
+        let step = (draw(4, 25) - 12, draw(5, 25) - 12);
+        let from = p(near.0 - n * step.0, near.1 - n * step.1);
+        let dest = p(near.0 + (40 - n) * step.0, near.1 + (40 - n) * step.1);
+        let speed = i32::try_from(walked(from, dest).div_ceil(1000)).unwrap_or(0);
+        let start = p(-4 * n, 3 * n);
+        if step == (0, 0) || edge(from, start) < 2 || edge(dest, p(0, 0)) < 2 {
+            continue;
+        }
+        let bodies = BTreeMap::from([
+            (
+                1,
+                Body {
+                    pos: from,
+                    ..body(0, 0, 0, 0)
+                },
+            ),
+            (
+                2,
+                Body {
+                    pos: start,
+                    ..body(0, 0, 1, 0)
+                },
+            ),
+        ]);
+        let go = |dest, speed| Order::GoTo {
+            dest,
+            speed,
+            jump: false,
+        };
+        let orders = BTreeMap::from([(1, go(dest, speed)), (2, go(p(0, 0), 200))]);
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        let circle = |r| Shape::circle(p(0, 0), r).unwrap_or_else(|_| bad("forma"));
+        let over = check_path(25, &[p(near.0, near.1); 2], &[], &[circle(25)], &[]).is_err();
+        if at(&out, 1) != dest {
+            held += u32::from(over);
+            continue;
+        }
+        grazing += u32::from(over);
+        let rest = [p(near.0, near.1), dest];
+        assert!(
+            check_path(23, &rest, &[], &[circle(25)], &[]).is_ok(),
+            "{k}: {rest:?}"
+        );
+    }
+    assert!(grazing > 100 && held > 1_000, "{grazing} {held}");
+}
+
 /// O assentamento do fim não depende de quantas peças a mesa tem. Estas sete vão para quase o mesmo lugar e levam 42
 /// voltas para se assentar; com o teto de voltas pelo número de peças, uma escondida a mais, longe e parada, mudava onde
 /// elas terminam.
