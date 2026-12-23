@@ -43,9 +43,10 @@ A arte "outra" aponta para `<combate>/<uuid>.webp` no balde `grid-pecas` (`grid-
 
 - **Ler:** qualquer um, pelo endereço exato. O nome é sorteado, e o endereço só chega ao jogador com a peça na vista dele.
 - **Listar:** só o Mestre do combate (quem o abriu, enquanto for Mestre da mesa), na pasta dele. O Supabase pede essa leitura para apagar.
-- **Enviar:** o mesmo Mestre, com o combate aberto, até 100 arquivos ou 50 MB no combate e 200 MB na conta. A conta é antes do envio: o último, e os que chegam juntos, podem passar um pouco.
+- **Enviar:** o mesmo Mestre, com o combate aberto, até 100 arquivos ou 50 MB no combate e 200 MB na conta. Sem trava: envios simultâneos veem a mesma conta e passam todos, e o excesso só se limita pelos pedidos que chegam juntos.
 - **Trocar:** ninguém. Imagem nova, nome novo.
 - **Apagar:** o mesmo Mestre, e só a imagem que nenhuma peça usa e que o grupo não vê, nem numa marca. Primeiro a escolha nova, depois o apagar. O pedido recusado volta 200 com a lista vazia, sem erro.
+- **Copiar** de outro balde é um envio, com as mesmas regras: o balde só confere tipo e tamanho no envio, e a política os confere na linha. **Endereço assinado de envio** ninguém tira: ele vale por horas e não passa pela política ao ser usado.
 - **O conteúdo não é conferido.** O serviço olha o tipo declarado: um arquivo que não é imagem entra e sai como `image/webp`. A tela trata a imagem que não abre.
 - Tamanho esperado: uma imagem de peça em 512 px de lado, em webp, fica entre 30 e 60 KB (as miniaturas do bestiário têm uns 33 KB). Uma mesa com 100 peças com arte própria usa de 3 a 6 MB por combate; o plano gratuito tem 1 GB de arquivos, o que dá algumas centenas de combates antes de limpar.
-- O que se apaga junto: **nada, sozinho**. O Storage não entra na cascata do Postgres, e o Supabase barra apagar por SQL. Apagar a mesa ou o combate deixa as imagens. Quem as enviou ainda as lista e apaga pela API, com o combate já fora do banco, e elas contam no teto da conta. Uma varredura do servidor fica para outro PR.
+- O que se apaga junto: **nada, sozinho**. O Storage não entra na cascata do Postgres, e o Supabase barra apagar por SQL. Apagar a mesa ou o combate deixa as imagens. Quem as enviou ainda as lista e apaga pela API, com o combate já fora do banco, e elas contam no teto da conta. **A varredura do servidor ainda não existe.** Quem deixou de ser Mestre com o combate vivo perde a pasta, e ninguém mais apaga aquelas imagens.

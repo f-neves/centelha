@@ -12,9 +12,9 @@ set local lock_timeout = '5s';
 drop policy if exists grid_pecas_le on storage.objects;
 drop policy if exists grid_pecas_envia on storage.objects;
 drop policy if exists grid_pecas_apaga on storage.objects;
-drop function if exists public.grid_imagem_livre(text, text);
-drop function if exists public.grid_cabe_imagem(text);
-drop function if exists public.grid_imagem_minha(text, text);
+drop function if exists public.grid_imagem_livre(text);
+drop function if exists public.grid_cabe_imagem(text, jsonb);
+drop function if exists public.grid_imagem_minha(text);
 drop function if exists public.grid_combate_da_imagem(text);
 update storage.buckets set public = false where id = 'grid-pecas';
 

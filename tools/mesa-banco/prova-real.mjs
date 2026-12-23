@@ -23,6 +23,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { criarBalde, limparBalde, provarBalde } from "./balde.mjs";
 import { abrirCanal, esperar } from "./canal.mjs";
 import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
@@ -120,29 +121,8 @@ async function funcao(quem, params, corpo) {
   return { status: r.status, corpo: json ?? t.slice(0, 200) };
 }
 
-/** Um pedido ao serviço de arquivos. `quem` nulo: sem entrar, só com a chave pública. */
-async function arquivos(quem, metodo, caminho, corpo, tipo = "application/json") {
-  const r = await relogio.medir(`arquivos:${metodo}`, () => fetch(`${url}/storage/v1${caminho}`, {
-    method: metodo,
-    headers: { apikey: args.chave, ...(quem ? { authorization: `Bearer ${T[quem]}` } : {}), ...(corpo === undefined ? {} : { "content-type": tipo }) },
-    body: corpo === undefined || corpo instanceof Uint8Array ? corpo : JSON.stringify(corpo),
-  }));
-  const bytes = new Uint8Array(await r.arrayBuffer());
-  const texto = new TextDecoder().decode(bytes);
-  if (quem === "jogador" || quem === "admin") recebido.push(texto);
-  let json = null;
-  try {
-    json = JSON.parse(texto);
-  } catch { /* a imagem não é JSON */ }
-  return { status: r.status, corpo: json, bytes, cabecalhos: r.headers };
-}
-const enviar = (quem, nome, corpo, tipo = "image/webp") => arquivos(quem, "POST", `/object/grid-pecas/${nome}`, corpo, tipo);
-const apagarArquivos = (quem, ...nomes) => arquivos(quem, "DELETE", "/object/grid-pecas", { prefixes: nomes });
-/** Quantos nomes a conta lista numa pasta (ou no balde inteiro). */
-async function listados(quem, pasta = "") {
-  const r = await arquivos(quem, "POST", "/object/list/grid-pecas", { prefix: pasta, limit: 1000 });
-  return Array.isArray(r.corpo) ? r.corpo.map((x) => x.name) : `${r.status}`;
-}
+/** O serviço de arquivos, e tudo o que a prova tentou pôr nele. */
+const balde = criarBalde({ url, chave: args.chave, tokens: T, medir: (nome, f) => relogio.medir(nome, f), receber: (t) => recebido.push(t) });
 
 /** O valor com as chaves em ordem, para comparar JSON sem depender da ordem. */
 function canonico(v) {
@@ -251,6 +231,8 @@ let mesa = null;
 let combate = null;
 let mesa2 = null;
 let combate2 = null;
+/** A imagem que fica no balde até depois de a mesa ser apagada. */
+let sobra = null;
 let ultimo = 0;
 const canais = [];
 try {
@@ -755,52 +737,8 @@ try {
 
   // ---- o balde das ilustrações (grid-balde.sql)
   {
-    const WEBP = new Uint8Array(Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "base64"));
-    const nova = (c = combate) => `${c}/${crypto.randomUUID()}.webp`;
-    const publico = (nome) => arquivos(null, "GET", `/object/public/grid-pecas/${nome}`);
-    const imagem = nova();
-    const posta = await enviar("mestre", imagem, WEBP);
-    const lida = await publico(imagem);
-    conferir(posta.status === 200 && lida.status === 200 && Buffer.compare(Buffer.from(lida.bytes), Buffer.from(WEBP)) === 0,
-      `o Mestre envia uma imagem, e o endereço exato abre sem entrar, com os mesmos bytes (${posta.status}, ${lida.status})`);
-    conferir((await publico(nova())).status !== 200, "um endereço que não existe não abre");
-    conferir(JSON.stringify(await listados("mestre", combate)) === JSON.stringify([imagem.split("/")[1]]), "o Mestre lista a pasta do combate dele");
-    for (const quem of [null, "jogador", ...(T.admin ? ["admin"] : [])]) {
-      const nome = quem ?? "quem não entrou";
-      const listas = [await listados(quem), await listados(quem, combate), await listados(quem, `${combate}/`)];
-      conferir(listas.every((l) => typeof l === "string" ? !/^2/.test(l) : l.length === 0), `${nome} não lista o balde nem a pasta do combate (${JSON.stringify(listas)})`);
-      const v2 = await arquivos(quem, "POST", "/object/list-v2/grid-pecas", { prefix: `${combate}/`, limit: 1000 });
-      conferir(!new TextDecoder().decode(v2.bytes).includes(imagem.split("/")[1]), `nem pela outra lista do serviço (${v2.status})`);
-      const e = await enviar(quem, nova(), WEBP);
-      const d = await apagarArquivos(quem, imagem);
-      conferir(e.status >= 400 && (await publico(imagem)).status === 200, `${nome} não envia nem apaga (${e.status}, ${d.status})`);
-    }
-    for (const [texto, nome] of [["num combate que não existe", nova(crypto.randomUUID())], ["com outro nome", `${combate}/lobo.webp`], ["fora de pasta", `${crypto.randomUUID()}.webp`]]) {
-      const e = await enviar("mestre", nome, WEBP);
-      conferir(e.status >= 400, `o Mestre não envia ${texto} (${e.status})`);
-    }
-    const porCima = await enviar("mestre", imagem, WEBP);
-    conferir(porCima.status >= 400, `nem por cima de uma imagem que existe (${porCima.status})`);
-    const png = await enviar("mestre", nova(), WEBP, "image/png");
-    const grande = await enviar("mestre", nova(), new Uint8Array(2 * 1024 * 1024 + 1));
-    conferir(png.status >= 400 && grande.status >= 400, `o balde recusa outro tipo e mais de 2 MB (${png.status}, ${grande.status})`);
-    // O serviço confere o tipo declarado, e não o conteúdo: o que não é imagem entra, e sai como `image/webp`.
-    const falsa = nova();
-    const entrou = await enviar("mestre", falsa, new TextEncoder().encode("<script>alert(1)</script>"));
-    const saiu = await publico(falsa);
-    conferir(entrou.status >= 400 || saiu.cabecalhos.get("content-type") === "image/webp",
-      `um texto com nome e tipo de webp nunca sai como página (${entrou.status}, ${saiu.cabecalhos.get("content-type")}, nosniff: ${saiu.cabecalhos.get("x-content-type-options") ?? "não"})`);
-    // Em uso não sai; trocada a escolha, sai.
     const escolher = (arte) => funcao("mestre", { acao: "aparencia", combate, peca: "70" }, JSON.stringify({ nome: { modo: "proprio", texto: "SEGREDO da escondida" }, arte }));
-    await escolher({ modo: "outra", ref: imagem });
-    await apagarArquivos("mestre", imagem);
-    const presa = await listados("mestre", combate);
-    await escolher({ modo: "oculta" });
-    await apagarArquivos("mestre", imagem);
-    const solta = await listados("mestre", combate);
-    conferir(presa.includes(imagem.split("/")[1]) && !solta.includes(imagem.split("/")[1]), "a imagem que uma peça usa não sai, e a que ninguém usa mais sai");
-    // Uma fica para o fim: apagar a mesa não a leva.
-    await enviar("mestre", nova(), WEBP);
+    sobra = await provarBalde(balde, { conferir, escolher, mesa, combate, combate2, idDoJogador, contas: ["jogador", ...(T.admin ? ["admin"] : [])] });
   }
 
   // ---- o fim do canal
@@ -874,14 +812,23 @@ try {
       console.error(`!!!   (o Mestre de teste a apaga em Minhas mesas, ou: DELETE /rest/v1/mesas?id=eq.${id} com o token do Mestre)`);
     }
   }
+  // Os arquivos saem antes da mesa; um fica, para provar que o cascade não o leva e que quem enviou ainda o apaga.
+  let restam = await limparBalde(balde, balde.tentados, sobra);
   if (mesa2) await apagarMesa(mesa2, "a segunda mesa de teste", combate2);
   if (mesa) await apagarMesa(mesa, "a mesa de teste", combate);
-  // O cascade não leva arquivo: quem enviou apaga o que sobrou, com o combate já fora do banco.
-  if (combate) {
-    const sobrou = await listados("mestre", combate);
-    if (Array.isArray(sobrou) && sobrou.length) await apagarArquivos("mestre", ...sobrou.map((n) => `${combate}/${n}`));
-    const resto = await listados("mestre", combate);
-    conferir(Array.isArray(resto) && resto.length === 0, `quem enviou apaga as imagens que a mesa deixou (${sobrou.length} antes, ${resto.length} depois)`);
+  if (sobra) {
+    try {
+      const antes = await balde.listar("mestre", combate);
+      conferir(antes.nomes?.length === 1 && sobra.endsWith(antes.nomes[0]), `a mesa apagada deixa a imagem, e quem enviou ainda a lista (${antes.status}, ${antes.nomes?.length})`);
+    } catch (e) {
+      conferir(false, `a lista das imagens que a mesa deixou parou: ${e?.message ?? e}`);
+    }
+  }
+  restam = await limparBalde(balde, restam);
+  conferir(restam.length === 0, `não sobra arquivo da prova no serviço (${balde.tentados.length} tentados, ${restam.length} restam)`);
+  if (restam.length) {
+    console.error("\n!!! ATENÇÃO: estes arquivos da prova podem estar no serviço. Apague à mão, no painel do Supabase (Storage):");
+    for (const t of restam) console.error(`!!!   ${t.balde}/${t.nome}`);
   }
 }
 

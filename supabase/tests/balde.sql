@@ -53,8 +53,9 @@ end $$;
 create or replace function t.imagem(p_combate uuid, p_n int) returns text language sql as $$
   select p_combate || '/00000000-0000-0000-0000-' || lpad(p_n::text, 12, '0') || '.webp'
 $$;
-create or replace function t.envia(p_usuario uuid, p_nome text) returns text language sql as $$
-  select t.como(p_usuario, format('insert into storage.objects (bucket_id, name, owner_id, metadata) values (''grid-pecas'', %L, %L, ''{"size":1000}'')', p_nome, p_usuario))
+create or replace function t.envia(p_usuario uuid, p_nome text, p_dados jsonb default '{"size":1000,"mimetype":"image/webp"}')
+returns text language sql as $$
+  select t.como(p_usuario, format('insert into storage.objects (bucket_id, name, owner_id, metadata) values (''grid-pecas'', %L, %L, %L)', p_nome, p_usuario, p_dados))
 $$;
 create or replace function t.apaga(p_usuario uuid, p_nome text) returns text language sql as $$
   select t.como(p_usuario, format('delete from storage.objects where bucket_id = ''grid-pecas'' and name = %L', p_nome))
@@ -78,6 +79,19 @@ select t.ok(t.envia(:mestre, x.nome) = '42501', 'o caminho errado não entra: ' 
 select t.ok(t.como(:mestre, format('insert into storage.objects (bucket_id, name) values (''mesa'', %L)', t.imagem(:c1, 2))) = '42501',
   'a política não abre outro balde');
 
+-- O que o serviço grava na linha: o balde só confere o envio, e a cópia de outro balde chega aqui.
+select t.ok(t.envia(:mestre, t.imagem(:c2, 1), x.dados) = '42501', 'a linha recusa: ' || x.dados::text)
+  from (values ('{"size":1000,"mimetype":"text/html"}'::jsonb), ('{"size":1000,"mimetype":"image/png"}'), ('{"size":1000}'), ('{}'),
+    ('{"size":2097153,"mimetype":"image/webp"}'), ('{"mimetype":"image/svg+xml"}')) x(dados);
+select t.ok(t.envia(:mestre, t.imagem(:c2, x.n), x.dados) = '1' and t.apaga(:mestre, t.imagem(:c2, x.n)) = '1', 'a linha aceita: ' || coalesce(x.dados::text, 'nulo'))
+  from (values (1, null::jsonb), (2, '{"mimetype":"image/webp","contentLength":3000000}'), (3, '{"size":2097152,"mimetype":"image/webp"}')) x(n, dados);
+
+select set_config('storage.operation', 'storage.object.sign_upload_url', false);
+select t.ok(t.envia(:mestre, t.imagem(:c2, 1)) = '42501', 'ninguém assina um endereço de envio');
+select set_config('storage.operation', 'storage.object.upload', false);
+select t.ok(t.envia(:mestre, t.imagem(:c2, 1)) = '1' and t.apaga(:mestre, t.imagem(:c2, 1)) = '1', 'o envio comum, com a operação dita, passa');
+select set_config('storage.operation', '', false);
+
 -- ---------------------------------------------------------------- listar e trocar
 select t.ok(t.envia(:outro, t.imagem(:cb, 1)) = '1', 'o outro Mestre envia no dele');
 select t.ok(t.listadas(:mestre) = '1' and t.listadas(:outro) = '1', 'cada Mestre lista só a pasta dele');
@@ -93,8 +107,10 @@ select t.ok(t.como(null, 'select 1 from storage.objects where bucket_id = ''iten
 select t.ok(t.apaga(x.quem, t.imagem(:c1, 1)) = '0', 'não apaga a imagem alheia: ' || x.nome)
   from (values (:mestre2::uuid, 'o outro Mestre da mesa'), (:ja::uuid, 'o jogador'), (:outro::uuid, 'o Mestre de outra mesa'), (null::uuid, 'quem não entrou')) x(quem, nome);
 -- As funções das políticas não respondem sobre a imagem alheia a quem as chama direto.
-select t.ok(t.pergunta(:mestre, format('public.grid_imagem_livre(%L, null)', t.imagem(:c1, 1))) = 'true'
-  and t.pergunta(:ja, format('public.grid_imagem_livre(%L, null)', t.imagem(:c1, 1))) = 'false', 'só o Mestre do combate sabe se a imagem está livre');
+select t.ok(t.pergunta(:mestre, format('public.grid_imagem_livre(%L)', t.imagem(:c1, 1))) = 'true'
+  and t.pergunta(:ja, format('public.grid_imagem_livre(%L)', t.imagem(:c1, 1))) = 'false', 'só o Mestre do combate sabe se a imagem está livre');
+select t.ok(t.pergunta(:ja, format('public.grid_imagem_minha(%L)', x.nome)) = 'false', 'a resposta não diz se o combate existe')
+  from (values (t.imagem(:c1, 1)), (t.imagem('dddddddd-7777-0000-0000-0000000000ff', 1))) x(nome);
 insert into public.grid_aparencia (combate_id, peca, numero_jogadores, arte_modo, arte_ref) values (:c1, 1, 11, 'outra', t.imagem(:c1, 1));
 select t.ok(t.apaga(:mestre, t.imagem(:c1, 1)) = '0', 'a que uma peça usa não sai');
 insert into public.grid_vista (combate_id, audiencia) values (:c1, 'jogadores') on conflict do nothing;

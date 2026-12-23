@@ -3,13 +3,13 @@
 with
 funcoes(assinatura, definer, da_tela) as (values
   ('public.grid_combate_da_imagem(text)', false, false),
-  ('public.grid_imagem_minha(text,text)', true, true),
-  ('public.grid_cabe_imagem(text)', true, true),
-  ('public.grid_imagem_livre(text,text)', true, true)),
+  ('public.grid_imagem_minha(text)', true, true),
+  ('public.grid_cabe_imagem(text,jsonb)', true, true),
+  ('public.grid_imagem_livre(text)', true, true)),
 politicas(nome, comando, usa, confere) as (values
-  ('grid_pecas_le', 'SELECT', '((bucket_id = ''grid-pecas''::text) AND grid_imagem_minha(name, owner_id))', null),
-  ('grid_pecas_envia', 'INSERT', null, '((bucket_id = ''grid-pecas''::text) AND grid_cabe_imagem(name))'),
-  ('grid_pecas_apaga', 'DELETE', '((bucket_id = ''grid-pecas''::text) AND grid_imagem_livre(name, owner_id))', null))
+  ('grid_pecas_le', 'SELECT', '((bucket_id = ''grid-pecas''::text) AND grid_imagem_minha(name))', null),
+  ('grid_pecas_envia', 'INSERT', null, '((bucket_id = ''grid-pecas''::text) AND grid_cabe_imagem(name, metadata))'),
+  ('grid_pecas_apaga', 'DELETE', '((bucket_id = ''grid-pecas''::text) AND grid_imagem_livre(name))', null))
 select 'balde grid-pecas: público, só webp, até 2 MB' as item,
        coalesce((select b.public and b.file_size_limit = 2097152 and b.allowed_mime_types = array['image/webp']
                    from storage.buckets b where b.id = 'grid-pecas'), false) as ok
@@ -29,7 +29,8 @@ union all
 select 'toda política de storage.objects se prende a um balde',
        not exists (select 1 from pg_policies p
                     where p.schemaname = 'storage' and p.tablename = 'objects'
-                      and coalesce(p.qual, p.with_check) not like '%bucket_id = ''%')
+                      and (coalesce(p.qual, p.with_check) is null or p.qual not like '%bucket_id = ''%'
+                           or p.with_check not like '%bucket_id = ''%'))
 union all
 select 'storage.objects e storage.buckets com RLS',
        (select count(*) = 2 from pg_class c
