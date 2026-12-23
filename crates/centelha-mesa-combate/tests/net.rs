@@ -149,6 +149,8 @@ struct Inner {
     looks: Vec<Value>,
     /// A leitura dos nomes das contas falha.
     no_accounts: bool,
+    /// O combate está encerrado (nada: o banco ainda não diz).
+    closed: Option<bool>,
     /// O que o servidor de contas faz com o pedido de renovação da sessão.
     auth: Auth,
 }
@@ -163,6 +165,11 @@ enum Auth {
 
 #[derive(Clone)]
 struct FakeDatabase(Rc<RefCell<Inner>>);
+
+/// O campo `encerrado` da resposta, como o banco o escreve; nada, no banco de antes dele.
+fn closed_field(closed: Option<bool>) -> String {
+    closed.map_or_else(String::new, |c| format!("\"encerrado\": {c}, "))
+}
 
 impl FakeDatabase {
     fn new() -> Self {
@@ -180,6 +187,7 @@ impl FakeDatabase {
             no_notices: false,
             looks: Vec::new(),
             no_accounts: false,
+            closed: None,
             auth: Auth::Renews,
         })))
     }
@@ -320,8 +328,9 @@ impl FakeDatabase {
         let s = self.0.borrow();
         if req.url.ends_with("/rpc/grid_visao_atual") {
             return ok(format!(
-                r#"{{"combate": {{"id": "{COMBAT}", "mesa": "{MAP_ID}", "mapa": "{MAP_ID}", "sistema": "pgr", "seq": {}}}, "hash": "{}", "instantaneo": "AAAA"}}"#,
+                r#"{{"combate": {{"id": "{COMBAT}", "mesa": "{MAP_ID}", "mapa": "{MAP_ID}", "sistema": "pgr", "seq": {}}}, {}"hash": "{}", "instantaneo": "AAAA"}}"#,
                 s.events.len(),
+                closed_field(s.closed),
                 s.server.hash_text()
             ));
         }
@@ -384,7 +393,8 @@ impl FakeDatabase {
                 Value::Array(notices)
             };
             return ok(format!(
-                r#"{{"seq": {}, "ate": {until}, "mais": {}, "eventos": {}, "avisos": {}}}"#,
+                r#"{{{}"seq": {}, "ate": {until}, "mais": {}, "eventos": {}, "avisos": {}}}"#,
+                closed_field(s.closed),
                 s.events.len(),
                 until < s.events.len(),
                 pg_json(&Value::Array(page)),
@@ -656,6 +666,26 @@ fn the_database_that_does_not_answer_is_asked_again_and_then_told() {
     assert_eq!(unsure.get(), 1);
 }
 
+/// Quem diz se o combate está encerrado é o banco, ao abrir e a cada leitura; o de antes do campo não diz nada.
+#[test]
+fn the_database_says_if_the_combat_is_closed() {
+    let b = with_four_events();
+    let r = remote(&b);
+    let read = |closed| {
+        b.0.borrow_mut().closed = closed;
+        block_on(r.events_since(4)).unwrap();
+        r.closed()
+    };
+    block_on(r.open()).unwrap();
+    assert!(!r.closed());
+    assert!(read(Some(true)));
+    assert!(read(None), "o silêncio não reabre");
+    assert!(!read(Some(false)));
+    b.0.borrow_mut().closed = Some(true);
+    block_on(r.open()).unwrap();
+    assert!(r.closed());
+}
+
 #[test]
 fn the_answers_that_are_final_are_not_repeated_and_say_why() {
     let b = with_four_events();
@@ -674,6 +704,12 @@ fn the_answers_that_are_final_are_not_repeated_and_say_why() {
             r#"{"erro":"fila_ocupada"}"#,
             "a mesa está ocupada com outro pedido, tente de novo",
         ),
+        // o mesmo número da fila, e outra coisa: a tela confere, e não tenta de novo
+        (
+            409,
+            r#"{"erro":"combate_encerrado"}"#,
+            "este combate está encerrado, e nada se grava nele",
+        ),
     ] {
         let before = b.function_calls().len();
         b.fail_next(Fault::Status(status, body));
@@ -686,7 +722,7 @@ fn the_answers_that_are_final_are_not_repeated_and_say_why() {
             "{status} não se repete"
         );
     }
-    assert_eq!(unsure.get(), 0, "o servidor recusou: não gravou");
+    assert_eq!(unsure.get(), 1, "só o encerramento pede a conferência");
     assert_eq!(b.seq(), 4);
 }
 

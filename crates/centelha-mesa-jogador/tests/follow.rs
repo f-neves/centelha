@@ -287,6 +287,38 @@ fn the_channel_brings_the_batch_whole_or_asks_for_it() {
     assert_eq!(hash(&f), None);
 }
 
+/// O encerramento pelo canal, pela leitura e ao abrir; e o combate reaberto.
+#[test]
+fn the_closed_combat_is_told_by_the_channel_and_by_the_database() {
+    // a resposta do banco na conta `n`: os nomes vêm sempre que ela andou
+    let said = |n: u64, closed: Value| {
+        let v = with(with(page(&[]), "nseq", json!(n)), "aparencias", json!([]));
+        ok(&with(v, "encerrado", closed))
+    };
+    let (f, s) = follow("44");
+    let check = |reply: Reply| {
+        answer(&s, &[reply]);
+        assert_eq!(catch_up(&f), Outcome::Fine);
+        f.closed()
+    };
+    assert!(!f.closed());
+    assert!(!f.hear(
+        "combate",
+        &json!({ "e": true, "a": 12, "n": 1, "id": CANARY })
+    ));
+    assert!(f.closed());
+    assert!(!check(said(2, json!(false))));
+    // quem perdeu o aviso lê no banco; o banco que não traz o campo não diz nada, nem que está aberto
+    assert!(check(said(3, json!(true))));
+    assert!(check(said(4, Value::Null)));
+    assert!(!check(said(5, json!(false))));
+    let s = Server::default();
+    s.replies
+        .borrow_mut()
+        .push_back(ok(&with(opened("44"), "encerrado", json!(true))));
+    assert!(block_on(open(&session(&s, true))).unwrap().closed());
+}
+
 #[test]
 fn an_unknown_message_is_not_news() {
     for (event, v) in [
@@ -295,6 +327,7 @@ fn an_unknown_message_is_not_news() {
         ("lote", json!({ "a": -1, "h": "x", "n": 0 })),
         ("mapa", json!({ "m": "2", "a": 1 })),
         ("aparencia", Value::Null),
+        ("combate", json!({ "e": 1, "a": 1, "n": 1 })),
     ] {
         assert_eq!(read_news(event, &v), None, "{event} {v}");
     }

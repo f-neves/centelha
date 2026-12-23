@@ -17,6 +17,7 @@ use centelha_mesa_rede::browser::{
 };
 use centelha_mesa_rede::channel::Input;
 use centelha_supabase::FetchTransport;
+use serde_json::Value;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::UrlSearchParams;
@@ -84,6 +85,7 @@ async fn start_real() {
         Rc::new(RealTransport::new(Rc::clone(&host.remote), unsure)),
         gap,
     );
+    screen::closed(host.remote.closed());
     Rc::new(Wire::new(host)).dispatch(Input::Start);
 }
 
@@ -139,6 +141,7 @@ impl Host for Master {
     fn catch_up(self: Rc<Self>) {
         spawn_local(async move {
             let out = self.catcher.run(&*self.remote, &ScreenSink).await;
+            screen::closed(self.remote.closed());
             match out {
                 Outcome::Offline(why) => {
                     if !self.offline.replace(true) {
@@ -156,6 +159,15 @@ impl Host for Master {
                 Outcome::Busy => {}
             }
         });
+    }
+
+    /// O encerrar e o reabrir: o canal avisa, e quem diz é o banco.
+    fn heard(self: Rc<Self>, event: &str, _: &Value) -> bool {
+        let closing = event == "combate";
+        if closing {
+            self.catch_up();
+        }
+        closing
     }
 
     fn note(&self, text: Option<&'static str>) {

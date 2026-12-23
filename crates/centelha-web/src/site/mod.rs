@@ -295,6 +295,8 @@ pub struct Site {
     reward: reward_page::Reward,
     /// `grid/`: o bloco de dados (o mapa de teste e as ilustrações das peças).
     grid_data: grid_page::GridData,
+    /// `mesa/combate/`: as armas do livro para o painel da ação.
+    combat_data: grid_page::GridData,
     /// O miolo da Referência relâmpago do Escudo (`mesa`), de `regras.json`.
     shield_reference: String,
     diagrams: Diagrams,
@@ -364,6 +366,7 @@ impl Site {
             sheet_traits::trait_data(content_dir, &base, spark_text)?,
         ));
         let grid_data = grid_page::data_json(content_dir, &base, &bestiary.cards)?;
+        let combat_data = combat_page::data(content_dir)?;
         let armorium = armorium::Armorium::load(content_dir)?;
         sheet_data.push(("ficha-armorium", armorium.sheet_json(&base)));
         let armorium_html = armorium::gallery_html(
@@ -385,6 +388,7 @@ impl Site {
             marker_data: marker_data::load_data(content_dir)?,
             reward: reward_page::load(content_dir)?,
             grid_data,
+            combat_data,
             shield_reference: shield_reference::inner_html(&rules_json(content_dir)?),
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
@@ -756,7 +760,7 @@ impl Site {
             ),
         });
         // A mesa de verdade do Mestre (tarefa 135): pede login, fora do menu e da busca; a tela vem no pacote próprio.
-        let base = self.base.clone();
+        let (base, data) = (self.base.clone(), self.combat_data.clone());
         pages.push(Page {
             path: format!("{}/index.html", combat_page::PATH),
             html: self.document(
@@ -768,7 +772,10 @@ impl Site {
                     refs: false,
                 },
                 Some(combat_page::DESCRIPTION),
-                move || view! { <combat_page::CombatPage base=base.clone()/> }.into_any(),
+                move || {
+                    view! { <combat_page::CombatPage base=base.clone() data=data.clone()/> }
+                        .into_any()
+                },
             ),
         });
         // O mesmo combate do lado do jogador (tarefa 145): pede login, fora do menu e da busca; o pacote é outro.

@@ -318,6 +318,44 @@ mod tests {
         }
     }
 
+    /// Todo gesto da tela está no que o servidor deixa o jogador pedir: sem mapa e sem instantâneo, a chamada do
+    /// servidor passa da conferência do pedido e só para no mapa. O que é do Mestre declarar para antes.
+    #[test]
+    fn every_gesture_is_one_the_player_may_ask() {
+        const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+        let asks = |text: &str| -> Value {
+            let r = wire::player_intent(b"", "{}", "jogador:7", text, KEY);
+            serde_json::from_str::<Value>(&r).unwrap()["recusa"].clone()
+        };
+        let s = seat("44", Some(7));
+        let mine: Vec<u32> = s.ids().into_iter().filter(|&i| s.is_mine(i)).collect();
+        let fighter = *mine.iter().find(|&&i| s.fights(i)).unwrap();
+        let idle = *mine.iter().find(|&&i| !s.fights(i)).unwrap();
+        let foe = s.ids().into_iter().find(|i| !mine.contains(i)).unwrap();
+        let at = |i: u32| s.piece(i).unwrap().pos;
+        let to = |i: u32| Point::new(at(i).x() + 30, at(i).y()).unwrap();
+        let mut kinds = Vec::new();
+        for gesture in [
+            s.go(idle, &[at(idle), to(idle)]),
+            s.go(fighter, &[at(fighter), to(fighter)]),
+            s.aim(fighter, foe, Aim::Follow),
+            s.aim(fighter, foe, Aim::Approach),
+            s.face(fighter, to(fighter)),
+            s.door(fighter, 1),
+        ] {
+            let text = text(&gesture.unwrap());
+            assert_eq!(asks(&text), "mapa_invalido", "{text}");
+            let v: Value = serde_json::from_str(&text).unwrap();
+            kinds.push(v["tipo"].as_str().unwrap().to_owned());
+        }
+        assert_eq!(
+            kinds,
+            ["mover", "ordem", "ordem", "ordem", "virar", "porta"]
+        );
+        let give_up = text(&Intent::GiveUp { piece: fighter });
+        assert_eq!(asks(&give_up), "mestre_declara");
+    }
+
     /// A rota que o servidor vai cortar em algo que o grupo não vê passa na prévia, sem sinal nenhum de que há algo ali.
     #[test]
     fn what_the_group_does_not_see_is_not_hinted() {

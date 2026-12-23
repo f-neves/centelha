@@ -2451,6 +2451,50 @@ const SERVER_FAULT: (&str, &str) = (
     "o servidor não conseguiu atender a intenção agora",
 );
 
+/// O que o jogador pede pela porta dele ([`player_intent`] e [`preview`]): mover, a ordem (nos quatro tipos), virar e
+/// a porta. O que é do relógio (declarar, desistir, a ação fora de hora e andar fora de hora) é o Mestre quem declara,
+/// e dá `mestre_declara` só pela intenção lida, sem olhar o estado: a resposta é a mesma, exista a peça ou não. O
+/// que já era só do Mestre segue para o [`super::validate`], que dá `so_mestre`. Uma intenção ou uma ordem nova não
+/// compila aqui até alguém dizer se o jogador pode.
+fn player_asks(intent: &Intent) -> Result<(), Fail> {
+    match intent {
+        Intent::Move { .. }
+        | Intent::Order {
+            order:
+                Order::GoTo { .. }
+                | Order::GoAlong { .. }
+                | Order::Approach { .. }
+                | Order::Follow { .. },
+            ..
+        }
+        | Intent::Face { .. }
+        | Intent::Door { .. } => Ok(()),
+        // só do Mestre: o `validate` recusa
+        Intent::Place { .. }
+        | Intent::PlaceHidden { .. }
+        | Intent::Remove { .. }
+        | Intent::Reposition { .. }
+        | Intent::Hide { .. }
+        | Intent::Show { .. }
+        | Intent::Ally { .. }
+        | Intent::Unally { .. }
+        | Intent::Delay { .. }
+        | Intent::Dropped { .. }
+        | Intent::NoTarget { .. }
+        | Intent::Fall { .. }
+        | Intent::Initiative { .. }
+        | Intent::CloseTick
+        | Intent::Undo { .. } => Ok(()),
+        Intent::Declare { .. }
+        | Intent::GiveUp { .. }
+        | Intent::OffBeat { .. }
+        | Intent::OffBeatMove { .. } => Err(Fail::new(
+            "mestre_declara",
+            "quem declara é o Mestre: diga a ele o que a sua peça faz",
+        )),
+    }
+}
+
 /// A resposta da falha: o código e a frase para o servidor e, em `jogador`, o que vai ao jogador.
 fn reply_both(server: &Fail, player: &Fail) -> String {
     let mut o = Out::default();
@@ -2478,7 +2522,7 @@ fn reply_both(server: &Fail, player: &Fail) -> String {
 /// o estado depois deles são do servidor (para gravar e para o `filtrar`), e ao jogador vai só o `jogador`; ele vê
 /// o efeito pelo lote. Recusada, `{"recusa","frase","jogador":{"recusa","frase"}}`, com o mesmo código e a mesma
 /// frase nos dois quando a recusa vem da intenção (a leitura, o teto [`MAX_PLAYER_INTENT_BYTES`], com
-/// `intencao_grande`, e as regras do [`super::validate`]), e `erro_do_servidor` no `jogador` quando a falha é do
+/// `intencao_grande`, o que só o Mestre declara, com `mestre_declara`, e as regras do [`super::validate`]), e `erro_do_servidor` no `jogador` quando a falha é do
 /// servidor (`papel_invalido`, `nao_e_jogador` para o papel `mestre`, `chave_invalida`, o mapa, o instantâneo).
 /// Nenhuma recusa carrega número de peça, e a peça que não existe e a que o jogador não vê dão a mesma.
 pub fn player_intent(
@@ -2515,6 +2559,9 @@ pub fn player_intent(
         Ok(i) => i,
         Err(e) => return player(e.into()),
     };
+    if let Err(f) = player_asks(&intent) {
+        return player(f);
+    }
     let map = match read_map(map_json) {
         Ok(m) => m,
         Err(f) => return server(f),
@@ -2558,6 +2605,9 @@ pub fn preview(view_json: &str, players_map_json: &str, role: &str, intent_json:
         let map = read_map(players_map_json)?;
         let view = view_from_json(view_json).map_err(|e| Fail::new("vista_invalida", e))?;
         let intent = intent_from_json(intent_json)?;
+        if matches!(role, Role::Player(_)) {
+            player_asks(&intent)?;
+        }
         let kinds = super::preview::preview(&view, &map, role, &intent)?;
         let mut o = Out::default();
         o.open().key("eventos").list();

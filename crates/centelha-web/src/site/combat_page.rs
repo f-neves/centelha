@@ -9,11 +9,14 @@
 //! fixtures da mesa do motor (`crates/centelha-grid/tests/fixtures/mesa/`), com um servidor de mentira no navegador. O
 //! gerador grava os arquivos dele fora do site ([`write_fixtures`]).
 
+use centelha_grid_view::fita;
 use centelha_grid_view::ids::mesa as ids;
 use centelha_grid_view::mesa::step_log;
 use leptos::prelude::*;
+use leptos::serde_json::json;
 
-use super::MESA_COMBATE_PKG_NAME;
+use super::grid_page::{self, GridData};
+use super::{MESA_COMBATE_PKG_NAME, SiteError};
 
 /// O caminho da página.
 pub const PATH: &str = "mesa/combate";
@@ -106,8 +109,23 @@ pub fn mount_script(base: &str) -> String {
     )
 }
 
-/// O bloco de dados da página. As ilustrações das peças ficam para a tarefa das fichas.
-pub const DATA_JSON: &str = r#"{"artes":[]}"#;
+/// O bloco de dados da página: as armas do livro que têm régua, para declarar. As ilustrações das peças ficam para a tarefa
+/// das fichas.
+///
+/// # Errors
+///
+/// As regras ou o catálogo de armas que não se leem.
+pub fn data(content_dir: &std::path::Path) -> Result<GridData, SiteError> {
+    let mut list = grid_page::weapons(content_dir)?;
+    list.retain(|w| w.line.is_ok());
+    Ok(GridData {
+        json: grid_page::script_text(&json!({
+            "artes": [],
+            "armas": grid_page::weapons_json(&list),
+        })),
+        actions: list.iter().map(fita::action_label).collect(),
+    })
+}
 
 /// A ajuda da página (tarefa 146): os gestos e a legenda das cores do desenho.
 #[component]
@@ -120,6 +138,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
                 <li><b>"A ordem vale um Tick só: "</b>"se a peça não chegou, dê outra ordem no Tick seguinte. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
+                <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela, e ela precisa alcançar. O botão “Porta pelo Mestre” abre de qualquer lugar."</li>
                 <li><b>"Pôr, Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>
@@ -131,14 +150,60 @@ fn HowToUse() -> impl IntoView {
     }
 }
 
+/// O painel da ação, abaixo do tabuleiro: quem está livre no Tick, a peça escolhida, o formulário da declaração e desistir.
+#[component]
+fn ActionPanel(actions: Vec<String>) -> impl IntoView {
+    let options = actions
+        .iter()
+        .enumerate()
+        .map(|(i, label)| view! { <option value=i.to_string()>{label.clone()}</option> })
+        .collect_view();
+    view! {
+        <section class="grid-fita mesa-acao" aria-labelledby="mesa-acao-titulo">
+            <h2 id="mesa-acao-titulo">"Ação"</h2>
+            <p class="mesa-livres" id=ids::FREE hidden></p>
+            <p id=ids::ACT_STATE role="status" tabindex="-1">"Escolha uma peça para declarar a ação dela."</p>
+            <div id=ids::ACT_FORM role="group" aria-label="Declarar uma ação" hidden>
+                <div class="grid-fita-barra">
+                    <label>"Ação " <select id=ids::ACT_WHAT>
+                        <option value="">"escolha"</option>
+                        <option value="corrida">"Corrida"</option>
+                        <option value="salto">"Salto"</option>
+                        <option value="outra">"Outro ataque, com a régua digitada"</option>
+                        <optgroup label="Armas do livro">{options}</optgroup>
+                    </select></label>
+                    <span class="grid-grupo" id=ids::ACT_TYPED role="group" aria-label="A régua do ataque, em Ticks" hidden>
+                        <label>"Preparo " <input type="number" id=ids::ACT_WINDUP min="1" max="99" inputmode="numeric"/></label>
+                        <label>"Golpes " <input type="number" id=ids::ACT_BLOWS min="1" max="9" inputmode="numeric"/></label>
+                        <label>"Recuperação " <input type="number" id=ids::ACT_RECOVERY min="0" max="99" inputmode="numeric"/></label>
+                        <label><input type="checkbox" id=ids::ACT_RANGED/>" a distância"</label>
+                    </span>
+                    <span id=ids::ACT_FLURRY_ROW hidden>
+                        <label>"Rajada " <input type="number" id=ids::ACT_FLURRY min="1" max="9" inputmode="numeric"/></label>
+                    </span>
+                    <span class="grid-grupo" id=ids::ACT_STRIKE role="group" aria-label="O golpe" hidden>
+                        <label>"Mirar " <input type="number" id=ids::ACT_AIM min="0" max="3" inputmode="numeric"/></label>
+                        <label><input type="checkbox" id=ids::ACT_CHARGE/>" Investida"</label>
+                    </span>
+                    <button type="button" class="btn" id=ids::ACT_DECLARE disabled>"Declarar"</button>
+                </div>
+                <p class="grid-fita-aviso" id=ids::ACT_PREVIEW role="status"></p>
+            </div>
+            <button type="button" class="btn" id=ids::ACT_GIVE_UP hidden>"Desistir da ação"</button>
+            <p class="muted">"O tabuleiro cuida só do tempo: em quem é o golpe, o acerto e o dano se resolvem na mesa. O grupo não vê a ação das suas peças, a não ser a do aliado com as intenções à mostra."</p>
+        </section>
+    }
+}
+
 /// `mesa/combate/`.
 #[component]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "componente do Leptos: as props chegam por valor"
 )]
-pub fn CombatPage(base: String) -> impl IntoView {
+pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
     let script = mount_script(&base);
+    let (actions, data) = (data.actions, data.json);
     view! {
         <div class="grid-jogo mesa-combate">
             <div class="grid-topo">
@@ -201,6 +266,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
             </div>
             <div class="grid-palco" id=ids::STAGE>
                 <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
+                <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
                     <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
@@ -209,9 +275,10 @@ pub fn CombatPage(base: String) -> impl IntoView {
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
             </div>
         </div>
+        <ActionPanel actions=actions/>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
-            <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova."</p>
+            <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
             <div class="fita-rolagem" id=ids::FITA></div>
             <h3>"Iniciativa"</h3>
             <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande."</p>
@@ -221,7 +288,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
             <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
             <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
         </section>
-        <script type="application/json" id=ids::DATA inner_html=DATA_JSON></script>
+        <script type="application/json" id=ids::DATA inner_html=data></script>
         <script type="module" inner_html=script></script>
     }
 }
@@ -236,7 +303,7 @@ mod tests {
         assert!(s.contains("import(\"/centelha/pkg/centelha_mesa_combate.js\")"));
         assert!(s.contains("mesa_combate_montar(\"/centelha/\")"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
-        assert!(!s.contains("fixture") && !DATA_JSON.contains("fixture"));
+        assert!(!s.contains("fixture"));
     }
 
     #[test]

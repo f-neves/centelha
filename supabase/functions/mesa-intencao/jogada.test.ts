@@ -652,6 +652,11 @@ Deno.test("dois mundos de ponta a ponta: a peça do Mestre que só existe num de
     await iguais("antes de jogar");
 
     const mover = (peca: number, rota: number[][]) => ({ v: 1, tipo: "mover", peca, rota, visto: rota[0] });
+    const corrida = {
+      regua: [2, 1, 2], tipo: "corrida",
+      investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false,
+    };
+    const DO_MESTRE_DECLARAR = ["declarar", "desistir", "fora_de_hora", "andar_fora_de_hora"];
     const recusas = new Set<string>();
     for (const [quem, i] of [
       ["j7", virar(1, 1)],
@@ -663,6 +668,13 @@ Deno.test("dois mundos de ponta a ponta: a peça do Mestre que só existe num de
       ["j8", { v: 1, tipo: "porta", peca: au(2), muro: 2, acao: "abrir" }],
       ["j8", { v: 1, tipo: "porta", peca: au(2), muro: 1, acao: "abrir" }],
       ["j8", { v: 1, tipo: "porta", peca: au(4), muro: 1, acao: "abrir" }],
+      // O que só o Mestre declara: a peça dele, a escondida e a que não existe.
+      ...[1, 4, 99].flatMap((peca) => [
+        ["j7", { v: 1, tipo: "declarar", peca: au(peca), acao: corrida }],
+        ["j7", { v: 1, tipo: "desistir", peca: au(peca) }],
+        ["j7", { v: 1, tipo: "fora_de_hora", peca: au(peca), ticks: 1 }],
+        ["j7", { v: 1, tipo: "andar_fora_de_hora", peca: au(peca), rota: [[300, 200], [300, 150]], visto: [300, 200], area: false }],
+      ]),
       ["j8", { v: 1, tipo: "tirar", peca: au(4) }], ["j8", { v: 1, tipo: "tirar", peca: au(99) }],
       ["j8", { v: 1, tipo: "por", peca: 4, corpo: PECA_1.corpo }],
       ["j8", { v: 2, tipo: "mostrar", peca: au(4) }], ["j8", { v: 2, tipo: "mostrar", peca: au(99) }],
@@ -670,9 +682,11 @@ Deno.test("dois mundos de ponta a ponta: a peça do Mestre que só existe num de
     ] as ["j7" | "j8", unknown][]) {
       const r = await nosDois(quem, i);
       const j = JSON.parse(r.texto);
+      const tipo = (i as { tipo?: string }).tipo ?? "";
+      if (DO_MESTRE_DECLARAR.includes(tipo)) assertEquals(j.recusa, "mestre_declara", JSON.stringify(i));
       recusas.add(j.recusa ?? j.erro ?? "ok");
     }
-    for (const esperada of ["ok", "nao_e_sua", "bloqueado", "porta_nao_e_abertura", "nao_alcanca", "so_mestre", "json_invalido", "intencao_grande"]) {
+    for (const esperada of ["ok", "nao_e_sua", "bloqueado", "porta_nao_e_abertura", "nao_alcanca", "so_mestre", "mestre_declara", "json_invalido", "intencao_grande"]) {
       assert(recusas.has(esperada), `nenhum pedido deu ${esperada}: ${[...recusas]}`);
     }
     await iguais("depois dos pedidos");
