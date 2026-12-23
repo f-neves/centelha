@@ -25,7 +25,7 @@
 import { deBase64 } from "./motor.ts";
 import { ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
 import { ErroBanco } from "./banco.ts";
-import type { Aviso, Banco, Carga, Evento, Gravacao, Motor, Resposta, RespostaMotor } from "./tipos.ts";
+import type { Aviso, Banco, Carga, Evento, Gravacao, Motor, Resposta, RespostaMotor, ResultadoAnexo } from "./tipos.ts";
 
 export interface Config {
   /** Fora da luta, grava um base quando o `seq` passa tantos do base mais novo. */
@@ -387,7 +387,16 @@ async function tentar(
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return erro(500, gravacao);
   const { eventos } = gravacao;
-  const anexo = await banco.anexar({ ...gravacao, combate: p.combate, autor: usuario, intencao: p.id });
+  let anexo: ResultadoAnexo;
+  try {
+    anexo = await banco.anexar({ ...gravacao, combate: p.combate, autor: usuario, intencao: p.id });
+  } catch (e) {
+    // Quem é da mesa só o banco sabe: a peça de um jogador que não é dela volta como as recusas do motor.
+    if (e instanceof ErroBanco && e.codigo === "23503" && e.message.endsWith("dono_invalido")) {
+      return { status: 200, corpo: { recusa: "dono_invalido", frase: "O dono da peça não é um jogador desta mesa." } };
+    }
+    throw e;
+  }
   if (!anexo.ok) return "conflito";
   if (anexo.repetida) {
     return await responderEventos(deps, p.combate, usuario, carga.papel, {
