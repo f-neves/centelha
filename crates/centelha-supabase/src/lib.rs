@@ -71,6 +71,7 @@ mod rows;
 mod session;
 mod shield_page;
 mod storage;
+mod table_combats;
 mod table_creatures;
 mod table_files_page;
 mod table_open;
@@ -193,6 +194,10 @@ pub use storage::{
     Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
     public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,
     validate_path,
+};
+pub use table_combats::{
+    CombatMap, CombatsApi, TableCombat, combats_error_text, end_combat_mutation,
+    table_combats_mutation,
 };
 pub use table_creatures::{
     ConfirmNotice, MasterTables, Notice, TableCreaturesApi, TableRef, accounts_off_notice,
