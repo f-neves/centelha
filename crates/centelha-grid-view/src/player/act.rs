@@ -309,7 +309,10 @@ mod tests {
         let s = seat("42", Some(7));
         let intent = wire::intent_from_json(&q["intencao"].to_string()).unwrap();
         let (t, ok) = s.tell(&intent, None);
-        assert!(ok && t.starts_with("O caminho custa ") && t.ends_with(", pelo que você vê"), "{t}");
+        assert!(
+            ok && t.starts_with("O caminho custa ") && t.ends_with(", pelo que você vê"),
+            "{t}"
+        );
         // e de fato o servidor a corta: a peça para antes do fim da rota
         let after = seat("43", Some(7));
         let Intent::Move { piece, route, .. } = &intent else {
