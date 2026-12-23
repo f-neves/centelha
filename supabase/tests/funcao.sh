@@ -74,8 +74,11 @@ registro="${TMPDIR:-/tmp}/postgrest-grid.log"
 if [ -n "${POSTGREST_BIN:-}" ]; then
   # No Windows o executável às vezes morre logo depois do "Starting", sem dizer por quê, e a segunda
   # partida, igual, sobe: esperar mais não adianta. Só o processo que morreu parte de novo.
+  # O registro guarda as três, para um dia se saber por quê.
+  : > "$registro"
   for vez in 1 2 3; do
-    "$POSTGREST_BIN" > "$registro" 2>&1 &
+    echo "== partida $vez" >> "$registro"
+    "$POSTGREST_BIN" >> "$registro" 2>&1 &
     rest=$!
     pids+=("$rest")
     for _ in $(seq 1 60); do
@@ -84,7 +87,9 @@ if [ -n "${POSTGREST_BIN:-}" ]; then
       sleep 0.5
     done
     kill -0 "$rest" 2>/dev/null && break
-    echo "o PostgREST morreu ao subir (partida $vez de 3)"
+    saiu=0
+    wait "$rest" || saiu=$?
+    echo "o PostgREST morreu ao subir (partida $vez de 3, saída $saiu)" | tee -a "$registro"
   done
 else
   docker rm -f pgrst-grid >/dev/null 2>&1 || true
