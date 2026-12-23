@@ -607,7 +607,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"alvo\":{},\"previa\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"alvo\":{},\"previa\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -617,6 +617,11 @@ impl Player {
             self.stage
                 .selected_id()
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
+            self.stage
+                .scene
+                .hovered
+                .and_then(|i| self.stage.ids.get(i))
+                .map_or_else(|| "null".to_owned(), u32::to_string),
             self.seat.watching(),
             self.waiting,
             self.turning,

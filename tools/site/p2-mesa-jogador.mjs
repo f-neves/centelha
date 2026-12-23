@@ -402,6 +402,30 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   const spot = async (page, expr) => { const b = await box(page); const at = JSON.parse(await page.eval(`window.centelhaJogador.${expr}`)); if (!at || at[0] < 4 || at[1] < 4 || at[0] > b.w - 4 || at[1] > b.h - 4) { problem(`${expr} está fora da tela`); return null; } return { x: b.x + at[0], y: b.y + at[1] }; };
   const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return state(page); };
   const tap = async (page, at, button = 'left') => { await hover(page, at); for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button, clickCount: 1, buttons: type === 'mousePressed' ? (button === 'left' ? 1 : 2) : 0 }); await frame(page); };
+  // um oitavo de volta na câmera
+  const turn = async (page) => {
+    const b = await box(page);
+    const [x, y] = [b.x + 40, b.y + b.h - 40];
+    const move = (type, dx, buttons) => page.send('Input.dispatchMouseEvent', { type, x: x + dx, y, button: 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons });
+    await move('mousePressed', 0, 1);
+    for (let dx = 26; dx <= 130; dx += 26) await move('mouseMoved', dx, 1);
+    await move('mouseReleased', 130, 0);
+    await frame(page);
+  };
+  // o lugar de `expr` na tela, com o ponteiro nele: gira a câmera até que nada tampe (uma parede, outra peça), que é
+  // quando o estado da tela diz `ok`
+  const seek = async (page, expr, ok) => {
+    for (let i = 0; i < 8; i += 1) {
+      const at = await spot(page, expr);
+      if (!at) return null;
+      if (ok(await hover(page, at))) return at;
+      await turn(page);
+    }
+    problem(`nada de ${expr} à vista em volta nenhuma da câmera: ${JSON.stringify((await state(page)).previa)}`);
+    return { x: 2, y: 2 };
+  };
+  const seekPiece = (page, n) => seek(page, `peca(${n})`, (s) => s.sob === n);
+  const seekGoal = (page, expr) => seek(page, expr, (s) => s.previa !== null && s.sob === null);
   const press = async (page, what) => { await page.eval(`document.getElementById('jogador-${what}').click()`); await frame(page); };
   const shown = (page, what) => page.eval(`!document.getElementById('jogador-${what}').hidden`);
   const said = (page) => page.eval("document.getElementById('jogador-fala').textContent");
@@ -423,14 +447,14 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const me = view.pecas.find((p) => p.dono === 7);
     const other = view.pecas.find((p) => p.dono !== 7);
     // com a peça do grupo escolhida, o clique no chão e na porta não faz nada
-    await tap(page, await spot(page, `peca(${other.peca})`));
+    await tap(page, await seekPiece(page, other.peca));
     if ((await shown(page, 'virar')) || !(await shown(page, 'soltar'))) problem('com a peça do grupo escolhida, os botões são os da peça própria');
     await tap(page, await spot(page, 'tela(200, 400)'));
     await tap(page, await spot(page, 'muro(1)'));
     if (c.plays.length || (await state(page)).previa) problem(`a peça do grupo mandou ${c.plays.length} gestos`);
-    await tap(page, await spot(page, `peca(${me.peca})`));
+    await tap(page, await seekPiece(page, me.peca));
     if (!(await shown(page, 'virar')) || (await shown(page, 'seguir'))) problem('os botões da peça própria, fora da luta');
-    const to = await spot(page, `tela(${walk.rota[1][0]}, ${walk.rota[1][1]})`);
+    const to = await seekGoal(page, `tela(${walk.rota[1][0]}, ${walk.rota[1][1]})`);
     let s = await hover(page, to);
     if (!/^O caminho custa \d,\d\d m de movimento, pelo que você vê$/.test(s.previa?.texto ?? '') || !s.previa.ok) problem(`a prévia de andar: ${JSON.stringify(s.previa)}`);
     await tap(page, to);
@@ -445,7 +469,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!(await wait(async () => { const q = await state(page); return place(q) === viewOf('06') && !q.esperando && !q.andando; }))) problem('a mudança chegou, e a tela não a mostrou ou seguiu esperando');
     if (await said(page)) problem(`depois da mudança a tela diz ${JSON.stringify(await said(page))}`);
     // a porta, agora ao alcance
-    const door = await spot(page, 'muro(1)');
+    const door = await seekGoal(page, 'muro(1)');
     s = await hover(page, door);
     if (s.previa?.texto !== 'Clique para abrir a porta') problem(`a prévia da porta: ${JSON.stringify(s.previa)}`);
     await tap(page, door);
@@ -455,9 +479,10 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (c.plays[0].id === c.plays[1].id) problem('dois gestos com o mesmo id');
     // virar: arma, o clique no chão diz para onde, e desarma
     await press(page, 'virar');
-    s = await hover(page, await spot(page, 'tela(200, 450)'));
+    const eye = await seekGoal(page, 'tela(200, 450)');
+    s = await hover(page, eye);
     if (!s.virando || s.previa?.texto !== 'Clique para virar para cá') problem(`armado para virar: ${JSON.stringify([s.virando, s.previa])}`);
-    await tap(page, await spot(page, 'tela(200, 450)'));
+    await tap(page, eye);
     if (!(await wait(() => c.plays.length === 3)) || !/^\{"v":1,"tipo":"virar",/.test(c.plays[2].body) || (await state(page)).virando) problem(`o gesto de virar: ${c.plays[2]?.body}`);
     await page.send('Page.navigate', { url: 'about:blank' });
 
@@ -466,8 +491,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const fighter = view.pecas.find((p) => p.dono === 7 && p.tempo);
     const foe = view.pecas.find((p) => !('dono' in p));
-    await tap(page, await spot(page, `peca(${fighter.peca})`));
-    const near = await spot(page, `tela(${fighter.pos[0] - 100}, ${fighter.pos[1]})`);
+    await tap(page, await seekPiece(page, fighter.peca));
+    const near = await seekGoal(page, `tela(${fighter.pos[0] - 100}, ${fighter.pos[1]})`);
     s = await hover(page, near);
     if (!/^O caminho custa \d,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(s.previa?.texto ?? '')) problem(`a prévia da ordem: ${JSON.stringify(s.previa)}`);
     await tap(page, near);
@@ -477,7 +502,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!(await wait(async () => !(await state(page)).esperando))) problem('a ordem ficou esperando');
     for (const [button, kind] of [['seguir', 'seguir'], ['encontro', 'encontro']]) {
       const n = c.plays.length;
-      await tap(page, await spot(page, `peca(${foe.peca})`));
+      await tap(page, await seekPiece(page, foe.peca));
       s = await state(page);
       if (s.alvo !== foe.peca || s.escolhida !== fighter.peca || !(await shown(page, button))) problem(`o alvo: ${JSON.stringify([s.alvo, s.escolhida])}`);
       await press(page, button);
@@ -489,13 +514,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     }
     // soltar: o alvo primeiro, depois a peça; pelo Esc, pela direita e pelo botão
     const esc = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await frame(page); };
-    await tap(page, await spot(page, `peca(${foe.peca})`));
+    await tap(page, await seekPiece(page, foe.peca));
     await esc();
     s = await state(page);
     if (s.alvo !== null || s.escolhida !== fighter.peca) problem(`o Esc com alvo: ${JSON.stringify([s.alvo, s.escolhida])}`);
-    const release = [['o Esc', esc], ['o botão da direita', () => tap(page, near, 'right')], ['o botão Soltar', () => press(page, 'soltar')]];
+    const release = [['o Esc', esc], ['o botão da direita', async () => tap(page, await spot(page, 'tela(200, 400)'), 'right')], ['o botão Soltar', () => press(page, 'soltar')]];
     for (const [why, act] of release) {
-      if ((await state(page)).escolhida !== fighter.peca) await tap(page, await spot(page, `peca(${fighter.peca})`));
+      if ((await state(page)).escolhida !== fighter.peca) await tap(page, await seekPiece(page, fighter.peca));
       await act();
       if ((await state(page)).escolhida !== null) problem(`${why} não soltou a peça`);
     }
@@ -506,8 +531,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const cut = wants('43-rota-que-esbarra');
     const goal = cut.rota.at(-1);
-    await tap(page, await spot(page, `peca(${cut.peca})`));
-    const end = await spot(page, `tela(${goal[0]}, ${goal[1]})`);
+    await tap(page, await seekPiece(page, cut.peca));
+    const end = await seekGoal(page, `tela(${goal[0]}, ${goal[1]})`);
     s = await hover(page, end);
     if (!s.previa?.ok || !s.previa.texto.endsWith(', pelo que você vê')) problem(`a prévia da rota que será cortada: ${JSON.stringify(s.previa)}`);
     await page.eval("window.__falas = []; new MutationObserver(() => window.__falas.push(document.getElementById('jogador-fala').textContent)).observe(document.getElementById('jogador-fala'), { childList: true, characterData: true, subtree: true })");
@@ -527,7 +552,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     // quem só assiste: as mesmas peças, e nenhum gesto
     ({ c, page } = await table(2, 5, { eu: null }));
     if (!page) return '';
-    await tap(page, await spot(page, `peca(${me.peca})`));
+    await tap(page, await seekPiece(page, me.peca));
     await tap(page, await spot(page, 'tela(200, 400)'));
     await tap(page, await spot(page, 'muro(1)'));
     if (c.plays.length || (await shown(page, 'virar'))) problem(`quem só assiste mandou ${c.plays.length} gestos`);
@@ -538,8 +563,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const { c, page, view } = await table(0, 7);
     if (!page) return '';
     const me = view.pecas.find((p) => p.dono === 7);
-    await tap(page, await spot(page, `peca(${me.peca})`));
-    const door = () => spot(page, 'muro(1)');
+    await tap(page, await seekPiece(page, me.peca));
+    const here = await seekGoal(page, 'muro(1)');
+    const door = () => here;
     const act = async (...answers) => { const n = c.plays.length; c.answers.push(...answers); await tap(page, await door()); await wait(() => c.plays.length > n && c.answers.length === 0); return () => c.plays.slice(n); };
     const says = async (why, want, sent, count) => {
       if (!(await wait(async () => (await said(page)) === want && !(await state(page)).esperando))) problem(`${why}: a tela diz ${JSON.stringify(await said(page))}`);
