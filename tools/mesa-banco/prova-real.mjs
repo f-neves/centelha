@@ -24,7 +24,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { lerPasso, mapaComQuarto, mexerNaSecreta, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoVirar } from "./passos.mjs";
+import { INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -234,7 +234,7 @@ try {
   conferir(entrou.status === 200, `o jogador de teste entra na mesa pelo código (${entrou.status})`);
 
   // ---- o mapa e o combate
-  const { texto: mapaTexto, secretaLonge } = mapaComQuarto(readFileSync(`${pastaFixtures}/mapa.json`, "utf8"));
+  const { texto: mapaTexto, secretaLonge, portaDoCanto } = mapaComQuarto(readFileSync(`${pastaFixtures}/mapa.json`, "utf8"));
   const mapa = await rest("mestre", "/grid_mapa", {
     method: "POST",
     body: JSON.stringify({ mesa_id: mesa, nome: "sala da prova", texto: mapaTexto, criado_por: idDoMestre }),
@@ -629,6 +629,31 @@ try {
     const emDia = await rpc("jogador", "grid_lotes_do_jogador", { p_combate: combate, p_aseq: jog.aseq, p_nseq: null, p_mseq: jog.mapa.m });
     conferir(emDia.status === 200 && emDia.corpo.mseq === 2 && emDia.corpo.mapa === null, "o pulso com o mapa em dia não o manda de novo");
     conferir(!PONTAS_DA_LONGE.some((p) => leu().includes(p)), "a secreta longe do grupo, aberta, não aparece em nada do que o jogador recebeu");
+  }
+
+  // ---- a porta fechada que o grupo não via: a peça do jogador para nela no fechar do Tick, e só o Mestre sabe
+  {
+    const eu = (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo.eu;
+    const minha = JSON.parse(jog.vista).pecas.find((p) => p.dono === eu);
+    const luta = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, INICIATIVA_DO_JOGADOR);
+    conferir(luta.status === 200 && Array.isArray(luta.corpo.eventos), `a peça do jogador entra na luta (${luta.status})`);
+    const ordem = await funcao("jogador", { acao: "jogada", combate, id: crypto.randomUUID() }, textoOrdemAPorta(minha?.peca));
+    if (ordem.status === 400 && ordem.corpo.erro === "acao_desconhecida") {
+      avisos.push("a mesa está fechada aos jogadores: o esbarrou na porta não foi provado");
+    } else {
+      conferir(ordem.status === 200 && ordem.corpo.ok === true, `o jogador manda a peça dele para a porta que não vê (${ordem.status} ${JSON.stringify(ordem.corpo)})`);
+      const r = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify({ v: 1, tipo: "fechar_tick" }));
+      const bateu = r.corpo.eventos?.filter((e) => e.tipo === "esbarrou" && e.peca === 60) ?? [];
+      conferir(r.status === 200 && bateu.length === 1 && bateu[0].em?.muro === portaDoCanto && JSON.stringify(bateu[0].pos) === JSON.stringify(NA_PORTA_DO_CANTO),
+        `o Mestre fecha o Tick e recebe o esbarrou na porta (${r.status} ${JSON.stringify(bateu)})`);
+      const agora = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
+      const { problemas, atrasou } = await alcancar(jog, canalJ.canal, combate, agora.corpo.aseq);
+      if (atrasou) avisos.push("o lote do Tick da porta não chegou pelo canal em 5 s: veio pelo pulso");
+      const la = JSON.parse(jog.vista).pecas.find((p) => p.peca === minha?.peca);
+      conferir(problemas.length === 0 && jog.hash === agora.corpo.hash_visao && JSON.stringify(la?.pos) === JSON.stringify(NA_PORTA_DO_CANTO),
+        `o jogador vê a peça dele parada ali, com a vista do servidor${problemas.length ? `: ${problemas.join("; ")}` : ""}`);
+      conferir(!recebido.join("\n").includes("esbarrou"), "e nada do que ele recebeu fala do esbarrou");
+    }
   }
 
   // ---- o fim do canal
