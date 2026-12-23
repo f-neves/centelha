@@ -733,7 +733,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let rows = await logRows(page);
     const want46 = [{ t: 'Peça 7 escondida, com a marca.', porCausa: false, aviso: false }, { t: 'Por causa disso: a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300).', porCausa: true, aviso: false }];
     if (JSON.stringify(rows) !== JSON.stringify(want46)) problem(`o registro do passo 46: ${JSON.stringify(rows)}`);
-    // a peça 8, também escondida, onde a peça 1 vai parar: o Tick dá dois esbarrões
+    // a peça 8, também escondida, rente ao caminho da peça 1 antes da 7: o Tick para a peça 1 na 8 (a folga de 1 cm)
+    // e dá um esbarrão só, nela; a anotação da 8 leva também o texto que tentaria virar HTML
     await press(page, 'mesa-anotar');
     await back(page);
     await place(page, { side: 1, owner: null, hidden: true }, [350, 250]);
@@ -743,37 +744,36 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 8))) return '';
     await press(page, 'mesa-anotar');
     await noteIs(page, 'a peça 8', { aberto: true, texto: '', titulo: 'Anotação da peça 8 (só você lê)' });
-    await typeNote(page, 'a oito\nem duas linhas');
+    const eight = `a oito ${seven}\nem duas linhas`;
+    await typeNote(page, eight);
     await press(page, 'mesa-anotacao-gravar');
     await noteIs(page, 'a da 8', { estado: 'Peça 8: anotação gravada.' });
     await press(page, 'mesa-tick');
     await settle(page);
     let s = await ev(page, STATE);
     const reply = JSON.parse(s.respostas.at(-1));
-    if (JSON.stringify(reply.avisos) !== JSON.stringify([{ seq: 33, peca: 7, texto: seven }, { seq: 34, peca: 8, texto: 'a oito\nem duas linhas' }])) problem(`os avisos da resposta: ${JSON.stringify(reply.avisos)}`);
-    rows = (await logRows(page)).slice(-5);
+    if (JSON.stringify(reply.avisos) !== JSON.stringify([{ seq: 33, peca: 8, texto: eight }])) problem(`os avisos da resposta: ${JSON.stringify(reply.avisos)}`);
+    rows = (await logRows(page)).slice(-3);
     const wantTick = [
       { t: 'Tick 2 fechado: 1 peça(s) andaram.', porCausa: false, aviso: false },
-      { t: 'Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).', porCausa: true, aviso: false },
-      { t: `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${seven}`, porCausa: false, aviso: true },
-      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (350, 300).', porCausa: true, aviso: false },
-      { t: 'Aviso: a peça 1 esbarrou em Peça 8 · escondida: a oito\nem duas linhas', porCausa: false, aviso: true },
+      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (365, 300).', porCausa: true, aviso: false },
+      { t: `Aviso: a peça 1 esbarrou em Peça 8 · escondida: ${eight}`, porCausa: false, aviso: true },
     ];
-    if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com dois esbarrões: ${JSON.stringify(rows)}`);
+    if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com o esbarrão: ${JSON.stringify(rows)}`);
     if (await ev(page, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem('a anotação virou HTML no registro');
-    // o primeiro aviso fica à vista no registro
-    if (!(await ev(page, "(() => { const l = document.getElementById('mesa-registro'); const a = l.getBoundingClientRect(); const b = [...l.children].at(-3).getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; })()"))) problem('o primeiro aviso não está à vista no registro');
-    await marked(page, 'o destaque do Tick', [1, 7, 8]);
+    // o aviso fica à vista no registro
+    if (!(await ev(page, "(() => { const l = document.getElementById('mesa-registro'); const a = l.getBoundingClientRect(); const b = [...l.children].at(-1).getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; })()"))) problem('o aviso não está à vista no registro');
+    await marked(page, 'o destaque do Tick', [1, 8]);
     // o Desfazer: a consequência e de onde ela veio
-    if (s.previaDesfazer !== 'Desfaz o evento 34: A peça 1 esbarrou na peça 8 e parou em (350, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
+    if (s.previaDesfazer !== 'Desfaz o evento 33: A peça 1 esbarrou na peça 8 e parou em (365, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
     const { hash } = s;
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'desfazer', evento: 32 }))})`);
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
-    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 34 (a peça 1 esbarrou na peça 8 e parou em (350, 300)), depois o evento 33 (a peça 1 esbarrou na peça 7 e parou em (350, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (365, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
-    for (const [seq, next] of [[34, 'Desfaz o evento 33: A peça 1 esbarrou na peça 7'], [33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31: ']]) {
+    for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31: ']]) {
       await press(page, 'mesa-desfazer');
       await settle(page);
       s = await ev(page, STATE);
@@ -782,7 +782,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // fechar de novo, e o Esc tira o destaque
     await press(page, 'mesa-tick');
     await settle(page);
-    await marked(page, 'o destaque de novo', [1, 7, 8]);
+    await marked(page, 'o destaque de novo', [1, 8]);
     await ev(page, 'document.activeElement?.blur()');
     await escape(page);
     await marked(page, 'depois do Esc', []);
@@ -1174,7 +1174,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!two) return '';
     mock.noteElsewhere(7, text);
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
-    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (353, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
