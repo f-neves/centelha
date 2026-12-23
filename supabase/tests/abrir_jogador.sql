@@ -95,12 +95,17 @@ select t.numeros() as numeros \gset
 select t.ok(not exists (select 1 from t.antes a where t.resposta(a.usuario, a.combate) is distinct from a.resposta),
   'os Mestres, quem saiu, quem é de fora, o sem conta e quem já tem N: a mesma resposta, byte a byte');
 select t.ok(t.numeros() = :'numeros', 'e nenhum deles gravou linha');
+-- Com as migrações de depois, a mesma resposta, mais a marca de encerrado. Daqui em diante, tudo é com elas.
+\i :finais
+update t.antes set resposta = (resposta::jsonb || '{"encerrado": false}')::text where resposta like '{%';
+select t.ok(not exists (select 1 from t.antes a where t.resposta(a.usuario, a.combate) is distinct from a.resposta),
+  'e no fim das migrações só a marca de encerrado entra');
 
 -- --------------------------------------------------------- o N de quem abre
 select t.ok(t.resposta(:ja, :nada) = 'P0002: combate_inexistente' and t.numeros() = :'numeros',
   'o jogador no combate que não existe não ganha N');
 select t.resposta(:ja, :'cid') as ja1 \gset
-select t.ok(:'ja1' = (:'ja_antes'::jsonb || '{"eu": 3}')::text, 'quem abre primeiro ganha o N seguinte, e o resto é o de antes');
+select t.ok(:'ja1' = (:'ja_antes'::jsonb || '{"eu": 3, "encerrado": false}')::text, 'quem abre primeiro ganha o N seguinte, e o resto é o de antes');
 select t.ok((select count(*) = 3 and bool_and(j.usuario <> :jb and j.fichas = 10) from public.grid_jogador j where j.mesa_id = :mesa)
   and not exists (select 1 from public.grid_jogador where mesa_id = :mesab),
   'só ele, só nesta mesa, e sem gastar pedido do limite');
