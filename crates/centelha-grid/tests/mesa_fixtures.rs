@@ -1694,9 +1694,10 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
-/// O mapa dos jogadores pela chamada do servidor (ADR 0018, item 12): no começo da partida e até o passo 47, sem
-/// secreta revelada, é byte a byte o `mapa-jogadores.json` que a prévia usa; no 48, a secreta já é porta; com a secreta revelada pelo Mestre no passo 4
-/// (`antes`), ela vira porta comum; e as duas falhas, o instantâneo de outro mapa e o que não se lê.
+/// O mapa dos jogadores pela chamada do servidor (ADR 0018, item 12). Até o passo 47 não há secreta revelada, e ele é
+/// byte a byte o `mapa-jogadores.json` que a prévia usa. No 48, o Mestre revelou a secreta, e ela já é porta comum. O
+/// `revelada.json` é o mesmo a partir do passo 4, com a revelação em `antes`. E as duas falhas: o instantâneo de outro
+/// mapa e o que não se lê.
 fn players_maps(s: &Scene) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     let map = Map::from_json(&s.map_json).unwrap_or_else(|e| bad(&format!("{e}")));
