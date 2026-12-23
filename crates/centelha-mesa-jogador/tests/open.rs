@@ -267,3 +267,28 @@ fn a_field_nobody_knows_and_a_name_of_nobody_go_nowhere() {
         seat.marks()
     );
 }
+
+/// O nome que o Mestre deixou oculto: a peça é "Desconhecido", e nada do que venha junto aparece.
+#[test]
+fn a_hidden_name_is_nowhere_on_the_player_screen() {
+    let (labels, _) = run(&[ok(&opened("44"))]);
+    let plain = labels.unwrap();
+    let at = plain.iter().position(|l| l == "Desconhecido").unwrap();
+    let mut v = opened("44");
+    let foe =
+        serde_json::from_str::<Value>(v["vista"].as_str().unwrap()).unwrap()["pecas"][at]["peca"]
+            .clone();
+    for hidden in [
+        json!({ "numero": foe, "nome": null, "arte": CANARY }),
+        json!({ "numero": foe, "nome": null, "nome_modo": "oculto", "nome_texto": CANARY }),
+        json!({ "numero": foe, "nome": { "modo": "oculto", "texto": CANARY } }),
+    ] {
+        v["aparencias"] = json!([hidden]);
+        let s = Server::default();
+        s.replies.borrow_mut().push_back(ok(&v));
+        let seat = block_on(open(&session(&s, true))).unwrap();
+        let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
+        assert_eq!(labels, plain);
+        assert!(!format!("{seat:?}").contains(CANARY), "{hidden}");
+    }
+}
