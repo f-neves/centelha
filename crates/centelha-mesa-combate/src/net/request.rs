@@ -2,6 +2,7 @@
 //! `grid_anotacoes_do_mestre` e a tabela `grid_mapa`, pelo PostgREST), e a leitura das respostas. Tudo são dados: quem envia é o `Transport` do cliente do
 //! Supabase (o `fetch` no navegador, uma resposta gravada nos testes).
 
+use centelha_grid_view::combat::shown_name;
 use centelha_grid_view::mesa::{Notice, is_uuid, read_notices};
 use centelha_mesa_rede::endpoint::{Endpoint, JSON, rpc};
 use centelha_mesa_rede::session::{Answer, SESSION_OVER};
@@ -70,6 +71,82 @@ pub fn notes_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
     )
 }
 
+/// Os nomes e as artes que o Mestre escolheu (`grid_aparencias_do_mestre`).
+#[must_use]
+pub fn looks_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_aparencias_do_mestre",
+        &json!({ "p_combate": combat }),
+    )
+}
+
+/// Grava o nome que os jogadores veem da peça (vazio, oculto). A função grava o nome e a arte juntos: a arte vai como
+/// está em `looks`, a resposta de [`looks_request`].
+#[must_use]
+pub fn name_request(
+    ep: &Endpoint,
+    token: &str,
+    combat: &str,
+    piece: u32,
+    name: &str,
+    looks: &str,
+) -> Request {
+    let art = serde_json::from_str::<Value>(looks)
+        .ok()
+        .and_then(|v| {
+            v.as_array()?
+                .iter()
+                .find(|l| l["peca"] == piece)
+                .map(|l| l["arte"].clone())
+        })
+        .unwrap_or_else(|| json!({ "modo": "oculta" }));
+    let name = if name.is_empty() {
+        json!({ "modo": "oculto" })
+    } else {
+        json!({ "modo": "proprio", "texto": name })
+    };
+    Request {
+        method: Method::Post,
+        url: format!(
+            "{}/functions/v1/mesa-intencao?acao=aparencia&combate={combat}&peca={piece}",
+            ep.url()
+        ),
+        headers: ep.headers(token, JSON),
+        body: Some(json!({ "nome": name, "arte": art }).to_string()),
+        bytes: None,
+    }
+}
+
+/// Os jogadores da mesa, com o número de cada um (`grid_jogadores_da_mesa`: quem ainda não tinha número ganha o dele).
+#[must_use]
+pub fn players_request(ep: &Endpoint, token: &str, table: &str) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_jogadores_da_mesa",
+        &json!({ "p_mesa": table }),
+    )
+}
+
+/// Os nomes das contas. Só entram os identificadores com a forma de um.
+#[must_use]
+pub fn accounts_request(ep: &Endpoint, token: &str, ids: &[&str]) -> Request {
+    let ids: Vec<&str> = ids.iter().copied().filter(|i| is_uuid(i)).collect();
+    Request {
+        method: Method::Get,
+        url: format!(
+            "{}/rest/v1/profiles?select=id,nome&id=in.({})",
+            ep.url(),
+            ids.join(",")
+        ),
+        headers: ep.headers(token, None),
+        body: None,
+        bytes: None,
+    }
+}
+
 /// Os eventos depois de `since`, com os avisos dos esbarrões (`grid_eventos_com_avisos`), até [`PAGE`] por resposta.
 #[must_use]
 pub fn events_request(ep: &Endpoint, token: &str, combat: &str, since: u64) -> Request {
@@ -112,12 +189,17 @@ pub fn read_answer(r: &Response) -> Answer {
             false,
             false,
         ),
-        (400, "anotacao_invalida") if !text("frase").is_empty() => {
+        (400, "anotacao_invalida" | "aparencia_invalida") if !text("frase").is_empty() => {
             Answer::fail(text("frase"), false, false)
         }
         (413, "anotacao_grande") => Answer::fail("a anotação é grande demais", false, false),
         (413, "anotacoes_demais") => Answer::fail(
             "o combate já tem anotações demais, apague uma antes",
+            false,
+            false,
+        ),
+        (413, "aparencias_demais") => Answer::fail(
+            "o combate já tem nomes demais, oculte um antes",
             false,
             false,
         ),
@@ -154,6 +236,8 @@ pub fn read_error(r: &Response) -> String {
 /// O combate como o banco o tem agora.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Opened {
+    /// A mesa do combate.
+    pub table: String,
     /// O mapa do combate (o `id` em `grid_mapa`).
     pub map: String,
     /// `pgr` ou `simplificado`.
@@ -182,6 +266,7 @@ pub fn read_opened(r: &Response) -> Result<Opened, String> {
             .ok_or_else(|| format!("a resposta não traz o campo {k}"))
     };
     Ok(Opened {
+        table: text(combat, "mesa")?,
         map: text(combat, "mapa")?,
         system: text(combat, "sistema")?,
         seq: combat
@@ -241,6 +326,43 @@ pub fn read_page(r: &Response) -> Result<Page, String> {
     })
 }
 
+/// Os nomes das peças na forma que a tela lê: a peça e o nome. Só entra o nome que o Mestre mostra: a de
+/// nome oculto fica de fora, mesmo que venha com texto (o banco não deixa, e a tela não conta com isso).
+#[must_use]
+pub fn names_list(looks: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(looks).ok()?;
+    let list: Vec<Value> = v
+        .as_array()?
+        .iter()
+        .filter(|l| matches!(l["nome"]["modo"].as_str(), Some("proprio" | "bestiario")))
+        .filter(|l| l["nome"]["texto"].is_string())
+        .map(|l| json!({ "peca": l["peca"], "texto": l["nome"]["texto"] }))
+        .collect();
+    Some(Value::Array(list).to_string())
+}
+
+/// Os jogadores na forma que a tela lê: o número, o nome da conta e se ainda está na mesa (`seq` 1). Sem o nome da
+/// conta, vale o número.
+#[must_use]
+pub fn players_list(players: &Value, accounts: &Value) -> Value {
+    let name = |p: &Value| {
+        accounts
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|a| a["id"] == p["usuario"])
+            .and_then(|a| a["nome"].as_str())
+            .filter(|n| !shown_name(n).is_empty())
+            .map_or_else(|| format!("Jogador {}", p["n"]), str::to_owned)
+    };
+    players
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|p| json!({ "seq": u8::from(p["na_mesa"] == true), "peca": p["n"], "texto": name(p) }))
+        .collect()
+}
+
 /// Lê a resposta da tabela `grid_mapa`: o texto do mapa, byte a byte.
 ///
 /// # Errors
@@ -276,6 +398,37 @@ mod tests {
             headers: Vec::new(),
             body: body.to_owned(),
         }
+    }
+
+    /// A conta sem nome, ou com um que não se vê, aparece pelo número do jogador.
+    #[test]
+    fn an_account_without_a_visible_name_goes_by_its_number() {
+        let players = json!([{ "n": 7, "usuario": "a" }, { "n": 8, "usuario": "b" }]);
+        for name in [json!(null), json!("  "), json!("\u{200f}\u{200b}")] {
+            let accounts = json!([{ "id": "a", "nome": name }, { "id": "b", "nome": "Beto" }]);
+            let list = players_list(&players, &accounts).to_string();
+            assert!(
+                list.contains("Jogador 7") && list.contains("Beto"),
+                "{list}"
+            );
+        }
+    }
+
+    /// O nome oculto nunca vira rótulo, nem se a linha trouxer o texto dele.
+    #[test]
+    fn a_hidden_name_never_reaches_the_screen() {
+        let looks = json!([
+            { "peca": 3, "nome": { "modo": "proprio", "texto": "Lobo" } },
+            { "peca": 4, "nome": { "modo": "oculto", "texto": null } },
+            { "peca": 5, "nome": { "modo": "oculto", "texto": "SEGREDO" } },
+            { "peca": 6, "nome": { "modo": "bestiario", "texto": "Aboleth" } },
+            { "peca": 8, "nome": { "modo": "outro", "texto": "SEGREDO" } },
+            { "peca": 9, "nome": { "texto": "SEGREDO" } },
+        ]);
+        assert_eq!(
+            names_list(&looks.to_string()).unwrap(),
+            r#"[{"peca":3,"texto":"Lobo"},{"peca":6,"texto":"Aboleth"}]"#
+        );
     }
 
     #[test]
@@ -416,6 +569,7 @@ mod tests {
         assert_eq!(
             o,
             Opened {
+                table: ID.to_owned(),
                 map: ID.to_owned(),
                 system: "pgr".to_owned(),
                 seq: 12,
@@ -449,7 +603,7 @@ mod tests {
         assert!(read_opened(&res(200, "{}")).is_err());
         assert!(read_opened(&res(200, "nada")).is_err());
         // cada campo é obrigatório
-        for missing in ["mapa", "sistema", "seq"] {
+        for missing in ["mesa", "mapa", "sistema", "seq"] {
             let mut v: Value = serde_json::from_str(&body).unwrap();
             v["combate"].as_object_mut().unwrap().shift_remove(missing);
             assert!(
