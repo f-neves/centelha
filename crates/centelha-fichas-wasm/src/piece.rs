@@ -9,8 +9,8 @@ use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, SheetTables, TraitKind, derived_terms, for_reading, for_saving, player_mass,
-    sheet_flurry_cap, sheet_numbers, strength_numbers, trait_value,
+    Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, derived_terms, for_reading, for_saving,
+    player_mass, sheet_flurry_cap, sheet_numbers, strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use serde_json::{Value, json};
@@ -24,8 +24,12 @@ const MAX_WHOLE: f64 = 1_000_000.0;
 const HEIGHT: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 /// A maior massa de um personagem, em quilos.
 const MAX_MASS: f64 = 300.0;
-/// O teto de um Atributo ou de uma Habilidade na ficha do site; a Raça soma o dela ao do Atributo.
+/// O teto natural de um Atributo ou de uma Habilidade. O do Atributo sobe com a Raça e com a Centelha: é o maior entre
+/// 6 mais o da Raça e 3 + Centelha (o capítulo dos Atributos, "Acima de 6"). O da Habilidade só subiria com Centelha 7,
+/// e a ficha para na 6.
 const TRAIT_CAP: u32 = 6;
+/// O que se soma à Centelha para dar o teto dos pontos sobrenaturais de um Atributo.
+const ABOVE_SPARK: u32 = 3;
 /// O maior nome de ataque, em letras.
 const MAX_NAME: usize = 80;
 
@@ -247,18 +251,23 @@ impl Tables {
         })
     }
 
-    /// Os traços que as contas leem são inteiros e cabem no teto da ficha do site, e a massa é a de uma pessoa.
+    /// Os traços que as contas leem são inteiros e cabem no teto do livro, e a massa é a de uma pessoa.
     fn within_the_caps(&self, sheet: &Value) -> Result<(), PieceError> {
         let ancestry = self
             .sheet
             .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null));
+        let spark = whole(trait_value(sheet, TraitKind::Spark, "centelha"), "Centelha")?;
+        if spark > MAX_SPARK_LEVEL {
+            return Err(PieceError::AboveCap("Centelha", MAX_SPARK_LEVEL));
+        }
         for (kind, id, name) in TRAITS {
             let value = whole(trait_value(sheet, kind, id), name)?;
-            let racial = match kind {
-                TraitKind::Attribute => ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0),
-                _ => 0.0,
+            let cap = if kind == TraitKind::Attribute {
+                let racial = ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0);
+                (TRAIT_CAP + whole(js::max(0.0, racial), name)?).max(ABOVE_SPARK + spark)
+            } else {
+                TRAIT_CAP
             };
-            let cap = TRAIT_CAP + whole(js::max(0.0, racial), name)?;
             if value > cap {
                 return Err(PieceError::AboveCap(name, cap));
             }

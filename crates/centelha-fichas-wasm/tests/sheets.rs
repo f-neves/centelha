@@ -228,16 +228,49 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
             assert_eq!(n["erro"], code, "{group}.{key} = {x}: {n}");
         }
     }
+    // a Centelha sobe o teto do Atributo a 3 + ela, e não o da Habilidade
+    for (spark, cap) in [(0, 6), (3, 6), (4, 7), (5, 8), (6, 9)] {
+        for key in ["raciocinio", "destreza", "forca"] {
+            let mut v = with("atributos", key, json!(cap));
+            v["centelha"] = json!(spark);
+            assert_eq!(
+                ask(&v)["erro"],
+                Value::Null,
+                "Centelha {spark}, {key} {cap}"
+            );
+            v["atributos"][key] = json!(cap + 1);
+            let n = ask(&v);
+            assert_eq!(n["erro"], "ficha_acima_do_teto", "Centelha {spark}: {n}");
+        }
+        let mut v = with("habilidades", "atletismo", json!(7));
+        v["centelha"] = json!(spark);
+        assert_eq!(ask(&v)["erro"], "ficha_acima_do_teto", "Centelha {spark}");
+    }
+    // a Centelha também é o jogador quem escreve
+    for (spark, code) in [
+        (json!(7), "ficha_acima_do_teto"),
+        (json!(-1), "ficha_numero_invalido"),
+        (json!(4.5), "ficha_numero_invalido"),
+    ] {
+        let mut v = base.clone();
+        v["centelha"] = spark;
+        assert_eq!(ask(&v)["erro"], code);
+    }
+    // nenhuma ficha anda mais que esta
+    let mut fastest = base.clone();
+    fastest["centelha"] = json!(6);
+    for key in ["destreza", "forca"] {
+        fastest["atributos"][key] = json!(9);
+    }
+    assert_eq!(
+        ask(&fastest)["passos"],
+        json!({"batalha": 600, "arranque": 1000, "corrida": 1400})
+    );
     // a Raça sobe o teto do Atributo dela, e só o dela
     let mut elf = with("atributos", "destreza", json!(7));
     elf["raca"] = json!("elfo");
     let n = ask(&elf);
     assert_eq!(n["destreza"], 7, "{n}");
-    // nenhuma ficha anda mais que esta
-    assert_eq!(
-        n["passos"],
-        json!({"batalha": 500, "arranque": 900, "corrida": 1200})
-    );
     elf["atributos"]["forca"] = json!(7);
     assert_eq!(ask(&elf)["erro"], "ficha_acima_do_teto");
     assert_eq!(

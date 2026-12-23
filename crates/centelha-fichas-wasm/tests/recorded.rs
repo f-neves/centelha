@@ -119,6 +119,33 @@ fn refusal(code: &str, phrase: &str) -> Value {
     json!({"recusa": code, "frase": phrase})
 }
 
+/// A ficha da peça improvisada. A Centelha 4 é só para o teto do Atributo chegar a 7: nenhum número da peça a lê.
+fn improvised(origin: &Value, spark: u32) -> Value {
+    json!({"centelha": spark,
+        "atributos": {"raciocinio": origin["raciocinio"], "destreza": origin["destreza"]},
+        "habilidades": {"prontidao": origin["prontidao"]},
+        "equipamento": {}})
+}
+
+/// Tudo o que os limites da improvisada deixam vira peça, e a Centelha da ficha montada não muda número nenhum.
+#[test]
+fn every_improvised_piece_within_the_limits_is_a_piece() {
+    let [wits, alertness, dexterity] = LIMITS.map(|(_, _, min, max)| min..=max);
+    for w in wits {
+        for a in alertness.clone() {
+            for d in dexterity.clone() {
+                let origin = json!({"raciocinio": w, "prontidao": a, "destreza": d});
+                let n = parse(&from_sheet_json(&improvised(&origin, 4).to_string()));
+                assert_eq!(n["erro"], Value::Null, "{origin}: {n}");
+                if d <= 6 {
+                    let plain = from_sheet_json(&improvised(&origin, 0).to_string());
+                    assert_eq!(n, parse(&plain), "{origin}");
+                }
+            }
+        }
+    }
+}
+
 /// Os números da origem, ou a recusa. A ficha que é uma vaga ainda não tem jogador: entra como peça do Mestre.
 fn numbers(origin: &Value, owner: &Value, sheets: &[Sheet]) -> Result<Value, Value> {
     let text = match origin["tipo"].as_str().unwrap() {
@@ -144,11 +171,7 @@ fn numbers(origin: &Value, owner: &Value, sheets: &[Sheet]) -> Result<Value, Val
                     ));
                 }
             }
-            let sheet = json!({
-                "atributos": {"raciocinio": origin["raciocinio"], "destreza": origin["destreza"]},
-                "habilidades": {"prontidao": origin["prontidao"]},
-                "equipamento": {}});
-            from_sheet_json(&sheet.to_string())
+            from_sheet_json(&improvised(origin, 4).to_string())
         }
         other => panic!("{other}"),
     };
