@@ -434,7 +434,7 @@ Deno.test("a peça de quem não é jogador da mesa é recusada com a frase, sem 
   }
 });
 
-Deno.test("a recusa do dono pede o código e a mensagem do banco: só um dos dois é uma falha, 500", async () => {
+Deno.test("a recusa do dono pede o código e a mensagem do banco: só um dos dois é uma falha, 500", dentro, async () => {
   const c = await cena();
   try {
     const nucleo = c.deps.nucleo;
