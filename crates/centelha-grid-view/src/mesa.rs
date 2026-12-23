@@ -24,7 +24,6 @@ use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
 use centelha_grid::map::DoorState;
 use centelha_grid::map::Map;
-use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
 use crate::combat::{self, capital, comma, ids_of, shown_name};
@@ -37,7 +36,7 @@ mod notes;
 mod people;
 mod tell;
 
-pub use crate::combat::{fita_columns, is_uuid, json_quoted, refusal_line};
+pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
 #[cfg(any(test, feature = "prova"))]
 pub use fake::{FakeServer, fixture_name};
@@ -694,38 +693,9 @@ pub fn door_intent(piece: Option<u32>, wall: usize, open: Option<bool>, reveal: 
     }
 }
 
-/// O clique no chão com a peça escolhida, pelo caminho que a régua achou (`route`, do lugar da peça ao destino):
-/// fora do relógio, andar a rota agora (`mover`); na luta, a ordem para o Tick (`ordem`, pelos pontos do caminho, no
-/// passo de Batalha da peça).
+/// O clique no chão com a peça escolhida ([`combat::floor_intent`]).
 pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> Option<Intent> {
-    let p = table.piece(piece)?;
-    if route.len() < 2 {
-        return None;
-    }
-    // a rota sai de onde o motor tem a peça, não de onde a tela a desenha
-    let mut route = route.to_vec();
-    route[0] = p.pos;
-    Some(if table.in_clock(piece) {
-        Intent::Order {
-            piece,
-            order: Order::GoAlong {
-                path: route[1..].to_vec(),
-                speed: p.pace.movement_cm,
-                jump,
-            },
-        }
-    } else {
-        Intent::Move {
-            piece,
-            expect: p.pos,
-            route,
-        }
-    })
-}
-
-/// O texto exato da intenção (o `intent_to_json` do motor).
-pub fn intent_text(i: &Intent) -> Option<String> {
-    wire::intent_to_json(i).ok()
+    combat::floor_intent(&table.board, piece, route, jump)
 }
 
 /// A régua do Mestre: o que o motor responderia ao gesto (o `validate`), em texto, e se passa.

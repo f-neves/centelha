@@ -63,6 +63,8 @@ pub(crate) type Reply = Option<(u16, String)>;
 pub(crate) struct Server {
     pub(crate) replies: Rc<RefCell<VecDeque<Reply>>>,
     pub(crate) asked: Rc<RefCell<Vec<Request>>>,
+    /// As esperas pedidas, em milissegundos.
+    pub(crate) waits: Rc<RefCell<Vec<f64>>>,
 }
 
 impl Transport for Server {
@@ -79,7 +81,9 @@ impl Transport for Server {
         async move { out }
     }
 
-    async fn sleep(&self, _: f64) {}
+    async fn sleep(&self, ms: f64) {
+        self.waits.borrow_mut().push(ms);
+    }
 }
 
 pub(crate) fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {

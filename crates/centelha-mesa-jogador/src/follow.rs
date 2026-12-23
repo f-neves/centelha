@@ -148,6 +148,16 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         self.keeper.borrow_mut().take()
     }
 
+    /// A tela espera o mapa que casa com a vista: nenhum gesto vale até ele chegar.
+    pub fn torn(&self) -> bool {
+        self.keeper.borrow().torn()
+    }
+
+    /// O último lote que entrou.
+    pub fn at(&self) -> u64 {
+        self.keeper.borrow().ask().batch
+    }
+
     /// Entrega um aviso do canal. Diz se é preciso conferir com o servidor.
     pub fn hear(&self, event: &str, payload: &Value) -> bool {
         read_news(event, payload)

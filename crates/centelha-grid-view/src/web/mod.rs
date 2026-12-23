@@ -2483,6 +2483,43 @@ impl App {
 
 // A tela da mesa de verdade do Mestre (tarefa 135). No fim do arquivo para não mudar as linhas do código de antes: o
 // pacote da `grid/` leva o arquivo e a linha de cada pânico, e ficaria diferente sem mudar nada.
+/// O id do pedido: um UUID v4 em minúsculas (o `crypto.randomUUID()` do navegador), como a função `mesa-intencao`
+/// exige para reconhecer o pedido repetido. Sem ele (fora de contexto seguro), monta um v4 pelo `Math.random`.
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+fn request_id(win: &Window) -> String {
+    let from_crypto = Reflect::get(win, &JsValue::from_str("crypto"))
+        .ok()
+        .and_then(|c| {
+            let f = Reflect::get(&c, &JsValue::from_str("randomUUID"))
+                .ok()?
+                .dyn_into::<js_sys::Function>()
+                .ok()?;
+            f.call0(&c).ok()?.as_string()
+        })
+        .map(|t| t.to_ascii_lowercase())
+        .filter(|t| crate::combat::is_uuid(t));
+    from_crypto.unwrap_or_else(|| {
+        let hex = |n: usize| -> String {
+            (0..n)
+                .map(|_| {
+                    let d = (js_sys::Math::random() * 16.0) as u32 & 15;
+                    char::from_digit(d, 16).unwrap_or('0')
+                })
+                .collect()
+        };
+        let variant =
+            char::from_digit(8 + ((js_sys::Math::random() * 4.0) as u32 & 3), 16).unwrap_or('8');
+        format!(
+            "{}-{}-4{}-{variant}{}-{}",
+            hex(8),
+            hex(4),
+            hex(3),
+            hex(3),
+            hex(12)
+        )
+    })
+}
+
 #[cfg(feature = "mestre")]
 pub mod mesa;
 // A tela do jogador e o palco das duas páginas do combate (tarefa 145).

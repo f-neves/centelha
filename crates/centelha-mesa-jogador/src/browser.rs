@@ -18,10 +18,15 @@ use web_sys::UrlSearchParams;
 
 use crate::follow::{Follower, Outcome};
 use crate::open::{Closed, NOT_STARTED, open};
+use crate::play::{Played, play};
 
 /// De quanto em quanto tempo se pergunta de novo pelo combate que ainda não começou, em milissegundos.
 const ASK_AGAIN_MS: u32 = 30_000;
 /// O aviso de quando o que o servidor manda não casa, nem abrindo de novo.
+/// Quanto se espera a mudança de um gesto que valeu, antes de perguntar por ela, em milissegundos.
+const CHANGE_MS: u32 = 3_000;
+/// Quanto a tela espera depois de um aviso de pedidos demais, em milissegundos.
+const COOL_MS: u32 = 1_000;
 const BROKEN: &str =
     "A tela não conseguiu acompanhar o combate: recarregue a página para abrir de novo.";
 
@@ -55,9 +60,15 @@ async fn start(session: BrowserSession) {
                 follower: Follower::new(session, keeper),
                 channel: Cell::new(None),
                 trouble: RefCell::new(None),
+                expecting: Cell::new(None),
+                plays: Cell::new(0),
             });
             if let Some(draw) = host.follower.take() {
-                screen::open(draw.seat);
+                let player = Rc::clone(&host);
+                screen::open(
+                    draw.seat,
+                    Rc::new(move |id, intent| Rc::clone(&player).play(id, intent)),
+                );
             }
             Rc::new(Wire::new(host)).dispatch(Input::Start);
         }
@@ -78,13 +89,65 @@ struct Player {
     /// O aviso do canal e o da última conferência que não deu certo: o segundo vem antes.
     channel: Cell<Option<&'static str>>,
     trouble: RefCell<Option<String>>,
+    /// O gesto que valeu e cuja mudança ainda não chegou à tela, e quantos já saíram.
+    expecting: Cell<Option<u32>>,
+    plays: Cell<u32>,
 }
 
 impl Player {
     fn show(&self) {
         if let Some(draw) = self.follower.take() {
             screen::show(draw);
+            if self.expecting.take().is_some() {
+                screen::settle(None);
+            }
         }
+    }
+
+    /// Manda o gesto da tela. O que ele muda chega pelo canal; se demora, a tela pergunta uma vez e segue.
+    fn play(self: Rc<Self>, id: String, intent: String) {
+        if self.follower.torn() {
+            screen::settle(Some(
+                "O mapa da mesa mudou: espere um instante e faça de novo.",
+            ));
+            return;
+        }
+        let n = self.plays.get() + 1;
+        self.plays.set(n);
+        // a mudança pode chegar pelo canal antes da resposta
+        self.expecting.set(None);
+        let before = self.follower.at();
+        spawn_local(async move {
+            let luck = js_sys::Math::random();
+            let line = |t: &str| screen::refusal(t);
+            match play(self.follower.session(), &id, &intent, luck).await {
+                Played::Done if self.follower.at() != before => screen::settle(None),
+                Played::Done => {
+                    self.expecting.set(Some(n));
+                    after(CHANGE_MS, move || {
+                        if self.expecting.get() == Some(n) {
+                            self.expecting.set(None);
+                            screen::settle(None);
+                            self.catch_up();
+                        }
+                    });
+                }
+                Played::Refused(phrase) => screen::settle(Some(&line(&phrase))),
+                Played::TooFast => {
+                    screen::say("Devagar: espere um instante e tente de novo.");
+                    after(COOL_MS, || {
+                        screen::settle(Some("Devagar: espere um instante e tente de novo."));
+                    });
+                }
+                Played::Failed(why) => screen::settle(Some(&format!("O gesto não valeu: {why}."))),
+                Played::Unsure(why) => {
+                    screen::settle(Some(&format!(
+                        "Sem resposta da mesa: {why}. A tela vai conferir."
+                    )));
+                    self.catch_up();
+                }
+            }
+        });
     }
 
     fn tell(&self) {

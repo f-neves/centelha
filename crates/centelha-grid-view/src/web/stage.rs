@@ -675,6 +675,20 @@ impl Stage {
         );
     }
 
+    /// O meio do muro `i`, na tela.
+    pub(super) fn wall_json(&self, i: usize) -> String {
+        self.scene.drawn_wall(i).map_or_else(
+            || "null".to_owned(),
+            |w| {
+                self.screen_json(Vec3::new(
+                    (w.a.0 + w.b.0) * 0.5,
+                    w.base + w.height * 0.5,
+                    (w.a.1 + w.b.1) * 0.5,
+                ))
+            },
+        )
+    }
+
     pub(super) fn screen_json(&self, p: Vec3) -> String {
         self.cam.project(p).map_or_else(
             || "null".to_owned(),
