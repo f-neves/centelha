@@ -290,43 +290,28 @@ fn the_channel_brings_the_batch_whole_or_asks_for_it() {
 /// O encerramento pelo canal, pela leitura e ao abrir; e o combate reaberto.
 #[test]
 fn the_closed_combat_is_told_by_the_channel_and_by_the_database() {
+    // a resposta do banco na conta `n`: os nomes vêm sempre que ela andou
+    let said = |n: u64, closed: Value| {
+        let v = with(with(page(&[]), "nseq", json!(n)), "aparencias", json!([]));
+        ok(&with(v, "encerrado", closed))
+    };
     let (f, s) = follow("44");
+    let check = |reply: Reply| {
+        answer(&s, &[reply]);
+        assert_eq!(catch_up(&f), Outcome::Fine);
+        f.closed()
+    };
     assert!(!f.closed());
     assert!(!f.hear(
         "combate",
         &json!({ "e": true, "a": 12, "n": 1, "id": CANARY })
     ));
     assert!(f.closed());
-    answer(
-        &s,
-        &[ok(&with(
-            with(page(&[]), "encerrado", json!(false)),
-            "nseq",
-            json!(2),
-        ))],
-    );
-    assert_eq!(catch_up(&f), Outcome::Fine);
-    assert!(!f.closed());
-    // o banco que não traz o campo não diz nada, nem que está aberto
-    assert!(!f.hear("combate", &json!({ "e": true, "a": 12, "n": 3 })));
-    answer(&s, &[ok(&with(page(&[]), "nseq", json!(4)))]);
-    assert_eq!(catch_up(&f), Outcome::Fine);
-    assert!(f.closed());
-    let open_again = with(page(&[]), "encerrado", json!(false));
-    answer(&s, &[ok(&with(open_again, "nseq", json!(4)))]);
-    assert_eq!(catch_up(&f), Outcome::Fine);
-    assert!(!f.closed());
-    // quem perdeu o aviso lê no banco
-    answer(
-        &s,
-        &[ok(&with(
-            with(page(&[]), "encerrado", json!(true)),
-            "nseq",
-            json!(5),
-        ))],
-    );
-    assert_eq!(catch_up(&f), Outcome::Fine);
-    assert!(f.closed());
+    assert!(!check(said(2, json!(false))));
+    // quem perdeu o aviso lê no banco; o banco que não traz o campo não diz nada, nem que está aberto
+    assert!(check(said(3, json!(true))));
+    assert!(check(said(4, Value::Null)));
+    assert!(!check(said(5, json!(false))));
     let s = Server::default();
     s.replies
         .borrow_mut()
