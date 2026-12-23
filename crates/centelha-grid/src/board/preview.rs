@@ -9,7 +9,7 @@
 //! As divergências aceitas:
 //! - a peça que o grupo não vê não está na vista, então a rota que o servidor corta nela (com o `esbarrou`) passa
 //!   na prévia;
-//! - a porta que o grupo nunca viu não tem estado na vista, e a prévia a toma como o mapa a traz: se o mapa a traz
+//! - a porta que o grupo nunca viu vem na vista no estado que o mapa traz, e a prévia a toma assim: se o mapa a traz
 //!   fechada, a prévia corta a rota no contato com ela, mesmo que no servidor esteja aberta e a rota passe; se o mapa
 //!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
 //!   vem no número do mapa dos jogadores);

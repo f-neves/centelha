@@ -3759,8 +3759,8 @@ proptest! {
     /// A prévia do jogador contra o servidor (fatia c3): no mundo B dos testes de dois mundos, cada intenção sorteada
     /// do jogador (rota, ordem a um alvo, porta pelo número dos jogadores, com a peça 1 junto da porta comum) dá na
     /// prévia, pela vista do grupo e pelo mapa dos jogadores, a recusa do servidor; a que vale no servidor vale na
-    /// prévia, com os mesmos eventos, salvo a rota cortada. As divergências aceitas: a rota que o servidor corta passa
-    /// inteira na prévia; a porta que o grupo nunca viu a prévia toma como fechada, como o mapa a traz, então a rota
+    /// prévia, com os mesmos eventos, salvo a rota cortada. As divergências aceitas: a rota que o servidor corta numa
+    /// peça passa inteira na prévia (a cortada na porta do canto sai igual, no número dos jogadores); a porta que o grupo nunca viu a prévia toma como fechada, como o mapa a traz, então a rota
     /// que o servidor aceita com ela aberta a prévia corta onde o servidor cortaria com ela fechada; e o aliado
     /// escondido não é olho do grupo na prévia, então a porta que só ele vê não recusa a rota lá. O aliado à vista,
     /// mostrando as intenções ou não, vem marcado na vista e é olho.
@@ -3791,8 +3791,11 @@ proptest! {
         };
         prop_assert_eq!(marked, expected);
         let players = b.doors().players_map(&m).0;
+        // além das sorteadas, uma que contorna o muro baixo e cruza a porta do canto
+        let around = vec![(400, 200), (400, 55), (100, 55)];
         let mut intents: Vec<Intent> = routes
             .iter()
+            .chain([&around])
             .map(|points| {
                 let mut route = vec![p(150, 450)];
                 route.extend(points.iter().map(|&(x, y)| p(x, y)));
@@ -3835,7 +3838,10 @@ proptest! {
             match (&server, &ours) {
                 (Err(x), Err(y)) => prop_assert_eq!(x, y),
                 (Ok(x), Ok(y)) => {
-                    if x != y {
+                    if matches!(x.last(), Some(EventKind::Bumped { into: Bump::Wall(NOOK_DOOR), .. })) {
+                        // a porta do canto fechada também no servidor: o mesmo corte, cada um no seu número
+                        prop_assert_eq!(&players_numbers(x), y, "{:?}", intent);
+                    } else if x != y {
                         let cut = matches!(x.last(), Some(EventKind::Bumped { .. }));
                         let supposed = !shut && same_as_closed(&closed, &m, (Role::Player(7), intent), y);
                         prop_assert!(cut || supposed, "{:?} {:?} {:?}", intent, x, y);
@@ -4598,6 +4604,25 @@ fn the_player_intent_ceiling() {
     assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
 }
 
+/// Os eventos do servidor com a porta do canto no número do mapa dos jogadores, o da prévia.
+fn players_numbers(events: &[EventKind]) -> Vec<EventKind> {
+    events
+        .iter()
+        .map(|e| match e {
+            EventKind::Bumped {
+                piece,
+                into: Bump::Wall(NOOK_DOOR),
+                pos,
+            } => EventKind::Bumped {
+                piece: *piece,
+                into: Bump::Wall(NOOK_DOOR_PLAYERS),
+                pos: *pos,
+            },
+            other => other.clone(),
+        })
+        .collect()
+}
+
 /// A prévia `ours` cortou a rota na porta do canto, e o servidor, no mundo `closed` (o mesmo, com essa porta fechada),
 /// dá os mesmos eventos: a mesma parada, o mesmo custo e o esbarrou na mesma porta, cada um no seu número.
 fn same_as_closed(
@@ -4609,21 +4634,7 @@ fn same_as_closed(
     let Ok(server) = validate(closed, m, role, intent) else {
         return false;
     };
-    let server: Vec<EventKind> = server
-        .into_iter()
-        .map(|e| match e.kind {
-            EventKind::Bumped {
-                piece,
-                into: Bump::Wall(NOOK_DOOR),
-                pos,
-            } => EventKind::Bumped {
-                piece,
-                into: Bump::Wall(NOOK_DOOR_PLAYERS),
-                pos,
-            },
-            other => other,
-        })
-        .collect();
+    let server: Vec<EventKind> = server.into_iter().map(|e| e.kind).collect();
     let door = matches!(
         ours.last(),
         Some(EventKind::Bumped {
@@ -4631,7 +4642,7 @@ fn same_as_closed(
             ..
         })
     );
-    door && server == ours
+    door && players_numbers(&server) == ours
 }
 
 /// A porta que o grupo nunca viu, na prévia: a do canto, fechada no mapa. A rota que a cruza e a que só passa rente a
