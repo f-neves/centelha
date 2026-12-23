@@ -590,6 +590,13 @@ try {
     const minha = pecas.find((p) => p.dono === eu && p.pos[1] === 900);
     const alheia = pecas.find((p) => typeof p.dono !== "number");
     conferir(abriu.status === 200 && abriu.corpo.eu === eu && !!minha && !!alheia, `o jogador abre o combate, lê o N dele e acha a peça (${abriu.status})`);
+    // O nome que o Mestre dá à peça do jogador chega a ele, e o que volta a oculto some.
+    const nomear = (nome) => funcao("mestre", { acao: "aparencia", combate, peca: "60" }, JSON.stringify({ nome, arte: { modo: "oculta" } }));
+    const nomeLido = async () => (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo?.aparencias?.find((x) => x.numero === minha.peca)?.nome;
+    const deu = await nomear({ modo: "proprio", texto: "Kael da prova" });
+    conferir(deu.corpo?.mudou === true && (await nomeLido()) === "Kael da prova", `o Mestre dá nome à peça do jogador, e ele o lê (${deu.status} ${JSON.stringify(deu.corpo)})`);
+    const tirou = await nomear({ modo: "oculto" });
+    conferir(tirou.corpo?.mudou === true && (await nomeLido()) === undefined, `oculto de novo, o nome some (${tirou.status})`);
     const jogar = (quem, texto, id = crypto.randomUUID()) => funcao(quem, { acao: "jogada", combate, id }, texto);
     const id = crypto.randomUUID();
     const j1 = await jogar("jogador", textoVirar(minha.peca, [0, 1]), id);

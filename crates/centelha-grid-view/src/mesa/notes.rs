@@ -410,8 +410,8 @@ mod tests {
         assert_eq!(b.since(31), 31);
     }
 
-    /// O passo 47 com a peça 7 anotada, no motor de verdade: um aviso. Com a peça 8 também escondida no caminho e
-    /// anotada, a mesma resposta traz dois.
+    /// O passo 47 com a peça 7 anotada, no motor de verdade: um aviso. Com a peça 8 também escondida e anotada, rente
+    /// ao caminho antes da 7, a peça 1 para na 8 (a folga de 1 cm do Tick) e o aviso é só o dela: a nota da 7 não avisa.
     #[test]
     fn the_fake_server_gives_one_notice_for_each_bump_in_a_noted_piece() {
         let f = fake(46);
@@ -440,12 +440,9 @@ mod tests {
         t.take(&t.preview(&place_intent(8, &hidden).unwrap()).unwrap())
             .unwrap();
         let (events, notices, _) = reply(&f, &close_tick_intent(), 2);
-        assert_eq!(events.len(), 3);
+        assert_eq!(events.len(), 2);
         let notices = notices.unwrap();
-        assert_eq!(
-            notices,
-            vec![notice(33, 7, "a \"sete\""), notice(34, 8, "a oito")]
-        );
+        assert_eq!(notices, vec![notice(33, 8, "a oito")]);
         assert_eq!(
             notice_line(&t, &notices[0]),
             None,
@@ -453,17 +450,14 @@ mod tests {
         );
         t.take_fresh(events).unwrap();
         assert_eq!(
-            notice_line(&t, &notices[1]),
+            notice_line(&t, &notices[0]),
             Some((
                 "Aviso: a peça 1 esbarrou em Peça 8 · escondida: a oito".to_owned(),
                 [1, 8]
             ))
         );
-        // os dois esbarrões são consequência do mesmo Tick
-        assert_eq!(
-            (t.link(33).unwrap().cause, t.link(34).unwrap().cause),
-            (32, 32)
-        );
+        // o esbarrão é consequência do Tick
+        assert_eq!(t.link(33).unwrap().cause, 32);
     }
 
     #[test]

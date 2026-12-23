@@ -1,6 +1,6 @@
 // O nome e a arte que os jogadores veem das peças do Mestre (ADR 0018, item 10),
 // pela função `mesa-intencao` (`?acao=aparencia`), contra o Postgres de teste com
-// `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql` e `grid-aparencia.sql`.
+// `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql` e `grid-nome-jogador.sql`.
 //
 //  * a leitura da escolha (`lerEscolha`): o que vale e o que não vale;
 //  * só o Mestre do combate escolhe; o resto recebe o 404 do combate que não existe;
@@ -230,9 +230,25 @@ Deno.test("a escolha sobre peça à vista muda o que o jogador lê e manda o nse
     assertEquals(oculto.corpo, { ok: true, mudou: true });
     assertEquals((await rpcComo(U.jogador, "grid_visao_jogador", { p_combate: combate })).corpo.aparencias, []);
 
-    // Peça do grupo (a 1 é de um jogador): a escolha grava, e a tela do jogador não a usa (o nome vem da ficha).
-    const grupo = await chamar(s.url, jwt, { acao: "aparencia", combate, peca: "1" }, corpo("Do grupo"));
-    assertEquals(grupo.corpo, { ok: true, mudou: false });
+    // A peça de um jogador (a 1): os dois jogadores leem o nome que o Mestre deu, e nunca o que ele guarda em `grid_peca`.
+    const p1 = { acao: "aparencia", combate, peca: "1" };
+    const lidoPor = async (sub: string) =>
+      [
+        (await rpcComo(sub, "grid_abrir_do_jogador", { p_combate: combate })).corpo,
+        (await rpcComo(sub, "grid_lotes_do_jogador", { p_combate: combate, p_aseq: 0 })).corpo,
+      ];
+    await restOk("/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca: 1, nome: "CANARIO-GUARDADO" }) });
+    assertEquals((await chamar(s.url, jwt, p1, corpo("CANARIO-NOME"))).corpo, { ok: true, mudou: true });
+    for (const sub of [U.jogador, U.jogador2]) {
+      for (const r of await lidoPor(sub)) {
+        assertEquals(r.aparencias, [{ numero: numeroDa(chave, 1), nome: "CANARIO-NOME", arte: null }]);
+        assert(!JSON.stringify(r).includes("GUARDADO"));
+      }
+    }
+    // Oculto de novo: não está em nada do que eles leem, nem no canal.
+    assertEquals((await chamar(s.url, jwt, p1, JSON.stringify({ nome: { modo: "oculto" }, arte: { modo: "oculta" } }))).corpo, { ok: true, mudou: true });
+    const tudo = JSON.stringify([await lidoPor(U.jogador), await lidoPor(U.jogador2), await msgs()]);
+    assert(!tudo.includes("CANARIO"), "o nome oculto da peça de jogador vazou");
   } finally {
     await s.parar();
   }
