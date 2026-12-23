@@ -533,7 +533,7 @@ fn json_string(v: &str) -> Option<String> {
 pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 
 /// O transporte da mesa: manda a intenção (o texto exato, byte a byte, e o identificador do cliente, que faz a
-/// repetição devolver a mesma resposta) e recebe o corpo da resposta. O [`FakeServer`] responde no navegador; o
+/// repetição devolver a mesma resposta) e recebe o corpo da resposta. O servidor de mentira das provas responde no navegador; o
 /// transporte de verdade fala com a função `mesa-intencao`.
 pub trait Transport {
     fn send(&self, intent: String, id: String) -> Pending;
