@@ -91,6 +91,7 @@ P -f "$mig/grid-jogador-abrir.sql"
 P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
+P -f "$mig/grid-nome-jogador.sql"
 
 cd "$raiz/supabase/functions/mesa-intencao"
 export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"
