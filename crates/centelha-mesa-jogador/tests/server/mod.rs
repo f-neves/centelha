@@ -3,7 +3,7 @@
 
 #![allow(dead_code, reason = "cada arquivo de teste usa a sua parte")]
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::pin;
@@ -58,16 +58,29 @@ pub(crate) fn opened(step: &str) -> Value {
 /// Uma resposta do servidor: o estado e o corpo, ou nada quando a rede caiu.
 pub(crate) type Reply = Option<(u16, String)>;
 
+pub(crate) type Meanwhile = Box<dyn FnOnce()>;
+
 /// O servidor: as respostas em ordem e os pedidos que chegaram.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Server {
     pub(crate) replies: Rc<RefCell<VecDeque<Reply>>>,
     pub(crate) asked: Rc<RefCell<Vec<Request>>>,
+    /// O que acontece enquanto o próximo pedido está no ar.
+    pub(crate) meanwhile: Rc<RefCell<Option<Meanwhile>>>,
+    /// Quantos dos próximos pedidos ficam sem resposta nenhuma, nem a da rede que caiu.
+    pub(crate) hangs: Rc<Cell<usize>>,
+    /// As esperas pedidas, em milissegundos.
+    pub(crate) waits: Rc<RefCell<Vec<f64>>>,
 }
 
 impl Transport for Server {
     fn send(&self, r: Request) -> impl Future<Output = Result<Response, Error>> {
         self.asked.borrow_mut().push(r);
+        // o laço sem fim morre aqui, e não quando a memória da máquina acaba
+        assert!(self.asked.borrow().len() < 100, "pedidos demais");
+        if let Some(meanwhile) = self.meanwhile.borrow_mut().take() {
+            meanwhile();
+        }
         let out = match self.replies.borrow_mut().pop_front().flatten() {
             Some((status, body)) => Ok(Response {
                 status,
@@ -76,10 +89,18 @@ impl Transport for Server {
             }),
             None => Err(Error::transport("Failed to fetch")),
         };
-        async move { out }
+        let hangs = self.hangs.replace(self.hangs.get().saturating_sub(1)) > 0;
+        async move {
+            if hangs {
+                std::future::pending::<()>().await;
+            }
+            out
+        }
     }
 
-    async fn sleep(&self, _: f64) {}
+    async fn sleep(&self, ms: f64) {
+        self.waits.borrow_mut().push(ms);
+    }
 }
 
 pub(crate) fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
@@ -95,4 +116,13 @@ pub(crate) fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage
 
 pub(crate) fn ok(v: &Value) -> Reply {
     Some((200, v.to_string()))
+}
+
+impl std::fmt::Debug for Server {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Server")
+            .field("replies", &self.replies)
+            .field("asked", &self.asked)
+            .finish_non_exhaustive()
+    }
 }

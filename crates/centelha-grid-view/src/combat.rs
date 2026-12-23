@@ -2,10 +2,11 @@
 //! motor, venha ele dos eventos (o Mestre) ou da vista do grupo (o jogador), e a fita, do relógio dele. O que é só do
 //! Mestre está no módulo `mesa`, da feature `mestre`, que o pacote do jogador não liga.
 
-use centelha_grid::board::Board;
-use centelha_grid::clock::{ById, Clock, step};
+use centelha_grid::Point;
+use centelha_grid::board::{Board, Intent, Refusal, wire};
+use centelha_grid::clock::{ById, Clock, ClockRefusal, MoveRefusal, step};
 use centelha_grid::map::Map;
-use centelha_grid::tick::Field;
+use centelha_grid::tick::{Field, Order};
 use centelha_grid::timing::TimingPhase;
 
 use crate::fita::{Cell, Column};
@@ -103,6 +104,38 @@ pub fn comma(v: i64, scale: i64, places: u32) -> String {
     s
 }
 
+/// O Tick em que a peça entra na luta, se ela ainda não entrou.
+pub fn enters_at(board: &Board, id: u32) -> Option<u32> {
+    let clock = board.clock();
+    clock
+        .entry(id)
+        .map(|e| e.tick)
+        .filter(|&t| t > clock.tick())
+}
+
+/// A recusa de quem ainda não entrou na luta.
+pub fn not_entered(why: &Refusal) -> bool {
+    matches!(
+        why,
+        Refusal::Move(MoveRefusal::NotEntered) | Refusal::Clock(ClockRefusal::NotEntered)
+    )
+}
+
+/// O que a ordem custa e o que a peça gasta por Tick. O custo é o do motor (conta o terreno e a subida), e não a
+/// distância; e uma peça, um muro ou a fase podem parar a peça antes: por isso o "pode" e o "até".
+pub fn order_text(cost: u64, speed: i32) -> String {
+    let step = u64::from(speed.unsigned_abs()) * 1000;
+    let cost_m = meters(cost);
+    if cost <= step {
+        format!("O caminho custa {cost_m} m de movimento: pode chegar neste Tick, se nada barrar")
+    } else {
+        format!(
+            "O caminho custa {cost_m} m de movimento, e neste Tick a peça gasta até {} m. O resto pede outra ordem",
+            meters(step)
+        )
+    }
+}
+
 /// Uma distância em milésimos de centímetro, em metros com duas casas.
 pub fn meters(millis: u64) -> String {
     comma(i64::try_from(millis).unwrap_or(i64::MAX), 100_000, 2)
@@ -114,6 +147,40 @@ pub fn capital(t: &str) -> String {
     c.next()
         .map(|f| f.to_uppercase().chain(c).collect())
         .unwrap_or_default()
+}
+
+/// O clique no chão com a peça escolhida, pelo caminho que a régua achou (`route`, do lugar da peça ao destino):
+/// fora do relógio, andar a rota agora (`mover`); na luta, a ordem para o Tick (`ordem`, pelos pontos do caminho, no
+/// passo de Batalha da peça).
+pub fn floor_intent(board: &Board, piece: u32, route: &[Point], jump: bool) -> Option<Intent> {
+    let p = board.pieces().get(piece)?;
+    if route.len() < 2 {
+        return None;
+    }
+    // a rota sai de onde o motor tem a peça, não de onde a tela a desenha
+    let mut route = route.to_vec();
+    route[0] = p.pos;
+    Some(if board.clock().piece(piece).is_some() {
+        Intent::Order {
+            piece,
+            order: Order::GoAlong {
+                path: route[1..].to_vec(),
+                speed: p.pace.movement_cm,
+                jump,
+            },
+        }
+    } else {
+        Intent::Move {
+            piece,
+            expect: p.pos,
+            route,
+        }
+    })
+}
+
+/// O texto exato da intenção (o `intent_to_json` do motor).
+pub fn intent_text(i: &Intent) -> Option<String> {
+    wire::intent_to_json(i).ok()
 }
 
 /// Quantas letras de um nome um rótulo mostra.

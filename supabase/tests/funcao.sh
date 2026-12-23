@@ -70,20 +70,42 @@ trap limpa EXIT
 URI="postgres://authenticator:$SENHA@${PGHOST:-localhost}:${PGPORT:-5432}/$PGDATABASE"
 export PGRST_DB_URI="$URI" PGRST_DB_SCHEMAS=public PGRST_DB_ANON_ROLE=anon \
   PGRST_SERVER_HOST=127.0.0.1 PGRST_SERVER_PORT="$PORTA" PGRST_DB_POOL=6
+registro="${TMPDIR:-/tmp}/postgrest-grid.log"
 if [ -n "${POSTGREST_BIN:-}" ]; then
-  "$POSTGREST_BIN" > "${TMPDIR:-/tmp}/postgrest-grid.log" 2>&1 &
-  pids+=($!)
+  # No Windows o executável às vezes morre logo depois do "Starting", sem dizer por quê, e a segunda
+  # partida, igual, sobe: esperar mais não adianta. Só o processo que morreu parte de novo.
+  # O registro guarda as três, para um dia se saber por quê.
+  : > "$registro"
+  for vez in 1 2 3; do
+    echo "== partida $vez" >> "$registro"
+    "$POSTGREST_BIN" >> "$registro" 2>&1 &
+    rest=$!
+    pids+=("$rest")
+    for _ in $(seq 1 60); do
+      curl -sf "$POSTGREST_URL/" >/dev/null 2>&1 && break 2
+      kill -0 "$rest" 2>/dev/null || break
+      sleep 0.5
+    done
+    kill -0 "$rest" 2>/dev/null && break
+    saiu=0
+    wait "$rest" || saiu=$?
+    echo "o PostgREST morreu ao subir (partida $vez de 3, saída $saiu)" | tee -a "$registro"
+  done
 else
   docker rm -f pgrst-grid >/dev/null 2>&1 || true
   docker run -d --name pgrst-grid --network host \
     -e PGRST_DB_URI -e PGRST_DB_SCHEMAS -e PGRST_DB_ANON_ROLE -e PGRST_SERVER_HOST \
     -e PGRST_SERVER_PORT -e PGRST_DB_POOL -e PGRST_JWT_SECRET "$POSTGREST_IMAGEM" >/dev/null
+  for _ in $(seq 1 60); do
+    curl -sf "$POSTGREST_URL/" >/dev/null 2>&1 && break
+    sleep 0.5
+  done
 fi
-for _ in $(seq 1 60); do
-  curl -sf "$POSTGREST_URL/" >/dev/null 2>&1 && break
-  sleep 0.5
-done
-curl -sf "$POSTGREST_URL/" >/dev/null || { echo "o PostgREST não subiu"; docker logs pgrst-grid 2>&1 | tail -20 || true; exit 1; }
+curl -sf "$POSTGREST_URL/" >/dev/null || {
+  echo "o PostgREST não subiu"
+  if [ -n "${POSTGREST_BIN:-}" ]; then tail -20 "$registro"; else docker logs pgrst-grid 2>&1 | tail -20 || true; fi
+  exit 1
+}
 # Com o PostgREST já no ar, como na produção: esta troca uma função `stable` por uma que
 # escreve, e sem o `notify pgrst` dela o PostgREST a rodaria em transação só de leitura (o
 # jogador sem N receberia 405; o `jogada.test.ts` pega).
