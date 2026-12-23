@@ -1,7 +1,7 @@
 -- O resumo (md5) do catálogo do SITE ATUAL: colunas, restrições, índices,
 -- gatilhos, políticas, concessões e o corpo das funções de tudo no esquema
--- `public` que NÃO é do Grid, e as políticas de `realtime.messages` que não são do
--- Grid. Antes e depois de `grid-mesa.sql` e `grid-vista.sql` o resultado tem de ser
+-- `public` que NÃO é do Grid, e as políticas de `realtime.messages` e do `storage`, com os
+-- baldes, que não são do Grid. Antes e depois de `grid-mesa.sql` e `grid-vista.sql` o resultado tem de ser
 -- igual: é a prova de que a migração só acrescenta.
 --
 -- Não entram os objetos do Grid (tudo o que é nosso começa por `grid_`), nem os gatilhos internos
@@ -60,5 +60,18 @@ itens as (
   select 'realtime tabela messages',
          concat_ws('|', c.relrowsecurity, c.relforcerowsecurity, c.relacl::text)
     from pg_class c where c.oid = to_regclass('realtime.messages')
+  union all
+  -- E três políticas em `storage.objects`, com um balde.
+  select 'storage política ' || p.tablename || '.' || p.policyname,
+         concat_ws('|', p.cmd, p.roles::text, p.qual, p.with_check, p.permissive)
+    from pg_policies p
+   where p.schemaname = 'storage' and p.policyname not like 'grid\_%' escape '\'
+  union all
+  select 'storage tabela ' || c.relname,
+         concat_ws('|', c.relrowsecurity, c.relforcerowsecurity, c.relacl::text)
+    from pg_class c where c.oid in (to_regclass('storage.objects'), to_regclass('storage.buckets'))
+  union all
+  select 'storage balde ' || b.id, concat_ws('|', b.name, b.public, b.file_size_limit, b.allowed_mime_types::text)
+    from storage.buckets b where b.id <> 'grid-pecas'
 )
 select chave || ' => ' || md5(coalesce(valor, '')) as linha from itens order by chave;

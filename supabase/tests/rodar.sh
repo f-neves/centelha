@@ -64,6 +64,7 @@ as_cinco() {
 }
 cinco=$(as_cinco)
 P -f "$mig/grid-aviso-encerrar.sql"
+P -f "$mig/grid-balde.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -81,6 +82,7 @@ P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
+P -f "$mig/grid-balde.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -157,6 +159,12 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-aviso.txt" || true)
 grep '|f$' "$aqui/../../target/confere-aviso.txt" || true
 echo "conferência do aviso de encerrar: $total itens, $ruins ruins"
 [ "$total" -ge 30 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do aviso de encerrar"; exit 1; }
+P -At -F '|' -f "$mig/grid-balde-confere.sql" > "$aqui/../../target/confere-balde.txt"
+total=$(wc -l < "$aqui/../../target/confere-balde.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-balde.txt" || true)
+grep '|f$' "$aqui/../../target/confere-balde.txt" || true
+echo "conferência do balde das peças: $total itens, $ruins ruins"
+[ "$total" -ge 19 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do balde das peças"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -196,6 +204,7 @@ bateria -v encerrar_sql="$mig/grid-encerrar.sql" -v volta_sql="$mig/grid-encerra
   -v combates_sql="$mig/grid-combates.sql" -f "$aqui/encerrar.sql"
 bateria -v aviso_sql="$mig/grid-aviso-encerrar.sql" -v volta_sql="$mig/grid-aviso-encerrar-volta.sql" -f "$aqui/aviso_encerrar.sql"
 bateria -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
+bateria -v balde_sql="$mig/grid-balde.sql" -v volta_sql="$mig/grid-balde-volta.sql" -f "$aqui/balde.sql"
 P -f "$finais"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
@@ -206,6 +215,7 @@ bash "$aqui/fila_encerrar.sh"
 bash "$aqui/fila_nome.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-balde-volta.sql"
 P -f "$mig/grid-aviso-encerrar-volta.sql"
 [ "$(wc -l <<< "$cinco")" = 5 ] && [ "$(as_cinco)" = "$cinco" ] || { echo "FALHOU: a volta do aviso de encerrar não devolve as funções de antes"; exit 1; }
 P -f "$mig/grid-nome-jogador-volta.sql"
@@ -224,7 +234,7 @@ resumo > "$depois"
 diff "$antes" "$depois"
 sobrou=$(P -At -c "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname like 'grid\\_%'")
 funcoes=$(P -At -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'grid\\_%'")
-politicas=$(P -At -c "select count(*) from pg_policies where schemaname = 'realtime' and policyname like 'grid\\_%'")
+politicas=$(P -At -c "select count(*) from pg_policies where schemaname in ('realtime', 'storage') and policyname like 'grid\\_%'")
 echo "depois do desfazer: $sobrou tabelas, $funcoes funções e $politicas políticas do Grid"
 [ "$sobrou" = "0" ] && [ "$funcoes" = "0" ] && [ "$politicas" = "0" ] || { echo "FALHOU: o desfazer deixou objeto"; exit 1; }
 P -f "$mig/grid-mesa.sql"
@@ -240,4 +250,5 @@ P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
+P -f "$mig/grid-balde.sql"
 echo "rodar.sh: tudo passou"
