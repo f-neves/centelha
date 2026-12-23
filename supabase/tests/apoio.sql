@@ -181,7 +181,10 @@ create table if not exists public.personagens (
   id      uuid primary key default gen_random_uuid(),
   dono_id uuid not null references auth.users(id) on delete cascade,
   mesa_id uuid not null references public.mesas(id) on delete cascade,
-  nome    text not null default ''
+  nome    text not null default '',
+  ficha   jsonb not null default '{}'::jsonb,
+  status  text not null default 'rascunho',
+  vaga    text
 );
 
 -- O site atual guarda leitura própria em `mesas` e `mesa_membros` por RLS; a
