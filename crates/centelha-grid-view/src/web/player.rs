@@ -6,7 +6,7 @@
 //! O gesto com uma peça de quem olha vira intenção e vai a quem abriu a tela ([`open`]). Nada anda antes de a mudança
 //! chegar: a tela só diz que espera a mesa.
 //! `window.centelhaJogador` (`estado()`, `peca(id)`, `tela(x, y)` e `muro(i)`) é para a P2; o pacote de prova tem também
-//! `hash()`.
+//! `hashDaVista()`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -283,7 +283,7 @@ fn expose(win: &Window) {
 fn expose_hash(obj: &Object) {
     let hash =
         Closure::<dyn Fn() -> String>::new(|| with(|a| a.seat.hash_text()).unwrap_or_default());
-    let _ = Reflect::set(obj, &JsValue::from_str("hash"), hash.as_ref());
+    let _ = Reflect::set(obj, &JsValue::from_str("hashDaVista"), hash.as_ref());
     hash.forget();
 }
 

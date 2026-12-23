@@ -98,6 +98,17 @@ fn it_asks_for_what_the_screen_does_not_have() {
     assert_eq!(hash(&f), None);
 }
 
+/// O mapa que chegou pelo canal conta no pedido seguinte.
+#[test]
+fn it_says_which_map_it_has() {
+    let (f, s) = follow("44");
+    let map = fixture("mapa-jogadores/47.json")["resposta"]["mapa"].to_string();
+    assert!(!f.hear("mapa", &json!({ "m": 2, "a": 12, "t": map })));
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(asked(&s, "grid_lotes_do_jogador")[0]["p_mseq"], 2);
+}
+
 #[test]
 fn it_asks_again_while_there_is_more() {
     let (f, s) = follow("44");

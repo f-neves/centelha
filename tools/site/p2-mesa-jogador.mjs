@@ -2,7 +2,7 @@
 // abre `?id=<uuid>` pela função do banco `grid_abrir_do_jogador`, que aqui é de mentira, em `http://127.0.0.1`, com as
 // vistas e os mapas dos jogadores das fixtures da mesa do motor. Nenhum pedido sai da máquina e nenhuma conta é de
 // verdade. As entradas `sem sessão`, `com sessão`, `ao vivo`, `joga` e `canário` rodam o pacote publicado; as outras, o de prova
-// (`dist-prova/`), que tem também `centelhaJogador.hash()`. O que cada entrada prova:
+// (`dist-prova/`), que tem também `centelhaJogador.hashDaVista()`. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
 //   com sessão      o combate do passo 43 para o jogador 7: uma chamada só, com o token da sessão; o hash da vista é o da
@@ -318,7 +318,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const c = bank.combat(id(0), openedAt(43, { hash_visao: '0000000000000000' }), openedAt(44));
     const page = await open(`?id=${id(0)}`);
     if (!(await ready(page))) return '';
-    const hash = await page.eval('window.centelhaJogador.hash()');
+    const hash = await page.eval('window.centelhaJogador.hashDaVista()');
     if (c.asked.length !== 2 || hash !== openedAt(44).hash_visao) problem(`${c.asked.length} chamadas, hash ${hash}`);
     return 'duas chamadas';
   }
@@ -390,7 +390,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'em dia') {
-    const hash = (page) => page.eval('window.centelhaJogador.hash()');
+    const hash = (page) => page.eval('window.centelhaJogador.hashDaVista()');
     const note = (page) => page.eval("(() => { const e = document.getElementById('jogador-rede'); return e.hidden ? null : e.textContent; })()");
     const fresh = async (n, step, options) => { const c = bank.combat(id(n), openedAt(step)); if (options?.plan) c.channel.planJoins(...options.plan); const page = await open(`?id=${id(n)}`, options); return { c, page, ok: await ready(page) }; };
     const reach = async (page, want, why) => { if (!(await wait(async () => (await hash(page)) === want))) problem(`${why}: a tela está em ${await hash(page)}, e devia estar em ${want}`); };
@@ -600,7 +600,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if ((await said(page)) !== 'A mesa ainda está respondendo: espere um instante e faça de novo.' || sent().length !== 1) problem(`o gesto durante a espera: ${sent().length} pedidos, e a tela diz ${JSON.stringify(await said(page))}`);
     c.push(14, { quiet: true });
     release();
-    if (!(await wait(async () => (await page.eval('window.centelhaJogador.hash()')) === batchAt(14).hash_visao, 8000))) problem('a mudança que o canal não trouxe não foi buscada');
+    if (!(await wait(async () => (await page.eval('window.centelhaJogador.hashDaVista()')) === batchAt(14).hash_visao, 8000))) problem('a mudança que o canal não trouxe não foi buscada');
     if ((await state(page)).esperando) problem('a mudança chegou, e a tela ainda espera');
     // o mapa que não casa com a vista trava os gestos: provado no nativo (`torn`)
     return `${c.plays.length} pedidos`;
@@ -615,10 +615,11 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     // o canal também manda o que não devia: um campo a mais, um nome de quem não está à vista, um evento desconhecido
     c.channel.send('nota', { texto: CANARY });
     c.push(45);
-    c.rename([{ numero: foe, nome: 'Lobo', arte: CANARY, nota: CANARY }, { numero: 5, nome: CANARY, arte: null }, { numero: foe, nome: null, nome_texto: CANARY }]);
+    c.rename([{ numero: foe, nome: 'Raposa', arte: CANARY, nota: CANARY }, { numero: 5, nome: CANARY, arte: null }, { numero: foe, nome: null, nome_texto: CANARY }]);
     if (!(await wait(async () => c.pages.length >= 2 && place(await state(page)) === viewOf(45)))) problem('o lote do canal não entrou');
+    // a resposta com os nomes, e o que veio a mais nela, já entrou quando o nome novo aparece
+    if (!(await wait(async () => (await state(page)).pecas.some((p) => p.nome === 'Raposa')))) problem('o nome que o Mestre deu não aparece');
     await frame(page);
-    if (!(await state(page)).pecas.some((p) => p.nome === 'Lobo')) problem('o nome que o Mestre deu não aparece');
     const all = await page.eval("document.documentElement.outerHTML + window.centelhaJogador.estado() + JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage))");
     if (all.includes(CANARY)) problem(`o que não devia chegar apareceu: ${JSON.stringify(all.slice(Math.max(0, all.indexOf(CANARY) - 80), all.indexOf(CANARY) + 60))}`);
     if (ctx.messages.some((m) => m.includes(CANARY))) problem('o console mostra o que não devia chegar');
