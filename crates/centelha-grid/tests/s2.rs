@@ -35,9 +35,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0x50bc_97fb_559b_133d;
+const S2_100X40: u64 = 0xf2f2_e4a2_2fad_94c0;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0xcfd8_a497_9def_d0a4;
+const S2_20X200: u64 = 0x6388_fdb5_386d_4436;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);

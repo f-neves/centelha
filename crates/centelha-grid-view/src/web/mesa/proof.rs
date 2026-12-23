@@ -9,7 +9,7 @@ use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{Document, Response, UrlSearchParams, Window};
 
-use super::{mode_note, notice, open, page_arts};
+use super::{mode_note, notice, open};
 use crate::mesa::{FakeServer, Table, fixture_name, is_uuid};
 
 /// O aviso do combate de teste.
@@ -60,7 +60,7 @@ async fn start(
     let table = Table::open(&map, Mode::Pgr, &log).map_err(failed)?;
     let fake = FakeServer::new(&map, Mode::Pgr, &log).map_err(failed)?;
     mode_note(doc, TEST_NOTE);
-    open(win, doc, table, Rc::new(fake), page_arts(doc), None);
+    open(win, doc, table, Rc::new(fake), None);
     Ok(())
 }
 

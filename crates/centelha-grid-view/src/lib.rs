@@ -189,6 +189,25 @@ pub mod ids {
         pub const NET_NOTE: &str = "mesa-rede";
         /// O combate encerrado.
         pub const CLOSED: &str = "mesa-encerrado";
+        /// O painel da ação: quem está livre no Tick, a situação da peça escolhida, o formulário da declaração, a prévia e
+        /// desistir.
+        pub const FREE: &str = "mesa-livres";
+        pub const ACT_STATE: &str = "mesa-acao-peca";
+        pub const ACT_FORM: &str = "mesa-acao-declarar";
+        pub const ACT_WHAT: &str = "mesa-acao-qual";
+        pub const ACT_TYPED: &str = "mesa-acao-digitada";
+        pub const ACT_WINDUP: &str = "mesa-acao-preparo";
+        pub const ACT_BLOWS: &str = "mesa-acao-golpes";
+        pub const ACT_RECOVERY: &str = "mesa-acao-recuperacao";
+        pub const ACT_RANGED: &str = "mesa-acao-distancia";
+        pub const ACT_FLURRY_ROW: &str = "mesa-acao-rajada-linha";
+        pub const ACT_FLURRY: &str = "mesa-acao-rajada";
+        pub const ACT_STRIKE: &str = "mesa-acao-golpe";
+        pub const ACT_AIM: &str = "mesa-acao-mirar";
+        pub const ACT_CHARGE: &str = "mesa-acao-investida";
+        pub const ACT_PREVIEW: &str = "mesa-acao-previa";
+        pub const ACT_DECLARE: &str = "mesa-acao-mandar";
+        pub const ACT_GIVE_UP: &str = "mesa-acao-desistir";
     }
 }
 
