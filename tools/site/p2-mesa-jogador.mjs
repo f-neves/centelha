@@ -381,12 +381,21 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const foe = read('vistas/44.json').resposta.vista.pecas.find((p) => !('dono' in p) && !p.aliado).peca;
     c.rename([{ numero: foe, nome: 'Lobo', arte: null }]);
     if (!(await wait(async () => (await state(page)).pecas.some((p) => p.id === foe && p.nome === 'Lobo')))) problem('o nome novo não chegou');
+    // o nome dado à peça de um jogador: a dele diz que é dele, e a do colega traz só o nome; a sem nome fica como era
+    const [mine] = (await state(page)).pecas.filter((p) => p.minha).map((p) => p.id);
+    const mate = read('vistas/44.json').resposta.vista.pecas.find((p) => 'dono' in p && p.dono !== 7).peca;
+    c.rename([{ numero: foe, nome: 'Lobo', arte: null }, { numero: mine, nome: 'Corvo', arte: null }, { numero: mate, nome: null, arte: 'x.webp' }]);
+    const label = async (n) => (await state(page)).pecas.find((p) => p.id === n)?.nome;
+    if (!(await wait(async () => (await label(mine)) === 'Corvo (você)'))) problem(`a peça de quem olha, com nome: ${JSON.stringify(await label(mine))}`);
+    if ((await label(mate)) !== 'Do grupo') problem(`a peça do colega, só com a arte: ${JSON.stringify(await label(mate))}`);
+    c.rename([{ numero: foe, nome: 'Lobo', arte: null }, { numero: mate, nome: 'Raposa', arte: null }]);
+    if (!(await wait(async () => (await label(mate)) === 'Raposa')) || !(await label(mine)).startsWith('Sua peça')) problem(`o nome do colega e a peça que perdeu o nome: ${JSON.stringify([await label(mate), await label(mine)])}`);
     c.push(45);
     c.push(46);
     if (!(await wait(async () => place(await state(page)) === viewOf(46)))) problem(`os lotes 45 e 46 não entraram: ${place(await state(page))}`);
     const s = await state(page);
     if (!s.marcas.some((t) => t.startsWith('Lobo: visto por último no Tick '))) problem(`a marca do que sumiu: ${JSON.stringify(s.marcas)}`);
-    if (c.asked.length !== 1 || c.pages.length !== 2) problem(`o canal trouxe tudo, e a tela perguntou ${c.pages.length} vezes e abriu ${c.asked.length}`);
+    if (c.asked.length !== 1 || c.pages.length !== 4) problem(`o canal trouxe tudo, e a tela perguntou ${c.pages.length} vezes e abriu ${c.asked.length}`);
     if (!(await page.eval("document.getElementById('jogador-rede').hidden"))) problem('com o canal de pé há aviso de rede');
     await page.send('Page.navigate', { url: 'about:blank' });
     // o Tick que fecha: a peça do grupo anda pela ordem dela; a outra muda de lugar, e a tela não inventa por onde
@@ -565,6 +574,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (during.andando && (await said(back.page)) !== 'Espere a peça parar e faça de novo.') problem(`com a peça andando a tela diz ${JSON.stringify(await said(back.page))}`);
     if (!during.andando) problem('a peça parou antes do clique da prova: ela não provou nada');
     if (!(await wait(async () => !(await state(back.page)).andando))) problem('a peça não parou');
+    await frame(back.page);
+    if (await said(back.page)) problem(`com a peça parada a tela ainda diz ${JSON.stringify(await said(back.page))}`);
     // parada, o mesmo clique sai, e para onde se clicou
     await tap(back.page, second);
     const again = (await wait(() => back.c.plays.length === 2)) ? JSON.parse(back.c.plays[1].body).rota.at(-1) : null;

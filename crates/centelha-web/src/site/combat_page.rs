@@ -185,7 +185,7 @@ pub fn CombatPage(base: String) -> impl IntoView {
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
                 <div class="mesa-anotacao" id=ids::NOTE_PANEL role="group" aria-labelledby=ids::NOTE_TITLE hidden>
                     <p class="mesa-anotacao-pe" id=ids::NAME_ROW hidden>
-                        <label for=ids::NAME_TEXT>"Nome que os jogadores veem"</label>
+                        <label for=ids::NAME_TEXT>"Nome que o grupo inteiro vê"</label>
                         <input type="text" id=ids::NAME_TEXT size="24" autocomplete="off" placeholder="sem nome"/>
                         <button type="button" class="btn" id=ids::NAME_SAVE disabled>"Gravar o nome"</button>
                     </p>
