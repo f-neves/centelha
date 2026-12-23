@@ -1620,8 +1620,8 @@ fn previews(s: &Scene) -> BTreeMap<String, String> {
 /// A intenção do jogador pela chamada dele (ADR 0018, item 11, fatia c5): cada intenção de jogador da partida, no
 /// estado de antes dela e nos números da audiência, dá ao servidor a mesma resposta do passo do cenário (os eventos
 /// e o estado, ou a recusa e a frase), mais o `jogador`: `{"ok":true}`, ou a recusa e a frase do servidor. E os
-/// casos de fora da partida: o número de peça nenhuma, a intenção acima do teto, o JSON torto, o papel do Mestre e
-/// a chave inválida.
+/// casos de fora da partida: o que só o Mestre declara (com a peça dele e com peça nenhuma), o número de peça nenhuma,
+/// a intenção acima do teto, o JSON torto, o papel do Mestre e a chave inválida.
 fn players(s: &Scene) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     for (name, file) in &s.files {
@@ -1696,7 +1696,28 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
         " ".repeat(wire::MAX_PLAYER_INTENT_BYTES - biggest.len())
     );
     let upper = KEY.to_uppercase();
-    for (case, role, intent, key, code, to_player) in [
+    // o que só o Mestre declara (item 11): a peça 1, do jogador 7, e o número de peça nenhuma dão a mesma resposta
+    let mine = json(&wire::audience_number(KEY, "jogadores", 1))["numero"].to_string();
+    let run = r#""acao":{"regua":[2,1,2],"tipo":"corrida"}"#;
+    let declare = format!(r#"{{"v":1,"tipo":"declarar","peca":{mine},{run}}}"#);
+    let declare_nobody = format!(r#"{{"v":1,"tipo":"declarar","peca":{nobody},{run}}}"#);
+    let give_up = format!(r#"{{"v":1,"tipo":"desistir","peca":{mine}}}"#);
+    let off_beat = format!(r#"{{"v":1,"tipo":"fora_de_hora","peca":{mine},"ticks":1}}"#);
+    let off_beat_move = format!(
+        r#"{{"v":1,"tipo":"andar_fora_de_hora","peca":{mine},"rota":[[300,200],[300,150]],"visto":[300,200],"area":false}}"#
+    );
+    let declares = [
+        ("declarar", &declare),
+        ("declarar-por-peca-nenhuma", &declare_nobody),
+        ("desistir", &give_up),
+        ("fora-de-hora", &off_beat),
+        ("andar-fora-de-hora", &off_beat_move),
+    ]
+    .map(|(case, intent)| {
+        let code = "mestre_declara";
+        (case, "jogador:7", intent.as_str(), KEY, code, code)
+    });
+    for (case, role, intent, key, code, to_player) in declares.into_iter().chain([
         (
             "numero-de-peca-nenhuma",
             "jogador:7",
@@ -1753,7 +1774,7 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
             "chave_invalida",
             "erro_do_servidor",
         ),
-    ] {
+    ]) {
         let reply = wire::player_intent(base, &s.map_json, role, intent, key);
         let got = json(&reply);
         assert_eq!(got["recusa"], code, "{case}: {reply}");
