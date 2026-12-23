@@ -1288,6 +1288,7 @@ pub(super) mod tests {
         assert!(!is_uuid("00000000-0000-4000-8000-00000000013F"));
         assert!(fixture_name("passo-07"));
         assert!(!fixture_name("passo-7"));
+        assert!(!fixture_name("passo-007"));
         assert!(!fixture_name("passo-0a"));
         assert!(!fixture_name("../mapa"));
     }

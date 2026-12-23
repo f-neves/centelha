@@ -1127,7 +1127,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Nome e anotação (tem)' });
     await back(page);
     if (!(await choose(page, 7))) return '';
-    const text = `${CANARY}: ataca "quem" encostar\nação`;
+    // o texto tem marcação de propósito: no pacote publicado ele também entra como texto, nunca como HTML
+    const text = `${CANARY}: ataca <b>"quem"</b> encostar <img src=x onerror="window.__injetado=1">\nação`;
+    const noHtml = async (tab, why) => { if (await ev(tab, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem(`${why}: a anotação virou HTML`); };
     await typeNote(page, text);
     // o servidor recusa; depois a rede cai uma vez, e o mesmo texto vai de novo
     mock.failNote('demais');
@@ -1160,6 +1162,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await ev(page, STATE);
     if (s.registro.length !== lines + 3 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
     await marked(page, 'o destaque da conferência', [1, 7]);
+    await noHtml(page, 'o aviso da conferência');
     // lido o aviso, a conferência volta a pedir só o que falta
     const n0 = mock.reads.length;
     mock.emitOther('lote');
@@ -1173,6 +1176,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
     if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
+    await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
 
     // o canário: o texto só saiu do navegador do Mestre nos três pedidos de gravar
