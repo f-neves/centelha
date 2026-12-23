@@ -91,7 +91,6 @@ impl Notes {
         }
     }
 
-    /// A faixa do anel de cada peça da cena.
     /// O encerramento mudou: a frase que dizia que nada se grava já não vale, ou ainda não foi dita.
     pub(super) fn reopened(&mut self) {
         if self.status == super::CLOSED {
@@ -99,6 +98,7 @@ impl Notes {
         }
     }
 
+    /// A faixa do anel de cada peça da cena.
     pub(super) fn bands(&self, ids: &[u32]) -> Vec<u8> {
         ids.iter()
             .map(|id| u8::from(self.marked.contains(id)) * MARK_BAND)
