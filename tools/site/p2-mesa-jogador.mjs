@@ -226,6 +226,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   // o lugar de `expr` na tela, com o ponteiro nele: gira a câmera até que nada tampe (uma parede, outra peça), que é
   // quando o estado da tela diz `ok`
   const seek = async (page, expr, ok) => {
+    await steady(page);
     for (let i = 0; i < 8; i += 1) {
       const at = await spot(page, expr);
       if (!at) return null;
@@ -234,6 +235,17 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     }
     problem(`nada de ${expr} à vista em volta nenhuma da câmera: ${JSON.stringify((await state(page)).previa)}`);
     return { x: 2, y: 2 };
+  };
+  // o tabuleiro parado: o que aparece ou some na página pode mudar a altura dele, e o ponto calculado antes do redesenho cai
+  // fora. Todo toque logo depois de uma mudança dessas passa por aqui, pelo `seek`
+  const steady = async (page) => {
+    for (let i = 0, was = null; i < 60; i += 1) {
+      const now = JSON.stringify(await box(page));
+      if (now === was) return;
+      was = now;
+      await frame(page);
+    }
+    problem('o tabuleiro não para de mudar de tamanho');
   };
   const seekPiece = (page, n) => seek(page, `peca(${n})`, (s) => s.sob === n);
   const seekGoal = (page, expr) => seek(page, expr, (s) => s.previa !== null && s.sob === null);
@@ -685,21 +697,23 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await tap(page, await seekPiece(page, fighter.peca));
     const near = await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`);
     if (await notice(page)) problem('o combate aberto aparece encerrado');
+    // o aviso e a fala aparecem e somem sem tirar o tabuleiro do lugar: quem clica nessa hora acerta onde mirou
+    const board = JSON.stringify(await box(page));
+    const still = async (when) => { await frame(page); const now = JSON.stringify(await box(page)); if (now !== board) problem(`${when} tirou o tabuleiro do lugar: ${board} virou ${now}`); };
     c.close(true);
     if (!(await wait(() => notice(page)))) problem('o encerramento não apareceu');
     await tap(page, near);
     if (c.plays.length || (await state(page)).previa || (await shown(page, 'virar'))) problem('com o combate encerrado, os gestos ainda valem');
     if ((await state(page)).escolhida !== fighter.peca) problem('encerrar soltou a peça escolhida');
     // o aviso da página só aparece e some: a fala, que está sempre lá, é o que o leitor de tela conta
+    await still('encerrar');
     if ((await said(page)) !== ENDED) problem(`ao encerrar a tela diz ${JSON.stringify(await said(page))}`);
     c.close(false);
     if (!(await wait(async () => !(await notice(page))))) problem('o combate reaberto segue encerrado');
+    await still('reabrir');
     if ((await said(page)) !== REOPENED) problem(`ao reabrir a tela diz ${JSON.stringify(await said(page))}`);
     // com um alvo marcado, ou com o Virar armado, encerrar solta: ao reabrir nada volta sozinho
     const other = view.pecas.find((p) => p.peca !== fighter.peca && p.dono !== 7);
-    // o aviso que some muda a altura do tabuleiro: dois quadros até ele se redesenhar
-    await frame(page);
-    await frame(page);
     await tap(page, await seekPiece(page, other.peca));
     if ((await state(page)).alvo !== other.peca || !(await shown(page, 'seguir')) || !(await shown(page, 'encontro'))) problem(`o alvo não ficou marcado: ${JSON.stringify((await state(page)).alvo)}`);
     c.close(true);

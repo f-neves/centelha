@@ -3715,7 +3715,9 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }
 .mesa-ajuda { font-size: .9rem; }
 /* a resposta da mesa ao gesto do jogador: a linha existe sempre, para o tabuleiro não pular */
-.mesa-fala { min-height: 1.5em; margin: .2rem 0; }
+/* A altura de uma linha e a da barra com botões ficam reservadas: a fala e os botões aparecem sem empurrar o tabuleiro. */
+.mesa-fala { min-height: 1.75em; line-height: 1.7; margin: .2rem 0; }
+.mesa-jogador .grid-ordens { min-height: 2rem; }
 /* aberta, ocupa a linha inteira, sem empurrar o tabuleiro para fora da janela */
 .mesa-ajuda[open] { flex: 1 0 100%; max-height: 40vh; overflow-y: auto; }
 .mesa-ajuda ul { margin: .3rem 0; }
@@ -3730,6 +3732,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 /* O combate do lado do jogador (tarefa 145): o aviso da abertura e as marcas do que o grupo viu por último. */
 .mesa-jogador .mesa-aviso { margin: 0; flex: 1 0 100%; font-size: .9rem; color: var(--ink-soft); }
 .mesa-jogador .mesa-aviso[hidden] { display: none; }
+/* O aviso do encerramento fica por cima do tabuleiro: aparecer e sumir não o tira do lugar, nem o ponto sob o ponteiro. */
+.grid-palco > .mesa-aviso { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box; width: max-content; max-width: calc(100% - 1rem); margin: 0; padding: .3rem .8rem; color: var(--ink); background: var(--panel); border: 1px solid var(--gold); border-radius: var(--r-sm); pointer-events: none; }
 .jogador-marca { translate: -50% -50%; border: 1px dashed rgba(200, 200, 200, .8); font-size: .8rem; opacity: .85; }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }

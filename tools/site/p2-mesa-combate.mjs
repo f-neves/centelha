@@ -1374,8 +1374,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const last = async () => (await ev(page, STATE)).registro.at(-1);
     const CLOSED = 'O combate está encerrado: nada se grava nele até reabrir.';
     if (await notice()) problem('o combate aberto aparece encerrado');
+    const board = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()");
+    const at = await board();
     mock.close(true);
     if (!(await becomes(true))) problem('o encerramento de outra tela não apareceu');
+    await frame(page);
+    if ((await board()) !== at) problem(`o aviso do encerramento tirou o tabuleiro do lugar: ${at} virou ${await board()}`);
     if ((await last()) !== CLOSED) problem(`o registro do encerramento: ${JSON.stringify(await last())}`);
     await press(page, 'mesa-tick');
     await settle(page);
