@@ -13,8 +13,9 @@
 //                   começou, a sessão recusada, e o hash que não casa (pede de novo uma vez e não desenha);
 //   abre na segunda o hash que não casa na primeira resposta e casa na segunda;
 //   lugares         quem só assiste (sem número na mesa) e quem ainda não tem peça: a frase de cada um;
-//   ao vivo         o que chega pelo canal: o lote com a peça do grupo que anda pelo caminho narrado, o lote sem caminho (as
-//                   peças aparecem no lugar), a marca do que sumiu, o nome que o Mestre deu, e a escolha que fica;
+//   ao vivo         o que chega pelo canal: a peça do grupo que anda pelo caminho narrado, o lote que chega com ela ainda
+//                   andando, a marca do que sumiu, o nome que o Mestre deu e a escolha que fica; e o Tick que fecha: a do
+//                   grupo anda pela ordem dela, e a outra aparece no lugar novo, sem trajeto;
 //   em dia          o que se perde: o lote que falta (pede só dali em diante), o que passou calado (o pulso traz), o mapa
 //                   sem o texto, o hash que não casa e a volta ao começo (abre de novo), a rede que cai (o aviso) e volta,
 //                   o canal que a plataforma recusa e o que cai;
@@ -285,19 +286,17 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const tapAt = JSON.parse(await page.eval(`window.centelhaJogador.peca(${walker.peca})`));
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + tapAt[0], y: box[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
     await frame(page);
-    // cada quadro: se há peça andando, e onde ela está na tela
-    await page.eval(`(() => { window.__p2 = { andou: 0, em: [] }; const go = () => { const s = JSON.parse(window.centelhaJogador.estado()); if (s.andando) { window.__p2.andou += 1; window.__p2.em.push(window.centelhaJogador.peca(${walker.peca})); } requestAnimationFrame(go); }; go(); })()`);
+    // cada quadro com alguma peça andando: onde cada uma das que interessam está na tela
+    const watch = (tab, ids) => tab.eval(`(() => { window.__p2 = { andou: 0, em: ${JSON.stringify(ids)}.map(() => []) }; const go = () => { if (JSON.parse(window.centelhaJogador.estado()).andando) { window.__p2.andou += 1; ${JSON.stringify(ids)}.forEach((n, i) => { const t = window.centelhaJogador.peca(n); if (!window.__p2.em[i].includes(t)) window.__p2.em[i].push(t); }); } requestAnimationFrame(go); }; go(); })()`);
+    await watch(page, [walker.peca]);
     c.push(43);
-    if (!(await wait(async () => place(await state(page)) === viewOf(43) && !(await state(page)).andando))) problem(`o lote 43 não entrou: ${place(await state(page))}`);
-    const walk = await page.eval('window.__p2');
-    if (walk.andou < 2 || new Set(walk.em).size < 2) problem(`a peça do grupo não andou na tela: ${JSON.stringify(walk)}`);
-    if ((await state(page)).escolhida !== walker.peca) problem('a novidade soltou a peça escolhida');
-    // o lote sem caminho narrado: ninguém anda, a peça aparece no lugar
-    const steps = walk.andou;
+    // o lote seguinte chega com a peça ainda andando: espera ela parar, e entra
+    if (!(await wait(async () => (await state(page)).andando))) problem('a peça do grupo não andou na tela');
     c.push(44);
-    if (!(await wait(async () => place(await state(page)) === viewOf(44)))) problem(`o lote 44 não entrou: ${place(await state(page))}`);
-    await frame(page);
-    if ((await page.eval('window.__p2.andou')) !== steps) problem('uma peça sem caminho conhecido andou na tela');
+    if (!(await wait(async () => place(await state(page)) === viewOf(44) && !(await state(page)).andando))) problem(`os lotes 43 e 44 não entraram: ${place(await state(page))}`);
+    const walk = await page.eval('window.__p2');
+    if (walk.andou < 2 || walk.em[0].length < 2) problem(`a peça do grupo não andou pelo caminho: ${JSON.stringify(walk)}`);
+    if ((await state(page)).escolhida !== walker.peca) problem('a novidade soltou a peça escolhida');
     // o nome que o Mestre deu chega pelo aviso, que só tem o número dele
     const foe = read('vistas/44.json').resposta.vista.pecas.find((p) => !('dono' in p) && !p.aliado).peca;
     c.rename([{ numero: foe, nome: 'Lobo', arte: null }]);
@@ -309,7 +308,20 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!s.marcas.some((t) => t.startsWith('Lobo: visto por último no Tick '))) problem(`a marca do que sumiu: ${JSON.stringify(s.marcas)}`);
     if (c.asked.length !== 1 || c.pages.length !== 2) problem(`o canal trouxe tudo, e a tela perguntou ${c.pages.length} vezes e abriu ${c.asked.length}`);
     if (!(await page.eval("document.getElementById('jogador-rede').hidden"))) problem('com o canal de pé há aviso de rede');
-    return `${walk.andou} quadros andando`;
+    await page.send('Page.navigate', { url: 'about:blank' });
+    // o Tick que fecha: a peça do grupo anda pela ordem dela; a outra muda de lugar, e a tela não inventa por onde
+    const two = bank.combat(id(1), openedAt(16));
+    const other = await open(`?id=${id(1)}`);
+    if (!(await ready(other)) || !(await live(other, two))) return '';
+    const was = read('vistas/16.json').resposta.vista.pecas;
+    const moved = read('vistas/17.json').resposta.vista.pecas.filter((p) => { const q = was.find((o) => o.peca === p.peca); return q && JSON.stringify(q.pos) !== JSON.stringify(p.pos); });
+    const [ours, theirs] = [moved.find((p) => 'dono' in p), moved.find((p) => !('dono' in p))];
+    await watch(other, [ours.peca, theirs.peca]);
+    two.push(17);
+    if (!(await wait(async () => place(await state(other)) === viewOf(17) && !(await state(other)).andando && (await other.eval('window.__p2.andou')) > 1))) problem(`o Tick fechado não entrou: ${place(await state(other))}`);
+    const tick = await other.eval('window.__p2');
+    if (tick.em[0].length < 3 || tick.em[1].length !== 1) problem(`no Tick, a peça do grupo passou por ${tick.em[0].length} lugares, e a outra por ${tick.em[1].length}`);
+    return `${walk.andou} e ${tick.andou} quadros andando`;
   }
 
   if (viewer === 'em dia') {
