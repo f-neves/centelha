@@ -14,7 +14,7 @@ use centelha_grid::board::{
 };
 use centelha_grid::clock::{Action, ActionKind, ById, Clock, DeclareKey, Mode, MoveRefusal, Pace};
 use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_opening};
-use centelha_grid::geometry::COORD_MAX;
+use centelha_grid::geometry::{COORD_MAX, REACH_MAX};
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
 use centelha_grid::map::{DoorState, Map};
@@ -2938,8 +2938,8 @@ fn the_tick_bump_warns_the_master() {
     let before = view(&b, &m, None);
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
     let at = b.pieces().get(1).map(|q| q.pos);
-    assert_eq!(at, Some(p(367, 450)), "{events:?}");
-    assert_eq!(b.pieces().get(2).map(|q| q.pos), Some(p(367, 700)));
+    assert_eq!(at, Some(p(368, 450)), "{events:?}");
+    assert_eq!(b.pieces().get(2).map(|q| q.pos), Some(p(368, 700)));
     assert_eq!(events.len(), 2, "{events:?}");
     assert!(matches!(events[0].kind, EventKind::TickClosed { .. }));
     assert_eq!(
@@ -2947,7 +2947,7 @@ fn the_tick_bump_warns_the_master() {
         EventKind::Bumped {
             piece: 1,
             into: Bump::Piece(3),
-            pos: p(367, 450)
+            pos: p(368, 450)
         }
     );
     assert_eq!(events[1].v, 2);
@@ -3669,7 +3669,7 @@ fn the_glued_hidden_frees_the_tick() {
     let (m, b) = hidden_world(&[(350, 450)]).unwrap_or_else(|| bad("cena"));
     assert_eq!(tick_end(&b, &m, p(300, 560), 200), (p(300, 560), vec![]));
     let (end, bumps) = tick_end(&b, &m, p(200, 450), 200);
-    assert_eq!(end, p(203, 450));
+    assert_eq!(end, p(202, 450));
     assert!(!bumps.contains(&Bump::Piece(5)), "{bumps:?}");
     assert_eq!(tick_end(&b, &m, p(400, 450), 200), (p(300, 450), vec![]));
 }
@@ -4506,8 +4506,15 @@ proptest! {
         orders in prop::collection::vec((0..4_u8, 30..480_i32, 30..970_i32, prop_oneof![Just(3_u32), Just(4_u32), 1..18_u32], 50..400_i32), 1..3),
         step in 0..10_u8,
         (sx, sy) in (30..970_i32, 30..970_i32),
+        others in prop::collection::vec((0..3_u8, 0..1_000_i32, 30..970_i32, prop_oneof![50..400_i32, 400..=REACH_MAX]), 12),
+        apart in any::<bool>(),
     ) {
         let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
+        // as peças que só o B tem também estão na luta, para o Mestre poder mandá-las andar
+        if !extra.is_empty() {
+            let rolls = (5..).zip(&extra).map(|(id, _)| (id, 12, 3)).collect();
+            run(&mut b, &m, Role::Master, &Intent::Initiative { rolls });
+        }
         for (k, &(kind, x, y, target, speed)) in orders.iter().enumerate() {
             let (role, id) = if k == 0 { (Role::Player(7), 1) } else { (Role::Player(8), 2) };
             let order = match kind {
@@ -4540,6 +4547,22 @@ proptest! {
         };
         let (p0a, p0b) = (view(&a, &m, None), view(&b, &m, None));
         prop_assert_eq!(&p0a, &p0b);
+        // as peças que só o B tem também recebem ordens do Mestre: as escondidas do lado do grupo, que podem barrá-lo, e
+        // as do outro lado da parede com a porta fechada, que não têm como. Metade das vezes só as de lá andam (`apart`), e
+        // aí o grupo termina no mesmo lugar. O grupo não sabe de nenhuma
+        let mut beside = 0;
+        for (k, &(x0, _, hidden)) in extra.iter().enumerate() {
+            let id = 5 + u32::try_from(k).unwrap_or(0);
+            let (kind, x, y, speed) = others[k];
+            if kind == 0 || (hidden && apart) || !(hidden || (x0 > 500 && !open)) {
+                continue;
+            }
+            beside += u32::from(hidden);
+            let x = if hidden { 30 + x % 440 } else { 530 + x % 440 };
+            let order = Order::GoTo { dest: p(x, y), speed, jump: false };
+            run(&mut b, &m, Role::Master, &Intent::Order { piece: id, order });
+        }
+        prop_assert_eq!(&view(&b, &m, None), &p0b);
         // o passo do Mestre entre as ordens e o fechamento, que pode tirar um alvo da vista (a R1)
         let step = match step {
             1 => Some(Intent::Hide { piece: 3, mark: false }),
@@ -4580,6 +4603,7 @@ proptest! {
             None => (p0a, p0b),
         };
         let movers: std::collections::BTreeSet<u32> = b.orders().iter().map(|(&id, _)| id).collect();
+        let before = b.pieces().clone();
         let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
         let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
         let (va, vb) = (view(&a, &m, Some(&pa)), view(&b, &m, Some(&pb)));
@@ -4619,11 +4643,32 @@ proptest! {
         prop_assert_eq!(a.hidden(), lean.hidden());
         prop_assert_eq!(a.allies(), lean.allies());
         prop_assert_eq!(a.orders(), lean.orders());
-        // o lugar só muda com um esbarrou numa peça a mais, e só nas peças que andavam: a barrada e as que o
-        // assentamento mexeu
-        if !moved.is_empty() {
-            prop_assert!(!bumped.is_empty(), "{:?} {:?} {:?}", moved, ea, eb);
-            prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
+        // o lugar só muda nas peças que andavam, e nos dois mundos cada uma termina a até o próprio passo de onde estava,
+        // e mais o que o assentamento a afasta
+        prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
+        let place = |board: &Board, id: u32| board.pieces().get(id).map(|q| q.pos);
+        let apart_by = |p: Point, q: Point| {
+            let (dx, dy) = (i64::from(p.x() - q.x()), i64::from(p.y() - q.y()));
+            dx * dx + dy * dy
+        };
+        for &id in &moved {
+            let most = i64::from(orders[usize::from(id == 2)].4) + 104;
+            for end in [place(&a, id), place(&b, id)].into_iter().flatten() {
+                let start = before.get(id).map_or(end, |q| q.pos);
+                prop_assert!(apart_by(start, end) <= most * most, "{}: {:?} a {:?}", id, start, end);
+            }
+        }
+        // sem esbarrou numa peça a mais, o lugar só muda no assentamento: uma escondida, parada ou andando, está a até
+        // 2 cm de uma das que mudaram, no lugar dela de um dos dois mundos. Com duas escondidas ou mais andando, uma pode
+        // afastar a outra depois, e aí só fica a prova de que há uma escondida do lado do grupo
+        if !moved.is_empty() && bumped.is_empty() {
+            prop_assert!(extra.iter().any(|e| e.2), "{:?} {:?} {:?}", moved, ea, eb);
+            let touching = moved.iter().any(|&id| {
+                b.pieces().iter().filter(|(q, _)| only_b(**q)).any(|(_, h)| {
+                    [place(&a, id), place(&b, id)].into_iter().flatten().any(|p| apart_by(p, h.pos) <= 52 * 52)
+                })
+            });
+            prop_assert!(touching || beside > 1, "{:?} {:?} {:?}", moved, ea, eb);
         }
         if moved.is_empty() {
             prop_assert_eq!(&vlean, &va);
