@@ -216,6 +216,9 @@ struct Track {
     /// O trecho da ordem de cada trecho do trajeto (os pontos repetidos em seguida não fazem trecho).
     src: Vec<u32>,
     cap: u64,
+    /// A beira de uma descida: o gasto que chega a ela, o trecho e o milésimo andado, o último antes da divisa. Sem
+    /// ele, o gasto em milésimos inteiros pode pular esse milésimo.
+    brink: Option<(u64, usize, u64)>,
     speed_millis: u64,
     /// O salto, quando a peça o declarou e tem passo para chegar ao pouso: o teto é então o gasto até o pouso.
     jump: Option<Leap>,
@@ -266,6 +269,7 @@ impl Track {
             cap: speed_millis,
             speed_millis,
             jump: None,
+            brink: None,
         }
     }
 
@@ -274,6 +278,11 @@ impl Track {
     /// do seguinte. Sem trecho nenhum, `None`: ela não sai do começo.
     fn locate(&self, spent: u64) -> Option<(usize, u64)> {
         let last = self.legs.len().checked_sub(1)?;
+        if let Some((at, i, walked)) = self.brink
+            && spent.min(self.cap) == at
+        {
+            return Some((i, walked));
+        }
         let mut left = spent.min(self.cap);
         for (i, leg) in self.legs.iter().enumerate() {
             if i < last && left >= leg.cost {
@@ -447,7 +456,7 @@ impl Track {
                     .map(|(g, _)| (g, by_walls.unwrap_or(leg.full)));
                 w.map(|w| (i, w, leap))
             });
-        if let Some((li, lw, _)) = limit {
+        if let Some((li, lw, leap)) = limit {
             let passes = |spent: u64| {
                 self.locate(spent)
                     .is_none_or(|(i, walked)| i < li || (i == li && walked <= lw))
@@ -464,6 +473,10 @@ impl Track {
                     }
                 }
                 cap = lo;
+                // a beira da descida: o passo que chega a ela anda até o último milésimo antes da divisa
+                if leap.is_some() && self.locate(cap).is_some_and(|(i, _)| i == li) {
+                    self.brink = Some((cap, li, lw));
+                }
             }
         }
         // os pontos inteiros do trecho, do mais longe para trás, até um que a reta do começo do trecho alcança;
