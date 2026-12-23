@@ -1,8 +1,9 @@
 //! CB5: o movimento no Tick simultâneo.
 //!
-//! Todas as peças que andam no mesmo Tick andam juntas, em subpassos (nenhum acima de 25 cm de caminho), e cada
-//! decisão de um subpasso usa só o que valia no começo dele (posições, caminhos e quem já parou): nos subpassos,
-//! o resultado não depende da ordem em que o motor percorre as peças. A exceção é o assentamento do fim, quando
+//! Todas as peças que andam no mesmo Tick andam juntas, em 40 subpassos iguais, e cada decisão de um subpasso
+//! usa só o que valia no começo dele (posições, caminhos e quem já parou): nos subpassos, o resultado não depende da
+//! ordem em que o motor percorre as peças. O corte é fixo: não olha o passo de ninguém nem quantas peças há, porque o
+//! grupo veria nele o que anda escondido. A exceção é o assentamento do fim, quando
 //! peças de pé terminam uma sobre a outra (caso 3): entre inimigos decide a FAH e o número só desempata FAH
 //! igual; entre aliados no mesmo lugar, fica a de menor número; com três ou mais, os pares se resolvem em ordem
 //! de número, e a volta ao começo do Tick, se ainda sobrar alguém sobre alguém, também. Os quatro casos:

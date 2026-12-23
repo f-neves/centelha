@@ -1016,6 +1016,74 @@ fn following_meets_a_target_walking_a_corner() {
     assert!(edge(a, at(&out, 2)) >= 0, "{out:?}");
 }
 
+/// Quem corre longe não muda o grupo. Com o Tick cortado pelo passo da mais rápida, uma escondida a 60 m, correndo a
+/// 1.528 cm, fazia a terceira peça parar em (46, 340) em vez de chegar a (574, 198): 547 cm. E com a escala do tempo pelo
+/// mesmo passo, a que segue parava 1 cm antes.
+#[test]
+fn a_far_runner_does_not_change_the_group() {
+    let go = |x: i32, y: i32, speed: i32| Order::GoTo {
+        dest: p(x, y),
+        speed,
+        jump: false,
+    };
+    let crossing = (
+        vec![
+            body(51, 247, 1, 10),
+            body(27, 293, 1, 0),
+            body(28, 344, 1, 0),
+        ],
+        vec![
+            (2, along(&[(693, 187), (239, 713)], 58)),
+            (3, go(617, 186, 566)),
+        ],
+    );
+    let chase = (
+        vec![body(118, 160, 0, 10), body(181, 38, 0, 10)],
+        vec![
+            (
+                1,
+                Order::Follow {
+                    target: 2,
+                    speed: 472,
+                },
+            ),
+            (
+                2,
+                Order::Follow {
+                    target: 1,
+                    speed: 149,
+                },
+            ),
+        ],
+    );
+    for (group, walk) in [crossing, chase] {
+        let mut bodies: BTreeMap<u32, Body> = (1..).zip(group).collect();
+        let mut orders: BTreeMap<u32, Order> = walk.into_iter().collect();
+        let alone = resolve_tick(&bodies, &orders, Field::default());
+        bodies.insert(99, body(6_000, 0, 1, 0));
+        for speed in [0, 25, 700, 1_528, 1_950, 9_000, REACH_MAX] {
+            orders.insert(99, go(6_400, 0, speed));
+            let mut out = resolve_tick(&bodies, &orders, Field::default());
+            out.remove(&99);
+            assert_eq!(out, alone, "a de longe a {speed} cm");
+        }
+    }
+}
+
+/// A colada para quem anda no último ponto inteiro que não a invade, no próprio caminho, e não no primeiro que invade,
+/// de onde o assentamento a tiraria para o lado: sai de (32, 146) para (173, 101), rente à parada em (24, 96).
+#[test]
+fn a_glued_piece_stops_the_walk_before_the_overlap() {
+    let bodies = BTreeMap::from([(1, body(32, 146, 1, 20)), (2, body(24, 96, 1, 0))]);
+    let go = Order::GoTo {
+        dest: p(173, 101),
+        speed: 144,
+        jump: false,
+    };
+    let out = resolve_tick(&bodies, &BTreeMap::from([(1, go)]), Field::default());
+    assert_eq!(at(&out, 1), p(41, 144));
+}
+
 /// O assentamento do fim não depende de quantas peças a mesa tem. Estas sete vão para quase o mesmo lugar e levam 42
 /// voltas para se assentar; com o teto de voltas pelo número de peças, uma escondida a mais, longe e parada, mudava onde
 /// elas terminam.

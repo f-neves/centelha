@@ -4507,6 +4507,7 @@ proptest! {
         step in 0..10_u8,
         (sx, sy) in (30..970_i32, 30..970_i32),
         others in prop::collection::vec((0..3_u8, 0..1_000_i32, 30..970_i32, prop_oneof![50..400_i32, 400..=REACH_MAX]), 12),
+        apart in any::<bool>(),
     ) {
         let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
         // as peças que só o B tem também estão na luta, para o Mestre poder mandá-las andar
@@ -4547,12 +4548,13 @@ proptest! {
         let (p0a, p0b) = (view(&a, &m, None), view(&b, &m, None));
         prop_assert_eq!(&p0a, &p0b);
         // as peças que só o B tem também recebem ordens do Mestre: as escondidas do lado do grupo, que podem barrá-lo, e
-        // as do outro lado da parede com a porta fechada, que não têm como. O grupo não sabe de nenhuma
+        // as do outro lado da parede com a porta fechada, que não têm como. Metade das vezes só as de lá andam (`apart`), e
+        // aí o grupo termina no mesmo lugar. O grupo não sabe de nenhuma
         let mut beside = false;
         for (k, &(x0, _, hidden)) in extra.iter().enumerate() {
             let id = 5 + u32::try_from(k).unwrap_or(0);
             let (kind, x, y, speed) = others[k];
-            if kind == 0 || !(hidden || (x0 > 500 && !open)) {
+            if kind == 0 || (hidden && apart) || !(hidden || (x0 > 500 && !open)) {
                 continue;
             }
             beside |= hidden;
