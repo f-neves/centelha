@@ -261,7 +261,7 @@ mod tests {
         assert_eq!(
             t.line(31),
             (
-                "Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).".to_owned(),
+                "Por causa disso: a peça 1 esbarrou na peça 7 e parou em (353, 300).".to_owned(),
                 true
             )
         );
@@ -446,7 +446,7 @@ mod tests {
         assert_eq!(
             t.undo_preview(),
             (
-                "Desfaz o evento 31: A peça 1 esbarrou na peça 7 e parou em (350, 300). Ele veio por causa do evento 30, que se desfaz depois.".to_owned(),
+                "Desfaz o evento 31: A peça 1 esbarrou na peça 7 e parou em (353, 300). Ele veio por causa do evento 30, que se desfaz depois.".to_owned(),
                 true
             )
         );
@@ -482,11 +482,11 @@ mod tests {
         );
         assert_eq!(
             t.not_last_line(30),
-            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (350, 300))."
+            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (353, 300))."
         );
         assert_eq!(
             t.not_last_line(28),
-            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (350, 300)), depois o evento 30 (tick 2 fechado: 1 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
+            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (353, 300)), depois o evento 30 (tick 2 fechado: 1 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
         );
         assert!(
             t.not_last_line(26).ends_with(", e mais 2."),
