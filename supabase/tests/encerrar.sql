@@ -81,7 +81,7 @@ end $$;
 create or replace function t.entrou(p_resposta text) returns boolean language sql as $$
   select case when p_resposta like '{%' then coalesce((p_resposta::jsonb->>'ok')::boolean, false) else false end
 $$;
--- Tudo o que o banco guarda do combate 1, fora a data do encerramento, e o que o Mestre e o jogador leem.
+-- Tudo o que o banco guarda do combate 1, fora a data do encerramento e o que o aviso muda (a marca e o `nseq`), e o que o Mestre e o jogador leem.
 create or replace function t.retrato() returns text language sql as $$
   select md5(concat_ws('|',
     (select to_jsonb(c) - 'encerrado_em' from public.grid_combate c where c.id = x.id),
@@ -91,13 +91,13 @@ create or replace function t.retrato() returns text language sql as $$
     (select jsonb_agg(to_jsonb(a)) from public.grid_aparencia a where a.combate_id = x.id),
     (select jsonb_agg(to_jsonb(a)) from public.grid_anotacao a where a.combate_id = x.id),
     (select jsonb_agg(to_jsonb(p) order by p.peca) from public.grid_peca p where p.combate_id = x.id),
-    (select jsonb_agg(to_jsonb(v)) from public.grid_vista v where v.combate_id = x.id),
+    (select jsonb_agg(to_jsonb(v) - 'nseq') from public.grid_vista v where v.combate_id = x.id),
     (select jsonb_agg(to_jsonb(m)) from public.grid_mapa_jogadores m where m.combate_id = x.id),
     (select jsonb_agg(to_jsonb(j)) from public.grid_jogada j where j.combate_id = x.id),
     (select to_jsonb(s) - 'encerrado' from public.grid_combate_mostrado s where s.combate_id = x.id),
-    t.pergunta('aaaaaaaa-8888-0000-0000-000000000001', format('public.grid_visao_atual(%L)', x.id)),
+    t.pergunta('aaaaaaaa-8888-0000-0000-000000000001', format('public.grid_visao_atual(%L)', x.id))::jsonb - 'encerrado',
     t.pergunta('aaaaaaaa-8888-0000-0000-000000000001', format('public.grid_anotacoes_do_mestre(%L)', x.id)),
-    t.pergunta('aaaaaaaa-8888-0000-0000-000000000003', format('public.grid_abrir_do_jogador(%L)', x.id))))
+    t.pergunta('aaaaaaaa-8888-0000-0000-000000000003', format('public.grid_abrir_do_jogador(%L)', x.id))::jsonb - 'encerrado' - 'nseq'))
     from (values ('dddddddd-8888-0000-0000-000000000001'::uuid)) x(id)
 $$;
 
@@ -260,6 +260,7 @@ select t.ok((select count(*) from public.grid_aparencia where combate_id = :c1) 
   and (select count(*) from public.grid_anotacao where combate_id = :c2) = 0
   and (select count(*) from public.grid_peca where combate_id in (:c1, :c2)) = 0, 'apagar o combate ou a mesa leva tudo, mesmo encerrado');
 delete from public.personagens where id = :ficha;
+delete from realtime.messages;
 delete from auth.users where id::text like 'aaaaaaaa-8888-%';
 
 \echo 'encerrar.sql: todas as provas passaram'

@@ -5,7 +5,8 @@
 #      peça que já esperavam são recusados, e nada deles fica; um segundo encerrar não muda
 #      a hora do primeiro;
 #   2. o lance na frente: ele entra, e o encerrar vem depois, com o lance gravado;
-#   3. uma rajada de encerrar e reabrir: a marca da lista nunca se separa da data;
+#   3. uma rajada de encerrar e reabrir: a marca da lista nunca se separa da data, e os avisos
+#      no canal alternam pela ordem do contador, com o último igual ao que ficou;
 #   4. reabrir com um lugar só na mesa: vários juntos, um consegue.
 # Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 set -euo pipefail
@@ -128,6 +129,14 @@ separadas=$(SQL -f "$pasta/olha.sql" | sort -u)
 for p in "${pids[@]}"; do wait "$p" || { echo "FALHOU: a rajada deu erro: $(cat "$pasta"/vez*)"; exit 1; }; done
 pids=()
 { [ "$separadas" = 0 ] && [ "$(SQL -c "$SEPARADAS")" = 0 ]; } || { echo "FALHOU: a marca da lista se separou da data"; exit 1; }
+ok=$(SQL -c "with a as (
+    select (payload->>'e')::boolean e, (payload->>'n')::bigint n,
+           lag((payload->>'e')::boolean) over (order by (payload->>'n')::bigint) antes
+      from realtime.messages where event = 'combate' and topic = 'combate:$C:jogadores')
+  select count(*) >= 4 and count(distinct n) = count(*) and bool_and(antes is distinct from e)
+     and (array_agg(e order by n desc))[1] = (select encerrado_em is not null from public.grid_combate where id = '$C')
+     and max(n) = (select nseq from public.grid_vista where combate_id = '$C') from a")
+[ "$ok" = t ] || { echo "FALHOU: os avisos da rajada saíram fora de ordem ou não batem com o combate"; exit 1; }
 SQL -o /dev/null -c "$(encerra "$C" true)"
 
 # -------------------------------------------------- 4. reabrir no último lugar
