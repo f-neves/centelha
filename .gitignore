@@ -1,6 +1,7 @@
 # Compilação
 target/
 dist/
+dist-prova/
 **/*.rs.bk
 
 # Ambiente local

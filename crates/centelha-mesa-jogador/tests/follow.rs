@@ -1,0 +1,280 @@
+//! Seguir o combate do jogador contra o servidor de mentira (tarefa 145, fatia 3): o que se pede ao banco, o que cada
+//! resposta faz à tela e quando se abre de novo.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "arquivo de teste: a falha do teste é o aviso"
+)]
+
+mod server;
+
+use std::cell::Cell;
+
+use centelha_grid_view::player::News;
+use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
+use centelha_mesa_jogador::open::open;
+use centelha_mesa_rede::session::{NO_CONNECTION, SESSION_OVER};
+use centelha_supabase::MemoryStorage;
+use serde_json::{Value, json};
+use server::{CANARY, COMBAT, Reply, Server, URL, block_on, fixture, ok, opened, session};
+
+type Follow = Follower<Server, MemoryStorage>;
+
+/// O combate aberto no passo dado (o lote 12), com o servidor dele.
+fn follow(step: &str) -> (Follow, Server) {
+    let s = Server::default();
+    s.replies.borrow_mut().push_back(ok(&opened(step)));
+    let session = session(&s, true);
+    let keeper = block_on(open(&session)).unwrap();
+    s.asked.borrow_mut().clear();
+    let f = Follower::new(session, keeper);
+    f.take();
+    (f, s)
+}
+
+/// O lote do passo `step` da partida, com o número `number`.
+fn batch(step: &str, number: u64) -> Value {
+    let r = &fixture(&format!("lotes/{step}.json"))["resposta"];
+    json!({ "aseq": number, "lote": r["lote"].to_string(), "hash_visao": r["hash_visao"] })
+}
+
+fn page(batches: &[Value]) -> Value {
+    json!({
+        "aseq": 12, "nseq": 0, "ate": 12, "mais": false, "recomecar": false,
+        "lotes": batches, "aparencias": null, "mseq": 1, "mapa": null,
+    })
+}
+
+fn with(mut v: Value, k: &str, x: Value) -> Value {
+    v[k] = x;
+    v
+}
+
+fn answer(s: &Server, replies: &[Reply]) {
+    s.replies.borrow_mut().extend(replies.iter().cloned());
+}
+
+fn catch_up(f: &Follow) -> Outcome {
+    block_on(f.catch_up(&|| {}))
+}
+
+fn hash(f: &Follow) -> Option<String> {
+    f.take().map(|d| d.seat.hash_text())
+}
+
+fn hash_of(step: &str) -> Option<String> {
+    let v = fixture(&format!("vistas/{step}.json"));
+    v["resposta"]["hash_visao"].as_str().map(str::to_owned)
+}
+
+/// Os corpos dos pedidos feitos à função dada.
+fn asked(s: &Server, name: &str) -> Vec<Value> {
+    let url = format!("{URL}/rest/v1/rpc/{name}");
+    s.asked
+        .borrow()
+        .iter()
+        .filter(|r| r.url == url)
+        .map(|r| serde_json::from_str(r.body.as_deref().unwrap()).unwrap())
+        .collect()
+}
+
+#[test]
+fn it_asks_for_what_the_screen_does_not_have() {
+    let (f, s) = follow("44");
+    answer(&s, &[ok(&page(&[batch("45", 13), batch("46", 14)]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(
+        asked(&s, "grid_lotes_do_jogador"),
+        [json!({ "p_combate": COMBAT, "p_aseq": 12, "p_nseq": 0, "p_mseq": 1, "p_limite": 200 })]
+    );
+    assert_eq!(hash(&f), hash_of("46"));
+    // a vez seguinte pede dali em diante, e o pulso sem novidade não desenha nada
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(asked(&s, "grid_lotes_do_jogador")[1]["p_aseq"], 14);
+    assert_eq!(hash(&f), None);
+}
+
+/// O mapa que chegou pelo canal conta no pedido seguinte.
+#[test]
+fn it_says_which_map_it_has() {
+    let (f, s) = follow("44");
+    let map = fixture("mapa-jogadores/47.json")["resposta"]["mapa"].to_string();
+    assert!(!f.hear("mapa", &json!({ "m": 2, "a": 12, "t": map })));
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(asked(&s, "grid_lotes_do_jogador")[0]["p_mseq"], 2);
+}
+
+#[test]
+fn it_asks_again_while_there_is_more() {
+    let (f, s) = follow("44");
+    let first = with(page(&[batch("45", 13)]), "mais", json!(true));
+    answer(&s, &[ok(&first), ok(&page(&[batch("46", 14)]))]);
+    let shown = Cell::new(0);
+    assert_eq!(
+        block_on(f.catch_up(&|| shown.set(shown.get() + 1))),
+        Outcome::Fine
+    );
+    assert_eq!(
+        (asked(&s, "grid_lotes_do_jogador").len(), shown.get()),
+        (2, 2)
+    );
+    assert_eq!(hash(&f), hash_of("46"));
+}
+
+/// Um pedido que chega com outro correndo não vai ao servidor junto: vira mais uma volta.
+#[test]
+fn one_check_at_a_time_and_the_late_one_is_not_lost() {
+    let (f, s) = follow("44");
+    answer(&s, &[ok(&page(&[batch("45", 13)])), ok(&page(&[]))]);
+    let first = Cell::new(true);
+    let out = block_on(f.catch_up(&|| {
+        if first.replace(false) {
+            assert_eq!(block_on(f.catch_up(&|| {})), Outcome::Busy);
+        }
+    }));
+    assert_eq!(
+        (out, asked(&s, "grid_lotes_do_jogador").len()),
+        (Outcome::Fine, 2)
+    );
+}
+
+#[test]
+fn what_does_not_fit_opens_the_combat_again_and_asks_from_there() {
+    let restart = with(page(&[]), "recomecar", json!(true));
+    let wrong = with(batch("45", 13), "hash_visao", json!("0000000000000000"));
+    for bad in [restart, page(&[wrong]), page(&[batch("46", 14)])] {
+        let (f, s) = follow("44");
+        let whole = with(opened("46"), "aseq", json!(14));
+        answer(&s, &[ok(&bad), ok(&whole), ok(&page(&[]))]);
+        assert_eq!(catch_up(&f), Outcome::Fine);
+        assert_eq!(hash(&f), hash_of("46"));
+        assert_eq!(asked(&s, "grid_abrir_do_jogador").len(), 1);
+        assert_eq!(asked(&s, "grid_lotes_do_jogador")[1]["p_aseq"], 14);
+    }
+}
+
+#[test]
+fn it_gives_up_when_the_server_never_fits() {
+    let (f, s) = follow("44");
+    let restart = ok(&with(page(&[]), "recomecar", json!(true)));
+    let whole = ok(&opened("44"));
+    answer(
+        &s,
+        &[
+            restart.clone(),
+            whole.clone(),
+            restart.clone(),
+            whole,
+            restart,
+        ],
+    );
+    assert_eq!(catch_up(&f), Outcome::Broken);
+    assert_eq!(asked(&s, "grid_abrir_do_jogador").len(), 2);
+    // e a vez seguinte ainda pergunta: o pulso pode trazer a volta
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+}
+
+#[test]
+fn what_went_wrong_is_said_and_the_screen_stays() {
+    let failed = |t: &str| Outcome::Failed(t.to_owned());
+    for (reply, want) in [
+        (None, failed(NO_CONNECTION)),
+        (Some((401, "{}".to_owned())), failed(SESSION_OVER)),
+        (
+            Some((500, r#"{"code":"P0002"}"#.to_owned())),
+            failed("Este combate não existe, ou você não está na mesa dele"),
+        ),
+        (
+            Some((503, "nada".to_owned())),
+            failed("o servidor respondeu com o erro 503"),
+        ),
+        (
+            Some((200, "{}".to_owned())),
+            failed("a resposta do servidor não é a esperada"),
+        ),
+        (
+            ok(&page(&[json!({ "aseq": 13, "lote": null })])),
+            failed("a resposta do servidor não é a esperada"),
+        ),
+    ] {
+        let (f, s) = follow("44");
+        answer(&s, &[reply]);
+        assert_eq!(catch_up(&f), want);
+        assert_eq!(hash(&f), None);
+        // e a conferência seguinte corre
+        answer(&s, &[ok(&page(&[batch("45", 13)]))]);
+        assert_eq!(catch_up(&f), Outcome::Fine);
+        assert_eq!(hash(&f), hash_of("45"));
+    }
+}
+
+#[test]
+fn the_channel_brings_the_batch_whole_or_asks_for_it() {
+    let (f, s) = follow("44");
+    let r = &fixture("lotes/45.json")["resposta"];
+    let lote =
+        json!({ "a": 13, "h": r["hash_visao"], "n": 0, "l": r["lote"].to_string(), "id": CANARY });
+    assert!(!f.hear("lote", &lote));
+    assert_eq!(hash(&f), hash_of("45"));
+    assert!(!f.hear("lote", &lote), "o repetido");
+    assert!(f.hear("lote", &json!({ "a": 14, "h": "x", "n": 0 })));
+    assert!(f.hear("aparencia", &json!({ "n": 1 })));
+    assert!(f.hear("mapa", &json!({ "m": 2, "a": 14 })));
+    assert!(s.asked.borrow().is_empty());
+    assert_eq!(hash(&f), None);
+}
+
+#[test]
+fn an_unknown_message_is_not_news() {
+    for (event, v) in [
+        ("outro", json!({ "n": 1 })),
+        ("lote", json!({})),
+        ("lote", json!({ "a": -1, "h": "x", "n": 0 })),
+        ("mapa", json!({ "m": "2", "a": 1 })),
+        ("aparencia", Value::Null),
+    ] {
+        assert_eq!(read_news(event, &v), None, "{event} {v}");
+    }
+    assert_eq!(
+        read_news(
+            "mapa",
+            &json!({ "m": 2, "a": 14, "t": "x", "nota": CANARY })
+        ),
+        Some(News::Map {
+            version: 2,
+            since: 14,
+            text: Some("x".to_owned())
+        })
+    );
+}
+
+/// O que veio a mais na resposta ou na mensagem não fica em lugar nenhum da tela.
+#[test]
+fn a_field_nobody_knows_goes_nowhere() {
+    let (f, s) = follow("44");
+    let foe = fixture("vistas/44.json")["resposta"]["vista"]["pecas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["dono"].is_null())
+        .unwrap()["peca"]
+        .clone();
+    let names = json!([
+        { "numero": foe, "nome": "Lobo", "arte": CANARY, "nota": CANARY },
+        { "numero": foe, "nome": null, "nome_texto": CANARY },
+    ]);
+    let v = with(page(&[]), "aparencias", names);
+    let v = with(with(v, "nseq", json!(1)), "anotacao", json!(CANARY));
+    answer(&s, &[ok(&v)]);
+    assert!(!f.hear("lote", &json!({ "a": 12, "h": "x", "n": 0, "l": CANARY })));
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    let seat = f.take().unwrap().seat;
+    assert!(seat.ids().into_iter().any(|i| seat.label(i) == "Lobo"));
+    assert!(!format!("{f:?}{seat:?}").contains(CANARY));
+}

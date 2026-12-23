@@ -21,6 +21,7 @@ mod images;
 mod mesa;
 #[cfg(test)]
 mod notes;
+mod proof;
 mod scan;
 mod site;
 mod sync;

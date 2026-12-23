@@ -20,6 +20,10 @@ mestre = ["mesa"]
 # O que é só do jogador (tarefa 145): o combate pela vista do grupo e pelo mapa dos jogadores (o módulo `player`); com
 # `web`, a tela de `mesa/jogador/` (`web::player`).
 jogador = ["mesa"]
+# Só para provar (nunca no site publicado): o servidor de mentira e a abertura dos combates de teste, na tela do Mestre, e o
+# hash da vista, na do jogador. Só acrescenta: o
+# `cargo xtask site` recusa qualquer outro uso dela (xtask/src/proof.rs).
+prova = []
 
 [dependencies]
 # O motor do Grid: o caminho, o custo e o lado do ataque saem dele (a tela não decide regra).

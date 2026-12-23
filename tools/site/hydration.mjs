@@ -47,7 +47,7 @@ import { ACCOUNT_LINK_SHOWN, BAR_READ, BAR_SELECTOR, FAKE_ANON, HOST_RESOLVER_RU
 import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.mjs';
 import { CONTA_ADMIN_ENTRIES, CONTA_ADMIN_RELS, checkContaAdminPart, expectedFailure as contaAdminFailure, isContaAdminEntry } from './p2-conta-admin.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
-import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry } from './p2-mesa-combate.mjs';
+import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry, isProofFile } from './p2-mesa-combate.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
@@ -508,6 +508,10 @@ const IN_CI = process.env.GITHUB_ACTIONS === 'true';
 const fakeAuth = await startFakeAuth();
 const SESSION_KEY = storageKeyFor(fakeAuth.url);
 const server = await serve(dist, base, { transformHtml: fakeMetaTransform(fakeAuth.url, FAKE_ANON) });
+// O mesmo site com o pacote de prova do combate no lugar do publicado (`dist-prova/`, ao lado do `dist/`): só as entradas
+// que abrem um combate de teste o usam. O HTML é o publicado.
+const proofDir = `${dist}-prova`;
+const proofServer = await serve(dist, base, { transformHtml: fakeMetaTransform(fakeAuth.url, FAKE_ANON), swap: { dir: proofDir, only: isProofFile } });
 // Abas em segundo plano não podem ter o relógio nem o desenho freados.
 const BROWSER_ARGS = [
   '--disable-background-timer-throttling',
@@ -556,6 +560,7 @@ const browserFor = (rel) => (rel === 'grid/' || rel === COMBAT_REL || rel === PL
     for (const m of wiring) console.error(`FALHA na ligação da sessão falsa: ${m}`);
     await browser.close();
     await server.close();
+    await proofServer.close();
     await fakeAuth.close();
     process.exit(2);
   }
@@ -652,6 +657,7 @@ if (fakeAuth.unexpected.length) {
 await browser.close();
 if (webglBrowser) await (await webglBrowser).close();
 await server.close();
+await proofServer.close();
 await fakeAuth.close();
 console.log(`(${((Date.now() - runStarted) / 1000).toFixed(1)} s com ${tabs} abas; criar e descartar os ${pages.length} contextos somou ${(contextMs / 1000).toFixed(2)} s, ${(contextMs / Math.max(1, pages.length)).toFixed(0)} ms por página)`);
 console.log(failures ? `${failures} de ${pages.length} páginas falharam` : `todas as ${pages.length} páginas passaram`);
@@ -676,7 +682,7 @@ async function runPage(contextId, { rel, part, viewer }, owner = browser) {
     timer = setTimeout(() => fail(new Error(`a página passou de ${PAGE_TIMEOUT_MS} ms`)), PAGE_TIMEOUT_MS);
   });
   try {
-    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isCombatEntry(rel, viewer) ? checkCombatPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPlayerEntry(rel, viewer) ? checkPlayerPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isContaAdminEntry(rel, viewer) ? checkContaAdminPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
+    const run = viewer ? (isAccountViewer(viewer) ? checkAccountPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isCombatEntry(rel, viewer) ? checkCombatPart({ server, proofServer, proofDir, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPlayerEntry(rel, viewer) ? checkPlayerPart({ server, proofServer, proofDir, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isContaAdminEntry(rel, viewer) ? checkContaAdminPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesasEntry(rel, viewer) ? checkMesasPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPrefsEntry(rel, viewer) ? checkPrefsPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isPersonagemEntry(rel, viewer) ? checkPersonagemPart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isMesaEntry(rel, viewer) ? checkMesaPart({ server, base, fakeAuth, SESSION_KEY, openWithIslands, newTab, contextId }, rel, ctx, viewer) : isBestiaryTableEntry(rel, viewer) ? checkBestiaryTablePart({ server, base, fakeAuth, openWithIslands, newTab, contextId }, rel, ctx, viewer) : checkBestiaryViewerPart(contextId, rel, ctx, viewer)) : part ? checkSheetPart(contextId, rel, ctx, part) : checkPage(contextId, rel, ctx, part ?? 0);
     summary = await Promise.race([run, timeout]);
     // A reabertura do tema conta no limite da página, e o tempo dela sai à
     // parte na linha da página (`reabrir N ms`, tarefa 063).

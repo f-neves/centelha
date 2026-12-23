@@ -1,17 +1,21 @@
 // As entradas da página `mesa/combate/` na Prova 2 (tarefa 135): a mesa de verdade do lado do Mestre, ainda sem
-// rede. A página pede login e abre só os combates de teste (`?fixture=passo-NN`, os eventos das fixtures da mesa do
-// motor até o passo NN); cada gesto vira uma intenção, que um servidor de mentira no navegador responde com as
-// chamadas do servidor. Nenhum pedido para fora da máquina, nenhuma conta de verdade.
+// rede. A página pede login. Há dois pacotes: o publicado, que só abre o combate da mesa (`?id=`), e o de prova
+// (`dist-prova/`, o mesmo código com a feature `prova`), que abre também os combates de teste (`?fixture=passo-NN`, os
+// eventos das fixtures da mesa do motor até o passo NN) e responde a cada intenção com um servidor de mentira no
+// navegador. As entradas `sem sessão`, `com sessão` e as de `rede` rodam o publicado; as outras, o de prova. O HTML é o
+// mesmo. Nenhum pedido para fora da máquina, nenhuma conta de verdade.
 //
 // O `hydration.mjs` tira a entrada simples (sem sessão ela só iria para `entrar/`), põe `COMBAT_ENTRIES` na fila,
 // abre a página no navegador do WebGL (o mesmo da `grid/`) e chama `checkCombatPart`. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
-//   com sessão      sem o `?id=`, o aviso "Combate não informado."; sem o `?fixture=`, o aviso dos combates de
-//                   teste; com os dois, a cena do `replay`: o hash do estado igual ao da fixture, as peças e as
-//                   portas do `Board`, o rótulo provisório da peça, a fita e a lista da Iniciativa; o WebAssembly
-//                   baixado é só o comum e o da página (o canário: o pacote não carrega em outra página, e o
-//                   `checkWasm` das outras páginas já recusa qualquer pacote a mais);
+//   com sessão      no publicado: sem o `?id=`, o aviso "Combate não informado."; com o de um combate que não existe, o
+//                   aviso dele; o `?fixture=` não muda nada disso nem pede arquivo de teste; o WebAssembly baixado é só
+//                   o comum e o da página (o canário: o pacote não carrega em outra página, e o `checkWasm` das outras
+//                   páginas já recusa qualquer pacote a mais);
+//   passo 30        no de prova: o `?fixture=` torto, o aviso dele; o certo, a cena do `replay`: o hash do estado igual
+//                   ao da fixture, as peças e as portas do `Board`, o rótulo provisório da peça, a fita e a lista da
+//                   Iniciativa;
 //   passos 01 a 04  do passo 00: abrir a porta secreta sem peça escolhida (o clique no muro), pôr a peça 1 do
 //                   jogador 7 e a peça 3 do Mestre (o botão Pôr e o clique no chão) e a peça 2 (a intenção da
 //                   fixture, pelo `mandar`: o corpo dela não tem as chaves, e o botão põe sempre as de teste);
@@ -109,12 +113,13 @@
 // Em cada passo da fixture: a intenção que a tela mandou é o texto da fixture, byte a byte; a resposta traz os
 // mesmos eventos (ou a mesma recusa e a mesma frase); o hash do estado da tela é o da fixture e o do `replay` do
 // histórico da tela, refeito do zero. Em toda entrada, o id de cada pedido é um UUID v4 em minúsculas.
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -132,6 +137,11 @@ function hashAt(n) {
   for (let i = n; i >= 0; i--) if (STEPS[i].resposta?.hash) return STEPS[i].resposta.hash;
   return null;
 }
+
+/** As entradas do pacote publicado: a sessão e a rede simuladas. As outras abrem um combate de teste, com o pacote de prova. */
+const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
+/** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
+export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
 
 const STATE = '(window.centelhaMesa ? JSON.parse(window.centelhaMesa.estado()) : null)';
 
@@ -154,7 +164,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const { fakeAuth, base } = env;
   const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  if (!isPublished(viewer) && !existsSync(join(env.proofDir, 'pkg/centelha_mesa_combate_bg.wasm'))) {
+    problem(`falta o pacote de prova em ${env.proofDir}: monte o site com \`cargo xtask site\``);
+    return '';
+  }
+  const { origin } = isPublished(viewer) ? env.server : env.proofServer;
   const wasmAsked = [];
+  const fixturesAsked = [];
   // Os relógios da página mais depressa (a entrada `rede sem canal`): o pulso de 30 s vira 200 ms e a espera de 2 s
   // da segunda tentativa de entrar no canal, 50 ms. O resto não muda.
   // Com `still`, o pulso não bate: a conferência só corre quando a prova manda o aviso do canal.
@@ -175,8 +191,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     tab.on('Network.requestWillBeSent', (p) => {
       const { url } = p.request;
       if (url.includes('/pkg/') && url.split('?')[0].endsWith('.wasm')) wasmAsked.push(url.split('?')[0].split('/').pop());
+      if (url.includes('/fixtures/')) fixturesAsked.push(url);
     });
-    const { page } = await env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${rel}${query}`, tab);
+    const { page } = await env.openWithIslands(env.contextId, ctx, `${origin}${base}${rel}${query}`, tab);
     return page;
   };
   const ev = (page, e) => page.eval(e);
@@ -187,7 +204,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const where = (page) => ev(page, 'location.pathname + location.search').catch(() => '?');
 
   if (viewer === 'sem sessão') {
-    const query = `?id=${COMBAT_ID}&fixture=passo-04`;
+    const query = `?id=${COMBAT_ID}`;
     const page = await open(query);
     const want = `?proximo=${encodeURIComponent(`${base}${rel}${query}`)}`;
     if (!(await until(page, `location.pathname === ${JSON.stringify(`${base}entrar/`)} && location.search === ${JSON.stringify(want)}`))) problem(`não foi para entrar/${want}: está em ${await where(page)}`);
@@ -306,6 +323,19 @@ async function runCombatPart(env, rel, ctx, viewer) {
     fakeAuth.route('POST', (path) => path.endsWith('/rest/v1/rpc/grid_visao_atual'), ({ entry }) => (JSON.parse(entry.body).p_combate === COMBAT_ID ? { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } } : { next: true }), { first: true });
     const noFixture = await open(`?id=${COMBAT_ID}`);
     if (!(await until(noFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'O combate não abriu: este combate não existe, ou você não é o Mestre dele.'; })()"))) problem(`sem o ?fixture=: o aviso é ${JSON.stringify(await notice(noFixture))}`);
+    // o site publicado não conhece os combates de teste: com o `?fixture=` ele abre o combate de verdade, como sem ele
+    const withFixture = await open(`?id=${COMBAT_ID}&fixture=passo-01`);
+    if (!(await until(withFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'O combate não abriu: este combate não existe, ou você não é o Mestre dele.'; })()"))) problem(`o publicado com o ?fixture=: o aviso é ${JSON.stringify(await notice(withFixture))}`);
+    if (await ev(withFixture, '!!window.centelhaMesa')) problem('o publicado com o ?fixture= abriu uma tela');
+    const onlyFixture = await open('?fixture=passo-01');
+    if (!(await until(onlyFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`o publicado só com o ?fixture=: o aviso é ${JSON.stringify(await notice(onlyFixture))}`);
+    if (fixturesAsked.length) problem(`o publicado pediu os combates de teste: ${JSON.stringify(fixturesAsked)}`);
+    const pkgs = [...new Set(wasmAsked)].sort();
+    if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
+    return 'os avisos do pacote publicado';
+  }
+
+  if (viewer === 'passo 30') {
     const badFixture = await open(`?id=${COMBAT_ID}&fixture=../mapa`);
     if (!(await until(badFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent.startsWith('Este combate de teste não existe.'); })()"))) problem(`com o ?fixture= torto: o aviso é ${JSON.stringify(await notice(badFixture))}`);
     const page = await openStep(30);
@@ -330,8 +360,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (label !== 'Peça 4 · escondida') problem(`o rótulo da peça 4 escolhida é ${JSON.stringify(label)}`);
     }
     await away(page);
-    const pkgs = [...new Set(wasmAsked)].sort();
-    if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
     return `hash ${s.hash}, ${s.pecas.length} peças`;
   }
 
@@ -819,7 +847,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o link: o navegador da prova pode não deixar copiar, e aí o registro o mostra
     await ev(page, "(() => { window.__copiado = null; navigator.clipboard.writeText = (t) => { window.__copiado = t; return Promise.resolve(); }; return true; })()");
     await press(page, 'mesa-link-jogador');
-    const link = `${env.server.origin}${base}mesa/jogador/?id=${COMBAT_ID}`;
+    const link = `${origin}${base}mesa/jogador/?id=${COMBAT_ID}`;
     if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(`Link do jogador copiado: ${link}`)})`, 5000)) || (await ev(page, 'window.__copiado')) !== link) problem(`o link copiado: ${JSON.stringify(await ev(page, 'window.__copiado'))}`);
     await ev(page, "(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('não')); return true; })()");
     await press(page, 'mesa-link-jogador');
@@ -1099,7 +1127,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Nome e anotação (tem)' });
     await back(page);
     if (!(await choose(page, 7))) return '';
-    const text = `${CANARY}: ataca "quem" encostar\nação`;
+    // o texto tem marcação de propósito: no pacote publicado ele também entra como texto, nunca como HTML
+    const text = `${CANARY}: ataca <b>"quem"</b> encostar <img src=x onerror="window.__injetado=1">\nação`;
+    const noHtml = async (tab, why) => { if (await ev(tab, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem(`${why}: a anotação virou HTML`); };
     await typeNote(page, text);
     // o servidor recusa; depois a rede cai uma vez, e o mesmo texto vai de novo
     mock.failNote('demais');
@@ -1132,6 +1162,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await ev(page, STATE);
     if (s.registro.length !== lines + 3 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
     await marked(page, 'o destaque da conferência', [1, 7]);
+    await noHtml(page, 'o aviso da conferência');
     // lido o aviso, a conferência volta a pedir só o que falta
     const n0 = mock.reads.length;
     mock.emitOther('lote');
@@ -1145,6 +1176,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
     if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (350, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
+    await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
 
     // o canário: o texto só saiu do navegador do Mestre nos três pedidos de gravar

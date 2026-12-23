@@ -99,6 +99,8 @@ pub mod ids {
         /// O aviso da página (abrindo, o combate que não abre ou não começou) e o erro do desenho.
         pub const NOTICE: &str = "jogador-aviso";
         pub const ERROR: &str = "jogador-erro";
+        /// O aviso discreto: sem tempo real, ou a última conferência que não deu certo.
+        pub const NET_NOTE: &str = "jogador-rede";
         /// Quem olha: só assiste, ou ainda não tem peça.
         pub const SEAT: &str = "jogador-lugar";
         /// A peça escolhida, em texto, e o número do Tick.
