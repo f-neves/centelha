@@ -129,8 +129,13 @@ fn source_problems(rel: &str, text: &str) -> Vec<String> {
     found
 }
 
+/// O comprovante de que a conferência passou: só [`check`] o faz, e a montagem dos pacotes o exige (`site.rs`). Tirar a
+/// chamada de lá não compila.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Checked(());
+
 /// Confere o `Cargo.toml` da raiz e todos os `.rs` e `Cargo.toml` de `crates/`.
-pub(crate) fn check(root: &Path) -> Result<(), String> {
+pub(crate) fn check(root: &Path) -> Result<Checked, String> {
     let mut found = Vec::new();
     let mut seen = Vec::new();
     let mut files = vec![root.join("Cargo.toml")];
@@ -179,7 +184,7 @@ pub(crate) fn check(root: &Path) -> Result<(), String> {
     found.sort();
     found.dedup();
     if found.is_empty() {
-        Ok(())
+        Ok(Checked(()))
     } else {
         Err(found.join("\n"))
     }
@@ -304,6 +309,7 @@ mod tests {
         for bad in [
             "prova = []",
             "x = { features = [\"prova\"] }",
+            "prova.workspace = true",
             "y = [\"centelha-grid-view/prova\"]",
         ] {
             assert!(!manifest_ok("crates/x/Cargo.toml", bad), "{bad}");
@@ -334,7 +340,7 @@ mod tests {
             }
         };
         build();
-        assert_eq!(check(&root), Ok(()));
+        assert_eq!(check(&root), Ok(Checked(())));
         // o que não devia estar em arquivo nenhum
         for (rel, text) in [
             ("crates/outro/src/lib.rs", GOOD),
