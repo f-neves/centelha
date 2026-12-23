@@ -76,6 +76,15 @@ export function textoVirar(peca, direcao) {
   return JSON.stringify({ v: 1, tipo: "virar", peca, direcao });
 }
 
+/**
+ * O passo com as peças de jogador no nome do jogador `n`: as fixtures as dão aos jogadores 7 e 8, que a mesa da prova
+ * não tem, e o banco recusa a peça de quem não é da mesa.
+ */
+export function comDono(texto, n) {
+  const i = JSON.parse(texto);
+  return i.tipo === "por" && typeof i.corpo.dono === "number" ? JSON.stringify({ ...i, corpo: { ...i.corpo, dono: n } }) : texto;
+}
+
 export function lerPasso(pastaFixtures, arquivo) {
   const d = JSON.parse(readFileSync(`${pastaFixtures}/cenario/${arquivo}`, "utf8"));
   return { texto: JSON.stringify(d.intencao), papel: d.papel, resposta: d.resposta };

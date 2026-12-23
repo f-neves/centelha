@@ -11,11 +11,12 @@ O que o Centelha em Rust põe no projeto do Supabase, só em acréscimo ao site 
 - `migracoes/grid-jogador-abrir.sql`: o jogador ganha o número dele ao abrir o combate. Com volta e confere. Sempre depois de `grid-jogador.sql`, que, aplicado de novo, traz de volta a função antiga.
 - `migracoes/grid-combates.sql`: a lista dos combates da mesa (a do Mestre e a dos jogadores) e o teto de mapas e de combates por mesa. Com volta e confere. Só precisa de `grid-mesa.sql`.
 - `migracoes/grid-encerrar.sql`: encerrar e reabrir um combate, e o teto de 100 abertos e 1000 no total. Com volta e confere. Sempre depois de `grid-combates.sql`, que, aplicado de novo, traz de volta três funções antigas.
+- `migracoes/grid-dono.sql`: a peça nova de um jogador só entra se ele é da mesa. Com volta e confere. Depois de `grid-jogador.sql`.
 - `migracoes/grid-vista.sql`: o banco da vista dos jogadores (ADR 0018): a chave do combate, a vista, os lotes e a política do canal. `grid-vista-volta.sql` desfaz (antes do `grid-mesa-volta.sql`); `grid-vista-confere.sql` confere. Depois do `grid-mesa.sql`.
 - `tests/`: a prova. `rodar.sh` roda tudo num Postgres vazio (`PGHOST`, `PGPORT`, `PGUSER` e `PGPASSWORD` no ambiente; recria o banco `grid_teste`). Local: qualquer Postgres 15 ou mais novo. No CI, o job `Banco da mesa`.
   - `apoio.sql`: o molde do site (`mesas`, `mesa_membros`, `personagens`) e do Supabase (`auth.uid()`, os papéis e os privilégios padrão do esquema `public`). Não é o esquema do site: só o que as tabelas novas usam.
   - `catalogo.sql`: o resumo md5 do catálogo do site. Tem de ser o mesmo antes e depois da migração e do desfazer.
-  - `banco.sql`, `vista.sql`, `aparencia.sql`, `anotacao.sql`, `mapa_jogadores.sql`, `jogador.sql`, `abrir_jogador.sql`, `combates.sql`, `encerrar.sql`, `fila.sh`, `fila_vista.sh`, `fila_jogador.sh`, `fila_abrir.sh`, `fila_teto.sh` e `fila_encerrar.sh`: as provas. O `apoio.sql` traz também um `realtime` de mentira (só a lógica das políticas; o servidor do Realtime fica para a prova real).
+  - `banco.sql`, `vista.sql`, `aparencia.sql`, `anotacao.sql`, `mapa_jogadores.sql`, `jogador.sql`, `abrir_jogador.sql`, `combates.sql`, `encerrar.sql`, `dono.sql`, `fila.sh`, `fila_vista.sh`, `fila_jogador.sh`, `fila_abrir.sh`, `fila_teto.sh` e `fila_encerrar.sh`: as provas. O `apoio.sql` traz também um `realtime` de mentira (só a lógica das políticas; o servidor do Realtime fica para a prova real).
 
 ## Aplicar no projeto real
 
@@ -25,7 +26,7 @@ O `ref` é o do projeto de hoje. A migração é idempotente e roda numa transa�
 
 ## Ordem no projeto real
 
-Depois do merge, e só depois do aval do autor: `grid-mesa.sql` (já está), `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-mapa-jogadores.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql` e, por último, a função nova (`mesa-intencao`), num projeto com o segredo `MESA_ORIGENS` (o `LEIA-ME.md` da função diz como). A função nova grava eventos de versão 2 e chama as funções de `grid-mapa-jogadores.sql`: sem as migrações antes dela, nem abrir o combate funciona. A função de antes segue funcionando com elas aplicadas. Antes de cada passo, `grid-*-confere.sql` com `--read-only`; antes da função, `functions list` (só leitura) e a construção a partir de um tronco limpo do dia.
+Depois do merge, e só depois do aval do autor: `grid-mesa.sql` (já está), `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-mapa-jogadores.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, a função nova (`mesa-intencao`), num projeto com o segredo `MESA_ORIGENS` (o `LEIA-ME.md` da função diz como), e, logo depois dela, `grid-dono.sql` (com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar). A função nova grava eventos de versão 2 e chama as funções de `grid-mapa-jogadores.sql`: sem as migrações antes dela, nem abrir o combate funciona. A função de antes segue funcionando com elas aplicadas. Antes de cada passo, `grid-*-confere.sql` com `--read-only`; antes da função, `functions list` (só leitura) e a construção a partir de um tronco limpo do dia.
 
 ## Limites conhecidos do canal dos jogadores
 

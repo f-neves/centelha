@@ -217,8 +217,8 @@ export function lerFixture(caminho: string): any {
 
 export const MAPA_TEXTO = Deno.readTextFileSync(new URL("mapa.json", FIXTURES));
 
-/** Uma mesa de teste (o Mestre, um segundo Mestre e dois jogadores) com o mapa das fixtures. */
-export async function novaMesa(mapaTexto = MAPA_TEXTO): Promise<{ mesa: string; mapa: string }> {
+/** Uma mesa de teste com o mapa das fixtures, dois Mestres e dois jogadores, que têm o N das fixtures (7 e 8), ou nenhum ainda (`comN` falso). */
+export async function novaMesa(mapaTexto = MAPA_TEXTO, comN = true): Promise<{ mesa: string; mapa: string }> {
   const mesa = crypto.randomUUID();
   const mapa = crypto.randomUUID();
   await restOk("/mesas", { method: "POST", body: JSON.stringify([{ id: mesa, nome: "teste", mestre_id: U.mestre }]) });
@@ -235,6 +235,10 @@ export async function novaMesa(mapaTexto = MAPA_TEXTO): Promise<{ mesa: string; 
     method: "POST",
     body: JSON.stringify([{ id: mapa, mesa_id: mesa, nome: "sala", texto: mapaTexto, criado_por: U.mestre }]),
   });
+  if (comN) {
+    await sql(`insert into public.grid_jogador (mesa_id, n, usuario) values
+      ('${mesa}', 7, '${U.jogador}'), ('${mesa}', 8, '${U.jogador2}')`);
+  }
   return { mesa, mapa };
 }
 
