@@ -1,0 +1,124 @@
+//! A criatura do bestiário entra pelo id, os números da peça saem. O alcance é o gravado na fonte, ataque a ataque: às
+//! vezes é número do autor, e não o da fórmula. Vale a forma principal da criatura.
+
+use std::sync::OnceLock;
+
+use centelha_data::bestiary::{AttackClass, Timing};
+use centelha_engine::creature::lifted_weight;
+use centelha_engine::sheet::overhead_lift;
+use centelha_engine::ticks::{BookLine, creature_line};
+use serde_json::{Map, Value, json};
+
+use crate::piece::{
+    Paces, PieceAttack, PieceError, PieceNumbers, Tables, WithoutReach, answer, centimeters, kilos,
+    tables, whole,
+};
+
+/// A tabela que o `build.rs` tira de `content/data/bestiario/`.
+fn bestiary() -> Result<&'static Map<String, Value>, PieceError> {
+    static TABLE: OnceLock<Result<Map<String, Value>, String>> = OnceLock::new();
+    TABLE
+        .get_or_init(|| {
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/criaturas.json")))
+                .map_err(|e| e.to_string())
+        })
+        .as_ref()
+        .map_err(|e| PieceError::Tables(e.clone()))
+}
+
+/// Os ids do bestiário, em ordem.
+pub fn ids() -> Result<impl Iterator<Item = &'static str>, PieceError> {
+    Ok(bestiary()?.keys().map(String::as_str))
+}
+
+/// A peça de uma criatura, no mesmo JSON da peça de uma ficha.
+pub fn from_creature_id(id: &str) -> String {
+    answer(&tables().and_then(|t| t.creature(id)))
+}
+
+impl Tables {
+    /// Os números da peça de uma criatura.
+    pub fn creature(&self, id: &str) -> Result<PieceNumbers, PieceError> {
+        let c = bestiary()?.get(id).ok_or(PieceError::UnknownCreature)?;
+        let number = |k: &'static str| {
+            c.get(k)
+                .and_then(Value::as_f64)
+                .ok_or(PieceError::Missing(k))
+        };
+        let text = |k: &str| c.get(k).and_then(Value::as_str).unwrap_or_default();
+        let pace = |i: usize| {
+            c.pointer(&format!("/passos/{i}"))
+                .and_then(Value::as_f64)
+                .ok_or(PieceError::Missing("passos"))
+                .and_then(|m| centimeters(m, "passos"))
+        };
+        let rules = self.sheet.rules();
+        let lifted = match c.get("kg").and_then(Value::as_f64) {
+            None => 0.0,
+            Some(kg) => lifted_weight(
+                rules,
+                kg,
+                number("forca")?,
+                number("halterofilismo")?,
+                number("musculatura")?,
+            ),
+        };
+        Ok(PieceNumbers {
+            wits: whole(number("raciocinio")?, "Raciocínio")?,
+            alertness: whole(number("prontidao")?, "Prontidão")?,
+            dexterity: whole(number("destreza")?, "Destreza")?,
+            paces: Paces {
+                battle: pace(0)?,
+                dash: pace(1)?,
+                run: pace(2)?,
+            },
+            mode: text("modo").to_owned(),
+            support: text("apoio").to_owned(),
+            height: centimeters(number("altura")?, "altura")?.max(1),
+            assumed_height: false,
+            swarm: c.get("enxame") == Some(&Value::Bool(true)),
+            overhead_lift: kilos(overhead_lift(rules, lifted))?,
+            attacks: c
+                .get("ataques")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .map(|a| self.creature_attack(a))
+                .collect::<Result<_, _>>()?,
+        })
+    }
+
+    fn creature_attack(&self, a: &Value) -> Result<PieceAttack, PieceError> {
+        let text = |k: &str| a.get(k).and_then(Value::as_str);
+        let line = match text("arma") {
+            Some(id) => self
+                .weapons
+                .iter()
+                .find(|w| w.id == id)
+                .and_then(|w| Some((w, w.stats.as_ref()?)))
+                .map(|(w, stats)| json!({"id": id, "nome": w.name, "ticks": stats.ticks}))
+                .map_or(Ok(None), |w| self.weapon_line(&w))?,
+            None => Some(natural_line(a)?),
+        };
+        let reach = match a.get("alcance").and_then(Value::as_f64) {
+            Some(m) => Ok(centimeters(m, "alcance")?),
+            None if line.is_some_and(|l| l.ranged) => Err(WithoutReach::Ranged),
+            None => Err(WithoutReach::Unknown),
+        };
+        Ok(PieceAttack {
+            name: text("nome").unwrap_or_default().to_owned(),
+            line,
+            reach,
+        })
+    }
+}
+
+/// A linha de um ataque natural: o `pgr` e a classe da fonte.
+fn natural_line(a: &Value) -> Result<BookLine, PieceError> {
+    let bad = PieceError::BadNumber("Velocidade do ataque");
+    let field = |k: &str| a.get(k).cloned().unwrap_or(Value::Null);
+    let timing: Timing = serde_json::from_value(field("pgr")).map_err(|_| bad.clone())?;
+    let class: Option<AttackClass> =
+        serde_json::from_value(field("classe")).map_err(|_| bad.clone())?;
+    creature_line(&timing, class).map_err(|_| bad)
+}

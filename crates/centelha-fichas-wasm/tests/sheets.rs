@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 
 use centelha_engine::sheet::overhead_lift;
-use centelha_fichas_wasm::piece::{MAX_SHEET_BYTES, Tables, from_sheet_json};
+use centelha_fichas_wasm::piece::{
+    BASE_RADIUS_CM, DEFAULT_HEIGHT_CM, MAX_SHEET_BYTES, Tables, from_sheet_json,
+};
 use serde_json::{Value, json};
 
 fn sheets() -> Vec<Value> {
@@ -24,6 +26,14 @@ fn sheets() -> Vec<Value> {
 
 fn ask(sheet: &Value) -> Value {
     serde_json::from_str(&from_sheet_json(&sheet.to_string())).unwrap()
+}
+
+fn warned(n: &Value, code: &str) -> bool {
+    n["avisos"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|a| a["codigo"] == code)
 }
 
 #[test]
@@ -97,24 +107,24 @@ fn the_piece_has_the_numbers_the_site_shows() {
             count("com régua");
         }
         let ranged = matches!(site["classe"].as_str(), Some("distancia" | "arremesso"));
-        assert_eq!(
-            attack["distancia"].as_bool().unwrap(),
-            ranged && !attack["regua"].is_null(),
-            "{id}"
-        );
+        assert_eq!(attack["distancia"], ranged, "{id}: {n}");
+        // A arma criada à mão pode não dizer a classe, e sem ela não há conta: o Mestre recebe o aviso.
+        let unknown = site["classe"].is_null();
+        assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
+        assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{id}: {n}");
+        if unknown {
+            count("arma sem classe");
+        }
         if ranged {
             count("a distância");
         }
-        count(if n["altura"].is_null() {
-            "sem altura"
+        assert_eq!(int(&n["raio"]), f64::from(BASE_RADIUS_CM), "{id}");
+        if warned(&n, "altura_padrao") {
+            assert_eq!(int(&n["altura"]), f64::from(DEFAULT_HEIGHT_CM), "{id}");
+            count("sem altura");
         } else {
-            "com altura"
-        });
-        assert_eq!(
-            attack["alcance"].is_null(),
-            n["altura"].is_null() || ranged,
-            "{id}: o alcance {n}"
-        );
+            count("com altura");
+        }
     }
     assert!(seen["Atletismo secundário"] < 10, "{seen:?}");
     for (what, min) in [
@@ -122,6 +132,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
         ("a distância", 5),
         ("com altura", 1),
         ("sem altura", 1),
+        ("arma sem classe", 1),
         ("forma gravada", 60),
         ("Atletismo secundário", 1),
     ] {
@@ -168,12 +179,15 @@ fn the_height_comes_from_the_body_or_from_the_text() {
     ] {
         v["corpo"] = body;
         v["id"]["altura"] = json!(text);
+        let n = t.piece(&v).unwrap();
         assert_eq!(
-            t.piece(&v).unwrap().height,
-            expected,
+            n.assumed_height,
+            expected.is_none(),
             "{} {text}",
             v["corpo"]
         );
+        assert_eq!(n.height, expected.unwrap_or(DEFAULT_HEIGHT_CM), "{text}");
+        assert_eq!(warned(&ask(&v), "altura_padrao"), expected.is_none());
     }
 }
 

@@ -14,6 +14,12 @@ centelha-data = { path = "../centelha-data" }
 centelha-engine = { path = "../centelha-engine" }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
 
+[build-dependencies]
+serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order"] }
+
+[dev-dependencies]
+centelha-grid = { path = "../centelha-grid" }
+
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = { workspace = true }
 

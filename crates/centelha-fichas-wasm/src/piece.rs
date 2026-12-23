@@ -1,4 +1,4 @@
-//! A ficha entra, os números da peça saem.
+//! A ficha ou a criatura entra, os números da peça saem.
 
 use std::fmt;
 use std::sync::OnceLock;
@@ -21,17 +21,22 @@ const MAX_WHOLE: f64 = 1_000_000.0;
 /// Em metros.
 const MAX_HEIGHT: f64 = 10.0;
 
+/// O raio da base de toda peça, em centímetros. Provisório: o livro ainda não diz a base de cada Tamanho.
+pub const BASE_RADIUS_CM: u32 = 25;
+/// A altura da peça cuja ficha não diz a sua, em centímetros. Provisória, como o raio.
+pub const DEFAULT_HEIGHT_CM: u32 = 170;
+
 macro_rules! content {
     ($file:literal) => {
-        include_str!(concat!("../../../content/data/", $file))
+        include_str!(concat!(env!("OUT_DIR"), "/", $file))
     };
 }
 
 /// As tabelas do livro que as contas leem.
 #[derive(Debug)]
 pub struct Tables {
-    sheet: SheetTables,
-    weapons: Vec<Weapon>,
+    pub(crate) sheet: SheetTables,
+    pub(crate) weapons: Vec<Weapon>,
     reach: ReachRules,
 }
 
@@ -46,6 +51,8 @@ pub enum PieceError {
     Missing(&'static str),
     /// Um número quebrado, negativo ou grande demais.
     BadNumber(&'static str),
+    /// O bestiário não tem a criatura.
+    UnknownCreature,
     /// O catálogo embutido não abre (não acontece com o conteúdo conferido).
     Tables(String),
 }
@@ -58,6 +65,7 @@ impl PieceError {
             Self::NotASheet => "ficha_invalida",
             Self::Missing(_) => "ficha_incompleta",
             Self::BadNumber(_) => "ficha_numero_invalido",
+            Self::UnknownCreature => "criatura_desconhecida",
             Self::Tables(_) => "tabelas_invalidas",
         }
     }
@@ -70,6 +78,7 @@ impl fmt::Display for PieceError {
             Self::NotASheet => f.write_str("o texto não é uma ficha"),
             Self::Missing(what) => write!(f, "a ficha não tem {what}"),
             Self::BadNumber(what) => write!(f, "o número de {what} não serve"),
+            Self::UnknownCreature => f.write_str("o bestiário não tem esta criatura"),
             Self::Tables(e) => write!(f, "as tabelas não abrem: {e}"),
         }
     }
@@ -85,14 +94,23 @@ pub struct Paces {
     pub run: u32,
 }
 
-/// O ataque com o que está na mão.
+/// Por que um ataque sai sem alcance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WithoutReach {
+    /// Tiro, arremesso ou sopro: não é corpo a corpo.
+    Ranged,
+    /// Corpo a corpo, mas falta o dado: o Mestre é que sabe.
+    Unknown,
+}
+
+/// Um ataque da peça.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceAttack {
     pub name: String,
     /// A linha do livro; sem ela quando a arma editada não tem linha na tabela.
     pub line: Option<BookLine>,
-    /// O alcance de borda a borda, em centímetros; sem ele no tiro, no arremesso, e na ficha sem altura.
-    pub reach: Option<u32>,
+    /// O alcance de borda a borda, em centímetros.
+    pub reach: Result<u32, WithoutReach>,
 }
 
 /// O que a peça pede.
@@ -102,11 +120,19 @@ pub struct PieceNumbers {
     pub alertness: u32,
     pub dexterity: u32,
     pub paces: Paces,
-    /// A altura em centímetros, se a ficha a diz.
-    pub height: Option<u32>,
+    /// O deslocamento de onde os passos vêm: `terra`, `voo` ou `nado`.
+    pub mode: String,
+    /// `bipede`, `quadrupede` ou `outro`.
+    pub support: String,
+    /// Em centímetros, no mínimo 1 (o Grid não aceita a peça sem altura).
+    pub height: u32,
+    /// A ficha não diz a altura, e entrou a [`DEFAULT_HEIGHT_CM`].
+    pub assumed_height: bool,
+    /// O enxame: a altura e o alcance da fonte são os de um indivíduo só.
+    pub swarm: bool,
     /// O peso que levanta acima da cabeça, em quilos inteiros (para baixo).
     pub overhead_lift: u32,
-    pub attack: PieceAttack,
+    pub attacks: Vec<PieceAttack>,
 }
 
 impl Tables {
@@ -154,28 +180,30 @@ impl Tables {
             dash: centimeters(terms.movement.dash.result, "Arranque")?,
             run: centimeters(terms.movement.run.result, "Corrida")?,
         };
-        let height = height(self.sheet.catalog(), sheet);
-        let lift = js::max(0.0, strength_numbers(&self.sheet, sheet).overhead).floor();
+        let written = height(self.sheet.catalog(), sheet)
+            .map(|h| centimeters(h, "altura"))
+            .transpose()?;
+        let height = written.unwrap_or(DEFAULT_HEIGHT_CM).max(1);
         Ok(PieceNumbers {
             wits,
             alertness,
             dexterity,
             paces,
-            height: height.map(|h| centimeters(h, "altura")).transpose()?,
-            overhead_lift: whole(lift, "levantar acima da cabeça")?,
-            attack: self.attack(sheet, height)?,
+            mode: "terra".into(),
+            support: "bipede".into(),
+            height,
+            assumed_height: written.is_none(),
+            swarm: false,
+            overhead_lift: kilos(strength_numbers(&self.sheet, sheet).overhead)?,
+            attacks: vec![self.attack(sheet, f64::from(height) / 100.0)?],
         })
     }
 
-    fn attack(&self, sheet: &Value, height: Option<f64>) -> Result<PieceAttack, PieceError> {
+    fn attack(&self, sheet: &Value, height: f64) -> Result<PieceAttack, PieceError> {
         let hands = sheet_numbers(&self.sheet, sheet).hands;
         let weapon = &hands.attack_weapon;
         let text = |k: &str| weapon.get(k).and_then(Value::as_str);
-        let line = match weapon_line(self.sheet.rules(), &self.weapons, weapon) {
-            Ok(line) => Some(line),
-            Err(TickError::NoBookLine) => None,
-            Err(_) => return Err(PieceError::BadNumber("Velocidade da arma")),
-        };
+        let line = self.weapon_line(weapon)?;
         let blow = if text("id") == Some("desarmado") {
             ReachBlow::Unarmed
         } else {
@@ -190,18 +218,28 @@ impl Tables {
         };
         let body = ReachBody {
             support: Some("bipede"),
-            height,
+            height: Some(height),
             length: None,
         };
         let reach = match self.reach.attack(&body, blow) {
-            Ok(m) => Some(centimeters(m, "alcance")?),
-            Err(NoReach::Ranged | NoReach::NoMeasure | NoReach::UnknownWeapon) => None,
+            Ok(m) => Ok(centimeters(m, "alcance")?),
+            Err(NoReach::Ranged) => Err(WithoutReach::Ranged),
+            Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),
         };
         Ok(PieceAttack {
             name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
         })
+    }
+
+    /// A linha do livro de uma arma, ou `None` na arma editada que a tabela não tem.
+    pub(crate) fn weapon_line(&self, weapon: &Value) -> Result<Option<BookLine>, PieceError> {
+        match weapon_line(self.sheet.rules(), &self.weapons, weapon) {
+            Ok(line) => Ok(Some(line)),
+            Err(TickError::NoBookLine) => Ok(None),
+            Err(_) => Err(PieceError::BadNumber("Velocidade da arma")),
+        }
     }
 }
 
@@ -216,8 +254,13 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
 }
 
 /// Metros em centímetros inteiros. O passo da ficha tem no máximo duas casas; o que sobra é o erro da conta em `f64`.
-fn centimeters(meters: f64, what: &'static str) -> Result<u32, PieceError> {
+pub(crate) fn centimeters(meters: f64, what: &'static str) -> Result<u32, PieceError> {
     whole(js::round(meters * 100.0), what)
+}
+
+/// Quilos inteiros, para baixo; o negativo é zero.
+pub(crate) fn kilos(kg: f64) -> Result<u32, PieceError> {
+    whole(js::max(0.0, kg).floor(), "levantar acima da cabeça")
 }
 
 #[expect(
@@ -225,7 +268,7 @@ fn centimeters(meters: f64, what: &'static str) -> Result<u32, PieceError> {
     clippy::cast_sign_loss,
     reason = "o valor já foi conferido: inteiro, de 0 a MAX_WHOLE"
 )]
-fn whole(v: f64, what: &'static str) -> Result<u32, PieceError> {
+pub(crate) fn whole(v: f64, what: &'static str) -> Result<u32, PieceError> {
     if (0.0..=MAX_WHOLE).contains(&v) && v.fract() == 0.0 {
         Ok(v as u32)
     } else {
@@ -233,44 +276,83 @@ fn whole(v: f64, what: &'static str) -> Result<u32, PieceError> {
     }
 }
 
-/// A resposta em JSON: os números, ou `{"erro": código, "detalhe": frase}`.
-pub fn from_sheet_json(text: &str) -> String {
+/// As tabelas embutidas, abertas uma vez.
+pub(crate) fn tables() -> Result<&'static Tables, PieceError> {
     static TABLES: OnceLock<Result<Tables, PieceError>> = OnceLock::new();
+    TABLES
+        .get_or_init(Tables::embedded)
+        .as_ref()
+        .map_err(Clone::clone)
+}
+
+/// A peça de uma ficha, no JSON de [`answer`].
+pub fn from_sheet_json(text: &str) -> String {
     let numbers = || {
         if text.len() > MAX_SHEET_BYTES {
             return Err(PieceError::TooLong);
         }
         let sheet: Value = serde_json::from_str(text).map_err(|_| PieceError::NotASheet)?;
-        TABLES
-            .get_or_init(Tables::embedded)
-            .as_ref()
-            .map_err(Clone::clone)?
-            .piece(&sheet)
+        tables()?.piece(&sheet)
     };
-    match numbers() {
-        Ok(n) => to_json(&n),
+    answer(&numbers())
+}
+
+/// A resposta em JSON: os números com os avisos ao Mestre, ou `{"erro": código, "detalhe": frase}`.
+pub(crate) fn answer(numbers: &Result<PieceNumbers, PieceError>) -> String {
+    match numbers {
+        Ok(n) => to_json(n),
         Err(e) => json!({"v": 1, "erro": e.code(), "detalhe": e.to_string()}),
     }
     .to_string()
 }
 
 fn to_json(n: &PieceNumbers) -> Value {
-    let a = &n.attack;
+    let attacks = n.attacks.iter().map(|a| {
+        json!({
+            "nome": a.name,
+            "regua": a.line.map(|l| [l.windup, l.blow, l.recovery]),
+            "distancia": a.reach == Err(WithoutReach::Ranged),
+            "recarga": a.line.is_some_and(|l| l.reload),
+            "alcance": a.reach.ok(),
+        })
+    });
     json!({
         "v": 1,
         "raciocinio": n.wits,
         "prontidao": n.alertness,
         "destreza": n.dexterity,
         "passos": {"batalha": n.paces.battle, "arranque": n.paces.dash, "corrida": n.paces.run},
+        "raio": BASE_RADIUS_CM,
         "altura": n.height,
-        "apoio": "bipede",
+        "apoio": n.support,
         "fah": n.overhead_lift,
-        "ataques": [{
-            "nome": a.name,
-            "regua": a.line.map(|l| [l.windup, l.blow, l.recovery]),
-            "distancia": a.line.is_some_and(|l| l.ranged),
-            "recarga": a.line.is_some_and(|l| l.reload),
-            "alcance": a.reach,
-        }],
+        "ataques": attacks.collect::<Vec<_>>(),
+        "avisos": warnings(n),
     })
+}
+
+/// O que a peça não sabe e o Mestre precisa decidir.
+fn warnings(n: &PieceNumbers) -> Vec<Value> {
+    let mut out = Vec::new();
+    if n.assumed_height {
+        out.push(json!({"codigo": "altura_padrao"}));
+    }
+    if n.swarm {
+        out.push(json!({"codigo": "corpo_de_um_individuo"}));
+    }
+    if n.mode != "terra" {
+        out.push(json!({"codigo": "passos_de_outro_modo", "modo": n.mode}));
+    }
+    if n.attacks.is_empty() {
+        out.push(json!({"codigo": "sem_ataque"}));
+    }
+    for a in &n.attacks {
+        if a.reach == Err(WithoutReach::Unknown) {
+            out.push(json!({"codigo": "ataque_sem_alcance", "ataque": a.name}));
+        }
+        if a.line.is_none() {
+            out.push(json!({"codigo": "ataque_sem_regua", "ataque": a.name}));
+        }
+    }
+    out
 }

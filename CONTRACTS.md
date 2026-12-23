@@ -18,6 +18,7 @@ centelha-grupo     (o pacote da aba Grupo da mesa, ADR 0010)
 centelha-escudo    (o pacote do Escudo do mestre, na página mesa/, ADR 0010)
 centelha-preferencias (o pacote da página configuracoes/, de todo leitor; tarefa 105)
 centelha-mesa-wasm (o motor da mesa em WebAssembly para a função do servidor, ADR 0017; depende do centelha-grid só no wasm32)
+centelha-fichas-wasm (os números de uma peça, da ficha ou do bestiário, em WebAssembly para a função do servidor; depende de centelha-data e centelha-engine)
 centelha-mesa-combate (o pacote da página mesa/combate/, a mesa do Mestre e a rede dela; depende do centelha-grid-view (feature mestre, e web no wasm32), do centelha-mesa-rede, do centelha-grid, do centelha-supabase e do serde_json; tarefas 135 e 136)
 centelha-mesa-rede (a rede comum às páginas do combate, a do Mestre e a do jogador: a sessão, o endereço, o canal e o socket; depende do centelha-grid-view (feature mesa), do centelha-supabase e do serde_json; tarefa 145)
 centelha-mesa-jogador (o pacote da página mesa/jogador/, o combate do lado do jogador; depende do centelha-grid-view (feature jogador, e web no wasm32), do centelha-mesa-rede, do centelha-supabase e do serde_json; nunca da feature mestre; tarefa 145)
@@ -36,6 +37,7 @@ xtask              (sozinho; não é dependência de ninguém)
 - Os pacotes por aba (ADR 0010), `centelha-criaturas` (PR 314), `centelha-grupo` (PR 315) e `centelha-escudo` (PR 318), e o `centelha-preferencias` (PR 333, a página `configuracoes/`), são `cdylib` e `rlib` e dependem só de `centelha-conta-api`, `centelha-telas` (e, nas Criaturas e no Escudo, `centelha-supabase`), mais `wasm-bindgen` e `wasm-bindgen-futures` `=0.4.80`. Nunca de Leptos nem de `centelha-engine`. O `centelha-conta` depende de `centelha-conta-api`, `centelha-supabase` e `centelha-telas`. O `centelha-telas` usa `centelha-engine`, `centelha-data` e `centelha-ficha-card` só como dependências de desenvolvimento (testes de paridade).
 - `centelha-grid` (ADR 0015) depende só de `centelha-engine`, `centelha-data` e bibliotecas sem IO (hoje `twox-hash`). Nunca de `web-sys`, Leptos, `centelha-supabase` ou relógio. O `centelha-engine` nunca depende dele. Enquanto o ADR 0015 for proposta, nenhum crate do workspace depende do `centelha-grid`. Previstos no ADR 0015, sem contrato ainda: a tela do Grid (`centelha-grid-view`, que dependerá do `centelha-grid` e será usada pelo `centelha-web`) e a compilação do mapa (`centelha-grid-mapa`).
 - `centelha-mesa-wasm` (ADR 0017) é `cdylib` e `rlib` e depende só do `centelha-grid` e do `wasm-bindgen`, os dois só no `wasm32` (no nativo o crate fica vazio). É a cola da função do servidor, no lugar do `centelha-grid-wasm` que o ADR 0015 previa. Nunca de `web-sys`, `js-sys`, Leptos ou `centelha-supabase`.
+- `centelha-fichas-wasm` é `cdylib` e `rlib` e depende só de `centelha-data`, `centelha-engine` e `serde_json` (no `wasm32`, também do `wasm-bindgen`). O `centelha-grid` é dependência de teste, para conferir que o leitor dele aceita o corpo de toda criatura. Nunca de `web-sys`, Leptos ou `centelha-supabase`.
 - Nenhuma dependência circular. Um crate de interface (`web`, `app`, e a tela do Grid quando existir) nunca refaz uma conta que o `engine` ou o `grid` já faz.
 
 ## Regras de todos os crates
@@ -515,6 +517,20 @@ Framework e versões: ADR 0003 (Leptos com ilhas; site estático gerado por nós
 
 **Prova:** `tools/mesa/fixtures.mjs` passa as fixtures da mesa pelo WebAssembly e confere cada resposta, byte a byte, no Node e no Deno (job `Site`).
 
+## centelha-fichas-wasm
+
+**Faz:** tira da ficha de um personagem, ou de uma criatura do bestiário, os números que a peça do Grid pede. Fica à parte do módulo da mesa: só quem põe uma peça o carrega. A função do servidor ainda não o usa.
+
+**Expõe** (no `wasm32`, pelo `wasm-bindgen`): `numeros_da_ficha(ficha_json)`, nas duas formas da ficha, e `numeros_da_criatura(id)`. As duas devolvem o mesmo JSON: `{"v": 1, "raciocinio", "prontidao", "destreza", "passos": {"batalha", "arranque", "corrida"}, "raio", "altura", "apoio", "fah", "ataques": [{"nome", "regua", "distancia", "recarga", "alcance"}], "avisos"}`, com as medidas em centímetros, ou `{"v": 1, "erro", "detalhe"}`. Os códigos de erro são `ficha_longa_demais`, `ficha_invalida`, `ficha_incompleta`, `ficha_numero_invalido`, `criatura_desconhecida` e `tabelas_invalidas`.
+
+**Os avisos** são o que a peça não sabe e o Mestre decide: `altura_padrao`, `passos_de_outro_modo` (com `modo`), `sem_ataque`, `ataque_sem_alcance` e `ataque_sem_regua` (com `ataque`), e `corpo_de_um_individuo` (o enxame).
+
+**Os valores provisórios** moram em `piece.rs`: `BASE_RADIUS_CM` (25) e `DEFAULT_HEIGHT_CM` (170).
+
+**Monta:** `cargo xtask fichas` grava em `target/fichas/pkg/`. O `build.rs` tira de `content/data/` as tabelas embutidas a cada compilação. O teto fica em `tools/ci/tetos-fichas.json`.
+
+**Prova:** `tools/mesa/fichas.mjs`, no Node e no Deno, contra as respostas do nativo (`tests/fixtures/pecas.json`).
+
 ## centelha-mesa-combate
 
 **Faz:** o pacote WebAssembly da página `mesa/combate/` (tarefas 135 e 136): a mesa de verdade do lado do Mestre, com o desenho do Grid e o estado pelo `Board` do motor, e a rede (a função `mesa-intencao`, a leitura do banco e o canal do combate). Só essa página o baixa, por `import()`; a `grid/` de demonstração segue com o pacote dela (`centelha_grid`, teto de 288.000 B), sem o módulo da mesa.
@@ -706,6 +722,7 @@ Só `for select` (ninguém envia em `combate:`) e restrita ao padrão do nosso t
 - `cargo xtask site` (entra com a tarefa 001): monta `dist/` chamando o gerador do `centelha-web`, o build do WebAssembly, o `wasm-bindgen` e o `wasm-opt` como programas, nas versões do ADR 0003. O `xtask` continua sem dependências externas. Em release, o `cargo build` de todo pacote WebAssembly (o comum, o da ficha e os que entrarem em `PACKAGES`, o do bestiário inclusive) leva `CARGO_PROFILE_RELEASE_OPT_LEVEL=z`, definida só no processo desse build; o gerador, o perfil dev e o `--dev` ficam como estão (tarefas 067 e 068, PRs 203 e 208). O ganho é de uns 20% com gzip no pacote da ficha e uns 7% no comum (131.180 B contra 140.713 B). Velocidade, com CPU 4x: na ficha, as medianas ficaram de 1,5% a 6,9% mais lentas e as interações abaixo de 100 ms (a pior, 57 ms); no comum, a hidratação não piorou e o filtro de `equipamentos/` e do catálogo de Artes ficou com mediana de 31 a 44 ms (medida repetida com a máquina quieta depois de uma primeira execução ruidosa). O `teto.mjs` mede o tamanho, não o nível de otimização: quem mostra que o pacote saiu com `z` é a tabela de tamanho do job `Site`.
 
 - `cargo xtask mesa`: monta o WebAssembly da mesa para a função do servidor em `target/mesa/pkg/` (crate `centelha-mesa-wasm`), com o `wasm-bindgen` e o `wasm-opt` do site e `opt-level = "z"`; `--dev` sem otimizar e sem o `wasm-opt`, `--out <pasta>` noutro lugar, `--funcao` monta também `target/mesa/funcao/` (a função `mesa-intencao` com o WebAssembly embutido).
+- `cargo xtask fichas`: monta do mesmo jeito o WebAssembly das fichas em `target/fichas/pkg/` (crate `centelha-fichas-wasm`); `--dev` e `--out <pasta>` como no `mesa`.
 
 ## Testes de paridade
 

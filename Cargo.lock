@@ -285,6 +285,7 @@ version = "0.1.0"
 dependencies = [
  "centelha-data",
  "centelha-engine",
+ "centelha-grid",
  "serde_json",
  "wasm-bindgen",
 ]
