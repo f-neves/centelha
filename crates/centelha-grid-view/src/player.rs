@@ -142,7 +142,8 @@ impl Seat {
             .names
             .iter()
             .find(|(n, _)| *n == id)
-            .map(|(_, n)| combat::shown_name(n));
+            .map(|(_, n)| combat::shown_name(n))
+            .filter(|n| !n.is_empty());
         match self.piece(id) {
             Some(p) if mine(p) => format!("Sua peça{}", self.nth(id, &mine)),
             Some(p) if group(p) => format!("Do grupo{}", self.nth(id, &group)),
@@ -357,7 +358,7 @@ mod tests {
         let s = seat("44", Some(7), &[(mine, "Lobo")]);
         assert!(s.label(mine).starts_with("Sua peça"));
         // o aliado, com e sem nome
-        let ally = |names| {
+        let ally = |names: &[(u32, &str)]| {
             let s = seat("32", Some(7), names);
             let id = s
                 .ids()
@@ -369,6 +370,10 @@ mod tests {
         let (id, bare) = ally(&[]);
         assert_eq!(bare, "Aliado");
         assert_eq!(ally(&[(id, "Guia")]).1, "Guia · aliado");
+        // o nome só de caracteres de direção é como nenhum, na peça à vista e no aliado
+        assert_eq!(ally(&[(id, "\u{200f}")]).1, "Aliado");
+        let s = seat("44", Some(7), &[(foe, "\u{200f}\u{202e}")]);
+        assert_eq!(s.label(foe), UNKNOWN);
     }
 
     /// A marca diz onde e quando, com o nome que se conhecia; a fita leva só quem o grupo acompanha.

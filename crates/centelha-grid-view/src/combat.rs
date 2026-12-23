@@ -121,15 +121,31 @@ const NAME_SHOWN: usize = 40;
 
 /// Um nome escrito por uma pessoa (o da peça, o da conta), pronto para ficar no meio de um rótulo: sem os caracteres
 /// invisíveis que mudam a direção do texto vizinho, cortado no tamanho de um rótulo, e isolado quando é de uma escrita da
-/// direita para a esquerda. O que se grava continua como foi escrito; isto é só para mostrar.
+/// direita para a esquerda. O que se grava continua como foi escrito; isto é só para mostrar. Vazio quando não sobra nada
+/// que se veja: quem monta o rótulo trata a peça como sem nome.
 pub fn shown_name(name: &str) -> String {
     let plain = |c: &char| !matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let mut letters = name.chars().filter(plain);
     let mut t: String = letters.by_ref().take(NAME_SHOWN).collect();
+    // os que não se veem sozinhos: os espaços, os de largura zero, os de preencher do coreano e as variações de desenho
+    let unseen = |c: char| {
+        c.is_whitespace()
+            || c.is_control()
+            || matches!(c, '\u{ad}' | '\u{34f}' | '\u{115f}' | '\u{1160}' | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200d}'
+                | '\u{2060}'..='\u{206f}' | '\u{2800}' | '\u{3164}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{ffa0}'
+                | '\u{e0000}'..='\u{e0fff}')
+    };
+    if t.chars().all(unseen) {
+        return String::new();
+    }
     if letters.next().is_some() {
         t.push('…');
     }
-    let leftward = |c: char| matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{feff}');
+    // o hebraico, o árabe e vizinhos, e as escritas de fora do plano básico (o fenício, o adlam)
+    let leftward = |c: char| {
+        matches!(c, '\u{590}'..='\u{8ff}' | '\u{fb1d}'..='\u{fdff}' | '\u{fe70}'..='\u{fefe}'
+        | '\u{10800}'..='\u{10fff}' | '\u{1e800}'..='\u{1efff}')
+    };
     if t.contains(leftward) {
         t = format!("\u{2068}{t}\u{2069}");
     }
@@ -231,7 +247,32 @@ mod tests {
         assert_eq!(shown_name("Lobo\u{202e}oãtipaC\u{2069}"), "LobooãtipaC");
         assert_eq!(shown_name("\u{200f}\u{61c}"), "");
         // a escrita da direita para a esquerda fica, isolada
-        assert_eq!(shown_name("דוד"), "\u{2068}דוד\u{2069}");
+        for name in [
+            "דוד",
+            "\u{10900}\u{10901}",
+            "\u{10fff}",
+            "\u{1e900}\u{1e901}",
+            "\u{1e800}",
+            "\u{1efff}",
+        ] {
+            assert_eq!(shown_name(name), format!("\u{2068}{name}\u{2069}"));
+        }
+        // o vizinho do intervalo não é
+        for name in ["\u{107ff}", "\u{11000}", "\u{1e7ff}", "\u{1f000}"] {
+            assert_eq!(shown_name(name), name);
+        }
+        // o que não se vê é como nenhum nome; no meio de um nome, fica
+        for name in [
+            "",
+            "\u{200f}",
+            " \u{202e} ",
+            "\u{200b}\u{feff}",
+            "\u{3164}",
+            "\u{2800}",
+        ] {
+            assert_eq!(shown_name(name), "", "{name:?}");
+        }
+        assert_eq!(shown_name("a\u{200d}b"), "a\u{200d}b");
         assert_eq!(shown_name(&"é".repeat(40)), "é".repeat(40));
         assert_eq!(shown_name(&"é".repeat(41)), format!("{}…", "é".repeat(40)));
     }

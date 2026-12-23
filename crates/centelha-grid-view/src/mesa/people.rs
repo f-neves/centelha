@@ -129,6 +129,9 @@ mod tests {
         assert_eq!(here, vec![7]);
         t.people_mut().named(4, "");
         assert_eq!(t.label(4), "Peça 4 · escondida");
+        // o nome só de caracteres de direção é como nenhum: sem separador solto
+        t.people_mut().named(4, "\u{200f}\u{202e}");
+        assert_eq!(t.label(4), "Peça 4 · escondida");
         assert_eq!(read_players("null"), None);
     }
 

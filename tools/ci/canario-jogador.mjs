@@ -27,7 +27,7 @@ const MARCAS = [
   // esconder, aliar, revelar, pôr e tirar
   'mesa-esconder', 'mesa-mostrar', 'mesa-aliar', 'mesa-revelar', 'mesa-por-escondida', 'mesa-tirar', ' · escondida', 'aliada, com as intenções',
   // as chamadas
-  'grid_visao_atual', 'grid_eventos_com_avisos', 'grid_anotacoes_do_mestre', 'grid_aparencias_do_mestre', 'grid_mapa?', 'acao=intencao', 'acao=anotacao', 'acao=aparencia',
+  'grid_visao_atual', 'grid_eventos_com_avisos', 'grid_anotacoes_do_mestre', 'grid_aparencias_do_mestre', 'grid_jogadores_da_mesa', 'grid_mapa?', 'acao=intencao', 'acao=anotacao', 'acao=aparencia',
   // a tela
   'centelhaMesa', 'mesa_combate_montar', 'Sem resposta da mesa',
 ];

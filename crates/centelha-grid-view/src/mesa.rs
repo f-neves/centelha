@@ -987,9 +987,10 @@ pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
 /// O rótulo da peça: o número do motor, o jogador dono dela ou o nome que os jogadores veem (`who`), e se ela está escondida ou é aliada (com as intenções à vista do grupo ou não).
 pub fn label(id: u32, who: &str, hidden: bool, ally: Option<bool>) -> String {
     let mut t = format!("Peça {id}");
+    let who = shown_name(who);
     if !who.is_empty() {
         t.push_str(" · ");
-        t.push_str(&shown_name(who));
+        t.push_str(&who);
     }
     if hidden {
         t.push_str(" · escondida");

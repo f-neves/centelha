@@ -2,6 +2,7 @@
 //! `grid_anotacoes_do_mestre` e a tabela `grid_mapa`, pelo PostgREST), e a leitura das respostas. Tudo são dados: quem envia é o `Transport` do cliente do
 //! Supabase (o `fetch` no navegador, uma resposta gravada nos testes).
 
+use centelha_grid_view::combat::shown_name;
 use centelha_grid_view::mesa::{Notice, is_uuid, read_notices};
 use centelha_mesa_rede::endpoint::{Endpoint, JSON, rpc};
 use centelha_mesa_rede::session::{Answer, SESSION_OVER};
@@ -351,7 +352,7 @@ pub fn players_list(players: &Value, accounts: &Value) -> Value {
             .flatten()
             .find(|a| a["id"] == p["usuario"])
             .and_then(|a| a["nome"].as_str())
-            .filter(|n| !n.trim().is_empty())
+            .filter(|n| !shown_name(n).is_empty())
             .map_or_else(|| format!("Jogador {}", p["n"]), str::to_owned)
     };
     players
@@ -396,6 +397,20 @@ mod tests {
             status,
             headers: Vec::new(),
             body: body.to_owned(),
+        }
+    }
+
+    /// A conta sem nome, ou com um que não se vê, aparece pelo número do jogador.
+    #[test]
+    fn an_account_without_a_visible_name_goes_by_its_number() {
+        let players = json!([{ "n": 7, "usuario": "a" }, { "n": 8, "usuario": "b" }]);
+        for name in [json!(null), json!("  "), json!("\u{200f}\u{200b}")] {
+            let accounts = json!([{ "id": "a", "nome": name }, { "id": "b", "nome": "Beto" }]);
+            let list = players_list(&players, &accounts).to_string();
+            assert!(
+                list.contains("Jogador 7") && list.contains("Beto"),
+                "{list}"
+            );
         }
     }
 
