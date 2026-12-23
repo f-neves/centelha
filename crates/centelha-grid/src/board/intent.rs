@@ -11,6 +11,7 @@
 //! intenção atômica [`Intent::OffBeatMove`], que paga o relógio e anda juntos. O Mestre põe a peça noutro lugar
 //! sem caminho por [`Intent::Reposition`], que mantém o tempo dela no relógio.
 
+use std::cmp::Ordering;
 use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +22,7 @@ use crate::clock::{
     Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
 };
 use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening};
-use crate::geometry::{Dir, Point, REACH_MAX, Shape};
+use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::{PathRefusal, Wall, check_path, prefix_free};
@@ -694,14 +695,68 @@ fn along(a: Point, b: Point, j: i64, n: i64) -> Point {
     Point::new(step(a.x(), b.x()), step(a.y(), b.y())).unwrap_or(a)
 }
 
+/// A porta fora da vista como ela barra com folga: sem as pontas encostadas num muro que o jogador vê (`walls`).
+/// Cada ponta sobre o eixo de um muro recua, pela porta, até o primeiro ponto inteiro a 2 cm ou mais dele, a
+/// distância da parada: do outro lado do muro, a folga não alcança a porta. `None` se não sobra porta.
+///
+/// Só vale o muro pelo menos tão grosso quanto a porta: a ponta redonda dela sobra para fora de um muro mais fino,
+/// e ali a folga é o que impede o ponto arredondado de terminar sobre a porta.
+fn trimmed(door: Wall, walls: &[Wall]) -> Option<Wall> {
+    let near = |q: Point| {
+        walls.iter().any(|w| {
+            w.thickness >= door.thickness
+                && dist2_segment_segment(q, q, w.a, w.b).cmp_int(4) == Ordering::Less
+        })
+    };
+    let n = (door.b.x() - door.a.x())
+        .abs()
+        .max((door.b.y() - door.a.y()).abs());
+    let n = i64::from(n);
+    let at = |j: i64| along(door.a, door.b, j, n.max(1));
+    let first = (0..=n).find(|&j| !near(at(j)))?;
+    let last = (0..=n).rev().find(|&j| !near(at(j)))?;
+    (first < last).then(|| Wall {
+        a: at(first),
+        b: at(last),
+        ..door
+    })
+}
+
+/// O eixo com `cm` de folga de cada lado (em dobro na espessura).
+fn thicker(w: Wall, cm: i32) -> Wall {
+    Wall {
+        thickness: w.thickness.saturating_add(2 * cm),
+        ..w
+    }
+}
+
+/// O que barra a rota do jogador sem ele ver, como eixo com espessura.
+struct Bar {
+    what: Bump,
+    /// A peça ou a porta inteira.
+    whole: Wall,
+    /// A parte que barra com folga: a peça inteira, ou a porta sem as pontas encostadas nos muros ([`trimmed`]).
+    loose: Option<Wall>,
+}
+
+impl Bar {
+    /// Os eixos que a rota não pode invadir para ficar a `cm` da que barra: a parte com folga, engordada, e a porta
+    /// inteira, sem folga.
+    fn padded(&self, cm: i32) -> impl Iterator<Item = Wall> + '_ {
+        let door = matches!(self.what, Bump::Wall(_)).then_some(self.whole);
+        self.loose.map(|w| thicker(w, cm)).into_iter().chain(door)
+    }
+}
+
 /// A rota da peça de raio `radius` até o primeiro contato com uma das peças `others` ou das portas `doors` (as que
 /// o jogador não vê), e o que ela esbarrou. Sem contato, a rota inteira e nada.
 ///
 /// O que o jogador não vê barra com 1 cm de folga, pela rota exata (`prefix_free`, em frações, sem arredondar): a
 /// rota bate na peça ou na porta de que o trecho exato passa a menos de 1 cm de encostar, e o esbarrão é a
-/// primeira dessas, em ordem de número (as peças antes das portas), no primeiro passo de 1 cm do eixo mais longo
-/// em que alguma bate. A peça para no ponto inteiro do último passo cujo pedaço exato fica a 2 cm ou mais de
-/// encostar nas que barraram. Como o ponto arredondado sai no máximo 0,71 cm da reta, nem ele nem a reta até ele
+/// que faz a peça parar antes, entre as que batem no primeiro passo de 1 cm do eixo mais longo em que alguma bate
+/// (no empate, a primeira em ordem de número, as peças antes das portas). A peça para no ponto inteiro do último
+/// passo cujo pedaço exato fica a 2 cm ou mais de encostar nela. A folga não atravessa o muro que o jogador vê: a
+/// porta barra com folga sem as pontas encostadas nele ([`trimmed`]), e inteira no contato exato. Como o ponto arredondado sai no máximo 0,71 cm da reta, nem ele nem a reta até ele
 /// chegam a 1 cm do que o jogador não vê, e a parada não depende do que a rota não bateu: a escondida que passa
 /// rente, de um lado ou do outro, ou barra (com a folga) ou não muda nada. A peça parada fica a mais de 1 cm de
 /// encostar, livre para a rota seguinte. O recuo, um passo de cada vez, é só pelos muros `walls` e pelas peças
@@ -721,30 +776,31 @@ fn cut(
     let Some(&start) = route.first() else {
         return whole();
     };
-    // a folga em dobro na espessura: 1 cm de cada lado do eixo é 2 cm a mais
-    let thicker = |w: Wall, cm: i32| Wall {
-        thickness: w.thickness.saturating_add(2 * cm),
-        ..w
-    };
-    // o que barra, como eixo com espessura (a peça é o eixo dela com o diâmetro), em ordem: as peças, depois as portas
-    let bars: Vec<(Bump, Wall, Option<Shape>)> = others
+    // o que barra, em ordem: as peças (o eixo dela com o diâmetro), depois as portas
+    let bars: Vec<Bar> = others
         .iter()
         .filter_map(|&(id, sh)| {
             let (p, q) = sh.axis();
-            Some((
-                Bump::Piece(id),
-                Wall::new(p, q, 2 * sh.radius()).ok()?,
-                Some(sh),
-            ))
+            let whole = Wall::new(p, q, 2 * sh.radius()).ok()?;
+            Some(Bar {
+                what: Bump::Piece(id),
+                whole,
+                loose: Some(whole),
+            })
         })
-        .chain(doors.iter().map(|&(w, wall)| (Bump::Wall(w), wall, None)))
+        .chain(doors.iter().map(|&(w, whole)| Bar {
+            what: Bump::Wall(w),
+            whole,
+            loose: trimmed(whole, walls),
+        }))
         .collect();
-    let (glued, loose): (Vec<_>, Vec<_>) = bars
-        .iter()
-        .partition(|&&(_, bar, _)| !prefix_free(radius, start, start, 0, 1, &[thicker(bar, 1)]));
-    let padded =
-        |cm: i32| -> Vec<Wall> { loose.iter().map(|&&(_, bar, _)| thicker(bar, cm)).collect() };
-    let hit = padded(1);
+    let (glued, loose): (Vec<&Bar>, Vec<&Bar>) = bars.iter().partition(|bar| {
+        let near: Vec<Wall> = bar.padded(1).collect();
+        !prefix_free(radius, start, start, 0, 1, &near)
+    });
+    // de cada uma, os eixos que ela barra com 1 cm de folga
+    let each: Vec<Vec<Wall>> = loose.iter().map(|bar| bar.padded(1).collect()).collect();
+    let hit: Vec<Wall> = each.iter().flatten().copied().collect();
     // o ponto inteiro `j` de `n` do trecho `a-b`, recuado pelo que o jogador vê (até 0,71 cm da reta que já passou)
     let back = |a: Point, b: Point, n: i32, mut j: i64| {
         let at = |j: i64| along(a, b, j, i64::from(n));
@@ -780,33 +836,30 @@ fn cut(
             lo
         };
         let before = last_free(&hit, steps);
-        // as que barram: as que o pedaço exato até o passo seguinte bate
-        let bumps = |k: usize| {
-            hit.get(k).is_some_and(|bar| {
-                !prefix_free(radius, a, b, before + 1, steps, std::slice::from_ref(bar))
+        // as que barram, as que o pedaço exato até o passo seguinte bate, com a parada de cada uma: o último passo a
+        // 2 cm ou mais de encostar nela. Vale a que para antes, e no empate a primeira
+        let (lo, into) = loose
+            .iter()
+            .zip(&each)
+            .filter(|(_, near)| !prefix_free(radius, a, b, before + 1, steps, near))
+            .map(|(bar, _)| {
+                let mut far: Vec<Wall> = bar.padded(2).collect();
+                // a porta invadida de verdade, e não só pela folga, para a peça a 2 cm dela inteira
+                if !prefix_free(radius, a, b, before + 1, steps, &[bar.whole]) {
+                    far.push(thicker(bar.whole, 2));
+                }
+                (last_free(&far, before), Some(bar.what))
             })
-        };
-        let into = (0..loose.len())
-            .find(|&k| bumps(k))
-            .and_then(|k| loose.get(k))
-            .map(|x| x.0);
-        // a parada: o último passo a 2 cm ou mais de encostar nas que barraram
-        let stoppers: Vec<Wall> = padded(2)
-            .into_iter()
-            .enumerate()
-            .filter(|&(k, _)| bumps(k))
-            .map(|(_, bar)| bar)
-            .collect();
-        let lo = last_free(&stoppers, before);
+            .min_by_key(|&(lo, _)| lo)
+            .unwrap_or((before, None));
         out = Some((s, i64::try_from(lo).unwrap_or(0), into));
     }
     // a colada barra o ponto inteiro: o primeiro passo, até a parada acima, cujo ponto a invadiria
     if !glued.is_empty() {
         let over = |q: Point| {
-            glued.iter().find(|&&&(_, bar, sh)| match sh {
-                Some(sh) => check_path(radius, &[q, q], &[], &[sh], &[]).is_err(),
-                None => check_path(radius, &[q, q], &[bar], &[], &[]).is_err(),
-            })
+            glued
+                .iter()
+                .find(|bar| check_path(radius, &[q, q], &[bar.whole], &[], &[]).is_err())
         };
         let last = out.map_or(route.len().saturating_sub(2), |o| o.0);
         'legs: for (k, w) in route.windows(2).enumerate().take(last + 1) {
@@ -817,8 +870,8 @@ fn cut(
                 _ => i64::from(n),
             };
             for j in 1..=top {
-                if let Some(&&(into, _, _)) = over(along(a, b, j, i64::from(n))) {
-                    out = Some((k, j - 1, Some(into)));
+                if let Some(bar) = over(along(a, b, j, i64::from(n))) {
+                    out = Some((k, j - 1, Some(bar.what)));
                     break 'legs;
                 }
             }
@@ -1585,6 +1638,13 @@ fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     all
 }
 
+/// Se a peça de raio `radius` em `at` está encostada na porta: a menos de 2 cm da parte dela que barra com folga
+/// (`loose`, a de [`trimmed`]), ou sobre a porta inteira `door`.
+fn at_door(at: Point, radius: i32, (door, loose): (Wall, Option<Wall>)) -> bool {
+    let hits = |r: i32, w: Wall| check_path(r, &[at, at], &[w], &[], &[]).is_err();
+    hits(radius, door) || loose.is_some_and(|w| hits(radius + 2, w))
+}
+
 /// O `esbarrou` na porta fechada do fechamento do Tick (ADR 0018, item 11): a peça do jogador com ordem que
 /// termina o Tick encostada numa porta fechada (a menos de 2 cm, a folga do arredondamento da parada) em que não estava
 /// encostada no começo, quando o grupo não via essa porta no começo do Tick. Só a porta que o grupo conhece como
@@ -1606,17 +1666,25 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> V
     if shut.is_empty() {
         return Vec::new();
     }
-    let touching = |at: Point, radius: i32, w: Wall| {
-        check_path(radius + 2, &[at, at], &[w], &[], &[]).is_err()
-    };
+    // a faixa de 2 cm não atravessa muro: vale para a porta sem as pontas encostadas nele, como na rota ([`trimmed`])
+    let walls = walls_for(
+        board,
+        map,
+        true,
+        &shut.iter().map(|&(w, _)| w).collect::<Vec<_>>(),
+    );
+    let shut: Vec<(usize, Wall, Option<Wall>)> = shut
+        .into_iter()
+        .map(|(id, w)| (id, w, trimmed(w, &walls)))
+        .collect();
     let mut pairs: Vec<(u32, usize, Point)> = Vec::new();
     for &id in movers {
         let Some(me) = board.pieces.get(id) else {
             continue;
         };
         let end = tick.positions.get(&id).copied().unwrap_or(me.pos);
-        for &(wall, w) in &shut {
-            if touching(end, me.radius, w) && !touching(me.pos, me.radius, w) {
+        for &(wall, w, loose) in &shut {
+            if at_door(end, me.radius, (w, loose)) && !at_door(me.pos, me.radius, (w, loose)) {
                 pairs.push((id, wall, end));
             }
         }
@@ -1639,7 +1707,8 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> V
 /// A colada do Tick (`crate::tick`): a peça de raio `ra` em `a` está a menos de 1 cm de encostar na de raio `rb` em
 /// `b`, pela mesma conta da partição do Tick (o eixo parado com a espessura do diâmetro e mais 1 cm de cada lado).
 fn glued_at((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
-    Wall::new(b, b, 2 * rb + 2).is_ok_and(|w| !prefix_free(ra, a, a, 0, 1, &[w]))
+    // a folga entra depois do limite de espessura do `Wall::new`: vale também para a peça de raio máximo
+    Wall::new(b, b, 2 * rb).is_ok_and(|w| !prefix_free(ra, a, a, 0, 1, &[thicker(w, 1)]))
 }
 
 /// O `esbarrou` nas peças do fechamento do Tick: a parte de [`tick_bumps`] das peças.
@@ -1869,4 +1938,199 @@ pub fn undo(
     all.push(event.clone());
     let board = replay(base, map, &all).map_err(|_| Refusal::BadHistory)?;
     Ok((event, board))
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    fn p(x: i32, y: i32) -> Point {
+        Point::new(x, y).unwrap_or_else(|_| panic!("ponto {x} {y}"))
+    }
+
+    fn wall(a: Point, b: Point, thickness: i32) -> Wall {
+        Wall::new(a, b, thickness).unwrap_or_else(|_| panic!("muro {a:?} {b:?}"))
+    }
+
+    fn circle(at: Point, radius: i32) -> Shape {
+        Shape::circle(at, radius).unwrap_or_else(|_| panic!("peça {at:?}"))
+    }
+
+    /// A ponta da porta sobre o eixo do muro recua até 2 cm dele, e só a que está sobre ele; em ângulo raso, recua
+    /// mais; o muro mais fino que a porta não conta; e a porta curta demais some.
+    #[test]
+    fn the_door_is_trimmed_by_the_wall() {
+        let m = wall(p(700, 1000), p(1300, 1000), 10);
+        let door = wall(p(1000, 1000), p(1000, 900), 10);
+        let cut = |d: Wall, walls: &[Wall]| trimmed(d, walls).map(|w| (w.a, w.b, w.thickness));
+        assert_eq!(cut(door, &[m]), Some((p(1000, 998), p(1000, 900), 10)));
+        let flipped = wall(door.b, door.a, 10);
+        assert_eq!(cut(flipped, &[m]), Some((p(1000, 900), p(1000, 998), 10)));
+        let far = wall(p(700, 900), p(1300, 900), 12);
+        assert_eq!(cut(door, &[m, far]), Some((p(1000, 998), p(1000, 902), 10)));
+        // em ângulo raso, 1 cm de altura a cada 5 de lado: o primeiro ponto a 2 cm do eixo
+        let shallow = wall(p(1000, 1000), p(1100, 980), 10);
+        assert_eq!(cut(shallow, &[m]).map(|w| w.0.y()), Some(998));
+        // em linha com o muro, a distância é até a ponta dele
+        let line = wall(p(700, 1000), p(1000, 1000), 10);
+        let along = wall(p(1000, 1000), p(1100, 1000), 10);
+        assert_eq!(
+            cut(along, &[line]),
+            Some((p(1002, 1000), p(1100, 1000), 10))
+        );
+        let thin = wall(m.a, m.b, 9);
+        assert_eq!(cut(door, &[thin]), Some((door.a, door.b, 10)));
+        assert_eq!(cut(door, &[]), Some((door.a, door.b, 10)));
+        assert_eq!(
+            cut(
+                wall(p(1000, 1000), p(1000, 997), 10),
+                &[m, wall(p(700, 997), p(1300, 997), 10)]
+            ),
+            None
+        );
+    }
+
+    /// O `esbarrou` é no que define a parada: a rota bate no mesmo passo na escondida 5, à frente, e na porta em
+    /// linha com o muro, de que passa rente. A porta para a peça 11 cm antes, então o `esbarrou` é nela; sem a porta,
+    /// é na 5, e a peça vai mais longe.
+    #[test]
+    fn the_bump_names_what_stops_the_route() {
+        let walls = [wall(p(700, 1000), p(1000, 1000), 10)];
+        let door = wall(p(1000, 1000), p(1150, 1000), 10);
+        let route = [p(900, 1031), p(1027, 1020)];
+        let hidden = [(5, circle(p(1056, 1018), 25))];
+        let (shut, into) = cut(15, &route, (&walls, &[]), (&hidden, &[(1, door)]));
+        assert_eq!(into, Some(Bump::Wall(1)), "{shut:?}");
+        let (open, into) = cut(15, &route, (&walls, &[]), (&hidden, &[]));
+        assert_eq!(into, Some(Bump::Piece(5)), "{open:?}");
+        assert_eq!(
+            (shut.last(), open.last()),
+            (Some(&p(1003, 1022)), Some(&p(1014, 1021)))
+        );
+        // no empate, as peças antes das portas, e a de número menor antes
+        let twins = [(5, hidden[0].1), (6, hidden[0].1)];
+        assert_eq!(
+            cut(15, &route, (&walls, &[]), (&twins, &[])),
+            (open, Some(Bump::Piece(5)))
+        );
+        let ahead = [p(900, 700), p(1100, 700)];
+        let post = wall(p(1100, 700), p(1100, 700), 50);
+        let same = [(7, circle(p(1100, 700), 25))];
+        assert_eq!(
+            cut(15, &ahead, (&[], &[]), (&same, &[(2, post)])).1,
+            Some(Bump::Piece(7))
+        );
+    }
+
+    /// A porta em ângulo raso com um muro da mesma espessura: junto da ponta, só a porta inteira barra, porque a parte
+    /// com folga começa longe. A rota que terminaria sobre ela para antes, com o `esbarrou` nela, e nunca sobre ela.
+    #[test]
+    fn the_shallow_door_stops_at_the_contact() {
+        let mut only_whole = 0;
+        for (thick, dx, dy) in [(2, 150, -26), (2, 150, -15), (10, 150, -15), (10, 147, -39)] {
+            let door = wall(p(1000, 1000), p(1000 + dx, 1000 + dy), thick);
+            let walls = [wall(p(700, 1000), p(1300, 1000), thick)];
+            let loose = trimmed(door, &walls);
+            let over = |q: Point, r: i32, w: Wall| check_path(r, &[q, q], &[w], &[], &[]).is_err();
+            for r in [15, 25] {
+                let top = 1000 - r - thick / 2;
+                for (x, y) in (980..1030).flat_map(|x| (top - 3..=top).map(move |y| (x, y))) {
+                    let at = p(x, y);
+                    if over(at, r, walls[0]) || !over(at, r, door) {
+                        continue;
+                    }
+                    only_whole += i32::from(loose.is_some_and(|w| !over(at, r + 2, w)));
+                    assert!(at_door(at, r, (door, loose)), "{at:?}");
+                    for from in [
+                        p(x - 80, y),
+                        p(x - 60, y - 30),
+                        p(x, y - 60),
+                        p(x - 90, y - 9),
+                    ] {
+                        if over(from, r, door) {
+                            continue;
+                        }
+                        let (path, into) = cut(r, &[from, at], (&walls, &[]), (&[], &[(1, door)]));
+                        assert_eq!(into, Some(Bump::Wall(1)), "{from:?} {at:?}");
+                        let end = path.last().copied().unwrap_or(from);
+                        assert!(!over(end, r, door), "{from:?} {at:?} {path:?}");
+                    }
+                }
+            }
+        }
+        assert!(only_whole > 0);
+    }
+
+    /// A colada vale até a peça de raio máximo: encostada, é colada; a 1 cm de encostar, não é.
+    #[test]
+    fn the_largest_piece_can_be_glued() {
+        use crate::geometry::RADIUS_MAX;
+        let big = |gap: i32| (p(1000 + 25 + RADIUS_MAX + gap, 1000), RADIUS_MAX);
+        assert!(glued_at((p(1000, 1000), 25), big(0)));
+        assert!(!glued_at((p(1000, 1000), 25), big(1)));
+    }
+
+    /// `v` na direção `(x, y)`, em cm, a partir de `from` (em milésimos de cm), arredondado ao ponto inteiro.
+    fn toward((fx, fy): (i64, i64), (x, y): (i64, i64), millis: i64) -> (i64, i64) {
+        let len = ((x * x + y * y) * 1_000_000).isqrt().max(1);
+        (fx + x * millis * 1000 / len, fy + y * millis * 1000 / len)
+    }
+
+    fn rounded((x, y): (i64, i64)) -> Point {
+        let cm = |v: i64| i32::try_from((v + 500).div_euclid(1000)).unwrap_or(0);
+        p(cm(x), cm(y))
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4_000))]
+
+        /// A rota rente à ponta da porta (em T, em ângulo raso ou em linha com o muro, com o muro de qualquer
+        /// espessura), com uma escondida que a corta: a peça nunca termina sobre a porta. E, contra o mundo com a porta
+        /// aberta, ou o `esbarrou` é na porta, ou os eventos são os mesmos.
+        #[test]
+        fn the_route_by_the_door_end(
+            (thick, wide) in (0..=20_i32, prop_oneof![Just(2), Just(4), Just(10), Just(20)]),
+            // a porta: em linha, rasa (10 a 30 graus) ou mais aberta
+            (dx, dy) in prop_oneof![
+                Just((150, 0)),
+                (Just(150), 26..=87_i64),
+                (0..=150_i64, 87..=150_i64),
+            ],
+            radius in prop_oneof![Just(15), Just(25), Just(50)],
+            (ux, uy) in (-60..=60_i64, -60..=60_i64),
+            (along_door, gap) in (0..=14_i64, 0..=15_i64),
+            (back, ahead, hide) in (5..=200_i64, 5..=200_i64, 0..=60_i64),
+        ) {
+            if (ux, uy) == (0, 0) {
+                return Ok(());
+            }
+            let corner = (1_000_000, 1_000_000);
+            let door = wall(p(1000, 1000), rounded((1_000_000 + dx * 1000, 1_000_000 - dy * 1000)), wide);
+            let end = if dy == 0 { p(1000, 1000) } else { p(1300, 1000) };
+            let walls = [wall(p(700, 1000), end, thick)];
+            // a reta tangente a um ponto da porta perto da ponta, de 0 a 1,5 cm de encostar
+            let on = toward(corner, (dx, -dy), along_door * 1000);
+            let off = i64::from(radius) * 1000 + i64::from(wide) * 500 + gap * 100;
+            let mid = toward(on, (-uy, ux), off);
+            let at = |t: i64| rounded(toward(mid, (ux, uy), t * 1000));
+            let route = [at(-back), at(ahead)];
+            // a rota que o muro ou a porta já barram no começo não diz nada
+            if check_path(radius, &route, &walls, &[], &[]).is_err()
+                || check_path(radius, &[route[0], route[0]], &[door], &[], &[]).is_err()
+            {
+                return Ok(());
+            }
+            let hidden = [(5, circle(at(i64::from(radius) + hide), 25))];
+            let shut = cut(radius, &route, (&walls, &[]), (&hidden, &[(1, door)]));
+            let open = cut(radius, &route, (&walls, &[]), (&hidden, &[]));
+            if let Some(&q) = shut.0.last() {
+                prop_assert!(check_path(radius, &[q, q], &[door], &[], &[]).is_ok(), "{:?} {:?}", route, shut);
+            }
+            if shut.1 != Some(Bump::Wall(1)) {
+                prop_assert_eq!(shut, open, "{:?}", route);
+            }
+        }
+    }
 }
