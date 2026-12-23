@@ -46,9 +46,9 @@
     },
     {
       "arquivo": "pkg/centelha_escudo_bg.wasm",
-      "base": 172922,
-      "teto": 177000,
-      "motivo": "o WebAssembly do Escudo do mestre (ADR 0010, F8, tarefa 102), que só a página mesa/ baixa: a casca da mesa, a sessão e a tela do Escudo (o grupo, o painel do que os jogadores veem, os ganchos e as notas), sem o Leptos e sem o motor. No pacote da conta a tela somava 41.027 B com gzip (283.545 B contra 242.518 B no mesmo build local), acima dos ~30 KB do ADR 0010, e ganhou o seu. 172.922 B com gzip, a medida do CI do main depois do PR 318 (172.711 B no build local). Teto de 177.000 B: a base mais 2% (176.381 B), arredondado ao milhar seguinte."
+      "base": 181855,
+      "teto": 186000,
+      "motivo": "Atualização de 23/12/2026 (tarefa 145, F6a, PR 526, aval da coordenação): o bloco dos combates da mesa, com a lista, abrir, copiar o link dos jogadores, encerrar com pergunta e reabrir (+9.921 B; antes, 171.934 B). 181.855 B com gzip -9, medida do CI do run 51447480332. Teto de 186.000 B: a base mais 2% (185.493 B), arredondado ao milhar seguinte. Histórico: o WebAssembly do Escudo do mestre (ADR 0010, F8, tarefa 102), que só a página mesa/ baixa: a casca da mesa, a sessão e a tela do Escudo (o grupo, o painel do que os jogadores veem, os ganchos e as notas), sem o Leptos e sem o motor. No pacote da conta a tela somava 41.027 B com gzip (283.545 B contra 242.518 B no mesmo build local), acima dos ~30 KB do ADR 0010, e ganhou o seu. 172.922 B com gzip, a medida do CI do main depois do PR 318 (172.711 B no build local). Teto de 177.000 B: a base mais 2% (176.381 B), arredondado ao milhar seguinte."
     },
     {
       "arquivo": "pkg/centelha_preferencias_bg.wasm",
