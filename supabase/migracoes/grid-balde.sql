@@ -8,8 +8,8 @@
 --   ler      qualquer um, pelo endereço exato (balde público). O nome é sorteado.
 --   listar   só o Mestre do combate, na pasta dele: o Supabase pede a leitura da linha
 --            para apagar. O jogador e quem não entrou não listam nada.
---   enviar   o Mestre do combate aberto, até o teto. Só webp e até 2 MB: o balde confere no
---            envio, e a política, na linha, porque a cópia de outro balde não passa por ele.
+--   enviar   o Mestre do combate aberto, até o teto, só pelo envio comum. Só webp e até 2 MB:
+--            o balde confere no envio, e a política, na linha.
 --   trocar   ninguém: imagem nova, nome novo.
 --   apagar   o Mestre do combate, e só o que nenhuma peça usa, nem a marca que o grupo vê.
 --
@@ -58,14 +58,15 @@ $$;
 -- o excesso só se limita pelos pedidos que chegam juntos.
 --
 -- `p_dados` é o `metadata` da linha. Na primeira conferência de um envio ele vem sem `size`; na
--- que grava, completo. A cópia pode trazer outro tipo, tipo nenhum, ou o tamanho de outro balde.
+-- que grava, completo.
 create or replace function public.grid_cabe_imagem(p_nome text, p_dados jsonb)
 returns boolean language plpgsql stable security definer set search_path = '' as $$
 declare c uuid := public.grid_combate_da_imagem(p_nome); n bigint; dele bigint; da_conta bigint;
 begin
-  -- O endereço assinado de envio vale por horas e, na hora do uso, não passa por esta política:
-  -- guardado, furaria o teto e o combate encerrado. O serviço diz a operação nesta variável.
-  if coalesce(current_setting('storage.operation', true), '') like '%sign_upload%' then
+  -- Só o envio comum. O serviço diz a operação nesta variável; vazia ou desconhecida, não passa.
+  -- Ficam de fora a cópia, que o balde não confere; o endereço assinado de envio, que vale por
+  -- horas e, ao ser usado, não passa por esta política; o envio retomável e o do protocolo S3.
+  if current_setting('storage.operation', true) is distinct from 'storage.object.upload' then
     return false;
   end if;
   if p_dados is not null and (p_dados->>'mimetype' is distinct from 'image/webp'

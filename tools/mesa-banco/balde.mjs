@@ -122,9 +122,16 @@ export async function provarBalde(b, { conferir, escolher, mesa, combate, combat
   for (const quem of ["mestre", ...contas]) {
     const r = await b.pedir(quem, "POST", `/object/upload/sign/grid-pecas/${nova()}`, undefined, { "content-type": "image/webp" });
     conferir(recusou(r), `${quem}: não assina um endereço de envio (${r.status})`);
+    const campos = { bucketName: "grid-pecas", objectName: nova(), contentType: "image/webp" };
+    const retomavel = await b.pedir(quem, "POST", "/upload/resumable", undefined, {
+      "tus-resumable": "1.0.0",
+      "upload-length": "12",
+      "upload-metadata": Object.entries(campos).map(([k, v]) => `${k} ${Buffer.from(v).toString("base64")}`).join(","),
+    });
+    conferir(recusou(retomavel), `${quem}: não começa um envio retomável (${retomavel.status})`);
   }
 
-  // ---- o tipo e o tamanho, no envio e na cópia (que não passa pela conferência do balde)
+  // ---- o tipo e o tamanho no envio, e a cópia, que o balde não confere
   const png = nova();
   await naoEntra(await b.enviar("mestre", png, WEBP, { tipo: "image/png" }), png, "o envio de outro tipo é recusado");
   const grande = nova();
@@ -136,8 +143,10 @@ export async function provarBalde(b, { conferir, escolher, mesa, combate, combat
   for (const [oQue, origem, balde, mais] of [
     ["uma página do balde da mesa", pagina, "mesa", {}],
     ["uma página sem dizer o tipo", pagina, "mesa", { copyMetadata: false }],
+    ["uma página, declarando webp", pagina, "mesa", { copyMetadata: false, metadata: { mimetype: "image/webp" } }],
     ["mais de 2 MB do balde da mesa", pesado, "mesa", {}],
     ["mais de 2 MB, declarando webp", pesado, "mesa", { copyMetadata: false, metadata: { mimetype: "image/webp" } }],
+    ["a própria imagem", imagem, "grid-pecas", {}],
     ["a própria imagem, com o tipo trocado", imagem, "grid-pecas", { copyMetadata: false, metadata: { mimetype: "text/html" } }],
   ]) {
     const nome = nova();
@@ -152,13 +161,10 @@ export async function provarBalde(b, { conferir, escolher, mesa, combate, combat
   }
   // O conteúdo não se confere: o que não é imagem, declarado como webp, entra, e sai como `image/webp`.
   const falsa = nova();
-  const copiada = nova();
-  const entrou = [await b.enviar("mestre", falsa, texto("<script>alert(1)</script>")), await b.levar("copy", "mestre", pagina, copiada, { copyMetadata: false, metadata: { mimetype: "image/webp" } }, "mesa")];
-  for (const [i, nome] of [falsa, copiada].entries()) {
-    const saiu = await b.publico(nome);
-    conferir(recusou(entrou[i]) || saiu.cabecalhos.get("content-type") === "image/webp",
-      `uma página declarada como webp, ${["enviada", "copiada"][i]}, nunca sai como página (${entrou[i].status}, ${saiu.cabecalhos.get("content-type")}, nosniff: ${saiu.cabecalhos.get("x-content-type-options") ?? "não"})`);
-  }
+  const entrou = await b.enviar("mestre", falsa, texto("<script>alert(1)</script>"));
+  const saiu = await b.publico(falsa);
+  conferir(recusou(entrou) || saiu.cabecalhos.get("content-type") === "image/webp",
+    `uma página declarada como webp nunca sai como página (${entrou.status}, ${saiu.cabecalhos.get("content-type")}, nosniff: ${saiu.cabecalhos.get("x-content-type-options") ?? "não"})`);
 
   // ---- em uso não sai; trocada a escolha, sai
   await escolher({ modo: "outra", ref: imagem });

@@ -65,6 +65,8 @@ create or replace function t.listadas(p_usuario uuid, p_onde text default 'true'
 $$;
 
 -- ---------------------------------------------------------------- enviar
+-- A operação que o serviço diz no envio comum.
+select set_config('storage.operation', 'storage.object.upload', false);
 select t.ok(t.envia(:mestre, t.imagem(:c1, 1)) = '1', 'o Mestre envia no combate dele');
 select t.ok(t.envia(:mestre2, t.imagem(:c1, 2)) = '42501', 'o outro Mestre da mesa não envia: o combate não é dele');
 select t.ok(t.envia(:ja, t.imagem(:c1, 2)) = '42501', 'o jogador não envia');
@@ -79,18 +81,25 @@ select t.ok(t.envia(:mestre, x.nome) = '42501', 'o caminho errado não entra: ' 
 select t.ok(t.como(:mestre, format('insert into storage.objects (bucket_id, name) values (''mesa'', %L)', t.imagem(:c1, 2))) = '42501',
   'a política não abre outro balde');
 
--- O que o serviço grava na linha: o balde só confere o envio, e a cópia de outro balde chega aqui.
+-- O que o serviço grava na linha.
 select t.ok(t.envia(:mestre, t.imagem(:c2, 1), x.dados) = '42501', 'a linha recusa: ' || x.dados::text)
   from (values ('{"size":1000,"mimetype":"text/html"}'::jsonb), ('{"size":1000,"mimetype":"image/png"}'), ('{"size":1000}'), ('{}'),
     ('{"size":2097153,"mimetype":"image/webp"}'), ('{"mimetype":"image/svg+xml"}')) x(dados);
 select t.ok(t.envia(:mestre, t.imagem(:c2, x.n), x.dados) = '1' and t.apaga(:mestre, t.imagem(:c2, x.n)) = '1', 'a linha aceita: ' || coalesce(x.dados::text, 'nulo'))
   from (values (1, null::jsonb), (2, '{"mimetype":"image/webp","contentLength":3000000}'), (3, '{"size":2097152,"mimetype":"image/webp"}')) x(n, dados);
 
-select set_config('storage.operation', 'storage.object.sign_upload_url', false);
-select t.ok(t.envia(:mestre, t.imagem(:c2, 1)) = '42501', 'ninguém assina um endereço de envio');
-select set_config('storage.operation', 'storage.object.upload', false);
-select t.ok(t.envia(:mestre, t.imagem(:c2, 1)) = '1' and t.apaga(:mestre, t.imagem(:c2, 1)) = '1', 'o envio comum, com a operação dita, passa');
-select set_config('storage.operation', '', false);
+-- Só o envio comum: o resto, e a operação que o serviço não disser, não passa.
+create or replace function t.envia_por(p_operacao text, p_usuario uuid, p_nome text) returns text language plpgsql as $$
+declare r text;
+begin
+  perform set_config('storage.operation', p_operacao, true);
+  r := t.envia(p_usuario, p_nome);
+  perform set_config('storage.operation', 'storage.object.upload', true);
+  return r;
+end $$;
+select t.ok(t.envia_por(x.op, :mestre, t.imagem(:c2, 1)) = '42501', 'a operação não envia: ' || x.op)
+  from (values (''), ('storage.object.sign_upload_url'), ('storage.object.upload_signed'), ('storage.object.upload_update'), ('storage.object.copy'),
+    ('storage.object.move'), ('storage.tus.upload.create'), ('storage.tus.upload.part'), ('storage.s3.upload'), ('storage.s3.upload.part'), ('object.upload')) x(op);
 
 -- ---------------------------------------------------------------- listar e trocar
 select t.ok(t.envia(:outro, t.imagem(:cb, 1)) = '1', 'o outro Mestre envia no dele');
