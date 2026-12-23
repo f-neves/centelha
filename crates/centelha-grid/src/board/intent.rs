@@ -1603,35 +1603,13 @@ fn is_player(board: &Board, id: u32) -> bool {
         .is_some_and(|p| matches!(p.owner, Owner::Player(_)))
 }
 
-/// Os dois círculos se encostam ou se invadem, sem folga: o Tick para a peça a 2 cm ou mais de encostar na que a
-/// barra, e a menos de 1 cm de nenhuma outra no caminho exato, então o fim (o ponto truncado do Tick, a menos de
-/// 1 cm da reta) só pode encostar na colada.
-fn touches((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
-    let dx = i64::from(a.x()) - i64::from(b.x());
-    let dy = i64::from(a.y()) - i64::from(b.y());
-    let r = i64::from(ra) + i64::from(rb);
-    dx * dx + dy * dy <= r * r
-}
-
-/// Os `esbarrou` do fechamento do Tick (ADR 0018, item 11, para o aviso da ação pronta), para cada peça de jogador
-/// com ordem e cada peça de pé que o grupo não via no começo do Tick nem estava colada nela ([`glued_at`]): a que a
-/// barrou no caminho ([`TickOutcome::hits`]; o assentamento do fim pode tirá-la do lugar em que parou), e a que ela
-/// encosta no fim. E a porta fechada que o grupo não via no começo do Tick em que ela termina encostada sem estar
-/// encostada no começo ([`door_bumps`]). Em ordem de número da peça do jogador, as peças (pelo número) antes das
-/// portas (pelo muro).
+/// Os `esbarrou` do fechamento do Tick (ADR 0018, item 11): o Mestre sabe de todo encontro do que o grupo via no começo
+/// do Tick com o que ele não via. São os das peças ([`piece_bumps`]) e os das portas ([`door_bumps`]), em ordem de número
+/// da peça, as peças (pelo número) antes das portas (pelo muro).
 fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
-    let movers: Vec<u32> = board
-        .orders
-        .iter()
-        .map(|(&id, _)| id)
-        .filter(|&id| is_player(board, id))
-        .collect();
-    if movers.is_empty() {
-        return Vec::new();
-    }
-    let mut all = piece_bumps(board, map, tick, &movers);
-    all.extend(door_bumps(board, map, tick, &movers));
-    // estável: para a mesma peça do jogador, as peças vêm antes das portas
+    let mut all = piece_bumps(board, map, tick);
+    all.extend(door_bumps(board, map, tick));
+    // estável: para a mesma peça, as peças vêm antes das portas
     all.sort_by_key(|e| match e {
         EventKind::Bumped { piece, .. } => *piece,
         _ => u32::MAX,
@@ -1646,12 +1624,12 @@ fn at_door(at: Point, radius: i32, (door, loose): (Wall, Option<Wall>)) -> bool 
     hits(radius, door) || loose.is_some_and(|w| hits(radius + 2, w))
 }
 
-/// O `esbarrou` na porta fechada do fechamento do Tick (ADR 0018, item 11): a peça do jogador com ordem que
-/// termina o Tick encostada numa porta fechada (a menos de 2 cm, a folga do arredondamento da parada) em que não estava
-/// encostada no começo, quando o grupo não via essa porta no começo do Tick. Só a porta que o grupo conhece como
-/// porta: a comum e a secreta revelada (a secreta escondida é muro para o grupo, e a janela barra sempre). O `em`
-/// é o muro no número do Mestre, como na `mover`.
-fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> Vec<EventKind> {
+/// O `esbarrou` na porta fechada do fechamento do Tick (ADR 0018, item 11): a peça com ordem, de jogador ou do Mestre,
+/// que o grupo via no começo do Tick e que termina encostada numa porta fechada (a menos de 2 cm, a folga do
+/// arredondamento da parada) em que não estava encostada no começo, quando o grupo não via essa porta. Só a porta que o
+/// grupo conhece como porta: a comum e a secreta revelada (a secreta escondida é muro para o grupo, e a janela barra
+/// sempre). O `em` é o muro no número do Mestre, como na `mover`.
+fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let shut: Vec<(usize, Wall)> = board
         .doors
         .all()
@@ -1667,93 +1645,108 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> V
     if shut.is_empty() {
         return Vec::new();
     }
-    // a faixa de 2 cm não atravessa muro: vale para a porta sem as pontas encostadas nele, como na rota ([`trimmed`])
-    let walls = walls_for(
-        board,
-        map,
-        true,
-        &shut.iter().map(|&(w, _)| w).collect::<Vec<_>>(),
-    );
-    let shut: Vec<(usize, Wall, Option<Wall>)> = shut
-        .into_iter()
-        .map(|(id, w)| (id, w, trimmed(w, &walls)))
+    let ends: Vec<(u32, &Piece, Point)> = board
+        .orders
+        .iter()
+        .filter_map(|(&id, _)| Some((id, board.pieces.get(id)?, *tick.positions.get(&id)?)))
         .collect();
-    let mut pairs: Vec<(u32, usize, Point)> = Vec::new();
-    for &id in movers {
-        let Some(me) = board.pieces.get(id) else {
-            continue;
-        };
-        let end = tick.positions.get(&id).copied().unwrap_or(me.pos);
-        for &(wall, w, loose) in &shut {
-            if at_door(end, me.radius, (w, loose)) && !at_door(me.pos, me.radius, (w, loose)) {
-                pairs.push((id, wall, end));
-            }
-        }
-    }
-    if pairs.is_empty() {
+    // sem ninguém perto da porta inteira, a vista não se calcula
+    let near = |w: Wall| {
+        ends.iter()
+            .any(|&(_, p, end)| at_door(end, p.radius, (w, Some(w))))
+    };
+    if !shut.iter().any(|&(_, w)| near(w)) {
         return Vec::new();
     }
     let now = seen_now(board, map, Audience::Players);
-    pairs
+    // a faixa de 2 cm não atravessa muro: vale para a porta sem as pontas encostadas nele ([`trimmed`]). Como na rota, a
+    // porta fechada que o grupo vê é muro, e só as outras saem da conta
+    let unseen: Vec<(usize, Wall)> = shut
         .into_iter()
-        .filter(|(_, wall, _)| !now.doors.contains(wall))
-        .map(|(piece, wall, pos)| EventKind::Bumped {
-            piece,
-            into: Bump::Wall(wall),
-            pos,
-        })
-        .collect()
-}
-
-/// A colada do Tick (`crate::tick`): a peça de raio `ra` em `a` está a menos de 1 cm de encostar na de raio `rb` em
-/// `b`, pela mesma conta da partição do Tick (o eixo parado com a espessura do diâmetro e mais 1 cm de cada lado).
-fn glued_at((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
-    // a folga entra depois do limite de espessura do `Wall::new`: vale também para a peça de raio máximo
-    Wall::new(b, b, 2 * rb).is_ok_and(|w| !prefix_free(ra, a, a, 0, 1, &[thicker(w, 1)]))
-}
-
-/// O `esbarrou` nas peças do fechamento do Tick: a parte de [`tick_bumps`] das peças.
-fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> Vec<EventKind> {
-    let movers = movers.to_vec();
-    let at = |id: u32, p: &Piece| (tick.positions.get(&id).copied().unwrap_or(p.pos), p.radius);
-    // os pares candidatos, sem a vista; a vista de antes só das peças desses pares
-    let mut pairs: Vec<(u32, u32, Point)> = Vec::new();
-    for id in movers {
-        let Some(me) = board.pieces.get(id) else {
-            continue;
-        };
-        let end = at(id, me);
-        for (&q, other) in board.pieces.iter() {
-            if q == id || !other.standing {
-                continue;
-            }
-            // a conta exata da colada é cara: só nos pares em que a peça foi barrada ou encosta
-            let barred = tick.hits.get(&id) == Some(&q);
-            if !barred && !touches(end, at(q, other)) {
-                continue;
-            }
-            // colada nela no começo do Tick (o critério da colada do Tick): não é novo
-            if !glued_at((me.pos, me.radius), (other.pos, other.radius)) {
-                pairs.push((id, q, end.0));
+        .filter(|(id, _)| !now.doors.contains(id))
+        .collect();
+    let open: Vec<usize> = unseen.iter().map(|&(id, _)| id).collect();
+    let walls = walls_for(board, map, true, &open);
+    let mut bumps = Vec::new();
+    for (wall, w) in unseen {
+        let door = (w, trimmed(w, &walls));
+        for &(piece, p, pos) in &ends {
+            if now.pieces.contains(&piece)
+                && at_door(pos, p.radius, door)
+                && !at_door(p.pos, p.radius, door)
+            {
+                bumps.push(EventKind::Bumped {
+                    piece,
+                    into: Bump::Wall(wall),
+                    pos,
+                });
             }
         }
     }
-    if pairs.is_empty() {
+    bumps
+}
+
+/// A colada do Tick (`crate::tick`): a peça de raio `ra` em `a` está a menos de 1 cm de encostar na de raio `rb` em
+/// `b`. Entre pontos inteiros é a mesma conta da partição do Tick.
+fn glued_at((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
+    let dx = i64::from(a.x()) - i64::from(b.x());
+    let dy = i64::from(a.y()) - i64::from(b.y());
+    let r = i64::from(ra) + i64::from(rb) + 1;
+    dx * dx + dy * dy < r * r
+}
+
+/// O `esbarrou` nas peças do fechamento do Tick: para cada peça que o grupo via no começo dele, de jogador ou do Mestre,
+/// com ou sem ordem, e cada peça de pé que ele não via, se as duas não começaram coladas ([`glued_at`]). Vale quando a
+/// que ele não via:
+/// - barrou a outra no caminho ([`TickOutcome::hits`]);
+/// - mudou o lugar dela no assentamento ([`TickOutcome::pushes`]), sozinha ou só com outras que ele também não via;
+/// - terminou colada nela, sem importar qual das duas andou.
+fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
+    let end = |id: u32, p: &Piece| tick.positions.get(&id).copied().unwrap_or(p.pos);
+    let mut met: Vec<(u32, Vec<u32>)> = tick.hits.iter().map(|(&id, &q)| (id, vec![q])).collect();
+    met.extend(tick.pushes.iter().cloned());
+    let all: Vec<(u32, &Piece, Point)> = board
+        .pieces
+        .iter()
+        .map(|(&id, p)| (id, p, end(id, p)))
+        .collect();
+    for &(a, pa, ea) in all.iter().filter(|(_, p, e)| p.pos != *e) {
+        for &(b, pb, eb) in &all {
+            if a != b && glued_at((ea, pa.radius), (eb, pb.radius)) {
+                met.push((a, vec![b]));
+                met.push((b, vec![a]));
+            }
+        }
+    }
+    // a de jogador o grupo sempre vê, e a escondida, nunca: esses pares saem sem a vista
+    met.retain(|(id, by)| {
+        (is_player(board, *id) || !board.hidden.contains(*id))
+            && !by.iter().any(|&q| is_player(board, q))
+    });
+    if met.is_empty() {
         return Vec::new();
     }
-    let seen = seen_among(
-        board,
-        map,
-        Audience::Players,
-        &pairs.iter().map(|&(_, q, _)| q).collect(),
-    );
+    let ids = met
+        .iter()
+        .flat_map(|(id, by)| by.iter().chain([id]))
+        .copied()
+        .collect();
+    let seen = seen_among(board, map, Audience::Players, &ids);
+    let pairs: BTreeSet<(u32, u32)> = met
+        .iter()
+        .filter(|(id, by)| seen.contains(id) && !by.iter().any(|q| seen.contains(q)))
+        .flat_map(|(id, by)| by.iter().map(|&q| (*id, q)))
+        .collect();
     pairs
         .into_iter()
-        .filter(|(_, q, _)| !seen.contains(q))
-        .map(|(piece, q, pos)| EventKind::Bumped {
-            piece,
-            into: Bump::Piece(q),
-            pos,
+        .filter_map(|(piece, q)| {
+            let (me, other) = (board.pieces.get(piece)?, board.pieces.get(q)?);
+            let new = other.standing && !glued_at((me.pos, me.radius), (other.pos, other.radius));
+            new.then(|| EventKind::Bumped {
+                piece,
+                into: Bump::Piece(q),
+                pos: end(piece, me),
+            })
         })
         .collect()
 }
@@ -2091,6 +2084,16 @@ mod tests {
         let big = |gap: i32| (p(1000 + 25 + RADIUS_MAX + gap, 1000), RADIUS_MAX);
         assert!(glued_at((p(1000, 1000), 25), big(0)));
         assert!(!glued_at((p(1000, 1000), 25), big(1)));
+    }
+
+    proptest! {
+        /// A colada entre pontos inteiros é a da conta exata do Tick e da rota.
+        #[test]
+        fn the_glued_is_the_exact_one((x, y) in (-250..250_i32, -250..250_i32), ra in 1..100_i32, rb in 1..100_i32) {
+            let (a, b) = (p(1000, 1000), p(1000 + x, 1000 + y));
+            let exact = Wall::new(b, b, 2 * rb).is_ok_and(|w| !prefix_free(ra, a, a, 0, 1, &[thicker(w, 1)]));
+            prop_assert_eq!(glued_at((a, ra), (b, rb)), exact);
+        }
     }
 
     /// `v` na direção `(x, y)`, em cm, a partir de `from` (em milésimos de cm), arredondado ao ponto inteiro.

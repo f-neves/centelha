@@ -1330,6 +1330,7 @@ proptest! {
             let mut out = resolve_tick_full(&bodies, &orders, field);
             out.positions.retain(|id, _| (100..200).contains(id));
             out.hits.retain(|id, _| (100..200).contains(id));
+            out.pushes.retain(|(id, _)| (100..200).contains(id));
             out
         };
         let alone = world(&[], false);
