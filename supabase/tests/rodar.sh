@@ -123,7 +123,7 @@ total=$(wc -l < "$aqui/../../target/confere-encerrar.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere-encerrar.txt" || true)
 grep '|f$' "$aqui/../../target/confere-encerrar.txt" || true
 echo "conferência do encerrar: $total itens, $ruins ruins"
-[ "$total" -ge 47 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do encerrar"; exit 1; }
+[ "$total" -ge 49 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do encerrar"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }

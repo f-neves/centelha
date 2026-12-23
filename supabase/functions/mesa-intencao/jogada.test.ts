@@ -29,6 +29,7 @@ import {
   MESA_URL,
   motor,
   novaMesa,
+  porComo,
   rpcComo,
   servir,
   sql,
@@ -370,6 +371,9 @@ Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a 
     assertEquals(await gravar(), Array(5).fill(RECUSA), "sem estar na lista dos jogadores");
     const naoMostra = await mostrar("A ponte");
     assertEquals([naoMostra.status, naoMostra.corpo.code, naoMostra.corpo.message], [409, "PT409", "combate_encerrado"]);
+    const peca = () => porComo(U.mestre, "/grid_peca", [{ combate_id: combate, peca: 1, nome: "Guarda" }]);
+    const naoPoe = await peca();
+    assertEquals([naoPoe.status, naoPoe.corpo.code, naoPoe.corpo.message], [409, "PT409", "combate_encerrado"]);
     assertEquals(await ler(), antes, "nada mudou, e o Mestre e o jogador leem o mesmo");
 
     // A repetição de um lance já gravado: a mesma resposta de antes de encerrar, byte a byte.
@@ -401,6 +405,7 @@ Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a 
     assertEquals(await ler(), antes, "reaberto, tudo como estava");
     await encher(mesa);
     assertEquals((await gravar()).map((r) => r[0]), Array(5).fill(200), "e tudo volta a gravar");
+    assertEquals((await peca()).status, 201);
   } finally {
     await c.parar();
   }

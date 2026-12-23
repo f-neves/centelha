@@ -18,6 +18,8 @@ gatilhos(tabela, gatilho, definicao) as (values
   ('grid_combate', 'grid_combate_teto', '%AFTER INSERT ON public.grid_combate REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION %grid_teto_ao_abrir()'),
   ('grid_combate', 'grid_combate_encerrado', '%BEFORE UPDATE OF seq ON public.grid_combate FOR EACH ROW WHEN ((old.encerrado_em IS NOT NULL)) EXECUTE FUNCTION %grid_recusa_encerrado()'),
   ('grid_aparencia', 'grid_aparencia_encerrado', '%AFTER INSERT OR DELETE OR UPDATE ON public.grid_aparencia FOR EACH ROW EXECUTE FUNCTION %grid_so_no_aberto()'),
+  ('grid_peca', 'grid_peca_encerrado', '%AFTER INSERT OR DELETE ON public.grid_peca FOR EACH ROW EXECUTE FUNCTION %grid_so_no_aberto()'),
+  ('grid_peca', 'grid_peca_muda_encerrado', '%AFTER UPDATE ON public.grid_peca FOR EACH ROW WHEN (%new.ficha_id IS NOT NULL%old.nome%IS DISTINCT FROM%new.nome%) EXECUTE FUNCTION %grid_so_no_aberto()'),
   ('grid_anotacao', 'grid_anotacao_encerrado', '%AFTER INSERT OR DELETE OR UPDATE ON public.grid_anotacao FOR EACH ROW EXECUTE FUNCTION %grid_so_no_aberto()'))
 select 'coluna grid_combate_mostrado.encerrado: boolean, não nula, falsa por omissão' as item,
        exists (select 1 from information_schema.columns c

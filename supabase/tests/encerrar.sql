@@ -19,6 +19,7 @@
 \set c1       '''dddddddd-8888-0000-0000-000000000001'''
 \set c2       '''dddddddd-8888-0000-0000-000000000002'''
 \set nada     '''dddddddd-8888-0000-0000-0000000000ff'''
+\set ficha    '''eeeeeeee-8888-0000-0000-000000000001'''
 
 reset role;
 select t.jwt(null);
@@ -60,6 +61,23 @@ $$;
 create or replace function t.escreve(p_quem uuid, p_texto text) returns text language sql as $$
   select t.do_servidor(format('public.grid_definir_anotacao(%L, %L, 1, %L)', 'dddddddd-8888-0000-0000-000000000001', p_quem, p_texto))
 $$;
+-- O que o Mestre grava direto em `grid_peca`: quantas linhas, ou o erro.
+create or replace function t.direto(p_quem uuid, p_cmd text) returns text language plpgsql as $$
+declare n bigint; r text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_quem)::text, true);
+  perform set_config('role', 'authenticated', true);
+  begin
+    execute p_cmd;
+    get diagnostics n = row_count;
+    r := n::text;
+  exception when others then
+    r := sqlstate || ': ' || sqlerrm;
+  end;
+  perform set_config('role', 'none', true);
+  perform set_config('request.jwt.claims', '', true);
+  return r;
+end $$;
 create or replace function t.entrou(p_resposta text) returns boolean language sql as $$
   select case when p_resposta like '{%' then coalesce((p_resposta::jsonb->>'ok')::boolean, false) else false end
 $$;
@@ -72,6 +90,7 @@ create or replace function t.retrato() returns text language sql as $$
     (select jsonb_agg(to_jsonb(b) order by b.seq) from public.grid_base b where b.combate_id = x.id),
     (select jsonb_agg(to_jsonb(a)) from public.grid_aparencia a where a.combate_id = x.id),
     (select jsonb_agg(to_jsonb(a)) from public.grid_anotacao a where a.combate_id = x.id),
+    (select jsonb_agg(to_jsonb(p) order by p.peca) from public.grid_peca p where p.combate_id = x.id),
     (select jsonb_agg(to_jsonb(v)) from public.grid_vista v where v.combate_id = x.id),
     (select jsonb_agg(to_jsonb(m)) from public.grid_mapa_jogadores m where m.combate_id = x.id),
     (select jsonb_agg(to_jsonb(j)) from public.grid_jogada j where j.combate_id = x.id),
@@ -98,6 +117,9 @@ select t.ok(t.entrou(t.lance(2, t.uid(8802), :ja)), 'a jogada entra');
 select t.ok(t.entrou(t.lance(3, t.uid(8803), :mestre, 'colocada')), 'a peça entra');
 select t.ok(t.entrou(t.nomeia(:mestre, 'Vulto')), 'o nome entra');
 select t.ok(t.entrou(t.escreve(:mestre, 'é a rainha')), 'a anotação entra');
+insert into public.personagens (id, nome, dono_id, mesa_id) values (:ficha, 'Kael', :ja, :mesa);
+select t.ok(t.direto(:mestre, format('insert into public.grid_peca (combate_id, peca, nome, ficha_id) values (%L, 1, ''Kael'', %L), (%L, 2, ''Rainha'', null), (%L, 1, ''Guarda'', null)',
+  :c1, :ficha, :c1, :c2)) = '3', 'o nome verdadeiro das peças entra');
 select t.mostra(:mestre, :c1, 'A ponte');
 select t.lista(:ja, :mesa) as aberta, t.retrato() as retrato \gset
 select t.ok(:'aberta'::jsonb->0->'encerrado' = 'false', 'o aberto sai na lista sem a marca');
@@ -112,6 +134,23 @@ select t.ok((select count(distinct r) = 1 and min(r) = 'PT409: combate_encerrado
     (t.lance(4, t.uid(8807), :ja)), (t.nomeia(:mestre, 'Outro')), (t.escreve(:mestre, 'outra')), (t.escreve(:mestre, null)),
     (t.mostra(:mestre, :c1, 'A torre'))) v(r)),
   'o lance, o desfazer, a jogada, o nome, a anotação e o mostrar: a mesma recusa');
+select t.ok((select count(distinct r) = 1 and min(r) = 'PT409: combate_encerrado' from (values
+    (t.direto(:mestre, format('insert into public.grid_peca (combate_id, peca, nome) values (%L, 3, ''x'')', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set nome = ''x'' where combate_id = %L and peca = 1', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set nome = ''x'', ficha_id = null where combate_id = %L and peca = 1', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set ilustracao = ''x'' where combate_id = %L and peca = 2', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set enquadramento = ''{"x":1}'' where combate_id = %L and peca = 2', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set criatura = ''x'' where combate_id = %L and peca = 2', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set peca = 9 where combate_id = %L and peca = 2', :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set ficha_id = %L where combate_id = %L and peca = 2', :ficha, :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set combate_id = %L where combate_id = %L and peca = 2', :c2, :c1))),
+    (t.direto(:mestre, format('update public.grid_peca set combate_id = %L, peca = 9 where combate_id = %L and peca = 1', :c1, :c2))),
+    (t.direto(:mestre, format('delete from public.grid_peca where combate_id = %L and peca = 2', :c1)))) v(r)),
+  'e o que o Mestre grava direto nas peças, também mudando a peça de combate');
+select t.ok(t.direto(:mestre2, format('insert into public.grid_peca (combate_id, peca, nome) values (%L, 3, ''x'')', :c1)) like '42501: %'
+  and t.direto(:mestre2, format('update public.grid_peca set nome = ''x'' where combate_id = %L', :c1)) = '0'
+  and t.direto(:ja, format('delete from public.grid_peca where combate_id = %L', :c1)) = '0', 'quem não é o Mestre dele, como antes');
+select t.ok(t.direto(:mestre, format('update public.grid_peca set nome = ''x'' where combate_id = %L', :c2)) = '1', 'as peças do outro combate seguem');
 select t.ok(t.retrato() = :'retrato', 'nada do combate mudou, e o Mestre e o jogador leem o mesmo de antes');
 -- Quem não podia recebe o de antes, sem saber do encerramento.
 select t.ok((select count(distinct r) = 1 and min(r) = '42501: sem_permissao' from (values
@@ -136,13 +175,20 @@ rollback;
 select t.ok((select x->'encerrado_em' from jsonb_array_elements(t.do_mestre(:mestre, :mesa)::jsonb) x where x->>'id' = :c1) = :'e'::jsonb->'encerrado_em',
   'o Mestre lê a hora na lista dele');
 
+-- A ficha se apaga no site, mesmo com a peça num combate encerrado: só solta a ficha.
+begin;
+delete from public.personagens where id = :ficha;
+select t.ok((select ficha_id is null and nome = 'Kael' from public.grid_peca where combate_id = :c1 and peca = 1), 'apagar a ficha no site passa');
+rollback;
+
 -- -------------------------------------------------------------- reabrir
 select t.ok(t.encerra(:mestre, :c1, false) = '{"encerrado_em": null}' and t.encerra(:mestre, :c1, false) = '{"encerrado_em": null}',
   'reabre, e reabrir de novo não é erro');
 select t.ok(t.retrato() = :'retrato' and t.lista(:ja, :mesa) = :'aberta', 'reabrir não perde nada');
 select t.ok(t.entrou(t.lance(4, t.uid(8804), :mestre)), 'o lance volta a entrar');
 select t.ok(t.entrou(t.lance(5, t.uid(8807), :ja)), 'a jogada também');
-select t.ok(t.entrou(t.nomeia(:mestre, 'Outro')) and t.entrou(t.escreve(:mestre, null)), 'e o nome e a anotação');
+select t.ok(t.entrou(t.nomeia(:mestre, 'Outro')) and t.entrou(t.escreve(:mestre, null))
+  and t.direto(:mestre, format('update public.grid_peca set nome = ''x'' where combate_id = %L', :c1)) = '2', 'e o nome, a anotação e as peças');
 select t.encerra(:mestre, :c1, true);
 select t.ok(t.mostra(:mestre, :c1, null) is null and t.lista(:ja, :mesa) = '[]', 'o encerrado sai da lista sem reabrir');
 select t.ok(t.mostra(:mestre, :c1, 'A ponte') = 'PT409: combate_encerrado' and t.lista(:ja, :mesa) = '[]', 'e não volta sem reabrir');
@@ -206,11 +252,14 @@ select t.ok(t.lista(:ja, :mesa)::jsonb->0->'encerrado' = 'true', 'aplicar de nov
 
 -- Apagar passa, mesmo encerrado: o combate 1 (com o nome) e, com a mesa, o 2 (com a anotação).
 select t.ok((select count(*) from public.grid_aparencia where combate_id = :c1) = 1
-  and (select count(*) from public.grid_anotacao where combate_id = :c2) = 1, 'há o que levar');
+  and (select count(*) from public.grid_anotacao where combate_id = :c2) = 1
+  and (select count(*) from public.grid_peca where combate_id in (:c1, :c2)) = 3, 'há o que levar');
 delete from public.grid_combate where id = :c1;
 delete from public.mesas where id = :mesa;
 select t.ok((select count(*) from public.grid_aparencia where combate_id = :c1) = 0
-  and (select count(*) from public.grid_anotacao where combate_id = :c2) = 0, 'apagar o combate ou a mesa leva tudo, mesmo encerrado');
+  and (select count(*) from public.grid_anotacao where combate_id = :c2) = 0
+  and (select count(*) from public.grid_peca where combate_id in (:c1, :c2)) = 0, 'apagar o combate ou a mesa leva tudo, mesmo encerrado');
+delete from public.personagens where id = :ficha;
 delete from auth.users where id::text like 'aaaaaaaa-8888-%';
 
 \echo 'encerrar.sql: todas as provas passaram'

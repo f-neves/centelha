@@ -541,6 +541,8 @@ try {
     conferir(fim.status === 200 && !!fim.corpo?.encerrado_em && (await lista()).corpo?.[0]?.encerrado === true, `o Mestre encerra o combate, e a lista do jogador o marca (${fim.status})`);
     const recusado = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, porPecaDoJogador(pastaFixtures, 1));
     conferir(recusado.status === 409 && recusado.corpo?.erro === "combate_encerrado", `o lance no combate encerrado é recusado (${recusado.status})`);
+    const renomeia = await rest("mestre", `/grid_peca?combate_id=eq.${combate}&peca=eq.1`, { method: "PATCH", body: JSON.stringify({ nome: "CANARIO-NOME-TROCADO" }) });
+    conferir(renomeia.status === 409 && renomeia.corpo?.code === "PT409", `trocar o nome da peça também (${renomeia.status})`);
     conferir((await leitura()) === lida, "o jogador lê o combate encerrado como antes");
     const volta = await rpc("mestre", "grid_encerrar_combate", { p_combate: combate, p_encerrar: false });
     conferir(volta.status === 200 && volta.corpo?.encerrado_em === null && (await lista()).corpo?.[0]?.encerrado === false, `o Mestre o reabre (${volta.status})`);
