@@ -9,3 +9,4 @@ cc 2b5ebfd8a161df3932d04ebb682abbdd3f5a651f1001a2fa239bafb111f4119e # shrinks to
 cc f0821cf418a62dc8c95df9d1629183db55e4acc22747ea748d52d614b8e61eac # shrinks to extra = [(450, 650, true)], open = false, ally = 2, shut = false, intents = [(0, 402, 637, 1, 0)], near = false
 cc 4735fe229579bd07e256b7de029e068445642924a0ba9ea7368afb2a924636a6 # shrinks to (ex, ey) = (192, 513), u = 0.44219631606623067, (t, eps) = (0.3220230561384419, 0.0), side = false, second = Some((0.05, 0.0))
 cc 9aaaef06664faef0d412185cd20727ad0e6d094f5987b9b11448a315d52da3f7 # shrinks to (ex, ey) = (92, 379), u = 0.8142151956693742, (t, eps) = (0.6118447042806185, 0.0), side = true, second = None
+cc d15d828d68b5c2967e3d0910cfd7ba0ee95c32caaaec5677b2412fb245f97c44 # shrinks to extra = [], open = false, ally = 0, shut = false, routes = [[(193, 130), (30, 130)]], orders = [(1, false)], doors = [(0, false, false)]
