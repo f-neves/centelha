@@ -149,7 +149,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   const { fakeAuth, base } = env;
   const problem = (m) => ctx.problems.push(`${rel} ${viewer}: ${m}`);
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const id = (n) => `00000000-0000-4000-8000-0000000145${String(VIEWERS.indexOf(viewer) * 10 + n).padStart(2, '0')}`;
+  const id = (n) => `00000000-0000-4000-8000-00000145${String(VIEWERS.indexOf(viewer) * 10 + n).padStart(4, '0')}`;
   const wasm = [];
   const published = PUBLISHED.includes(viewer);
   if (!published && !existsSync(join(env.proofDir, 'pkg/centelha_mesa_jogador_bg.wasm'))) {
