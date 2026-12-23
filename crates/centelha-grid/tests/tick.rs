@@ -819,7 +819,8 @@ fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
     let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(103, -3, 2))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (100, 100)], 190))]);
     let a = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
-    assert!(a.y() == 0 && (95..=96).contains(&a.x()), "{a:?}");
+    // a 2 cm de encostar: o centro a 9 cm do dela
+    assert_eq!(a, p(94, 0));
 }
 
 #[test]

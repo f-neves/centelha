@@ -426,6 +426,76 @@ impl Track {
         })
     }
 
+    /// A caixa do caminho entre o instante `from` e o fim do trajeto: as pontas e os pontos entre elas. Os menores e os
+    /// maiores `x` e `y`.
+    fn rest_box(&self, from: i64, units: i64) -> (i32, i32, i32, i32) {
+        let (i0, i1) = (
+            self.leg_at(self.spent_at(from, units)),
+            self.leg_at(self.cap),
+        );
+        [self.at(from, units), self.at_cost(self.cap)]
+            .into_iter()
+            .chain(self.points.iter().take(i1 + 1).skip(i0 + 1).copied())
+            .fold(
+                (i32::MAX, i32::MIN, i32::MAX, i32::MIN),
+                |(x0, x1, y0, y1), q| (x0.min(q.x()), x1.max(q.x()), y0.min(q.y()), y1.max(q.y())),
+            )
+    }
+
+    /// O primeiro instante depois de `from`, até o fim do Tick, em que o caminho exato invade `bar`, que ele não invade
+    /// em `from`. `None` se o trajeto acaba sem invadir.
+    fn first_hit(&self, radius: i32, from: i64, units: i64, bar: Wall) -> Option<i64> {
+        let free = |u: i64| self.span_free(radius, (from, u), units, &[bar]);
+        if free(units) {
+            return None;
+        }
+        let (mut lo, mut hi) = (from, units);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            if free(mid) {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        Some(hi)
+    }
+
+    /// O último instante de `from` a `hi` em que o ponto exato não invade `bar`, que ele invade em `hi`; `from`, se
+    /// invade desde lá. A distância a uma peça parada diminui e depois aumenta ao longo de um trecho: dentro dele, os
+    /// instantes em que invade são seguidos, e a busca corta ao meio, trecho a trecho, para trás.
+    fn last_clear(&self, radius: i32, (from, hi): (i64, i64), units: i64, bar: Wall) -> i64 {
+        let clear = |u: i64| self.span_free(radius, (u, u), units, &[bar]);
+        let leg = |u: i64| self.leg_at(self.spent_at(u, units));
+        // o último instante de `lo` a `hi` em que `ok` vale, se vale em `lo`, não em `hi`, e muda uma vez só
+        let last = |mut lo: i64, mut hi: i64, ok: &dyn Fn(i64) -> bool| {
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                if ok(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            lo
+        };
+        let mut hi = hi;
+        loop {
+            let here = leg(hi);
+            // o último instante antes do trecho, e o primeiro dele
+            let before = (leg(from) < here).then(|| last(from, hi, &|u| leg(u) < here));
+            let start = before.map_or(from, |b| b + 1);
+            if start < hi && clear(start) {
+                return last(start, hi, &clear);
+            }
+            match before {
+                Some(b) if clear(b) => return b,
+                Some(b) => hi = b,
+                None => return from,
+            }
+        }
+    }
+
     /// O caminho do começo até gastar `spent`: os pontos do trajeto já passados e a posição.
     fn walked_path(&self, spent: u64) -> Vec<Point> {
         let i = self.leg_at(spent);
@@ -689,6 +759,15 @@ fn rel(p: Point, q: Point) -> (i128, i128) {
     )
 }
 
+/// A peça parada que barra o caminho de quem anda: o instante em que ele passa a menos de 1 cm de encostar nela, o último
+/// antes dele a 2 cm ou mais (onde a peça para), e qual é.
+#[derive(Debug, Clone, Copy)]
+struct Ahead {
+    hi: i64,
+    lo: i64,
+    by: usize,
+}
+
 /// Uma peça andando no subpasso: o trajeto e o corpo.
 struct Mover<'a> {
     body: &'a Body,
@@ -840,18 +919,22 @@ pub fn resolve_tick_full(
         })
         .collect();
 
+    // o que cada uma tem à frente, contra as paradas que já se conhecem: a parada mais cedo, e as coladas
+    let mut ahead: Vec<Option<Ahead>> = vec![None; all.len()];
+    let mut glued: Vec<Vec<usize>> = vec![Vec::new(); all.len()];
+    let mut known: Vec<bool> = vec![false; all.len()];
     for k in 1..=SUBSTEPS {
         let to = k * SLICE;
         let snapshot = cur.clone();
         let stopped_before = stopped.clone();
         let is_stopped = |i: usize| stopped_before.get(i).copied().unwrap_or(true);
-        // as peças de pé paradas no começo do subpasso, que barram quem anda
-        let still: Vec<(usize, Shape)> = all
-            .iter()
-            .enumerate()
-            .filter(|(i, b)| b.standing && is_stopped(*i))
-            .filter_map(|(i, b)| Some((i, shape(b, snapshot[i])?)))
+        // as peças de pé que pararam desde o subpasso anterior; quem para fica parada até o fim do Tick
+        let fresh: Vec<usize> = (0..all.len())
+            .filter(|&i| all[i].standing && is_stopped(i) && !known[i])
             .collect();
+        for &j in &fresh {
+            known[j] = true;
+        }
         // quem anda neste subpasso, e até onde, se ninguém mais parar antes
         let active: Vec<(usize, &Order)> = moving
             .iter()
@@ -870,120 +953,63 @@ pub fn resolve_tick_full(
             if !body.standing {
                 continue;
             }
-            // a caixa do caminho do subpasso: as pontas e os pontos do trajeto que ele passa
-            let (i0, i1) = if track.legs.len() <= 1 {
-                (0, 0)
-            } else {
-                (
-                    track.leg_at(track.spent_at(from, units)),
-                    track.leg_at(track.spent_at(to, units)),
-                )
+            // a peça parada como eixo com espessura (o diâmetro), com `cm` de folga de cada lado
+            let bar = |j: usize, cm: i32| Wall {
+                a: snapshot[j],
+                b: snapshot[j],
+                thickness: 2 * (all[j].radius + cm),
+                base: i32::MIN,
+                top: i32::MAX,
             };
-            let span = [track.at(from, units), track.at(to, units)]
-                .into_iter()
-                .chain(track.points.iter().take(i1 + 1).skip(i0 + 1).copied());
-            let (x0, x1, y0, y1) = span.fold(
-                (i32::MAX, i32::MIN, i32::MAX, i32::MIN),
-                |(x0, x1, y0, y1), q| (x0.min(q.x()), x1.max(q.x()), y0.min(q.y()), y1.max(q.y())),
-            );
-            // só as paradas perto do caminho do subpasso (a caixa dele com os dois raios e a folga em volta)
-            let near_box = |s: &Shape| {
-                let (a, b) = s.axis();
-                let pad = i64::from(body.radius) + i64::from(s.radius()) + 2;
-                let lo = |p: i32, q: i32| i64::from(p.min(q));
-                let hi = |p: i32, q: i32| i64::from(p.max(q));
-                lo(a.x(), b.x()) <= i64::from(x1) + pad
-                    && hi(a.x(), b.x()) >= i64::from(x0) - pad
-                    && lo(a.y(), b.y()) <= i64::from(y1) + pad
-                    && hi(a.y(), b.y()) >= i64::from(y0) - pad
-            };
-            let near: Vec<(usize, Shape)> = still
-                .iter()
-                .filter(|(o, s)| *o != i && near_box(s))
-                .copied()
-                .collect();
-            // a peça parada como eixo com espessura (o diâmetro), e a folga em dobro na espessura
-            let bars: Vec<(usize, Wall, Shape)> = near
-                .iter()
-                .filter_map(|&(j, s)| {
-                    let (p, q) = s.axis();
-                    Some((j, Wall::new(p, q, 2 * s.radius()).ok()?, s))
-                })
-                .collect();
-            let thicker = |w: Wall, cm: i32| Wall {
-                thickness: w.thickness.saturating_add(2 * cm),
-                ..w
-            };
-            let free =
-                |u: i64, walls: &[Wall]| track.span_free(body.radius, (from, u), units, walls);
-            // a colada: a menos de 1 cm de encostar no começo do subpasso
-            let (glued, loose): (Vec<_>, Vec<_>) = bars
-                .iter()
-                .partition(|&&(_, w, _)| !free(from, &[thicker(w, 1)]));
-            let padded =
-                |cm: i32| -> Vec<Wall> { loose.iter().map(|&&(_, w, _)| thicker(w, cm)).collect() };
-            let hit = padded(1);
-            // o maior instante, de `from` a `top`, em que o pedaço exato passa pelos eixos dados
-            let last_free = |walls: &[Wall], top: i64| {
-                if free(top, walls) {
-                    return top;
-                }
-                let (mut lo, mut hi) = (from, top);
-                while hi - lo > 1 {
-                    let mid = lo + (hi - lo) / 2;
-                    if free(mid, walls) {
-                        lo = mid;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                lo
-            };
-            // a que não está colada barra com 1 cm de folga, pela conta exata: a parada fica no último instante a
-            // 2 cm ou mais de encostar nas que barraram
-            let mut stop: Option<(i64, Option<usize>)> = None;
-            if !free(to, &hit) {
-                // o primeiro instante em que o pedaço passa a menos de 1 cm de encostar numa parada
-                let hi = if free(from, &hit) {
-                    last_free(&hit, to) + 1
-                } else {
-                    from
-                };
-                let bumps = |k: usize| {
-                    hit.get(k)
-                        .is_some_and(|w| !free(hi, std::slice::from_ref(w)))
-                };
-                // quem barra: a primeira, em ordem de número, de que o pedaço até `hi` passa a menos de 1 cm
-                let by = (0..loose.len())
-                    .find(|&k| bumps(k))
-                    .and_then(|k| loose.get(k))
-                    .map(|&&(j, _, _)| j);
-                let stoppers: Vec<Wall> = padded(2)
-                    .into_iter()
-                    .enumerate()
-                    .filter(|&(k, _)| bumps(k))
-                    .map(|(_, w)| w)
-                    .collect();
-                let lo = if free(from, &stoppers) {
-                    last_free(&stoppers, hi.max(from))
-                } else {
-                    from
-                };
-                stop = Some((lo, by));
+            // só as que pararam agora perto do resto do caminho (a caixa dele com os dois raios e a folga em volta), e
+            // as coladas, que podem ter deixado de ser
+            let mut check = std::mem::take(&mut glued[i]);
+            if !fresh.is_empty() {
+                let (x0, x1, y0, y1) = track.rest_box(from, units);
+                check.extend(fresh.iter().copied().filter(|&j| {
+                    let pad = i64::from(body.radius) + i64::from(all[j].radius) + 2;
+                    let within = |v: i32, lo: i32, hi: i32| {
+                        (i64::from(lo) - pad..=i64::from(hi) + pad).contains(&i64::from(v))
+                    };
+                    j != i && within(snapshot[j].x(), x0, x1) && within(snapshot[j].y(), y0, y1)
+                }));
             }
+            for j in check {
+                // a colada: a menos de 1 cm de encostar no começo do subpasso
+                if !track.span_free(body.radius, (from, from), units, &[bar(j, 1)]) {
+                    glued[i].push(j);
+                    continue;
+                }
+                let Some(hi) = track.first_hit(body.radius, from, units, bar(j, 1)) else {
+                    continue;
+                };
+                let lo = track.last_clear(body.radius, (from, hi), units, bar(j, 2));
+                ahead[i] = Some(match ahead[i] {
+                    Some(a) if a.hi < hi => a,
+                    Some(a) if a.hi == hi => Ahead {
+                        hi,
+                        lo: a.lo.min(lo),
+                        by: a.by.min(j),
+                    },
+                    _ => Ahead { hi, lo, by: j },
+                });
+            }
+            // a que não está colada barra com 1 cm de folga, pela conta exata: a parada fica no último instante a
+            // 2 cm ou mais de encostar na que barra, que pode vir subpassos antes do contato
+            let mut stop = ahead[i].filter(|a| a.lo <= to).map(|a| (a.lo, a.by));
             // a colada barra a posição arredondada: a peça para no instante anterior ao primeiro em que o ponto
             // inteiro a invadiria. Assim ela pode se afastar, e nunca termina sobre a colada
-            if !glued.is_empty() {
+            if !glued[i].is_empty() {
                 let top = stop.map_or(to, |s| s.0);
                 // o ponto inteiro muda poucas vezes no subpasso: só confere quando ele muda
                 let mut u = from;
                 while let Some(next) = track.next_point(u, top, units) {
-                    let q = track.at(next, units);
-                    let over = glued.iter().find(|&&&(_, _, s)| {
-                        check_path(body.radius, &[q, q], &[], &[s], &[]).is_err()
+                    let me = shape(body, track.at(next, units));
+                    let over = glued[i].iter().find(|&&j| {
+                        matches!((me, shape(&all[j], snapshot[j])), (Some(x), Some(y)) if x.overlaps(y))
                     });
-                    if let Some(&&(j, _, _)) = over {
-                        stop = Some((next - 1, Some(j)));
+                    if let Some(&j) = over {
+                        stop = Some((next - 1, j));
                         break;
                     }
                     u = next;
@@ -991,7 +1017,7 @@ pub fn resolve_tick_full(
             }
             if let Some((lo, by)) = stop {
                 blocked[i] = Some(lo);
-                barrier[i] = by;
+                barrier[i] = Some(by);
             }
         }
         // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada

@@ -230,9 +230,9 @@ fn a_piece_on_the_landing_keeps_the_jumper_on_the_edge() {
     let out = run(450);
     assert!((397..=398).contains(&out.positions[&1].x()), "{out:?}");
     assert!(out.drops.is_empty());
-    // em 451, ela barra depois da beira e antes do pouso: a peça fica na beira, sem salto
+    // em 451, ela barra depois da beira e antes do pouso: a peça para a 2 cm de encostar, 1 cm antes da beira, sem salto
     let out = run(451);
-    assert_eq!(out.positions[&1], p(400, 0));
+    assert_eq!(out.positions[&1], p(399, 0));
     assert!(out.drops.is_empty());
     // em 452, o pouso fica a 1 cm de encostar: não barra
     let out = run(452);
