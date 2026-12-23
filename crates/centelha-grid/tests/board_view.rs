@@ -3243,6 +3243,95 @@ fn the_tick_glued_residual() {
         "COLADAS TICK pares={pairs} barram={barring} diferentes={differ} pior={worst:.2} cm {sample:?}"
     );
 }
+/// A colada em Ticks seguidos (ADR 0018, item 11): a escondida T fica colada na peça 1 (de 0 a 0,9 cm de encostar,
+/// de vários lados) e a peça vai e volta rente a ela, oito Ticks, com ordens que passam de raspão, se afastam e se
+/// aproximam. A peça nunca termina sobre a T, em nenhum Tick; depois, a `mover_fora_de_hora` do jogador (para longe
+/// da T) e o `validate` do Mestre
+/// aceitam o estado.
+#[test]
+fn the_glued_hidden_never_overlaps() {
+    let mut checked = 0;
+    for side in (0..360).step_by(20) {
+        for gap in [0.0, 0.3, 0.6, 0.9] {
+            let a = f64::from(side).to_radians();
+            #[allow(clippy::cast_possible_truncation)]
+            let g = (
+                (300.0 + (50.0 + gap) * a.cos()).round() as i32,
+                (450.0 + (50.0 + gap) * a.sin()).round() as i32,
+            );
+            let Some((m, mut b)) = hidden_world(&[g]) else {
+                continue;
+            };
+            let dests = [
+                p(420, 450),
+                p(180, 450),
+                p(300, 560),
+                p(300, 340),
+                p(g.0, g.1),
+                p(400, 380),
+                p(200, 520),
+                p(300, 450),
+            ];
+            for dest in dests {
+                let order = Order::GoTo {
+                    dest,
+                    speed: 150,
+                    jump: false,
+                };
+                if validate(
+                    &b,
+                    &m,
+                    Role::Player(7),
+                    &Intent::Order {
+                        piece: 1,
+                        order: order.clone(),
+                    },
+                )
+                .is_err()
+                {
+                    continue;
+                }
+                run(
+                    &mut b,
+                    &m,
+                    Role::Player(7),
+                    &Intent::Order { piece: 1, order },
+                );
+                run(&mut b, &m, Role::Master, &Intent::CloseTick);
+                let q = b.pieces().get(1).map_or(p(0, 0), |q| q.pos);
+                let d2 = (q.x() - g.0).pow(2) + (q.y() - g.1).pow(2);
+                assert!(d2 >= 50 * 50, "{side} {gap} {dest:?} {q:?}");
+                checked += 1;
+            }
+            // o estado depois: o jogador anda para longe e o Mestre vira a peça
+            let q = b.pieces().get(1).map_or(p(0, 0), |q| q.pos);
+            let away = p(2 * q.x() - g.0, 2 * q.y() - g.1);
+            if (30..=470).contains(&away.x()) && (30..=970).contains(&away.y()) {
+                let mv = Intent::OffBeatMove {
+                    piece: 1,
+                    route: vec![q, away],
+                    expect: q,
+                    area: false,
+                };
+                assert!(
+                    // fora de hora no relógio: a recusa é a do relógio, a mesma sem a T
+                    matches!(
+                        validate(&b, &m, Role::Player(7), &mv),
+                        Ok(_) | Err(Refusal::Clock(_))
+                    ),
+                    "{side} {gap} {q:?} {away:?} {:?}",
+                    validate(&b, &m, Role::Player(7), &mv)
+                );
+            }
+            let face = Intent::Face {
+                piece: 1,
+                facing: Dir::new(0, 1).unwrap_or_else(|_| bad("dir")),
+            };
+            assert!(validate(&b, &m, Role::Master, &face).is_ok());
+        }
+    }
+    assert!(checked > 300, "{checked}");
+}
 /// O esbarrou é a escondida do primeiro passo que bate, mesmo de número maior (ADR 0018, item 11): a rota da 20
 /// sobe de (150, 450); a 6, à frente em (150, 300), bate no passo de y 350, e a 5, de lado em (199, 335), bate no
 /// passo seguinte, de y 349. A peça para a 2 cm ou mais de encostar na 6.
@@ -3378,12 +3467,12 @@ fn the_grazed_residual() {
         shifts.iter().take(4).collect::<Vec<_>>()
     );
 }
-/// As coladas (ADR 0018, item 11): a escondida a menos de 1 cm de encostar na peça 20 no começo da rota barra desde
-/// o começo, qualquer que seja a rota. Com a colada de qualquer lado, a 0, 0,3, 0,6 ou 0,9 cm de encostar, e a rota
-/// para qualquer direção, com ou sem outra escondida adiante, a peça não sai do lugar e o esbarrou é na colada:
-/// os mesmos eventos em todos os casos. A 1,2 cm, ela não cola, e a rota que se afasta passa.
+/// As coladas (ADR 0018, item 11): a escondida a menos de 1 cm de encostar na peça 20 no começo da rota barra o
+/// ponto inteiro: a peça pode se afastar dela e nunca termina sobre ela. Com a colada de qualquer lado, a 0, 0,3,
+/// 0,6 ou 0,9 cm de encostar, e a rota para qualquer direção, com ou sem outra escondida adiante, os eventos são os
+/// do mundo sem a colada, ou a rota para antes, com o esbarrou na colada e o fim fora dela.
 #[test]
-fn the_glued_hidden_freezes_the_route() {
+fn the_glued_hidden_lets_the_route_leave() {
     #[allow(clippy::cast_possible_truncation)]
     let pt = |r: f64, a: f64| {
         (
@@ -3391,7 +3480,11 @@ fn the_glued_hidden_freezes_the_route() {
             (450.0 + r * a.sin()).round() as i32,
         )
     };
-    let (mut frozen, mut free) = (0, 0);
+    let end_of = |r: &Result<Vec<EventKind>, Refusal>| match r.as_deref() {
+        Ok([EventKind::Moved { path, .. }, ..]) => path.last().copied(),
+        _ => Some(p(150, 450)),
+    };
+    let (mut same, mut barred) = (0, 0);
     for deg in (0..360).step_by(15) {
         let th = f64::from(deg).to_radians();
         let end = pt(300.0, th);
@@ -3400,55 +3493,61 @@ fn the_glued_hidden_freezes_the_route() {
         }
         let route = [p(150, 450), p(end.0, end.1)];
         for ahead in [None, Some(pt(130.0, th))] {
-            for side in [-120.0_f64, -90.0, -60.0, 60.0, 90.0, 120.0] {
-                let a = th + side.to_radians();
-                for gap in [0.0, 0.3, 0.6, 0.9, 1.2] {
-                    #[allow(clippy::cast_possible_truncation)]
-                    let glued = {
-                        let g = pt(50.0 + gap, a);
-                        let d = f64::from(g.0 - 150).hypot(f64::from(g.1 - 450));
-                        (g, d)
-                    };
-                    let (g, d) = glued;
+            for side in (0..360).step_by(30) {
+                let a = th + f64::from(side).to_radians();
+                for gap in [0.0, 0.3, 0.6, 0.9] {
+                    let g = pt(50.0 + gap, a);
+                    let base: Vec<(i32, i32)> = ahead.into_iter().collect();
                     let mut pts = vec![g];
-                    pts.extend(ahead);
-                    let Some((m, y)) = hidden_world(&pts) else {
+                    pts.extend(&base);
+                    let (Some((m, x)), Some((_, y))) = (hidden_world(&base), hidden_world(&pts))
+                    else {
                         continue;
                     };
-                    let got = walk_20(&y, &m, &route);
-                    // a recusa pelo que o grupo vê (a peça 1 do grupo, os muros) vem antes, e é a mesma sem a colada
-                    let base = hidden_world(&pts[1..]).map(|(_, x)| walk_20(&x, &m, &route));
-                    if let Some(Err(why)) = base {
-                        assert_eq!(got, Err(why), "{deg} {side} {gap}");
-                        continue;
-                    }
-                    if d < 51.0 {
-                        frozen += 1;
-                        let still = vec![EventKind::Bumped {
-                            piece: 20,
-                            into: Bump::Piece(5),
-                            pos: p(150, 450),
-                        }];
-                        assert_eq!(got, Ok(still), "{deg} {side} {gap} {g:?}");
-                    } else if (side.abs() - 90.0).abs() > 1.0
-                        && side.abs() > 90.0
-                        && ahead.is_none()
-                    {
-                        // a 1 cm ou mais e atrás da direção da rota: a rota se afasta e passa
-                        free += 1;
+                    let (ox, oy) = (walk_20(&x, &m, &route), walk_20(&y, &m, &route));
+                    // a colada é a 5, e a da frente passa a 6 no mundo com a colada
+                    let renamed = ox.clone().map(|v| {
+                        v.into_iter()
+                            .map(|k| match k {
+                                EventKind::Bumped {
+                                    piece,
+                                    into: Bump::Piece(5),
+                                    pos,
+                                } => EventKind::Bumped {
+                                    piece,
+                                    into: Bump::Piece(6),
+                                    pos,
+                                },
+                                k => k,
+                            })
+                            .collect::<Vec<_>>()
+                    });
+                    let q = end_of(&oy).unwrap_or(p(150, 450));
+                    let off = (q.x() - g.0).pow(2) + (q.y() - g.1).pow(2) >= 50 * 50;
+                    assert!(off, "{deg} {side} {gap} {oy:?}");
+                    if oy == renamed {
+                        same += 1;
+                    } else {
+                        barred += 1;
                         assert!(
                             matches!(
-                                got.as_deref(),
-                                Ok([EventKind::Moved { path, .. }]) if path.last() == Some(&route[1])
+                                oy.as_deref(),
+                                Ok([
+                                    ..,
+                                    EventKind::Bumped {
+                                        into: Bump::Piece(5),
+                                        ..
+                                    }
+                                ])
                             ),
-                            "{deg} {side} {gap} {got:?}"
+                            "{deg} {side} {gap} {ox:?} {oy:?}"
                         );
                     }
                 }
             }
         }
     }
-    assert!(frozen > 100 && free > 10, "{frozen} {free}");
+    assert!(same > 100 && barred > 50, "{same} {barred}");
 }
 /// A cena da porta no Tick: o mapa dos testes de dois mundos (a sala com o canto atrás do muro baixo, fechado pela
 /// porta 6, que o grupo não vê), a peça 1 do jogador em (320, 160), ao sul do muro baixo, e a porta do canto

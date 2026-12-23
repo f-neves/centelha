@@ -861,11 +861,11 @@ pub fn resolve_tick_full(
                 .copied()
                 .collect();
             // a peça parada como eixo com espessura (o diâmetro), e a folga em dobro na espessura
-            let bars: Vec<(usize, Wall)> = near
+            let bars: Vec<(usize, Wall, Shape)> = near
                 .iter()
                 .filter_map(|&(j, s)| {
                     let (p, q) = s.axis();
-                    Some((j, Wall::new(p, q, 2 * s.radius()).ok()?))
+                    Some((j, Wall::new(p, q, 2 * s.radius()).ok()?, s))
                 })
                 .collect();
             let thicker = |w: Wall, cm: i32| Wall {
@@ -874,17 +874,12 @@ pub fn resolve_tick_full(
             };
             let free =
                 |u: i64, walls: &[Wall]| track.span_free(body.radius, (from, u), units, walls);
-            // a colada, a menos de 1 cm de encostar no começo do subpasso, barra sem folga: a peça pode sair dela
-            let glued: Vec<bool> = bars
+            // a colada: a menos de 1 cm de encostar no começo do subpasso
+            let (glued, loose): (Vec<_>, Vec<_>) = bars
                 .iter()
-                .map(|&(_, w)| !free(from, &[thicker(w, 1)]))
-                .collect();
-            let padded = |cm: i32| -> Vec<Wall> {
-                bars.iter()
-                    .zip(&glued)
-                    .map(|(&(_, w), &g)| thicker(w, if g { 0 } else { cm }))
-                    .collect()
-            };
+                .partition(|&&(_, w, _)| !free(from, &[thicker(w, 1)]));
+            let padded =
+                |cm: i32| -> Vec<Wall> { loose.iter().map(|&&(_, w, _)| thicker(w, cm)).collect() };
             let hit = padded(1);
             // o maior instante, de `from` a `top`, em que o pedaço exato passa pelos eixos dados
             let last_free = |walls: &[Wall], top: i64| {
@@ -902,6 +897,9 @@ pub fn resolve_tick_full(
                 }
                 lo
             };
+            // a que não está colada barra com 1 cm de folga, pela conta exata: a parada fica no último instante a
+            // 2 cm ou mais de encostar nas que barraram
+            let mut stop: Option<(i64, Option<usize>)> = None;
             if !free(to, &hit) {
                 // o primeiro instante em que o pedaço passa a menos de 1 cm de encostar numa parada
                 let hi = if free(from, &hit) {
@@ -914,22 +912,42 @@ pub fn resolve_tick_full(
                         .is_some_and(|w| !free(hi, std::slice::from_ref(w)))
                 };
                 // quem barra: a primeira, em ordem de número, de que o pedaço até `hi` passa a menos de 1 cm
-                barrier[i] = (0..bars.len())
+                let by = (0..loose.len())
                     .find(|&k| bumps(k))
-                    .and_then(|k| bars.get(k))
-                    .map(|&(j, _)| j);
-                // a parada: o último instante a 2 cm ou mais de encostar nas que barraram
+                    .and_then(|k| loose.get(k))
+                    .map(|&&(j, _, _)| j);
                 let stoppers: Vec<Wall> = padded(2)
                     .into_iter()
                     .enumerate()
                     .filter(|&(k, _)| bumps(k))
                     .map(|(_, w)| w)
                     .collect();
-                blocked[i] = Some(if free(from, &stoppers) {
+                let lo = if free(from, &stoppers) {
                     last_free(&stoppers, hi.max(from))
                 } else {
                     from
-                });
+                };
+                stop = Some((lo, by));
+            }
+            // a colada barra a posição arredondada: a peça para no instante anterior ao primeiro em que o ponto
+            // inteiro a invadiria. Assim ela pode se afastar, e nunca termina sobre a colada
+            if !glued.is_empty() {
+                let top = stop.map_or(to, |s| s.0);
+                let over = |u: i64| {
+                    let q = track.at(u, units);
+                    glued.iter().find(|&&&(_, _, s)| {
+                        check_path(body.radius, &[q, q], &[], &[s], &[]).is_err()
+                    })
+                };
+                if let Some((u, &&(j, _, _))) =
+                    ((from + 1)..=top).find_map(|u| over(u).map(|g| (u, g)))
+                {
+                    stop = Some((u - 1, Some(j)));
+                }
+            }
+            if let Some((lo, by)) = stop {
+                blocked[i] = Some(lo);
+                barrier[i] = by;
             }
         } // quem chega primeiro ao alvo para primeiro; as outras passam a ver essa parada
         loop {
