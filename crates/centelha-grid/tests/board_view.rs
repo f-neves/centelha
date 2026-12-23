@@ -4550,14 +4550,14 @@ proptest! {
         // as peças que só o B tem também recebem ordens do Mestre: as escondidas do lado do grupo, que podem barrá-lo, e
         // as do outro lado da parede com a porta fechada, que não têm como. Metade das vezes só as de lá andam (`apart`), e
         // aí o grupo termina no mesmo lugar. O grupo não sabe de nenhuma
-        let mut beside = false;
+        let mut beside = 0;
         for (k, &(x0, _, hidden)) in extra.iter().enumerate() {
             let id = 5 + u32::try_from(k).unwrap_or(0);
             let (kind, x, y, speed) = others[k];
             if kind == 0 || (hidden && apart) || !(hidden || (x0 > 500 && !open)) {
                 continue;
             }
-            beside |= hidden;
+            beside += u32::from(hidden);
             let x = if hidden { 30 + x % 440 } else { 530 + x % 440 };
             let order = Order::GoTo { dest: p(x, y), speed, jump: false };
             run(&mut b, &m, Role::Master, &Intent::Order { piece: id, order });
@@ -4603,6 +4603,7 @@ proptest! {
             None => (p0a, p0b),
         };
         let movers: std::collections::BTreeSet<u32> = b.orders().iter().map(|(&id, _)| id).collect();
+        let before = b.pieces().clone();
         let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
         let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
         let (va, vb) = (view(&a, &m, Some(&pa)), view(&b, &m, Some(&pb)));
@@ -4642,12 +4643,32 @@ proptest! {
         prop_assert_eq!(a.hidden(), lean.hidden());
         prop_assert_eq!(a.allies(), lean.allies());
         prop_assert_eq!(a.orders(), lean.orders());
-        // o lugar só muda com um esbarrou numa peça a mais, e só nas peças que andavam: a barrada e as que o
-        // assentamento mexeu. Com uma escondida andando do lado do grupo, as duas podem chegar juntas ao mesmo lugar: o
-        // assentamento as separa, sem esbarrou
-        if !moved.is_empty() {
-            prop_assert!(beside || !bumped.is_empty(), "{:?} {:?} {:?}", moved, ea, eb);
-            prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
+        // o lugar só muda nas peças que andavam, e nos dois mundos cada uma termina a até o próprio passo de onde estava,
+        // e mais o que o assentamento a afasta
+        prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
+        let place = |board: &Board, id: u32| board.pieces().get(id).map(|q| q.pos);
+        let apart_by = |p: Point, q: Point| {
+            let (dx, dy) = (i64::from(p.x() - q.x()), i64::from(p.y() - q.y()));
+            dx * dx + dy * dy
+        };
+        for &id in &moved {
+            let most = i64::from(orders[usize::from(id == 2)].4) + 104;
+            for end in [place(&a, id), place(&b, id)].into_iter().flatten() {
+                let start = before.get(id).map_or(end, |q| q.pos);
+                prop_assert!(apart_by(start, end) <= most * most, "{}: {:?} a {:?}", id, start, end);
+            }
+        }
+        // sem esbarrou numa peça a mais, o lugar só muda no assentamento: uma escondida, parada ou andando, está a até
+        // 2 cm de uma das que mudaram, no lugar dela de um dos dois mundos. Com duas escondidas ou mais andando, uma pode
+        // afastar a outra depois, e aí só fica a prova de que há uma escondida do lado do grupo
+        if !moved.is_empty() && bumped.is_empty() {
+            prop_assert!(extra.iter().any(|e| e.2), "{:?} {:?} {:?}", moved, ea, eb);
+            let touching = moved.iter().any(|&id| {
+                b.pieces().iter().filter(|(q, _)| only_b(**q)).any(|(_, h)| {
+                    [place(&a, id), place(&b, id)].into_iter().flatten().any(|p| apart_by(p, h.pos) <= 52 * 52)
+                })
+            });
+            prop_assert!(touching || beside > 1, "{:?} {:?} {:?}", moved, ea, eb);
         }
         if moved.is_empty() {
             prop_assert_eq!(&vlean, &va);
