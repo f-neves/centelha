@@ -309,6 +309,18 @@ export function installFakeMesa(fakeAuth) {
   });
 
   const control = {
+    /** Só o canal do combate `id`, para a página do jogador (as respostas do banco são de quem chama). */
+    channel: (id) => {
+      const m = fresh(id, 0);
+      states.set(id, m);
+      return {
+        get joins() { return m.joins; },
+        get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
+        planJoins: (...kinds) => m.plan.push(...kinds),
+        dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
+        send: (event, payload) => { const frame = JSON.stringify({ topic: topicOf(id), event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
+      };
+    },
     /** O combate `id`, no passo `upto` do roteiro (os eventos até ele), sem sockets, sem falhas e sem plano. */
     combat: (id, upto, { hash = null, system = 'pgr', master = null, people = [], looks = {} } = {}) => {
       const old = states.get(id);

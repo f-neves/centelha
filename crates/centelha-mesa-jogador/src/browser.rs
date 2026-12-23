@@ -1,20 +1,29 @@
-//! A cola do navegador (só no alvo wasm32): abre o combate de `mesa/jogador/?id=<uuid>` e o entrega à tela
-//! (`centelha_grid_view::web::player`).
+//! A cola do navegador (só no alvo wasm32): abre o combate de `mesa/jogador/?id=<uuid>`, entrega-o à tela
+//! (`centelha_grid_view::web::player`) e o mantém em dia pelo canal, com o pulso de 30 s por baixo.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 use centelha_grid_view::combat::is_uuid;
 use centelha_grid_view::web::player as screen;
 use centelha_mesa_rede::browser::{
-    BrowserSession, BrowserStorage, META_ANON, META_URL, after, meta, now_ms,
+    BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Wire, after, meta, now_ms,
 };
+use centelha_mesa_rede::channel::Input;
 use centelha_supabase::FetchTransport;
+use serde_json::Value;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::UrlSearchParams;
 
+use crate::follow::{Follower, Outcome};
 use crate::open::{Closed, NOT_STARTED, open};
 
 /// De quanto em quanto tempo se pergunta de novo pelo combate que ainda não começou, em milissegundos.
 const ASK_AGAIN_MS: u32 = 30_000;
+/// O aviso de quando o que o servidor manda não casa, nem abrindo de novo.
+const BROKEN: &str =
+    "A tela não conseguiu acompanhar o combate: recarregue a página para abrir de novo.";
 
 /// Monta `mesa/jogador/`: o módulo da página a chama depois de carregar o pacote.
 #[wasm_bindgen]
@@ -41,7 +50,17 @@ pub fn mesa_jogador_montar() {
 
 async fn start(session: BrowserSession) {
     match open(&session).await {
-        Ok(seat) => screen::open(seat),
+        Ok(keeper) => {
+            let host = Rc::new(Player {
+                follower: Follower::new(session, keeper),
+                channel: Cell::new(None),
+                trouble: RefCell::new(None),
+            });
+            if let Some(draw) = host.follower.take() {
+                screen::open(draw.seat);
+            }
+            Rc::new(Wire::new(host)).dispatch(Input::Start);
+        }
         Err(Closed::NotStarted) => {
             screen::show_notice(NOT_STARTED);
             after(ASK_AGAIN_MS, move || spawn_local(start(session)));
@@ -51,4 +70,61 @@ async fn start(session: BrowserSession) {
         ),
         Err(Closed::Why(text)) => screen::show_notice(&text),
     }
+}
+
+/// A página do jogador, para o canal.
+struct Player {
+    follower: Follower<FetchTransport, BrowserStorage>,
+    /// O aviso do canal e o da última conferência que não deu certo: o segundo vem antes.
+    channel: Cell<Option<&'static str>>,
+    trouble: RefCell<Option<String>>,
+}
+
+impl Player {
+    fn show(&self) {
+        if let Some(draw) = self.follower.take() {
+            screen::show(draw);
+        }
+    }
+
+    fn tell(&self) {
+        let trouble = self.trouble.borrow();
+        screen::net_note(trouble.as_deref().or(self.channel.get()));
+    }
+}
+
+impl Host for Player {
+    fn session(&self) -> &BrowserSession {
+        self.follower.session()
+    }
+
+    fn catch_up(self: Rc<Self>) {
+        spawn_local(async move {
+            let trouble = match self.follower.catch_up(&|| self.show()).await {
+                Outcome::Busy => return,
+                Outcome::Fine => None,
+                Outcome::Failed(why) => Some(format!("O combate não está em dia: {why}.")),
+                Outcome::Broken => Some(BROKEN.to_owned()),
+            };
+            *self.trouble.borrow_mut() = trouble;
+            self.tell();
+        });
+    }
+
+    fn heard(self: Rc<Self>, event: &str, payload: &Value) -> bool {
+        let missing = self.follower.hear(event, payload);
+        self.show();
+        if missing {
+            self.catch_up();
+        }
+        true
+    }
+
+    fn note(&self, text: Option<&'static str>) {
+        self.channel.set(text);
+        self.tell();
+    }
+
+    /// O registro não existe nesta tela: o que importa está no aviso.
+    fn log(&self, _: &str) {}
 }
