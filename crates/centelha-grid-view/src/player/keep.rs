@@ -724,6 +724,22 @@ mod tests {
         assert_eq!((k.closed(), k.ask().names), (true, 6));
     }
 
+    /// A resposta que diz "encerrado" com lotes ainda por vir não fecha a tela: só a última página fecha.
+    #[test]
+    fn a_page_with_more_to_come_does_not_close_the_screen() {
+        let all = party();
+        let mut k = first();
+        let of = |list: &[BatchText], more| Page {
+            more,
+            closed: Some(true),
+            ..page(list)
+        };
+        assert_eq!(reply(&mut k, &of(&all[..2], true)), Need::Ask);
+        assert!(!k.closed(), "faltam lotes");
+        assert_eq!(reply(&mut k, &of(&all[2..], false)), Need::Nothing);
+        assert!(k.closed());
+    }
+
     /// O nome mudou, o Mestre encerrou logo depois, e os dois avisos chegam trocados: o do nome, de número menor, não se perde.
     #[test]
     fn the_name_change_that_comes_after_the_closing_is_not_lost() {

@@ -250,6 +250,7 @@ pub fn closed(closed: bool) {
             let _ = e.toggle_attribute_with_force("hidden", !closed);
         }
         a.say(if closed { CLOSED } else { REOPENED }.to_owned());
+        a.notes.reopened();
         a.refresh_panels();
         a.stage.request();
     });

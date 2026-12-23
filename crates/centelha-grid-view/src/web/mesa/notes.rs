@@ -92,6 +92,13 @@ impl Notes {
     }
 
     /// A faixa do anel de cada peça da cena.
+    /// O encerramento mudou: a frase que dizia que nada se grava já não vale, ou ainda não foi dita.
+    pub(super) fn reopened(&mut self) {
+        if self.status == super::CLOSED {
+            self.status.clear();
+        }
+    }
+
     pub(super) fn bands(&self, ids: &[u32]) -> Vec<u8> {
         ids.iter()
             .map(|id| u8::from(self.marked.contains(id)) * MARK_BAND)
@@ -164,9 +171,14 @@ impl Mesa {
         self.write_aside(Aside::Note(piece, text));
     }
 
-    /// Grava, uma coisa por vez.
+    /// Grava, uma coisa por vez, e nada com o combate encerrado.
     fn write_aside(&mut self, what: Aside) {
         if self.notes.saving {
+            return;
+        }
+        if self.closed {
+            super::CLOSED.clone_into(&mut self.notes.status);
+            self.refresh_note();
             return;
         }
         self.notes.saving = true;

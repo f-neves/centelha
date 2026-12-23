@@ -158,7 +158,13 @@ pub fn settle(said: Option<&str>) {
     });
 }
 
-/// O combate está encerrado, ou aberto: o aviso, e os gestos que deixam ou voltam a valer.
+/// O que se diz ao encerrar e ao reabrir. O aviso da página só aparece e some, e nem todo leitor de tela conta isso; a fala é
+/// uma região que está sempre na página.
+const ENDED: &str = "O Mestre encerrou este combate: nenhum gesto vale.";
+const REOPENED: &str = "O Mestre reabriu este combate.";
+
+/// O combate está encerrado, ou aberto: o aviso, a fala (que troca a do gesto recusado), e os gestos que deixam ou voltam a
+/// valer.
 pub fn closed(closed: bool) {
     with(|a| {
         if a.closed == closed {
@@ -170,6 +176,7 @@ pub fn closed(closed: bool) {
         if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
             let _ = e.toggle_attribute_with_force("hidden", !closed);
         }
+        a.say(Some(if closed { ENDED } else { REOPENED }));
         a.changed();
     });
 }

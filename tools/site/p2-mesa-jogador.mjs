@@ -677,6 +677,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'encerrado') {
+    const [ENDED, REOPENED] = ['O Mestre encerrou este combate: nenhum gesto vale.', 'O Mestre reabriu este combate.'];
     const { c, page, view } = await table(0, 44);
     if (!page) return '';
     const notice = (tab) => shown(tab, 'encerrado');
@@ -689,8 +690,31 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await tap(page, near);
     if (c.plays.length || (await state(page)).previa || (await shown(page, 'virar'))) problem('com o combate encerrado, os gestos ainda valem');
     if ((await state(page)).escolhida !== fighter.peca) problem('encerrar soltou a peça escolhida');
+    // o aviso da página só aparece e some: a fala, que está sempre lá, é o que o leitor de tela conta
+    if ((await said(page)) !== ENDED) problem(`ao encerrar a tela diz ${JSON.stringify(await said(page))}`);
     c.close(false);
     if (!(await wait(async () => !(await notice(page))))) problem('o combate reaberto segue encerrado');
+    if ((await said(page)) !== REOPENED) problem(`ao reabrir a tela diz ${JSON.stringify(await said(page))}`);
+    // com um alvo marcado, ou com o Virar armado, encerrar solta: ao reabrir nada volta sozinho
+    const other = view.pecas.find((p) => p.peca !== fighter.peca && p.dono !== 7);
+    // o aviso que some muda a altura do tabuleiro: dois quadros até ele se redesenhar
+    await frame(page);
+    await frame(page);
+    await tap(page, await seekPiece(page, other.peca));
+    if ((await state(page)).alvo !== other.peca || !(await shown(page, 'seguir')) || !(await shown(page, 'encontro'))) problem(`o alvo não ficou marcado: ${JSON.stringify((await state(page)).alvo)}`);
+    c.close(true);
+    if (!(await wait(() => notice(page)))) problem('o encerramento com alvo não apareceu');
+    if ((await shown(page, 'seguir')) || (await shown(page, 'encontro'))) problem('com o combate encerrado, seguir e ir de encontro ficaram');
+    c.close(false);
+    if (!(await wait(async () => !(await notice(page))))) problem('o reabrir depois do alvo não chegou');
+    if ((await state(page)).alvo !== null || (await shown(page, 'seguir'))) problem('ao reabrir, o alvo voltou sozinho');
+    await press(page, 'virar');
+    if (!(await state(page)).virando) problem('o Virar não armou');
+    c.close(true);
+    if (!(await wait(() => notice(page)))) problem('o encerramento com o Virar armado não apareceu');
+    c.close(false);
+    if (!(await wait(async () => !(await notice(page))))) problem('o reabrir depois do Virar não chegou');
+    if ((await state(page)).virando || (await page.eval("document.getElementById('jogador-virar').getAttribute('aria-pressed')")) !== 'false') problem('ao reabrir, o Virar voltou armado');
     if (c.pages.length !== 1) problem(`encerrar e reabrir fizeram a tela perguntar ${c.pages.length - 1} vezes`);
     // o lote que veio logo antes de encerrar se perde: a tela o busca, e só então se fecha
     c.push(45, { quiet: true });
@@ -701,14 +725,21 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     // o aviso se perde: o gesto volta recusado, uma vez só, e a conferência conta
     c.close(true, { quiet: true });
     c.answers.push({ status: 409, json: { erro: 'combate_encerrado' } });
-    await tap(page, near);
+    await tap(page, await seekGoal(page, `tela(${fighter.pos[0]}, ${fighter.pos[1] - 120})`));
     if (!(await wait(() => notice(page))) || c.plays.length !== 1) problem(`a recusa não levou a tela a conferir: ${c.plays.length} pedidos`);
-    if ((await said(page)) !== 'O gesto não valeu: este combate foi encerrado.' || (await state(page)).esperando) problem(`depois da recusa a tela diz ${JSON.stringify(await said(page))}`);
+    if (!(await wait(async () => (await said(page)) === ENDED)) || (await state(page)).esperando) problem(`depois da recusa a tela diz ${JSON.stringify(await said(page))}`);
+    c.close(false);
+    if (!(await wait(async () => (await said(page)) === REOPENED))) problem(`reaberto, a fala do gesto recusado ficou: ${JSON.stringify(await said(page))}`);
     await page.send('Page.navigate', { url: 'about:blank' });
-    const late = await table(1, 44, { encerrado: true });
-    if (!late.page) return '';
-    if (!(await notice(late.page))) problem('quem abre um combate encerrado não é avisado');
-    return 'três encerramentos';
+    // quem abre já o vê encerrado, antes de qualquer conferência: a resposta dela fica no ar
+    const later = bank.combat(id(1), openedAt(44, { encerrado: true }));
+    let release;
+    later.faults.push({ hold: new Promise((ok) => { release = ok; }) });
+    const late = await open(`?id=${id(1)}`);
+    if (!(await ready(late))) return '';
+    if (!(await notice(late)) || (await said(late)) !== ENDED) problem('quem abre um combate encerrado não é avisado');
+    release();
+    return 'cinco encerramentos';
   }
 
   if (viewer === 'respostas') {

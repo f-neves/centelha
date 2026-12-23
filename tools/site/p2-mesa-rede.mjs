@@ -119,6 +119,8 @@ export function installFakeMesa(fakeAuth) {
     master: null,
     notes: new Map(),
     looks: new Map(),
+    /** Quantas gravações do nome chegaram. */
+    nameCalls: 0,
     people: [],
     noteCalls: [],
     noteReads: 0,
@@ -205,6 +207,7 @@ export function installFakeMesa(fakeAuth) {
     const fault = m.noteFaults.shift() ?? null;
     m.noteCalls.push({ piece, body: text, token: entry.token, fault });
     if (fault === 'network') return { truncated: true };
+    if (m.closed) return { status: 409, json: { erro: 'combate_encerrado' } };
     if (fault === 'demais') return { status: 413, json: { erro: 'anotacoes_demais' } };
     if (Array.from(text).length > 2000) return { status: 400, json: { erro: 'anotacao_invalida', frase: 'a anotação tem de ter até 2.000 letras' } };
     if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(text)) return { status: 400, json: { erro: 'anotacao_invalida', frase: 'a anotação não leva caractere de controle' } };
@@ -218,6 +221,8 @@ export function installFakeMesa(fakeAuth) {
     const { m, out: bad } = find(session, entry.query.combate);
     if (bad) return notFound(bad);
     const v = JSON.parse(entry.body);
+    m.nameCalls += 1;
+    if (m.closed) return { status: 409, json: { erro: 'combate_encerrado' } };
     if (Object.keys(v).sort().join() !== 'arte,nome') return { status: 400, json: { erro: 'aparencia_invalida', frase: 'esperava {nome:{modo,texto}, arte:{modo,ref}}' } };
     if (/[\u0000-\u001f\u007f-\u009f]/.test(v.nome.texto ?? '')) return { status: 400, json: { erro: 'aparencia_invalida', frase: 'o nome não leva caractere de controle' } };
     m.looks.set(Number(entry.query.peca), v);
@@ -347,6 +352,7 @@ export function installFakeMesa(fakeAuth) {
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
         /** Os nomes e as artes das peças, e os jogadores da mesa (o nome da conta e se ainda está nela). */
         get looks() { return m.looks; },
+        get nameCalls() { return m.nameCalls; },
         get people() { return m.people; },
         get noteCalls() { return m.noteCalls; },
         get frames() { return m.frames; },
