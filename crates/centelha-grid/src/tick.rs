@@ -356,20 +356,6 @@ impl Track {
         self.at_cost(self.spent_at(u, units))
     }
 
-    /// O caminho de fato entre os instantes `from` e `to`: a posição em `from`, os pontos do trajeto que ela
-    /// passa no meio, e a posição em `to`. Numa reta, só as duas pontas.
-    fn span(&self, from: i64, to: i64, units: i64) -> Vec<Point> {
-        let (i0, i1) = (
-            self.leg_at(self.spent_at(from, units)),
-            self.leg_at(self.spent_at(to, units)),
-        );
-        let mut out = Vec::with_capacity(i1.saturating_sub(i0) + 2);
-        out.push(self.at(from, units));
-        out.extend(self.points.iter().take(i1 + 1).skip(i0 + 1));
-        out.push(self.at(to, units));
-        out
-    }
-
     /// Se o pedaço exato do trajeto entre os instantes `from` e `to` (sem arredondar as pontas ao centímetro) passa
     /// pelos eixos `walls` sem invadir nenhum, com a peça de raio `radius` ([`piece_free`] trecho a trecho). O
     /// pedaço só cresce com `to`, então o resultado nunca volta a ser `true` quando `to` cresce.

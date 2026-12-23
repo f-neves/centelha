@@ -1606,9 +1606,10 @@ fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome, movers: &[u32]) -> 
         };
         let end = at(id, me);
         for (&q, other) in board.pieces.iter() {
+            // já junto dela no começo (a até 3 cm, a parada do Tick anterior com o arredondamento): não é novo
             let fresh = q != id
                 && other.standing
-                && !touches((me.pos, me.radius), (other.pos, other.radius));
+                && !touches((me.pos, me.radius + 3), (other.pos, other.radius));
             let barred = tick.hits.get(&id) == Some(&q);
             if fresh && (barred || touches(end, at(q, other))) {
                 pairs.push((id, q, end.0));
