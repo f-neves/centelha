@@ -19,13 +19,15 @@ const JOGADOR = ['pkg/centelha_mesa_jogador_bg.wasm', 'pkg/centelha_mesa_jogador
 /** As marcas do Mestre: os ids da página dele, as frases da tela dele e as chamadas que só ele faz. */
 const MARCAS = [
   // a anotação e os avisos
-  'mesa-anotar', 'mesa-anotacao', 'mesa-avisos', 'Ver a anotação', 'a mesa não gravou: ', 'esbarrou em ', 'Aviso: peça ',
+  'mesa-anotar', 'mesa-anotacao', 'mesa-avisos', 'Nome e anotação (tem)', 'a mesa não gravou: ', 'esbarrou em ', 'Aviso: peça ',
+  // o nome que os jogadores veem, o dono da peça e o link do jogador
+  'mesa-nome-gravar', ': os jogadores veem ', 'mesa-por-dono', 'mesa-link-jogador',
   // o desfazer e as consequências
   'mesa-desfazer', 'Desfaz o evento ', 'desfaça antes', 'Por causa disso',
   // esconder, aliar, revelar, pôr e tirar
   'mesa-esconder', 'mesa-mostrar', 'mesa-aliar', 'mesa-revelar', 'mesa-por-escondida', 'mesa-tirar', ' · escondida', 'aliada, com as intenções',
   // as chamadas
-  'grid_visao_atual', 'grid_eventos_com_avisos', 'grid_anotacoes_do_mestre', 'grid_mapa?', 'acao=intencao', 'acao=anotacao',
+  'grid_visao_atual', 'grid_eventos_com_avisos', 'grid_anotacoes_do_mestre', 'grid_aparencias_do_mestre', 'grid_jogadores_da_mesa', 'grid_mapa?', 'acao=intencao', 'acao=anotacao', 'acao=aparencia',
   // a tela
   'centelhaMesa', 'mesa_combate_montar', 'Sem resposta da mesa',
 ];

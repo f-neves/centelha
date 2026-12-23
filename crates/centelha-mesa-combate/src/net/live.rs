@@ -2,16 +2,19 @@
 //! (o estado de agora, o mapa e os eventos que faltam). A sessão é a do site (a mesma chave do `localStorage`, renovada
 //! como no resto das páginas), o envio é o `Transport` do cliente do Supabase.
 
+use std::cell::RefCell;
 use std::future::Future;
 use std::rc::Rc;
 
-use centelha_grid_view::mesa::{Batch, Pending, Transport as MesaTransport};
+use centelha_grid_view::mesa::{Aside, Batch, Pending, Transport as MesaTransport};
 use centelha_mesa_rede::session::Session;
 use centelha_supabase::{SessionStorage, Transport};
+use serde_json::Value;
 
 use super::request::{
-    Opened, events_request, intention_request, map_request, note_request, notes_request,
-    open_request, read_answer, read_map, read_opened, read_page,
+    Opened, accounts_request, events_request, intention_request, looks_request, map_request,
+    name_request, names_list, note_request, notes_request, open_request, players_list,
+    players_request, read_answer, read_map, read_opened, read_page,
 };
 use super::sync::Source;
 
@@ -22,6 +25,8 @@ const MAX_PAGES: u32 = 600;
 #[derive(Debug)]
 pub struct Remote<T: Transport, S: SessionStorage> {
     session: Session<T, S>,
+    /// A mesa do combate, que a abertura diz.
+    table: RefCell<String>,
 }
 
 impl<T: Transport, S: SessionStorage> Remote<T, S> {
@@ -34,7 +39,10 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         storage: S,
         now: fn() -> i64,
     ) -> Option<Self> {
-        Session::new(url, anon, combat, transport, storage, now).map(|session| Self { session })
+        Session::new(url, anon, combat, transport, storage, now).map(|session| Self {
+            session,
+            table: RefCell::default(),
+        })
     }
 
     #[must_use]
@@ -54,7 +62,7 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
     /// A frase do que impediu.
     pub async fn open(&self) -> Result<Opened, String> {
         let token = self.session.token().await?;
-        read_opened(
+        let opened = read_opened(
             &self
                 .session
                 .send(open_request(
@@ -63,7 +71,9 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
                     self.session.combat(),
                 ))
                 .await?,
-        )
+        )?;
+        self.table.borrow_mut().clone_from(&opened.table);
+        Ok(opened)
     }
 
     /// O texto do mapa do combate.
@@ -143,25 +153,43 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         self.session.ask(request, read_answer, uncertain).await
     }
 
-    /// As anotações do Mestre: com `write`, grava a da peça (vazia, apaga); sem ele, lê todas, no texto do banco.
-    /// Repetir não muda nada: a rede que cai manda o pedido de novo.
+    /// O que o Mestre lê e grava ao lado do combate, no texto que a tela espera. Repetir não muda nada: a rede que cai
+    /// manda o pedido de novo.
     ///
     /// # Errors
     ///
     /// A frase do que impediu, ou a da recusa.
-    pub async fn notes(&self, write: Option<(u32, &str)>) -> Result<String, String> {
-        let token = self.session.token().await?;
-        let request = match write {
-            Some((piece, text)) => note_request(
-                self.session.endpoint(),
-                &token,
-                self.session.combat(),
-                piece,
-                text,
-            ),
-            None => notes_request(self.session.endpoint(), &token, self.session.combat()),
-        };
-        self.session.ask(request, read_answer, &|| {}).await
+    pub async fn aside(&self, what: Aside) -> Result<String, String> {
+        let s = &self.session;
+        let (ep, combat) = (s.endpoint(), s.combat());
+        let token = s.token().await?;
+        let ask = |r| s.ask(r, read_answer, &|| {});
+        match what {
+            Aside::Notes => ask(notes_request(ep, &token, combat)).await,
+            Aside::Note(piece, text) => ask(note_request(ep, &token, combat, piece, &text)).await,
+            Aside::Names => {
+                let looks = ask(looks_request(ep, &token, combat)).await?;
+                names_list(&looks).ok_or_else(|| "a resposta do banco não abre".to_owned())
+            }
+            Aside::Name(piece, name) => {
+                let looks = ask(looks_request(ep, &token, combat)).await?;
+                ask(name_request(ep, &token, combat, piece, &name, &looks)).await
+            }
+            Aside::Players => {
+                let table = self.table.borrow().clone();
+                let read = |t: String| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null);
+                let players = read(ask(players_request(ep, &token, &table)).await?);
+                let ids: Vec<&str> = players
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|p| p["usuario"].as_str())
+                    .collect();
+                // sem os nomes das contas a lista ainda serve, com os números
+                let accounts = ask(accounts_request(ep, &token, &ids)).await;
+                Ok(players_list(&players, &read(accounts.unwrap_or_default())).to_string())
+            }
+        }
     }
 }
 
@@ -201,12 +229,8 @@ impl<T: Transport + 'static, S: SessionStorage + 'static> MesaTransport for Real
         Box::pin(async move { remote.intend(&intent, &id, &*uncertain).await })
     }
 
-    fn notes(&self, write: Option<(u32, String)>) -> Pending {
+    fn aside(&self, what: Aside) -> Pending {
         let remote = Rc::clone(&self.remote);
-        Box::pin(async move {
-            remote
-                .notes(write.as_ref().map(|(piece, text)| (*piece, text.as_str())))
-                .await
-        })
+        Box::pin(async move { remote.aside(what).await })
     }
 }

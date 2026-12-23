@@ -4,10 +4,13 @@
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::spawn_local;
-use web_sys::{Document, Element, HtmlButtonElement, HtmlElement, HtmlTextAreaElement};
+use web_sys::{
+    Document, Element, HtmlButtonElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
+    HtmlTextAreaElement,
+};
 
 use super::{Line, LineKind, Mesa, by_id, click, ids, listen, with};
-use crate::mesa::{self as m, Notebook, Notice};
+use crate::mesa::{self as m, Aside, Notebook, Notice};
 use crate::num::fixed;
 
 /// Quanto cada rótulo do destaque sobe a mais que o de antes, em pixels: as peças de um esbarrão estão encostadas, e os
@@ -38,6 +41,11 @@ pub(super) struct Notes {
     save_btn: Option<HtmlButtonElement>,
     erase_btn: Option<HtmlButtonElement>,
     status_el: Option<Element>,
+    name_row: Option<Element>,
+    name_text: Option<HtmlInputElement>,
+    name_btn: Option<HtmlButtonElement>,
+    /// A peça e o nome que o campo mostra enquanto o Mestre não escreve.
+    name_shown: (u32, String),
     owed_el: Option<Element>,
 }
 
@@ -75,6 +83,10 @@ impl Notes {
             save_btn: button(ids::NOTE_SAVE),
             erase_btn: button(ids::NOTE_ERASE),
             status_el: by_id(doc, ids::NOTE_STATUS),
+            name_row: by_id(doc, ids::NAME_ROW),
+            name_text: by_id(doc, ids::NAME_TEXT).and_then(|e| e.dyn_into().ok()),
+            name_btn: button(ids::NAME_SAVE),
+            name_shown: (0, String::new()),
             owed_el: by_id(doc, ids::NOTICES_NOTE),
         }
     }
@@ -104,6 +116,23 @@ pub(super) fn wire(doc: &Document) {
             a.annotate(id, String::new());
         }
     });
+    click(doc, ids::NAME_SAVE, |a| {
+        if let (Some(id), Some(field)) = (a.stage.selected_id(), &a.notes.name_text) {
+            let name = m::clean_name(&field.value()).0.to_owned();
+            a.write_aside(Aside::Name(id, name));
+        }
+    });
+    if let Some(field) = by_id(doc, ids::NAME_TEXT) {
+        listen(field.as_ref(), "input", true, |_: web_sys::Event| {
+            with(|a| a.refresh_note());
+        });
+    }
+    // quem entrou na mesa depois de a tela abrir aparece ao abrir a lista
+    if let Some(list) = by_id(doc, ids::PLACE_OWNER) {
+        listen(list.as_ref(), "focus", true, |_: web_sys::Event| {
+            with(|a| a.ask(Aside::Players));
+        });
+    }
     if let Some(field) = by_id(doc, ids::NOTE_TEXT) {
         listen(field.as_ref(), "input", true, |_: web_sys::Event| {
             with(|a| {
@@ -118,10 +147,11 @@ pub(super) fn wire(doc: &Document) {
 }
 
 impl Mesa {
-    /// Lê as anotações do combate de novo (ao abrir a tela, e a cada vez que o painel mostra uma peça: outra tela do
-    /// Mestre pode ter mudado uma, e isso não avisa ninguém).
+    /// Lê as anotações e os nomes de novo (ao abrir a tela, e a cada vez que o painel mostra uma peça: outra tela do
+    /// Mestre pode ter mudado um, e isso não avisa ninguém).
     pub(super) fn read_notes(&mut self) {
-        self.ask_notes(None);
+        self.ask(Aside::Notes);
+        self.ask(Aside::Names);
     }
 
     pub(super) fn read_open_note(&mut self) {
@@ -131,6 +161,11 @@ impl Mesa {
     }
 
     fn annotate(&mut self, piece: u32, text: String) {
+        self.write_aside(Aside::Note(piece, text));
+    }
+
+    /// Grava, uma coisa por vez.
+    fn write_aside(&mut self, what: Aside) {
         if self.notes.saving {
             return;
         }
@@ -138,30 +173,106 @@ impl Mesa {
         self.notes.turn += 1;
         "Gravando…".clone_into(&mut self.notes.status);
         self.refresh_note();
-        self.ask_notes(Some((piece, text)));
+        self.ask(what);
     }
 
-    fn ask_notes(&mut self, write: Option<(u32, String)>) {
+    pub(super) fn ask(&mut self, what: Aside) {
         let turn = self.notes.turn;
-        let pending = self.transport.notes(write.clone());
+        let pending = self.transport.aside(what.clone());
         spawn_local(async move {
             let got = pending.await;
-            with(|a| {
-                match write {
-                    Some((piece, text)) => a.wrote(piece, &text, got.err()),
-                    // a leitura que saiu antes de uma gravação pode trazer o texto velho
-                    None if a.notes.turn == turn && !a.notes.saving => {
-                        let list = got.ok().and_then(|t| m::read_notes(&t));
-                        a.notes.failed = list.is_none();
-                        if let Some(list) = list {
-                            a.notes.book.read(list);
+            with(|a| a.answered(what, got, turn));
+        });
+    }
+
+    fn answered(&mut self, what: Aside, got: Result<String, String>, turn: u32) {
+        // a leitura que saiu antes de uma gravação pode trazer o texto velho
+        let old = self.notes.turn != turn || self.notes.saving;
+        match what {
+            Aside::Note(piece, text) => self.wrote(piece, &text, got.err()),
+            Aside::Name(piece, name) => {
+                self.notes.saving = false;
+                self.notes.status = match got {
+                    Err(why) => format!("Peça {piece}: a mesa não gravou: {why}."),
+                    Ok(_) => {
+                        self.table.people_mut().named(piece, &name);
+                        // o que foi gravado fica no campo sem os espaços das pontas
+                        if let Some(f) = &self.notes.name_text
+                            && m::clean_name(&f.value()).0 == name
+                        {
+                            f.set_value(&name);
+                        }
+                        self.relabel();
+                        let shown = crate::combat::shown_name(&name);
+                        if shown.is_empty() {
+                            format!("Peça {piece}: os jogadores não veem nome.")
+                        } else {
+                            format!("Peça {piece}: os jogadores veem {shown}.")
                         }
                     }
-                    None => {}
+                };
+            }
+            Aside::Players => {
+                if let Some(list) = got.ok().and_then(|t| m::read_players(&t))
+                    && self.table.meet(list)
+                {
+                    self.fill_owners();
+                    self.relabel();
                 }
-                a.refresh_note();
-            });
-        });
+            }
+            _ if old => return,
+            Aside::Names => {
+                if let Some(list) = got.ok().and_then(|t| m::read_notes(&t)) {
+                    self.table.people_mut().read_names(list);
+                    self.relabel();
+                }
+            }
+            Aside::Notes => {
+                let list = got.ok().and_then(|t| m::read_notes(&t));
+                self.notes.failed = list.is_none();
+                if let Some(list) = list {
+                    self.notes.book.read(list);
+                }
+            }
+        }
+        self.refresh_note();
+    }
+
+    /// Os rótulos mudaram: os do tabuleiro e os dos painéis.
+    fn relabel(&mut self) {
+        for (id, p) in self.stage.ids.iter().zip(&mut self.stage.scene.pieces) {
+            p.name = self.table.label(*id);
+        }
+        self.stage.request();
+        self.refresh_panels();
+    }
+
+    /// A lista de donos do botão Pôr: o Mestre e quem está na mesa. O nome é de quem o escreveu: vai como texto.
+    fn fill_owners(&self) {
+        let Some(doc) = self.stage.win.document() else {
+            return;
+        };
+        let Some(list) =
+            by_id(&doc, ids::PLACE_OWNER).and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
+        else {
+            return;
+        };
+        let chosen = list.value();
+        while list.length() > 1 {
+            list.remove_with_index(1);
+        }
+        for p in self.table.people().present() {
+            if let Ok(o) = doc.create_element("option") {
+                let _ = o.set_attribute("value", &p.number.to_string());
+                o.set_text_content(Some(&crate::combat::shown_name(&p.name)));
+                let _ = list.append_child(&o);
+            }
+        }
+        list.set_value(&chosen);
+        // quem estava escolhido saiu da mesa: volta ao Mestre
+        if list.selected_index() < 0 {
+            list.set_selected_index(0);
+        }
     }
 
     /// O servidor respondeu à gravação: `why` é a recusa.
@@ -195,9 +306,9 @@ impl Mesa {
             write(
                 Some(b),
                 if chosen.is_some() && !saved.is_empty() {
-                    "Ver a anotação"
+                    "Nome e anotação (tem)"
                 } else {
-                    "Anotar"
+                    "Nome e anotação"
                 },
             );
             let _ = b.toggle_attribute_with_force("disabled", chosen.is_none());
@@ -213,6 +324,8 @@ impl Mesa {
             n.title.as_ref(),
             &format!("Anotação da peça {id} (só você lê)"),
         );
+        let mine = chosen.is_some_and(|id| self.table.is_master_piece(id));
+        show(n.name_row.as_ref(), mine);
         let read = n.book.is_read();
         if let Some(field) = &n.text {
             // escrever o mesmo valor levaria o cursor para o fim
@@ -233,6 +346,23 @@ impl Mesa {
         if let Some(b) = &n.erase_btn {
             b.set_disabled(!free || saved.is_empty());
         }
+        // o nome: o campo segue o que o servidor tem até o Mestre escrever nele
+        let name = self.table.people().name(id).to_owned();
+        if let Some(field) = n.name_text.clone() {
+            let shown = &self.notes.name_shown;
+            if shown.0 != id || field.value() == shown.1 {
+                if field.value() != name {
+                    field.set_value(&name);
+                }
+                self.notes.name_shown = (id, name.clone());
+            }
+            let value = field.value();
+            let (typed, fits) = m::clean_name(&value);
+            if let Some(b) = &self.notes.name_btn {
+                b.set_disabled(self.notes.saving || !fits || typed == name);
+            }
+        }
+        let n = &self.notes;
         write(
             n.status_el.as_ref(),
             if read {

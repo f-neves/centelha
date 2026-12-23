@@ -479,7 +479,7 @@ mod tests {
         );
         f.note(3, "linha\n\ttab \"aspas\"").unwrap();
         let list = |f: &FakeServer| {
-            let mut p = f.notes(None);
+            let mut p = f.aside(Aside::Notes);
             let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
             match p.as_mut().poll(&mut cx) {
                 std::task::Poll::Ready(v) => read_notes(&v.unwrap()).unwrap(),

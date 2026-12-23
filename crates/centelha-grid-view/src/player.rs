@@ -138,14 +138,19 @@ impl Seat {
     pub fn label(&self, id: u32) -> String {
         let mine = |p: &SeenPiece| self.is_mine(p.piece);
         let group = |p: &SeenPiece| Self::owner(p).is_some() && !self.is_mine(p.piece);
-        let name = self.names.iter().find(|(n, _)| *n == id);
+        let name = self
+            .names
+            .iter()
+            .find(|(n, _)| *n == id)
+            .map(|(_, n)| combat::shown_name(n))
+            .filter(|n| !n.is_empty());
         match self.piece(id) {
             Some(p) if mine(p) => format!("Sua peça{}", self.nth(id, &mine)),
             Some(p) if group(p) => format!("Do grupo{}", self.nth(id, &group)),
             Some(p) if p.ally => {
-                name.map_or_else(|| "Aliado".to_owned(), |(_, n)| format!("{n} · aliado"))
+                name.map_or_else(|| "Aliado".to_owned(), |n| format!("{n} · aliado"))
             }
-            _ => name.map_or_else(|| UNKNOWN.to_owned(), |(_, n)| n.clone()),
+            _ => name.unwrap_or_else(|| UNKNOWN.to_owned()),
         }
     }
 
@@ -329,6 +334,17 @@ mod tests {
             &[(foe, "Lobo"), (5, "canario-fora-da-vista")],
         );
         assert_eq!(s.label(foe), "Lobo");
+        // o nome de uma peça não muda o rótulo de outra (a partida das fixtures só mostra uma por vez: a segunda é cópia dela)
+        let mut pair = seat("44", Some(7), &[(foe, "Lobo")]);
+        let mut twin = pair.piece(foe).unwrap().clone();
+        twin.piece = foe ^ 1;
+        pair.view.pieces.push(twin);
+        assert_eq!(
+            (pair.label(foe), pair.label(foe ^ 1)),
+            ("Lobo".to_owned(), UNKNOWN.to_owned())
+        );
+        let s2 = seat("44", Some(7), &[(foe, "Lo\u{202e}bo")]);
+        assert_eq!(s2.label(foe), "Lobo");
         let all: String = s
             .ids()
             .into_iter()
@@ -342,7 +358,7 @@ mod tests {
         let s = seat("44", Some(7), &[(mine, "Lobo")]);
         assert!(s.label(mine).starts_with("Sua peça"));
         // o aliado, com e sem nome
-        let ally = |names| {
+        let ally = |names: &[(u32, &str)]| {
             let s = seat("32", Some(7), names);
             let id = s
                 .ids()
@@ -354,6 +370,10 @@ mod tests {
         let (id, bare) = ally(&[]);
         assert_eq!(bare, "Aliado");
         assert_eq!(ally(&[(id, "Guia")]).1, "Guia · aliado");
+        // o nome só de caracteres de direção é como nenhum, na peça à vista e no aliado
+        assert_eq!(ally(&[(id, "\u{200f}")]).1, "Aliado");
+        let s = seat("44", Some(7), &[(foe, "\u{200f}\u{202e}")]);
+        assert_eq!(s.label(foe), UNKNOWN);
     }
 
     /// A marca diz onde e quando, com o nome que se conhecia; a fita leva só quem o grupo acompanha.
