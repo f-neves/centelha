@@ -88,7 +88,8 @@ impl Seat {
                 order: Order::GoAlong { speed, .. },
                 ..
             } => cost.map_or_else(
-                || "Ordem para este Tick".to_owned(),
+                // sem custo, o motor não aceita o caminho inteiro: algo que o grupo vê está nele
+                || "Algo à vista barra o caminho: a peça deve parar antes".to_owned(),
                 |c| combat::order_text(c, *speed),
             ),
             Intent::Order { order, .. } => match order {
@@ -335,7 +336,10 @@ mod tests {
             s.tell(&order(&s), Some(40_000)),
             (combat::order_text(40_000, 250), true)
         );
-        assert_eq!(s.tell(&order(&s), None).0, "Ordem para este Tick");
+        assert_eq!(
+            s.tell(&order(&s), None).0,
+            "Algo à vista barra o caminho: a peça deve parar antes"
+        );
         let late = seat("14", Some(8));
         assert_eq!(
             late.tell(&order(&late), Some(40_000)),
