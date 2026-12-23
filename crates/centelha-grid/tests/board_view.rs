@@ -1912,6 +1912,9 @@ const NOOK: &str = r#"{"de": [0, 100], "ate": [260, 100], "espessura": 10, "tapa
 /// O muro da porta do canto, no número do Mestre.
 const NOOK_DOOR: usize = 6;
 
+/// A mesma porta no número do mapa dos jogadores, que junta os pedaços da parede da secreta.
+const NOOK_DOOR_PLAYERS: usize = 5;
+
 /// O ponto `q` está a no máximo 1 cm do trecho de `a` a `b`.
 fn near_segment(q: Point, a: Point, b: Point) -> bool {
     let f = |p: Point| (f64::from(p.x()), f64::from(p.y()));
@@ -3754,9 +3757,11 @@ proptest! {
         }
     }
     /// A prévia do jogador contra o servidor (fatia c3): no mundo B dos testes de dois mundos, cada intenção sorteada
-    /// do jogador (rota, ordem a um alvo, porta pelo número dos jogadores, com a peça 1 junto da porta comum) dá na prévia, pela vista do grupo e pelo
-    /// mapa dos jogadores, a recusa do servidor; a que vale no servidor vale na prévia, com os mesmos eventos, salvo
-    /// a rota que o servidor corta. As divergências aceitas: a rota cortada passa inteira na prévia; e o aliado
+    /// do jogador (rota, ordem a um alvo, porta pelo número dos jogadores, com a peça 1 junto da porta comum) dá na
+    /// prévia, pela vista do grupo e pelo mapa dos jogadores, a recusa do servidor; a que vale no servidor vale na
+    /// prévia, com os mesmos eventos, salvo a rota cortada. As divergências aceitas: a rota que o servidor corta numa
+    /// peça passa inteira na prévia (a cortada na porta do canto sai igual, no número dos jogadores); a porta que o grupo nunca viu a prévia toma como fechada, como o mapa a traz, então a rota
+    /// que o servidor aceita com ela aberta a prévia corta onde o servidor cortaria com ela fechada; e o aliado
     /// escondido não é olho do grupo na prévia, então a porta que só ele vê não recusa a rota lá. O aliado à vista,
     /// mostrando as intenções ou não, vem marcado na vista e é olho.
     #[test]
@@ -3770,8 +3775,12 @@ proptest! {
         doors in prop::collection::vec((0..7_usize, any::<bool>(), any::<bool>()), 1..6),
     ) {
         let (m, _, mut b) = two_worlds(&extra, open, ally, shut);
+        // o mesmo mundo com a porta do canto fechada, como o mapa a traz: é o que a prévia supõe
+        let (_, _, mut closed) = two_worlds(&extra, open, ally, true);
         // a peça 1 vai para perto da porta comum, ao alcance dela e fora da rota de baixo
-        to(&mut b, &m, 1, 440, 380);
+        for board in [&mut b, &mut closed] {
+            to(board, &m, 1, 440, 380);
+        }
         let view = project(&b, &m, Audience::Players, None);
         // o aliado à vista vai marcado; o escondido não está na vista
         let marked = view.pieces.iter().find(|q| q.piece == 4).map(|q| (q.ally, q.own.is_some()));
@@ -3782,8 +3791,11 @@ proptest! {
         };
         prop_assert_eq!(marked, expected);
         let players = b.doors().players_map(&m).0;
+        // além das sorteadas, uma que contorna o muro baixo e cruza a porta do canto
+        let around = vec![(400, 200), (400, 55), (100, 55)];
         let mut intents: Vec<Intent> = routes
             .iter()
+            .chain([&around])
             .map(|points| {
                 let mut route = vec![p(150, 450)];
                 route.extend(points.iter().map(|&(x, y)| p(x, y)));
@@ -3826,9 +3838,13 @@ proptest! {
             match (&server, &ours) {
                 (Err(x), Err(y)) => prop_assert_eq!(x, y),
                 (Ok(x), Ok(y)) => {
-                    if x != y {
+                    if matches!(x.last(), Some(EventKind::Bumped { into: Bump::Wall(NOOK_DOOR), .. })) {
+                        // a porta do canto fechada também no servidor: o mesmo corte, cada um no seu número
+                        prop_assert_eq!(&players_numbers(x), y, "{:?}", intent);
+                    } else if x != y {
                         let cut = matches!(x.last(), Some(EventKind::Bumped { .. }));
-                        prop_assert!(cut, "{:?} {:?} {:?}", intent, x, y);
+                        let supposed = !shut && same_as_closed(&closed, &m, intent, y);
+                        prop_assert!(cut || supposed, "{:?} {:?} {:?}", intent, x, y);
                     }
                 }
                 _ => prop_assert!(false, "{:?} {:?} {:?}", intent, server, ours),
@@ -4474,4 +4490,82 @@ fn the_player_intent_ceiling() {
     let r: serde_json::Value = serde_json::from_str(&r).unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!(r["recusa"], "mapa_errado", "{r}");
     assert_eq!(r["jogador"]["recusa"], "erro_do_servidor");
+}
+
+/// Os eventos do servidor com a porta do canto no número do mapa dos jogadores, o da prévia.
+fn players_numbers(events: &[EventKind]) -> Vec<EventKind> {
+    events
+        .iter()
+        .map(|e| match e {
+            EventKind::Bumped {
+                piece,
+                into: Bump::Wall(NOOK_DOOR),
+                pos,
+            } => EventKind::Bumped {
+                piece: *piece,
+                into: Bump::Wall(NOOK_DOOR_PLAYERS),
+                pos: *pos,
+            },
+            other => other.clone(),
+        })
+        .collect()
+}
+
+/// A prévia `ours` cortou a rota na porta do canto, e o servidor, no mundo `closed` (o mesmo, com essa porta fechada),
+/// dá os mesmos eventos: a mesma parada, o mesmo custo e o esbarrou na mesma porta, cada um no seu número.
+fn same_as_closed(closed: &Board, m: &Map, intent: &Intent, ours: &[EventKind]) -> bool {
+    let Ok(server) = validate(closed, m, Role::Player(7), intent) else {
+        return false;
+    };
+    let server: Vec<EventKind> = server.into_iter().map(|e| e.kind).collect();
+    let door = matches!(
+        ours.last(),
+        Some(EventKind::Bumped {
+            into: Bump::Wall(NOOK_DOOR_PLAYERS),
+            ..
+        })
+    );
+    door && players_numbers(&server) == ours
+}
+
+/// A porta que o grupo nunca viu, na prévia: a do canto, fechada no mapa. A rota que a cruza e a que só passa rente a
+/// ela (a 30 cm da ponta, por fora do muro baixo) param na prévia no mesmo lugar, esteja a porta aberta ou fechada no
+/// servidor; o servidor corta ali com ela fechada e aceita a rota inteira com ela aberta.
+#[test]
+fn the_preview_takes_the_unseen_door_as_the_map_brings_it() {
+    let scene = |shut| {
+        let (m, _, mut b) = two_worlds(&[], false, 0, shut);
+        to(&mut b, &m, 1, 440, 380);
+        (m, b)
+    };
+    let (m, open) = scene(false);
+    let (_, closed) = scene(true);
+    let crossing: &[(i32, i32)] = &[(400, 200), (400, 55), (100, 55)];
+    let grazing: &[(i32, i32)] = &[(193, 130), (30, 130)];
+    for (points, stop) in [(crossing, p(232, 55)), (grazing, p(193, 132))] {
+        let mut route = vec![p(150, 450)];
+        route.extend(points.iter().map(|&(x, y)| p(x, y)));
+        let intent = Intent::Move {
+            piece: 20,
+            route: route.clone(),
+            expect: p(150, 450),
+        };
+        let ours = |b: &Board| {
+            let view = project(b, &m, Audience::Players, None);
+            let players = b.doors().players_map(&m).0;
+            preview(&view, &players, Role::Player(7), &intent).unwrap()
+        };
+        let shown = ours(&open);
+        assert_eq!(shown, ours(&closed));
+        assert!(
+            matches!(shown.last(), Some(EventKind::Bumped { pos, .. }) if *pos == stop),
+            "{shown:?}"
+        );
+        assert!(same_as_closed(&closed, &m, &intent, &shown), "{shown:?}");
+        let whole = validate(&open, &m, Role::Player(7), &intent).unwrap();
+        assert!(
+            matches!(&whole[..], [e] if matches!(&e.kind, EventKind::Moved { path, .. } if *path == route)),
+            "{whole:?}"
+        );
+    }
 }
