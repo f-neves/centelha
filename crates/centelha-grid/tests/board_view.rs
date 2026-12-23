@@ -3858,15 +3858,18 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
     /// A prévia do jogador contra o servidor no relógio (fatia c7): no mundo B dos testes de dois mundos, uma
-    /// sequência sorteada de passos. As peças 1 e 2 do grupo mandam as intenções do relógio (declarar um ataque, uma
+    /// sequência sorteada de passos. As peças do grupo (a 1 e a 20, do jogador 7, e a 2, do 8) mandam as intenções do
+    /// relógio (declarar um ataque, uma
     /// investida, uma recarga, a Corrida ou o Salto, com a régua sorteada; desistir; a ação fora de hora; andar fora
     /// de hora, ou sair da área) e a ordem; o Mestre fecha o Tick, atrasa pelo espelho, derruba pelo limiar e dá a
-    /// queda, para a peça passar por todas as fases. A cada intenção do jogador, a prévia, pela vista do grupo e
-    /// pelo mapa dos jogadores, dá a recusa do servidor ou os mesmos eventos, salvo a rota que o servidor corta e a
+    /// queda, para a peça passar por todas as fases. A 20 entra na luta com atraso, de até 4 Ticks, e tenta agir
+    /// antes; e os jogadores também pedem por peça que não é deles, a do outro e a 3, do Mestre. A prévia, pela vista
+    /// do grupo e pelo mapa dos jogadores, dá a recusa do servidor ou os mesmos eventos, salvo a rota que o servidor corta e a
     /// que só a prévia corta, na porta que o grupo nunca viu ([`same_as_closed`]); e o que o servidor aceita entra no
     /// tabuleiro.
     #[test]
     fn the_preview_matches_the_server_on_the_clock(
+        late in 0..=24_i32,
         extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
         open in any::<bool>(),
         ally in 0..4_u8,
@@ -3876,13 +3879,19 @@ proptest! {
                 prop_oneof![3 => Just(0_u8), 2 => Just(1), 2 => Just(2), 2 => Just(3), 1 => Just(4), 5 => Just(5), 1 => Just(6), 1 => Just(7), 1 => Just(8)],
                 (1..4_u32, 1..3_u32, 0..4_u32),
                 0..5_u8,
-                any::<bool>(),
+                prop_oneof![
+                    4 => Just((7, 1)), 4 => Just((8, 2)), 4 => Just((7, 20)),
+                    1 => Just((7, 2)), 1 => Just((8, 1)), 1 => Just((8, 20)), 1 => Just((7, 3)), 1 => Just((8, 3))
+                ],
                 (30..480_i32, 30..970_i32),
             ),
             1..32,
         ),
     ) {
         let (m, _, mut b) = two_worlds(&extra, open, ally, shut);
+        // a 20 entra 1 Tick depois a cada 6 pontos atrás da 30, do Mestre, longe do grupo
+        place(&mut b, &m, 30, piece(950, 60, Owner::Master));
+        master(&mut b, &m, &Intent::Initiative { rolls: vec![(20, 24 - late, 1), (30, 24, 1)] });
         let strike = |charge: bool, reload: bool| ActionKind::Strike {
             charge,
             jumping: false,
@@ -3891,8 +3900,8 @@ proptest! {
             ranged: reload,
             reload,
         };
-        for &(kind, (w, g, r), ak, second, (x, y)) in &steps {
-            let (role, id) = if second { (Role::Player(8), 2) } else { (Role::Player(7), 1) };
+        for &(kind, (w, g, r), ak, (player, id), (x, y)) in &steps {
+            let role = Role::Player(player);
             let at = b.pieces().get(id).map_or_else(|| bad("peça"), |q| q.pos);
             let intent = match kind {
                 0 => Intent::Declare {
@@ -3957,7 +3966,6 @@ proptest! {
             }
         }
     }
-
 }
 
 proptest! {
