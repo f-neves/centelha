@@ -21,7 +21,7 @@ use centelha_grid::door::DoorAction;
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::Timing;
+use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use serde_json::Value;
 
@@ -916,7 +916,73 @@ fn scenario(map_json: &str) -> Scene {
         None,
     );
     assert_eq!(r["eventos"][0]["revelou"], Value::Bool(true));
+    declared(&mut s);
     s
+}
+
+/// Os passos 49 a 59: o Mestre declara por todos. A 3 passa para a frente da porta e volta à vista do grupo. O Mestre
+/// declara pela 1 e pela 2, de jogadores, e pela 3, dele, e a 2 desiste. No fechamento seguinte a 1 e a 3 seguem em
+/// curso: o grupo vê a ação da 1, e a da 3 só depois que ela vira aliada que mostra as intenções. Com a 1 na
+/// Recuperação, a ação fora de hora.
+fn declared(s: &mut Scene) {
+    let phase = |s: &Scene, id: u32| {
+        let b = Board::decode(&s.now()).unwrap_or_else(|e| bad(&format!("{e}")));
+        b.clock().phase(id)
+    };
+    s.intent(
+        "reposicionar-a-peca-3",
+        "mestre",
+        &Intent::Reposition {
+            piece: 3,
+            to: p(700, 450),
+        },
+        None,
+    );
+    s.intent(
+        "mostrar-a-peca-3",
+        "mestre",
+        &Intent::Show { piece: 3 },
+        None,
+    );
+    let action = Action {
+        timing: Timing::new(1, 1, 2).unwrap_or_else(|_| bad("régua")),
+        ..strike()
+    };
+    for id in [1, 2, 3] {
+        s.intent(
+            &format!("declarar-pela-peca-{id}"),
+            "mestre",
+            &Intent::Declare { piece: id, action },
+            None,
+        );
+    }
+    s.intent(
+        "desistir-pela-peca-2",
+        "mestre",
+        &Intent::GiveUp { piece: 2 },
+        None,
+    );
+    s.intent("fechar-com-acoes", "mestre", &Intent::CloseTick, None);
+    assert_eq!(phase(s, 1), Some(TimingPhase::Blow(0)));
+    assert_eq!(phase(s, 3), Some(TimingPhase::Blow(0)));
+    s.intent(
+        "aliar-a-que-age",
+        "mestre",
+        &Intent::Ally {
+            piece: 3,
+            shows_intents: true,
+        },
+        None,
+    );
+    s.intent("fechar-na-recuperacao", "mestre", &Intent::CloseTick, None);
+    assert_eq!(phase(s, 1), Some(TimingPhase::Recovery));
+    s.intent(
+        "fora-de-hora-pela-peca-1",
+        "mestre",
+        &Intent::OffBeat { piece: 1, ticks: 2 },
+        None,
+    );
+    s.intent("fechar-com-a-divida", "mestre", &Intent::CloseTick, None);
 }
 
 /// As leituras recusadas, contra o instantâneo do passo 4 do cenário (as três peças postas).
@@ -1396,6 +1462,16 @@ fn batches(s: &Scene) -> BTreeMap<String, String> {
                 r#"{{"chamada":"filtrar","vista_anterior":{previous},"instantaneo_passo":{n},"audiencia":"jogadores","chave":"{KEY}","eventos_passo":{n},"resposta":{reply}}}"#
             ),
         );
+        // a 3 do Mestre, à vista, age: o grupo só o sabe quando ela vira aliada que mostra as intenções
+        if (50..=59).contains(&n) {
+            let three = json(&wire::audience_number(KEY, "jogadores", 3))["numero"].clone();
+            let shown = json(&view)["pecas"]
+                .as_array()
+                .and_then(|l| l.iter().find(|q| q["peca"] == three).cloned())
+                .unwrap_or_else(|| bad(&format!("a 3 fora da vista no passo {n}")));
+            assert_eq!(!shown["fase"].is_null(), n >= 56, "passo {n}");
+            assert_eq!(got["lote"].is_null(), n == 53, "passo {n}");
+        }
         before = view;
     }
     let base = &s.snapshots[4];
@@ -1701,8 +1777,7 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
 fn players_maps(s: &Scene) -> BTreeMap<String, String> {
     let mut files = BTreeMap::new();
     let map = Map::from_json(&s.map_json).unwrap_or_else(|e| bad(&format!("{e}")));
-    let last = s.snapshots.len() - 1;
-    for n in [0, 4, last - 1, last] {
+    for n in [0, 4, 47, 48] {
         let reply = wire::players_map(&s.snapshots[n], &s.map_json);
         let board = Board::decode(&s.snapshots[n]).unwrap_or_else(|e| bad(&format!("{e}")));
         let players = board.doors().players_map(&map).0.players_text();
