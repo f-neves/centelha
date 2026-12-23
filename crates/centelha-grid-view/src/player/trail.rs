@@ -51,8 +51,11 @@ pub(super) fn trails(before: &View, batch: &ViewBatch, after: &View) -> Vec<Trai
 
 /// O caminho da ordem que a peça tinha, cortado onde ela chegou. Nada se ela não parou nele.
 fn ordered(was: &SeenPiece, end: Point) -> Option<Vec<Point>> {
-    let Some(Order::GoAlong { path, .. }) = was.own.as_ref()?.order.as_ref() else {
-        return None;
+    let path = match was.own.as_ref()?.order.as_ref()? {
+        Order::GoAlong { path, .. } => path.as_slice(),
+        // o motor anda até ele em linha reta, como num caminho de um ponto só
+        Order::GoTo { dest, .. } => std::slice::from_ref(dest),
+        Order::Approach { .. } | Order::Follow { .. } => return None,
     };
     let mut via = vec![was.pos];
     for &next in path {
@@ -77,7 +80,7 @@ fn on_way(a: Point, b: Point, p: Point) -> bool {
     let ((dx, dy), (px, py)) = (sub(b), sub(p));
     let len = dx * dx + dy * dy;
     let (along, across) = (dx * px + dy * py, dx * py - dy * px);
-    p == b || (0..=len).contains(&along) && across * across <= 2 * len
+    p == b || len > 0 && (0..=len).contains(&along) && across * across <= 2 * len
 }
 
 #[cfg(test)]
@@ -98,5 +101,48 @@ mod tests {
             assert!(!on_way(a, b, off), "{off:?}");
         }
         assert!(!on_way(a, a, b));
+    }
+
+    /// A ordem de um caminho de dois trechos, e onde a peça parou nele.
+    #[test]
+    fn the_ordered_path_is_cut_where_the_piece_stopped() {
+        use super::super::tests::fixture;
+        let view = fixture("lotes/17.json")["vista_anterior"].to_string();
+        let view = centelha_grid::board::wire::view_from_json(&view).unwrap();
+        let mut was = view
+            .pieces
+            .iter()
+            .find(|p| p.own.is_some())
+            .unwrap()
+            .clone();
+        was.pos = p(100, 100);
+        let mut go = |order: Option<Order>, end| {
+            was.own.as_mut().unwrap().order = order;
+            ordered(&was, end)
+        };
+        let along = || {
+            Some(Order::GoAlong {
+                path: vec![p(100, 100), p(200, 100), p(200, 300)],
+                speed: 250,
+                jump: false,
+            })
+        };
+        let (start, corner) = (p(100, 100), p(200, 100));
+        assert_eq!(
+            go(along(), p(150, 100)),
+            Some(vec![start, start, p(150, 100)])
+        );
+        assert_eq!(
+            go(along(), p(200, 180)),
+            Some(vec![start, start, corner, p(200, 180)])
+        );
+        // fora do caminho, ou sem ordem de caminho: não se sabe por onde foi
+        assert_eq!(go(along(), p(160, 160)), None);
+        assert_eq!(go(None, p(150, 100)), None);
+        let follow = Order::Follow {
+            target: 1,
+            speed: 250,
+        };
+        assert_eq!(go(Some(follow), p(150, 100)), None);
     }
 }

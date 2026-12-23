@@ -359,7 +359,8 @@ mod tests {
         assert_eq!(
             read_frame(&frame(&lote), COMBAT),
             Frame::Broadcast {
-                event: "lote".to_owned()
+                event: "lote".to_owned(),
+                payload: json!({ "a": 3 })
             }
         );
         // outro combate, outro canal: nada

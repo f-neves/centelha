@@ -35,8 +35,8 @@ fn run(replies: &[Reply]) -> (Result<Vec<String>, Closed>, usize) {
 fn the_combat_opens_with_one_call_of_the_player() {
     let s = Server::default();
     s.replies.borrow_mut().push_back(ok(&opened("43")));
-    let opened = block_on(open(&session(&s, true))).unwrap();
-    let seat = opened.seat();
+    let keeper = block_on(open(&session(&s, true))).unwrap();
+    let seat = keeper.seat();
     let asked = s.asked.borrow();
     assert_eq!(asked.len(), 1);
     assert_eq!(
@@ -144,8 +144,8 @@ fn without_a_number_one_only_watches_and_a_blank_name_is_no_name() {
     v["aparencias"] = json!(numbers);
     let s = Server::default();
     s.replies.borrow_mut().push_back(ok(&v));
-    let opened = block_on(open(&session(&s, true))).unwrap();
-    let seat = opened.seat();
+    let keeper = block_on(open(&session(&s, true))).unwrap();
+    let seat = keeper.seat();
     assert!(seat.watching() && !seat.has_piece());
     let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
     assert!(labels.contains(&"Desconhecido".to_owned()), "{labels:?}");
@@ -176,8 +176,8 @@ fn a_field_nobody_knows_and_a_name_of_nobody_go_nowhere() {
     ]);
     let s = Server::default();
     s.replies.borrow_mut().push_back(ok(&v));
-    let opened = block_on(open(&session(&s, true))).unwrap();
-    let seat = opened.seat();
+    let keeper = block_on(open(&session(&s, true))).unwrap();
+    let seat = keeper.seat();
     let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
     assert!(labels.contains(&"Lobo".to_owned()), "{labels:?}");
     assert!(!labels.join(" ").contains(CANARY));
@@ -206,8 +206,8 @@ fn a_hidden_name_is_nowhere_on_the_player_screen() {
         v["aparencias"] = json!([hidden]);
         let s = Server::default();
         s.replies.borrow_mut().push_back(ok(&v));
-        let opened = block_on(open(&session(&s, true))).unwrap();
-        let seat = opened.seat();
+        let keeper = block_on(open(&session(&s, true))).unwrap();
+        let seat = keeper.seat();
         let labels: Vec<String> = seat.ids().into_iter().map(|i| seat.label(i)).collect();
         assert_eq!(labels, plain);
         assert!(!format!("{seat:?}").contains(CANARY), "{hidden}");

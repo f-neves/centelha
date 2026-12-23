@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const PUBLICADO = ['pkg/centelha_mesa_combate_bg.wasm', 'pkg/centelha_mesa_combate.js', 'mesa/combate/index.html', 'pkg/centelha_mesa_jogador_bg.wasm', 'pkg/centelha_mesa_jogador.js', 'mesa/jogador/index.html'];
-const PROVA = ['pkg/centelha_mesa_combate_bg.wasm', 'pkg/centelha_mesa_combate.js'];
+const PROVA = ['pkg/centelha_mesa_combate_bg.wasm', 'pkg/centelha_mesa_combate.js', 'pkg/centelha_mesa_jogador_bg.wasm', 'pkg/centelha_mesa_jogador.js'];
 const PASTA = 'mesa/combate/fixtures';
 /** As marcas do servidor de mentira e da abertura dos combates de teste. */
 const MARCAS = ['fixture', 'mesa/combate/fixtures/', 'Versão de teste.', 'Este combate de teste não existe.', 'o id do pedido não é um UUID', 'a anotação não leva caractere de controle'];

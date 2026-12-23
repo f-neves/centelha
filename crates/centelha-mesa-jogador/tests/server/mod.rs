@@ -16,12 +16,12 @@ use centelha_supabase::{
 };
 use serde_json::{Value, json};
 
-pub const URL: &str = "https://abc.supabase.co";
-pub const ANON: &str = "chave-publica";
-pub const COMBAT: &str = "00000000-0000-4000-8000-000000000145";
-pub const CANARY: &str = "canario-145";
+pub(crate) const URL: &str = "https://abc.supabase.co";
+pub(crate) const ANON: &str = "chave-publica";
+pub(crate) const COMBAT: &str = "00000000-0000-4000-8000-000000000145";
+pub(crate) const CANARY: &str = "canario-145";
 
-pub fn block_on<F: Future>(f: F) -> F::Output {
+pub(crate) fn block_on<F: Future>(f: F) -> F::Output {
     let mut f = pin!(f);
     let mut cx = Context::from_waker(Waker::noop());
     loop {
@@ -31,7 +31,7 @@ pub fn block_on<F: Future>(f: F) -> F::Output {
     }
 }
 
-pub fn fixture(path: &str) -> Value {
+pub(crate) fn fixture(path: &str) -> Value {
     let dir = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../centelha-grid/tests/fixtures/mesa"
@@ -40,7 +40,7 @@ pub fn fixture(path: &str) -> Value {
 }
 
 /// O que `grid_abrir_do_jogador` devolve no passo dado da partida das fixtures, para o jogador 7.
-pub fn opened(step: &str) -> Value {
+pub(crate) fn opened(step: &str) -> Value {
     let v = &fixture(&format!("vistas/{step}.json"))["resposta"];
     let map = &fixture("mapa-jogadores/47.json")["resposta"]["mapa"];
     json!({
@@ -56,13 +56,13 @@ pub fn opened(step: &str) -> Value {
 }
 
 /// Uma resposta do servidor: o estado e o corpo, ou nada quando a rede caiu.
-pub type Reply = Option<(u16, String)>;
+pub(crate) type Reply = Option<(u16, String)>;
 
 /// O servidor: as respostas em ordem e os pedidos que chegaram.
-#[derive(Clone, Default)]
-pub struct Server {
-    pub replies: Rc<RefCell<VecDeque<Reply>>>,
-    pub asked: Rc<RefCell<Vec<Request>>>,
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Server {
+    pub(crate) replies: Rc<RefCell<VecDeque<Reply>>>,
+    pub(crate) asked: Rc<RefCell<Vec<Request>>>,
 }
 
 impl Transport for Server {
@@ -82,7 +82,7 @@ impl Transport for Server {
     async fn sleep(&self, _: f64) {}
 }
 
-pub fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
+pub(crate) fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
     let storage = MemoryStorage::new();
     if logged {
         storage.set(
@@ -93,6 +93,6 @@ pub fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
     Session::new(URL, ANON, COMBAT, s.clone(), storage, || 1_800_000_000_000).unwrap()
 }
 
-pub fn ok(v: &Value) -> Reply {
+pub(crate) fn ok(v: &Value) -> Reply {
     Some((200, v.to_string()))
 }

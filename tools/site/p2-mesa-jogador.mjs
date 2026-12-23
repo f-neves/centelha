@@ -1,7 +1,8 @@
 // As entradas da página `mesa/jogador/` na Prova 2 (tarefa 145): o combate da mesa do lado do jogador. A página pede login e
 // abre `?id=<uuid>` pela função do banco `grid_abrir_do_jogador`, que aqui é de mentira, em `http://127.0.0.1`, com as
 // vistas e os mapas dos jogadores das fixtures da mesa do motor. Nenhum pedido sai da máquina e nenhuma conta é de
-// verdade. O que cada entrada prova:
+// verdade. As entradas `sem sessão`, `com sessão`, `ao vivo` e `canário` rodam o pacote publicado; as outras, o de prova
+// (`dist-prova/`), que tem também `centelhaJogador.hash()`. O que cada entrada prova:
 //
 //   sem sessão      a página manda para `entrar/?proximo=<caminho com a consulta>` e não baixa o pacote dela;
 //   com sessão      o combate do passo 43 para o jogador 7: uma chamada só, com o token da sessão; o hash da vista é o da
@@ -12,14 +13,23 @@
 //                   começou, a sessão recusada, e o hash que não casa (pede de novo uma vez e não desenha);
 //   abre na segunda o hash que não casa na primeira resposta e casa na segunda;
 //   lugares         quem só assiste (sem número na mesa) e quem ainda não tem peça: a frase de cada um;
+//   ao vivo         o que chega pelo canal: o lote com a peça do grupo que anda pelo caminho narrado, o lote sem caminho (as
+//                   peças aparecem no lugar), a marca do que sumiu, o nome que o Mestre deu, e a escolha que fica;
+//   em dia          o que se perde: o lote que falta (pede só dali em diante), o que passou calado (o pulso traz), o mapa
+//                   sem o texto, o hash que não casa e a volta ao começo (abre de novo), a rede que cai (o aviso) e volta,
+//                   o canal que a plataforma recusa e o que cai;
 //   canário         o servidor manda o que não devia (um nome para uma peça fora da vista, campos a mais com o texto de
 //                   uma anotação): nada disso aparece na página, no estado da tela, no console nem no que o navegador
 //                   guarda.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
+import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'canário'];
+/** As entradas do pacote publicado; as outras usam o de prova. */
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -41,19 +51,64 @@ const installed = new WeakMap();
 // a qualquer função do banco. Sem isto, a ordem das abas decidia quem respondia (a falha "erro 204" do CI).
 const FIRST = { first: true };
 
-/** O banco de mentira: cada combate tem a fila das respostas (a última se repete) e os pedidos que chegaram. */
+/** O lote do passo `step` da partida das fixtures, com o hash da vista depois dele. */
+const batchAt = (step) => { const { lote, hash_visao } = read(`lotes/${String(step).padStart(2, '0')}.json`).resposta; return { lote: JSON.stringify(lote), hash_visao }; };
+
+/**
+ * O banco de mentira: cada combate tem a fila das respostas de abrir (a última se repete), o que mudou depois da primeira
+ * (os lotes, os nomes e o mapa) e os pedidos que chegaram.
+ */
 function installFakeSeat(fakeAuth) {
   if (installed.has(fakeAuth)) return installed.get(fakeAuth);
+  const mesa = installFakeMesa(fakeAuth);
   const combats = new Map();
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_abrir_do_jogador', ({ entry, session }) => {
+  const find = (entry, session) => {
     const c = combats.get(JSON.parse(entry.body).p_combate);
-    if (!session) return { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } };
-    if (!c) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
+    if (!session) return { bad: { status: 401, json: { code: 'PGRST301', message: 'JWT expired' } } };
+    return c ? { c } : { bad: { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } } };
+  };
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_abrir_do_jogador', ({ entry, session }) => {
+    const { c, bad } = find(entry, session);
+    if (bad) return bad;
     c.asked.push(entry.token);
     const out = c.replies.length > 1 ? c.replies.shift() : c.replies[0];
     return out.status ? out : { status: 200, json: out };
   }, FIRST);
-  const control = { combat: (id, ...replies) => { const c = { replies, asked: [] }; combats.set(id, c); return c; } };
+  // como o `grid_lotes_do_jogador` do banco: os lotes depois do `p_aseq`, os nomes e o mapa só se são outros
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_lotes_do_jogador', ({ entry, session }) => {
+    const { c, bad } = find(entry, session);
+    if (bad) return bad;
+    const q = JSON.parse(entry.body);
+    c.pages.push(q);
+    const fault = c.faults.shift();
+    if (fault === 'network') return { truncated: true };
+    if (fault) return fault;
+    const again = c.restart || q.p_aseq > c.aseq;
+    c.restart = false;
+    return { status: 200, json: { aseq: c.aseq, nseq: c.nseq, ate: c.aseq, mais: false, recomecar: again, lotes: again ? [] : c.batches.filter((b) => b.aseq > q.p_aseq), aparencias: q.p_nseq < c.nseq ? c.names : null, mseq: c.map.m, mapa: q.p_mseq === c.map.m ? null : c.map, nota: CANARY } };
+  }, FIRST);
+  const control = {
+    combat: (id, ...replies) => {
+      const first = replies.find((r) => r.vista) ?? {};
+      const channel = mesa.channel(id);
+      const c = {
+        replies, channel, asked: [], pages: [], faults: [], batches: [], names: [], restart: false,
+        aseq: first.aseq ?? 0, nseq: first.nseq ?? 0, map: first.mapa ?? { m: 1, a: 0, t: '{}' },
+        /** O passo `step` entra no banco e no canal. `quiet`: sem mensagem; `bare`: a mensagem sem o texto; `hash`: outro hash na mensagem. */
+        push: (step, { quiet = false, bare = false, hash = null } = {}) => {
+          const b = batchAt(step);
+          c.aseq += 1;
+          c.batches.push({ aseq: c.aseq, ...b });
+          if (!quiet) channel.send('lote', { a: c.aseq, h: hash ?? b.hash_visao, n: c.nseq, ...(bare ? {} : { l: b.lote }), id: CANARY });
+          return b.hash_visao;
+        },
+        /** O Mestre deu nomes: a mensagem só tem o número. */
+        rename: (names) => { c.nseq += 1; c.names = names; channel.send('aparencia', { n: c.nseq, id: CANARY }); },
+      };
+      combats.set(id, c);
+      return c;
+    },
+  };
   installed.set(fakeAuth, control);
   return control;
 }
@@ -64,7 +119,7 @@ export async function checkPlayerPart(env, rel, ctx, viewer) {
   } finally {
     // o aviso de desempenho do SwiftShader, do navegador da prova (o mesmo que a prova do `mesa/combate/` tira), e as
     // respostas de erro que a entrada `não abre` manda de propósito
-    const drop = viewer === 'não abre' ? /GPU stall due to ReadPixels|Failed to load resource: .*\/rpc\/grid_abrir_do_jogador/ : /GPU stall due to ReadPixels/;
+    const drop = viewer === 'não abre' || viewer === 'em dia' ? /GPU stall due to ReadPixels|Failed to load resource: .*\/rpc\/grid_(abrir|lotes)_do_jogador/ : /GPU stall due to ReadPixels/;
     for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -75,14 +130,23 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const id = (n) => `00000000-0000-4000-8000-0000000145${String(VIEWERS.indexOf(viewer) * 10 + n).padStart(2, '0')}`;
   const wasm = [];
-  const open = async (query) => {
+  const published = PUBLISHED.includes(viewer);
+  if (!published && !existsSync(join(env.proofDir, 'pkg/centelha_mesa_jogador_bg.wasm'))) {
+    problem(`falta o pacote de prova em ${env.proofDir}: monte o site com \`cargo xtask site\``);
+    return '';
+  }
+  const { origin } = published ? env.server : env.proofServer;
+  // `fast`: o pulso de 30 s vira 200 ms, e as esperas do canal, 50 ms
+  const FAST = '(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window); window.setInterval = (f, ms, ...a) => si(f, ms === 30000 ? 200 : ms, ...a); window.setTimeout = (f, ms, ...a) => st(f, ms === 2000 || ms === 1000 ? 50 : ms, ...a); })();';
+  const open = async (query, { fast = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
+    if (fast) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAST });
     tab.on('Network.requestWillBeSent', (p) => {
       const file = p.request.url.split('?')[0];
       if (file.includes('/pkg/') && file.endsWith('.wasm')) wasm.push(file.split('/').pop());
     });
-    const { page } = await env.openWithIslands(env.contextId, ctx, `${env.server.origin}${base}${rel}${query}`, tab);
+    const { page } = await env.openWithIslands(env.contextId, ctx, `${origin}${base}${rel}${query}`, tab);
     return page;
   };
   const until = async (page, cond, ms = 15000) => {
@@ -96,6 +160,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     problem(`o combate não abriu: ${JSON.stringify(await notice(page))}`);
     return false;
   };
+
+  const wait = async (cond, ms = 10000) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(20)) if (await cond()) return true; return false; };
+  const frame = (page) => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  const place = (s) => JSON.stringify(s.pecas.map((p) => [p.id, p.pos]).sort());
+  const viewOf = (step) => JSON.stringify(read(`vistas/${step}.json`).resposta.vista.pecas.map((p) => [p.peca, p.pos]).sort());
+  // o canal entrou, e a conferência da entrada chegou ao banco
+  const live = async (page, c) => { const ok = await wait(() => c.channel.liveSockets === 1 && c.pages.length >= 1); if (!ok) problem(`o canal não entrou: ${c.channel.joins.length} entradas, ${c.pages.length} conferências`); await frame(page); return ok; };
 
   if (viewer === 'sem sessão') {
     const query = `?id=${id(0)}`;
@@ -119,7 +190,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const s = await state(page);
     const view = JSON.parse(reply.vista);
     if (!s.desenho) problem('o desenho não ligou');
-    if (s.hash !== reply.hash_visao) problem(`o hash da tela é ${s.hash}, e o da vista ${reply.hash_visao}`);
+    // o publicado não mostra o hash nem os números de controle
+    const inner = await page.eval("JSON.stringify([...Object.keys(JSON.parse(window.centelhaJogador.estado())), ...Object.keys(window.centelhaJogador)])");
+    if (/hash|aseq|nseq|mseq/.test(inner)) problem(`o pacote publicado mostra ${inner}`);
     if (JSON.stringify(s.pecas.map((p) => [p.id, p.pos])) !== JSON.stringify(view.pecas.map((p) => [p.peca, p.pos]))) problem(`as peças da tela: ${JSON.stringify(s.pecas)}`);
     const names = s.pecas.map((p) => `${p.nome}${p.minha ? '*' : ''}`).sort().join(', ');
     if (names !== 'Do grupo, Sua peça 1*, Sua peça 2*') problem(`os rótulos: ${names}`);
@@ -129,13 +202,12 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if ([...rows].sort().join(', ') !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`a fita tem ${JSON.stringify(rows)}`);
     // o clique numa peça sua a escolhe
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
-    const frame = () => page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
-    await frame();
+    await frame(page);
     const mine = s.pecas.find((p) => p.minha);
     const box = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
     const at = JSON.parse(await page.eval(`window.centelhaJogador.peca(${mine.id})`));
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + at[0], y: box[1] + at[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
-    await frame();
+    await frame(page);
     const text = await page.eval("document.getElementById('jogador-escolhida').textContent");
     if ((await state(page)).escolhida !== mine.id || text !== `Escolhida: ${mine.nome}.`) problem(`o clique na peça ${mine.nome} deu ${JSON.stringify(text)}`);
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
@@ -150,7 +222,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (marks[0] !== `Desconhecido: visto por último no Tick ${tick}` || JSON.stringify(label) !== JSON.stringify(marks)) problem(`as marcas: ${JSON.stringify([marks, label])}`);
     const pkgs = [...new Set(wasm)].sort();
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_jogador_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}`);
-    return `hash ${s.hash}, ${s.pecas.length} peças`;
+    return `${s.pecas.length} peças`;
   }
 
   if (viewer === 'não abre') {
@@ -180,7 +252,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const c = bank.combat(id(0), openedAt(43, { hash_visao: '0000000000000000' }), openedAt(44));
     const page = await open(`?id=${id(0)}`);
     if (!(await ready(page))) return '';
-    if (c.asked.length !== 2 || (await state(page)).hash !== openedAt(44).hash_visao) problem(`${c.asked.length} chamadas, hash ${(await state(page)).hash}`);
+    const hash = await page.eval('window.centelhaJogador.hash()');
+    if (c.asked.length !== 2 || hash !== openedAt(44).hash_visao) problem(`${c.asked.length} chamadas, hash ${hash}`);
     return 'duas chamadas';
   }
 
@@ -197,13 +270,117 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     return 'três lugares';
   }
 
+  if (viewer === 'ao vivo') {
+    const c = bank.combat(id(0), openedAt(42));
+    const page = await open(`?id=${id(0)}`);
+    if (!(await ready(page)) || !(await live(page, c))) return '';
+    const join = c.channel.joins[0];
+    if (!join.private || join.token !== ctx.session.scenario.access) problem(`a entrada no canal: ${JSON.stringify(join)}`);
+    if (JSON.stringify(c.pages[0]) !== JSON.stringify({ p_combate: id(0), p_aseq: 12, p_nseq: 0, p_mseq: 1, p_limite: 200 })) problem(`a conferência da entrada: ${JSON.stringify(c.pages[0])}`);
+    // o clique escolhe a peça que vai andar, e a escolha fica
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
+    const walker = read('lotes/43.json').resposta.lote.narracao.find((e) => e.tipo === 'movida');
+    const box = await page.eval("(() => { const r = document.getElementById('jogador-tela').getBoundingClientRect(); return [r.x, r.y]; })()");
+    const tapAt = JSON.parse(await page.eval(`window.centelhaJogador.peca(${walker.peca})`));
+    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box[0] + tapAt[0], y: box[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
+    await frame(page);
+    // cada quadro: se há peça andando, e onde ela está na tela
+    await page.eval(`(() => { window.__p2 = { andou: 0, em: [] }; const go = () => { const s = JSON.parse(window.centelhaJogador.estado()); if (s.andando) { window.__p2.andou += 1; window.__p2.em.push(window.centelhaJogador.peca(${walker.peca})); } requestAnimationFrame(go); }; go(); })()`);
+    c.push(43);
+    if (!(await wait(async () => place(await state(page)) === viewOf(43) && !(await state(page)).andando))) problem(`o lote 43 não entrou: ${place(await state(page))}`);
+    const walk = await page.eval('window.__p2');
+    if (walk.andou < 2 || new Set(walk.em).size < 2) problem(`a peça do grupo não andou na tela: ${JSON.stringify(walk)}`);
+    if ((await state(page)).escolhida !== walker.peca) problem('a novidade soltou a peça escolhida');
+    // o lote sem caminho narrado: ninguém anda, a peça aparece no lugar
+    const steps = walk.andou;
+    c.push(44);
+    if (!(await wait(async () => place(await state(page)) === viewOf(44)))) problem(`o lote 44 não entrou: ${place(await state(page))}`);
+    await frame(page);
+    if ((await page.eval('window.__p2.andou')) !== steps) problem('uma peça sem caminho conhecido andou na tela');
+    // o nome que o Mestre deu chega pelo aviso, que só tem o número dele
+    const foe = read('vistas/44.json').resposta.vista.pecas.find((p) => !('dono' in p) && !p.aliado).peca;
+    c.rename([{ numero: foe, nome: 'Lobo', arte: null }]);
+    if (!(await wait(async () => (await state(page)).pecas.some((p) => p.id === foe && p.nome === 'Lobo')))) problem('o nome novo não chegou');
+    c.push(45);
+    c.push(46);
+    if (!(await wait(async () => place(await state(page)) === viewOf(46)))) problem(`os lotes 45 e 46 não entraram: ${place(await state(page))}`);
+    const s = await state(page);
+    if (!s.marcas.some((t) => t.startsWith('Lobo: visto por último no Tick '))) problem(`a marca do que sumiu: ${JSON.stringify(s.marcas)}`);
+    if (c.asked.length !== 1 || c.pages.length !== 2) problem(`o canal trouxe tudo, e a tela perguntou ${c.pages.length} vezes e abriu ${c.asked.length}`);
+    if (!(await page.eval("document.getElementById('jogador-rede').hidden"))) problem('com o canal de pé há aviso de rede');
+    return `${walk.andou} quadros andando`;
+  }
+
+  if (viewer === 'em dia') {
+    const hash = (page) => page.eval('window.centelhaJogador.hash()');
+    const note = (page) => page.eval("(() => { const e = document.getElementById('jogador-rede'); return e.hidden ? null : e.textContent; })()");
+    const fresh = async (n, step, options) => { const c = bank.combat(id(n), openedAt(step)); if (options?.plan) c.channel.planJoins(...options.plan); const page = await open(`?id=${id(n)}`, options); return { c, page, ok: await ready(page) }; };
+    const reach = async (page, want, why) => { if (!(await wait(async () => (await hash(page)) === want))) problem(`${why}: a tela está em ${await hash(page)}, e devia estar em ${want}`); };
+    // o lote que falta: o canal traz o 46 sem o 45
+    let { c, page, ok } = await fresh(0, 44);
+    if (!ok || !(await live(page, c))) return '';
+    c.push(45, { quiet: true });
+    await reach(page, c.push(46), 'o lote que faltava');
+    if (c.pages.at(-1).p_aseq !== 12 || c.asked.length !== 1) problem(`pediu desde ${c.pages.at(-1).p_aseq}, e abriu ${c.asked.length} vezes`);
+    // a mensagem sem o texto, e o mapa sem o texto: busca, e o pedido seguinte diz o mapa que tem
+    await reach(page, c.push(47, { bare: true }), 'o lote sem o texto');
+    c.map = { m: 2, a: c.aseq, t: c.map.t };
+    c.channel.send('mapa', { m: 2, a: c.aseq });
+    if (!(await wait(() => c.pages.length >= 4))) problem('o mapa sem o texto não foi buscado');
+    c.channel.send('aparencia', { n: 9 });
+    if (!(await wait(() => c.pages.at(-1).p_mseq === 2))) problem(`o pedido diz o mapa ${c.pages.at(-1).p_mseq}, e a tela já tem o 2`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // o hash que não casa: abre de novo e segue
+    ({ c, page, ok } = await fresh(1, 44));
+    if (!ok || !(await live(page, c))) return '';
+    c.push(45, { hash: '0000000000000000' });
+    if (!(await wait(async () => (await hash(page)) === batchAt(45).hash_visao))) problem('o lote de hash errado: a tela não se refez pelo banco');
+    // o banco não guarda mais os lotes: a vista inteira de novo
+    c.push(46, { quiet: true });
+    c.replies.splice(0, c.replies.length, openedAt(46, { aseq: 14 }));
+    c.restart = true;
+    c.channel.send('aparencia', { n: 9 });
+    await reach(page, batchAt(46).hash_visao, 'a volta ao começo');
+    if (c.asked.length !== 2) problem(`a volta ao começo abriu ${c.asked.length} vezes`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // o que o canal não disse, o pulso traz; a rede que cai vira aviso, e o aviso sai quando ela volta
+    ({ c, page, ok } = await fresh(2, 44, { fast: true }));
+    if (!ok || !(await live(page, c))) return '';
+    await reach(page, c.push(45, { quiet: true }), 'o pulso');
+    c.faults.push(...Array(200).fill('network'));
+    if (!(await wait(async () => (await note(page)) === 'O combate não está em dia: sem conexão com a mesa.'))) problem(`sem rede, o aviso é ${JSON.stringify(await note(page))}`);
+    if ((await hash(page)) !== batchAt(45).hash_visao) problem('sem rede, a tela mudou');
+    c.faults.length = 0;
+    if (!(await wait(async () => (await note(page)) === null))) problem(`a rede voltou, e o aviso ficou: ${JSON.stringify(await note(page))}`);
+    // o canal cai: a tela reentra e traz o que perdeu
+    c.channel.dropSockets();
+    if (!(await wait(() => c.channel.joins.length === 2))) problem('o canal que caiu não voltou');
+    await reach(page, c.push(46, { quiet: true }), 'depois da queda');
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // a plataforma recusa o canal: o aviso discreto, e o pulso sozinho mantém a tela em dia
+    ({ c, page, ok } = await fresh(3, 44, { fast: true, plan: ['unauthorized', 'unauthorized', 'unauthorized', 'unauthorized'] }));
+    if (!ok) return '';
+    if (!(await wait(async () => (await note(page)) === 'Sem tempo real: a mesa confere a cada 30 s.'))) problem(`sem canal, o aviso é ${JSON.stringify(await note(page))}`);
+    await reach(page, c.push(45), 'sem canal');
+    return 'quatro combates';
+  }
+
   if (viewer === 'canário') {
     const good = openedAt(44);
     const foe = JSON.parse(good.vista).pecas.find((p) => !('dono' in p) && !p.aliado).peca;
-    bank.combat(id(0), { ...good, anotacao: CANARY, avisos: [{ seq: 1, peca: 7, texto: CANARY }], aparencias: [{ numero: foe, nome: 'Lobo', arte: null, nota: CANARY }, { numero: 5, nome: CANARY, arte: CANARY }] });
+    const c = bank.combat(id(0), { ...good, anotacao: CANARY, avisos: [{ seq: 1, peca: 7, texto: CANARY }], aparencias: [{ numero: foe, nome: 'Lobo', arte: null, nota: CANARY }, { numero: 5, nome: CANARY, arte: CANARY }] });
     const page = await open(`?id=${id(0)}`);
-    if (!(await ready(page))) return '';
-    await page.eval('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+    if (!(await ready(page)) || !(await live(page, c))) return '';
+    // o canal também manda o que não devia: um campo a mais, um nome de quem não está à vista, um evento desconhecido
+    c.channel.send('nota', { texto: CANARY });
+    c.push(45);
+    c.rename([{ numero: foe, nome: 'Lobo', arte: CANARY, nota: CANARY }, { numero: 5, nome: CANARY, arte: null }, { numero: foe, nome: null, nome_texto: CANARY }]);
+    if (!(await wait(async () => c.pages.length >= 2 && place(await state(page)) === viewOf(45)))) problem('o lote do canal não entrou');
+    await frame(page);
     if (!(await state(page)).pecas.some((p) => p.nome === 'Lobo')) problem('o nome que o Mestre deu não aparece');
     const all = await page.eval("document.documentElement.outerHTML + window.centelhaJogador.estado() + JSON.stringify(Object.entries(localStorage)) + JSON.stringify(Object.entries(sessionStorage))");
     if (all.includes(CANARY)) problem(`o que não devia chegar apareceu: ${JSON.stringify(all.slice(Math.max(0, all.indexOf(CANARY) - 80), all.indexOf(CANARY) + 60))}`);
