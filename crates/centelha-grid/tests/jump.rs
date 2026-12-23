@@ -267,6 +267,41 @@ fn a_jumper_pushed_aside_after_landing_still_fell() {
 }
 
 #[test]
+fn the_push_after_landing_keeps_the_height_of_the_landing() {
+    // embaixo o chão é uma rampa que sobe com y: o lugar para onde a 2 é empurrada tem outra altura, e a queda dela segue
+    // a do pouso original, em (400, 40)
+    let ramp = Slope::Ramp {
+        from: p(700, -200),
+        z_from: 0,
+        to: p(700, 400),
+        z_to: 120,
+    };
+    let g = Ground::new(vec![
+        flat(rect(0, -200, 400, 200), 300),
+        GroundLevel::new(rect(400, -200, 1000, 400), ramp),
+    ]);
+    let bodies = BTreeMap::from([(1, body(200, 0)), (2, body(200, 40))]);
+    let go = |dest: Point| Order::GoTo {
+        dest,
+        speed: 1000,
+        jump: true,
+    };
+    let orders = BTreeMap::from([(1, go(p(600, 0))), (2, go(p(600, 40)))]);
+    let out = resolve_tick_full(&bodies, &orders, field(&g));
+    let two = out.positions[&2];
+    let drop = out.drops.get(&2).copied();
+    let drop = drop.unwrap_or_else(|| bad("o salto da 2"));
+    assert_ne!(two, p(400, 40), "a 2 foi para o lado");
+    assert_eq!((drop.edge, drop.land), (p(399, 40), two));
+    let (landed, pushed) = (g.fall_height(300, p(400, 40)), g.fall_height(300, two));
+    assert!(
+        (landed - pushed).abs() > 1,
+        "{landed} {pushed}: as alturas têm de ser outras"
+    );
+    assert_eq!(drop.height, landed);
+}
+
+#[test]
 fn the_segment_is_the_one_of_the_order() {
     // o salto no terceiro trecho, contando o ponto repetido
     let g = platform();
