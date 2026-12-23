@@ -688,6 +688,47 @@ try {
     }
   }
 
+  // ---- o nome e a arte juntos: na peça de jogador à vista o grupo os lê; na que ninguém vê, nada chega
+  {
+    const abrir = () => rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate });
+    const escolher = (peca, texto, ref) =>
+      funcao("mestre", { acao: "aparencia", combate, peca }, JSON.stringify({ nome: { modo: "proprio", texto }, arte: { modo: "outra", ref } }));
+    const novaArte = () => `${combate}/${crypto.randomUUID()}.webp`;
+    // O que sai da fila do canal vai antes para o `recebido`: a busca do canário no fim olha tudo.
+    const esvaziar = () => {
+      for (const m of canalJ.canal.mensagens.splice(0)) recebido.push(JSON.stringify(m.payload ?? null));
+    };
+    const antes = await abrir();
+    // A peça 60: na porta do canto, ou onde nasceu, se a mesa está fechada aos jogadores.
+    const minha = JSON.parse(antes.corpo.vista).pecas.find((p) => p.dono === antes.corpo.eu && [[100, 900], NA_PORTA_DO_CANTO].some((l) => JSON.stringify(l) === JSON.stringify(p.pos)));
+    esvaziar();
+    const arte = novaArte();
+    const deu = await escolher("60", "Kael com arte", arte);
+    const lido = await abrir();
+    const linhas = lido.corpo.aparencias.filter((x) => x.numero === minha?.peca);
+    conferir(deu.corpo?.mudou === true && linhas.length === 1 && linhas[0].nome === "Kael com arte" && linhas[0].arte === arte,
+      `o jogador lê o nome e a arte da peça de jogador à vista (${deu.status}, ${linhas.length} linha)`);
+    const chegou = await esperar(() => canalJ.canal.mensagens.some((m) => m.evento === "aparencia" && m.payload?.n === lido.corpo.nseq), 5000);
+    conferir(chegou && lido.corpo.nseq === antes.corpo.nseq + 1, `e o canal avisa, com o nseq seguinte (${antes.corpo.nseq} para ${lido.corpo.nseq})`);
+    esvaziar();
+    // A peça 70, do Mestre, posta já escondida: a escolha se grava, e nada do que o jogador recebe muda.
+    const { corpo } = JSON.parse(lerPasso(pastaFixtures, "30-por-escondida.json").texto);
+    const posta = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify({ v: 2, tipo: "por_escondida", peca: 70, corpo }));
+    conferir(Array.isArray(posta.corpo.eventos), `o Mestre põe uma peça já escondida (${posta.status} ${posta.corpo.recusa ?? ""})`);
+    await new Promise((r) => setTimeout(r, 1500));
+    const semNome = await abrir();
+    conferir(JSON.stringify(semNome.corpo) === JSON.stringify(lido.corpo) && canalJ.canal.mensagens.length === 0,
+      `e o jogador não lê nada de novo nem recebe mensagem (${canalJ.canal.mensagens.length})`);
+    esvaziar();
+    const oculta = await escolher("70", "SEGREDO da escondida", novaArte());
+    await new Promise((r) => setTimeout(r, 1500));
+    const comNome = await abrir();
+    conferir(oculta.status === 200 && oculta.corpo.mudou === false && JSON.stringify(comNome.corpo) === JSON.stringify(semNome.corpo) && canalJ.canal.mensagens.length === 0,
+      `o nome e a arte da peça fora da vista não mudam o que o jogador lê nem mandam mensagem (${oculta.status} ${JSON.stringify(oculta.corpo)})`);
+    const doMestre = await rpc("mestre", "grid_aparencias_do_mestre", { p_combate: combate });
+    conferir(doMestre.corpo.some((x) => x.peca === 70) && !recebido.join("\n").includes("SEGREDO"), "o Mestre lê essa escolha, e o texto não está em nada do que o jogador recebeu");
+  }
+
   // ---- o fim do canal
   {
     const lotesDoMestre = canalM.canal.mensagens.filter((m) => m.evento === "lote");
