@@ -162,7 +162,7 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
         <section class="grid-fita mesa-acao" aria-labelledby="mesa-acao-titulo">
             <h2 id="mesa-acao-titulo">"Ação"</h2>
             <p class="mesa-livres" id=ids::FREE hidden></p>
-            <p id=ids::ACT_STATE role="status">"Escolha uma peça para declarar a ação dela."</p>
+            <p id=ids::ACT_STATE role="status" tabindex="-1">"Escolha uma peça para declarar a ação dela."</p>
             <div id=ids::ACT_FORM role="group" aria-label="Declarar uma ação" hidden>
                 <div class="grid-fita-barra">
                     <label>"Ação " <select id=ids::ACT_WHAT>

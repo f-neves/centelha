@@ -3,13 +3,16 @@
 //! [`crate::mesa`].
 
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, HtmlButtonElement, HtmlInputElement, HtmlSelectElement};
+use wasm_bindgen::closure::Closure;
+use web_sys::{
+    Document, Element, HtmlButtonElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
+};
 
 use centelha_grid::clock::{Action, Clock};
 
 use super::{Mesa, by_id, click, ids, listen, with};
 use crate::fita::{Declaration, Weapon};
-use crate::mesa::{Choice, Form, declare_intent, give_up_intent};
+use crate::mesa::{Choice, Declared, Form, declare_intent, give_up_intent};
 
 /// Os campos do formulário: qualquer um que mude refaz a prévia.
 const FIELDS: [&str; 8] = [
@@ -30,10 +33,27 @@ pub(super) struct Acts {
     forms: Vec<(u32, Form)>,
     /// A peça cujo formulário está na página.
     shown: Option<u32>,
-    /// A arma da declaração que saiu, para a linha do registro.
-    pub(super) sent: Option<String>,
+    /// A declaração que saiu com uma arma do livro, para a linha do registro.
+    pub(super) sent: Option<Declared>,
     /// As peças livres que a lista mostra, com o rótulo.
     free: Vec<(u32, String)>,
+    /// Conta as prévias: a que espera para ser dita só vale se nenhuma outra veio depois.
+    turn: u32,
+}
+
+/// Quanto a prévia espera, em ms, antes de ir para a região viva: quem digita não ouve uma frase por tecla.
+const SPEAK_MS: i32 = 400;
+
+/// O elemento com o foco, se está dentro de `id`.
+fn focused(doc: &Document, id: &str) -> Option<Element> {
+    doc.active_element()
+        .filter(|e| e.closest(&format!("#{id}")).ok().flatten().is_some())
+}
+
+fn focus(e: Option<Element>) {
+    if let Some(e) = e.and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
+        let _ = e.focus();
+    }
 }
 
 fn show(doc: &Document, id: &str, on: bool) {
@@ -61,6 +81,7 @@ impl Acts {
             shown: None,
             sent: None,
             free: Vec::new(),
+            turn: 0,
         }
     }
 
@@ -194,18 +215,56 @@ impl Mesa {
         let Some((id, Ok(action))) = self.planned() else {
             return;
         };
-        let weapon = self
+        let sent = self
             .acts
             .form(id)
             .weapon(&self.acts.weapons)
-            .map(str::to_owned);
+            .map(|w| Declared {
+                piece: id,
+                action,
+                weapon: w.to_owned(),
+            });
         if self.send(declare_intent(id, action), None) {
-            self.acts.sent = weapon;
+            self.acts.sent = sent;
         }
     }
 
+    /// O painel, com o foco no controle que ficou quando o que o tinha some.
     pub(super) fn refresh_action(&mut self, doc: &Document) {
+        let had = focused(doc, ids::ACT_FORM).or_else(|| focused(doc, ids::ACT_GIVE_UP));
         self.refresh_free(doc);
+        self.refresh_panel(doc);
+        let hidden = |e: &Element| e.closest("[hidden]").ok().flatten().is_some();
+        if had.is_some_and(|e| hidden(&e)) {
+            focus(
+                [ids::ACT_GIVE_UP, ids::ACT_WHAT, ids::ACT_STATE]
+                    .into_iter()
+                    .filter_map(|id| by_id(doc, id))
+                    .find(|e| !hidden(e)),
+            );
+        }
+    }
+
+    /// Diz a prévia, um pouco depois da última tecla; apagar é na hora.
+    fn speak(&mut self, doc: &Document, says: String) {
+        self.acts.turn = self.acts.turn.wrapping_add(1);
+        if says.is_empty() {
+            write(doc, ids::ACT_PREVIEW, "");
+            return;
+        }
+        let (turn, doc) = (self.acts.turn, doc.clone());
+        let later = Closure::once_into_js(move || {
+            if with(|a| a.acts.turn) == Some(turn) {
+                write(&doc, ids::ACT_PREVIEW, &says);
+            }
+        });
+        let _ = self
+            .stage
+            .win
+            .set_timeout_with_callback_and_timeout_and_arguments_0(later.unchecked_ref(), SPEAK_MS);
+    }
+
+    fn refresh_panel(&mut self, doc: &Document) {
         let chosen = self.stage.selected_id();
         let acting = chosen.map(|id| self.table.acting(id));
         let text = acting
@@ -213,14 +272,18 @@ impl Mesa {
             .map_or("Escolha uma peça para declarar a ação dela.", |a| {
                 a.text.as_str()
             });
-        write(doc, ids::ACT_STATE, text);
+        write(
+            doc,
+            ids::ACT_STATE,
+            if self.closed { super::CLOSED } else { text },
+        );
         let free = !self.closed && acting.as_ref().is_some_and(|a| a.free);
         let give_up = !self.closed && acting.as_ref().is_some_and(|a| a.can_give_up);
         show(doc, ids::ACT_GIVE_UP, give_up);
         show(doc, ids::ACT_FORM, free);
         let Some(id) = chosen.filter(|_| free) else {
             self.acts.shown = None;
-            write(doc, ids::ACT_PREVIEW, "");
+            self.speak(doc, String::new());
             return;
         };
         let form = self.acts.form(id);
@@ -243,7 +306,7 @@ impl Mesa {
                 (text, clock.is_some())
             }
         };
-        write(doc, ids::ACT_PREVIEW, &says);
+        self.speak(doc, says);
         if let Some(b) =
             by_id(doc, ids::ACT_DECLARE).and_then(|e| e.dyn_into::<HtmlButtonElement>().ok())
         {
@@ -260,13 +323,15 @@ impl Mesa {
             .map(|id| (id, self.table.label(id)))
             .collect();
         let fighting = self.stage.ids.iter().any(|&id| self.table.in_clock(id));
-        show(doc, ids::FREE, fighting);
+        show(doc, ids::FREE, fighting && !self.closed);
         let Some(list) = by_id(doc, ids::FREE) else {
             return;
         };
         if free == self.acts.free && list.child_element_count() > 0 {
             return;
         }
+        // o foco numa das peças da lista fica na mesma peça, ou vai para a situação da escolhida
+        let had = focused(doc, ids::FREE).map(|e| e.get_attribute("data-peca"));
         list.set_inner_html("");
         let add = |tag: &str, text: &str| {
             let e = doc.create_element(tag).ok()?;
@@ -288,6 +353,14 @@ impl Mesa {
                 let _ = b.set_attribute("class", "btn");
                 let _ = b.set_attribute("data-peca", &id.to_string());
             }
+        }
+        if let Some(piece) = had {
+            let same = piece.and_then(|p| {
+                list.query_selector(&format!("[data-peca=\"{p}\"]"))
+                    .ok()
+                    .flatten()
+            });
+            focus(same.or_else(|| by_id(doc, ids::ACT_STATE)));
         }
         self.acts.free = free;
     }
