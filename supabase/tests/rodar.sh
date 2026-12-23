@@ -54,6 +54,13 @@ P -f "$mig/grid-jogador-abrir.sql"
 P -f "$mig/grid-combates.sql"
 P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
+# As cinco funções que o grid-aviso-encerrar.sql troca, inteiras e com quem as executa: a volta tem de dar nelas.
+as_cinco() {
+  P -At -c "select p.proname, md5(pg_get_functiondef(p.oid)), p.proacl from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.proname in ('grid_encerrar_combate', 'grid_leitura_do_jogador',
+      'grid_lotes_do_jogador', 'grid_visao_atual', 'grid_eventos_com_avisos') order by 1"
+}
+cinco=$(as_cinco)
 P -f "$mig/grid-aviso-encerrar.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
@@ -148,6 +155,7 @@ echo "conferência do evento v2: $v2"
 echo "== as provas"
 # As provas até o encerrar.sql são com as funções de antes do aviso; depois delas entram as novas.
 P -f "$mig/grid-aviso-encerrar-volta.sql"
+[ "$(wc -l <<< "$cinco")" = 5 ] && [ "$(as_cinco)" = "$cinco" ] || { echo "FALHOU: a volta do aviso de encerrar não devolve as funções de antes"; exit 1; }
 P -o /dev/null -f "$aqui/banco.sql"
 P -o /dev/null -v vista="$mig/grid-vista.sql" -f "$aqui/vista.sql"
 # O vista.sql troca os pontos de extensão para provar que sobrevivem; a migração do nome e da arte os põe de volta.
