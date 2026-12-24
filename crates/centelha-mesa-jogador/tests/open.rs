@@ -150,6 +150,22 @@ fn what_the_page_does_not_know_yet_means_the_page_is_old() {
     }
 }
 
+/// A peça com mais campos do que a leitura aceita num objeto: a recusa é outra, e a página continua sendo a antiga.
+#[test]
+fn a_piece_with_too_many_fields_means_the_page_is_old() {
+    let mut v = opened("44");
+    let mut view: Value = serde_json::from_str(v["vista"].as_str().unwrap()).unwrap();
+    let piece = view["pecas"][0].as_object_mut().unwrap();
+    for i in 0.. {
+        if piece.len() == 18 {
+            break;
+        }
+        piece.insert(format!("novo{i}"), json!(1));
+    }
+    v["vista"] = json!(view.to_string());
+    assert_eq!(run(&[ok(&v)]), (Err(Closed::Old), 1));
+}
+
 /// Sem número na mesa (o Mestre, a TV), quem abre só assiste. O nome em branco é como nenhum.
 #[test]
 fn without_a_number_one_only_watches_and_a_blank_name_is_no_name() {
