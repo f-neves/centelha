@@ -1666,9 +1666,9 @@ fn part(
 
 /// Põe `loser` no lugar livre mais perto de onde ele chegou, encostado em `winner`, entre 16 direções. A reta do centro de
 /// `winner` até o lugar não cruza muro nem porta fechada: a peça não troca de lado. O lugar a que o corpo dela não passa
-/// inteiro, do outro lado de uma fresta, só vale se não houver outro. Sem lugar livre em volta, a peça recua pelo próprio
-/// caminho ([`retreat`]), no máximo até o começo do Tick. Devolve, de cada lugar recusado só por causa de outras peças,
-/// quem o ocupava.
+/// inteiro, do outro lado de uma fresta, só vale se não houver outro. O lugar a mais de 1 m além do que ela andou não vale
+/// ([`near_enough`]). Sem lugar livre em volta, a peça recua pelo próprio caminho ([`retreat`]), no máximo até o começo
+/// do Tick. Devolve, de cada lugar recusado só por causa de outras peças, quem o ocupava.
 fn displace(
     all: &[Body],
     (winner, loser): (usize, usize),
@@ -1740,12 +1740,13 @@ fn displace(
     taken
 }
 
-/// Se o lugar `q` serve a quem começou o Tick em `start` e andou `walked` milésimos: não fica longe demais do que ela
-/// andou. Hoje não há limite, e com bases grandes o lugar mais perto pode ficar a metros.
+/// Quanto o desvio pode passar do que a peça andou no Tick, em milésimos de centímetro: 1 m.
+const BEYOND: u64 = 100_000;
+
+/// Se o lugar `q` serve a quem começou o Tick em `start` e andou `walked` milésimos: em linha reta do começo, no máximo
+/// 1 m além do que ela andou ([`BEYOND`]).
 fn near_enough(start: Point, walked: u64, q: Point) -> bool {
-    /// Quanto o desvio pode passar do que a peça andou, em milésimos de centímetro.
-    const BEYOND: Option<u64> = None;
-    BEYOND.is_none_or(|more| millis(start, q) <= walked + more)
+    millis(start, q) <= walked + BEYOND
 }
 
 /// Quanto a direção `d`, a partir de `o`, aponta para `q` (o produto escalar).
@@ -1808,7 +1809,7 @@ fn retreat(
 mod tests {
     use super::{
         Body, Field, Ground, Point, Support, Track, Trail, Wall, back_off_pair, check_path,
-        displace, open_line, part, retreat, send_back, settle,
+        displace, near_enough, open_line, part, retreat, send_back, settle,
     };
     use crate::ground::{GroundLevel, Slope};
     use proptest::prelude::*;
@@ -1877,6 +1878,15 @@ mod tests {
         assert_eq!(t.points, [p(0, 0), p(80, 40)]);
     }
 
+    // o desvio passa do que a peça andou por até 1 m exato, em linha reta do começo do Tick
+    #[test]
+    fn the_place_may_be_a_meter_past_the_walk() {
+        assert!(near_enough(p(0, 0), 0, p(100, 0)));
+        assert!(!near_enough(p(0, 0), 0, p(101, 0)));
+        assert!(near_enough(p(-30, 0), 50_000, p(120, 0)));
+        assert!(!near_enough(p(-30, 0), 50_000, p(121, 0)));
+    }
+
     // a peça 1 perde o lugar para a 0, e a 2 está no primeiro lugar em volta. Com um muro ali, a 1 não caberia nem sem a
     // 2, e a 2 não mudou nada
     #[test]
@@ -1894,7 +1904,7 @@ mod tests {
         let all = [body(0), body(200), body(100)];
         let end = [p(0, 0), p(10, 0), p(100, 0)];
         let taken = |walls: &[Wall]| {
-            let mut trails = all.map(|b| Trail::new(vec![b.pos]));
+            let mut trails = [0, 1, 2].map(|i: usize| Trail::new(vec![all[i].pos, end[i]]));
             let field = Field {
                 walls,
                 ..Field::default()
