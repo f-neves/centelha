@@ -322,7 +322,7 @@ fn by_id(doc: &Document, id: &str) -> Option<Element> {
 
 /// Quando a pessoa recarregou pelo aviso, para ele dizer mais se voltar logo; e por quanto tempo isso vale, em segundos.
 #[cfg(feature = "mesa")]
-const RELOADED_KEY: &str = "centelha-recarregou";
+const RELOADED_KEY: &str = "rs:recarregou";
 #[cfg(feature = "mesa")]
 const RELOADED_S: u32 = 900;
 

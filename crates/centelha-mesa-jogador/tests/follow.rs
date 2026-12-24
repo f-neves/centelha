@@ -251,6 +251,31 @@ fn a_mesa_newer_than_the_page_is_told_apart_from_a_net_that_fails() {
     assert_eq!((f.old(), f.held()), (false, None));
 }
 
+/// O mapa que falta segura o gesto; se a página também é antiga, é isso que se diz, porque esperar não resolve.
+#[test]
+fn the_old_page_is_told_over_the_missing_map() {
+    let r = &fixture("lotes/48.json")["resposta"];
+    let reveal = json!({ "a": 13, "h": r["hash_visao"], "n": 0, "l": r["lote"].to_string() });
+    let (f, _) = follow("47");
+    assert!(f.hear("lote", &reveal));
+    assert_eq!(
+        f.held(),
+        Some("O mapa da mesa mudou: espere um instante e faça de novo.")
+    );
+    let mut newer = opened("47");
+    newer["vista"] = json!(newer["vista"].as_str().unwrap().replacen(
+        "\"v\":1",
+        "\"v\":1,\"novo\":true",
+        1
+    ));
+    let restart = ok(&with(page(&[]), "recomecar", json!(true)));
+    let (f, s) = follow("47");
+    answer(&s, &[restart, ok(&newer)]);
+    assert_eq!(catch_up(&f), Outcome::Old);
+    assert!(!f.hear("lote", &reveal));
+    assert_eq!(f.held(), Some(OLD_PAGE));
+}
+
 #[test]
 fn it_gives_up_when_the_server_never_fits() {
     let (f, s) = follow("44");

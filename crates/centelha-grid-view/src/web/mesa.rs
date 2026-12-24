@@ -45,7 +45,7 @@ use crate::mesa::{
 use crate::num::fixed;
 use crate::pick::Hit;
 use crate::scene::Art;
-use crate::unread::{APART, OLD_PAGE, Unread};
+use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 
 mod act;
 mod end;
@@ -784,7 +784,10 @@ impl Mesa {
                 }
                 match e {
                     // a mesa respondeu, e pode ter gravado: quem não entende é a tela
-                    Unread::Old => self.old_page(),
+                    Unread::Old => {
+                        self.old_page();
+                        self.say(MAYBE_IN.to_owned());
+                    }
                     Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
                 }
             }

@@ -14,6 +14,9 @@ pub const OLD_PAGE: &str = "Esta página é mais antiga que a mesa: recarregue p
 /// guarda por até dez minutos.
 pub const OLD_PAGE_AGAIN: &str = "Se o aviso voltar, espere alguns minutos e recarregue de novo.";
 
+/// O que o registro acrescenta quando quem veio com o que a página não lê foi a resposta a um gesto.
+pub const MAYBE_IN: &str = "A última jogada talvez tenha entrado: confira antes de repetir.";
+
 /// O que se diz quando o estado refeito na tela não é o do servidor: a conta dos dois é diferente, e nada mais vale aqui.
 pub const APART: &str = "O estado da tela não bate com o do servidor: recarregue a página.";
 

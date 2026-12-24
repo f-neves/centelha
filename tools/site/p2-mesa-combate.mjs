@@ -1757,7 +1757,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     const now = s.pecas.find((p) => p.id === 3);
-    if (s.registro.at(-1) !== OLD_PAGE || s.registro.some((l) => l.startsWith('Sem resposta'))) problem(`na resposta: o registro termina em ${JSON.stringify(s.registro.slice(-2))}`);
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify([OLD_PAGE, 'A última jogada talvez tenha entrado: confira antes de repetir.']) || s.registro.some((l) => l.startsWith('Sem resposta'))) problem(`na resposta: o registro termina em ${JSON.stringify(s.registro.slice(-2))}`);
     if (JSON.stringify(now.pos) !== JSON.stringify(before.pos) || s.esperando) problem(`na resposta: a peça 3 está em ${now.pos}, esperando: ${s.esperando}`);
     // o mesmo clique de novo: a intenção de antes pode ter valido, e outra a repetiria
     const gone = mock.calls.length;
