@@ -1,7 +1,10 @@
 //! O alcance para abrir porta ("Alcance para abrir porta (19/12/2026)", na DECISOES): a borda da base chega ao
 //! vão dentro do alcance de toque, com a altura contada como no ataque (CB4).
 
-use centelha_grid::door::{DoorAction, DoorActor, Doors, OPENING_HEIGHT_CM, reaches_opening};
+use centelha_grid::door::{
+    DoorAction, DoorActor, Doors, OPENING_HEIGHT_CM, reaches_opening, touch_reach,
+};
+use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::sight::Viewer;
 use centelha_grid::{GridError, Point};
@@ -286,4 +289,21 @@ fn the_hidden_secret_answers_like_a_wall() {
     }
     // os casos passam por portas alcançadas, que para o jogador escondido dão false
     assert!(close > 10, "{close}");
+}
+
+/// O toque do bípede arredonda ao centímetro mais perto.
+#[test]
+fn the_touch_of_the_biped_rounds() {
+    for (height, touch) in [
+        (1, 0),
+        (2, 1),
+        (3, 1),
+        (4, 2),
+        (5, 2),
+        (84, 34),
+        (170, 68),
+        (1500, 600),
+    ] {
+        assert_eq!(touch_reach(Support::Biped, height, 999), touch, "{height}");
+    }
 }

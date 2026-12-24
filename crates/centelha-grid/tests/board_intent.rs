@@ -402,15 +402,18 @@ fn moving_out_of_combat() {
     )
     .unwrap_or_else(|why| bad(&format!("{why}")));
     assert!(validate(&b, &m, me, &moving(1, &through_door)).is_ok());
-    // a peça de pé barra, a caída não
+    // a peça de pé do outro lado barra, a caída não
     let past_two = [at, p(300, 900)];
+    let mut foe = Board::new(&m, Mode::Pgr);
+    place(&mut foe, &m, 1, piece(300, 300, Owner::Player(7)));
+    place(&mut foe, &m, 2, piece(300, 800, Owner::Master));
     assert_eq!(
-        validate(&b, &m, me, &moving(1, &past_two)),
+        validate(&foe, &m, me, &moving(1, &past_two)),
         Err(Refusal::Blocked { segment: 0 })
     );
     let lying = Piece {
         standing: false,
-        ..piece(300, 800, Owner::Player(8))
+        ..piece(300, 800, Owner::Master)
     };
     let mut fallen = Board::new(&m, Mode::Pgr);
     place(&mut fallen, &m, 1, piece(300, 300, Owner::Player(7)));
@@ -865,8 +868,8 @@ fn the_door_through_the_table() {
     };
     // longe da porta 1 (o centro a 445 de x = 500)
     assert_eq!(validate(&b, &m, me, &open(Some(1), 1)), Err(Refusal::Reach));
-    // perto: a borda a 100 da borda do vão
-    run(&mut b, &m, me, &moving(1, &[p(300, 200), p(370, 450)]))
+    // perto: a borda a 68 da borda do vão, o toque de quem tem 1,70 m (a arma alcança 100 e não conta)
+    run(&mut b, &m, me, &moving(1, &[p(300, 200), p(402, 450)]))
         .unwrap_or_else(|why| bad(&format!("{why}")));
     let events = run(&mut b, &m, me, &open(Some(1), 1));
     assert_eq!(
@@ -1095,6 +1098,64 @@ fn the_lying_piece_reaches_from_the_floor() {
         validate(&lying, &m, Role::Player(7), &open),
         Err(Refusal::Reach)
     );
+}
+
+/// O alcance da porta é só o do corpo (resposta do autor, 23/12/2026): 2/5 da altura de pé no bípede, também caído, seja qual
+/// for a arma; nos
+/// outros apoios, o alcance da peça. O evento gravado antes dessa regra se aplica igual, porque só a intenção confere.
+#[test]
+fn the_door_is_reached_by_the_body() {
+    let m = room();
+    let open = Intent::Door {
+        piece: Some(1),
+        wall: 1,
+        action: DoorAction::Open,
+    };
+    let at = |gap: i32, body: Piece| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        let pos = p(500 - 5 - body.radius - gap, 450);
+        place(&mut b, &m, 1, Piece { pos, ..body });
+        let answer = validate(&b, &m, Role::Player(7), &open);
+        (b, answer)
+    };
+    let me = piece(300, 450, Owner::Player(7));
+    let reaches = |gap, body| match at(gap, body).1 {
+        Ok(_) => true,
+        Err(Refusal::Reach) => false,
+        Err(why) => bad(&format!("{why}")),
+    };
+    for reach in [0, 100, 300] {
+        let armed = Piece { reach, ..me };
+        assert!(reaches(68, armed) && !reaches(69, armed), "{reach}");
+    }
+    // caída, o mesmo: a altura que conta é a de pé, e não a do corpo no chão
+    let lying = Piece {
+        standing: false,
+        ..me
+    };
+    assert!(reaches(68, lying) && !reaches(69, lying));
+    for support in [Support::Quadruped, Support::Other] {
+        let beast = Piece {
+            support,
+            reach: 47,
+            ..me
+        };
+        assert!(reaches(47, beast) && !reaches(48, beast), "{support:?}");
+    }
+    // o gravado com o alcance de antes
+    let (mut b, answer) = at(100, me);
+    assert_eq!(answer, Err(Refusal::Reach));
+    let old = Event {
+        v: 1,
+        seq: b.seq() + 1,
+        kind: EventKind::Door {
+            wall: 1,
+            state: DoorState::Open,
+            revealed: false,
+        },
+    };
+    assert!(apply(&mut b, &m, &old).is_ok());
+    assert_eq!(b.doors().get(1).map(|d| d.state), Some(DoorState::Open));
 }
 
 /// O tabuleiro tem teto de peças: a validação recusa a peça a mais, e o evento dela não se aplica.

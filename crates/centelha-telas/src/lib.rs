@@ -14,6 +14,7 @@
 pub mod admin;
 pub mod arquivos;
 pub mod bestiario_mesa;
+pub mod combates;
 pub mod conta;
 pub mod criaturas;
 pub mod diario;
