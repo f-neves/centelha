@@ -701,6 +701,29 @@ fn a_combat_that_does_not_open_says_why() {
         );
         assert!(rows.is_some() && page.links.borrow().is_empty());
     }
+    // a leitura que falha depois: aberto ou em dúvida, a fala diz que a lista ficou velha; recusado, nada mudou nela
+    let stale = |answer: Option<Remote<Result<String, NotOpened>>>| {
+        let page = Fake {
+            map: Some(MAP),
+            ..Fake::default()
+        };
+        let bank = bank(&[]);
+        bank.opens.borrow_mut().extend(answer);
+        bank.reads
+            .borrow_mut()
+            .push_back(Remote::Ready(Err("Caiu.".to_owned())));
+        assert!(open(&page, &bank).is_none() && page.links.borrow().is_empty());
+        last(&page)
+    };
+    let said = stale(None);
+    assert!(
+        said.starts_with("Combate aberto: ") && said.ends_with(" A lista não se atualizou. Caiu.")
+    );
+    assert_eq!(
+        stale(Some(no(true))),
+        "Porque não. A lista não se atualizou. Caiu."
+    );
+    assert_eq!(stale(Some(no(false))), "Porque não.");
     // sem sessão, vai para a entrada
     let (page, _, rows) = refused(Remote::NoSession);
     assert!(rows.is_none() && page.went.borrow().len() == 1);

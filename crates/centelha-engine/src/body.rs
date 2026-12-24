@@ -1,7 +1,7 @@
 //! A base e a altura da peça do Grid, em centímetros, pelo corpo (R66 e R70; a base da peça é a da criatura).
 //!
 //! O raio é a metade da largura do corpo, para cima, no mínimo 1 cm. Quem não tem a largura na ficha fica com o do
-//! Tamanho; quem não tem a altura, com o meio da faixa que o livro dá à Raça. O módulo das fichas, o bestiário da mesa e
+//! Tamanho; quem não tem a altura, com o meio da faixa que o livro dá à Raça (o meio-orc, sem faixa, com 1,85 m). O módulo das fichas, o bestiário da mesa e
 //! a prévia da tela leem daqui, para dizerem o mesmo.
 
 use centelha_data::bestiary::Size;
@@ -10,7 +10,7 @@ use crate::js;
 
 /// O raio da porção de um enxame: a que enche o espaço de um Médio conta como Médio (combate.md, "Enxame").
 pub const SWARM_RADIUS_CM: u32 = 23;
-/// A altura de quem não a diz na ficha e cuja Raça não tem faixa no livro (o humano, o meio-orc).
+/// A altura de quem não a diz na ficha e cuja Raça não tem outra (o humano).
 pub const DEFAULT_HEIGHT_CM: u32 = 170;
 
 /// O maior corpo aceito, em metros: acima disso o número está estragado.
@@ -49,7 +49,8 @@ pub fn cm_up(meters: f64) -> Option<u32> {
     Some(tenths(meters)?.div_ceil(100))
 }
 
-/// A altura de quem não a diz na ficha: o meio da faixa da Raça no livro (`racas.md`).
+/// A altura de quem não a diz na ficha: o meio da faixa da Raça no livro (`racas.md`). O livro não dá faixa ao
+/// meio-orc: 1,85 m é decisão do autor.
 pub fn height_of(ancestry: &str) -> u32 {
     match ancestry {
         "anao" => 135,
@@ -57,6 +58,7 @@ pub fn height_of(ancestry: &str) -> u32 {
         "gnomo" => 115,
         "halfling" => 100,
         "meio-elfo" => 175,
+        "meio-orc" => 185,
         "orc" => 205,
         _ => DEFAULT_HEIGHT_CM,
     }

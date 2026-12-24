@@ -12,18 +12,31 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 | o nome e a arte de uma peça | `?acao=aparencia&combate=<uuid>&peca=<número do motor>` | `{"nome":{"modo":"oculto"\|"bestiario"\|"proprio","texto"},"arte":{"modo":"oculta"\|"bestiario"\|"outra","ref"}}` (até 8 KiB) | 200 `{"ok":true,"mudou"}`, 400 `aparencia_invalida` com a frase, 404 |
 | a anotação numa peça | `?acao=anotacao&combate=<uuid>&peca=<número do motor>` | o texto, até 2.000 letras (até 8 KiB); vazio apaga | 200 `{"ok":true}`, 400 `anotacao_invalida` com a frase, 404 |
 | a jogada de um jogador | `?acao=jogada&combate=<uuid>&id=<uuid>` | o JSON da intenção, nos números de peça da vista dele (até 8 KiB) | 200 `{"ok":true}` ou 200 `{"recusa","frase"}` |
+| pôr uma peça pela ficha, pela criatura ou improvisada | `?acao=por_peca&combate=<uuid>&id=<uuid>` | `{"peca","nome","pos","direcao","lado","dono","escondida","origem","alcance"}` (até 8 KiB) | 200 `{"eventos","hash","seq","peca"}` ou 200 `{"recusa","frase"}`; 400 `por_peca_invalida` com a frase |
 | uma intenção do Mestre | `?acao=intencao&combate=<uuid>&id=<uuid>` | o JSON da intenção (até 256 KiB) | 200 `{"eventos":[...],"hash","seq"}` (com `avisos`, se houver), ou 200 `{"recusa","frase"}` |
 
 - O `id` é o identificador do cliente: repetir a mesma intenção com o mesmo `id` devolve os mesmos eventos, sem passar pelo motor de novo.
 - A intenção `desfazer` (`{"v":1,"tipo":"desfazer","evento":N}`) é a do motor: a função desfaz do base mais novo e desce até o mais antigo enquanto o motor responde `base_antiga`. Se a lista dos eventos passa dos tetos (100 mil eventos ou 16 MiB), a recusa é `historico_longo`.
 - Pôr a peça de um jogador que não é da mesa é a recusa `dono_invalido`: quem confere é o banco, na gravação (`grid-dono.sql`).
+- Mais de 1.100 eventos numa intenção só (o motor não chega lá) é a recusa `eventos_demais`, com a frase que diz ao Mestre para tirar ou mover peças: o banco não grava, e repetir dá o mesmo. Vale também ao pôr a peça e na jogada; ao jogador, a frase é outra e não fala de peças.
 - **A projeção para os jogadores** (`projecao.ts`). Depois de cada intenção que o motor aceita, a função chama o `filtrar` do motor sobre o estado novo, com a vista que o BANCO guardou (nunca o pedido) e a chave do combate, e grava o lote e a vista junto com os eventos (`grid_anexar_com_mapa`, uma transação só). O lote e a vista vão ao banco como o motor os escreveu, byte a byte. Lote nulo (nada mudou para os jogadores): nada se grava da vista, o `aseq` não anda e nenhuma mensagem sai. A vista guardada que o motor não lê (`vista_invalida`) se refaz com `""` (vista inteira, sem memória). Qualquer outro erro do `filtrar`, ou resposta torta, recusa a intenção inteira: 500 `projecao`, sem gravar nada (a vista guardada é sempre a do `seq` do combate). A resposta ao Mestre não muda.
 - **O mapa dos jogadores.** O combate nasce com a primeira vista e com o texto do `mapa_jogadores` do motor (`grid_abrir_combate`), e o jogador os lê antes da primeira intenção. A função refaz o texto quando uma `porta` se revela (`revelou`), no desfazer e no combate de antes, que ainda não o tem; quem decide se mudou é o banco, comparando. A falha do motor aqui também é 500 `projecao`, sem gravar.
 - **Os avisos.** Quando um `esbarrou` da resposta foi numa peça que o Mestre anotou, a resposta ganha `avisos: [{"seq","peca","texto"}]`, na repetição também. Só com o papel `mestre` dado pelo banco. A leitura vem depois da gravação: se falhar, a resposta é 200 com `avisos: null`, nunca um erro, porque a intenção já entrou.
 - **A chave do combate** só entra na chamada ao motor: nunca em resposta, em log (o log diz só o código do erro do motor) ou em mensagem de erro. Na repetição da rede ela nem é carregada.
 - O papel nunca vem do pedido: é o do banco (`grid_carregar`). Quem não é o Mestre do combate recebe 404 `combate_inexistente`, igual ao combate que não existe; em `novo_combate`, 404 `mapa_inexistente`. O da jogada também é do banco (`grid_carregar_jogador`).
-- Erros: 400 (`pedido_invalido`, `acao_desconhecida`, `sistema_invalido`, `utf8_invalido`), 401 (`sem_jwt`, `jwt_invalido`), 404, 405, 409 `fila_ocupada` (outro passou na frente e o prazo de 300 ms acabou) ou `combate_encerrado` (nada se grava até o Mestre reabrir), 413 (`intencao_grande`, `estado_grande`, `mapa_grande`, `aparencia_grande`, `aparencias_demais`, `anotacao_grande`, `anotacoes_demais`), 500 (`erro_interno`, `projecao`), 503 `banco_indisponivel`. Nenhum erro leva texto do banco.
+- Erros: 400 (`pedido_invalido`, `acao_desconhecida`, `sistema_invalido`, `utf8_invalido`), 401 (`sem_jwt`, `jwt_invalido`), 404, 405, 409 `fila_ocupada` (outro passou na frente e o prazo de 300 ms acabou) ou `combate_encerrado` (nada se grava até o Mestre reabrir), 413 (`intencao_grande`, `estado_grande`, `mapa_grande`, `aparencia_grande`, `aparencias_demais`, `anotacao_grande`, `anotacoes_demais`, `por_peca_grande`), 500 (`erro_interno`, `projecao`), 503 `banco_indisponivel`. Nenhum erro leva texto do banco.
 - CORS só para as origens de `MESA_ORIGENS` (abaixo, "Antes de implantar").
+
+## Pôr a peça
+
+O Mestre diz de onde a peça vem, onde fica e de quem é (`por_peca.ts`); os números saem do `centelha-fichas-wasm`.
+
+- **A origem:** `{"tipo":"ficha","id":<uuid>}`, `{"tipo":"criatura","id":"lobo"}` ou `{"tipo":"improvisada","raciocinio","prontidao","destreza"}`. O `alcance`, em centímetros, só vai na criatura cuja fonte não o diz (`falta_alcance`).
+- **A ficha** é lida do banco, e só se for da mesa do combate, na leitura e na gravação. A de outra mesa e a que não existe são a mesma recusa. O jogador escreve a própria ficha: o que ela pode dar é o módulo que limita (CONTRACTS, `centelha-fichas-wasm`).
+- **O que volta:** os eventos, como em toda intenção, e `peca`, com a origem e os números. Vem `null` só na repetição de um pedido cuja peça já saiu da lista. `rpc/grid_pecas_do_mestre` devolve a lista inteira, só ao Mestre.
+- **Nada disto chega a um jogador:** a origem e os números não entram no evento nem no lote. O log leva só o código do erro.
+- **O módulo das fichas só abre aqui**, na primeira peça que tem o que calcular, uma vez por isolado.
+- **As recusas e as frases** estão gravadas em `crates/centelha-fichas-wasm/tests/fixtures/por-peca.json`. A função é conferida contra o arquivo.
 
 ## A jogada
 
@@ -39,14 +52,14 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 
 ## Os arquivos
 
-- `index.ts`: liga a função ao ambiente (só existe montado: importa a cola e o WebAssembly embutido).
-- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
+- `index.ts`: liga a função ao ambiente (só existe montado: importa as colas e os WebAssembly embutidos, o das fichas só quando alguém o pede).
+- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `por_peca.ts`: a peça pela ficha, pela criatura ou improvisada. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
 - `*.test.ts`, `teste_*.ts`: os testes. Não vão para o pacote.
 
 ## Montar e provar
 
 ```
-cargo xtask mesa --funcao        # target/mesa/funcao/: a função com a cola e o WebAssembly em base64
+cargo xtask mesa --funcao        # target/mesa/funcao/: a função com as colas e os dois WebAssembly (mesa e fichas) em base64
 supabase/tests/funcao.sh         # Postgres + PostgREST + deno test (e, com FUNCAO_MONTADA=1, a função montada como servidor)
 ```
 
@@ -56,7 +69,9 @@ O `declarar.test.ts` prova os gestos com que o Mestre declara por todos: declara
 
 O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador, e compara dois mundos de ponta a ponta: com peças do Mestre a mais, escondidas ou atrás de muro, a mesma sequência de pedidos tem de dar o mesmo código, os mesmos cabeçalhos, o mesmo corpo, o mesmo canal e a mesma leitura. Fora do alcance: o tempo de resposta, que não se promete igual.
 
-Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele.
+O `por_peca.test.ts` passa os pedidos gravados que a tela usa pela função e compara cada resposta. Prova também que a ficha que muda no meio recusa sem gravar, e que o jogador recebe exatamente o mesmo, venha a peça do Mestre de uma ficha, de uma criatura ou improvisada, quando o raio, a altura e o apoio são iguais.
+
+Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele.
 
 ## Antes de implantar: `MESA_ORIGENS`
 
@@ -70,7 +85,7 @@ curl -i -X OPTIONS "https://<ref>.supabase.co/functions/v1/mesa-intencao" -H "Or
 
 O `OPTIONS` tem de dar 204 com `access-control-allow-origin` igual à origem; com outra origem, 204 sem nenhum `access-control-*`. O segredo vale sem implantar de novo (a plataforma sobe o número da versão sozinha), e fica no projeto: um projeto novo começa sem ele.
 
-O WebAssembly vai como texto dentro do pacote (`wasm_embutido.ts`): o `static_files` do Supabase não passa pelo `--use-api` e pede o Docker. Implantar (com o login do autor): `npx supabase functions deploy mesa-intencao --use-api --project-ref <ref> --workdir target/mesa/funcao`.
+Os WebAssembly vão como texto dentro do pacote (`wasm_embutido.ts` e `fichas_embutido.ts`): o `static_files` do Supabase não passa pelo `--use-api` e pede o Docker. Implantar (com o login do autor): `npx supabase functions deploy mesa-intencao --use-api --project-ref <ref> --workdir target/mesa/funcao`.
 
 O ambiente que a plataforma injeta: `SUPABASE_URL`, `SUPABASE_JWKS`, `SUPABASE_PUBLISHABLE_KEYS` (ou `SUPABASE_ANON_KEY`) e `SUPABASE_SECRET_KEYS` (ou `SUPABASE_SERVICE_ROLE_KEY`). Nenhuma chave vai para o repositório.
 

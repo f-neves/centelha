@@ -175,7 +175,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 71,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               }
             ],
             "avisos": []
@@ -277,7 +278,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 40,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               }
             ],
             "avisos": [
@@ -390,7 +392,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 47,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               }
             ],
             "avisos": []
@@ -492,7 +495,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 10,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": true
               }
             ],
             "avisos": [
@@ -632,7 +636,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": null,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               },
               {
                 "nome": "Mordida",
@@ -644,7 +649,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": null,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               }
             ],
             "avisos": [
@@ -767,7 +773,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 68,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               }
             ],
             "avisos": [
@@ -906,7 +913,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 65,
-                "teto": 3
+                "teto": 3,
+                "no_espaco": false
               }
             ],
             "avisos": []
@@ -1277,7 +1285,8 @@
                 "distancia": false,
                 "recarga": false,
                 "alcance": 228,
-                "teto": 2
+                "teto": 2,
+                "no_espaco": false
               }
             ],
             "avisos": [
@@ -1324,7 +1333,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 71,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           }
         ],
         "avisos": []
@@ -1362,7 +1372,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 40,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           }
         ],
         "avisos": [
@@ -1404,7 +1415,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 47,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           }
         ],
         "avisos": []
@@ -1442,7 +1454,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 10,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": true
           }
         ],
         "avisos": [
@@ -1484,7 +1497,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": null,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           },
           {
             "nome": "Mordida",
@@ -1496,7 +1510,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": null,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           }
         ],
         "avisos": [
@@ -1546,7 +1561,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 68,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           }
         ],
         "avisos": [
@@ -1588,7 +1604,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 228,
-            "teto": 2
+            "teto": 2,
+            "no_espaco": false
           }
         ],
         "avisos": [
@@ -1631,7 +1648,8 @@
             "distancia": false,
             "recarga": false,
             "alcance": 65,
-            "teto": 3
+            "teto": 3,
+            "no_espaco": false
           }
         ],
         "avisos": []

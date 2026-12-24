@@ -30,6 +30,7 @@
 //                nome sem as bordas vai e volta para o cabeçalho). No Grupo, o jogador: aberto pelo Escudo, vai
 //                para o Grupo; sem a aba do mestre, sem o código, com "Sair", que pergunta, apaga o vínculo e
 //                volta para `mesas/`.
+import { readFileSync } from 'node:fs';
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
@@ -300,7 +301,7 @@ function addRoutes(fakeAuth) {
     return { json: { encerrado_em: c.encerrado_em } };
   });
   // abrir um combate (F6c): o mapa guardado na mesa e a função `mesa-intencao`
-  fakeAuth.route('GET', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => (session ? { json: MAPS.filter((m) => eq(entry.query.mesa_id) === MASTER_TABLE && m.nome === eq(entry.query.nome)).map(({ id, texto }) => ({ id, texto })) } : denied));
+  fakeAuth.route('GET', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => (session ? { json: MAPS.filter((m) => ['mesa_id', 'nome'].every((k) => !entry.query[k] || m[k] === eq(entry.query[k]))).map(({ id, texto }) => ({ id, texto })) } : denied));
   fakeAuth.route('POST', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => {
     if (!session) return denied;
     MAPS.push({ id: `50000000-0000-4000-8000-00000000000${MAPS.length + 1}`, ...JSON.parse(entry.body) });
@@ -308,8 +309,9 @@ function addRoutes(fakeAuth) {
   });
   fakeAuth.route('POST', (p) => p === '/functions/v1/mesa-intencao', ({ entry, session }) => {
     if (!session) return denied;
-    const map = MAPS.find((m) => m.id === entry.query.mapa);
+    const map = MAPS.find((m) => m.id === entry.query.mapa && m.mesa_id === MASTER_TABLE);
     if (entry.query.acao !== 'novo_combate' || entry.query.mesa !== MASTER_TABLE || entry.query.sistema !== 'pgr' || !map) return { status: 404, json: { erro: 'mapa_inexistente' } };
+    if (combatsFull) return { status: 413, json: { erro: 'combates_demais' } };
     const id = COMBAT(9 - opensLeft);
     COMBATS.unshift({ id, mapa: { id: map.id, nome: map.nome }, sistema: 'pgr', criado_em: '2026-12-23T13:00:00+00:00', encerrado_em: null, mostrado: null, meu: true });
     opensLeft -= 1;
@@ -465,7 +467,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     await checkShield({ page, ev, press, problem, calls, waitUntil, base });
     await checkCombats({ page, ev, press, problem, calls, waitUntil, base, dialogOpen });
     // o teto e a leitura que cai, que a prova dos combates manda de propósito
-    for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*(\/rpc\/grid_(encerrar_combate|combates_do_mestre)|\?acao=novo_combate)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*(\/rpc\/grid_(encerrar_combate|combates_do_mestre)|\?acao=novo_combate|assets\/grid\/mapas\/)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
 
     // o novo código: cancelado não chama nada; confirmado troca o código
     const codes = () => calls.filter((c) => c.path === '/rest/v1/rpc/regenerar_codigo').length;
@@ -673,7 +675,8 @@ async function combatsFit(page, ev, problem, where) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 }
 let combatsDown = false;
-const MAPS = [];
+// o mesmo mapa, guardado noutra mesa: o combate não pode abrir nele
+const MAPS = [{ id: '50000000-0000-4000-8000-000000000001', mesa_id: 'p2-mesa-9', nome: 'Corredor com duas salas', texto: readFileSync(new URL('../../crates/centelha-web/art/grid/mapas/corredor-com-duas-salas.json', import.meta.url), 'utf8') }];
 /** Quantos combates novos a função ainda abre: o último, sem responder que abriu. */
 let opensLeft = 2;
 let combatsFull = false;
@@ -808,6 +811,28 @@ async function checkCombats({ page, ev, press: tap, problem, calls, waitUntil, b
   if (opens().length !== 2 || stores().length !== 1) problem(`o segundo combate: ${opens().length} pedidos e ${stores().length} mapas`);
   // no telefone, com os combates novos e o formulário de abrir
   await combatsFit(page, ev, problem, 'no Escudo, depois de abrir dois');
+  // o arquivo do mapa que falha, e o que não chega no prazo (os 10 s da página viram 300 ms aqui): nada se pede ao banco
+  let hang = false;
+  page.on('Fetch.requestPaused', (p) => { if (!hang) page.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); });
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*assets/grid/mapas/*' }] });
+  await ev(page, "(() => { const f = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => f(ms === 10000 ? 300 : ms); return true; })()");
+  const before = calls.length;
+  for (hang of [false, true]) {
+    await free();
+    await ev(page, "document.getElementById('combates-fala').textContent = ''");
+    await ev(page, "document.getElementById('combate-abrir').click()");
+    await says('O mapa não chegou, e nada foi aberto. Confira a rede e tente de novo.');
+  }
+  await free();
+  if (calls.slice(before).some((c) => /grid_mapa|mesa-intencao/.test(c.path))) problem(`sem o mapa, a página pediu ${JSON.stringify(calls.slice(before).map((c) => c.path))}`);
+  await page.send('Fetch.disable');
+  // a mesa cheia: a frase serve ao teto dos abertos e ao do total
+  combatsFull = true;
+  await ev(page, "document.getElementById('combate-abrir').click()");
+  await says('O servidor não abriu: a mesa chegou a 100 combates abertos, ou a 1.000 contando os encerrados. Encerrar um só resolve o primeiro caso.');
+  await free();
+  combatsFull = false;
+  if ((await list()).length !== 5) problem('a mesa cheia abriu um combate');
 }
 
 async function checkShield({ page, ev, press, problem, calls, waitUntil, base }) {

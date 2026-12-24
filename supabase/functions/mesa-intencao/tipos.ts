@@ -43,6 +43,45 @@ export interface Carga {
  */
 export type CargaJogador = { limite: true } | { feita: true } | Carga;
 
+/** O que `grid_carregar_para_por` junta à carga do Mestre. */
+export interface CargaParaPor extends Carga {
+  /** A ficha pedida; nula se ela não é da mesa do combate ou não existe, sem distinção. O texto é nulo acima de 512 KB. */
+  ficha: { vaga: boolean; texto: string | null } | null;
+  /** Só na repetição: a peça que aquela intenção pôs, se a linha dela ainda existe. */
+  peca: PecaDoMestre | null;
+}
+
+/** Os números que o módulo das fichas dá à peça. O que está fora daqui (os ataques, os avisos) só passa. */
+export interface NumerosDaPeca {
+  raciocinio: number;
+  prontidao: number;
+  destreza: number;
+  passos: { batalha: number; arranque: number; corrida: number };
+  raio: number;
+  altura: number;
+  apoio: string;
+  fah: number;
+  /** Em centímetros; nulo na criatura cujo alcance falta na fonte. */
+  alcance: number | null;
+  [campo: string]: unknown;
+}
+
+/** A linha de `grid_peca`, como o Mestre a lê. */
+export interface PecaDoMestre {
+  peca: number;
+  nome: string;
+  origem: string;
+  ficha: string | null;
+  criatura: string | null;
+  numeros: NumerosDaPeca;
+}
+
+/** O WebAssembly das fichas (`cargo xtask fichas`): os números, ou `{"erro","detalhe"}`, em texto. */
+export interface Fichas {
+  numeros_da_ficha(fichaJson: string): string;
+  numeros_da_criatura(id: string): string;
+}
+
 export interface Repetida {
   seq_de: number;
   seq_ate: number;
@@ -191,6 +230,21 @@ export interface Banco {
   /** Os avisos dos eventos de `de` a `ate` (vazio a quem não é o Mestre do combate). */
   avisos(combate: string, usuario: string, de: number, ate: number): Promise<Aviso[]>;
   anexar(args: Gravacao & { combate: string; autor: string; intencao: string }): Promise<ResultadoAnexo>;
+  /** A carga do Mestre mais a ficha pedida. */
+  carregarParaPor(combate: string, usuario: string, intencao: string, ficha: string | null): Promise<CargaParaPor | null>;
+  /** A gravação de sempre mais a linha de `grid_peca`, na mesma transação. */
+  anexarPeca(
+    args: Gravacao & {
+      combate: string;
+      autor: string;
+      intencao: string;
+      nome: string;
+      origem: string;
+      ficha: string | null;
+      criatura: string | null;
+      numeros: NumerosDaPeca;
+    },
+  ): Promise<ResultadoAnexo & { peca?: PecaDoMestre | null }>;
   /** O estado para a intenção de um jogador. `conta` diz se este pedido entra no limite dele. */
   carregarJogador(combate: string, usuario: string, intencao: string, conta: boolean): Promise<CargaJogador | null>;
   /** A gravação de sempre, com o registro de que jogador a fez. */

@@ -32,17 +32,21 @@ const WITHOUT_MEASURE: [(&str, &str); 7] = [
     ("xorn", "Mordida"),
 ];
 
-/// As peças que saem sem alcance: as seis de cima, e os enxames em que o gravado é zero.
-const WITHOUT_REACH: [&str; 9] = [
+/// As peças que saem sem alcance: as seis de cima.
+const WITHOUT_REACH: [&str; 6] = [
     "elemental-do-ar-grande",
     "elemental-do-ar-medio",
     "elemental-do-ar-pequeno",
-    "enxame-de-aranhas",
-    "enxame-de-formigas",
-    "enxame-de-vespas",
     "fogo-fatuo",
     "vargouille",
     "xorn",
+];
+
+/// Os enxames em que o alcance gravado é zero: entram no espaço do alvo, e a peça sai com zero, sem aviso.
+const ZERO_REACH: [&str; 3] = [
+    "enxame-de-aranhas",
+    "enxame-de-formigas",
+    "enxame-de-vespas",
 ];
 
 /// Quem não tem ataque de corpo a corpo fica com o alcance do corpo, em centímetros.
@@ -108,6 +112,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
 
     let mut bases = Vec::new();
     let (mut without, mut without_reach, mut only_body) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut zero_reach, mut swarms) = (Vec::new(), 0);
     let mut seen: BTreeMap<String, u32> = BTreeMap::new();
     for id in ids {
         let n = ask(id);
@@ -180,6 +185,11 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
                 other => panic!("{what}: a classe {other:?}"),
             };
             assert_eq!(a["teto"], cap, "{what}: o teto da Rajada");
+            assert_eq!(
+                a["no_espaco"],
+                swarm && !ranged,
+                "{what}: no espaço do alvo"
+            );
             if s["alcance"].is_null() {
                 assert_eq!(a["alcance"], Value::Null, "{what}");
                 *seen
@@ -200,6 +210,10 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
             .reduce(f64::max);
         match longest {
             Some(m) if m > 0.0 => close(&n["alcance"], &json!(m), &format!("{id}: o maior")),
+            _ if swarm => {
+                assert_eq!(n["alcance"], 0, "{id}");
+                zero_reach.push(id);
+            }
             _ if n["alcance"].is_null() => {
                 warned.insert(0, json!({"codigo": "sem_alcance"}));
                 without_reach.push(id);
@@ -217,7 +231,8 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
                 .find(|k| *k != "terra");
             warned.insert(0, json!({"codigo": "passos_de_outro_modo", "modo": mode}));
         }
-        if !source["enxame"].is_null() {
+        if swarm {
+            swarms += 1;
             warned.insert(0, json!({"codigo": "corpo_de_um_individuo"}));
         }
         assert_eq!(n["avisos"], Value::Array(warned), "{id}: os avisos");
@@ -228,6 +243,7 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
     let without: Vec<(&str, &str)> = without.iter().map(|(c, a)| (*c, a.as_str())).collect();
     assert_eq!(without, WITHOUT_MEASURE);
     assert_eq!(without_reach, WITHOUT_REACH);
+    assert_eq!((zero_reach.as_slice(), swarms), (&ZERO_REACH[..], 8));
     assert_eq!(only_body, ONLY_THE_BODY);
     let expected = [
         ("com alcance", 489),

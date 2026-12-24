@@ -25,6 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { criarBalde, limparBalde, provarBalde } from "./balde.mjs";
 import { abrirCanal, esperar } from "./canal.mjs";
+import { anotador, limparFichas, provarPorPeca } from "./por-peca.mjs";
 import { comDono, CORPO_DO_MESTRE, CORPO_ESCONDIDO, declaracoes, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
 
@@ -233,6 +234,9 @@ let mesa2 = null;
 let combate2 = null;
 /** A imagem que fica no balde até depois de a mesa ser apagada. */
 let sobra = null;
+/** As fichas que a prova cria: saem antes da mesa, que ao ser apagada só lhes tira o vínculo. */
+const fichas = [];
+const anotar = anotador(resolve(aqui, "../.."));
 let ultimo = 0;
 const canais = [];
 try {
@@ -259,10 +263,12 @@ try {
 
   // O nome verdadeiro das peças, que o Mestre guarda em `grid_peca`: canários que não podem chegar ao jogador nem ao
   // administrador. Entram antes de qualquer lote, vista ou mensagem, e a busca no fim olha tudo o que eles receberam.
-  for (const peca of [1, 50]) {
+  // A peça que entra apaga a linha que tinha o número dela (`grid-peca-origem.sql`): o nome se grava de novo logo depois.
+  const guardarNome = async (peca) => {
     const c = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca, nome: `CANARIO-NOME-VERDADEIRO-${peca}`, ilustracao: `bestiario/CANARIO_${peca}_criatura.webp` }) });
     conferir(c.status === 201, `o Mestre guarda o nome verdadeiro da peça ${peca} em grid_peca (${c.status})`);
-  }
+  };
+  for (const peca of [1, 50]) await guardarNome(peca);
 
   // ---- o canal dos jogadores: quem entra e quem não entra
   const topico = `combate:${combate}:jogadores`;
@@ -362,6 +368,7 @@ try {
     conferir(ok, `passo "${passo.nome}": ${r.status} ${ok ? `seq ${r.corpo.seq}` : JSON.stringify(r.corpo)}`);
     if (ok) ultimo = r.corpo.seq;
     if (!primeiro && ok) primeiro = { id, texto, resposta: r.corpo };
+    if (ok && r.corpo.eventos.some((e) => e.tipo === "colocada" && e.peca === 1)) await guardarNome(1);
     // O jogador acompanha, só com os lotes do canal.
     const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
     const alvo = visao.corpo?.aseq ?? 0;
@@ -452,6 +459,7 @@ try {
     nova.corpo.pos = [350, 250];
     const por = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify(nova));
     conferir(por.status === 200 && Array.isArray(por.corpo.eventos), `o Mestre põe a peça 50 junto da peça 1 do grupo (${por.status})`);
+    await guardarNome(50);
     const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
     const ate = await alcancar(jog, canalJ.canal, combate, visao.corpo.aseq);
     conferir(!ate.atrasou && ate.problemas.length === 0, `o lote da peça 50 chega pelo canal${ate.atrasou ? " (NÃO chegou em 5 s)" : ""}${ate.problemas.length ? ` ${ate.problemas.join("; ")}` : ""}`);
@@ -760,6 +768,19 @@ try {
     conferir(doMestre.corpo.some((x) => x.peca === 70) && !recebido.join("\n").includes("SEGREDO"), "o Mestre lê essa escolha, e o texto não está em nada do que o jogador recebeu");
   }
 
+  // ---- pôr a peça pela ficha, pela criatura ou improvisada (grid-peca-origem.sql)
+  await provarPorPeca({
+    conferir, funcao, rest, rpc, raiz: resolve(aqui, "../.."), mesa, combate, idDoMestre, fichas, anotar,
+    eu: (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo.eu,
+    outros: ["jogador", ...(T.admin ? ["admin"] : [])],
+    receber: async () => {
+      const { problemas } = await alcancar(jog, canalJ.canal, combate, (await rpc("jogador", "grid_visao_jogador", { p_combate: combate })).corpo.aseq);
+      if (problemas.length) conferir(false, `o jogador acompanha a peça nova: ${problemas.join("; ")}`);
+      return jog.vista;
+    },
+    visto: () => [...recebido, jog.vista].join("\n").replaceAll("\\", ""),
+  });
+
   // ---- o balde das ilustrações (grid-balde.sql)
   {
     const escolher = (arte) => funcao("mestre", { acao: "aparencia", combate, peca: "70" }, JSON.stringify({ nome: { modo: "proprio", texto: "SEGREDO da escondida" }, arte }));
@@ -839,6 +860,7 @@ try {
   }
   // Os arquivos saem antes da mesa; um fica, para provar que o cascade não o leva e que quem enviou ainda o apaga.
   let restam = await limparBalde(balde, balde.tentados, sobra);
+  await limparFichas({ conferir, rest, anotar, fichas, idDoMestre, mesa }).catch((e) => conferir(false, `a limpeza das fichas parou (${fichas.join(", ")}): ${e?.message ?? e}`));
   if (mesa2) await apagarMesa(mesa2, "a segunda mesa de teste", combate2);
   if (mesa) await apagarMesa(mesa, "a mesa de teste", combate);
   if (sobra) {
