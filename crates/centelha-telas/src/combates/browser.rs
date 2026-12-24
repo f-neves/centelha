@@ -132,6 +132,7 @@ pub async fn montar<A: CombatsApi + 'static>(
     {
         let (page, rows) = (Rc::clone(&page), Rc::clone(&rows));
         let (api, base, table_id) = (Rc::clone(&api), base.to_owned(), table_id.clone());
+        let shown = list.clone();
         listen(&list, "click", move |e| {
             let Some((id, what)) = clicked(&e) else {
                 return;
@@ -144,6 +145,11 @@ pub async fn montar<A: CombatsApi + 'static>(
             if !copy && busy.replace(true) {
                 return;
             }
+            // a lista diz que está ocupada: o clique que ela não atende não parece perdido
+            if !copy {
+                let _ = shown.set_attribute("aria-busy", "true");
+            }
+            let shown = shown.clone();
             let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
             let (api, base, table_id) = (Rc::clone(&api), base.clone(), table_id.clone());
             spawn_local(async move {
@@ -152,6 +158,7 @@ pub async fn montar<A: CombatsApi + 'static>(
                 }
                 if !copy {
                     busy.set(false);
+                    let _ = shown.remove_attribute("aria-busy");
                 }
             });
         });

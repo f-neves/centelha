@@ -281,9 +281,11 @@ function addRoutes(fakeAuth) {
     return { json: entry.query.tipo === 'eq.gancho' ? rows : rows.map((r) => ({ visivel_jogadores: r.visivel_jogadores })) };
   });
   // os combates da mesa (tarefa 145, F6a), como o `grid_combates_do_mestre` e o `grid_encerrar_combate` do banco
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_do_mestre', ({ entry, session }) => {
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_do_mestre', async ({ entry, session }) => {
     if (!session) return denied;
     if (JSON.parse(entry.body).p_mesa !== MASTER_TABLE) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
+    // a lista demora, como num banco de verdade: a fala do botão sai antes de ela chegar
+    await new Promise((ok) => setTimeout(ok, 200));
     if (combatsDown) return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'caiu' } };
     return { json: COMBATS };
   });
@@ -628,12 +630,15 @@ let combatsFull = false;
 let combatsHold = null;
 
 /** O bloco dos combates no Escudo: quem vê cada botão, a confirmação, encerrar, reabrir, o teto, a falha e a largura do telefone. */
-async function checkCombats({ page, ev, press, problem, calls, waitUntil, base, dialogOpen }) {
+async function checkCombats({ page, ev, press: tap, problem, calls, waitUntil, base, dialogOpen }) {
   const list = () => ev(page, `[...document.querySelectorAll('#combates [data-combate]')].map((li) => ({ id: li.dataset.combate, nome: li.querySelector('b').textContent, fim: !!li.closest('details'), abrir: li.querySelector('a')?.getAttribute('href') ?? null, atos: [...li.querySelectorAll('[data-ato]')].map((b) => b.dataset.ato).join() }))`);
   const said = () => ev(page, "document.getElementById('combates-fala').textContent");
   const says = async (want) => { if (!(await page.waitFor(`document.getElementById('combates-fala').textContent === ${JSON.stringify(want)}`, 5000).then(() => true, () => false))) problem(`Combates: a fala é ${JSON.stringify(await said())}, e era ${JSON.stringify(want)}`); };
   const button = (n, act) => `[data-combate="${COMBAT(n)}"] [data-ato="${act}"]`;
   const ends = () => calls.filter((c) => c.path === '/rest/v1/rpc/grid_encerrar_combate');
+  // a lista atende um botão por vez e diz quando está ocupada; copiar e a janela da pergunta não esperam
+  const free = () => page.waitFor("!document.querySelector('#combates[aria-busy]')", 5000).catch(() => problem('a lista dos combates ficou ocupada'));
+  const press = async (at, sel) => { if (sel.includes('data-ato') && !sel.includes('"link"')) await free(); return tap(at, sel); };
   const focused = () => ev(page, "(() => { const b = document.activeElement; return [b?.closest('[data-combate]')?.dataset.combate, b?.dataset.ato].join(); })()");
   await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 3", 15000).catch(() => problem('a lista dos combates não chegou'));
   const got = await list();
@@ -672,11 +677,13 @@ async function checkCombats({ page, ev, press, problem, calls, waitUntil, base, 
   await says('Esta mesa já tem 100 combates abertos. Encerre um antes de reabrir este.');
   combatsFull = false;
   // reabrir não pergunta, e o segundo clique, com o pedido no ar, não manda outro
-  await ev(page, `(() => { const b = document.querySelector(${JSON.stringify(button(1, 'reabrir'))}); b.click(); b.click(); })()`);
+  await free();
+  if (!(await ev(page, `(() => { const b = document.querySelector(${JSON.stringify(button(1, 'reabrir'))}); b.click(); b.click(); return !!document.querySelector('#combates[aria-busy="true"]'); })()`))) problem('a lista ocupada não se diz ocupada');
   await says('Combate reaberto: Ponte <b>velha</b>.');
   if (await ev(page, "!!document.querySelector('dialog.ui-dlg[open]')")) problem('Reabrir perguntou');
   await waitUntil(() => ends().length >= 3);
   if (ends().length !== 3) problem(`encerrar e reabrir mandaram ${ends().length} pedidos, e eram 3`);
+  await free();
   if ((await list())[0].atos !== 'link,encerrar') problem('o combate reaberto não voltou aos abertos');
   // os encerrados que estavam abertos seguem abertos
   if (!(await ev(page, "document.querySelector('#combates details').open"))) problem('os encerrados se recolheram sozinhos');
