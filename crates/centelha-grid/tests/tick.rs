@@ -507,7 +507,8 @@ fn token(x: i32, y: i32, radius: i32, side: u32, reach: i32) -> Body {
 fn approaching_meets_where_the_mud_bends_the_walk() {
     // as duas mudam de ritmo nas divisas da lama dentro do mesmo subpasso (uma entra, a outra sai). Sem cortar o
     // subpasso nas divisas, a corda entre as pontas não chega ao alcance e quem vai de encontro passa do ponto
-    // (terminaria em (13, 34)); o encontro de verdade é perto de (2,7; 34,1)
+    // (terminaria em (13, 34)); o encontro de verdade é perto de (2,7; 34,1), e o primeiro ponto inteiro no alcance vem
+    // logo depois
     let mud = vec![vec![p(9, 18), p(45, 18), p(45, 47), p(9, 47)]];
     let field = Field {
         walls: &[],
@@ -535,7 +536,7 @@ fn approaching_meets_where_the_mud_bends_the_walk() {
     ]);
     let a = at(&resolve_tick(&bodies, &orders, field), 1);
     assert!(
-        (1..=3).contains(&a.x()) && (34..=35).contains(&a.y()),
+        (2..=4).contains(&a.x()) && (34..=35).contains(&a.y()),
         "{a:?}"
     );
 }
@@ -806,17 +807,17 @@ fn a_path_that_hits_a_wall_walks_until_it_touches() {
 fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
     // a dobra cai no meio de um subpasso: a peça parada perto da quina barra o caminho de verdade (que passa
     // pela quina), mesmo sem tocar a corda entre as pontas do subpasso
-    let small = |x, y, radius| Body {
+    let small = |x, y, radius, side| Body {
         pos: p(x, y),
         radius,
-        side: 0,
+        side,
         standing: true,
         overhead_lift: 100,
         reach: 0,
         height: 170,
         support: Support::Biped,
     };
-    let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(103, -3, 2))]);
+    let bodies = BTreeMap::from([(1, small(0, 0, 5, 0)), (2, small(103, -3, 2, 1))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (100, 100)], 190))]);
     let a = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
     // a 2 cm de encostar: o centro a 9 cm do dela
@@ -827,17 +828,17 @@ fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
 fn a_still_token_past_a_sharp_bend_is_seen() {
     // a peça volta quase pelo mesmo caminho: no subpasso da dobra, as duas pontas ficam longe da peça parada
     // em (106, 0), mas a dobra em (100, 0) passa a 6 cm dela; a caixa de busca conta a dobra, e a peça para antes
-    let small = |x, y, radius| Body {
+    let small = |x, y, radius, side| Body {
         pos: p(x, y),
         radius,
-        side: 0,
+        side,
         standing: true,
         overhead_lift: 100,
         reach: 0,
         height: 170,
         support: Support::Biped,
     };
-    let bodies = BTreeMap::from([(1, small(0, 0, 5)), (2, small(106, 0, 2))]);
+    let bodies = BTreeMap::from([(1, small(0, 0, 5, 0)), (2, small(106, 0, 2, 1))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (0, 10)], 190))]);
     let a = at(&resolve_tick(&bodies, &orders, Field::default()), 1);
     assert!(a.y() == 0 && (96..=97).contains(&a.x()), "{a:?}");
@@ -901,6 +902,35 @@ fn following_sees_no_contact_that_the_bend_avoids() {
     ]);
     let out = resolve_tick(&bodies, &orders, Field::default());
     assert_eq!(at(&out, 1), p(12, -29), "{out:?}");
+}
+
+/// O conserto de quem vai de encontro, que anda até o ponto inteiro dentro do alcance, não vale para quem segue: a parada
+/// dela é a de antes, ao encostar no alvo que anda. Com o conserto, as três cenas mudariam em 1 cm.
+#[test]
+fn following_stops_where_it_did() {
+    let away = Order::GoTo {
+        dest: p(-40, 100),
+        speed: 150,
+        jump: false,
+    };
+    let follow = Order::Follow {
+        target: 2,
+        speed: 700,
+    };
+    for (start, ends) in [
+        (p(100, 82), [p(41, 34), p(-40, 100)]),
+        (p(100, 123), [p(36, 45), p(-8, 21)]),
+        (p(100, 287), [p(25, 72), p(-19, 48)]),
+    ] {
+        let one = Body {
+            pos: start,
+            ..body(0, 0, 0, 0)
+        };
+        let bodies = BTreeMap::from([(1, one), (2, body(0, 0, 1, 0))]);
+        let orders = BTreeMap::from([(1, follow.clone()), (2, away.clone())]);
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        assert_eq!([at(&out, 1), at(&out, 2)], ends);
+    }
 }
 
 #[test]
@@ -1075,7 +1105,7 @@ fn a_far_runner_does_not_change_the_group() {
 /// de onde o assentamento a tiraria para o lado: sai de (32, 146) para (173, 101), rente à parada em (24, 96).
 #[test]
 fn a_glued_piece_stops_the_walk_before_the_overlap() {
-    let bodies = BTreeMap::from([(1, body(32, 146, 1, 20)), (2, body(24, 96, 1, 0))]);
+    let bodies = BTreeMap::from([(1, body(32, 146, 0, 20)), (2, body(24, 96, 1, 0))]);
     let go = Order::GoTo {
         dest: p(173, 101),
         speed: 144,
@@ -1330,6 +1360,7 @@ proptest! {
             let mut out = resolve_tick_full(&bodies, &orders, field);
             out.positions.retain(|id, _| (100..200).contains(id));
             out.hits.retain(|id, _| (100..200).contains(id));
+            out.pushes.retain(|(id, _)| (100..200).contains(id));
             out
         };
         let alone = world(&[], false);
@@ -1339,7 +1370,7 @@ proptest! {
 
     /// O fim do Tick, com qualquer mistura de ordens e passos até 1 km: ninguém de pé termina sobre outra, nem num muro,
     /// nem fora da sala; e quem terminou na própria reta (sem o assentamento a tirar dela) não atravessou muro nem peça
-    /// que ficou parada o Tick inteiro.
+    /// do outro lado que ficou parada o Tick inteiro.
     #[test]
     fn the_end_of_the_tick_is_sound(
         list in drawn(1000, prop_oneof![50..1500_i32, 0..=REACH_MAX], 2..14),
@@ -1352,7 +1383,8 @@ proptest! {
         let (mut bodies, mut orders) = (BTreeMap::new(), BTreeMap::new());
         put((&mut bodies, &mut orders), &walls, 1, 0, &list, true);
         let field = Field { walls: &walls, difficult: &[], ground: None };
-        let out = resolve_tick(&bodies, &orders, field);
+        let full = resolve_tick_full(&bodies, &orders, field);
+        let out = full.positions;
         let shape = |q: Point, r: i32| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
         for (id, b) in &bodies {
             let q = at(&out, *id);
@@ -1364,20 +1396,18 @@ proptest! {
                     "{} sobre {}: {:?}", id, other, out
                 );
             }
-            let Some(Order::GoTo { dest, .. }) = orders.get(id) else {
+            let Some(Order::GoTo { .. }) = orders.get(id) else {
                 continue;
             };
-            // na própria reta: a menos de 1 cm dela
-            let (dx, dy) = (i64::from(dest.x() - b.pos.x()), i64::from(dest.y() - b.pos.y()));
-            let (ex, ey) = (i64::from(q.x() - b.pos.x()), i64::from(q.y() - b.pos.y()));
-            let cross = dx * ey - dy * ex;
-            if cross * cross > dx * dx + dy * dy || dx * ex + dy * ey < 0 {
+            // só quem terminou onde o próprio passo a levou: o assentamento pode pôr a peça do outro lado de uma parada,
+            // também sobre a própria reta
+            if full.pushes.iter().any(|(pushed, _)| pushed == id) {
                 continue;
             }
             // 2 cm a menos no raio: o que a peça parada na reta pode raspar pelo arredondamento
             let still: Vec<Shape> = bodies
                 .iter()
-                .filter(|(o, _)| *o != id && !orders.contains_key(o) && at(&out, **o) == bodies[*o].pos)
+                .filter(|(o, q)| *o != id && q.side != b.side && !orders.contains_key(o) && at(&out, **o) == bodies[*o].pos)
                 .map(|(_, o)| shape(o.pos, o.radius))
                 .collect();
             prop_assert!(
@@ -1553,5 +1583,183 @@ proptest! {
         if !s(p(x1, y1)).overlaps(s(p(x2, y2))) {
             prop_assert!(!s(at(&out, 1)).overlaps(s(at(&out, 2))), "{:?}", out);
         }
+    }
+}
+
+/// Quem vai de encontro, com `reach` de alcance.
+fn seeker(pos: Point, radius: i32, reach: i32) -> Body {
+    Body {
+        radius,
+        reach,
+        ..body(pos.x(), pos.y(), 0, 0)
+    }
+}
+
+fn approach(target: u32, speed: i32) -> Order {
+    Order::Approach {
+        target,
+        speed,
+        jump: false,
+    }
+}
+
+/// O alvo está no alcance, pela conta exata da régua.
+fn reached(a: &Body, at: Point, b: &Body, to: Point) -> bool {
+    let shape = |q, r| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
+    let (x, y) = (shape(at, a.radius), shape(to, b.radius));
+    assert!(!x.overlaps(y), "{at:?} sobre {to:?}");
+    x.within(y, a.reach).unwrap_or(false)
+}
+
+/// Rente a um muro, a peça para antes do alcance e dali a reta até o alvo já bate no muro: a ordem não se completa
+/// (CONTRACTS, `tick`). É o caso medido, a 4,19 cm.
+#[test]
+fn the_approach_along_a_wall_may_not_arrive() {
+    let walls = [Wall::new(p(1940, 2480), p(2060, 1520), 10).unwrap_or_else(|_| bad("muro"))];
+    let field = Field {
+        walls: &walls,
+        ..Field::default()
+    };
+    let target = p(1960, 2401);
+    let mut at = p(1894, 2983);
+    for _ in 0..6 {
+        let bodies = BTreeMap::from([(1, seeker(at, 5, 10)), (2, seeker(target, 5, 10))]);
+        at = resolve_tick(&bodies, &BTreeMap::from([(1, approach(2, 250))]), field)[&1];
+    }
+    let gap = f64::from(at.x() - target.x()).hypot(f64::from(at.y() - target.y())) - 20.0;
+    assert!((4.18..4.20).contains(&gap), "{at:?} {gap}");
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4_000))]
+
+    /// Ir de encontro com passo de sobra e nada no caminho termina dentro do alcance, sem invadir o alvo, a menos de 3 cm
+    /// da borda do alcance e sem passar do passo. Vale para um alvo parado, para as duas que se procuram, e para quem já
+    /// começa fora por até 2 cm. Com passo curto, a peça anda o passo.
+    #[test]
+    fn the_approach_ends_within_reach(
+        (x, y) in (-900..900_i32, -900..900_i32),
+        near in any::<bool>(),
+        (ra, rb) in (1..100_i32, 1..100_i32),
+        reach in 4..200_i32,
+        both in prop::option::of(1..1500_i32),
+        short in 0..900_i32,
+    ) {
+        let full = f64::from(ra + rb + reach);
+        let len = f64::from(x).hypot(f64::from(y)).max(1.0);
+        let scale = if near { (full + 2.0) / len } else { 1.0 };
+        #[allow(clippy::cast_possible_truncation)]
+        let start = p((f64::from(x) * scale) as i32, (f64::from(y) * scale) as i32);
+        let far = |q: Point, t: Point| f64::from(q.x() - t.x()).hypot(f64::from(q.y() - t.y()));
+        prop_assume!(far(start, p(0, 0)) > full);
+        let (a, b) = (seeker(start, ra, reach), seeker(p(0, 0), rb, reach));
+        let bodies = BTreeMap::from([(1, a), (2, b)]);
+        let mut orders = BTreeMap::from([(1, approach(2, 1500))]);
+        orders.extend(both.map(|speed| (2, approach(1, speed))));
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        let (q, t) = (at(&out, 1), at(&out, 2));
+        prop_assert!(reached(&a, q, &b, t), "{:?} {:?}", q, t);
+        prop_assert!(far(q, t) > full - 3.0, "{:?} {:?}", q, t);
+        let out = resolve_tick(&bodies, &BTreeMap::from([(1, approach(2, short))]), Field::default());
+        let q = at(&out, 1);
+        prop_assert!(walked(start, q) <= u64::from(short.unsigned_abs()) * 1000);
+        let missing = far(start, p(0, 0)) - full;
+        prop_assert!(reached(&a, q, &b, p(0, 0)) || f64::from(short) < missing + 2.0, "{:?} {}", q, missing);
+    }
+
+    /// Duas que se procuram com alcance de 1 a 3 cm: o ponto inteiro pode pular do lado de fora para cima da outra. Param
+    /// antes, e o assentamento não precisa tirar ninguém do lugar.
+    #[test]
+    fn the_short_approach_does_not_run_over(
+        (x, y) in (-900..900_i32, -900..900_i32),
+        reach in 1..4_i32,
+        (sa, sb) in (1..1500_i32, 1..1500_i32),
+    ) {
+        prop_assume!(x * x + y * y > 60 * 60);
+        let bodies = BTreeMap::from([(1, seeker(p(x, y), 25, reach)), (2, seeker(p(0, 0), 25, reach))]);
+        let orders = BTreeMap::from([(1, approach(2, sa)), (2, approach(1, sb))]);
+        let out = resolve_tick_full(&bodies, &orders, Field::default());
+        prop_assert!(out.pushes.is_empty(), "{:?}", out);
+    }
+}
+
+/// A aliada de pé deixa passar, também a que barra o caminho até o alvo; a que a ordem mira faz parar, como sempre.
+#[test]
+fn the_standing_ally_lets_pass() {
+    let run = |order: Order, others: &[Body]| {
+        let me = body(0, 0, 0, 0);
+        let bodies = (1..).zip([&[me], others].concat()).collect();
+        let out = resolve_tick_full(&bodies, &BTreeMap::from([(1, order)]), Field::default());
+        (at(&out.positions, 1), out.hits)
+    };
+    let to = |x: i32| Order::GoTo {
+        dest: p(x, 0),
+        speed: 600,
+        jump: false,
+    };
+    let friend = body(200, 0, 0, 0);
+    let foe = body(500, 0, 1, 0);
+    assert_eq!(run(to(400), &[friend]), (p(400, 0), BTreeMap::new()));
+    // sobre ela, recua até 2 cm de encostar; encostada, fica
+    assert_eq!(run(to(200), &[friend]), (p(148, 0), BTreeMap::new()));
+    assert_eq!(run(to(249), &[friend]), (p(148, 0), BTreeMap::new()));
+    assert_eq!(run(to(250), &[friend]), (p(250, 0), BTreeMap::new()));
+    assert_eq!(run(approach(3, 600), &[friend, foe]).0, p(350, 0));
+    // o alvo aliado
+    assert_eq!(run(approach(2, 600), &[friend]).0, p(50, 0));
+    let (end, hits) = run(
+        Order::Follow {
+            target: 2,
+            speed: 600,
+        },
+        &[friend],
+    );
+    assert_eq!((end, hits), (p(148, 0), BTreeMap::from([(1, 2)])));
+    // a inimiga barra em cima da aliada: o recuo é até antes da aliada
+    let close = body(260, 0, 1, 0);
+    assert_eq!(run(to(600), &[friend, close]).0, p(148, 0));
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(4_000))]
+
+    /// Uma peça entre aliadas e inimigas paradas, também coladas nela no começo, com um muro: termina no próprio caminho, sem passar do passo, livre de
+    /// todas, sem atravessar inimiga nem muro; e, se não chegou aonde o passo dava, algo a impede de estar ali. As outras
+    /// não saem do lugar.
+    #[test]
+    fn crossing_allies_ends_on_the_own_path(
+        others in prop::collection::vec((30..600_i32, -60..60_i32, 1..60_i32, 0..3_u32), 1..9),
+        (dx, dy) in (50..600_i32, -60..60_i32),
+        speed in 0..900_i32,
+        (wx, wy, vx, vy) in (30..600_i32, -300..300_i32, -100..100_i32, -100..100_i32),
+    ) {
+        let shape = |q: Point, r: i32| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
+        let walls = [Wall::new(p(wx, wy), p(wx + vx, wy + vy), 10).unwrap_or_else(|_| bad("muro"))];
+        let start = p(0, 0);
+        prop_assume!(check_path(25, &[start, start], &walls, &[], &[]).is_ok());
+        let mut bodies = BTreeMap::from([(1, body(0, 0, 0, 0))]);
+        for (id, &(x, y, radius, side)) in (2..).zip(&others) {
+            let b = Body { radius, ..body(x, y, u32::from(side == 0), 0) };
+            if !bodies.values().any(|o| shape(o.pos, o.radius).overlaps(shape(b.pos, b.radius))) {
+                bodies.insert(id, b);
+            }
+        }
+        let field = Field { walls: &walls, ..Field::default() };
+        let dest = p(dx, dy);
+        let go = Order::GoTo { dest, speed, jump: false };
+        let out = resolve_tick(&bodies, &BTreeMap::from([(1, go.clone())]), field);
+        let q = at(&out, 1);
+        let near = |q: Point, r: i32| bodies.iter().any(|(&id, b)| id != 1 && shape(b.pos, b.radius).overlaps(shape(q, r)));
+        prop_assert!(!near(q, 25), "{:?}", q);
+        prop_assert!(bodies.iter().all(|(id, b)| *id == 1 || at(&out, *id) == b.pos));
+        prop_assert!(walked(start, q) <= u64::from(speed.unsigned_abs()) * 1000);
+        let cross = i64::from(dx) * i64::from(q.y()) - i64::from(dy) * i64::from(q.x());
+        prop_assert!(cross.pow(2) <= 2 * (i64::from(dx).pow(2) + i64::from(dy).pow(2)), "{:?}", q);
+        let foes: Vec<Shape> = bodies.values().filter(|b| b.side == 1).map(|b| shape(b.pos, b.radius)).collect();
+        prop_assert!(check_path(23, &[start, q], &walls, &foes, &[]).is_ok(), "{:?}", q);
+        // sem as aliadas ela iria até ali; se o lugar está livre de todas, é onde ela para
+        let alone: BTreeMap<u32, Body> = bodies.iter().filter(|(id, b)| **id == 1 || b.side == 1).map(|(&i, &b)| (i, b)).collect();
+        let far = at(&resolve_tick(&alone, &BTreeMap::from([(1, go)]), field), 1);
+        prop_assert_eq!(q == far, !near(far, 25), "{:?} {:?}", q, far);
     }
 }

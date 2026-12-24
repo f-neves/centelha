@@ -215,7 +215,16 @@ fn climbing_and_the_steep_ramp_are_not_jumps() {
 fn a_piece_on_the_landing_keeps_the_jumper_on_the_edge() {
     let g = platform();
     let run = |blocker: i32| {
-        let bodies = BTreeMap::from([(1, body(200, 0)), (2, body(blocker, 0))]);
+        let bodies = BTreeMap::from([
+            (1, body(200, 0)),
+            (
+                2,
+                Body {
+                    side: 1,
+                    ..body(blocker, 0)
+                },
+            ),
+        ]);
         let orders = BTreeMap::from([(
             1,
             Order::GoTo {
@@ -747,4 +756,30 @@ proptest! {
             before = end;
         }
     }
+}
+
+/// Quem salta não pousa sobre a aliada parada: recua para a beira ou antes dela, e cada lugar deixado diz quem o tirou
+/// dali. A que só estava embaixo do pouso vem sozinha, mesmo com outra junto da beira.
+#[test]
+fn the_jumper_does_not_land_on_an_ally() {
+    let g = platform();
+    let run = |allies: &[i32]| {
+        let all = std::iter::once(body(200, 0)).chain(allies.iter().map(|&x| body(x, 0)));
+        let orders = BTreeMap::from([(
+            1,
+            Order::GoTo {
+                dest: p(600, 0),
+                speed: 1000,
+                jump: true,
+            },
+        )]);
+        let out = resolve_tick_full(&(1..).zip(all).collect(), &orders, field(&g));
+        let landed = !out.drops.is_empty();
+        (out.positions[&1], landed, out.pushes)
+    };
+    // encostada no pouso, ela não o ocupa
+    assert_eq!(run(&[451]), (p(401, 0), true, vec![]));
+    assert_eq!(run(&[450]), (p(398, 0), false, vec![(1, vec![2])]));
+    let sets = vec![(1, vec![2]), (1, vec![2, 3]), (1, vec![3])];
+    assert_eq!(run(&[450, 349]), (p(297, 0), false, sets));
 }
