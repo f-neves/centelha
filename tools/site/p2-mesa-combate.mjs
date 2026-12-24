@@ -1719,7 +1719,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
     await sleep(200);
     const box = await ev(page, "(() => { const r = document.getElementById('mesa-aviso').getBoundingClientRect(); return { x: r.left, y: r.top, ate: [r.right, r.bottom], janela: [innerWidth, innerHeight] }; })()");
-    if (box.x < 0 || box.y < 0 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso sai da janela: ${JSON.stringify(box)}`);
+    if (box.x < 0 || Math.abs(box.y - 64) > 1 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso não fica no alto da janela: ${JSON.stringify(box)}`);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     await away(page);
     // na resposta ao próprio gesto: a peça volta, e a tela não diz que faltou resposta

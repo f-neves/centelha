@@ -502,21 +502,23 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!ok || !(await live(page, c))) return '';
     const old = () => page.eval("document.getElementById('jogador-aviso').hasAttribute('data-antiga')");
     c.replies.splice(0, c.replies.length, newerThan(openedAt(44)));
-    c.restart = true;
+    // o banco não tem os lotes que faltam: toda pergunta manda abrir de novo, até a página ler
+    const held = c.aseq;
+    c.aseq -= 1;
     if (!(await wait(async () => (await notice(page)) === `${OLD_PAGE}Recarregar`))) problem(`a página antiga: o aviso é ${JSON.stringify(await notice(page))}`);
     // no telefone, com a página rolada até o tabuleiro, o aviso cabe na janela
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await sleep(200);
     const box = await page.eval("(() => { const r = document.getElementById('jogador-aviso').getBoundingClientRect(); return { x: r.left, y: r.top, ate: [r.right, r.bottom], janela: [innerWidth, innerHeight], rolada: scrollY }; })()");
-    if (!box.rolada || box.x < 0 || box.y < 0 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso sai da janela: ${JSON.stringify(box)}`);
+    if (!box.rolada || box.x < 0 || Math.abs(box.y - 64) > 1 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso não fica no alto da janela: ${JSON.stringify(box)}`);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     if ((await note(page)) !== null) problem(`a página antiga: dois avisos, ${JSON.stringify(await note(page))}`);
-    c.restart = true;
     c.faults.push(...Array(200).fill('network'));
     if (!(await wait(async () => (await note(page)) === 'O combate não está em dia: sem conexão com a mesa.'))) problem(`sem rede, o aviso é ${JSON.stringify(await note(page))}`);
     if (!(await old())) problem('a rede que caiu tirou o aviso da página antiga');
     c.replies.splice(0, c.replies.length, openedAt(44));
+    c.aseq = held;
     c.faults.length = 0;
     if (!(await wait(async () => !(await old()) && (await notice(page)) === null))) problem('a tela em dia ainda diz que é antiga');
     return 'cinco combates';
