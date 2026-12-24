@@ -7,11 +7,12 @@
 #   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql,
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
 #      grid-combates.sql, grid-encerrar.sql, grid-dono.sql, grid-nome-jogador.sql e
-#      grid-aviso-encerrar.sql, grid-balde.sql e grid-peca-origem.sql), e o resumo DEPOIS: igual (só acrescenta);
+#      grid-aviso-encerrar.sql, grid-balde.sql, grid-peca-origem.sql e grid-eventos-teto.sql), e o resumo
+#      DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
-#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, por_peca.sql), cada uma
-#      sobre a definição final de toda função, e a fila com sessões de
+#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, por_peca.sql,
+#      eventos_teto.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
 #      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
@@ -66,6 +67,10 @@ cinco=$(as_cinco)
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-balde.sql"
 P -f "$mig/grid-peca-origem.sql"
+# A volta do teto tem de devolver a função que está aqui.
+o_anexar() { P -At -c "select md5(pg_get_functiondef(p.oid)), p.proacl from pg_proc p where p.proname = 'grid_anexar_eventos'"; }
+anexar=$(o_anexar)
+P -f "$mig/grid-eventos-teto.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -85,6 +90,7 @@ P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-balde.sql"
 P -f "$mig/grid-peca-origem.sql"
+P -f "$mig/grid-eventos-teto.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -173,6 +179,12 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-origem.txt" || true)
 grep '|f$' "$aqui/../../target/confere-origem.txt" || true
 echo "conferência da origem da peça: $total itens, $ruins ruins"
 [ "$total" -ge 46 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da origem da peça"; exit 1; }
+P -At -F '|' -f "$mig/grid-eventos-teto-confere.sql" > "$aqui/../../target/confere-teto.txt"
+total=$(wc -l < "$aqui/../../target/confere-teto.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-teto.txt" || true)
+grep '|f$' "$aqui/../../target/confere-teto.txt" || true
+echo "conferência do teto de eventos: $total itens, $ruins ruins"
+[ "$total" = 3 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do teto de eventos"; exit 1; }
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -183,7 +195,7 @@ echo "== as provas"
 # e tudo tem de ser igual ao que ficou depois das migrações. Quem precisa delas no meio usa `\i :finais`.
 finais="$aqui/../../target/finais.sql"
 cat "$mig/grid-aparencia.sql" "$mig/grid-jogador-abrir.sql" "$mig/grid-encerrar.sql" "$mig/grid-nome-jogador.sql" \
-  "$mig/grid-aviso-encerrar.sql" > "$finais"
+  "$mig/grid-aviso-encerrar.sql" "$mig/grid-eventos-teto.sql" > "$finais"
 definicoes() {
   P -At -c "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)),
       (select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a)
@@ -214,6 +226,7 @@ bateria -v aviso_sql="$mig/grid-aviso-encerrar.sql" -v volta_sql="$mig/grid-avis
 bateria -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
 bateria -v balde_sql="$mig/grid-balde.sql" -v volta_sql="$mig/grid-balde-volta.sql" -f "$aqui/balde.sql"
 bateria -v origem_sql="$mig/grid-peca-origem.sql" -v volta_sql="$mig/grid-peca-origem-volta.sql" -f "$aqui/por_peca.sql"
+bateria -v teto_sql="$mig/grid-eventos-teto.sql" -v volta_sql="$mig/grid-eventos-teto-volta.sql" -f "$aqui/eventos_teto.sql"
 P -f "$finais"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
@@ -225,6 +238,8 @@ bash "$aqui/fila_nome.sh"
 bash "$aqui/fila_por_peca.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-eventos-teto-volta.sql"
+[ -n "$anexar" ] && [ "$(o_anexar)" = "$anexar" ] || { echo "FALHOU: a volta do teto de eventos não devolve a função de antes"; exit 1; }
 P -f "$mig/grid-peca-origem-volta.sql"
 P -f "$mig/grid-balde-volta.sql"
 P -f "$mig/grid-aviso-encerrar-volta.sql"
@@ -263,4 +278,5 @@ P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-balde.sql"
 P -f "$mig/grid-peca-origem.sql"
+P -f "$mig/grid-eventos-teto.sql"
 echo "rodar.sh: tudo passou"

@@ -471,7 +471,7 @@ Deno.test("a recusa do dono pede o código e a mensagem do banco: só um dos doi
   }
 });
 
-Deno.test("mais de 256 eventos numa intenção: o banco recusa, nada se grava, e o Mestre lê o que fazer", dentro, async () => {
+Deno.test("mais de 1.100 eventos numa intenção: o banco recusa, nada se grava, e o Mestre lê o que fazer", dentro, async () => {
   const c = await cena();
   try {
     const nucleo = c.deps.nucleo;
@@ -482,13 +482,13 @@ Deno.test("mais de 256 eventos numa intenção: o banco recusa, nada se grava, e
       c.deps.nucleo = { ...nucleo, banco: { ...banco, anexar: (g) => banco.anexar({ ...g, eventos: Array.from({ length: n }, (_, i) => ({ ...g.eventos[0], seq: antes.seq + 1 + i })) }) } };
     };
     const fechar = () => chamar(c.url, c.jwt.mestre, { acao: "intencao", combate: c.combate, id: crypto.randomUUID() }, '{"v":1,"tipo":"fechar_tick"}');
-    comEventos(257);
+    comEventos(1101);
     const r = await fechar();
     assertEquals([r.status, r.corpo], [200, EVENTOS_DEMAIS]);
     assertEquals(await estado(c.combate), antes, "nada gravado");
-    comEventos(256);
+    comEventos(1100);
     assertEquals((await fechar()).status, 200);
-    assertEquals((await estado(c.combate)).seq, antes.seq + 256);
+    assertEquals((await estado(c.combate)).seq, antes.seq + 1100);
     // Outro erro com o mesmo código segue sendo falha.
     c.deps.nucleo = { ...nucleo, banco: { ...banco, anexar: () => Promise.reject(new ErroBanco(400, "22023", "grid_anexar_com_mapa: desfeito_invalido")) } };
     await comErros(async () => assertEquals((await fechar()).status, 500));
