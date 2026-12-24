@@ -1120,9 +1120,14 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | levantar acima da cabeça (`fah`) | `overhead_lift` | teto da Rajada | `flurry_cap` |
 | massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
 
-## Os combates da mesa (acréscimo de 23/12, PR 526)
+## Os combates da mesa (acréscimo de 23/12, PRs 526 e 536)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | combate da mesa (a linha da lista do Mestre) | `TableCombat` | o que o bloco dos combates pede à sessão | `CombatsApi` |
-| o que um botão da lista faz (copiar o link, encerrar, reabrir) | `Act` (`Copy`, `End`, `Reopen`) | encerrar ou reabrir pela tela do combate | `Aside::End` |
+| o que um botão da lista faz (copiar o link, encerrar, reabrir, mostrar aos jogadores, tirar da lista deles) | `Act` (`Copy`, `End`, `Reopen`, `Show`, `Unshow`) | encerrar ou reabrir pela tela do combate | `Aside::End` |
+| combate mostrado ao grupo (a linha da lista dos jogadores) | `SharedCombat` | o que a aba Grupo pede à sessão | `SharedCombatsApi` |
+| como o combate aparece aos jogadores (o nome dado) | `Shown` (`grid_mostrar_combate`, `"mostrado"`) | ler e desenhar a lista dos jogadores | `show_shared` (chamada pelo `montar_grupo` do `centelha_telas::combates`) |
+| a frase de quem gravou e não teve resposta no prazo | `WRITE_LATE` (a da leitura: `LIST_LATE`) | | |
+
+O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido ao banco, e não muda nada no tabuleiro. O `Show` do motor (`"mostrar"`) mostra uma **peça** escondida dentro do combate. O mesmo vale para o `Shown` daqui e o `EventKind::Shown` (`"mostrada"`). Há também dois `montar_grupo`: o do `centelha_telas::mesa` monta o corpo do Grupo, e o do `centelha_telas::combates`, o bloco dos combates na mesma aba.
