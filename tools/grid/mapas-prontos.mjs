@@ -22,7 +22,7 @@ const low = (de, ate, espessura = 40) => ({ de, ate, espessura, tapa: true, topo
 const pillar = (x, y, size = 60) => ({ de: [x - size / 2, y], ate: [x + size / 2, y], espessura: size, tapa: true });
 
 /**
- * Um muro reto de `a` a `b` com as aberturas dadas (`em`: a distância do começo; `largura`; `tipo`). Os pedaços terminam no
+ * Um muro reto de `a` a `b` com as aberturas dadas (`em`: a distância do começo; `largura`; `tipo`; `secreta`). Os pedaços terminam no
  * mesmo ponto, no eixo: não sobra fresta.
  */
 function wall(a, b, openings = []) {
@@ -32,7 +32,7 @@ function wall(a, b, openings = []) {
   let from = 0;
   for (const o of [...openings].sort((p, q) => p.em - q.em)) {
     if (o.em > from) out.push({ de: at(from), ate: at(o.em), espessura: THICK, tapa: true });
-    out.push({ de: at(o.em), ate: at(o.em + o.largura), espessura: THICK, tipo: o.tipo, estado: 'fechada', secreta: false, quem_abre: 'todos' });
+    out.push({ de: at(o.em), ate: at(o.em + o.largura), espessura: THICK, tipo: o.tipo, estado: 'fechada', secreta: !!o.secreta, quem_abre: 'todos' });
     from = o.em + o.largura;
   }
   if (from < size) out.push({ de: at(from), ate: b, espessura: THICK, tapa: true });
@@ -43,6 +43,8 @@ function wall(a, b, openings = []) {
 const corner = (walls) => walls.map((w, i) => ({ ...w, de: i ? w.de : [w.de[0] + Math.sign(w.de[0] - w.ate[0]) * (THICK / 2), w.de[1]], ate: i < walls.length - 1 ? w.ate : [w.ate[0] + Math.sign(w.ate[0] - w.de[0]) * (THICK / 2), w.ate[1]] }));
 
 const door = (em) => ({ em, largura: 100, tipo: 'porta' });
+/** Uma porta que os jogadores veem como muro até o Mestre a revelar. */
+const hidden = (em) => ({ ...door(em), secreta: true });
 const pane = (em, largura = 100) => ({ em, largura, tipo: 'janela' });
 
 const MAPS = {
@@ -59,12 +61,13 @@ const MAPS = {
     ],
     beiras: [],
   },
-  // um corredor de ponta a ponta, com uma sala de cada lado
+  // um corredor de ponta a ponta, com uma sala de cada lado; a de cima tem uma saída secreta na outra ponta do corredor, por
+  // onde se chega pelas costas de quem cuida da porta
   'corredor-com-duas-salas': {
     nome: 'Corredor com duas salas', largura: 1500, altura: 1100,
     regioes: [floor(rect(0, 0, 1500, 1100)), rough(rect(1100, 50, 300, 200))],
     muros: [
-      ...wall([0, 450], [1500, 450], [door(400)]),
+      ...wall([0, 450], [1500, 450], [door(400), hidden(1200)]),
       ...wall([0, 650], [1500, 650], [door(1000)]),
       pillar(750, 220),
       low([400, 860], [600, 860]),

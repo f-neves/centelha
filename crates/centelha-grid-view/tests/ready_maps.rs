@@ -1,6 +1,6 @@
 //! Os mapas prontos da mesa (tarefa 145, F6c), conferidos no motor: cada um abre, nenhuma fresta deixa passar de uma sala para
-//! fora com as portas fechadas, as portas abertas ligam tudo, e cabem dez peças. Os arquivos nascem de
-//! `tools/grid/mapas-prontos.mjs`.
+//! fora com as portas fechadas, cada porta aberta liga os dois lados dela, o mapa dos jogadores não denuncia a porta secreta, e
+//! cabem dez peças. Os arquivos nascem de `tools/grid/mapas-prontos.mjs`.
 
 #![allow(
     clippy::unwrap_used,
@@ -11,6 +11,7 @@
 )]
 
 use centelha_grid::Point;
+use centelha_grid::door::{DoorAction, DoorActor, Doors};
 use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::Wall;
 use centelha_grid::path::check_path;
@@ -128,6 +129,33 @@ fn every_opening_meets_its_walls_at_the_same_point() {
     }
 }
 
+/// O que barra com só a porta `wall` aberta.
+fn only_open(map: &Map, wall: usize) -> Vec<Wall> {
+    let states: Vec<(usize, DoorState)> = doors_of(map)
+        .into_iter()
+        .map(|w| {
+            let open = w == wall;
+            (
+                w,
+                if open {
+                    DoorState::Open
+                } else {
+                    DoorState::Closed
+                },
+            )
+        })
+        .collect();
+    map.path_walls_with(&states)
+}
+
+fn doors_of(map: &Map) -> Vec<usize> {
+    map.openings()
+        .iter()
+        .filter(|o| o.kind() == OpeningKind::Door)
+        .map(centelha_grid::map::Opening::wall)
+        .collect()
+}
+
 type Spot = (i32, i32);
 
 /// Um ponto de dentro e um de fora de cada lugar fechado.
@@ -159,6 +187,78 @@ fn no_crack_lets_a_body_through_and_the_doors_do() {
     }
 }
 
+/// Cada porta serve para alguma coisa: aberta sozinha, liga um lugar fechado ao lado de fora.
+#[test]
+fn every_door_alone_joins_its_two_sides() {
+    for (id, m) in ready() {
+        for wall in doors_of(&m) {
+            let walls = only_open(&m, wall);
+            assert!(
+                closed_places(&id)
+                    .iter()
+                    .any(|&(inside, outside)| reach(&m, &walls, PERSON, inside).contains(&outside)),
+                "{id}: a porta {wall}, aberta sozinha, não liga nada"
+            );
+        }
+    }
+}
+
+const CORRIDOR: &str =
+    include_str!("../../centelha-web/art/grid/mapas/corredor-com-duas-salas.json");
+/// Os três pedaços da parede com a porta secreta, e a mesma parede sem ela.
+const CUT: &str = r#"{"de":[500,450],"ate":[1200,450],"espessura":20,"tapa":true},{"de":[1200,450],"ate":[1300,450],"espessura":20,"tipo":"porta","estado":"fechada","secreta":true,"quem_abre":"todos"},{"de":[1300,450],"ate":[1500,450],"espessura":20,"tapa":true}"#;
+const WHOLE: &str = r#"{"de":[500,450],"ate":[1500,450],"espessura":20,"tapa":true}"#;
+
+/// O mapa que vai aos jogadores é, letra por letra, o de uma parede que nunca teve porta ali: nem emenda no muro, nem número de
+/// muro a mais. Revelada, ela é uma porta comum, e aberta liga a sala ao corredor.
+#[test]
+fn the_players_map_does_not_tell_of_the_secret_door() {
+    let map = Map::from_json(CORRIDOR).unwrap();
+    assert_eq!(CORRIDOR.matches(CUT).count(), 1);
+    let plain = Map::from_json(&CORRIDOR.replace(CUT, WHOLE)).unwrap();
+    let mut doors = Doors::new(&map);
+    let (before, _) = doors.players_map(&map);
+    assert_eq!(before.players_text(), plain.players_text());
+    // com todas as portas que os jogadores conhecem abertas, a parede segue inteira
+    let secret: Vec<usize> = map
+        .openings()
+        .iter()
+        .filter(|o| o.secret())
+        .map(centelha_grid::map::Opening::wall)
+        .collect();
+    let [secret] = secret[..] else {
+        panic!("o corredor tem uma porta secreta só")
+    };
+    assert_eq!(doors_of(&before).len() + 1, doors_of(&map).len());
+
+    assert!(
+        doors
+            .apply(&map, DoorActor::Master, DoorAction::Reveal, secret, &[])
+            .is_ok()
+    );
+    let (after, _) = doors.players_map(&map);
+    let (known, now) = (doors_of(&before).len(), doors_of(&after));
+    assert_eq!(now.len(), known + 1);
+    let shown = now
+        .into_iter()
+        .find(|w| after.walls()[*w].a() == at(1200, 450))
+        .unwrap();
+    assert!(
+        reach(&after, &only_open(&after, shown), PERSON, (1250, 300)).contains(&(1250, 550)),
+        "revelada e aberta, ela não liga a sala ao corredor"
+    );
+}
+
+/// Nos outros mapas não há segredo, e a versão dos jogadores é a do Mestre.
+#[test]
+fn the_other_maps_hold_no_secret() {
+    for (id, m) in ready() {
+        let secrets = m.openings().iter().filter(|o| o.secret()).count();
+        let want = usize::from(id == "corredor-com-duas-salas");
+        assert_eq!(secrets, want, "{id}");
+    }
+}
+
 #[test]
 fn ten_people_fit_and_reach_each_other() {
     for (id, m) in ready() {
@@ -182,12 +282,12 @@ fn ten_people_fit_and_reach_each_other() {
 /// é redonda, e cada lado come 10 cm). Sem isto, o teste das frestas poderia passar por não enxergar.
 #[test]
 fn the_probe_finds_a_gap_between_two_plain_walls() {
-    let text = include_str!("../../centelha-web/art/grid/mapas/corredor-com-duas-salas.json");
-    let whole = r#"{"de":[500,450],"ate":[1500,450],"espessura":20,"tapa":true}"#;
+    let text = CORRIDOR;
+    let whole = r#"{"de":[500,450],"ate":[1200,450],"espessura":20,"tapa":true}"#;
     assert_eq!(text.matches(whole).count(), 1);
     for from in 800..805 {
         let split = format!(
-            r#"{{"de":[500,450],"ate":[{from},450],"espessura":20,"tapa":true}},{{"de":[{},450],"ate":[1500,450],"espessura":20,"tapa":true}}"#,
+            r#"{{"de":[500,450],"ate":[{from},450],"espessura":20,"tapa":true}},{{"de":[{},450],"ate":[1200,450],"espessura":20,"tapa":true}}"#,
             from + 25
         );
         let map = Map::from_json(&text.replace(whole, &split)).unwrap();
