@@ -47,7 +47,7 @@ pub fn weapons(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
     let weapons = centelha_data::load_weapons(content_dir)?;
     let path = content_dir.join("data").join("armas-extras.json");
     let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
-    let extras: Value = serde_json::from_str(&text)
+    let extras: Value = leptos::serde_json::from_str(&text)
         .map_err(|e| SiteError::Page(format!("armas-extras.json: {e}")))?;
     Ok(fita::catalog(&rules, &weapons, &extras))
 }
