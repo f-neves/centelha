@@ -68,7 +68,7 @@ pub fn action_label(w: &Weapon) -> String {
 /// A linha sai do `weapon_line` do motor de regras, a mesma da ficha, e o teto da Rajada do
 /// `flurry_cap_ticks` pela classe do catálogo. A arma sem linha fica na lista com o motivo da recusa.
 ///
-/// Logo depois da arma vêm as outras linhas dela: o outro uso ("Adaga (arremessada)", "Azagaia (na mão)") e a do item
+/// Logo depois da arma vêm as outras linhas dela: o outro uso ("Adaga (no arremesso)", "Azagaia (na mão)") e a do item
 /// extra ("Azagaia com atlatl"; `extras` é o `armas-extras.json`).
 pub fn catalog(
     rules: &SheetRules,
@@ -99,7 +99,7 @@ pub fn catalog(
         if let Some((other, _)) = other_use(rules, &item) {
             let class = sheet_time_class(weapons, &other);
             let how = if class == TimeClass::Thrown {
-                "arremessada"
+                "no arremesso"
             } else {
                 "na mão"
             };
@@ -1594,12 +1594,12 @@ mod catalog_tests {
             [of(&list[at]), of(other)]
         };
         assert_eq!(
-            twice("Adaga", "(arremessada)"),
+            twice("Adaga", "(no arremesso)"),
             [(Ok((1, 1, 3)), false, 3), (Ok((3, 1, 1)), true, 1)]
         );
         for name in ["Lança", "Tridente", "Arpão"] {
             assert_eq!(
-                twice(name, "(arremessada)"),
+                twice(name, "(no arremesso)"),
                 [(Ok((2, 1, 3)), false, 2), (Ok((3, 1, 2)), true, 1)],
                 "{name}"
             );
@@ -1612,7 +1612,7 @@ mod catalog_tests {
         assert_eq!((sling.line, sling.ranged), (Ok((5, 1, 2)), true));
         // nenhuma outra arma ganha linha a mais
         let extra = |w: &&Weapon| {
-            w.name.contains("(arremessada)")
+            w.name.contains("(no arremesso)")
                 || w.name.contains("(na mão)")
                 || w.name.contains(" com ")
         };
