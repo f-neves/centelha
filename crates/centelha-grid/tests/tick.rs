@@ -907,10 +907,14 @@ fn following_sees_no_contact_that_the_bend_avoids() {
 #[test]
 fn backing_off_from_a_tie_goes_back_along_the_own_path() {
     // inimigas de FAH igual chegam juntas, no fim do Tick, ao mesmo lugar, (100, 0): A por 10 m em volta do muro,
-    // B por 2 m em reta. As duas
-    // recuam pelo próprio caminho, na mesma fração dele: A sobe pela última perna (a reta de volta ao começo de
+    // B por 2 m em reta. Os dois muros finos, à esquerda e embaixo, não deixam lugar para as duas ali: elas recuam pelo próprio caminho, na mesma fração dele: A sobe pela última perna (a reta de volta ao começo de
     // A atravessaria o muro), e B volta para a direita
-    let walls = [Wall::new(p(0, -100), p(0, 300), 20).unwrap_or_else(|_| bad("muro"))];
+    let wall = |a, b, thick| Wall::new(a, b, thick).unwrap_or_else(|_| bad("muro"));
+    let walls = [
+        wall(p(0, -100), p(0, 300), 20),
+        wall(p(70, -30), p(70, 60), 0),
+        wall(p(70, -30), p(200, -30), 0),
+    ];
     let field = Field {
         walls: &walls,
         difficult: &[],
@@ -1438,6 +1442,46 @@ proptest! {
         }
     }
 
+    /// FAH igual: as duas ficam encostadas onde disputaram, na reta entre onde chegaram, cada uma a metade do que faltava.
+    /// Trocar os números das duas não muda nada.
+    #[test]
+    fn an_even_dispute_gives_half_each(
+        (x1, y1, x2, y2) in (-800..800i32, -800..800i32, -800..800i32, -800..800i32),
+        (r1, r2) in (1..240i32, 1..240i32),
+        (turn, part) in (0..360i32, 0..95i32),
+    ) {
+        let with = |x, y, radius, side| Body { radius, ..body(x, y, side, 100) };
+        let far = |a: Point, b: Point| f64::from(a.x() - b.x()).hypot(f64::from(a.y() - b.y()));
+        let gap = f64::from(r1 + r2);
+        let (one, two) = (with(x1, y1, r1, 0), with(x2, y2, r2, 1));
+        prop_assume!(far(one.pos, two.pos) >= gap);
+        let (sin, cos) = f64::from(turn).to_radians().sin_cos();
+        let off = gap * f64::from(part) / 100.0;
+        let ends = [p(0, 0), p((off * cos) as i32, (off * sin) as i32)];
+        let go = |b: Body, dest| Order::GoTo {
+            dest,
+            speed: i32::try_from(walked(b.pos, dest).div_ceil(1000)).unwrap_or_else(|_| bad("passo")),
+            jump: false,
+        };
+        let run = |(i, j): (u32, u32)| {
+            let bodies = BTreeMap::from([(i, one), (j, two)]);
+            let orders = BTreeMap::from([(i, go(one, ends[0])), (j, go(two, ends[1]))]);
+            let out = resolve_tick_full(&bodies, &orders, Field::default());
+            ([at(&out.positions, i), at(&out.positions, j)], out.hits.is_empty())
+        };
+        let (got, arrived) = run((1, 2));
+        prop_assert_eq!((got, arrived), run((2, 1)));
+        // a que não andou não cede, e a que foi barrada no caminho por quem já tinha parado não disputou o lugar
+        if arrived && one.pos != ends[0] && two.pos != ends[1] {
+            let half = (gap - far(ends[0], ends[1])) / 2.0;
+            for (q, end) in got.into_iter().zip(ends) {
+                prop_assert!((far(q, end) - half).abs() <= 2.5, "{got:?} {ends:?} {half}");
+            }
+            let left = far(got[0], got[1]) - gap;
+            prop_assert!((0.0..4.0).contains(&left), "{got:?} {left}");
+        }
+    }
+
     #[test]
     fn nobody_walks_more_than_the_step(
         x1 in -3000..3000i32, y1 in -3000..3000i32, x2 in -3000..3000i32, y2 in -3000..3000i32,
@@ -1446,12 +1490,13 @@ proptest! {
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
         let o1 = if approach { Order::Approach { target: 2, speed: s1, jump: false  } } else { Order::GoTo { dest: p(x2, y1), speed: s1, jump: false  } };
         let orders = BTreeMap::from([(1, o1), (2, Order::GoTo { dest: p(x1, y2), speed: s2, jump: false  })]);
-        let out = resolve_tick(&bodies, &orders, Field::default());
+        let full = resolve_tick_full(&bodies, &orders, Field::default());
+        let out = full.positions;
         // sem disputa de lugar, ninguém anda mais que o passo (com 1 cm de folga por componente)
         let a = at(&out, 1);
         let b = at(&out, 2);
         let s = |q| Shape::circle(q, 25).unwrap_or_else(|_| bad("forma"));
-        if !s(a).touches(s(b)) {
+        if full.pushes.is_empty() {
             prop_assert!(walked(p(x1, y1), a) <= u64::try_from(s1).unwrap_or(0) * 1000 + 1500);
             prop_assert!(walked(p(x2, y2), b) <= u64::try_from(s2).unwrap_or(0) * 1000 + 1500);
         }

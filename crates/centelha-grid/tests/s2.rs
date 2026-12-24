@@ -37,7 +37,7 @@ use centelha_grid::{Point, Shape};
 /// 100 sementes com 40 peças.
 const S2_100X40: u64 = 0x53b2_6cf4_bf4f_2b5b;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0x28b7_4861_c990_9759;
+const S2_20X200: u64 = 0x59a4_5873_e49f_e1e9;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);

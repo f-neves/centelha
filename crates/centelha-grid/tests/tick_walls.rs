@@ -472,8 +472,8 @@ fn the_step_back_stays_on_the_leg_of_the_stop() {
 
 #[test]
 fn the_pair_that_backs_off_stays_out_of_the_wall() {
-    // inimigas de FAH igual no mesmo lugar: as duas recuam juntas, e o recuo arredondado de uma delas entraria no muro.
-    // Recuam até a fração em que as duas estão livres, e não ao começo
+    // inimigas de FAH igual no mesmo lugar, perto de um muro. No primeiro caso não há lugar para as duas ali: recuam
+    // juntas até a fração em que as duas estão livres, e não ao começo. No segundo, cada uma cede metade
     let cases = [
         (
             ((-130, 110), (-135, 75)),
@@ -485,7 +485,7 @@ fn the_pair_that_backs_off_stays_out_of_the_wall() {
             ((-20, 140), (29, -7)),
             [(120, -100), (0, -120)],
             (50, 70),
-            [(79, 1), (29, -8)],
+            [(76, 75), (24, 65)],
         ),
     ];
     for ((far, inside), [a, b], to, ends) in cases {
@@ -595,6 +595,32 @@ fn who_stands_on_the_way_back_is_told() {
     let out = resolve_tick_full(&bodies, &orders, field);
     assert_eq!(out.positions[&2], p(-109, -22));
     assert!(out.pushes.contains(&(2, vec![3])), "{:?}", out.pushes);
+}
+
+#[test]
+fn an_even_dispute_tells_who_stands_there() {
+    // no corredor, as inimigas de FAH igual só cabem uma atrás da outra: cada uma fica do seu lado. Com a 3 parada onde uma
+    // delas ficaria, não há lugar para as duas: recuam juntas, e o resultado diz por causa de quem
+    let walls = corridor();
+    let field = Field {
+        walls: &walls,
+        ..Field::default()
+    };
+    let orders = BTreeMap::from([(1, go(0, 0, 600)), (2, go(0, 0, 600))]);
+    let mut bodies = BTreeMap::from([(1, token(200, 40, 0)), (2, token(-200, -40, 1))]);
+    let out = resolve_tick_full(&bodies, &orders, field);
+    assert_eq!(
+        out.positions,
+        BTreeMap::from([(1, p(26, 6)), (2, p(-26, -6))])
+    );
+    // a 3 é aliada da que ficaria ali, que a deixa passar
+    for third in [token(60, 12, 0), token(-60, -12, 1)] {
+        bodies.insert(3, third);
+        let out = resolve_tick_full(&bodies, &orders, field);
+        let told = |id| out.pushes.contains(&(id, vec![3]));
+        assert!(told(1) && told(2), "{:?}", out.pushes);
+        assert!(dry(25, out.positions[&1], &walls) && dry(25, out.positions[&2], &walls));
+    }
 }
 
 #[test]
