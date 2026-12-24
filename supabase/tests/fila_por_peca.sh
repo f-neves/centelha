@@ -7,7 +7,10 @@
 #   3. o pôr na frente: a peça entra, e o apagar vem depois, sem travar um ao outro, com a peça
 #      na mesa e sem o vínculo;
 #   4. uma rajada de pôr, apagar e trocar de mesa: nenhum impasse, e nenhuma peça com ficha de
-#      outra mesa no momento em que entrou.
+#      outra mesa no momento em que entrou;
+#   5. o pôr e quem trava a ficha e depois mexe no combate (apagar a mesa) ou na peça posta por ela
+#      (apagar a ficha), passo a passo: nenhum impasse. Trave o combate antes da ficha, e dá;
+#   6. a migração e a volta com uma leitura aberta em `grid_peca`: em 5 s desistem, e nada muda.
 # Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 set -euo pipefail
 
@@ -15,6 +18,7 @@ SQL() { psql -X -q -v ON_ERROR_STOP=1 -At "$@"; }
 
 M=aaaaaaaa-0000-0000-0000-0000000000f8
 O=aaaaaaaa-0000-0000-0000-0000000001f8
+mig="${GRID_MIGRACOES:-$(cd "$(dirname "$0")/../migracoes" && pwd)}"
 MESA=bbbbbbbb-0000-0000-0000-0000000000f8
 OUTRA=bbbbbbbb-0000-0000-0000-0000000001f8
 MAPA=cccccccc-0000-0000-0000-0000000000f8
@@ -33,7 +37,7 @@ insert into public.grid_combate (id, mesa_id, mapa_id, sistema, mestre_id, seq, 
   values ('$C', '$MESA', '$MAPA', 'pgr', '$M', 0, '\x010203', '0123456789abcdef');
 insert into public.personagens (id, nome, dono_id, mesa_id)
   select ('eeeeeeee-0000-0000-0008-' || lpad(i::text, 12, '0'))::uuid, 'Ficha', '$M', '$MESA'
-    from generate_series(1, $((VEZES + 3))) i;
+    from generate_series(1, $((VEZES + 4))) i;
 SQLEOF
 
 # Põe a peça $2 pela ficha $1, no `seq` em que o combate estiver (como o dono do banco, que lê o `seq`; a permissão se
@@ -50,7 +54,7 @@ NA_LINHA="select count(distinct pid) from pg_locks where not granted
   and (transactionid = pg_current_xact_id()::xid
     or locktype = 'tuple' and database = (select oid from pg_database where datname = current_database()))"
 
-# Roda $1 numa transação e só a confirma quando outra sessão espera por ela.
+# Roda $1 numa transação e só a confirma quando outra sessão espera por ela. Com $2, roda-o depois da espera e desfaz tudo.
 segura() {
   SQL -o "$pasta/segura" <<SQLEOF &
 begin;
@@ -64,7 +68,8 @@ begin
   end loop;
   raise exception 'esperava uma sessão parada na trava';
 end \$\$;
-commit;
+${2:-};
+$([ $# = 1 ] && echo commit || echo rollback);
 SQLEOF
   trava=$!
 }
@@ -126,5 +131,33 @@ ok=$(SQL -c "select c.seq = (select count(*) from public.grid_evento e where e.c
 [ "$ok" = t ] || { echo "FALHOU: na rajada, eventos e linhas de peça não batem"; exit 1; }
 entraram=$(SQL -c "select seq from public.grid_combate where id = '$C'")
 
+# ------------------------------------------------------------ 5. a ordem das travas
+f=$(F $((VEZES + 4)))
+SQL -o /dev/null -c "$(poe "$f" 9001)"
+for passos in "update public.personagens set mesa_id = null where id = '$f'|delete from public.grid_combate where id = '$C'" \
+  "select 1 from public.personagens where id = '$f' for update|delete from public.personagens where id = '$f'"; do
+  segura "${passos%%|*}" "${passos#*|}"
+  ate_travar "$f"
+  SQL -o /dev/null -c "$(poe "$f" 9001)" > "$pasta/poe" 2>&1 || { echo "FALHOU: o pôr contra '${passos#*|}': $(cat "$pasta/poe")"; exit 1; }
+  wait "$trava" || { echo "FALHOU: '${passos#*|}' contra o pôr deu erro"; exit 1; }
+done
+
+# ----------------------------------------------- 6. a migração com uma leitura aberta
+OBJETOS="select string_agg(md5(prosrc), ',' order by proname) || (select count(*) from pg_attribute where attrelid = 'public.grid_peca'::regclass and not attisdropped)
+  from pg_proc where pronamespace = 'public'::regnamespace and proname like 'grid\_%'"
+antes=$(SQL -c "$OBJETOS")
+for m in grid-peca-origem grid-peca-origem-volta; do
+  PGAPPNAME=fila_por_peca_le SQL -o /dev/null -c "begin; select count(*) from public.grid_peca; select pg_sleep(60)" 2>/dev/null & le=$!
+  until [ "$(SQL -c "select count(*) from pg_locks where granted and relation = 'public.grid_peca'::regclass and pid in (select pid from pg_stat_activity where application_name = 'fila_por_peca_le')")" != 0 ]; do
+    kill -0 "$le" 2>/dev/null || break
+    sleep 0.05
+  done
+  if SQL -f "$mig/$m.sql" > "$pasta/aplica" 2>&1; then echo "FALHOU: $m entrou com a leitura aberta"; exit 1; fi
+  grep -qi 'lock timeout\|tempo limite' "$pasta/aplica" || { echo "FALHOU: $m não desistiu pela espera: $(cat "$pasta/aplica")"; exit 1; }
+  SQL -o /dev/null -c "select pg_terminate_backend(pid) from pg_stat_activity where application_name = 'fila_por_peca_le'"
+  wait "$le" 2>/dev/null || true
+  [ "$(SQL -c "$OBJETOS")" = "$antes" ] || { echo "FALHOU: $m desistiu e deixou mudança"; exit 1; }
+done
+
 SQL -c "delete from public.mesas where id in ('$MESA', '$OUTRA'); delete from auth.users where id in ('$M', '$O')"
-echo "fila_por_peca.sh: todas as provas passaram (a ficha que sai na frente recusa o pôr; o pôr na frente fica sem o vínculo; na rajada, $entraram peças, sem impasse)"
+echo "fila_por_peca.sh: todas as provas passaram (a ficha que sai na frente recusa o pôr; o pôr na frente fica sem o vínculo; na rajada, $entraram peças, sem impasse; as duas ordens de apagar passam; a migração desiste em 5 s)"

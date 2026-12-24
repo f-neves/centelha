@@ -16,6 +16,10 @@
 
 begin;
 
+-- Trocar a tabela espera quem a lê ou grava, e quem chega depois fica na fila atrás desta. Em 5 s
+-- dá erro e nada é aplicado: rode de novo.
+set local lock_timeout = '5s';
+
 -- Nulas nas linhas que a tela grava. A `seq` é a do evento `colocada`: diz de qual intenção a
 -- linha é, para a repetição da rede devolver a peça certa.
 alter table public.grid_peca
@@ -124,8 +128,9 @@ $$;
 --
 -- A ficha pode ter mudado entre a leitura e aqui: ela tem de ser da mesa do combate agora
 -- (`23503` `ficha_desconhecida`), e a que é uma vaga só entra como peça do Mestre (`23503`
--- `vaga_sem_jogador`). A trava da ficha vem antes da do combate: apagar a ficha no site trava
--- as duas nessa ordem.
+-- `vaga_sem_jogador`). A ficha se trava antes do combate, na ordem de quem apaga a mesa (as fichas
+-- soltas, depois os combates) e de quem apaga a ficha (ela, depois as peças postas por ela). Na
+-- ordem contrária, os dois podem se travar um ao outro.
 create or replace function public.grid_anexar_peca(
   p_combate uuid, p_esperado bigint, p_autor uuid, p_intencao uuid,
   p_eventos jsonb, p_instantaneo text, p_hash text, p_base boolean,

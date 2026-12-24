@@ -2,13 +2,14 @@
 -- tem de ser verdadeiro em todas.
 with
 papeis(papel) as (values ('anon'), ('authenticated'), ('service_role')),
-funcoes(assinatura, quem, definer) as (values
-  ('public.grid_evento_tira_origem()', 'ninguem', true),
-  ('public.grid_peca_em_json(public.grid_peca)', 'ninguem', false),
-  ('public.grid_peca_da_intencao(uuid,bigint,bigint)', 'ninguem', true),
-  ('public.grid_carregar_para_por(uuid,uuid,uuid,uuid)', 'service_role', true),
-  ('public.grid_anexar_peca(uuid,bigint,uuid,uuid,jsonb,text,text,boolean,text,text,text,text,text,text,uuid,text,jsonb)', 'service_role', true),
-  ('public.grid_pecas_do_mestre(uuid)', 'authenticated', true)),
+-- O corpo é o resumo do `prosrc` sem os `\r`: mudou a função, mude aqui também (o `rodar.sh` acusa).
+funcoes(assinatura, quem, definer, corpo) as (values
+  ('public.grid_evento_tira_origem()', 'ninguem', true, '66eb31d627567ad7356ca92e8e67979c'),
+  ('public.grid_peca_em_json(public.grid_peca)', 'ninguem', false, 'ec8c575025be1784e1766d67767d0f06'),
+  ('public.grid_peca_da_intencao(uuid,bigint,bigint)', 'ninguem', true, '45ef98d61a6e13aa82866e9b13f3cec8'),
+  ('public.grid_carregar_para_por(uuid,uuid,uuid,uuid)', 'service_role', true, 'e3491939624519adc3be74b4acf58ffe'),
+  ('public.grid_anexar_peca(uuid,bigint,uuid,uuid,jsonb,text,text,boolean,text,text,text,text,text,text,uuid,text,jsonb)', 'service_role', true, '92979d870c22f12af5bbb06ac9f11c1e'),
+  ('public.grid_pecas_do_mestre(uuid)', 'authenticated', true, 'd5307fd9fb4123a43ab27f21221e5ccb')),
 colunas(coluna, tipo, poe, muda) as (values
   ('combate_id', 'uuid', true, false), ('peca', 'bigint', true, false), ('nome', 'text', true, true),
   ('ilustracao', 'text', true, true), ('enquadramento', 'jsonb', true, true),
@@ -39,9 +40,10 @@ select 'tabela grid_peca: RLS ligada, com as quatro políticas do Mestre',
        and (select count(*) = 4 and bool_and(concat(qual, with_check) like '%grid_mestre_do_combate(combate_id)%')
               from pg_policies where schemaname = 'public' and tablename = 'grid_peca')
 union all
-select 'restrição grid_peca_origem_chk: posta e validada',
+select 'restrição grid_peca_origem_chk: posta, validada e com a definição dela',
        exists (select 1 from pg_constraint
-                where conrelid = to_regclass('public.grid_peca') and conname = 'grid_peca_origem_chk' and convalidated)
+                where conrelid = to_regclass('public.grid_peca') and conname = 'grid_peca_origem_chk' and convalidated
+                  and pg_get_constraintdef(oid) = $$CHECK ((((origem IS NULL) AND (numeros IS NULL) AND (seq IS NULL)) OR ((numeros IS NOT NULL) AND (seq IS NOT NULL) AND (origem IS NOT NULL) AND (origem = ANY (ARRAY['ficha'::text, 'criatura'::text, 'improvisada'::text])) AND ((criatura IS NOT NULL) = (origem = 'criatura'::text)) AND ((ficha_id IS NULL) OR (origem = 'ficha'::text)) AND (jsonb_typeof(numeros) = 'object'::text) AND (octet_length((numeros)::text) <= 32768))))$$)
 union all
 select 'gatilho grid_evento_tira_origem: ligado, com a definição dele',
        exists (select 1 from pg_trigger x
@@ -64,5 +66,9 @@ union all
 select 'função ' || f.assinatura || ': search_path vazio' || case when f.definer then ', security definer' else '' end,
        coalesce((select p.prosecdef = f.definer and p.proconfig @> array['search_path=""']
                    from pg_proc p where p.oid = to_regprocedure(f.assinatura)), false)
+  from funcoes f
+union all
+select 'função ' || f.assinatura || ': o corpo é o da migração',
+       coalesce((select md5(replace(p.prosrc, E'\r', '')) = f.corpo from pg_proc p where p.oid = to_regprocedure(f.assinatura)), false)
   from funcoes f
 order by 1;

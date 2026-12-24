@@ -178,7 +178,24 @@ total=$(wc -l < "$aqui/../../target/confere-origem.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere-origem.txt" || true)
 grep '|f$' "$aqui/../../target/confere-origem.txt" || true
 echo "conferência da origem da peça: $total itens, $ruins ruins"
-[ "$total" -ge 46 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da origem da peça"; exit 1; }
+[ "$total" -ge 52 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência da origem da peça"; exit 1; }
+# A conferência pega o que não muda nome nem permissão: cada estado errado, desfeito no fim, tem de dar um item ruim.
+troca() { # $1 a função, $2 o trecho, $3 o que entra no lugar
+  printf '%s' "do \$do\$ declare d text; begin
+    select pg_get_functiondef(oid) into d from pg_proc where pronamespace = 'public'::regnamespace and proname = '$1';
+    if strpos(d, \$t\$$2\$t\$) = 0 then raise exception 'trecho ausente em $1'; end if;
+    execute replace(d, \$t\$$2\$t\$, \$t\$$3\$t\$); end \$do\$;"
+}
+for errado in \
+  "alter table public.grid_peca drop constraint grid_peca_origem_chk, add constraint grid_peca_origem_chk check (true);" \
+  "$(troca grid_carregar_para_por " and p.mesa_id = (c->>'mesa')::uuid" "")" \
+  "$(troca grid_anexar_peca "if f.mesa_id is distinct from" "if false and f.mesa_id is distinct from")" \
+  "$(troca grid_pecas_do_mestre "or not public.grid_mestre_do_combate(p_combate)" "")" \
+  "$(troca grid_evento_tira_origem "if (e->>'peca')" "if false and (e->>'peca')")"; do
+  ruins=$(P -At -F '|' -c "begin" -c "$errado" -f "$mig/grid-peca-origem-confere.sql" -c "rollback" | grep -c '|f$' || true)
+  [ "$ruins" = 1 ] || { echo "FALHOU: a conferência da origem da peça deu $ruins itens ruins com: $errado"; exit 1; }
+done
+echo "conferência da origem da peça: pega os cinco estados errados"
 P -At -F '|' -f "$mig/grid-eventos-teto-confere.sql" > "$aqui/../../target/confere-teto.txt"
 total=$(wc -l < "$aqui/../../target/confere-teto.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere-teto.txt" || true)
