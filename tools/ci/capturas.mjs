@@ -27,7 +27,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
-import { detectBase, horizontalOverflow, launch, listPages, serve } from '../site/cdp.mjs';
+import { HYDRATED, detectBase, horizontalOverflow, launch, listPages, serve } from '../site/cdp.mjs';
 
 const args = process.argv.slice(2);
 const opcao = (n) => (args.includes(n) ? args[args.indexOf(n) + 1] : null);
@@ -91,7 +91,7 @@ async function abrir(page, rel, tema) {
   await page.eval(`localStorage.setItem('tema', ${JSON.stringify(tema)})`);
   await page.goto(`${server.origin}${base}${rel}`);
   try {
-    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000);
+    await page.waitFor(HYDRATED, 15000);
   } catch { /* página sem ilha: segue */ }
   await page.eval('document.fonts.ready.then(() => true)');
   await page.eval(ALL_VISIBLE);

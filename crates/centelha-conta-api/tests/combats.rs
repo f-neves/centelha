@@ -11,7 +11,7 @@ use std::future::{Future, pending};
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta_api::combats::{ANSWER_MS, LIST_LATE, WRITE_LATE};
+use centelha_conta_api::combats::{ANSWER_MS, LIST_LATE, OPEN_MS, WRITE_LATE};
 use centelha_conta_api::tables::SessionApi;
 use centelha_supabase::{
     Auth, Client, CombatsApi, Config, Error, MemoryStorage, Remote, Request, Response,
@@ -97,6 +97,9 @@ fn a_bank_that_never_answers_lets_go_after_the_deadline() {
     let (seen, waits) = with(None, async |api| api.shared_combats("m1").await);
     assert!(matches!(seen, Remote::Ready(Err(why)) if why == LIST_LATE));
     assert_eq!(waits, [ANSWER_MS]);
+    let (new, waits) = with(None, async |api| api.new_combat("m1", "Sala", "{}").await);
+    assert!(matches!(new, Remote::Ready(Err(no)) if no.maybe));
+    assert_eq!(waits, [OPEN_MS]);
 }
 
 #[test]

@@ -38,7 +38,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { NAVIGATING, detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
+import { HYDRATED, NAVIGATING, detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-forms.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
@@ -459,7 +459,7 @@ const EXPAND_DEFERRED = `(() => { for (const t of document.querySelectorAll('tem
 // A soma do layout-shift do documento (ver `openWithIslands`).
 const BESTIARY_SHIFT_PROBE = "window.__p2cls = { total: 0, last: 0, list: [] }; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) { const s = window.__p2cls; s.total += e.value; s.last = performance.now(); if (e.value > 0.01) s.list.push(e.value.toFixed(3) + ' ' + (e.sources || []).slice(0, 2).map((x) => { const n = x.node && x.node.nodeType === 1 ? x.node : x.node?.parentElement; return n ? n.tagName.toLowerCase() + (n.id ? '#' + n.id : '') + ' ' + Math.round(x.previousRect.y) + '>' + Math.round(x.currentRect.y) : '?'; }).join(', ')); } }).observe({ type: 'layout-shift', buffered: true }); } catch {}";
 // O fim da montagem do bestiário (ver `waitBestiaryMounted`).
-const BESTIARY_MOUNTED = "document.documentElement.hasAttribute('data-bestiario-montado')";
+const BESTIARY_MOUNTED = "document.documentElement?.hasAttribute('data-bestiario-montado')";
 // A lista do bestiário (ver `checkBestiaryMount`).
 const BESTIARY_LIST = "(() => { const l = document.querySelector('.besta-list'); return l ? { ids: [...l.querySelectorAll(':scope > article.besta')].map((a) => a.id), left: document.querySelectorAll('template.besta-adiada').length, cv: l.classList.contains('sem-cv') } : null; })()";
 // As ilhas que a página pede e as que o pacote dela tem (ver `checkSheetIslands`).
@@ -725,7 +725,7 @@ async function reopenTheme(contextId, ctx) {
   await again.send('Page.enable');
   await again.send('Emulation.setDeviceMetricsOverride', DESKTOP);
   await again.goto(`${server.origin}${url}`);
-  if ((await until(again, `document.documentElement.dataset.theme === ${JSON.stringify(theme)}`, 10000)) === null) {
+  if ((await until(again, `document.documentElement?.dataset.theme === ${JSON.stringify(theme)}`, 10000)) === null) {
     const seen = await again.eval('document.documentElement.dataset.theme ?? null').catch(() => null);
     ctx.problems.push(late(`a página aberta de novo não voltou no tema ${theme} escolhido (veio ${seen})`, 10000));
   }
@@ -834,7 +834,7 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
   await page.goto(url);
   const started = Date.now();
   try {
-    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 30000);
+    await page.waitFor(HYDRATED, 30000);
   } catch (e) {
     ctx.problems.push(`as ilhas não hidrataram: ${e.message}`);
   }
@@ -1848,7 +1848,7 @@ async function checkShapesScroll(page, title, until) {
  */
 async function reloadAndWait(page) {
   await page.eval("(() => { history.scrollRestoration = 'manual'; window.scrollTo(0, 0); window.__old = true; location.reload(); return true; })()");
-  const ready = "!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'";
+  const ready = `!window.__old && document.readyState === 'complete' && ${HYDRATED}`;
   for (let i = 0; i < 300; i++) {
     // No meio da troca de documento, a avaliação pode falhar: tenta de novo.
     if (await page.eval(ready).catch(() => false)) return sheetDrawn(page);
@@ -2096,7 +2096,7 @@ async function checkEffectTabs(page, url, contentBefore, newPage, opened) {
   await phone.send('Emulation.setDeviceMetricsOverride', PHONE);
   await phone.goto(url);
   try {
-    await phone.waitFor("document.documentElement.dataset.islands === 'hydrated'", 30000);
+    await phone.waitFor(HYDRATED, 30000);
     await new Promise((ok) => setTimeout(ok, 150));
     const m = await phone.eval(`({
       closed: [...document.querySelectorAll('details.ef-bloco')].every((d) => !d.open),
@@ -2649,7 +2649,7 @@ async function checkSheetBackgrounds(page, read) {
   // depois do load), e espera o load terminar.
   await page.eval(`(() => { history.scrollRestoration = 'manual'; window.scrollTo(0, 0); window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
   for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.readyState === 'complete' && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    if (await page.eval(`!window.__old && document.readyState === 'complete' && ${HYDRATED}`).catch(() => false)) break;
     await sleep(100);
   }
   await sheetDrawn(page);
@@ -3668,7 +3668,7 @@ async function checkSheetLayoutShiftPhone(page) {
 // em 1280px. Reprova acima de 0,05.
 async function checkChapterLayoutShift(page) {
   const LIMIT = 0.05;
-  const s = await measureShift(page, "document.documentElement.dataset.islands === 'hydrated'", true);
+  const s = await measureShift(page, HYDRATED, true);
   if (!s) return ['capítulo, o layout-shift ao abrir: a página não ficou pronta e parada em 10 s'];
   return s.total <= LIMIT ? [] : [`capítulo, o layout-shift ao abrir: ${s.total.toFixed(3)}, acima de ${LIMIT} (${s.list.join(' | ')})`];
 }
@@ -4235,7 +4235,7 @@ async function setViewportSettled(page, metrics) {
 async function checkBestiaryImages(page) {
   const problems = [];
   const say = (m) => problems.push(`bestiário, ${m}`);
-  await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
+  await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement?.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const open = "!!document.getElementById('lightbox')?.open";
   const LB = `(() => { const d = document.getElementById('lightbox'), m = document.getElementById('lb-minis'), all = [...m.querySelectorAll('.lb-mini')];
     return { open: d.open, zoom: d.classList.contains('zoom-mais'), src: document.getElementById('lb-img').getAttribute('src'), cap: document.getElementById('lb-cap').textContent,
@@ -4485,7 +4485,7 @@ async function checkBestiaryViewer(page, part) {
   const say = (m) => problems.push(`bestiário, ${m}`);
   const sparks = `[...document.querySelectorAll('.besta svg.centelha-spark.animated')]`;
   const frames = 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))';
-  await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
+  await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement?.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
   const ref = JSON.parse(readFileSync(new URL('./bestiary-viewer.json', import.meta.url), 'utf8'));
   const parts = part === 'visor' ? ['visor', 'topo'] : [part];
   const got = await bestiaryRunViewer(page, parts);
@@ -4600,7 +4600,7 @@ async function checkBestiaryViewer(page, part) {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   try {
     await reloadAndWait(page);
-    await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
+    await page.waitFor("!document.querySelector('template.besta-adiada') && document.documentElement?.hasAttribute('data-bestiario-montado')", 20000).catch(() => {});
     const r = await page.eval(`(() => { const all = ${sparks}; return { total: all.length, running: all.filter((s) => !s.animationsPaused()).length, shown: all.filter((s) => getComputedStyle(s).display !== 'none').length }; })()`);
     if (!r.total) say('as faíscas: nenhuma faísca animada nas fichas');
     if (r.running || r.shown) say(`as faíscas com movimento reduzido: ${r.running} rodando e ${r.shown} à vista, de ${r.total}`);
@@ -4811,7 +4811,7 @@ async function checkSheetEvil(page) {
   })()`);
   await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
   for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    if (await page.eval(`!window.__old && ${HYDRATED}`).catch(() => false)) break;
     await new Promise((ok) => setTimeout(ok, 100));
   }
   // o aviso do piso primeiro: as outras fecham os diálogos abertos
@@ -4884,7 +4884,7 @@ async function checkSheetLinkReset(page, read) {
   })()`);
   await page.eval(`(() => { window.__old = true; location.hash = '${link}'; location.reload(); return true; })()`);
   for (let i = 0; i < 300; i++) {
-    if (await page.eval("!window.__old && document.documentElement.dataset.islands === 'hydrated'").catch(() => false)) break;
+    if (await page.eval(`!window.__old && ${HYDRATED}`).catch(() => false)) break;
     await new Promise((ok) => setTimeout(ok, 100));
   }
   const fromLink = await read();

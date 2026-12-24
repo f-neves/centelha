@@ -10,13 +10,13 @@ use centelha_supabase::{
     ChangeError, Client, CombatsApi, Config, ConfigRead, ConfigSaved, Created, Deleted, DiaryApi,
     DiaryContext, DiaryEdit, FetchTransport, FichaApi, FileItem, FileList, FileUpload, FilesApi,
     FlowOutcome, GroupApi, GroupChange, GroupContext, GroupRead, HooksRead, ImageCache, LinkAdd,
-    LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget,
-    Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote, RosterApi,
-    RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead,
-    SharedCombat, SharedCombatsApi, SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext,
-    ShieldGroupRead, TableApi, TableCombat, TableCreaturesApi, TableFileEdit, TableFileItem,
-    TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
-    UploadResult, VariantFields, XpSave,
+    LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotOpened, NotesRead,
+    OpenTarget, Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote,
+    RosterApi, RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage,
+    SessionsRead, SharedCombat, SharedCombatsApi, SheetAction, SheetApi, SheetRead, ShieldApi,
+    ShieldContext, ShieldGroupRead, TableApi, TableCombat, TableCreaturesApi, TableFileEdit,
+    TableFileItem, TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer,
+    Target, TextField, UploadResult, VariantFields, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -229,6 +229,15 @@ impl CombatsApi for BrowserApi {
 
     async fn show_combat(&self, combat_id: &str, name: Option<&str>) -> Remote<Result<(), String>> {
         self.session_api().show_combat(combat_id, name).await
+    }
+
+    async fn new_combat(
+        &self,
+        table_id: &str,
+        name: &str,
+        text: &str,
+    ) -> Remote<Result<String, NotOpened>> {
+        self.session_api().new_combat(table_id, name, text).await
     }
 }
 
