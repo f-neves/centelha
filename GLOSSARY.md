@@ -1119,3 +1119,10 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | números da peça | `PieceNumbers`, `Paces` | ataque da peça | `PieceAttack` |
 | levantar acima da cabeça (`fah`) | `overhead_lift` | teto da Rajada | `flurry_cap` |
 | massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
+
+## Os combates da mesa (acréscimo de 23/12, PR 526)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| combate da mesa (a linha da lista do Mestre) | `TableCombat` | o que o bloco dos combates pede à sessão | `CombatsApi` |
+| o que um botão da lista faz (copiar o link, encerrar, reabrir) | `Act` (`Copy`, `End`, `Reopen`) | encerrar ou reabrir pela tela do combate | `Aside::End` |

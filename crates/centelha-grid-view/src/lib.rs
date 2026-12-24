@@ -189,6 +189,11 @@ pub mod ids {
         pub const NET_NOTE: &str = "mesa-rede";
         /// O combate encerrado.
         pub const CLOSED: &str = "mesa-encerrado";
+        /// Encerrar e reabrir: o botão da barra, e a pergunta com os dois botões dela.
+        pub const END: &str = "mesa-encerrar";
+        pub const END_ASK: &str = "mesa-encerrar-pergunta";
+        pub const END_YES: &str = "mesa-encerrar-sim";
+        pub const END_NO: &str = "mesa-encerrar-nao";
         /// O painel da ação: quem está livre no Tick, a situação da peça escolhida, o formulário da declaração, a prévia e
         /// desistir.
         pub const FREE: &str = "mesa-livres";

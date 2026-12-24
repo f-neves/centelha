@@ -223,6 +223,30 @@ pub fn read_answer(r: &Response) -> Answer {
     }
 }
 
+/// Encerrar o combate (`grid_encerrar_combate`), ou reabri-lo. Pedir o que já está não muda nada: vale repetir.
+#[must_use]
+pub fn end_request(ep: &Endpoint, token: &str, combat: &str, end: bool) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_encerrar_combate",
+        &json!({ "p_combate": combat, "p_encerrar": end }),
+    )
+}
+
+/// O que o banco respondeu ao encerrar ou reabrir.
+pub fn read_end(r: &Response) -> Answer {
+    match r.status {
+        200 => Answer::Body(r.body.clone()),
+        413 => Answer::fail(
+            "esta mesa já tem 100 combates abertos, encerre um antes",
+            false,
+            false,
+        ),
+        _ => Answer::fail(&read_error(r), false, r.status >= 500),
+    }
+}
+
 /// Por que uma leitura do banco não deu certo, em frase (o PostgREST traduz a falta de acesso ao combate como 500
 /// com o código `P0002`).
 #[must_use]
@@ -659,5 +683,26 @@ mod tests {
         );
         assert!(read_map(&res(200, "{}")).is_err());
         assert_eq!(read_map(&res(401, "{}")).unwrap_err(), SESSION_OVER);
+    }
+
+    #[test]
+    fn ending_goes_to_the_bank_and_each_refusal_has_a_phrase() {
+        let r = end_request(&ep(), "tok", COMBAT, true);
+        assert_eq!(
+            r.url,
+            "https://abc.supabase.co/rest/v1/rpc/grid_encerrar_combate"
+        );
+        assert_eq!(
+            r.body.as_deref(),
+            Some(&*format!(r#"{{"p_combate":"{COMBAT}","p_encerrar":true}}"#))
+        );
+        let of = |status, body: &str| match read_end(&res(status, body)) {
+            Answer::Body(b) => b,
+            Answer::Fail { message, .. } => message,
+        };
+        assert_eq!(of(200, "{}"), "{}");
+        assert!(of(413, r#"{"message":"combates_demais"}"#).contains("100 combates"));
+        assert!(of(500, r#"{"code":"P0002"}"#).contains("não é o Mestre dele"));
+        assert_eq!(of(401, ""), SESSION_OVER);
     }
 }
