@@ -15,10 +15,11 @@ use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::Wall;
 use centelha_grid::path::check_path;
 
-/// O raio de quem procura fresta, e o de uma pessoa, em cm.
-const PROBE: i32 = 1;
+/// O raio de quem procura fresta (um ponto) e o de uma pessoa, em cm.
+const PROBE: i32 = 0;
 const PERSON: i32 = 25;
-/// Fora do passo das coordenadas dos mapas (de 10 em 10 cm): a fresta entre dois pontos deles fica no caminho da sonda.
+/// O passo da sonda. Um ponto que anda de 5 em 5 cm acha todo vão reto com 5 cm livres ou mais; o mais estreito não, e nele não
+/// passa peça nenhuma que se use.
 const STEP: i32 = 5;
 
 fn ready() -> Vec<(String, Map)> {
@@ -174,5 +175,26 @@ fn ten_people_fit_and_reach_each_other() {
             }
         }
         assert!(free.len() >= 10, "{id}: cabem {}", free.len());
+    }
+}
+
+/// A sonda acha o vão entre dois muros comuns, onde quer que ele caia: 25 cm entre os eixos deixam 5 cm livres (a ponta do muro
+/// é redonda, e cada lado come 10 cm). Sem isto, o teste das frestas poderia passar por não enxergar.
+#[test]
+fn the_probe_finds_a_gap_between_two_plain_walls() {
+    let text = include_str!("../../centelha-web/art/grid/mapas/corredor-com-duas-salas.json");
+    let whole = r#"{"de":[500,450],"ate":[1500,450],"espessura":20,"tapa":true}"#;
+    assert_eq!(text.matches(whole).count(), 1);
+    for from in 800..805 {
+        let split = format!(
+            r#"{{"de":[500,450],"ate":[{from},450],"espessura":20,"tapa":true}},{{"de":[{},450],"ate":[1500,450],"espessura":20,"tapa":true}}"#,
+            from + 25
+        );
+        let map = Map::from_json(&text.replace(whole, &split)).unwrap();
+        let shut = barriers(&map, DoorState::Closed);
+        assert!(
+            reach(&map, &shut, PROBE, (300, 200)).contains(&(300, 550)),
+            "a sonda não viu o vão que começa em {from}"
+        );
     }
 }
