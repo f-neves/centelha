@@ -84,6 +84,7 @@ struct Fake {
     said: RefCell<Vec<String>>,
     asked: RefCell<Vec<String>>,
     sure: bool,
+    unfolded: bool,
     copies: bool,
     copied: RefCell<Vec<String>>,
     focus: RefCell<Vec<(String, Act)>>,
@@ -107,6 +108,9 @@ impl Page for Fake {
     async fn copy(&self, text: &str) -> bool {
         self.copied.borrow_mut().push(text.to_owned());
         self.copies
+    }
+    fn ended_open(&self) -> bool {
+        self.unfolded
     }
     fn focus(&self, combat: &str, act: Act) {
         self.focus.borrow_mut().push((combat.to_owned(), act));
@@ -261,14 +265,19 @@ fn a_refusal_says_why_and_keeps_the_list() {
         Remote::Unreachable,
         Remote::NoSession,
     ]);
-    assert!(press(&page, &b, &a, Act::Reopen).is_none());
+    let rows = press(&page, &b, &a, Act::Reopen).unwrap();
+    assert_eq!(rows.len(), 1);
     assert_eq!(last(&page), "Esta mesa já tem 100 combates abertos.");
+    assert_eq!(*page.focus.borrow(), [("a".to_owned(), Act::Reopen)]);
+    b.asked.borrow_mut().clear();
     assert!(press(&page, &b, &a, Act::Reopen).is_none());
     assert_eq!(last(&page), centelha_telas::UNREACHABLE_TEXT);
     assert!(page.went.borrow().is_empty());
     assert!(press(&page, &b, &a, Act::Reopen).is_none());
     assert!(page.went.borrow()[0].starts_with("/centelha/entrar/?proximo="));
     assert_eq!(*page.html.borrow(), before);
+    // o pedido que nem saiu não pede leitura
+    assert_eq!(*b.asked.borrow(), ["a false", "a false"]);
     // encerrou, e a leitura seguinte caiu: a lista de antes fica, e a fala conta
     b.reads.borrow_mut().push_back(Remote::Unreachable);
     assert!(press(&page, &b, &a, Act::Reopen).is_none());
@@ -276,6 +285,72 @@ fn a_refusal_says_why_and_keeps_the_list() {
     let says = last(&page);
     assert!(says.starts_with("Combate reaberto: Ponte. A lista não se atualizou. "));
     assert!(says.ends_with(centelha_telas::UNREACHABLE_TEXT));
+}
+
+/// A recusa quer dizer que a tela está velha: a lista se relê, os botões que não valem mais saem, e a fala da recusa fica.
+#[test]
+fn a_refusal_reads_the_list_again() {
+    let (a, z) = (
+        combat("a", "Ponte", false, true),
+        combat("z", "Vau", false, true),
+    );
+    let gone = "Este combate não existe mais, ou não é você quem o conduz.";
+    let refuse = |b: &Bank| {
+        b.writes
+            .borrow_mut()
+            .push_back(Remote::Ready(Err(gone.to_owned())));
+    };
+    let page = Fake {
+        sure: true,
+        ..Fake::default()
+    };
+    // sumiu
+    let b = bank(std::slice::from_ref(&z));
+    refuse(&b);
+    let rows = press(&page, &b, &a, Act::End).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert!(!page.html.borrow().contains("data-combate=\"a\""));
+    assert_eq!(last(&page), gone);
+    assert!(page.focus.borrow().is_empty());
+    // é de outro Mestre, ou já está encerrado
+    for (now, focus) in [
+        (combat("a", "Ponte", false, false), Act::Copy),
+        (combat("a", "Ponte", true, true), Act::Reopen),
+    ] {
+        let b = bank(&[now, z.clone()]);
+        refuse(&b);
+        press(&page, &b, &a, Act::End).unwrap();
+        assert!(!row(&page.html.borrow(), "a").contains("encerrar\""));
+        assert_eq!(last(&page), gone);
+        assert_eq!(page.focus.borrow().last(), Some(&("a".to_owned(), focus)));
+    }
+    // a leitura também falha: a lista de antes fica, com a frase da recusa
+    let before = page.html.borrow().clone();
+    let b = bank(std::slice::from_ref(&z));
+    refuse(&b);
+    b.reads.borrow_mut().push_back(Remote::Unreachable);
+    assert!(press(&page, &b, &a, Act::End).is_none());
+    assert_eq!(
+        (last(&page), page.html.borrow().clone()),
+        (gone.to_owned(), before)
+    );
+}
+
+#[test]
+fn the_ended_ones_stay_unfolded_after_a_button() {
+    let rows = [
+        combat("a", "Ponte", true, true),
+        combat("c", "Torre", true, true),
+    ];
+    for unfolded in [true, false] {
+        let b = bank(&rows);
+        let page = Fake {
+            unfolded,
+            ..Fake::default()
+        };
+        press(&page, &b, &rows[0], Act::Reopen).unwrap();
+        assert_eq!(page.html.borrow().contains("cb-fim\" open>"), unfolded);
+    }
 }
 
 #[test]

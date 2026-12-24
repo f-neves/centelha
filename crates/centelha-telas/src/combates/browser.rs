@@ -59,6 +59,11 @@ impl Page for DomPage {
             .is_ok()
     }
 
+    fn ended_open(&self) -> bool {
+        let at = format!("#{} details[open]", ids::LIST);
+        self.doc.query_selector(&at).is_ok_and(|e| e.is_some())
+    }
+
     fn focus(&self, combat: &str, act: Act) {
         let at = format!(
             "#{} [data-combate=\"{combat}\"] [data-ato=\"{}\"]",
@@ -134,7 +139,9 @@ pub async fn montar<A: CombatsApi + 'static>(
             let Some(combat) = rows.borrow().iter().find(|c| c.id == id).cloned() else {
                 return;
             };
-            if busy.replace(true) {
+            // copiar não pede nada ao banco: não espera a vez, nem a segura
+            let copy = what == Act::Copy;
+            if !copy && busy.replace(true) {
                 return;
             }
             let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
@@ -143,7 +150,9 @@ pub async fn montar<A: CombatsApi + 'static>(
                 if let Some(new) = act(&*page, &*api, &base, &table_id, &combat, what).await {
                     *rows.borrow_mut() = new;
                 }
-                busy.set(false);
+                if !copy {
+                    busy.set(false);
+                }
             });
         });
     }
