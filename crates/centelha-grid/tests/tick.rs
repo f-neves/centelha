@@ -1330,6 +1330,7 @@ proptest! {
             let mut out = resolve_tick_full(&bodies, &orders, field);
             out.positions.retain(|id, _| (100..200).contains(id));
             out.hits.retain(|id, _| (100..200).contains(id));
+            out.pushes.retain(|(id, _)| (100..200).contains(id));
             out
         };
         let alone = world(&[], false);
@@ -1352,7 +1353,8 @@ proptest! {
         let (mut bodies, mut orders) = (BTreeMap::new(), BTreeMap::new());
         put((&mut bodies, &mut orders), &walls, 1, 0, &list, true);
         let field = Field { walls: &walls, difficult: &[], ground: None };
-        let out = resolve_tick(&bodies, &orders, field);
+        let full = resolve_tick_full(&bodies, &orders, field);
+        let out = full.positions;
         let shape = |q: Point, r: i32| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
         for (id, b) in &bodies {
             let q = at(&out, *id);
@@ -1364,14 +1366,12 @@ proptest! {
                     "{} sobre {}: {:?}", id, other, out
                 );
             }
-            let Some(Order::GoTo { dest, .. }) = orders.get(id) else {
+            let Some(Order::GoTo { .. }) = orders.get(id) else {
                 continue;
             };
-            // na própria reta: a menos de 1 cm dela
-            let (dx, dy) = (i64::from(dest.x() - b.pos.x()), i64::from(dest.y() - b.pos.y()));
-            let (ex, ey) = (i64::from(q.x() - b.pos.x()), i64::from(q.y() - b.pos.y()));
-            let cross = dx * ey - dy * ex;
-            if cross * cross > dx * dx + dy * dy || dx * ex + dy * ey < 0 {
+            // só quem terminou onde o próprio passo a levou: o assentamento pode pôr a peça do outro lado de uma parada,
+            // também sobre a própria reta
+            if full.pushes.iter().any(|(pushed, _)| pushed == id) {
                 continue;
             }
             // 2 cm a menos no raio: o que a peça parada na reta pode raspar pelo arredondamento
