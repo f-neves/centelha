@@ -11,7 +11,7 @@
 //    o código do erro.
 
 import { ErroBanco } from "./banco.ts";
-import { DONO_INVALIDO, type Deps, erro, estadoDemais, insistir, pedirAoMotor, prepararGravacao } from "./nucleo.ts";
+import { DONO_INVALIDO, type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, pedirAoMotor, prepararGravacao } from "./nucleo.ts";
 import type { CargaParaPor, NumerosDaPeca, Resposta } from "./tipos.ts";
 
 type Origem =
@@ -171,6 +171,7 @@ export async function porPeca(
         numeros,
       });
     } catch (e) {
+      if (passouDoTeto(e)) return { status: 200, corpo: EVENTOS_DEMAIS };
       // O que mudou entre ler e gravar, e o dono, que só o banco conhece.
       const codigo = e instanceof ErroBanco && e.codigo === "23503"
         ? ["dono_invalido", "ficha_desconhecida", "vaga_sem_jogador"].find((c) => e.message.endsWith(c))

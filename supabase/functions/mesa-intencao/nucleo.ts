@@ -83,6 +83,10 @@ export const EVENTOS_DEMAIS = {
   recusa: "eventos_demais",
   frase: "São acontecimentos demais para gravar de uma vez. Tire ou mova algumas das peças que estão juntas e tente de novo.",
 };
+/** O banco recusou a gravação por ter eventos demais. */
+export function passouDoTeto(e: unknown): boolean {
+  return e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa");
+}
 
 export function erro(status: number, codigo: string, frase?: string): Resposta {
   return { status, corpo: frase ? { erro: codigo, frase } : { erro: codigo } };
@@ -398,9 +402,7 @@ async function tentar(
     if (e instanceof ErroBanco && e.codigo === "23503" && e.message.endsWith("dono_invalido")) {
       return { status: 200, corpo: DONO_INVALIDO };
     }
-    if (e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa")) {
-      return { status: 200, corpo: EVENTOS_DEMAIS };
-    }
+    if (passouDoTeto(e)) return { status: 200, corpo: EVENTOS_DEMAIS };
     throw e;
   }
   if (!anexo.ok) return "conflito";

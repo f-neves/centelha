@@ -14,7 +14,7 @@
 //    nada do que é do Mestre aparece no que o jogador recebe.
 
 import { ErroBanco } from "./banco.ts";
-import { jogada } from "./jogada.ts";
+import { jogada, JOGADA_GRANDE } from "./jogada.ts";
 import { EVENTOS_DEMAIS } from "./nucleo.ts";
 import type { Banco, Carga, Motor } from "./tipos.ts";
 import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoOrdemAPorta, textoVirar } from "../../../tools/mesa-banco/passos.mjs";
@@ -600,6 +600,13 @@ Deno.test("toda falha do servidor é a mesma para o jogador, e o log só leva o 
       const r = await c.joga(c.jwt.j7, virar(1, 0));
       assertEquals([r.status, r.corpo], [404, INEXISTENTE]);
     });
+    // Mais de 1.100 eventos: a recusa, com a frase que não fala de peças. O banco de verdade conta.
+    const muitos: Banco["anexarDoJogador"] = (g) => real.anexarDoJogador({ ...g, eventos: Array.from({ length: 1101 }, (_, i) => ({ ...g.eventos[0], seq: antes.seq + 1 + i })) });
+    c.deps.nucleo = { ...nucleo, banco: { ...real, anexarDoJogador: muitos } };
+    await encher(c.mesa);
+    const cheia = await c.joga(c.jwt.j7, virar(1, 0));
+    assertEquals([cheia.status, cheia.corpo], [200, JOGADA_GRANDE]);
+    assert(cheia.corpo.recusa === "eventos_demais" && !/peça/i.test(cheia.corpo.frase), cheia.texto);
     c.deps.nucleo = nucleo;
     assertEquals(await estado(c.combate), antes, "nenhuma falha gravou");
   } finally {

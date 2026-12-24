@@ -12,7 +12,7 @@
 //  * o módulo das fichas só abre quando há o que calcular.
 
 import { ErroBanco } from "./banco.ts";
-import { intencao, PADRAO } from "./nucleo.ts";
+import { EVENTOS_DEMAIS, intencao, PADRAO } from "./nucleo.ts";
 import { porPeca } from "./por_peca.ts";
 import type { Banco, Fichas } from "./tipos.ts";
 import { limparFichas, provarPorPeca } from "../../../tools/mesa-banco/por-peca.mjs";
@@ -326,6 +326,21 @@ Deno.test("a ficha que muda de mesa, some ou vira vaga entre a leitura e a grava
   }
 });
 
+Deno.test("mais de 1.100 eventos ao pôr: a recusa do Mestre, e nada fica", dentro, async () => {
+  const c = await cena();
+  try {
+    const real = c.deps.nucleo.banco;
+    const { seq } = (await c.gravado() as { seq: number }[])[0];
+    const antes = await c.gravado();
+    const banco: Banco = { ...real, anexarPeca: (a) => real.anexarPeca({ ...a, eventos: Array.from({ length: 1101 }, (_, i) => ({ ...a.eventos[0], seq: seq + 1 + i })) }) };
+    const r = await porPeca({ ...c.deps.nucleo, banco }, U.mestre, { combate: c.combate, id: crypto.randomUUID(), corpo: texto(pedido(SOLTA)) });
+    assertEquals([r.status, r.corpo], [200, EVENTOS_DEMAIS]);
+    assertEquals(await c.gravado(), antes);
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("o conflito: grava na vez seguinte sem refazer a conta; o que não passa dá 409; e o encerrado também", dentro, async () => {
   const c = await cena();
   try {
@@ -506,6 +521,7 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
     };
     const falhas: string[] = [];
     const fichas: string[] = [];
+    const anotado: string[] = [];
     let conferidas = 0;
     await provarPorPeca({
       conferir: (ok: boolean, t: string) => (conferidas++, ok || falhas.push(t)),
@@ -515,8 +531,9 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
       // A ficha entra pelo dono do banco: a RLS dela é do site, que o molde não copia.
       rest: async (quem: string, caminho: string, init: RequestInit) => {
         const linha = JSON.parse(init.body as string);
+        if (caminho === "/personagens") assert(anotado.some((t) => t.includes(linha.id)), "o id se anota antes de a ficha existir");
         if (caminho !== "/personagens") return await porComo(contas[quem], caminho, [linha]);
-        return { status: 201, corpo: [{ id: await ficha(linha.mesa_id, linha.ficha, { nome: linha.nome, dono: linha.dono_id }) }] };
+        return { status: 201, corpo: [{ id: await ficha(linha.mesa_id, linha.ficha, { id: linha.id, nome: linha.nome, dono: linha.dono_id }) }] };
       },
       raiz: decodeURIComponent(new URL("../../../", import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, ""),
       mesa: c.mesa,
@@ -527,9 +544,11 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
       receber: async () => (await vista()).vista,
       visto: () => recebido.join("\n").replaceAll("\\", ""),
       fichas,
+      anotar: (t: string) => anotado.push(t),
     });
     assertEquals(falhas, []);
     assertEquals([conferidas, fichas.length], [14, 1]);
+    assertEquals(anotado, [`ficha a criar: ${fichas[0]}, na mesa ${c.mesa}`]);
 
     // A limpeza só apaga a ficha da prova: a do jogador, a de outra mesa e a de outro nome ficam.
     const outra = await novaMesa();
@@ -554,6 +573,7 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
         await sql(`delete from public.personagens where ${onde}`);
         return { status: 200, corpo: saem };
       },
+      anotar: (t: string) => anotado.push(t),
       fichas: quais,
       idDoMestre: U.mestre,
       mesa: c.mesa,
@@ -574,6 +594,7 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
     await limpar([...alheias, ...fichas]);
     assertEquals([apagou, recusadas.length], [1, 3], recusadas.join("; "));
     assertEquals(await restam(), [...alheias].sort());
+    assertEquals(anotado.slice(1), [`ficha apagada: ${fichas[0]}`]);
   } finally {
     await c.parar();
   }
