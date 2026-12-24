@@ -333,6 +333,13 @@ Deno.test("o conflito: grava na vez seguinte sem refazer a conta; o que não pas
     assertEquals(await pede(41, 400), { status: 409, corpo: { erro: "fila_ocupada" } });
     assertEquals(contas, 2);
     assertEquals(await c.gravado(), antes);
+    // O estado que passa dos tetos do motor para antes de a conta começar.
+    for (const [codigo, config] of [["estado_grande", { tetoInstantaneo: 10 }], ["mapa_grande", { tetoMapa: 10 }]] as const) {
+      c.deps.nucleo.config = { ...PADRAO, ...config };
+      const x = await c.por(daFicha(f, { peca: 41, pos: [400, 200] }));
+      assertEquals([x.status, x.corpo], [413, { erro: codigo }]);
+    }
+    c.deps.nucleo.config = PADRAO;
     await rpcComo(U.mestre, "grid_encerrar_combate", { p_combate: c.combate, p_encerrar: true });
     const fim = await c.por(daFicha(f, { peca: 42, pos: [400, 200] }));
     assertEquals([fim.status, fim.corpo], [409, { erro: "combate_encerrado" }]);
