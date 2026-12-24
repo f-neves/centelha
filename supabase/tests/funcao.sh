@@ -11,7 +11,8 @@
 # `POSTGREST_BIN` (o executável) ou, sem ele, pelo Docker (imagem oficial).
 # Com FUNCAO_MONTADA=1, depois da prova de dentro, roda a função MONTADA
 # (cargo xtask mesa --funcao, com o WebAssembly embutido) como servidor e passa
-# a partida das fixtures por ela.
+# a partida das fixtures por ela. FUNCAO_TESTES escolhe os arquivos da prova de dentro
+# (sem ela, todos).
 set -euo pipefail
 
 aqui="$(cd "$(dirname "$0")" && pwd)"
@@ -123,7 +124,7 @@ P -f "$mig/grid-peca-origem.sql"
 cd "$raiz/supabase/functions/mesa-intencao"
 export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"
 echo "== a função, por dentro (o motor de $MESA_PKG)"
-"$DENO" test --allow-net --allow-read --allow-env .
+"$DENO" test --allow-net --allow-read --allow-env ${FUNCAO_TESTES:-.}
 
 if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   echo "== a função montada (WebAssembly embutido), como servidor"

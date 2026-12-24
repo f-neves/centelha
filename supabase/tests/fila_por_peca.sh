@@ -42,7 +42,7 @@ poe() {
   printf '%s' "select public.grid_anexar_peca('$C', s.seq, '$M', gen_random_uuid(),
     jsonb_build_array(jsonb_build_object('v', 1, 'seq', s.seq + 1, 'tipo', 'colocada', 'peca', $2,
       'corpo', jsonb_build_object('dono', 'mestre'))),
-    'BAUG', '1111111111111111', false, null, null, null, null, 'Peça', 'ficha', '$1', null, '{\"raio\": 23}')
+    'BAUG', '1111111111111111', false, null, null, null, null, 'Guarda', 'ficha', '$1', null, '{\"raio\": 23}')
     from public.grid_combate s where s.id = '$C'"
 }
 # Quem espera uma linha espera a transação que a tem, ou a vez de esperar por ela.
