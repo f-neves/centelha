@@ -2234,6 +2234,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::BadRoute => "rota_invalida",
         Refusal::InCombat => "na_luta",
         Refusal::Blocked { .. } => "bloqueado",
+        Refusal::OnAlly => "sobre_aliado",
         Refusal::Climb(_) => "subida",
         Refusal::TooLong => "longo_demais",
         Refusal::Reach => "nao_alcanca",

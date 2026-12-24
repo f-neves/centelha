@@ -91,13 +91,13 @@ pub struct SeenPiece {
     pub facing: Dir,
     /// O raio da base.
     pub radius: i32,
-    /// A altura de pé.
+    /// A altura de pé; 170 na peça sem os campos do dono.
     pub height: i32,
     /// O lado.
     pub side: u32,
     /// De pé ou caída.
     pub standing: bool,
-    /// O apoio.
+    /// O apoio; bípede na peça sem os campos do dono.
     pub support: Support,
     /// Aliada do grupo (ADR 0018, item 15, fatia c3): o grupo sabe quem são os aliados que vê.
     pub ally: bool,
@@ -164,16 +164,25 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
     }
 }
 
+/// A altura que a vista diz da peça sem os campos do dono.
+const PLAIN_HEIGHT_CM: i32 = 170;
+
+/// O corpo da peça na vista. Sem os campos do dono (a do Mestre e o aliado que não mostra as intenções), a altura e o
+/// apoio são sempre os mesmos: os certos, com o bestiário público, diriam ao grupo qual é a criatura.
 fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
+    let (height, support) = match own {
+        Some(_) => (p.height, p.support),
+        None => (PLAIN_HEIGHT_CM, Support::Biped),
+    };
     SeenPiece {
         piece: id,
         pos: p.pos,
         facing: p.facing,
         radius: p.radius,
-        height: p.height,
+        height,
         side: p.side,
         standing: p.standing,
-        support: p.support,
+        support,
         ally,
         own,
     }

@@ -21,7 +21,7 @@ use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
 };
-use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening};
+use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening, touch_reach};
 use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map, OpeningKind};
@@ -407,6 +407,8 @@ pub enum Refusal {
         /// O trecho.
         segment: u32,
     },
+    /// A rota termina sobre uma aliada de pé: dá para atravessar, e não para parar ali.
+    OnAlly,
     /// O caminho não sobe ou não desce ali (CB10).
     Climb(ClimbRefusal),
     /// O custo do caminho passa do limite.
@@ -474,6 +476,7 @@ impl fmt::Display for Refusal {
                 Self::BadRoute => "o caminho precisa começar na peça e ter de 2 a 256 pontos",
                 Self::InCombat => "na luta, a peça anda pela ordem do Tick",
                 Self::Blocked { .. } => "o caminho bate num muro ou numa peça",
+                Self::OnAlly => "não dá para parar em cima de um aliado",
                 Self::Climb(_) => "o caminho não sobe ou não desce ali",
                 Self::TooLong => "o caminho é longo demais",
                 Self::Reach => "a peça não alcança a porta",
@@ -634,7 +637,9 @@ fn standing(board: &Board, except: u32) -> Vec<Numbered> {
 
 /// A rota passa pelos muros, pelas peças de pé e pelo chão. Para o jogador, só as peças e as portas que o grupo vê
 /// agora ([`Seen`]) recusam; a peça que ele não vê, escondida ou não, e a porta fechada que ele não vê cortam a
-/// rota no contato ([`cut`], ADR 0018, item 11). Devolve a rota andada e o que ela esbarrou, se esbarrou.
+/// rota no contato ([`cut`], ADR 0018, item 11). A aliada de pé, do mesmo lado, deixa passar, mas a peça não termina
+/// sobre ela: a que o grupo vê recusa a rota que termina ali, e a que ele não vê a faz parar antes. Devolve a rota
+/// andada e o que ela esbarrou, se esbarrou.
 fn passes(
     board: &Board,
     map: &Map,
@@ -669,12 +674,20 @@ fn passes(
             (refuse, unseen, shut)
         }
     };
+    let ally = |&(o, _): &Numbered| board.pieces.get(o).is_some_and(|q| q.side == p.side);
+    let (friends, refuse): (Vec<Numbered>, Vec<Numbered>) = refuse.into_iter().partition(ally);
+    let (hidden, unseen): (Vec<Numbered>, Vec<Numbered>) = unseen.into_iter().partition(ally);
     let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
     let walls = walls_for(board, map, role != Role::Master, &shut);
     check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| match e {
         PathRefusal::Blocked { segment, .. } => Refusal::Blocked { segment },
         PathRefusal::Overflow => Refusal::TooLong,
     })?;
+    if let Some(&end) = route.last()
+        && over(p.radius, end, &friends).next().is_some()
+    {
+        return Err(Refusal::OnAlly);
+    }
     ground
         .check_climb(p.height, route)
         .map_err(Refusal::Climb)?;
@@ -682,7 +695,21 @@ fn passes(
         .iter()
         .filter_map(|&w| map.walls().get(w).map(|x| (w, *x)))
         .collect();
-    Ok(cut(p.radius, route, (&walls, &shapes), (&unseen, &doors)))
+    Ok(cut(
+        p.radius,
+        route,
+        (&walls, &shapes),
+        (&unseen, &doors),
+        (&friends, &hidden),
+    ))
+}
+
+/// As peças de `list` que a de raio `radius` parada em `at` invade.
+fn over(radius: i32, at: Point, list: &[Numbered]) -> impl Iterator<Item = u32> + '_ {
+    let me = Shape::circle(at, radius).ok();
+    list.iter()
+        .filter(move |(_, s)| me.is_some_and(|me| me.overlaps(*s)))
+        .map(|&(id, _)| id)
 }
 
 /// O ponto a `j / n` do trecho de `a` a `b`, arredondado ao centímetro mais perto.
@@ -767,11 +794,17 @@ impl Bar {
 /// pelo Mestre, ou pelo fechamento do Tick), barra o ponto inteiro: a peça para no passo anterior ao primeiro cujo
 /// ponto inteiro a invadiria, e o esbarrão é ela. Assim a peça pode se afastar da colada, como no Tick, e nunca
 /// termina sobre ela; a colada que não barra não muda nada.
+///
+/// Ninguém termina sobre uma aliada, das que o jogador vê (`friends`) ou não (`hidden`): se a parada, ou o fim da rota,
+/// cai sobre uma, a peça volta pela rota, de passo em passo, até o último ponto a 2 cm ou mais de encostar em todas
+/// elas. O começo da rota sempre serve. O esbarrão é o de quem a fez
+/// parar onde parou: a última que só o jogador não vê e que recusou um ponto da volta, ou o que cortou a rota.
 fn cut(
     radius: i32,
     route: &[Point],
     (walls, fixed): (&[Wall], &[Shape]),
     (others, doors): (&[Numbered], &[(usize, Wall)]),
+    (friends, hidden): (&[Numbered], &[Numbered]),
 ) -> (Vec<Point>, Option<Bump>) {
     let whole = || (route.to_vec(), None);
     let Some(&start) = route.first() else {
@@ -878,13 +911,47 @@ fn cut(
             }
         }
     }
+    let stop_at = |s: usize, lo: i64| {
+        let (a, b) = (*route.get(s)?, *route.get(s + 1)?);
+        Some((a, back(a, b, steps_of(a, b), lo)))
+    };
+    // o que recusa a parada em `q` com a folga `gap`: sobre uma aliada que o jogador vê (`None`), ou só sobre as que
+    // ele não vê (a primeira delas)
+    let refuses = |q: Point, gap: i32| {
+        let wide = radius.saturating_add(gap);
+        let unseen = over(wide, q, hidden).map(Bump::Piece).next();
+        let seen = over(wide, q, friends).next().is_some();
+        (seen || unseen.is_some()).then_some(if seen { None } else { unseen })
+    };
+    // sobre uma aliada: a volta pela rota
+    let last = route.len().saturating_sub(2);
+    let whole_leg = |s: usize| {
+        let legs = route.get(s).zip(route.get(s + 1));
+        legs.map_or(0, |(&a, &b)| i64::from(steps_of(a, b)))
+    };
+    let (mut s, mut j, mut into) = out.unwrap_or((last, whole_leg(last), None));
+    let mut gap = 0;
+    while let Some(by) = stop_at(s, j).and_then(|(_, q)| refuses(q, gap)) {
+        gap = 2;
+        into = by.or(into);
+        if j > 0 {
+            j -= 1;
+        } else if s > 0 {
+            s -= 1;
+            j = whole_leg(s);
+        } else {
+            break;
+        }
+    }
+    if gap > 0 {
+        out = Some((s, j, into));
+    }
     let Some((s, lo, into)) = out else {
         return whole();
     };
-    let (Some(&a), Some(&b)) = (route.get(s), route.get(s + 1)) else {
+    let Some((a, stop)) = stop_at(s, lo) else {
         return whole();
     };
-    let stop = back(a, b, steps_of(a, b), lo);
     let mut path = route.get(..=s).unwrap_or(&[]).to_vec();
     if stop != a {
         path.push(stop);
@@ -1004,8 +1071,15 @@ fn door(
         return Err(Refusal::Door(e));
     }
     if let Some(p) = who
-        && !reaches_opening(map, &board.doors, actor, viewer(ground, p), p.reach, wall)
-            .unwrap_or(false)
+        && !reaches_opening(
+            map,
+            &board.doors,
+            actor,
+            viewer(ground, p),
+            touch_reach(p.support, p.height, p.reach),
+            wall,
+        )
+        .unwrap_or(false)
     {
         return Err(Refusal::Reach);
     }
@@ -2000,10 +2074,16 @@ mod tests {
         let hidden = [(5, circle(p(1037, 1030), 15))];
         let clear = |route: &[Point]| check_path(15, route, &[door], &[], &[]).is_ok();
         assert!(clear(&route));
-        let (bare, _) = cut(15, &route, (&[thin], &[]), (&hidden, &[]));
+        let (bare, _) = cut(15, &route, (&[thin], &[]), (&hidden, &[]), (&[], &[]));
         assert_eq!(bare.last(), Some(&p(1006, 1019)));
         assert!(!clear(&[p(1006, 1019), p(1006, 1019)]));
-        let (path, into) = cut(15, &route, (&[thin], &[]), (&hidden, &[(1, door)]));
+        let (path, into) = cut(
+            15,
+            &route,
+            (&[thin], &[]),
+            (&hidden, &[(1, door)]),
+            (&[], &[]),
+        );
         let end = path.last().copied().unwrap_or(route[0]);
         assert_eq!(into, Some(Bump::Wall(1)), "{path:?}");
         assert!(end != route[0] && clear(&[end, end]), "{path:?}");
@@ -2018,9 +2098,15 @@ mod tests {
         let door = wall(p(1000, 1000), p(1150, 1000), 10);
         let route = [p(900, 1031), p(1027, 1020)];
         let hidden = [(5, circle(p(1056, 1018), 25))];
-        let (shut, into) = cut(15, &route, (&walls, &[]), (&hidden, &[(1, door)]));
+        let (shut, into) = cut(
+            15,
+            &route,
+            (&walls, &[]),
+            (&hidden, &[(1, door)]),
+            (&[], &[]),
+        );
         assert_eq!(into, Some(Bump::Wall(1)), "{shut:?}");
-        let (open, into) = cut(15, &route, (&walls, &[]), (&hidden, &[]));
+        let (open, into) = cut(15, &route, (&walls, &[]), (&hidden, &[]), (&[], &[]));
         assert_eq!(into, Some(Bump::Piece(5)), "{open:?}");
         assert_eq!(
             (shut.last(), open.last()),
@@ -2029,14 +2115,14 @@ mod tests {
         // no empate, as peças antes das portas, e a de número menor antes
         let twins = [(5, hidden[0].1), (6, hidden[0].1)];
         assert_eq!(
-            cut(15, &route, (&walls, &[]), (&twins, &[])),
+            cut(15, &route, (&walls, &[]), (&twins, &[]), (&[], &[])),
             (open, Some(Bump::Piece(5)))
         );
         let ahead = [p(900, 700), p(1100, 700)];
         let post = wall(p(1100, 700), p(1100, 700), 50);
         let same = [(7, circle(p(1100, 700), 25))];
         assert_eq!(
-            cut(15, &ahead, (&[], &[]), (&same, &[(2, post)])).1,
+            cut(15, &ahead, (&[], &[]), (&same, &[(2, post)]), (&[], &[])).1,
             Some(Bump::Piece(7))
         );
     }
@@ -2069,7 +2155,13 @@ mod tests {
                         if over(from, r, door) {
                             continue;
                         }
-                        let (path, into) = cut(r, &[from, at], (&walls, &[]), (&[], &[(1, door)]));
+                        let (path, into) = cut(
+                            r,
+                            &[from, at],
+                            (&walls, &[]),
+                            (&[], &[(1, door)]),
+                            (&[], &[]),
+                        );
                         assert_eq!(into, Some(Bump::Wall(1)), "{from:?} {at:?}");
                         let end = path.last().copied().unwrap_or(from);
                         assert!(!over(end, r, door), "{from:?} {at:?} {path:?}");
@@ -2150,8 +2242,8 @@ mod tests {
                 return Ok(());
             }
             let hidden = [(5, circle(at(i64::from(radius) + hide), 25))];
-            let shut = cut(radius, &route, (&walls, &[]), (&hidden, &[(1, door)]));
-            let open = cut(radius, &route, (&walls, &[]), (&hidden, &[]));
+            let shut = cut(radius, &route, (&walls, &[]), (&hidden, &[(1, door)]), (&[], &[]));
+            let open = cut(radius, &route, (&walls, &[]), (&hidden, &[]), (&[], &[]));
             if let Some(&q) = shut.0.last() {
                 prop_assert!(check_path(radius, &[q, q], &[door], &[], &[]).is_ok(), "{:?} {:?}", route, shut);
             }

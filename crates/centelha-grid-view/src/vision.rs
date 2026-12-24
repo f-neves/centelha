@@ -370,10 +370,11 @@ mod tests {
         let v = Vision::new(&s, &b);
         b.set_seen(0, v.seen_by(0));
         b.set_seen(1, v.seen_by(1));
+        assert_eq!((s.pieces[0].side, s.pieces[1].side), (0, 1));
         // o mestre (a 1) não vê a 0 atrás do muro: ela não aparece entre o que barra a régua dele (CB8)
         assert_eq!(b.blocker_ids(&s, 1), vec![2]);
-        // o jogador vê a 1 pela 2: a 0 conta com as duas
-        assert_eq!(b.blocker_ids(&s, 0), vec![1, 2]);
+        // o jogador vê a 1 pela 2: a 1 barra a 0, e a 2, do lado dela, deixa passar
+        assert_eq!(b.blocker_ids(&s, 0), vec![1]);
     }
 
     #[test]
