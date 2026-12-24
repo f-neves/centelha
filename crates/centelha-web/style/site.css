@@ -3733,6 +3733,16 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-anotacao-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
 .mesa-anotacao-pe .btn { padding-block: .2rem; }
 #mesa-anotacao-letras[data-ok="0"] { color: var(--perigo); font-weight: 600; }
+/* o painel de pôr uma peça, e a linha que fica no lugar dele com o clique armado */
+.mesa-por { flex: 1 0 100%; display: grid; gap: .5rem; max-width: 46rem; padding: .5rem .7rem; font-size: .85rem; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.mesa-por[hidden], .mesa-por [hidden], .mesa-por-linha[hidden] { display: none; }
+.mesa-por-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; }
+.mesa-por-lista { display: grid; gap: .3rem; }
+.mesa-por :is(input:not([type=checkbox], [type=radio]), select) { max-width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: .2rem .4rem; }
+.mesa-por input[type=number] { width: 4.5rem; }
+#mesa-por-alcance { width: 7rem; }
+#mesa-por-achadas { width: 100%; }
+.mesa-por-linha { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
 /* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }
 .mesa-ajuda { font-size: .9rem; }

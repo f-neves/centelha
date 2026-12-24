@@ -24,11 +24,11 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
-    PointerEvent, ResizeObserver, WheelEvent, Window,
+    Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, PointerEvent,
+    ResizeObserver, WheelEvent, Window,
 };
 
-use centelha_grid::board::{Event, EventKind, Intent, Owner};
+use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
 use super::stage::{ArtSrc, Key, Stage, StageIds, Walk, load_arts, on_frame};
@@ -38,9 +38,9 @@ use crate::fita::Weapon;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Aside, Batch, Fed, NewPiece, Reply, Table, Transport, ally_intent,
-    close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
-    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
+    self as m, Aside, Batch, Fed, Reply, Table, Transport, ally_intent, close_tick_intent,
+    door_intent, floor_intent, hide_intent, initiative_intent, intent_text, remove_intent,
+    reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
 use crate::pick::Hit;
@@ -51,11 +51,13 @@ use crate::way;
 mod act;
 mod end;
 mod notes;
+mod place;
 #[cfg(feature = "prova")]
 pub mod proof;
 
 use act::Acts;
 use notes::Notes;
+use place::Places;
 
 pub use end::closed;
 
@@ -90,6 +92,8 @@ struct Sent {
     moved: Option<(usize, (i32, i32))>,
     /// O evento que ela pede para desfazer.
     undo: Option<u64>,
+    /// O pedido põe uma peça.
+    placing: bool,
     text: String,
 }
 
@@ -166,6 +170,7 @@ struct Mesa {
     drawn: usize,
     notes: Notes,
     acts: Acts,
+    places: Places,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
     /// Como se escolhe o caminho já foi dito.
@@ -356,6 +361,7 @@ fn open(
         drawn: 0,
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
+        places: Places::default(),
         ending: false,
         told: false,
         out_of_step: false,
@@ -455,7 +461,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         obs.observe(canvas);
     }
     ro.forget();
-    click(doc, ids::PLACE, |a| a.toggle_arm(Armed::Place));
+    place::wire(doc);
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
@@ -610,10 +616,11 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
+        self.stage.free_aim = what == Some(Armed::Place);
         self.stage.way().clear();
+        self.show_places();
         if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
-                (ids::PLACE, Armed::Place),
                 (ids::REPOSITION, Armed::Reposition),
                 (ids::REVEAL, Armed::Reveal),
                 (ids::MASTER_DOOR, Armed::Door),
@@ -646,11 +653,9 @@ impl Mesa {
         self.stage.route_dirty = false;
         let piece = self.stage.scene.selected.filter(|_| self.armed.is_none());
         self.stage.find_route(piece);
+        self.stage.base = None;
         self.stage.preview = match (self.armed, self.stage.goal) {
-            (Some(Armed::Place), Some(g)) => self
-                .new_piece(g)
-                .and_then(|p| place_intent(self.table.next_number(), &p))
-                .map(|i| m::preview_text(&self.table.preview(&i))),
+            (Some(Armed::Place), Some(g)) => self.trial(g),
             (Some(Armed::Reposition), Some(g)) => {
                 self.stage.selected_id().zip(snap(g)).map(|(id, to)| {
                     m::preview_text(&self.table.preview(&reposition_intent(id, to)))
@@ -668,28 +673,6 @@ impl Mesa {
             },
         };
         self.stage.show_route();
-    }
-
-    /// A peça nova do botão Pôr no ponto: o lado e o dono dos campos ao lado do botão.
-    fn new_piece(&self, at: Point) -> Option<NewPiece> {
-        let doc = self.stage.win.document()?;
-        let side = by_id(&doc, ids::PLACE_SIDE)
-            .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-            .map_or(1, |s| s.value().parse().unwrap_or(1));
-        let owner_text = by_id(&doc, ids::PLACE_OWNER)
-            .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-            .map(|s| s.value())
-            .unwrap_or_default();
-        let owner = match owner_text.trim().parse::<u32>() {
-            Ok(n) => Owner::Player(n),
-            Err(_) => Owner::Master,
-        };
-        Some(NewPiece {
-            at: snap(at)?,
-            side,
-            owner,
-            hidden: self.checked(ids::PLACE_HIDDEN),
-        })
     }
 
     /// As rolagens da lista da iniciativa: cada peça fora da luta com o campo da iniciativa preenchido.
@@ -727,6 +710,11 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
+        self.launch(text, moved, false)
+    }
+
+    /// Manda o texto: a intenção, ou, com `placing`, o pedido de pôr uma peça.
+    fn launch(&mut self, text: String, moved: Option<Walked>, placing: bool) -> bool {
         if self.closed {
             self.say(CLOSED.to_owned());
             self.refresh_panels();
@@ -746,6 +734,7 @@ impl Mesa {
         self.waiting = Some(Sent {
             moved: moved.map(|(i, from, _)| (i, from)),
             undo: m::undo_target(&text),
+            placing,
             text: text.clone(),
         });
         self.mark(Vec::new());
@@ -754,7 +743,11 @@ impl Mesa {
             self.stage.put(i, to);
         }
         self.refresh_panels();
-        let pending = self.transport.send(text, id);
+        let pending = if placing {
+            self.transport.place(text, id)
+        } else {
+            self.transport.send(text, id)
+        };
         spawn_local(async move {
             let res = pending.await;
             with(|a| a.on_reply(res));
@@ -766,7 +759,10 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
+        let mut placed = None;
+        let mut failed = sent.placing.then(String::new);
         let reply = res.map_err(Unread::Why).and_then(|t| {
+            placed = m::place::read_placed(&t).filter(|_| sent.placing);
             self.replies.push(t.clone());
             m::read_reply(&t)
         });
@@ -782,8 +778,14 @@ impl Mesa {
                 {
                     on_gap();
                 }
+                if failed.take().is_some() {
+                    self.placed(placed);
+                }
             }
             Ok(Reply::Refused { code, phrase }) => {
+                if let Some(why) = &mut failed {
+                    why.clone_from(&code);
+                }
                 self.acts.sent = None;
                 // a peça volta para onde estava
                 if let Some((i, from)) = sent.moved {
@@ -816,6 +818,9 @@ impl Mesa {
                     Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
                 }
             }
+        }
+        if let Some(code) = failed {
+            self.not_placed(&code);
         }
         self.stage.route_dirty = true;
         self.refresh_panels();
@@ -1191,11 +1196,7 @@ impl Mesa {
                     self.refresh_panels();
                     return;
                 }
-                let number = self.table.next_number();
-                if let Some(i) = self.new_piece(g).and_then(|p| place_intent(number, &p)) {
-                    self.arm(None);
-                    self.send(i, None);
-                }
+                self.place_at(g);
             }
             Some(Armed::Reposition) => {
                 if let (Some(id), Some(to)) = (self.stage.selected_id(), snap(g)) {
@@ -1266,7 +1267,9 @@ impl Mesa {
 
     /// Desfaz o que está armado, tira o último ponto de passagem, ou solta a peça escolhida, nesta ordem (o Esc, o botão da direita, o clique fora do tabuleiro).
     fn cancel(&mut self) {
-        if self.armed.is_some() {
+        if self.armed == Some(Armed::Place) {
+            self.stop_placing();
+        } else if self.armed.is_some() {
             self.arm(None);
         } else if self.stage.way().back() {
             self.stage.route_dirty = true;
