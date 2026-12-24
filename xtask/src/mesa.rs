@@ -14,25 +14,60 @@
 //! (`wasm_embutido.ts`), no formato que `supabase functions deploy --use-api --workdir <saída>/funcao` lê. O
 //! WebAssembly vai como texto dentro do pacote da função porque o `static_files` do Supabase não passa pelo
 //! `--use-api` e pede o Docker.
+//!
+//! `cargo xtask fichas` monta do mesmo jeito o módulo das fichas (crate `centelha-fichas-wasm`) em `target/fichas/`,
+//! com teto em `tools/ci/tetos-fichas.json`. Ele fica à parte do da mesa: só quem põe uma peça o carrega.
 use std::path::Path;
 use std::process::Command;
 
 use crate::site::{WASM_FEATURES, WASM_OPT_EXTRA, check_out, check_tools, exec, repo_root};
 
-const KRATE: &str = "centelha-mesa-wasm";
-const STEM: &str = "centelha_mesa_wasm";
 const NAME: &str = "centelha_mesa";
 
+/// Um WebAssembly da função do servidor.
+struct Pacote {
+    /// O nome nas mensagens, e a pasta dentro do `target/`.
+    rotulo: &'static str,
+    krate: &'static str,
+    /// O nome da cola e do WebAssembly no `pkg/`.
+    nome: &'static str,
+}
+
+const MESA: Pacote = Pacote {
+    rotulo: "mesa",
+    krate: "centelha-mesa-wasm",
+    nome: NAME,
+};
+
+const FICHAS: Pacote = Pacote {
+    rotulo: "fichas",
+    krate: "centelha-fichas-wasm",
+    nome: "centelha_fichas",
+};
+
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
+    monta(&MESA, args)
+}
+
+pub(crate) fn run_fichas(args: &[String]) -> Result<(), String> {
+    monta(&FICHAS, args)
+}
+
+fn monta(pacote: &Pacote, args: &[String]) -> Result<(), String> {
+    let Pacote {
+        rotulo,
+        krate,
+        nome,
+    } = pacote;
     let root = repo_root();
     let mut dev = false;
     let mut funcao = false;
-    let mut out = root.join("target").join("mesa");
+    let mut out = root.join("target").join(rotulo);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "--dev" => dev = true,
-            "--funcao" => funcao = true,
+            "--funcao" if *rotulo == MESA.rotulo => funcao = true,
             "--out" => out = root.join(it.next().ok_or("--out pede uma pasta")?),
             other => return Err(format!("opção desconhecida: {other}")),
         }
@@ -50,7 +85,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     build.current_dir(&root).args([
         "build",
         "-p",
-        KRATE,
+        krate,
         "--lib",
         "--target",
         "wasm32-unknown-unknown",
@@ -59,7 +94,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         build.arg("--release");
         build.env("CARGO_PROFILE_RELEASE_OPT_LEVEL", "z");
     }
-    exec(&mut build, "compilação do WebAssembly da mesa")?;
+    exec(&mut build, &format!("compilação do WebAssembly ({rotulo})"))?;
 
     let profile = if dev { "debug" } else { "release" };
     let target_dir = std::env::var_os("CARGO_TARGET_DIR")
@@ -67,19 +102,19 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     let wasm = target_dir
         .join("wasm32-unknown-unknown")
         .join(profile)
-        .join(format!("{STEM}.wasm"));
+        .join(format!("{}.wasm", krate.replace('-', "_")));
     let mut bind = Command::new(&bindgen);
-    bind.args(["--target", "web", "--out-name", NAME, "--out-dir"])
+    bind.args(["--target", "web", "--out-name", nome, "--out-dir"])
         .arg(&pkg)
         .arg(&wasm);
     if dev {
         bind.arg("--debug").arg("--keep-debug");
     }
-    exec(&mut bind, "wasm-bindgen (mesa)")?;
+    exec(&mut bind, &format!("wasm-bindgen ({rotulo})"))?;
     std::fs::write(pkg.join("package.json"), "{\"type\": \"module\"}\n")
         .map_err(|e| format!("{}: não gravei o package.json ({e})", pkg.display()))?;
 
-    let final_wasm = pkg.join(format!("{NAME}_bg.wasm"));
+    let final_wasm = pkg.join(format!("{nome}_bg.wasm"));
     if !dev {
         exec(
             Command::new(&opt)
@@ -89,7 +124,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
                 .arg("-o")
                 .arg(&final_wasm)
                 .arg(&final_wasm),
-            "wasm-opt (mesa)",
+            &format!("wasm-opt ({rotulo})"),
         )?;
     }
 
@@ -99,7 +134,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
     println!(
-        "mesa em {}: WebAssembly {} B ({}), cola {} B",
+        "{rotulo} em {}: WebAssembly {} B ({}), cola {} B",
         pkg.display(),
         size(&final_wasm),
         if dev {
@@ -107,7 +142,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
         } else {
             "release, wasm-opt -Oz --converge"
         },
-        size(&pkg.join(format!("{NAME}.js"))),
+        size(&pkg.join(format!("{nome}.js"))),
     );
     Ok(())
 }
