@@ -427,7 +427,13 @@ impl Player {
         }
         match self.stage.pick_at(e, self.turning || self.floor_only(e)) {
             None => self.cancel(),
-            Some(Hit::Piece(i)) => self.pick(i),
+            Some(Hit::Piece(i)) => {
+                self.pick(i);
+                // no toque não há Shift
+                if e.pointer_type() != "touch" {
+                    self.tell_how();
+                }
+            }
             Some(Hit::Floor { x_cm, z_cm, .. }) => {
                 if let Some(to) = crate::board::point((x_cm, z_cm)) {
                     self.floor_click(to, e.shift_key());
@@ -512,7 +518,6 @@ impl Player {
                 None
             }
         };
-        self.tell_how();
         self.changed();
     }
 

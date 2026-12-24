@@ -523,7 +523,11 @@ impl Stage {
         let (r, f) = (self.cam.right(), self.cam.forward());
         let on = |from: i32, r: f32, f: f32, size: f32| {
             // sem o `clamp`: o pânico dele traz a escrita de números com vírgula para o pacote
-            to_cm((from as f32 / 100.0 + r * right + f * ahead).max(0.0).min(size))
+            to_cm(
+                (from as f32 / 100.0 + r * right + f * ahead)
+                    .max(0.0)
+                    .min(size),
+            )
         };
         let to = (
             on(from.0, r.x, f.x, self.scene.width)?,

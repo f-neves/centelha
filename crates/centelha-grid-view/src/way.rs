@@ -6,8 +6,10 @@ use centelha_grid::board::ROUTE_MAX;
 
 use crate::board::Route;
 
-/// Como se usa, dito uma vez em cada abertura da página.
-pub const HOW: &str = "Para escolher por onde a peça passa: Shift e clique põe um ponto de passagem, o clique comum fecha o caminho, e Esc tira o último ponto.";
+/// Como se usa, dito uma vez em cada abertura da página. Cabe numa linha: na página do jogador, uma segunda mudaria a altura
+/// do tabuleiro debaixo do ponteiro.
+pub const HOW: &str =
+    "Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.";
 /// O ponto aonde a peça não chega, ou onde não cabe.
 pub const NO_WAY: &str = "A peça não chega a esse ponto: escolha outro.";
 /// O caminho já tem os pontos que uma jogada leva.
