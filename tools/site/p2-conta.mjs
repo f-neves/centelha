@@ -51,6 +51,7 @@
 // As entradas rodam em abas ao mesmo tempo: cada uma conta os pedidos da PRÓPRIA aba (o que o navegador mandou ao
 // servidor falso), e não a lista global do servidor, que mistura as outras. A barra das outras páginas (sem
 // sessão: "Entrar", sem `data-sessao`) já é conferida em toda página pelo `hydration.mjs`.
+import { HYDRATED } from './cdp.mjs';
 import { ACCOUNT_LINK_SHOWN, BAR_READ, FAKE_PASSWORD, NO_CONFIG_HEADER, expectedBarLabel, fakeUser } from './p2-sessao.mjs';
 
 /** A página do livro onde a barra é conferida. */
@@ -161,7 +162,7 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
     if (packageRequests.length) problem('o pacote da conta foi baixado antes do clique em Sair');
     await ev(page, "document.querySelector('[data-conta=\"barra\"]').click()");
     await waitPath(page, env.base);
-    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
+    await page.waitFor(HYDRATED, 15000).catch(() => {});
     if (packageRequests.length) problem('o clique em Sair baixou o pacote da conta: o Sair é em JavaScript (tarefa 090) e não o pede');
     if (callsTo('/auth/v1/logout').length !== 1) problem(`o Sair avisou o servidor ${callsTo('/auth/v1/logout').length} vez(es), e devia ser 1`);
     if (fakeAuth.requestsFor(scenario.access).filter((r) => r.path === '/auth/v1/logout').length !== 1) problem('o Sair não levou o token da sessão');
