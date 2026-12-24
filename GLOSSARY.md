@@ -1121,6 +1121,7 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
 | raio da criatura | `creature_radius` | arma que não é a do livro (`arma_diferente_do_livro`) | `unlike_the_book` |
 | traço acima do teto da ficha (`ficha_acima_do_teto`) | `AboveCap` | caractere que não se vê | `unseen` |
+| ataque dado no espaço do alvo, o do enxame (`no_espaco`) | `swarm` e `to_json` | teto de eventos por intenção | `grid-eventos-teto.sql` |
 
 ## Os combates da mesa (acréscimo de 23/12, PRs 526 e 536)
 

@@ -10,10 +10,12 @@
 //  * Falha do servidor é sempre `erro_do_servidor`, sem dizer qual. O log leva o código.
 
 import { deBase64 } from "./motor.ts";
-import { type Deps, erro, estadoDemais, insistir, prepararGravacao, refazer } from "./nucleo.ts";
+import { type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, prepararGravacao, refazer } from "./nucleo.ts";
 import type { Carga, Resposta, RespostaMotorJogador } from "./tipos.ts";
 
 const FEITO: Resposta = { status: 200, corpo: { ok: true } };
+/** A mesma recusa do Mestre, com outra frase: esta não fala de peças, que o jogador pode não ver. */
+export const JOGADA_GRANDE = { recusa: EVENTOS_DEMAIS.recusa, frase: "Esta jogada não coube numa gravação só. Fale com o Mestre." };
 
 function falha(codigo: string): Resposta {
   console.error(`mesa-intencao: jogada ${codigo}`);
@@ -64,8 +66,13 @@ async function tentar(
 
   const gravacao = prepararGravacao(deps, carga, resposta);
   if (typeof gravacao === "string") return falha(gravacao);
-  const anexo = await banco.anexarDoJogador({ ...gravacao, combate: p.combate, usuario, intencao: p.id });
-  return anexo.ok ? FEITO : "conflito";
+  try {
+    const anexo = await banco.anexarDoJogador({ ...gravacao, combate: p.combate, usuario, intencao: p.id });
+    return anexo.ok ? FEITO : "conflito";
+  } catch (e) {
+    if (passouDoTeto(e)) return { status: 200, corpo: JOGADA_GRANDE };
+    throw e;
+  }
 }
 
 function chamar(deps: Deps, carga: Carga, instantaneo: string, texto: string): RespostaMotorJogador {
