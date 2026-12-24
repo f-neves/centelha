@@ -701,26 +701,6 @@ mod tests {
         );
     }
 
-    /// Peças do Mestre na luta, depois do passo 46: número, raio, centro, e se nasce escondida.
-    fn enter(t: &mut Table, f: &FakeServer, new: &[(u32, i32, (i32, i32), bool)]) {
-        for &(piece, radius, (x, y), hidden) in new {
-            let mut body = *t.piece(4).unwrap();
-            body.radius = radius;
-            body.pos = Point::new(x, y).unwrap();
-            let place = if hidden {
-                Intent::PlaceHidden { piece, body }
-            } else {
-                Intent::Place { piece, body }
-            };
-            go(t, f, &place);
-            let rolls = vec![(piece, 30, 6)];
-            go(t, f, &Intent::Initiative { rolls });
-        }
-        for _ in 0..3 {
-            go(t, f, &close_tick_intent());
-        }
-    }
-
     fn walk(t: &mut Table, f: &FakeServer, piece: u32, (x, y): (i32, i32)) {
         let order = Order::GoTo {
             dest: Point::new(x, y).unwrap(),
@@ -730,24 +710,37 @@ mod tests {
         go(t, f, &Intent::Order { piece, order });
     }
 
-    /// Todos com ordem para o mesmo ponto: as peças 1 e 2, de jogador, a 8 e a 9, do Mestre e à vista, e quatro que o
-    /// grupo não vê. Começa depois do passo `n`.
-    fn crowd(n: usize) -> (Table, FakeServer) {
+    /// Quatro corredores depois do passo `n`: as peças 1 e 2, de jogador, e a 8 e a 9, do Mestre e à vista, cada uma
+    /// com ordem de ir em frente, e no meio do caminho de cada uma, parada, uma inimiga que o grupo não vê.
+    fn lanes(n: usize) -> (Table, FakeServer) {
         let (mut t, f) = at(n);
         let p = |x, y| Point::new(x, y).unwrap();
-        go(&mut t, &f, &reposition_intent(1, p(460, 620)));
-        go(&mut t, &f, &reposition_intent(2, p(620, 440)));
-        let new = [
-            (8, 25, (560, 620), false),
-            (9, 25, (620, 620), false),
-            (10, 15, (500, 520), true),
-            (12, 25, (520, 460), true),
-            (13, 20, (680, 560), true),
-            (14, 10, (620, 500), true),
-        ];
-        enter(&mut t, &f, &new);
-        for piece in [1, 2, 8, 9, 10, 12, 13, 14] {
-            walk(&mut t, &f, piece, (600, 550));
+        for (piece, y) in [(1, 450), (2, 600)] {
+            go(&mut t, &f, &reposition_intent(piece, p(560, y)));
+        }
+        for (piece, side, x, y) in [
+            (8, 1, 560, 750),
+            (9, 1, 560, 900),
+            (10, 1, 680, 450),
+            (12, 1, 680, 600),
+            (13, 0, 680, 750),
+            (14, 0, 680, 900),
+        ] {
+            let new = NewPiece {
+                at: p(x, y),
+                side,
+                owner: Owner::Master,
+                hidden: piece > 9,
+            };
+            go(&mut t, &f, &place_intent(piece, &new).unwrap());
+        }
+        let rolls = vec![(8, 30, 6), (9, 30, 6)];
+        go(&mut t, &f, &Intent::Initiative { rolls });
+        for _ in 0..3 {
+            go(&mut t, &f, &close_tick_intent());
+        }
+        for (piece, y) in [(1, 450), (2, 600), (8, 750), (9, 900)] {
+            walk(&mut t, &f, piece, (800, y));
         }
         (t, f)
     }
@@ -761,6 +754,46 @@ mod tests {
         (fresh, rows)
     }
 
+    /// Um Tick com os esbarrões dados, como se o motor os desse: a conta das linhas não depende das regras dele.
+    fn given(bumps: &[(u32, u32)]) -> (Table, Vec<Event>) {
+        let (mut t, f) = at(46);
+        let n = t.log().len();
+        let players = [1, 2, 6].into();
+        go(&mut t, &f, &close_tick_intent());
+        let end = t.log()[n].seq;
+        // cada uma para onde o Tick a deixa
+        let kinds: Vec<EventKind> = bumps
+            .iter()
+            .map(|&(piece, into)| EventKind::Bumped {
+                piece,
+                into: Bump::Piece(into),
+                pos: t.piece(piece).unwrap().pos,
+            })
+            .collect();
+        for e in (end + 1..=t.seq()).rev() {
+            go(&mut t, &f, &undo_intent(e));
+        }
+        go(&mut t, &f, &undo_intent(end));
+        let tick = t.seq() + 1;
+        let close = Event {
+            seq: tick,
+            ..t.log()[n].clone()
+        };
+        *t.tick_bumps.borrow_mut() = Some(TickBumps {
+            tick,
+            kinds: kinds.clone(),
+            players,
+        });
+        let mut fresh = vec![close];
+        fresh.extend((tick + 1..).zip(kinds).map(|(seq, kind)| Event {
+            v: kind.version(),
+            seq,
+            kind,
+        }));
+        t.take(&fresh).unwrap();
+        (t, fresh)
+    }
+
     fn texts(rows: &[Row]) -> Vec<&str> {
         rows.iter().map(|r| r.text.as_str()).collect()
     }
@@ -768,26 +801,23 @@ mod tests {
     /// Uma linha por peça de jogador, e uma só para as do Mestre, com o que abre. O histórico fica com todos.
     #[test]
     fn the_bumps_of_a_tick_share_lines() {
-        let (mut t, f) = crowd(46);
-        let (fresh, rows) = closed(&mut t, &f);
-        let first = fresh[0].seq;
+        let (t, fresh) = given(&[(1, 4), (2, 3), (2, 7), (3, 7), (4, 7)]);
+        let rows = t.rows(&fresh);
         assert_eq!(
-            texts(&rows),
+            texts(&rows)[1..],
             [
-                "Tick 5 fechado: 7 peça(s) andaram.",
-                "Por causa disso: a peça 1 esbarrou na peça 10 e parou em (461, 535).",
-                "Por causa disso: a peça 2 esbarrou nas peças 12 e 13 e parou em (610, 498).",
+                "Por causa disso: a peça 1 esbarrou na peça 4 e parou em (352, 300).",
+                "Por causa disso: a peça 2 esbarrou nas peças 3 e 7 e parou em (300, 550).",
                 "Por causa disso: peças do Mestre esbarraram 2 vezes no que o grupo não via.",
             ]
         );
         let seqs: Vec<u64> = rows.iter().flat_map(|r| r.seqs.clone()).collect();
-        assert_eq!(seqs, (first..first + 6).collect::<Vec<_>>());
-        assert_eq!(rows[3].seqs.len(), 2);
+        assert_eq!(seqs, fresh.iter().map(|e| e.seq).collect::<Vec<_>>());
         assert_eq!(
             rows[3].more,
             [
-                "A peça 8 esbarrou na peça 14 e parou em (587, 572).",
-                "A peça 9 esbarrou na peça 14 e parou em (624, 609)."
+                "A peça 3 esbarrou na peça 7 e parou em (669, 284).",
+                "A peça 4 esbarrou na peça 7 e parou em (300, 380)."
             ]
         );
         assert!(rows[..3].iter().all(|r| r.more.is_empty()));
@@ -795,8 +825,31 @@ mod tests {
             rows.iter().map(|r| r.because).collect::<Vec<_>>(),
             [false, true, true, true]
         );
-        // o Desfazer segue de um em um, e cada um diz de onde veio
-        for seq in (first + 1..first + 6).rev() {
+    }
+
+    /// O motor de verdade: os quatro corredores, e o Desfazer de um em um, cada um dizendo de onde veio.
+    #[test]
+    fn the_engine_gives_the_bumps_of_the_tick() {
+        let (mut t, f) = lanes(46);
+        let (fresh, rows) = closed(&mut t, &f);
+        let first = fresh[0].seq;
+        assert_eq!(
+            rows.iter().map(|r| r.seqs.clone()).collect::<Vec<_>>(),
+            [
+                vec![first],
+                vec![first + 1],
+                vec![first + 2],
+                vec![first + 3, first + 4]
+            ]
+        );
+        for (row, said) in rows[1..].iter().zip([
+            "a peça 1 esbarrou na peça 10 e",
+            "a peça 2 esbarrou na peça 12 e",
+            "peças do Mestre esbarraram 2 vezes",
+        ]) {
+            assert!(row.text.contains(said), "{}", row.text);
+        }
+        for seq in (first + 1..first + 5).rev() {
             assert_eq!(t.link(seq).unwrap().cause, first);
             let said = format!("Ele veio por causa do evento {first}, que se desfaz depois.");
             assert!(t.undo_preview().0.ends_with(&said));
@@ -813,7 +866,7 @@ mod tests {
     /// vem depois dos esbarrões tem a sua.
     #[test]
     fn the_owner_is_the_one_before_the_tick() {
-        let (mut t, f) = crowd(46);
+        let (mut t, f) = lanes(46);
         let n = t.log().len();
         let mut other = t.clone();
         go(&mut other, &f, &close_tick_intent());
@@ -821,55 +874,38 @@ mod tests {
         let fresh = other.log()[n..].to_vec();
         t.take_fresh(fresh.clone()).unwrap();
         let rows = t.rows(&fresh);
-        assert_eq!(
-            texts(&rows)[2..],
-            [
-                "Por causa disso: a peça 2 esbarrou nas peças 12 e 13 e parou em (610, 498).",
-                "Por causa disso: peças do Mestre esbarraram 2 vezes no que o grupo não via.",
-                "Peça 2 tirada.",
-            ]
-        );
+        assert_eq!(rows.len(), 5);
+        assert!(rows[2].text.contains("a peça 2 esbarrou na peça 12 e"));
+        assert_eq!(rows[3].seqs.len(), 2);
+        assert_eq!(rows[4].text, "Peça 2 tirada.");
     }
 
     /// Dois Ticks com esbarrões: cada um com os seus, em qualquer ordem de pergunta.
     #[test]
     fn the_bumps_of_two_ticks_do_not_mix() {
-        let (mut t, f) = crowd(47);
+        let (mut t, f) = lanes(47);
         assert_eq!(t.link(31).unwrap().cause, 30);
         let (fresh, _) = closed(&mut t, &f);
-        assert!(fresh.len() > 1);
+        assert_eq!(fresh.len(), 5);
         for e in &fresh[1..] {
             assert_eq!(t.link(e.seq).unwrap().cause, fresh[0].seq);
         }
         assert_eq!(t.link(31).unwrap().cause, 30);
     }
 
-    /// O esbarrou da peça sem ordem é do Tick; o mesmo, repetido depois, é de outra intenção.
+    /// O esbarrou da peça sem ordem é do Tick, se o motor o dá; o mesmo, repetido depois, é de outra intenção.
     #[test]
     fn the_bump_of_a_piece_without_order_belongs_to_the_tick() {
-        let (mut t, f) = at(46);
-        let there = Point::new(600, 550).unwrap();
-        go(&mut t, &f, &reposition_intent(2, there));
-        let new = [(11, 25, (670, 640), true), (12, 25, (640, 600), true)];
-        enter(&mut t, &f, &new);
-        walk(&mut t, &f, 11, (600, 545));
-        walk(&mut t, &f, 12, (585, 550));
-        assert!(!t.board().orders().contains(2));
-        let (fresh, rows) = closed(&mut t, &f);
-        assert_eq!(
-            texts(&rows),
-            [
-                "Tick 5 fechado: 2 peça(s) andaram.",
-                "Por causa disso: a peça 2 esbarrou na peça 12 e parou em (600, 550).",
-            ]
-        );
+        let (mut t, fresh) = given(&[(2, 3), (6, 4)]);
+        assert!(!t.board().orders().contains(6));
+        assert_eq!(t.link(fresh[2].seq).unwrap().cause, fresh[0].seq);
         let again = Event {
             seq: t.seq() + 1,
-            ..fresh[1].clone()
+            ..fresh[2].clone()
         };
         t.take(std::slice::from_ref(&again)).unwrap();
         assert_eq!(t.link(again.seq), None);
-        assert_eq!(t.rows(&[fresh[1].clone(), again]).len(), 2);
+        assert_eq!(t.rows(&[fresh[2].clone(), again]).len(), 2);
     }
 
     /// Muitos numa peça de jogador só: a linha conta e abre. As portas vêm depois das peças.

@@ -89,7 +89,7 @@
 //                   caminho: os dois avisos na mesma resposta, o texto como texto (nada de HTML), as três peças em
 //                   destaque no mapa e o Esc que o tira; o Desfazer que diz a consequência e a causa, e a recusa de
 //                   desfazer a causa antes ("desfaça antes: ...");
-//   esbarrões       um Tick com cinco esbarrões: uma linha por peça de jogador, e uma só para as do Mestre, que abre no
+//   esbarrões       um Tick com quatro esbarrões: uma linha por peça de jogador, e uma só para as do Mestre, que abre no
 //                   clique e no teclado, sem mandar nada à mesa, e continua aberta quando o registro cresce;
 //   rede anotação   a função recebe o texto, o combate, a peça e o token; a rede que cai manda de novo; a anotação
 //                   de outra tela aparece ao abrir o painel; a resposta com `avisos: null` mostra o aviso discreto, e
@@ -144,16 +144,18 @@ const FIXTURES = new URL('../../crates/centelha-grid/tests/fixtures/mesa/cenario
 /** Os passos do cenário das fixtures, em ordem: o JSON de cada um. */
 const STEPS = readdirSync(FIXTURES).filter((n) => n.endsWith('.json')).sort().map((n) => JSON.parse(readFileSync(new URL(n, FIXTURES), 'utf8')));
 
-/** A sala cheia da `[esbarrões]`, a mesma do teste nativo (`mesa/links.rs`, `crowd`): o corpo é o de teste, e só mudam o raio e o lugar. */
-const CROWD = [
-  { v: 1, tipo: 'reposicionar', peca: 1, destino: [460, 620] },
-  { v: 1, tipo: 'reposicionar', peca: 2, destino: [620, 440] },
-  ...[[8, 25, [560, 620]], [9, 25, [620, 620]], [10, 15, [500, 520]], [12, 25, [520, 460]], [13, 20, [680, 560]], [14, 10, [620, 500]]].flatMap(([peca, raio, pos]) => {
-    const corpo = { ...STEPS[4].intencao.corpo, pos, raio };
-    return [peca > 9 ? { v: 2, tipo: 'por_escondida', peca, corpo } : { v: 1, tipo: 'por', peca, corpo }, { v: 1, tipo: 'iniciativa', rolagens: [{ peca, iniciativa: 30, d6: 6 }] }];
+/** Os quatro corredores da `[esbarrões]`, os mesmos do teste nativo (`mesa/links.rs`, `lanes`): em cada um, uma inimiga que
+ * o grupo não vê está parada no caminho da que anda. */
+const LANES = [
+  { v: 1, tipo: 'reposicionar', peca: 1, destino: [560, 450] },
+  { v: 1, tipo: 'reposicionar', peca: 2, destino: [560, 600] },
+  ...[[8, 1, [560, 750]], [9, 1, [560, 900]], [10, 1, [680, 450]], [12, 1, [680, 600]], [13, 0, [680, 750]], [14, 0, [680, 900]]].map(([peca, lado, pos]) => {
+    const corpo = { ...STEPS[4].intencao.corpo, pos, lado };
+    return peca > 9 ? { v: 2, tipo: 'por_escondida', peca, corpo } : { v: 1, tipo: 'por', peca, corpo };
   }),
+  { v: 1, tipo: 'iniciativa', rolagens: [8, 9].map((peca) => ({ peca, iniciativa: 30, d6: 6 })) },
   ...Array(3).fill({ v: 1, tipo: 'fechar_tick' }),
-  ...[1, 2, 8, 9, 10, 12, 13, 14].map((peca) => ({v: 1, tipo: 'ordem', peca, ordem: {tipo: 'ir', destino: [600, 550], passo: 250, salto: false}})),
+  ...[[1, 450], [2, 600], [8, 750], [9, 900]].map(([peca, y]) => ({ v: 1, tipo: 'ordem', peca, ordem: { tipo: 'ir', destino: [800, y], passo: 250, salto: false } })),
 ];
 
 /** O hash do estado depois do passo `n`: o da última resposta até ele que tem hash. */
@@ -872,8 +874,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
   };
 
   if (viewer === 'esbarrões') {
-    // a sala cheia depois do passo 46: as peças 1 e 2, de jogador, a 8 e a 9, do Mestre e à vista, e quatro que o grupo
-    // não vê, todas com ordem para o mesmo ponto. O Tick dá cinco esbarrões, e o registro, três linhas
+    // as peças 1 e 2, de jogador, e a 8 e a 9, do Mestre e à vista, cada uma barrada por uma que o grupo não vê. O Tick dá
+    // quatro esbarrões, e o registro, três linhas
     const page = await openStep(46);
     if (!page) return '';
     const model = await ev(page, STATE);
@@ -883,20 +885,21 @@ async function runCombatPart(env, rel, ctx, viewer) {
       const reply = JSON.parse((await ev(page, STATE)).respostas.at(-1));
       if (!reply.eventos) problem(`a mesa recusou ${JSON.stringify(intent)}: ${JSON.stringify(reply)}`);
     };
-    for (const i of CROWD) await send(i);
+    for (const i of LANES) await send(i);
     const before = await ev(page, STATE);
     const drawn = (await logRows(page)).length;
     await press(page, 'mesa-tick');
     await settle(page);
     const s = await ev(page, STATE);
-    if (s.seq !== before.seq + 6 || s.hashRefeito !== s.hash) problem(`o Tick deu ${s.seq - before.seq} eventos, e não 6`);
+    if (s.seq !== before.seq + 5 || s.hashRefeito !== s.hash) problem(`o Tick deu ${s.seq - before.seq} eventos, e não 5`);
     const rows = (await logRows(page)).slice(drawn);
     const because = (t) => ({ t: `Por causa disso: ${t}`, porCausa: true, aviso: false });
-    const inside = ['A peça 8 esbarrou na peça 14 e parou em (587, 572).', 'A peça 9 esbarrou na peça 14 e parou em (624, 609).'];
+    // onde cada uma parou, pelo estado: a conta é do motor
+    const stop = (id) => s.pecas.find((p) => p.id === id).pos.join(', ');
+    const inside = [[8, 13], [9, 14]].map(([a, b]) => `A peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`);
     const want = [
-      { t: 'Tick 5 fechado: 7 peça(s) andaram.', porCausa: false, aviso: false },
-      because('a peça 1 esbarrou na peça 10 e parou em (461, 535).'),
-      because('a peça 2 esbarrou nas peças 12 e 13 e parou em (610, 498).'),
+      { t: 'Tick 5 fechado: 4 peça(s) andaram.', porCausa: false, aviso: false },
+      ...[[1, 10], [2, 12]].map(([a, b]) => because(`a peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`)),
       because(`peças do Mestre esbarraram 2 vezes no que o grupo não via.${inside.join('')}`),
     ];
     if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`o registro do Tick: ${JSON.stringify(rows)}`);
@@ -917,7 +920,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     await is('depois do Desfazer', true);
     if ((await logRows(page)).length !== drawn + 5) problem('o Desfazer não pôs uma linha só no registro');
-    return `cinco esbarrões em três linhas, do passo ${model.seq}`;
+    return `quatro esbarrões em três linhas, do passo ${model.seq}`;
   }
 
   if (viewer === 'anotação') {
