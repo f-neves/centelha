@@ -1053,6 +1053,24 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const at = await board();
     if (!(await choose(page, 2))) return '';
     if ((await board()) !== at) problem(`escolher a peça tirou o tabuleiro do lugar: ${at} virou ${await board()}`);
+    // nem numa janela mais estreita, onde a barra quebra de outro jeito
+    for (const width of [1024, 768, 600, 420, 375]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await back(page);
+      if ((await ev(page, STATE)).escolhida !== 2) { problem(`em ${width} px a peça se soltou sozinha`); break; }
+      const at = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.y + scrollY, r.height].join(); })()");
+      const cut = await ev(page, "(() => { const e = document.getElementById('mesa-escolhida'), b = document.getElementById('mesa-soltar').getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(); return e.scrollHeight > e.clientHeight + 1 || b.bottom > q.bottom + 1 || b.right > q.right + 1; })()");
+      if (cut) problem(`em ${width} px o rótulo da peça escolhida sai cortado`);
+      const held = await at();
+      await press(page, 'mesa-soltar');
+      await frame(page);
+      if (!(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`em ${width} px a peça não se soltou`);
+      if ((await at()) !== held) problem(`em ${width} px soltar a peça tirou o tabuleiro do lugar: ${held} virou ${await at()}`);
+      // a escolha volta na largura de sempre: numa janela estreita a peça pode ficar fora do quadro
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await back(page);
+      if (!(await choose(page, 2))) return '';
+    }
     if ((await label()) !== 'Escolhida: Peça 2 · Beto · entra no Tick 2.') problem(`o rótulo de quem não entrou: ${JSON.stringify(await label())}`);
     // a fita já mostra a entrada: a coluna do nome fica sem ela, e nada sai cortado
     const rows = JSON.parse(await ev(page, "JSON.stringify([...document.querySelectorAll('#mesa-fita th.fita-quem')].map((e) => [e.textContent, e.scrollWidth > e.clientWidth]))"));
@@ -1124,8 +1142,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await frame(page);
     const turned = JSON.parse(await where());
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    // quantos pixels o ponto anda depende da altura do tabuleiro: 25 já é giro, e não tremor
-    if (far(turned, start) < 25) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
+    // quantos pixels o ponto anda depende da altura do tabuleiro: um vinte avos dela já é giro, e não tremor
+    const tall = await ev(page, "document.getElementById('mesa-tela').getBoundingClientRect().height");
+    if (far(turned, start) < tall / 20) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
     // a roda, depois de soltar o botão: também fica guardada
     const span = async () => { const [a, b] = await ev(page, '[centelhaMesa.tela(300, 300), centelhaMesa.tela(600, 300)]').then((v) => v.map((t) => JSON.parse(t))); return far(a, b); };
     const wide = await span();
@@ -1435,8 +1454,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // a resposta basta: o aviso do canal deste se perde
     mock.failEnd('calado');
     await press(page, 'mesa-encerrar');
+    // o botão diz que espera, do clique à resposta
+    await ev(page, "(() => { const b = document.getElementById('mesa-encerrar'); window.__textos = []; new MutationObserver(() => window.__textos.push(b.textContent)).observe(b, { childList: true, characterData: true, subtree: true }); })()");
     await press(page, 'mesa-encerrar-sim');
     if ((await asking()) || !(await becomes(true))) problem('encerrar pela tela não a fechou');
+    if ((await ev(page, 'window.__textos'))[0] !== 'Encerrando…') problem(`com o pedido no ar, o botão passou por ${JSON.stringify(await ev(page, 'window.__textos'))}`);
     if ((await label()) !== 'Reabrir o combate') problem(`encerrado, o botão diz ${JSON.stringify(await label())}`);
     if ((await lines()).length !== before + 1 || (await lines()).at(-1) !== 'O combate está encerrado: nada se grava nele até reabrir.') problem(`o registro ao encerrar: ${JSON.stringify((await lines()).slice(before))}`);
     // o teto: a frase, e continua encerrado
