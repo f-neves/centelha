@@ -373,6 +373,8 @@ fn recorded() -> Value {
         .iter()
         .map(|(name, ask)| json!({"nome": name, "pedido": ask, "resposta": t.answer(ask)}))
         .collect();
+    // a leitura do banco vem pelo número da peça
+    t.list.sort_by_key(|p| p["peca"].as_u64());
     let rows: Vec<&Value> = t.sheets.iter().map(|s| &s.row).collect();
     json!({"v": 1, "partida": from, "fichas": rows, "respostas": answers, "lista": t.list})
 }
@@ -401,8 +403,8 @@ fn the_answers_the_screen_uses_come_from_the_engine() {
             assert!(!reply["frase"].as_str().unwrap().is_empty(), "{name}");
         }
     }
-    let marked = &now["lista"].as_array().unwrap().last().unwrap();
-    assert_eq!(marked["nome"], MARKUP);
+    let list = now["lista"].as_array().unwrap();
+    let marked = list.iter().find(|p| p["nome"] == MARKUP).unwrap();
     let numbers = &marked["numeros"];
     assert_eq!(numbers["ataques"][0]["nome"], MARKUP);
     assert_eq!(
