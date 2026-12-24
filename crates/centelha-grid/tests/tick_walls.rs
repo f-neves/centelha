@@ -436,7 +436,16 @@ fn the_stop_midway_is_out_of_the_wall() {
     // a peça parada em (190, -40) barra a peça 1 rente ao muro: o ponto exato da parada está livre, e o arredondado
     // (239, -23) entraria nele
     let walls = [wall((0, 0), (220, 0), 10)];
-    let bodies = BTreeMap::from([(1, token(300, 20, 0)), (2, token(190, -40, 0))]);
+    let bodies = BTreeMap::from([
+        (1, token(300, 20, 0)),
+        (
+            2,
+            Body {
+                side: 1,
+                ..token(190, -40, 0)
+            },
+        ),
+    ]);
     let orders = BTreeMap::from([(1, go(20, -180, 300))]);
     assert!(!dry(25, p(239, -23), &walls));
     let out = tick(&bodies, &orders, &walls);
