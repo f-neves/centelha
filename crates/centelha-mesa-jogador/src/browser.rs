@@ -87,6 +87,7 @@ async fn start(session: BrowserSession) {
         Err(Closed::Mismatch) => screen::show_notice(
             "O combate não abriu: o que o servidor mandou não bate com o que ele guardou. Recarregue a página.",
         ),
+        Err(Closed::Old) => screen::old_page(true),
         Err(Closed::Why(text)) => screen::show_notice(&text),
     }
 }
@@ -119,10 +120,8 @@ impl Player {
 
     /// Manda o gesto da tela. O que ele muda chega pelo canal; se demora, a tela pergunta uma vez e segue.
     fn play(self: Rc<Self>, id: String, intent: String) {
-        if self.follower.torn() {
-            screen::settle(Some(
-                "O mapa da mesa mudou: espere um instante e faça de novo.",
-            ));
+        if let Some(why) = self.follower.held() {
+            screen::settle(Some(why));
             return;
         }
         let n = self.plays.get() + 1;
@@ -144,15 +143,17 @@ impl Player {
         spawn_local(async move {
             let luck = js_sys::Math::random();
             let line = |t: &str| screen::refusal(t);
-            let wanted = || self.pending.get() == Some(n);
+            let waiting = || self.pending.get() == Some(n);
+            // o aviso da página antiga pode chegar entre um pedido e a repetição dele
+            let wanted = || waiting() && !self.follower.old();
             let played = play(self.follower.session(), &id, &intent, luck, &wanted).await;
             // a tela já desistiu deste: se ele valeu, a mudança chega como as outras
-            if !wanted() {
+            if !waiting() {
                 return;
             }
             self.pending.set(None);
             match played {
-                Played::Dropped => {}
+                Played::Dropped => screen::settle(self.follower.held()),
                 Played::Done if self.follower.at() != before => screen::settle(None),
                 Played::Done => {
                     self.expecting.set(Some(n));
@@ -208,9 +209,14 @@ impl Host for Player {
             }
         });
         spawn_local(async move {
-            let trouble = match self.follower.catch_up(&|| self.show()).await {
+            let out = self.follower.catch_up(&|| self.show()).await;
+            // a rede que cai depois não tira o aviso: só a tela em dia tira
+            if matches!(out, Outcome::Old | Outcome::Fine) {
+                screen::old_page(out == Outcome::Old);
+            }
+            let trouble = match out {
                 Outcome::Busy => return,
-                Outcome::Fine => None,
+                Outcome::Fine | Outcome::Old => None,
                 Outcome::Failed(why) => Some(format!("O combate não está em dia: {why}.")),
                 Outcome::Broken => Some(BROKEN.to_owned()),
             };

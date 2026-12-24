@@ -168,7 +168,7 @@ impl FakeServer {
                 Err(e) => error_json("erro_interno", &e),
             },
             Ok(Reply::Refused { .. }) => raw,
-            Err(e) => error_json("erro_interno", &e),
+            Err(e) => error_json("erro_interno", &e.to_string()),
         };
         s.answered.push((id.to_owned(), reply.clone()));
         reply
