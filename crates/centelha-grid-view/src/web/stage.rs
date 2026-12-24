@@ -446,14 +446,28 @@ impl Stage {
         }
     }
 
+    /// Quem pede menos movimento ao sistema (`prefers-reduced-motion`) não vê as peças andarem: elas já aparecem onde ficam.
+    fn still(&self) -> bool {
+        let query = self.win.match_media("(prefers-reduced-motion: reduce)");
+        query.ok().flatten().is_some_and(|m| m.matches())
+    }
+
     /// Troca a cena pela nova; quem está em `walks` anda na tela pelo caminho dado, de onde estava.
     pub(super) fn replace(
         &mut self,
         mut scene: Scene,
         ids: Vec<u32>,
-        walks: Vec<Walk>,
+        mut walks: Vec<Walk>,
         doors_changed: bool,
     ) {
+        if !walks.is_empty() && self.still() {
+            walks.clear();
+            self.scene.path.clear();
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&[], 0);
+            }
+            self.route_dirty = true;
+        }
         for w in &walks {
             if let Some(&from) = w.via.first() {
                 let foot = scene.foot(from);
