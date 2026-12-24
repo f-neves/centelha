@@ -1,0 +1,149 @@
+[
+  {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "ficha": {
+      "raca": "humano",
+      "corpo": {
+        "altura": 1.78,
+        "massa": 74
+      },
+      "atributos": {
+        "raciocinio": 3,
+        "destreza": 4,
+        "forca": 3,
+        "vigor": 3
+      },
+      "habilidades": {
+        "prontidao": 2,
+        "atletismo": 2
+      },
+      "equipamento": {}
+    },
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000102",
+    "ficha": {
+      "raca": "halfling",
+      "atributos": {
+        "raciocinio": 2,
+        "destreza": 4,
+        "forca": 1,
+        "vigor": 2
+      },
+      "habilidades": {
+        "prontidao": 3
+      },
+      "equipamento": {}
+    },
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000103",
+    "ficha": {
+      "raca": "elfo",
+      "corpo": {
+        "altura": 1.62
+      },
+      "atributos": {
+        "raciocinio": 3,
+        "destreza": 4,
+        "forca": 2,
+        "vigor": 2
+      },
+      "habilidades": {
+        "prontidao": 3
+      },
+      "equipamento": {}
+    },
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000104",
+    "ficha": [],
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000105",
+    "ficha": {
+      "raca": "elfo",
+      "atributos": {
+        "raciocinio": 2.5,
+        "destreza": 3
+      }
+    },
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000106",
+    "ficha": {
+      "raca": "elfo",
+      "notas": ""
+    },
+    "letras": 614400
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000107",
+    "ficha": {
+      "raca": "humano",
+      "atributos": {
+        "destreza": 3
+      }
+    },
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000108",
+    "ficha": {
+      "raca": "humano",
+      "atributos": {
+        "raciocinio": 3,
+        "destreza": 40,
+        "forca": 3
+      }
+    },
+    "letras": null
+  },
+  {
+    "id": "00000000-0000-4000-8000-000000000109",
+    "ficha": {
+      "raca": "humano",
+      "corpo": {
+        "altura": 1.7,
+        "massa": 70
+      },
+      "atributos": {
+        "raciocinio": 2,
+        "destreza": 3,
+        "forca": 2,
+        "vigor": 2
+      },
+      "habilidades": {
+        "prontidao": 1
+      },
+      "equipamento": {
+        "conjuntos": [
+          {
+            "ativo": true,
+            "maoHabil": {
+              "ref": "a:adaga",
+              "item": {
+                "origem": "adaga",
+                "nome": "<script>alert(1)</script>",
+                "tipo": "arma",
+                "arma": {
+                  "classe": "haste",
+                  "ticks": 6,
+                  "dado": 1,
+                  "danoBonus": -2,
+                  "tipoDano": "perfurante"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "letras": null
+  }
+]

@@ -82,6 +82,12 @@ fn a_new_map_is_stored_and_the_combat_opens_on_it() {
     ]);
     assert_eq!(got.unwrap(), "c1");
     assert_eq!(asked.len(), 3);
+    // só os mapas desta mesa, com este nome: o de outra mesa abriria o combate no mapa dela, ou seria recusado
+    let filters = asked[0].url.split_once('?').unwrap().1;
+    assert_eq!(asked[0].method, Method::Get);
+    for want in ["mesa_id=eq.m1", "nome=eq.Sala"] {
+        assert!(filters.split('&').any(|f| f == want), "{filters}");
+    }
     let body: Value = serde_json::from_str(asked[1].body.as_deref().unwrap()).unwrap();
     assert_eq!(
         body,
@@ -126,6 +132,10 @@ fn each_failure_says_whether_the_combat_may_exist() {
         Some((413, json!({ "code": "PT413", "message": "mapas_demais" }))),
     ]);
     assert!(!maps.maybe && maps.text.contains("máximo de mapas"));
+    // o mapa que entrou sem `id` não abre nada, e a função nem é chamada
+    let (no_id, asked) = open(&[Some((200, json!([]))), Some((201, json!({}))), opened()]);
+    assert!(!no_id.unwrap_err().maybe);
+    assert_eq!(asked.len(), 2);
     // com o pedido na função, a queda e a falha dela deixam a dúvida
     assert!(fail(&[there(), None]).maybe);
     assert!(fail(&[there(), Some((500, json!({ "erro": "erro_interno" })))]).maybe);
@@ -140,7 +150,8 @@ fn each_failure_says_whether_the_combat_may_exist() {
     ]);
     assert_eq!(engine.text, "O combate não abriu. O mapa não vale.");
     for (status, code, says) in [
-        (413, "combates_demais", "máximo de combates"),
+        (413, "combates_demais", "contando os encerrados"),
+        (422, "outra_coisa", "não aceitou abrir"),
         (404, "mapa_inexistente", "Só o Mestre"),
         (401, "jwt_invalido", "sessão"),
     ] {

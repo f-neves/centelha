@@ -308,6 +308,27 @@ pub(super) const READY_MAPS: &[ReadyMap] = &[
     },
 ];
 
+/// O bloco dos combates: o formulário que abre um novo num dos mapas prontos, a lista e a fala dos botões.
+fn combats_block() -> impl IntoView {
+    view! {
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
+            <form id="combate-novo" class="cb-novo">
+                <label for="combate-mapa">"Mapa"</label>
+                <select id="combate-mapa">
+                    {READY_MAPS
+                        .iter()
+                        .map(|m| view! { <option value=m.id>{format!("{}: {}", m.name, m.about)}</option> })
+                        .collect_view()}
+                </select>
+                <button id="combate-abrir" class="btn mini" type="submit" disabled>"Abrir combate novo"</button>
+            </form>
+            <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
+            <p id="combates-fala" class="nota-mini" role="status"></p>
+        </section>
+    }
+}
+
 /// O corpo do Escudo (`mesa.astro`, sem o "Em cena" e sem os relógios): o grupo, o resumo do que os jogadores
 /// veem com o painel que o ajusta (o diálogo do `MesaCab.astro`), os ganchos, as notas, o rolador compacto (a ilha
 /// do rolador) e a Referência relâmpago (`reference`, o miolo que o gerador monta de `regras.json`). As caixas
@@ -324,21 +345,7 @@ fn shield_body(reference: String) -> impl IntoView {
             <div id="grupo-faixa" class="grupo-faixa"><p class="vazio">"Carregando o grupo…"</p></div>
         </section>
 
-        <section class="bloco">
-            <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
-            <form id="combate-novo" class="cb-novo">
-                <label for="combate-mapa">"Mapa"</label>
-                <select id="combate-mapa">
-                    {READY_MAPS
-                        .iter()
-                        .map(|m| view! { <option value=m.id>{format!("{}: {}", m.name, m.about)}</option> })
-                        .collect_view()}
-                </select>
-                <button id="combate-abrir" class="btn mini" type="submit" disabled>"Abrir combate novo"</button>
-            </form>
-            <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
-            <p id="combates-fala" class="nota-mini" role="status"></p>
-        </section>
+        {combats_block()}
 
         <div class="escudo-baixo">
             <div class="eb-col">

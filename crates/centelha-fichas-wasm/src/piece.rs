@@ -166,7 +166,8 @@ pub struct PieceNumbers {
     pub height: u32,
     /// A ficha não diz a altura, e entrou a da Raça ([`height_of`]).
     pub assumed_height: bool,
-    /// O enxame: a altura e o alcance da fonte são os de um indivíduo só.
+    /// O enxame: a altura e o alcance da fonte são os de um indivíduo só. Ele ataca ocupando o espaço do alvo
+    /// (combate.md, "Enxame"), e não precisa de alcance: o que falta sai zero.
     pub swarm: bool,
     /// O peso que levanta acima da cabeça, em quilos inteiros (para baixo).
     pub overhead_lift: u32,
@@ -521,6 +522,7 @@ fn to_json(n: &PieceNumbers) -> Value {
             "recarga": a.line.is_some_and(|l| l.reload),
             "alcance": a.reach.ok(),
             "teto": a.flurry_cap,
+            "no_espaco": n.swarm && a.reach != Err(WithoutReach::Ranged),
         })
     });
     json!({

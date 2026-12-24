@@ -552,7 +552,11 @@ fn the_ancestry_gives_the_height_and_the_base_the_sheet_lacks() {
             .unwrap_or("");
         let expected = band(section).unwrap_or_else(|| {
             without_band.push(id);
-            DEFAULT_HEIGHT_CM
+            if id == "meio-orc" {
+                185
+            } else {
+                DEFAULT_HEIGHT_CM
+            }
         });
         v["raca"] = json!(id);
         let n = ask(&v);
@@ -566,6 +570,8 @@ fn the_ancestry_gives_the_height_and_the_base_the_sheet_lacks() {
         assert_eq!(n["raio"], radius, "{id}");
     }
     assert_eq!(without_band, ["humano", "meio-orc"]);
+    // sem faixa no livro, o meio-orc tem a que o autor deu
+    assert_eq!(height_of("meio-orc"), 185);
     // a Raça que não existe
     v["raca"] = json!("nenhuma");
     let n = ask(&v);
