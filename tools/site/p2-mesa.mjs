@@ -332,7 +332,8 @@ function addRoutes(fakeAuth) {
     const { p_mesa: table } = JSON.parse(entry.body);
     if (table === MASTER_TABLE) return { json: [] };
     if (table !== PLAYER_TABLE) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
-    return { json: [{ id: COMBAT(1), nome: LONG_NAME, desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: `Z${LONG_NAME.slice(1)}`, desde: '2026-12-21T12:30:00+00:00', encerrado: true }] };
+    if (sharedDown) return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'caiu' } };
+    return { json: [...sharedNew, { id: COMBAT(1), nome: LONG_NAME, desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: `Z${LONG_NAME.slice(1)}`, desde: '2026-12-21T12:30:00+00:00', encerrado: true }] };
   });
   // o Grupo: os colegas vistos por fora, o resumo gravado
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
@@ -618,6 +619,26 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   const seen = await ev(page, "[...document.querySelectorAll('#combates [data-combate]')].map((li) => [li.querySelector('b').textContent, li.querySelector('a').getAttribute('href'), li.querySelector('.cb-quando').textContent.endsWith(', encerrado'), li.querySelectorAll('button').length])");
   if (JSON.stringify(seen) !== JSON.stringify([[LONG_NAME, `${base}mesa/jogador/?id=${COMBAT(1)}`, false, 0], [`Z${LONG_NAME.slice(1)}`, `${base}mesa/jogador/?id=${COMBAT(3)}`, true, 0]])) problem(`os combates do grupo: ${JSON.stringify(seen)}`);
   await combatsFit(page, ev, problem, 'na aba Grupo');
+  // o Mestre mostra outro com o jogador noutra aba: a volta lê a lista de novo, uma vez, e o foco fica no link em que estava
+  const listed = () => calls.filter((c) => c.path === '/rest/v1/rpc/grid_combates_da_mesa').length;
+  const comeBack = () => ev(page, "(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); return true; })()");
+  const names = () => ev(page, "[...document.querySelectorAll('#combates [data-combate] b')].map((b) => b.textContent)");
+  await ev(page, `document.querySelector('#combates [data-combate="${COMBAT(1)}"] a').focus()`);
+  sharedNew = [{ id: COMBAT(5), nome: 'O <i>poço</i>', desde: '2026-12-24T12:30:00+00:00', encerrado: false }];
+  const reads = listed();
+  await comeBack();
+  await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 3", 5000).catch(() => problem('a volta à página não trouxe o combate novo'));
+  if ((await names())[0] !== 'O <i>poço</i>') problem(`a lista depois da volta: ${JSON.stringify(await names())}`);
+  if (listed() !== reads + 1) problem(`a volta à página leu a lista ${listed() - reads} vezes`);
+  if ((await ev(page, "document.activeElement?.closest('[data-combate]')?.dataset.combate")) !== COMBAT(1)) problem('a lista nova tirou o foco do link');
+  // a leitura que cai na volta deixa a lista como está
+  sharedDown = true;
+  await comeBack();
+  if (!(await waitUntil(() => listed() === reads + 2, 5000))) problem('a segunda volta não leu a lista');
+  await ev(page, 'new Promise((ok) => setTimeout(() => ok(true), 300))');
+  if ((await names()).length !== 3) problem(`a leitura que caiu mexeu na lista: ${JSON.stringify(await names())}`);
+  sharedDown = false;
+  for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_combates_da_mesa/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   // nem de passagem pelo Escudo ele pede os combates do Mestre
   const asked = calls.slice(before).filter((c) => /grid_(combates_do_mestre|encerrar_|mostrar_)/.test(c.path)).map((c) => c.path);
   if (asked.length) problem(`o jogador pediu os combates do Mestre: ${asked}`);
@@ -675,6 +696,9 @@ async function combatsFit(page, ev, problem, where) {
   await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
 }
 let combatsDown = false;
+// a lista do grupo: o que o Mestre mostrou depois, e a leitura que cai
+let sharedNew = [];
+let sharedDown = false;
 // o mesmo mapa, guardado noutra mesa: o combate não pode abrir nele
 const MAPS = [{ id: '50000000-0000-4000-8000-000000000001', mesa_id: 'p2-mesa-9', nome: 'Corredor com duas salas', texto: readFileSync(new URL('../../crates/centelha-web/art/grid/mapas/corredor-com-duas-salas.json', import.meta.url), 'utf8') }];
 /** Quantos combates novos a função ainda abre: o último, sem responder que abriu. */
