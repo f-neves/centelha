@@ -151,6 +151,9 @@ function hashAt(n) {
 /** As entradas do pacote publicado: a sessão e a rede simuladas. As outras abrem um combate de teste, com o pacote de prova. */
 /** O que se diz quando a mesa manda algo que a página não conhece; no aviso, o botão vem junto. */
 const OLD_PAGE = 'Esta página é mais antiga que a mesa: recarregue para continuar.';
+/** O que o aviso acrescenta quando volta logo depois de recarregar. */
+const AGAIN = ' Se o aviso voltar, espere alguns minutos e recarregue de novo.';
+const APART = 'O estado da tela não bate com o do servidor: recarregue a página.';
 const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
 /** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
 export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
@@ -1649,6 +1652,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (s.foraDePasso !== true || s.registro.at(-1) !== 'O estado da tela não bate com o do servidor: recarregue a página.') problem(`o hash errado: fora de passo ${s.foraDePasso}, registro ${JSON.stringify(s.registro.at(-1))}`);
+    if ((await notice(page)) !== `${APART}Recarregar`) problem(`o hash errado: o aviso é ${JSON.stringify(await notice(page))}`);
+    await stopped(page, 'o hash errado', APART);
     await away(page);
     return `${mock.beats} sinais, ${mock.joins.length} entradas`;
   }
@@ -1682,15 +1687,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (await ev(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')")) problem(`${why}: a tela abriu assim mesmo`);
       if (mock.joins.length) problem(`${why}: o canal foi aberto`);
     };
-    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
+    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, `${APART}Recarregar`);
     await wrong('o sistema desconhecido', 13, { system: 'xadrez' }, `${OLD_PAGE}Recarregar`);
-    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
+    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, `${APART}Recarregar`);
     return 'não abre';
   }
 
+  /** Depois do aviso nenhum gesto sai: nem pedido ao servidor, nem intenção na tela, e o registro repete a frase. */
+  const stopped = async (page, why, phrase) => {
+    const [calls, notes, was] = [mock.calls.length, mock.noteCalls.length + mock.nameCalls, await ev(page, STATE)];
+    await press(page, 'mesa-tick');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[16].intencao))})`);
+    await sleep(600);
+    const s = await ev(page, STATE);
+    if (mock.calls.length !== calls || mock.noteCalls.length + mock.nameCalls !== notes || s.intencoes.length !== was.intencoes.length) problem(`${why}: saiu pedido depois do aviso (${mock.calls.length - calls} na mesa, ${s.intencoes.length - was.intencoes.length} na tela)`);
+    if (s.registro.length !== was.registro.length + 2 || s.registro.at(-1) !== phrase) problem(`${why}: o gesto barrado diz ${JSON.stringify(s.registro.slice(-2))}`);
+  };
+
   if (viewer === 'rede página antiga') {
     const old = "(() => { const e = document.getElementById('mesa-aviso'); return !!e && !e.hidden && e.hasAttribute('data-antiga') ? e.textContent : null; })()";
-    const told = async (page, why) => { if (!(await until(page, `${old} === ${JSON.stringify(`${OLD_PAGE}Recarregar`)}`, 10000))) problem(`${why}: o aviso é ${JSON.stringify(await notice(page))}`); };
+    const told = async (page, why, more = '') => { if (!(await until(page, `${old} === ${JSON.stringify(`${OLD_PAGE}${more}Recarregar`)}`, 10000))) problem(`${why}: o aviso é ${JSON.stringify(await notice(page))}`); };
     // ao abrir: o histórico traz o evento que a página não tem, e o botão recarrega
     mock = fakeMesa.combat(NET_ID, 13);
     mock.newer();
@@ -1701,6 +1717,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (opened() !== 1) problem(`ao abrir: ${opened()} leituras`);
     await ev(page, "document.querySelector('#mesa-aviso button').click()");
     if (!(await wait(() => opened() === 2))) problem('o botão não recarregou a página');
+    await told(page, 'depois de recarregar', AGAIN);
     await away(page);
     // pelo canal, com o combate aberto: o aviso não tira o tabuleiro do lugar, e o registro diz uma vez só, com o pulso
     page = await openNet(13, { fast: true });
@@ -1714,6 +1731,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let s = await ev(page, STATE);
     if (s.registro.filter((l) => l === OLD_PAGE).length !== 1 || s.registro.some((l) => /perdeu eventos|não abriu/.test(l))) problem(`pelo canal: o registro termina em ${JSON.stringify(s.registro.slice(-3))}`);
     if (s.hash !== hash) problem('pelo canal: o estado da tela mudou');
+    await stopped(page, 'pelo canal', OLD_PAGE);
     if ((await at()) !== was) problem(`pelo canal: o aviso tirou o tabuleiro do lugar, de ${was} para ${await at()}`);
     // no telefone, o aviso cabe na janela
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
@@ -1738,6 +1756,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const now = s.pecas.find((p) => p.id === 3);
     if (s.registro.at(-1) !== OLD_PAGE || s.registro.some((l) => l.startsWith('Sem resposta'))) problem(`na resposta: o registro termina em ${JSON.stringify(s.registro.slice(-2))}`);
     if (JSON.stringify(now.pos) !== JSON.stringify(before.pos) || s.esperando) problem(`na resposta: a peça 3 está em ${now.pos}, esperando: ${s.esperando}`);
+    // o mesmo clique de novo: a intenção de antes pode ter valido, e outra a repetiria
+    const gone = mock.calls.length;
+    await tap(page, spot);
+    await sleep(300);
+    if (mock.calls.length !== gone) problem(`na resposta: o clique repetido mandou ${mock.calls.length - gone} pedidos`);
+    await stopped(page, 'na resposta', OLD_PAGE);
     await away(page);
     return 'ao abrir, pelo canal e na resposta';
   }

@@ -540,6 +540,16 @@ fn json_string(v: &str) -> Option<String> {
 /// A resposta que ainda vai chegar: o corpo da resposta da função, ou o erro de transporte em texto.
 pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 
+/// As linhas do registro que dizem por que o gesto não saiu.
+pub const CLOSED: &str = "O combate está encerrado: nada se grava nele até reabrir.";
+pub const BUSY: &str = "A mesa ainda está respondendo: espere um instante e faça de novo.";
+
+/// Por que nenhum gesto sai agora, se é o caso. `stuck`: o que só recarregar resolve (a página antiga, o estado que não bate).
+/// Vem antes de tudo: a intenção de antes pode ter valido sem a tela saber, e outra a repetiria.
+pub fn held(stuck: Option<&'static str>, closed: bool, busy: bool) -> Option<&'static str> {
+    stuck.or(closed.then_some(CLOSED)).or(busy.then_some(BUSY))
+}
+
 /// O transporte da mesa: manda a intenção (o texto exato, byte a byte, e o identificador do cliente, que faz a
 /// repetição devolver a mesma resposta) e recebe o corpo da resposta. O servidor de mentira das provas responde no navegador; o
 /// transporte de verdade fala com a função `mesa-intencao`.
@@ -914,6 +924,20 @@ pub(super) mod tests {
         match f.as_mut().poll(&mut cx) {
             std::task::Poll::Ready(v) => v,
             std::task::Poll::Pending => panic!("o transporte falso não respondeu na hora"),
+        }
+    }
+
+    /// O que só recarregar resolve segura todo gesto, e vem antes do resto: ele não passa quando a mesa responde ou reabre.
+    #[test]
+    fn nothing_leaves_a_screen_that_only_a_reload_fixes() {
+        use crate::unread::{APART, OLD_PAGE};
+        assert_eq!(held(None, false, false), None);
+        assert_eq!(held(None, false, true), Some(BUSY));
+        assert_eq!(held(None, true, true), Some(CLOSED));
+        for why in [OLD_PAGE, APART] {
+            for (closed, busy) in [(false, false), (true, false), (false, true), (true, true)] {
+                assert_eq!(held(Some(why), closed, busy), Some(why));
+            }
         }
     }
 

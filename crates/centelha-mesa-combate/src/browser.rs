@@ -61,7 +61,11 @@ async fn start_real() {
         return;
     };
     let table = match load(&remote).await {
-        Ok(t) => t,
+        Ok(Some(t)) => t,
+        Ok(None) => {
+            screen::apart();
+            return;
+        }
         Err(Unread::Old) => {
             screen::old_page();
             return;
@@ -95,8 +99,8 @@ async fn start_real() {
 }
 
 /// O combate pelo banco: o estado de agora, o mapa e todos os eventos, refeitos pelo `replay` do motor. O hash do
-/// estado refeito tem de ser o que o banco guardou.
-async fn load(remote: &Real) -> Result<Table, Unread> {
+/// estado refeito tem de ser o que o banco guardou: se não é, nada.
+async fn load(remote: &Real) -> Result<Option<Table>, Unread> {
     let opened = remote.open().await?;
     let mode = match opened.system.as_str() {
         "pgr" => Mode::Pgr,
@@ -108,10 +112,8 @@ async fn load(remote: &Real) -> Result<Table, Unread> {
     let events = remote.events_since(0).await?;
     let table = Table::open(&map, mode, &format!("[{}]", events.events.join(",")))?;
     // um evento que entrou entre as duas leituras muda o último número: aí não há o que conferir
-    if table.seq() == opened.seq && table.hash_text() != opened.hash {
-        return Err("o estado refeito pela tela não bate com o que o servidor guardou".into());
-    }
-    Ok(table)
+    let apart = table.seq() == opened.seq && table.hash_text() != opened.hash;
+    Ok((!apart).then_some(table))
 }
 
 // ------------------------------------------------------------ a tela como destino dos eventos

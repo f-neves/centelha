@@ -82,7 +82,7 @@ pub fn old_page(old: bool) {
         return;
     };
     if old {
-        super::tell_old_page(&doc, ids::NOTICE);
+        super::tell_reload(&doc, ids::NOTICE, crate::unread::OLD_PAGE);
     } else if let Some(e) = by_id(&doc, ids::NOTICE).filter(|e| e.has_attribute("data-antiga")) {
         let _ = e.remove_attribute("data-antiga");
         let _ = e.set_attribute("hidden", "");

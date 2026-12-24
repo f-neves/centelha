@@ -15,6 +15,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use centelha_grid_view::player::News;
+use centelha_grid_view::unread::OLD_PAGE;
 use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
 use centelha_mesa_jogador::open::open;
 use centelha_mesa_rede::session::{NO_CONNECTION, READ_MS, SESSION_OVER, TOO_LATE};
@@ -233,12 +234,21 @@ fn a_mesa_newer_than_the_page_is_told_apart_from_a_net_that_fails() {
         1
     ));
     let (f, s) = follow("44");
+    // o aviso de um lote que falta faz conferir, e o gesto sai
+    let missed = json!({ "a": 9_999, "h": "0000000000000000", "n": 0 });
+    assert_eq!((f.hear("lote", &missed), f.held()), (true, None));
     answer(&s, &[restart.clone(), ok(&newer)]);
     assert_eq!(catch_up(&f), Outcome::Old);
+    // daí em diante nenhum gesto sai, e o canal não faz abrir o combate de novo a cada aviso
+    assert!(f.old());
+    assert_eq!((f.hear("lote", &missed), f.held()), (false, Some(OLD_PAGE)));
     answer(&s, &[restart, None]);
     assert!(matches!(catch_up(&f), Outcome::Failed(_)));
+    assert_eq!(f.held(), Some(OLD_PAGE));
+    // a tela em dia de novo volta a mandar
     answer(&s, &[ok(&page(&[]))]);
     assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!((f.old(), f.held()), (false, None));
 }
 
 #[test]

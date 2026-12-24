@@ -320,18 +320,45 @@ fn by_id(doc: &Document, id: &str) -> Option<Element> {
     doc.get_element_by_id(id)
 }
 
-/// Avisa, no aviso `id` da página, que ela é mais antiga que a mesa, com o botão de recarregar. Diz se o aviso é novo.
+/// Quando a pessoa recarregou pelo aviso, para ele dizer mais se voltar logo; e por quanto tempo isso vale, em ms.
 #[cfg(feature = "mesa")]
-fn tell_old_page(doc: &Document, id: &str) -> bool {
+const RELOADED_KEY: &str = "centelha-recarregou";
+#[cfg(feature = "mesa")]
+const RELOADED_MS: f64 = 900_000.0;
+
+#[cfg(feature = "mesa")]
+fn session_store() -> Option<web_sys::Storage> {
+    web_sys::window()?.session_storage().ok()?
+}
+
+/// A pessoa recarregou pelo aviso há pouco.
+#[cfg(feature = "mesa")]
+fn just_reloaded() -> bool {
+    session_store()
+        .and_then(|s| s.get_item(RELOADED_KEY).ok()?)
+        .and_then(|t| t.parse::<f64>().ok())
+        .is_some_and(|t| js_sys::Date::now() - t < RELOADED_MS)
+}
+
+/// Prende à janela o aviso `id` da página com o que só recarregar resolve (`text`) e o botão. Diz se o aviso é novo.
+#[cfg(feature = "mesa")]
+fn tell_reload(doc: &Document, id: &str, text: &str) -> bool {
     let Some(e) = by_id(doc, id).filter(|e| !e.has_attribute("data-antiga")) else {
         return false;
     };
-    e.set_text_content(Some(crate::unread::OLD_PAGE));
+    e.set_text_content(Some(text));
+    if just_reloaded() {
+        let more = format!(" {}", crate::unread::OLD_PAGE_AGAIN);
+        let _ = e.append_with_str_1(&more);
+    }
     if let Ok(b) = doc.create_element("button") {
         let _ = b.set_attribute("type", "button");
         let _ = b.set_attribute("class", "btn mini");
         b.set_text_content(Some("Recarregar"));
         listen(b.as_ref(), "click", true, |_: web_sys::Event| {
+            if let Some(s) = session_store() {
+                let _ = s.set_item(RELOADED_KEY, &js_sys::Date::now().to_string());
+            }
             if let Some(w) = web_sys::window() {
                 let _ = w.location().reload();
             }

@@ -514,6 +514,12 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!box.rolada || box.x < 0 || Math.abs(box.y - 64) > 1 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso não fica no alto da janela: ${JSON.stringify(box)}`);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     if ((await note(page)) !== null) problem(`a página antiga: dois avisos, ${JSON.stringify(await note(page))}`);
+    // nenhum gesto sai depois do aviso, e a tela repete a frase
+    const mine = (await state(page)).pecas.find((p) => p.minha);
+    await tap(page, await seekPiece(page, mine.id));
+    await press(page, 'virar');
+    await tap(page, await seekGoal(page, `tela(${mine.pos[0] - 100}, ${mine.pos[1]})`));
+    if (!(await wait(async () => (await said(page)) === OLD_PAGE)) || c.plays.length) problem(`o gesto na página antiga: ${c.plays.length} pedidos, e a tela diz ${JSON.stringify(await said(page))}`);
     c.faults.push(...Array(200).fill('network'));
     if (!(await wait(async () => (await note(page)) === 'O combate não está em dia: sem conexão com a mesa.'))) problem(`sem rede, o aviso é ${JSON.stringify(await note(page))}`);
     if (!(await old())) problem('a rede que caiu tirou o aviso da página antiga');

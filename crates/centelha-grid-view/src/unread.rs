@@ -1,5 +1,5 @@
 //! O que o servidor mandou e a tela não lê. A leitura do motor é estrita: um tipo ou um campo novo é recusado. Aí quem está
-//! velha é a página, aberta antes de a mesa mudar, e recarregar resolve. O texto cortado e o grande demais são outra coisa.
+//! velha é a página, aberta antes de a mesa mudar, e recarregar resolve. O texto cortado é outra coisa.
 
 use std::fmt;
 
@@ -9,6 +9,13 @@ use centelha_grid::map::MapError;
 
 /// O que se diz quando a mesa manda algo que esta página ainda não conhece.
 pub const OLD_PAGE: &str = "Esta página é mais antiga que a mesa: recarregue para continuar.";
+
+/// O que se acrescenta quando o aviso volta logo depois de recarregar: a página nova ainda não chegou a este navegador, que a
+/// guarda por até dez minutos.
+pub const OLD_PAGE_AGAIN: &str = "Se o aviso voltar, espere alguns minutos e recarregue de novo.";
+
+/// O que se diz quando o estado refeito na tela não é o do servidor: a conta dos dois é diferente, e nada mais vale aqui.
+pub const APART: &str = "O estado da tela não bate com o do servidor: recarregue a página.";
 
 /// Por que não se leu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,11 +30,11 @@ impl Unread {
     /// A recusa da leitura estrita. `what` diz o quê: "um evento não abre".
     pub fn wire(what: &str, e: WireError) -> Self {
         match e {
-            WireError::Syntax { .. }
-            | WireError::TooLarge
+            WireError::Syntax { .. } | WireError::Unsafe => Self::Why(format!("{what}: {e}")),
+            // um teto que subiu também se resolve com a página nova
+            WireError::TooLarge
             | WireError::TooManyEvents
-            | WireError::Unsafe => Self::Why(format!("{what}: {e}")),
-            WireError::TooDeep
+            | WireError::TooDeep
             | WireError::NotInteger
             | WireError::DuplicateField
             | WireError::TooManyFields
@@ -40,22 +47,41 @@ impl Unread {
         }
     }
 
-    /// A do mapa. Só o que o formato não tem é novidade: o muro sem comprimento, por exemplo, é um mapa errado.
+    /// A do mapa. Só o que o formato não tem, ou o que passa de um teto dele, é novidade: o muro sem comprimento, por exemplo,
+    /// é um mapa errado.
     pub fn map(e: &GridError) -> Self {
-        match e {
-            GridError::Map(
-                MapError::TooDeep
+        let new = match e {
+            GridError::Map(why) => match why {
+                MapError::TooLarge
+                | MapError::TooDeep
                 | MapError::NotInteger
+                | MapError::DuplicateField
                 | MapError::TooManyFields
                 | MapError::UnknownField(_)
                 | MapError::MissingField(_)
                 | MapError::WrongType
                 | MapError::Version
+                | MapError::OutOfRange
                 | MapError::UnknownKind
                 | MapError::BadValue(_)
-                | MapError::OpeningField(_),
-            ) => Self::Old,
-            _ => Self::Why(format!("o mapa não abre: {e}")),
+                | MapError::OpeningField(_)
+                | MapError::TooManyOpenings => true,
+                MapError::Syntax { .. }
+                | MapError::EmptyText
+                | MapError::DegenerateWall
+                | MapError::DegenerateRegion
+                | MapError::CrossingRegion
+                | MapError::HeightAndRamp
+                | MapError::SecretOpening
+                | MapError::SecretInSeeThroughWall { .. }
+                | MapError::EdgeField(_) => false,
+            },
+            _ => false,
+        };
+        if new {
+            Self::Old
+        } else {
+            Self::Why(format!("o mapa não abre: {e}"))
         }
     }
 }
@@ -100,7 +126,7 @@ mod tests {
     );
 
     #[test]
-    fn a_cut_or_huge_text_is_not_an_old_page() {
+    fn a_cut_text_is_not_an_old_page_and_everything_else_is() {
         let old =
             |t: &str| wire::event_from_json(t).map_err(|e| Unread::wire("um evento não abre", e));
         let good = r#"{"v":1,"seq":2,"tipo":"tick_fechado"}"#;
@@ -125,8 +151,25 @@ mod tests {
             Some(WireError::TooManyFields)
         );
         assert_eq!(old(&many), Err(Unread::Old));
-        for huge in [WireError::TooLarge, WireError::TooManyEvents] {
-            assert!(matches!(Unread::wire("x", huge), Unread::Why(_)), "{huge}");
+        for new in [
+            WireError::TooLarge,
+            WireError::TooManyEvents,
+            WireError::TooDeep,
+            WireError::NotInteger,
+            WireError::DuplicateField,
+            WireError::TooManyFields,
+            WireError::UnknownField("x"),
+            WireError::MissingField("x"),
+            WireError::WrongType("x"),
+            WireError::OutOfRange("x"),
+            WireError::BadValue("x"),
+            WireError::Version,
+        ] {
+            let said = new.to_string();
+            assert_eq!(Unread::wire("x", new), Unread::Old, "{said}");
+        }
+        for why in [WireError::Syntax { at: 3 }, WireError::Unsafe] {
+            assert!(matches!(Unread::wire("x", why), Unread::Why(_)));
         }
         assert_eq!(format!("{}.", Unread::Old), OLD_PAGE);
     }
@@ -140,9 +183,38 @@ mod tests {
         let newer = good.replacen("\"piso\"", "\"lava\"", 1);
         assert_ne!(newer, good);
         assert_eq!(read(&newer).err(), Some(Unread::Old));
-        assert!(matches!(
-            Unread::map(&GridError::Map(MapError::DegenerateWall)),
-            Unread::Why(_)
-        ));
+        for new in [
+            MapError::TooLarge,
+            MapError::TooDeep,
+            MapError::NotInteger,
+            MapError::DuplicateField,
+            MapError::TooManyFields,
+            MapError::UnknownField("x"),
+            MapError::MissingField("x"),
+            MapError::WrongType,
+            MapError::Version,
+            MapError::OutOfRange,
+            MapError::UnknownKind,
+            MapError::BadValue("x"),
+            MapError::OpeningField("x"),
+            MapError::TooManyOpenings,
+        ] {
+            let e = GridError::Map(new);
+            assert_eq!(Unread::map(&e), Unread::Old, "{e}");
+        }
+        for bad in [
+            MapError::Syntax { at: 3 },
+            MapError::EmptyText,
+            MapError::DegenerateWall,
+            MapError::DegenerateRegion,
+            MapError::CrossingRegion,
+            MapError::HeightAndRamp,
+            MapError::SecretOpening,
+            MapError::SecretInSeeThroughWall { wall: 1 },
+            MapError::EdgeField("x"),
+        ] {
+            let e = GridError::Map(bad);
+            assert!(matches!(Unread::map(&e), Unread::Why(_)), "{e}");
+        }
     }
 }
