@@ -18,7 +18,8 @@ use centelha_grid::path::check_path;
 /// O raio de quem procura fresta, e o de uma pessoa, em cm.
 const PROBE: i32 = 1;
 const PERSON: i32 = 25;
-const STEP: i32 = 10;
+/// Fora do passo das coordenadas dos mapas (de 10 em 10 cm): a fresta entre dois pontos deles fica no caminho da sonda.
+const STEP: i32 = 5;
 
 fn ready() -> Vec<(String, Map)> {
     let dir = concat!(
@@ -107,8 +108,29 @@ fn every_ready_map_opens_and_says_what_it_is() {
     }
 }
 
+/// Toda abertura termina, dos dois lados, no ponto em que um muro começa. É o que pega a fresta mais fina que a sonda.
+#[test]
+fn every_opening_meets_its_walls_at_the_same_point() {
+    for (id, m) in ready() {
+        let is_opening = |i: usize| m.openings().iter().any(|o| o.wall() == i);
+        for o in m.openings() {
+            let door = &m.walls()[o.wall()];
+            for end in [door.a(), door.b()] {
+                let met = m
+                    .walls()
+                    .iter()
+                    .enumerate()
+                    .any(|(i, w)| !is_opening(i) && (w.a() == end || w.b() == end));
+                assert!(met, "{id}: a abertura solta em ({}, {})", end.x(), end.y());
+            }
+        }
+    }
+}
+
+type Spot = (i32, i32);
+
 /// Um ponto de dentro e um de fora de cada lugar fechado.
-fn closed_places(id: &str) -> &'static [((i32, i32), (i32, i32))] {
+fn closed_places(id: &str) -> &'static [(Spot, Spot)] {
     match id {
         "sala-com-porta" => &[((700, 300), (200, 300))],
         "corredor-com-duas-salas" => &[((300, 200), (300, 550)), ((1000, 900), (300, 550))],
