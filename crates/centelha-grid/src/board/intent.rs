@@ -361,6 +361,13 @@ pub enum EventKind {
         /// Onde a peça do jogador parou.
         pos: Point,
     },
+    /// `esbarroes_omitidos`: quantos `esbarrou` o fechamento do Tick deixou de fora, por não caberem. Vem no fim dos
+    /// eventos dele. É do Mestre, como o `esbarrou`: não muda o estado e não é narrado. Versão 2. Nenhuma intenção o
+    /// emite ainda: a leitura vem antes, para a página já o conhecer quando ele chegar.
+    BumpsOmitted {
+        /// Quantos eventos `esbarrou` (a mesma peça pode contar mais de uma vez), de 1 em diante.
+        count: u32,
+    },
 }
 
 impl EventKind {
@@ -371,7 +378,8 @@ impl EventKind {
             | Self::Shown { .. }
             | Self::Allied { .. }
             | Self::Unallied { .. }
-            | Self::Bumped { .. } => 2,
+            | Self::Bumped { .. }
+            | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -1589,6 +1597,8 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                 Bump::Wall(w) => board.doors.get(*w).is_some(),
             }) && board.pieces.get(*piece).is_some_and(|p| p.pos == *pos)
         }
+        // não muda o estado: sem nenhum de fora, o evento não existe
+        EventKind::BumpsOmitted { count } => *count > 0,
     }
 }
 
@@ -1904,7 +1914,8 @@ fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Reverted { .. }
         | EventKind::Shown { .. }
         | EventKind::Allied { .. }
-        | EventKind::Bumped { .. } => false,
+        | EventKind::Bumped { .. }
+        | EventKind::BumpsOmitted { .. } => false,
     }
 }
 

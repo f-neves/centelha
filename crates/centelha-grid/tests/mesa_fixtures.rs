@@ -259,6 +259,10 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 pos: p(470, 450),
             },
         ),
+        (
+            "esbarroes_omitidos".into(),
+            EventKind::BumpsOmitted { count: 237 },
+        ),
     ]
 }
 

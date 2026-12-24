@@ -852,6 +852,9 @@ pub fn event_line(k: &EventKind) -> String {
                 }
             }
         }
+        EventKind::BumpsOmitted { count } => {
+            format!("Esbarrões deste Tick fora da lista: {count}.")
+        }
     }
 }
 
@@ -1471,6 +1474,10 @@ pub(super) mod tests {
         assert_eq!(
             event_line(&w),
             "A peça 2 esbarrou na porta do muro 6 e parou em (230, 55)."
+        );
+        assert_eq!(
+            event_line(&EventKind::BumpsOmitted { count: 237 }),
+            "Esbarrões deste Tick fora da lista: 237."
         );
     }
 }

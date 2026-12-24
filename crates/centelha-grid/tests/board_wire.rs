@@ -679,6 +679,10 @@ fn the_call_errors() {
     for text in [
         r#"{"v":1,"seq":1,"tipo":"aliado","peca":1,"mostra_intencoes":false}"#,
         r#"{"v":1,"seq":1,"tipo":"sem_aliado","peca":1}"#,
+        r#"{"v":1,"seq":1,"tipo":"esbarroes_omitidos","quantos":3}"#,
+        r#"{"v":2,"seq":1,"tipo":"esbarroes_omitidos"}"#,
+        r#"{"v":2,"seq":1,"tipo":"esbarroes_omitidos","quantos":-1}"#,
+        r#"{"v":2,"seq":1,"tipo":"esbarroes_omitidos","quantos":3,"peca":1}"#,
     ] {
         assert_eq!(
             code(&wire::apply(&snap, MAP, text), "erro"),
@@ -945,6 +949,8 @@ fn the_round_trip_of_every_variant() {
     }
     kinds.push(EventKind::Shown { piece: 5 });
     kinds.push(EventKind::Unallied { piece: 5 });
+    kinds.push(EventKind::BumpsOmitted { count: 1 });
+    kinds.push(EventKind::BumpsOmitted { count: u32::MAX });
     let mut texts = Vec::new();
     for (k, kind) in kinds.into_iter().enumerate() {
         let e = Event {
