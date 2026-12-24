@@ -1557,7 +1557,8 @@ fn back_off_pair(
     // mais, no máximo até o começo
     let dry = |i: usize, u: i64| {
         let (leg, q) = at(i, u);
-        check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
+        near_enough(all[i].pos, trails[i].millis, q)
+            && check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
             && open_line(trails[i].points[leg], q, walls)
     };
     while lo > 0 && !(clear(lo) && dry(a, lo) && dry(b, lo)) {
@@ -1789,7 +1790,9 @@ fn retreat(
             if taken.last() == Some(&there) {
                 continue;
             }
-            let dry = check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
+            // o centro da vencedora, por onde o caminho passa se um muro barra a reta, pode estar além do limite
+            let dry = near_enough(all[i].pos, trails[i].millis, q)
+                && check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
                 && open_line(a, q, walls);
             if !dry {
                 continue;
@@ -2020,6 +2023,34 @@ mod tests {
         let (_, up) = run(p(0, 700), p(1, -700));
         let (_, down) = run(p(0, -700), p(1, 700));
         assert!((153..=156).contains(&up) && down == 0, "{up} {down}");
+    }
+
+    // um muro obrigou o caminho a passar pelo centro da vencedora, a mais de 1 m do que a peça andou, e ela saiu de lá: quem
+    // recua por esse trecho não para nele, nem sozinha nem com outra
+    #[test]
+    fn backing_off_keeps_to_the_limit() {
+        let (start, end, winner, spot) = (p(0, 0), p(0, 100), p(0, 260), p(100, 100));
+        let piece = |pos, radius| Body {
+            pos,
+            radius,
+            ..rivals([p(0, 0)])[0]
+        };
+        // andou 100: o limite é 200 do começo, e a vencedora estava a 260
+        let walked = || {
+            let mut t = Trail::new(vec![start, end]);
+            t.points.extend([winner, spot]);
+            t
+        };
+        let all = [piece(start, 25), piece(spot, 108)];
+        let mut trails = [walked(), Trail::new(vec![spot])];
+        let mut cur = [spot, spot];
+        retreat(&all, 0, &[], &mut trails, &mut cur, &mut Vec::new());
+        assert_eq!(cur[0], p(0, 200));
+        let all = [piece(start, 25), piece(p(110, 100), 108)];
+        let mut trails = [walked(), Trail::new(vec![p(110, 100), spot])];
+        let mut cur = [spot, spot];
+        back_off_pair(&all, &[], &mut trails, (0, 1), &mut cur);
+        assert!(near_enough(start, 100_000, cur[0]), "{cur:?}");
     }
 
     // FAH igual, mas uma das duas não andou: ela fica, e a que chegou volta pelo próprio caminho
