@@ -1107,3 +1107,14 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | casca da mesa (cabeçalho e abas) | table shell (`mesa`, `table_open`) | Grupo da mesa | group (`group_page`, `montar_grupo`) |
 | Diário da mesa | diary (`diario`) | card da criatura | creature card (`criaturas`) |
 | bestiário magro da mesa | table bestiary (`mesa-bestiario.json`) | pacote por aba | per-tab package (ADR 0010) |
+
+## A peça tirada da ficha ou da criatura (acréscimo de 23/12, PR 525)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| alcance do corpo a corpo (a regra) | `reach` (`ReachRules`, `ReachBody`, `ReachBlow`) | por que não há alcance | `NoReach` (`Ranged`, `UnknownWeapon`, `NoMeasure`) |
+| desarmado, arma e ataque natural (o que bate) | `Unarmed`, `Weapon`, `Natural` | o que a arma passa da mão | `past_the_hand` |
+| corpo da peça (a base e a altura) | `body` (`radius_of`, `radius_of_width`, `height_of`) | raio do enxame | `SWARM_RADIUS_CM` |
+| números da peça | `PieceNumbers`, `Paces` | ataque da peça | `PieceAttack` |
+| levantar acima da cabeça (`fah`) | `overhead_lift` | teto da Rajada | `flurry_cap` |
+| massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
