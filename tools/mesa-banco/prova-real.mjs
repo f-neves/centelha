@@ -262,10 +262,12 @@ try {
 
   // O nome verdadeiro das peças, que o Mestre guarda em `grid_peca`: canários que não podem chegar ao jogador nem ao
   // administrador. Entram antes de qualquer lote, vista ou mensagem, e a busca no fim olha tudo o que eles receberam.
-  for (const peca of [1, 50]) {
+  // A peça que entra apaga a linha que tinha o número dela (`grid-peca-origem.sql`): o nome se grava de novo logo depois.
+  const guardarNome = async (peca) => {
     const c = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca, nome: `CANARIO-NOME-VERDADEIRO-${peca}`, ilustracao: `bestiario/CANARIO_${peca}_criatura.webp` }) });
     conferir(c.status === 201, `o Mestre guarda o nome verdadeiro da peça ${peca} em grid_peca (${c.status})`);
-  }
+  };
+  for (const peca of [1, 50]) await guardarNome(peca);
 
   // ---- o canal dos jogadores: quem entra e quem não entra
   const topico = `combate:${combate}:jogadores`;
@@ -365,6 +367,7 @@ try {
     conferir(ok, `passo "${passo.nome}": ${r.status} ${ok ? `seq ${r.corpo.seq}` : JSON.stringify(r.corpo)}`);
     if (ok) ultimo = r.corpo.seq;
     if (!primeiro && ok) primeiro = { id, texto, resposta: r.corpo };
+    if (ok && r.corpo.eventos.some((e) => e.tipo === "colocada" && e.peca === 1)) await guardarNome(1);
     // O jogador acompanha, só com os lotes do canal.
     const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
     const alvo = visao.corpo?.aseq ?? 0;
@@ -455,6 +458,7 @@ try {
     nova.corpo.pos = [350, 250];
     const por = await funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify(nova));
     conferir(por.status === 200 && Array.isArray(por.corpo.eventos), `o Mestre põe a peça 50 junto da peça 1 do grupo (${por.status})`);
+    await guardarNome(50);
     const visao = await rpc("jogador", "grid_visao_jogador", { p_combate: combate });
     const ate = await alcancar(jog, canalJ.canal, combate, visao.corpo.aseq);
     conferir(!ate.atrasou && ate.problemas.length === 0, `o lote da peça 50 chega pelo canal${ate.atrasou ? " (NÃO chegou em 5 s)" : ""}${ate.problemas.length ? ` ${ate.problemas.join("; ")}` : ""}`);
