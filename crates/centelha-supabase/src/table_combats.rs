@@ -7,16 +7,21 @@
 //! | `grid_encerrar_combate` | `p_combate`, `p_encerrar` | `{"encerrado_em"}` | só quem abriu o combate |
 //! | `grid_mostrar_combate` | `p_combate`, `p_nome` (nulo tira da lista) | o `mostrado` de agora | só quem abriu o combate |
 //! | `grid_combates_da_mesa` | `p_mesa` | os mostrados, do último ao primeiro | qualquer membro da mesa |
+//!
+//! Abrir um combate (F6c) são três pedidos: os mapas da mesa com o nome do mapa pronto (`grid_mapa`), a linha dele se o texto
+//! ainda não está lá, e a função `mesa-intencao?acao=novo_combate`. O mapa não muda depois de gravado, e a mesa guarda no
+//! máximo 50: por isso o mesmo texto não entra duas vezes.
 
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::client::Client;
 use crate::config::Session;
 use crate::error::Error;
 use crate::group_text::message;
-use crate::http::Transport;
+use crate::http::{Method, Request, Response, Transport};
 use crate::mutation::Mutation;
+use crate::query::{Relation, Select, auth_headers};
 
 /// Um combate da mesa, como o Mestre o vê.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -117,7 +122,159 @@ pub fn combats_error_text(e: &Error) -> String {
     }
 }
 
+/// Um mapa guardado na mesa, com o texto como o Mestre o mandou.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct StoredMap {
+    pub id: String,
+    #[serde(rename = "texto")]
+    pub text: String,
+}
+
+impl Relation for StoredMap {
+    const NAME: &'static str = "grid_mapa";
+}
+
+/// Por que o combate não abriu. `maybe`: o servidor pode ter aberto mesmo assim, e a lista é quem diz.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotOpened {
+    pub text: String,
+    pub maybe: bool,
+}
+
+/// Os mapas da mesa com este nome.
+pub fn stored_maps_query(table_id: &str, name: &str) -> Select<StoredMap> {
+    Select::new()
+        .columns("id,texto")
+        .eq("mesa_id", table_id)
+        .eq("nome", name)
+}
+
+/// `from('grid_mapa').insert({ mesa_id, nome, texto, criado_por }).select('id').single()`.
+pub fn store_map_mutation(table_id: &str, name: &str, text: &str, user_id: &str) -> Mutation {
+    Mutation::insert(
+        "grid_mapa",
+        json!({ "mesa_id": table_id, "nome": name, "texto": text, "criado_por": user_id }),
+    )
+    .select("id")
+    .single()
+}
+
+/// O pedido que abre o combate no mapa guardado, no sistema P/G/R. O corpo vai vazio.
+pub fn new_combat_request(
+    config: &crate::Config,
+    session: &Session,
+    table_id: &str,
+    map_id: &str,
+) -> Request {
+    Request {
+        method: Method::Post,
+        url: format!(
+            "{}/functions/v1/mesa-intencao?acao=novo_combate&mesa={table_id}&mapa={map_id}&sistema=pgr",
+            config.url()
+        ),
+        headers: auth_headers(config, session.access_token()),
+        body: None,
+        bytes: None,
+    }
+}
+
+/// O que a função respondeu: o `id` do combate novo, ou por que ele não abriu.
+///
+/// # Errors
+///
+/// A recusa do motor (com a frase dele), a do servidor, ou uma resposta de outro formato.
+pub fn read_new_combat(r: &Response) -> Result<String, NotOpened> {
+    let body: Value = serde_json::from_str(&r.body).unwrap_or_default();
+    let text = |k: &str| body.get(k).and_then(Value::as_str);
+    if let (201, Some(id)) = (r.status, text("combate")) {
+        return Ok(id.to_owned());
+    }
+    let sure = |text: &str| {
+        Err(NotOpened {
+            text: text.to_owned(),
+            maybe: false,
+        })
+    };
+    if let (200, Some(why)) = (r.status, text("frase")) {
+        return sure(&format!("O combate não abriu. {why}"));
+    }
+    match (r.status, text("erro")) {
+        // o servidor conta os abertos e o total com a mesma recusa, e não diz qual dos dois encheu
+        (413, Some("combates_demais")) => sure(
+            "O servidor não abriu: a mesa chegou a 100 combates abertos, ou a 1.000 contando os encerrados. Encerrar um só resolve o primeiro caso.",
+        ),
+        (401, _) => sure("O servidor não aceitou a sua sessão. Entre de novo e repita."),
+        (404, _) => sure("Só o Mestre da mesa abre um combate nela."),
+        (400..=499, _) => sure("O servidor não aceitou abrir o combate."),
+        _ => Err(NotOpened::unsure()),
+    }
+}
+
+impl NotOpened {
+    /// Sem a confirmação do servidor.
+    #[must_use]
+    pub fn unsure() -> Self {
+        Self {
+            text: "O servidor não confirmou o combate. Veja na lista se ele abriu antes de tentar de novo."
+                .to_owned(),
+            maybe: true,
+        }
+    }
+}
+
+/// Por que o mapa não entrou na mesa: sem ele, nada abriu.
+fn map_error(e: &Error) -> NotOpened {
+    let text = match e {
+        Error::Http { message, .. } if message == "mapas_demais" => {
+            "Esta mesa já tem o máximo de mapas guardados.".to_owned()
+        }
+        Error::Http { code: Some(c), .. } if c == "42501" => {
+            "Só o Mestre da mesa abre um combate nela.".to_owned()
+        }
+        other => combats_error_text(other),
+    };
+    NotOpened { text, maybe: false }
+}
+
 impl<T: Transport> Client<T> {
+    /// Abre um combate no mapa de texto `text`, chamado `name`, e devolve o `id` dele. O texto que a mesa já guarda se usa de
+    /// novo.
+    ///
+    /// # Errors
+    ///
+    /// [`NotOpened`], com a frase pronta.
+    pub async fn new_combat(
+        &self,
+        session: &Session,
+        user_id: &str,
+        table_id: &str,
+        name: &str,
+        text: &str,
+    ) -> Result<String, NotOpened> {
+        let stored = self
+            .select(session, &stored_maps_query(table_id, name))
+            .await
+            .map_err(|e| map_error(&e))?;
+        let map_id = if let Some(m) = stored.into_iter().find(|m| m.text == text) {
+            m.id
+        } else {
+            let w = self
+                .write(session, &store_map_mutation(table_id, name, text, user_id))
+                .await
+                .map_err(|e| map_error(&e))?;
+            w.data
+                .get("id")
+                .and_then(Value::as_str)
+                .ok_or_else(|| map_error(&Error::Decode("o mapa voltou sem id".to_owned())))?
+                .to_owned()
+        };
+        let request = new_combat_request(self.config(), session, table_id, &map_id);
+        match self.transport().send(request).await {
+            Ok(r) => read_new_combat(&r),
+            Err(_) => Err(NotOpened::unsure()),
+        }
+    }
+
     /// Os combates da mesa, na ordem do banco.
     ///
     /// # Errors
@@ -200,6 +357,13 @@ pub trait CombatsApi {
         combat_id: &str,
         name: Option<&str>,
     ) -> impl Future<Output = crate::Remote<Result<(), String>>>;
+    /// Abre um combate no mapa dado e devolve o `id` dele.
+    fn new_combat(
+        &self,
+        table_id: &str,
+        name: &str,
+        text: &str,
+    ) -> impl Future<Output = crate::Remote<Result<String, NotOpened>>>;
 }
 
 /// O que a aba Grupo pede: só o que o Mestre mostrou.
@@ -293,7 +457,7 @@ mod tests {
         let sent = |m: Mutation| {
             let r = m.request(&config, &Session::new("token-de-teste"));
             let name = r.url.rsplit('/').next().unwrap_or_default().to_owned();
-            let body: serde_json::Value = serde_json::from_str(&r.body.unwrap()).unwrap();
+            let body: Value = serde_json::from_str(&r.body.unwrap()).unwrap();
             (name, body)
         };
         let show = "grid_mostrar_combate".to_owned();

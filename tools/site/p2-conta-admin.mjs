@@ -52,6 +52,7 @@
 //   admin duas exclusões
 //                      com a releitura lenta, todos os "Excluir" ficam desligados até ela terminar: o clique noutra
 //                      linha não abre pergunta, e a linha excluída não volta (tarefa 125).
+import { HYDRATED } from './cdp.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const CONTA_REL = 'conta/';
@@ -333,7 +334,7 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     // agora o banco aceita: sai, apaga a sessão e vai ao início
     await confirmBoth();
     await page.waitFor(`location.pathname === ${JSON.stringify(base)}`, 15000).catch(() => problem('não voltou ao início depois de excluir'));
-    await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 15000).catch(() => {});
+    await page.waitFor(HYDRATED, 15000).catch(() => {});
     if (rpc('excluir_minha_conta').length !== 2) problem(`a exclusão saiu ${rpc('excluir_minha_conta').length} vez(es), e devia ser 2`);
     if (!calls.some((c) => c.path === '/auth/v1/logout')) problem('depois de excluir, não saiu (logout)');
     if ((await ev(page, `localStorage.getItem(${JSON.stringify(env.SESSION_KEY)})`)) !== null) problem('depois de excluir, a sessão ficou no navegador');

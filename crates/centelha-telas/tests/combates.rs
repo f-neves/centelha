@@ -16,9 +16,9 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    CombatMap, CombatsApi, Remote, SharedCombat, SharedCombatsApi, Shown, TableCombat,
+    CombatMap, CombatsApi, NotOpened, Remote, SharedCombat, SharedCombatsApi, Shown, TableCombat,
 };
-use centelha_telas::combates::{Act, Page, act, list_html, shared_html, show, show_shared};
+use centelha_telas::combates::{Act, Page, act, create, list_html, shared_html, show, show_shared};
 
 const BASE: &str = "/centelha/";
 
@@ -62,6 +62,7 @@ struct Bank {
     rows: RefCell<Vec<TableCombat>>,
     reads: RefCell<VecDeque<Read>>,
     writes: RefCell<VecDeque<Remote<Result<(), String>>>>,
+    opens: RefCell<VecDeque<Remote<Result<String, NotOpened>>>>,
     asked: RefCell<Vec<String>>,
 }
 
@@ -88,6 +89,23 @@ impl CombatsApi for Bank {
         Remote::Ready(Ok(()))
     }
 
+    async fn new_combat(
+        &self,
+        table_id: &str,
+        name: &str,
+        text: &str,
+    ) -> Remote<Result<String, NotOpened>> {
+        self.asked
+            .borrow_mut()
+            .push(format!("abre {table_id} {name} {text}"));
+        if let Some(r) = self.opens.borrow_mut().pop_front() {
+            return r;
+        }
+        let new = combat("novo", name, false, true);
+        self.rows.borrow_mut().insert(0, new);
+        Remote::Ready(Ok("novo".to_owned()))
+    }
+
     async fn show_combat(&self, combat_id: &str, name: Option<&str>) -> Remote<Result<(), String>> {
         self.asked
             .borrow_mut()
@@ -107,6 +125,8 @@ impl CombatsApi for Bank {
     }
 }
 
+const MAP: &str = r#"{"version":4,"nome":"Sala <b>","largura":10}"#;
+
 /// A página de mentira.
 #[derive(Default)]
 struct Fake {
@@ -122,6 +142,10 @@ struct Fake {
     copied: RefCell<Vec<String>>,
     focus: RefCell<Vec<(String, Act)>>,
     went: RefCell<Vec<String>>,
+    /// O arquivo do mapa, e o que se pediu e focou.
+    map: Option<&'static str>,
+    fetched: RefCell<Vec<String>>,
+    links: RefCell<Vec<String>>,
 }
 
 impl Page for Fake {
@@ -153,6 +177,13 @@ impl Page for Fake {
     }
     fn focus(&self, combat: &str, act: Act) {
         self.focus.borrow_mut().push((combat.to_owned(), act));
+    }
+    fn focus_link(&self, combat: &str) {
+        self.links.borrow_mut().push(combat.to_owned());
+    }
+    async fn map_text(&self, url: &str) -> Option<String> {
+        self.fetched.borrow_mut().push(url.to_owned());
+        self.map.map(str::to_owned)
     }
     fn origin(&self) -> String {
         "https://exemplo.test".to_owned()
@@ -601,4 +632,99 @@ fn the_group_sees_only_the_name_the_master_gave() {
     assert_eq!(*page.html.borrow(), "<p class=\"erro\">&lt;i&gt;caiu</p>");
     read();
     assert_eq!(page.went.borrow().len(), 1);
+}
+
+fn open(page: &Fake, bank: &Bank) -> Option<Vec<TableCombat>> {
+    block_on(create(page, bank, BASE, "m1", "sala"))
+}
+
+#[test]
+fn a_new_combat_opens_on_the_ready_map() {
+    let page = Fake {
+        map: Some(MAP),
+        ..Fake::default()
+    };
+    let bank = bank(&[combat("a", "Ponte", false, true)]);
+    let rows = open(&page, &bank).unwrap();
+    assert_eq!(
+        *page.fetched.borrow(),
+        ["/centelha/assets/grid/mapas/sala.json"]
+    );
+    // o texto do arquivo vai como veio, e a lista se lê uma vez
+    assert_eq!(
+        *bank.asked.borrow(),
+        [format!("abre m1 Sala <b> {MAP}"), "lista m1".to_owned()]
+    );
+    assert_eq!((rows.len(), rows[0].id.as_str()), (2, "novo"));
+    assert_eq!(
+        last(&page),
+        "Combate aberto: Sala <b>. Os jogadores ainda não o veem na lista deles."
+    );
+    assert_eq!(*page.links.borrow(), ["novo"]);
+}
+
+#[test]
+fn a_combat_that_does_not_open_says_why() {
+    // o arquivo que não chega, ou que chega torto (a página de erro do site), não pede nada ao banco
+    for map in [None, Some("<html>")] {
+        let page = Fake {
+            map,
+            ..Fake::default()
+        };
+        let bank = bank(&[]);
+        assert!(open(&page, &bank).is_none());
+        assert!(last(&page).contains("nada foi aberto"), "{}", last(&page));
+        assert!(bank.asked.borrow().is_empty());
+    }
+    let refused = |answer: Remote<Result<String, NotOpened>>| {
+        let page = Fake {
+            map: Some(MAP),
+            ..Fake::default()
+        };
+        let bank = bank(&[]);
+        bank.opens.borrow_mut().push_back(answer);
+        let rows = open(&page, &bank);
+        (page, bank, rows)
+    };
+    let no = |maybe| {
+        Remote::Ready(Err(NotOpened {
+            text: "Porque não.".to_owned(),
+            maybe,
+        }))
+    };
+    // a recusa e a dúvida releem a lista, e a fala fica
+    for maybe in [false, true] {
+        let (page, bank, rows) = refused(no(maybe));
+        assert_eq!(
+            (last(&page).as_str(), bank.asked.borrow().len()),
+            ("Porque não.", 2)
+        );
+        assert!(rows.is_some() && page.links.borrow().is_empty());
+    }
+    // a leitura que falha depois: aberto ou em dúvida, a fala diz que a lista ficou velha; recusado, nada mudou nela
+    let stale = |answer: Option<Remote<Result<String, NotOpened>>>| {
+        let page = Fake {
+            map: Some(MAP),
+            ..Fake::default()
+        };
+        let bank = bank(&[]);
+        bank.opens.borrow_mut().extend(answer);
+        bank.reads
+            .borrow_mut()
+            .push_back(Remote::Ready(Err("Caiu.".to_owned())));
+        assert!(open(&page, &bank).is_none() && page.links.borrow().is_empty());
+        last(&page)
+    };
+    let said = stale(None);
+    assert!(
+        said.starts_with("Combate aberto: ") && said.ends_with(" A lista não se atualizou. Caiu.")
+    );
+    assert_eq!(
+        stale(Some(no(true))),
+        "Porque não. A lista não se atualizou. Caiu."
+    );
+    assert_eq!(stale(Some(no(false))), "Porque não.");
+    // sem sessão, vai para a entrada
+    let (page, _, rows) = refused(Remote::NoSession);
+    assert!(rows.is_none() && page.went.borrow().len() == 1);
 }
