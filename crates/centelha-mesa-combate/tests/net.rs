@@ -1340,7 +1340,11 @@ fn a_piece_goes_in_through_its_own_action() {
     // a resposta se perde e o pedido vai de novo, com o mesmo id
     b.fail_next(Fault::LostReply);
     let body = block_on(t.place(request.clone(), uuid(900))).unwrap();
-    assert_eq!(b.seq(), 6, "a colocação e a marca de escondida, uma vez só: {body}");
+    assert_eq!(
+        b.seq(),
+        6,
+        "a colocação e a marca de escondida, uma vez só: {body}"
+    );
     let calls = b.function_calls();
     assert_eq!(calls.len(), 2);
     for c in &calls {

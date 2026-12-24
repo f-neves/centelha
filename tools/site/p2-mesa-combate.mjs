@@ -130,10 +130,22 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
-import { installFakeMesa } from './p2-mesa-rede.mjs';
+import { installFakeMesa, placingOf } from './p2-mesa-rede.mjs';
 
+//
+// As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
+//
+//   pôr criatura    o bestiário só se baixa quando o painel abre; a procura, o nome sugerido, escondida e do Mestre por
+//                   padrão; armar recolhe o painel numa linha e leva o foco ao tabuleiro; várias seguidas, a segunda só
+//                   pelo teclado, com o nome numerado; a recusa no meio desarma e traz o painel de volta; Esc também;
+//   pôr ficha       a ficha traz o dono, o lado e o nome; escondida é sempre do Mestre, e a peça de jogador não entra
+//                   escondida; a vaga só entra com o Mestre; o nome escrito não se perde ao trocar de ficha;
+//   pôr recusado    a criatura sem alcance na fonte: o campo aparece só depois da recusa, e com ele a peça entra, com os
+//                   avisos do servidor no registro; os números fora do limite nem saem da tela;
+//   rede pôr        a ação própria na função, com o token e o combate; a resposta que se perde repete o mesmo id; o
+//                   servidor de antes desta ação vira uma frase; as fichas da mesa com o jogador de cada uma.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'rede pôr', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -169,6 +181,8 @@ function hashAt(n) {
 /** As entradas do pacote publicado: a sessão e a rede simuladas. As outras abrem um combate de teste, com o pacote de prova. */
 /** O que se diz quando a mesa manda algo que a página não conhece; no aviso, o botão vem junto. */
 const OLD_PAGE = 'Esta página é mais antiga que a mesa: recarregue para continuar.';
+/** O nome que a prova dá às peças que põe. */
+const PLACED_NAME = 'Peça da prova';
 const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
 /** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
 export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
@@ -308,8 +322,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
     return true;
   };
-  // os campos do botão Pôr
+  // os campos do painel de pôr uma peça, com os números da improvisada que dão o corpo das fixtures
   const placeFields = (page, { side, owner, hidden }) => ev(page, `(() => {
+    document.getElementById('mesa-por-de-improvisada').click();
+    const nome = document.getElementById('mesa-por-nome');
+    nome.value = ${JSON.stringify(PLACED_NAME)};
+    nome.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('mesa-por-raciocinio').value = '3';
+    document.getElementById('mesa-por-prontidao').value = '2';
+    document.getElementById('mesa-por-destreza').value = '4';
     document.getElementById('mesa-por-lado').value = ${JSON.stringify(String(side))};
     document.getElementById('mesa-por-dono').value = ${JSON.stringify(owner === null ? '' : String(owner))};
     document.getElementById('mesa-por-escondida').checked = ${hidden};
@@ -317,9 +338,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
   })()`);
   const place = async (page, fields, [x, y]) => {
     if ((await ev(page, STATE)).escolhida !== null) await escape(page);
+    if (await ev(page, "document.getElementById('mesa-por-painel').hidden")) await press(page, 'mesa-por');
     await placeFields(page, fields);
-    await press(page, 'mesa-por');
-    if ((await ev(page, STATE)).armado !== 'por') problem('o botão Pôr não armou o clique');
+    await press(page, 'mesa-por-armar');
+    if ((await ev(page, STATE)).armado !== 'por') problem(`o clique não se armou: ${await ev(page, "document.getElementById('mesa-por-recado').textContent")}`);
+    await frame(page);
     const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
     if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return; }
     const s = await hover(page, at);
@@ -339,14 +362,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const sent = s.intencoes.at(-1);
     if (s.pedidos.length !== s.intencoes.length || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.pedidos.at(-1) ?? '')) say(`o id do pedido ${JSON.stringify(s.pedidos.at(-1))} não é um UUID v4 em minúsculas`);
     if (new Set(s.pedidos).size !== s.pedidos.length) say('dois pedidos com o mesmo id');
-    if (sent !== JSON.stringify(fix.intencao)) say(`a intenção mandada ${sent} não é a da fixture ${JSON.stringify(fix.intencao)}`);
+    const placing = JSON.stringify(placingOf(fix.intencao, PLACED_NAME));
+    if (sent !== JSON.stringify(fix.intencao) && sent !== placing) say(`a intenção mandada ${sent} não é a da fixture ${JSON.stringify(fix.intencao)}`);
     const reply = JSON.parse(s.respostas.at(-1));
     if (fix.resposta.eventos) {
       if (JSON.stringify(reply.eventos) !== JSON.stringify(fix.resposta.eventos)) say(`os eventos ${JSON.stringify(reply.eventos)} não são os da fixture ${JSON.stringify(fix.resposta.eventos)}`);
       if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
       if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
       if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-      if (s.registro.length !== before.registro.length + fix.resposta.eventos.length) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
+      // a peça posta pelo painel ganha a linha do nome dela
+      if (s.registro.length !== before.registro.length + fix.resposta.eventos.length + (sent === placing ? 1 : 0)) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
     } else {
       if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
       const want = `Recusado: ${fix.resposta.frase}.`;
@@ -1110,6 +1135,164 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `evento ${(await ev(page, STATE)).seq}`;
   }
 
+  // ------------------------------------------------------------ pôr uma peça (F7d)
+  /** O painel como está na tela. */
+  const panel = (page) => ev(page, `(() => { const g = (id) => document.getElementById('mesa-por' + id); return {
+    aberto: !g('-painel').hidden, botao: g('').getAttribute('aria-expanded'), linha: g('-linha').hidden ? null : g('-linha-texto').textContent,
+    achadas: g('-achadas').length, criatura: g('-achadas').value, ficha: g('-fichas').value, nome: g('-nome').value, lado: g('-lado').value, dono: g('-dono').value,
+    donoPreso: g('-dono').disabled, escondida: g('-escondida').checked, alcance: !g('-alcance-linha').hidden, recado: g('-recado').textContent, foco: document.activeElement?.id }; })()`);
+  const panelIs = async (page, why, want) => {
+    let now = null;
+    for (const end = Date.now() + 8000; Date.now() < end; await sleep(40)) { now = await panel(page); if (Object.entries(want).every(([k, v]) => now[k] === v)) return now; }
+    problem(`${why}: o painel está em ${JSON.stringify(now)}, e devia estar em ${JSON.stringify(want)}`);
+    return now;
+  };
+  const setField = (page, id, value) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); if (e.type === 'checkbox') e.checked = ${JSON.stringify(value)}; else e.value = ${JSON.stringify(value)}; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); return true; })()`);
+  const boardTap = async (page, x, y) => {
+    const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+    if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
+    const s = await hover(page, at);
+    await tap(page, at);
+    await settle(page);
+    return s.previa;
+  };
+  const key = async (page, name) => {
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: name, code: name, windowsVirtualKeyCode: { Enter: 13, ArrowRight: 39, ArrowDown: 40, ArrowLeft: 37, ArrowUp: 38 }[name] });
+    await frame(page);
+  };
+
+  if (viewer === 'pôr criatura') {
+    const page = await openStep(4);
+    if (!page) return '';
+    const asked = () => ev(page, "performance.getEntriesByType('resource').filter((r) => r.name.includes('dados/mesa-bestiario.json')).length");
+    if (await asked()) problem('a tela baixou o bestiário antes de o painel abrir');
+    await panelIs(page, 'antes de abrir', { aberto: false, botao: 'false', linha: null });
+    await press(page, 'mesa-por');
+    const all = await panelIs(page, 'ao abrir', { aberto: true, botao: 'true', lado: '1', dono: '', escondida: true, alcance: false });
+    if (!(await until(page, "document.getElementById('mesa-por-achadas').length > 300"))) problem(`o bestiário não encheu a lista: ${all.achadas} criaturas`);
+    await setField(page, 'mesa-por-procurar', 'nada com este nome');
+    await panelIs(page, 'a procura vazia', { achadas: 0, recado: 'Nenhuma criatura com esse nome.', nome: '' });
+    await press(page, 'mesa-por-armar');
+    await panelIs(page, 'sem criatura', { aberto: true, linha: null, recado: 'Escreva o nome da peça.' });
+    await setField(page, 'mesa-por-procurar', 'LÓBO');
+    await panelIs(page, 'a procura', { achadas: 3, criatura: 'lobo', nome: 'Lobo', recado: '' });
+    // os campos de texto seguem o tema: a letra e o fundo são os do site
+    const colors = await ev(page, "(() => { const s = (e) => getComputedStyle(e); const box = document.getElementById('mesa-anotacao-texto'); return ['mesa-por-procurar', 'mesa-por-nome', 'mesa-por-lado'].every((id) => { const e = document.getElementById(id); return s(e).color === s(box).color && s(e).backgroundColor === s(box).backgroundColor && s(e).color !== s(e).backgroundColor; }); })()");
+    if (!colors) problem('os campos do painel não têm as cores do tema');
+    await ev(page, "document.getElementById('mesa-por-varias').checked = true");
+    await press(page, 'mesa-por-armar');
+    await panelIs(page, 'armado', { aberto: false, botao: 'false', linha: 'Pondo Lobo. Clique no tabuleiro. Pelo teclado: as setas levam o ponto, e Enter põe. Esc desiste.', foco: 'mesa-tela' });
+    await frame(page);
+    const said = await boardTap(page, 300, 380);
+    if (said?.ok !== true) problem(`a prévia do lobo: ${JSON.stringify(said)}`);
+    let s = await ev(page, STATE);
+    const wolf = s.pecas.find((p) => p.pos[0] === 300 && p.pos[1] === 380);
+    if (s.pecas.length !== 4 || !wolf?.escondida) { problem(`o lobo não entrou escondido: ${JSON.stringify(s.pecas)}`); return ''; }
+    if (s.registro.at(-1) !== `A peça ${wolf.id} é Lobo. Só você vê este nome.`) problem(`o registro da peça posta: ${JSON.stringify(s.registro.slice(-3))}`);
+    if (JSON.parse(s.intencoes.at(-1)).origem?.id !== 'lobo') problem(`o pedido: ${s.intencoes.at(-1)}`);
+    if (s.armado !== 'por') problem('com várias seguidas, o clique se desarmou');
+    if (!(await panel(page)).linha?.startsWith('Pondo Lobo 2.')) problem(`o nome da segunda: ${JSON.stringify(await panel(page))}`);
+    // a segunda só pelo teclado: o ponto parte do meio da vista, sem peça escolhida
+    await away(page);
+    let placed = null;
+    for (let i = 0; i < 12 && !placed; i += 1) {
+      await key(page, i % 2 ? 'ArrowDown' : 'ArrowRight');
+      if ((await ev(page, STATE)).previa?.ok !== true) continue;
+      await key(page, 'Enter');
+      await settle(page);
+      placed = (await ev(page, STATE)).pecas.length === 5;
+    }
+    if (!placed) { problem(`pelo teclado a peça não entrou: ${JSON.stringify((await ev(page, STATE)).previa)}`); return ''; }
+    // a recusa no meio das várias: em cima do primeiro lobo
+    const refused = await boardTap(page, 300, 380);
+    if (refused?.ok !== false) problem(`a prévia em cima de outra peça: ${JSON.stringify(refused)}`);
+    s = await ev(page, STATE);
+    if (s.pecas.length !== 5 || s.armado === 'por' || !s.registro.at(-1).startsWith('Recusado: ')) problem(`a recusa: ${s.pecas.length} peças, armado ${s.armado}, ${JSON.stringify(s.registro.at(-1))}`);
+    await panelIs(page, 'depois da recusa', { aberto: true, linha: null, criatura: 'lobo', nome: 'Lobo 3', recado: 'A peça não entrou. O motivo está no registro.' });
+    // Esc com o clique armado traz o painel de volta, sem mandar nada
+    await press(page, 'mesa-por-armar');
+    await panelIs(page, 'armado de novo', { aberto: false });
+    const before = (await ev(page, STATE)).intencoes.length;
+    await escape(page);
+    await panelIs(page, 'depois do Esc', { aberto: true, linha: null, nome: 'Lobo 3', foco: 'mesa-por-armar' });
+    await press(page, 'mesa-por');
+    await panelIs(page, 'fechado pelo botão', { aberto: false, botao: 'false' });
+    if ((await ev(page, STATE)).intencoes.length !== before) problem('desistir mandou um pedido');
+    if ((await asked()) !== 1) problem(`o bestiário foi pedido ${await asked()} vezes`);
+    return `${(await ev(page, STATE)).pecas.length} peças`;
+  }
+
+  if (viewer === 'pôr ficha') {
+    const page = await openStep(4);
+    if (!page) return '';
+    await press(page, 'mesa-por');
+    await press(page, 'mesa-por-de-ficha');
+    if (!(await until(page, "document.getElementById('mesa-por-fichas').length === 10"))) problem('as fichas da mesa não vieram');
+    const labels = await ev(page, "[...document.getElementById('mesa-por-fichas').options].slice(1, 4).map((o) => o.textContent)");
+    if (JSON.stringify(labels) !== JSON.stringify(['Ana · Ana · aprovado', 'Tomás · Ana · rascunho', 'Ficha sem nome · vaga · rascunho'])) problem(`as fichas na lista: ${JSON.stringify(labels)}`);
+    await press(page, 'mesa-por-armar');
+    await panelIs(page, 'sem ficha', { aberto: true, linha: null });
+    const sheet = (n) => `00000000-0000-4000-8000-0000000001${n}`;
+    await setField(page, 'mesa-por-fichas', sheet('02'));
+    await panelIs(page, 'a ficha do Tomás', { nome: 'Tomás', lado: '0', dono: '7', escondida: false, donoPreso: false });
+    // peça escondida é sempre do Mestre, e a de jogador não entra escondida: a tela diz o que mudou junto
+    await setField(page, 'mesa-por-escondida', true);
+    await panelIs(page, 'escondida', { dono: '', recado: 'Peça escondida é sempre do Mestre: o dono passou a ser você.' });
+    await setField(page, 'mesa-por-dono', '7');
+    await panelIs(page, 'de jogador', { escondida: false, dono: '7', recado: 'Peça de jogador não entra escondida: ela vai entrar à vista.' });
+    // a vaga não tem jogador
+    await setField(page, 'mesa-por-fichas', sheet('03'));
+    await panelIs(page, 'a vaga', { dono: '', donoPreso: true });
+    // o nome escrito fica
+    await setField(page, 'mesa-por-nome', 'Corvo');
+    await setField(page, 'mesa-por-fichas', sheet('02'));
+    await panelIs(page, 'o nome escrito', { nome: 'Corvo', dono: '7', donoPreso: false });
+    await press(page, 'mesa-por-armar');
+    await frame(page);
+    await boardTap(page, 300, 380);
+    const s = await ev(page, STATE);
+    const sent = JSON.parse(s.intencoes.at(-1) ?? '{}');
+    if (sent.origem?.id !== sheet('02') || sent.dono !== 7 || sent.escondida !== false || sent.nome !== 'Corvo') problem(`o pedido: ${s.intencoes.at(-1)}`);
+    const want = [`A peça ${sent.peca} é Corvo. Só você vê este nome.`, 'A ficha não diz a altura; entrou 1,70 m.'];
+    if (s.pecas.length !== 4 || !/^A ficha não diz a altura; entrou \d,\d\d m\.$/.test(s.registro.at(-1)) || s.registro.at(-2) !== want[0]) problem(`a ficha posta: ${s.pecas.length} peças, ${JSON.stringify(s.registro.slice(-3))}`);
+    await panelIs(page, 'depois de pôr uma só', { aberto: false, linha: null });
+    if (s.armado === 'por') problem('sem várias seguidas, o clique seguiu armado');
+    return want[0];
+  }
+
+  if (viewer === 'pôr recusado') {
+    const page = await openStep(4);
+    if (!page) return '';
+    await press(page, 'mesa-por');
+    if (!(await until(page, "document.getElementById('mesa-por-achadas').length > 300"))) problem('o bestiário não encheu a lista');
+    await setField(page, 'mesa-por-procurar', 'xorn');
+    await panelIs(page, 'o xorn', { criatura: 'xorn', alcance: false });
+    await press(page, 'mesa-por-armar');
+    await frame(page);
+    await boardTap(page, 300, 380);
+    await panelIs(page, 'sem o alcance', { aberto: true, linha: null, alcance: true, nome: 'Xorn', foco: 'mesa-por-alcance', recado: 'O bestiário não diz o alcance desta criatura. Escreva o alcance e ponha de novo.' });
+    await setField(page, 'mesa-por-alcance', '0');
+    await press(page, 'mesa-por-armar');
+    await panelIs(page, 'o alcance torto', { aberto: true, recado: 'O alcance vai de 1 a 100.000 centímetros.' });
+    await setField(page, 'mesa-por-alcance', '120');
+    await press(page, 'mesa-por-armar');
+    await frame(page);
+    await boardTap(page, 300, 380);
+    const s = await ev(page, STATE);
+    if (new Set(s.pedidos).size !== 2 || JSON.parse(s.intencoes.at(-1)).alcance !== 120) problem(`o segundo pedido: ${JSON.stringify(s.pedidos)}, ${s.intencoes.at(-1)}`);
+    const notes = s.registro.slice(-3);
+    if (s.pecas.length !== 4 || JSON.stringify(notes) !== JSON.stringify(['A fonte não diz o alcance; vale o que você digitou.', 'Garras: a fonte não diz o alcance deste ataque.', 'Mordida: a fonte não diz o alcance deste ataque.'])) problem(`os avisos: ${s.pecas.length} peças, ${JSON.stringify(notes)}`);
+    // a improvisada fora do limite nem sai da tela
+    await press(page, 'mesa-por');
+    await press(page, 'mesa-por-de-improvisada');
+    await panelIs(page, 'a improvisada', { nome: 'Improvisada', alcance: false, escondida: true });
+    await setField(page, 'mesa-por-destreza', '8');
+    await press(page, 'mesa-por-armar');
+    await panelIs(page, 'fora do limite', { aberto: true, recado: 'Raciocínio e Prontidão vão de 0 a 6, e a Destreza, de 1 a 7.' });
+    if ((await ev(page, STATE)).intencoes.length !== 2) problem('a peça fora do limite saiu da tela');
+    return `${notes.length} avisos`;
+  }
+
   // ------------------------------------------------------------ o dono e o nome (tarefa 145, fatia 5)
   const owners = (page) => ev(page, "[...document.getElementById('mesa-por-dono').options].map((o) => [o.value, o.textContent])");
   const ownersAre = async (page, why, want) => {
@@ -1137,7 +1320,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     let s = await ev(page, STATE);
     const sent = JSON.parse(s.intencoes.at(-1));
-    if (sent.tipo !== 'por' || sent.corpo.dono !== 8) problem(`a peça do Beto saiu com o dono ${JSON.stringify(sent.corpo?.dono)}`);
+    if (sent.origem?.tipo !== 'improvisada' || sent.dono !== 8) problem(`a peça do Beto saiu com o dono ${JSON.stringify(sent.dono)}`);
     await back(page);
     if (!(await choose(page, 1))) return '';
     if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Ana.') problem(`a peça da Ana aparece como ${JSON.stringify(await labelOf(page))}`);
@@ -1575,7 +1758,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'a recusa', { estado: 'Peça 3: a mesa não gravou: o nome não leva caractere de controle.' });
     // quem entrou na mesa agora aparece ao abrir a lista
     mock.people.push(['Duda', true]);
-    await ev(page, "document.getElementById('mesa-por-dono').focus()");
+    await press(page, 'mesa-por');
     await ownersAre(page, 'quem entrou depois', [['', 'Mestre'], ['1', 'Ana'], ['2', SHOWN], ['4', 'Duda']]);
     if (mock.calls.length || mock.problems.length) problem(`o nome virou intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
     // o dono escolhido saiu da mesa enquanto a lista estava aberta: a frase da recusa, e a lista se relê sozinha
@@ -1588,6 +1771,37 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (last !== 'Recusado: O dono da peça não é um jogador desta mesa.') problem(`a recusa do dono: ${JSON.stringify(last)}`);
     await ownersAre(page, 'depois da recusa do dono', [['', 'Mestre'], ['1', 'Ana'], ['4', 'Duda']]);
     return `${mock.looks.size} nome`;
+  }
+
+  if (viewer === 'rede pôr') {
+    const page = await openNet(3, { still: true, people: [['Ana', true], ['Beto', false]] });
+    if (!page) return '';
+    // o servidor de antes desta ação: a frase, e o painel de volta
+    const spot = STEPS[4].intencao.corpo.pos;
+    mock.failNext('antiga');
+    await place(page, { side: 1, owner: null, hidden: false }, spot);
+    await settle(page);
+    let s = await ev(page, STATE);
+    if (s.registro.at(-1) !== 'Recusado: o servidor ainda não sabe pôr esta peça, tente mais tarde.') problem(`o servidor antigo: ${JSON.stringify(s.registro.at(-1))}`);
+    await panelIs(page, 'depois do servidor antigo', { aberto: true, linha: null, nome: PLACED_NAME });
+    // as fichas, com o jogador de quem ainda está na mesa
+    await press(page, 'mesa-por-de-ficha');
+    if (!(await until(page, "document.getElementById('mesa-por-fichas').length === 4"))) problem('as fichas da mesa não vieram');
+    const labels = await ev(page, "[...document.getElementById('mesa-por-fichas').options].map((o) => o.textContent)");
+    if (JSON.stringify(labels) !== JSON.stringify(['escolha', 'Ficha de Ana · Ana · aprovado', 'Ficha de Beto · aprovado', 'Arqueiro · vaga · aprovado'])) problem(`as fichas: ${JSON.stringify(labels)}`);
+    // a resposta se perde: o mesmo pedido de novo, com o mesmo id, e uma peça só
+    mock.failNext('lost');
+    await place(page, { side: 1, owner: null, hidden: false }, spot);
+    if (!(await until(page, `${STATE}.hash === ${JSON.stringify(hashAt(4))}`, 15000))) problem('a peça não entrou');
+    await settle(page);
+    s = await ev(page, STATE);
+    const [, first, again] = mock.placeCalls;
+    if (mock.placeCalls.length !== 3 || first.id !== again?.id || first.body !== again.body || first.token !== ctx.session.scenario.access) problem(`os pedidos: ${JSON.stringify(mock.placeCalls)}`);
+    if (mock.calls.length || mock.problems.length) problem(`saiu intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['A peça 3 é Peça da prova. Só você vê este nome.', 'A ficha não diz a altura; entrou 1,70 m.'])) problem(`o registro: ${JSON.stringify(s.registro.slice(-3))}`);
+    if (s.pecas.length !== 3 || s.seq !== mock.seq) problem(`a tela tem ${s.pecas.length} peças, no evento ${s.seq}`);
+    await away(page);
+    return `${mock.placeCalls.length} pedidos`;
   }
 
   if (viewer === 'rede encerrar') {
