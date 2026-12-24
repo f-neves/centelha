@@ -35,6 +35,15 @@ pub fn radius_of_width(meters: f64) -> Option<u32> {
     Some(tenths(meters)?.div_ceil(200).max(1))
 }
 
+/// O raio da base de uma criatura do bestiário: a do enxame é a da porção, a das outras, a da largura do corpo.
+pub fn creature_radius(width: f64, swarm: bool) -> Option<u32> {
+    if swarm {
+        Some(SWARM_RADIUS_CM)
+    } else {
+        radius_of_width(width)
+    }
+}
+
 /// Metros em centímetros inteiros, para cima. `None` no número que não serve.
 pub fn cm_up(meters: f64) -> Option<u32> {
     Some(tenths(meters)?.div_ceil(100))
