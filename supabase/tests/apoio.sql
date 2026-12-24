@@ -180,7 +180,7 @@ create table if not exists public.mesa_membros (
 create table if not exists public.personagens (
   id      uuid primary key default gen_random_uuid(),
   dono_id uuid not null references auth.users(id) on delete cascade,
-  mesa_id uuid not null references public.mesas(id) on delete cascade,
+  mesa_id uuid references public.mesas(id) on delete set null, -- como no site: a ficha sobrevive à mesa
   nome    text not null default '',
   ficha   jsonb not null default '{}'::jsonb,
   status  text not null default 'rascunho',

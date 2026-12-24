@@ -15,7 +15,7 @@ import { ErroBanco } from "./banco.ts";
 import { intencao, PADRAO } from "./nucleo.ts";
 import { porPeca } from "./por_peca.ts";
 import type { Banco, Fichas } from "./tipos.ts";
-import { provarPorPeca } from "../../../tools/mesa-banco/por-peca.mjs";
+import { limparFichas, provarPorPeca } from "../../../tools/mesa-banco/por-peca.mjs";
 import {
   assert,
   assertEquals,
@@ -516,6 +516,36 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
     // A altura só some da vista com o motor que não a diz: até ele entrar, essa conferência falha aqui também.
     assertEquals(falhas.filter((f) => !f.includes("1,70 m")), []);
     assertEquals([conferidas, fichas.length], [13, 1]);
+
+    // A limpeza só apaga a ficha da prova: a do jogador, a de outra mesa e a de outro nome ficam.
+    const outra = await novaMesa();
+    const nome = "PROVA ficha (apagar)";
+    const alheias = [
+      await ficha(c.mesa, HUMANO, { nome }),
+      await ficha(outra.mesa, HUMANO, { nome, dono: U.mestre }),
+      await ficha(c.mesa, HUMANO, { nome: "Kael", dono: U.mestre }),
+    ];
+    const recusadas: string[] = [];
+    let apagou = 0;
+    await limparFichas({
+      conferir: (ok: boolean, t: string) => ok || recusadas.push(t),
+      rest: async (_: string, caminho: string, init?: RequestInit) => {
+        const q = new URL(caminho, "http://x").searchParams;
+        const onde = `id = '${q.get("id")!.slice(3)}'`;
+        if (init?.method !== "DELETE") {
+          return { status: 200, corpo: (await sql(`select id, dono_id, mesa_id, nome from public.personagens where ${onde}`)) ?? [] };
+        }
+        apagou++;
+        await sql(`delete from public.personagens where ${onde} and dono_id = '${q.get("dono_id")!.slice(3)}'`);
+        return { status: 200, corpo: [{}] };
+      },
+      fichas: [...alheias, ...fichas],
+      idDoMestre: U.mestre,
+      mesa: c.mesa,
+    });
+    assertEquals([apagou, recusadas.length], [1, 3], recusadas.join("; "));
+    const restam = await sql(`select id from public.personagens where id in (${[...alheias, ...fichas].map((i) => `'${i}'`).join()})`);
+    assertEquals((restam as { id: string }[]).map((x) => x.id).sort(), [...alheias].sort());
   } finally {
     await c.parar();
   }

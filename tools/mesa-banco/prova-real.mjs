@@ -855,7 +855,7 @@ try {
   }
   // Os arquivos saem antes da mesa; um fica, para provar que o cascade não o leva e que quem enviou ainda o apaga.
   let restam = await limparBalde(balde, balde.tentados, sobra);
-  await limparFichas({ conferir, rest, fichas }).catch((e) => conferir(false, `a limpeza das fichas parou (${fichas.join(", ")}): ${e?.message ?? e}`));
+  await limparFichas({ conferir, rest, fichas, idDoMestre, mesa }).catch((e) => conferir(false, `a limpeza das fichas parou (${fichas.join(", ")}): ${e?.message ?? e}`));
   if (mesa2) await apagarMesa(mesa2, "a segunda mesa de teste", combate2);
   if (mesa) await apagarMesa(mesa, "a mesa de teste", combate);
   if (sobra) {

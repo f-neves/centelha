@@ -15,6 +15,7 @@ export function gravadas(raiz) {
   return { ficha: ler("por-peca-fichas.json").find((f) => f.id === id).ficha, daFicha: linha("ficha", id), doLobo: linha("criatura", "lobo") };
 }
 
+const NOME_DA_FICHA = "PROVA ficha (apagar)";
 const NOMES = { ficha: "Kael da prova", lobo: "CANARIO-LOBO", escondido: "CANARIO-LOBO-ESCONDIDO", improvisada: "CANARIO-CAPANGA" };
 const base = { direcao: [1, 0], lado: 1, dono: "mestre", escondida: false };
 /** Os pedidos da prova, com lugar livre no mapa dela. */
@@ -40,7 +41,7 @@ const ordenado = (v) =>
 export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, combate, eu, idDoMestre, outros, receber, visto, fichas }) {
   const { ficha, daFicha, doLobo } = gravadas(raiz);
   const por = (quem, o, id = crypto.randomUUID()) => funcao(quem, { acao: "por_peca", combate, id }, JSON.stringify(o));
-  const criada = await rest("mestre", "/personagens", { method: "POST", body: JSON.stringify({ dono_id: idDoMestre, mesa_id: mesa, nome: "PROVA ficha (apagar)", ficha }) });
+  const criada = await rest("mestre", "/personagens", { method: "POST", body: JSON.stringify({ dono_id: idDoMestre, mesa_id: mesa, nome: NOME_DA_FICHA, ficha }) });
   const fichaId = criada.corpo?.[0]?.id;
   if (fichaId) fichas.push(fichaId);
   conferir(criada.status === 201 && !!fichaId, `a ficha da prova é criada na mesa de teste (${criada.status})`);
@@ -82,11 +83,19 @@ export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, c
   conferir(vazou.length === 0, `a origem das peças do Mestre não está em nada do que os outros receberam${vazou.length ? `: ${vazou.join(", ")}` : ""}`);
 }
 
-/** Apaga as fichas que a prova criou, pelo id, e diz quais restaram. */
-export async function limparFichas({ conferir, rest, fichas }) {
+/**
+ * Apaga as fichas que a prova criou, uma a uma, pelo id que o banco devolveu ao criá-las. Antes de cada uma, lê a linha:
+ * se o dono não é a conta de teste, ou o nome ou a mesa não são os da prova, não apaga e diz.
+ */
+export async function limparFichas({ conferir, rest, fichas, idDoMestre, mesa }) {
   for (const id of fichas) {
-    const d = await rest("mestre", `/personagens?id=eq.${id}`, { method: "DELETE" });
-    const resto = await rest("mestre", `/personagens?id=eq.${id}&select=id`);
+    const ler = () => rest("mestre", `/personagens?id=eq.${id}&select=id,dono_id,mesa_id,nome`);
+    const [l, ...mais] = (await ler()).corpo ?? [];
+    const daProva = l?.id === id && l.dono_id === idDoMestre && l.mesa_id === mesa && l.nome === NOME_DA_FICHA && mais.length === 0;
+    conferir(daProva, `a ficha a apagar é a que a prova criou, da conta de teste${daProva ? "" : `: NÃO foi apagada, confira ${id}`}`);
+    if (!daProva) continue;
+    const d = await rest("mestre", `/personagens?id=eq.${id}&dono_id=eq.${idDoMestre}`, { method: "DELETE" });
+    const resto = await ler();
     conferir(d.status === 200 && d.corpo?.length === 1 && resto.status === 200 && resto.corpo.length === 0, `a ficha da prova é apagada (${d.status}${resto.corpo?.length ? `; RESTOU ${id}` : ""})`);
   }
 }
