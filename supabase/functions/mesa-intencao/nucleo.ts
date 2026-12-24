@@ -78,6 +78,11 @@ const codificar = new TextEncoder();
 
 /** Quem é da mesa só o banco sabe: a peça de um jogador que não é dela volta como as recusas do motor. */
 export const DONO_INVALIDO = { recusa: "dono_invalido", frase: "O dono da peça não é um jogador desta mesa." };
+/** O banco grava até 256 eventos por intenção. Repetir dá o mesmo: a frase diz ao Mestre o que mudar. */
+export const EVENTOS_DEMAIS = {
+  recusa: "eventos_demais",
+  frase: "São acontecimentos demais para gravar de uma vez. Tire ou mova algumas das peças que estão juntas e tente de novo.",
+};
 
 export function erro(status: number, codigo: string, frase?: string): Resposta {
   return { status, corpo: frase ? { erro: codigo, frase } : { erro: codigo } };
@@ -392,6 +397,9 @@ async function tentar(
   } catch (e) {
     if (e instanceof ErroBanco && e.codigo === "23503" && e.message.endsWith("dono_invalido")) {
       return { status: 200, corpo: DONO_INVALIDO };
+    }
+    if (e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa")) {
+      return { status: 200, corpo: EVENTOS_DEMAIS };
     }
     throw e;
   }

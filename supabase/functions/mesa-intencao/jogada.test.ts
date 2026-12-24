@@ -15,6 +15,7 @@
 
 import { ErroBanco } from "./banco.ts";
 import { jogada } from "./jogada.ts";
+import { EVENTOS_DEMAIS } from "./nucleo.ts";
 import type { Banco, Carga, Motor } from "./tipos.ts";
 import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, porPecaDoJogador, textoDesfazer, textoOrdemAPorta, textoVirar } from "../../../tools/mesa-banco/passos.mjs";
 import {
@@ -470,6 +471,32 @@ Deno.test("a recusa do dono pede o código e a mensagem do banco: só um dos doi
   }
 });
 
+Deno.test("mais de 256 eventos numa intenção: o banco recusa, nada se grava, e o Mestre lê o que fazer", dentro, async () => {
+  const c = await cena();
+  try {
+    const nucleo = c.deps.nucleo;
+    const { banco } = nucleo;
+    const antes = await estado(c.combate);
+    // O mesmo evento do motor, `n` vezes em sequência: o banco de verdade conta.
+    const comEventos = (n: number) => {
+      c.deps.nucleo = { ...nucleo, banco: { ...banco, anexar: (g) => banco.anexar({ ...g, eventos: Array.from({ length: n }, (_, i) => ({ ...g.eventos[0], seq: antes.seq + 1 + i })) }) } };
+    };
+    const fechar = () => chamar(c.url, c.jwt.mestre, { acao: "intencao", combate: c.combate, id: crypto.randomUUID() }, '{"v":1,"tipo":"fechar_tick"}');
+    comEventos(257);
+    const r = await fechar();
+    assertEquals([r.status, r.corpo], [200, EVENTOS_DEMAIS]);
+    assertEquals(await estado(c.combate), antes, "nada gravado");
+    comEventos(256);
+    assertEquals((await fechar()).status, 200);
+    assertEquals((await estado(c.combate)).seq, antes.seq + 256);
+    // Outro erro com o mesmo código segue sendo falha.
+    c.deps.nucleo = { ...nucleo, banco: { ...banco, anexar: () => Promise.reject(new ErroBanco(400, "22023", "grid_anexar_com_mapa: desfeito_invalido")) } };
+    await comErros(async () => assertEquals((await fechar()).status, 500));
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("o limite: o décimo primeiro pedido seguido dá 429, as recusas contam, e o outro jogador segue", async () => {
   const c = await cena();
   try {
@@ -706,7 +733,7 @@ Deno.test("dois mundos de ponta a ponta: a peça do Mestre que só existe num de
     for (const peca of [3, 4]) assert(!ateAqui.includes(String(au(peca))), `o número da peça ${peca} chegou ao jogador`);
     const hashes = (await sql(`select hash from public.grid_intencao where combate_id = '${b.combate}'`) as { hash: string }[]).map((x) => x.hash);
     assert(hashes.length > 5);
-    for (const segredo of [...CANARIOS, ...hashes, "instantaneo", "eventos", "esbarrou", '"seq"']) {
+    for (const segredo of [...CANARIOS, ...hashes, "instantaneo", "eventos", "esbarrou", "esbarroes_omitidos", '"seq"']) {
       assert(!ateAqui.includes(segredo), `${segredo} chegou ao jogador`);
     }
   } finally {
