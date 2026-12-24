@@ -238,9 +238,7 @@ fn wire(canvas: &HtmlCanvasElement) {
     });
     listen(target, "pointerleave", true, |_: PointerEvent| {
         with(|a| {
-            a.stage.hover(None);
-            a.stage.set_goal(None);
-            a.stage.wall = None;
+            a.stage.leave();
         });
     });
     listen(target, "wheel", false, |e: WheelEvent| {

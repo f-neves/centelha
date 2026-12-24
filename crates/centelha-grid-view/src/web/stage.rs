@@ -350,6 +350,16 @@ impl Stage {
         }
     }
 
+    /// O ponteiro saiu do tabuleiro, do chão ou de cima de um muro: o caminho se refaz até o último ponto de passagem.
+    pub(super) fn leave(&mut self) {
+        self.hover(None);
+        self.set_goal(None);
+        if self.wall.take().is_some() {
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
     pub(super) fn zoom(&mut self, e: &WheelEvent) {
         self.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
         self.request();

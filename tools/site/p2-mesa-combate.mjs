@@ -864,9 +864,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await tap(page, await at(500, 200), 8);
     let s = await ev(page, STATE);
     if (s.passagens.length !== 3 || s.registro.at(-1) !== 'A peça não chega a esse ponto: escolha outro.') problem(`o ponto no muro: ${JSON.stringify([s.passagens, s.registro.at(-1)])}`);
-    // fora do chão, o caminho escolhido continua à vista
+    // com o ponteiro fora do tabuleiro, o caminho escolhido continua à vista, até o último ponto
     await away(page);
     await frame(page);
+    s = await ev(page, STATE);
+    if (!near(s.rota?.at(-1), [600, 420])) problem(`com o ponteiro fora, o caminho desenhado é ${JSON.stringify(s.rota)}`);
     // Esc tira só o último ponto, e a peça segue escolhida
     await escape(page);
     s = await ev(page, STATE);
