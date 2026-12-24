@@ -1340,6 +1340,41 @@ fn closed_room(x0: i32, side: i32) -> Vec<Wall> {
         .collect()
 }
 
+/// A cadeia com muro: a 2 perde o lugar e, com o muro no meio, o caminho dela passa pelo centro de quem ficou, a mais de 1 m
+/// do que ela andou. Quando ela recua por esse trecho, não pode parar nele.
+#[test]
+fn backing_off_in_a_chain_with_a_wall_keeps_to_the_limit() {
+    let wall = Wall::new(p(1095, 904), p(3210, 746), 0).unwrap_or_else(|_| bad("muro"));
+    let piece = |x, y, radius, side, lift| Body {
+        radius,
+        ..body(x, y, side, lift)
+    };
+    let go = |x, y, speed| Order::GoAlong {
+        path: vec![p(x, y)],
+        speed,
+        jump: false,
+    };
+    let bodies = [
+        (1, piece(1296, 1091, 188, 2, 3)),
+        (2, piece(1115, 851, 24, 2, 1)),
+        (3, piece(994, 979, 87, 1, 1)),
+    ];
+    let orders = [
+        (1, go(-133, 1131, 1518)),
+        (2, go(978, 902, 1165)),
+        (3, go(1004, 910, 74)),
+    ];
+    let field = Field {
+        walls: &[wall],
+        ..Field::default()
+    };
+    let out = resolve_tick_full(&bodies.into(), &orders.into(), field);
+    let far = walked(p(1115, 851), out.positions[&2]);
+    // ela andou no máximo a ordem inteira, 147 cm
+    let most = walked(p(1115, 851), p(978, 902)) + 100_000;
+    assert!(far <= most, "{far} de {most}: {out:?}");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
