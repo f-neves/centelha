@@ -145,6 +145,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
             reach: [100, 150, 300][(r.next() % 3) as usize],
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         bodies.insert(id, b);
     }

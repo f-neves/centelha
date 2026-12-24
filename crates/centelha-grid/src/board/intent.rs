@@ -585,8 +585,8 @@ fn route_shape(route: &[Point], expect: Point) -> Result<(), Refusal> {
 /// O custo da rota, sem olhar o que barra: o comprimento com o terreno difícil em dobro (CB8), mais a subida
 /// (CB10), menos o que a descida pela rampa devolve (R78), como no Tick.
 fn measure(map: &Map, ground: &Ground, p: &Piece, route: &[Point]) -> Result<u64, Refusal> {
-    let flat =
-        check_path(p.radius, route, &[], &[], &map.difficult()).map_err(|_| Refusal::TooLong)?;
+    let flat = check_path(p.pass_radius(), route, &[], &[], &map.difficult())
+        .map_err(|_| Refusal::TooLong)?;
     Ok(flat
         .saturating_add(ground.climb_cost(p.support, route))
         .saturating_sub(ground.descent_gain(route)))
@@ -632,13 +632,14 @@ pub enum Bump {
 /// Uma peça de pé como círculo, com o número.
 type Numbered = (u32, Shape);
 
-/// As outras peças de pé, com o número, como círculos (a caída não barra, CB5).
-fn standing(board: &Board, except: u32) -> Vec<Numbered> {
+/// As outras peças que barram a peça `p`, de número `id`, com o número, como círculos (a caída não barra, CB5, nem o
+/// enxame, que também não é barrado).
+fn blockers(board: &Board, id: Option<u32>, p: &Piece) -> Vec<Numbered> {
     board
         .pieces
         .iter()
-        .filter(|&(&id, p)| id != except && p.standing)
-        .filter_map(|(&id, p)| Shape::circle(p.pos, p.radius).ok().map(|s| (id, s)))
+        .filter(|&(&other, q)| Some(other) != id && p.blocked_by(q))
+        .filter_map(|(&other, q)| Shape::circle(q.pos, q.radius).ok().map(|s| (other, s)))
         .collect()
 }
 
@@ -655,7 +656,7 @@ fn passes(
     (id, p): (u32, &Piece),
     route: &[Point],
 ) -> Result<(Vec<Point>, Option<Bump>), Refusal> {
-    let others = standing(board, id);
+    let others = blockers(board, Some(id), p);
     let (refuse, unseen, shut): (Vec<Numbered>, Vec<Numbered>, Vec<usize>) = match role {
         Role::Master => (others, Vec::new(), Vec::new()),
         Role::Player(_) => {
@@ -679,7 +680,7 @@ fn passes(
                 // a que se fechou com a peça no vão está sob ela: é muro, de que ela sai ([`Astride`])
                 .filter(|d| {
                     let door = map.walls().get(d.wall);
-                    door.is_none_or(|w| !on_line(p.radius, p.pos, w))
+                    door.is_none_or(|w| !on_line(p.pass_radius(), p.pos, w))
                 })
                 .map(|d| d.wall)
                 .collect();
@@ -697,13 +698,13 @@ fn passes(
         },
         PathRefusal::Overflow => Refusal::TooLong,
     };
-    let astride = Astride::new(p.radius, p.pos, &walls);
+    let astride = Astride::new(p.pass_radius(), p.pos, &walls);
     if astride.is_empty() {
-        check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| refused((0, e)))?;
+        check_path(p.pass_radius(), route, &walls, &shapes, &[]).map_err(|e| refused((0, e)))?;
     } else {
         for (leg, w) in route.windows(2).enumerate() {
             let walls = astride.barring(&route[..=leg], &walls);
-            check_path(p.radius, w, &walls, &shapes, &[]).map_err(|e| refused((leg, e)))?;
+            check_path(p.pass_radius(), w, &walls, &shapes, &[]).map_err(|e| refused((leg, e)))?;
         }
     }
     if let Some(&end) = route.last()
@@ -719,7 +720,7 @@ fn passes(
         .filter_map(|&w| map.walls().get(w).map(|x| (w, *x)))
         .collect();
     Ok(cut(
-        p.radius,
+        p.pass_radius(),
         route,
         (&walls, &shapes),
         (&unseen, &doors),
@@ -1007,16 +1008,11 @@ fn walked(
     }
     Ok(out)
 }
-/// O lugar `at` está livre de muro e de peça de pé para a peça de raio `radius` (sem contar a peça `except`).
-fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -> bool {
-    let others: Vec<Shape> = board
-        .pieces
-        .iter()
-        .filter(|&(&id, p)| Some(id) != except && p.standing)
-        .filter_map(|(_, p)| Shape::circle(p.pos, p.radius).ok())
-        .collect();
+/// O lugar `at` está livre de muro e de peça que barra para a peça `p` (de número `id`, se já está no tabuleiro).
+fn free(board: &Board, map: &Map, (id, p): (Option<u32>, &Piece), at: Point) -> bool {
+    let others: Vec<Shape> = blockers(board, id, p).iter().map(|&(_, s)| s).collect();
     check_path(
-        radius,
+        p.pass_radius(),
         &[at, at],
         &walls_for(board, map, false, &[]),
         &others,
@@ -1026,7 +1022,8 @@ fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -
 }
 
 /// A peça como a visão e o alcance a leem: o pé no chão exato sob o centro, e a altura de pé ou caída (leitura:
-/// caída, a menor medida entre o diâmetro da base e a altura).
+/// caída, a menor medida entre o diâmetro da base e a altura). O enxame vê e é visto com o raio do indivíduo: a porção
+/// chega a 1 cm do muro, e a base dela sobra do outro lado.
 pub(super) fn viewer(ground: &Ground, p: &Piece) -> Viewer {
     let height = if p.standing {
         p.height
@@ -1035,7 +1032,7 @@ pub(super) fn viewer(ground: &Ground, p: &Piece) -> Viewer {
     };
     Viewer {
         pos: p.pos,
-        radius: p.radius,
+        radius: p.pass_radius(),
         foot: ground.surface_ceil(p.pos),
         height,
     }
@@ -1131,7 +1128,7 @@ fn place(board: &Board, map: &Map, piece: u32, body: &Piece) -> Result<EventKind
     if !body.is_valid() {
         return Err(Refusal::BadPiece);
     }
-    if !free(board, map, body.radius, body.pos, None) {
+    if !free(board, map, (None, body), body.pos) {
         return Err(Refusal::Occupied);
     }
     Ok(EventKind::Placed { piece, body: *body })
@@ -1297,7 +1294,7 @@ pub(crate) fn validate_with(
         Intent::Reposition { piece, to } => {
             master(role)?;
             let p = own(board, role, *piece)?;
-            if !free(board, map, p.radius, *to, Some(*piece)) {
+            if !free(board, map, (Some(*piece), p), *to) {
                 return Err(Refusal::Occupied);
             }
             vec![EventKind::Repositioned {
@@ -1799,7 +1796,7 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     // sem ninguém perto da porta inteira, a vista não se calcula
     let near = |w: Wall| {
         ends.iter()
-            .any(|&(_, p, end)| at_door(end, p.radius, (w, Some(w))))
+            .any(|&(_, p, end)| at_door(end, p.pass_radius(), (w, Some(w))))
     };
     if !shut.iter().any(|&(_, w)| near(w)) {
         return Vec::new();
@@ -1818,8 +1815,8 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
         let door = (w, trimmed(w, &walls));
         for &(piece, p, pos) in &ends {
             if now.pieces.contains(&piece)
-                && at_door(pos, p.radius, door)
-                && !at_door(p.pos, p.radius, door)
+                && at_door(pos, p.pass_radius(), door)
+                && !at_door(p.pos, p.pass_radius(), door)
             {
                 bumps.push(EventKind::Bumped {
                     piece,
@@ -1847,6 +1844,8 @@ fn glued_at((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
 /// - barrou a outra no caminho ([`TickOutcome::hits`]);
 /// - mudou o lugar dela no assentamento ([`TickOutcome::pushes`]), sozinha ou só com outras que ele também não via;
 /// - terminou colada nela, sem importar qual das duas andou.
+///
+/// O enxame fica de fora, de um lado e do outro: ele não barra nem é barrado.
 fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let end = |id: u32, p: &Piece| tick.positions.get(&id).copied().unwrap_or(p.pos);
     let mut met: Vec<(u32, Vec<u32>)> = tick.hits.iter().map(|(&id, &q)| (id, vec![q])).collect();
@@ -1854,6 +1853,7 @@ fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let all: Vec<(u32, &Piece, Point)> = board
         .pieces
         .iter()
+        .filter(|(_, p)| p.swarm.is_none())
         .map(|(&id, p)| (id, p, end(id, p)))
         .collect();
     for &(a, pa, ea) in all.iter().filter(|(_, p, e)| p.pos != *e) {

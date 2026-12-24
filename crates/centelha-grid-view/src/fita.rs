@@ -846,6 +846,7 @@ mod tests {
                 reach: 100,
                 height: 170,
                 support: Support::Biped,
+                swarm: None,
             },
         );
         let order = Order::GoTo {
@@ -894,6 +895,7 @@ mod tests {
                     reach: 100,
                     height: 170,
                     support: Support::Biped,
+                    swarm: None,
                 },
             )]
             .into();
@@ -1014,6 +1016,7 @@ mod tests {
                 reach: 100,
                 height: 170,
                 support: Support::Biped,
+                swarm: None,
             },
         )]
         .into();

@@ -24,7 +24,7 @@ use std::fmt;
 use crate::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use crate::codec::{CodecError, Reader, Writer};
 use crate::door::Doors;
-use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX};
+use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX, Shape};
 use crate::ground::Support;
 use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
@@ -103,7 +103,8 @@ pub struct Piece {
     pub pace: Pace,
     /// As chaves da ordem de declaração; `None` para quem não tem.
     pub key: Option<DeclareKey>,
-    /// O enxame: o raio do indivíduo, de 1 ao raio da base. `None` na peça comum. Nenhuma regra o lê ainda.
+    /// O enxame: o raio do indivíduo, de 1 ao raio da base. `None` na peça comum. A peça
+    /// passa por muro, porta e terreno, vê e é vista com ele, e não barra nem é barrada por outra peça.
     pub swarm: Option<i32>,
 }
 
@@ -126,6 +127,16 @@ impl Piece {
         u8::from(self.standing) + 2 * u8::from(self.swarm.is_some())
     }
 
+    /// O raio com que a peça passa, vê e é vista: o do indivíduo no enxame, o da base nas outras.
+    pub(crate) fn pass_radius(&self) -> i32 {
+        self.swarm.unwrap_or(self.radius)
+    }
+
+    /// Se a peça `other` barra esta: a outra de pé, e nenhuma das duas é enxame.
+    pub(crate) fn blocked_by(&self, other: &Self) -> bool {
+        self.swarm.is_none() && other.body().solid()
+    }
+
     /// O corpo da peça para o Tick.
     pub fn body(&self) -> Body {
         Body {
@@ -137,6 +148,7 @@ impl Piece {
             reach: self.reach,
             height: self.height,
             support: self.support,
+            swarm: self.swarm,
         }
     }
 
@@ -573,6 +585,19 @@ impl Board {
     /// As peças, em ordem de número.
     pub fn pieces(&self) -> &ById<Piece> {
         &self.pieces
+    }
+
+    /// O espaço que cada enxame ocupa agora, em ordem: o número dele e as peças cuja base a dele invade, de pé ou
+    /// caídas, outros enxames inclusive. É só a medida: encostar não conta, e ela não olha muro nem quem vê quem.
+    pub fn swarms_over(&self) -> Vec<(u32, Vec<u32>)> {
+        let shape = |p: &Piece| Shape::circle(p.pos, p.radius).ok();
+        let under = |id: u32, me: Option<Shape>| {
+            let over = |q: &Piece| matches!((me, shape(q)), (Some(a), Some(b)) if a.overlaps(b));
+            let others = self.pieces.iter().filter(|&(&q, _)| q != id);
+            others.filter(|(_, q)| over(q)).map(|(&q, _)| q).collect()
+        };
+        let swarms = self.pieces.iter().filter(|(_, p)| p.swarm.is_some());
+        swarms.map(|(&id, p)| (id, under(id, shape(p)))).collect()
     }
 
     /// As ordens do Tick que ainda não fechou (ADR 0017, fatia 3), pela peça.

@@ -246,6 +246,7 @@ fn before_the_entry_the_piece_is_out_of_combat() {
                 reach: 100,
                 height: 170,
                 support: Support::Biped,
+                swarm: None,
             },
         )]);
         let orders = BTreeMap::from([(

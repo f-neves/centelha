@@ -80,6 +80,7 @@ pub fn bodies(scene: &Scene) -> BTreeMap<u32, Body> {
                 reach: p.reach,
                 height: p.body_height(),
                 support: p.support,
+                swarm: None,
             },
         );
     }
