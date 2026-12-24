@@ -4,7 +4,7 @@
 use std::sync::OnceLock;
 
 use centelha_data::bestiary::{AttackClass, Body, Timing};
-use centelha_engine::body::{SWARM_RADIUS_CM, radius_of_width};
+use centelha_engine::body::creature_radius;
 use centelha_engine::creature::{lifted_weight, lifting_mass};
 use centelha_engine::reach::ReachBody;
 use centelha_engine::sheet::overhead_lift;
@@ -97,11 +97,8 @@ impl Tables {
             },
             mode: text("modo").to_owned(),
             support: text("apoio").to_owned(),
-            radius: if swarm {
-                SWARM_RADIUS_CM
-            } else {
-                radius_of_width(number("largura")?).ok_or(PieceError::BadNumber("largura"))?
-            },
+            radius: creature_radius(number("largura")?, swarm)
+                .ok_or(PieceError::BadNumber("largura"))?,
             height: centimeters_up(number("altura")?, "altura")?.max(1),
             assumed_height: false,
             swarm,
@@ -141,6 +138,7 @@ impl Tables {
             name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
+            unlike_the_book: false,
             flurry_cap,
         })
     }

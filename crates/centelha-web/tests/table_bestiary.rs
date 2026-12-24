@@ -11,8 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use centelha_web::site::table_bestiary::{
-    ATTACK_KEYS, CARD_TABLES_FILE, COMBAT_KEYS, CREATURE_KEYS, WORN_KEYS, card_tables_json,
-    table_bestiary_json,
+    ATTACK_KEYS, CARD_TABLES_FILE, COMBAT_KEYS, CREATURE_KEYS, RADIUS_KEY, WORN_KEYS,
+    card_tables_json, table_bestiary_json,
 };
 use leptos::serde_json::{self, Value};
 
@@ -117,11 +117,34 @@ fn every_creature_keeps_the_fields_of_the_current_site() {
     for g in &got {
         for k in g.as_object().unwrap().keys() {
             assert!(
-                CREATURE_KEYS.contains(&k.as_str()) || k == "combate" || k == "formas",
+                CREATURE_KEYS.contains(&k.as_str())
+                    || ["combate", "formas", RADIUS_KEY].contains(&k.as_str()),
                 "campo a mais: {k}"
             );
         }
     }
+}
+
+/// A prévia usa o raio daqui, e a peça nasce com o do servidor: têm de ser o mesmo. O arquivo é o das respostas do
+/// módulo das fichas, uma de cada dez criaturas.
+#[test]
+fn the_radius_is_the_one_the_server_gives() {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../centelha-fichas-wasm/tests/fixtures/pecas.json");
+    let served: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let served = served["criaturas"].as_object().unwrap();
+    assert!(served.len() > 30);
+    let got = generated();
+    for (id, text) in served {
+        let numbers: Value = serde_json::from_str(text.as_str().unwrap()).unwrap();
+        let c = got.iter().find(|c| c["id"] == id.as_str()).unwrap();
+        assert_eq!(c[RADIUS_KEY], numbers["raio"], "{id}");
+    }
+    for c in &got {
+        assert!(c[RADIUS_KEY].as_u64().unwrap() >= 1, "{}", c["id"]);
+    }
+    let swarm = got.iter().find(|c| c["id"] == "enxame-de-ratos").unwrap();
+    assert_eq!(swarm[RADIUS_KEY], 23);
 }
 
 #[test]
