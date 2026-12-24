@@ -3131,6 +3131,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .cb-quando, .cb-outro { font-size: var(--fs-micro); color: var(--ink-soft); }
 .cb-fim { margin-top: .4rem; }
 .cb-fim summary { cursor: pointer; font-size: var(--fs-micro); color: var(--ink-soft); }
+#combates[aria-busy] button:not([data-ato='link']), .bloco:has(#combates[aria-busy]) #combate-abrir { opacity: .55; cursor: progress; }
 #combates-fala { min-height: 1.4em; margin: .3rem 0 0; }
 .area-mesa .vazio { color: var(--ink-soft); font-style: italic; font-size: var(--fs-aux); margin: .4rem 0; }
 .area-mesa .erro { color: var(--perigo); }
