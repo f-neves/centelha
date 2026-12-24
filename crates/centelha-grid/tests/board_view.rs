@@ -2392,7 +2392,27 @@ fn same_or_stops(
                 });
                 // ou o ponto inteiro perto do contato raspava um muro que a reta exata não toca, e ela para rente ao muro
                 let by_wall = check_path(me + 2, &[*pos, *pos], m.walls(), &[], &[]).is_err();
-                prop_assert!(touching || by_ally || by_wall, "{:?} {:?}", intent, y);
+                // ou a reta até esse ponto raspava, no mesmo trecho, uma peça que não é a do esbarrou
+                let prev = match y.first() {
+                    Some(EventKind::Moved { path, .. }) => path.iter().rev().nth(1).copied(),
+                    _ => None,
+                };
+                let by_piece = prev.is_some_and(|prev| {
+                    let near = |id: u32, q: &Piece| {
+                        let it = centelha_grid::Shape::circle(q.pos, q.radius)
+                            .unwrap_or_else(|_| bad("forma"));
+                        id != *piece
+                            && *into != Bump::Piece(id)
+                            && check_path(me + 2, &[prev, *pos], &[], &[it], &[]).is_err()
+                    };
+                    b.pieces().iter().any(|(&id, q)| near(id, q))
+                });
+                prop_assert!(
+                    touching || by_ally || by_wall || by_piece,
+                    "{:?} {:?}",
+                    intent,
+                    y
+                );
             }
         }
         (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
