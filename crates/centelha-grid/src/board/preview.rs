@@ -31,9 +31,10 @@ use std::collections::BTreeSet;
 
 use super::intent::validate_with;
 use super::view::{Audience, Seen, View, seen_now};
-use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role};
+use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch};
 use crate::clock::{ById, Clock, Pace, PieceClock};
-use crate::map::Map;
+use crate::map::{Map, OpeningKind};
+use crate::tick::Order;
 
 /// O tabuleiro que a vista descreve, sobre o mapa dos jogadores `players`.
 pub fn board_of(view: &View, players: &Map) -> Board {
@@ -104,4 +105,21 @@ pub fn preview(
     let before = |ids: &BTreeSet<u32>| ids.intersection(&pieces).copied().collect();
     validate_with(&board, players, role, intent, (&group, &before))
         .map(|events| events.into_iter().map(|e| e.kind).collect())
+}
+
+/// Até onde a peça vai neste Tick com a ordem de ir `order` ([`super::stretch`]), pelo que a vista diz: a porta que o
+/// grupo nunca viu conta no estado que o mapa traz.
+pub fn stretch(view: &View, players: &Map, piece: u32, order: &Order) -> Option<Stretch> {
+    super::stretch(&board_of(view, players), players, piece, order)
+}
+
+/// As portas que o grupo vê agora, nos números dos muros do mapa dos jogadores, para a tela destacar. A janela não
+/// entra: não se abre. A secreta escondida é muro nesse mapa, e não aparece.
+pub fn doors_in_sight(view: &View, players: &Map) -> BTreeSet<usize> {
+    let seen = seen_now(&board_of(view, players), players, Audience::Players).doors;
+    let doors = players.openings().iter();
+    doors
+        .filter(|o| o.kind() == OpeningKind::Door && seen.contains(&o.wall()))
+        .map(|o| o.wall())
+        .collect()
 }
