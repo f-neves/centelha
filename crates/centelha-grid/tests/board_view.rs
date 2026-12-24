@@ -2264,6 +2264,63 @@ fn the_visible_ally_is_an_eye_in_the_preview() {
         }
     }
 }
+/// A divergência aceita da ordem que perde o alvo: a prévia toma o alvo do Mestre com 1,70 m. O jogador fecha a porta por onde
+/// via o alvo da própria ordem, e só sobra a vista por cima de um muro de 1,60 m. O alvo de 60 cm some no servidor, que
+/// manda a peça à marca, e fica à vista na prévia, que só fecha a porta. Com um alvo de 1,70 m, as duas dão o mesmo.
+#[test]
+fn the_lost_target_in_the_preview_has_the_plain_height() {
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true, "topo": 160},
+        {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "aberta",
+        "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 500], "ate": [500, 1000], "espessura": 10, "tapa": true}"#,
+    );
+    let at = p(700, 230);
+    let close = |height| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(445, 450, Owner::Player(7)));
+        let target = Piece {
+            height,
+            ..piece(at.x(), at.y(), Owner::Master)
+        };
+        place(&mut b, &m, 3, target);
+        let rolls = vec![(1, 12, 6), (3, 12, 4)];
+        master(&mut b, &m, &Intent::Initiative { rolls });
+        let order = Order::Approach {
+            target: 3,
+            speed: 100,
+            jump: false,
+        };
+        let order = Intent::Order { piece: 1, order };
+        run(&mut b, &m, Role::Player(7), &order);
+        let shut = Intent::Door {
+            piece: Some(1),
+            wall: 1,
+            action: DoorAction::Close,
+        };
+        let v = view(&b, &m, None);
+        assert_eq!(ids(&v), [1, 3]);
+        let players = b.doors().players_map(&m).0;
+        let here = preview(&v, &players, Role::Player(7), &shut);
+        let there = validate(&b, &m, Role::Player(7), &shut).map(|e| kinds_of(&e));
+        (
+            here.unwrap_or_else(|why| bad(&format!("{why}"))),
+            there.unwrap_or_else(|why| bad(&format!("{why}"))),
+        )
+    };
+    let (here, there) = close(170);
+    assert_eq!(here, there);
+    assert_eq!(here.len(), 1, "{here:?}");
+    let (here, there) = close(60);
+    let order = Order::GoTo {
+        dest: at,
+        speed: 100,
+        jump: false,
+    };
+    assert_eq!(there[..1], here[..]);
+    assert_eq!(there[1..], [EventKind::Ordered { piece: 1, order }]);
+}
+
 /// A peça comum à vista não é olho do grupo na prévia: uma peça do Mestre, sem ser aliada, vê a porta do canto,
 /// mas o grupo continua sem vê-la. O servidor e a prévia cortam a rota no contato com a porta, em vez de recusá-la
 /// como se a peça fosse olho.

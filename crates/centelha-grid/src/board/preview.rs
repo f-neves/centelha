@@ -14,8 +14,10 @@
 //!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
 //!   vem no número do mapa dos jogadores);
 //! - o aliado escondido, olho do grupo que não está na vista, não conta para as portas vistas agora;
-//! - o aliado que não mostra as intenções vem na vista com 1,70 m, seja qual for a altura dele, e a prévia pode errar se
-//!   ele vê uma porta por cima de um muro baixo.
+//! - a peça sem os campos do dono (a do Mestre à vista e o aliado que não mostra as intenções) vem na vista com 1,70 m e
+//!   bípede, seja qual for o corpo dela, e a prévia calcula com isso. Ela pode errar o que esse aliado vê, porta ou peça,
+//!   por cima de um muro baixo; e pode errar se uma dessas peças, alvo de uma ordem do grupo, saiu da vista com o próprio
+//!   gesto do jogador: a ordem de ir à marca pode sair na prévia e não no servidor, ou o contrário.
 //!
 //! O aliado à vista vem marcado (`aliado`) e é olho.
 
