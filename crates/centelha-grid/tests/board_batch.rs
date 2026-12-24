@@ -12,7 +12,7 @@ use centelha_grid::board::wire::{
     self, WireError, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
 };
 use centelha_grid::board::{
-    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, apply, undo, validate,
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, TickMore, apply, undo, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace, PieceClock,
@@ -705,6 +705,7 @@ fn the_narration_table() {
                 (2, MoveRefusal::Debt),
             ],
             drops: vec![(5, jump), (2, jump)],
+            more: TickMore::default(),
         },
         EventKind::Placed {
             piece: 9,
@@ -744,6 +745,7 @@ fn the_narration_table() {
                 positions: Vec::new(),
                 refused: vec![(1, MoveRefusal::Blow), (2, MoveRefusal::Debt)],
                 drops: vec![(2, jump)],
+                more: TickMore::default()
             },
         ]
     );

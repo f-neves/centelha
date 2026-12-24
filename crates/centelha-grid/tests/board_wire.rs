@@ -6,7 +6,8 @@ use centelha_grid::board::wire::{
     event_from_json, event_to_json, intent_from_json, log_from_json, refusal_code, role_from_text,
 };
 use centelha_grid::board::{
-    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role, TickMore, apply,
+    validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode,
@@ -380,7 +381,9 @@ fn the_strict_reading() {
 /// `tick`).
 #[test]
 fn the_worst_cases() {
-    let far = p(32_767, 32_767);
+    // como o `jsonb` devolve o texto, com espaço depois de vírgula e de dois-pontos
+    let spaced = |s: String| s.replace(',', ", ").replace(':', ": ");
+    let far = p(-32_767, -32_767);
     let tick = Event {
         v: 1,
         seq: MAX_SAFE,
@@ -401,9 +404,10 @@ fn the_worst_cases() {
                     )
                 })
                 .collect(),
+            more: TickMore::default(),
         },
     };
-    let tick_text = event_to_json(&tick).unwrap_or_else(|e| bad(&format!("{e}")));
+    let tick_text = spaced(event_to_json(&tick).unwrap_or_else(|e| bad(&format!("{e}"))));
     let order = Event {
         v: 1,
         seq: MAX_SAFE,
@@ -416,7 +420,7 @@ fn the_worst_cases() {
             },
         },
     };
-    let order_text = event_to_json(&order).unwrap_or_else(|e| bad(&format!("{e}")));
+    let order_text = spaced(event_to_json(&order).unwrap_or_else(|e| bad(&format!("{e}"))));
     let full_tick = 1024 * (order_text.len() + 1) + tick_text.len() + 1;
     println!(
         "tick: {} bytes; ordem: {} bytes; Tick cheio: {} bytes",
@@ -943,6 +947,7 @@ fn the_round_trip_of_every_variant() {
                 height: -6,
             },
         )],
+        more: TickMore::default(),
     });
     // os da versão 2: esconder e mostrar (fatia d2), aliar e desaliar (fatia d3)
     for flag in [false, true] {

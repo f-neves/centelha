@@ -161,6 +161,7 @@ mod tests {
                 positions,
                 refused,
                 drops: Vec::new(),
+                more: centelha_grid::board::TickMore::default(),
             })
         };
         let at = Point::new(100, 100).unwrap();

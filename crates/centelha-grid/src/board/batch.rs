@@ -31,7 +31,7 @@
 use std::fmt;
 
 use super::view::{Audience, KnownDoor, LastSeen, SeenPiece, View, project};
-use super::{Board, Event, EventKind, MAX_PIECES, Owner};
+use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore};
 use crate::clock::ClockEvent;
 use crate::map::Map;
 use crate::tick::Order;
@@ -337,6 +337,8 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
                     .copied()
                     .collect(),
                 drops: drops.iter().filter(|(id, _)| party(*id)).copied().collect(),
+                // nada disto é do jogador
+                more: TickMore::default(),
             }),
             _ => {}
         }

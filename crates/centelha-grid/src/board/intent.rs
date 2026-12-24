@@ -36,6 +36,25 @@ use crate::timing::TimingPhase;
 /// congelada.
 pub const EVENT_VERSION: u8 = 1;
 
+/// O máximo de peças com caminho num `tick`: com mais que isso, o evento podia passar do teto do JSON.
+pub const TICK_PATHS_MAX: usize = 256;
+
+/// O máximo de pontos do caminho de uma peça num `tick`, com o começo e o fim.
+pub const TICK_PATH_POINTS_MAX: usize = 13;
+
+/// O fim do Tick, nos milésimos em que o caminho de um `tick` conta o instante.
+pub const TICK_END: u16 = 1000;
+
+/// O que o `tick` pode trazer a mais, ausente do JSON quando vazio. Por enquanto só a leitura o conhece, e não vai ao
+/// jogador.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TickMore {
+    /// `caminhos`: por onde andou cada peça, em ordem de peça: os pontos, do começo ao fim, e o instante de cada um, de
+    /// 0 a [`TICK_END`]. É só o desenho: nenhuma regra o lê, e o último trecho pode cruzar um muro, na peça que o
+    /// assentamento pôs ali.
+    pub paths: Vec<(u32, Vec<(Point, u16)>)>,
+}
+
 /// O máximo de pontos de uma rota (o começo incluído).
 pub const ROUTE_MAX: usize = 256;
 
@@ -326,6 +345,8 @@ pub enum EventKind {
         refused: Vec<(u32, MoveRefusal)>,
         /// Os saltos, para o Mestre decidir a queda.
         drops: Vec<(u32, JumpDown)>,
+        /// O que ainda só se lê: o fechamento não o escreve, e o `apply` não o usa.
+        more: TickMore,
     },
     /// `desfeito`: o evento desfeito.
     Reverted {
@@ -1777,6 +1798,7 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
             .collect(),
         refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
         drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
+        more: TickMore::default(),
     };
     let bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
     let mut all = vec![closed];

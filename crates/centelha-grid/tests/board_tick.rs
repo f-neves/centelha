@@ -2,7 +2,7 @@
 
 use centelha_grid::board::{
     ApplyError, Board, EVENT_VERSION, Entering, Event, EventKind, Intent, Owner, Piece, ROUTE_MAX,
-    Refusal, Role, apply, replay, undo, validate,
+    Refusal, Role, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{ClockRefusal, DeclareKey, Mode, MoveRefusal, Pace, entry};
 use centelha_grid::door::DoorAction;
@@ -354,6 +354,7 @@ fn closing_the_tick() {
             positions: vec![(1, p(300, 450))],
             refused: vec![(2, MoveRefusal::FallRest)],
             drops: vec![],
+            more: TickMore::default()
         }])
     );
     assert_eq!(b.clock().tick(), 2);
@@ -374,6 +375,7 @@ fn closing_the_tick() {
                     positions: vec![],
                     refused: vec![],
                     drops: vec![],
+                    more: TickMore::default()
                 },
             }
         ),
@@ -452,6 +454,7 @@ fn the_hidden_secret_is_a_wall_in_the_tick() {
             positions: vec![(1, p(470, 550)), (3, p(530, 560))],
             refused: vec![],
             drops: vec![],
+            more: TickMore::default()
         }])
     );
     // revelada, a porta aberta deixa passar
