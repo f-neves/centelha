@@ -253,6 +253,9 @@ jobs:
       - name: Clippy do WebAssembly da mesa
         run: cargo clippy -p centelha-mesa-wasm --target wasm32-unknown-unknown -- -D warnings
 
+      - name: Clippy do WebAssembly das fichas
+        run: cargo clippy -p centelha-fichas-wasm --target wasm32-unknown-unknown -- -D warnings
+
       # O cliente do Supabase também roda no navegador: o clippy no wasm32
       # pega dependência ou código que só compila no nativo.
       - name: Clippy do cliente do Supabase (WebAssembly)
@@ -484,6 +487,21 @@ jobs:
         name: Teto do WebAssembly da mesa
         if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
         run: node tools/ci/teto.mjs target/mesa --tetos tools/ci/tetos-mesa.json
+
+      # O WebAssembly das fichas, também da função do servidor (crate
+      # centelha-fichas-wasm), em target/fichas/: as peças iguais às do nativo no
+      # Node e no Deno que estiver no PATH (aqui, o do Edge), e o teto próprio.
+      - &fichas
+        name: WebAssembly das fichas (as peças e o teto)
+        if: ${{ inputs.ficha_parte == '' && inputs.paginas == '' }}
+        run: |
+          cargo xtask fichas
+          tamanho=$(gzip -9 -n -c target/fichas/pkg/centelha_fichas_bg.wasm | wc -c)
+          echo "WebAssembly das fichas: $tamanho B com gzip -9 -n" | tee -a "$GITHUB_STEP_SUMMARY"
+          node tools/mesa/fichas.mjs target/fichas/pkg
+          deno --version
+          deno run --allow-read tools/mesa/fichas.mjs target/fichas/pkg
+          node tools/ci/teto.mjs target/fichas --tetos tools/ci/tetos-fichas.json
 
       # As provas de navegador mais longas (a de hidratação e as capturas) rodam
       # nos jobs abaixo, em paralelo, com o dist/ montado aqui.
@@ -823,6 +841,7 @@ jobs:
       - *deno-edge
       - *mesa-fixtures-edge
       - *mesa-teto
+      - *fichas
 
       - name: Prova de hidratação (release)
         if: needs.plano.outputs.release == 'true'

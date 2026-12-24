@@ -25,6 +25,7 @@
 //   tests/parity/bestiary-card.json  as contas que o card do bestiário faz na hora (bestiary.mjs)
 //   tests/parity/collate.json     a colação do localeCompare com 'pt' (collate.mjs)
 //   tests/parity/table-open.json  abrir a mesa: o cabeçalho, as abas, os botões e os nomes (table-open.mjs)
+//   tests/parity/reach.json      o alcance do corpo a corpo de cada ataque e arma (reach.mjs)
 //   tests/parity/ficha-card.json  o HTML da ficha resumida, o cardFichaHTML executado (ficha-card.mjs)
 //   tests/parity/group-page.json  o corpo da aba Grupo da mesa, a leitura e os cliques: os pedidos, o HTML e os diálogos (group-page.mjs)
 //
@@ -57,6 +58,7 @@ import { buildStorageCases, loadStorage, STORAGE_ANON, STORAGE_TOKEN, STORAGE_UR
 import { buildPostgrestReadCases, loadPostgrestRead, READ_ANON, READ_TOKEN, READ_URL } from './postgrest-read.mjs';
 import { buildGroupTextCases } from './group-text.mjs';
 import { buildArmorNameOrderCases } from './armor-name-order.mjs';
+import { buildReachCases } from './reach.mjs';
 import { buildCardAstroCases } from './card-astro.mjs';
 import { buildCreatureFiles } from './creature-files.mjs';
 import { buildProbabilityCases } from './probabilities.mjs';
@@ -667,6 +669,19 @@ write('card-astro.json', {
   cases: cardAstro.cases,
 }, 'cases');
 console.log(`${cardAstro.cases.length} casos dos textos do BestaCard.astro`);
+const reachCases = buildReachCases({
+  lib: await import(pathToFileURL(path.join(SRC, 'scripts/lib-alcance-ataque.mjs')).href),
+  creatures: Object.values(sourceCreatures), weapons: readData('armas.json'), regras: readData('regras.json'),
+});
+write('reach.json', {
+  source,
+  note: 'Cada caso: ataque e corpo (os campos que a conta lê) e out, a saída de alcanceDoAtaque '
+    + '(scripts/lib-alcance-ataque.mjs) com os dados de content/data. Nos do bestiário, escrito é o alcance gravado '
+    + 'no ataque. Montado por tools/parity/reach.mjs.',
+  count: reachCases.length,
+  cases: reachCases,
+}, 'cases');
+console.log(`${reachCases.length} casos do alcance`);
 const armorNameOrder = buildArmorNameOrderCases(SRC);
 write('armor-name-order.json', {
   source,

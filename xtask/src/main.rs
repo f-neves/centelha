@@ -5,6 +5,7 @@
 //!   atrás de termos proibidos.
 //! - `site`: monta o site estático em `dist/` (páginas, WebAssembly e cola).
 //! - `mesa`: monta o WebAssembly da mesa para a função do servidor em `target/mesa/`.
+//! - `fichas`: monta o WebAssembly das fichas, também da função do servidor, em `target/fichas/`.
 
 // Etapa 3 dos lints (ADR 0008): o grupo `pedantic` do clippy vale neste crate,
 // com as quatro lints que a ADR deixa de fora. O grupo é ligado aqui porque o
@@ -35,9 +36,10 @@ fn main() -> ExitCode {
         Some("scan") => scan::run(&args[1..]),
         Some("site") => site::run(&args[1..]),
         Some("mesa") => mesa::run(&args[1..]),
+        Some("fichas") => mesa::run_fichas(&args[1..]),
         _ => {
             eprintln!(
-                "uso: cargo xtask <sync-content | scan [--no-commits] | site [--dev] [--busca] [--out <pasta>] | mesa [--dev] [--funcao] [--out <pasta>]>"
+                "uso: cargo xtask <sync-content | scan [--no-commits] | site [--dev] [--busca] [--out <pasta>] | mesa [--dev] [--funcao] [--out <pasta>] | fichas [--dev] [--out <pasta>]>"
             );
             return ExitCode::from(2);
         }
