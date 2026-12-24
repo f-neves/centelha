@@ -1143,3 +1143,6 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 |---|---|---|---|
 | o que o servidor mandou e a tela não leu | `Unread` (`Old`, `Why`) | a frase da página antiga | `OLD_PAGE` |
 | a tela recusa por ser antiga | `Fed::Old` | a conferência ou a abertura que acaba assim | `Outcome::Old`, `Closed::Old` |
+| por que nenhum gesto sai agora | `held` | o que só recarregar resolve, já dito | `stuck` |
+| o estado da tela não bate com o do servidor | `APART` | a frase de quando o aviso volta | `OLD_PAGE_AGAIN` |
+| a versão no endereço do pacote | `PKG_VERSION_MARK` | o resumo do conteúdo dele | `digest` |

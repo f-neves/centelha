@@ -358,6 +358,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(onlyFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`o publicado só com o ?fixture=: o aviso é ${JSON.stringify(await notice(onlyFixture))}`);
     if (fixturesAsked.length) problem(`o publicado pediu os combates de teste: ${JSON.stringify(fixturesAsked)}`);
     const pkgs = [...new Set(wasmAsked)].sort();
+    // a cola e o WebAssembly pedidos com a versão do conteúdo: o navegador não usa o pacote de antes da publicação
+    const versions = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_combate(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
+    if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
     return 'os avisos do pacote publicado';
   }

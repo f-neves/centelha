@@ -328,6 +328,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const tick = JSON.parse(withMark.vista).marcas[0].tick;
     if (marks[0] !== `Desconhecido: visto por último no Tick ${tick}` || JSON.stringify(label) !== JSON.stringify(marks)) problem(`as marcas: ${JSON.stringify([marks, label])}`);
     const pkgs = [...new Set(wasm)].sort();
+    // a cola e o WebAssembly pedidos com a versão do conteúdo: o navegador não usa o pacote de antes da publicação
+    const versions = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_jogador(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
+    if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_jogador_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}`);
     return `${s.pecas.length} peças`;
   }
