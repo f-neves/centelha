@@ -1,8 +1,8 @@
 //! O [`CombatsApi`] com a sessão da conta (tarefa 145, F6a).
 
 use centelha_supabase::{
-    CombatsApi, Error, Remote, SessionStorage, SharedCombat, SharedCombatsApi, TableCombat,
-    Transport, combats_error_text, within,
+    CombatsApi, Error, NotOpened, Remote, SessionStorage, SharedCombat, SharedCombatsApi,
+    TableCombat, Transport, combats_error_text, within,
 };
 
 use crate::files::with_session;
@@ -10,6 +10,8 @@ use crate::tables::SessionApi;
 
 /// Quanto se espera cada resposta do banco, em milissegundos: um botão por vez, e sem prazo o que não responde travaria todos.
 pub const ANSWER_MS: f64 = 10_000.0;
+/// O prazo de abrir um combate, que são até três pedidos.
+pub const OPEN_MS: f64 = 20_000.0;
 /// A frase da leitura que passou do prazo.
 pub const LIST_LATE: &str =
     "O servidor demorou a responder. Recarregue a página para tentar de novo.";
@@ -55,6 +57,23 @@ impl<T: Transport, S: SessionStorage> CombatsApi for SessionApi<'_, T, S> {
                 c.show_combat(&s, combat_id, name),
             )
             .await
+        })
+        .await
+    }
+
+    async fn new_combat(
+        &self,
+        table_id: &str,
+        name: &str,
+        text: &str,
+    ) -> Remote<Result<String, NotOpened>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, user| {
+            let c = self.client();
+            let work = c.new_combat(&s, &user, table_id, name, text);
+            // o prazo pode acabar com o último pedido no ar: quem diz se abriu é a lista
+            within(work, c.transport().sleep(OPEN_MS))
+                .await
+                .unwrap_or_else(|| Err(NotOpened::unsure()))
         })
         .await
     }

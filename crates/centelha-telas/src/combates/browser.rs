@@ -7,16 +7,37 @@ use std::rc::Rc;
 use centelha_supabase::{CombatsApi, SharedCombatsApi, TableCombat};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Document, Element, HtmlElement, Window};
+use web_sys::{
+    AbortSignal, Document, Element, HtmlButtonElement, HtmlElement, HtmlSelectElement, RequestInit,
+    Response, Window,
+};
 
 use crate::dom::listen;
 use crate::ui_dialog::{self, Dialog, Field};
 
-use super::{Act, Page, act, ids, show, show_shared};
+use super::{Act, Page, act, create, ids, show, show_shared};
+
+/// Quanto se espera o arquivo do mapa, em milissegundos: sem prazo, ele prenderia os botões da lista.
+const MAP_MS: u32 = 10_000;
 
 struct DomPage {
     window: Window,
     doc: Document,
+}
+
+impl DomPage {
+    fn focus_in(&self, combat: &str, what: &str) {
+        let at = format!("#{} [data-combate=\"{combat}\"] {what}", ids::LIST);
+        if let Some(e) = self
+            .doc
+            .query_selector(&at)
+            .ok()
+            .flatten()
+            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
+        {
+            let _ = e.focus();
+        }
+    }
 }
 
 impl Page for DomPage {
@@ -89,20 +110,25 @@ impl Page for DomPage {
     }
 
     fn focus(&self, combat: &str, act: Act) {
-        let at = format!(
-            "#{} [data-combate=\"{combat}\"] [data-ato=\"{}\"]",
-            ids::LIST,
-            act.name()
-        );
-        if let Some(b) = self
-            .doc
-            .query_selector(&at)
-            .ok()
-            .flatten()
-            .and_then(|e| e.dyn_into::<HtmlElement>().ok())
-        {
-            let _ = b.focus();
+        self.focus_in(combat, &format!("[data-ato=\"{}\"]", act.name()));
+    }
+
+    fn focus_link(&self, combat: &str) {
+        self.focus_in(combat, "a");
+    }
+
+    async fn map_text(&self, url: &str) -> Option<String> {
+        let init = RequestInit::new();
+        init.set_signal(Some(&AbortSignal::timeout_with_u32(MAP_MS)));
+        let r: Response = JsFuture::from(self.window.fetch_with_str_and_init(url, &init))
+            .await
+            .ok()?
+            .dyn_into()
+            .ok()?;
+        if !r.ok() {
+            return None;
         }
+        JsFuture::from(r.text().ok()?).await.ok()?.as_string()
     }
 
     fn origin(&self) -> String {
@@ -156,6 +182,7 @@ pub async fn montar<A: CombatsApi + 'static>(
     {
         let (page, rows) = (Rc::clone(&page), Rc::clone(&rows));
         let (api, base, table_id) = (Rc::clone(&api), base.to_owned(), table_id.clone());
+        let busy = Rc::clone(&busy);
         let shown = list.clone();
         listen(&list, "click", move |e| {
             let Some((id, what)) = clicked(&e) else {
@@ -184,6 +211,42 @@ pub async fn montar<A: CombatsApi + 'static>(
                     busy.set(false);
                     let _ = shown.remove_attribute("aria-busy");
                 }
+            });
+        });
+    }
+    if let Some(form) = doc.get_element_by_id(ids::NEW) {
+        // sem o pacote no ar, o botão mandaria o formulário para a própria página
+        if let Some(b) = doc
+            .get_element_by_id(ids::OPEN)
+            .and_then(|b| b.dyn_into::<HtmlButtonElement>().ok())
+        {
+            b.set_disabled(false);
+        }
+        let (page, rows, doc) = (Rc::clone(&page), Rc::clone(&rows), doc.clone());
+        let (api, base, table_id) = (Rc::clone(&api), base.to_owned(), table_id.clone());
+        let shown = list.clone();
+        listen(&form, "submit", move |e| {
+            e.prevent_default();
+            let map = doc
+                .get_element_by_id(ids::MAP)
+                .and_then(|s| s.dyn_into::<HtmlSelectElement>().ok())
+                .map(|s| s.value());
+            let Some(map) = map.filter(|m| !m.is_empty()) else {
+                return;
+            };
+            if busy.replace(true) {
+                return;
+            }
+            let _ = shown.set_attribute("aria-busy", "true");
+            let shown = shown.clone();
+            let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
+            let (api, base, table_id) = (Rc::clone(&api), base.clone(), table_id.clone());
+            spawn_local(async move {
+                if let Some(new) = create(&*page, &*api, &base, &table_id, &map).await {
+                    *rows.borrow_mut() = new;
+                }
+                busy.set(false);
+                let _ = shown.remove_attribute("aria-busy");
             });
         });
     }
