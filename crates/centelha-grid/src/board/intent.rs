@@ -362,8 +362,7 @@ pub enum EventKind {
         pos: Point,
     },
     /// `esbarroes_omitidos`: quantos `esbarrou` o fechamento do Tick deixou de fora, por não caberem. Vem no fim dos
-    /// eventos dele. É do Mestre, como o `esbarrou`: não muda o estado e não é narrado. Versão 2. Nenhuma intenção o
-    /// emite ainda: a leitura vem antes, para a página já o conhecer quando ele chegar.
+    /// eventos dele. É do Mestre, como o `esbarrou`: não muda o estado e não é narrado. Versão 2.
     BumpsOmitted {
         /// Quantos eventos `esbarrou` (a mesma peça pode contar mais de uma vez), de 1 em diante.
         count: u32,
@@ -1630,7 +1629,8 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
 
 /// Fecha o Tick (ADR 0017, fatia 3): o `step` com todas as peças, as ordens pendentes (a peça livre até o
 /// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
-/// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos.
+/// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos. Depois
+/// dele vêm os `esbarrou`, os que cabem em [`CLOSE_EVENTS_MAX`] ([`fitted`]).
 fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
@@ -1675,8 +1675,52 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
     };
     let bumps = tick_bumps(board, map, &out.tick);
     let mut all = vec![closed];
-    all.extend(bumps);
+    all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
+        is_player(board, id)
+    }));
     all
+}
+
+/// O máximo de eventos do fechamento do Tick, contando o `tick`. O banco recusa a intenção que passa do limite dele, e
+/// aí o Tick não fecharia.
+const CLOSE_EVENTS_MAX: usize = 256;
+
+/// Os `esbarrou` que cabem em `room` eventos. Se todos cabem, são eles, sem mudar nada. Se não, saem na mesma ordem os
+/// que ficam, e no fim o `esbarroes_omitidos` com quantos ficaram de fora. Ficam primeiro os das peças de jogador
+/// (`player`), e depois os das do Mestre; em cada grupo, o primeiro de cada peça antes do segundo de qualquer uma, e no
+/// empate a peça de número menor: uma peça só não gasta o lugar das outras.
+fn fitted(bumps: Vec<EventKind>, room: usize, player: &dyn Fn(u32) -> bool) -> Vec<EventKind> {
+    if bumps.len() <= room {
+        return bumps;
+    }
+    let mut times: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut ranks: Vec<(bool, usize, u32, usize)> = bumps
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| {
+            let EventKind::Bumped { piece, .. } = e else {
+                return None;
+            };
+            let time = times.entry(*piece).or_default();
+            *time += 1;
+            Some((!player(*piece), *time, *piece, at))
+        })
+        .collect();
+    ranks.sort_unstable();
+    let stay: BTreeSet<usize> = ranks
+        .iter()
+        .take(room.saturating_sub(1))
+        .map(|r| r.3)
+        .collect();
+    let count = u32::try_from(bumps.len() - stay.len()).unwrap_or(u32::MAX);
+    let mut out: Vec<EventKind> = bumps
+        .into_iter()
+        .enumerate()
+        .filter(|(at, _)| stay.contains(at))
+        .map(|(_, e)| e)
+        .collect();
+    out.push(EventKind::BumpsOmitted { count });
+    out
 }
 
 /// A peça de jogador.
@@ -2040,6 +2084,68 @@ mod tests {
         Shape::circle(at, radius).unwrap_or_else(|_| panic!("peça {at:?}"))
     }
 
+    /// Os `esbarrou` das peças dadas, em ordem, cada um com o seu número no `em`.
+    fn bumps(pieces: &[u32]) -> Vec<EventKind> {
+        let at = p(0, 0);
+        (0..)
+            .zip(pieces)
+            .map(|(n, &piece)| EventKind::Bumped {
+                piece,
+                into: Bump::Piece(n),
+                pos: at,
+            })
+            .collect()
+    }
+
+    /// Os que ficam no corte (a peça e o número do `em`), e quantos ficaram de fora. As peças até a 9 são de jogador.
+    fn kept(pieces: &[u32], room: usize) -> (Vec<(u32, u32)>, Option<u32>) {
+        let mut out = fitted(bumps(pieces), room, &|id| id < 10);
+        assert!(out.len() <= room);
+        let count = match out.last() {
+            Some(&EventKind::BumpsOmitted { count }) => {
+                out.pop();
+                Some(count)
+            }
+            _ => None,
+        };
+        let stay = out
+            .iter()
+            .map(|e| match e {
+                EventKind::Bumped {
+                    piece,
+                    into: Bump::Piece(n),
+                    ..
+                } => (*piece, *n),
+                _ => panic!("devia ser esbarrou: {e:?}"),
+            })
+            .collect();
+        (stay, count)
+    }
+
+    /// O corte à mão: o que cabe não muda; o que não cabe perde o lugar da conta; as de jogador primeiro, o primeiro de
+    /// cada peça antes do segundo de qualquer uma, e a ordem dos que ficam é a de antes.
+    #[test]
+    fn the_cut_by_hand() {
+        let all = [1, 1, 1, 2, 2, 20, 20, 21];
+        let whole: Vec<(u32, u32)> = all.iter().copied().zip(0..).collect();
+        assert_eq!(kept(&all, 9), (whole.clone(), None));
+        assert_eq!(kept(&all, 8), (whole, None));
+        // sete lugares: seis ficam. Todos os de jogador, e o primeiro da 20
+        let six = vec![(1, 0), (1, 1), (1, 2), (2, 3), (2, 4), (20, 5)];
+        assert_eq!(kept(&all, 7), (six, Some(2)));
+        // o segundo da 2 antes do terceiro da 1
+        let four = vec![(1, 0), (1, 1), (2, 3), (2, 4)];
+        assert_eq!(kept(&all, 5), (four, Some(4)));
+        assert_eq!(kept(&all, 4), (vec![(1, 0), (1, 1), (2, 3)], Some(5)));
+        assert_eq!(kept(&all, 3), (vec![(1, 0), (2, 3)], Some(6)));
+        // sem jogador, o primeiro da 21 antes do segundo da 20
+        assert_eq!(kept(&[20, 20, 21], 3).1, None);
+        assert_eq!(
+            kept(&[20, 20, 21, 21], 3),
+            (vec![(20, 0), (21, 2)], Some(2))
+        );
+    }
+
     /// A ponta da porta sobre o eixo do muro recua até 2 cm dele, e só a que está sobre ele; em ângulo raso, recua
     /// mais; o muro mais fino que a porta não conta; e a porta curta demais some.
     #[test]
@@ -2193,6 +2299,33 @@ mod tests {
     }
 
     proptest! {
+        /// O corte com listas sorteadas: a conta fecha, os que ficam seguem na ordem, e nenhum de fora passaria à frente
+        /// de um que ficou (de jogador primeiro, depois a vez dentro da peça, depois o número).
+        #[test]
+        fn the_cut_is_fair(
+            mut pieces in prop::collection::vec(prop_oneof![1..6_u32, 10..16_u32], 0..60),
+            room in 1..40_usize,
+        ) {
+            pieces.sort_unstable();
+            let (stay, count) = kept(&pieces, room);
+            let left = usize::try_from(count.unwrap_or(0)).unwrap_or(usize::MAX);
+            prop_assert_eq!(stay.len() + left, pieces.len());
+            prop_assert_eq!(count.is_some(), pieces.len() > room);
+            if count.is_some() {
+                prop_assert_eq!(stay.len(), room - 1);
+            }
+            prop_assert!(stay.windows(2).all(|w| w[0].1 < w[1].1));
+            let rank = |n: usize| {
+                let id = pieces[n];
+                (id >= 10, pieces[..n].iter().filter(|&&q| q == id).count(), id)
+            };
+            let inside: BTreeSet<usize> = stay.iter().map(|&(_, n)| usize::try_from(n).unwrap_or(0)).collect();
+            let worst = inside.iter().map(|&n| rank(n)).max();
+            for n in (0..pieces.len()).filter(|n| !inside.contains(n)) {
+                prop_assert!(worst.is_none_or(|w| w < rank(n)));
+            }
+        }
+
         /// A colada entre pontos inteiros é a da conta exata do Tick e da rota.
         #[test]
         fn the_glued_is_the_exact_one((x, y) in (-250..250_i32, -250..250_i32), ra in 1..100_i32, rb in 1..100_i32) {
