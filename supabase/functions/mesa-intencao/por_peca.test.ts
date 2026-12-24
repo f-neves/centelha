@@ -539,27 +539,41 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
       await ficha(outra.mesa, HUMANO, { nome, dono: U.mestre }),
       await ficha(c.mesa, HUMANO, { nome: "Kael", dono: U.mestre }),
     ];
-    const recusadas: string[] = [];
+    let recusadas: string[] = [];
     let apagou = 0;
-    await limparFichas({
+    let antesDeApagar = "";
+    const limpar = (quais: string[]) => (recusadas = [], apagou = 0, limparFichas({
       conferir: (ok: boolean, t: string) => ok || recusadas.push(t),
       rest: async (_: string, caminho: string, init?: RequestInit) => {
-        const q = new URL(caminho, "http://x").searchParams;
-        const onde = `id = '${q.get("id")!.slice(3)}'`;
-        if (init?.method !== "DELETE") {
-          return { status: 200, corpo: (await sql(`select id, dono_id, mesa_id, nome from public.personagens where ${onde}`)) ?? [] };
-        }
+        const onde = [...new URL(caminho, "http://x").searchParams].filter(([k]) => k !== "select").map(([k, v]) => `${k} = ${aspas(v.replace(/^eq\./, ""))}`).join(" and ");
+        const linhas = ((await sql(`select id, dono_id, mesa_id, nome from public.personagens where ${onde}`)) ?? []) as unknown[];
+        if (init?.method !== "DELETE") return { status: 200, corpo: linhas };
         apagou++;
-        await sql(`delete from public.personagens where ${onde} and dono_id = '${q.get("dono_id")!.slice(3)}'`);
-        return { status: 200, corpo: [{}] };
+        if (antesDeApagar) await sql(antesDeApagar);
+        const saem = ((await sql(`select id from public.personagens where ${onde}`)) ?? []) as unknown[];
+        await sql(`delete from public.personagens where ${onde}`);
+        return { status: 200, corpo: saem };
       },
-      fichas: [...alheias, ...fichas],
+      fichas: quais,
       idDoMestre: U.mestre,
       mesa: c.mesa,
-    });
+    }));
+    const restam = async () => ((await sql(`select id from public.personagens where id in (${[...alheias, ...fichas].map(aspas).join()})`)) as { id: string }[]).map((x) => x.id).sort();
+    // A que muda entre a leitura e o apagar também fica: o apagar leva as quatro condições.
+    for (const [muda, volta] of [
+      ["nome = 'Kael'", `nome = '${nome}'`],
+      [`mesa_id = '${outra.mesa}'`, `mesa_id = '${c.mesa}'`],
+      [`dono_id = '${U.jogador}'`, `dono_id = '${U.mestre}'`],
+    ]) {
+      antesDeApagar = `update public.personagens set ${muda} where id = '${fichas[0]}'`;
+      await limpar(fichas);
+      assertEquals([apagou, recusadas.length, (await restam()).length], [1, 1, 4], `${muda}: ${recusadas.join("; ")}`);
+      await sql(`update public.personagens set ${volta} where id = '${fichas[0]}'`);
+    }
+    antesDeApagar = "";
+    await limpar([...alheias, ...fichas]);
     assertEquals([apagou, recusadas.length], [1, 3], recusadas.join("; "));
-    const restam = await sql(`select id from public.personagens where id in (${[...alheias, ...fichas].map((i) => `'${i}'`).join()})`);
-    assertEquals((restam as { id: string }[]).map((x) => x.id).sort(), [...alheias].sort());
+    assertEquals(await restam(), [...alheias].sort());
   } finally {
     await c.parar();
   }

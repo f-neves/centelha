@@ -89,7 +89,8 @@ export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, c
 
 /**
  * Apaga as fichas que a prova criou, uma a uma, pelo id que o banco devolveu ao criá-las. Antes de cada uma, lê a linha:
- * se o dono não é a conta de teste, ou o nome ou a mesa não são os da prova, não apaga e diz.
+ * se o dono não é a conta de teste, ou o nome ou a mesa não são os da prova, não apaga e diz. O pedido de apagar leva as
+ * quatro condições juntas, para a que mudar depois da leitura não sair, e tem de devolver exatamente essa linha.
  */
 export async function limparFichas({ conferir, rest, fichas, idDoMestre, mesa }) {
   for (const id of fichas) {
@@ -98,8 +99,9 @@ export async function limparFichas({ conferir, rest, fichas, idDoMestre, mesa })
     const daProva = l?.id === id && l.dono_id === idDoMestre && l.mesa_id === mesa && l.nome === NOME_DA_FICHA && mais.length === 0;
     conferir(daProva, `a ficha a apagar é a que a prova criou, da conta de teste${daProva ? "" : `: NÃO foi apagada, confira ${id}`}`);
     if (!daProva) continue;
-    const d = await rest("mestre", `/personagens?id=eq.${id}&dono_id=eq.${idDoMestre}`, { method: "DELETE" });
+    const so = new URLSearchParams({ id: `eq.${id}`, dono_id: `eq.${idDoMestre}`, mesa_id: `eq.${mesa}`, nome: `eq.${NOME_DA_FICHA}` });
+    const d = await rest("mestre", `/personagens?${so}`, { method: "DELETE" });
     const resto = await ler();
-    conferir(d.status === 200 && d.corpo?.length === 1 && resto.status === 200 && resto.corpo.length === 0, `a ficha da prova é apagada (${d.status}${resto.corpo?.length ? `; RESTOU ${id}` : ""})`);
+    conferir(d.status === 200 && d.corpo?.length === 1 && d.corpo[0].id === id && resto.status === 200 && resto.corpo.length === 0, `a ficha da prova é apagada (${d.status}${resto.corpo?.length ? `; RESTOU ${id}` : ""})`);
   }
 }
