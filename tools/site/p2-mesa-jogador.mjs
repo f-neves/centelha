@@ -504,6 +504,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     c.replies.splice(0, c.replies.length, newerThan(openedAt(44)));
     c.restart = true;
     if (!(await wait(async () => (await notice(page)) === `${OLD_PAGE}Recarregar`))) problem(`a página antiga: o aviso é ${JSON.stringify(await notice(page))}`);
+    // no telefone, com a página rolada até o tabuleiro, o aviso cabe na janela
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await sleep(200);
+    const box = await page.eval("(() => { const r = document.getElementById('jogador-aviso').getBoundingClientRect(); return { x: r.left, y: r.top, ate: [r.right, r.bottom], janela: [innerWidth, innerHeight], rolada: scrollY }; })()");
+    if (!box.rolada || box.x < 0 || box.y < 0 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso sai da janela: ${JSON.stringify(box)}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     if ((await note(page)) !== null) problem(`a página antiga: dois avisos, ${JSON.stringify(await note(page))}`);
     c.restart = true;
     c.faults.push(...Array(200).fill('network'));

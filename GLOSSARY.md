@@ -1125,3 +1125,10 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 |---|---|---|---|
 | combate da mesa (a linha da lista do Mestre) | `TableCombat` | o que o bloco dos combates pede à sessão | `CombatsApi` |
 | o que um botão da lista faz (copiar o link, encerrar, reabrir) | `Act` (`Copy`, `End`, `Reopen`) | encerrar ou reabrir pela tela do combate | `Aside::End` |
+
+## A página mais antiga que a mesa (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| o que o servidor mandou e a tela não leu | `Unread` (`Old`, `Why`) | a frase da página antiga | `OLD_PAGE` |
+| a tela recusa por ser antiga | `Fed::Old` | a conferência ou a abertura que acaba assim | `Outcome::Old`, `Closed::Old` |
