@@ -87,6 +87,7 @@ async fn start(session: BrowserSession) {
         Err(Closed::Mismatch) => screen::show_notice(
             "O combate não abriu: o que o servidor mandou não bate com o que ele guardou. Recarregue a página.",
         ),
+        Err(Closed::Old) => screen::old_page(true),
         Err(Closed::Why(text)) => screen::show_notice(&text),
     }
 }
@@ -208,9 +209,14 @@ impl Host for Player {
             }
         });
         spawn_local(async move {
-            let trouble = match self.follower.catch_up(&|| self.show()).await {
+            let out = self.follower.catch_up(&|| self.show()).await;
+            // a rede que cai depois não tira o aviso: só a tela em dia tira
+            if matches!(out, Outcome::Old | Outcome::Fine) {
+                screen::old_page(out == Outcome::Old);
+            }
+            let trouble = match out {
                 Outcome::Busy => return,
-                Outcome::Fine => None,
+                Outcome::Fine | Outcome::Old => None,
                 Outcome::Failed(why) => Some(format!("O combate não está em dia: {why}.")),
                 Outcome::Broken => Some(BROKEN.to_owned()),
             };

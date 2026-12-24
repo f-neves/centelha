@@ -28,6 +28,7 @@ use centelha_grid::{Dir, Point};
 
 use crate::combat::{self, capital, comma, ids_of, shown_name};
 use crate::scene::{Art, Scene};
+use crate::unread::Unread;
 
 mod act;
 #[cfg(any(test, feature = "prova"))]
@@ -89,11 +90,11 @@ pub struct Table {
 
 impl Table {
     /// O combate pelo mapa do Mestre e pela lista dos eventos desde o combate novo (`[...]`, a do `eventos_desde`):
-    /// o `replay` do motor. A recusa volta em texto.
-    pub fn open(map_json: &str, mode: Mode, log_json: &str) -> Result<Self, String> {
-        let map = Map::from_json(map_json).map_err(|e| format!("o mapa não abre: {e}"))?;
+    /// o `replay` do motor.
+    pub fn open(map_json: &str, mode: Mode, log_json: &str) -> Result<Self, Unread> {
+        let map = Map::from_json(map_json).map_err(|e| Unread::map(&e))?;
         let log =
-            wire::log_from_json(log_json).map_err(|e| format!("os eventos não abrem: {e}"))?;
+            wire::log_from_json(log_json).map_err(|e| Unread::wire("os eventos não abrem", e))?;
         let base = Board::new(&map, mode);
         let board = replay(&base, &map, &log).map_err(|e| format!("os eventos não casam: {e}"))?;
         Ok(Self {
@@ -322,21 +323,23 @@ pub enum Fed {
     Applied(usize),
     /// A tela espera uma resposta ou anima: quem trouxe os eventos tenta de novo daqui a pouco.
     Busy,
+    /// A mesa mandou o que esta página não conhece: ela é mais antiga.
+    Old,
     /// Os eventos não casam com o estado da tela (faltam eventos no meio, ou o motor não os aceita).
     Failed,
 }
 
 /// Os eventos de uma lista de textos (um evento cada), pela leitura estrita do motor.
-pub fn read_events(texts: &[String]) -> Result<Vec<Event>, String> {
+pub fn read_events(texts: &[String]) -> Result<Vec<Event>, Unread> {
     texts
         .iter()
-        .map(|t| wire::event_from_json(t).map_err(|e| format!("um evento não abre: {e}")))
+        .map(|t| wire::event_from_json(t).map_err(|e| Unread::wire("um evento não abre", e)))
         .collect()
 }
 
 /// Lê o corpo da resposta da função (`{"eventos":[...],"hash","seq"}` ou `{"recusa","frase"}`; o `{"erro","frase"}`
 /// do motor conta como recusa). Os eventos passam pela leitura estrita do motor.
-pub fn read_reply(text: &str) -> Result<Reply, String> {
+pub fn read_reply(text: &str) -> Result<Reply, Unread> {
     let fields = object_fields(text).ok_or("a resposta não é um objeto JSON")?;
     let get = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     let string = |k: &str| get(k).and_then(json_string);

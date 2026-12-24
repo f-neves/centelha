@@ -45,6 +45,7 @@ use crate::mesa::{
 use crate::num::fixed;
 use crate::pick::Hit;
 use crate::scene::Art;
+use crate::unread::{OLD_PAGE, Unread};
 
 mod act;
 mod end;
@@ -223,6 +224,13 @@ fn mode_note(doc: &Document, text: &str) {
 pub fn show_notice(text: &str) {
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         notice(&doc, text);
+    }
+}
+
+/// A mesa mandou o que esta página não conhece: o aviso, com o botão de recarregar.
+pub fn old_page() {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        super::tell_old_page(&doc, ids::NOTICE);
     }
 }
 
@@ -727,7 +735,7 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
-        let reply = res.and_then(|t| {
+        let reply = res.map_err(Unread::Why).and_then(|t| {
             self.replies.push(t.clone());
             m::read_reply(&t)
         });
@@ -771,7 +779,11 @@ impl Mesa {
                 if let Some((i, from)) = sent.moved {
                     self.stage.put(i, from);
                 }
-                self.say(format!("Sem resposta da mesa: {e}."));
+                match e {
+                    // a mesa respondeu, e pode ter gravado: quem não entende é a tela
+                    Unread::Old => self.old_page(),
+                    Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
+                }
             }
         }
         self.stage.route_dirty = true;
@@ -853,6 +865,14 @@ impl Mesa {
         }
     }
 
+    /// O aviso da página antiga, e a mesma frase no registro, uma vez.
+    fn old_page(&mut self) {
+        let doc = web_sys::window().and_then(|w| w.document());
+        if doc.is_some_and(|d| super::tell_old_page(&d, ids::NOTICE)) {
+            self.say(OLD_PAGE.to_owned());
+        }
+    }
+
     /// Os eventos que chegaram de fora (o canal, o pulso): só com a tela livre.
     fn on_remote(&mut self, batch: &Batch) -> Fed {
         if self.waiting.is_some() || self.stage.moving() {
@@ -860,7 +880,12 @@ impl Mesa {
         }
         let events = match m::read_events(&batch.events) {
             Ok(v) => v,
-            Err(e) => {
+            Err(Unread::Old) => {
+                self.old_page();
+                self.refresh_panels();
+                return Fed::Old;
+            }
+            Err(Unread::Why(e)) => {
                 self.say(format!("A tela não abriu o que veio da mesa: {e}."));
                 self.refresh_panels();
                 return Fed::Failed;

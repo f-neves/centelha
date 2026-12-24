@@ -320,6 +320,29 @@ fn by_id(doc: &Document, id: &str) -> Option<Element> {
     doc.get_element_by_id(id)
 }
 
+/// Avisa, no aviso `id` da página, que ela é mais antiga que a mesa, com o botão de recarregar. Diz se o aviso é novo.
+#[cfg(feature = "mesa")]
+fn tell_old_page(doc: &Document, id: &str) -> bool {
+    let Some(e) = by_id(doc, id).filter(|e| !e.has_attribute("data-antiga")) else {
+        return false;
+    };
+    e.set_text_content(Some(crate::unread::OLD_PAGE));
+    if let Ok(b) = doc.create_element("button") {
+        let _ = b.set_attribute("type", "button");
+        let _ = b.set_attribute("class", "btn mini");
+        b.set_text_content(Some("Recarregar"));
+        listen(b.as_ref(), "click", true, |_: web_sys::Event| {
+            if let Some(w) = web_sys::window() {
+                let _ = w.location().reload();
+            }
+        });
+        let _ = e.append_child(&b);
+    }
+    let _ = e.set_attribute("data-antiga", "");
+    let _ = e.remove_attribute("hidden");
+    true
+}
+
 fn listen<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
     target: &web_sys::EventTarget,
     name: &str,

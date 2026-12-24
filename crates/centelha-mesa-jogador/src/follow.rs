@@ -128,6 +128,8 @@ pub enum Outcome {
     Failed(String),
     /// O que o servidor manda não casa, nem abrindo de novo.
     Broken,
+    /// A mesa mandou o que esta página não conhece: ela é mais antiga.
+    Old,
 }
 
 /// O combate aberto, seguido.
@@ -213,6 +215,7 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
                     match open(&self.session).await {
                         Ok(k) => *self.keeper.borrow_mut() = k,
                         Err(Closed::Mismatch | Closed::NotStarted) => return Outcome::Broken,
+                        Err(Closed::Old) => return Outcome::Old,
                         Err(Closed::Why(t)) => {
                             return Outcome::Failed(t.trim_end_matches('.').to_owned());
                         }

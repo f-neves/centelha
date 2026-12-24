@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use centelha_grid::clock::Mode;
 use centelha_grid_view::mesa::{Batch, Fed, Table, is_uuid};
+use centelha_grid_view::unread::Unread;
 use centelha_grid_view::web::mesa as screen;
 use centelha_mesa_rede::browser::{
     BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Wire, meta, now_ms,
@@ -61,7 +62,11 @@ async fn start_real() {
     };
     let table = match load(&remote).await {
         Ok(t) => t,
-        Err(why) => {
+        Err(Unread::Old) => {
+            screen::old_page();
+            return;
+        }
+        Err(Unread::Why(why)) => {
             screen::show_notice(&format!("O combate não abriu: {why}."));
             return;
         }
@@ -91,19 +96,20 @@ async fn start_real() {
 
 /// O combate pelo banco: o estado de agora, o mapa e todos os eventos, refeitos pelo `replay` do motor. O hash do
 /// estado refeito tem de ser o que o banco guardou.
-async fn load(remote: &Real) -> Result<Table, String> {
+async fn load(remote: &Real) -> Result<Table, Unread> {
     let opened = remote.open().await?;
     let mode = match opened.system.as_str() {
         "pgr" => Mode::Pgr,
         "simplificado" => Mode::Simplified,
-        other => return Err(format!("o sistema {other} não é conhecido por esta tela")),
+        // um sistema que esta página ainda não tem
+        _ => return Err(Unread::Old),
     };
     let map = remote.map_text(&opened.map).await?;
     let events = remote.events_since(0).await?;
     let table = Table::open(&map, mode, &format!("[{}]", events.events.join(",")))?;
     // um evento que entrou entre as duas leituras muda o último número: aí não há o que conferir
     if table.seq() == opened.seq && table.hash_text() != opened.hash {
-        return Err("o estado refeito pela tela não bate com o que o servidor guardou".to_owned());
+        return Err("o estado refeito pela tela não bate com o que o servidor guardou".into());
     }
     Ok(table)
 }
@@ -156,7 +162,8 @@ impl Host for Master {
                         screen::log_line("A conexão com a mesa voltou.");
                     }
                 }
-                Outcome::Busy => {}
+                // o aviso da página antiga já está na tela
+                Outcome::Busy | Outcome::Old => {}
             }
         });
     }

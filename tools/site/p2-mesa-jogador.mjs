@@ -57,6 +57,11 @@ export function openedAt(step, extra = {}) {
   return { aseq: 12, nseq: 0, vista: JSON.stringify(vista), hash_visao, aparencias: [], mapa: { m: 1, a: 0, t: JSON.stringify(mapa) }, eu: 7, ...extra };
 }
 
+/** O que se diz quando a mesa manda algo que a página não conhece; no aviso, o botão vem junto. */
+const OLD_PAGE = 'Esta página é mais antiga que a mesa: recarregue para continuar.';
+/** A mesma resposta de um servidor mais novo que a página: a vista traz um campo que ela não tem. */
+const newerThan = (reply) => ({ ...reply, vista: JSON.stringify({ ...JSON.parse(reply.vista), novidade: true }) });
+
 const installed = new WeakMap();
 // O servidor de contas falso é um só para todas as abas, e a prova da página `personagem/` registra uma rota que responde 204
 // a qualquer função do banco. Sem isto, a ordem das abas decidia quem respondia (a falha "erro 204" do CI).
@@ -337,6 +342,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       ['o que não começou', `?id=${id(1)}`, [{ ...good, vista: null }], 'O combate ainda não começou.', 1],
       ['sem o mapa', `?id=${id(2)}`, [{ ...good, mapa: null }], 'O combate ainda não começou.', 1],
       ['a sessão recusada', `?id=${id(3)}`, [{ status: 401, json: {} }], 'O combate não abriu: a sessão acabou ou não vale mais, entre de novo.', 1],
+      ['a vista com o que a página não conhece', `?id=${id(5)}`, [newerThan(good)], `${OLD_PAGE}Recarregar`, 1],
+      ['a vista cortada', `?id=${id(6)}`, [{ ...good, vista: good.vista.slice(0, 40) }], 'O combate não abriu: a vista não abre: JSON malformado no byte 40.', 1],
       ['o hash que não casa', `?id=${id(4)}`, [{ ...good, hash_visao: '0000000000000000' }], 'O combate não abriu: o que o servidor mandou não bate com o que ele guardou. Recarregue a página.', 2],
     ];
     for (const [why, query, replies, want, calls] of cases) {
@@ -488,7 +495,24 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!ok) return '';
     if (!(await wait(async () => (await note(page)) === 'Sem tempo real: a mesa confere a cada 30 s.'))) problem(`sem canal, o aviso é ${JSON.stringify(await note(page))}`);
     await reach(page, c.push(45), 'sem canal');
-    return 'quatro combates';
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // a mesa ficou mais nova que a página: o aviso diz isso, a rede que cai depois não o tira, e a tela em dia tira
+    ({ c, page, ok } = await fresh(4, 44, { fast: true }));
+    if (!ok || !(await live(page, c))) return '';
+    const old = () => page.eval("document.getElementById('jogador-aviso').hasAttribute('data-antiga')");
+    c.replies.splice(0, c.replies.length, newerThan(openedAt(44)));
+    c.restart = true;
+    if (!(await wait(async () => (await notice(page)) === `${OLD_PAGE}Recarregar`))) problem(`a página antiga: o aviso é ${JSON.stringify(await notice(page))}`);
+    if ((await note(page)) !== null) problem(`a página antiga: dois avisos, ${JSON.stringify(await note(page))}`);
+    c.restart = true;
+    c.faults.push(...Array(200).fill('network'));
+    if (!(await wait(async () => (await note(page)) === 'O combate não está em dia: sem conexão com a mesa.'))) problem(`sem rede, o aviso é ${JSON.stringify(await note(page))}`);
+    if (!(await old())) problem('a rede que caiu tirou o aviso da página antiga');
+    c.replies.splice(0, c.replies.length, openedAt(44));
+    c.faults.length = 0;
+    if (!(await wait(async () => !(await old()) && (await notice(page)) === null))) problem('a tela em dia ainda diz que é antiga');
+    return 'cinco combates';
   }
 
   if (viewer === 'revelar') {

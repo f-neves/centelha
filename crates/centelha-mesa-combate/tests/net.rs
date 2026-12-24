@@ -23,6 +23,7 @@ use centelha_grid_view::mesa::{
     close_tick_intent, hide_intent, intent_text, read_events, read_notes, read_players, read_reply,
     show_intent,
 };
+use centelha_grid_view::unread::Unread;
 use centelha_mesa_combate::net::live::{RealTransport, Remote};
 use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source};
 use centelha_mesa_rede::channel::{Input, Link, Output, State};
@@ -494,7 +495,12 @@ impl Sink for Screen {
             return Fed::Busy;
         }
         self.notices.borrow_mut().push(batch.notices.clone());
-        match read_events(&batch.events).and_then(|e| self.table.borrow_mut().take_fresh(e)) {
+        let events = match read_events(&batch.events) {
+            Ok(v) => v,
+            Err(Unread::Old) => return Fed::Old,
+            Err(Unread::Why(_)) => return Fed::Failed,
+        };
+        match self.table.borrow_mut().take_fresh(events) {
             Ok(done) => Fed::Applied(done.len()),
             Err(_) => Fed::Failed,
         }
@@ -903,6 +909,8 @@ fn a_request_in_the_middle_is_answered_even_when_the_first_one_fails() {
         (some(), Fed::Busy, Outcome::Quiet),
         // o que não casa continua dito: a tela perdeu eventos
         (some(), Fed::Failed, Outcome::Broken),
+        // e a página antiga também
+        (some(), Fed::Old, Outcome::Old),
     ] {
         let catcher = Catcher::new();
         let source = Interrupted {

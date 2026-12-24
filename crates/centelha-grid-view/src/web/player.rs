@@ -76,6 +76,19 @@ pub fn show_notice(text: &str) {
     }
 }
 
+/// A mesa mandou o que esta página não conhece (o aviso, com o botão de recarregar), ou a tela voltou a ler tudo.
+pub fn old_page(old: bool) {
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    if old {
+        super::tell_old_page(&doc, ids::NOTICE);
+    } else if let Some(e) = by_id(&doc, ids::NOTICE).filter(|e| e.has_attribute("data-antiga")) {
+        let _ = e.remove_attribute("data-antiga");
+        let _ = e.set_attribute("hidden", "");
+    }
+}
+
 /// Abre a tela com o combate que o servidor deu.
 pub fn open(seat: Seat, play: Play) {
     let Some(win) = web_sys::window() else { return };

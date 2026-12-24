@@ -221,6 +221,26 @@ fn a_server_that_never_ends_does_not_hold_the_page() {
     assert_eq!(catch_up(&f), Outcome::Fine);
 }
 
+/// O lote que a tela não lê faz abrir de novo: se a vista também traz o que ela não conhece, a página é antiga. A rede que
+/// cai no meio é outra coisa.
+#[test]
+fn a_mesa_newer_than_the_page_is_told_apart_from_a_net_that_fails() {
+    let restart = ok(&with(page(&[]), "recomecar", json!(true)));
+    let mut newer = opened("44");
+    newer["vista"] = json!(newer["vista"].as_str().unwrap().replacen(
+        "\"v\":1",
+        "\"v\":1,\"novo\":true",
+        1
+    ));
+    let (f, s) = follow("44");
+    answer(&s, &[restart.clone(), ok(&newer)]);
+    assert_eq!(catch_up(&f), Outcome::Old);
+    answer(&s, &[restart, None]);
+    assert!(matches!(catch_up(&f), Outcome::Failed(_)));
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+}
+
 #[test]
 fn it_gives_up_when_the_server_never_fits() {
     let (f, s) = follow("44");

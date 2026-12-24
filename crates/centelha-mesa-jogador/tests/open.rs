@@ -112,7 +112,8 @@ fn who_may_not_see_it_gets_the_same_words_as_when_it_does_not_exist() {
     v["mapa"] = json!({ "m": 1, "a": 0 });
     assert_eq!(why(200, &v.to_string()), torn);
     let mut v = opened("43");
-    v["vista"] = json!("{}");
+    let whole = v["vista"].as_str().unwrap().to_owned();
+    v["vista"] = json!(whole[..whole.len() - 1]);
     assert!(why(200, &v.to_string()).starts_with("O combate não abriu: a vista não abre:"));
     // a rede que caiu e a sessão que não há
     assert_eq!(
@@ -127,6 +128,26 @@ fn who_may_not_see_it_gets_the_same_words_as_when_it_does_not_exist() {
         Err(Closed::Why(_))
     ));
     assert!(s.asked.borrow().is_empty(), "sem sessão nada sai");
+}
+
+/// O texto inteiro com um campo que esta página não tem: quem está velha é ela. Pedir de novo não adianta.
+#[test]
+fn what_the_page_does_not_know_yet_means_the_page_is_old() {
+    for (field, from, to) in [
+        ("vista", "\"v\":1", "\"v\":1,\"novo\":true"),
+        ("mapa", "\"tipo\":\"piso\"", "\"tipo\":\"lava\""),
+    ] {
+        let mut v = opened("43");
+        let text = if field == "mapa" {
+            &mut v["mapa"]["t"]
+        } else {
+            &mut v["vista"]
+        };
+        let new = text.as_str().unwrap().replacen(from, to, 1);
+        assert_ne!(text.as_str().unwrap(), new, "{field}");
+        *text = json!(new);
+        assert_eq!(run(&[ok(&v)]), (Err(Closed::Old), 1), "{field}");
+    }
 }
 
 /// Sem número na mesa (o Mestre, a TV), quem abre só assiste. O nome em branco é como nenhum.
