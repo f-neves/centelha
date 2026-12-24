@@ -13,7 +13,7 @@
 #      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, por_peca.sql), cada uma
 #      sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
-#      fila_encerrar.sh, fila_nome.sh);
+#      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
 #      de novo.
@@ -222,6 +222,7 @@ bash "$aqui/fila_abrir.sh"
 bash "$aqui/fila_teto.sh"
 bash "$aqui/fila_encerrar.sh"
 bash "$aqui/fila_nome.sh"
+bash "$aqui/fila_por_peca.sh"
 
 echo "== o desfazer"
 P -f "$mig/grid-peca-origem-volta.sql"

@@ -200,4 +200,6 @@ $$;
 revoke execute on function public.grid_pecas_do_mestre(uuid) from public, anon, service_role;
 grant execute on function public.grid_pecas_do_mestre(uuid) to authenticated;
 
+notify pgrst, 'reload schema';
+
 commit;

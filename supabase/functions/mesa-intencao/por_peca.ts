@@ -147,9 +147,8 @@ export async function porPeca(
 
     if (numeros === undefined) {
       const n = await calcular(deps, pedido, carga);
-      if ("status" in n) return n;
-      if ("recusa" in n) return { status: 200, corpo: n };
-      numeros = n;
+      if ("resposta" in n) return n.resposta;
+      numeros = n.numeros;
     }
     const resposta = await pedirAoMotor(deps, p.combate, carga, carga.papel, intencaoDe(pedido, numeros));
     if ("status" in resposta) return resposta;
@@ -185,43 +184,53 @@ export async function porPeca(
   });
 }
 
-/** Os números da origem, a recusa ao Mestre, ou o erro do servidor. */
-async function calcular(deps: Deps, pedido: Pedido, carga: CargaParaPor): Promise<NumerosDaPeca | Recusa | Resposta> {
+/** Os números da origem, ou a resposta que encerra o pedido: a recusa ao Mestre ou o erro. */
+async function calcular(
+  deps: Deps,
+  pedido: Pedido,
+  carga: CargaParaPor,
+): Promise<{ numeros: NumerosDaPeca } | { resposta: Resposta }> {
+  const recusado = (r: Recusa) => ({ resposta: { status: 200, corpo: r } });
   const { origem } = pedido;
   let texto: string;
   if (origem.tipo === "ficha") {
-    if (carga.ficha === null) return recusar("ficha_desconhecida");
-    if (carga.ficha.vaga && pedido.dono !== "mestre") return recusar("vaga_sem_jogador");
-    if (carga.ficha.texto === null) return recusar("ficha_longa_demais");
+    if (carga.ficha === null) return recusado(recusar("ficha_desconhecida"));
+    if (carga.ficha.vaga && pedido.dono !== "mestre") return recusado(recusar("vaga_sem_jogador"));
+    if (carga.ficha.texto === null) return recusado(recusar("ficha_longa_demais"));
     texto = (await deps.fichas()).numeros_da_ficha(carga.ficha.texto);
   } else if (origem.tipo === "criatura") {
     texto = (await deps.fichas()).numeros_da_criatura(origem.id);
   } else {
     for (const [campo, nome, min, max] of LIMITES) {
       if (origem[campo] < min || origem[campo] > max) {
-        return { recusa: "improvisada_fora_do_limite", frase: `${nome} da peça improvisada vai de ${min} a ${max}` };
+        const frase = `${nome} da peça improvisada vai de ${min} a ${max}`;
+        return recusado({ recusa: "improvisada_fora_do_limite", frase });
       }
     }
-    // A Centelha 4 é só para o teto do Atributo chegar a 7: nenhum número da peça a lê.
+    // A Centelha 4 é só para o teto do Atributo chegar a 7: nenhum número da peça a lê. A Força
+    // vai escrita porque a ficha sem ela conta como por preencher.
     texto = (await deps.fichas()).numeros_da_ficha(JSON.stringify({
       centelha: 4,
-      atributos: { raciocinio: origem.raciocinio, destreza: origem.destreza },
+      atributos: { raciocinio: origem.raciocinio, destreza: origem.destreza, forca: 0 },
       habilidades: { prontidao: origem.prontidao },
       equipamento: {},
     }));
   }
-  const n = JSON.parse(texto) as NumerosDaPeca | { erro: string; detalhe: string };
-  if ("erro" in n) {
-    if (n.erro !== "tabelas_invalidas") return { recusa: n.erro, frase: n.detalhe };
-    console.error(`mesa-intencao: fichas ${n.erro}`);
-    return erro(500, "motor");
+  const lido = JSON.parse(texto) as { erro?: string; detalhe?: string };
+  if (lido.erro !== undefined) {
+    if (lido.erro !== "tabelas_invalidas") return recusado({ recusa: lido.erro, frase: lido.detalhe ?? "" });
+    console.error(`mesa-intencao: fichas ${lido.erro}`);
+    return { resposta: erro(500, "motor") };
   }
-  if (n.alcance === null) {
-    if (pedido.alcance === null) return recusar("falta_alcance");
-    return { ...n, alcance: pedido.alcance };
+  const numeros = lido as NumerosDaPeca;
+  if (numeros.alcance === null) {
+    if (pedido.alcance === null) return recusado(recusar("falta_alcance"));
+    return { numeros: { ...numeros, alcance: pedido.alcance } };
   }
-  if (pedido.alcance !== null) return erro(400, "por_peca_invalida", "a fonte já diz o alcance desta criatura");
-  return n;
+  if (pedido.alcance !== null) {
+    return { resposta: erro(400, "por_peca_invalida", "a fonte já diz o alcance desta criatura") };
+  }
+  return { numeros };
 }
 
 /** A intenção do motor: a peça em pé, com a iniciativa por rolar. */

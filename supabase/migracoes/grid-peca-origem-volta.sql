@@ -23,4 +23,6 @@ revoke insert (combate_id, peca, nome, ilustracao, enquadramento), update (nome,
   on public.grid_peca from authenticated;
 grant insert, update on public.grid_peca to authenticated;
 
+notify pgrst, 'reload schema';
+
 commit;
