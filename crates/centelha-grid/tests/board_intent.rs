@@ -1100,7 +1100,8 @@ fn the_lying_piece_reaches_from_the_floor() {
     );
 }
 
-/// O alcance da porta é só o do corpo (resposta do autor, 23/12/2026): 2/5 da altura no bípede, seja qual for a arma; nos
+/// O alcance da porta é só o do corpo (resposta do autor, 23/12/2026): 2/5 da altura de pé no bípede, também caído, seja qual
+/// for a arma; nos
 /// outros apoios, o alcance da peça. O evento gravado antes dessa regra se aplica igual, porque só a intenção confere.
 #[test]
 fn the_door_is_reached_by_the_body() {
@@ -1127,6 +1128,12 @@ fn the_door_is_reached_by_the_body() {
         let armed = Piece { reach, ..me };
         assert!(reaches(68, armed) && !reaches(69, armed), "{reach}");
     }
+    // caída, o mesmo: a altura que conta é a de pé, e não a do corpo no chão
+    let lying = Piece {
+        standing: false,
+        ..me
+    };
+    assert!(reaches(68, lying) && !reaches(69, lying));
     for support in [Support::Quadruped, Support::Other] {
         let beast = Piece {
             support,
