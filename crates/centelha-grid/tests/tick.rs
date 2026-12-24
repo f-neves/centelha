@@ -1440,6 +1440,8 @@ proptest! {
         let end = p((off * cos) as i32, (off * sin) as i32);
         let mut bodies = BTreeMap::from([(1, with(x1, y1, r1)), (2, with(x2, y2, r2))]);
         prop_assume!(far(p(x1, y1), p(x2, y2)) >= gap);
+        // com o começo da 2 sobre o lugar da 1, a 2 pode voltar a ele, e aí é a 1 que sai
+        prop_assume!(far(p(0, 0), p(x2, y2)) >= gap);
         let clear = |bodies: &BTreeMap<u32, Body>, q: Point, r: i32, more: f64| {
             bodies.iter().all(|(&id, b)| id <= 2 || far(b.pos, q) >= f64::from(b.radius + r) + more)
         };
@@ -1460,10 +1462,56 @@ proptest! {
         for k in 0..16 {
             let (sin, cos) = (f64::from(k) * std::f64::consts::PI / 8.0).sin_cos();
             let (x, y) = (((gap + 1.0) * cos).round() as i32, ((gap + 1.0) * sin).round() as i32);
-            // com 2 cm de folga, o lugar que o motor confere, arredondado, cabe com certeza
-            if clear(&bodies, p(x, y), r2, 2.0) {
+            // com 2 cm de folga, o lugar que o motor confere, arredondado, cabe com certeza: longe das outras e a até
+            // 1 m além do que ela andou
+            let start = p(x2, y2);
+            let near = far(p(x, y), start) <= far(end, start) + 98.0;
+            if near && clear(&bodies, p(x, y), r2, 2.0) {
                 prop_assert!(got <= far(p(x, y), end) + 3.0, "{k}: {out:?}");
             }
+        }
+    }
+
+    /// O desvio põe a peça, em linha reta do começo do Tick, no máximo 1 m além do que ela andou, com bases de qualquer
+    /// tamanho, muros e gente em volta. Quem não tem ordem não andou nada.
+    #[test]
+    fn the_place_is_at_most_a_meter_past_the_walk(
+        list in prop::collection::vec(
+            ((-900..900i32, -900..900i32), prop_oneof![1..60i32, 60..480i32], 0..2u32, 0..3u32,
+             prop::option::weighted(0.8, (-150..150i32, -150..150i32, 0..900i32))),
+            2..10,
+        ),
+        inner in prop::collection::vec((-500..500i32, -500..500i32, -400..400i32, -400..400i32), 0..4),
+    ) {
+        let walls: Vec<Wall> = inner
+            .into_iter()
+            .map(|(x, y, vx, vy)| Wall::new(p(x, y), p(x + vx, y + vy), 10).unwrap_or_else(|_| bad("muro")))
+            .collect();
+        let shape = |q: Point, r: i32| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
+        let (mut bodies, mut orders): (BTreeMap<u32, Body>, _) = (BTreeMap::new(), BTreeMap::new());
+        for (id, ((x, y), radius, side, fah, order)) in (1..).zip(list) {
+            let at = p(x, y);
+            if check_path(radius, &[at, at], &walls, &[], &[]).is_err()
+                || bodies.values().any(|b| shape(b.pos, b.radius).overlaps(shape(at, radius)))
+            {
+                continue;
+            }
+            bodies.insert(id, Body { radius, ..body(x, y, side, fah) });
+            if let Some((x, y, speed)) = order {
+                orders.insert(id, Order::GoTo { dest: p(x, y), speed, jump: false });
+            }
+        }
+        let field = Field { walls: &walls, difficult: &[], ground: None };
+        let out = resolve_tick(&bodies, &orders, field);
+        for (id, b) in &bodies {
+            let most = match orders.get(id) {
+                Some(Order::GoTo { dest, speed, .. }) => {
+                    walked(b.pos, *dest).min(u64::from(speed.unsigned_abs()) * 1000)
+                }
+                _ => 0,
+            };
+            let got = walked(b.pos, at(&out, *id));
+            prop_assert!(got <= most + 100_000, "{} andou até {} e ficou a {}: {:?}", id, most, got, out);
         }
     }
 
