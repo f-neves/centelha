@@ -291,8 +291,8 @@ impl Table {
     /// histórico), sem mudar nada.
     pub fn preview(&self, intent: &Intent) -> Result<Vec<Event>, Refusal> {
         match intent {
-            Intent::Undo { seq } => {
-                undo(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| vec![e])
+            Intent::Undo { seq, until } => {
+                undo(&self.base, &self.map, Role::Master, &self.log, *seq, *until).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
@@ -653,7 +653,7 @@ pub fn close_tick_intent() -> Intent {
 }
 
 pub fn undo_intent(seq: u64) -> Intent {
-    Intent::Undo { seq }
+    Intent::Undo { seq, until: None }
 }
 
 /// A recusa da peça nova cujo dono não é jogador da mesa. É da função do servidor, e não do motor.
@@ -664,7 +664,7 @@ pub const NOT_LAST: &str = "nao_e_o_ultimo";
 /// O evento que a intenção pede para desfazer, se ela é o desfazer.
 pub fn undo_target(intent: &str) -> Option<u64> {
     match wire::intent_from_json(intent) {
-        Ok(Intent::Undo { seq }) => Some(seq),
+        Ok(Intent::Undo { seq, .. }) => Some(seq),
         _ => None,
     }
 }

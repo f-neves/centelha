@@ -771,8 +771,11 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
             write_order(&mut o, order);
         }
         Intent::CloseTick => {}
-        Intent::Undo { seq } => {
+        Intent::Undo { seq, until } => {
             o.key("evento").big(*seq);
+            if let Some(until) = until {
+                o.key("ate").big(*until);
+            }
         }
         Intent::Ally {
             piece,
@@ -1457,7 +1460,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "iniciativa" => &["rolagens"],
         "ordem" => &["peca", "ordem"],
         "fechar_tick" => &[],
-        "desfazer" => &["evento"],
+        "desfazer" => &["evento", "ate"],
         _ => &["peca"],
     };
     let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
@@ -1558,6 +1561,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         },
         _ => Intent::Undo {
             seq: f.big("evento")?,
+            until: f.has("ate").then(|| f.big("ate")).transpose()?,
         },
     })
 }
@@ -2294,6 +2298,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NothingToUndo => "nada_a_desfazer",
         Refusal::NotLast => "nao_e_o_ultimo",
         Refusal::UndoUndo => "desfazer_desfeito",
+        Refusal::TooManyToUndo => "desfazer_demais",
         Refusal::AlreadyHidden => "ja_escondida",
         Refusal::NotHidden => "nao_escondida",
         Refusal::PlayerPiece => "peca_de_jogador",
@@ -2674,15 +2679,15 @@ pub fn preview(view_json: &str, players_map_json: &str, role: &str, intent_json:
 pub fn undo(base: &[u8], map_json: &str, role: &str, log_json: &str, seq: u64) -> String {
     let run = || -> Result<String, Fail> {
         let role = read_role(role)?;
-        undo_reply(base, map_json, role, log_json, seq)
+        undo_reply(base, map_json, role, log_json, (seq, None))
     };
     run().unwrap_or_else(|f| f.json("recusa"))
 }
 
-/// O desfazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`): a chamada
-/// do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura estrita da intenção, o
-/// tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`], que dá a mesma
-/// resposta.
+/// O desfazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`, com `"ate":seq` se
+/// são vários): a chamada do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura
+/// estrita da intenção, o tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`], que
+/// dá a mesma resposta.
 pub fn undo_by_intent(
     base: &[u8],
     map_json: &str,
@@ -2691,7 +2696,7 @@ pub fn undo_by_intent(
     intent_json: &str,
 ) -> String {
     let run = || -> Result<String, Fail> {
-        let Intent::Undo { seq } = intent_from_json(intent_json)? else {
+        let Intent::Undo { seq, until } = intent_from_json(intent_json)? else {
             return Err(Fail::new(
                 "nao_e_desfazer",
                 "a chamada desfazer pede a intenção desfazer",
@@ -2701,7 +2706,7 @@ pub fn undo_by_intent(
         if role != Role::Master {
             return Err(Refusal::MasterOnly.into());
         }
-        undo_reply(base, map_json, role, log_json, seq)
+        undo_reply(base, map_json, role, log_json, (seq, until))
     };
     run().unwrap_or_else(|f| f.json("recusa"))
 }
@@ -2711,15 +2716,17 @@ fn undo_reply(
     map_json: &str,
     role: Role,
     log_json: &str,
-    seq: u64,
+    (seq, until): (u64, Option<u64>),
 ) -> Result<String, Fail> {
     let map = read_map(map_json)?;
     let base = Board::read(base, &map)?;
     let log = log_from_json(log_json)?;
-    let (event, board) = super::undo(&base, &map, role, &log, seq)?;
+    let (events, board) = super::undo(&base, &map, role, &log, seq, until)?;
     let mut o = Out::default();
     o.open().key("eventos").list();
-    write_event(&mut o, &event);
+    for event in &events {
+        write_event(&mut o, event);
+    }
     o.end();
     write_state(&mut o, &board)?;
     o.close();

@@ -502,7 +502,7 @@ fn undoing() {
         log.extend(must(b, &m, role, &intent));
     };
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 1),
+        undo(&start, &m, Role::Master, &log, 1, None),
         Err(Refusal::NothingToUndo)
     );
     step(
@@ -525,61 +525,77 @@ fn undoing() {
         },
     );
     assert_eq!(
-        validate(&b, &m, Role::Master, &Intent::Undo { seq: 2 }),
+        validate(
+            &b,
+            &m,
+            Role::Master,
+            &Intent::Undo {
+                seq: 2,
+                until: None
+            }
+        ),
         Err(Refusal::NeedsHistory)
     );
     assert_eq!(
-        validate(&b, &m, Role::Player(7), &Intent::Undo { seq: 2 }),
+        validate(
+            &b,
+            &m,
+            Role::Player(7),
+            &Intent::Undo {
+                seq: 2,
+                until: None
+            }
+        ),
         Err(Refusal::MasterOnly)
     );
     assert_eq!(
-        undo(&start, &m, Role::Player(7), &log, 2),
+        undo(&start, &m, Role::Player(7), &log, 2, None),
         Err(Refusal::MasterOnly)
     );
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 1),
+        undo(&start, &m, Role::Master, &log, 1, None),
         Err(Refusal::NotLast)
     );
     let (ev, back) =
-        undo(&start, &m, Role::Master, &log, 2).unwrap_or_else(|why| bad(&format!("{why}")));
+        undo(&start, &m, Role::Master, &log, 2, None).unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(
         ev,
-        Event {
+        [Event {
             v: EVENT_VERSION,
             seq: 3,
             kind: EventKind::Reverted { seq: 2 },
-        }
+        }]
     );
     assert_eq!(back.seq(), 3);
     assert_eq!(back.pieces(), placed.pieces());
     // o desfeito não se aplica sozinho
     let mut alone = b.clone();
-    assert_eq!(apply(&mut alone, &m, &ev), Err(ApplyError::NeedsHistory));
+    assert_eq!(apply(&mut alone, &m, &ev[0]), Err(ApplyError::NeedsHistory));
     assert_eq!(alone, b);
-    log.push(ev);
+    log.extend(ev);
     assert_eq!(replay(&start, &m, &log), Ok(back.clone()));
     // desfazer não se desfaz; o último que vale agora é o 1
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 3),
+        undo(&start, &m, Role::Master, &log, 3, None),
         Err(Refusal::UndoUndo)
     );
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 2),
+        undo(&start, &m, Role::Master, &log, 2, None),
         Err(Refusal::NotLast)
     );
     let (ev, empty) =
-        undo(&start, &m, Role::Master, &log, 1).unwrap_or_else(|why| bad(&format!("{why}")));
+        undo(&start, &m, Role::Master, &log, 1, None).unwrap_or_else(|why| bad(&format!("{why}")));
     assert!(empty.pieces().is_empty());
     assert_eq!(empty.seq(), 4);
     // o instantâneo depois do evento 1: desfazê-lo pede um mais antigo
     assert_eq!(
-        undo(&placed, &m, Role::Master, &log[1..3], 1),
+        undo(&placed, &m, Role::Master, &log[1..3], 1, None),
         Err(Refusal::OlderBase)
     );
-    log.push(ev);
+    log.extend(ev);
     assert_eq!(replay(&placed, &m, &log[1..]), Err(ApplyError::OlderBase));
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 1),
+        undo(&start, &m, Role::Master, &log, 1, None),
         Err(Refusal::NothingToUndo)
     );
 }
@@ -647,7 +663,8 @@ fn the_broken_history() {
             &m,
             Role::Master,
             &with(ev(3, EventKind::Reverted { seq: 1 })),
-            2
+            2,
+            None
         ),
         Err(Refusal::BadHistory)
     );
@@ -688,15 +705,16 @@ fn undoing_the_close_restores_the_orders() {
     log.extend(must(&mut b, &m, Role::Master, &Intent::CloseTick));
     assert!(b.orders().is_empty());
     let closed = log.last().map(|e| e.seq).unwrap_or_else(|| bad("evento"));
-    let (ev, back) = undo(&tick_start, &m, Role::Master, &log, closed)
+    let (ev, back) = undo(&tick_start, &m, Role::Master, &log, closed, None)
         .unwrap_or_else(|why| bad(&format!("{why}")));
-    assert_eq!(ev.kind, EventKind::Reverted { seq: closed });
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].kind, EventKind::Reverted { seq: closed });
     assert_eq!(back.orders(), before_close.orders());
     assert_eq!(back.orders().len(), 2);
     assert_eq!(back.clock(), before_close.clock());
     assert_eq!(back.pieces(), before_close.pieces());
     assert_eq!(back.doors(), before_close.doors());
-    assert_eq!(back.seq(), ev.seq);
+    assert_eq!(back.seq(), ev[0].seq);
     // e o Tick fecha de novo do mesmo jeito
     let mut again = back.clone();
     let closed_again = kinds(run(&mut again, &m, Role::Master, &Intent::CloseTick));

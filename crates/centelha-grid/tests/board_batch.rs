@@ -880,9 +880,9 @@ fn the_omitted_bumps_are_the_masters() {
     assert!(text.contains("esbarroes_omitidos"));
     assert_eq!(batch_from_json(&text), Err(WireError::BadValue("tipo")));
     // o último evento é ela: desfaz-se primeiro, e o estado volta ao de antes dela
-    let (gone, back) =
-        undo(&base, &m, Role::Master, &events, e.seq).unwrap_or_else(|why| bad(&format!("{why}")));
-    assert_eq!(gone.kind, EventKind::Reverted { seq: e.seq });
+    let (gone, back) = undo(&base, &m, Role::Master, &events, e.seq, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(gone[0].kind, EventKind::Reverted { seq: e.seq });
     assert_eq!(back.pieces(), moved.pieces());
 }
 
@@ -935,8 +935,8 @@ fn the_far_undo_leaves_no_batch() {
     assert_eq!(lot, None);
     let seq = e.last().map_or(0, |x| x.seq);
     let (undone, after) =
-        undo(&base, &m, Role::Master, &e, seq).unwrap_or_else(|why| bad(&format!("{why}")));
-    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &[undone]);
+        undo(&base, &m, Role::Master, &e, seq, None).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &undone);
     assert_eq!(lot, None);
     assert_eq!(json(&v2), json(&v0));
     assert_ne!(after.seq(), base.seq(), "o seq andou");
@@ -965,8 +965,8 @@ fn the_far_undo_leaves_no_batch() {
     let (_, v1) = step(&v0, &b, &m, &e);
     let seq = e.last().map_or(0, |x| x.seq);
     let (undone, after) =
-        undo(&base, &m, Role::Master, &e, seq).unwrap_or_else(|why| bad(&format!("{why}")));
-    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &[undone]);
+        undo(&base, &m, Role::Master, &e, seq, None).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &undone);
     assert_eq!(json(&v2), json(&v0));
     assert_eq!(lot, Some(ViewBatch::Whole(v2)));
 }
@@ -990,9 +990,9 @@ fn the_undo_of_each_narrated_kind() {
             !narrate(Audience::Players, b, &new, std::slice::from_ref(&last)).is_empty(),
             "{intent:?}"
         );
-        let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq)
+        let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq, None)
             .unwrap_or_else(|why| bad(&format!("{why}")));
-        let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &[undone]);
+        let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &undone);
         assert_ne!(json(&back), json(&new), "{intent:?}");
         assert_eq!(lot, Some(ViewBatch::Whole(back)), "{intent:?}");
         kinds.push(match &last.kind {
@@ -1733,10 +1733,10 @@ proptest! {
             let narrated = !narrate(Audience::Players, &after, &new, std::slice::from_ref(&last))
                 .is_empty();
             let changed = party_state(&before) != party_state(&after);
-            let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq)
+            let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq, None)
                 .unwrap_or_else(|why| bad(&format!("{why}")));
             prop_assert_eq!(party_state(&restored), party_state(&before));
-            let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &[undone]);
+            let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &undone);
             if narrated && changed {
                 prop_assert!(lot.is_some(), "{:?}", last.kind);
                 prop_assert_eq!(lot, Some(ViewBatch::Whole(back)));
