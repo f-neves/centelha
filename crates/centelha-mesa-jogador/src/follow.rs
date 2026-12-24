@@ -196,6 +196,8 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
             self.again.set(false);
             let (asked, page) = match self.page().await {
                 Ok(p) => p,
+                // quem pediu no meio é atendido também quando esta não deu certo: só o pulso traria o que ele veio contar
+                Err(_) if self.again.get() => continue,
                 Err(why) => return Outcome::Failed(why),
             };
             let need = self.keeper.borrow_mut().answer(asked, &page);

@@ -1,7 +1,8 @@
 //! O [`CombatsApi`] com a sessão da conta (tarefa 145, F6a).
 
 use centelha_supabase::{
-    CombatsApi, Error, Remote, SessionStorage, TableCombat, Transport, combats_error_text, within,
+    CombatsApi, Error, Remote, SessionStorage, SharedCombat, SharedCombatsApi, TableCombat,
+    Transport, combats_error_text, within,
 };
 
 use crate::files::with_session;
@@ -12,8 +13,8 @@ pub const ANSWER_MS: f64 = 10_000.0;
 /// A frase da leitura que passou do prazo.
 pub const LIST_LATE: &str =
     "O servidor demorou a responder. Recarregue a página para tentar de novo.";
-/// A do encerrar e do reabrir: o banco pode ter gravado.
-pub const END_LATE: &str =
+/// A de quem grava (encerrar, reabrir, mostrar): o banco pode ter gravado.
+pub const WRITE_LATE: &str =
     "O servidor demorou a responder. Confira na lista se deu certo antes de tentar de novo.";
 
 /// Um pedido ao banco, com o prazo. Só ele: a renovação da sessão, abandonada no meio, perderia o token novo.
@@ -40,7 +41,30 @@ impl<T: Transport, S: SessionStorage> CombatsApi for SessionApi<'_, T, S> {
     async fn end_combat(&self, combat_id: &str, end: bool) -> Remote<Result<(), String>> {
         with_session(self.auth(), self.client(), self.now(), async |s, _| {
             let c = self.client();
-            asked(c.transport(), END_LATE, c.end_combat(&s, combat_id, end)).await
+            asked(c.transport(), WRITE_LATE, c.end_combat(&s, combat_id, end)).await
+        })
+        .await
+    }
+
+    async fn show_combat(&self, combat_id: &str, name: Option<&str>) -> Remote<Result<(), String>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            let c = self.client();
+            asked(
+                c.transport(),
+                WRITE_LATE,
+                c.show_combat(&s, combat_id, name),
+            )
+            .await
+        })
+        .await
+    }
+}
+
+impl<T: Transport, S: SessionStorage> SharedCombatsApi for SessionApi<'_, T, S> {
+    async fn shared_combats(&self, table_id: &str) -> Remote<Result<Vec<SharedCombat>, String>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            let c = self.client();
+            asked(c.transport(), LIST_LATE, c.shared_combats(&s, table_id)).await
         })
         .await
     }
