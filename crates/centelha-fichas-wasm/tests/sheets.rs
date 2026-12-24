@@ -46,6 +46,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
     for s in sheets() {
         let id = s["id"].as_str().unwrap();
         let n = ask(&s["ficha"]);
+        if int(&s["ficha"]["attrs"]["forca"]) > 7.0 {
+            // só as duas que a referência inventa, para a corda do arco
+            assert_eq!(n["erro"], "ficha_acima_do_teto", "{id}: {n}");
+            count("acima do teto");
+            continue;
+        }
         assert_eq!(n["erro"], Value::Null, "{id}: {n}");
         // As duas formas da ficha dão a mesma peça.
         assert_eq!(n, ask(&s["leitura"]), "{id}: a forma de leitura");
@@ -133,6 +139,9 @@ fn the_piece_has_the_numbers_the_site_shows() {
         } else {
             assert_eq!(n["alcance"], attack["alcance"], "{id}: o do ataque");
         }
+        if warned(&n, "arma_diferente_do_livro") {
+            count("arma diferente do livro");
+        }
         if unknown {
             count("arma sem classe");
         }
@@ -158,6 +167,8 @@ fn the_piece_has_the_numbers_the_site_shows() {
         ("arma sem classe", 1),
         ("forma gravada", 60),
         ("Atletismo secundário", 1),
+        ("arma diferente do livro", 1),
+        ("acima do teto", 2),
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
@@ -219,6 +230,7 @@ fn what_is_not_a_filled_sheet_is_refused() {
         (json!(null), "ficha_invalida"),
         (without("attrs", "raciocinio"), "ficha_incompleta"),
         (without("attrs", "destreza"), "ficha_incompleta"),
+        (without("attrs", "forca"), "ficha_incompleta"),
     ] {
         assert_eq!(ask(&sheet)["erro"], code, "{sheet}");
     }
@@ -228,6 +240,263 @@ fn what_is_not_a_filled_sheet_is_refused() {
         parse(&" ".repeat(MAX_SHEET_BYTES + 1))["erro"],
         "ficha_longa_demais"
     );
+}
+
+/// O jogador escreve a própria ficha, e pode gravar o que quiser nela.
+#[test]
+fn the_sheet_cannot_give_more_than_the_site_lets_it() {
+    let base = json!({"raca": "humano",
+        "atributos": {"raciocinio": 6, "destreza": 6, "forca": 6, "vigor": 6},
+        "habilidades": {"prontidao": 6, "atletismo": 6},
+        "habilidadesSec": {"halterofilismo": 6, "musculatura": 6},
+        "corpo": {"altura": 1.8, "massa": 90}, "equipamento": {}});
+    let with = |group: &str, key: &str, x: Value| {
+        let mut v = base.clone();
+        v[group][key] = x;
+        v
+    };
+    let top = ask(&base);
+    assert_eq!(top["erro"], Value::Null, "{top}");
+    for (group, key) in [
+        ("atributos", "raciocinio"),
+        ("atributos", "destreza"),
+        ("atributos", "forca"),
+        ("habilidades", "prontidao"),
+        ("habilidades", "atletismo"),
+        ("habilidadesSec", "atletismo"),
+        ("habilidadesSec", "halterofilismo"),
+        ("habilidadesSec", "musculatura"),
+    ] {
+        for (x, code) in [
+            (json!(7), "ficha_acima_do_teto"),
+            (json!(100), "ficha_acima_do_teto"),
+            (json!(-1), "ficha_numero_invalido"),
+            (json!(2.5), "ficha_numero_invalido"),
+            (json!(1e300), "ficha_numero_invalido"),
+        ] {
+            let n = ask(&with(group, key, x.clone()));
+            assert_eq!(n["erro"], code, "{group}.{key} = {x}: {n}");
+        }
+    }
+    // a Centelha sobe o teto do Atributo a 3 + ela, e não o da Habilidade
+    for (spark, cap) in [(0, 6), (3, 6), (4, 7), (5, 8), (6, 9)] {
+        for key in ["raciocinio", "destreza", "forca"] {
+            let mut v = with("atributos", key, json!(cap));
+            v["centelha"] = json!(spark);
+            assert_eq!(
+                ask(&v)["erro"],
+                Value::Null,
+                "Centelha {spark}, {key} {cap}"
+            );
+            v["atributos"][key] = json!(cap + 1);
+            let n = ask(&v);
+            assert_eq!(n["erro"], "ficha_acima_do_teto", "Centelha {spark}: {n}");
+        }
+        let mut v = with("habilidades", "atletismo", json!(7));
+        v["centelha"] = json!(spark);
+        assert_eq!(ask(&v)["erro"], "ficha_acima_do_teto", "Centelha {spark}");
+    }
+    // a Centelha também é o jogador quem escreve
+    for (spark, code) in [
+        (json!(7), "ficha_acima_do_teto"),
+        (json!(-1), "ficha_numero_invalido"),
+        (json!(4.5), "ficha_numero_invalido"),
+    ] {
+        let mut v = base.clone();
+        v["centelha"] = spark;
+        assert_eq!(ask(&v)["erro"], code);
+    }
+    // nenhuma ficha anda mais que esta
+    let mut fastest = base.clone();
+    fastest["centelha"] = json!(6);
+    for key in ["destreza", "forca"] {
+        fastest["atributos"][key] = json!(9);
+    }
+    assert_eq!(
+        ask(&fastest)["passos"],
+        json!({"batalha": 600, "arranque": 1000, "corrida": 1400})
+    );
+    // a Raça sobe o teto do Atributo dela, e só o dela
+    let mut elf = with("atributos", "destreza", json!(7));
+    elf["raca"] = json!("elfo");
+    let n = ask(&elf);
+    assert_eq!(n["destreza"], 7, "{n}");
+    elf["atributos"]["forca"] = json!(7);
+    assert_eq!(ask(&elf)["erro"], "ficha_acima_do_teto");
+    // a que desce, trava em 5, e só 3 + Centelha passa disso
+    for (race, spark, strength, fits) in [
+        ("gnomo", 2, 5, true),
+        ("gnomo", 2, 6, false),
+        ("halfling", 0, 5, true),
+        ("halfling", 0, 6, false),
+        ("halfling", 3, 6, true),
+        ("halfling", 4, 7, true),
+        ("halfling", 4, 8, false),
+    ] {
+        let mut small = with("atributos", "forca", json!(strength));
+        small["raca"] = json!(race);
+        small["centelha"] = json!(spark);
+        let erro = &ask(&small)["erro"];
+        let expected = if fits {
+            Value::Null
+        } else {
+            json!("ficha_acima_do_teto")
+        };
+        assert_eq!(
+            *erro, expected,
+            "{race}, Centelha {spark}, Força {strength}"
+        );
+    }
+    assert_eq!(
+        ask(&with("corpo", "massa", json!(301)))["erro"],
+        "ficha_numero_invalido"
+    );
+    assert_eq!(
+        ask(&with("corpo", "massa", json!(300)))["erro"],
+        Value::Null
+    );
+}
+
+/// A armadura e a arma editadas na ficha: a Penalidade negativa daria passo, e o nome vai à tela do Mestre.
+#[test]
+fn what_the_player_edits_in_the_gear_stays_in_the_rules() {
+    let mut v = sheets()[0]["ficha"].clone();
+    let set = v["conjuntos"][0].as_object_mut().unwrap();
+    let long = format!(
+        "\u{202e}Lâ\u{200f}mi\u{2066}na\u{7}\n\u{2028}\u{61c}{}",
+        "a".repeat(200)
+    );
+    set.insert(
+        "habil".into(),
+        json!({"ref": "c", "nome": long, "classe": "media", "ticks": 6}),
+    );
+    set.insert("ativo".into(), json!(true));
+    let n = ask(&v);
+    let name = n["ataques"][0]["nome"].as_str().unwrap();
+    assert_eq!(name.chars().count(), 80, "{n}");
+    assert!(name.starts_with("Lâminaaa"), "{n}");
+    let mut edited = sheets()
+        .iter()
+        .find(|s| s["id"] == "formato/item-inteiro-editado")
+        .unwrap()["ficha"]
+        .clone();
+    assert_eq!(ask(&edited)["erro"], Value::Null);
+    edited["equip"]["armaduras"][0]["item"]["armadura"]["penalidade"] = json!(-20);
+    assert_eq!(ask(&edited)["erro"], "ficha_numero_invalido");
+}
+
+/// O item guardado na ficha manda mais que o catálogo, e o jogador o escreve: a peça o aceita, e o Mestre recebe o aviso
+/// quando a arma não é a do livro.
+#[test]
+fn the_master_is_told_when_the_weapon_is_not_the_one_of_the_book() {
+    let weapons: Value =
+        serde_json::from_str(include_str!("../../../content/data/armas.json")).unwrap();
+    let copy = |id: &str| {
+        let weapons = weapons.as_array().unwrap();
+        let mut item = weapons.iter().find(|w| w["id"] == id).unwrap().clone();
+        let fields = item.as_object_mut().unwrap();
+        fields.shift_remove("id");
+        fields.insert("origem".into(), json!(id));
+        item
+    };
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    let mut hold = |slot: Value| {
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), slot);
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        ask(&v)
+    };
+    let told = |n: &Value| warned(n, "arma_diferente_do_livro");
+    // toda arma do livro, só pelo ref ou com a cópia inteira, é a do livro (a que pede mais Força também)
+    let mut count = 0;
+    for w in weapons.as_array().unwrap() {
+        let id = w["id"].as_str().unwrap();
+        for slot in [
+            json!({"ref": format!("a:{id}")}),
+            json!({"ref": format!("a:{id}"), "item": copy(id)}),
+        ] {
+            let n = hold(slot);
+            assert!(!told(&n), "{id}: {n}");
+        }
+        count += 1;
+    }
+    assert!(count > 30, "{count}");
+    // a que mudou só no nome, no preço ou no peso continua a do livro
+    let mut renamed = copy("adaga");
+    renamed["nome"] = json!("Dente de lobo");
+    renamed["peso"] = json!(9);
+    assert!(!told(&hold(json!({"ref": "a:adaga", "item": renamed}))));
+    for (field, x) in [
+        ("classe", json!("haste")),
+        ("ticks", json!(6)),
+        ("dado", json!(9)),
+        ("danoBonus", json!(20)),
+        ("tipoDano", json!("impacto")),
+    ] {
+        let mut item = copy("adaga");
+        item["arma"][field] = x;
+        let n = hold(json!({"ref": "a:adaga", "item": item}));
+        assert_eq!(n["erro"], Value::Null, "{field}: {n}");
+        assert!(told(&n), "{field}: {n}");
+    }
+    // dizer que veio da alabarda não esconde a adaga de três metros, nem o ref da alabarda com o nome da adaga
+    let mut long = copy("alabarda");
+    long["nome"] = json!("Adaga");
+    let n = hold(json!({"ref": "a:adaga", "item": long}));
+    assert_eq!(n["ataques"][0]["nome"], "Adaga", "{n}");
+    assert_eq!(n["ataques"][0]["alcance"], 318, "{n}");
+    assert!(told(&n), "{n}");
+    assert!(told(&hold(json!({"ref": "a:alabarda", "item": long}))));
+    assert!(told(&hold(
+        json!({"ref": "c", "nome": "Adaga", "item": long})
+    )));
+    // o nome que se lê "Adaga" é o da adaga, escrito como for
+    let mut by_hand = |name: &str| {
+        long["nome"] = json!(name);
+        hold(json!({"ref": "c", "nome": name, "item": long}))
+    };
+    let unseen = [
+        0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180e, 0x180f, 0x200b, 0x200c,
+        0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060,
+        0x2061, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0x206a, 0x206f, 0x2800, 0x3164, 0xfe00,
+        0xfe0f, 0xfeff, 0xffa0, 0xfff0, 0xfff8, 0x1bca0, 0x1bca3, 0x1d173, 0x1d17a, 0xe0000,
+        0xe0001, 0xe0020, 0xe007f, 0xe0100, 0xe01ef, 0xe0fff, 0x7, 0xa, 0x85,
+    ];
+    for c in unseen.map(|u| char::from_u32(u).unwrap()) {
+        for name in [
+            format!("Ada{c}ga"),
+            format!("{c}Adaga"),
+            format!("Adaga{c}"),
+        ] {
+            let n = by_hand(&name);
+            assert_eq!(n["ataques"][0]["nome"], "Adaga", "{name:?}: {n}");
+            assert!(told(&n), "{name:?}: {n}");
+        }
+    }
+    for (name, shown) in [
+        ("  Adaga\u{a0} ", "Adaga"),
+        ("ADAGA", "ADAGA"),
+        ("adága", "adága"),
+        ("Ada\u{301}ga", "Ada\u{301}ga"),
+        ("Espada \u{2003} Curta", "Espada Curta"),
+        ("espada-curta", "espada-curta"),
+    ] {
+        let n = by_hand(name);
+        assert_eq!(n["ataques"][0]["nome"], shown, "{name:?}: {n}");
+        assert!(told(&n), "{name:?}: {n}");
+    }
+    // o que fica dos 80 é o que o Mestre lê
+    let n = by_hand(&format!("Adaga{}x", " ".repeat(90)));
+    assert_eq!(n["ataques"][0]["nome"], "Adaga x", "{n}");
+    // a letra parecida de outro alfabeto (aqui, o "а" cirílico) fica de fora: o contrato o diz
+    assert!(!told(&by_hand("Ad\u{430}ga")));
+    // a feita à mão com nome próprio não tem livro com que comparar
+    long["nome"] = json!("Espeto do Zé");
+    let n = hold(json!({"ref": "c", "nome": "Espeto do Zé", "item": long}));
+    assert!(!told(&n), "{n}");
+    assert!(!told(&hold(json!({"ref": "a:desarmado"}))));
 }
 
 #[test]
@@ -240,6 +509,11 @@ fn the_height_comes_from_the_body_or_from_the_text() {
         (json!({}), "174 cm", None),
         (json!({}), "alto", None),
         (json!({"altura": 0}), "", None),
+        (json!({"altura": 3}), "", Some(300)),
+        (json!({"altura": 3.01}), "", None),
+        (json!({"altura": 0.5}), "", Some(50)),
+        (json!({"altura": 0.49}), "", None),
+        (json!({"altura": 9.9}), "", None),
     ] {
         v["corpo"] = body;
         v["id"]["altura"] = json!(text);
@@ -278,7 +552,11 @@ fn the_ancestry_gives_the_height_and_the_base_the_sheet_lacks() {
             .unwrap_or("");
         let expected = band(section).unwrap_or_else(|| {
             without_band.push(id);
-            DEFAULT_HEIGHT_CM
+            if id == "meio-orc" {
+                185
+            } else {
+                DEFAULT_HEIGHT_CM
+            }
         });
         v["raca"] = json!(id);
         let n = ask(&v);
@@ -292,6 +570,8 @@ fn the_ancestry_gives_the_height_and_the_base_the_sheet_lacks() {
         assert_eq!(n["raio"], radius, "{id}");
     }
     assert_eq!(without_band, ["humano", "meio-orc"]);
+    // sem faixa no livro, o meio-orc tem a que o autor deu
+    assert_eq!(height_of("meio-orc"), 185);
     // a Raça que não existe
     v["raca"] = json!("nenhuma");
     let n = ask(&v);

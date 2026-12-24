@@ -24,6 +24,7 @@
 //!   `browser::BrowserApi` que as telas recebem.
 
 pub mod account;
+pub mod combats;
 pub mod diary;
 pub mod files;
 pub mod group;
