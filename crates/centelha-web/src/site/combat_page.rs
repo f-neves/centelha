@@ -136,6 +136,7 @@ fn HowToUse() -> impl IntoView {
             <ul>
                 <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique com o botão da direita, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
+                <li><b>"Escolher por onde a peça passa: "</b>"Shift e clique no chão põe um ponto de passagem, quantos você quiser. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
                 <li><b>"A ordem vale um Tick só: "</b>"se a peça não chegou, dê outra ordem no Tick seguinte. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
@@ -144,6 +145,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
                 <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar."</li>
+                <li><b>"Pelo teclado, com o foco no tabuleiro: "</b>"N escolhe a próxima peça, e Shift e N, a anterior. As setas levam o ponto de chegada pelo chão, e com Shift ele anda mais. Enter fecha o caminho, e Shift e Enter põe um ponto de passagem."</li>
             </ul>
             <p class="mesa-legenda"><span class="mesa-cor-porta">"porta fechada"</span><span class="mesa-cor-aberta">"porta aberta (a folha fica virada)"</span><span class="mesa-cor-janela">"janela"</span><span class="mesa-cor-secreta">"porta secreta, que os jogadores não veem"</span></p>
         </details>
@@ -269,7 +271,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 </div>
             </div>
             <div class="grid-palco" id=ids::STAGE>
-                <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
+                <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
                 <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>

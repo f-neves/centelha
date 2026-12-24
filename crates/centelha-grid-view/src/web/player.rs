@@ -443,7 +443,7 @@ impl Player {
     }
 
     /// O clique no chão: virar, se está armado; andar; ou, com `shift`, um ponto de passagem do caminho.
-    fn floor_click(&mut self, to: Point, shift: bool) {
+    fn floor_click(&mut self, to: centelha_grid::Point, shift: bool) {
         let Some(id) = self.mine() else {
             return;
         };
@@ -635,7 +635,11 @@ impl Player {
                         self.seat.label(id),
                         self.seat.label(t)
                     ),
-                    None => format!("Escolhida: {}.{way}", self.seat.label(id)),
+                    None => format!(
+                        "Escolhida: {}.{}",
+                        self.seat.label(id),
+                        self.stage.way_label()
+                    ),
                 },
             ),
         );

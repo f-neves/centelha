@@ -1147,3 +1147,10 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 |---|---|---|---|
 | a linha do registro (e o que ela abre) | `Row` (`more`) | as linhas de um lote de eventos | `Table::rows` |
 | os esbarrões de um fechamento de Tick | `TickBumps` | | |
+
+## O caminho escolhido ponto a ponto (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| o caminho que a pessoa está escolhendo | `Way` (`way.rs`) | ponto de passagem | `Way::stops`, `add_way_point` (`"passagens"` no `estado()` da P2) |
+| um trecho do caminho | `Board::leg` | o caminho por todos os pontos | `Board::route_on` |

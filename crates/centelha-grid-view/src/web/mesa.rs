@@ -31,7 +31,7 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
-use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
+use super::stage::{ArtSrc, Key, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::fita::Weapon;
@@ -46,6 +46,7 @@ use crate::num::fixed;
 use crate::pick::Hit;
 use crate::scene::Art;
 use crate::unread::{OLD_PAGE, Unread};
+use crate::way;
 
 mod act;
 mod end;
@@ -356,6 +357,7 @@ fn open(
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
         ending: false,
+        told: false,
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));

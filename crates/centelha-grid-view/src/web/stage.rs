@@ -8,8 +8,8 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{
-    Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapOptions, KeyboardEvent, PointerEvent,
-    PremultiplyAlpha, ResizeQuality, WheelEvent, Window,
+    Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapOptions, KeyboardEvent,
+    PointerEvent, PremultiplyAlpha, ResizeQuality, WheelEvent, Window,
 };
 
 use centelha_grid::Point;
@@ -462,6 +462,12 @@ impl Stage {
         &mut self.way
     }
 
+    /// Quantos pontos de passagem há, em texto.
+    #[cfg(feature = "jogador")]
+    pub(super) fn way_label(&self) -> String {
+        self.way.label()
+    }
+
     /// O caminho da peça até `goal`, por todos os pontos de passagem.
     pub(super) fn route_by_way(&mut self, piece: usize, goal: Point) -> Option<Route> {
         self.way.keep(self.chosen());
@@ -473,9 +479,7 @@ impl Stage {
     pub(super) fn find_route(&mut self, piece: Option<usize>) {
         let last = self.way().path().last().copied();
         let goal = self.goal.or(last.filter(|_| self.wall.is_none()));
-        self.route = piece
-            .zip(goal)
-            .and_then(|(i, g)| self.route_by_way(i, g));
+        self.route = piece.zip(goal).and_then(|(i, g)| self.route_by_way(i, g));
     }
 
     /// Põe um ponto de passagem para a peça escolhida.
@@ -497,7 +501,11 @@ impl Stage {
         if e.ctrl_key() || e.alt_key() || e.meta_key() {
             return None;
         }
-        let far = if e.shift_key() { KEY_LEAP_M } else { KEY_STEP_M };
+        let far = if e.shift_key() {
+            KEY_LEAP_M
+        } else {
+            KEY_STEP_M
+        };
         let (right, ahead) = match e.key().as_str() {
             "ArrowRight" => (far, 0.0),
             "ArrowLeft" => (-far, 0.0),
@@ -508,7 +516,9 @@ impl Stage {
             _ => return None,
         };
         let from = self.goal.or_else(|| self.way().path().last().copied());
-        let from = from.map(|p| (p.x(), p.y())).or(self.chosen().map(|c| c.1))?;
+        let from = from
+            .map(|p| (p.x(), p.y()))
+            .or(self.chosen().map(|c| c.1))?;
         e.prevent_default();
         let (r, f) = (self.cam.right(), self.cam.forward());
         let on = |from: i32, r: f32, f: f32, size: f32| {
@@ -526,7 +536,10 @@ impl Stage {
     /// A próxima peça que serve, na ordem dos números (ou a anterior), dando a volta. O ponto do teclado recomeça nela.
     pub(super) fn next_piece(&mut self, on: bool, fits: impl Fn(u32) -> bool) -> Option<usize> {
         let n = self.ids.len();
-        let at = self.scene.selected.unwrap_or(if on { n.checked_sub(1)? } else { 0 });
+        let at = self
+            .scene
+            .selected
+            .unwrap_or(if on { n.checked_sub(1)? } else { 0 });
         let i = (1..=n)
             .map(|k| (at + if on { k } else { n - k }) % n)
             .find(|&i| self.ids.get(i).is_some_and(|&id| fits(id)))?;
@@ -586,6 +599,7 @@ impl Stage {
                 r.set_path(&[], 0);
             }
         }
+        self.way.keep(self.chosen());
         self.dirty_inst = true;
     }
 

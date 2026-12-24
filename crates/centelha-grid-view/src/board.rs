@@ -1137,7 +1137,8 @@ mod tests {
             s.pieces[i].side = side;
         }
         let b = Board::new(&s);
-        let on = |so_far: &[Point], goal, stop| b.route_on(&s, 0, so_far, goal, stop).expect("rota");
+        let on =
+            |so_far: &[Point], goal, stop| b.route_on(&s, 0, so_far, goal, stop).expect("rota");
         // sem ponto nenhum, é a rota de sempre
         let straight = on(&[], p(700, 300), true);
         assert_eq!(Some(&straight), b.route(&s, 0, p(700, 300)).as_ref());
@@ -1161,8 +1162,13 @@ mod tests {
         // uma inimiga que chegou no meio do trecho antigo: o motor confere tudo, não só o trecho novo
         s.pieces[2].cm = (300, 450);
         let b = Board::new(&s);
-        let r = b.route_on(&s, 0, &by.points, p(700, 600), true).expect("rota");
-        assert!(matches!(r.outcome, Outcome::Refused(Blocker::Token(_))), "{r:?}");
+        let r = b
+            .route_on(&s, 0, &by.points, p(700, 600), true)
+            .expect("rota");
+        assert!(
+            matches!(r.outcome, Outcome::Refused(Blocker::Token(_))),
+            "{r:?}"
+        );
     }
 
     #[test]
