@@ -616,8 +616,8 @@ mod tests {
     #[test]
     fn the_ready_maps_say_their_own_names() {
         for m in READY_MAPS {
-            let file: serde_json::Value = serde_json::from_str(m.text).unwrap();
-            assert_eq!(file["nome"], m.name, "{}", m.id);
+            let name = format!("\"nome\":\"{}\"", m.name);
+            assert!(m.text.contains(&name), "{}", m.id);
         }
     }
 
