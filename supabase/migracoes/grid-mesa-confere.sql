@@ -34,8 +34,8 @@ select 'tabela ' || t.nome || ': authenticated sem escrita fora da lista',
             and not has_table_privilege('authenticated', 'public.grid_mapa', 'update')
          when 'grid_peca'
            then has_table_privilege('authenticated', 'public.grid_peca', 'select')
-            and has_table_privilege('authenticated', 'public.grid_peca', 'insert')
-            and has_table_privilege('authenticated', 'public.grid_peca', 'update')
+            and has_any_column_privilege('authenticated', 'public.grid_peca', 'insert')
+            and has_any_column_privilege('authenticated', 'public.grid_peca', 'update')
             and has_table_privilege('authenticated', 'public.grid_peca', 'delete')
          else not has_table_privilege('authenticated', 'public.' || t.nome, 'select,insert,update,delete,truncate,references,trigger')
        end

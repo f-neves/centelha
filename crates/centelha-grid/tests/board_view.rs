@@ -5057,8 +5057,8 @@ proptest! {
         // e só com um esbarrou numa peça a mais, no mesmo Tick. A 3 que saiu da vista e anda é, ela também, uma que o
         // grupo não vê: se uma a mais a segura longe do grupo, não há encontro a avisar
         let same = moved.is_empty();
-        // nem na que já começou colada: o Mestre pôs a 3 junto da escondida. Nem em quem ia de encontro à 3 ou a seguia: ela
-        // não saiu do lugar, e o alvo parado para a peça noutro ponto
+        // nem na que já começou colada: o Mestre pôs a 3 junto da escondida. Nem em quem ia de encontro à 3 ou a seguia,
+        // se a 3 terminou noutro lugar: o alvo parado para a peça noutro ponto
         let radii = |x: &Piece, y: &Piece| i64::from(x.radius + y.radius + 1);
         let stuck = |id: u32| {
             let glued = |q: &Piece| before.iter().any(|(&o, e)| only_b(o) && apart_by(e.pos, q.pos) < radii(e, q).pow(2));
@@ -5068,7 +5068,8 @@ proptest! {
             let order = orders.get(usize::from(id == 2)).filter(|_| id != 3);
             order.is_some_and(|o| o.0 >= 2 && o.3 == 3)
         };
-        moved.retain(|&id| !stuck(id) && !(stuck(3) && after_3(id)));
+        let held = moved.contains(&3);
+        moved.retain(|&id| !stuck(id) && !(stuck(3) && held && after_3(id)));
         let roams = b.pieces().contains(3) && movers.contains(&3) && !pb.pieces.iter().any(|q| q.piece == 3);
         prop_assert!(moved.is_empty() || !bumped.is_empty() || roams, "{:?} {:?} {:?}", moved, ea, eb);
         if same {

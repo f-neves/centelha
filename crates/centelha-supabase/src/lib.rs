@@ -71,6 +71,7 @@ mod rows;
 mod session;
 mod shield_page;
 mod storage;
+mod table_combats;
 mod table_creatures;
 mod table_files_page;
 mod table_open;
@@ -162,7 +163,7 @@ pub use group_text::{
     claim_sheet_error_text, create_slot_error_text, delete_character_refused_text,
     record_strikes_error_text, set_reveal_error_text, starting_xp_error_text,
 };
-pub use http::{Method, Request, Response, Transport};
+pub use http::{Method, Request, Response, Transport, within};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use preferences::{
     AccountConfig, ConfigRead, ConfigRow, ConfigSaved, PreferencesApi, account_config,
@@ -193,6 +194,12 @@ pub use storage::{
     Bucket, FileUpload, SignedUrl, StorageError, StorageErrorKind, Uploaded, public_url,
     public_url_unchecked, remove_request, signed_url_request, signed_urls_request, upload_request,
     validate_path,
+};
+pub use table_combats::{
+    CombatMap, CombatsApi, NotOpened, SharedCombat, SharedCombatsApi, Shown, StoredMap,
+    TableCombat, combats_error_text, end_combat_mutation, new_combat_request, read_new_combat,
+    shared_combats_mutation, show_combat_mutation, store_map_mutation, stored_maps_query,
+    table_combats_mutation,
 };
 pub use table_creatures::{
     ConfirmNotice, MasterTables, Notice, TableCreaturesApi, TableRef, accounts_off_notice,

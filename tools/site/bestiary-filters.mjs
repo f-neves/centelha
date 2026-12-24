@@ -42,7 +42,7 @@ export const MOUNTED_LEGACY = "!document.querySelector('template.besta-adiada') 
 
 /** A montagem acabada na página em Rust: o `<html data-bestiario-montado>` que
  * a ilha põe no fim da montagem (`bestiary_mount.rs`) e o contador escrito. */
-export const MOUNTED_RUST = "document.documentElement.hasAttribute('data-bestiario-montado') && !!document.querySelector('.bf-count')?.textContent";
+export const MOUNTED_RUST = "document.documentElement?.hasAttribute('data-bestiario-montado') && !!document.querySelector('.bf-count')?.textContent";
 
 /** O que uma espera informa: o tempo, se saiu pelo prazo, as fichas ainda
  * adiadas e o texto do contador. */

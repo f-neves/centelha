@@ -118,8 +118,8 @@ select t.ok(t.entrou(t.lance(3, t.uid(8803), :mestre, 'colocada')), 'a peça ent
 select t.ok(t.entrou(t.nomeia(:mestre, 'Vulto')), 'o nome entra');
 select t.ok(t.entrou(t.escreve(:mestre, 'é a rainha')), 'a anotação entra');
 insert into public.personagens (id, nome, dono_id, mesa_id) values (:ficha, 'Kael', :ja, :mesa);
-select t.ok(t.direto(:mestre, format('insert into public.grid_peca (combate_id, peca, nome, ficha_id) values (%L, 1, ''Kael'', %L), (%L, 2, ''Rainha'', null), (%L, 1, ''Guarda'', null)',
-  :c1, :ficha, :c1, :c2)) = '3', 'o nome verdadeiro das peças entra');
+-- A ficha da peça é do servidor (`grid-peca-origem.sql`); aqui entra pelo dono do banco.
+insert into public.grid_peca (combate_id, peca, nome, ficha_id) values (:c1, 1, 'Kael', :ficha), (:c1, 2, 'Rainha', null), (:c2, 1, 'Guarda', null);
 select t.mostra(:mestre, :c1, 'A ponte');
 select t.lista(:ja, :mesa) as aberta, t.retrato() as retrato \gset
 select t.ok(:'aberta'::jsonb->0->'encerrado' = 'false', 'o aberto sai na lista sem a marca');
@@ -137,16 +137,18 @@ select t.ok((select count(distinct r) = 1 and min(r) = 'PT409: combate_encerrado
 select t.ok((select count(distinct r) = 1 and min(r) = 'PT409: combate_encerrado' from (values
     (t.direto(:mestre, format('insert into public.grid_peca (combate_id, peca, nome) values (%L, 3, ''x'')', :c1))),
     (t.direto(:mestre, format('update public.grid_peca set nome = ''x'' where combate_id = %L and peca = 1', :c1))),
-    (t.direto(:mestre, format('update public.grid_peca set nome = ''x'', ficha_id = null where combate_id = %L and peca = 1', :c1))),
     (t.direto(:mestre, format('update public.grid_peca set ilustracao = ''x'' where combate_id = %L and peca = 2', :c1))),
     (t.direto(:mestre, format('update public.grid_peca set enquadramento = ''{"x":1}'' where combate_id = %L and peca = 2', :c1))),
-    (t.direto(:mestre, format('update public.grid_peca set criatura = ''x'' where combate_id = %L and peca = 2', :c1))),
-    (t.direto(:mestre, format('update public.grid_peca set peca = 9 where combate_id = %L and peca = 2', :c1))),
-    (t.direto(:mestre, format('update public.grid_peca set ficha_id = %L where combate_id = %L and peca = 2', :ficha, :c1))),
-    (t.direto(:mestre, format('update public.grid_peca set combate_id = %L where combate_id = %L and peca = 2', :c2, :c1))),
-    (t.direto(:mestre, format('update public.grid_peca set combate_id = %L, peca = 9 where combate_id = %L and peca = 1', :c1, :c2))),
     (t.direto(:mestre, format('delete from public.grid_peca where combate_id = %L and peca = 2', :c1)))) v(r)),
-  'e o que o Mestre grava direto nas peças, também mudando a peça de combate');
+  'e o que o Mestre grava direto nas peças');
+-- O que o Mestre não grava, o gatilho recusa até ao dono do banco.
+select t.erro(x, 'PT409') from unnest(array[
+  format('update public.grid_peca set nome = ''x'', ficha_id = null where combate_id = %L and peca = 1', :c1),
+  format('update public.grid_peca set criatura = ''x'' where combate_id = %L and peca = 2', :c1),
+  format('update public.grid_peca set peca = 9 where combate_id = %L and peca = 2', :c1),
+  format('update public.grid_peca set ficha_id = %L where combate_id = %L and peca = 2', :ficha, :c1),
+  format('update public.grid_peca set combate_id = %L where combate_id = %L and peca = 2', :c2, :c1),
+  format('update public.grid_peca set combate_id = %L, peca = 9 where combate_id = %L and peca = 1', :c1, :c2)]) x;
 select t.ok(t.direto(:mestre2, format('insert into public.grid_peca (combate_id, peca, nome) values (%L, 3, ''x'')', :c1)) like '42501: %'
   and t.direto(:mestre2, format('update public.grid_peca set nome = ''x'' where combate_id = %L', :c1)) = '0'
   and t.direto(:ja, format('delete from public.grid_peca where combate_id = %L', :c1)) = '0', 'quem não é o Mestre dele, como antes');
