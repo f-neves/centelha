@@ -4,7 +4,7 @@
 //   node tools/grid/mapas-prontos.mjs          grava
 //   node tools/grid/mapas-prontos.mjs --confere  diz se os arquivos são os desta descrição
 //
-// Tudo em centímetros inteiros. O teste `ready_maps` do centelha-web confere cada um no motor: as portas nas pontas dos
+// Tudo em centímetros inteiros. O teste `ready_maps` do centelha-grid-view confere cada um no motor: as portas nas pontas dos
 // muros, nenhuma fresta entre muros vizinhos e lugar para dez peças.
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -39,6 +39,9 @@ function wall(a, b, openings = []) {
   return out;
 }
 
+/** O canto cheio: o muro deitado passa meia espessura de cada ponta, e não sobra o dente entre os dois. */
+const corner = (walls) => walls.map((w, i) => ({ ...w, de: i ? w.de : [w.de[0] + Math.sign(w.de[0] - w.ate[0]) * (THICK / 2), w.de[1]], ate: i < walls.length - 1 ? w.ate : [w.ate[0] + Math.sign(w.ate[0] - w.de[0]) * (THICK / 2), w.ate[1]] }));
+
 const door = (em) => ({ em, largura: 100, tipo: 'porta' });
 const pane = (em, largura = 100) => ({ em, largura, tipo: 'janela' });
 
@@ -48,9 +51,9 @@ const MAPS = {
     nome: 'Sala com porta', largura: 1400, altura: 1000,
     regioes: [floor(rect(0, 0, 1400, 1000)), rough(rect(100, 700, 250, 200))],
     muros: [
-      ...wall([500, 200], [1200, 200], [pane(300)]),
+      ...corner(wall([500, 200], [1200, 200], [pane(300)])),
       ...wall([1200, 200], [1200, 800]),
-      ...wall([1200, 800], [500, 800], [pane(300)]),
+      ...corner(wall([1200, 800], [500, 800], [pane(300)])),
       ...wall([500, 800], [500, 200], [door(250)]),
       low([850, 420], [850, 580]),
     ],
