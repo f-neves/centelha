@@ -776,12 +776,30 @@ impl Map {
     /// fechada. Os muros que barram saem na ordem do arquivo, e o que o `Blocker::Wall` diz é o índice nesta
     /// lista, que muda com as portas abertas. Sem aberturas, dá o mesmo que `path_walls`.
     pub fn path_walls_with(&self, states: &[(usize, DoorState)]) -> Vec<Wall> {
+        self.path_walls_as(states, &|_| false)
+    }
+
+    /// Como `path_walls_with`, com o muro de índice aceito por `whole` de altura cheia: a abertura que barra o enxame de
+    /// qualquer altura.
+    fn path_walls_as(
+        &self,
+        states: &[(usize, DoorState)],
+        whole: &dyn Fn(usize) -> bool,
+    ) -> Vec<Wall> {
         let mut out: Vec<Wall> = self
             .walls
             .iter()
             .zip(self.effects(states))
-            .filter(|&(_, (blocks, _))| blocks)
-            .map(|(w, _)| *w)
+            .enumerate()
+            .filter(|&(_, (_, (blocks, _)))| blocks)
+            .map(|(i, (w, _))| {
+                let (base, top) = if whole(i) {
+                    (i32::MIN, i32::MAX)
+                } else {
+                    (w.base, w.top)
+                };
+                Wall { base, top, ..*w }
+            })
             .collect();
         out.extend_from_slice(&self.edges);
         let (w, h) = (self.width, self.height);
@@ -797,15 +815,19 @@ impl Map {
         out
     }
 
-    /// Os de [`Map::path_walls_with`], com as portas que barram marcadas: a peça que está sobre a linha de uma sai dela.
-    pub(crate) fn walls_with_doors(&self, states: &[(usize, DoorState)]) -> Vec<Wall> {
+    /// Os de [`Map::path_walls_as`], com as portas que barram marcadas: a peça que está sobre a linha de uma sai dela.
+    pub(crate) fn walls_with_doors(
+        &self,
+        states: &[(usize, DoorState)],
+        whole: &dyn Fn(usize) -> bool,
+    ) -> Vec<Wall> {
         let mut doors = vec![false; self.walls.len()];
         for o in self.openings.iter().filter(|o| o.kind == OpeningKind::Door) {
             if let Some(d) = doors.get_mut(o.wall) {
                 *d = true;
             }
         }
-        let mut out = self.path_walls_with(states);
+        let mut out = self.path_walls_as(states, whole);
         let blocks = self.effects(states).into_iter().zip(doors);
         let doors = blocks.filter(|((blocks, _), _)| *blocks).map(|(_, d)| d);
         for (w, door) in out.iter_mut().zip(doors) {
