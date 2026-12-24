@@ -48,6 +48,7 @@
 //                      move o texto com qualquer config, até a padrão;
 //   capítulo com conta a mesma página com sessão: o `account.js` baixa o `config` da conta uma vez por aba, grava o
 //                      cache e aplica; a recarga na mesma aba não pede de novo.
+import { HYDRATED } from './cdp.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
 export const PREFS_REL = 'configuracoes/';
@@ -270,7 +271,7 @@ export async function checkPrefsPart(env, rel, ctx, viewer) {
     // um capítulo: a leitura da conta da aba (Clássico) e o Legível pelos botões da barra
     const go = async (path, ready) => {
       await ev(page, `window.__p2velha = true; location.href = ${JSON.stringify(`${base}${path}`)}`).catch(() => {});
-      return until(page, `!window.__p2velha && document.documentElement.dataset.islands === 'hydrated' && (${ready})`);
+      return until(page, `!window.__p2velha && ${HYDRATED} && (${ready})`);
     };
     await go(CHAPTER, '1');
     for (let i = 0; i < 60 && !calls.some((c) => c.method === 'GET' && c.path === '/rest/v1/profiles' && c.search.includes(user.id)); i++) await sleep(50);
