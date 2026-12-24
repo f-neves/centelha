@@ -10,7 +10,9 @@ mod browser;
 #[cfg(target_arch = "wasm32")]
 pub use browser::{montar, montar_grupo};
 
-use centelha_supabase::{CombatsApi, Remote, SharedCombat, SharedCombatsApi, TableCombat};
+use centelha_supabase::{
+    CombatMap, CombatsApi, Remote, SharedCombat, SharedCombatsApi, TableCombat,
+};
 
 use crate::{UNREACHABLE_TEXT, escape, login_url};
 
@@ -19,6 +21,10 @@ pub mod ids {
     pub const LIST: &str = "combates";
     /// A fala do bloco (`role="status"`): o que o último botão fez.
     pub const SAID: &str = "combates-fala";
+    /// O formulário de abrir um combate, a lista dos mapas prontos dele e o botão, que nasce desligado.
+    pub const NEW: &str = "combate-novo";
+    pub const MAP: &str = "combate-mapa";
+    pub const OPEN: &str = "combate-abrir";
 }
 
 /// O que um botão da lista faz (o `data-ato` dele).
@@ -80,12 +86,21 @@ pub trait Page {
     fn copy(&self, text: &str) -> impl Future<Output = bool>;
     /// Leva o foco ao botão que ficou no lugar do que se clicou.
     fn focus(&self, combat: &str, act: Act);
+    /// Leva o foco ao link que abre o combate.
+    fn focus_link(&self, combat: &str);
+    /// O texto do arquivo de um mapa pronto, byte a byte; nada, se ele não chegou.
+    fn map_text(&self, url: &str) -> impl Future<Output = Option<String>>;
     /// A origem do site (`https://...`), para o link que se copia.
     fn origin(&self) -> String;
     /// `location.replace`.
     fn replace(&self, url: &str);
     /// O endereço da página com a busca (o `proximo=` da entrada).
     fn here(&self) -> String;
+}
+
+/// O arquivo de um mapa pronto. O `id` vem da lista da página.
+pub fn map_url(base: &str, map: &str) -> String {
+    format!("{base}assets/grid/mapas/{map}.json")
 }
 
 /// O link da tela do Mestre.
@@ -324,6 +339,50 @@ pub async fn act(
     page.say(&done);
     let rows = show(page, api, base, table_id, end, Some(&done)).await?;
     page.focus(&combat.id, if end { Act::Reopen } else { Act::End });
+    Some(rows)
+}
+
+/// Abre um combate no mapa pronto `map`. Devolve a lista nova. O combate nasce fora da lista dos jogadores.
+///
+/// Abrir não se repete sozinho: o servidor não reconhece o pedido repetido, e a segunda vez abriria outro combate. Sem a
+/// confirmação dele, a lista se lê de novo e é ela quem diz.
+pub async fn create(
+    page: &impl Page,
+    api: &impl CombatsApi,
+    base: &str,
+    table_id: &str,
+    map: &str,
+) -> Option<Vec<TableCombat>> {
+    page.say("Abrindo o combate…");
+    let text = page.map_text(&map_url(base, map)).await;
+    let name = text
+        .as_deref()
+        .and_then(|t| serde_json::from_str::<CombatMap>(t).ok());
+    let (Some(text), Some(CombatMap { name })) = (text, name) else {
+        page.say("O mapa não chegou, e nada foi aberto. Confira a rede e tente de novo.");
+        return None;
+    };
+    let answer = match api.new_combat(table_id, &name, &text).await {
+        Remote::Ready(r) => Remote::Ready(Ok(r)),
+        Remote::Unreachable => Remote::Unreachable,
+        Remote::NoSession => Remote::NoSession,
+    };
+    let (id, done) = match ready(page, base, answer, |why| page.say(why))? {
+        Ok(id) => (
+            Some(id),
+            format!("Combate aberto: {name}. Os jogadores ainda não o veem na lista deles."),
+        ),
+        Err(no) if no.maybe => (None, no.text),
+        Err(no) => {
+            page.say(&no.text);
+            return None;
+        }
+    };
+    page.say(&done);
+    let rows = show(page, api, base, table_id, false, Some(&done)).await?;
+    if let Some(id) = id {
+        page.focus_link(&id);
+    }
     Some(rows)
 }
 
