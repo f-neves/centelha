@@ -320,11 +320,17 @@ fn by_id(doc: &Document, id: &str) -> Option<Element> {
     doc.get_element_by_id(id)
 }
 
-/// Quando a pessoa recarregou pelo aviso, para ele dizer mais se voltar logo; e por quanto tempo isso vale, em ms.
+/// Quando a pessoa recarregou pelo aviso, para ele dizer mais se voltar logo; e por quanto tempo isso vale, em segundos.
 #[cfg(feature = "mesa")]
 const RELOADED_KEY: &str = "centelha-recarregou";
 #[cfg(feature = "mesa")]
-const RELOADED_MS: f64 = 900_000.0;
+const RELOADED_S: u32 = 900;
+
+/// O relógio em segundos inteiros: ler e escrever um número com casas pesaria 12 KB em cada pacote.
+#[cfg(feature = "mesa")]
+fn now_seconds() -> u32 {
+    (js_sys::Date::now() / 1000.0) as u32
+}
 
 #[cfg(feature = "mesa")]
 fn session_store() -> Option<web_sys::Storage> {
@@ -336,8 +342,8 @@ fn session_store() -> Option<web_sys::Storage> {
 fn just_reloaded() -> bool {
     session_store()
         .and_then(|s| s.get_item(RELOADED_KEY).ok()?)
-        .and_then(|t| t.parse::<f64>().ok())
-        .is_some_and(|t| js_sys::Date::now() - t < RELOADED_MS)
+        .and_then(|t| t.parse::<u32>().ok())
+        .is_some_and(|t| now_seconds().saturating_sub(t) < RELOADED_S)
 }
 
 /// Prende à janela o aviso `id` da página com o que só recarregar resolve (`text`) e o botão. Diz se o aviso é novo.
@@ -357,7 +363,7 @@ fn tell_reload(doc: &Document, id: &str, text: &str) -> bool {
         b.set_text_content(Some("Recarregar"));
         listen(b.as_ref(), "click", true, |_: web_sys::Event| {
             if let Some(s) = session_store() {
-                let _ = s.set_item(RELOADED_KEY, &js_sys::Date::now().to_string());
+                let _ = s.set_item(RELOADED_KEY, &now_seconds().to_string());
             }
             if let Some(w) = web_sys::window() {
                 let _ = w.location().reload();
