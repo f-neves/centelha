@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { criarBalde, limparBalde, provarBalde } from "./balde.mjs";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { limparFichas, provarPorPeca } from "./por-peca.mjs";
+import { anotador, limparFichas, provarPorPeca } from "./por-peca.mjs";
 import { comDono, CORPO_DO_MESTRE, CORPO_ESCONDIDO, declaracoes, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
 
@@ -236,6 +236,7 @@ let combate2 = null;
 let sobra = null;
 /** As fichas que a prova cria: saem antes da mesa, que ao ser apagada só lhes tira o vínculo. */
 const fichas = [];
+const anotar = anotador(resolve(aqui, "../.."));
 let ultimo = 0;
 const canais = [];
 try {
@@ -769,7 +770,7 @@ try {
 
   // ---- pôr a peça pela ficha, pela criatura ou improvisada (grid-peca-origem.sql)
   await provarPorPeca({
-    conferir, funcao, rest, rpc, raiz: resolve(aqui, "../.."), mesa, combate, idDoMestre, fichas,
+    conferir, funcao, rest, rpc, raiz: resolve(aqui, "../.."), mesa, combate, idDoMestre, fichas, anotar,
     eu: (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo.eu,
     outros: ["jogador", ...(T.admin ? ["admin"] : [])],
     receber: async () => {
@@ -859,7 +860,7 @@ try {
   }
   // Os arquivos saem antes da mesa; um fica, para provar que o cascade não o leva e que quem enviou ainda o apaga.
   let restam = await limparBalde(balde, balde.tentados, sobra);
-  await limparFichas({ conferir, rest, fichas, idDoMestre, mesa }).catch((e) => conferir(false, `a limpeza das fichas parou (${fichas.join(", ")}): ${e?.message ?? e}`));
+  await limparFichas({ conferir, rest, anotar, fichas, idDoMestre, mesa }).catch((e) => conferir(false, `a limpeza das fichas parou (${fichas.join(", ")}): ${e?.message ?? e}`));
   if (mesa2) await apagarMesa(mesa2, "a segunda mesa de teste", combate2);
   if (mesa) await apagarMesa(mesa, "a mesa de teste", combate);
   if (sobra) {

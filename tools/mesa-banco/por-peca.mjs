@@ -3,8 +3,8 @@
 //
 // A ficha da prova é apagada por `limparFichas`, antes da mesa: no site, apagar a mesa só tira o vínculo dela.
 
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 /** A ficha e os números que ela tem de dar, dos arquivos gravados com o motor e o módulo de verdade. */
 export function gravadas(raiz) {
@@ -15,7 +15,14 @@ export function gravadas(raiz) {
   return { ficha: ler("por-peca-fichas.json").find((f) => f.id === id).ficha, daFicha: linha("ficha", id), doLobo: linha("criatura", "lobo") };
 }
 
-const NOME_DA_FICHA = "PROVA ficha (apagar)";
+export const NOME_DA_FICHA = "PROVA ficha (apagar)";
+/** Escreve no terminal e em `target/mesa/fichas-da-prova.txt` cada ficha criada e apagada: se a prova cai no meio, o id está lá. */
+export const anotador = (raiz) => (texto) => {
+  const arquivo = join(raiz, "target/mesa/fichas-da-prova.txt");
+  mkdirSync(dirname(arquivo), { recursive: true });
+  appendFileSync(arquivo, `${new Date().toISOString()} ${texto}\n`);
+  console.log(`       (${texto})`);
+};
 const NOMES = { ficha: "Kael da prova", lobo: "CANARIO-LOBO", escondido: "CANARIO-LOBO-ESCONDIDO", improvisada: "CANARIO-CAPANGA", enxame: "CANARIO-ENXAME" };
 const base = { direcao: [1, 0], lado: 1, dono: "mestre", escondida: false };
 /** Os pedidos da prova, com lugar livre no mapa dela. */
@@ -37,15 +44,16 @@ const ordenado = (v) =>
 
 /**
  * `receber` traz os lotes ao jogador e devolve a vista dele; `visto` é o texto de tudo o que ele recebeu, sem as barras.
- * A ficha criada entra em `fichas` antes de qualquer conferência, para a limpeza a achar.
+ * O id da ficha nasce aqui, e é anotado e entra em `fichas` antes de ela existir, para a limpeza a achar.
  */
-export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, combate, eu, idDoMestre, outros, receber, visto, fichas }) {
+export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, combate, eu, idDoMestre, outros, receber, visto, fichas, anotar }) {
   const { ficha, daFicha, doLobo } = gravadas(raiz);
   const por = (quem, o, id = crypto.randomUUID()) => funcao(quem, { acao: "por_peca", combate, id }, JSON.stringify(o));
-  const criada = await rest("mestre", "/personagens", { method: "POST", body: JSON.stringify({ dono_id: idDoMestre, mesa_id: mesa, nome: NOME_DA_FICHA, ficha }) });
-  const fichaId = criada.corpo?.[0]?.id;
-  if (fichaId) fichas.push(fichaId);
-  conferir(criada.status === 201 && !!fichaId, `a ficha da prova é criada na mesa de teste (${criada.status})`);
+  const fichaId = crypto.randomUUID();
+  fichas.push(fichaId);
+  anotar(`ficha a criar: ${fichaId}, na mesa ${mesa}`);
+  const criada = await rest("mestre", "/personagens", { method: "POST", body: JSON.stringify({ id: fichaId, dono_id: idDoMestre, mesa_id: mesa, nome: NOME_DA_FICHA, ficha }) });
+  conferir(criada.status === 201 && criada.corpo?.[0]?.id === fichaId, `a ficha da prova é criada na mesa de teste (${criada.status})`);
   const P = pedidos(fichaId, eu);
 
   const idDaFicha = crypto.randomUUID();
@@ -88,11 +96,11 @@ export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, c
 }
 
 /**
- * Apaga as fichas que a prova criou, uma a uma, pelo id que o banco devolveu ao criá-las. Antes de cada uma, lê a linha:
+ * Apaga as fichas que a prova criou, uma a uma, pelo id com que as criou. Antes de cada uma, lê a linha:
  * se o dono não é a conta de teste, ou o nome ou a mesa não são os da prova, não apaga e diz. O pedido de apagar leva as
  * quatro condições juntas, para a que mudar depois da leitura não sair, e tem de devolver exatamente essa linha.
  */
-export async function limparFichas({ conferir, rest, fichas, idDoMestre, mesa }) {
+export async function limparFichas({ conferir, rest, anotar, fichas, idDoMestre, mesa }) {
   for (const id of fichas) {
     const ler = () => rest("mestre", `/personagens?id=eq.${id}&select=id,dono_id,mesa_id,nome`);
     const [l, ...mais] = (await ler()).corpo ?? [];
@@ -102,6 +110,8 @@ export async function limparFichas({ conferir, rest, fichas, idDoMestre, mesa })
     const so = new URLSearchParams({ id: `eq.${id}`, dono_id: `eq.${idDoMestre}`, mesa_id: `eq.${mesa}`, nome: `eq.${NOME_DA_FICHA}` });
     const d = await rest("mestre", `/personagens?${so}`, { method: "DELETE" });
     const resto = await ler();
-    conferir(d.status === 200 && d.corpo?.length === 1 && d.corpo[0].id === id && resto.status === 200 && resto.corpo.length === 0, `a ficha da prova é apagada (${d.status}${resto.corpo?.length ? `; RESTOU ${id}` : ""})`);
+    const saiu = d.status === 200 && d.corpo?.length === 1 && d.corpo[0].id === id && resto.status === 200 && resto.corpo.length === 0;
+    if (saiu) anotar(`ficha apagada: ${id}`);
+    conferir(saiu, `a ficha da prova é apagada (${d.status}${resto.corpo?.length ? `; RESTOU ${id}` : ""})`);
   }
 }

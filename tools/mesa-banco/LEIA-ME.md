@@ -6,6 +6,8 @@ A prova real da função da mesa no projeto do Supabase, com contas de teste. Na
 - `prova-real.mjs`: cria duas mesas de teste, abre o combate, passa a partida do Mestre pela função com o jogador ouvindo o canal, confere o que o jogador e a conta de administrador não enxergam, mede os tempos e **apaga as mesas** no fim. Precisa do WebAssembly de `cargo xtask mesa` (`target/mesa/pkg`, ou `--pkg <pasta>`): é o motor com que o jogador aplica os lotes.
 - `canal-teste.mjs`: o `canal.mjs` com um WebSocket de mentira (`node tools/mesa-banco/canal-teste.mjs`): recusa do servidor é uma coisa, falha de transporte é outra.
 - `canal.mjs`: um cliente mínimo do Realtime (protocolo Phoenix, sem dependência, com o `WebSocket` do Node 22 ou mais novo) que a prova usa. Só o `phx_join` leva o token; nada o imprime.
+- `por-peca.mjs`: a prova de pôr a peça pela ficha, pela criatura ou improvisada, e a limpeza da ficha que ela cria. Quem a chama é a `prova-real.mjs`.
+- `limpar-ficha.mjs`: apaga, pelo id, a ficha que uma prova interrompida deixou (abaixo).
 - `balde.mjs`: a prova do balde das ilustrações no serviço de arquivos, e a limpeza dela. Quem a chama é a `prova-real.mjs`.
 - `relogio.mjs`: a hora de envio de cada pedido e as paradas do próprio programa da prova (`relogio-teste.mjs` o prova, sem rede).
 - `passos.mjs`: os passos do Mestre da partida das fixtures; a prova real e o teste da função (`supabase/tests/funcao.sh`) usam os mesmos.
@@ -46,6 +48,16 @@ union all select 'grid_combate_mostrado', count(*) from public.grid_combate_most
 ```
 
 As contagens têm de dar 0 (com a prova da vista, repita a consulta com o id do combate da segunda mesa que ela imprime). Sem os ids, `select count(*)` de cada uma das seis tabelas dá 0 se nenhuma outra mesa usa o Grid.
+
+## Se a prova cair no meio: a ficha que ela criou
+
+Apagar a mesa de teste **não apaga a ficha** da prova. O id dela sai no terminal e em `target/mesa/fichas-da-prova.txt` antes de a ficha existir, e outra linha diz quando ela foi apagada. Um "ficha a criar" sem o "ficha apagada" do mesmo id é uma sobra possível:
+
+```
+node tools/mesa-banco/limpar-ficha.mjs --url https://<ref>.supabase.co --chave <chave publicável> --mestre <...>/mestre.json --id <id>
+```
+
+Assim ele só lê, e diz se a ficha é a da prova: da conta de teste e com o nome dela. Com `--apagar`, apaga essa linha e confere que saiu exatamente uma. O arquivo fica em `target/`: um `cargo clean` o leva.
 
 ## A medida da prova real (20/12/2026)
 
