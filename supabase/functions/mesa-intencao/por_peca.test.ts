@@ -528,9 +528,8 @@ Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o b
       visto: () => recebido.join("\n").replaceAll("\\", ""),
       fichas,
     });
-    // A altura só some da vista com o motor que não a diz: até ele entrar, essa conferência falha aqui também.
-    assertEquals(falhas.filter((f) => !f.includes("1,70 m")), []);
-    assertEquals([conferidas, fichas.length], [13, 1]);
+    assertEquals(falhas, []);
+    assertEquals([conferidas, fichas.length], [14, 1]);
 
     // A limpeza só apaga a ficha da prova: a do jogador, a de outra mesa e a de outro nome ficam.
     const outra = await novaMesa();

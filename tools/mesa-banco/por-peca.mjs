@@ -16,7 +16,7 @@ export function gravadas(raiz) {
 }
 
 const NOME_DA_FICHA = "PROVA ficha (apagar)";
-const NOMES = { ficha: "Kael da prova", lobo: "CANARIO-LOBO", escondido: "CANARIO-LOBO-ESCONDIDO", improvisada: "CANARIO-CAPANGA" };
+const NOMES = { ficha: "Kael da prova", lobo: "CANARIO-LOBO", escondido: "CANARIO-LOBO-ESCONDIDO", improvisada: "CANARIO-CAPANGA", enxame: "CANARIO-ENXAME" };
 const base = { direcao: [1, 0], lado: 1, dono: "mestre", escondida: false };
 /** Os pedidos da prova, com lugar livre no mapa dela. */
 export const pedidos = (fichaId, eu) => ({
@@ -24,9 +24,10 @@ export const pedidos = (fichaId, eu) => ({
   lobo: { ...base, peca: 82, nome: NOMES.lobo, pos: [120, 300], origem: { tipo: "criatura", id: "lobo" } },
   escondido: { ...base, peca: 83, nome: NOMES.escondido, pos: [120, 420], escondida: true, origem: { tipo: "criatura", id: "lobo" } },
   improvisada: { ...base, peca: 84, nome: NOMES.improvisada, pos: [200, 700], origem: { tipo: "improvisada", raciocinio: 2, prontidao: 1, destreza: 3 } },
+  enxame: { ...base, peca: 88, nome: NOMES.enxame, pos: [120, 540], escondida: true, origem: { tipo: "criatura", id: "enxame-de-aranhas" } },
 });
 /** O que diria ao jogador de onde a peça do Mestre veio. */
-export const DA_ORIGEM = ["CANARIO-LOBO", "CANARIO-CAPANGA", '"lobo"', '"criatura"', '"improvisada"', '"numeros"', '"origem"'];
+export const DA_ORIGEM = ["CANARIO-LOBO", "CANARIO-CAPANGA", "CANARIO-ENXAME", '"lobo"', '"criatura"', '"improvisada"', '"numeros"', '"origem"'];
 
 const igual = (a, b) => JSON.stringify(ordenado(a)) === JSON.stringify(ordenado(b));
 const ordenado = (v) =>
@@ -64,10 +65,13 @@ export async function provarPorPeca({ conferir, funcao, rest, rpc, raiz, mesa, c
   const e = await por("mestre", P.escondido);
   conferir(e.status === 200 && (await receber()) === antes, `a que entra escondida não muda a vista do jogador (${e.status} ${e.corpo?.recusa ?? e.corpo?.erro ?? ""})`);
 
+  const x = await por("mestre", P.enxame);
+  conferir(x.status === 200 && x.corpo.peca?.numeros.alcance === 0 && x.corpo.peca.numeros.ataques.every((a) => a.no_espaco),
+    `o enxame entra sem alcance, e o ataque dele se dá no espaço do alvo (${x.status} ${x.corpo?.recusa ?? x.corpo?.erro ?? ""})`);
   const semFicha = await por("mestre", { ...P.escondido, peca: 85, pos: [900, 100], origem: { tipo: "ficha", id: crypto.randomUUID() } });
   conferir(semFicha.corpo?.recusa === "ficha_desconhecida", `a ficha que a mesa não tem é recusada (${semFicha.status} ${semFicha.corpo?.recusa})`);
   const lista = await rpc("mestre", "grid_pecas_do_mestre", { p_combate: combate });
-  conferir(lista.status === 200 && igual(lista.corpo.map((x) => x.peca), [81, 82, 83, 84]) && igual(lista.corpo[0], f.corpo.peca), `o Mestre lê as quatro peças, com a origem e os números (${lista.status})`);
+  conferir(lista.status === 200 && igual(lista.corpo.map((x) => x.peca), [81, 82, 83, 84, 88]) && igual(lista.corpo[0], f.corpo.peca), `o Mestre lê as cinco peças, com a origem e os números (${lista.status})`);
   const direto = await rest("mestre", "/grid_peca", { method: "POST", body: JSON.stringify({ combate_id: combate, peca: 86, nome: "x", criatura: "lobo" }) });
   conferir(direto.status >= 400 && direto.status < 500, `o Mestre não grava a criatura direto na tabela (${direto.status})`);
 
