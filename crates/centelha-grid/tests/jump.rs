@@ -1009,3 +1009,56 @@ fn who_backs_off_after_the_landing_fell() {
     let drop = out.drops.get(&2).map(|d| (d.land, d.height));
     assert_eq!(drop, Some((p(1034, 1090), 300)));
 }
+
+/// Quem pousa, é posta de lado e recua dentro do último trecho continua embaixo: caiu.
+#[test]
+fn who_backs_off_within_the_last_leg_fell() {
+    let out = ledge(
+        rect(978, 500, 1500, 1000),
+        wall((1097, 896), (3202, 739), 0),
+        &[
+            (1, (1306, 1087), 186, 2, 3, vec![(-134, 1129)], 1518),
+            (2, (1113, 851), 22, 2, 1, vec![(982, 846), (977, 909)], 1165),
+            (3, (998, 970), 86, 1, 1, vec![(994, 901)], 400),
+            (10, (1220, 795), 40, 2, 1, vec![(1098, 889)], 50),
+        ],
+    );
+    assert_eq!(out.positions[&2], p(962, 868));
+    assert_eq!(out.drops.get(&2).map(|d| d.height), Some(300));
+}
+
+/// Quem não acha lugar em todo o caminho e volta ao começo do Tick, ao pé da rampa, não caiu.
+#[test]
+fn who_finds_no_place_on_the_way_back_did_not_jump() {
+    let down = Order::GoAlong {
+        path: vec![p(350, 150), p(212, 68)],
+        speed: 3000,
+        jump: true,
+    };
+    let out = crowd(&[
+        (1, (106, -106), 150, 1, 3, around(251, 7)),
+        (2, (-253, -2), 188, 1, 3, down),
+        (3, (476, 47), 150, 1, 1, around(306, -154)),
+    ]);
+    assert_eq!(out.positions[&1], p(106, -106));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
+
+/// Quem recua até antes da beira e é posta de lado onde se chega andando continua sem ter caído.
+#[test]
+fn who_backs_off_and_is_put_on_the_same_level_did_not_jump() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let twice = along(&[(-30, 150), (350, 150), (350, -19), (319, -19), (183, -5)]);
+    let out = crowd(&[
+        (1, (-65, -12), 100, 1, 2, twice),
+        (6, (444, 156), 60, 0, 2, around(294, -125)),
+        (11, (258, -197), 188, 0, 2, around(243, -29)),
+        (16, (-242, 83), 100, 1, 2, along(&[(350, 150), (256, 23)])),
+    ]);
+    assert_eq!(out.positions[&1], p(-32, 141));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
