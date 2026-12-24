@@ -117,6 +117,14 @@ mod tests {
         ] {
             assert_eq!(old(unknown), Err(Unread::Old), "{unknown}");
         }
+        // mais campos do que a leitura aceita num objeto: ela recusa antes de olhar os nomes deles
+        let many: String = (0..15).map(|i| format!(",\"novo{i}\":1")).collect();
+        let many = good.replace('}', &format!("{many}}}"));
+        assert_eq!(
+            wire::event_from_json(&many).err(),
+            Some(WireError::TooManyFields)
+        );
+        assert_eq!(old(&many), Err(Unread::Old));
         for huge in [WireError::TooLarge, WireError::TooManyEvents] {
             assert!(matches!(Unread::wire("x", huge), Unread::Why(_)), "{huge}");
         }
