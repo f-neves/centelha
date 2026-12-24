@@ -103,7 +103,7 @@ impl Tables {
             assumed_height: false,
             swarm,
             overhead_lift: kilos(overhead_lift(rules, lifted))?,
-            reach: self.piece_reach(&attacks, &body)?,
+            reach: self.piece_reach(&attacks, &body)?.or(swarm.then_some(0)),
             attacks,
         })
     }

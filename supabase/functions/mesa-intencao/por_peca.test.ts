@@ -253,6 +253,21 @@ Deno.test("o pedido torto é recusado com a frase, antes do banco", async () => 
   }
 });
 
+Deno.test("o enxame sem alcance na fonte entra sem a função pedir um; a criatura sem ele, não", async () => {
+  const c = await cena();
+  try {
+    assertEquals((await c.por(criatura("xorn"))).corpo.recusa, "falta_alcance");
+    const r = await c.por(criatura("enxame-de-aranhas"));
+    assertEquals([r.status, r.corpo.eventos?.[0].corpo.alcance], [200, 0], r.texto);
+    const { ataques, avisos } = r.corpo.peca.numeros;
+    assertEquals(ataques.map((a: any) => a.no_espaco), [true]);
+    assertEquals(avisos, [{ codigo: "corpo_de_um_individuo" }]);
+    assertEquals((await c.por(criatura("enxame-de-aranhas", { peca: 41, alcance: 100 }))).status, 400);
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("a repetição da rede devolve a mesma peça, mesmo com a ficha mudada ou apagada, e nula depois de desfeita", async () => {
   const c = await cena();
   try {
