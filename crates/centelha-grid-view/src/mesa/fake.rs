@@ -3,12 +3,14 @@
 
 use std::cell::RefCell;
 
-use centelha_grid::board::{Bump, EventKind, Intent, wire};
+use centelha_grid::Point;
+use centelha_grid::board::{Bump, EventKind, Intent, Owner, wire};
 use centelha_grid::clock::Mode;
+use serde_json::{Value, json};
 
 use super::{
-    Aside, Pending, ROLE, Reply, Table, Transport, array_items, count_text, is_uuid, json_quoted,
-    read_reply,
+    Aside, NewPiece, Pending, ROLE, Reply, Table, Transport, array_items, count_text, intent_text,
+    is_uuid, json_quoted, place_intent, read_reply,
 };
 
 /// O servidor de mentira: as chamadas do servidor do motor (`wire::intent` e `wire::undo_by_intent`, as da função
@@ -17,6 +19,8 @@ use super::{
 #[derive(Debug)]
 pub struct FakeServer {
     map_json: String,
+    /// Os pedidos de pôr uma peça gravados com o servidor de verdade, e as fichas deles.
+    placings: Value,
     pub(super) state: RefCell<FakeState>,
 }
 
@@ -42,6 +46,7 @@ impl FakeServer {
         let log = array_items(log_json).ok_or("os eventos não são uma lista")?;
         Ok(Self {
             map_json: map_json.to_owned(),
+            placings: Value::Null,
             state: RefCell::new(FakeState {
                 table,
                 log,
@@ -51,6 +56,113 @@ impl FakeServer {
                 names: Vec::new(),
             }),
         })
+    }
+
+    /// Com os pedidos de pôr uma peça gravados (`por-peca.json`): os números de cada ficha e de cada criatura saem dele.
+    pub fn with_placings(mut self, text: &str) -> Result<Self, String> {
+        self.placings = serde_json::from_str(text).map_err(|e| e.to_string())?;
+        Ok(self)
+    }
+
+    /// A resposta ao pedido de pôr uma peça, como a função a daria. A origem tem de estar no arquivo gravado: dele saem os
+    /// números, e do motor, se a peça entra ali. A improvisada de outros números entra com o corpo das fixtures da mesa.
+    pub fn answer_placing(&self, request: &str, id: &str) -> String {
+        if let Some((_, r)) = self.state.borrow().answered.iter().find(|(k, _)| k == id) {
+            return r.clone();
+        }
+        let ask: Value = serde_json::from_str(request).unwrap_or_default();
+        let same = |r: &&Value| {
+            let old = &r["pedido"];
+            old["origem"] == ask["origem"] && old.get("alcance") == ask.get("alcance")
+        };
+        let known: Vec<&Value> = self.placings["respostas"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(same)
+            .map(|r| &r["resposta"])
+            .collect();
+        let refused = |code: &str, phrase: &str| json!({ "recusa": code, "frase": phrase });
+        let vacant = self.placings["fichas"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|f| f["id"] == ask["origem"]["id"] && f["vaga"].is_string());
+        let done = known.iter().find(|r| r["eventos"].is_array());
+        let denied = known.iter().find(|r| r["recusa"].is_string());
+        let out = match (done, denied) {
+            (_, Some(no)) if vacant && ask["dono"].is_number() => (*no).clone(),
+            (Some(yes), _) => self.put(&ask, Some(yes), id),
+            (None, Some(no)) => (*no).clone(),
+            (None, None) => match ask["origem"]["tipo"].as_str() {
+                Some("improvisada") => self.put(&ask, None, id),
+                Some("ficha") => refused("ficha_desconhecida", "a mesa não tem esta ficha"),
+                _ => refused("criatura_desconhecida", "o bestiário não tem esta criatura"),
+            },
+        }
+        .to_string();
+        let mut s = self.state.borrow_mut();
+        s.answered.retain(|(k, _)| k != id);
+        s.answered.push((id.to_owned(), out.clone()));
+        out
+    }
+
+    /// Põe a peça pedida em `ask` pelo motor, com os números da resposta gravada `like`.
+    fn put(&self, ask: &Value, like: Option<&Value>, id: &str) -> Value {
+        let int = |v: &Value| v.as_i64().and_then(|n| i32::try_from(n).ok());
+        let count = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
+        let intent = || {
+            let at = Point::new(int(&ask["pos"][0])?, int(&ask["pos"][1])?).ok()?;
+            let new = NewPiece {
+                at,
+                side: count(&ask["lado"])?,
+                owner: count(&ask["dono"]).map_or(Owner::Master, Owner::Player),
+                hidden: ask["escondida"] == true,
+            };
+            let mut intent = place_intent(count(&ask["peca"])?, &new)?;
+            if let (Intent::Place { body, .. } | Intent::PlaceHidden { body, .. }, Some(like)) =
+                (&mut intent, like)
+            {
+                let old = wire::event_from_json(&like["eventos"][0].to_string()).ok()?;
+                let EventKind::Placed { body: numbers, .. } = old.kind else {
+                    return None;
+                };
+                *body = numbers;
+                (body.pos, body.side, body.owner) = (at, new.side, new.owner);
+            }
+            intent_text(&intent)
+        };
+        let Some(text) = intent() else {
+            return json!({ "recusa": "por_peca_invalida", "frase": "o pedido não se lê" });
+        };
+        let mut out: Value = serde_json::from_str(&self.run(&text, id)).unwrap_or_default();
+        if out["eventos"].is_array() {
+            let mut piece = like.map_or_else(
+                || json!({ "peca": 0, "nome": "", "origem": "improvisada", "ficha": null, "criatura": null, "numeros": { "altura": 170, "avisos": [] } }),
+                |l| l["peca"].clone(),
+            );
+            piece["peca"] = ask["peca"].clone();
+            piece["nome"] = ask["nome"].clone();
+            out["peca"] = piece;
+        }
+        out
+    }
+
+    /// As fichas da mesa, como a página as lê: o dono pelo número. Nas gravadas, o fim do id da conta é o número do jogador.
+    fn sheets(&self) -> String {
+        let list: Vec<Value> = self.placings["fichas"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|f| {
+                let owner = f["dono_id"]
+                    .as_str()
+                    .and_then(|d| d.rsplit('-').next()?.parse::<u32>().ok())
+                    .filter(|n| matches!(n, 7 | 8) && !f["vaga"].is_string());
+                json!({ "id": f["id"], "nome": f["nome"], "dono": owner, "status": f["status"], "vaga": f["vaga"], "raca": f["raca"] })
+            })
+            .collect();
+        Value::Array(list).to_string()
     }
 
     /// A resposta à intenção, como a função a daria: com os avisos dos esbarrões em peça anotada, se houver.
@@ -191,6 +303,11 @@ impl Transport for FakeServer {
         Box::pin(std::future::ready(Ok(reply)))
     }
 
+    fn place(&self, request: String, id: String) -> Pending {
+        let reply = self.answer_placing(&request, &id);
+        Box::pin(std::future::ready(Ok(reply)))
+    }
+
     fn aside(&self, what: Aside) -> Pending {
         let list = |items: Vec<(u32, String, u64)>| {
             let items: Vec<String> = items
@@ -219,6 +336,7 @@ impl Transport for FakeServer {
                 (8, "Beto".to_owned(), 1),
                 (9, "Caio".to_owned(), 0),
             ]),
+            Aside::Sheets => Ok(self.sheets()),
             Aside::End(_) => Ok(String::new()),
             Aside::Note(piece, text) => self.note(piece, &text).map(|()| String::new()),
             Aside::Name(piece, text) => self.name(piece, text).map(|()| String::new()),

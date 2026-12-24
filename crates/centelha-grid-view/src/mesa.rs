@@ -38,6 +38,7 @@ mod fake;
 mod links;
 mod notes;
 mod people;
+pub mod place;
 mod tell;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
@@ -550,6 +551,9 @@ pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 /// transporte de verdade fala com a função `mesa-intencao`.
 pub trait Transport {
     fn send(&self, intent: String, id: String) -> Pending;
+    /// Pede a peça nova ([`place::Placing::request`]), com o identificador do cliente. A resposta traz os eventos, como a
+    /// de um gesto, e a peça ([`place::read_placed`]).
+    fn place(&self, request: String, id: String) -> Pending;
     /// O que o Mestre pede fora do combate. A recusa volta em frase, sem ponto final.
     fn aside(&self, what: Aside) -> Pending;
 }
@@ -567,6 +571,8 @@ pub enum Aside {
     Name(u32, String),
     /// Os jogadores da mesa ([`read_players`]: o número, o nome, e o `seq` 1 em quem ainda está nela).
     Players,
+    /// As fichas da mesa ([`place::read_sheets`]).
+    Sheets,
     /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
     End(bool),
 }
@@ -591,7 +597,7 @@ pub fn snap(p: Point) -> Option<Point> {
     Point::new(r(p.x()), r(p.y())).ok()
 }
 
-/// A peça nova do botão Pôr: onde (o clique, na grade), o lado e o dono, e se entra escondida.
+/// A peça de teste: onde (na grade), o lado e o dono, e se entra escondida.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NewPiece {
     pub at: Point,
