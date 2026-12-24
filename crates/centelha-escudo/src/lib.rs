@@ -26,6 +26,14 @@ pub mod browser {
             return;
         };
         let table = header.table;
+        // os combates não esperam o resto do Escudo, nem ele por eles
+        {
+            let (doc, base) = (doc.clone(), base.clone());
+            let (id, api) = (table.id.clone(), Rc::clone(&api));
+            wasm_bindgen_futures::spawn_local(async move {
+                centelha_telas::combates::montar(&doc, &base, id, api).await;
+            });
+        }
         let ctx = ShieldContext {
             table_id: table.id,
             base: base.clone(),

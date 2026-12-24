@@ -219,6 +219,7 @@ impl Transport for FakeServer {
                 (8, "Beto".to_owned(), 1),
                 (9, "Caio".to_owned(), 0),
             ]),
+            Aside::End(_) => Ok(String::new()),
             Aside::Note(piece, text) => self.note(piece, &text).map(|()| String::new()),
             Aside::Name(piece, text) => self.name(piece, text).map(|()| String::new()),
         };

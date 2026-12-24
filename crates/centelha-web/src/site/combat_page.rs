@@ -210,6 +210,8 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <h1>{TITLE}</h1>
                 <p class="grid-aviso" id=ids::MODE_NOTE role="note" hidden></p>
                 <HowToUse/>
+                // fora da barra: ela enche a última linha com a peça escolhida, e um botão a mais ali a quebraria, tirando o tabuleiro do lugar
+                <button type="button" class="btn mini" id=ids::END>"Encerrar o combate"</button>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
@@ -243,8 +245,10 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
                     <button type="button" class="btn" id=ids::UNDO aria-describedby=ids::UNDO_PREVIEW>"Desfazer"</button>
                     <span class="grid-tick-n" id=ids::UNDO_PREVIEW role="status"></span>
-                    <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
-                    <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
+                    <span class="mesa-quem">
+                        <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
+                        <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
+                    </span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
@@ -275,6 +279,14 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
             </div>
         </div>
+        <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
+            <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
+            <div class="ui-dlg-corpo"><p class="ui-dlg-msg">"Ninguém mais age neste combate até você reabrir. Nada se apaga."</p></div>
+            <div class="ui-dlg-pe">
+                <button type="button" class="btn" id=ids::END_NO>"Cancelar"</button>
+                <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
+            </div>
+        </dialog>
         <ActionPanel actions=actions/>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>

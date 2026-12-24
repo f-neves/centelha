@@ -559,6 +559,8 @@ pub enum Aside {
     Name(u32, String),
     /// Os jogadores da mesa ([`read_players`]: o número, o nome, e o `seq` 1 em quem ainda está nela).
     Players,
+    /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
+    End(bool),
 }
 
 /// Lê a lista dos jogadores que [`Aside::Players`] devolve.
@@ -949,7 +951,7 @@ pub(super) mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 41);
+        assert_eq!(checked, 42);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele

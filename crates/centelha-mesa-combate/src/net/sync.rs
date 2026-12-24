@@ -64,19 +64,21 @@ impl Catcher {
             return Outcome::Quiet;
         }
         let mut total = 0usize;
+        let mut broken = false;
+        // quem pediu no meio é atendido também quando esta não deu certo: a leitura dela pode ser de antes do que o pedido
+        // veio contar (o encerramento, por exemplo), e só o pulso o traria
         let last = loop {
             self.again.set(false);
             let one = pass(src, sink).await;
-            match one {
-                Outcome::Applied(n) => total += n,
-                Outcome::Quiet => {}
-                other => break other,
+            if let Outcome::Applied(n) = one {
+                total += n;
             }
+            broken |= one == Outcome::Broken;
             if !self.again.get() {
-                break if total > 0 {
-                    Outcome::Applied(total)
-                } else {
-                    Outcome::Quiet
+                break match one {
+                    _ if broken => Outcome::Broken,
+                    Outcome::Applied(_) | Outcome::Quiet if total > 0 => Outcome::Applied(total),
+                    other => other,
                 };
             }
         };

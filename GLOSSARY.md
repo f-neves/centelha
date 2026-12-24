@@ -99,7 +99,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | abrir, fechar, revelar (na partida) | `DoorAction` (`Open`, `Close`, `Reveal`) | | |
 | quem mexe na porta (o Mestre, uma peça do Mestre, um jogador) | `DoorActor` (`Master`, `Npc`, `Player`) | | NPC é a peça do Mestre |
 | ver o trecho (da porta) | `sees_opening` | | |
-| alcançar a porta (para abrir ou fechar) | `reaches_opening` | | o alcance de toque, de borda a borda até o vão |
+| alcançar a porta (para abrir ou fechar) | `reaches_opening` | | o alcance de toque (`touch_reach`: só o corpo, sem a arma), de borda a borda até o vão |
 | estado da mesa (um combate num valor) | `Board` (`board`) | | ADR 0017 |
 | peça no tabuleiro (corpo, direção, dono, passos e chaves) | `Piece` | | a peça do Tick é o `Body` |
 | dono da peça (o Mestre ou um jogador) | `Owner` (`Master`, `Player`) | | o jogador pelo número do membro da mesa |
@@ -131,9 +131,10 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | filtrar (a chamada do lote) | `filter` | | fatia b; `filtrar` no wasm da mesa |
 | grupo (as peças cuja vista vai aos jogadores) | `party` | | as peças de jogador e os aliados (fatia d3); os olhos do grupo são todos os aliados, escondidos ou não |
 | aliado (o NPC que o Mestre marca para dar vista ao grupo) | `ally`, `Board::allies` | | ADR 0018, item 15; o padrão é desmarcado |
+| aliada, no movimento (a peça do mesmo lado) | `side` igual | | deixa passar quem anda, que não termina sobre ela (`OnAlly` / `"sobre_aliado"`); não é a marca de `aliado` do Mestre, que só dá vista |
 | aliar, desaliar | `Ally` / `"aliar"`, `Unally` / `"desaliar"` | | as intenções do Mestre; dão os eventos `aliado` e `sem_aliado` |
 | mostra as intenções (do aliado) | `shows_intents` / `"mostra_intencoes"` | | o grupo vê fase, ordem, alcance e passos do aliado; não é a `Intent` da mesa |
-| esbarrou (a rota do jogador parou no que o grupo não vê) | `Bumped` / `"esbarrou"`, com `into` / `"em"` | | ADR 0018, item 11: evento do Mestre, não narrado; `em` é `Bump::Piece` / `{"peca":N}`, a peça junto da qual a peça do jogador parou, ou `Bump::Wall` / `{"muro":N}`, a porta fechada que o grupo não vê (o muro no número do Mestre, fatia c3); desde a fatia c4, sai também depois do `tick`, para a peça do jogador que parou ou terminou encostada numa peça que o grupo não via; desde a fatia c6, o `tick` também dá `Bump::Wall` na porta fechada (comum ou secreta revelada) que o grupo não via e em que a peça do jogador terminou encostada |
+| esbarrou (o encontro com o que o grupo não vê) | `Bumped` / `"esbarrou"`, com `into` / `"em"` | | ADR 0018, item 11: evento do Mestre, não narrado; `em` é `Bump::Piece` / `{"peca":N}`, a peça junto da qual a peça do jogador parou, ou `Bump::Wall` / `{"muro":N}`, a porta fechada que o grupo não vê (o muro no número do Mestre, fatia c3); desde a fatia c4, sai também depois do `tick`, para a peça que o grupo via, de jogador ou do Mestre, que uma que ele não via barrou, tirou do lugar ou deixou colada nela; desde a fatia c6, o `tick` também dá `Bump::Wall` na porta fechada (comum ou secreta revelada) que o grupo não via e em que uma peça à vista terminou encostada |
 | marca, ir até a (o alvo que sai da vista) | `Ordered` com `Order::GoTo` | | ADR 0018, item 11, fatia c4: a ordem de `encontro` ou `seguir` da peça do jogador cujo alvo sai da vista do grupo vira, na mesma intenção, a de ir até onde o grupo o viu por último |
 | prévia (do jogador) | `preview`, `board::preview` | | ADR 0018, item 11, fatia c3: a recusa que o servidor daria, calculada pela vista do grupo e pelo mapa dos jogadores |
 | intenção do jogador (a chamada) | `player_intent` / `intencao_jogador` | | ADR 0018, item 11, fatia c5: a intenção nos números da audiência; ao jogador vai só o bloco `jogador` |
@@ -1120,3 +1121,10 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
 | raio da criatura | `creature_radius` | arma que não é a do livro (`arma_diferente_do_livro`) | `unlike_the_book` |
 | traço acima do teto da ficha (`ficha_acima_do_teto`) | `AboveCap` | caractere que não se vê | `unseen` |
+
+## Os combates da mesa (acréscimo de 23/12, PR 526)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| combate da mesa (a linha da lista do Mestre) | `TableCombat` | o que o bloco dos combates pede à sessão | `CombatsApi` |
+| o que um botão da lista faz (copiar o link, encerrar, reabrir) | `Act` (`Copy`, `End`, `Reopen`) | encerrar ou reabrir pela tela do combate | `Aside::End` |

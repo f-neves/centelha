@@ -61,6 +61,8 @@ pub enum Outcome {
     Refused(Blocker),
     /// O lugar de chegada não cabe a peça (o motor recusa ficar parado ali).
     NoRoom(Blocker),
+    /// O lugar de chegada fica sobre uma aliada de pé: dá para atravessar, e não para parar ali.
+    OnAlly,
     /// A busca não achou caminho, nem em linha reta (ou a conta passaria do limite). Não é recusa do motor: a
     /// tela só não tem o que propor.
     NoPath,
@@ -392,10 +394,9 @@ impl Board {
             .unwrap_or(true)
     }
 
-    /// As outras peças, como o motor as lê (círculos), na ordem da cena sem a que anda.
-    /// As peças que barram o caminho de `mover` na conta da tela: as outras, de pé (caída não barra, CB5), menos
-    /// as do outro lado que o lado de quem anda não vê agora, pelo `sees` do motor (CB8: a régua não revela quem o
-    /// jogador não vê; no Tick, o motor conta com todas).
+    /// As peças que barram o caminho de `mover` na conta da tela: as do outro lado, de pé (a caída não barra, CB5, e a
+    /// aliada deixa passar), menos as que o lado de quem anda não vê agora, pelo `sees` do motor (CB8: a régua
+    /// não revela quem o jogador não vê; no Tick, o motor conta com todas).
     pub fn blocker_ids(&self, scene: &Scene, mover: usize) -> Vec<usize> {
         let side = scene.pieces.get(mover).map_or(0, |p| p.side);
         scene
@@ -403,7 +404,7 @@ impl Board {
             .iter()
             .enumerate()
             .filter(|&(i, p)| i != mover && p.standing)
-            .filter(|&(i, p)| p.side == side || self.side_sees(side, i))
+            .filter(|&(i, p)| p.side != side && self.side_sees(side, i))
             .map(|(i, _)| i)
             .collect()
     }
@@ -413,6 +414,20 @@ impl Board {
             .into_iter()
             .filter_map(|i| Shape::circle(point(scene.pieces[i].cm)?, TOKEN_R_CM).ok())
             .collect()
+    }
+
+    /// A peça `mover` parada em `at` invade uma aliada de pé: dá para atravessar, e não para parar ali.
+    fn on_ally(&self, scene: &Scene, mover: usize, at: Point) -> bool {
+        let circle = |q: Point| Shape::circle(q, TOKEN_R_CM).ok();
+        let Some(me) = scene.pieces.get(mover) else {
+            return false;
+        };
+        scene.pieces.iter().enumerate().any(|(i, p)| {
+            i != mover
+                && p.standing
+                && p.side == me.side
+                && matches!((circle(at), point(p.cm).and_then(circle)), (Some(a), Some(b)) if a.overlaps(b))
+        })
     }
 
     /// O índice na cena da peça que o motor apontou (`Blocker::Token(k)` conta na lista de [`Self::blocker_ids`]).
@@ -486,6 +501,9 @@ impl Board {
             self.check(&[goal, goal], &tokens, body)
         {
             return Some(done(vec![start, goal], None, Outcome::NoRoom(by)));
+        }
+        if self.on_ally(scene, mover, goal) {
+            return Some(done(vec![start, goal], None, Outcome::OnAlly));
         }
         if start == goal {
             return Some(done(vec![start], Some((0, 0)), Outcome::Ok));
@@ -576,6 +594,9 @@ impl Board {
         let down = g.check_climb_jump(piece.body_height(), &path).ok()??;
         let mut walked = path.get(..=down.segment as usize)?.to_vec();
         walked.push(down.land);
+        if self.on_ally(scene, mover, down.land) {
+            return None;
+        }
         let tokens = self.tokens(scene, mover);
         let cost = check_path(TOKEN_R_CM, &walked, &self.walls, &tokens, &self.difficult).ok()?;
         let climb = g.climb_cost(piece.support, &walked);
@@ -735,7 +756,11 @@ impl Board {
         let line = crate::scene::path(&scene.regions, &pts);
         let refused = matches!(
             route.outcome,
-            Outcome::Refused(_) | Outcome::NoRoom(_) | Outcome::NoPath | Outcome::Climb(_)
+            Outcome::Refused(_)
+                | Outcome::NoRoom(_)
+                | Outcome::OnAlly
+                | Outcome::NoPath
+                | Outcome::Climb(_)
         );
         let k = scene
             .pieces
@@ -813,6 +838,7 @@ impl Board {
             ),
             (Outcome::Refused(by), _) => format!("o caminho bate em {}", what(by)),
             (Outcome::NoRoom(by), _) => format!("não cabe aí: {}", what(by)),
+            (Outcome::OnAlly, _) => "não dá para parar em cima de um aliado".to_owned(),
             (Outcome::Climb(c), _) => climb_text(c),
             (Outcome::Jump, Some(cost)) => {
                 let Some(j) = route.jump.as_ref() else {
@@ -1002,6 +1028,42 @@ mod tests {
         assert_eq!(r.points.last(), Some(&goal));
         // Esticado: bem menos pontos que células.
         assert!(r.points.len() < 12, "{} pontos", r.points.len());
+    }
+
+    #[test]
+    fn the_route_crosses_the_ally_and_does_not_stop_on_it() {
+        let mut s = scene(3);
+        s.walls.clear();
+        s.pieces.truncate(3);
+        for (i, (cm, side)) in [((300, 300), 0), ((500, 300), 0), ((500, 900), 1)]
+            .into_iter()
+            .enumerate()
+        {
+            s.pieces[i].cm = cm;
+            s.pieces[i].side = side;
+        }
+        let b = Board::new(&s);
+        let to = |goal: Point| b.route(&s, 0, goal).expect("rota");
+        // em linha reta, por cima da aliada
+        let r = to(p(700, 300));
+        assert!(
+            r.confirmable() && r.points == vec![p(300, 300), p(700, 300)],
+            "{r:?}"
+        );
+        assert_eq!(to(p(400, 300)).points.last(), Some(&p(400, 300)));
+        let r = to(p(500, 320));
+        assert_eq!(r.outcome, Outcome::OnAlly);
+        assert!(!r.confirmable());
+        assert_eq!(b.ruler(&s, &r), "não dá para parar em cima de um aliado");
+        // a do outro lado segue barrando
+        assert!(matches!(
+            to(p(500, 920)).outcome,
+            Outcome::NoRoom(Blocker::Token(_))
+        ));
+        s.pieces[1].side = 1;
+        let b = Board::new(&s);
+        let r = b.route(&s, 0, p(700, 300)).expect("rota");
+        assert!(r.points.len() > 2, "{r:?}");
     }
 
     #[test]
