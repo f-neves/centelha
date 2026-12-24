@@ -1,0 +1,1641 @@
+{
+  "v": 1,
+  "partida": {
+    "passo": 46,
+    "arquivo": "46-esconder-o-alvo.json",
+    "hash": "9381f8ab89d3bdc3",
+    "seq": 29
+  },
+  "fichas": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "nome": "Ana",
+      "dono_id": "00000000-0000-4000-8000-000000000007",
+      "status": "aprovado",
+      "vaga": null,
+      "raca": "humano"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000102",
+      "nome": "Tomás",
+      "dono_id": "00000000-0000-4000-8000-000000000007",
+      "status": "rascunho",
+      "vaga": null,
+      "raca": "halfling"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000103",
+      "nome": "Ficha sem nome",
+      "dono_id": "00000000-0000-4000-8000-000000000001",
+      "status": "rascunho",
+      "vaga": "Vaga do arqueiro",
+      "raca": "elfo"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000104",
+      "nome": "Lista",
+      "dono_id": "00000000-0000-4000-8000-000000000001",
+      "status": "rascunho",
+      "vaga": null,
+      "raca": null
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000105",
+      "nome": "Quebrada",
+      "dono_id": "00000000-0000-4000-8000-000000000001",
+      "status": "enviado",
+      "vaga": null,
+      "raca": "elfo"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000106",
+      "nome": "Comprida",
+      "dono_id": "00000000-0000-4000-8000-000000000001",
+      "status": "rascunho",
+      "vaga": null,
+      "raca": "elfo"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000107",
+      "nome": "Por preencher",
+      "dono_id": "00000000-0000-4000-8000-000000000007",
+      "status": "rascunho",
+      "vaga": null,
+      "raca": "humano"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000108",
+      "nome": "Exagerada",
+      "dono_id": "00000000-0000-4000-8000-000000000007",
+      "status": "enviado",
+      "vaga": null,
+      "raca": "humano"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000109",
+      "nome": "<script>alert(1)</script>",
+      "dono_id": "00000000-0000-4000-8000-000000000007",
+      "status": "rascunho",
+      "vaga": null,
+      "raca": "humano"
+    }
+  ],
+  "respostas": [
+    {
+      "nome": "ficha",
+      "pedido": {
+        "peca": 20,
+        "nome": "Ana",
+        "pos": [
+          100,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 0,
+        "dono": 7,
+        "escondida": false,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000101"
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 30,
+            "tipo": "colocada",
+            "peca": 20,
+            "corpo": {
+              "pos": [
+                100,
+                900
+              ],
+              "raio": 23,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 0,
+              "fah": 63,
+              "alcance": 71,
+              "altura": 178,
+              "apoio": "bipede",
+              "dono": 7,
+              "passos": {
+                "batalha": 400,
+                "arranque": 500,
+                "corrida": 800
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 3,
+                "prontidao": 2,
+                "destreza": 4,
+                "d6": 0
+              }
+            }
+          }
+        ],
+        "hash": "65eaee59d234c4a4",
+        "seq": 30,
+        "peca": {
+          "peca": 20,
+          "nome": "Ana",
+          "origem": "ficha",
+          "ficha": "00000000-0000-4000-8000-000000000101",
+          "criatura": null,
+          "numeros": {
+            "v": 1,
+            "raciocinio": 3,
+            "prontidao": 2,
+            "destreza": 4,
+            "passos": {
+              "batalha": 400,
+              "arranque": 500,
+              "corrida": 800
+            },
+            "raio": 23,
+            "altura": 178,
+            "apoio": "bipede",
+            "fah": 63,
+            "alcance": 71,
+            "ataques": [
+              {
+                "nome": "Punhos",
+                "regua": [
+                  1,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 71,
+                "teto": 3
+              }
+            ],
+            "avisos": []
+          }
+        }
+      }
+    },
+    {
+      "nome": "ficha-rascunho",
+      "pedido": {
+        "peca": 21,
+        "nome": "Tomás",
+        "pos": [
+          200,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 0,
+        "dono": 8,
+        "escondida": false,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000102"
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 31,
+            "tipo": "colocada",
+            "peca": 21,
+            "corpo": {
+              "pos": [
+                200,
+                900
+              ],
+              "raio": 15,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 0,
+              "fah": 27,
+              "alcance": 40,
+              "altura": 100,
+              "apoio": "bipede",
+              "dono": 8,
+              "passos": {
+                "batalha": 200,
+                "arranque": 300,
+                "corrida": 500
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 2,
+                "prontidao": 3,
+                "destreza": 4,
+                "d6": 0
+              }
+            }
+          }
+        ],
+        "hash": "19cfc453c320d583",
+        "seq": 31,
+        "peca": {
+          "peca": 21,
+          "nome": "Tomás",
+          "origem": "ficha",
+          "ficha": "00000000-0000-4000-8000-000000000102",
+          "criatura": null,
+          "numeros": {
+            "v": 1,
+            "raciocinio": 2,
+            "prontidao": 3,
+            "destreza": 4,
+            "passos": {
+              "batalha": 200,
+              "arranque": 300,
+              "corrida": 500
+            },
+            "raio": 15,
+            "altura": 100,
+            "apoio": "bipede",
+            "fah": 27,
+            "alcance": 40,
+            "ataques": [
+              {
+                "nome": "Punhos",
+                "regua": [
+                  1,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 40,
+                "teto": 3
+              }
+            ],
+            "avisos": [
+              {
+                "codigo": "altura_padrao"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "nome": "criatura",
+      "pedido": {
+        "peca": 22,
+        "nome": "Lobo cinzento",
+        "pos": [
+          900,
+          100
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "criatura",
+          "id": "lobo"
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 32,
+            "tipo": "colocada",
+            "peca": 22,
+            "corpo": {
+              "pos": [
+                900,
+                100
+              ],
+              "raio": 16,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 54,
+              "alcance": 47,
+              "altura": 84,
+              "apoio": "quadrupede",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 700,
+                "arranque": 1000,
+                "corrida": 1600
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 2,
+                "prontidao": 3,
+                "destreza": 3,
+                "d6": 0
+              }
+            }
+          },
+          {
+            "v": 2,
+            "seq": 33,
+            "tipo": "escondida",
+            "peca": 22,
+            "marca": false
+          }
+        ],
+        "hash": "b7dec06cd0bdff4a",
+        "seq": 33,
+        "peca": {
+          "peca": 22,
+          "nome": "Lobo cinzento",
+          "origem": "criatura",
+          "ficha": null,
+          "criatura": "lobo",
+          "numeros": {
+            "v": 1,
+            "raciocinio": 2,
+            "prontidao": 3,
+            "destreza": 3,
+            "passos": {
+              "batalha": 700,
+              "arranque": 1000,
+              "corrida": 1600
+            },
+            "raio": 16,
+            "altura": 84,
+            "apoio": "quadrupede",
+            "fah": 54,
+            "alcance": 47,
+            "ataques": [
+              {
+                "nome": "Mordida",
+                "regua": [
+                  2,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 47,
+                "teto": 3
+              }
+            ],
+            "avisos": []
+          }
+        }
+      }
+    },
+    {
+      "nome": "enxame",
+      "pedido": {
+        "peca": 23,
+        "nome": "Ratos do porão",
+        "pos": [
+          900,
+          300
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": false,
+        "origem": {
+          "tipo": "criatura",
+          "id": "enxame-de-ratos"
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 34,
+            "tipo": "colocada",
+            "peca": 23,
+            "corpo": {
+              "pos": [
+                900,
+                300
+              ],
+              "raio": 23,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 0,
+              "alcance": 10,
+              "altura": 8,
+              "apoio": "quadrupede",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 300,
+                "arranque": 400,
+                "corrida": 600
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 2,
+                "prontidao": 2,
+                "destreza": 3,
+                "d6": 0
+              }
+            }
+          }
+        ],
+        "hash": "ffd80b27ae8e2ebe",
+        "seq": 34,
+        "peca": {
+          "peca": 23,
+          "nome": "Ratos do porão",
+          "origem": "criatura",
+          "ficha": null,
+          "criatura": "enxame-de-ratos",
+          "numeros": {
+            "v": 1,
+            "raciocinio": 2,
+            "prontidao": 2,
+            "destreza": 3,
+            "passos": {
+              "batalha": 300,
+              "arranque": 400,
+              "corrida": 600
+            },
+            "raio": 23,
+            "altura": 8,
+            "apoio": "quadrupede",
+            "fah": 0,
+            "alcance": 10,
+            "ataques": [
+              {
+                "nome": "Mordida do enxame",
+                "regua": [
+                  1,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 10,
+                "teto": 3
+              }
+            ],
+            "avisos": [
+              {
+                "codigo": "corpo_de_um_individuo"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "nome": "falta-alcance",
+      "pedido": {
+        "peca": 24,
+        "nome": "Xorn",
+        "pos": [
+          900,
+          500
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "criatura",
+          "id": "xorn"
+        }
+      },
+      "resposta": {
+        "recusa": "falta_alcance",
+        "frase": "a fonte não diz o alcance desta criatura: diga você, em centímetros"
+      }
+    },
+    {
+      "nome": "alcance-digitado",
+      "pedido": {
+        "peca": 24,
+        "nome": "Xorn",
+        "pos": [
+          900,
+          500
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "criatura",
+          "id": "xorn"
+        },
+        "alcance": 120
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 35,
+            "tipo": "colocada",
+            "peca": 24,
+            "corpo": {
+              "pos": [
+                900,
+                500
+              ],
+              "raio": 48,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 349,
+              "alcance": 120,
+              "altura": 150,
+              "apoio": "outro",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 200,
+                "arranque": 300,
+                "corrida": 500
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 2,
+                "prontidao": 3,
+                "destreza": 3,
+                "d6": 0
+              }
+            }
+          },
+          {
+            "v": 2,
+            "seq": 36,
+            "tipo": "escondida",
+            "peca": 24,
+            "marca": false
+          }
+        ],
+        "hash": "6a349b5efdac47bf",
+        "seq": 36,
+        "peca": {
+          "peca": 24,
+          "nome": "Xorn",
+          "origem": "criatura",
+          "ficha": null,
+          "criatura": "xorn",
+          "numeros": {
+            "v": 1,
+            "raciocinio": 2,
+            "prontidao": 3,
+            "destreza": 3,
+            "passos": {
+              "batalha": 200,
+              "arranque": 300,
+              "corrida": 500
+            },
+            "raio": 48,
+            "altura": 150,
+            "apoio": "outro",
+            "fah": 349,
+            "alcance": 120,
+            "ataques": [
+              {
+                "nome": "Garras",
+                "regua": [
+                  2,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": null,
+                "teto": 3
+              },
+              {
+                "nome": "Mordida",
+                "regua": [
+                  2,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": null,
+                "teto": 3
+              }
+            ],
+            "avisos": [
+              {
+                "codigo": "sem_alcance"
+              },
+              {
+                "codigo": "ataque_sem_alcance",
+                "ataque": "Garras"
+              },
+              {
+                "codigo": "ataque_sem_alcance",
+                "ataque": "Mordida"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "nome": "improvisada",
+      "pedido": {
+        "peca": 25,
+        "nome": "Capanga",
+        "pos": [
+          900,
+          700
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "improvisada",
+          "raciocinio": 2,
+          "prontidao": 1,
+          "destreza": 3
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 37,
+            "tipo": "colocada",
+            "peca": 25,
+            "corpo": {
+              "pos": [
+                900,
+                700
+              ],
+              "raio": 23,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 33,
+              "alcance": 68,
+              "altura": 170,
+              "apoio": "bipede",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 300,
+                "arranque": 400,
+                "corrida": 600
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 2,
+                "prontidao": 1,
+                "destreza": 3,
+                "d6": 0
+              }
+            }
+          },
+          {
+            "v": 2,
+            "seq": 38,
+            "tipo": "escondida",
+            "peca": 25,
+            "marca": false
+          }
+        ],
+        "hash": "8a1cac3f5cad4b8d",
+        "seq": 38,
+        "peca": {
+          "peca": 25,
+          "nome": "Capanga",
+          "origem": "improvisada",
+          "ficha": null,
+          "criatura": null,
+          "numeros": {
+            "v": 1,
+            "raciocinio": 2,
+            "prontidao": 1,
+            "destreza": 3,
+            "passos": {
+              "batalha": 300,
+              "arranque": 400,
+              "corrida": 600
+            },
+            "raio": 23,
+            "altura": 170,
+            "apoio": "bipede",
+            "fah": 33,
+            "alcance": 68,
+            "ataques": [
+              {
+                "nome": "Punhos",
+                "regua": [
+                  1,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 68,
+                "teto": 3
+              }
+            ],
+            "avisos": [
+              {
+                "codigo": "altura_padrao"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "nome": "ficha-desconhecida",
+      "pedido": {
+        "peca": 26,
+        "nome": "Ninguém",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000199"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_desconhecida",
+        "frase": "a mesa não tem esta ficha"
+      }
+    },
+    {
+      "nome": "ficha-vaga",
+      "pedido": {
+        "peca": 27,
+        "nome": "Arqueiro",
+        "pos": [
+          300,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000103"
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 39,
+            "tipo": "colocada",
+            "peca": 27,
+            "corpo": {
+              "pos": [
+                300,
+                900
+              ],
+              "raio": 23,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 44,
+              "alcance": 65,
+              "altura": 162,
+              "apoio": "bipede",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 300,
+                "arranque": 500,
+                "corrida": 700
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 3,
+                "prontidao": 3,
+                "destreza": 4,
+                "d6": 0
+              }
+            }
+          },
+          {
+            "v": 2,
+            "seq": 40,
+            "tipo": "escondida",
+            "peca": 27,
+            "marca": false
+          }
+        ],
+        "hash": "5545741119e79e4b",
+        "seq": 40,
+        "peca": {
+          "peca": 27,
+          "nome": "Arqueiro",
+          "origem": "ficha",
+          "ficha": "00000000-0000-4000-8000-000000000103",
+          "criatura": null,
+          "numeros": {
+            "v": 1,
+            "raciocinio": 3,
+            "prontidao": 3,
+            "destreza": 4,
+            "passos": {
+              "batalha": 300,
+              "arranque": 500,
+              "corrida": 700
+            },
+            "raio": 23,
+            "altura": 162,
+            "apoio": "bipede",
+            "fah": 44,
+            "alcance": 65,
+            "ataques": [
+              {
+                "nome": "Punhos",
+                "regua": [
+                  1,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 65,
+                "teto": 3
+              }
+            ],
+            "avisos": []
+          }
+        }
+      }
+    },
+    {
+      "nome": "vaga-sem-jogador",
+      "pedido": {
+        "peca": 26,
+        "nome": "Arqueiro",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 0,
+        "dono": 7,
+        "escondida": false,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000103"
+        }
+      },
+      "resposta": {
+        "recusa": "vaga_sem_jogador",
+        "frase": "esta ficha é uma vaga, sem jogador: ela entra como peça do Mestre"
+      }
+    },
+    {
+      "nome": "ficha-incompleta",
+      "pedido": {
+        "peca": 26,
+        "nome": "Por preencher",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000107"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_incompleta",
+        "frase": "a ficha não tem Raciocínio"
+      }
+    },
+    {
+      "nome": "ficha-invalida",
+      "pedido": {
+        "peca": 26,
+        "nome": "Lista",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000104"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_invalida",
+        "frase": "o texto não é uma ficha"
+      }
+    },
+    {
+      "nome": "ficha-numero-invalido",
+      "pedido": {
+        "peca": 26,
+        "nome": "Quebrada",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000105"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_numero_invalido",
+        "frase": "o número de Raciocínio não serve"
+      }
+    },
+    {
+      "nome": "ficha-longa-demais",
+      "pedido": {
+        "peca": 26,
+        "nome": "Comprida",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000106"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_longa_demais",
+        "frase": "a ficha é longa demais"
+      }
+    },
+    {
+      "nome": "ficha-acima-do-teto",
+      "pedido": {
+        "peca": 26,
+        "nome": "Exagerada",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000108"
+        }
+      },
+      "resposta": {
+        "recusa": "ficha_acima_do_teto",
+        "frase": "Destreza passa do teto da ficha, que é 6"
+      }
+    },
+    {
+      "nome": "criatura-desconhecida",
+      "pedido": {
+        "peca": 26,
+        "nome": "Nada",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "criatura",
+          "id": "nada"
+        }
+      },
+      "resposta": {
+        "recusa": "criatura_desconhecida",
+        "frase": "o bestiário não tem esta criatura"
+      }
+    },
+    {
+      "nome": "improvisada-fora-do-limite",
+      "pedido": {
+        "peca": 26,
+        "nome": "Capanga",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "improvisada",
+          "raciocinio": 2,
+          "prontidao": 1,
+          "destreza": 11
+        }
+      },
+      "resposta": {
+        "recusa": "improvisada_fora_do_limite",
+        "frase": "a Destreza da peça improvisada vai de 1 a 7"
+      }
+    },
+    {
+      "nome": "numero-ocupado",
+      "pedido": {
+        "peca": 22,
+        "nome": "Outro lobo",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "criatura",
+          "id": "lobo"
+        }
+      },
+      "resposta": {
+        "recusa": "numero_ocupado",
+        "frase": "já há peça com esse número"
+      }
+    },
+    {
+      "nome": "lugar-ocupado",
+      "pedido": {
+        "peca": 26,
+        "nome": "Outro lobo",
+        "pos": [
+          900,
+          100
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "criatura",
+          "id": "lobo"
+        }
+      },
+      "resposta": {
+        "recusa": "lugar_ocupado",
+        "frase": "o lugar tem muro ou peça"
+      }
+    },
+    {
+      "nome": "ficha-com-marcacao",
+      "pedido": {
+        "peca": 26,
+        "nome": "<script>alert(1)</script>",
+        "pos": [
+          900,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "ficha",
+          "id": "00000000-0000-4000-8000-000000000109"
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 41,
+            "tipo": "colocada",
+            "peca": 26,
+            "corpo": {
+              "pos": [
+                900,
+                900
+              ],
+              "raio": 23,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 50,
+              "alcance": 228,
+              "altura": 170,
+              "apoio": "bipede",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 300,
+                "arranque": 400,
+                "corrida": 600
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 2,
+                "prontidao": 1,
+                "destreza": 3,
+                "d6": 0
+              }
+            }
+          },
+          {
+            "v": 2,
+            "seq": 42,
+            "tipo": "escondida",
+            "peca": 26,
+            "marca": false
+          }
+        ],
+        "hash": "d14652dc891f5303",
+        "seq": 42,
+        "peca": {
+          "peca": 26,
+          "nome": "<script>alert(1)</script>",
+          "origem": "ficha",
+          "ficha": "00000000-0000-4000-8000-000000000109",
+          "criatura": null,
+          "numeros": {
+            "v": 1,
+            "raciocinio": 2,
+            "prontidao": 1,
+            "destreza": 3,
+            "passos": {
+              "batalha": 300,
+              "arranque": 400,
+              "corrida": 600
+            },
+            "raio": 23,
+            "altura": 170,
+            "apoio": "bipede",
+            "fah": 50,
+            "alcance": 228,
+            "ataques": [
+              {
+                "nome": "<script>alert(1)</script>",
+                "regua": [
+                  2,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 228,
+                "teto": 2
+              }
+            ],
+            "avisos": [
+              {
+                "codigo": "arma_diferente_do_livro",
+                "ataque": "<script>alert(1)</script>"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "lista": [
+    {
+      "peca": 20,
+      "nome": "Ana",
+      "origem": "ficha",
+      "ficha": "00000000-0000-4000-8000-000000000101",
+      "criatura": null,
+      "numeros": {
+        "v": 1,
+        "raciocinio": 3,
+        "prontidao": 2,
+        "destreza": 4,
+        "passos": {
+          "batalha": 400,
+          "arranque": 500,
+          "corrida": 800
+        },
+        "raio": 23,
+        "altura": 178,
+        "apoio": "bipede",
+        "fah": 63,
+        "alcance": 71,
+        "ataques": [
+          {
+            "nome": "Punhos",
+            "regua": [
+              1,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 71,
+            "teto": 3
+          }
+        ],
+        "avisos": []
+      }
+    },
+    {
+      "peca": 21,
+      "nome": "Tomás",
+      "origem": "ficha",
+      "ficha": "00000000-0000-4000-8000-000000000102",
+      "criatura": null,
+      "numeros": {
+        "v": 1,
+        "raciocinio": 2,
+        "prontidao": 3,
+        "destreza": 4,
+        "passos": {
+          "batalha": 200,
+          "arranque": 300,
+          "corrida": 500
+        },
+        "raio": 15,
+        "altura": 100,
+        "apoio": "bipede",
+        "fah": 27,
+        "alcance": 40,
+        "ataques": [
+          {
+            "nome": "Punhos",
+            "regua": [
+              1,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 40,
+            "teto": 3
+          }
+        ],
+        "avisos": [
+          {
+            "codigo": "altura_padrao"
+          }
+        ]
+      }
+    },
+    {
+      "peca": 22,
+      "nome": "Lobo cinzento",
+      "origem": "criatura",
+      "ficha": null,
+      "criatura": "lobo",
+      "numeros": {
+        "v": 1,
+        "raciocinio": 2,
+        "prontidao": 3,
+        "destreza": 3,
+        "passos": {
+          "batalha": 700,
+          "arranque": 1000,
+          "corrida": 1600
+        },
+        "raio": 16,
+        "altura": 84,
+        "apoio": "quadrupede",
+        "fah": 54,
+        "alcance": 47,
+        "ataques": [
+          {
+            "nome": "Mordida",
+            "regua": [
+              2,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 47,
+            "teto": 3
+          }
+        ],
+        "avisos": []
+      }
+    },
+    {
+      "peca": 23,
+      "nome": "Ratos do porão",
+      "origem": "criatura",
+      "ficha": null,
+      "criatura": "enxame-de-ratos",
+      "numeros": {
+        "v": 1,
+        "raciocinio": 2,
+        "prontidao": 2,
+        "destreza": 3,
+        "passos": {
+          "batalha": 300,
+          "arranque": 400,
+          "corrida": 600
+        },
+        "raio": 23,
+        "altura": 8,
+        "apoio": "quadrupede",
+        "fah": 0,
+        "alcance": 10,
+        "ataques": [
+          {
+            "nome": "Mordida do enxame",
+            "regua": [
+              1,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 10,
+            "teto": 3
+          }
+        ],
+        "avisos": [
+          {
+            "codigo": "corpo_de_um_individuo"
+          }
+        ]
+      }
+    },
+    {
+      "peca": 24,
+      "nome": "Xorn",
+      "origem": "criatura",
+      "ficha": null,
+      "criatura": "xorn",
+      "numeros": {
+        "v": 1,
+        "raciocinio": 2,
+        "prontidao": 3,
+        "destreza": 3,
+        "passos": {
+          "batalha": 200,
+          "arranque": 300,
+          "corrida": 500
+        },
+        "raio": 48,
+        "altura": 150,
+        "apoio": "outro",
+        "fah": 349,
+        "alcance": 120,
+        "ataques": [
+          {
+            "nome": "Garras",
+            "regua": [
+              2,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": null,
+            "teto": 3
+          },
+          {
+            "nome": "Mordida",
+            "regua": [
+              2,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": null,
+            "teto": 3
+          }
+        ],
+        "avisos": [
+          {
+            "codigo": "sem_alcance"
+          },
+          {
+            "codigo": "ataque_sem_alcance",
+            "ataque": "Garras"
+          },
+          {
+            "codigo": "ataque_sem_alcance",
+            "ataque": "Mordida"
+          }
+        ]
+      }
+    },
+    {
+      "peca": 25,
+      "nome": "Capanga",
+      "origem": "improvisada",
+      "ficha": null,
+      "criatura": null,
+      "numeros": {
+        "v": 1,
+        "raciocinio": 2,
+        "prontidao": 1,
+        "destreza": 3,
+        "passos": {
+          "batalha": 300,
+          "arranque": 400,
+          "corrida": 600
+        },
+        "raio": 23,
+        "altura": 170,
+        "apoio": "bipede",
+        "fah": 33,
+        "alcance": 68,
+        "ataques": [
+          {
+            "nome": "Punhos",
+            "regua": [
+              1,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 68,
+            "teto": 3
+          }
+        ],
+        "avisos": [
+          {
+            "codigo": "altura_padrao"
+          }
+        ]
+      }
+    },
+    {
+      "peca": 26,
+      "nome": "<script>alert(1)</script>",
+      "origem": "ficha",
+      "ficha": "00000000-0000-4000-8000-000000000109",
+      "criatura": null,
+      "numeros": {
+        "v": 1,
+        "raciocinio": 2,
+        "prontidao": 1,
+        "destreza": 3,
+        "passos": {
+          "batalha": 300,
+          "arranque": 400,
+          "corrida": 600
+        },
+        "raio": 23,
+        "altura": 170,
+        "apoio": "bipede",
+        "fah": 50,
+        "alcance": 228,
+        "ataques": [
+          {
+            "nome": "<script>alert(1)</script>",
+            "regua": [
+              2,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 228,
+            "teto": 2
+          }
+        ],
+        "avisos": [
+          {
+            "codigo": "arma_diferente_do_livro",
+            "ataque": "<script>alert(1)</script>"
+          }
+        ]
+      }
+    },
+    {
+      "peca": 27,
+      "nome": "Arqueiro",
+      "origem": "ficha",
+      "ficha": "00000000-0000-4000-8000-000000000103",
+      "criatura": null,
+      "numeros": {
+        "v": 1,
+        "raciocinio": 3,
+        "prontidao": 3,
+        "destreza": 4,
+        "passos": {
+          "batalha": 300,
+          "arranque": 500,
+          "corrida": 700
+        },
+        "raio": 23,
+        "altura": 162,
+        "apoio": "bipede",
+        "fah": 44,
+        "alcance": 65,
+        "ataques": [
+          {
+            "nome": "Punhos",
+            "regua": [
+              1,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 65,
+            "teto": 3
+          }
+        ],
+        "avisos": []
+      }
+    }
+  ]
+}

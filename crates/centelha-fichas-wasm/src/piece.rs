@@ -7,11 +7,13 @@ use centelha_data::Weapon;
 use centelha_data::bestiary::Size;
 use centelha_data::rules::MassBand;
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
+use centelha_engine::collate::fold;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, SheetTables, TraitKind, derived_terms, for_reading, for_saving, sheet_flurry_cap,
-    sheet_numbers, sheet_time_class, strength_numbers, trait_value,
+    Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms, for_reading,
+    for_saving, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class, strength_numbers,
+    trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use centelha_engine::timeline::TimeClass;
@@ -22,8 +24,31 @@ pub const MAX_SHEET_BYTES: usize = 512 * 1024;
 /// O maior número que sai daqui, em centímetros ou em pontos: acima disso a ficha está estragada.
 const MAX_WHOLE: f64 = 1_000_000.0;
 
-/// Em metros.
-const MAX_HEIGHT: f64 = 10.0;
+/// A altura que vale numa ficha, em metros. Fora daí é erro de quem a escreveu: entra a da Raça, com o aviso.
+const HEIGHT: std::ops::RangeInclusive<f64> = 0.5..=3.0;
+/// A maior massa de um personagem, em quilos.
+const MAX_MASS: f64 = 300.0;
+/// O teto natural de um Atributo ou de uma Habilidade. O do Atributo sobe com a Raça e com a Centelha: é o maior entre
+/// 6 com o que a Raça soma ou tira e 3 + Centelha (o capítulo dos Atributos, "Acima de 6"). O da Habilidade só subiria
+/// com Centelha 7, e a ficha para na 6.
+const TRAIT_CAP: u32 = 6;
+/// O que se soma à Centelha para dar o teto dos pontos sobrenaturais de um Atributo.
+const ABOVE_SPARK: u32 = 3;
+/// O maior nome de ataque, em letras.
+const MAX_NAME: usize = 80;
+
+/// Os traços que entram nas contas da peça. O jogador grava a própria ficha direto no banco: sem o teto, ele poria uma
+/// peça de dez metros de passo.
+const TRAITS: [(TraitKind, &str, &str); 8] = [
+    (TraitKind::Attribute, "raciocinio", "Raciocínio"),
+    (TraitKind::Attribute, "destreza", "Destreza"),
+    (TraitKind::Attribute, "forca", "Força"),
+    (TraitKind::Skill, "prontidao", "Prontidão"),
+    (TraitKind::Skill, "atletismo", "Atletismo"),
+    (TraitKind::Secondary, "atletismo", "Atletismo"),
+    (TraitKind::Secondary, "halterofilismo", "Halterofilismo"),
+    (TraitKind::Secondary, "musculatura", "Musculatura"),
+];
 
 macro_rules! content {
     ($file:literal) => {
@@ -51,6 +76,8 @@ pub enum PieceError {
     Missing(&'static str),
     /// Um número quebrado, negativo ou grande demais.
     BadNumber(&'static str),
+    /// O traço passa do teto da ficha.
+    AboveCap(&'static str, u32),
     /// O bestiário não tem a criatura.
     UnknownCreature,
     /// O catálogo embutido não abre (não acontece com o conteúdo conferido).
@@ -65,6 +92,7 @@ impl PieceError {
             Self::NotASheet => "ficha_invalida",
             Self::Missing(_) => "ficha_incompleta",
             Self::BadNumber(_) => "ficha_numero_invalido",
+            Self::AboveCap(..) => "ficha_acima_do_teto",
             Self::UnknownCreature => "criatura_desconhecida",
             Self::Tables(_) => "tabelas_invalidas",
         }
@@ -78,6 +106,9 @@ impl fmt::Display for PieceError {
             Self::NotASheet => f.write_str("o texto não é uma ficha"),
             Self::Missing(what) => write!(f, "a ficha não tem {what}"),
             Self::BadNumber(what) => write!(f, "o número de {what} não serve"),
+            Self::AboveCap(what, cap) => {
+                write!(f, "{what} passa do teto da ficha, que é {cap}")
+            }
             Self::UnknownCreature => f.write_str("o bestiário não tem esta criatura"),
             Self::Tables(e) => write!(f, "as tabelas não abrem: {e}"),
         }
@@ -111,6 +142,8 @@ pub struct PieceAttack {
     pub line: Option<BookLine>,
     /// O alcance de borda a borda, em centímetros.
     pub reach: Result<u32, WithoutReach>,
+    /// A arma da ficha tem o nome ou a origem de uma do livro, com outra classe, Velocidade ou dano.
+    pub unlike_the_book: bool,
     /// Quantos golpes a Rajada com ele dá, pela classe (`combate.rajada.teto`); 1 em quem não faz Rajada.
     pub flurry_cap: u32,
 }
@@ -183,7 +216,13 @@ impl Tables {
             attribute("raciocinio", "Raciocínio")?,
             attribute("destreza", "Destreza")?,
         );
+        attribute("forca", "Força")?;
+        self.within_the_caps(sheet)?;
         let terms = derived_terms(&self.sheet, sheet);
+        // a armadura editada com Penalidade negativa daria passo a mais
+        if terms.movement.penalty < 0.0 {
+            return Err(PieceError::BadNumber("Penalidade"));
+        }
         let alertness = whole(terms.initiative.alertness, "Prontidão")?;
         let paces = Paces {
             battle: centimeters(terms.movement.battle.result, "Batalha")?,
@@ -220,6 +259,34 @@ impl Tables {
             reach: self.piece_reach(&attacks, &body)?,
             attacks,
         })
+    }
+
+    /// Os traços que as contas leem são inteiros e cabem no teto do livro, e a massa é a de uma pessoa.
+    fn within_the_caps(&self, sheet: &Value) -> Result<(), PieceError> {
+        let ancestry = self
+            .sheet
+            .ancestry_of(sheet.get("raca").unwrap_or(&Value::Null));
+        let spark = whole(trait_value(sheet, TraitKind::Spark, "centelha"), "Centelha")?;
+        if spark > MAX_SPARK_LEVEL {
+            return Err(PieceError::AboveCap("Centelha", MAX_SPARK_LEVEL));
+        }
+        for (kind, id, name) in TRAITS {
+            let value = whole(trait_value(sheet, kind, id), name)?;
+            let cap = if kind == TraitKind::Attribute {
+                // a Raça sobe ou desce o teto natural, e o maior entre ele e 3 + Centelha é o que vale
+                let racial = ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0);
+                whole(f64::from(TRAIT_CAP) + racial, name)?.max(ABOVE_SPARK + spark)
+            } else {
+                TRAIT_CAP
+            };
+            if value > cap {
+                return Err(PieceError::AboveCap(name, cap));
+            }
+        }
+        if player_mass(&self.sheet, sheet) > MAX_MASS {
+            return Err(PieceError::BadNumber("massa"));
+        }
+        Ok(())
     }
 
     /// O alcance da peça, pelos ataques dela e pelo corpo.
@@ -269,11 +336,44 @@ impl Tables {
             Err(NoReach::Ranged) => Err(WithoutReach::Ranged),
             Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),
         };
+        let name = attack_name(text("nome").unwrap_or_default());
         Ok(PieceAttack {
-            name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
+            unlike_the_book: self.unlike_the_book(sheet, hands.main_hand.weapon.as_ref(), &name),
+            name,
             flurry_cap: self.flurry_cap(weapon)?,
+        })
+    }
+
+    /// A arma guardada na ficha manda mais que a do livro, e pode ter sido editada de boa-fé: a peça a aceita, e o
+    /// Mestre fica sabendo. A do livro é a do `ref`, e também a que tem o nome que o Mestre vai ler (`shown`), sem
+    /// diferença de maiúscula nem de acento: a `origem` de dentro do item é de quem escreveu a ficha, e não serve de
+    /// prova.
+    fn unlike_the_book(&self, sheet: &Value, weapon: Option<&Value>, shown: &str) -> bool {
+        let Some(weapon) = weapon else {
+            return false;
+        };
+        let catalog = self.sheet.catalog();
+        let set = active_hand_set(&self.sheet, sheet);
+        let by_ref = set
+            .pointer("/habil/ref")
+            .and_then(Value::as_str)
+            .and_then(|r| catalog.weapon(r.strip_prefix("a:")?));
+        let by_name = self
+            .weapons
+            .iter()
+            .find(|w| same_name(&w.name, shown) || same_name(&w.id, shown))
+            .and_then(|w| catalog.weapon(&w.id));
+        let text = |w: &Value, k: &str| w.get(k).and_then(Value::as_str).map(str::to_owned);
+        let number = |w: &Value, k: &str| w.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        by_ref.into_iter().chain(by_name).any(|book| {
+            ["classe", "tipoDano"]
+                .iter()
+                .any(|k| text(weapon, k) != text(book, k))
+                || ["ticks", "dado", "danoBonus"]
+                    .iter()
+                    .any(|k| (number(weapon, k) - number(book, k)).abs() > 1e-9)
         })
     }
 
@@ -300,7 +400,58 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
         .get("corpo")?
         .get("altura")?
         .as_f64()
-        .filter(|h| *h > 0.0 && *h < MAX_HEIGHT)
+        .filter(|h| HEIGHT.contains(h))
+}
+
+/// O nome da arma é de quem escreveu a ficha: sai cortado, aparado, com um espaço só entre as palavras, sem caractere de
+/// controle, sem quebra de linha e sem os que não se veem ([`unseen`]). O HTML quem escapa é a tela.
+fn attack_name(text: &str) -> String {
+    let seen: String = text
+        .chars()
+        .filter(|c| !c.is_control() && !unseen(*c))
+        .collect();
+    let spaced = seen.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cut: String = spaced.chars().take(MAX_NAME).collect();
+    cut.trim_end().to_owned()
+}
+
+/// Os caracteres que mudam o nome sem aparecer: os que o Unicode manda ignorar ao desenhar (`Default_Ignorable`: os de
+/// direção, os de largura zero, as etiquetas e os seletores de variante), as quebras de linha dele e o braile vazio. Com
+/// um deles no meio, o Mestre leria o nome de uma arma do livro que a comparação não acharia.
+fn unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fff8}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
+/// Se dois nomes se leem iguais: sem diferença de maiúscula nem de acento, venha ele na letra ou solto depois dela. A
+/// letra parecida de outro alfabeto fica de fora.
+fn same_name(a: &str, b: &str) -> bool {
+    let key = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+            .map(fold)
+            .collect()
+    };
+    key(a) == key(b)
 }
 
 /// Metros em centímetros inteiros. O passo da ficha tem no máximo duas casas; o que sobra é o erro da conta em `f64`.
@@ -409,6 +560,9 @@ fn warnings(n: &PieceNumbers) -> Vec<Value> {
     for a in &n.attacks {
         if a.reach == Err(WithoutReach::Unknown) {
             out.push(json!({"codigo": "ataque_sem_alcance", "ataque": a.name}));
+        }
+        if a.unlike_the_book {
+            out.push(json!({"codigo": "arma_diferente_do_livro", "ataque": a.name}));
         }
         if a.line.is_none() {
             out.push(json!({"codigo": "ataque_sem_regua", "ataque": a.name}));
