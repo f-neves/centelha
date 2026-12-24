@@ -15,6 +15,7 @@ import { ErroBanco } from "./banco.ts";
 import { intencao, PADRAO } from "./nucleo.ts";
 import { porPeca } from "./por_peca.ts";
 import type { Banco, Fichas } from "./tipos.ts";
+import { provarPorPeca } from "../../../tools/mesa-banco/por-peca.mjs";
 import {
   assert,
   assertEquals,
@@ -26,6 +27,7 @@ import {
   lerFixture,
   MESA_URL,
   novaMesa,
+  porComo,
   restComo,
   rpcComo,
   servir,
@@ -473,5 +475,48 @@ Deno.test("o jogador não sabe de onde a peça do Mestre veio: com o mesmo corpo
       }
       assertEquals(new Set(mundos.map(resto)).size, mundos.length, "os números têm de ser outros");
     }
+  }
+});
+
+Deno.test("o trecho da prova real que põe a peça roda aqui também, contra o banco de teste", async () => {
+  const c = await cena();
+  try {
+    const contas: Record<string, string> = { mestre: U.mestre, jogador: U.jogador };
+    const recebido: string[] = [];
+    const guardar = (quem: string, v: unknown) => (quem === "mestre" || recebido.push(JSON.stringify(v)), v);
+    const vista = async () => {
+      const { corpo } = await rpcComo(U.jogador, "grid_abrir_do_jogador", { p_combate: c.combate });
+      recebido.push(JSON.stringify(corpo));
+      return corpo;
+    };
+    const falhas: string[] = [];
+    const fichas: string[] = [];
+    let conferidas = 0;
+    await provarPorPeca({
+      conferir: (ok: boolean, t: string) => (conferidas++, ok || falhas.push(t)),
+      funcao: async (quem: string, params: Record<string, string>, corpo: string) =>
+        guardar(quem, await chamar(c.url, await jwtUsuario(contas[quem]), params, corpo)),
+      rpc: async (quem: string, nome: string, args: Record<string, unknown>) => guardar(quem, await rpcComo(contas[quem], nome, args)),
+      // A ficha entra pelo dono do banco: a RLS dela é do site, que o molde não copia.
+      rest: async (quem: string, caminho: string, init: RequestInit) => {
+        const linha = JSON.parse(init.body as string);
+        if (caminho !== "/personagens") return await porComo(contas[quem], caminho, [linha]);
+        return { status: 201, corpo: [{ id: await ficha(linha.mesa_id, linha.ficha, { nome: linha.nome, dono: linha.dono_id }) }] };
+      },
+      raiz: decodeURIComponent(new URL("../../../", import.meta.url).pathname).replace(/^\/(?=[A-Za-z]:)/, ""),
+      mesa: c.mesa,
+      combate: c.combate,
+      eu: (await vista()).eu,
+      idDoMestre: U.mestre,
+      outros: ["jogador"],
+      receber: async () => (await vista()).vista,
+      visto: () => recebido.join("\n").replaceAll("\\", ""),
+      fichas,
+    });
+    // A altura só some da vista com o motor que não a diz: até ele entrar, essa conferência falha aqui também.
+    assertEquals(falhas.filter((f) => !f.includes("1,70 m")), []);
+    assertEquals([conferidas, fichas.length], [13, 1]);
+  } finally {
+    await c.parar();
   }
 });
