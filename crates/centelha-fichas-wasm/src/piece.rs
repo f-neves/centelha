@@ -7,6 +7,7 @@ use centelha_data::Weapon;
 use centelha_data::bestiary::Size;
 use centelha_data::rules::MassBand;
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
+use centelha_engine::collate::fold;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
@@ -28,8 +29,8 @@ const HEIGHT: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 /// A maior massa de um personagem, em quilos.
 const MAX_MASS: f64 = 300.0;
 /// O teto natural de um Atributo ou de uma Habilidade. O do Atributo sobe com a Raça e com a Centelha: é o maior entre
-/// 6 mais o da Raça e 3 + Centelha (o capítulo dos Atributos, "Acima de 6"). O da Habilidade só subiria com Centelha 7,
-/// e a ficha para na 6.
+/// 6 com o que a Raça soma ou tira e 3 + Centelha (o capítulo dos Atributos, "Acima de 6"). O da Habilidade só subiria
+/// com Centelha 7, e a ficha para na 6.
 const TRAIT_CAP: u32 = 6;
 /// O que se soma à Centelha para dar o teto dos pontos sobrenaturais de um Atributo.
 const ABOVE_SPARK: u32 = 3;
@@ -272,8 +273,9 @@ impl Tables {
         for (kind, id, name) in TRAITS {
             let value = whole(trait_value(sheet, kind, id), name)?;
             let cap = if kind == TraitKind::Attribute {
+                // a Raça sobe ou desce o teto natural, e o maior entre ele e 3 + Centelha é o que vale
                 let racial = ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0);
-                (TRAIT_CAP + whole(js::max(0.0, racial), name)?).max(ABOVE_SPARK + spark)
+                whole(f64::from(TRAIT_CAP) + racial, name)?.max(ABOVE_SPARK + spark)
             } else {
                 TRAIT_CAP
             };
@@ -334,19 +336,21 @@ impl Tables {
             Err(NoReach::Ranged) => Err(WithoutReach::Ranged),
             Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),
         };
+        let name = attack_name(text("nome").unwrap_or_default());
         Ok(PieceAttack {
-            name: attack_name(text("nome").unwrap_or_default()),
             line,
             reach,
-            unlike_the_book: self.unlike_the_book(sheet, hands.main_hand.weapon.as_ref()),
+            unlike_the_book: self.unlike_the_book(sheet, hands.main_hand.weapon.as_ref(), &name),
+            name,
             flurry_cap: self.flurry_cap(weapon)?,
         })
     }
 
     /// A arma guardada na ficha manda mais que a do livro, e pode ter sido editada de boa-fé: a peça a aceita, e o
-    /// Mestre fica sabendo. A do livro é a do `ref`, e também a que tem o nome que o Mestre vai ler: a `origem` de
-    /// dentro do item é de quem escreveu a ficha, e não serve de prova.
-    fn unlike_the_book(&self, sheet: &Value, weapon: Option<&Value>) -> bool {
+    /// Mestre fica sabendo. A do livro é a do `ref`, e também a que tem o nome que o Mestre vai ler (`shown`), sem
+    /// diferença de maiúscula nem de acento: a `origem` de dentro do item é de quem escreveu a ficha, e não serve de
+    /// prova.
+    fn unlike_the_book(&self, sheet: &Value, weapon: Option<&Value>, shown: &str) -> bool {
         let Some(weapon) = weapon else {
             return false;
         };
@@ -356,8 +360,11 @@ impl Tables {
             .pointer("/habil/ref")
             .and_then(Value::as_str)
             .and_then(|r| catalog.weapon(r.strip_prefix("a:")?));
-        let name = weapon.get("nome").and_then(Value::as_str);
-        let by_name = name.and_then(|n| catalog.weapon_by_id_or_name(n.trim()));
+        let by_name = self
+            .weapons
+            .iter()
+            .find(|w| same_name(&w.name, shown) || same_name(&w.id, shown))
+            .and_then(|w| catalog.weapon(&w.id));
         let text = |w: &Value, k: &str| w.get(k).and_then(Value::as_str).map(str::to_owned);
         let number = |w: &Value, k: &str| w.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         by_ref.into_iter().chain(by_name).any(|book| {
@@ -396,14 +403,55 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
         .filter(|h| HEIGHT.contains(h))
 }
 
-/// O nome da arma é de quem escreveu a ficha: sai cortado, sem caractere de controle, sem quebra de linha e sem os que
-/// mudam a direção do texto (um deles faz o Mestre ler outro nome). O HTML quem escapa é a tela.
+/// O nome da arma é de quem escreveu a ficha: sai cortado, aparado, com um espaço só entre as palavras, sem caractere de
+/// controle, sem quebra de linha e sem os que não se veem ([`unseen`]). O HTML quem escapa é a tela.
 fn attack_name(text: &str) -> String {
-    let turns = |c: char| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
-    text.chars()
-        .filter(|c| !c.is_control() && !turns(*c))
-        .take(MAX_NAME)
-        .collect()
+    let seen: String = text
+        .chars()
+        .filter(|c| !c.is_control() && !unseen(*c))
+        .collect();
+    let spaced = seen.split_whitespace().collect::<Vec<_>>().join(" ");
+    let cut: String = spaced.chars().take(MAX_NAME).collect();
+    cut.trim_end().to_owned()
+}
+
+/// Os caracteres que mudam o nome sem aparecer: os que o Unicode manda ignorar ao desenhar (`Default_Ignorable`: os de
+/// direção, os de largura zero, as etiquetas e os seletores de variante), as quebras de linha dele e o braile vazio. Com
+/// um deles no meio, o Mestre leria o nome de uma arma do livro que a comparação não acharia.
+fn unseen(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{2800}'
+            | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{fff0}'..='\u{fff8}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
+    )
+}
+
+/// Se dois nomes se leem iguais: sem diferença de maiúscula nem de acento, venha ele na letra ou solto depois dela. A
+/// letra parecida de outro alfabeto fica de fora.
+fn same_name(a: &str, b: &str) -> bool {
+    let key = |s: &str| -> String {
+        s.chars()
+            .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+            .map(fold)
+            .collect()
+    };
+    key(a) == key(b)
 }
 
 /// Metros em centímetros inteiros. O passo da ficha tem no máximo duas casas; o que sobra é o erro da conta em `f64`.
