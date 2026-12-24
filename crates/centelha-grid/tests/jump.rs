@@ -783,3 +783,133 @@ fn the_jumper_does_not_land_on_an_ally() {
     let sets = vec![(1, vec![2]), (1, vec![2, 3]), (1, vec![3])];
     assert_eq!(run(&[450, 349]), (p(297, 0), false, sets));
 }
+
+/// Uma rampa de x 0 a 320 (y 100 a 200) sobe à plataforma de 3 m, de x 320 a 500; o pé da plataforma, em y menor que 100,
+/// é chão 0.
+fn ramp_and_cliff() -> Ground {
+    let slope = Slope::Ramp {
+        from: p(0, 150),
+        z_from: 0,
+        to: p(320, 150),
+        z_to: 300,
+    };
+    let ramp = GroundLevel::new(rect(0, 100, 320, 200), slope);
+    Ground::new(vec![ramp, flat(rect(320, -200, 500, 200), 300)])
+}
+
+/// Sobe a rampa, anda na plataforma até `y` e salta de volta, para `x`.
+fn around(x: i32, y: i32) -> Order {
+    Order::GoAlong {
+        path: vec![p(-30, 150), p(350, 150), p(350, y), p(x, y)],
+        speed: 3000,
+        jump: true,
+    }
+}
+
+fn walk(x: i32, y: i32, speed: i32) -> Order {
+    let dest = p(x, y);
+    Order::GoTo {
+        dest,
+        speed,
+        jump: false,
+    }
+}
+
+/// Uma peça da cena: o número, o começo, o raio, o lado, a FAH e a ordem.
+type Runner = (u32, (i32, i32), i32, u32, u32, Order);
+
+/// As peças no mapa da rampa.
+fn crowd(list: &[Runner]) -> TickOutcome {
+    let g = ramp_and_cliff();
+    let bodies = list.iter().map(|&(id, at, radius, side, lift, _)| {
+        let mut b = body(at.0, at.1);
+        (b.radius, b.side, b.overhead_lift) = (radius, side, lift);
+        (id, b)
+    });
+    let orders = list.iter().map(|(id, .., o)| (*id, o.clone()));
+    resolve_tick_full(&bodies.collect(), &orders.collect(), field(&g))
+}
+
+/// Quem perde o lugar do pouso e recua até antes da beira não saltou: não há queda, mesmo que do pouso se vá andando até
+/// onde a peça ficou.
+#[test]
+fn who_backs_off_before_the_edge_did_not_jump() {
+    let out = crowd(&[
+        (1, (185, -65), 25, 1, 2, around(232, -61)),
+        (3, (-164, -158), 25, 0, 2, around(294, -17)),
+        (17, (286, -105), 25, 0, 2, walk(316, 79, 26)),
+    ]);
+    // no caminho de ida à rampa, longe da beira (x 320)
+    assert_eq!(out.positions[&1], p(-17, 137));
+    assert_eq!(out.positions[&3], p(-52, 101));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
+
+/// Nem quem volta ao começo do Tick; a que ficou com o pouso, sim.
+#[test]
+fn who_returns_to_the_start_did_not_jump() {
+    let out = crowd(&[
+        (1, (250, -55), 25, 1, 0, around(261, 53)),
+        (3, (157, -204), 25, 0, 2, around(297, -1)),
+        (4, (235, -142), 60, 0, 0, around(209, 26)),
+        (5, (301, -62), 25, 0, 0, walk(208, -49, 42)),
+    ]);
+    assert_eq!(out.positions[&1], p(250, -55));
+    assert_eq!(out.drops.keys().copied().collect::<Vec<_>>(), [3]);
+}
+
+/// Quem pousa bem onde começou, sem ninguém o tirar de lá, caiu.
+#[test]
+fn landing_on_the_start_is_still_a_jump() {
+    // dá a volta pelo pé da rampa
+    let path = [(-30, -1), (-30, 150), (350, 150), (350, -1), (297, -1)];
+    let order = Order::GoAlong {
+        path: path.map(|(x, y)| p(x, y)).to_vec(),
+        speed: 3000,
+        jump: true,
+    };
+    let out = crowd(&[(1, (319, -1), 25, 0, 0, order)]);
+    assert_eq!(out.positions[&1], p(319, -1));
+    assert_eq!(out.drops.get(&1).map(|d| d.height), Some(300));
+}
+
+/// Duas inimigas de FAH igual, em fila, que saltam para o mesmo canto estreito: recuam juntas para o trecho logo antes do
+/// salto, que começa ao pé da rampa.
+#[test]
+fn who_backs_off_to_the_leg_before_did_not_jump() {
+    let g = ramp_and_cliff();
+    let wall = |a: (i32, i32), b: (i32, i32)| {
+        Wall::new(p(a.0, a.1), p(b.0, b.1), 10).unwrap_or_else(|_| bad("muro"))
+    };
+    let walls = [
+        wall((200, 15), (320, 15)),
+        wall((200, -98), (320, -98)),
+        wall((284, -200), (284, 90)),
+    ];
+    let field = Field {
+        walls: &walls,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    let order = || Order::GoAlong {
+        path: vec![p(350, 150), p(300, 3)],
+        speed: 3000,
+        jump: true,
+    };
+    let foe = |x: i32, side: u32| Body {
+        side,
+        ..body(x, 150)
+    };
+    let mut bodies = BTreeMap::from([(1, foe(-607, 0)), (2, foe(-677, 1))]);
+    let orders = BTreeMap::from([(1, order()), (2, order())]);
+    let out = resolve_tick_full(&bodies, &orders, field);
+    assert_eq!(
+        (out.positions[&1], out.positions[&2]),
+        (p(-300, 150), p(-350, 150))
+    );
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+    // sozinha, a primeira salta
+    bodies.remove(&2);
+    let alone = resolve_tick_full(&bodies, &BTreeMap::from([(1, order())]), field);
+    assert_eq!(alone.drops.len(), 1);
+}

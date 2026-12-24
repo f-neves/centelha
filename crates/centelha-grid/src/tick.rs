@@ -1222,7 +1222,10 @@ pub fn resolve_tick_full(
                 continue;
             };
             let (at, height) = (cur[i], all[i].height);
+            // recuou até antes do trecho do salto, ou até o começo do Tick: não chegou a saltar
+            let turned = trails[i].points.len() < t.walked_path(spent[i]).len();
             let fell = spent[i] >= t.cap
+                && !turned
                 && (at == j.land
                     || (ground.check_climb(height, &[j.land, at]).is_ok()
                         && ground.check_climb(height, &[j.edge, at]).is_err()));
@@ -1400,7 +1403,7 @@ fn settle(
         }),
         "{trails:?}"
     );
-    send_back(all, cur, &mut pushes);
+    send_back(all, trails, cur, &mut pushes);
     pushes
 }
 
@@ -1418,7 +1421,12 @@ fn overlapping(all: &[Body], cur: &[Point], a: usize, b: usize) -> bool {
 
 /// O que sobrou do assentamento: quem ainda invade alguém volta ao começo do Tick, até ninguém invadir. Dos dois de um
 /// par, volta o de menor número que andou, e o par é olhado de novo. Anota em `pushes` quem fez cada uma voltar.
-fn send_back(all: &[Body], cur: &mut [Point], pushes: &mut Vec<(usize, Vec<usize>)>) {
+fn send_back(
+    all: &[Body],
+    trails: &mut [Trail],
+    cur: &mut [Point],
+    pushes: &mut Vec<(usize, Vec<usize>)>,
+) {
     let n = all.len();
     loop {
         let mut back = None;
@@ -1438,6 +1446,7 @@ fn send_back(all: &[Body], cur: &mut [Point], pushes: &mut Vec<(usize, Vec<usize
             return;
         };
         pushes.push((i, vec![by]));
+        trails[i] = Trail::new(vec![all[i].pos]);
         cur[i] = all[i].pos;
     }
 }
@@ -1841,7 +1850,16 @@ mod tests {
         let end = |ends: [i32; 3]| {
             let mut cur = ends.map(|x| p(x, 0));
             let mut pushes = Vec::new();
-            send_back(&all, &mut cur, &mut pushes);
+            let mut trails: Vec<Trail> = all
+                .iter()
+                .zip(&cur)
+                .map(|(b, &q)| Trail::new(vec![b.pos, q]))
+                .collect();
+            send_back(&all, &mut trails, &mut cur, &mut pushes);
+            // o caminho de quem volta é só o começo
+            for &(i, _) in &pushes {
+                assert_eq!(trails[i].points, [all[i].pos]);
+            }
             let by: Vec<(usize, usize)> = pushes.iter().map(|(i, q)| (*i, q[0])).collect();
             (cur.map(Point::x), by)
         };
