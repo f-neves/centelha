@@ -24,21 +24,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let bestiary = data.join("bestiario");
     println!("cargo::rerun-if-changed=build.rs");
     println!("cargo::rerun-if-changed={}", bestiary.display());
-    let mut rules = Value::Null;
     for name in CATALOGS {
         let file = data.join(name);
         println!("cargo::rerun-if-changed={}", file.display());
         let mut catalog: Value = serde_json::from_str(&fs::read_to_string(file)?)?;
         without_prose(&mut catalog);
         fs::write(Path::new(&out).join(name), catalog.to_string())?;
-        if name == "regras.json" {
-            rules = catalog;
-        }
     }
-    let density = rules
-        .pointer("/criatura/faixaMassa/densidadeIncorporeoKgM3")
-        .and_then(Value::as_f64)
-        .ok_or("regras.json: falta a densidade do incorpóreo")?;
     let mut files = fs::read_dir(bestiary)?
         .map(|e| e.map(|e| e.path()))
         .collect::<Result<Vec<_>, _>>()?;
@@ -48,7 +40,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     for file in files {
         let creature: Value = serde_json::from_str(&fs::read_to_string(&file)?)?;
         let (id, row) =
-            row(&creature, density).ok_or_else(|| format!("{}: falta um campo", file.display()))?;
+            row(&creature).ok_or_else(|| format!("{}: falta um campo", file.display()))?;
         table.insert(id, row);
     }
     let table = Value::Object(table).to_string();
@@ -69,7 +61,7 @@ fn without_prose(v: &mut Value) {
 
 /// A linha de uma criatura: os Atributos e as Habilidades que entram, o deslocamento principal (o de terra, ou o
 /// primeiro que ela tem), o corpo e os ataques da forma principal.
-fn row(c: &Value, density: f64) -> Option<(String, Value)> {
+fn row(c: &Value) -> Option<(String, Value)> {
     let body = c.get("corpo")?;
     let modes = c.get("deslocamento")?.as_object()?;
     let (mode, paces) = modes
@@ -84,16 +76,10 @@ fn row(c: &Value, density: f64) -> Option<(String, Value)> {
             .cloned()
             .unwrap_or(json!(0))
     };
-    let flag = |k: &str| body.get(k) == Some(&Value::Bool(true));
-    let kg = if flag("naoErgue") {
-        None
-    } else if flag("semMassa") {
-        body.get("volume")
-            .and_then(Value::as_f64)
-            .map(|v| v * density)
-    } else {
-        body.get("massa").and_then(Value::as_f64)
-    };
+    let of_mass: Map<String, Value> = ["massa", "semMassa", "volume", "naoErgue"]
+        .into_iter()
+        .filter_map(|k| Some((k.to_owned(), body.get(k)?.clone())))
+        .collect();
     let attacks = c
         .get("ataques")?
         .as_array()?
@@ -124,7 +110,7 @@ fn row(c: &Value, density: f64) -> Option<(String, Value)> {
             "altura": body.get("altura")?,
             "largura": body.get("largura")?,
             "comprimento": body.get("comprimento"),
-            "kg": kg,
+            "corpo": of_mass,
             "enxame": c.get("enxame").is_some_and(|v| !v.is_null()),
             "ataques": attacks,
         }),

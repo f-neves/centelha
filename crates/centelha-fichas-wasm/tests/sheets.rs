@@ -111,7 +111,11 @@ fn the_piece_has_the_numbers_the_site_shows() {
             );
             count("com régua");
         }
-        let ranged = matches!(site["classe"].as_str(), Some("distancia" | "arremesso"));
+        // A arma sem classe escrita: a ficha a tira do catálogo ou da Velocidade, e o resumo do site não a diz.
+        let ranged = match site["classe"].as_str() {
+            Some(class) => ["distancia", "arremesso"].contains(&class),
+            None => attack["distancia"] == true,
+        };
         assert_eq!(attack["distancia"], ranged, "{id}: {n}");
         let cap = match site["classe"].as_str() {
             Some("leve" | "media") => Some(3),
@@ -126,7 +130,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
             assert!((1.0..=3.0).contains(&int(&attack["teto"])), "{id}: {n}");
         }
         // A arma criada à mão pode não dizer a classe, e sem ela não há conta: o Mestre recebe o aviso.
-        let unknown = site["classe"].is_null();
+        let unknown = site["classe"].is_null() && !ranged;
         assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
         assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{id}: {n}");
         if ranged || unknown {
@@ -134,6 +138,9 @@ fn the_piece_has_the_numbers_the_site_shows() {
             assert_eq!(int(&n["alcance"]), body, "{id}: só o corpo");
         } else {
             assert_eq!(n["alcance"], attack["alcance"], "{id}: o do ataque");
+        }
+        if warned(&n, "arma_diferente_do_livro") {
+            count("arma diferente do livro");
         }
         if unknown {
             count("arma sem classe");
@@ -160,10 +167,52 @@ fn the_piece_has_the_numbers_the_site_shows() {
         ("arma sem classe", 1),
         ("forma gravada", 60),
         ("Atletismo secundário", 1),
+        ("arma diferente do livro", 1),
         ("acima do teto", 2),
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
+    }
+}
+
+/// A arma feita à mão não traz a classe escrita, e a ficha a tira do nome ou da Velocidade: a distância, a régua, a
+/// recarga e o teto têm de dizer a mesma arma, senão o tiro entra como corpo a corpo.
+#[test]
+fn the_handmade_weapon_says_one_thing_only() {
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    for (name, ticks, class, ranged, reload) in [
+        ("Arco Longo", Some(7), None, true, false),
+        ("Besta Média", Some(7), None, true, true),
+        ("Arco Longo", Some(7), Some("media"), false, false),
+        ("Cano de ferro", Some(5), None, false, false),
+        ("Coisa", Some(6), Some("arremesso"), true, false),
+        // sem a Velocidade não há linha no livro, e continua sendo tiro
+        ("Arco Longo", None, None, true, false),
+    ] {
+        let mut weapon = json!({});
+        if let Some(ticks) = ticks {
+            weapon["ticks"] = json!(ticks);
+        }
+        if let Some(class) = class {
+            weapon["classe"] = json!(class);
+        }
+        let item = json!({"ref": "c", "nome": name, "item": {"nome": name, "tipo": "arma", "arma": weapon}});
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), item);
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        let n = ask(&v);
+        let attack = &n["ataques"][0];
+        assert_eq!(attack["nome"], name, "{n}");
+        assert_eq!(attack["regua"].is_null(), ticks.is_none(), "{name}: {n}");
+        assert_eq!(attack["distancia"], ranged, "{name} {class:?}: {n}");
+        assert_eq!(attack["recarga"], reload, "{name} {class:?}: {n}");
+        assert_eq!(attack["teto"] == 1, ranged, "{name} {class:?}: {n}");
+        // no tiro, a falta do alcance não é dúvida; na de corpo a corpo sem classe, é
+        let unknown = !ranged && class.is_none();
+        assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{n}");
+        assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{name}: {n}");
     }
 }
 
@@ -181,6 +230,7 @@ fn what_is_not_a_filled_sheet_is_refused() {
         (json!(null), "ficha_invalida"),
         (without("attrs", "raciocinio"), "ficha_incompleta"),
         (without("attrs", "destreza"), "ficha_incompleta"),
+        (without("attrs", "forca"), "ficha_incompleta"),
     ] {
         assert_eq!(ask(&sheet)["erro"], code, "{sheet}");
     }
@@ -288,7 +338,10 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
 fn what_the_player_edits_in_the_gear_stays_in_the_rules() {
     let mut v = sheets()[0]["ficha"].clone();
     let set = v["conjuntos"][0].as_object_mut().unwrap();
-    let long = format!("Lâmina\u{7}\n{}", "a".repeat(200));
+    let long = format!(
+        "\u{202e}Lâ\u{200f}mi\u{2066}na\u{7}\n\u{2028}\u{61c}{}",
+        "a".repeat(200)
+    );
     set.insert(
         "habil".into(),
         json!({"ref": "c", "nome": long, "classe": "media", "ticks": 6}),
@@ -306,6 +359,80 @@ fn what_the_player_edits_in_the_gear_stays_in_the_rules() {
     assert_eq!(ask(&edited)["erro"], Value::Null);
     edited["equip"]["armaduras"][0]["item"]["armadura"]["penalidade"] = json!(-20);
     assert_eq!(ask(&edited)["erro"], "ficha_numero_invalido");
+}
+
+/// O item guardado na ficha manda mais que o catálogo, e o jogador o escreve: a peça o aceita, e o Mestre recebe o aviso
+/// quando a arma não é a do livro.
+#[test]
+fn the_master_is_told_when_the_weapon_is_not_the_one_of_the_book() {
+    let weapons: Value =
+        serde_json::from_str(include_str!("../../../content/data/armas.json")).unwrap();
+    let copy = |id: &str| {
+        let weapons = weapons.as_array().unwrap();
+        let mut item = weapons.iter().find(|w| w["id"] == id).unwrap().clone();
+        let fields = item.as_object_mut().unwrap();
+        fields.shift_remove("id");
+        fields.insert("origem".into(), json!(id));
+        item
+    };
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    let mut hold = |slot: Value| {
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), slot);
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        ask(&v)
+    };
+    let told = |n: &Value| warned(n, "arma_diferente_do_livro");
+    // toda arma do livro, só pelo ref ou com a cópia inteira, é a do livro (a que pede mais Força também)
+    let mut count = 0;
+    for w in weapons.as_array().unwrap() {
+        let id = w["id"].as_str().unwrap();
+        for slot in [
+            json!({"ref": format!("a:{id}")}),
+            json!({"ref": format!("a:{id}"), "item": copy(id)}),
+        ] {
+            let n = hold(slot);
+            assert!(!told(&n), "{id}: {n}");
+        }
+        count += 1;
+    }
+    assert!(count > 30, "{count}");
+    // a que mudou só no nome, no preço ou no peso continua a do livro
+    let mut renamed = copy("adaga");
+    renamed["nome"] = json!("Dente de lobo");
+    renamed["peso"] = json!(9);
+    assert!(!told(&hold(json!({"ref": "a:adaga", "item": renamed}))));
+    for (field, x) in [
+        ("classe", json!("haste")),
+        ("ticks", json!(6)),
+        ("dado", json!(9)),
+        ("danoBonus", json!(20)),
+        ("tipoDano", json!("impacto")),
+    ] {
+        let mut item = copy("adaga");
+        item["arma"][field] = x;
+        let n = hold(json!({"ref": "a:adaga", "item": item}));
+        assert_eq!(n["erro"], Value::Null, "{field}: {n}");
+        assert!(told(&n), "{field}: {n}");
+    }
+    // dizer que veio da alabarda não esconde a adaga de três metros, nem o ref da alabarda com o nome da adaga
+    let mut long = copy("alabarda");
+    long["nome"] = json!("Adaga");
+    let n = hold(json!({"ref": "a:adaga", "item": long}));
+    assert_eq!(n["ataques"][0]["nome"], "Adaga", "{n}");
+    assert_eq!(n["ataques"][0]["alcance"], 318, "{n}");
+    assert!(told(&n), "{n}");
+    assert!(told(&hold(json!({"ref": "a:alabarda", "item": long}))));
+    assert!(told(&hold(
+        json!({"ref": "c", "nome": "Adaga", "item": long})
+    )));
+    // a feita à mão com nome próprio não tem livro com que comparar
+    long["nome"] = json!("Espeto do Zé");
+    let n = hold(json!({"ref": "c", "nome": "Espeto do Zé", "item": long}));
+    assert!(!told(&n), "{n}");
+    assert!(!told(&hold(json!({"ref": "a:desarmado"}))));
 }
 
 #[test]

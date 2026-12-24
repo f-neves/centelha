@@ -5,14 +5,17 @@ use std::sync::OnceLock;
 
 use centelha_data::Weapon;
 use centelha_data::bestiary::Size;
+use centelha_data::rules::MassBand;
 use centelha_engine::body::{DEFAULT_HEIGHT_CM, cm_up, height_of, radius_of};
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, derived_terms, for_reading, for_saving,
-    player_mass, sheet_flurry_cap, sheet_numbers, strength_numbers, trait_value,
+    Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms, for_reading,
+    for_saving, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class, strength_numbers,
+    trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
+use centelha_engine::timeline::TimeClass;
 use serde_json::{Value, json};
 
 /// O maior texto de ficha aceito, em bytes.
@@ -57,6 +60,7 @@ macro_rules! content {
 pub struct Tables {
     pub(crate) sheet: SheetTables,
     pub(crate) weapons: Vec<Weapon>,
+    pub(crate) mass_band: MassBand,
     reach: ReachRules,
 }
 
@@ -137,6 +141,8 @@ pub struct PieceAttack {
     pub line: Option<BookLine>,
     /// O alcance de borda a borda, em centímetros.
     pub reach: Result<u32, WithoutReach>,
+    /// A arma da ficha tem o nome ou a origem de uma do livro, com outra classe, Velocidade ou dano.
+    pub unlike_the_book: bool,
     /// Quantos golpes a Rajada com ele dá, pela classe (`combate.rajada.teto`); 1 em quem não faz Rajada.
     pub flurry_cap: u32,
 }
@@ -174,9 +180,11 @@ impl Tables {
     pub fn embedded() -> Result<Self, PieceError> {
         let e = |e: &dyn fmt::Display| PieceError::Tables(e.to_string());
         let (rules, weapons) = (content!("regras.json"), content!("armas.json"));
+        let parsed = centelha_data::parse_rules(rules).map_err(|x| e(&x))?;
         Ok(Self {
+            mass_band: parsed.creature.mass_band.clone(),
             sheet: SheetTables::new(
-                centelha_data::parse_rules(rules).map_err(|x| e(&x))?,
+                parsed,
                 centelha_data::parse_ancestries(content!("racas.json")).map_err(|x| e(&x))?,
                 Catalog::from_json(
                     weapons,
@@ -207,6 +215,7 @@ impl Tables {
             attribute("raciocinio", "Raciocínio")?,
             attribute("destreza", "Destreza")?,
         );
+        attribute("forca", "Força")?;
         self.within_the_caps(sheet)?;
         let terms = derived_terms(&self.sheet, sheet);
         // a armadura editada com Penalidade negativa daria passo a mais
@@ -313,7 +322,14 @@ impl Tables {
                 size: None,
             }
         };
+        // Quem diz se é tiro é a classe de tempo, a mesma da linha e do teto: a arma feita à mão pode não trazer a
+        // classe escrita.
+        let ranged = matches!(
+            sheet_time_class(&self.weapons, weapon),
+            TimeClass::Ranged | TimeClass::Thrown
+        );
         let reach = match self.reach.attack(body, blow) {
+            _ if ranged => Err(WithoutReach::Ranged),
             Ok(m) => Ok(centimeters(m, "alcance")?),
             Err(NoReach::Ranged) => Err(WithoutReach::Ranged),
             Err(NoReach::NoMeasure | NoReach::UnknownWeapon) => Err(WithoutReach::Unknown),
@@ -322,7 +338,35 @@ impl Tables {
             name: attack_name(text("nome").unwrap_or_default()),
             line,
             reach,
+            unlike_the_book: self.unlike_the_book(sheet, hands.main_hand.weapon.as_ref()),
             flurry_cap: self.flurry_cap(weapon)?,
+        })
+    }
+
+    /// A arma guardada na ficha manda mais que a do livro, e pode ter sido editada de boa-fé: a peça a aceita, e o
+    /// Mestre fica sabendo. A do livro é a do `ref`, e também a que tem o nome que o Mestre vai ler: a `origem` de
+    /// dentro do item é de quem escreveu a ficha, e não serve de prova.
+    fn unlike_the_book(&self, sheet: &Value, weapon: Option<&Value>) -> bool {
+        let Some(weapon) = weapon else {
+            return false;
+        };
+        let catalog = self.sheet.catalog();
+        let set = active_hand_set(&self.sheet, sheet);
+        let by_ref = set
+            .pointer("/habil/ref")
+            .and_then(Value::as_str)
+            .and_then(|r| catalog.weapon(r.strip_prefix("a:")?));
+        let name = weapon.get("nome").and_then(Value::as_str);
+        let by_name = name.and_then(|n| catalog.weapon_by_id_or_name(n.trim()));
+        let text = |w: &Value, k: &str| w.get(k).and_then(Value::as_str).map(str::to_owned);
+        let number = |w: &Value, k: &str| w.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        by_ref.into_iter().chain(by_name).any(|book| {
+            ["classe", "tipoDano"]
+                .iter()
+                .any(|k| text(weapon, k) != text(book, k))
+                || ["ticks", "dado", "danoBonus"]
+                    .iter()
+                    .any(|k| (number(weapon, k) - number(book, k)).abs() > 1e-9)
         })
     }
 
@@ -352,10 +396,12 @@ fn height(catalog: &Catalog, sheet: &Value) -> Option<f64> {
         .filter(|h| HEIGHT.contains(h))
 }
 
-/// O nome da arma é de quem escreveu a ficha: sai sem caractere de controle e cortado.
+/// O nome da arma é de quem escreveu a ficha: sai cortado, sem caractere de controle, sem quebra de linha e sem os que
+/// mudam a direção do texto (um deles faz o Mestre ler outro nome). O HTML quem escapa é a tela.
 fn attack_name(text: &str) -> String {
+    let turns = |c: char| matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     text.chars()
-        .filter(|c| !c.is_control())
+        .filter(|c| !c.is_control() && !turns(*c))
         .take(MAX_NAME)
         .collect()
 }
@@ -466,6 +512,9 @@ fn warnings(n: &PieceNumbers) -> Vec<Value> {
     for a in &n.attacks {
         if a.reach == Err(WithoutReach::Unknown) {
             out.push(json!({"codigo": "ataque_sem_alcance", "ataque": a.name}));
+        }
+        if a.unlike_the_book {
+            out.push(json!({"codigo": "arma_diferente_do_livro", "ataque": a.name}));
         }
         if a.line.is_none() {
             out.push(json!({"codigo": "ataque_sem_regua", "ataque": a.name}));

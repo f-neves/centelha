@@ -72,8 +72,11 @@ struct Sheet {
     text: String,
 }
 
-/// As fichas da mesa: a completa, a de baixa estatura sem altura, a vaga, as três estragadas, a por preencher e a que
-/// passa do teto.
+/// O que um jogador pode escrever num nome. O servidor não o muda: quem escapa é a tela.
+const MARKUP: &str = "<script>alert(1)</script>";
+
+/// As fichas da mesa: a completa, a de baixa estatura sem altura, a vaga, as três estragadas, a por preencher, a que
+/// passa do teto e a que traz marcação no nome dela e no da arma (uma adaga com a classe trocada, para o aviso).
 fn sheets() -> Vec<Sheet> {
     let complete = json!({"raca": "humano", "corpo": {"altura": 1.78, "massa": 74},
         "atributos": {"raciocinio": 3, "destreza": 4, "forca": 3, "vigor": 3},
@@ -86,7 +89,14 @@ fn sheets() -> Vec<Sheet> {
     let slot = json!({"raca": "elfo", "corpo": {"altura": 1.62},
         "atributos": {"raciocinio": 3, "destreza": 4, "forca": 2, "vigor": 2},
         "habilidades": {"prontidao": 3}, "equipamento": {}});
-    let above = json!({"raca": "humano", "atributos": {"raciocinio": 3, "destreza": 40}});
+    let above =
+        json!({"raca": "humano", "atributos": {"raciocinio": 3, "destreza": 40, "forca": 3}});
+    let marked = json!({"raca": "humano", "corpo": {"altura": 1.7, "massa": 70},
+        "atributos": {"raciocinio": 2, "destreza": 3, "forca": 2, "vigor": 2},
+        "habilidades": {"prontidao": 1},
+        "equipamento": {"conjuntos": [{"ativo": true, "maoHabil": {"ref": "a:adaga", "item": {
+            "origem": "adaga", "nome": MARKUP, "tipo": "arma", "arma": {"classe": "haste", "ticks": 6,
+            "dado": 1, "danoBonus": -2, "tipoDano": "perfurante"}}}}]}});
     let empty = json!({"raca": "humano", "atributos": {"destreza": 3}});
     let long = json!({"raca": "elfo", "notas": "a".repeat(600 * 1024)});
     [
@@ -104,6 +114,7 @@ fn sheets() -> Vec<Sheet> {
         ("Comprida", MASTER, "rascunho", None, long.to_string()),
         ("Por preencher", PLAYER, "rascunho", None, empty.to_string()),
         ("Exagerada", PLAYER, "enviado", None, above.to_string()),
+        (MARKUP, PLAYER, "rascunho", None, marked.to_string()),
     ]
     .into_iter()
     .zip(1..)
@@ -119,10 +130,10 @@ fn refusal(code: &str, phrase: &str) -> Value {
     json!({"recusa": code, "frase": phrase})
 }
 
-/// A ficha da peça improvisada. A Centelha 4 é só para o teto do Atributo chegar a 7: nenhum número da peça a lê.
+/// A ficha da peça improvisada. A Força é zero, como na ficha sem ela: a improvisada não ergue ninguém. A Centelha 4 é só para o teto do Atributo chegar a 7: nenhum número da peça a lê.
 fn improvised(origin: &Value, spark: u32) -> Value {
     json!({"centelha": spark,
-        "atributos": {"raciocinio": origin["raciocinio"], "destreza": origin["destreza"]},
+        "atributos": {"raciocinio": origin["raciocinio"], "destreza": origin["destreza"], "forca": 0},
         "habilidades": {"prontidao": origin["prontidao"]},
         "equipamento": {}})
 }
@@ -339,6 +350,7 @@ fn requests() -> Vec<(&'static str, Value)> {
             "lugar-ocupado",
             ask(26, "Outro lobo", [900, 100], creature("lobo")),
         ),
+        ("ficha-com-marcacao", ask(26, MARKUP, [900, 900], sheet(9))),
     ]
 }
 
@@ -379,6 +391,7 @@ fn the_answers_the_screen_uses_come_from_the_engine() {
             "alcance-digitado",
             "improvisada",
             "ficha-vaga",
+            "ficha-com-marcacao",
         ];
         if accepted.contains(&name) {
             assert_eq!(reply["eventos"][0]["tipo"], "colocada", "{name}: {reply}");
@@ -388,6 +401,14 @@ fn the_answers_the_screen_uses_come_from_the_engine() {
             assert!(!reply["frase"].as_str().unwrap().is_empty(), "{name}");
         }
     }
+    let marked = &now["lista"].as_array().unwrap().last().unwrap();
+    assert_eq!(marked["nome"], MARKUP);
+    let numbers = &marked["numeros"];
+    assert_eq!(numbers["ataques"][0]["nome"], MARKUP);
+    assert_eq!(
+        numbers["avisos"],
+        json!([{"codigo": "arma_diferente_do_livro", "ataque": MARKUP}])
+    );
     let plain = now["lista"]
         .as_array()
         .unwrap()
