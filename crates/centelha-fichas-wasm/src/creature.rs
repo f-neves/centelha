@@ -138,6 +138,7 @@ impl Tables {
             name: text("nome").unwrap_or_default().to_owned(),
             line,
             reach,
+            unlike_the_book: false,
             flurry_cap,
         })
     }
