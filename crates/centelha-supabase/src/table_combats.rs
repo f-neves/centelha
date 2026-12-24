@@ -456,7 +456,7 @@ mod tests {
         let sent = |m: Mutation| {
             let r = m.request(&config, &Session::new("token-de-teste"));
             let name = r.url.rsplit('/').next().unwrap_or_default().to_owned();
-            let body: serde_json::Value = serde_json::from_str(&r.body.unwrap()).unwrap();
+            let body: Value = serde_json::from_str(&r.body.unwrap()).unwrap();
             (name, body)
         };
         let show = "grid_mostrar_combate".to_owned();
