@@ -1122,7 +1122,7 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | raio da criatura | `creature_radius` | arma que não é a do livro (`arma_diferente_do_livro`) | `unlike_the_book` |
 | traço acima do teto da ficha (`ficha_acima_do_teto`) | `AboveCap` | caractere que não se vê | `unseen` |
 
-## Os combates da mesa (acréscimo de 23/12, PRs 526 e 536)
+## Os combates da mesa (acréscimo de 23/12, PRs 526 e 536, e a F6c)
 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
@@ -1131,5 +1131,7 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | combate mostrado ao grupo (a linha da lista dos jogadores) | `SharedCombat` | o que a aba Grupo pede à sessão | `SharedCombatsApi` |
 | como o combate aparece aos jogadores (o nome dado) | `Shown` (`grid_mostrar_combate`, `"mostrado"`) | ler e desenhar a lista dos jogadores | `show_shared` (chamada pelo `montar_grupo` do `centelha_telas::combates`) |
 | a frase de quem gravou e não teve resposta no prazo | `WRITE_LATE` (a da leitura: `LIST_LATE`) | | |
+| mapa pronto (que o Mestre escolhe para abrir o combate) | `ReadyMap`, `READY_MAPS`, `map_url` | mapa guardado na mesa | `StoredMap` (`grid_mapa`), `store_map_mutation` |
+| abrir um combate | `create` (a tela), `new_combat` (os pedidos), `OPEN_MS` (o prazo) | por que não abriu (`maybe`: pode ter aberto) | `NotOpened` |
 
 O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido ao banco, e não muda nada no tabuleiro. O `Show` do motor (`"mostrar"`) mostra uma **peça** escondida dentro do combate. O mesmo vale para o `Shown` daqui e o `EventKind::Shown` (`"mostrada"`). Há também dois `montar_grupo`: o do `centelha_telas::mesa` monta o corpo do Grupo, e o do `centelha_telas::combates`, o bloco dos combates na mesma aba.
