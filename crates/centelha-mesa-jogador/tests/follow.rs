@@ -182,6 +182,24 @@ fn what_the_channel_says_during_the_request_makes_the_answer_old() {
     assert_eq!(hash(&f), hash_of("45"));
 }
 
+/// A rede cai com a conferência no ar, e no meio dela o canal pediu outra: a tela pergunta de novo, sem esperar o pulso.
+#[test]
+fn a_request_in_the_middle_of_a_failed_check_is_answered() {
+    let (f, s) = follow("44");
+    let f = Rc::new(f);
+    s.replies.borrow_mut().push_back(None);
+    answer(&s, &[ok(&with(page(&[]), "encerrado", json!(true)))]);
+    let asking = Rc::clone(&f);
+    *s.meanwhile.borrow_mut() = Some(Box::new(move || {
+        assert_eq!(catch_up(&asking), Outcome::Busy);
+    }));
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(f.closed());
+    // sem pedido no meio, a queda se diz na hora
+    s.replies.borrow_mut().push_back(None);
+    assert!(matches!(catch_up(&f), Outcome::Failed(_)));
+}
+
 /// Um servidor que sempre tem mais um nome a dar não prende a tela: a conferência para, e a seguinte continua.
 #[test]
 fn a_server_that_never_ends_does_not_hold_the_page() {
