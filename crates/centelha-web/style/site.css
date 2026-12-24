@@ -3723,6 +3723,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-combate .grid-registro { position: relative; height: 5.2em; min-height: 2.6em; resize: vertical; }
 .mesa-linha { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
 .mesa-por-causa { padding-left: 1.2em; }
+details.mesa-linha > summary { cursor: pointer; }
+details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-linha-aviso { padding-left: .5em; border-left: 3px solid var(--gold); color: var(--ink); font-weight: 600; }
 .mesa-combate .mesa-rede { margin: 0; font-size: .85rem; }
 .mesa-anotacao { flex: 1 0 100%; display: grid; gap: .3rem; max-width: 46rem; padding-inline: 4px; font-size: .85rem; }

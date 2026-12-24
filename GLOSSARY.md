@@ -1132,3 +1132,10 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 |---|---|---|---|
 | o que o servidor mandou e a tela não leu | `Unread` (`Old`, `Why`) | a frase da página antiga | `OLD_PAGE` |
 | a tela recusa por ser antiga | `Fed::Old` | a conferência ou a abertura que acaba assim | `Outcome::Old`, `Closed::Old` |
+
+## Os esbarrões juntos no registro (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a linha do registro (e o que ela abre) | `Row` (`more`) | as linhas de um lote de eventos | `Table::rows` |
+| os esbarrões de um fechamento de Tick | `TickBumps` | | |

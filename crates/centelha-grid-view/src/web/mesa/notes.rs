@@ -389,6 +389,7 @@ impl Mesa {
             self.lines.push(Line {
                 text,
                 kind: LineKind::Notice,
+                more: Vec::new(),
             });
             for p in pieces {
                 if !marks.contains(&p) {

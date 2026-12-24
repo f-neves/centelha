@@ -97,6 +97,8 @@ struct Sent {
 struct Line {
     text: String,
     kind: LineKind,
+    /// O que ela mostra ao abrir, um por linha.
+    more: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,8 +115,28 @@ impl From<String> for Line {
         Self {
             text,
             kind: LineKind::Plain,
+            more: Vec::new(),
         }
     }
+}
+
+/// A linha na página: o texto, ou, se ela abre, o resumo com o que vem dentro.
+fn line_el(doc: &Document, l: &Line) -> Option<Element> {
+    let text = |tag: &str, t: &str| {
+        let el = doc.create_element(tag).ok()?;
+        el.set_text_content(Some(t));
+        Some(el)
+    };
+    if l.more.is_empty() {
+        return text("span", &l.text);
+    }
+    let el = doc.create_element("details").ok()?;
+    let inside = l.more.iter().map(|t| text("div", t));
+    for part in std::iter::once(text("summary", &l.text)).chain(inside) {
+        let part = part?;
+        el.append_child(&part).ok()?;
+    }
+    Some(el)
 }
 
 struct Mesa {
@@ -819,20 +841,25 @@ impl Mesa {
                 {
                     self.out_of_step = self.table.hash_text() != h;
                 }
-                for e in &fresh {
-                    let (mut text, because) = self.table.line(e.seq);
-                    if let Some(said) = self.acts.sent.as_ref().and_then(|d| m::declared_line(e, d))
-                    {
+                for row in self.table.rows(&fresh) {
+                    let mut text = row.text;
+                    let e = fresh.iter().find(|e| row.seqs.first() == Some(&e.seq));
+                    let sent = self.acts.sent.as_ref();
+                    if let Some(said) = e.and_then(|e| m::declared_line(e, sent?)) {
                         text = said;
                         self.acts.sent = None;
                     }
-                    let kind = if because {
+                    let kind = if row.because {
                         LineKind::Because
                     } else {
                         LineKind::Plain
                     };
-                    self.lines.push(Line { text, kind });
-                    while let Some(i) = notices.iter().position(|n| n.seq == e.seq) {
+                    self.lines.push(Line {
+                        text,
+                        kind,
+                        more: row.more,
+                    });
+                    while let Some(i) = notices.iter().position(|n| row.seqs.contains(&n.seq)) {
                         let n = notices.remove(i);
                         self.notice(&n, &mut marks);
                     }
@@ -1056,10 +1083,9 @@ impl Mesa {
         };
         let mut first: Option<(bool, HtmlElement)> = None;
         for l in self.lines.get(self.drawn..).unwrap_or_default() {
-            let Ok(row) = doc.create_element("span") else {
+            let Some(row) = line_el(&doc, l) else {
                 return;
             };
-            row.set_text_content(Some(&l.text));
             let class = match l.kind {
                 LineKind::Plain => "mesa-linha",
                 LineKind::Because => "mesa-linha mesa-por-causa",
