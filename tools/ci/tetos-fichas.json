@@ -1,0 +1,12 @@
+{
+  "medida": "gzip -9 -n, em bytes (o método do ADR 0003 e da tabela do tamanho.mjs)",
+  "folga": "2% sobre a base, arredondado para cima ao milhar seguinte, como no tools/ci/tetos.json do site",
+  "pacotes": [
+    {
+      "arquivo": "pkg/centelha_fichas_bg.wasm",
+      "base": 271144,
+      "teto": 274000,
+      "motivo": "O módulo das fichas para a função do servidor (crate centelha-fichas-wasm), fora do pacote do site e à parte do módulo da mesa: só quem põe uma peça o carrega. Leva o motor da ficha, as regras, as raças, as armas, as armaduras e os escudos (sem os textos de explicação) e a tabela enxuta das 333 criaturas. 271.144 B com gzip -9, medida no GitHub Actions em 23/12/2026 (run 51454485187 em 22e65b1e). O teto de 274.000 B veio da primeira medida (268.102 B, mais 2%) e fica."
+    }
+  ]
+}

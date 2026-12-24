@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { criarBalde, limparBalde, provarBalde } from "./balde.mjs";
 import { abrirCanal, esperar } from "./canal.mjs";
-import { comDono, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
+import { comDono, CORPO_DO_MESTRE, CORPO_ESCONDIDO, declaracoes, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
 
 const aqui = dirname(fileURLToPath(import.meta.url));
@@ -499,6 +499,26 @@ try {
     await aplicarDoCanal(jog, canalJ.canal, combate);
   }
 
+  // ---- o corpo da peça do Mestre: o jogador só recebe o raio
+  {
+    const mandar = (o) => funcao("mestre", { acao: "intencao", combate, id: crypto.randomUUID() }, JSON.stringify({ v: 1, ...o }));
+    const receber = async () => alcancar(jog, canalJ.canal, combate, (await rpc("jogador", "grid_visao_jogador", { p_combate: combate })).corpo.aseq);
+    const posta = await mandar({ tipo: "por", peca: 80, corpo: CORPO_DO_MESTRE });
+    const gravado = posta.corpo.eventos?.[0]?.corpo;
+    conferir(posta.status === 200 && gravado?.altura === CORPO_DO_MESTRE.altura && gravado?.apoio === CORPO_DO_MESTRE.apoio,
+      `o Mestre põe à vista uma peça de altura e apoio diferentes, e o evento dele os traz (${posta.status} ${posta.corpo.recusa ?? ""})`);
+    const veio = await receber();
+    const vista = JSON.parse(jog.vista).pecas.filter((q) => q.raio === CORPO_DO_MESTRE.raio);
+    conferir(veio.problemas.length === 0 && vista.length === 1, `o jogador a vê, com o raio certo (${vista.length}${veio.problemas.length ? ` ${veio.problemas.join("; ")}` : ""})`);
+    conferir(vista[0]?.altura === 170 && vista[0]?.apoio === "bipede", `com a altura e o apoio de sempre (${vista[0]?.altura} cm, ${vista[0]?.apoio})`);
+    const tirada = await mandar({ tipo: "tirar", peca: 80 });
+    await receber();
+    conferir(Array.isArray(tirada.corpo.eventos) && !JSON.parse(jog.vista).pecas.some((q) => q.raio === CORPO_DO_MESTRE.raio), `o Mestre a tira, e ela some da vista (${tirada.status})`);
+    const tudo = [...recebido, jog.vista].join("\n").replaceAll("\\", "");
+    const vazou = CORPO_ESCONDIDO.filter((c) => tudo.includes(c));
+    conferir(vazou.length === 0, `nada do corpo dela, fora o raio, está no que o jogador recebeu${vazou.length ? `: ${vazou.join(", ")}` : ""}`);
+  }
+
   // ---- a anotação do Mestre na peça: nunca chega ao jogador, e o canal não se mexe
   {
     const base = { acao: "anotacao", combate, peca: "50" };
@@ -622,6 +642,11 @@ try {
       conferir(j2.status === 200 && JSON.stringify(j2.corpo) === '{"ok":true}', `a repetição da rede responde o mesmo (${j2.status})`);
       const j3 = await jogar("jogador", textoVirar(alheia.peca, [0, 1]));
       conferir(j3.status === 200 && j3.corpo.recusa === "nao_e_sua", `a peça de outro é recusada (${j3.status})`);
+      // O Mestre declara por todos: a declaração do jogador é recusada sem olhar o estado, e nada se grava.
+      for (const texto of declaracoes(pastaFixtures, minha.peca)) {
+        const x = await jogar("jogador", texto);
+        conferir(x.status === 200 && x.corpo.recusa === "mestre_declara" && !!x.corpo.frase, `o jogador não declara: ${JSON.parse(texto).tipo} (${x.status} ${x.corpo?.recusa ?? JSON.stringify(x.corpo)})`);
+      }
       for (const quem of ["mestre", ...(T.admin ? ["admin"] : [])]) {
         const x = await jogar(quem, textoVirar(minha.peca, [1, 0]));
         conferir(x.status === 404 && x.corpo.erro === "combate_inexistente", `${quem}: não joga por aqui (${x.status})`);
