@@ -13,10 +13,10 @@ use centelha_supabase::{
     LinkResult, Loaded, MasterTables, MembersRead, MesasApi, NameCache, NotesRead, OpenTarget,
     Opened, PortraitUpload, PreferencesApi, QuickNotesRead, ReleasedRead, Remote, RosterApi,
     RosterContext, RosterEdit, RosterRead, RosterWrite, SaveApi, SessionStorage, SessionsRead,
-    SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext, ShieldGroupRead, TableApi,
-    TableCombat, TableCreaturesApi, TableFileEdit, TableFileItem, TableFilesApi, TableFilesContext,
-    TableFilesRead, TableOpened, TablePlayer, Target, TextField, UploadResult, VariantFields,
-    XpSave,
+    SharedCombat, SharedCombatsApi, SheetAction, SheetApi, SheetRead, ShieldApi, ShieldContext,
+    ShieldGroupRead, TableApi, TableCombat, TableCreaturesApi, TableFileEdit, TableFileItem,
+    TableFilesApi, TableFilesContext, TableFilesRead, TableOpened, TablePlayer, Target, TextField,
+    UploadResult, VariantFields, XpSave,
 };
 use web_sys::{Document, Storage, Window};
 
@@ -225,6 +225,17 @@ impl CombatsApi for BrowserApi {
 
     async fn end_combat(&self, combat_id: &str, end: bool) -> Remote<Result<(), String>> {
         self.session_api().end_combat(combat_id, end).await
+    }
+
+    async fn show_combat(&self, combat_id: &str, name: Option<&str>) -> Remote<Result<(), String>> {
+        self.session_api().show_combat(combat_id, name).await
+    }
+}
+
+/// O [`SharedCombatsApi`] da aba Grupo (tarefa 145, F6b).
+impl SharedCombatsApi for BrowserApi {
+    async fn shared_combats(&self, table_id: &str) -> Remote<Result<Vec<SharedCombat>, String>> {
+        self.session_api().shared_combats(table_id).await
     }
 }
 

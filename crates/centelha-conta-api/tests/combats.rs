@@ -11,11 +11,11 @@ use std::future::{Future, pending};
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use centelha_conta_api::combats::{ANSWER_MS, END_LATE, LIST_LATE};
+use centelha_conta_api::combats::{ANSWER_MS, LIST_LATE, WRITE_LATE};
 use centelha_conta_api::tables::SessionApi;
 use centelha_supabase::{
     Auth, Client, CombatsApi, Config, Error, MemoryStorage, Remote, Request, Response,
-    SessionStorage, Transport, storage_key,
+    SessionStorage, SharedCombatsApi, Transport, storage_key,
 };
 use serde_json::json;
 
@@ -89,7 +89,13 @@ fn a_bank_that_never_answers_lets_go_after_the_deadline() {
     assert!(matches!(list, Remote::Ready(Err(why)) if why == LIST_LATE));
     assert_eq!(waits, [ANSWER_MS]);
     let (end, waits) = with(None, async |api| api.end_combat("a", true).await);
-    assert!(matches!(end, Remote::Ready(Err(why)) if why == END_LATE));
+    assert!(matches!(end, Remote::Ready(Err(why)) if why == WRITE_LATE));
+    assert_eq!(waits, [ANSWER_MS]);
+    let (show, waits) = with(None, async |api| api.show_combat("a", Some("Ponte")).await);
+    assert!(matches!(show, Remote::Ready(Err(why)) if why == WRITE_LATE));
+    assert_eq!(waits, [ANSWER_MS]);
+    let (seen, waits) = with(None, async |api| api.shared_combats("m1").await);
+    assert!(matches!(seen, Remote::Ready(Err(why)) if why == LIST_LATE));
     assert_eq!(waits, [ANSWER_MS]);
 }
 

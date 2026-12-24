@@ -15,8 +15,10 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use centelha_supabase::{CombatMap, CombatsApi, Remote, TableCombat};
-use centelha_telas::combates::{Act, Page, act, list_html, show};
+use centelha_supabase::{
+    CombatMap, CombatsApi, Remote, SharedCombat, SharedCombatsApi, Shown, TableCombat,
+};
+use centelha_telas::combates::{Act, Page, act, list_html, shared_html, show, show_shared};
 
 const BASE: &str = "/centelha/";
 
@@ -39,6 +41,16 @@ fn combat(id: &str, map: &str, ended: bool, mine: bool) -> TableCombat {
         created: "c".to_owned(),
         ended: ended.then(|| "e".to_owned()),
         mine,
+        shown: None,
+    }
+}
+
+fn shown(c: TableCombat, name: &str) -> TableCombat {
+    TableCombat {
+        shown: Some(Shown {
+            name: name.to_owned(),
+        }),
+        ..c
     }
 }
 
@@ -75,6 +87,24 @@ impl CombatsApi for Bank {
         }
         Remote::Ready(Ok(()))
     }
+
+    async fn show_combat(&self, combat_id: &str, name: Option<&str>) -> Remote<Result<(), String>> {
+        self.asked
+            .borrow_mut()
+            .push(format!("{combat_id} mostra {name:?}"));
+        if let Some(r) = self.writes.borrow_mut().pop_front() {
+            return r;
+        }
+        for c in self
+            .rows
+            .borrow_mut()
+            .iter_mut()
+            .filter(|c| c.id == combat_id)
+        {
+            c.shown = name.map(|n| Shown { name: n.to_owned() });
+        }
+        Remote::Ready(Ok(()))
+    }
 }
 
 /// A página de mentira.
@@ -85,6 +115,9 @@ struct Fake {
     asked: RefCell<Vec<String>>,
     sure: bool,
     unfolded: bool,
+    /// O que a pessoa escreve na pergunta com campo (nada, desiste).
+    types: Option<String>,
+    prompts: RefCell<Vec<(String, String)>>,
     copies: bool,
     copied: RefCell<Vec<String>>,
     focus: RefCell<Vec<(String, Act)>>,
@@ -104,6 +137,12 @@ impl Page for Fake {
     async fn confirm(&self, _: &str, message: &str, _: &str) -> bool {
         self.asked.borrow_mut().push(message.to_owned());
         self.sure
+    }
+    async fn ask(&self, _: &str, message: &str, _: &str, value: &str, _: &str) -> Option<String> {
+        self.prompts
+            .borrow_mut()
+            .push((message.to_owned(), value.to_owned()));
+        self.types.clone()
     }
     async fn copy(&self, text: &str) -> bool {
         self.copied.borrow_mut().push(text.to_owned());
@@ -168,6 +207,7 @@ fn only_who_opened_the_combat_runs_it() {
     assert!(!a.contains("reabrir") && !a.contains("outro Mestre"));
     assert!(c.contains("data-ato=\"reabrir\"") && !c.contains("data-ato=\"encerrar\""));
     for other in [b, d] {
+        assert!(!other.contains("mostrar\"") && !other.contains("tirar\""));
         assert!(
             !other.contains("href=")
                 && !other.contains("encerrar\"")
@@ -336,6 +376,28 @@ fn a_refusal_reads_the_list_again() {
     );
 }
 
+/// Mostrar e tirar da lista também releem depois da recusa: outro aparelho encerrou o combate, por exemplo.
+#[test]
+fn showing_a_combat_that_changed_reads_the_list_again() {
+    let a = combat("a", "Ponte", false, true);
+    for what in [Act::Show, Act::Unshow] {
+        let b = bank(&[combat("a", "Ponte", true, true)]);
+        let why = "Este combate está encerrado: reabra-o antes de mostrar.";
+        b.writes
+            .borrow_mut()
+            .push_back(Remote::Ready(Err(why.to_owned())));
+        let page = Fake {
+            types: Some("A travessia".to_owned()),
+            ..Fake::default()
+        };
+        let rows = press(&page, &b, &a, what).unwrap();
+        assert!(rows[0].ended.is_some());
+        assert!(!row(&page.html.borrow(), "a").contains("encerrar\""));
+        assert_eq!(last(&page), why);
+        assert_eq!(*page.focus.borrow(), [("a".to_owned(), Act::Reopen)]);
+    }
+}
+
 #[test]
 fn the_ended_ones_stay_unfolded_after_a_button() {
     let rows = [
@@ -390,8 +452,153 @@ fn the_players_link_is_copied_or_shown() {
 
 #[test]
 fn the_buttons_are_read_back_by_name() {
-    for a in [Act::Copy, Act::End, Act::Reopen] {
+    for a in [Act::Copy, Act::End, Act::Reopen, Act::Show, Act::Unshow] {
         assert_eq!(Act::read(a.name()), Some(a));
     }
     assert_eq!(Act::read("apagar"), None);
+}
+
+#[test]
+fn each_state_offers_only_what_the_bank_takes() {
+    let of = |c: TableCombat| list_html(&[c], &|d| d.to_owned(), BASE, false);
+    let open = of(combat("a", "Ponte", false, true));
+    assert!(
+        open.contains(">Mostrar aos jogadores<")
+            && !open.contains("tirar")
+            && !open.contains("veem como")
+    );
+    let seen = of(shown(combat("a", "Ponte", false, true), "A <travessia>"));
+    assert!(seen.contains(">Trocar o nome<") && seen.contains("data-ato=\"tirar\""));
+    assert!(seen.contains("os jogadores veem como <b>A &lt;travessia&gt;</b>"));
+    // encerrado, só sai da lista
+    let ended = of(shown(combat("a", "Ponte", true, true), "x"));
+    assert!(!ended.contains("data-ato=\"mostrar\"") && ended.contains("data-ato=\"tirar\""));
+    let hidden = of(combat("a", "Ponte", true, true));
+    assert!(!hidden.contains("data-ato=\"mostrar\"") && !hidden.contains("data-ato=\"tirar\""));
+}
+
+/// Dar o nome mostra o combate: a pergunta diz isso antes, e desistir não grava nada.
+#[test]
+fn showing_warns_before_it_reveals() {
+    let a = combat("a", "Ponte", false, true);
+    let b = bank(std::slice::from_ref(&a));
+    let no = Fake::default();
+    assert!(press(&no, &b, &a, Act::Show).is_none());
+    let (message, value) = no.prompts.borrow()[0].clone();
+    assert!(
+        message.contains("O grupo inteiro passa a ver este combate"),
+        "{message}"
+    );
+    assert_eq!(
+        value, "",
+        "o nome do mapa não vai sugerido: ele pode entregar algo"
+    );
+    assert!(b.asked.borrow().is_empty() && no.said.borrow().is_empty());
+
+    let page = Fake {
+        types: Some("  A travessia ".to_owned()),
+        ..Fake::default()
+    };
+    let rows = press(&page, &b, &a, Act::Show).unwrap();
+    assert_eq!(
+        *b.asked.borrow(),
+        ["a mostra Some(\"A travessia\")", "lista m1"]
+    );
+    assert_eq!(last(&page), "Os jogadores veem o combate como A travessia.");
+    assert_eq!(page.focus.borrow()[0], ("a".to_owned(), Act::Show));
+    // trocar o nome parte do que está lá, e não promete revelar de novo
+    press(&page, &b, &rows[0], Act::Show).unwrap();
+    let (message, value) = page.prompts.borrow()[1].clone();
+    assert!(message.contains("já vê") && value == "A travessia");
+
+    let rows = press(&page, &b, &rows[0], Act::Unshow).unwrap();
+    assert!(rows[0].shown.is_none());
+    assert_eq!(b.asked.borrow()[4], "a mostra None");
+    assert!(
+        last(&page).contains("saiu da lista")
+            && last(&page).contains("Quem tem o link ainda o abre")
+    );
+}
+
+#[test]
+fn a_name_that_does_not_fit_is_not_sent() {
+    let a = combat("a", "Ponte", false, true);
+    for bad in ["", "   ", "a\nb", &"é".repeat(81)] {
+        let b = bank(std::slice::from_ref(&a));
+        let page = Fake {
+            types: Some(bad.to_owned()),
+            ..Fake::default()
+        };
+        assert!(press(&page, &b, &a, Act::Show).is_none());
+        assert!(b.asked.borrow().is_empty(), "{bad:?}");
+        assert!(last(&page).starts_with("O nome tem de ter"));
+    }
+    let b = bank(std::slice::from_ref(&a));
+    let page = Fake {
+        types: Some("é".repeat(80)),
+        ..Fake::default()
+    };
+    assert!(press(&page, &b, &a, Act::Show).is_some());
+}
+
+#[test]
+fn an_ended_combat_leaves_the_list_and_the_focus_stays_near() {
+    let a = shown(combat("a", "Ponte", true, true), "x");
+    let b = bank(std::slice::from_ref(&a));
+    let page = Fake::default();
+    press(&page, &b, &a, Act::Unshow).unwrap();
+    assert_eq!(*page.focus.borrow(), [("a".to_owned(), Act::Reopen)]);
+    assert!(
+        page.html
+            .borrow()
+            .contains("<details class=\"cb-fim\" open>")
+    );
+}
+
+type Seen = Remote<Result<Vec<SharedCombat>, String>>;
+
+struct Group(RefCell<VecDeque<Seen>>);
+
+impl SharedCombatsApi for Group {
+    async fn shared_combats(&self, _: &str) -> Seen {
+        self.0.borrow_mut().pop_front().unwrap()
+    }
+}
+
+#[test]
+fn the_group_sees_only_the_name_the_master_gave() {
+    let one = |id: &str, name: &str, ended| SharedCombat {
+        id: id.to_owned(),
+        name: name.to_owned(),
+        since: "s".to_owned(),
+        ended,
+    };
+    let html = shared_html(
+        &[one("a", "A <b>ponte", false), one("b", "Torre", true)],
+        &|d| d.to_owned(),
+        BASE,
+    );
+    assert!(
+        html.contains("href=\"/centelha/mesa/jogador/?id=a\"") && !html.contains("mesa/combate")
+    );
+    assert!(html.contains("A &lt;b&gt;ponte") && !html.contains("data-ato"));
+    assert!(!row(&html, "a").contains("encerrado") && row(&html, "b").contains("encerrado"));
+    // o leitor de tela ouve a data e o estado: dois combates podem ter o mesmo nome
+    assert!(row(&html, "a").contains("aria-label=\"Abrir: A &lt;b&gt;ponte, desde s\""));
+    assert!(row(&html, "b").contains("aria-label=\"Abrir: Torre, desde s, encerrado\""));
+    assert!(shared_html(&[], &|d| d.to_owned(), BASE).contains("ainda não mostrou"));
+
+    let g = Group(RefCell::new(VecDeque::from([
+        Remote::Ready(Ok(vec![one("a", "Ponte", false)])),
+        Remote::Ready(Err("<i>caiu".to_owned())),
+        Remote::NoSession,
+    ])));
+    let page = Fake::default();
+    let read = || block_on(show_shared(&page, &g, BASE, "m1"));
+    read();
+    assert!(page.html.borrow().contains("Ponte"));
+    read();
+    assert_eq!(*page.html.borrow(), "<p class=\"erro\">&lt;i&gt;caiu</p>");
+    read();
+    assert_eq!(page.went.borrow().len(), 1);
 }
