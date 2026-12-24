@@ -904,6 +904,35 @@ fn following_sees_no_contact_that_the_bend_avoids() {
     assert_eq!(at(&out, 1), p(12, -29), "{out:?}");
 }
 
+/// O conserto de quem vai de encontro, que anda até o ponto inteiro dentro do alcance, não vale para quem segue: a parada
+/// dela é a de antes, ao encostar no alvo que anda. Com o conserto, as três cenas mudariam em 1 cm.
+#[test]
+fn following_stops_where_it_did() {
+    let away = Order::GoTo {
+        dest: p(-40, 100),
+        speed: 150,
+        jump: false,
+    };
+    let follow = Order::Follow {
+        target: 2,
+        speed: 700,
+    };
+    for (start, ends) in [
+        (p(100, 82), [p(41, 34), p(-40, 100)]),
+        (p(100, 123), [p(36, 45), p(-8, 21)]),
+        (p(100, 287), [p(25, 72), p(-19, 48)]),
+    ] {
+        let one = Body {
+            pos: start,
+            ..body(0, 0, 0, 0)
+        };
+        let bodies = BTreeMap::from([(1, one), (2, body(0, 0, 1, 0))]);
+        let orders = BTreeMap::from([(1, follow.clone()), (2, away.clone())]);
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        assert_eq!([at(&out, 1), at(&out, 2)], ends);
+    }
+}
+
 #[test]
 fn backing_off_from_a_tie_goes_back_along_the_own_path() {
     // inimigas de FAH igual chegam juntas, no fim do Tick, ao mesmo lugar, (100, 0): A por 10 m em volta do muro,

@@ -9,8 +9,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use centelha_data::armor::ArmorStats;
 use centelha_data::bestiary::{
-    Attack, CarapaceProfile, Category, Creature, Form, HpLine, Size, Swarm,
+    Attack, Body, CarapaceProfile, Category, Creature, Form, HpLine, Size, Swarm,
 };
+use centelha_data::rules::MassBand;
 use centelha_data::shields::ShieldStats;
 use centelha_data::weapons::WeaponStats;
 use centelha_data::{Armor, Rules, SheetRules, Shield, Weapon};
@@ -180,14 +181,19 @@ pub fn size_from_area(rules: &Rules, area: f64) -> Size {
 
 /// A massa que entra nas contas: a do corpo, ou o volume do incorpóreo lido
 /// como carne e osso.
-fn mass_for_math(rules: &Rules, c: &Creature) -> Option<f64> {
-    let b = &c.body;
+pub fn mass_for_math(band: &MassBand, b: &Body) -> Option<f64> {
     if b.massless {
-        return b
-            .volume
-            .map(|v| v * rules.creature.mass_band.incorporeal_density_kg_m3);
+        return b.volume.map(|v| v * band.incorporeal_density_kg_m3);
     }
     b.mass
+}
+
+/// A massa que entra no peso erguido: a das contas, ou nenhuma em quem não ergue (`naoErgue`).
+pub fn lifting_mass(band: &MassBand, b: &Body) -> Option<f64> {
+    if b.cannot_lift {
+        return None;
+    }
+    mass_for_math(band, b)
 }
 
 /// A faixa de massa das manobras, de 1 a 7.
@@ -598,7 +604,7 @@ pub fn derive(t: &Tables, c: &Creature) -> CreatureDerived {
     let at = &c.attributes;
     let spark = f64::from(c.spark);
     let body = &c.body;
-    let kg = mass_for_math(rules, c);
+    let kg = mass_for_math(&rules.creature.mass_band, body);
     let mindless = at.intelligence == 0;
     let dex = f64::from(at.dexterity);
     let defense =
@@ -659,16 +665,15 @@ pub fn derive(t: &Tables, c: &Creature) -> CreatureDerived {
                 + f64::from(c.hp_bonus.unwrap_or(0)),
         ),
     };
-    let lifted = match kg {
-        Some(kg) if !body.cannot_lift => Some(lifted_weight(
+    let lifted = lifting_mass(&rules.creature.mass_band, body).map(|kg| {
+        lifted_weight(
             rules,
             kg,
             f64::from(at.strength),
             sec(c, "halterofilismo"),
             sec(c, "musculatura"),
-        )),
-        _ => None,
-    };
+        )
+    });
     let size = body
         .chosen_size
         .or_else(|| body.area.map(|area| size_from_area(rules, area)));

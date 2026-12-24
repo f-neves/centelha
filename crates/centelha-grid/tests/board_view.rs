@@ -2374,16 +2374,16 @@ fn same_or_stops(
             const SLACK: i32 = 5;
             if let Some(EventKind::Bumped { piece, into, pos }) = y.last() {
                 let me = b.pieces().get(*piece).map_or(0, |q| q.radius);
-                let touching = match into {
+                let close = |at: Point| match into {
                     Bump::Piece(q) => b.pieces().get(*q).is_some_and(|q| {
-                        let d =
-                            f64::from(pos.x() - q.pos.x()).hypot(f64::from(pos.y() - q.pos.y()));
+                        let d = f64::from(at.x() - q.pos.x()).hypot(f64::from(at.y() - q.pos.y()));
                         d <= f64::from(me + q.radius + SLACK)
                     }),
                     Bump::Wall(w) => m.walls().get(*w).is_some_and(|w| {
-                        check_path(me + SLACK, &[*pos, *pos], &[*w], &[], &[]).is_err()
+                        check_path(me + SLACK, &[at, at], &[*w], &[], &[]).is_err()
                     }),
                 };
+                let touching = close(*pos);
                 // ou ela voltou pela rota até sair de cima de uma aliada, e para junto da aliada
                 let side = b.pieces().get(*piece).map(|q| q.side);
                 let by_ally = b.pieces().iter().any(|(id, q)| {
@@ -2392,23 +2392,43 @@ fn same_or_stops(
                 });
                 // ou o ponto inteiro perto do contato raspava um muro que a reta exata não toca, e ela para rente ao muro
                 let by_wall = check_path(me + 2, &[*pos, *pos], m.walls(), &[], &[]).is_err();
-                // ou a reta até esse ponto raspava, no mesmo trecho, uma peça que não é a do esbarrou
-                let prev = match y.first() {
-                    Some(EventKind::Moved { path, .. }) => path.iter().rev().nth(1).copied(),
-                    _ => None,
-                };
-                let by_piece = prev.is_some_and(|prev| {
-                    let near = |id: u32, q: &Piece| {
-                        let it = centelha_grid::Shape::circle(q.pos, q.radius)
-                            .unwrap_or_else(|_| bad("forma"));
-                        id != *piece
-                            && *into != Bump::Piece(id)
-                            && check_path(me + 2, &[prev, *pos], &[], &[it], &[]).is_err()
+                // ou a volta raspava o que o jogador vê: da parada até junto do que o esbarrou aponta, a reta a cada ponto
+                // inteiro da rota bate num muro ou numa peça à vista do outro lado, e nenhum deles servia
+                let seen = project(b, m, Audience::Players, None);
+                let shapes: Vec<centelha_grid::Shape> = seen
+                    .pieces
+                    .iter()
+                    .filter_map(|q| b.pieces().get(q.piece))
+                    .filter(|q| Some(q.side) != side && q.standing)
+                    .filter_map(|q| centelha_grid::Shape::circle(q.pos, q.radius).ok())
+                    .collect();
+                let refused_ahead = || {
+                    let (Some(EventKind::Moved { path, .. }), Intent::Move { route, .. }) =
+                        (y.first(), intent)
+                    else {
+                        return false;
                     };
-                    b.pieces().iter().any(|(&id, q)| near(id, q))
-                });
+                    let k = path.len() - 1;
+                    let (from, to) = (path[k - 1], route[k]);
+                    let (dx, dy) = (to.x() - from.x(), to.y() - from.y());
+                    let n = dx.abs().max(dy.abs());
+                    let at = |j: i32| {
+                        let step =
+                            |d: i32| (f64::from(d) * f64::from(j) / f64::from(n)).round() as i32;
+                        p(from.x() + step(dx), from.y() + step(dy))
+                    };
+                    let Some(stop) = (0..=n).rev().find(|&j| at(j) == *pos) else {
+                        return false;
+                    };
+                    let near = (stop + 1..=n).find(|&j| close(at(j)));
+                    near.is_some_and(|near| {
+                        (stop + 1..=near).all(|j| {
+                            check_path(me, &[from, at(j)], m.walls(), &shapes, &[]).is_err()
+                        })
+                    })
+                };
                 prop_assert!(
-                    touching || by_ally || by_wall || by_piece,
+                    touching || by_ally || by_wall || refused_ahead(),
                     "{:?} {:?}",
                     intent,
                     y
