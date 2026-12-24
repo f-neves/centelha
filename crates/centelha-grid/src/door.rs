@@ -28,6 +28,7 @@ use crate::GridError;
 use crate::board::{BoardError, flag, len_max};
 use crate::codec::{Reader, Writer};
 use crate::geometry::{Point, RADIUS_MAX, REACH_MAX, dist2_point_segment};
+use crate::ground::Support;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map, Opener};
 use crate::sight::{Sight, Viewer};
@@ -407,6 +408,15 @@ fn mul_wide(a: u128, b: u128) -> (u128, u128) {
     let low = (p00 & LOW) | ((mid & LOW) << 64);
     let high = p11 + (p01 >> 64) + (p10 >> 64) + (mid >> 64);
     (high, low)
+}
+
+/// O alcance de toque de uma peça para abrir ou fechar uma porta (resposta do autor, 23/12/2026): só o do corpo, sem a
+/// arma. Para o bípede, 2/5 da altura de pé, arredondados; os outros apoios ficam com o alcance da peça, `reach`.
+pub fn touch_reach(support: Support, height: i32, reach: i32) -> i32 {
+    match support {
+        Support::Biped => height.max(0).saturating_mul(2).saturating_add(2) / 5,
+        Support::Quadruped | Support::Other => reach,
+    }
 }
 
 /// Alcance para abrir porta ("Alcance para abrir porta (19/12/2026)", na DECISOES): a peça abre ou fecha a porta

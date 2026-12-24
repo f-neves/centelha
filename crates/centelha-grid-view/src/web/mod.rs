@@ -1282,7 +1282,11 @@ impl App {
         // a peça que age, para o alcance de toque: só a do jogador no modo jogador
         let body = piece
             .filter(|&i| !d.as_player() || self.scene.pieces.get(i).is_some_and(|p| p.side == 0))
-            .and_then(|i| Some((self.vision.viewer(i)?, self.scene.pieces.get(i)?.reach)));
+            .and_then(|i| {
+                let p = self.scene.pieces.get(i)?;
+                let touch = centelha_grid::door::touch_reach(p.support, p.tall_cm, p.reach);
+                Some((self.vision.viewer(i)?, touch))
+            });
         match d.attempt(actor, action, wall, &watchers, who.clone(), body) {
             Ok(note) => {
                 if self.notes_closed {
@@ -2419,6 +2423,7 @@ impl App {
             board::Outcome::Over => "passa",
             board::Outcome::Refused(_) => "recusado",
             board::Outcome::NoRoom(_) => "sem_lugar",
+            board::Outcome::OnAlly => "sobre_aliado",
             board::Outcome::NoPath => "sem_caminho",
             board::Outcome::Climb(_) => "subida_recusada",
             board::Outcome::Jump => "salto",

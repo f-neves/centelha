@@ -1986,7 +1986,11 @@ fn two_worlds(extra: &[(i32, i32, bool)], open: bool, ally: u8, shut: bool) -> (
     let mut b = a.clone();
     for (k, &(x, y, hidden)) in extra.iter().enumerate() {
         let id = 5 + u32::try_from(k).unwrap_or(0);
-        let body = piece(x, y, Owner::Master);
+        // uma sim, uma não, do lado do grupo: a que barra e a que deixa passar
+        let body = Piece {
+            side: u32::from(k % 2 == 0),
+            ..piece(x, y, Owner::Master)
+        };
         let intent = if hidden {
             Intent::PlaceHidden { piece: id, body }
         } else {
@@ -2260,6 +2264,63 @@ fn the_visible_ally_is_an_eye_in_the_preview() {
         }
     }
 }
+/// A divergência aceita da ordem que perde o alvo: a prévia toma o alvo do Mestre com 1,70 m. O jogador fecha a porta por onde
+/// via o alvo da própria ordem, e só sobra a vista por cima de um muro de 1,60 m. O alvo de 60 cm some no servidor, que
+/// manda a peça à marca, e fica à vista na prévia, que só fecha a porta. Com um alvo de 1,70 m, as duas dão o mesmo.
+#[test]
+fn the_lost_target_in_the_preview_has_the_plain_height() {
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true, "topo": 160},
+        {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "aberta",
+        "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 500], "ate": [500, 1000], "espessura": 10, "tapa": true}"#,
+    );
+    let at = p(700, 230);
+    let close = |height| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(445, 450, Owner::Player(7)));
+        let target = Piece {
+            height,
+            ..piece(at.x(), at.y(), Owner::Master)
+        };
+        place(&mut b, &m, 3, target);
+        let rolls = vec![(1, 12, 6), (3, 12, 4)];
+        master(&mut b, &m, &Intent::Initiative { rolls });
+        let order = Order::Approach {
+            target: 3,
+            speed: 100,
+            jump: false,
+        };
+        let order = Intent::Order { piece: 1, order };
+        run(&mut b, &m, Role::Player(7), &order);
+        let shut = Intent::Door {
+            piece: Some(1),
+            wall: 1,
+            action: DoorAction::Close,
+        };
+        let v = view(&b, &m, None);
+        assert_eq!(ids(&v), [1, 3]);
+        let players = b.doors().players_map(&m).0;
+        let here = preview(&v, &players, Role::Player(7), &shut);
+        let there = validate(&b, &m, Role::Player(7), &shut).map(|e| kinds_of(&e));
+        (
+            here.unwrap_or_else(|why| bad(&format!("{why}"))),
+            there.unwrap_or_else(|why| bad(&format!("{why}"))),
+        )
+    };
+    let (here, there) = close(170);
+    assert_eq!(here, there);
+    assert_eq!(here.len(), 1, "{here:?}");
+    let (here, there) = close(60);
+    let order = Order::GoTo {
+        dest: at,
+        speed: 100,
+        jump: false,
+    };
+    assert_eq!(there[..1], here[..]);
+    assert_eq!(there[1..], [EventKind::Ordered { piece: 1, order }]);
+}
+
 /// A peça comum à vista não é olho do grupo na prévia: uma peça do Mestre, sem ser aliada, vê a porta do canto,
 /// mas o grupo continua sem vê-la. O servidor e a prévia cortam a rota no contato com a porta, em vez de recusá-la
 /// como se a peça fosse olho.
@@ -2370,17 +2431,65 @@ fn same_or_stops(
             const SLACK: i32 = 5;
             if let Some(EventKind::Bumped { piece, into, pos }) = y.last() {
                 let me = b.pieces().get(*piece).map_or(0, |q| q.radius);
-                let touching = match into {
+                let close = |at: Point| match into {
                     Bump::Piece(q) => b.pieces().get(*q).is_some_and(|q| {
-                        let d =
-                            f64::from(pos.x() - q.pos.x()).hypot(f64::from(pos.y() - q.pos.y()));
+                        let d = f64::from(at.x() - q.pos.x()).hypot(f64::from(at.y() - q.pos.y()));
                         d <= f64::from(me + q.radius + SLACK)
                     }),
                     Bump::Wall(w) => m.walls().get(*w).is_some_and(|w| {
-                        check_path(me + SLACK, &[*pos, *pos], &[*w], &[], &[]).is_err()
+                        check_path(me + SLACK, &[at, at], &[*w], &[], &[]).is_err()
                     }),
                 };
-                prop_assert!(touching, "{:?} {:?}", intent, y);
+                let touching = close(*pos);
+                // ou ela voltou pela rota até sair de cima de uma aliada, e para junto da aliada
+                let side = b.pieces().get(*piece).map(|q| q.side);
+                let by_ally = b.pieces().iter().any(|(id, q)| {
+                    let d = f64::from(pos.x() - q.pos.x()).hypot(f64::from(pos.y() - q.pos.y()));
+                    id != piece && Some(q.side) == side && d <= f64::from(me + q.radius + SLACK)
+                });
+                // ou o ponto inteiro perto do contato raspava um muro que a reta exata não toca, e ela para rente ao muro
+                let by_wall = check_path(me + 2, &[*pos, *pos], m.walls(), &[], &[]).is_err();
+                // ou a volta raspava o que o jogador vê: da parada até junto do que o esbarrou aponta, a reta a cada ponto
+                // inteiro da rota bate num muro ou numa peça à vista do outro lado, e nenhum deles servia
+                let seen = project(b, m, Audience::Players, None);
+                let shapes: Vec<centelha_grid::Shape> = seen
+                    .pieces
+                    .iter()
+                    .filter_map(|q| b.pieces().get(q.piece))
+                    .filter(|q| Some(q.side) != side && q.standing)
+                    .filter_map(|q| centelha_grid::Shape::circle(q.pos, q.radius).ok())
+                    .collect();
+                let refused_ahead = || {
+                    let (Some(EventKind::Moved { path, .. }), Intent::Move { route, .. }) =
+                        (y.first(), intent)
+                    else {
+                        return false;
+                    };
+                    let k = path.len() - 1;
+                    let (from, to) = (path[k - 1], route[k]);
+                    let (dx, dy) = (to.x() - from.x(), to.y() - from.y());
+                    let n = dx.abs().max(dy.abs());
+                    let at = |j: i32| {
+                        let step =
+                            |d: i32| (f64::from(d) * f64::from(j) / f64::from(n)).round() as i32;
+                        p(from.x() + step(dx), from.y() + step(dy))
+                    };
+                    let Some(stop) = (0..=n).rev().find(|&j| at(j) == *pos) else {
+                        return false;
+                    };
+                    let near = (stop + 1..=n).find(|&j| close(at(j)));
+                    near.is_some_and(|near| {
+                        (stop + 1..=near).all(|j| {
+                            check_path(me, &[from, at(j)], m.walls(), &shapes, &[]).is_err()
+                        })
+                    })
+                };
+                prop_assert!(
+                    touching || by_ally || by_wall || refused_ahead(),
+                    "{:?} {:?}",
+                    intent,
+                    y
+                );
             }
         }
         (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
@@ -2696,9 +2805,10 @@ fn the_removed_target_goes_to_the_mark() {
     assert_eq!(b.orders().get(1), None);
 }
 
-/// A peça do Mestre com ordem que para numa escondida não dá `esbarrou`: o aviso é só da peça do jogador.
+/// A peça do Mestre que o grupo vê e que para numa escondida dá o `esbarrou`: ela também para noutro lugar por algo que o
+/// grupo não vê. A que o grupo não vê não dá.
 #[test]
-fn the_master_piece_does_not_bump() {
+fn the_master_piece_in_sight_bumps() {
     let m = room();
     let mut b = Board::new(&m, Mode::Pgr);
     place(&mut b, &m, 1, piece(300, 800, Owner::Player(7)));
@@ -2708,7 +2818,10 @@ fn the_master_piece_does_not_bump() {
         &m,
         &Intent::PlaceHidden {
             piece: 4,
-            body: piece(200, 450, Owner::Master),
+            body: Piece {
+                side: 2,
+                ..piece(200, 450, Owner::Master)
+            },
         },
     );
     master(
@@ -2731,12 +2844,14 @@ fn the_master_piece_does_not_bump() {
         },
     );
     let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
-    assert_eq!(events.len(), 1, "{events:?}");
-    assert!(
-        b.pieces().get(3).is_some_and(|q| q.pos.x() < 160),
-        "{:?}",
-        b.pieces().get(3)
-    );
+    let pos = b.pieces().get(3).map_or_else(|| bad("peça"), |q| q.pos);
+    assert!(pos.x() < 160, "{pos:?}");
+    let bump = EventKind::Bumped {
+        piece: 3,
+        into: Bump::Piece(4),
+        pos,
+    };
+    assert_eq!(kinds_of(&events)[1..], [bump], "{events:?}");
 }
 
 fn to_mark_order() -> Order {
@@ -3138,11 +3253,20 @@ proptest! {
             }),
             _ => 0.0,
         };
+        // onde cada mundo para a peça sem as aliadas 1 e 2, que a fariam voltar de cima delas
+        let stop = |b: &Board| {
+            let mut b = b.clone();
+            for piece in [1, 2] {
+                master(&mut b, &m, &Intent::Remove { piece });
+            }
+            walk_20(&b, &m, &route)
+        };
+        let until = gone(&stop(&x));
         let bars = pts[1..].iter().any(|&g| {
             hidden_world(&[g]).is_some_and(|(_, w)| {
-                let alone = walk_20(&w, &m, &route);
+                let alone = stop(&w);
                 matches!(alone.as_deref(), Ok([.., EventKind::Bumped { .. }]))
-                    && gone(&alone) <= gone(&ox) + 2.0
+                    && gone(&alone) <= until + 2.0
             })
         });
         if !bars {
@@ -3182,7 +3306,8 @@ proptest! {
     /// A escondida rente no Tick, em pares de mundos (ADR 0018, item 11): a ordem da peça 1 bate numa escondida,
     /// a 5, e uma ou duas escondidas ficam rentes à reta antes dela, de um lado ou dos dois, de 0 a 1,2 cm de
     /// encostar. O fechamento do Tick sem elas e com elas dá os mesmos eventos, byte a byte, salvo quando uma delas
-    /// barra também (a divergência aceita, como na rota).
+    /// barra também (a divergência aceita, como na rota). A peça que para na 5 colada numa rente tem também o `esbarrou`
+    /// nela, só do Mestre.
     #[test]
     fn the_tick_grazed_hidden_changes_nothing(
         (ex, ey) in (30..480_i32, 130..970_i32),
@@ -3228,22 +3353,37 @@ proptest! {
                 })
                 .map_or(0.0, |q| f64::from(q.x() - 300).hypot(f64::from(q.y() - 450)))
         };
+        // onde cada mundo para a peça sem as aliadas 2 e 20, que a fariam recuar de cima delas
+        let stop = |b: &Board| {
+            let mut b = b.clone();
+            for piece in [2, 20] {
+                master(&mut b, &m, &Intent::Remove { piece });
+            }
+            tick_1(&b, &m, dest, 400)
+        };
+        let until = gone(&stop(&x));
         // a rente barra também quando, sozinha, ela para a peça antes do mundo vazio e até onde a 5 para (a colada
         // barra sem esbarrou: a peça já estava junto dela)
-        let free_run = hidden_world(&[]).map_or(0.0, |(_, w)| gone(&tick_1(&w, &m, dest, 400)));
+        let free_run = hidden_world(&[]).map_or(0.0, |(_, w)| gone(&stop(&w)));
         let bars = pts[1..].iter().any(|&g| {
             hidden_world(&[g]).is_some_and(|(_, w)| {
-                let events = tick_1(&w, &m, dest, 400);
+                let events = stop(&w);
                 let alone = gone(&events);
                 // ou barra no fim exato do passo do Tick: a mesma parada do mundo vazio, com o esbarrou nela
                 let bumped = events
                     .as_ref()
                     .is_ok_and(|v| v.iter().any(|k| matches!(k, EventKind::Bumped { .. })));
-                (alone < free_run || bumped) && alone <= gone(&ox) + 2.0
+                (alone < free_run || bumped) && alone <= until + 2.0
             })
         });
+        let beside = |r: Result<Vec<EventKind>, Refusal>| {
+            r.map(|mut v| {
+                v.retain(|k| !matches!(k, EventKind::Bumped { into: Bump::Piece(q), .. } if *q > 5));
+                v
+            })
+        };
         if !bars {
-            prop_assert_eq!(ox, oy, "{:?}", pts);
+            prop_assert_eq!(ox, beside(oy), "{:?}", pts);
         }
     }
 }
@@ -3668,8 +3808,9 @@ fn tick_end(b: &Board, m: &Map, dest: Point, speed: i32) -> (Point, Vec<Bump>) {
 fn the_glued_hidden_frees_the_tick() {
     let (m, b) = hidden_world(&[(350, 450)]).unwrap_or_else(|| bad("cena"));
     assert_eq!(tick_end(&b, &m, p(300, 560), 200), (p(300, 560), vec![]));
+    // a 20, em (150, 450), é aliada: a peça para encostada nela, onde a ordem manda
     let (end, bumps) = tick_end(&b, &m, p(200, 450), 200);
-    assert_eq!(end, p(202, 450));
+    assert_eq!(end, p(200, 450));
     assert!(!bumps.contains(&Bump::Piece(5)), "{bumps:?}");
     assert_eq!(tick_end(&b, &m, p(400, 450), 200), (p(300, 450), vec![]));
 }
@@ -4076,6 +4217,241 @@ fn the_bump_of_the_settling_and_the_fallen() {
         "{events:?}"
     );
     assert_eq!(b.pieces().get(2).map(|q| q.pos), Some(p(400, 750)));
+}
+
+/// Uma peça de uma cena do encontro: o número, onde está, se é do Mestre, se é escondida, a FAH, e aonde vai, com o passo.
+type Met = (u32, (i32, i32), bool, bool, u32, Option<((i32, i32), i32)>);
+
+/// Onde cada peça terminou.
+type Ends = Vec<(u32, Point)>;
+
+/// Fecha o Tick de uma cena do encontro: onde cada peça terminou, e quem esbarrou em quem.
+fn encounter(list: &[Met]) -> (Ends, Vec<(u32, u32)>) {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    for &(id, (x, y), master_owned, hidden, overhead_lift, _) in list {
+        let owner = if master_owned {
+            Owner::Master
+        } else {
+            Owner::Player(7)
+        };
+        let body = Piece {
+            overhead_lift,
+            ..piece(x, y, owner)
+        };
+        let intent = if hidden {
+            Intent::PlaceHidden { piece: id, body }
+        } else {
+            Intent::Place { piece: id, body }
+        };
+        master(&mut b, &m, &intent);
+    }
+    let rolls = list.iter().map(|&(id, ..)| (id, 12, 5)).collect();
+    master(&mut b, &m, &Intent::Initiative { rolls });
+    for &(piece, _, _, _, _, to) in list {
+        if let Some(((x, y), speed)) = to {
+            let order = Order::GoTo {
+                dest: p(x, y),
+                speed,
+                jump: false,
+            };
+            master(&mut b, &m, &Intent::Order { piece, order });
+        }
+    }
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    let ends: Ends = b.pieces().iter().map(|(&id, q)| (id, q.pos)).collect();
+    let bumps = events[1..].iter().map(|e| match e.kind {
+        EventKind::Bumped {
+            piece,
+            into: Bump::Piece(q),
+            pos,
+        } => {
+            assert!(ends.contains(&(piece, pos)), "{events:?}");
+            (piece, q)
+        }
+        _ => bad(&format!("{events:?}")),
+    });
+    let bumps = bumps.collect();
+    (ends, bumps)
+}
+
+/// A peça 1 e a escondida 5, inimigas, chegam juntas ao mesmo lugar, longe de encostar no fim. A que perde o lugar é a de
+/// menor FAH, e com FAH igual as duas recuam. O `esbarrou` sai quando a 1 perde ou recua, seja ela do jogador ou do
+/// Mestre à vista; se quem perde é a 5, a 1 fica onde queria, e não sai.
+#[test]
+fn the_bump_of_who_loses_the_place() {
+    for own in [false, true] {
+        for (lift, bumps) in [(5, vec![(1, 5)]), (10, vec![(1, 5)]), (15, vec![])] {
+            // a 9, do jogador, é quem vê a 1 quando ela é do Mestre
+            let (ends, got) = encounter(&[
+                (1, (300, 450), own, false, lift, Some(((300, 600), 150))),
+                (5, (100, 600), true, true, 10, Some(((300, 600), 200))),
+                (9, (300, 900), false, false, 10, None),
+            ]);
+            // aliadas não têm FAH: a de menor número fica com o lugar
+            let bumps = if own { vec![] } else { bumps };
+            assert_eq!(got, bumps, "{own} {lift} {ends:?}");
+            assert_eq!(ends[0].1 == p(300, 600), bumps.is_empty(), "{ends:?}");
+        }
+    }
+    // do Mestre à vista, e de número maior que o da escondida: perde o lugar para ela
+    let (ends, got) = encounter(&[
+        (1, (100, 600), true, true, 10, Some(((300, 600), 200))),
+        (5, (300, 450), true, false, 10, Some(((300, 600), 150))),
+        (9, (300, 900), false, false, 10, None),
+    ]);
+    assert_eq!(got, vec![(5, 1)], "{ends:?}");
+    // do Mestre, do outro lado da parede, sem ser escondida: o grupo não vê nenhuma das duas
+    let (ends, got) = encounter(&[
+        (1, (100, 600), false, false, 10, None),
+        (3, (700, 200), true, false, 10, Some(((860, 200), 200))),
+        (5, (850, 200), true, false, 10, None),
+    ]);
+    assert_eq!(ends[1], (3, p(798, 200)));
+    assert_eq!(got, vec![]);
+}
+
+/// A escondida que só ocupa o lugar: a 2 chega junto com a aliada 1, perde o lugar e iria para (300, 400), encostada
+/// nela. A 5, parada ali perto e fora do caminho, a manda para outro lado. Sem a 5 não há `esbarrou`, e com a 5 à vista
+/// também não.
+#[test]
+fn the_bump_of_the_taken_place() {
+    let scene = |fifth: Option<bool>| {
+        let mut list = vec![
+            (1, (351, 200), false, false, 10, Some(((351, 400), 250))),
+            (2, (151, 362), false, false, 10, Some(((351, 400), 250))),
+        ];
+        if let Some(hidden) = fifth {
+            list.push((5, (300, 448), true, hidden, 10, None));
+        }
+        let (ends, bumps) = encounter(&list);
+        (ends[1].1, bumps)
+    };
+    assert_eq!(scene(None), (p(300, 400), vec![]));
+    let (end, bumps) = scene(Some(true));
+    assert_ne!(end, p(300, 400));
+    assert_eq!(bumps, vec![(2, 5)]);
+    assert_eq!(scene(Some(false)), (end, vec![]));
+    // duas no mesmo lugar: se o grupo vê uma delas, a outra não mudou nada
+    for (seen, bumps) in [(false, vec![(2, 5), (2, 6)]), (true, vec![])] {
+        let (ends, got) = encounter(&[
+            (1, (351, 200), false, false, 10, Some(((351, 400), 250))),
+            (2, (151, 362), false, false, 10, Some(((351, 400), 250))),
+            (5, (318, 446), true, true, 10, None),
+            (6, (267, 436), true, !seen, 10, None),
+        ]);
+        assert_ne!(ends[1].1, p(300, 400));
+        assert_eq!(got, bumps, "{ends:?}");
+    }
+}
+
+/// As que terminam coladas, a menos de 1 cm de encostar, sem uma barrar a outra: a peça 1 e a escondida 5 chegam juntas a
+/// 0,6 cm uma da outra; e a 5, que perde o lugar para a 3, vai parar encostada na 1, que não tem ordem. No Tick seguinte a
+/// 5 segura a 1 como colada, sem outro aviso: por isso ele sai agora.
+#[test]
+fn the_bump_of_who_ends_glued() {
+    let (ends, bumps) = encounter(&[
+        (1, (300, 450), false, false, 10, Some(((300, 550), 100))),
+        (5, (200, 450), true, true, 10, Some(((250, 542), 105))),
+    ]);
+    assert_eq!(ends, vec![(1, p(300, 550)), (5, p(250, 542))]);
+    assert_eq!(bumps, vec![(1, 5)]);
+    let (ends, bumps) = encounter(&[
+        (1, (300, 450), false, false, 10, None),
+        (3, (351, 200), true, false, 10, Some(((351, 400), 250))),
+        (5, (151, 362), true, true, 10, Some(((351, 400), 250))),
+    ]);
+    assert_eq!(ends[0], (1, p(300, 450)));
+    assert_eq!(ends[2], (5, p(300, 400)));
+    assert_eq!(bumps, vec![(1, 5)]);
+}
+
+/// A peça do Mestre à vista do grupo, com ordem, que para na porta fechada que o grupo não vê dá o `esbarrou` nela.
+#[test]
+fn the_master_piece_in_sight_bumps_the_unseen_door() {
+    let (m, mut b) = nook_scene(true);
+    place(&mut b, &m, 4, piece(400, 55, Owner::Master));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(4, 12, 3)],
+        },
+    );
+    let order = Order::GoTo {
+        dest: p(100, 55),
+        speed: 300,
+        jump: false,
+    };
+    let seen = seen_now(&b, &m, Audience::Players);
+    assert!(seen.pieces.contains(&4) && !seen.doors.contains(&NOOK_DOOR));
+    for hidden in [false, true] {
+        let mut b = b.clone();
+        if hidden {
+            master(
+                &mut b,
+                &m,
+                &Intent::Hide {
+                    piece: 4,
+                    mark: false,
+                },
+            );
+        }
+        let order = order.clone();
+        master(&mut b, &m, &Intent::Order { piece: 4, order });
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let bump = EventKind::Bumped {
+            piece: 4,
+            into: Bump::Wall(NOOK_DOOR),
+            pos: p(230, 55),
+        };
+        let want = if hidden { vec![] } else { vec![bump] };
+        assert_eq!(kinds_of(&events)[1..], want, "{events:?}");
+        // encostada na porta desde o começo, à vista, e a porta não: sem outro
+        let seen = seen_now(&b, &m, Audience::Players);
+        assert!(seen.pieces.contains(&4) != hidden && !seen.doors.contains(&NOOK_DOOR));
+        let order = Order::GoTo {
+            dest: p(100, 55),
+            speed: 300,
+            jump: false,
+        };
+        master(&mut b, &m, &Intent::Order { piece: 4, order });
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        assert_eq!(events.len(), 1, "{events:?}");
+    }
+}
+
+/// A porta que o grupo não vê termina no eixo de outra, fechada e à vista. A peça 1 para do lado de cá da que vê, a menos
+/// de 2 cm da ponta da outra: a que está à vista a separa dela como um muro, e não sai `esbarrou`.
+#[test]
+fn the_door_in_sight_hides_the_end_of_the_other() {
+    let m = map_with(&format!(
+        r#"{WALLS}, {{"de": [0, 100], "ate": [150, 100], "espessura": 10, "tapa": true}},
+        {{"de": [150, 100], "ate": [300, 100], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": false, "quem_abre": "todos"}},
+        {{"de": [200, 0], "ate": [200, 100], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": false, "quem_abre": "todos"}}"#
+    ));
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(200, 300, Owner::Player(7)));
+    master(
+        &mut b,
+        &m,
+        &Intent::Initiative {
+            rolls: vec![(1, 12, 6)],
+        },
+    );
+    let doors = seen_now(&b, &m, Audience::Players).doors;
+    assert!(doors.contains(&5) && !doors.contains(&6), "{doors:?}");
+    let order = Order::GoTo {
+        dest: p(200, 131),
+        speed: 200,
+        jump: false,
+    };
+    master(&mut b, &m, &Intent::Order { piece: 1, order });
+    let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(200, 131)));
+    assert_eq!(events.len(), 1, "{events:?}");
 }
 
 /// Quem é o esbarrado, em três cenas, cada uma com a peça 1 do jogador andando e peças escondidas do Mestre:
@@ -4508,6 +4884,7 @@ proptest! {
         (sx, sy) in (30..970_i32, 30..970_i32),
         others in prop::collection::vec((0..3_u8, 0..1_000_i32, 30..970_i32, prop_oneof![50..400_i32, 400..=REACH_MAX]), 12),
         apart in any::<bool>(),
+        third in prop::option::of((30..480_i32, 30..970_i32, 50..400_i32)),
     ) {
         let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
         // as peças que só o B tem também estão na luta, para o Mestre poder mandá-las andar
@@ -4535,6 +4912,13 @@ proptest! {
                 }
             }
         }
+        // a 3, do Mestre e à vista do grupo, também anda, igual nos dois
+        if let Some((x, y, speed)) = third {
+            let order = Order::GoTo { dest: p(x, y), speed, jump: false };
+            let intent = Intent::Order { piece: 3, order };
+            run(&mut a, &m, Role::Master, &intent);
+            run(&mut b, &m, Role::Master, &intent);
+        }
         // as peças a mais do B são as de número 5 em diante, até antes da 20 do jogador
         let only_b = |id: u32| (5..20).contains(&id);
         let strip = |v: &View| View {
@@ -4550,14 +4934,12 @@ proptest! {
         // as peças que só o B tem também recebem ordens do Mestre: as escondidas do lado do grupo, que podem barrá-lo, e
         // as do outro lado da parede com a porta fechada, que não têm como. Metade das vezes só as de lá andam (`apart`), e
         // aí o grupo termina no mesmo lugar. O grupo não sabe de nenhuma
-        let mut beside = 0;
         for (k, &(x0, _, hidden)) in extra.iter().enumerate() {
             let id = 5 + u32::try_from(k).unwrap_or(0);
             let (kind, x, y, speed) = others[k];
             if kind == 0 || (hidden && apart) || !(hidden || (x0 > 500 && !open)) {
                 continue;
             }
-            beside += u32::from(hidden);
             let x = if hidden { 30 + x % 440 } else { 530 + x % 440 };
             let order = Order::GoTo { dest: p(x, y), speed, jump: false };
             run(&mut b, &m, Role::Master, &Intent::Order { piece: id, order });
@@ -4652,25 +5034,28 @@ proptest! {
             dx * dx + dy * dy
         };
         for &id in &moved {
-            let most = i64::from(orders[usize::from(id == 2)].4) + 104;
+            let speed = match (id, third) {
+                (3, Some((_, _, speed))) => speed,
+                _ => orders[usize::from(id == 2)].4,
+            };
+            let most = i64::from(speed) + 104;
             for end in [place(&a, id), place(&b, id)].into_iter().flatten() {
                 let start = before.get(id).map_or(end, |q| q.pos);
                 prop_assert!(apart_by(start, end) <= most * most, "{}: {:?} a {:?}", id, start, end);
             }
         }
-        // sem esbarrou numa peça a mais, o lugar só muda no assentamento: uma escondida, parada ou andando, está a até
-        // 2 cm de uma das que mudaram, no lugar dela de um dos dois mundos. Com duas escondidas ou mais andando, uma pode
-        // afastar a outra depois, e aí só fica a prova de que há uma escondida do lado do grupo
-        if !moved.is_empty() && bumped.is_empty() {
-            prop_assert!(extra.iter().any(|e| e.2), "{:?} {:?} {:?}", moved, ea, eb);
-            let touching = moved.iter().any(|&id| {
-                b.pieces().iter().filter(|(q, _)| only_b(**q)).any(|(_, h)| {
-                    [place(&a, id), place(&b, id)].into_iter().flatten().any(|p| apart_by(p, h.pos) <= 52 * 52)
-                })
-            });
-            prop_assert!(touching || beside > 1, "{:?} {:?} {:?}", moved, ea, eb);
-        }
-        if moved.is_empty() {
+        // e só com um esbarrou numa peça a mais, no mesmo Tick. A 3 que saiu da vista e anda é, ela também, uma que o
+        // grupo não vê: se uma a mais a segura longe do grupo, não há encontro a avisar
+        let same = moved.is_empty();
+        // nem na que já começou colada: o Mestre pôs a 3 junto da escondida
+        let radii = |x: &Piece, y: &Piece| i64::from(x.radius + y.radius + 1);
+        moved.retain(|&id| {
+            let glued = |q: &Piece| before.iter().any(|(&o, e)| only_b(o) && apart_by(e.pos, q.pos) < radii(e, q).pow(2));
+            !before.get(id).is_some_and(glued)
+        });
+        let roams = b.pieces().contains(3) && movers.contains(&3) && !pb.pieces.iter().any(|q| q.piece == 3);
+        prop_assert!(moved.is_empty() || !bumped.is_empty() || roams, "{:?} {:?} {:?}", moved, ea, eb);
+        if same {
             prop_assert_eq!(&vlean, &va);
         }
     }
@@ -5042,6 +5427,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::TooMany
             | Refusal::BadPiece
             | Refusal::Occupied
+            | Refusal::OnAlly
             | Refusal::Moved
             | Refusal::BadRoute
             | Refusal::InCombat
@@ -5386,4 +5772,285 @@ fn the_hidden_behind_a_wall_changes_nothing() {
         }
     }
     assert!(pairs > 250, "{pairs}");
+}
+
+// O que a ficha muda na peça do Mestre, em dois mundos.
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// Dois tabuleiros que só diferem no que a ficha muda numa peça do Mestre, menos o raio (a altura, o apoio, o alcance,
+    /// os passos, a FAH e as chaves), dão ao grupo a mesma vista, o mesmo hash, o mesmo texto e o mesmo lote: com a
+    /// peça à vista, de pé ou caída, aliada sem as intenções ou não, ao pôr, ao andar no Tick e ao sair da vista. A
+    /// peça inteira é desmontada campo a campo: um campo novo no `Piece` não compila aqui sem entrar na conta.
+    #[test]
+    fn the_sheet_of_the_master_piece_does_not_show(
+        (height, reach, lift) in (1..3_000_i32, 0..3_000_i32, 0..5_000_u32),
+        support in prop::sample::select(vec![Support::Biped, Support::Quadruped, Support::Other]),
+        (movement_cm, dash_cm, run_cm) in (300..2_000_i32, 0..3_000_i32, 0..5_000_i32),
+        key in prop::option::of((0..10_i32, 0..10_i32, 0..10_i32)),
+        standing in any::<bool>(),
+        ally in any::<bool>(),
+        (dx, dy) in (-60..60_i32, -60..60_i32),
+    ) {
+        let m = room();
+        let plain = Piece { standing, ..piece(300, 700, Owner::Master) };
+        let Piece {
+            pos, radius, facing, standing, side, owner,
+            overhead_lift: _, reach: _, height: _, support: _, pace: _, key: _,
+        } = plain;
+        let other = Piece {
+            pos, radius, facing, standing, side, owner,
+            overhead_lift: lift,
+            reach,
+            height,
+            support,
+            pace: Pace { movement_cm, dash_cm, run_cm },
+            key: key.map(|(wits, alertness, dexterity)| DeclareKey { initiative: 0, wits, alertness, dexterity, roll: 0 }),
+        };
+        let mut worlds = [plain, other].map(|body| {
+            let mut b = Board::new(&m, Mode::Pgr);
+            place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+            (b, body, None::<View>)
+        });
+        let mut steps = vec![None];
+        if ally {
+            steps.push(Some(Intent::Ally { piece: 3, shows_intents: false }));
+        }
+        let rolls = vec![(1, 9, 0), (3, 9, 0)];
+        steps.push(Some(Intent::Initiative { rolls }));
+        if standing {
+            let order = Order::GoTo { dest: p(300 + dx, 700 + dy), speed: 200, jump: false };
+            steps.push(Some(Intent::Order { piece: 3, order }));
+        }
+        steps.push(Some(Intent::CloseTick));
+        steps.push(Some(Intent::Hide { piece: 3, mark: true }));
+        for step in steps {
+            let [a, b] = worlds.each_mut().map(|(board, body, before)| {
+                let intent = step.clone().unwrap_or(Intent::Place { piece: 3, body: *body });
+                let events = validate(board, &m, Role::Master, &intent)
+                    .unwrap_or_else(|why| bad(&format!("{intent:?}: {why}")));
+                for e in &events {
+                    apply(board, &m, e).unwrap_or_else(|why| bad(&format!("{e:?}: {why}")));
+                }
+                let (batch, now) = filter(before.as_ref(), board, &m, Audience::Players, &events);
+                *before = Some(now.clone());
+                (batch, view_to_json(&now), now.hash(), now)
+            });
+            prop_assert_eq!(a, b, "{:?}", step);
+        }
+    }
+}
+
+/// O aliado que mostra as intenções segue com a altura e o apoio certos.
+#[test]
+fn the_ally_with_intents_keeps_its_height() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(300, 450, Owner::Player(7)));
+    let tall = Piece {
+        height: 230,
+        support: Support::Quadruped,
+        ..piece(300, 700, Owner::Master)
+    };
+    place(&mut b, &m, 3, tall);
+    let said = |b: &Board| {
+        let v = view(b, &m, None);
+        let q = v.pieces.iter().find(|q| q.piece == 3);
+        q.map(|q| (q.height, q.support))
+    };
+    assert_eq!(said(&b), Some((170, Support::Biped)));
+    for (shows_intents, expected) in [
+        (false, (170, Support::Biped)),
+        (true, (230, Support::Quadruped)),
+    ] {
+        master(
+            &mut b,
+            &m,
+            &Intent::Ally {
+                piece: 3,
+                shows_intents,
+            },
+        );
+        assert_eq!(said(&b), Some(expected));
+    }
+}
+
+/// O mundo da aliada: a peça 1 em (100, 450) e a aliada 2 em (300, 450), as duas do jogador 7, e as escondidas dadas, com o
+/// lado de cada uma.
+fn ally_world(hidden: &[(i32, i32, u32)]) -> (Map, Board) {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(100, 450, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(300, 450, Owner::Player(7)));
+    for (id, &(x, y, side)) in (5..).zip(hidden) {
+        let body = Piece {
+            side,
+            ..piece(x, y, Owner::Master)
+        };
+        master(&mut b, &m, &Intent::PlaceHidden { piece: id, body });
+    }
+    (m, b)
+}
+
+/// A resposta à rota da peça 1 pelos pontos dados: onde ela termina, e em quem esbarrou.
+fn route_end(
+    m: &Map,
+    b: &Board,
+    role: Role,
+    points: &[Point],
+) -> Result<(Point, Option<Bump>), Refusal> {
+    let from = p(100, 450);
+    let route = [&[from], points].concat();
+    let intent = Intent::Move {
+        piece: 1,
+        route,
+        expect: from,
+    };
+    let kinds = validate(b, m, role, &intent)?.into_iter().map(|e| e.kind);
+    Ok(kinds.fold((from, None), |(end, into), k| match k {
+        EventKind::Moved { path, .. } => (path.last().copied().unwrap_or(end), into),
+        EventKind::Bumped { into, pos, .. } => (pos, Some(into)),
+        _ => (end, into),
+    }))
+}
+
+/// O livro (combate, Atravessar o espaço de outra criatura): a rota atravessa a aliada de pé, e não termina sobre ela. A
+/// aliada é a do mesmo lado: a peça do Mestre marcada aliada, mas de outro lado, barra.
+#[test]
+fn the_route_crosses_the_ally_and_does_not_stop_on_it() {
+    let (m, b) = ally_world(&[]);
+    for role in [Role::Player(7), Role::Master] {
+        let end = |to: &[Point]| route_end(&m, &b, role, to);
+        assert_eq!(end(&[p(400, 450)]), Ok((p(400, 450), None)));
+        // encostada vale; um centímetro para dentro, não, de um lado e do outro
+        for x in [250, 350] {
+            assert_eq!(end(&[p(x, 450)]), Ok((p(x, 450), None)));
+        }
+        for x in [251, 300, 349] {
+            assert_eq!(end(&[p(x, 450)]), Err(Refusal::OnAlly), "{x}");
+        }
+        // o ponto do meio da rota não é parada
+        assert!(end(&[p(300, 450), p(300, 600)]).is_ok());
+        // o muro vem antes
+        let wall = [p(700, 200), p(700, 450), p(300, 450)];
+        assert_eq!(end(&wall), Err(Refusal::Blocked { segment: 0 }));
+    }
+    assert_eq!(wire::refusal_code(&Refusal::OnAlly), "sobre_aliado");
+    // a prévia dá o mesmo
+    let (players, view) = (b.doors().players_map(&m).0, view(&b, &m, None));
+    let ours = |to: Point| {
+        let intent = Intent::Move {
+            piece: 1,
+            route: vec![p(100, 450), to],
+            expect: p(100, 450),
+        };
+        preview(&view, &players, Role::Player(7), &intent).map(|k| k.len())
+    };
+    assert_eq!(ours(p(400, 450)), Ok(1));
+    assert_eq!(ours(p(300, 450)), Err(Refusal::OnAlly));
+    // marcada aliada, do outro lado
+    let mut b = Board::new(&m, Mode::Pgr);
+    place(&mut b, &m, 1, piece(100, 450, Owner::Player(7)));
+    place(&mut b, &m, 2, piece(300, 450, Owner::Master));
+    let ally = Intent::Ally {
+        piece: 2,
+        shows_intents: true,
+    };
+    master(&mut b, &m, &ally);
+    assert_eq!(
+        route_end(&m, &b, Role::Player(7), &[p(400, 450)]),
+        Err(Refusal::Blocked { segment: 0 })
+    );
+}
+
+/// A aliada que o grupo não vê: atravessá-la é igual a ela não existir, e terminar sobre ela faz a peça parar antes, com
+/// o `esbarrou`.
+#[test]
+fn the_unseen_ally_only_matters_where_the_route_ends() {
+    let me = Role::Player(7);
+    let (m, a) = ally_world(&[]);
+    let (_, b) = ally_world(&[(200, 600, 0)]);
+    for to in [
+        vec![p(200, 750)],
+        vec![p(200, 600), p(350, 750)],
+        vec![p(200, 550)],
+    ] {
+        let from = [p(200, 450)];
+        let route = [&from[..], &to].concat();
+        assert_eq!(route_end(&m, &a, me, &route), route_end(&m, &b, me, &route));
+    }
+    let on = [p(200, 450), p(200, 600)];
+    assert_eq!(route_end(&m, &a, me, &on), Ok((p(200, 600), None)));
+    let stop = Ok((p(200, 548), Some(Bump::Piece(5))));
+    assert_eq!(route_end(&m, &b, me, &on), stop);
+}
+
+/// A inimiga que o grupo não vê corta a rota em cima de uma aliada: a peça volta pela rota, também pela dobra, até o
+/// último ponto livre. Onde ela para não diz onde a escondida está.
+#[test]
+fn the_cut_on_an_ally_goes_back_along_the_route() {
+    let me = Role::Player(7);
+    for x in [360, 370, 390, 400] {
+        let (m, b) = ally_world(&[(x, 450, 1)]);
+        let stop = Ok((p(248, 450), Some(Bump::Piece(5))));
+        assert_eq!(route_end(&m, &b, me, &[p(450, 450)]), stop, "{x}");
+    }
+    // cortada já fora da aliada, ela para onde pararia
+    let (m, b) = ally_world(&[(420, 450, 1)]);
+    let stop = Ok((p(368, 450), Some(Bump::Piece(5))));
+    assert_eq!(route_end(&m, &b, me, &[p(450, 450)]), stop);
+    // a dobra fica em cima da aliada: volta por ela, para o trecho de antes
+    let (m, b) = ally_world(&[(300, 510, 1)]);
+    let bend = [p(280, 450), p(280, 700)];
+    let stop = Ok((p(248, 450), Some(Bump::Piece(5))));
+    assert_eq!(route_end(&m, &b, me, &bend), stop);
+    // duas aliadas em fila, a primeira escondida: volta para antes das duas, e o esbarrou é nela, que a fez parar ali
+    let (m, b) = ally_world(&[(240, 450, 0), (370, 450, 1)]);
+    let stop = Ok((p(188, 450), Some(Bump::Piece(5))));
+    assert_eq!(route_end(&m, &b, me, &[p(450, 450)]), stop);
+    // com a escondida sempre junto da que o grupo vê, ela não muda a volta, e o esbarrou segue na que cortou a rota
+    let (m, b) = ally_world(&[(320, 496, 0), (370, 450, 1)]);
+    let stop = Ok((p(248, 450), Some(Bump::Piece(6))));
+    assert_eq!(route_end(&m, &b, me, &[p(450, 450)]), stop);
+}
+
+/// A inimiga escondida a 1 cm exato de encostar no caminho não barra, e também não muda onde a peça para ao recuar de cima
+/// da aliada, no Tick e na rota.
+#[test]
+fn the_grazed_foe_does_not_change_the_step_back() {
+    let ends = |hidden: &[(i32, i32, u32)]| {
+        let (m, b) = ally_world(hidden);
+        let cut = route_end(&m, &b, Role::Player(7), &[p(450, 450)]);
+        let mut t = b.clone();
+        let rolls = vec![(1, 12, 6)];
+        master(&mut t, &m, &Intent::Initiative { rolls });
+        (tick_end(&t, &m, p(300, 450), 600), cut)
+    };
+    let foe = (370, 450, 1);
+    let cut = Ok((p(248, 450), Some(Bump::Piece(5))));
+    assert_eq!(ends(&[]).0, (p(248, 450), vec![]));
+    assert_eq!(ends(&[foe]).1, cut);
+    for x in [230, 248, 260] {
+        assert_eq!(ends(&[(x, 501, 1)]).0, (p(248, 450), vec![]), "{x}");
+        assert_eq!(ends(&[foe, (x, 501, 1)]).1, cut, "{x}");
+    }
+}
+
+/// No Tick, a escondida que faz a peça recuar para fora de uma aliada é dita ao Mestre: a inimiga que barra em cima da
+/// aliada, e a aliada escondida sobre a qual ela terminaria. A aliada escondida que ela só atravessa não diz nada.
+#[test]
+fn the_step_back_by_the_unseen_is_told() {
+    let end = |hidden: &[(i32, i32, u32)], x: i32| {
+        let (m, mut b) = ally_world(hidden);
+        let rolls = vec![(1, 12, 6)];
+        master(&mut b, &m, &Intent::Initiative { rolls });
+        tick_end(&b, &m, p(x, 450), 600)
+    };
+    assert_eq!(end(&[], 350), (p(350, 450), vec![]));
+    let bump = vec![Bump::Piece(5)];
+    assert_eq!(end(&[(370, 450, 1)], 350), (p(248, 450), bump.clone()));
+    assert_eq!(end(&[(200, 450, 0)], 350), (p(350, 450), vec![]));
+    assert_eq!(end(&[(380, 450, 0)], 350), (p(248, 450), bump));
+    // sobre a aliada que o grupo vê, sem escondida: ninguém a avisar
+    assert_eq!(end(&[], 300), (p(248, 450), vec![]));
 }
