@@ -308,9 +308,13 @@ function addRoutes(fakeAuth) {
     c.mostrado = nome === null ? null : { nome, desde: '2026-12-23T12:30:00+00:00' };
     return { json: c.mostrado };
   });
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_da_mesa', ({ session }) => (session
-    ? { json: [{ id: COMBAT(1), nome: 'A <i>travessia</i>', desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: 'A torre', desde: '2026-12-21T12:30:00+00:00', encerrado: true }] }
-    : denied));
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_da_mesa', ({ entry, session }) => {
+    if (!session) return denied;
+    const { p_mesa: table } = JSON.parse(entry.body);
+    if (table === MASTER_TABLE) return { json: [] };
+    if (table !== PLAYER_TABLE) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
+    return { json: [{ id: COMBAT(1), nome: LONG_NAME, desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: `Z${LONG_NAME.slice(1)}`, desde: '2026-12-21T12:30:00+00:00', encerrado: true }] };
+  });
   // o Grupo: os colegas vistos por fora, o resumo gravado
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
     ? { json: [{ id: 'p2-g9', nome: 'Colega', conceito: null, dono_id: 'outra-pessoa', imagem_path: null, nivel: 'fisico', dados: { forca: 2, destreza: 3, vigor: 1, aparencia: 2, raca: 'elfo' }, extra: { pv: 14 } }] }
@@ -593,7 +597,8 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   // os combates que o Mestre mostrou: o nome dado, o link da página do jogador e nenhum botão
   await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 2", 10000).catch(() => problem('a lista dos combates do grupo não chegou'));
   const seen = await ev(page, "[...document.querySelectorAll('#combates [data-combate]')].map((li) => [li.querySelector('b').textContent, li.querySelector('a').getAttribute('href'), li.querySelector('.cb-quando').textContent.endsWith(', encerrado'), li.querySelectorAll('button').length])");
-  if (JSON.stringify(seen) !== JSON.stringify([['A <i>travessia</i>', `${base}mesa/jogador/?id=${COMBAT(1)}`, false, 0], ['A torre', `${base}mesa/jogador/?id=${COMBAT(3)}`, true, 0]])) problem(`os combates do grupo: ${JSON.stringify(seen)}`);
+  if (JSON.stringify(seen) !== JSON.stringify([[LONG_NAME, `${base}mesa/jogador/?id=${COMBAT(1)}`, false, 0], [`Z${LONG_NAME.slice(1)}`, `${base}mesa/jogador/?id=${COMBAT(3)}`, true, 0]])) problem(`os combates do grupo: ${JSON.stringify(seen)}`);
+  await combatsFit(page, ev, problem, 'na aba Grupo');
   // nem de passagem pelo Escudo ele pede os combates do Mestre
   const asked = calls.slice(before).filter((c) => /grid_(combates_do_mestre|encerrar_|mostrar_)/.test(c.path)).map((c) => c.path);
   if (asked.length) problem(`o jogador pediu os combates do Mestre: ${asked}`);
@@ -640,6 +645,16 @@ const COMBATS = [
   { id: COMBAT(2), mapa: { id: 'm2', nome: 'Sala' }, sistema: 'pgr', criado_em: '2026-12-22T11:00:00+00:00', encerrado_em: null, mostrado: null, meu: false },
   { id: COMBAT(3), mapa: { id: 'm3', nome: 'Torre' }, sistema: 'pgr', criado_em: '2026-12-21T11:00:00+00:00', encerrado_em: '2026-12-21T13:00:00+00:00', mostrado: null, meu: true },
 ];
+/** Um nome no teto do banco (80 letras), com HTML e sem um espaço onde quebrar. */
+const LONG_NAME = `A<i>travessia</i>${'M'.repeat(63)}`;
+/** No telefone (375 px), nada da lista dos combates passa da tela. A largura é a pedida: a da janela cresce com o que transborda. */
+async function combatsFit(page, ev, problem, where) {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+  await new Promise((ok) => setTimeout(ok, 200));
+  const wide = await ev(page, "[...document.querySelectorAll('#combates *')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > 376 || r.left < -1; }).map((e) => `${e.tagName} ${e.textContent.slice(0, 30)}`)");
+  if (wide.length) problem(`no telefone, a lista dos combates ${where} passa da tela: ${JSON.stringify(wide)}`);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+}
 let combatsDown = false;
 let combatsFull = false;
 /** Enquanto houver, o encerrar não responde. */
@@ -741,14 +756,19 @@ async function checkCombats({ page, ev, press: tap, problem, calls, waitUntil, b
   await says('Os jogadores veem o combate como A <i>travessia</i>.');
   if (!(await page.waitFor(`document.querySelector('[data-combate="${COMBAT(1)}"] .cb-visto b')?.textContent === 'A <i>travessia</i>'`, 5000).then(() => true, () => false))) problem('a linha não diz como os jogadores veem o combate');
   if ((await focused()) !== `${COMBAT(1)},mostrar`) problem(`depois de mostrar, o foco está em ${await focused()}`);
+  // a linha mais larga: o nome no teto do banco e todos os botões de quem conduz
+  await press(page, button(1, 'mostrar'));
+  await dialogOpen(page);
+  await ev(page, `(() => { document.querySelector('dialog.ui-dlg[open] [name=v]').value = ${JSON.stringify(LONG_NAME)}; })()`);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await says(`Os jogadores veem o combate como ${LONG_NAME}.`);
+  if (!(await page.waitFor(`document.querySelector('[data-combate="${COMBAT(1)}"] .cb-visto b')?.textContent === ${JSON.stringify(LONG_NAME)}`, 5000).then(() => true, () => false))) problem('a linha não trocou o nome');
+  const acts = (await list()).find((c) => c.id === COMBAT(1)).atos;
+  if (acts !== 'link,mostrar,tirar,encerrar') problem(`os botões do combate mostrado: ${acts}`);
+  await combatsFit(page, ev, problem, 'no Escudo');
   await press(page, button(1, 'tirar'));
   if (!(await page.waitFor(`!document.querySelector('[data-combate="${COMBAT(1)}"] [data-ato="tirar"]')`, 5000).then(() => true, () => false))) problem('tirar da lista não mudou a linha');
-  if (JSON.stringify(shows()) !== JSON.stringify(['A <i>travessia</i>', null])) problem(`os pedidos de mostrar: ${JSON.stringify(shows())}`);
-  // no telefone, nada passa da largura
-  await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
-  await new Promise((ok) => setTimeout(ok, 200));
-  if (await ev(page, "[...document.querySelectorAll('#combates *')].some((e) => e.getBoundingClientRect().right > innerWidth + 1)")) problem('no telefone, a lista dos combates passa da tela');
-  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+  if (JSON.stringify(shows()) !== JSON.stringify(['A <i>travessia</i>', LONG_NAME, null])) problem(`os pedidos de mostrar: ${JSON.stringify(shows())}`);
 }
 
 async function checkShield({ page, ev, press, problem, calls, waitUntil, base }) {

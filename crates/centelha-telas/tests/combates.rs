@@ -583,6 +583,9 @@ fn the_group_sees_only_the_name_the_master_gave() {
     );
     assert!(html.contains("A &lt;b&gt;ponte") && !html.contains("data-ato"));
     assert!(!row(&html, "a").contains("encerrado") && row(&html, "b").contains("encerrado"));
+    // o leitor de tela ouve a data e o estado: dois combates podem ter o mesmo nome
+    assert!(row(&html, "a").contains("aria-label=\"Abrir: A &lt;b&gt;ponte, desde s\""));
+    assert!(row(&html, "b").contains("aria-label=\"Abrir: Torre, desde s, encerrado\""));
     assert!(shared_html(&[], &|d| d.to_owned(), BASE).contains("ainda não mostrou"));
 
     let g = Group(RefCell::new(VecDeque::from([

@@ -230,6 +230,14 @@ mod tests {
                 .contains("não é você quem o conduz")
         );
         assert_eq!(
+            combats_error_text(&http(Some("PT409"), "combate_encerrado")),
+            "Este combate está encerrado: reabra-o antes de mostrar."
+        );
+        assert_eq!(
+            combats_error_text(&http(Some("23514"), "violates check constraint")),
+            "O nome tem de ter de 1 a 80 letras, sem quebra de linha."
+        );
+        assert_eq!(
             combats_error_text(&http(None, "outra coisa")),
             "O servidor não aceitou: outra coisa"
         );
@@ -252,6 +260,61 @@ mod tests {
         assert_eq!(
             (rows[0].ended.is_none(), rows[1].ended.is_some()),
             (true, true)
+        );
+        assert_eq!(rows[0].shown, None);
+        assert_eq!(rows[1].shown.as_ref().map(|s| s.name.as_str()), Some("x"));
+    }
+
+    #[test]
+    fn a_shared_row_reads_with_and_without_the_end() {
+        let rows: Vec<SharedCombat> = serde_json::from_value(json!([
+            { "id": "a", "nome": "A travessia", "desde": "2026-12-23T12:30:00+00:00", "encerrado": true },
+            { "id": "b", "nome": "A torre", "desde": "2026-12-21T12:30:00+00:00" },
+        ]))
+        .unwrap();
+        let one = |id: &str, name: &str, since: &str, ended| SharedCombat {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            since: since.to_owned(),
+            ended,
+        };
+        assert_eq!(
+            rows,
+            [
+                one("a", "A travessia", "2026-12-23T12:30:00+00:00", true),
+                one("b", "A torre", "2026-12-21T12:30:00+00:00", false),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_requests_carry_the_arguments_the_bank_names() {
+        let config = crate::config::Config::new("https://exemplo.invalid", "chave-de-teste");
+        let sent = |m: Mutation| {
+            let r = m.request(&config, &Session::new("token-de-teste"));
+            let name = r.url.rsplit('/').next().unwrap_or_default().to_owned();
+            let body: serde_json::Value = serde_json::from_str(&r.body.unwrap()).unwrap();
+            (name, body)
+        };
+        let show = "grid_mostrar_combate".to_owned();
+        assert_eq!(
+            sent(show_combat_mutation("c1", Some("A travessia"))),
+            (
+                show.clone(),
+                json!({ "p_combate": "c1", "p_nome": "A travessia" })
+            )
+        );
+        // tirar da lista é o nome nulo, e não a falta dele: sem o argumento, o banco não acha a função
+        assert_eq!(
+            sent(show_combat_mutation("c1", None)),
+            (show, json!({ "p_combate": "c1", "p_nome": null }))
+        );
+        assert_eq!(
+            sent(shared_combats_mutation("m1")),
+            (
+                "grid_combates_da_mesa".to_owned(),
+                json!({ "p_mesa": "m1" })
+            )
         );
     }
 }

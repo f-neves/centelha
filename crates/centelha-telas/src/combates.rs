@@ -1,4 +1,5 @@
-//! Os combates da mesa no Escudo do mestre (tarefa 145, F6a): achar, abrir, encerrar e reabrir. Só há no site em Rust.
+//! Os combates da mesa: no Escudo do mestre (tarefa 145, F6a), achar, abrir, encerrar, reabrir e mostrar aos jogadores; na
+//! aba Grupo (F6b), a lista do que o Mestre mostrou ([`show_shared`]). Só há no site em Rust.
 //!
 //! A lista é do banco (`centelha-supabase`, `table_combats`), de qualquer Mestre da mesa. Só quem abriu um combate o conduz:
 //! é dele o link da tela do Mestre e os botões de encerrar e reabrir; o segundo Mestre vê o combate e o link dos jogadores.
@@ -214,7 +215,7 @@ pub fn shared_html(rows: &[SharedCombat], date: &dyn Fn(&str) -> String, base: &
             let since = escape(&date(&c.since));
             let state = if c.ended { ", encerrado" } else { "" };
             format!(
-                "<li class=\"cb-combate\" data-combate=\"{}\"><span class=\"cb-quem\"><b>{name}</b> <span class=\"cb-quando\">desde {since}{state}</span></span><span class=\"bloco-acoes\"><a class=\"btn mini\" href=\"{}\" aria-label=\"Abrir: {name}{state}\">Abrir</a></span></li>",
+                "<li class=\"cb-combate\" data-combate=\"{}\"><span class=\"cb-quem\"><b>{name}</b> <span class=\"cb-quando\">desde {since}{state}</span></span><span class=\"bloco-acoes\"><a class=\"btn mini\" href=\"{}\" aria-label=\"Abrir: {name}, desde {since}{state}\">Abrir</a></span></li>",
                 escape(&c.id),
                 escape(&player_href(base, &c.id)),
             )
