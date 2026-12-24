@@ -643,7 +643,8 @@ async function checkCombats({ page, ev, press, problem, calls, waitUntil, base, 
   if (!(await dialogOpen(page))) problem('Encerrar não perguntou');
   if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg').textContent")).includes('Ponte <b>velha</b>')) problem('a pergunta não diz de que combate é');
   await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
-  await page.waitFor("!document.querySelector('dialog.ui-dlg[open]')", 5000).catch(() => problem('a pergunta não fechou'));
+  // a janela fecha na hora, e o fluxo dela só acaba no evento `close`, que numa aba sem quadro demora: aí ela sai da página
+  await page.waitFor("!document.querySelector('dialog.ui-dlg')", 5000).catch(() => problem('a pergunta não fechou'));
   await new Promise((ok) => setTimeout(ok, 150));
   if (ends().length || (await said())) problem('desistir de encerrar mandou algo');
   // encerrar: o combate desce, a parte recolhida abre, e o foco vai ao Reabrir
