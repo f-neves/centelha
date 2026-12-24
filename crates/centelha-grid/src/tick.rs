@@ -204,6 +204,21 @@ struct Leg {
 }
 
 impl Leg {
+    /// O custo dos primeiros `walked` milésimos do trecho.
+    fn paid(&self, walked: u64) -> u64 {
+        let mut left = walked;
+        let mut paid: u64 = 0;
+        for &(len, cost, _) in &self.pieces {
+            if left < len {
+                let part = u128::from(cost) * u128::from(left) / u128::from(len);
+                return paid.saturating_add(u64::try_from(part).unwrap_or(cost));
+            }
+            left -= len;
+            paid = paid.saturating_add(cost);
+        }
+        paid
+    }
+
     /// Põe um degrau de custo `cost` depois de `at` milésimos andados, cortando ao meio o pedaço em que ele cai.
     fn insert_step(&mut self, at: u64, cost: u64) {
         let mut before: u64 = 0;
@@ -602,6 +617,59 @@ impl Track {
         let i = self.leg_at(spent);
         let mut out: Vec<Point> = self.points.iter().take(i + 1).copied().collect();
         out.push(self.at_cost(spent));
+        out
+    }
+
+    /// Quantos pontos, com o começo e o fim, o caminho tem até onde o passo da ordem leva, sem contar muro nem peça: o
+    /// que barrou a peça não pode mudar esse número, porque ela pode ter terminado no mesmo lugar sem ser barrada.
+    fn reach(&self) -> usize {
+        let mut left = self.speed_millis;
+        let mut n = 1;
+        for leg in &self.legs {
+            n += 1;
+            let Some(rest) = left.checked_sub(leg.cost).filter(|&r| r > 0) else {
+                break;
+            };
+            left = rest;
+        }
+        n
+    }
+
+    /// O caminho `told` com o instante de cada ponto, para a peça que andou `trail` e gastou `spent`.
+    fn timed(&self, trail: &Trail, told: Vec<Point>, spent: u64) -> Vec<(Point, u16)> {
+        let end = u128::from(self.speed_millis.max(1));
+        // o gasto é o do fim do subpasso em que ela chegou, e pode passar do caminho inteiro
+        let all = self
+            .legs
+            .iter()
+            .fold(0_u64, |acc, leg| acc.saturating_add(leg.cost));
+        let spent = spent.min(all);
+        let instant = |spent: u64| {
+            let at = u128::from(spent) * u128::from(TICK_END) / end;
+            u16::try_from(at).unwrap_or(TICK_END).min(TICK_END)
+        };
+        let mut before: u64 = 0;
+        let mut out: Vec<(Point, u16)> = Vec::with_capacity(told.len());
+        for (k, q) in told.into_iter().enumerate() {
+            // as dobras são as do trajeto; só o último ponto pode ser outro: o da peça posta de lado, ou a parada no
+            // meio do trecho, pelo que ela andou nele (o gasto passa um pouco disso em quem um muro para)
+            let leg = k
+                .checked_sub(1)
+                .and_then(|j| Some((self.points.get(j)?, self.legs.get(j)?)));
+            let at = match leg {
+                _ if self.points.get(k) == Some(&q) => before,
+                Some((&from, leg)) if !trail.aside => before
+                    .saturating_sub(leg.cost)
+                    .saturating_add(leg.paid(millis(from, q))),
+                _ => spent,
+            };
+            // o arredondamento pode pôr a parada na dobra um pouco antes de o passo chegar a ela
+            let at = instant(at.min(spent));
+            if out.last().is_none_or(|p| p.0 != q) {
+                out.push((q, at));
+            }
+            before = before.saturating_add(self.legs.get(k).map_or(0, |leg| leg.cost));
+        }
         out
     }
 
@@ -1065,7 +1133,18 @@ pub struct TickOutcome {
     /// Os enxames em que um muro barra algum trecho do trajeto, com a ordem que andaram (o passo já cortado pelo relógio):
     /// a mesa confere se foi uma porta que o grupo não vê.
     pub walled: BTreeMap<u32, Order>,
+    /// Por onde andou cada peça que saiu do lugar: os pontos, do começo até onde ela ficou, e o instante de cada um, de
+    /// 0 a [`TICK_END`]. A que perdeu o lugar no assentamento e foi posta de lado vai da última dobra direto a onde
+    /// terminou, e só esse trecho pode cruzar um muro: passar pelo ponto ocupado diria que há alguém nele. É o desenho,
+    /// e nenhuma regra o lê. Falta quem teria mais de [`PATH_POINTS_MAX`] pontos no passo da ordem.
+    pub paths: BTreeMap<u32, Vec<(Point, u16)>>,
 }
+
+/// O máximo de pontos no caminho de uma peça em [`TickOutcome::paths`], com o começo e o fim.
+pub const PATH_POINTS_MAX: usize = 13;
+
+/// O fim do Tick, nos instantes de [`TickOutcome::paths`].
+pub const TICK_END: u16 = 1000;
 
 /// O trajeto de uma peça no Tick, com o teto já baixado pelos muros e pelo chão.
 fn track_of(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Track {
@@ -1433,6 +1512,16 @@ pub fn resolve_tick_full(
             }
         }
     }
+    let mut paths = BTreeMap::new();
+    for (i, t) in tracks.iter().enumerate() {
+        if let Some(t) = t.as_ref().filter(|t| t.reach() <= PATH_POINTS_MAX) {
+            let taken = |q: Point| !on_spot(&all, &cur, i, q).is_empty();
+            let path = t.timed(&trails[i], trails[i].told(&taken), spent[i]);
+            if path.len() > 1 {
+                paths.insert(ids[i], path);
+            }
+        }
+    }
     let hits = hit
         .iter()
         .enumerate()
@@ -1450,6 +1539,7 @@ pub fn resolve_tick_full(
         hits,
         pushes,
         walled,
+        paths,
     }
 }
 
@@ -1670,6 +1760,8 @@ struct Trail {
     /// A altura da queda de quem, depois de voltar, foi posta num nível a que só se desce caindo: do chão de onde ela
     /// saiu ao chão a que chegou. O que vem depois não a muda, salvo se a peça torna a subir o que não se sobe andando.
     fall: Option<i32>,
+    /// Perdeu o lugar para outra e foi posta ao lado dela, ou cedeu metade dele (FAH igual).
+    aside: bool,
 }
 
 impl Trail {
@@ -1681,13 +1773,32 @@ impl Trail {
             back: false,
             astride: Astride::default(),
             fall: None,
+            aside: false,
         }
+    }
+
+    /// O caminho a contar ([`TickOutcome::paths`]): o da peça posta de lado vai da última dobra direto a onde ela
+    /// ficou, sem passar pelo ponto que perdeu, nem pelas dobras de onde ela invadiria (`taken`) quem ficou lá.
+    fn told(&self, taken: &dyn Fn(Point) -> bool) -> Vec<Point> {
+        let mut out = self.points.clone();
+        if !self.aside {
+            return out;
+        }
+        let end = out.pop();
+        // com um muro no meio, ela foi pelo ponto que perdeu
+        out.truncate(self.walked.saturating_sub(1).max(1));
+        while out.len() > 1 && out.last().is_some_and(|&q| taken(q)) {
+            out.pop();
+        }
+        out.extend(end);
+        out
     }
 
     /// A peça foi posta em `spot`, encostada na vencedora, que está em `winner`. O caminho passa a ir direto do último
     /// ponto do trajeto antes do fim até lá; se um muro barra essa reta, vai por onde a peça foi posta: do lugar em
     /// que ela estava ao centro da vencedora, que ela invadia (nenhum muro cabe entre as duas), e dali ao lugar.
     fn push(&mut self, winner: Point, spot: Point, walls: &[Wall]) {
+        self.aside = true;
         let keep = self.walked.saturating_sub(1);
         if let Some(&turn) = self.points.get(..keep).and_then(<[Point]>::last)
             && open_line(turn, spot, &self.walls(keep - 1, walls))
@@ -1927,6 +2038,7 @@ fn part(
         if there.is_empty() {
             for (i, q) in [(a, qa), (b, qb)] {
                 trails[i].points.push(q);
+                trails[i].aside = true;
                 cur[i] = q;
             }
             return (true, taken);
@@ -2777,7 +2889,9 @@ mod tests {
                 walls.pop();
                 walls.push(Wall { door: false, ..door });
                 let field = Field { walls: &walls, ..Field::default() };
-                prop_assert_eq!(resolve_tick_full(&bodies, &orders, field).positions, out.positions);
+                let plain = resolve_tick_full(&bodies, &orders, field);
+                prop_assert_eq!(plain.positions, out.positions);
+                prop_assert_eq!(plain.paths, out.paths);
             }
         }
     }

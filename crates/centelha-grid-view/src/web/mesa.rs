@@ -929,17 +929,23 @@ impl Mesa {
                         walks.push(Walk {
                             piece: i,
                             via: path.iter().map(|p| (p.x(), p.y())).collect(),
+                            at: Vec::new(),
                         });
                     }
                 }
-                EventKind::TickClosed { positions, .. } => {
-                    for (piece, to) in positions {
-                        let from = before.iter().find(|(n, _)| n == piece).map(|(_, c)| *c);
-                        if let (Some(i), Some(from)) = (ids.iter().position(|n| n == piece), from) {
-                            walks.push(Walk {
-                                piece: i,
-                                via: vec![from, (to.x(), to.y())],
-                            });
+                EventKind::TickClosed {
+                    positions, more, ..
+                } => {
+                    let cm = |p: &Point| (p.x(), p.y());
+                    let moved: Vec<_> = positions.iter().map(|(n, p)| (*n, cm(p))).collect();
+                    let paths: Vec<_> = more
+                        .paths
+                        .iter()
+                        .map(|(n, path)| (*n, path.iter().map(|(p, t)| (cm(p), *t)).collect()))
+                        .collect();
+                    for (id, via, at) in crate::tick::tick_walks(before, &moved, &paths) {
+                        if let Some(piece) = ids.iter().position(|&n| n == id) {
+                            walks.push(Walk { piece, via, at });
                         }
                     }
                 }

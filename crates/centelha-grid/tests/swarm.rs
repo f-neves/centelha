@@ -283,6 +283,7 @@ proptest! {
         let mut with = resolve_tick_full(&all.0, &all.1, field);
         with.positions.retain(|id, _| w.0.contains_key(id));
         with.walled.retain(|id, _| w.0.contains_key(id));
+        with.paths.retain(|id, _| w.0.contains_key(id));
         prop_assert_eq!(with, alone);
     }
 
@@ -593,8 +594,9 @@ proptest! {
             let kinds: Vec<EventKind> = events
                 .into_iter()
                 .map(|mut e| {
-                    if let EventKind::TickClosed { positions, .. } = &mut e.kind {
+                    if let EventKind::TickClosed { positions, more, .. } = &mut e.kind {
                         positions.retain(|(id, _)| *id < 5);
+                        more.paths.retain(|(id, _)| *id < 5);
                     }
                     e.kind
                 })

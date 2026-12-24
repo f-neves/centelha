@@ -30,6 +30,8 @@ const WALK_M_PER_S: f32 = 4.0;
 pub(super) struct Walk {
     pub(super) piece: usize,
     pub(super) via: Vec<(i32, i32)>,
+    /// O instante de cada ponto no Tick, de 0 a 1000; vazia, a peça anda na velocidade de sempre.
+    pub(super) at: Vec<u16>,
 }
 
 #[derive(Debug, Clone)]
@@ -490,9 +492,12 @@ impl Stage {
         let t0 = *a.started.get_or_insert(ts);
         let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
         let done = ts - t0 >= a.ms;
+        let instant = ((ts - t0) / a.ms * 1000.0) as f32;
         for w in &a.walks {
             let at = if done {
                 w.via.last().copied()
+            } else if !w.at.is_empty() {
+                Some(crate::tick::at_instant(&w.via, &w.at, instant))
             } else {
                 Some(crate::tick::at_distance(&w.via, walked))
             };

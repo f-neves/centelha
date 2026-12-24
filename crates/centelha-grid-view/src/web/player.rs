@@ -343,6 +343,7 @@ impl Player {
                 Some(Walk {
                     piece: ids.iter().position(|&n| n == t.piece)?,
                     via: t.via.iter().map(|p| (p.x(), p.y())).collect(),
+                    at: Vec::new(),
                 })
             })
             .collect();

@@ -281,6 +281,49 @@ pub fn at_distance(via: &[(i32, i32)], d: f32) -> (i32, i32) {
     via.last().copied().unwrap_or((0, 0))
 }
 
+/// Um ponto do caminho de uma peça no Tick e o instante dele, de 0 a 1000.
+pub type Stop = ((i32, i32), u16);
+
+/// Uma peça a andar na tela: qual, os pontos, e os instantes deles.
+pub type TickWalk = (u32, Vec<(i32, i32)>, Vec<u16>);
+
+/// Por onde andam na tela as peças de um `tick`: as que mudaram de lugar, em `moved`, e as que foram e voltaram. Com
+/// `caminhos`, os pontos têm instante. Sem, vai em linha reta de onde estava, sem instantes (lista vazia). A peça que
+/// não está em `before` não anda: a tela não a tem.
+pub fn tick_walks(
+    before: &[(u32, (i32, i32))],
+    moved: &[(u32, (i32, i32))],
+    paths: &[(u32, Vec<Stop>)],
+) -> Vec<TickWalk> {
+    let mut out = Vec::new();
+    for (piece, path) in paths {
+        if before.iter().any(|(n, _)| n == piece) {
+            let (via, at) = path.iter().copied().unzip();
+            out.push((*piece, via, at));
+        }
+    }
+    for (piece, to) in moved {
+        let from = before.iter().find(|(n, _)| n == piece);
+        if let Some((_, from)) = from.filter(|_| !paths.iter().any(|(n, _)| n == piece)) {
+            out.push((*piece, vec![*from, *to], Vec::new()));
+        }
+    }
+    out
+}
+
+/// Onde a peça está no instante `t` (de 0 a 1000) do Tick, pelos pontos e pelos instantes deles.
+pub fn at_instant(via: &[(i32, i32)], at: &[u16], t: f32) -> (i32, i32) {
+    for (w, s) in via.windows(2).zip(at.windows(2)) {
+        let (from, to) = (f32::from(s[0]), f32::from(s[1]));
+        if t < to {
+            let part = ((t - from) / (to - from)).max(0.0);
+            let walk = |a: i32, b: i32| a + libm::roundf((b - a) as f32 * part) as i32;
+            return (walk(w[0].0, w[1].0), walk(w[0].1, w[1].1));
+        }
+    }
+    via.last().copied().unwrap_or((0, 0))
+}
+
 /// As ferramentas de área: os três moldes do Arcano, com as medidas de teste.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
@@ -452,6 +495,42 @@ pub fn area_text(scene: &Scene, tool: Tool, hits: &[AreaHit], drawn: bool) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_walk_follows_the_path_of_the_tick() {
+        let before = [(1, (0, 0)), (2, (50, 50)), (3, (9, 9)), (4, (7, 7))];
+        let moved = [(1, (100, 100)), (2, (80, 50)), (3, (30, 40)), (8, (1, 1))];
+        let paths = [
+            (1, vec![((0, 0), 0), ((100, 0), 400), ((100, 100), 800)]),
+            (3, vec![((9, 9), 0), ((20, 9), 300), ((30, 40), 700)]),
+            (4, vec![((7, 7), 0), ((17, 7), 100), ((7, 7), 200)]),
+            // a tela não tem a 5 nem a 8
+            (5, vec![((0, 0), 0), ((9, 9), 1000)]),
+        ];
+        let walks = tick_walks(&before, &moved, &paths);
+        let want = vec![
+            (1, vec![(0, 0), (100, 0), (100, 100)], vec![0, 400, 800]),
+            (3, vec![(9, 9), (20, 9), (30, 40)], vec![0, 300, 700]),
+            // foi e voltou
+            (4, vec![(7, 7), (17, 7), (7, 7)], vec![0, 100, 200]),
+            (2, vec![(50, 50), (80, 50)], vec![]),
+        ];
+        assert_eq!(walks, want);
+        let (_, via, at) = &walks[0];
+        for (t, to) in [
+            (0.0, (0, 0)),
+            (100.0, (25, 0)),
+            (400.0, (100, 0)),
+            (600.0, (100, 50)),
+            (800.0, (100, 100)),
+            (1000.0, (100, 100)),
+        ] {
+            assert_eq!(at_instant(via, at, t), to, "{t}");
+        }
+        // dois pontos no mesmo instante
+        let twin = |t| at_instant(&[(0, 0), (1, 0), (5, 0)], &[0, 0, 10], t);
+        assert_eq!((twin(0.0), twin(5.0)), ((1, 0), (3, 0)));
+    }
 
     /// O Tick com todas as peças livres no relógio (as ordens andam inteiras).
     #[allow(unused_qualifications)]
