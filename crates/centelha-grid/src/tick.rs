@@ -930,8 +930,9 @@ pub struct TickOutcome {
     /// `Follow`, nem o assentamento do fim). A mesa usa para o `esbarrou` do fechamento do Tick.
     pub hits: BTreeMap<u32, u32>,
     /// Quem mudou o lugar da peça no assentamento do fim: a peça, e as que juntas a tiraram de um lugar. São a que
-    /// ficou com o lugar (ou que recuou com ela) e, para cada lugar em volta que só outras peças ocupavam, essas
-    /// peças: sem todas elas, a peça ficaria ali.
+    /// ficou com o lugar (ou que recuou com ela, ou que cedeu metade junto, com FAH igual) e, para cada lugar em volta que
+    /// só outras peças ocupavam, essas peças: sem todas elas, a peça ficaria ali. Na FAH igual o lugar é o par de lugares
+    /// da metade: quem ocupava um dos dois conta para as duas peças.
     /// O mesmo par pode vir mais de uma vez.
     pub pushes: Vec<(u32, Vec<u32>)>,
 }
@@ -1998,6 +1999,27 @@ mod tests {
         };
         let (l, r, _) = run([left, right, p(0, 800)], field);
         assert!(r.x() == 19 && l == p(-19, -r.y()), "{l:?} {r:?}");
+    }
+
+    // a reta entre as duas, (383, 76), fica bem no meio de duas das 16 direções, e uma peça pequena na ponta dela só deixa
+    // as duas vizinhas: vale a do lado de onde cada uma veio
+    #[test]
+    fn the_start_settles_a_tie_between_two_ways() {
+        let (pa, pb) = (p(383, 76), p(0, 0));
+        let run = |sa: Point, sb: Point| {
+            let mut all = rivals([sa, sb, p(583, 116)]);
+            for (b, r) in all.iter_mut().zip([200, 200, 1]) {
+                b.radius = r;
+            }
+            let mut trails = [vec![sa, pa], vec![sb, pb], vec![p(583, 116)]].map(Trail::new);
+            let mut cur = [pa, pb, p(583, 116)];
+            let (parted, taken) = part(&all, (0, 1), Field::default(), &mut trails, &mut cur);
+            assert!(parted && taken == [[2]], "{taken:?}");
+            (cur[0].x() - cur[1].x(), cur[0].y() - cur[1].y())
+        };
+        let (_, up) = run(p(0, 700), p(1, -700));
+        let (_, down) = run(p(0, -700), p(1, 700));
+        assert!((153..=156).contains(&up) && down == 0, "{up} {down}");
     }
 
     // FAH igual, mas uma das duas não andou: ela fica, e a que chegou volta pelo próprio caminho
