@@ -467,13 +467,14 @@ select t.ok(position(E'\n' in public.grid_carregar(:combate, :mestre)->>'instant
 reset role;
 
 -- ------------------------------------------------------------- as peças
-select t.jwt(:mestre); set role authenticated;
+-- A ficha e a criatura são do servidor (`grid-peca-origem.sql`); aqui entram pelo dono do banco.
 insert into public.grid_peca (combate_id, peca, nome, ficha_id) values (:combate, 1, 'Kael', :ficha);
-insert into public.grid_peca (combate_id, peca, nome, criatura) values (:combate, 2, 'Lobo', 'lobo');
-select t.ok((select count(*) from public.grid_peca) = 2, 'o Mestre lê as peças');
-update public.grid_peca set nome = 'Kael, o velho' where peca = 1;
 select t.erro($$insert into public.grid_peca (combate_id, peca, nome, ficha_id, criatura)
   values ('dddddddd-0000-0000-0000-000000000001', 3, 'X', 'eeeeeeee-0000-0000-0000-000000000001', 'lobo')$$, '23514');
+select t.jwt(:mestre); set role authenticated;
+insert into public.grid_peca (combate_id, peca, nome) values (:combate, 2, 'Lobo');
+select t.ok((select count(*) from public.grid_peca) = 2, 'o Mestre lê as peças');
+update public.grid_peca set nome = 'Kael, o velho' where peca = 1;
 select t.erro($$insert into public.grid_peca (combate_id, peca, nome) values ('dddddddd-0000-0000-0000-000000000001', 4294967296, 'X')$$, '23514');
 select t.erro($$insert into public.grid_peca (combate_id, peca, nome) values ('dddddddd-0000-0000-0000-000000000001', 3, '')$$, '23514');
 reset role;

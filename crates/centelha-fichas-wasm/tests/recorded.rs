@@ -379,6 +379,39 @@ fn recorded() -> Value {
     json!({"v": 1, "partida": from, "fichas": rows, "respostas": answers, "lista": t.list})
 }
 
+/// As fichas do arquivo, como o banco as guarda, para a prova da função do servidor. A comprida vai sem as letras, com
+/// quantas são.
+#[test]
+fn the_sheets_of_the_recorded_answers_are_in_a_file() {
+    let list: Vec<Value> = sheets()
+        .iter()
+        .map(|s| {
+            let mut sheet = parse(&s.text);
+            let letters = sheet["notas"].as_str().map(str::len);
+            if letters.is_some() {
+                sheet["notas"] = json!("");
+            }
+            json!({"id": s.row["id"], "ficha": sheet, "letras": letters})
+        })
+        .collect();
+    same_as_the_file("por-peca-fichas.json", &json!(list));
+}
+
+fn same_as_the_file(name: &str, now: &Value) {
+    let now = format!("{}\n", serde_json::to_string_pretty(now).unwrap());
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(name);
+    if std::env::var("FICHAS_FIXTURE").as_deref() == Ok("regravar") {
+        std::fs::write(&file, &now).unwrap();
+    }
+    assert_eq!(
+        read(&file).replace("\r\n", "\n"),
+        now,
+        "rode com FICHAS_FIXTURE=regravar e confira o diff"
+    );
+}
+
 #[test]
 fn the_answers_the_screen_uses_come_from_the_engine() {
     let now = recorded();
@@ -420,14 +453,5 @@ fn the_answers_the_screen_uses_come_from_the_engine() {
     for (key, n) in [("raciocinio", 2), ("prontidao", 1), ("destreza", 3)] {
         assert_eq!(plain["numeros"][key], n, "{plain}");
     }
-    let now = format!("{}\n", serde_json::to_string_pretty(&now).unwrap());
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/por-peca.json");
-    if std::env::var("FICHAS_FIXTURE").as_deref() == Ok("regravar") {
-        std::fs::write(&file, &now).unwrap();
-    }
-    assert_eq!(
-        read(&file).replace("\r\n", "\n"),
-        now,
-        "rode com FICHAS_FIXTURE=regravar e confira o diff"
-    );
+    same_as_the_file("por-peca.json", &now);
 }

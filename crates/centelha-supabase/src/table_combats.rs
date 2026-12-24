@@ -199,8 +199,9 @@ pub fn read_new_combat(r: &Response) -> Result<String, NotOpened> {
         return sure(&format!("O combate não abriu. {why}"));
     }
     match (r.status, text("erro")) {
+        // o servidor conta os abertos e o total com a mesma recusa, e não diz qual dos dois encheu
         (413, Some("combates_demais")) => sure(
-            "Esta mesa já tem o máximo de combates. Encerre um dos abertos antes de abrir outro.",
+            "O servidor não abriu: a mesa chegou a 100 combates abertos, ou a 1.000 contando os encerrados. Encerrar um só resolve o primeiro caso.",
         ),
         (401, _) => sure("O servidor não aceitou a sua sessão. Entre de novo e repita."),
         (404, _) => sure("Só o Mestre da mesa abre um combate nela."),

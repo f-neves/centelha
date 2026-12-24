@@ -3,7 +3,7 @@
 // monta a função (`cargo xtask mesa --funcao`) a põe ao lado, e os testes a
 // carregam do `target/mesa/pkg/`.
 
-import type { Motor } from "./tipos.ts";
+import type { Fichas, Motor } from "./tipos.ts";
 
 /** O que a cola exporta (`wasm-bindgen --target web`). */
 export interface Cola {
@@ -36,6 +36,27 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
     vista: cola.vista,
     numero: cola.numero,
     mapa_jogadores: cola.mapa_jogadores,
+  };
+}
+
+/** O que a cola das fichas exporta (`centelha_fichas.js`). */
+export type ColaFichas = Fichas & { initSync(modulo: { module: BufferSource }): unknown };
+
+/**
+ * Abre o módulo das fichas na primeira chamada, uma vez por isolado: quem não põe peça não o paga. A abertura que
+ * falha não fica guardada, e a próxima chamada tenta de novo.
+ */
+export function abrirFichas(buscar: () => Promise<{ cola: ColaFichas; bytes: BufferSource }>): () => Promise<Fichas> {
+  let aberto: Promise<Fichas> | null = null;
+  return () => {
+    aberto ??= buscar().then(({ cola, bytes }) => {
+      cola.initSync({ module: bytes });
+      return cola;
+    }).catch((e) => {
+      aberto = null;
+      throw e;
+    });
+    return aberto;
   };
 }
 
