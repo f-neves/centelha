@@ -841,6 +841,80 @@ fn an_empty_page_is_not_handed_to_the_screen() {
     assert!(b.slept().is_empty());
 }
 
+/// A fonte de quem só pede com outra conferência no ar: ninguém a lê.
+struct Nowhere;
+
+impl Source for Nowhere {
+    async fn since(&self, _: u64) -> Result<Batch, String> {
+        panic!("duas conferências ao mesmo tempo")
+    }
+
+    async fn pause(&self, _: u32) {}
+}
+
+/// Uma fonte em que cada leitura dá o resultado da vez, e em que outro pedido chega durante a primeira.
+struct Interrupted<'a> {
+    catcher: &'a Catcher,
+    reads: Cell<usize>,
+    first: Result<Batch, String>,
+}
+
+impl Source for Interrupted<'_> {
+    async fn since(&self, _: u64) -> Result<Batch, String> {
+        let n = self.reads.replace(self.reads.get() + 1);
+        if n > 0 {
+            return Ok(Batch {
+                events: Vec::new(),
+                notices: None,
+            });
+        }
+        // o canal avisa do encerramento com esta leitura já no ar
+        assert_eq!(self.catcher.run(&Nowhere, &Closed).await, Outcome::Quiet);
+        self.first.clone()
+    }
+
+    async fn pause(&self, _: u32) {}
+}
+
+/// A tela que não aceita o que chega, ou que segue ocupada.
+struct Refuses(Fed);
+
+impl Sink for Refuses {
+    fn known(&self) -> Option<u64> {
+        Some(4)
+    }
+
+    fn feed(&self, _: &Batch) -> Fed {
+        self.0
+    }
+}
+
+/// O pedido que chega no meio de uma conferência é atendido mesmo que ela não dê certo.
+#[test]
+fn a_request_in_the_middle_is_answered_even_when_the_first_one_fails() {
+    let some = || {
+        Ok(Batch {
+            events: vec!["{}".to_owned()],
+            notices: None,
+        })
+    };
+    for (first, screen, want) in [
+        (Err("caiu".to_owned()), Fed::Busy, Outcome::Quiet),
+        (some(), Fed::Busy, Outcome::Quiet),
+        // o que não casa continua dito: a tela perdeu eventos
+        (some(), Fed::Failed, Outcome::Broken),
+    ] {
+        let catcher = Catcher::new();
+        let source = Interrupted {
+            catcher: &catcher,
+            reads: Cell::new(0),
+            first,
+        };
+        assert_eq!(block_on(catcher.run(&source, &Refuses(screen))), want);
+        assert_eq!(source.reads.get(), 2, "{want:?}");
+    }
+}
+
 #[test]
 fn the_screen_that_is_busy_is_waited_for_and_then_gives_up() {
     let b = with_four_events();

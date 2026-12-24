@@ -202,6 +202,7 @@ impl Mesa {
         let old = self.notes.turn != turn || self.notes.saving;
         match what {
             Aside::Note(piece, text) => self.wrote(piece, &text, got.err()),
+            Aside::End(end) => self.ended(end, got.err()),
             Aside::Name(piece, name) => {
                 self.notes.saving = false;
                 self.notes.status = match got {

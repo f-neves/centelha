@@ -30,6 +30,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - do corpo: `pos`, `direcao`, `raio`, `altura`, `lado`, `de_pe`, `apoio`. A `altura` e o `apoio` só são os certos na peça com os campos do dono; na do Mestre e no aliado que não mostra as intenções vão sempre 170 e `bipede` (23/12/2026): o bestiário é público, e os dois juntos identificavam 123 das 333 criaturas. O `raio` vai certo, porque a base aparece na tela e a prévia precisa dela;
      - do dono: `dono`, `alcance`, `passos`, `fase` e `golpe` (a fase do relógio), `tempo` (o tempo inteiro da peça no relógio) e `ordem` (a ordem de movimento do Tick), estes dois desde a fatia b (item 7, "O que fica na vista").
    - **As outras peças** vão só quando alguma peça do grupo as vê, e só com os campos do corpo. A peça não tapa a vista de outra.
+   - **O raio exato vai na vista, e é decisão** (23/12/2026). A base da criatura do bestiário é a metade da largura dela, e o bestiário é público: o raio aponta sozinho 32 das 333, e deixa 100 em grupos de até três. Fica porque o jogador já vê a peça no tamanho dela, e a rota e a prévia dele precisam da base certa. Arredondar de 10 em 10 cm baixaria a 3 e 17, e a prévia erraria perto da peça.
    - **O que fica de fora** das peças de fora do grupo:
      - a fase do relógio (as declarações escondidas são da frente 4, N8);
      - o dono, o alcance, os passos, as chaves e a FAH.

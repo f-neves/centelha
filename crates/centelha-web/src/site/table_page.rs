@@ -293,6 +293,12 @@ fn shield_body(reference: String) -> impl IntoView {
             <div id="grupo-faixa" class="grupo-faixa"><p class="vazio">"Carregando o grupo…"</p></div>
         </section>
 
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
+            <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
+            <p id="combates-fala" class="nota-mini" role="status"></p>
+        </section>
+
         <div class="escudo-baixo">
             <div class="eb-col">
                 <section class="bloco">
@@ -403,6 +409,11 @@ fn group_body() -> impl IntoView {
             </div>
             <div id="aviso-fichas"></div>
             <div id="pers-grade" class="pers-grade"><p class="vazio">"Carregando…"</p></div>
+        </section>
+
+        <section class="bloco">
+            <div class="bloco-cab"><h2>"Combates " <small>"· no tabuleiro"</small></h2></div>
+            <div id="combates"><p class="vazio">"Carregando os combates…"</p></div>
         </section>
 
         <section class="bloco" id="sec-passivos" hidden>
