@@ -483,8 +483,47 @@ impl Board {
 
     /// O caminho da peça `mover` até `goal`: a busca, o esticar e a conferência do motor.
     pub fn route(&self, scene: &Scene, mover: usize, goal: Point) -> Option<Route> {
+        let start = point(scene.pieces.get(mover)?.cm)?;
+        self.leg(scene, mover, (start, goal), true)
+    }
+
+    /// O caminho que segue o já escolhido (`so_far`, do lugar da peça ao último ponto de passagem) até `goal`: a busca acha
+    /// só o trecho novo, e o motor confere o caminho inteiro. Vazio, é o [`Self::route`]. Com `stop`, a peça para em
+    /// `goal`; sem, é ponto de passagem, e por cima de uma aliada pode.
+    #[cfg(feature = "mesa")]
+    pub fn route_on(
+        &self,
+        scene: &Scene,
+        mover: usize,
+        so_far: &[Point],
+        goal: Point,
+        stop: bool,
+    ) -> Option<Route> {
         let piece = scene.pieces.get(mover)?;
-        let start = point(piece.cm)?;
+        let start = so_far.last().copied().or_else(|| point(piece.cm))?;
+        let mut leg = self.leg(scene, mover, (start, goal), stop)?;
+        if so_far.is_empty() {
+            return Some(leg);
+        }
+        let new = std::mem::replace(&mut leg.points, so_far.to_vec());
+        leg.points.extend(new.into_iter().skip(1));
+        if leg.confirmable() {
+            let body = (piece.tall_cm, piece.support);
+            return Some(self.judge(mover, leg.points, &self.tokens(scene, mover), body));
+        }
+        leg.length = length(&leg.points);
+        Some(leg)
+    }
+
+    /// Um trecho, de `start` a `goal`. Com `stop`, a peça para no fim dele.
+    fn leg(
+        &self,
+        scene: &Scene,
+        mover: usize,
+        (start, goal): (Point, Point),
+        stop: bool,
+    ) -> Option<Route> {
+        let piece = scene.pieces.get(mover)?;
         let body = (piece.tall_cm, piece.support);
         let tokens = self.tokens(scene, mover);
         let done = |points: Vec<Point>, cost: Option<(u64, u64)>, outcome: Outcome| Route {
@@ -502,7 +541,7 @@ impl Board {
         {
             return Some(done(vec![start, goal], None, Outcome::NoRoom(by)));
         }
-        if self.on_ally(scene, mover, goal) {
+        if stop && self.on_ally(scene, mover, goal) {
             return Some(done(vec![start, goal], None, Outcome::OnAlly));
         }
         if start == goal {
@@ -541,17 +580,35 @@ impl Board {
                 Err(_) => return Some(done(vec![start, goal], None, Outcome::NoPath)),
             },
         };
-        Some(match self.check(&points, &tokens, body) {
+        Some(self.judge(mover, points, &tokens, body))
+    }
+
+    /// O que o motor diz do caminho inteiro.
+    fn judge(
+        &self,
+        mover: usize,
+        points: Vec<Point>,
+        tokens: &[Shape],
+        body: (i32, Support),
+    ) -> Route {
+        let (cost, outcome) = match self.check(&points, tokens, body) {
             Ok(cost) if cost.0 > u64::from(STEP_CM.unsigned_abs()) * 1000 => {
-                done(points, Some(cost), Outcome::Over)
+                (Some(cost), Outcome::Over)
             }
-            Ok(cost) => done(points, Some(cost), Outcome::Ok),
-            Err(Refusal::Path(PathRefusal::Blocked { by, .. })) => {
-                done(points, None, Outcome::Refused(by))
-            }
-            Err(Refusal::Climb(c)) => done(points, None, Outcome::Climb(c)),
-            Err(Refusal::Path(PathRefusal::Overflow)) => done(points, None, Outcome::NoPath),
-        })
+            Ok(cost) => (Some(cost), Outcome::Ok),
+            Err(Refusal::Path(PathRefusal::Blocked { by, .. })) => (None, Outcome::Refused(by)),
+            Err(Refusal::Climb(c)) => (None, Outcome::Climb(c)),
+            Err(Refusal::Path(PathRefusal::Overflow)) => (None, Outcome::NoPath),
+        };
+        Route {
+            mover,
+            length: length(&points),
+            points,
+            cost: cost.map(|c| c.0),
+            climb: cost.map_or(0, |c| c.1),
+            outcome,
+            jump: None,
+        }
     }
 
     /// O caminho da peça `mover` até `goal`, com "saltar para baixo" ligado ou não. Ligado, a descida que barra
@@ -1064,6 +1121,48 @@ mod tests {
         let b = Board::new(&s);
         let r = b.route(&s, 0, p(700, 300)).expect("rota");
         assert!(r.points.len() > 2, "{r:?}");
+    }
+
+    #[cfg(feature = "mesa")]
+    #[test]
+    fn the_route_goes_by_the_chosen_points() {
+        let mut s = scene(3);
+        s.walls.clear();
+        s.pieces.truncate(3);
+        for (i, (cm, side)) in [((300, 300), 0), ((500, 300), 0), ((500, 900), 1)]
+            .into_iter()
+            .enumerate()
+        {
+            s.pieces[i].cm = cm;
+            s.pieces[i].side = side;
+        }
+        let b = Board::new(&s);
+        let on = |so_far: &[Point], goal, stop| b.route_on(&s, 0, so_far, goal, stop).expect("rota");
+        // sem ponto nenhum, é a rota de sempre
+        let straight = on(&[], p(700, 300), true);
+        assert_eq!(Some(&straight), b.route(&s, 0, p(700, 300)).as_ref());
+        // o desvio que a pessoa escolheu vale, mesmo com a reta livre, e o custo é o do caminho inteiro
+        let by = on(&[], p(300, 600), false);
+        let r = on(&by.points, p(700, 600), true);
+        assert_eq!(r.points, [p(300, 300), p(300, 600), p(700, 600)]);
+        assert_eq!((r.length, r.cost), (700_000, Some(700_000)));
+        // passar por cima da aliada, sim; parar nela, não
+        let over = on(&[], p(500, 300), false);
+        assert!(over.confirmable(), "{over:?}");
+        assert_eq!(on(&[], p(500, 300), true).outcome, Outcome::OnAlly);
+        assert_eq!(on(&over.points, p(500, 300), true).outcome, Outcome::OnAlly);
+        // fechar no último ponto não repete ponto
+        assert_eq!(on(&by.points, p(300, 600), true).points, by.points);
+        // o ponto em cima da inimiga não serve, e o desenho leva o caminho até ele
+        let bad = on(&by.points, p(500, 900), false);
+        assert!(!bad.confirmable() && bad.cost.is_none(), "{bad:?}");
+        assert_eq!(bad.points[..2], by.points[..]);
+        assert_eq!(bad.points.last(), Some(&p(500, 900)));
+        // uma inimiga que chegou no meio do trecho antigo: o motor confere tudo, não só o trecho novo
+        s.pieces[2].cm = (300, 450);
+        let b = Board::new(&s);
+        let r = b.route_on(&s, 0, &by.points, p(700, 600), true).expect("rota");
+        assert!(matches!(r.outcome, Outcome::Refused(Blocker::Token(_))), "{r:?}");
     }
 
     #[test]
