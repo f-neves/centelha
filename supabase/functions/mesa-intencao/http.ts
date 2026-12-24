@@ -5,6 +5,7 @@
 //   POST ?acao=intencao&combate=<uuid>&id=<uuid>      corpo: a intenção JSON
 //   POST ?acao=jogada&combate=<uuid>&id=<uuid>        corpo: a intenção de um jogador (só com a mesa aberta a eles)
 //   POST ?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado
+//   POST ?acao=por_peca&combate=<uuid>&id=<uuid>      corpo: {"peca","nome","pos",...,"origem":{...}} (`por_peca.ts`)
 //   POST ?acao=aparencia&combate=<uuid>&peca=<número>  corpo: {"nome":{...},"arte":{...}}
 //   POST ?acao=anotacao&combate=<uuid>&peca=<número>   corpo: o texto (vazio apaga)
 // (o corpo fica fora do JSON da chamada para o motor ler o texto exato: a
@@ -13,6 +14,7 @@
 import { ErroBanco } from "./banco.ts";
 import { jogada } from "./jogada.ts";
 import { anotacao, aparencia, type Deps, intencao, novoCombate } from "./nucleo.ts";
+import { porPeca } from "./por_peca.ts";
 import type { Resposta } from "./tipos.ts";
 import type { Verificador } from "./jwt.ts";
 
@@ -62,6 +64,15 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
         if (texto === "demais") return responder(erro(413, "intencao_grande"));
         if (texto === "utf8") return responder(erro(400, "utf8_invalido"));
         return responder(await intencao(deps.nucleo, usuario, { combate, id, texto }));
+      }
+      if (acao === "por_peca") {
+        const combate = url.searchParams.get("combate") ?? "";
+        const id = url.searchParams.get("id") ?? "";
+        if (!UUID.test(combate) || !UUID.test(id)) return responder(erro(400, "pedido_invalido"));
+        const corpo = await lerCorpo(req, deps.nucleo.config.tetoPorPeca);
+        if (corpo === "demais") return responder(erro(413, "por_peca_grande"));
+        if (corpo === "utf8") return responder(erro(400, "utf8_invalido"));
+        return responder(await porPeca(deps.nucleo, usuario, { combate, id, corpo }));
       }
       if (acao === "aparencia" || acao === "anotacao") {
         const combate = url.searchParams.get("combate") ?? "";

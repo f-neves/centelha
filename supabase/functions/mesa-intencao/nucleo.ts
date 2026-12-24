@@ -25,7 +25,7 @@
 import { deBase64 } from "./motor.ts";
 import { ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
 import { ErroBanco } from "./banco.ts";
-import type { Aviso, Banco, Carga, Evento, Gravacao, Motor, Resposta, RespostaMotor, ResultadoAnexo } from "./tipos.ts";
+import type { Aviso, Banco, Carga, Evento, Fichas, Gravacao, Motor, Resposta, RespostaMotor, ResultadoAnexo } from "./tipos.ts";
 
 export interface Config {
   /** Fora da luta, grava um base quando o `seq` passa tantos do base mais novo. */
@@ -44,6 +44,8 @@ export interface Config {
   tetoAparencia: number;
   /** O corpo da anotação (2.000 letras de até 4 bytes cabem). */
   tetoAnotacao: number;
+  /** O pedido de pôr uma peça pela ficha ou pela criatura. */
+  tetoPorPeca: number;
 }
 
 export const PADRAO: Config = {
@@ -57,10 +59,13 @@ export const PADRAO: Config = {
   maxEventosHistorico: 100_000,
   tetoAparencia: 8 * 1024,
   tetoAnotacao: 8 * 1024,
+  tetoPorPeca: 8 * 1024,
 };
 
 export interface Deps {
   motor: Motor;
+  /** O módulo das fichas, que abre na primeira vez que alguém o pede. */
+  fichas: () => Promise<Fichas>;
   banco: Banco;
   config: Config;
   agora: () => number;
@@ -70,6 +75,18 @@ export interface Deps {
 }
 
 const codificar = new TextEncoder();
+
+/** Quem é da mesa só o banco sabe: a peça de um jogador que não é dela volta como as recusas do motor. */
+export const DONO_INVALIDO = { recusa: "dono_invalido", frase: "O dono da peça não é um jogador desta mesa." };
+/** O banco grava até 1.100 eventos por intenção (`grid-eventos-teto.sql`). Repetir dá o mesmo: a frase diz ao Mestre o que mudar. */
+export const EVENTOS_DEMAIS = {
+  recusa: "eventos_demais",
+  frase: "São acontecimentos demais para gravar de uma vez. Tire ou mova algumas das peças que estão juntas e tente de novo.",
+};
+/** O banco recusou a gravação por ter eventos demais. */
+export function passouDoTeto(e: unknown): boolean {
+  return e instanceof ErroBanco && e.codigo === "22023" && e.message.endsWith("eventos_fora_da_faixa");
+}
 
 export function erro(status: number, codigo: string, frase?: string): Resposta {
   return { status, corpo: frase ? { erro: codigo, frase } : { erro: codigo } };
@@ -350,7 +367,7 @@ async function tentar(
   p: { combate: string; id: string; texto: string },
   papelForcado?: string,
 ): Promise<Resposta | "conflito"> {
-  const { banco, motor } = deps;
+  const { banco } = deps;
   const carga = await banco.carregar(p.combate, usuario, p.id);
   if (carga === null) return erro(404, "combate_inexistente");
   if (carga.repetida) {
@@ -368,18 +385,9 @@ async function tentar(
     if ("status" in r) return r;
     resposta = r.resposta;
   } else {
-    resposta = lerMotor(
-      motor.intencao(deBase64(carga.instantaneo), carga.mapa, papel, p.texto),
-    );
-    // O instantâneo gravado não serve (versão que a leitura recusa, ou torto): o
-    // estado se refaz pelos eventos desde o base (ADR 0017, item 1).
-    if ("recusa" in resposta && resposta.recusa === "instantaneo_invalido") {
-      const refeito = await refazer(deps, p.combate, carga);
-      if ("status" in refeito) return refeito;
-      resposta = lerMotor(
-        motor.intencao(deBase64(refeito.instantaneo), carga.mapa, papel, p.texto),
-      );
-    }
+    const r = await pedirAoMotor(deps, p.combate, carga, papel, p.texto);
+    if ("status" in r) return r;
+    resposta = r;
   }
 
   if ("erro" in resposta) return erro(500, "motor");
@@ -391,10 +399,10 @@ async function tentar(
   try {
     anexo = await banco.anexar({ ...gravacao, combate: p.combate, autor: usuario, intencao: p.id });
   } catch (e) {
-    // Quem é da mesa só o banco sabe: a peça de um jogador que não é dela volta como as recusas do motor.
     if (e instanceof ErroBanco && e.codigo === "23503" && e.message.endsWith("dono_invalido")) {
-      return { status: 200, corpo: { recusa: "dono_invalido", frase: "O dono da peça não é um jogador desta mesa." } };
+      return { status: 200, corpo: DONO_INVALIDO };
     }
+    if (passouDoTeto(e)) return { status: 200, corpo: EVENTOS_DEMAIS };
     throw e;
   }
   if (!anexo.ok) return "conflito";
@@ -406,6 +414,25 @@ async function tentar(
     });
   }
   return await responderEventos(deps, p.combate, usuario, carga.papel, { eventos, hash: resposta.hash, seq: anexo.seq });
+}
+
+/**
+ * A intenção do Mestre pelo motor. Se o instantâneo gravado não serve (versão que a leitura recusa, ou torto), o
+ * estado se refaz pelos eventos desde o base (ADR 0017, item 1).
+ */
+export async function pedirAoMotor(
+  deps: Deps,
+  combate: string,
+  carga: Carga,
+  papel: string,
+  texto: string,
+): Promise<RespostaMotor | Resposta> {
+  const pedir = (instantaneo: string) =>
+    lerMotor(deps.motor.intencao(deBase64(instantaneo), carga.mapa, papel, texto));
+  const resposta = pedir(carga.instantaneo);
+  if (!("recusa" in resposta) || resposta.recusa !== "instantaneo_invalido") return resposta;
+  const refeito = await refazer(deps, combate, carga);
+  return "status" in refeito ? refeito : pedir(refeito.instantaneo);
 }
 
 /** O texto é a intenção `desfazer`? (A leitura de verdade, estrita, é do motor.) */

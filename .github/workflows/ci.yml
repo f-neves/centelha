@@ -967,7 +967,7 @@ jobs:
       - *cache-ferramentas
       - *ferramentas
 
-      - name: A função montada e o WebAssembly da mesa
+      - name: A função montada e os WebAssembly da mesa e das fichas
         run: cargo xtask mesa --funcao
 
       - *deno-edge
