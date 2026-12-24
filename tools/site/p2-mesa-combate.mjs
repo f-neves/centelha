@@ -359,7 +359,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (fixturesAsked.length) problem(`o publicado pediu os combates de teste: ${JSON.stringify(fixturesAsked)}`);
     const pkgs = [...new Set(wasmAsked)].sort();
     // a cola e o WebAssembly pedidos com a versão do conteúdo: o navegador não usa o pacote de antes da publicação
-    const versions = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_combate(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
+    const versions = await noFixture.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_combate(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
     if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
     return 'os avisos do pacote publicado';
@@ -1222,6 +1222,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return s;
   };
 
+  /** Depois do aviso nenhum gesto sai: nem pedido ao servidor, nem intenção na tela, e o registro repete a frase. */
+  const stopped = async (page, why, phrase) => {
+    const [calls, notes, was] = [mock.calls.length, mock.noteCalls.length + mock.nameCalls, await ev(page, STATE)];
+    await press(page, 'mesa-tick');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[16].intencao))})`);
+    await sleep(600);
+    const s = await ev(page, STATE);
+    if (mock.calls.length !== calls || mock.noteCalls.length + mock.nameCalls !== notes || s.intencoes.length !== was.intencoes.length) problem(`${why}: saiu pedido depois do aviso (${mock.calls.length - calls} na mesa, ${s.intencoes.length - was.intencoes.length} na tela)`);
+    if (s.registro.length !== was.registro.length + 2 || s.registro.at(-1) !== phrase) problem(`${why}: o gesto barrado diz ${JSON.stringify(s.registro.slice(-2))}`);
+  };
+
   if (viewer === 'rede') {
     const page = await openNet(13);
     if (!page) return '';
@@ -1695,17 +1706,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, `${APART}Recarregar`);
     return 'não abre';
   }
-
-  /** Depois do aviso nenhum gesto sai: nem pedido ao servidor, nem intenção na tela, e o registro repete a frase. */
-  const stopped = async (page, why, phrase) => {
-    const [calls, notes, was] = [mock.calls.length, mock.noteCalls.length + mock.nameCalls, await ev(page, STATE)];
-    await press(page, 'mesa-tick');
-    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[16].intencao))})`);
-    await sleep(600);
-    const s = await ev(page, STATE);
-    if (mock.calls.length !== calls || mock.noteCalls.length + mock.nameCalls !== notes || s.intencoes.length !== was.intencoes.length) problem(`${why}: saiu pedido depois do aviso (${mock.calls.length - calls} na mesa, ${s.intencoes.length - was.intencoes.length} na tela)`);
-    if (s.registro.length !== was.registro.length + 2 || s.registro.at(-1) !== phrase) problem(`${why}: o gesto barrado diz ${JSON.stringify(s.registro.slice(-2))}`);
-  };
 
   if (viewer === 'rede página antiga') {
     const old = "(() => { const e = document.getElementById('mesa-aviso'); return !!e && !e.hidden && e.hasAttribute('data-antiga') ? e.textContent : null; })()";
