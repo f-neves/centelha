@@ -1118,3 +1118,5 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | números da peça | `PieceNumbers`, `Paces` | ataque da peça | `PieceAttack` |
 | levantar acima da cabeça (`fah`) | `overhead_lift` | teto da Rajada | `flurry_cap` |
 | massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
+| raio da criatura | `creature_radius` | arma que não é a do livro (`arma_diferente_do_livro`) | `unlike_the_book` |
+| traço acima do teto da ficha (`ficha_acima_do_teto`) | `AboveCap` | caractere que não se vê | `unseen` |

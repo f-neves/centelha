@@ -323,6 +323,30 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
     assert_eq!(n["destreza"], 7, "{n}");
     elf["atributos"]["forca"] = json!(7);
     assert_eq!(ask(&elf)["erro"], "ficha_acima_do_teto");
+    // a que desce, trava em 5, e só 3 + Centelha passa disso
+    for (race, spark, strength, fits) in [
+        ("gnomo", 2, 5, true),
+        ("gnomo", 2, 6, false),
+        ("halfling", 0, 5, true),
+        ("halfling", 0, 6, false),
+        ("halfling", 3, 6, true),
+        ("halfling", 4, 7, true),
+        ("halfling", 4, 8, false),
+    ] {
+        let mut small = with("atributos", "forca", json!(strength));
+        small["raca"] = json!(race);
+        small["centelha"] = json!(spark);
+        let erro = &ask(&small)["erro"];
+        let expected = if fits {
+            Value::Null
+        } else {
+            json!("ficha_acima_do_teto")
+        };
+        assert_eq!(
+            *erro, expected,
+            "{race}, Centelha {spark}, Força {strength}"
+        );
+    }
     assert_eq!(
         ask(&with("corpo", "massa", json!(301)))["erro"],
         "ficha_numero_invalido"
@@ -428,6 +452,46 @@ fn the_master_is_told_when_the_weapon_is_not_the_one_of_the_book() {
     assert!(told(&hold(
         json!({"ref": "c", "nome": "Adaga", "item": long})
     )));
+    // o nome que se lê "Adaga" é o da adaga, escrito como for
+    let mut by_hand = |name: &str| {
+        long["nome"] = json!(name);
+        hold(json!({"ref": "c", "nome": name, "item": long}))
+    };
+    let unseen = [
+        0xad, 0x34f, 0x61c, 0x115f, 0x1160, 0x17b4, 0x17b5, 0x180b, 0x180e, 0x180f, 0x200b, 0x200c,
+        0x200d, 0x200e, 0x200f, 0x2028, 0x2029, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e, 0x2060,
+        0x2061, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0x206a, 0x206f, 0x2800, 0x3164, 0xfe00,
+        0xfe0f, 0xfeff, 0xffa0, 0xfff0, 0xfff8, 0x1bca0, 0x1bca3, 0x1d173, 0x1d17a, 0xe0000,
+        0xe0001, 0xe0020, 0xe007f, 0xe0100, 0xe01ef, 0xe0fff, 0x7, 0xa, 0x85,
+    ];
+    for c in unseen.map(|u| char::from_u32(u).unwrap()) {
+        for name in [
+            format!("Ada{c}ga"),
+            format!("{c}Adaga"),
+            format!("Adaga{c}"),
+        ] {
+            let n = by_hand(&name);
+            assert_eq!(n["ataques"][0]["nome"], "Adaga", "{name:?}: {n}");
+            assert!(told(&n), "{name:?}: {n}");
+        }
+    }
+    for (name, shown) in [
+        ("  Adaga\u{a0} ", "Adaga"),
+        ("ADAGA", "ADAGA"),
+        ("adága", "adága"),
+        ("Ada\u{301}ga", "Ada\u{301}ga"),
+        ("Espada \u{2003} Curta", "Espada Curta"),
+        ("espada-curta", "espada-curta"),
+    ] {
+        let n = by_hand(name);
+        assert_eq!(n["ataques"][0]["nome"], shown, "{name:?}: {n}");
+        assert!(told(&n), "{name:?}: {n}");
+    }
+    // o que fica dos 80 é o que o Mestre lê
+    let n = by_hand(&format!("Adaga{}x", " ".repeat(90)));
+    assert_eq!(n["ataques"][0]["nome"], "Adaga x", "{n}");
+    // a letra parecida de outro alfabeto (aqui, o "а" cirílico) fica de fora: o contrato o diz
+    assert!(!told(&by_hand("Ad\u{430}ga")));
     // a feita à mão com nome próprio não tem livro com que comparar
     long["nome"] = json!("Espeto do Zé");
     let n = hold(json!({"ref": "c", "nome": "Espeto do Zé", "item": long}));
