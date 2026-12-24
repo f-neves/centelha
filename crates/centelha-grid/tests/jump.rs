@@ -913,3 +913,99 @@ fn who_backs_off_to_the_leg_before_did_not_jump() {
     let alone = resolve_tick_full(&bodies, &BTreeMap::from([(1, order())]), field);
     assert_eq!(alone.drops.len(), 1);
 }
+
+/// Uma peça da cena da divisa: o número, o começo, o raio, o lado, a FAH, o caminho e a velocidade.
+type Leaper = (u32, (i32, i32), i32, u32, u32, Vec<(i32, i32)>, i32);
+
+/// As peças numa plataforma de 3 m, com um muro ao lado; todas saltam.
+fn ledge(top: Vec<Point>, wall: Wall, list: &[Leaper]) -> TickOutcome {
+    let g = Ground::new(vec![flat(top, 300)]);
+    let mut bodies = BTreeMap::new();
+    let mut orders = BTreeMap::new();
+    for (id, at, radius, side, lift, path, speed) in list {
+        let mut b = body(at.0, at.1);
+        (b.radius, b.side, b.overhead_lift) = (*radius, *side, *lift);
+        bodies.insert(*id, b);
+        let order = Order::GoAlong {
+            path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+            speed: *speed,
+            jump: true,
+        };
+        orders.insert(*id, order);
+    }
+    let field = Field {
+        walls: &[wall],
+        difficult: &[],
+        ground: Some(&g),
+    };
+    resolve_tick_full(&bodies, &orders, field)
+}
+
+fn wall(a: (i32, i32), b: (i32, i32), thickness: i32) -> Wall {
+    Wall::new(p(a.0, a.1), p(b.0, b.1), thickness).unwrap_or_else(|_| bad("muro"))
+}
+
+/// Quem pousa, recua até antes da beira e é posta de lado no nível de baixo caiu: terminou embaixo sem ter descido andando.
+#[test]
+fn who_backs_off_and_is_put_below_fell() {
+    let out = ledge(
+        rect(1083, 500, 1500, 1000),
+        wall((1094, 902), (3211, 746), 0),
+        &[
+            (1, (1297, 1087), 188, 2, 3, vec![(-131, 1131)], 1518),
+            (
+                2,
+                (1116, 848),
+                21,
+                2,
+                1,
+                vec![(1084, 843), (981, 907)],
+                1165,
+            ),
+            (3, (999, 982), 86, 1, 1, vec![(1009, 908)], 1518),
+            (10, (1090, 807), 25, 1, 2, vec![(993, 880)], 400),
+        ],
+    );
+    assert_eq!(out.positions[&2], p(1035, 813));
+    let drop = out.drops.get(&2).map(|d| (d.edge, d.land, d.height));
+    assert_eq!(drop, Some((p(1084, 843), p(1035, 813), 300)));
+}
+
+/// Quem pousa e divide o lugar com a de FAH igual ganha um ponto no caminho, e caiu.
+#[test]
+fn who_parts_on_the_landing_fell() {
+    let out = crowd(&[
+        (1, (-75, -238), 25, 1, 2, around(307, -82)),
+        (3, (309, -95), 40, 0, 2, around(232, -175)),
+    ]);
+    assert_eq!(out.positions[&1], p(315, -87));
+    // a outra foi parada em cima, antes da beira
+    assert_eq!(out.positions[&3], p(354, -33));
+    assert_eq!(out.drops.keys().copied().collect::<Vec<_>>(), [1]);
+}
+
+/// Quem pousa e é posta de lado por fora do muro que barra a reta ganha dois pontos no caminho; recuando por eles, não
+/// volta para antes do salto.
+#[test]
+fn who_backs_off_after_the_landing_fell() {
+    let out = ledge(
+        rect(972, 564, 1500, 906),
+        wall((1100, 899), (3208, 736), 10),
+        &[
+            (1, (1287, 1094), 190, 2, 3, vec![(-133, 1140)], 1518),
+            (
+                2,
+                (1125, 842),
+                27,
+                2,
+                1,
+                vec![(1107, 842), (969, 909)],
+                1165,
+            ),
+            (3, (997, 980), 89, 1, 1, vec![(1008, 914)], 74),
+        ],
+    );
+    assert_eq!(out.positions[&2], p(1034, 1090));
+    let drop = out.drops.get(&2).map(|d| (d.land, d.height));
+    assert_eq!(drop, Some((p(1034, 1090), 300)));
+}

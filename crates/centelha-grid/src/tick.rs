@@ -944,7 +944,8 @@ pub struct TickOutcome {
 /// Descer não custa passo, então o salto custa só a distância no plano até o pouso. O salto é inteiro ou não é:
 /// quem é parado antes do pouso (por uma peça, ou pelo alvo de `Approach`) fica na beira. Se o assentamento do
 /// fim a tira do pouso, o salto conta quando o lugar final se alcança andando do pouso e não da beira, e o pouso
-/// passa a ser esse lugar.
+/// passa a ser esse lugar. Não conta se ela recuou pelo próprio caminho até antes do trecho do salto, ou voltou ao
+/// começo do Tick, a não ser que de lá o assentamento a tenha posto num nível a que não se vai andando.
 pub fn resolve_tick_full(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
@@ -1223,10 +1224,8 @@ pub fn resolve_tick_full(
                 continue;
             };
             let (at, height) = (cur[i], all[i].height);
-            // recuou até antes do trecho do salto, ou até o começo do Tick: não chegou a saltar
-            let turned = trails[i].points.len() < t.walked_path(spent[i]).len();
             let fell = spent[i] >= t.cap
-                && !turned
+                && !trails[i].back
                 && (at == j.land
                     || (ground.check_climb(height, &[j.land, at]).is_ok()
                         && ground.check_climb(height, &[j.edge, at]).is_err()));
@@ -1447,7 +1446,7 @@ fn send_back(
             return;
         };
         pushes.push((i, vec![by]));
-        trails[i] = Trail::new(vec![all[i].pos]);
+        trails[i] = Trail::returned(all[i].pos);
         cur[i] = all[i].pos;
     }
 }
@@ -1461,6 +1460,9 @@ struct Trail {
     walked: usize,
     /// Quanto ela andou, em milésimos de centímetro.
     millis: u64,
+    /// Voltou pelo que andou até antes do último trecho, ou ao começo do Tick, e não desceu de lá sem ser andando: o salto,
+    /// que é sempre no último trecho, não aconteceu.
+    back: bool,
 }
 
 impl Trail {
@@ -1469,6 +1471,7 @@ impl Trail {
             walked: points.len(),
             millis: points.windows(2).map(|w| millis(w[0], w[1])).sum(),
             points,
+            back: false,
         }
     }
 
@@ -1487,8 +1490,17 @@ impl Trail {
         self.points.push(spot);
     }
 
+    /// A peça voltou ao começo do Tick.
+    fn returned(start: Point) -> Self {
+        Self {
+            back: true,
+            ..Self::new(vec![start])
+        }
+    }
+
     /// A peça recuou até `at`, no trecho que sai do ponto `leg` do caminho.
     fn cut(&mut self, leg: usize, at: Point) {
+        self.back |= leg + 2 < self.walked;
         self.points.truncate(leg + 1);
         self.points.push(at);
         self.walked = self.walked.min(self.points.len());
@@ -1744,6 +1756,10 @@ fn displace(
     }
     if let Some(spot) = found {
         trails[loser].push(wp, spot, field.walls);
+        // posta num nível a que não se vai andando de onde ela estava, a que tinha voltado caiu
+        trails[loser].back &= field
+            .ground
+            .is_none_or(|g| g.check_climb(l.height, &[from, spot]).is_ok());
         cur[loser] = spot;
     } else {
         retreat(all, loser, field.walls, trails, cur, &mut taken);
@@ -1775,7 +1791,8 @@ fn on_spot(all: &[Body], cur: &[Point], i: usize, q: Point) -> Vec<usize> {
 }
 
 /// Recua a peça `i` pelo caminho que ela fez no Tick, de centímetro em centímetro, até o primeiro ponto livre de muro e de
-/// peça. O começo do Tick sempre serve. Junta a `taken` quem ocupava cada ponto recusado só por causa de peças.
+/// peça, a no máximo 1 m além do que ela andou ([`near_enough`]). O começo do Tick sempre serve. Junta a `taken`
+/// quem ocupava cada ponto recusado só por causa de peças.
 fn retreat(
     all: &[Body],
     i: usize,
@@ -1814,7 +1831,7 @@ fn retreat(
             taken.push(there);
         }
     }
-    trails[i] = Trail::new(vec![all[i].pos]);
+    trails[i] = Trail::returned(all[i].pos);
     cur[i] = all[i].pos;
 }
 
