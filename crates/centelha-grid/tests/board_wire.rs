@@ -1325,6 +1325,13 @@ fn what_the_player_may_ask() {
     let declare = text(&Intent::Declare { piece: 1, action });
     let r = of(&wire::intent(&snapshot, MAP, "mestre", &declare));
     assert!(r["eventos"].is_array(), "{r}");
+    // e a prévia deixa também
+    let declare = text(&Intent::Declare {
+        piece: number(1),
+        action,
+    });
+    let r = of(&wire::preview(&view, MAP, "mestre", &declare));
+    assert!(r["eventos"].is_array(), "{r}");
 }
 
 /// O Mestre faz `intent`, que tem de valer.

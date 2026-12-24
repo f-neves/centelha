@@ -71,6 +71,23 @@ export function textoOrdemAPorta(peca) {
 /** Onde ela para: encostada na porta (a face em y = 905, o raio de 25). */
 export const NA_PORTA_DO_CANTO = [240, 930];
 
+/**
+ * Uma peça do Mestre à vista do grupo, com um corpo que nenhuma outra da prova tem: a vista do jogador só pode dizer o
+ * raio. O resto, com o bestiário público, diria qual é a criatura.
+ */
+export const CORPO_DO_MESTRE = {
+  pos: [250, 250], raio: 31, direcao: [1, 0], de_pe: true, lado: 1, fah: 17, alcance: 143, altura: 237, apoio: "quadrupede", dono: "mestre",
+  passos: { batalha: 211, arranque: 613, corrida: 907 }, chaves: { iniciativa: 0, raciocinio: 1, prontidao: 5, destreza: 6, d6: 0 },
+};
+/** O que, desse corpo, não pode aparecer em nada do que o jogador recebe (sem as barras do texto dentro de texto). */
+export const CORPO_ESCONDIDO = ['"altura":237', '"apoio":"quadrupede"', '"alcance":143', '"fah":17', '"batalha":211', '"arranque":613', '"corrida":907'];
+
+/** Três declarações de ação do cenário das fixtures, na peça `peca`: ao jogador, a função recusa todas. */
+export function declaracoes(pastaFixtures, peca) {
+  return ["51-declarar-pela-peca-1.json", "54-desistir-pela-peca-2.json", "58-fora-de-hora-pela-peca-1.json"]
+    .map((arquivo) => JSON.stringify({ ...JSON.parse(lerPasso(pastaFixtures, arquivo).texto), peca }));
+}
+
 /** O texto da intenção `virar` (a do jogador leva o número da peça na vista dele). */
 export function textoVirar(peca, direcao) {
   return JSON.stringify({ v: 1, tipo: "virar", peca, direcao });
