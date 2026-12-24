@@ -196,8 +196,10 @@ pub use storage::{
     validate_path,
 };
 pub use table_combats::{
-    CombatMap, CombatsApi, SharedCombat, SharedCombatsApi, Shown, TableCombat, combats_error_text,
-    end_combat_mutation, shared_combats_mutation, show_combat_mutation, table_combats_mutation,
+    CombatMap, CombatsApi, NotOpened, SharedCombat, SharedCombatsApi, Shown, StoredMap,
+    TableCombat, combats_error_text, end_combat_mutation, new_combat_request, read_new_combat,
+    shared_combats_mutation, show_combat_mutation, store_map_mutation, stored_maps_query,
+    table_combats_mutation,
 };
 pub use table_creatures::{
     ConfirmNotice, MasterTables, Notice, TableCreaturesApi, TableRef, accounts_off_notice,

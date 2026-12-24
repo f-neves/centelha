@@ -3123,13 +3123,15 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .area-mesa .bloco-cab h2 small { font-weight: 400; font-size: var(--fs-micro); color: var(--ink-soft); font-family: 'EB Garamond'; letter-spacing: 0; text-transform: none; }
 .area-mesa .bloco-acoes { display: flex; gap: .4rem; flex-wrap: wrap; align-items: center; }
 /* os combates da mesa no Escudo (tarefa 145, F6a) */
+.cb-novo { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; margin: 0 0 .5rem; }
+.cb-novo select { min-width: 0; max-width: 100%; flex: 0 1 auto; }
 .cb-lista { list-style: none; margin: 0; padding: 0; }
 .cb-combate { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .3rem 1rem; padding: .4rem 0; border-bottom: 1px dotted var(--rule); }
 .cb-quem { min-width: 0; overflow-wrap: anywhere; }
 .cb-quando, .cb-outro { font-size: var(--fs-micro); color: var(--ink-soft); }
 .cb-fim { margin-top: .4rem; }
 .cb-fim summary { cursor: pointer; font-size: var(--fs-micro); color: var(--ink-soft); }
-#combates[aria-busy] button:not([data-ato='link']) { opacity: .55; cursor: progress; }
+#combates[aria-busy] button:not([data-ato='link']), .bloco:has(#combates[aria-busy]) #combate-abrir { opacity: .55; cursor: progress; }
 #combates-fala { min-height: 1.4em; margin: .3rem 0 0; }
 .area-mesa .vazio { color: var(--ink-soft); font-style: italic; font-size: var(--fs-aux); margin: .4rem 0; }
 .area-mesa .erro { color: var(--perigo); }

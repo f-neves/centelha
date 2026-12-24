@@ -11,7 +11,7 @@
 
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { detectBase, horizontalOverflow, launch, listPages, serve } from './cdp.mjs';
+import { HYDRATED, detectBase, horizontalOverflow, launch, listPages, serve } from './cdp.mjs';
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const overflow = process.argv.includes('--overflow');
@@ -48,7 +48,7 @@ for (const size of SIZES) {
     // ACTION: um trecho de JavaScript (pode devolver promessa) rodado antes da
     // captura, para fotografar um estado (a busca aberta, por exemplo).
     if (process.env.ACTION) {
-      await page.waitFor("document.documentElement.dataset.islands === 'hydrated'", 30000);
+      await page.waitFor(HYDRATED, 30000);
       await page.eval(process.env.ACTION);
     }
     const shot = await page.send('Page.captureScreenshot', { format: 'png' });
