@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use centelha_grid::geometry::REACH_MAX;
 use centelha_grid::ground::Support;
 use centelha_grid::path::{Wall, check_path};
-use centelha_grid::tick::{Body, Field, Order, resolve_tick};
+use centelha_grid::tick::{Body, Field, Order, resolve_tick, resolve_tick_full};
 use centelha_grid::{Point, Shape};
 
 #[allow(clippy::panic)]
@@ -501,8 +501,8 @@ fn the_pair_that_backs_off_stays_out_of_the_wall() {
 
 #[test]
 fn the_displaced_piece_stays_on_its_side_of_the_wall() {
-    // um muro de espessura 0, como a beira de plataforma: a peça 2 perde o lugar para a aliada 1, e o lugar livre mais
-    // perto, em (-18, -19), fica do outro lado do muro
+    // um muro de espessura 0, como a beira de plataforma: a peça 2 perde o lugar para a aliada 1, e dois lugares livres, em
+    // (-46, 9) e (-18, -19), ficam do outro lado do muro
     let walls = [wall((0, 0), (-100, 60), 0)];
     let bodies = BTreeMap::from([(1, token(130, 40, 0)), (2, token(-70, -110, 0))]);
     let detour = Order::GoAlong {
@@ -513,9 +513,9 @@ fn the_displaced_piece_stays_on_its_side_of_the_wall() {
     let orders = BTreeMap::from([(1, go(-90, 20, 2000)), (2, detour)]);
     let out = tick(&bodies, &orders, &walls);
     let ends: Vec<Point> = out.into_values().collect();
-    assert_eq!(ends, [p(2, 29), p(22, -19)]);
+    assert_eq!(ends, [p(2, 29), p(-35, 66)]);
     let crosses = |to: Point| check_path(1, &[ends[0], to], &walls, &[], &[]).is_err();
-    assert!(crosses(p(-18, -19)) && !crosses(ends[1]));
+    assert!(crosses(p(-46, 9)) && crosses(p(-18, -19)) && !crosses(ends[1]));
 }
 
 #[test]
@@ -544,18 +544,75 @@ fn the_step_back_of_a_displaced_piece_goes_around_the_room() {
     }
 }
 
-#[test]
-fn without_a_free_place_the_displaced_piece_goes_back_to_the_start() {
-    // um corredor inclinado, com menos de 3 cm de folga de cada lado, no meio de duas das 16 direções em que o
-    // assentamento procura: as aliadas chegam juntas, uma de cada ponta, e não cabe ninguém ao lado da 1
-    let walls = [
+/// Um corredor inclinado, com menos de 3 cm de folga de cada lado, no meio de duas das 16 direções em que o assentamento
+/// procura: ao lado de uma peça parada nele não cabe ninguém.
+fn corridor() -> [Wall; 2] {
+    [
         wall((-307, -23), (293, 97), 20),
         wall((-293, -97), (307, 23), 20),
-    ];
-    let bodies = BTreeMap::from([(1, token(200, 40, 0)), (2, token(-200, -40, 0))]);
+    ]
+}
+
+#[test]
+fn without_a_free_place_the_displaced_piece_goes_back_along_its_path() {
+    // as aliadas chegam juntas, uma de cada ponta: a 2 recua até encostar na 1, e não até o começo do Tick. A dobra perto
+    // do fim não a segura, nem a caída 3 no caminho
+    let fallen = Body {
+        standing: false,
+        ..token(-60, -12, 0)
+    };
+    let bodies = BTreeMap::from([
+        (1, token(200, 40, 0)),
+        (2, token(-200, -40, 0)),
+        (3, fallen),
+    ]);
+    let turn = Order::GoAlong {
+        path: vec![p(-20, -4), p(0, 0)],
+        speed: 600,
+        jump: false,
+    };
+    for way in [go(0, 0, 600), turn] {
+        let orders = BTreeMap::from([(1, go(0, 0, 600)), (2, way)]);
+        let out = tick(&bodies, &orders, &corridor());
+        assert_eq!((out[&1], out[&2]), (p(0, 0), p(-49, -10)));
+    }
+}
+
+#[test]
+fn who_stands_on_the_way_back_is_told() {
+    // o mesmo recuo, com a aliada 3 parada onde a 2 pararia: a 2 recua até antes da 3, e o resultado diz por causa de quem
+    let bodies = BTreeMap::from([
+        (1, token(200, 40, 0)),
+        (2, token(-200, -40, 0)),
+        (3, token(-60, -12, 0)),
+    ]);
     let orders = BTreeMap::from([(1, go(0, 0, 600)), (2, go(0, 0, 600))]);
-    let out = tick(&bodies, &orders, &walls);
-    assert_eq!(out, BTreeMap::from([(1, p(0, 0)), (2, p(-200, -40))]));
+    let walls = corridor();
+    let field = Field {
+        walls: &walls,
+        ..Field::default()
+    };
+    let out = resolve_tick_full(&bodies, &orders, field);
+    assert_eq!(out.positions[&2], p(-109, -22));
+    assert!(out.pushes.contains(&(2, vec![3])), "{:?}", out.pushes);
+}
+
+#[test]
+fn the_displaced_piece_does_not_go_past_a_slit() {
+    // dois muros de espessura 0 na mesma reta, com 2 cm entre as pontas. A 2 dá a volta por cima e perde o lugar para a 1,
+    // que está encostada na fresta: o lugar do outro lado não cruza muro, mas o corpo dela não passa ali
+    let walls = [wall((0, -100), (0, -1), 0), wall((0, 1), (0, 100), 0)];
+    let bodies = BTreeMap::from([(1, token(300, 0, 0)), (2, token(-300, 0, 0))]);
+    let around = |x| Order::GoAlong {
+        path: vec![p(-50, 160), p(50, 160), p(x, 0)],
+        speed: 700,
+        jump: false,
+    };
+    for x in 25..=60 {
+        let orders = BTreeMap::from([(1, go(25, 0, 275)), (2, around(x))]);
+        let out = tick(&bodies, &orders, &walls);
+        assert!(out[&2].x() >= 25, "{x}: {out:?}");
+    }
 }
 
 #[test]

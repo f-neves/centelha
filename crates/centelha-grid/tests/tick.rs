@@ -1390,6 +1390,54 @@ proptest! {
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig { cases: 4_000, max_global_rejects: 40_000, ..ProptestConfig::default() })]
+
+    /// Quem perde o lugar fica no livre mais perto de onde chegou, dos 16 em volta de quem ficou com ele. Todas do mesmo
+    /// lado, para só o fim do Tick decidir: a 1 e a 2 chegam no último subpasso, e as outras não andam. O arredondamento
+    /// para longe da vencedora vale até 2 cm em cada lugar.
+    #[test]
+    fn the_displaced_piece_takes_the_nearest_free_place(
+        (x1, y1, x2, y2) in (-800..800i32, -800..800i32, -800..800i32, -800..800i32),
+        (r1, r2) in (1..120i32, 1..120i32),
+        (turn, part) in (0..360i32, 0..95i32),
+        still in prop::collection::vec((-400..400i32, -400..400i32, 1..80i32), 0..8),
+    ) {
+        let with = |x, y, radius| Body { radius, ..body(x, y, 0, 0) };
+        let far = |a: Point, b: Point| f64::from(a.x() - b.x()).hypot(f64::from(a.y() - b.y()));
+        let gap = f64::from(r1 + r2);
+        let (sin, cos) = f64::from(turn).to_radians().sin_cos();
+        let off = gap * f64::from(part) / 100.0;
+        // a 2 chega sobre a 1
+        let end = p((off * cos) as i32, (off * sin) as i32);
+        let mut bodies = BTreeMap::from([(1, with(x1, y1, r1)), (2, with(x2, y2, r2))]);
+        prop_assume!(far(p(x1, y1), p(x2, y2)) >= gap);
+        let clear = |bodies: &BTreeMap<u32, Body>, q: Point, r: i32, more: f64| {
+            bodies.iter().all(|(&id, b)| id <= 2 || far(b.pos, q) >= f64::from(b.radius + r) + more)
+        };
+        for (id, &(x, y, r)) in (3..).zip(&still) {
+            if clear(&bodies, p(x, y), r, 0.0) {
+                bodies.insert(id, with(x, y, r));
+            }
+        }
+        prop_assume!(clear(&bodies, p(0, 0), r1, 3.0) && clear(&bodies, end, r2, 3.0));
+        let step = |from: Point, to: Point| {
+            i32::try_from(walked(from, to).div_ceil(1000)).unwrap_or_else(|_| bad("passo"))
+        };
+        let go = |from, dest| Order::GoTo { dest, speed: step(from, dest), jump: false };
+        let orders = BTreeMap::from([(1, go(p(x1, y1), p(0, 0))), (2, go(p(x2, y2), end))]);
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        prop_assert_eq!(at(&out, 1), p(0, 0));
+        let got = far(at(&out, 2), end);
+        for k in 0..16 {
+            let (sin, cos) = (f64::from(k) * std::f64::consts::PI / 8.0).sin_cos();
+            let (x, y) = (((gap + 1.0) * cos).round() as i32, ((gap + 1.0) * sin).round() as i32);
+            // com 2 cm de folga, o lugar que o motor confere, arredondado, cabe com certeza
+            if clear(&bodies, p(x, y), r2, 2.0) {
+                prop_assert!(got <= far(p(x, y), end) + 3.0, "{k}: {out:?}");
+            }
+        }
+    }
+
     #[test]
     fn nobody_walks_more_than_the_step(
         x1 in -3000..3000i32, y1 in -3000..3000i32, x2 in -3000..3000i32, y2 in -3000..3000i32,
