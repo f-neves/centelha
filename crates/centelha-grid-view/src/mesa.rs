@@ -620,6 +620,7 @@ pub fn body(p: &NewPiece) -> Option<Piece> {
         owner: p.owner,
         pace: PACE,
         key: Some(KEY),
+        swarm: None,
     })
 }
 

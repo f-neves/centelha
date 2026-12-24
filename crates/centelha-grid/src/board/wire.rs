@@ -360,6 +360,9 @@ fn write_piece(o: &mut Out, p: &Piece) {
             .int(i64::from(k.roll))
             .close(),
     };
+    if let Some(r) = p.swarm {
+        o.key("enxame").int(i64::from(r));
+    }
     o.close();
 }
 
@@ -816,6 +819,10 @@ impl<'a> Fields<'a> {
         Ok(Self(list))
     }
 
+    fn has(&self, key: &str) -> bool {
+        self.0.iter().any(|(k, _)| k == key)
+    }
+
     fn get(&self, key: &'static str) -> Result<&'a Json, WireError> {
         self.0
             .iter()
@@ -989,7 +996,7 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
             "pos", "raio", "direcao", "de_pe", "lado", "fah", "alcance", "altura", "apoio", "dono",
             "passos", "chaves",
         ],
-        &[],
+        &["enxame"],
     )?;
     let support = match f.word("apoio", &SUPPORTS)? {
         0 => Support::Biped,
@@ -1039,6 +1046,7 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
         owner,
         pace,
         key,
+        swarm: f.has("enxame").then(|| f.i32("enxame")).transpose()?,
     })
 }
 
@@ -1589,6 +1597,9 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
     o.key("aliado").flag(q.ally);
+    if q.swarm {
+        o.key("enxame").flag(true);
+    }
     if let Some(own) = &q.own {
         o.key("dono");
         owner_word(o, own.owner);
@@ -1635,6 +1646,9 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
             None => {
                 o.null();
             }
+        }
+        if let Some(r) = own.passes {
+            o.key("passa").int(i64::from(r));
         }
     }
     o.close();
@@ -1861,15 +1875,26 @@ const SEEN_OWN: [&str; 7] = [
     "dono", "alcance", "passos", "fase", "golpe", "tempo", "ordem",
 ];
 
+/// Os campos que só o enxame tem: o sinal, em todo enxame, e o raio do indivíduo, com os campos do dono.
+const SEEN_SWARM: [&str; 2] = ["enxame", "passa"];
+
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
-    let f = Fields::of(v, "peca_vista", &SEEN_BODY, &SEEN_OWN)?;
+    let rest = [&SEEN_OWN[..], &SEEN_SWARM].concat();
+    let f = Fields::of(v, "peca_vista", &SEEN_BODY, &rest)?;
+    let swarm = f.has("enxame");
+    if swarm && !f.flag("enxame")? {
+        return Err(WireError::BadValue("enxame"));
+    }
+    if f.has("passa") && !swarm {
+        return Err(WireError::BadValue("passa"));
+    }
     let support = match f.word("apoio", &SUPPORTS)? {
         0 => Support::Biped,
         1 => Support::Quadruped,
         _ => Support::Other,
     };
-    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 14
-    let own = if f.0.iter().any(|(k, _)| k == "dono") {
+    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 16. O enxame tem mais um, e mais dois
+    let own = if f.has("dono") {
         let p = Fields::of(
             f.get("passos")?,
             "passos",
@@ -1912,8 +1937,9 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                 Json::Null => None,
                 o => Some(read_order(o)?),
             },
+            passes: swarm.then(|| f.i32("passa")).transpose()?,
         })
-    } else if f.0.len() == SEEN_BODY.len() {
+    } else if f.0.len() == SEEN_BODY.len() + usize::from(swarm) {
         None
     } else {
         return Err(WireError::UnknownField("peca_vista"));
@@ -1928,6 +1954,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         standing: f.flag("de_pe")?,
         support,
         ally: f.flag("aliado")?,
+        swarm,
         own,
     })
 }
@@ -2955,6 +2982,7 @@ mod tests {
                 side: 0,
                 standing: true,
                 ally: false,
+                swarm: false,
                 support: Support::Biped,
                 own: Some(Own {
                     owner: super::Owner::Player(7),
@@ -2967,6 +2995,7 @@ mod tests {
                     phase: None,
                     time,
                     order: None,
+                    passes: None,
                 }),
             }],
             doors: Vec::new(),

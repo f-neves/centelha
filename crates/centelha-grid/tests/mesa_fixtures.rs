@@ -83,6 +83,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -262,6 +263,18 @@ fn event_examples() -> Vec<(String, EventKind)> {
         (
             "esbarroes_omitidos".into(),
             EventKind::BumpsOmitted { count: 237 },
+        ),
+        (
+            "colocada-enxame".into(),
+            EventKind::Placed {
+                piece: 4,
+                body: Piece {
+                    radius: 23,
+                    swarm: Some(3),
+                    key: None,
+                    ..piece(700, 450, Owner::Master)
+                },
+            },
         ),
     ]
 }

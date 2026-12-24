@@ -66,6 +66,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Ao alcance | `within` | | no Grid, de borda a borda, a borda incluída |
 | Colado | `close` | | no Grid, a até 1 m de borda a borda (`is_close`) |
 | a colada (o que barra o caminho e já está junto da peça no começo dele) | `glued` | | ADR 0018, item 11: a menos de 1 cm de encostar; barra o ponto inteiro, e a peça pode sair dela. Não confundir com `Colado` (`close`) |
+| enxame, o raio do indivíduo (da peça) | `swarm` / `"enxame"`; na vista do dono, `passes` / `"passa"` | | na peça do Grid: que ela é um enxame e por onde passa; a base (`radius`) é a da porção |
 | Área (de efeito, no Grid) | `Area` | | um molde do Arcano posto no chão |
 | Explosão / Leque / Linha (moldes) | `Burst` / `Fan` / `Line` | | `arcano.moldes.lista` |
 | faixa de dano da área (inteiro, metade, metade com teste, fora) | `AreaBand` (`Full`, `Half`, `Light`, `Out`) | | pela fração do corpo dentro |

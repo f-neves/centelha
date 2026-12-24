@@ -89,6 +89,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -1456,6 +1457,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                         standing,
                         support: Support::Biped,
                         ally: side == 1 && !standing,
+                        swarm: side == 2,
                         own: own.then_some(Own {
                             owner: Owner::Player(7),
                             reach: 100 + k,
@@ -1471,6 +1473,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                                 speed: 100,
                                 jump: false,
                             }),
+                            passes: (side == 2).then_some(1 + k),
                         }),
                     }),
                     _ => v.marks.push(LastSeen {
