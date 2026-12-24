@@ -3707,8 +3707,15 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-acao .grid-grupo { flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 /* Os grupos de controles da mesa quebram linha no celular (o Pôr leva o lado, o jogador e o "já escondida"). */
 .mesa-combate .grid-grupo { flex-wrap: wrap; align-items: center; }
-/* a altura de um botão fica reservada na linha da peça escolhida: o "Soltar" aparece sem empurrar o tabuleiro */
-#mesa-escolhida { display: inline-flex; align-items: center; min-height: 2rem; }
+/* o lugar da peça escolhida tem largura e altura fixas, com duas linhas de texto: o rótulo e o "Soltar" mudam sem quebrar a
+   barra nem empurrar o tabuleiro, em qualquer largura de janela */
+.mesa-quem { display: flex; align-items: center; gap: .3rem .8rem; flex: 1 1 24rem; min-width: 0; height: 2.4rem; overflow: hidden; }
+.mesa-quem .btn { flex: none; }
+/* a altura do botão para o toque */
+@media (max-width: 900px) { .mesa-quem { height: 2.75rem; } }
+#mesa-escolhida { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; line-height: 1.2rem; overflow-wrap: anywhere; }
+/* "Encerrando…" é mais curto que os outros textos do botão, e a barra de cima não muda de forma com ele */
+#mesa-encerrar { min-width: 11.5rem; }
 .mesa-combate .grid-ordens input[type="number"] { width: 5em; }
 /* A anotação da peça e o aviso do esbarrão (tarefa 143). O registro tem uma linha por evento, com a consequência
    recuada debaixo da causa; é a referência da posição das linhas, para a rolagem parar na primeira nova. */

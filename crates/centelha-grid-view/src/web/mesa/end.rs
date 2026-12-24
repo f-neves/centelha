@@ -26,13 +26,14 @@ pub(super) fn wire(doc: &Document) {
     });
 }
 
-/// O texto do botão segue o estado do combate.
-pub(super) fn relabel(doc: &Document, closed: bool) {
+/// O texto do botão segue o estado do combate; com o pedido no ar (`asked`), diz o que se espera.
+pub(super) fn relabel(doc: &Document, closed: bool, asked: Option<bool>) {
     if let Some(b) = by_id(doc, ids::END) {
-        b.set_text_content(Some(if closed {
-            "Reabrir o combate"
-        } else {
-            "Encerrar o combate"
+        b.set_text_content(Some(match (asked, closed) {
+            (Some(true), _) => "Encerrando…",
+            (Some(false), _) => "Reabrindo…",
+            (None, true) => "Reabrir o combate",
+            (None, false) => "Encerrar o combate",
         }));
     }
 }
@@ -50,12 +51,18 @@ impl Mesa {
             return;
         }
         self.ending = true;
+        if let Some(doc) = self.stage.win.document() {
+            relabel(&doc, self.closed, Some(end));
+        }
         self.ask(Aside::End(end));
     }
 
     /// O servidor respondeu. O que deu certo vale na hora, sem esperar o aviso do canal.
     pub(super) fn ended(&mut self, end: bool, why: Option<String>) {
         self.ending = false;
+        if let Some(doc) = self.stage.win.document() {
+            relabel(&doc, self.closed, None);
+        }
         if let Some(why) = why {
             self.say(format!(
                 "O combate não foi {}: {why}.",

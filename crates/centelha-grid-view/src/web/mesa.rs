@@ -527,7 +527,7 @@ impl Mesa {
             if let Some(e) = by_id(&doc, ids::CLOSED) {
                 let _ = e.toggle_attribute_with_force("hidden", !closed);
             }
-            end::relabel(&doc, closed);
+            end::relabel(&doc, closed, None);
         }
         self.say(if closed { CLOSED } else { REOPENED }.to_owned());
         self.notes.reopened();

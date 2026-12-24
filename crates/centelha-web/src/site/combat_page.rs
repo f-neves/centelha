@@ -245,8 +245,10 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-tick-n" role="status">"Tick " <span id=ids::TICK_N></span></span>
                     <button type="button" class="btn" id=ids::UNDO aria-describedby=ids::UNDO_PREVIEW>"Desfazer"</button>
                     <span class="grid-tick-n" id=ids::UNDO_PREVIEW role="status"></span>
-                    <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
-                    <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
+                    <span class="mesa-quem">
+                        <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
+                        <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
+                    </span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>

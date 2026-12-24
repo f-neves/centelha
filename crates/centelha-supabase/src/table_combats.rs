@@ -205,15 +205,19 @@ pub fn read_new_combat(r: &Response) -> Result<String, NotOpened> {
         (401, _) => sure("O servidor não aceitou a sua sessão. Entre de novo e repita."),
         (404, _) => sure("Só o Mestre da mesa abre um combate nela."),
         (400..=499, _) => sure("O servidor não aceitou abrir o combate."),
-        _ => Err(unsure()),
+        _ => Err(NotOpened::unsure()),
     }
 }
 
-fn unsure() -> NotOpened {
-    NotOpened {
-        text: "O servidor não confirmou o combate. Veja na lista se ele abriu antes de tentar de novo."
-            .to_owned(),
-        maybe: true,
+impl NotOpened {
+    /// Sem a confirmação do servidor.
+    #[must_use]
+    pub fn unsure() -> Self {
+        Self {
+            text: "O servidor não confirmou o combate. Veja na lista se ele abriu antes de tentar de novo."
+                .to_owned(),
+            maybe: true,
+        }
     }
 }
 
@@ -266,7 +270,7 @@ impl<T: Transport> Client<T> {
         let request = new_combat_request(self.config(), session, table_id, &map_id);
         match self.transport().send(request).await {
             Ok(r) => read_new_combat(&r),
-            Err(_) => Err(unsure()),
+            Err(_) => Err(NotOpened::unsure()),
         }
     }
 

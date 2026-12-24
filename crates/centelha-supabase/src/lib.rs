@@ -163,7 +163,7 @@ pub use group_text::{
     claim_sheet_error_text, create_slot_error_text, delete_character_refused_text,
     record_strikes_error_text, set_reveal_error_text, starting_xp_error_text,
 };
-pub use http::{Method, Request, Response, Transport};
+pub use http::{Method, Request, Response, Transport, within};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use preferences::{
     AccountConfig, ConfigRead, ConfigRow, ConfigSaved, PreferencesApi, account_config,

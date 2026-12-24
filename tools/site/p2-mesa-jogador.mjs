@@ -141,7 +141,11 @@ function installFakeSeat(fakeAuth) {
 
 export async function checkPlayerPart(env, rel, ctx, viewer) {
   try {
-    return await runPlayerPart(env, rel, ctx, viewer);
+    const told = await runPlayerPart(env, rel, ctx, viewer);
+    // a lista dos combates, encerrar e reabrir são do Mestre: esta página nunca os pede
+    const asked = ctx.session ? env.fakeAuth.requestsFor(ctx.session.scenario.access).filter((r) => /grid_(combates_|encerrar_|mostrar_)/.test(r.path)).map((r) => r.path) : [];
+    if (asked.length) ctx.problems.push(`${rel} ${viewer}: o jogador pediu os combates do Mestre: ${asked}`);
+    return told;
   } finally {
     // o aviso de desempenho do SwiftShader, do navegador da prova (o mesmo que a prova do `mesa/combate/` tira), e as
     // respostas de erro que a entrada `não abre` manda de propósito

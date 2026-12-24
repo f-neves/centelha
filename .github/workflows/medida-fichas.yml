@@ -1,0 +1,60 @@
+# A medida do módulo das fichas (crate centelha-fichas-wasm) no runtime do
+# Supabase: a imagem oficial do edge-runtime, presa por versão e por resumo em
+# tools/mesa/edge/medir.mjs. Não roda nos PRs nem no main: só por "Run workflow".
+# As versões das actions são as do ci.yml.
+name: Medida das fichas
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: medida-fichas-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  medir:
+    name: Medir no edge-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v7.0.1
+
+      - name: Instalar o Rust (versão do rust-toolchain.toml)
+        run: |
+          rustup toolchain install
+          rustc --version
+
+      - name: Cache de compilação
+        uses: Swatinem/rust-cache@v2.9.3
+        with:
+          shared-key: site
+          save-if: false
+
+      - name: Cache das ferramentas do site
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: ~/.centelha-ferramentas
+          key: ferramentas-${{ runner.os }}-${{ hashFiles('tools/ci/ferramentas.sh') }}
+
+      - name: Ferramentas do site (wasm-bindgen, wasm-opt)
+        run: |
+          sh tools/ci/ferramentas.sh ~/.centelha-ferramentas
+          echo "WASM_BINDGEN=$HOME/.centelha-ferramentas/bin/wasm-bindgen" >> "$GITHUB_ENV"
+          echo "WASM_OPT=$HOME/.centelha-ferramentas/bin/wasm-opt" >> "$GITHUB_ENV"
+
+      - name: Montar os dois WebAssembly
+        run: |
+          cargo xtask mesa --funcao
+          cargo xtask fichas
+          tamanho=$(gzip -9 -n -c target/fichas/pkg/centelha_fichas_bg.wasm | wc -c)
+          echo "WebAssembly das fichas: $tamanho B com gzip -9 -n" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Medir
+        run: node tools/mesa/edge/medir.mjs

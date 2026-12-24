@@ -84,6 +84,8 @@ pub trait Page {
     ) -> impl Future<Output = Option<String>>;
     /// Põe o texto na área de transferência; diz se deu.
     fn copy(&self, text: &str) -> impl Future<Output = bool>;
+    /// A parte dos encerrados está aberta agora.
+    fn ended_open(&self) -> bool;
     /// Leva o foco ao botão que ficou no lugar do que se clicou.
     fn focus(&self, combat: &str, act: Act);
     /// Leva o foco ao link que abre o combate.
@@ -284,7 +286,39 @@ pub async fn show(
             page.html(&format!("<p class=\"erro\">{}</p>", escape(why)));
         }
     })?;
-    page.html(&list_html(&rows, &|iso| page.date(iso), base, show_ended));
+    draw(page, base, &rows, show_ended);
+    Some(rows)
+}
+
+/// Escreve a lista. A parte dos encerrados que estava aberta continua aberta.
+fn draw(page: &impl Page, base: &str, rows: &[TableCombat], show_ended: bool) {
+    let open = show_ended || page.ended_open();
+    page.html(&list_html(rows, &|iso| page.date(iso), base, open));
+}
+
+/// O servidor recusou, ou não disse se gravou: a lista da tela pode estar velha (o combate sumiu, outro Mestre o abriu, ele já
+/// foi encerrado), e com ela os botões. Lê de novo, sem apagar a fala da recusa. Se a leitura também falha, a lista fica.
+async fn reread(
+    page: &impl Page,
+    api: &impl CombatsApi,
+    base: &str,
+    table_id: &str,
+    combat: &str,
+) -> Option<Vec<TableCombat>> {
+    let Remote::Ready(Ok(rows)) = api.combats(table_id).await else {
+        return None;
+    };
+    draw(page, base, &rows, false);
+    if let Some(c) = rows.iter().find(|c| c.id == combat) {
+        page.focus(
+            &c.id,
+            match (c.mine, &c.ended) {
+                (false, _) => Act::Copy,
+                (true, None) => Act::End,
+                (true, Some(_)) => Act::Reopen,
+            },
+        );
+    }
     Some(rows)
 }
 
@@ -329,9 +363,14 @@ pub async fn act(
         }
     };
     page.say(if end { "Encerrando…" } else { "Reabrindo…" });
-    ready(page, base, api.end_combat(&combat.id, end).await, |why| {
-        page.say(why);
-    })?;
+    let answer = api.end_combat(&combat.id, end).await;
+    let refused = matches!(answer, Remote::Ready(Err(_)));
+    if ready(page, base, answer, |why| page.say(why)).is_none() {
+        if refused {
+            return reread(page, api, base, table_id, &combat.id).await;
+        }
+        return None;
+    }
     let done = format!(
         "Combate {}: {map}.",
         if end { "encerrado" } else { "reaberto" }
@@ -375,7 +414,7 @@ pub async fn create(
         Err(no) if no.maybe => (None, no.text),
         Err(no) => {
             page.say(&no.text);
-            return None;
+            return reread(page, api, base, table_id, "").await;
         }
     };
     page.say(&done);
@@ -436,9 +475,14 @@ async fn share(
         )
     };
     page.say("Gravando…");
-    ready(page, base, api.show_combat(&combat.id, name).await, |why| {
-        page.say(why);
-    })?;
+    let answer = api.show_combat(&combat.id, name).await;
+    let refused = matches!(answer, Remote::Ready(Err(_)));
+    if ready(page, base, answer, |why| page.say(why)).is_none() {
+        if refused {
+            return reread(page, api, base, table_id, &combat.id).await;
+        }
+        return None;
+    }
     page.say(&done);
     let rows = show(
         page,

@@ -8,13 +8,17 @@ use centelha_supabase::{CombatsApi, SharedCombatsApi, TableCombat};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Element, HtmlButtonElement, HtmlElement, HtmlSelectElement, Response, Window,
+    AbortSignal, Document, Element, HtmlButtonElement, HtmlElement, HtmlSelectElement, RequestInit,
+    Response, Window,
 };
 
 use crate::dom::listen;
 use crate::ui_dialog::{self, Dialog, Field};
 
 use super::{Act, Page, act, create, ids, show, show_shared};
+
+/// Quanto se espera o arquivo do mapa, em milissegundos: sem prazo, ele prenderia os botões da lista.
+const MAP_MS: u32 = 10_000;
 
 struct DomPage {
     window: Window,
@@ -100,6 +104,11 @@ impl Page for DomPage {
             .is_ok()
     }
 
+    fn ended_open(&self) -> bool {
+        let at = format!("#{} details[open]", ids::LIST);
+        self.doc.query_selector(&at).is_ok_and(|e| e.is_some())
+    }
+
     fn focus(&self, combat: &str, act: Act) {
         self.focus_in(combat, &format!("[data-ato=\"{}\"]", act.name()));
     }
@@ -109,7 +118,9 @@ impl Page for DomPage {
     }
 
     async fn map_text(&self, url: &str) -> Option<String> {
-        let r: Response = JsFuture::from(self.window.fetch_with_str(url))
+        let init = RequestInit::new();
+        init.set_signal(Some(&AbortSignal::timeout_with_u32(MAP_MS)));
+        let r: Response = JsFuture::from(self.window.fetch_with_str_and_init(url, &init))
             .await
             .ok()?
             .dyn_into()
@@ -179,7 +190,9 @@ pub async fn montar<A: CombatsApi + 'static>(
             let Some(combat) = rows.borrow().iter().find(|c| c.id == id).cloned() else {
                 return;
             };
-            if busy.replace(true) {
+            // copiar não pede nada ao banco: não espera a vez, nem a segura
+            let copy = what == Act::Copy;
+            if !copy && busy.replace(true) {
                 return;
             }
             let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
@@ -188,7 +201,9 @@ pub async fn montar<A: CombatsApi + 'static>(
                 if let Some(new) = act(&*page, &*api, &base, &table_id, &combat, what).await {
                     *rows.borrow_mut() = new;
                 }
-                busy.set(false);
+                if !copy {
+                    busy.set(false);
+                }
             });
         });
     }
