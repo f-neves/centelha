@@ -431,7 +431,7 @@ No `grid` do Efeito: forma `shape`, âncora `anchor`, gatilho `trigger`, alvo `t
 | comparação só pela base / com números | `compare_base` / `compare_numeric_base` | metade da penalidade no deslocamento | `half_movement_penalty` |
 | catálogos da ficha interativa | `EditorCatalogs` | deslocamento com a penalidade | `penalized_movement`, `PenalizedMovement` |
 | linha Preparo, Golpe e Recuperação da ficha | `sheet_anatomy` | alcance do arremesso / Força aplicada (FAA) | `throw_range` / `reserve` |
-| tabela do livro (a reforma do P/G/R) | `PgrReform`, `PgrRow` (`melee`, `shot`) | regras do arremesso | `ThrowRules` |
+| tabela do livro (a reforma do P/G/R) | `PgrReform`, `PgrRow` (`melee`, `shot`), `PgrOtherUse` (o outro uso da arma: `other_use`, `other_use_line`) | regras do arremesso | `ThrowRules` |
 
 ## Dados de texto e cliente do banco (acréscimo de 26/11, tarefas 014 e 014a)
 

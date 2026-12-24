@@ -141,6 +141,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 
 </div>
 
+- **Armas de mão arremessadas.** A **Adaga** tem Efetiva de **6 m**; a **Lança**, de **10 m**; o **Tridente** e o **Arpão**, de **8 m**. O tempo de cada uma está em *Preparo, Golpe e Recuperação*, em [Combate](/regras/combate). A Adaga usa os tempos do Arremesso médio, mas fica abaixo da Efetiva dele (10 a 20 m): ela é feita para a mão, e quem quer lançar mais longe leva a Adaga de Arremesso.
 - **Projétil rápido.** A Shuriken, a Mini-faca, a Kunai e a Adaga de Arremesso contam como projétil rápido (só Esquiva ou escudo hábil defendem; veja *Escudos*, abaixo, e [Combate](/regras/combate)); o Mestre julga o que for diferente. A **Plumbata** também é projétil rápido, mas é lançada à mão, e por isso pode ser defendida **também com Bloqueio**, além da Esquiva e do escudo hábil.
 - **As três leves.** Shuriken, Mini-faca e Kunai são quase iguais, e o jogador escolhe pelo estilo: a Shuriken é fina e rasa, a Mini-faca é fácil de esconder, e a Kunai, mais pesada e com argola, serve também de ferramenta (o Mestre julga). As três só furam pele (N0).
 - **Bumerangues.** Os dois existem em **Impacto** (madeira, borda arredondada: a versão comum) ou **Cortante** (borda afiada ou de metal, mais cara). O **de caça**, mais pesado, voa reto e baixo e não volta: troca alcance por dano.

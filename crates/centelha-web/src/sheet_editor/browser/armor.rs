@@ -439,6 +439,18 @@ fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
                 String::new()
             }
         );
+        if let Some(o) = &t.other_use {
+            let _ = write!(
+                h,
+                "<div class=\"cmb\"><b>{}</b>{}: Preparo <b>{}</b> · Golpe <b>{}</b> · Recuperação <b>{}</b> <span class=\"muted\">(a mesma arma, na mesma Velocidade)</span></div>",
+                if o.thrown { "Arremessada" } else { "Na mão" },
+                o.effective
+                    .map_or(String::new(), |m| format!(" (Efetiva {} m)", num(m))),
+                num(o.windup),
+                num(o.blows),
+                num(o.recovery)
+            );
+        }
         for e in &t.extras {
             let _ = write!(
                 h,

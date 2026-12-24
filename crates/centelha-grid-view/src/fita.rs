@@ -12,8 +12,9 @@
 use std::collections::BTreeMap;
 
 use centelha_data::{SheetRules, Weapon as CatalogWeapon};
-use centelha_engine::ticks::{flurry_cap_ticks, weapon_line};
-use centelha_engine::timeline::weapon_class;
+use centelha_engine::sheet::{extra_lines, other_use, sheet_time_class};
+use centelha_engine::ticks::{BookLine, TickError, flurry_cap_ticks, weapon_line, whole};
+use centelha_engine::timeline::{TimeClass, weapon_class};
 use centelha_grid::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, DeclareKey, Mode, MoveRefusal, OffBeat, Pace,
     StepOutcome, Stride, entry, step,
@@ -66,30 +67,60 @@ pub fn action_label(w: &Weapon) -> String {
 /// As armas do catálogo com a linha do livro, para o bloco de dados da página (o gerador chama; o pacote não).
 /// A linha sai do `weapon_line` do motor de regras, a mesma da ficha, e o teto da Rajada do
 /// `flurry_cap_ticks` pela classe do catálogo. A arma sem linha fica na lista com o motivo da recusa.
-pub fn catalog(rules: &SheetRules, weapons: &[CatalogWeapon]) -> Vec<Weapon> {
-    weapons
-        .iter()
-        .filter(|w| w.stats.is_some())
-        .map(|w| {
-            let ticks = w.stats.as_ref().and_then(|s| s.ticks);
-            let item = serde_json::json!({ "id": w.id, "nome": w.name, "ticks": ticks });
-            let book = weapon_line(rules, weapons, &item);
-            let (ranged, reload) = book
-                .as_ref()
-                .map_or((false, false), |l| (l.ranged, l.reload));
-            let line = book
+///
+/// Logo depois da arma vêm as outras linhas dela: o outro uso ("Adaga (arremessada)", "Azagaia (na mão)") e a do item
+/// extra ("Azagaia com atlatl"; `extras` é o `armas-extras.json`).
+pub fn catalog(
+    rules: &SheetRules,
+    weapons: &[CatalogWeapon],
+    extras: &serde_json::Value,
+) -> Vec<Weapon> {
+    let entry = |name: String, book: Result<BookLine, TickError>, class: TimeClass| {
+        let (ranged, reload) = book
+            .as_ref()
+            .map_or((false, false), |l| (l.ranged, l.reload));
+        Weapon {
+            name,
+            line: book
                 .map(|l| (l.windup, l.blow, l.recovery))
-                .map_err(|e| e.to_string());
-            let class = weapon_class(weapons, Some(&w.id));
-            Weapon {
-                name: w.name.clone(),
-                line,
-                flurry_cap: flurry_cap_ticks(rules, class).unwrap_or(1).max(1),
-                ranged,
-                reload,
-            }
-        })
-        .collect()
+                .map_err(|e| e.to_string()),
+            flurry_cap: flurry_cap_ticks(rules, class).unwrap_or(1).max(1),
+            ranged,
+            reload,
+        }
+    };
+    let mut list = Vec::new();
+    for w in weapons.iter().filter(|w| w.stats.is_some()) {
+        let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+        let item = serde_json::json!({ "id": w.id, "nome": w.name, "ticks": ticks });
+        let class = weapon_class(weapons, Some(&w.id));
+        let book = weapon_line(rules, weapons, &item);
+        list.push(entry(w.name.clone(), book, class));
+        if let Some((other, _)) = other_use(rules, &item) {
+            let class = sheet_time_class(weapons, &other);
+            let how = if class == TimeClass::Thrown {
+                "arremessada"
+            } else {
+                "na mão"
+            };
+            let book = weapon_line(rules, weapons, &other);
+            list.push(entry(format!("{} ({how})", w.name), book, class));
+        }
+        for e in extra_lines(rules, extras, &item) {
+            let book = book.and_then(|l| {
+                Ok(BookLine {
+                    speed: whole("velocidade", e.cycle)?,
+                    windup: whole("preparo", e.windup)?,
+                    blow: whole("golpe", e.blows)?,
+                    recovery: whole("recuperacao", e.recovery)?,
+                    ..l
+                })
+            });
+            let name = format!("{} com {}", w.name, e.name.to_lowercase());
+            list.push(entry(name, book, class));
+        }
+    }
+    list
 }
 
 /// O que a peça declara com a arma: a Rajada (`flurry` golpes, 1 sem Rajada), o Mirar (`aim` Ticks de 1 a 3, 0 sem
@@ -1459,8 +1490,11 @@ mod catalog_tests {
         let text = std::fs::read_to_string(content().join("data/regras.json")).unwrap_or_default();
         let rules = centelha_data::parse_sheet_rules(&text);
         let weapons = centelha_data::load_weapons(&content());
-        match (rules, weapons) {
-            (Ok(r), Ok(w)) => catalog(&r, &w),
+        let extras = std::fs::read_to_string(content().join("data/armas-extras.json"))
+            .ok()
+            .and_then(|t| serde_json::from_str(&t).ok());
+        match (rules, weapons, extras) {
+            (Ok(r), Ok(w), Some(e)) => catalog(&r, &w, &e),
             _ => Vec::new(),
         }
     }
@@ -1540,10 +1574,48 @@ mod catalog_tests {
             "{}",
             light.name
         );
-        // a arma sem linha no livro fica na lista com a recusa
-        assert!(
-            list.iter()
-                .any(|w| w.line == Err("sem linha no livro".into()))
+        // toda arma do catálogo tem linha no livro, o Aríete inclusive
+        assert!(list.iter().all(|w| w.line.is_ok()));
+        assert_eq!(named(&list, "Aríete").line, Ok((5, 1, 3)));
+    }
+
+    /// As armas de dois usos têm duas linhas, uma logo depois da outra; a arremessada é a distância e não faz Rajada.
+    #[test]
+    fn the_two_uses_of_a_weapon_are_two_lines() {
+        let list = real();
+        let twice = |name: &str, how: &str| {
+            let at = list
+                .iter()
+                .position(|w| w.name == name)
+                .unwrap_or_else(|| std::process::abort());
+            let other = &list[at + 1];
+            assert_eq!(other.name, format!("{name} {how}"));
+            let of = |w: &Weapon| (w.line.clone(), w.ranged, w.flurry_cap);
+            [of(&list[at]), of(other)]
+        };
+        assert_eq!(
+            twice("Adaga", "(arremessada)"),
+            [(Ok((1, 1, 3)), false, 3), (Ok((3, 1, 1)), true, 1)]
         );
+        for name in ["Lança", "Tridente", "Arpão"] {
+            assert_eq!(
+                twice(name, "(arremessada)"),
+                [(Ok((2, 1, 3)), false, 2), (Ok((3, 1, 2)), true, 1)],
+                "{name}"
+            );
+        }
+        assert_eq!(
+            twice("Azagaia", "(na mão)"),
+            [(Ok((3, 1, 2)), true, 1), (Ok((2, 1, 3)), false, 2)]
+        );
+        let sling = named(&list, "Azagaia com atlatl");
+        assert_eq!((sling.line, sling.ranged), (Ok((5, 1, 2)), true));
+        // nenhuma outra arma ganha linha a mais
+        let extra = |w: &&Weapon| {
+            w.name.contains("(arremessada)")
+                || w.name.contains("(na mão)")
+                || w.name.contains(" com ")
+        };
+        assert_eq!(list.iter().filter(extra).count(), 6);
     }
 }

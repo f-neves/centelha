@@ -84,6 +84,7 @@ Toda arma tem **ao menos 1 Tick de Preparo**, e a conta é **Preparo = Velocidad
 | Haste média | 6 | 2 | 1 | 3 |
 | Haste de Guerra | 7 | 3 | 1 | 3 |
 | Pesada | 7 | 3 | 1 | 3 |
+| Aríete | 9 | 5 | 1 | 3 |
 | Punhos | 5 | 1 | 1 | 3 |
 | Arremesso leve | 4 | 2 | 1 | 1 |
 | Arremesso médio | 5 | 3 | 1 | 1 |
@@ -100,6 +101,8 @@ Toda arma tem **ao menos 1 Tick de Preparo**, e a conta é **Preparo = Velocidad
 | Arte, maior grau 5 ou 6 | 7 | 5 | 1 | 1 |
 
 A **Haste** se divide em duas: a **média** (Lança, Bordão, Cajado, Tridente, Arpão) e a **de Guerra** (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de **tiro** (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick **imediatamente antes da Recuperação**, que **toda arma de tiro tem**: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa **doze Ticks** armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver *Dois sistemas de tempo*), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura.
+
+**A mesma arma, na mão ou arremessada.** A Velocidade não muda, mas a linha da tabela, sim. A **Adaga** arremessada usa a do Arremesso médio (3/1/1). A **Lança**, o **Tridente** e o **Arpão** arremessados usam a do Arremesso pesado (3/1/2). A **Azagaia** é arma de arremesso, e na mão, sem arremessar, usa a da Lança (2/1/3). Arremessada, qualquer uma delas segue a regra geral do arremesso: sem Rajada e sem Investida (ver *Rajada* e *Investida*, mais adiante).
 
 A **Arte** tem a mesma forma, com 1 Tick de Recuperação, e a Velocidade vem do maior grau investido na conjuração (5, 6 ou 7); ao esticar, a Velocidade que se multiplica é a do conjuro antes de esticar, pelo maior grau investido até o nível de Arte de quem conjura. Ela sai no **Tick do Golpe, o penúltimo da Velocidade** (a Velocidade menos um), e não no último: na Velocidade 5 o Preparo ocupa os Ticks 1 a 3, o Golpe é o Tick 4 e a Recuperação é o 5; na Velocidade 7, o Golpe é o Tick 6. Quem vê a Arte se juntar tem o Preparo mais o Golpe de aviso, de **4 a 6 Ticks**. A Recuperação da Arte cobra −2, como a de qualquer ataque. Esticar a conjuração, que se decide a cada Tick de Golpe, está em *Passar do seu limite*, em As Artes.
 
