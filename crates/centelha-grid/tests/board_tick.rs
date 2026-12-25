@@ -355,6 +355,7 @@ fn closing_the_tick() {
             refused: vec![(2, MoveRefusal::FallRest)],
             drops: vec![],
             more: TickMore {
+                going: Vec::new(),
                 paths: vec![(1, vec![(p(300, 200), 0), (p(300, 450), 1000)])],
             }
         }])
@@ -457,6 +458,7 @@ fn the_hidden_secret_is_a_wall_in_the_tick() {
             refused: vec![],
             drops: vec![],
             more: TickMore {
+                going: Vec::new(),
                 paths: vec![
                     (1, vec![(p(300, 550), 0), (p(470, 550), 680)]),
                     (3, vec![(p(700, 560), 0), (p(530, 560), 680)]),

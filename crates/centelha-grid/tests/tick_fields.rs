@@ -1,5 +1,5 @@
-//! Os `caminhos` do `tick`: a leitura estrita, a ida e volta, o tamanho, e a prova de que
-//! nada muda por causa deles, nem no estado nem no que vai ao jogador. Os outros campos novos são recusados.
+//! Os `caminhos` do `tick`: a leitura estrita, a ida e volta, o tamanho, e a prova de que nada muda por causa deles, nem
+//! no estado nem no que vai ao jogador. O `seguem` está em `tick_going.rs`, e as `portas` ainda são recusadas.
 
 use centelha_grid::board::batch::{ViewBatch, filter};
 use centelha_grid::board::number::renumber_kind;
@@ -9,10 +9,10 @@ use centelha_grid::board::wire::{
     hash_text, log_from_json,
 };
 use centelha_grid::board::{
-    Board, Event, EventKind, Intent, Owner, Piece, Role, TICK_END, TICK_PATH_POINTS_MAX,
+    Board, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END, TICK_PATH_POINTS_MAX,
     TICK_PATHS_MAX, TickMore, apply, replay, undo, validate,
 };
-use centelha_grid::clock::{Mode, Pace};
+use centelha_grid::clock::{Mode, MoveRefusal, Pace};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
@@ -63,7 +63,8 @@ fn the_paths_go_and_come_back() {
         (1, vec![(p(0, 0), 0), (p(100, 0), 400), (p(100, 50), 1000)]),
         (4, vec![(p(5, 5), 0), (p(5, 6), 0), (p(5, 5), 3)]),
     ];
-    assert_eq!(more, &TickMore { paths });
+    let going = Vec::new();
+    assert_eq!(more, &TickMore { going, paths });
     assert_eq!(text(&event), full);
     let plain = tick_with("");
     let event = event_from_json(&plain).unwrap_or_else(|e| bad(&e.to_string()));
@@ -138,14 +139,10 @@ fn the_malformed_is_refused() {
     }
 }
 
-/// `seguem` e `portas` mudam o estado: a leitura só os conhece quando o `apply` os usar.
+/// As `portas` mudam o estado: a leitura só as conhece quando o `apply` as usar.
 #[test]
-fn the_fields_that_change_the_state_are_refused() {
-    for rest in [
-        r#","seguem":[[1,0]]"#,
-        r#","portas":[[1,"aberta",true]]"#,
-        r#","seguimento":[]"#,
-    ] {
+fn the_doors_are_refused() {
+    for rest in [r#","portas":[[1,"aberta",true]]"#, r#","seguimento":[]"#] {
         let got = event_from_json(&tick_with(rest)).err();
         assert_eq!(got, Some(WireError::UnknownField("evento")), "{rest}");
     }
@@ -169,33 +166,46 @@ fn the_largest_fits() {
         land: far,
         height: i32::MIN,
     };
+    // quem saltou não segue: cada peça traz o salto, ou a recusa e a ordem que continua, que são menos
+    let word = MoveRefusal::NotFirstTick;
     let path = (0..TICK_PATH_POINTS_MAX).map(|k| match k {
         0 => (far, 0),
         k if k % 2 == 0 => (far, TICK_END),
         _ => (near, TICK_END),
     });
-    let kind = EventKind::TickClosed {
+    let kind = |leapt: u32| EventKind::TickClosed {
         tick: u32::MAX,
         positions: ids(1024).map(|k| (k, far)).collect(),
-        // a recusada não salta, e o salto é o maior dos dois
-        refused: Vec::new(),
-        drops: ids(1024).map(|k| (k, drop)).collect(),
+        refused: ids(1024 - leapt).map(|k| (k, word)).collect(),
+        drops: ids(1024)
+            .skip(1024 - leapt as usize)
+            .map(|k| (k, drop))
+            .collect(),
         more: TickMore {
+            going: ids(1024 - leapt)
+                .map(|piece| Going::ToMark { piece, mark: far })
+                .collect(),
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))
                 .collect(),
         },
     };
-    let event = Event {
-        v: 1,
-        seq: 9_007_199_254_740_991,
-        kind,
-    };
-    let json = spaced(&text(&event));
-    println!("{} de {MAX_JSON_BYTES} B", json.len());
-    assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
-    assert_eq!(event_from_json(&json).as_ref(), Ok(&event));
-    assert_eq!(log_from_json(&format!("[{json}]")), Ok(vec![event]));
+    let mut sizes = Vec::new();
+    for leapt in [1024, 512, 1, 0] {
+        let event = Event {
+            v: 1,
+            seq: 9_007_199_254_740_991,
+            kind: kind(leapt),
+        };
+        let json = spaced(&text(&event));
+        assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
+        assert_eq!(event_from_json(&json).as_ref(), Ok(&event));
+        assert_eq!(log_from_json(&format!("[{json}]")), Ok(vec![event]));
+        sizes.push(json.len());
+    }
+    println!("{sizes:?} de {MAX_JSON_BYTES} B");
+    // todas saltando é o maior
+    assert!(sizes.is_sorted_by(|a, b| a > b), "{sizes:?}");
 }
 
 /// Com 256 peças no tabuleiro o `tick` traz os caminhos; com 257, nenhum, e não os de uma parte delas.
@@ -380,6 +390,10 @@ fn the_batch_never_writes_them() {
         }],
     };
     let full = TickMore {
+        going: vec![Going::Same {
+            piece: 1,
+            passed: 0,
+        }],
         paths: vec![(1, vec![(p(0, 0), 0), (p(1, 1), 1)])],
     };
     let plain = batch_to_json(&batch(TickMore::default()));
@@ -396,7 +410,10 @@ fn the_pieces_are_renumbered() {
         positions: Vec::new(),
         refused: Vec::new(),
         drops: Vec::new(),
-        more: TickMore { paths },
+        more: TickMore {
+            going: Vec::new(),
+            paths,
+        },
     };
     let before = kind(vec![(1, path(1)), (2, path(2))]);
     let after = kind(vec![(98, path(2)), (99, path(1))]);
