@@ -698,6 +698,11 @@ impl Stage {
             .collect()
     }
 
+    /// O canvas do tabuleiro.
+    pub(super) fn canvas(&self) -> HtmlCanvasElement {
+        self.canvas.clone()
+    }
+
     /// O tamanho do canvas, em pixels.
     pub(super) fn size(&self) -> (f64, f64) {
         self.css

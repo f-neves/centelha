@@ -596,11 +596,13 @@ impl Player {
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
     fn refresh_panels(&mut self) {
         let seat = &self.seat;
-        self.orders.show(crate::orders::shown(
-            seat.board(),
-            &|id| seat.label(id),
-            &|id| !self.closed && seat.is_mine(id),
-        ));
+        let all = crate::orders::shown(seat.board(), &|id| seat.label(id), &|id| {
+            !self.closed && seat.is_mine(id)
+        });
+        self.orders
+            .show(crate::orders::known(all, seat.board(), seat.map(), &|id| {
+                seat.is_mine(id)
+            }));
         let write = |el: &Option<Element>, text: &str| {
             if let Some(e) = el {
                 e.set_text_content(Some(text));

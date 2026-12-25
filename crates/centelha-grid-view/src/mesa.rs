@@ -1389,6 +1389,21 @@ pub(crate) mod tests {
             all[6],
             "Na luta: peça 1 no Tick 1, peça 2 no Tick 2, peça 3 no Tick 1."
         );
+        let ordered = |path: Vec<Point>| {
+            event_line(&EventKind::Ordered {
+                piece: 3,
+                order: Order::GoAlong {
+                    path,
+                    speed: 100,
+                    jump: false,
+                },
+            })
+        };
+        assert_eq!(ordered(vec![]), "Peça 3 parada: não tem mais ordem.");
+        assert_eq!(
+            ordered(vec![Point::new(300, 200).unwrap()]),
+            "Peça 3 com ordem, só para este Tick."
+        );
         assert_eq!(
             refusal_line("a peça já está escondida"),
             "Recusado: a peça já está escondida."
