@@ -1288,5 +1288,37 @@ mod tests {
                 "Por causa disso: esbarrões deste Tick fora da lista: 36.",
             ]
         );
+
+        // a anotação que pode estar entre eles: a de peça da mesa que não teve aviso neste Tick
+        let note = |seq, piece, text: &str| Notice {
+            seq,
+            piece,
+            text: text.to_owned(),
+        };
+        let said = |saved: &[Notice], told: &[Notice]| {
+            let mut b = Notebook::default();
+            assert!(b.notices(&[], Some(told.to_vec())).len() == told.len());
+            if !saved.is_empty() {
+                b.read(saved.to_vec());
+            }
+            let notes: Vec<_> = rows.iter().map(|r| omitted_note(&t, &b, r)).collect();
+            assert_eq!(notes[..3], [None; 3]);
+            notes[3]
+        };
+        let maybe = Some(" Pode haver anotação entre eles.");
+        let bump = fresh[1].seq;
+        assert_eq!(said(&[], &[]), None);
+        assert_eq!(said(&[note(0, 4, "ataca")], &[]), maybe);
+        assert_eq!(
+            said(&[note(0, 4, "ataca")], &[note(bump, 4, "ataca")]),
+            None
+        );
+        // o aviso de um Tick de antes não conta, nem o de outra peça
+        let old = note(fresh[0].seq - 1, 4, "ataca");
+        assert_eq!(said(&[note(0, 4, "ataca")], &[old]), maybe);
+        let both = [note(0, 4, "ataca"), note(0, 7, "foge")];
+        assert_eq!(said(&both, &[note(bump, 4, "ataca")]), maybe);
+        assert_eq!(said(&[note(0, 4, " ")], &[]), None);
+        assert_eq!(said(&[note(0, 999, "saiu")], &[]), None);
     }
 }

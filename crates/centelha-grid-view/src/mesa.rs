@@ -54,7 +54,8 @@ pub use act::{
 pub use fake::{FakeServer, fixture_name};
 pub use links::{Link, Row};
 pub use notes::{
-    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
+    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, omitted_note, read_notes,
+    read_notices,
 };
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
 

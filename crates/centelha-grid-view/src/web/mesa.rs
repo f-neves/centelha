@@ -939,7 +939,8 @@ impl Mesa {
     /// As linhas dos eventos novos, cada uma com os avisos dela logo depois.
     fn log_rows(&mut self, fresh: &[Event], notices: &mut Vec<m::Notice>, marks: &mut Vec<u32>) {
         for row in self.table.rows(fresh) {
-            let mut text = row.text;
+            let note = m::omitted_note(&self.table, &self.notes.book, &row);
+            let mut text = row.text + note.unwrap_or_default();
             let e = fresh.iter().find(|e| row.seqs.first() == Some(&e.seq));
             let sent = self.acts.sent.as_ref();
             if let Some(said) = e.and_then(|e| m::declared_line(e, sent?)) {
