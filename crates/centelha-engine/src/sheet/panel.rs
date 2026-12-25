@@ -24,7 +24,10 @@ use super::hands::{DualAttack, dual_attack, pool_text};
 use super::numbers::{
     DamageVersion, HandItem, HandKind, HandSet, active_hand_set, hand_set, sheet_numbers_read,
 };
-use super::pgr::{ExtraLine, anatomy_with, catalog_class, extra_lines, flurry_cap_with};
+use super::pgr::{
+    ExtraLine, OtherUseLine, anatomy_with, catalog_class, extra_lines, flurry_cap_with,
+    other_use_line,
+};
 use super::text::{damage_text, shield_stats, signed_number, weapon_stats};
 use super::value::{self as jv, to_js_string, truthy};
 use super::{SheetTables, for_reading};
@@ -206,6 +209,8 @@ pub struct CombatTiming {
     pub flurry_cap: f64,
     /// As linhas do item extra que muda a arma.
     pub extras: Vec<ExtraLine>,
+    /// A linha do outro uso da arma: a de mão arremessada, a azagaia na mão.
+    pub other_use: Option<OtherUseLine>,
 }
 
 /// O que o escudo faz contra o projétil rápido (flecha, virote, bala de funda).
@@ -297,6 +302,7 @@ fn timing_of(
         cycle: a.cycle,
         flurry_cap: flurry_cap_with(rules, weapon, class_of),
         extras: extra_lines(rules, extras, weapon),
+        other_use: other_use_line(rules, weapon),
     })
 }
 

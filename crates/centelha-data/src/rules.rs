@@ -927,6 +927,28 @@ pub struct PgrReform {
     /// livro.
     #[serde(rename = "arte", default)]
     pub art: Option<PgrArt>,
+    /// `outroUso`: as armas que servem na mão e arremessadas.
+    #[serde(rename = "outroUso", default)]
+    pub other_use: Option<PgrOtherUses>,
+}
+
+/// `combate.pgr.reforma.outroUso` (a nota fica de fora).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct PgrOtherUses {
+    #[serde(rename = "armas", default)]
+    pub weapons: Vec<PgrOtherUse>,
+}
+
+/// O outro uso de uma arma: a classe que escolhe a linha dele e, no arremesso, a Efetiva.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct PgrOtherUse {
+    pub id: String,
+    /// `arremesso` na arma de mão, `haste` na azagaia.
+    #[serde(rename = "classe")]
+    pub class: String,
+    /// `efetiva`: em metros, só no arremesso.
+    #[serde(rename = "efetiva", default)]
+    pub effective: Option<f64>,
 }
 
 /// `combate.pgr.reforma.arte`: o que a ficha lê da Arte (o `esticar` e a nota

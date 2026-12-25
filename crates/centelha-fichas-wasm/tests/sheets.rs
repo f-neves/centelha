@@ -47,9 +47,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
         let id = s["id"].as_str().unwrap();
         let n = ask(&s["ficha"]);
         if int(&s["ficha"]["attrs"]["forca"]) > 7.0 {
-            // só as duas que a referência inventa, para a corda do arco
-            assert_eq!(n["erro"], "ficha_acima_do_teto", "{id}: {n}");
-            count("acima do teto");
+            // Só as duas que a referência inventa, para a corda do arco: Força 9 com Centelha 3 vale 6.
+            let mut six = s["ficha"].clone();
+            six["attrs"]["forca"] = json!(6);
+            assert_eq!(n["erro"], Value::Null, "{id}: {n}");
+            assert_eq!(n, ask(&six), "{id}");
+            count("ponto apagado");
             continue;
         }
         assert_eq!(n["erro"], Value::Null, "{id}: {n}");
@@ -133,7 +136,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
         let unknown = site["classe"].is_null() && !ranged;
         assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
         assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{id}: {n}");
-        if ranged || unknown {
+        // A azagaia, que se arremessa e também serve na mão: a peça alcança o que ela alcança na mão.
+        let in_hand = &n["ataques"][1]["alcance"];
+        if ranged && in_hand.is_number() {
+            assert_eq!(n["alcance"], *in_hand, "{id}: o da arma na mão");
+            count("de arremesso, também na mão");
+        } else if ranged || unknown {
             let body = (int(&n["altura"]) * 0.4).round();
             assert_eq!(int(&n["alcance"]), body, "{id}: só o corpo");
         } else {
@@ -162,13 +170,14 @@ fn the_piece_has_the_numbers_the_site_shows() {
     for (what, min) in [
         ("com régua", 100),
         ("a distância", 5),
+        ("de arremesso, também na mão", 1),
         ("com altura", 1),
         ("sem altura", 1),
         ("arma sem classe", 1),
         ("forma gravada", 60),
         ("Atletismo secundário", 1),
         ("arma diferente do livro", 1),
-        ("acima do teto", 2),
+        ("ponto apagado", 2),
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
@@ -261,14 +270,22 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
         ("atributos", "raciocinio"),
         ("atributos", "destreza"),
         ("atributos", "forca"),
+        ("atributos", "vigor"),
+        ("atributos", "influencia"),
+        ("atributos", "perspicacia"),
+        ("atributos", "compostura"),
+        ("atributos", "percepcao"),
+        ("atributos", "inteligencia"),
         ("habilidades", "prontidao"),
         ("habilidades", "atletismo"),
         ("habilidadesSec", "atletismo"),
         ("habilidadesSec", "halterofilismo"),
         ("habilidadesSec", "musculatura"),
     ] {
+        // o Atributo vai ao teto da Centelha mais alta
+        let above = if group == "atributos" { 10 } else { 7 };
         for (x, code) in [
-            (json!(7), "ficha_acima_do_teto"),
+            (json!(above), "ficha_acima_do_teto"),
             (json!(100), "ficha_acima_do_teto"),
             (json!(-1), "ficha_numero_invalido"),
             (json!(2.5), "ficha_numero_invalido"),
@@ -288,9 +305,14 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
                 Value::Null,
                 "Centelha {spark}, {key} {cap}"
             );
-            v["atributos"][key] = json!(cap + 1);
-            let n = ask(&v);
-            assert_eq!(n["erro"], "ficha_acima_do_teto", "Centelha {spark}: {n}");
+            // o ponto acima do teto está apagado: a peça é a do teto
+            let at_cap = ask(&v);
+            for points in cap + 1..=9 {
+                v["atributos"][key] = json!(points);
+                assert_eq!(ask(&v), at_cap, "Centelha {spark}, {key} {points}");
+            }
+            v["atributos"][key] = json!(10);
+            assert_eq!(ask(&v)["erro"], "ficha_acima_do_teto", "Centelha {spark}");
         }
         let mut v = with("habilidades", "atletismo", json!(7));
         v["centelha"] = json!(spark);
@@ -321,8 +343,9 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
     elf["raca"] = json!("elfo");
     let n = ask(&elf);
     assert_eq!(n["destreza"], 7, "{n}");
+    let six = n["fah"].clone();
     elf["atributos"]["forca"] = json!(7);
-    assert_eq!(ask(&elf)["erro"], "ficha_acima_do_teto");
+    assert_eq!(ask(&elf)["fah"], six, "a Força do elfo para em 6");
     // a que desce, trava em 5, e só 3 + Centelha passa disso
     for (race, spark, strength, fits) in [
         ("gnomo", 2, 5, true),
@@ -336,15 +359,13 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
         let mut small = with("atributos", "forca", json!(strength));
         small["raca"] = json!(race);
         small["centelha"] = json!(spark);
-        let erro = &ask(&small)["erro"];
-        let expected = if fits {
-            Value::Null
-        } else {
-            json!("ficha_acima_do_teto")
-        };
+        let n = ask(&small);
+        assert_eq!(n["erro"], Value::Null, "{n}");
+        small["atributos"]["forca"] = json!(strength - 1);
         assert_eq!(
-            *erro, expected,
-            "{race}, Centelha {spark}, Força {strength}"
+            n["fah"] != ask(&small)["fah"],
+            fits,
+            "{race}, Centelha {spark}, Força {strength}: o ponto conta"
         );
     }
     assert_eq!(
@@ -596,6 +617,86 @@ fn band(section: &str) -> Option<u32> {
             let (low, high) = b.split_once(" a ").or_else(|| b.split_once('\u{2013}'))?;
             Some(((number(low)? + number(high)?) / 2.0).round() as u32)
         })
+}
+
+/// As quatro armas de mão que se arremessam e a azagaia na mão dão dois ataques, na mesma Velocidade; as outras, um.
+#[test]
+fn a_weapon_with_two_uses_gives_two_attacks() {
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    let mut with = |weapon: Value| {
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), weapon);
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        ask(&v)
+    };
+    // as linhas do combate.md, "A mesma arma, na mão ou arremessada"
+    for (weapon, name, cap, in_hand, in_flight) in [
+        ("adaga", "Adaga", 3, [1, 1, 3], [3, 1, 1]),
+        ("lanca", "Lança", 2, [2, 1, 3], [3, 1, 2]),
+        ("tridente", "Tridente", 2, [2, 1, 3], [3, 1, 2]),
+        ("arpao", "Arpão", 2, [2, 1, 3], [3, 1, 2]),
+    ] {
+        let n = with(json!({"ref": format!("a:{weapon}")}));
+        let [hand, thrown] = n["ataques"].as_array().unwrap().as_slice() else {
+            panic!("{weapon}: {n}");
+        };
+        assert_eq!(hand["nome"], name, "{n}");
+        assert_eq!(hand["distancia"], false, "{n}");
+        assert_eq!(hand["teto"], cap, "{n}");
+        assert_eq!(thrown["nome"], format!("{name} (no arremesso)"), "{n}");
+        assert_eq!(thrown["distancia"], true, "{n}");
+        assert_eq!(thrown["alcance"], Value::Null, "{n}");
+        assert_eq!(thrown["teto"], 1, "{n}");
+        assert_eq!(thrown["projetil_rapido"], false, "{n}");
+        assert_eq!(hand["regua"], json!(in_hand), "{n}");
+        assert_eq!(thrown["regua"], json!(in_flight), "{n}");
+        assert_eq!(n["alcance"], hand["alcance"], "{n}");
+        assert!(!warned(&n, "ataque_sem_alcance"), "{n}");
+    }
+
+    let n = with(json!({"ref": "a:azagaia"}));
+    let [thrown, hand] = n["ataques"].as_array().unwrap().as_slice() else {
+        panic!("{n}");
+    };
+    assert_eq!(thrown["nome"], "Azagaia", "{n}");
+    assert_eq!(thrown["distancia"], true, "{n}");
+    assert_eq!(hand["nome"], "Azagaia (na mão)", "{n}");
+    assert_eq!(hand["distancia"], false, "{n}");
+    assert_eq!(hand["teto"], 2, "{n}");
+    // o alcance da peça é o da azagaia na mão, e não mais o do corpo
+    assert_eq!(n["alcance"], hand["alcance"], "{n}");
+    assert!(hand["alcance"].as_u64().unwrap() > 68, "{n}");
+    assert_eq!(thrown["regua"], json!([3, 1, 2]), "{n}");
+    assert_eq!(hand["regua"], json!([2, 1, 3]), "{n}");
+
+    for (weapon, fast) in [
+        ("espada-longa", false),
+        ("adaga-de-arremesso", false),
+        ("plumbata", false),
+        ("arco-longo", true),
+        ("besta-media", true),
+    ] {
+        let n = with(json!({"ref": format!("a:{weapon}")}));
+        assert_eq!(n["ataques"].as_array().unwrap().len(), 1, "{weapon}: {n}");
+        assert_eq!(n["ataques"][0]["projetil_rapido"], fast, "{weapon}: {n}");
+    }
+
+    // A arma editada: um aviso só, e o nome comprido ainda cabe em 80 letras.
+    let long = "Adaga ".repeat(20);
+    let n = with(
+        json!({"ref": "a:adaga", "nome": long, "item": {"nome": long, "tipo": "arma", "arma": {
+        "id": "adaga", "classe": "leve", "ticks": 5, "dado": 9, "tipoDano": "perfurante"}}}),
+    );
+    let attacks = n["ataques"].as_array().unwrap();
+    assert_eq!(attacks.len(), 2, "{n}");
+    for a in attacks {
+        assert!(a["nome"].as_str().unwrap().chars().count() <= 80, "{n}");
+    }
+    let edited = n["avisos"].as_array().unwrap().iter();
+    let edited = edited.filter(|a| a["codigo"] == "arma_diferente_do_livro");
+    assert_eq!(edited.count(), 1, "{n}");
 }
 
 /// Um bípede de 1,70 m alcança 68 cm; cada arma soma o que a ponta passa da mão (`combate.alcance.corpoACorpo`), e a

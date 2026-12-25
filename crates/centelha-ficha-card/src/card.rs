@@ -12,7 +12,7 @@
 use centelha_engine::collate;
 use centelha_engine::js::number_to_string;
 use centelha_engine::sheet::{
-    Catalog, SheetSummary, SheetTables, armor_stats, for_reading, sheet_summary, shield_stats,
+    Catalog, SheetSummary, SheetTables, armor_stats, lit_sheet, sheet_summary, shield_stats,
     weapon_stats,
 };
 use serde_json::Value;
@@ -491,7 +491,7 @@ fn entries(v: Option<&Value>) -> Vec<(String, &Value)> {
 )]
 pub fn card_html(t: &SheetTables, names: Option<&Value>, sheet: &Value, opts: &Opts) -> String {
     let cat = t.catalog();
-    let s = for_reading(cat, sheet);
+    let s = lit_sheet(t, sheet);
     let sv = Some(&s);
     let n = names;
     let r = sheet_summary(t, &s);
