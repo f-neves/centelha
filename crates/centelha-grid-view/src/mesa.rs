@@ -24,6 +24,7 @@ use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
 use centelha_grid::map::DoorState;
 use centelha_grid::map::Map;
+use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
 use crate::combat::{self, capital, comma, ids_of, shown_name};
@@ -816,6 +817,10 @@ pub fn event_line(k: &EventKind) -> String {
                 .join(", ");
             format!("Na luta: {list}.")
         }
+        EventKind::Ordered {
+            piece,
+            order: Order::GoAlong { path, .. },
+        } if path.is_empty() => format!("Peça {piece} parada: não tem mais ordem."),
         EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem, só para este Tick."),
         EventKind::TickClosed {
             tick,
@@ -875,9 +880,8 @@ pub fn event_line(k: &EventKind) -> String {
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
-    use centelha_grid::tick::Order;
 
     const DIR: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -905,7 +909,7 @@ pub(super) mod tests {
     }
 
     /// Os eventos das respostas até o passo `upto` (incluído), em lista JSON.
-    pub(super) fn log_through(upto: usize) -> String {
+    pub(crate) fn log_through(upto: usize) -> String {
         let texts: Vec<String> = steps()
             .iter()
             .map(|(n, _)| read(&format!("cenario/{n}")))
@@ -914,7 +918,7 @@ pub(super) mod tests {
         step_log(&refs, upto).unwrap()
     }
 
-    pub(super) fn map() -> String {
+    pub(crate) fn map() -> String {
         read("mapa.json")
     }
 
@@ -1384,6 +1388,21 @@ pub(super) mod tests {
         assert_eq!(
             all[6],
             "Na luta: peça 1 no Tick 1, peça 2 no Tick 2, peça 3 no Tick 1."
+        );
+        let ordered = |path: Vec<Point>| {
+            event_line(&EventKind::Ordered {
+                piece: 3,
+                order: Order::GoAlong {
+                    path,
+                    speed: 100,
+                    jump: false,
+                },
+            })
+        };
+        assert_eq!(ordered(vec![]), "Peça 3 parada: não tem mais ordem.");
+        assert_eq!(
+            ordered(vec![Point::new(300, 200).unwrap()]),
+            "Peça 3 com ordem, só para este Tick."
         );
         assert_eq!(
             refusal_line("a peça já está escondida"),

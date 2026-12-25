@@ -220,6 +220,8 @@ pub mod ids {
 #[cfg(feature = "mesa")]
 pub mod combat;
 #[cfg(feature = "mesa")]
+pub mod orders;
+#[cfg(feature = "mesa")]
 pub mod unread;
 // A mesa de verdade do Mestre (tarefa 135).
 #[cfg(feature = "mestre")]
