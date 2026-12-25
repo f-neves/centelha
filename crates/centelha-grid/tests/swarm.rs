@@ -11,8 +11,9 @@ use centelha_grid::board::{
     Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
 use centelha_grid::clock::{Mode, Pace};
+use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
-use centelha_grid::map::Map;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::path::{Wall, check_path};
 use centelha_grid::tick::{Body, Field, Order, resolve_tick, resolve_tick_full};
 use centelha_grid::{Dir, Point, Shape};
@@ -680,11 +681,11 @@ fn the_corner() {
     }
 }
 
-/// O raio do indivíduo da porção de outro jogador não muda resposta nenhuma a uma rota, nem na prévia, que não o recebe e
-/// toma 1 cm: a rota só lê o da peça que anda, e a porta se vê do olho, que é o centro. A peça do jogador vai a uma porta
-/// fechada que só a porção pode ver, perto da ponta de um muro: vista, a porta recusa a rota; não vista, corta.
+/// O raio do indivíduo da porção aliada não muda a resposta à rota até uma porta, nem na prévia, que não o recebe e
+/// toma 1 cm: a rota só lê o da peça que anda, e a porta se vê do olho, que é o centro. A peça do jogador vai a uma
+/// porta fechada que só a porção pode ver, perto da ponta de um muro: vista, a porta recusa a rota; não vista, corta.
 #[test]
-fn the_radius_of_another_swarm_changes_no_answer() {
+fn the_route_to_the_door_ignores_the_radius_of_an_ally() {
     let m = map_with(
         r#"{"de": [500, 0], "ate": [500, 300], "espessura": 10, "tapa": true},
         {"de": [400, 600], "ate": [400, 1000], "espessura": 10, "tapa": true},
@@ -727,6 +728,72 @@ fn the_radius_of_another_swarm_changes_no_answer() {
         }
     }
     assert!(refused > 100 && cut > 100, "{refused} {cut}");
+}
+
+/// A divergência aceita da prévia: na quina de um muro, o raio do indivíduo da porção aliada decide se ela vê a peça do
+/// Mestre, e com isso se o jogador pode dar uma ordem contra a peça. A prévia não recebe o raio e toma 1 cm: ao abrir
+/// uma porta, ela dá por perdido o alvo que a porção de 5 cm ainda vê.
+#[test]
+fn the_ally_at_the_corner() {
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 500], "espessura": 10, "tapa": true},
+        {"de": [0, 800], "ate": [1000, 800], "espessura": 10, "tapa": true},
+        {"de": [360, 850], "ate": [360, 950], "espessura": 4, "tipo": "porta", "estado": "fechada",
+         "secreta": false, "quem_abre": "todos"}"#,
+    );
+    let order = Intent::Order {
+        piece: 1,
+        order: approach(3, 100),
+    };
+    let door = Intent::Door {
+        piece: Some(1),
+        wall: 2,
+        action: DoorAction::Open,
+    };
+    // a resposta do servidor e a da prévia
+    let both = |b: &Board, intent: &Intent| {
+        let there = validate(b, &m, Role::Player(7), intent)
+            .map(|v| v.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+        let (players, _) = b.doors().players_map(&m);
+        let here = preview(&view(b, &m), &players, Role::Player(7), intent);
+        (there, here)
+    };
+    let table = |each: i32| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(300, 900, Owner::Player(7)));
+        place(&mut b, &m, 2, portion(520, 522, each, Owner::Master));
+        let ally = Intent::Ally {
+            piece: 2,
+            shows_intents: false,
+        };
+        must(&mut b, &m, &ally);
+        place(&mut b, &m, 3, piece(300, 300, Owner::Master));
+        let rolls = vec![(1, 12, 3), (2, 11, 3), (3, 10, 3)];
+        must(&mut b, &m, &Intent::Initiative { rolls });
+        b
+    };
+    let bad_order = Err(Refusal::BadOrder);
+    assert_eq!(both(&table(1), &order), (bad_order.clone(), bad_order));
+    let mut b = table(5);
+    let given = Ok(vec![EventKind::Ordered {
+        piece: 1,
+        order: approach(3, 100),
+    }]);
+    assert_eq!(both(&b, &order), (given.clone(), given));
+    must(&mut b, &m, &order);
+    let opened = EventKind::Door {
+        wall: 2,
+        state: DoorState::Open,
+        revealed: false,
+    };
+    let mark = EventKind::Ordered {
+        piece: 1,
+        order: go(300, 300, 100),
+    };
+    assert_eq!(
+        both(&b, &door),
+        (Ok(vec![opened.clone()]), Ok(vec![opened, mark]))
+    );
 }
 
 proptest! {

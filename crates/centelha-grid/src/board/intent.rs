@@ -28,7 +28,7 @@ use crate::low::{fits, over_walls};
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order, TickOutcome, swarm_end};
+use crate::tick::{Body, Field, Order, TickOutcome, swarm_walk};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
@@ -620,16 +620,17 @@ fn measure(
 /// não revelada barra como o muro que o jogador vê, mesmo aberta. As portas de `open` contam como abertas: as
 /// fechadas que o jogador não vê, que cortam a rota em vez de recusá-la.
 ///
-/// A porta e a janela saem de altura cheia, para barrarem também o enxame, que passa por cima do muro baixo. A secreta que
-/// barra como muro fica com a altura do mapa, como o jogador a vê: se ele a pudesse distinguir do muro, a rota a contaria.
+/// A porta e a janela saem de altura cheia, para barrarem também o enxame, que passa por cima do muro baixo. A secreta
+/// não revelada que barra fica com a altura do mapa, para o Mestre também: é o muro que o jogador vê, e o Tick, que
+/// vale para todos, a toma assim. Se ele a pudesse distinguir do muro, a rota a contaria.
 fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> {
     let opening = |wall: usize| map.openings().iter().find(|o| o.wall() == wall);
-    let hidden = |d: &DoorNow| hide && !d.revealed && opening(d.wall).is_some_and(|o| o.secret());
+    let hidden = |d: &DoorNow| !d.revealed && opening(d.wall).is_some_and(|o| o.secret());
     let doors = board.doors.all();
     let states: Vec<(usize, DoorState)> = doors
         .iter()
         .map(|d| {
-            let state = if hidden(d) {
+            let state = if hide && hidden(d) {
                 DoorState::Closed
             } else if open.contains(&d.wall) {
                 DoorState::Open
@@ -1820,8 +1821,9 @@ fn at_door(at: Point, radius: i32, (door, loose): (Wall, Option<Wall>)) -> bool 
 /// sempre). O `em` é o muro no número do Mestre, como na `mover`.
 ///
 /// O enxame barrado por uma porta encostada num muro baixo para antes do muro, longe dela. Por isso, o que terminaria
-/// noutro lugar com as portas que o grupo não vê abertas também esbarra: em cada uma que, sozinha, o para ali. Nada diz se
-/// ele já estava parado por ela no Tick anterior, e por isso avisa a cada Tick, até o que não saiu do lugar.
+/// noutro lugar com as portas que o grupo não vê abertas também esbarra: em cada uma que, sozinha, o para ali. Nada diz
+/// se ele já estava parado por ela no Tick anterior, e por isso avisa a cada Tick, até o que não saiu do lugar. Só se
+/// confere a porta que o trajeto da ordem dele toca: a outra não muda onde ele termina.
 fn door_bumps(
     board: &Board,
     (map, ground): (&Map, &Ground),
@@ -1866,42 +1868,48 @@ fn door_bumps(
     let open: Vec<usize> = unseen.iter().map(|&(id, _)| id).collect();
     let walls = walls_for(board, map, true, &open);
     let difficult = map.difficult();
-    let end_with = |walls: &[Wall], swarm: (u32, &Order)| {
+    let walk_with = |walls: &[Wall], swarm: (u32, &Order)| {
         let field = Field {
             walls,
             difficult: &difficult,
             ground: Some(ground),
         };
-        swarm_end(bodies, swarm, field)
+        swarm_walk(bodies, swarm, field)
     };
-    // os enxames à vista que uma porta destas parou
-    let held: Vec<(u32, &Order, Point)> = tick
+    // os enxames à vista que uma porta destas parou, com o trajeto da ordem de cada um
+    let held: Vec<(u32, &Order, Point, Vec<Point>)> = tick
         .walled
         .iter()
         .filter(|&(id, _)| !unseen.is_empty() && now.pieces.contains(id))
-        .filter_map(|(&id, order)| Some((id, order, *tick.positions.get(&id)?)))
-        .filter(|&(id, order, pos)| end_with(&walls, (id, order)) != Some(pos))
+        .filter_map(|(&id, order)| {
+            let pos = *tick.positions.get(&id)?;
+            let (end, path) = walk_with(&walls, (id, order))?;
+            (end != pos).then_some((id, order, pos, path))
+        })
         .collect();
     let mut bumps = Vec::new();
     for (wall, w) in unseen {
         let door = (w, trimmed(w, &walls));
-        let alone = (!held.is_empty()).then(|| {
-            let others: Vec<usize> = open.iter().copied().filter(|&o| o != wall).collect();
-            walls_for(board, map, true, &others)
-        });
-        let stops = |piece: u32, pos: Point| {
-            held.iter().any(|&(id, order, _)| {
-                id == piece
-                    && alone
-                        .as_ref()
-                        .is_some_and(|walls| end_with(walls, (id, order)) == Some(pos))
-            })
+        // a folga cobre o arredondamento: nenhum ponto inteiro do Tick sai 1 cm da reta
+        let meets = |id: u32, path: &[Point]| {
+            let radius = bodies.get(&id).map_or(0, Body::pass_radius);
+            check_path(radius + 2, path, &[w], &[], &[]).is_err()
         };
+        let mut met = held.iter().filter(|h| meets(h.0, &h.3)).peekable();
+        let mut stopped: Vec<u32> = Vec::new();
+        if met.peek().is_some() {
+            let others: Vec<usize> = open.iter().copied().filter(|&o| o != wall).collect();
+            let alone = walls_for(board, map, true, &others);
+            let stops = |&(id, order, pos, _): &&(u32, &Order, Point, Vec<Point>)| {
+                walk_with(&alone, (*id, order)).is_some_and(|(end, _)| end == *pos)
+            };
+            stopped.extend(met.filter(stops).map(|h| h.0));
+        }
         for &(piece, p, pos) in &ends {
             let touches = now.pieces.contains(&piece)
                 && at_door(pos, p.pass_radius(), door)
                 && !at_door(p.pos, p.pass_radius(), door);
-            if touches || stops(piece, pos) {
+            if touches || stopped.contains(&piece) {
                 bumps.push(EventKind::Bumped {
                     piece,
                     into: Bump::Wall(wall),

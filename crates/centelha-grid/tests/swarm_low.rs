@@ -4,13 +4,13 @@
 use std::collections::BTreeMap;
 
 use centelha_grid::board::preview::preview;
-use centelha_grid::board::view::{Audience, project};
+use centelha_grid::board::view::{Audience, project, seen_now};
 use centelha_grid::board::{
     Board, Bump, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
 };
 use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
 use centelha_grid::door::DoorAction;
-use centelha_grid::ground::{Ground, GroundLevel, Slope, Support};
+use centelha_grid::ground::{Ground, GroundLevel, Slope, Steps, Support};
 use centelha_grid::low::LOW_CM;
 use centelha_grid::map::Map;
 use centelha_grid::path::{Wall, check_path};
@@ -651,9 +651,26 @@ fn the_low_secret_is_the_wall() {
     for open in [false, true] {
         assert_eq!(answers(&m, open), plain, "{open}");
     }
+    // o Mestre: a fechada tem a altura do mapa, como no Tick; a aberta está aberta, e a rota não paga a subida
+    let route = [p(300, 500), p(700, 500)];
+    let by_master = |b: &Board| {
+        let intent = Intent::Move {
+            piece: 1,
+            route: route.to_vec(),
+            expect: route[0],
+        };
+        let events =
+            validate(b, &m, Role::Master, &intent).unwrap_or_else(|why| bad(&format!("{why}")));
+        cost(&Ok(events.into_iter().map(|e| e.kind).collect()))
+    };
+    assert_eq!(by_master(&table(&m, me)), Some(480_000));
+    let mut b = Board::new(&m, Mode::Pgr);
+    must(&mut b, &m, &door(DoorAction::Open));
+    must(&mut b, &m, &Intent::Place { piece: 1, body: me });
+    assert!(b.doors().all().iter().all(|d| !d.revealed));
+    assert_eq!(by_master(&b), Some(400_000));
     let mut b = table(&m, me);
     must(&mut b, &m, &door(DoorAction::Reveal));
-    let route = [p(300, 500), p(700, 500)];
     assert_eq!(walk(&b, &m, &route), Err(Refusal::Blocked { segment: 0 }));
 }
 
@@ -796,6 +813,55 @@ fn the_door_that_holds_is_the_one_told() {
     assert_eq!(run(Owner::Master, true), (pos, vec![]));
 }
 
+/// A porta por que a reta da ordem passa rente, sem bater, também se confere: a reta até o ponto inteiro em que a
+/// porção pararia, antes do muro baixo em que a ordem termina, bate de raspão nela, e a porção para antes.
+#[test]
+fn the_door_grazed_by_the_rounding() {
+    let low = r#"{"de": [643, 0], "ate": [584, 1000], "espessura": 3, "tapa": true, "topo": 17}"#;
+    let screen =
+        r#"{"de": [303, 0], "ate": [315, 1000], "espessura": 9, "tapa": true, "topo": 60}"#;
+    let door = r#"{"de": [452, 455], "ate": [452, 806], "espessura": 7, "tipo": "porta",
+        "estado": "fechada", "secreta": false, "quem_abre": "todos"}"#;
+    let m = map_with("", &format!("{low}, {screen}, {door}"));
+    let (from, dest) = (p(157, 710), p(627, 287));
+    let run = |open: bool| {
+        let me = Piece {
+            swarm: Some(4),
+            ..piece(from.x(), from.y(), Owner::Player(7))
+        };
+        let mut b = table(&m, me);
+        if open {
+            let action = DoorAction::Open;
+            let door = Intent::Door {
+                piece: None,
+                wall: 2,
+                action,
+            };
+            must(&mut b, &m, &door);
+        }
+        let rolls = vec![(1, 12, 3)];
+        must(&mut b, &m, &Intent::Initiative { rolls });
+        let order = Order::GoTo {
+            dest,
+            speed: 1_780,
+            jump: false,
+        };
+        must(&mut b, &m, &Intent::Order { piece: 1, order });
+        close(&mut b, &m)
+    };
+    let door = Wall::new(p(452, 455), p(452, 806), 7).unwrap_or_else(|_| bad("muro"));
+    assert!(check_path(4, &[from, dest], &[door], &[], &[]).is_ok());
+    let pos = p(619, 294);
+    let bump = EventKind::Bumped {
+        piece: 1,
+        into: Bump::Wall(2),
+        pos,
+    };
+    assert_eq!(run(false), (pos, vec![bump]));
+    let (free, told) = run(true);
+    assert!(free != pos && told.is_empty(), "{free:?} {told:?}");
+}
+
 /// O mapa da cena sorteada: o muro 0 é o baixo, e 1 e 2 são as portas atrás dele.
 fn doors_behind(low: i32, gaps: [i32; 2]) -> Map {
     let door = |x: i32| {
@@ -850,5 +916,115 @@ proptest! {
             let ok = matches!(e, EventKind::Bumped { piece: 1, into: Bump::Wall(1 | 2), pos } if *pos == at);
             prop_assert!(ok, "{:?}", e);
         }
+    }
+}
+
+/// Sem paredes: um degrau de forma e altura sorteadas.
+fn step_of(z: i32, at: [(i32, i32); 3]) -> Map {
+    let points = at.map(|(x, y)| format!("[{x}, {y}]")).join(", ");
+    map_with(
+        &format!(r#", {{"tipo": "piso", "altura": {z}, "pontos": [{points}]}}"#),
+        "",
+    )
+}
+
+fn inside() -> impl Strategy<Value = (i32, i32)> {
+    (100..=900_i32, 100..=900_i32)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig { cases: 6_000, max_global_rejects: 100_000, ..ProptestConfig::default() })]
+
+    /// A porção nunca termina o Tick do outro lado de um degrau de mais de 1 m, de borda em qualquer direção: nem
+    /// quando o ponto inteiro em que ela para, arredondado, cai para lá da borda que o ponto exato não passou.
+    #[test]
+    fn the_tick_stops_at_the_slanted_step(
+        (high, down) in (LOW_CM + 1..=160, any::<bool>()),
+        (a, b, c) in (inside(), inside(), inside()),
+        (sx, sy) in (30..=970_i32, 30..=970_i32),
+        (dx, dy) in (5..=995_i32, 5..=995_i32),
+        speed in 0..=1_500_i32,
+    ) {
+        let area = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+        prop_assume!(area.abs() > 1_000);
+        let m = step_of(if down { -high } else { high }, [a, b, c]);
+        let mut t = table(&m, piece(sx, sy, Owner::Player(7)));
+        must(&mut t, &m, &Intent::Initiative { rolls: vec![(1, 12, 3)] });
+        let order = Order::GoTo { dest: p(dx, dy), speed, jump: false };
+        must(&mut t, &m, &Intent::Order { piece: 1, order });
+        let (end, _) = close(&mut t, &m);
+        let steps = Steps { up: LOW_CM, down: LOW_CM };
+        prop_assert!(m.ground().check_climb(steps, &[p(sx, sy), end]).is_ok(), "{:?}", end);
+    }
+
+    /// O aviso das portas é o da definição, contada porta por porta: avisa cada uma que, fechada sozinha, para a porção
+    /// onde ela parou, se com todas abertas ela terminaria noutro lugar. Fora essas, só a porta em que ela encosta. São
+    /// de uma a quatro portas, que podem se cruzar, ficar juntas ou deixar vãos, atrás de muros baixos encostados nelas
+    /// ou não.
+    #[test]
+    fn the_doors_told_are_the_ones_that_stop_it(
+        low in prop::collection::vec((460..=520_i32, 0..=60_i32), 1..3),
+        doors in prop::collection::vec(((495..=560_i32, 0..=900_i32), (-30..=30_i32, 60..=700_i32)), 1..5),
+        ((sx, sy), each) in ((100..=440_i32, 100..=900_i32), 1..=4_i32),
+        path in prop::collection::vec((100..=900_i32, 100..=900_i32), 1..4),
+        speed in 100..=2_000_i32,
+    ) {
+        let mut walls: Vec<String> = low.iter().map(|&(x, top)| {
+            format!(r#"{{"de": [{x}, 0], "ate": [{x}, 1000], "espessura": 10, "tapa": true, "topo": {top}}}"#)
+        }).collect();
+        let first = walls.len();
+        for &((x, y), (dx, long)) in &doors {
+            walls.push(format!(
+                r#"{{"de": [{x}, {y}], "ate": [{}, {}], "espessura": 4, "tipo": "porta", "estado": "fechada",
+                "secreta": false, "quem_abre": "todos"}}"#,
+                x + dx, (y + long).min(1000)
+            ));
+        }
+        let m = map_with("", &walls.join(","));
+        let me = Piece { swarm: Some(each), ..piece(sx, sy, Owner::Player(7)) };
+        let ids: Vec<usize> = (first..walls.len()).collect();
+        let path: Vec<Point> = path.into_iter().map(|(x, y)| p(x, y)).collect();
+        let run = |shut: &[usize]| {
+            let mut b = table(&m, me);
+            for &wall in ids.iter().filter(|w| !shut.contains(w)) {
+                must(&mut b, &m, &Intent::Door { piece: None, wall, action: DoorAction::Open });
+            }
+            let seen = seen_now(&b, &m, Audience::Players).doors;
+            must(&mut b, &m, &Intent::Initiative { rolls: vec![(1, 12, 3)] });
+            let order = Order::GoAlong { path: path.clone(), speed, jump: false };
+            must(&mut b, &m, &Intent::Order { piece: 1, order });
+            let (end, told) = close(&mut b, &m);
+            (end, told, seen)
+        };
+        let (end, told, seen) = run(&ids);
+        prop_assume!(ids.iter().all(|d| !seen.contains(d)));
+        let free = run(&[]).0;
+        let wall = |d: usize| m.walls()[d];
+        let on = |at: Point, d: usize, gap: i32| {
+            check_path(each + gap, &[at, at], &[wall(d)], &[], &[]).is_err()
+        };
+        let mut stops = Vec::new();
+        for &d in &ids {
+            if end != free && run(&[d]).0 == end {
+                stops.push(d);
+            }
+        }
+        let mut doors = Vec::new();
+        for e in &told {
+            let EventKind::Bumped { piece: 1, into: Bump::Wall(d), pos } = *e else {
+                return Err(TestCaseError::fail(format!("{e:?}")));
+            };
+            prop_assert_eq!(pos, end);
+            // a encostada, a menos de 2 cm, com o arredondamento da porta sem as pontas
+            prop_assert!(stops.contains(&d) || on(end, d, 3), "{} {:?} {:?}", d, end, free);
+            doors.push(d);
+        }
+        prop_assert!(doors.is_sorted_by(|a, b| a < b), "{:?}", doors);
+        // a porta em que a rota exata não bate, mas a do ponto arredondado bate de raspão, só recua a parada, e não
+        // avisa
+        let route: Vec<Point> = std::iter::once(p(sx, sy)).chain(path.iter().copied()).collect();
+        let hit = |d: usize| check_path(each, &route, &[wall(d)], &[], &[]).is_err();
+        let all = stops.iter().all(|&d| doors.contains(&d) || !hit(d));
+        prop_assert!(all, "{:?} {:?} {:?}", stops, doors, end);
     }
 }

@@ -1063,7 +1063,7 @@ pub struct TickOutcome {
     /// O mesmo par pode vir mais de uma vez.
     pub pushes: Vec<(u32, Vec<u32>)>,
     /// Os enxames em que um muro barra algum trecho do trajeto, com a ordem que andaram (o passo já cortado pelo relógio):
-    /// a mesa confere se foi uma porta que o grupo não vê ([`swarm_end`]).
+    /// a mesa confere se foi uma porta que o grupo não vê ([`swarm_walk`]).
     pub walled: BTreeMap<u32, Order>,
 }
 
@@ -1078,16 +1078,16 @@ fn track_of(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Tra
     t
 }
 
-/// Onde o enxame `id` termina o Tick se o alvo da ordem não o parar antes. As outras peças não contam: ele não é barrado e
-/// não entra no assentamento.
-pub(crate) fn swarm_end(
+/// Onde o enxame `id` termina o Tick, se o alvo da ordem não o parar antes, e os pontos do trajeto da ordem inteira,
+/// além do passo dele. As outras peças não contam: ele não é barrado e não entra no assentamento.
+pub(crate) fn swarm_walk(
     bodies: &BTreeMap<u32, Body>,
     (id, order): (u32, &Order),
     field: Field<'_>,
-) -> Option<Point> {
+) -> Option<(Point, Vec<Point>)> {
     let body = bodies.get(&id)?;
     let track = track_of(body, order, &path_of(order, bodies, body.pos), field);
-    Some(track.at_cost(track.cap))
+    Some((track.at_cost(track.cap), track.points))
 }
 
 /// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
