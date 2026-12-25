@@ -73,7 +73,7 @@ pub use editor::{
 };
 pub use equip::{
     ARMOR_EDIT_FIELDS, Catalog, EditField, FieldKind, HandRole, ItemKind, PieceKind,
-    SHIELD_EDIT_FIELDS, WEAPON_EDIT_FIELDS, WEAPON_MORE_FIELDS, edit_field_base, flatten_item,
+    SHIELD_EDIT_FIELDS, WEAPON_EDIT_FIELDS, WEAPON_MORE_FIELDS, edit_field_base, flatten_item, is_fast_projectile,
     piece_kind, write_edit_field,
 };
 pub use format::{for_reading, for_saving, is_saved_form};

@@ -483,6 +483,18 @@ pub fn piece_kind(p: Option<&Value>) -> Option<PieceKind> {
     None
 }
 
+/// A marca do projétil rápido, e a antiga da Plumbata, que o livro já não tem.
+const FAST_MARKS: [&str; 2] = [FAST_PROJECTILE, "bloqueável"];
+const FAST_PROJECTILE: &str = "projétil rápido";
+
+/// Se o ataque da arma (o item em uso, de [`Catalog::piece_item`]) é projétil rápido, que só se defende com a Esquiva
+/// ou com o escudo hábil. O que é lançado com a mão não é, e também se bloqueia com a arma.
+pub fn is_fast_projectile(weapon: &Value) -> bool {
+    get(Some(weapon), "tags")
+        .and_then(Value::as_array)
+        .is_some_and(|l| l.iter().any(|t| t == FAST_PROJECTILE))
+}
+
 /// `semFolego`: o Fôlego não entra no item que a ficha guarda.
 pub(super) fn without_breath(item: &mut Value) {
     if let Some(Value::Object(a)) = item.get_mut("arma") {
@@ -690,10 +702,38 @@ impl Catalog {
     pub fn piece_item(&self, p: Option<&Value>) -> Option<Value> {
         let item = get(p, "item");
         if truthy(item) && is_object_like(item) {
-            return flatten_item(item);
+            let mut flat = flatten_item(item)?;
+            self.marks_of_today(p, &mut flat);
+            return Some(flat);
         }
         let item = self.materialize(p, AdjustKey::Mod, None)?;
         flatten_item(Some(&item))
+    }
+
+    /// Se o ataque da arma é projétil rápido é regra do livro, e não número da peça: a cópia guardada na ficha leva as
+    /// marcas que a arma do `ref` tem no catálogo de hoje, e não as do dia em que foi copiada. A arma personalizada,
+    /// ou de fora do catálogo, fica com as dela. O TypeScript lê a cópia como está.
+    fn marks_of_today(&self, p: Option<&Value>, flat: &mut Value) {
+        let Some(today) = piece_kind(p)
+            .filter(|t| !t.custom && t.kind == ItemKind::Weapon)
+            .and_then(|t| self.weapon(t.origin.as_deref()?))
+        else {
+            return;
+        };
+        let Some(Value::Array(tags)) = flat.get_mut("tags") else {
+            return;
+        };
+        for mark in FAST_MARKS {
+            let has = |l: &[Value]| l.iter().any(|t| t == mark);
+            match (
+                get(Some(today), "tags").and_then(Value::as_array).is_some_and(|l| has(l)),
+                has(tags),
+            ) {
+                (true, false) => tags.push(json!(mark)),
+                (false, true) => tags.retain(|t| t != mark),
+                _ => {}
+            }
+        }
     }
 
     /// `origemDaPeca`: o item do catálogo de onde a peça veio, achatado.
