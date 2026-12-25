@@ -31,6 +31,7 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
+use super::orders::{Act, Orders};
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
@@ -38,14 +39,15 @@ use crate::fita::Weapon;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Aside, Batch, Fed, NewPiece, Reply, Table, Transport, ally_intent,
+    self as m, Aside, Batch, CLOSED, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
+use crate::orders::{DOOR_ORDER, use_door};
 use crate::pick::Hit;
 use crate::scene::Art;
-use crate::unread::{OLD_PAGE, Unread};
+use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 
 mod act;
 mod end;
@@ -106,7 +108,7 @@ enum LineKind {
     Plain,
     /// A consequência do evento de antes.
     Because,
-    /// O aviso de um esbarrão em peça anotada.
+    /// O aviso só do Mestre: o esbarrão em peça anotada, o barulho da porta e a peça no vão.
     Notice,
 }
 
@@ -141,6 +143,7 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
 
 struct Mesa {
     stage: Stage,
+    orders: Orders,
     log_el: Option<Element>,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
@@ -167,6 +170,8 @@ struct Mesa {
     acts: Acts,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
+    /// O que só recarregar resolve já foi dito: nenhum gesto sai mais daqui.
+    stuck: Option<&'static str>,
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
@@ -230,7 +235,6 @@ fn page_data(doc: &Document) -> (Vec<ArtSrc>, Vec<Weapon>) {
 }
 
 /// As linhas do registro sobre o encerramento.
-const CLOSED: &str = "O combate está encerrado: nada se grava nele até reabrir.";
 const REOPENED: &str = "O combate foi reaberto.";
 /// O aviso do combate de verdade.
 const REAL_NOTE: &str = "Combate da mesa. Cada ação vai para o servidor e fica gravada; a tela só muda com a resposta, e as mudanças feitas em outra tela chegam sozinhas.";
@@ -252,7 +256,14 @@ pub fn show_notice(text: &str) {
 /// A mesa mandou o que esta página não conhece: o aviso, com o botão de recarregar.
 pub fn old_page() {
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
-        super::tell_old_page(&doc, ids::NOTICE);
+        super::tell_reload(&doc, ids::NOTICE, OLD_PAGE);
+    }
+}
+
+/// O estado refeito na abertura não é o que o servidor guardou: o aviso, com o botão de recarregar.
+pub fn apart() {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        super::tell_reload(&doc, ids::NOTICE, APART);
     }
 }
 
@@ -333,6 +344,13 @@ fn open(
         arts,
     );
     let app = Mesa {
+        orders: Orders::new(&stage, |act| {
+            with(|a| match act {
+                Act::Stop(id) => a.stop(id),
+                Act::Left(to) => a.stage.left_button(to),
+                Act::Focus => a.stage.request(),
+            });
+        }),
         stage,
         log_el: by_id(doc, ids::LOG),
         fita_el: by_id(doc, ids::FITA),
@@ -354,6 +372,7 @@ fn open(
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
         ending: false,
+        stuck: None,
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
@@ -415,12 +434,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     listen(target, "pointercancel", true, |_: PointerEvent| {
         with(|a| a.stage.drop_drag());
     });
-    listen(target, "pointerleave", true, |_: PointerEvent| {
-        with(|a| {
-            a.stage.hover(None);
-            a.stage.set_goal(None);
-            a.stage.wall = None;
-        });
+    listen(target, "pointerleave", true, |e: PointerEvent| {
+        with(|a| a.stage.pointer_left(&e));
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
@@ -624,6 +639,7 @@ impl Mesa {
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
         self.place_marks();
+        self.orders.place(&self.stage);
     }
 
     /// O caminho até o ponteiro (a busca da régua) e a prévia do motor para o clique ali.
@@ -718,16 +734,10 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
-        if self.closed {
-            self.say(CLOSED.to_owned());
-            self.refresh_panels();
-            return false;
-        }
-        if self.waiting.is_some() || self.stage.moving() {
-            // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-            self.say(
-                "A mesa ainda está respondendo: espere um instante e faça de novo.".to_owned(),
-            );
+        // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
+        let busy = self.waiting.is_some() || self.stage.moving();
+        if let Some(why) = m::held(self.stuck, self.closed, busy) {
+            self.say(why.to_owned());
             self.refresh_panels();
             return false;
         }
@@ -803,7 +813,10 @@ impl Mesa {
                 }
                 match e {
                     // a mesa respondeu, e pode ter gravado: quem não entende é a tela
-                    Unread::Old => self.old_page(),
+                    Unread::Old => {
+                        self.old_page();
+                        self.say(MAYBE_IN.to_owned());
+                    }
                     Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
                 }
             }
@@ -868,11 +881,25 @@ impl Mesa {
                 for n in &notices {
                     self.notice(n, &mut marks);
                 }
+                // depois das consequências: o "por causa disso" delas fala do Tick
+                for e in &fresh {
+                    let going = m::going_lines(&e.kind);
+                    self.lines.extend(going.into_iter().map(Line::from));
+                    let doors = m::door_lines(&e.kind);
+                    self.lines.extend(doors.into_iter().map(Line::from));
+                    for (text, piece) in m::door_notices(&e.kind) {
+                        self.lines.push(Line {
+                            text,
+                            kind: LineKind::Notice,
+                            more: Vec::new(),
+                        });
+                        if !marks.contains(&piece) {
+                            marks.push(piece);
+                        }
+                    }
+                }
                 if self.out_of_step {
-                    self.say(
-                        "O estado da tela não bate com o do servidor: recarregue a página."
-                            .to_owned(),
-                    );
+                    self.stick(APART);
                 }
                 self.rebuild(
                     &before,
@@ -892,12 +919,20 @@ impl Mesa {
         }
     }
 
-    /// O aviso da página antiga, e a mesma frase no registro, uma vez.
     fn old_page(&mut self) {
-        let doc = web_sys::window().and_then(|w| w.document());
-        if doc.is_some_and(|d| super::tell_old_page(&d, ids::NOTICE)) {
-            self.say(OLD_PAGE.to_owned());
+        self.stick(OLD_PAGE);
+    }
+
+    /// O que só recarregar resolve: o aviso preso à janela, a mesma frase no registro, uma vez, e nenhum gesto mais.
+    fn stick(&mut self, why: &'static str) {
+        if self.stuck.is_some() {
+            return;
         }
+        self.stuck = Some(why);
+        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+            super::tell_reload(&doc, ids::NOTICE, why);
+        }
+        self.say(why.to_owned());
     }
 
     /// Os eventos que chegaram de fora (o canal, o pulso): só com a tela livre.
@@ -932,10 +967,7 @@ impl Mesa {
         let list: Vec<Art> = self.stage.arts.iter().map(|a| a.art.clone()).collect();
         let (mut scene, ids) = m::scene_of(&self.table, &list);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
-        let doors_changed = kinds.iter().any(|k| matches!(k, EventKind::Door { .. }))
-            || kinds
-                .iter()
-                .any(|k| matches!(k, EventKind::Reverted { .. }));
+        let doors_changed = kinds.iter().any(m::doors_changed);
         // as peças que andam começam de onde estavam
         let mut walks = Vec::new();
         for k in kinds {
@@ -945,17 +977,23 @@ impl Mesa {
                         walks.push(Walk {
                             piece: i,
                             via: path.iter().map(|p| (p.x(), p.y())).collect(),
+                            at: Vec::new(),
                         });
                     }
                 }
-                EventKind::TickClosed { positions, .. } => {
-                    for (piece, to) in positions {
-                        let from = before.iter().find(|(n, _)| n == piece).map(|(_, c)| *c);
-                        if let (Some(i), Some(from)) = (ids.iter().position(|n| n == piece), from) {
-                            walks.push(Walk {
-                                piece: i,
-                                via: vec![from, (to.x(), to.y())],
-                            });
+                EventKind::TickClosed {
+                    positions, more, ..
+                } => {
+                    let cm = |p: &Point| (p.x(), p.y());
+                    let moved: Vec<_> = positions.iter().map(|(n, p)| (*n, cm(p))).collect();
+                    let paths: Vec<_> = more
+                        .paths
+                        .iter()
+                        .map(|(n, path)| (*n, path.iter().map(|(p, t)| (cm(p), *t)).collect()))
+                        .collect();
+                    for (id, via, at) in crate::tick::tick_walks(before, &moved, &paths) {
+                        if let Some(piece) = ids.iter().position(|&n| n == id) {
+                            walks.push(Walk { piece, via, at });
                         }
                     }
                 }
@@ -977,6 +1015,11 @@ impl Mesa {
                 let _ = el.toggle_attribute_with_force("hidden", none);
             }
         }
+        self.orders.show(crate::orders::shown(
+            self.table.board(),
+            &|id| self.table.label(id),
+            &|_| !self.closed,
+        ));
         let chosen = self.stage.selected_id();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
@@ -1106,6 +1149,13 @@ impl Mesa {
         }
     }
 
+    /// O botão de parar da peça `id`.
+    fn stop(&mut self, id: u32) {
+        if let Some(i) = crate::orders::stop_intent(self.table.board(), id) {
+            self.send(i, None);
+        }
+    }
+
     /// Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não tapa o lugar.
     fn floor_only(&self) -> bool {
         matches!(self.armed, Some(Armed::Place | Armed::Reposition))
@@ -1223,6 +1273,21 @@ impl Mesa {
             .stage
             .selected_id()
             .filter(|_| self.armed != Some(Armed::Door));
+        // na luta, a peça vai até a porta; ainda desligado
+        if DOOR_ORDER
+            && self.armed != Some(Armed::Reveal)
+            && let Some(i) = self.stage.scene.selected.zip(who).and_then(|who| {
+                let (board, map) = (self.table.board(), self.table.map());
+                use_door(
+                    (board, map),
+                    (&self.stage.board, &self.stage.scene),
+                    who,
+                    wall,
+                )
+            })
+        {
+            return i;
+        }
         door_intent(who, wall, open, self.armed == Some(Armed::Reveal))
     }
 
@@ -1293,7 +1358,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1327,6 +1392,7 @@ impl Mesa {
             list(self.requests.iter().map(|t| q(t)).collect()),
             list(self.lines.iter().map(|l| q(&l.text)).collect()),
             list(self.notes.marked.iter().map(u32::to_string).collect()),
+            self.orders.pieces(),
         )
     }
 }

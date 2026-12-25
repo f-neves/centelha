@@ -12,7 +12,7 @@ use centelha_grid::board::wire::{
     self, WireError, batch_from_json, batch_to_json, event_to_json, view_hash_text, view_to_json,
 };
 use centelha_grid::board::{
-    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, apply, undo, validate,
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Role, TickMore, apply, undo, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace, PieceClock,
@@ -43,8 +43,7 @@ fn dir(x: i32, y: i32) -> Dir {
 /// A sala: a parede em x = 500 com o muro comum (0) de y 0 a 400, a porta comum fechada (1) de 400 a 500, a
 /// secreta fechada (2) de 500 a 600 e o muro comum (3) de 600 a 1.000; e uma parede de lado (4), de (0, 300) a
 /// (480, 300), que tapa a vista do canto de cima.
-fn room() -> Map {
-    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+const ROOM: &str = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
         "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
         "muros": [{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true},
         {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
@@ -53,7 +52,17 @@ fn room() -> Map {
         "secreta": true, "quem_abre": "todos"},
         {"de": [500, 600], "ate": [500, 1000], "espessura": 10, "tapa": true},
         {"de": [0, 300], "ate": [480, 300], "espessura": 10, "tapa": true}], "beiras": []}"#;
-    Map::from_json(text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+
+fn room() -> Map {
+    Map::from_json(ROOM).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
+}
+
+/// A sala com um muro (5) em x = 380 que tapa o vão da secreta a quem está em (200, 550).
+fn behind_a_screen() -> Map {
+    let screen =
+        r#"{"de": [380, 510], "ate": [380, 590], "espessura": 10, "tapa": true}], "beiras""#;
+    let text = ROOM.replacen(r#"], "beiras""#, &format!(", {screen}"), 1);
+    Map::from_json(&text).unwrap_or_else(|e| bad(&format!("devia ler: {e}")))
 }
 
 fn piece(x: i32, y: i32, owner: Owner) -> Piece {
@@ -80,6 +89,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -219,6 +229,84 @@ fn changes(b: &Option<ViewBatch>) -> Vec<Change> {
     match b {
         Some(ViewBatch::Diff { changes, .. }) => changes.clone(),
         _ => Vec::new(),
+    }
+}
+
+/// O que o grupo recebe quando a peça sai do vão.
+#[derive(Debug, PartialEq)]
+struct Way {
+    end: Option<Point>,
+    seen: bool,
+    lot: String,
+    view: String,
+}
+
+/// A peça 3, do Mestre, começa em `at`, no vão da secreta aberta que ninguém revelou e que o grupo não vê, e vai a `to`
+/// num Tick da luta ou fora dela; sem `at`, não há peça 3. `None` se o Mestre não a pode mandar para lá.
+fn out_of_the_gap(at: Option<(i32, i32)>, to: (i32, i32), fight: bool) -> Option<Way> {
+    let m = behind_a_screen();
+    let mut b = Board::new(&m, Mode::Pgr);
+    door(&mut b, &m, 2, DoorAction::Open);
+    let pieces = [
+        Some((1, (200, 550), Owner::Player(7))),
+        at.map(|q| (3, q, Owner::Master)),
+    ];
+    for (id, (x, y), owner) in pieces.into_iter().flatten() {
+        let body = piece(x, y, owner);
+        master(&mut b, &m, &Intent::Place { piece: id, body });
+    }
+    if fight {
+        let rolls = ids_of(&b).into_iter().map(|id| (id, 12, 0)).collect();
+        master(&mut b, &m, &Intent::Initiative { rolls });
+    }
+    assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(false));
+    let prev = view(&b, &m, None);
+    assert_eq!(ids(&prev), [1]);
+    let mut events = Vec::new();
+    if let (Some((ax, ay)), false) = (at, fight) {
+        let route = vec![p(ax, ay), p(to.0, to.1)];
+        let intent = Intent::Move {
+            piece: 3,
+            route,
+            expect: p(ax, ay),
+        };
+        validate(&b, &m, Role::Master, &intent).ok()?;
+        events = master(&mut b, &m, &intent);
+    }
+    if fight {
+        if at.is_some() {
+            let order = Order::GoTo {
+                dest: p(to.0, to.1),
+                speed: 250,
+                jump: false,
+            };
+            master(&mut b, &m, &Intent::Order { piece: 3, order });
+        }
+        events = master(&mut b, &m, &Intent::CloseTick);
+    }
+    let (lot, new) = step(&prev, &b, &m, &events);
+    // só a porta comum
+    assert_eq!(new.doors.len(), 1, "{:?}", new.doors);
+    Some(Way {
+        end: b.pieces().get(3).map(|q| q.pos),
+        seen: ids(&new).contains(&3),
+        lot: lot.as_ref().map(batch_json).unwrap_or_default(),
+        view: json(&new),
+    })
+}
+
+fn ids_of(b: &Board) -> Vec<u32> {
+    b.pieces().iter().map(|(&id, _)| id).collect()
+}
+
+// as cenas do sorteio de baixo acontecem: a peça aparece de um lado e não aparece do outro
+#[test]
+fn the_ways_out_of_the_secret_gap() {
+    for fight in [false, true] {
+        for (to, seen) in [((410, 460), true), ((600, 550), false), ((440, 550), false)] {
+            let way = out_of_the_gap(Some((500, 550)), to, fight).unwrap_or_else(|| bad("rota"));
+            assert_eq!((way.end, way.seen), (Some(p(to.0, to.1)), seen), "{fight}");
+        }
     }
 }
 
@@ -617,6 +705,7 @@ fn the_narration_table() {
                 (2, MoveRefusal::Debt),
             ],
             drops: vec![(5, jump), (2, jump)],
+            more: TickMore::default(),
         },
         EventKind::Placed {
             piece: 9,
@@ -656,6 +745,7 @@ fn the_narration_table() {
                 positions: Vec::new(),
                 refused: vec![(1, MoveRefusal::Blow), (2, MoveRefusal::Debt)],
                 drops: vec![(2, jump)],
+                more: TickMore::default()
             },
         ]
     );
@@ -716,6 +806,88 @@ fn the_order_at_a_hidden_target() {
     }
 }
 
+/// A conta dos esbarrões que ficaram de fora do fechamento do Tick é só do Mestre: o lote e a vista do grupo são os
+/// mesmos com ela e sem ela, sozinha não dá lote, e o lote que a trouxesse na narração não se lê. No estado, só o número
+/// do último evento anda; o desfazer passa por ela, e a de zero não se aplica.
+#[test]
+fn the_omitted_bumps_are_the_masters() {
+    let (m, mut b) = table();
+    let v0 = view(&b, &m, None);
+    let base = b.clone();
+    let mut events = act(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(300, 450), p(350, 450)],
+            expect: p(300, 450),
+        },
+    );
+    let (without, seen) = step(&v0, &b, &m, &events);
+    let omitted = |b: &Board, count: u32| {
+        let kind = EventKind::BumpsOmitted { count };
+        Event {
+            v: kind.version(),
+            seq: b.seq() + 1,
+            kind,
+        }
+    };
+    let (moved, e) = (b.clone(), omitted(&b, 237));
+    assert_eq!(e.v, 2);
+    assert!(apply(&mut b, &m, &omitted(&moved, 0)).is_err());
+    assert_eq!(b, moved);
+    apply(&mut b, &m, &e).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(b.seq(), moved.seq() + 1);
+    assert_eq!(
+        (
+            b.pieces(),
+            b.clock(),
+            b.doors(),
+            b.orders(),
+            b.hidden(),
+            b.allies()
+        ),
+        (
+            moved.pieces(),
+            moved.clock(),
+            moved.doors(),
+            moved.orders(),
+            moved.hidden(),
+            moved.allies()
+        )
+    );
+    let (alone, _) = step(&seen, &b, &m, std::slice::from_ref(&e));
+    assert_eq!(alone, None);
+    events.push(e.clone());
+    let (with, after) = step(&v0, &b, &m, &events);
+    assert_eq!((&with, &after), (&without, &seen));
+    let lot = with.unwrap_or_else(|| bad("devia ter lote"));
+    assert!(!batch_json(&lot).contains("omitidos"));
+    // o lote com ela na narração
+    let ViewBatch::Diff {
+        audience,
+        changes,
+        mut narration,
+    } = lot
+    else {
+        bad("devia ser a diferença")
+    };
+    narration.push(e.kind.clone());
+    let text = batch_json(&ViewBatch::Diff {
+        audience,
+        changes,
+        narration,
+    });
+    assert!(text.contains("esbarroes_omitidos"));
+    assert_eq!(batch_from_json(&text), Err(WireError::BadValue("tipo")));
+    // o último evento é ela: desfaz-se primeiro, e o estado volta ao de antes dela
+    let (gone, back) = undo(&base, &m, Role::Master, &events, e.seq, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(gone[0].kind, EventKind::Reverted { seq: e.seq });
+    assert_eq!(back.pieces(), moved.pieces());
+}
+
 /// Sem a vista anterior, o lote é a vista inteira. Com um `desfeito`, também, se a vista mudou; se não mudou, não há
 /// lote.
 #[test]
@@ -765,8 +937,8 @@ fn the_far_undo_leaves_no_batch() {
     assert_eq!(lot, None);
     let seq = e.last().map_or(0, |x| x.seq);
     let (undone, after) =
-        undo(&base, &m, Role::Master, &e, seq).unwrap_or_else(|why| bad(&format!("{why}")));
-    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &[undone]);
+        undo(&base, &m, Role::Master, &e, seq, None).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &undone);
     assert_eq!(lot, None);
     assert_eq!(json(&v2), json(&v0));
     assert_ne!(after.seq(), base.seq(), "o seq andou");
@@ -795,8 +967,8 @@ fn the_far_undo_leaves_no_batch() {
     let (_, v1) = step(&v0, &b, &m, &e);
     let seq = e.last().map_or(0, |x| x.seq);
     let (undone, after) =
-        undo(&base, &m, Role::Master, &e, seq).unwrap_or_else(|why| bad(&format!("{why}")));
-    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &[undone]);
+        undo(&base, &m, Role::Master, &e, seq, None).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (lot, v2) = filter(Some(&v1), &after, &m, Audience::Players, &undone);
     assert_eq!(json(&v2), json(&v0));
     assert_eq!(lot, Some(ViewBatch::Whole(v2)));
 }
@@ -820,9 +992,9 @@ fn the_undo_of_each_narrated_kind() {
             !narrate(Audience::Players, b, &new, std::slice::from_ref(&last)).is_empty(),
             "{intent:?}"
         );
-        let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq)
+        let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq, None)
             .unwrap_or_else(|why| bad(&format!("{why}")));
-        let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &[undone]);
+        let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &undone);
         assert_ne!(json(&back), json(&new), "{intent:?}");
         assert_eq!(lot, Some(ViewBatch::Whole(back)), "{intent:?}");
         kinds.push(match &last.kind {
@@ -1287,6 +1459,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                         standing,
                         support: Support::Biped,
                         ally: side == 1 && !standing,
+                        swarm: side == 2,
                         own: own.then_some(Own {
                             owner: Owner::Player(7),
                             reach: 100 + k,
@@ -1302,6 +1475,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                                 speed: 100,
                                 jump: false,
                             }),
+                            passes: (side == 2).then_some(1 + k),
                         }),
                     }),
                     _ => v.marks.push(LastSeen {
@@ -1561,10 +1735,10 @@ proptest! {
             let narrated = !narrate(Audience::Players, &after, &new, std::slice::from_ref(&last))
                 .is_empty();
             let changed = party_state(&before) != party_state(&after);
-            let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq)
+            let (undone, restored) = undo(&base, &m, Role::Master, &log, last.seq, None)
                 .unwrap_or_else(|why| bad(&format!("{why}")));
             prop_assert_eq!(party_state(&restored), party_state(&before));
-            let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &[undone]);
+            let (lot, back) = filter(Some(&new), &restored, &m, Audience::Players, &undone);
             if narrated && changed {
                 prop_assert!(lot.is_some(), "{:?}", last.kind);
                 prop_assert_eq!(lot, Some(ViewBatch::Whole(back)));
@@ -1728,6 +1902,34 @@ proptest! {
             // e a chave nunca sai
             prop_assert!(!reply.contains(&hex) && !reply.contains(&hex.to_uppercase()));
             prev = new;
+        }
+    }
+
+    /// Dois mundos: a peça do Mestre começa no vão da secreta aberta e não revelada, em dois lugares que o grupo não vê, ou
+    /// não existe. Se ela sai para o lado do grupo, o lote só depende de onde ela aparece, e não tem esbarrão nem porta; se
+    /// sai para o outro lado, ou não chega a ser vista, o lote é o de um mundo sem ela.
+    #[test]
+    fn the_way_out_of_the_secret_gap_tells_nothing(
+        (ax, ay) in (471_i32..530, 530_i32..571),
+        (bx, by) in (471_i32..530, 530_i32..571),
+        (x, y) in (400_i32..620, 430_i32..670),
+        fight in any::<bool>(),
+    ) {
+        let (Some(a), Some(b), Some(none)) = (
+            out_of_the_gap(Some((ax, ay)), (x, y), fight),
+            out_of_the_gap(Some((bx, by)), (x, y), fight),
+            out_of_the_gap(None, (x, y), fight),
+        ) else {
+            return Ok(());
+        };
+        for w in [&a, &b] {
+            if !w.seen {
+                prop_assert_eq!((&w.lot, &w.view), (&none.lot, &none.view));
+            }
+            prop_assert!(!w.lot.contains("esbarrou"), "{}", w.lot);
+        }
+        if a.end == b.end {
+            prop_assert_eq!(a, b);
         }
     }
 

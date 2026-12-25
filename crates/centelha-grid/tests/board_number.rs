@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 
 use centelha_grid::Point;
 use centelha_grid::board::Bump;
-use centelha_grid::board::EventKind;
 use centelha_grid::board::number::{Key, renumber_kind, renumber_order, to_audience, to_engine};
 use centelha_grid::board::view::Audience;
+use centelha_grid::board::{EventKind, TickMore};
 use centelha_grid::clock::MoveRefusal;
 use centelha_grid::tick::Order;
 use proptest::prelude::*;
@@ -55,6 +55,9 @@ fn the_hide_events_are_renumbered() {
             mark: true
         }
     );
+    // a conta não é número de peça
+    let omitted = EventKind::BumpsOmitted { count: 3 };
+    assert_eq!(renumber_kind(&omitted, &f), omitted);
     assert_eq!(
         renumber_kind(&EventKind::Shown { piece: 3 }, &f),
         EventKind::Shown { piece: 103 }
@@ -186,7 +189,7 @@ proptest! {
         let f = |id: u32| to_audience(&k, Audience::Players, id);
         let reasons = [MoveRefusal::Blow, MoveRefusal::Recovery, MoveRefusal::Debt, MoveRefusal::NoPace];
         let refused: Vec<(u32, MoveRefusal)> = (1..=n).map(|id| (id, reasons[(id % 4) as usize])).collect();
-        let kind = EventKind::TickClosed { tick: 3, positions: Vec::new(), refused: refused.clone(), drops: Vec::new() };
+        let kind = EventKind::TickClosed { tick: 3, positions: Vec::new(), refused: refused.clone(), drops: Vec::new(), more: TickMore::default() };
         let EventKind::TickClosed { refused: got, .. } = renumber_kind(&kind, &f) else {
             return Err(TestCaseError::fail("o tipo mudou"));
         };

@@ -9,6 +9,7 @@
 
 use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::clock::{Action, ActionKind, Clock, ClockEvent, OffBeat};
+use centelha_grid::door::DoorUse;
 use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
 
 use super::{Table, fita_columns};
@@ -148,10 +149,11 @@ fn ticks(list: &[u32]) -> String {
     }
 }
 
-/// Os golpes que faltam e o Tick em que a peça fica livre, com o relógio andando sozinho.
+/// Os golpes que faltam (ou o Tick da Ação, na porta) e o Tick em que a peça fica livre, com o relógio andando sozinho.
 fn course(clock: &Clock, piece: u32) -> String {
     let columns = fita_columns(clock, &[piece], HORIZON);
     let mut blows = Vec::new();
+    let mut door = None;
     let mut free = None;
     for c in &columns {
         match c
@@ -159,13 +161,14 @@ fn course(clock: &Clock, piece: u32) -> String {
             .first()
             .copied()
             .flatten()
-            .map(|c| (c.phase, c.movement))
+            .map(|c| (c.phase, c.movement, c.door))
         {
-            Some((TimingPhase::Idle, _)) => {
+            Some((TimingPhase::Idle, ..)) => {
                 free = Some(c.tick);
                 break;
             }
-            Some((TimingPhase::Blow(_), None)) => blows.push(c.tick),
+            Some((TimingPhase::Blow(_), _, true)) => door = Some(c.tick),
+            Some((TimingPhase::Blow(_), None, _)) => blows.push(c.tick),
             _ => {}
         }
     }
@@ -173,6 +176,10 @@ fn course(clock: &Clock, piece: u32) -> String {
         || "livre só bem mais adiante".to_owned(),
         |t| format!("livre no Tick {t}"),
     );
+    // no próprio Tick da Ação, a frase já o diz
+    if let Some(t) = door.filter(|&t| t != clock.tick()) {
+        return format!("o Tick da Ação é o {t}, {free}");
+    }
     match blows.as_slice() {
         [] => free,
         [one] => format!("golpe no Tick {one}, {free}"),
@@ -205,6 +212,17 @@ impl Table {
             Some(TimingPhase::Idle) => format!("{who} está livre neste Tick."),
             Some(p) => {
                 let what = match clock.action(id).map(|a| a.kind) {
+                    Some(ActionKind::Door { what, .. }) if p == TimingPhase::Windup => match what {
+                        DoorUse::Open => "abrindo a porta, no Preparo",
+                        DoorUse::Close | DoorUse::Slam => "fechando a porta, no Preparo",
+                    },
+                    Some(ActionKind::Door { what, .. }) if matches!(p, TimingPhase::Blow(_)) => {
+                        match what {
+                            DoorUse::Open => "abrindo a porta, no Tick da Ação",
+                            DoorUse::Close => "fechando a porta, no Tick da Ação",
+                            DoorUse::Slam => "fechando a porta depressa, no Tick da Ação",
+                        }
+                    }
                     Some(ActionKind::Run) => "na Corrida",
                     Some(ActionKind::Jump) => "no Salto",
                     _ => match p {
@@ -254,6 +272,14 @@ fn declared(piece: u32, action: &Action, weapon: Option<&str>) -> String {
     match action.kind {
         ActionKind::Run => format!("Peça {piece} declarou a Corrida."),
         ActionKind::Jump => format!("Peça {piece} declarou o Salto."),
+        ActionKind::Door { wall, what } => {
+            let what = match what {
+                DoorUse::Open => "abrir a porta do muro",
+                DoorUse::Close => "fechar a porta do muro",
+                DoorUse::Slam => "fechar depressa a porta do muro",
+            };
+            format!("Peça {piece} começou a {what} {wall}.")
+        }
         ActionKind::Strike { charge, .. } => format!(
             "Peça {piece} declarou {}{}: Preparo {}, Golpe {}, Recuperação {}.",
             weapon.map_or_else(|| "um ataque".to_owned(), |w| format!("um ataque com {w}")),
@@ -510,6 +536,57 @@ mod tests {
                 false
             )
         );
+    }
+
+    /// Quem está na porta: o painel diz o gesto e o Tick da Ação, e a fita não o chama de Golpe. A Defesa é a mesma do
+    /// ataque.
+    #[test]
+    fn at_the_door_the_table_says_the_gesture() {
+        for (what, words, ticks) in [
+            (DoorUse::Open, "abrindo a porta", 2),
+            (DoorUse::Close, "fechando a porta", 2),
+            (DoorUse::Slam, "fechando a porta depressa", 1),
+        ] {
+            let mut t = fight();
+            let action = Action {
+                timing: what.timing(),
+                kind: ActionKind::Door { wall: 1, what },
+            };
+            let kind = EventKind::Clock(ClockEvent::Declare { piece: 1, action });
+            t.take(&[Event {
+                v: 1,
+                seq: t.seq() + 1,
+                kind,
+            }])
+            .unwrap();
+            let cells = |t: &Table| {
+                let columns = fita_columns(t.board().clock(), &[1], 3);
+                let cell = |c: &fita::Column| {
+                    let c = c.cells[0].unwrap();
+                    (c.letter(), c.name(), c.guard, c.class())
+                };
+                columns.iter().map(cell).collect::<Vec<_>>()
+            };
+            let windup = ("P", "Preparo, na porta", -2, "fita-preparo");
+            let act = ("T", "Tick da Ação, na porta", -4, "fita-golpe");
+            let idle = ("", "livre", 0, "fita-livre");
+            if ticks == 2 {
+                assert_eq!(cells(&t), [windup, act, idle]);
+                let text = format!(
+                    "Peça 1 está {words}, no Preparo: o Tick da Ação é o 2, livre no Tick 3."
+                );
+                let now = t.acting(1);
+                assert_eq!((now.text, now.free, now.can_give_up), (text, false, true));
+                send(&mut t, &close_tick_intent());
+            }
+            assert_eq!(cells(&t)[..2], [act, idle]);
+            let text = format!(
+                "Peça 1 está {words}, no Tick da Ação: livre no Tick {}.",
+                ticks + 1
+            );
+            let now = t.acting(1);
+            assert_eq!((now.text, now.free, now.can_give_up), (text, false, false));
+        }
     }
 
     #[test]

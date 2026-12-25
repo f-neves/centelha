@@ -63,3 +63,8 @@ pub const MESA_COMBATE_PKG_NAME: &str = "centelha_mesa_combate";
 /// O WebAssembly do combate do lado do jogador (`centelha-mesa-jogador`, tarefa 145). Só `mesa/jogador/` o carrega, por
 /// `import()`. Não leva nada do que é só do Mestre.
 pub const MESA_JOGADOR_PKG_NAME: &str = "centelha_mesa_jogador";
+
+/// O lugar da versão no endereço dos pacotes do combate (`?v=`), nas duas páginas dele. O `xtask` troca a marca pelo resumo do
+/// conteúdo do pacote, depois de o compilar: recarregar a página depois de uma publicação nunca devolve o pacote velho que o
+/// navegador guardou, e a mesma montagem dá sempre o mesmo endereço.
+pub const PKG_VERSION_MARK: &str = "versao-do-pacote";

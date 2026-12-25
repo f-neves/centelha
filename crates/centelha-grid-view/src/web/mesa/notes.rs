@@ -176,8 +176,9 @@ impl Mesa {
         if self.notes.saving {
             return;
         }
-        if self.closed {
-            super::CLOSED.clone_into(&mut self.notes.status);
+        // com a tela fora do que o servidor tem, o número pode já ser de outra peça
+        if let Some(why) = m::held(self.stuck, self.closed, false) {
+            why.clone_into(&mut self.notes.status);
             self.refresh_note();
             return;
         }

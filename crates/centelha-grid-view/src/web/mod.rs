@@ -320,18 +320,51 @@ fn by_id(doc: &Document, id: &str) -> Option<Element> {
     doc.get_element_by_id(id)
 }
 
-/// Avisa, no aviso `id` da página, que ela é mais antiga que a mesa, com o botão de recarregar. Diz se o aviso é novo.
+/// Quando a pessoa recarregou pelo aviso, para ele dizer mais se voltar logo; e por quanto tempo isso vale, em segundos.
 #[cfg(feature = "mesa")]
-fn tell_old_page(doc: &Document, id: &str) -> bool {
+const RELOADED_KEY: &str = "rs:recarregou";
+#[cfg(feature = "mesa")]
+const RELOADED_S: u32 = 900;
+
+/// O relógio em segundos inteiros: ler e escrever um número com casas pesaria 12 KB em cada pacote.
+#[cfg(feature = "mesa")]
+fn now_seconds() -> u32 {
+    (js_sys::Date::now() / 1000.0) as u32
+}
+
+#[cfg(feature = "mesa")]
+fn session_store() -> Option<web_sys::Storage> {
+    web_sys::window()?.session_storage().ok()?
+}
+
+/// A pessoa recarregou pelo aviso há pouco.
+#[cfg(feature = "mesa")]
+fn just_reloaded() -> bool {
+    session_store()
+        .and_then(|s| s.get_item(RELOADED_KEY).ok()?)
+        .and_then(|t| t.parse::<u32>().ok())
+        .is_some_and(|t| now_seconds().saturating_sub(t) < RELOADED_S)
+}
+
+/// Prende à janela o aviso `id` da página com o que só recarregar resolve (`text`) e o botão. Diz se o aviso é novo.
+#[cfg(feature = "mesa")]
+fn tell_reload(doc: &Document, id: &str, text: &str) -> bool {
     let Some(e) = by_id(doc, id).filter(|e| !e.has_attribute("data-antiga")) else {
         return false;
     };
-    e.set_text_content(Some(crate::unread::OLD_PAGE));
+    e.set_text_content(Some(text));
+    if just_reloaded() {
+        let more = format!(" {}", crate::unread::OLD_PAGE_AGAIN);
+        let _ = e.append_with_str_1(&more);
+    }
     if let Ok(b) = doc.create_element("button") {
         let _ = b.set_attribute("type", "button");
         let _ = b.set_attribute("class", "btn mini");
         b.set_text_content(Some("Recarregar"));
         listen(b.as_ref(), "click", true, |_: web_sys::Event| {
+            if let Some(s) = session_store() {
+                let _ = s.set_item(RELOADED_KEY, &now_seconds().to_string());
+            }
             if let Some(w) = web_sys::window() {
                 let _ = w.location().reload();
             }
@@ -2562,6 +2595,8 @@ fn request_id(win: &Window) -> String {
 
 #[cfg(feature = "mestre")]
 pub mod mesa;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+mod orders;
 // A tela do jogador e o palco das duas páginas do combate (tarefa 145).
 #[cfg(feature = "jogador")]
 pub mod player;

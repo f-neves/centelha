@@ -179,6 +179,24 @@ pub fn step_down_cm(height: i32) -> i32 {
     scaled_down(STEP_DOWN_REF_CM, height)
 }
 
+/// O que a peça sobe e desce andando numa divisa, em cm. O da peça comum sai da altura dela.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Steps {
+    /// Para cima.
+    pub up: i32,
+    /// Para baixo.
+    pub down: i32,
+}
+
+impl From<i32> for Steps {
+    fn from(height: i32) -> Self {
+        Self {
+            up: step_up_cm(height),
+            down: step_down_cm(height),
+        }
+    }
+}
+
 /// Como a altura varia dentro de um nível.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slope {
@@ -986,6 +1004,11 @@ impl Ground {
         self.near(a, b)
     }
 
+    /// A altura do chão no ponto `t` do trecho `a-b`, em cm.
+    pub(crate) fn floor_along(&self, a: Point, b: Point, t: Param) -> i32 {
+        self.z_of(self.level_at(&self.near(a, b), a, b, t), a, b, t)
+    }
+
     /// A altura do chão no ponto, em cm.
     pub fn floor_at(&self, p: Point) -> i32 {
         let t = Param { n: 0, d: 1 };
@@ -994,21 +1017,27 @@ impl Ground {
 
     /// CB10: confere o caminho da peça de altura `height` contra as divisas do chão. Cada vez que um trecho passa
     /// de um nível a outro, a diferença de altura no ponto da divisa precisa caber no degrau (para cima) e na
-    /// descida (para baixo). Devolve a primeira divisa que não cabe.
+    /// descida (para baixo), os [`Steps`] da peça, que saem da altura dela. Devolve a primeira divisa que não cabe.
     ///
     /// O nível é olhado em cada corte do trecho com os lados dos polígonos e no meio de cada pedaço entre dois
     /// cortes, em ordem. O ponto do corte entra sozinho porque a borda pertence ao nível (P2): a ponta que para na
     /// beira já subiu, e o trecho que só encosta no canto de um nível passa por ele, do mesmo jeito que o trecho
     /// que para exatamente nesse canto. Assim, o que barra um trecho barra todo trecho mais longo na mesma reta, e
     /// a busca do Tick pode cortar ao meio.
-    pub fn check_climb(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
-        self.check_with(height, points, None, |a, b, extra| self.sweep(a, b, extra))
+    pub fn check_climb(
+        &self,
+        steps: impl Into<Steps>,
+        points: &[Point],
+    ) -> Result<(), ClimbRefusal> {
+        self.check_with(steps.into(), points, None, |a, b, extra| {
+            self.sweep(a, b, extra)
+        })
     }
 
     /// `climb_block` sem o salto.
     #[cfg(test)]
-    pub(crate) fn climb_limit(&self, height: i32, a: Point, b: Point) -> Option<(Param, bool)> {
-        self.climb_block(height, a, b).map(|(t, upto, _)| (t, upto))
+    pub(crate) fn climb_limit(&self, steps: Steps, a: Point, b: Point) -> Option<(Param, bool)> {
+        self.climb_block(steps, a, b).map(|(t, upto, _)| (t, upto))
     }
 
     /// Até onde o trecho `a-b` passa pela conferência de `check_climb`, numa varredura só: `None` se passa
@@ -1023,7 +1052,7 @@ impl Ground {
     /// (R73, A4); subida e paredão não.
     pub(crate) fn climb_block(
         &self,
-        height: i32,
+        steps: Steps,
         a: Point,
         b: Point,
     ) -> Option<(Param, bool, bool)> {
@@ -1031,7 +1060,7 @@ impl Ground {
             return None;
         }
         let sw = self.sweep(a, b, &[]);
-        let (e, r) = self.first_refusal(0, height, a, b, &sw)?;
+        let (e, r) = self.first_refusal(0, steps, a, b, &sw)?;
         Some((sw.params[e / 2], e % 2 == 1, is_drop(&r)))
     }
 
@@ -1049,9 +1078,10 @@ impl Ground {
     /// reta até o pouso, ao chão do pouso.
     pub fn check_climb_jump(
         &self,
-        height: i32,
+        steps: impl Into<Steps>,
         points: &[Point],
     ) -> Result<Option<JumpDown>, ClimbRefusal> {
+        let steps = steps.into();
         if self.levels.is_empty() {
             return Ok(None);
         }
@@ -1061,7 +1091,7 @@ impl Ground {
                 continue;
             }
             let sw = self.sweep(a, b, &[]);
-            let Some((e, r)) = self.first_refusal(i, height, a, b, &sw) else {
+            let Some((e, r)) = self.first_refusal(i, steps, a, b, &sw) else {
                 continue;
             };
             if !is_drop(&r) {
@@ -1069,11 +1099,11 @@ impl Ground {
             }
             let full = length_millis(b.x() - a.x(), b.y() - a.y());
             let from = walked_limit(sw.params[e / 2], e % 2 == 1, full);
-            let Some((_, land, foot)) = self.landing(height, a, b, (from, full, full), |_| true)
+            let Some((_, land, foot)) = self.landing(steps, a, b, (from, full, full), |_| true)
             else {
                 return Err(r);
             };
-            let (_, edge) = self.edge(height, a, b, from, full);
+            let (_, edge) = self.edge(steps, a, b, from, full);
             return Ok(Some(JumpDown {
                 segment: r.segment,
                 edge,
@@ -1090,7 +1120,7 @@ impl Ground {
     /// aceita. Olha no máximo `LANDING_TRIES` pontos. Devolve o milésimo, o ponto e o pé na beira (cm).
     pub(crate) fn landing(
         &self,
-        height: i32,
+        steps: Steps,
         a: Point,
         b: Point,
         (from, until, full): (u64, u64, u64),
@@ -1099,7 +1129,7 @@ impl Ground {
         // a divisa é a da rota, e não a que a reta até o ponto inteiro, um pouco torta, encontrar antes: os dois níveis
         // e o pé na beira, o chão exato do nível de cima
         let sw = self.sweep(a, b, &[]);
-        let (e, _) = self.first_refusal(0, height, a, b, &sw)?;
+        let (e, _) = self.first_refusal(0, steps, a, b, &sw)?;
         let over = (sw.levels[e - 1], sw.levels[e]);
         let foot = self.z_of(over.0, a, b, sw.params[e / 2]);
         let mut w = from.checked_add(1)?;
@@ -1108,7 +1138,7 @@ impl Ground {
                 return None;
             }
             let p = lerp(a, b, w, full);
-            if self.jump_to(height, a, p) == Some(over) && self.fall_height(foot, p) > 0 && ok(p) {
+            if self.jump_to(steps, a, p) == Some(over) && self.fall_height(foot, p) > 0 && ok(p) {
                 return Some((w, p, foot));
             }
             w = next_turn(a, b, w, full)?;
@@ -1116,15 +1146,21 @@ impl Ground {
         None
     }
 
+    /// Se a primeira coisa que barra quem anda de `a` a `p` é uma descida numa divisa, e dali até `p` a reta fica no nível
+    /// de baixo.
+    pub(crate) fn jumps_down(&self, steps: Steps, a: Point, p: Point) -> bool {
+        self.jump_to(steps, a, p).is_some()
+    }
+
     /// Se a reta de `a` a `p` é um salto que pousa em `p`: o primeiro ponto dela que barra quem anda é uma descida
     /// numa divisa (não o paredão), e dali até `p` ela fica no mesmo nível. Devolve os dois níveis dessa divisa, o de
     /// cima e o de baixo.
-    fn jump_to(&self, height: i32, a: Point, p: Point) -> Option<(Option<usize>, Option<usize>)> {
+    fn jump_to(&self, steps: Steps, a: Point, p: Point) -> Option<(Option<usize>, Option<usize>)> {
         if a == p {
             return None;
         }
         let sw = self.sweep(a, p, &[]);
-        let (e, r) = self.first_refusal(0, height, a, p, &sw)?;
+        let (e, r) = self.first_refusal(0, steps, a, p, &sw)?;
         let below = sw.levels[e];
         if !is_drop(&r) || sw.levels[e..].iter().any(|&l| l != below) {
             return None;
@@ -1134,7 +1170,7 @@ impl Ground {
 
     /// A beira do trecho `a-b` de `full` milésimos: do milésimo `from` (a divisa exata) para trás, o primeiro
     /// ponto inteiro ([`lerp`]) a que a reta desde `a` chega andando, e o milésimo. É o recuo do Tick, sem os muros.
-    fn edge(&self, height: i32, a: Point, b: Point, from: u64, full: u64) -> (u64, Point) {
+    fn edge(&self, steps: Steps, a: Point, b: Point, from: u64, full: u64) -> (u64, Point) {
         let mut w = from;
         loop {
             let p = lerp(a, b, w, full);
@@ -1142,7 +1178,7 @@ impl Ground {
                 (i128::from(e) - i128::from(s)) * i128::from(w) % i128::from(full.max(1)) == 0
             };
             if (whole(a.x(), b.x()) && whole(a.y(), b.y()))
-                || self.check_climb(height, &[a, p]).is_ok()
+                || self.check_climb(steps, &[a, p]).is_ok()
             {
                 return (w, p);
             }
@@ -1158,11 +1194,11 @@ impl Ground {
     #[cfg(test)]
     fn check_climb_until(
         &self,
-        height: i32,
+        steps: Steps,
         points: &[Point],
         last: Param,
     ) -> Result<(), ClimbRefusal> {
-        self.check_with(height, points, Some(last), |a, b, extra| {
+        self.check_with(steps, points, Some(last), |a, b, extra| {
             self.sweep(a, b, extra)
         })
     }
@@ -1171,7 +1207,7 @@ impl Ground {
     /// trecho só conta até essa fração.
     fn check_with(
         &self,
-        height: i32,
+        steps: Steps,
         points: &[Point],
         until: Option<Param>,
         sweep: impl Fn(Point, Point, &[Param]) -> Sweep,
@@ -1198,7 +1234,7 @@ impl Ground {
                 }
                 None => sw.levels.len(),
             };
-            if let Some((e, refusal)) = self.first_refusal(i, height, a, b, &sw)
+            if let Some((e, refusal)) = self.first_refusal(i, steps, a, b, &sw)
                 && e < end
             {
                 return Err(refusal);
@@ -1211,12 +1247,12 @@ impl Ground {
     fn first_refusal(
         &self,
         i: usize,
-        height: i32,
+        steps: Steps,
         a: Point,
         b: Point,
         sw: &Sweep,
     ) -> Option<(usize, ClimbRefusal)> {
-        let (up, down) = (step_up_cm(height), step_down_cm(height));
+        let (up, down) = (steps.up, steps.down);
         for e in 1..sw.levels.len() {
             let (before, after) = (sw.levels[e - 1], sw.levels[e]);
             // a divisa entre um corte e o pedaço que começa nele é o corte; entre o pedaço e o corte do fim, é
@@ -1581,8 +1617,8 @@ impl Ground {
 
     /// `check_climb` sobre a varredura de referência.
     #[cfg(test)]
-    fn check_climb_naive(&self, height: i32, points: &[Point]) -> Result<(), ClimbRefusal> {
-        self.check_with(height, points, None, |a, b, extra| {
+    fn check_climb_naive(&self, steps: Steps, points: &[Point]) -> Result<(), ClimbRefusal> {
+        self.check_with(steps, points, None, |a, b, extra| {
             self.sweep_naive(a, b, extra)
         })
     }
@@ -1775,7 +1811,7 @@ mod tests {
             // os níveis e o pé da primeira divisa que barra na reta `a-q`
             let over = |q: Point| {
                 let sw = g.sweep(a, q, &[]);
-                g.first_refusal(0, height, a, q, &sw).map(|(e, _)| {
+                g.first_refusal(0, height.into(), a, q, &sw).map(|(e, _)| {
                     let (up, down) = (sw.levels[e - 1], sw.levels[e]);
                     ((up, down), g.z_of(up, a, q, sw.params[e / 2]))
                 })
@@ -1814,7 +1850,7 @@ mod tests {
                 GroundLevel::new(poly, slope)
             }).collect());
             let pts: Vec<Point> = path.iter().map(|&(x, y)| p(2 * x, 2 * y)).collect();
-            prop_assert_eq!(g.check_climb(h, &pts), g.check_climb_naive(h, &pts));
+            prop_assert_eq!(g.check_climb(h, &pts), g.check_climb_naive(h.into(), &pts));
         }
 
         // a varredura dá, em cada corte e em cada meio, o mesmo nível que olhar todos os níveis naquele ponto
@@ -1882,8 +1918,8 @@ mod tests {
             let mut lasts = vec![Param { n: n.min(d), d }];
             lasts.extend(sw.params.iter().copied());
             for last in lasts {
-                let want = g.check_climb_until(h, &[a, b], last).is_ok();
-                let got = match g.climb_limit(h, a, b) {
+                let want = g.check_climb_until(h.into(), &[a, b], last).is_ok();
+                let got = match g.climb_limit(h.into(), a, b) {
                     None => true,
                     Some((t, true)) => last.cmp(t) != std::cmp::Ordering::Greater,
                     Some((t, false)) => last.cmp(t) == std::cmp::Ordering::Less,

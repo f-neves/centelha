@@ -94,6 +94,7 @@ fn piece(r: &mut Lcg, id: u32) -> Piece {
             dexterity: r.range(0, 6),
             roll: u8::try_from(r.range(0, 7)).unwrap_or(0),
         }),
+        swarm: None,
     }
 }
 
@@ -408,6 +409,19 @@ fn the_new_board_and_the_hash() {
             ..p
         },
         Piece { key: None, ..p },
+        Piece {
+            swarm: Some(1),
+            ..p
+        },
+        Piece {
+            swarm: Some(2),
+            ..p
+        },
+        Piece {
+            swarm: Some(2),
+            standing: !p.standing,
+            ..p
+        },
     ];
     let k = DeclareKey {
         initiative: 1,
@@ -455,6 +469,73 @@ fn the_new_board_and_the_hash() {
         let b = Board::from_parts(b.map(), 0, Clock::new(Mode::Pgr), Doors::new(&map), ps)
             .unwrap_or_else(|_| bad("montar"));
         round_trip(&b, &map);
+    }
+}
+
+/// O enxame no instantâneo: o byte do "de pé" ganha 2, e o raio do indivíduo vem logo depois. A peça comum grava os mesmos
+/// bytes de antes. O raio fora de 1 ao da base, e o byte fora de 0 a 3, não se leem.
+#[test]
+fn the_swarm_in_the_snapshot() {
+    let map = room();
+    let mut r = Lcg(7);
+    let base = Piece {
+        standing: true,
+        radius: 23,
+        side: 5,
+        swarm: None,
+        ..piece(&mut r, 3)
+    };
+    let bytes = |q: Piece| {
+        let mut ps = ById::new();
+        ps.insert(3, q);
+        let b = Board::from_parts(
+            Board::map_hash(&map),
+            0,
+            Clock::new(Mode::Pgr),
+            Doors::new(&map),
+            ps,
+        );
+        b.and_then(|b| b.encode()).unwrap_or_else(|_| bad("gravar"))
+    };
+    let (plain, swarm) = (
+        bytes(base),
+        bytes(Piece {
+            swarm: Some(4),
+            ..base
+        }),
+    );
+    let at = (0..plain.len())
+        .find(|&i| plain[i] != swarm[i])
+        .unwrap_or_else(|| bad("iguais"));
+    // o raio 4 em zigue-zague é 8
+    assert_eq!((plain[at], &swarm[at..at + 2]), (1, &[3, 8][..]));
+    assert_eq!(plain[at + 1..], swarm[at + 2..]);
+    assert_eq!(
+        bytes(Piece {
+            swarm: Some(4),
+            standing: false,
+            ..base
+        })[at],
+        2
+    );
+    let read = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut b = swarm.clone();
+        change(&mut b);
+        Board::decode(&b).map(|b| b.pieces().get(3).and_then(|p| p.swarm))
+    };
+    assert_eq!(read(&|_| {}), Ok(Some(4)));
+    assert_eq!(read(&|b| b[at + 1] = 46), Ok(Some(23)));
+    for (i, v) in [(at + 1, 0), (at + 1, 48), (at + 1, 1), (at, 5), (at, 4)] {
+        assert_eq!(read(&|b| b[i] = v), Err(BoardError::Invalid), "{i} {v}");
+    }
+    for (swarm, fits) in [
+        (None, true),
+        (Some(0), false),
+        (Some(1), true),
+        (Some(23), true),
+        (Some(24), false),
+    ] {
+        assert_eq!(Piece { swarm, ..base }.is_valid(), fits, "{swarm:?}");
     }
 }
 

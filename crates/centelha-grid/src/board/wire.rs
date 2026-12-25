@@ -22,6 +22,7 @@
 //! vai a vista (ADR 0018), com o número da peça da audiência pela chave do combate (`super::number`), e só
 //! depois da fatia d inteira.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::batch::{
@@ -30,23 +31,24 @@ use super::batch::{
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
-    ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent,
-    MAX_PIECES, Owner, Piece, Refusal, Role,
+    ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent,
+    MAX_PIECES, Owner, Piece, ROUTE_MAX, Refusal, Role, TICK_END, TICK_PATH_POINTS_MAX,
+    TICK_PATHS_MAX, TickMore,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
     Pace, PieceClock, Running,
 };
-use crate::door::{DoorAction, DoorRefusal};
+use crate::door::{DoorAction, DoorRefusal, DoorUse};
 use crate::geometry::{Dir, Point};
 use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
-use crate::map::{DoorState, Map};
+use crate::map::{DoorState, MAX_OPENINGS, Map};
 use crate::tick::Order;
 use crate::timing::{Timing, TimingPhase};
 
-/// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças,
-/// todas andando e saltando (medido no teste `the_worst_cases`).
+/// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças, todas
+/// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`.
 pub const MAX_JSON_BYTES: usize = 256 * 1024;
 
 /// O máximo de eventos na lista do histórico do desfazer e do refazer.
@@ -143,8 +145,10 @@ impl From<JsonError> for WireError {
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_ACTIONS: [&str; 3] = ["abrir", "fechar", "revelar"];
-const ACTION_KINDS: [&str; 3] = ["ataque", "corrida", "salto"];
-const MOVE_REFUSALS: [&str; 8] = [
+const ACTION_KINDS: [&str; 4] = ["ataque", "corrida", "salto", "porta"];
+/// O que uma peça faz com a porta na luta, na ordem do [`DoorUse`].
+const DOOR_USES: [&str; 3] = ["abrir", "fechar", "fechar_depressa"];
+const MOVE_REFUSALS: [&str; 9] = [
     "golpe",
     "recuperacao",
     "divida",
@@ -153,6 +157,7 @@ const MOVE_REFUSALS: [&str; 8] = [
     "sem_passo",
     "recarga",
     "fora_da_luta",
+    "porta",
 ];
 const STRIKE_FLAGS: [&str; 6] = [
     "investida",
@@ -181,6 +186,7 @@ fn move_refusal_word(r: MoveRefusal) -> &'static str {
         MoveRefusal::NoPace => 5,
         MoveRefusal::Reload => 6,
         MoveRefusal::NotEntered => 7,
+        MoveRefusal::Door => 8,
     }]
 }
 
@@ -195,7 +201,7 @@ const PHASES: [&str; 7] = [
     "fora_da_luta",
 ];
 
-const MOVE_REFUSAL_LIST: [MoveRefusal; 8] = [
+const MOVE_REFUSAL_LIST: [MoveRefusal; 9] = [
     MoveRefusal::Blow,
     MoveRefusal::Recovery,
     MoveRefusal::Debt,
@@ -204,6 +210,7 @@ const MOVE_REFUSAL_LIST: [MoveRefusal; 8] = [
     MoveRefusal::NoPace,
     MoveRefusal::Reload,
     MoveRefusal::NotEntered,
+    MoveRefusal::Door,
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -360,6 +367,9 @@ fn write_piece(o: &mut Out, p: &Piece) {
             .int(i64::from(k.roll))
             .close(),
     };
+    if let Some(r) = p.swarm {
+        o.key("enxame").int(i64::from(r));
+    }
     o.close();
 }
 
@@ -386,6 +396,12 @@ fn write_action(o: &mut Out, a: &Action) {
         ),
         ActionKind::Run => (ACTION_KINDS[1], [false; 6]),
         ActionKind::Jump => (ACTION_KINDS[2], [false; 6]),
+        ActionKind::Door { wall, what } => {
+            o.key("tipo").word(ACTION_KINDS[3]);
+            write_use(o, wall, what);
+            o.close();
+            return;
+        }
     };
     o.key("tipo").word(kind);
     for (k, b) in STRIKE_FLAGS.iter().zip(flags) {
@@ -394,9 +410,36 @@ fn write_action(o: &mut Out, a: &Action) {
     o.close();
 }
 
+/// O muro da porta e o que a peça faz com ela.
+fn write_use(o: &mut Out, wall: usize, what: DoorUse) {
+    let word = match what {
+        DoorUse::Open => DOOR_USES[0],
+        DoorUse::Close => DOOR_USES[1],
+        DoorUse::Slam => DOOR_USES[2],
+    };
+    o.key("muro").index(wall).key("acao").word(word);
+}
+
+/// O inverso do [`write_use`].
+fn read_use(f: &Fields<'_>) -> Result<(usize, DoorUse), WireError> {
+    let what = [DoorUse::Open, DoorUse::Close, DoorUse::Slam][f.word("acao", &DOOR_USES)?];
+    Ok((wall(f)?, what))
+}
+
 fn write_order(o: &mut Out, order: &Order) {
     o.open();
     match order {
+        Order::Use {
+            wall,
+            what,
+            path,
+            speed,
+        } => {
+            o.key("tipo").word("usar");
+            write_use(o, *wall, *what);
+            o.key("pontos").points(path);
+            o.key("passo").int(i64::from(*speed));
+        }
         Order::GoTo { dest, speed, jump } => {
             o.key("tipo").word("ir").key("destino").point(*dest);
             o.key("passo")
@@ -455,6 +498,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Allied { .. } => "aliado",
         EventKind::Unallied { .. } => "sem_aliado",
         EventKind::Bumped { .. } => "esbarrou",
+        EventKind::BumpsOmitted { .. } => "esbarroes_omitidos",
     }
 }
 
@@ -535,6 +579,9 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             };
             o.close().key("pos").point(*pos);
         }
+        EventKind::BumpsOmitted { count } => {
+            o.key("quantos").int(i64::from(*count));
+        }
         EventKind::Removed { piece }
         | EventKind::Shown { piece }
         | EventKind::Unallied { piece } => {
@@ -595,6 +642,7 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             positions,
             refused,
             drops,
+            more,
         } => {
             o.key("tick").int(i64::from(*tick));
             if with_positions {
@@ -622,10 +670,68 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 o.key("altura").int(i64::from(d.height)).close();
             }
             o.end();
+            if with_positions {
+                write_more(o, more);
+            }
         }
         EventKind::Reverted { seq } => {
             o.key("evento").big(*seq);
         }
+    }
+}
+
+/// O que o `tick` só traz quando tem o que dizer.
+fn write_more(o: &mut Out, more: &TickMore) {
+    if !more.going.is_empty() {
+        o.key("seguem").list();
+        for g in &more.going {
+            o.list().int(i64::from(g.piece()));
+            match g {
+                Going::Same { passed, .. } => o.int(i64::from(*passed)),
+                Going::ToMark { mark, .. } => o.int(0).point(*mark),
+            };
+            o.end();
+        }
+        o.end();
+    }
+    if !more.users.is_empty() {
+        o.key("usam").list();
+        for id in &more.users {
+            o.int(i64::from(*id));
+        }
+        o.end();
+    }
+    if !more.doors.is_empty() {
+        o.key("portas").list();
+        for (wall, state, revealed) in &more.doors {
+            let state = match state {
+                DoorState::Open => DOOR_STATES[0],
+                DoorState::Closed => DOOR_STATES[1],
+            };
+            o.list().index(*wall).word(state).flag(*revealed).end();
+        }
+        o.end();
+    }
+    for (key, pairs) in [("barulho", &more.noise), ("no_vao", &more.in_gap)] {
+        if !pairs.is_empty() {
+            o.key(key).list();
+            for (wall, id) in pairs {
+                o.list().index(*wall).int(i64::from(*id)).end();
+            }
+            o.end();
+        }
+    }
+    if !more.paths.is_empty() {
+        o.key("caminhos").list();
+        for (id, path) in &more.paths {
+            o.list().int(i64::from(*id)).list();
+            for (q, at) in path {
+                o.list().int(i64::from(q.x())).int(i64::from(q.y()));
+                o.int(i64::from(*at)).end();
+            }
+            o.end().end();
+        }
+        o.end();
     }
 }
 
@@ -764,8 +870,11 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
             write_order(&mut o, order);
         }
         Intent::CloseTick => {}
-        Intent::Undo { seq } => {
+        Intent::Undo { seq, until } => {
             o.key("evento").big(*seq);
+            if let Some(until) = until {
+                o.key("ate").big(*until);
+            }
         }
         Intent::Ally {
             piece,
@@ -810,6 +919,10 @@ impl<'a> Fields<'a> {
             return Err(WireError::UnknownField(within));
         }
         Ok(Self(list))
+    }
+
+    fn has(&self, key: &str) -> bool {
+        self.0.iter().any(|(k, _)| k == key)
     }
 
     fn get(&self, key: &'static str) -> Result<&'a Json, WireError> {
@@ -942,11 +1055,12 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     })
 }
 
-/// A versão do tipo de evento ou de intenção de nome `name`: 2 para os da fatia d2 do ADR 0018, 1 para os outros.
+/// A versão do tipo de evento ou de intenção de nome `name`: 2 para os que vieram com o ADR 0018 (esconder e
+/// mostrar, o aliado, o `esbarrou` e o `esbarroes_omitidos`), 1 para os outros.
 fn name_version(name: &str) -> u8 {
     match name {
-        "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esconder"
-        | "mostrar" | "por_escondida" | "aliar" | "desaliar" => 2,
+        "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esbarroes_omitidos"
+        | "esconder" | "mostrar" | "por_escondida" | "aliar" | "desaliar" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -984,7 +1098,7 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
             "pos", "raio", "direcao", "de_pe", "lado", "fah", "alcance", "altura", "apoio", "dono",
             "passos", "chaves",
         ],
-        &[],
+        &["enxame"],
     )?;
     let support = match f.word("apoio", &SUPPORTS)? {
         0 => Support::Biped,
@@ -1034,23 +1148,37 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
         owner,
         pace,
         key,
+        swarm: f.has("enxame").then(|| f.i32("enxame")).transpose()?,
     })
 }
 
 fn read_action(v: &Json) -> Result<Action, WireError> {
-    let f = Fields::of(v, "acao", &["regua", "tipo"], &STRIKE_FLAGS)?;
+    let door = peek(v, "tipo") == Some(ACTION_KINDS[3]);
+    let rest: &[&str] = if door {
+        &["muro", "acao"]
+    } else {
+        &STRIKE_FLAGS
+    };
+    let f = Fields::of(v, "acao", &["regua", "tipo"], rest)?;
     let Json::List(r) = f.get("regua")? else {
         return Err(WireError::WrongType("regua"));
     };
     let [w, b, rc] = r.as_slice() else {
         return Err(WireError::WrongType("regua"));
     };
-    let timing = Timing::new(
+    let ruler = (
         u32_of(w, "regua")?,
         u32_of(b, "regua")?,
         u32_of(rc, "regua")?,
-    )
-    .map_err(|_| WireError::BadValue("regua"))?;
+    );
+    let bad = WireError::BadValue("regua");
+    if door {
+        let (wall, what) = read_use(&f)?;
+        let kind = ActionKind::Door { wall, what };
+        let timing = kind.timing(ruler).ok_or(bad)?;
+        return Ok(Action { timing, kind });
+    }
+    let timing = Timing::new(ruler.0, ruler.1, ruler.2).map_err(|_| bad)?;
     let mut flags = [false; 6];
     for (slot, k) in flags.iter_mut().zip(STRIKE_FLAGS) {
         *slot = f.flag(k)?;
@@ -1074,12 +1202,13 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
 }
 
 fn read_order(v: &Json) -> Result<Order, WireError> {
-    let kinds = ["ir", "caminho", "encontro", "seguir"];
+    let kinds = ["ir", "caminho", "encontro", "seguir", "usar"];
     let keys: &[&str] = match peek(v, "tipo") {
         Some("ir") => &["destino", "passo", "salto"],
         Some("caminho") => &["pontos", "passo", "salto"],
         Some("encontro") => &["alvo", "passo", "salto"],
         Some("seguir") => &["alvo", "passo"],
+        Some("usar") => &["muro", "acao", "pontos", "passo"],
         _ => &[],
     };
     let f = Fields::of(v, "ordem", &["tipo"], keys)?;
@@ -1099,14 +1228,23 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
             speed: f.i32("passo")?,
             jump: f.flag("salto")?,
         },
-        _ => Order::Follow {
+        3 => Order::Follow {
             target: f.u32("alvo")?,
             speed: f.i32("passo")?,
         },
+        _ => {
+            let (wall, what) = read_use(&f)?;
+            Order::Use {
+                wall,
+                what,
+                path: f.points("pontos")?,
+                speed: f.i32("passo")?,
+            }
+        }
     })
 }
 
-const EVENT_NAMES: [&str; 16] = [
+const EVENT_NAMES: [&str; 17] = [
     "colocada",
     "retirada",
     "movida",
@@ -1123,6 +1261,7 @@ const EVENT_NAMES: [&str; 16] = [
     "aliado",
     "sem_aliado",
     "esbarrou",
+    "esbarroes_omitidos",
 ];
 
 const CLOCK_NAMES: [&str; 9] = [
@@ -1208,12 +1347,16 @@ fn kind_from(
         "porta" => &["muro", "estado", "revelou"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
-        "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos"],
+        "tick" if with_positions => &[
+            "tick", "posicoes", "recusas", "saltos", "seguem", "usam", "portas", "barulho",
+            "no_vao", "caminhos",
+        ],
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" => &["peca"],
         "esbarrou" => &["peca", "em", "pos"],
+        "esbarroes_omitidos" => &["quantos"],
         "aliado" => &["peca", "mostra_intencoes"],
         _ => &[],
     };
@@ -1290,6 +1433,9 @@ fn kind_from(
                 into: read_bump(f.get("em")?)?,
                 pos: f.point("pos")?,
             },
+            "esbarroes_omitidos" => EventKind::BumpsOmitted {
+                count: f.u32("quantos")?,
+            },
             "sem_aliado" => EventKind::Unallied {
                 piece: f.u32("peca")?,
             },
@@ -1364,12 +1510,188 @@ fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireErro
             },
         ));
     }
+    // a narração não traz nada disto: lá, são campos desconhecidos
+    let more = read_more(f, &positions, &drops)?;
     Ok(EventKind::TickClosed {
         tick: f.u32("tick")?,
         positions,
         refused,
         drops,
+        more,
     })
+}
+
+/// O `seguem` do `tick`, que falta quando nenhuma ordem continua (a lista vazia não é canônica). A peça que saltou, uma de
+/// `drops`, não segue: o salto acaba com a ordem. Se cada uma casa com a ordem que a peça tinha, quem confere é o `apply`.
+fn read_going(f: &Fields<'_>, drops: &[(u32, JumpDown)]) -> Result<Vec<Going>, WireError> {
+    if !f.has("seguem") {
+        return Ok(Vec::new());
+    }
+    let items = f.list("seguem")?;
+    if items.is_empty() {
+        return Err(WireError::BadValue("seguem"));
+    }
+    if items.len() > MAX_PIECES {
+        return Err(WireError::OutOfRange("seguem"));
+    }
+    let leapt: BTreeSet<u32> = drops.iter().map(|d| d.0).collect();
+    let mut going: Vec<Going> = Vec::with_capacity(items.len());
+    for item in items {
+        let Json::List(parts) = item else {
+            return Err(WireError::WrongType("seguem"));
+        };
+        let most = i64::try_from(ROUTE_MAX).unwrap_or(0);
+        let one = match parts.as_slice() {
+            [piece, passed] => Going::Same {
+                piece: u32_of(piece, "seguem")?,
+                passed: u32::try_from(int_of(passed, "seguem", 0, most - 1)?)
+                    .map_err(|_| WireError::OutOfRange("seguem"))?,
+            },
+            [piece, Json::Int(0), mark] => Going::ToMark {
+                piece: u32_of(piece, "seguem")?,
+                mark: point_of(mark, "seguem")?,
+            },
+            _ => return Err(WireError::BadValue("seguem")),
+        };
+        // as peças em ordem, sem repetição
+        let in_order = going.last().is_none_or(|g| g.piece() < one.piece());
+        if !in_order || leapt.contains(&one.piece()) {
+            return Err(WireError::BadValue("seguem"));
+        }
+        going.push(one);
+    }
+    Ok(going)
+}
+
+/// A lista opcional `key` do `tick`, com até `max` itens: vazia quando falta, e a vazia escrita não é canônica.
+fn some_list<'a>(f: &Fields<'a>, key: &'static str, max: usize) -> Result<&'a [Json], WireError> {
+    if !f.has(key) {
+        return Ok(&[]);
+    }
+    match f.list(key)? {
+        [] => Err(WireError::BadValue(key)),
+        items if items.len() > max => Err(WireError::OutOfRange(key)),
+        items => Ok(items),
+    }
+}
+
+/// O que o `tick` traz das portas: `usam`, `portas`, `barulho` e `no_vao`, cada lista em ordem e sem repetição. Se elas casam
+/// com o estado, quem confere é o `apply`.
+fn read_doors_of_tick(f: &Fields<'_>) -> Result<TickMore, WireError> {
+    let wall_of = |v: &Json, key: &'static str| {
+        usize::try_from(u32_of(v, key)?).map_err(|_| WireError::OutOfRange(key))
+    };
+    let pairs = |key: &'static str| -> Result<Vec<(usize, u32)>, WireError> {
+        let list = some_list(f, key, MAX_OPENINGS)?;
+        let list = list.iter().map(|v| match v {
+            Json::List(parts) => match parts.as_slice() {
+                [wall, piece] => Ok((wall_of(wall, key)?, u32_of(piece, key)?)),
+                _ => Err(WireError::BadValue(key)),
+            },
+            _ => Err(WireError::WrongType(key)),
+        });
+        let list = list.collect::<Result<Vec<_>, _>>()?;
+        if !increasing(list.iter().map(|p| p.0)) {
+            return Err(WireError::BadValue(key));
+        }
+        Ok(list)
+    };
+    let users = some_list(f, "usam", MAX_PIECES)?.iter();
+    let users = users.map(|v| u32_of(v, "usam"));
+    let users = users.collect::<Result<Vec<_>, _>>()?;
+    let doors = some_list(f, "portas", MAX_OPENINGS)?.iter().map(|v| {
+        let Json::List(parts) = v else {
+            return Err(WireError::WrongType("portas"));
+        };
+        let [wall, state, Json::Bool(revealed)] = parts.as_slice() else {
+            return Err(WireError::BadValue("portas"));
+        };
+        let state = [DoorState::Open, DoorState::Closed][word_of(state, "portas", &DOOR_STATES)?];
+        Ok((wall_of(wall, "portas")?, state, *revealed))
+    });
+    let doors = doors.collect::<Result<Vec<_>, _>>()?;
+    if !increasing(users.iter()) {
+        return Err(WireError::BadValue("usam"));
+    }
+    if !increasing(doors.iter().map(|d| d.0)) {
+        return Err(WireError::BadValue("portas"));
+    }
+    Ok(TickMore {
+        users,
+        doors,
+        noise: pairs("barulho")?,
+        in_gap: pairs("no_vao")?,
+        ..TickMore::default()
+    })
+}
+
+/// O que o `tick` só traz quando tem o que dizer: o `seguem` ([`read_going`]) e os `caminhos`, que faltam quando não há
+/// nenhum (a lista vazia não é canônica). `positions` são as posições do mesmo evento: é nelas que os caminhos acabam.
+fn read_more(
+    f: &Fields<'_>,
+    positions: &[(u32, Point)],
+    drops: &[(u32, JumpDown)],
+) -> Result<TickMore, WireError> {
+    let mut more = TickMore {
+        going: read_going(f, drops)?,
+        paths: Vec::new(),
+        ..read_doors_of_tick(f)?
+    };
+    if !f.has("caminhos") {
+        return Ok(more);
+    }
+    let items = f.list("caminhos")?;
+    if items.is_empty() {
+        return Err(WireError::BadValue("caminhos"));
+    }
+    if items.len() > TICK_PATHS_MAX {
+        return Err(WireError::OutOfRange("caminhos"));
+    }
+    let ends: BTreeMap<u32, Point> = positions.iter().copied().collect();
+    for item in items {
+        let Json::List(parts) = item else {
+            return Err(WireError::WrongType("caminhos"));
+        };
+        let [piece, Json::List(points)] = parts.as_slice() else {
+            return Err(WireError::BadValue("caminhos"));
+        };
+        let piece = u32_of(piece, "caminhos")?;
+        if !(2..=TICK_PATH_POINTS_MAX).contains(&points.len()) {
+            return Err(WireError::OutOfRange("caminhos"));
+        }
+        let mut path = Vec::with_capacity(points.len());
+        for q in points {
+            let Json::List(q) = q else {
+                return Err(WireError::WrongType("caminhos"));
+            };
+            let [x, y, at] = q.as_slice() else {
+                return Err(WireError::BadValue("caminhos"));
+            };
+            let to = Point::new(i32_of(x, "caminhos")?, i32_of(y, "caminhos")?)
+                .map_err(|_| WireError::OutOfRange("caminhos"))?;
+            let at = int_of(at, "caminhos", 0, i64::from(TICK_END))?;
+            path.push((
+                to,
+                u16::try_from(at).map_err(|_| WireError::OutOfRange("caminhos"))?,
+            ));
+        }
+        let (Some(&(start, at)), Some(&(end, _))) = (path.first(), path.last()) else {
+            return Err(WireError::OutOfRange("caminhos"));
+        };
+        // começa no começo do Tick, o tempo não volta, e a peça sai de cada ponto
+        let goes = path
+            .windows(2)
+            .all(|w| w[0].0 != w[1].0 && w[0].1 <= w[1].1);
+        // acaba onde a peça ficou; a que não mudou de lugar foi e voltou
+        let ends_there = end == ends.get(&piece).copied().unwrap_or(start);
+        // as peças em ordem, sem repetição
+        let in_order = more.paths.last().is_none_or(|p| p.0 < piece);
+        if at != 0 || !goes || !ends_there || !in_order {
+            return Err(WireError::BadValue("caminhos"));
+        }
+        more.paths.push((piece, path));
+    }
+    Ok(more)
 }
 
 /// Lê um evento, com até [`MAX_JSON_BYTES`].
@@ -1439,7 +1761,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "iniciativa" => &["rolagens"],
         "ordem" => &["peca", "ordem"],
         "fechar_tick" => &[],
-        "desfazer" => &["evento"],
+        "desfazer" => &["evento", "ate"],
         _ => &["peca"],
     };
     let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
@@ -1540,6 +1862,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         },
         _ => Intent::Undo {
             seq: f.big("evento")?,
+            until: f.has("ate").then(|| f.big("ate")).transpose()?,
         },
     })
 }
@@ -1579,6 +1902,9 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
     o.key("de_pe").flag(q.standing);
     o.key("apoio").word(support_word(q.support));
     o.key("aliado").flag(q.ally);
+    if q.swarm {
+        o.key("enxame").flag(true);
+    }
     if let Some(own) = &q.own {
         o.key("dono");
         owner_word(o, own.owner);
@@ -1625,6 +1951,9 @@ fn write_seen(o: &mut Out, q: &SeenPiece) {
             None => {
                 o.null();
             }
+        }
+        if let Some(r) = own.passes {
+            o.key("passa").int(i64::from(r));
         }
     }
     o.close();
@@ -1851,15 +2180,26 @@ const SEEN_OWN: [&str; 7] = [
     "dono", "alcance", "passos", "fase", "golpe", "tempo", "ordem",
 ];
 
+/// Os campos que só o enxame tem: o sinal, em todo enxame, e o raio do indivíduo, com os campos do dono.
+const SEEN_SWARM: [&str; 2] = ["enxame", "passa"];
+
 fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
-    let f = Fields::of(v, "peca_vista", &SEEN_BODY, &SEEN_OWN)?;
+    let rest = [&SEEN_OWN[..], &SEEN_SWARM].concat();
+    let f = Fields::of(v, "peca_vista", &SEEN_BODY, &rest)?;
+    let swarm = f.has("enxame");
+    if swarm && !f.flag("enxame")? {
+        return Err(WireError::BadValue("enxame"));
+    }
+    if f.has("passa") && !swarm {
+        return Err(WireError::BadValue("passa"));
+    }
     let support = match f.word("apoio", &SUPPORTS)? {
         0 => Support::Biped,
         1 => Support::Quadruped,
         _ => Support::Other,
     };
-    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 14
-    let own = if f.0.iter().any(|(k, _)| k == "dono") {
+    // a peça de fora do grupo tem só os 9 campos do corpo; a do grupo, os 16. O enxame tem mais um, e mais dois
+    let own = if f.has("dono") {
         let p = Fields::of(
             f.get("passos")?,
             "passos",
@@ -1902,8 +2242,16 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                 Json::Null => None,
                 o => Some(read_order(o)?),
             },
+            passes: match swarm {
+                false => None,
+                true => match f.i32("passa")? {
+                    // o do corpo da peça: de 1 ao raio da base
+                    r if (1..=f.i32("raio")?).contains(&r) => Some(r),
+                    _ => return Err(WireError::OutOfRange("passa")),
+                },
+            },
         })
-    } else if f.0.len() == SEEN_BODY.len() {
+    } else if f.0.len() == SEEN_BODY.len() + usize::from(swarm) {
         None
     } else {
         return Err(WireError::UnknownField("peca_vista"));
@@ -1918,6 +2266,7 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
         standing: f.flag("de_pe")?,
         support,
         ally: f.flag("aliado")?,
+        swarm,
         own,
     })
 }
@@ -2199,6 +2548,7 @@ fn clock_code(r: ClockRefusal) -> &'static str {
         ClockRefusal::NoTicks => "sem_ticks",
         ClockRefusal::TooLong => "longa_demais",
         ClockRefusal::ChargeNeedsMelee => "investida_corpo_a_corpo",
+        ClockRefusal::DoorByOrder => "porta_pela_ordem",
     }
 }
 
@@ -2250,6 +2600,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NothingToUndo => "nada_a_desfazer",
         Refusal::NotLast => "nao_e_o_ultimo",
         Refusal::UndoUndo => "desfazer_desfeito",
+        Refusal::TooManyToUndo => "desfazer_demais",
         Refusal::AlreadyHidden => "ja_escondida",
         Refusal::NotHidden => "nao_escondida",
         Refusal::PlayerPiece => "peca_de_jogador",
@@ -2464,6 +2815,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
             order:
                 Order::GoTo { .. }
                 | Order::GoAlong { .. }
+                | Order::Use { .. }
                 | Order::Approach { .. }
                 | Order::Follow { .. },
             ..
@@ -2630,15 +2982,15 @@ pub fn preview(view_json: &str, players_map_json: &str, role: &str, intent_json:
 pub fn undo(base: &[u8], map_json: &str, role: &str, log_json: &str, seq: u64) -> String {
     let run = || -> Result<String, Fail> {
         let role = read_role(role)?;
-        undo_reply(base, map_json, role, log_json, seq)
+        undo_reply(base, map_json, role, log_json, (seq, None))
     };
     run().unwrap_or_else(|f| f.json("recusa"))
 }
 
-/// O desfazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`): a chamada
-/// do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura estrita da intenção, o
-/// tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`], que dá a mesma
-/// resposta.
+/// O desfazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`, com `"ate":seq` se
+/// são vários): a chamada do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura
+/// estrita da intenção, o tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`], que
+/// dá a mesma resposta.
 pub fn undo_by_intent(
     base: &[u8],
     map_json: &str,
@@ -2647,7 +2999,7 @@ pub fn undo_by_intent(
     intent_json: &str,
 ) -> String {
     let run = || -> Result<String, Fail> {
-        let Intent::Undo { seq } = intent_from_json(intent_json)? else {
+        let Intent::Undo { seq, until } = intent_from_json(intent_json)? else {
             return Err(Fail::new(
                 "nao_e_desfazer",
                 "a chamada desfazer pede a intenção desfazer",
@@ -2657,7 +3009,7 @@ pub fn undo_by_intent(
         if role != Role::Master {
             return Err(Refusal::MasterOnly.into());
         }
-        undo_reply(base, map_json, role, log_json, seq)
+        undo_reply(base, map_json, role, log_json, (seq, until))
     };
     run().unwrap_or_else(|f| f.json("recusa"))
 }
@@ -2667,15 +3019,17 @@ fn undo_reply(
     map_json: &str,
     role: Role,
     log_json: &str,
-    seq: u64,
+    (seq, until): (u64, Option<u64>),
 ) -> Result<String, Fail> {
     let map = read_map(map_json)?;
     let base = Board::read(base, &map)?;
     let log = log_from_json(log_json)?;
-    let (event, board) = super::undo(&base, &map, role, &log, seq)?;
+    let (events, board) = super::undo(&base, &map, role, &log, seq, until)?;
     let mut o = Out::default();
     o.open().key("eventos").list();
-    write_event(&mut o, &event);
+    for event in &events {
+        write_event(&mut o, event);
+    }
     o.end();
     write_state(&mut o, &board)?;
     o.close();
@@ -2945,6 +3299,7 @@ mod tests {
                 side: 0,
                 standing: true,
                 ally: false,
+                swarm: false,
                 support: Support::Biped,
                 own: Some(Own {
                     owner: super::Owner::Player(7),
@@ -2957,6 +3312,7 @@ mod tests {
                     phase: None,
                     time,
                     order: None,
+                    passes: None,
                 }),
             }],
             doors: Vec::new(),

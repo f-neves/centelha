@@ -45,8 +45,15 @@ mod pkg_names;
 use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
     ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
-    MESA_JOGADOR_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME,
+    SHEET_PKG_NAME,
 };
+
+/// As páginas cujo pacote leva a versão no endereço, e o pacote de cada uma.
+const STAMPED: [(&str, &str); 2] = [
+    ("mesa/combate/index.html", MESA_COMBATE_PKG_NAME),
+    ("mesa/jogador/index.html", MESA_JOGADOR_PKG_NAME),
+];
 /// A informação de depuração do gerador nativo (`CARGO_PROFILE_DEV_DEBUG`):
 /// nenhuma. Com ela, o linker passava de 7 GB ao recompilar o `centelha-web`.
 const GENERATOR_DEBUG: &str = "0";
@@ -432,6 +439,41 @@ impl Kit {
     }
 }
 
+/// O resumo do conteúdo (FNV-1a de 64 bits), em hexadecimal: só diz se o pacote mudou, não protege nada.
+fn digest(parts: &[&[u8]]) -> String {
+    let hash = parts
+        .iter()
+        .flat_map(|p| p.iter())
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    format!("{hash:016x}")
+}
+
+/// Troca a marca da versão na página: uma no endereço da cola e outra no do WebAssembly.
+fn stamped(html: &str, version: &str) -> Result<String, String> {
+    match html.matches(PKG_VERSION_MARK).count() {
+        2 => Ok(html.replace(PKG_VERSION_MARK, version)),
+        n => Err(format!(
+            "a marca da versão do pacote aparece {n} vezes, e não 2"
+        )),
+    }
+}
+
+/// Põe nas páginas do combate a versão dos pacotes já compilados.
+fn stamp(out: &Path) -> Result<(), String> {
+    for (page, name) in STAMPED {
+        let read = |p: PathBuf| std::fs::read(&p).map_err(|e| format!("{}: {e}", p.display()));
+        let glue = read(out.join("pkg").join(format!("{name}.js")))?;
+        let wasm = read(out.join("pkg").join(format!("{name}_bg.wasm")))?;
+        let path = out.join(page);
+        let html = std::fs::read_to_string(&path).map_err(|e| format!("{page}: {e}"))?;
+        let html = stamped(&html, &digest(&[&glue, &wasm])).map_err(|e| format!("{page}: {e}"))?;
+        std::fs::write(&path, html).map_err(|e| format!("{page}: {e}"))?;
+    }
+    Ok(())
+}
+
 /// A pasta dos pacotes de prova, ao lado da do site: `dist` dá `dist-prova`.
 fn proof_dir(out: &Path) -> PathBuf {
     let mut name = out
@@ -502,6 +544,7 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
     for package in PACKAGES {
         kit.build(package, &pkg)?;
     }
+    stamp(&options.out)?;
     // O pacote de prova: o mesmo crate, a mesma árvore e o mesmo comando, só com a feature a mais.
     let started = std::time::Instant::now();
     for package in PROOF_PACKAGES {
@@ -549,6 +592,18 @@ pub(crate) fn run(args: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_version_is_the_content_and_goes_in_both_addresses() {
+        // o valor conhecido do FNV-1a para "foobar", inteiro ou em partes
+        assert_eq!(digest(&[b"foobar"]), "85944171f73967e8");
+        assert_eq!(digest(&[b"foo", b"bar"]), "85944171f73967e8");
+        assert_ne!(digest(&[b"foobaz"]), digest(&[b"foobar"]));
+        let page = format!("a.js?v={PKG_VERSION_MARK} b.wasm?v={PKG_VERSION_MARK}");
+        assert_eq!(stamped(&page, "12").unwrap(), "a.js?v=12 b.wasm?v=12");
+        assert!(stamped("a.js", "12").is_err());
+        assert!(stamped(&format!("{page} {PKG_VERSION_MARK}"), "12").is_err());
+    }
 
     #[test]
     fn refuses_the_repo_and_its_ancestors() {
