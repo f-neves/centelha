@@ -4,7 +4,7 @@
 
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
-use centelha_grid::board::preview::{board_of, preview};
+use centelha_grid::board::preview::{board_of, doors_in_sight, preview};
 use centelha_grid::board::view::{Audience, LastSeen, View, project, seen, seen_now};
 use centelha_grid::board::wire::{self, WireError, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
@@ -17,7 +17,7 @@ use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_
 use centelha_grid::geometry::{COORD_MAX, REACH_MAX};
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
-use centelha_grid::map::{DoorState, Map};
+use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::Viewer;
 use centelha_grid::tick::Order;
@@ -5020,6 +5020,47 @@ proptest! {
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
+
+    /// As portas a destacar, pela vista, são as que o servidor diz que o grupo vê, salvo as que só o aliado escondido
+    /// vê. E são as mesmas nos dois mundos.
+    #[test]
+    fn the_doors_in_sight_are_the_ones_of_the_server(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        at in prop::option::of((30..480_i32, 30..970_i32)),
+    ) {
+        let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
+        if let Some((x, y)) = at {
+            let to = Intent::Reposition { piece: 1, to: p(x, y) };
+            let (ea, eb) = (validate(&a, &m, Role::Master, &to), validate(&b, &m, Role::Master, &to));
+            prop_assume!(ea.is_ok() && eb.is_ok());
+            run(&mut a, &m, Role::Master, &to);
+            run(&mut b, &m, Role::Master, &to);
+        }
+        let ours = |board: &Board| {
+            let (players, origin) = board.doors().players_map(&m);
+            doors_in_sight(&project(board, &m, Audience::Players, None), &players)
+                .iter()
+                .filter_map(|&w| origin.get(w).and_then(|o| o.first()).copied())
+                .collect::<std::collections::BTreeSet<usize>>()
+        };
+        let doors: std::collections::BTreeSet<usize> = m
+            .openings()
+            .iter()
+            .filter(|o| o.kind() == OpeningKind::Door)
+            .map(|o| o.wall())
+            .collect();
+        let server = seen_now(&a, &m, Audience::Players).doors;
+        let server: std::collections::BTreeSet<usize> = server.intersection(&doors).copied().collect();
+        prop_assert_eq!(ours(&a), ours(&b));
+        if ally == 2 {
+            prop_assert!(ours(&a).is_subset(&server));
+        } else {
+            prop_assert_eq!(ours(&a), server);
+        }
+    }
 
     /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas do lado do
     /// grupo ou comuns do outro lado da parede, e a mesma vista do grupo; nos dois, a porta pode estar aberta e pode

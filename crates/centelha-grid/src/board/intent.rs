@@ -28,7 +28,7 @@ use crate::low::{fits, over_walls};
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order, TickOutcome, swarm_walk};
+use crate::tick::{Body, Field, Order, TickOutcome, split_path, swarm_walk};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
@@ -1694,6 +1694,51 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
         && target(o).is_none_or(|t| t != id && pieces.contains(t))
 }
 
+/// A ordem com o passo que a peça livre tem: no máximo o Deslocamento de Batalha.
+fn paced(board: &Board, id: u32, o: &Order) -> Order {
+    let free = board.clock.phase(id) == Some(TimingPhase::Idle);
+    match board.pieces.get(id) {
+        Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
+        _ => o.clone(),
+    }
+}
+
+/// Uma ordem de ir, repartida no que cabe neste Tick e no resto ([`stretch`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stretch {
+    /// De onde a peça está até onde ela para neste Tick, com as dobras. Só o lugar dela, se não anda.
+    pub now: Vec<Point>,
+    /// De onde ela para até o fim do caminho; vazio, se chega.
+    pub rest: Vec<Point>,
+}
+
+/// Até onde a peça vai neste Tick com a ordem de ir `order`, dada ou só desenhada, pela conta do fechamento: o passo da
+/// fase, os muros, o terreno e o chão. As outras peças não contam, porque também andam. `None` se a peça não está na
+/// luta, ou se a ordem mira outra peça, que anda no mesmo Tick.
+pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<Stretch> {
+    let p = board.pieces.get(piece)?;
+    board.clock.phase(piece)?;
+    let path = match order {
+        Order::GoTo { dest, .. } => std::slice::from_ref(dest),
+        Order::GoAlong { path, .. } => path.as_slice(),
+        Order::Approach { .. } | Order::Follow { .. } => return None,
+    };
+    let order = paced(board, piece, order);
+    let order = match board.clock.move_cap(piece, Some(&p.pace)) {
+        Ok(None) => order,
+        Ok(Some(cap)) => capped(&order, cap),
+        Err(_) => capped(&order, 0),
+    };
+    let walls = walls_for(board, map, true, &[]);
+    let field = Field {
+        walls: &walls,
+        difficult: &map.difficult(),
+        ground: Some(&map.ground()),
+    };
+    let (now, rest) = split_path(&p.body(), &order, path, field);
+    Some(Stretch { now, rest })
+}
+
 /// Fecha o Tick (ADR 0017, fatia 3): o `step` com todas as peças, as ordens pendentes (a peça livre até o
 /// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
 /// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos. Depois
@@ -1704,14 +1749,7 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
     let orders: BTreeMap<u32, Order> = board
         .orders
         .iter()
-        .map(|(&id, o)| {
-            let free = board.clock.phase(id) == Some(TimingPhase::Idle);
-            let o = match board.pieces.get(id) {
-                Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
-                _ => o.clone(),
-            };
-            (id, o)
-        })
+        .map(|(&id, o)| (id, paced(board, id, o)))
         .collect();
     let walls = walls_for(board, map, true, &[]);
     let difficult = map.difficult();

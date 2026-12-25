@@ -1090,6 +1090,27 @@ pub(crate) fn swarm_walk(
     Some((track.at_cost(track.cap), track.points))
 }
 
+/// O caminho `path` da ordem de um corpo sem ninguém por perto: os pontos do começo até onde ele para neste Tick, e daí
+/// até o fim do caminho (vazio, se ele chega).
+pub(crate) fn split_path(
+    body: &Body,
+    order: &Order,
+    path: &[Point],
+    field: Field<'_>,
+) -> (Vec<Point>, Vec<Point>) {
+    let track = track_of(body, order, path, field);
+    let mut now = track.walked_path(track.cap);
+    now.dedup();
+    let stop = track.at_cost(track.cap);
+    let mut rest = vec![stop];
+    rest.extend(track.points.iter().skip(track.leg_at(track.cap) + 1));
+    rest.dedup();
+    if rest.len() < 2 {
+        rest.clear();
+    }
+    (now, rest)
+}
+
 /// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
 ///
 /// A peça que salta anda até a beira, pousa no primeiro ponto inteiro depois da divisa, no nível de baixo, e
