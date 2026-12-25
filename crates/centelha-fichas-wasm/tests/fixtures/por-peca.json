@@ -176,6 +176,7 @@
                 "recarga": false,
                 "alcance": 71,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -279,6 +280,7 @@
                 "recarga": false,
                 "alcance": 40,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -393,6 +395,7 @@
                 "recarga": false,
                 "alcance": 47,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -496,6 +499,7 @@
                 "recarga": false,
                 "alcance": 10,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": true
               }
             ],
@@ -637,6 +641,7 @@
                 "recarga": false,
                 "alcance": null,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               },
               {
@@ -650,6 +655,7 @@
                 "recarga": false,
                 "alcance": null,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -774,6 +780,7 @@
                 "recarga": false,
                 "alcance": 68,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -914,6 +921,7 @@
                 "recarga": false,
                 "alcance": 65,
                 "teto": 3,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -1286,6 +1294,21 @@
                 "recarga": false,
                 "alcance": 228,
                 "teto": 2,
+                "projetil_rapido": false,
+                "no_espaco": false
+              },
+              {
+                "nome": "<script>alert(1)</script> (no arremesso)",
+                "regua": [
+                  3,
+                  1,
+                  2
+                ],
+                "distancia": true,
+                "recarga": false,
+                "alcance": null,
+                "teto": 1,
+                "projetil_rapido": false,
                 "no_espaco": false
               }
             ],
@@ -1334,6 +1357,7 @@
             "recarga": false,
             "alcance": 71,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],
@@ -1373,6 +1397,7 @@
             "recarga": false,
             "alcance": 40,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],
@@ -1416,6 +1441,7 @@
             "recarga": false,
             "alcance": 47,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],
@@ -1455,6 +1481,7 @@
             "recarga": false,
             "alcance": 10,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": true
           }
         ],
@@ -1498,6 +1525,7 @@
             "recarga": false,
             "alcance": null,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           },
           {
@@ -1511,6 +1539,7 @@
             "recarga": false,
             "alcance": null,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],
@@ -1562,6 +1591,7 @@
             "recarga": false,
             "alcance": 68,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],
@@ -1605,6 +1635,21 @@
             "recarga": false,
             "alcance": 228,
             "teto": 2,
+            "projetil_rapido": false,
+            "no_espaco": false
+          },
+          {
+            "nome": "<script>alert(1)</script> (no arremesso)",
+            "regua": [
+              3,
+              1,
+              2
+            ],
+            "distancia": true,
+            "recarga": false,
+            "alcance": null,
+            "teto": 1,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],
@@ -1649,6 +1694,7 @@
             "recarga": false,
             "alcance": 65,
             "teto": 3,
+            "projetil_rapido": false,
             "no_espaco": false
           }
         ],

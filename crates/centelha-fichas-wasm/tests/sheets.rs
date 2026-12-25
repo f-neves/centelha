@@ -136,7 +136,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
         let unknown = site["classe"].is_null() && !ranged;
         assert_eq!(warned(&n, "ataque_sem_alcance"), unknown, "{id}: {n}");
         assert_eq!(attack["alcance"].is_null(), ranged || unknown, "{id}: {n}");
-        if ranged || unknown {
+        // A azagaia, que se arremessa e também serve na mão: a peça alcança o que ela alcança na mão.
+        let in_hand = &n["ataques"][1]["alcance"];
+        if ranged && in_hand.is_number() {
+            assert_eq!(n["alcance"], *in_hand, "{id}: o da arma na mão");
+            count("de arremesso, também na mão");
+        } else if ranged || unknown {
             let body = (int(&n["altura"]) * 0.4).round();
             assert_eq!(int(&n["alcance"]), body, "{id}: só o corpo");
         } else {
@@ -165,6 +170,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
     for (what, min) in [
         ("com régua", 100),
         ("a distância", 5),
+        ("de arremesso, também na mão", 1),
         ("com altura", 1),
         ("sem altura", 1),
         ("arma sem classe", 1),
@@ -605,6 +611,87 @@ fn band(section: &str) -> Option<u32> {
             let (low, high) = b.split_once(" a ").or_else(|| b.split_once('\u{2013}'))?;
             Some(((number(low)? + number(high)?) / 2.0).round() as u32)
         })
+}
+
+/// As quatro armas de mão que se arremessam e a azagaia na mão dão dois ataques, na mesma Velocidade; as outras, um.
+#[test]
+fn a_weapon_with_two_uses_gives_two_attacks() {
+    let mut v = sheets()[0]["ficha"].clone();
+    v["corpo"] = json!({"altura": 1.7});
+    let mut with = |weapon: Value| {
+        let set = v["conjuntos"][0].as_object_mut().unwrap();
+        set.insert("habil".into(), weapon);
+        set.insert("inabil".into(), Value::Null);
+        set.insert("ativo".into(), json!(true));
+        ask(&v)
+    };
+    let sum = |a: &Value| -> u64 {
+        let line = a["regua"].as_array().unwrap();
+        line.iter().map(|t| t.as_u64().unwrap()).sum()
+    };
+    for (weapon, name, cap) in [
+        ("adaga", "Adaga", 3),
+        ("lanca", "Lança", 2),
+        ("tridente", "Tridente", 2),
+        ("arpao", "Arpão", 2),
+    ] {
+        let n = with(json!({"ref": format!("a:{weapon}")}));
+        let [hand, thrown] = n["ataques"].as_array().unwrap().as_slice() else {
+            panic!("{weapon}: {n}");
+        };
+        assert_eq!(hand["nome"], name, "{n}");
+        assert_eq!(hand["distancia"], false, "{n}");
+        assert_eq!(hand["teto"], cap, "{n}");
+        assert_eq!(thrown["nome"], format!("{name} (no arremesso)"), "{n}");
+        assert_eq!(thrown["distancia"], true, "{n}");
+        assert_eq!(thrown["alcance"], Value::Null, "{n}");
+        assert_eq!(thrown["teto"], 1, "{n}");
+        assert_eq!(thrown["projetil_rapido"], false, "{n}");
+        assert_eq!(sum(hand), sum(thrown), "{n}");
+        assert_eq!(n["alcance"], hand["alcance"], "{n}");
+        assert!(!warned(&n, "ataque_sem_alcance"), "{n}");
+    }
+
+    let n = with(json!({"ref": "a:azagaia"}));
+    let [thrown, hand] = n["ataques"].as_array().unwrap().as_slice() else {
+        panic!("{n}");
+    };
+    assert_eq!(thrown["nome"], "Azagaia", "{n}");
+    assert_eq!(thrown["distancia"], true, "{n}");
+    assert_eq!(hand["nome"], "Azagaia (na mão)", "{n}");
+    assert_eq!(hand["distancia"], false, "{n}");
+    assert_eq!(hand["teto"], 2, "{n}");
+    // o alcance da peça é o da azagaia na mão, e não mais o do corpo
+    assert_eq!(n["alcance"], hand["alcance"], "{n}");
+    assert!(hand["alcance"].as_u64().unwrap() > 68, "{n}");
+    assert_eq!(sum(hand), sum(thrown), "{n}");
+
+    for (weapon, fast) in [
+        ("espada-longa", false),
+        ("adaga-de-arremesso", false),
+        ("plumbata", false),
+        ("arco-longo", true),
+        ("besta-media", true),
+    ] {
+        let n = with(json!({"ref": format!("a:{weapon}")}));
+        assert_eq!(n["ataques"].as_array().unwrap().len(), 1, "{weapon}: {n}");
+        assert_eq!(n["ataques"][0]["projetil_rapido"], fast, "{weapon}: {n}");
+    }
+
+    // A arma editada: um aviso só, e o nome comprido ainda cabe em 80 letras.
+    let long = "Adaga ".repeat(20);
+    let n = with(
+        json!({"ref": "a:adaga", "nome": long, "item": {"nome": long, "tipo": "arma", "arma": {
+        "id": "adaga", "classe": "leve", "ticks": 5, "dado": 9, "tipoDano": "perfurante"}}}),
+    );
+    let attacks = n["ataques"].as_array().unwrap();
+    assert_eq!(attacks.len(), 2, "{n}");
+    for a in attacks {
+        assert!(a["nome"].as_str().unwrap().chars().count() <= 80, "{n}");
+    }
+    let edited = n["avisos"].as_array().unwrap().iter();
+    let edited = edited.filter(|a| a["codigo"] == "arma_diferente_do_livro");
+    assert_eq!(edited.count(), 1, "{n}");
 }
 
 /// Um bípede de 1,70 m alcança 68 cm; cada arma soma o que a ponta passa da mão (`combate.alcance.corpoACorpo`), e a

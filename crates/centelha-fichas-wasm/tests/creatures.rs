@@ -185,6 +185,9 @@ fn every_creature_has_the_numbers_of_the_source_and_of_the_site() {
                 other => panic!("{what}: a classe {other:?}"),
             };
             assert_eq!(a["teto"], cap, "{what}: o teto da Rajada");
+            // só o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana
+            let shot = s["arma"].is_string() && m["classe"] == "distancia";
+            assert_eq!(a["projetil_rapido"], shot, "{what}: o projétil rápido");
             assert_eq!(
                 a["no_espaco"],
                 swarm && !ranged,
