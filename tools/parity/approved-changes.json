@@ -6683,6 +6683,42 @@
           "/sheets/185/leitura/conjuntos/1/habil/item/tags",
           "/sheets/185/gravar/equipamento/conjuntos/1/maoHabil/item/tags"
         ]
+      },
+      {
+        "question": "Projétil rápido: a ficha gravada lê a marca do catálogo de hoje (25/12/2026)",
+        "before": [
+          "ágil",
+          "arremessável",
+          "munição",
+          "projétil rápido"
+        ],
+        "after": [
+          "ágil",
+          "arremessável",
+          "munição"
+        ],
+        "paths": [
+          "/sheets/163/numeros/act/habil/w/tags",
+          "/sheets/163/numeros/act/atk/tags",
+          "/sheets/187/numeros/act/inabil/w/tags"
+        ]
+      },
+      {
+        "question": "Projétil rápido: a ficha gravada lê a marca do catálogo de hoje (25/12/2026)",
+        "before": [
+          "munição",
+          "arremessável",
+          "projétil rápido",
+          "bloqueável"
+        ],
+        "after": [
+          "munição",
+          "arremessável"
+        ],
+        "paths": [
+          "/sheets/176/numeros/act/habil/w/tags",
+          "/sheets/176/numeros/act/atk/tags"
+        ]
       }
     ],
     "character-write": [
