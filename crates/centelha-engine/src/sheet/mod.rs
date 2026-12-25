@@ -74,7 +74,7 @@ pub use editor::{
 pub use equip::{
     ARMOR_EDIT_FIELDS, Catalog, EditField, FieldKind, HandRole, ItemKind, PieceKind,
     SHIELD_EDIT_FIELDS, WEAPON_EDIT_FIELDS, WEAPON_MORE_FIELDS, edit_field_base, flatten_item,
-    piece_kind, write_edit_field,
+    is_fast_projectile, piece_kind, write_edit_field,
 };
 pub use format::{for_reading, for_saving, is_saved_form};
 pub use hands::{
@@ -102,8 +102,9 @@ pub use panel::{
     item_options_from_catalog, set_summary, shield_blocks, weapon_blocks,
 };
 pub use pgr::{
-    ExtraLine, extra_lines, sheet_anatomy, sheet_anatomy_from_catalog, sheet_book_row,
-    sheet_flurry_cap, sheet_flurry_cap_from_catalog, sheet_time_class,
+    ExtraLine, OtherUseLine, extra_lines, other_use, other_use_line, sheet_anatomy,
+    sheet_anatomy_from_catalog, sheet_book_row, sheet_flurry_cap, sheet_flurry_cap_from_catalog,
+    sheet_time_class,
 };
 pub use photo::{
     PhotoFrame, PhotoPlacement, ZOOM_MAX, photo_frame, photo_placement, photo_zoom,

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use centelha_data::bestiary::{AttackClass, Timing as CreatureTiming};
 use centelha_data::rules::PgrRow;
 use centelha_data::{SheetRules, Weapon, load_bestiary, load_weapons, parse_sheet_rules};
-use centelha_engine::sheet::{sheet_anatomy, sheet_book_row};
+use centelha_engine::sheet::{other_use_line, sheet_anatomy, sheet_book_row};
 use centelha_engine::ticks::{
     BookLine, TickError, book_line, creature_line, dual_extra_ticks, flurry_cap_ticks, weapon_line,
 };
@@ -285,9 +285,70 @@ fn the_reload_and_the_range_are_the_catalog() {
     assert!(!text.contains("O Grid não trava o passo sozinho"));
 }
 
-/// As armas do catálogo sem linha na tabela do livro: o aríete (Velocidade 9, que nenhum grupo da tabela traz).
-/// A ficha mostra a régua velha para ele; o Grid recusa.
-const WITHOUT_BOOK_LINE: [&str; 1] = ["ariete"];
+/// As armas do catálogo sem linha na tabela do livro: nenhuma.
+const WITHOUT_BOOK_LINE: [&str; 0] = [];
+
+/// Toda arma do catálogo é citada pelo id numa linha da reforma, com a Velocidade dela; e o outro uso das armas de
+/// mão e da azagaia é o que o livro diz, com a Efetiva.
+#[test]
+fn every_weapon_is_named_and_the_second_use_is_the_book() {
+    let rules = rules();
+    let weapons = weapons();
+    let rows = reform(&rules);
+    for w in &weapons {
+        let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+        assert!(
+            rows.iter()
+                .any(|r| Some(r.speed) == ticks && r.weapons.contains(&w.id)),
+            "{} não está em nenhuma linha",
+            w.id
+        );
+    }
+    let of = |id: &str| {
+        let w = weapons
+            .iter()
+            .find(|w| w.id == id)
+            .unwrap_or_else(|| bad(id));
+        let ticks = w.stats.as_ref().and_then(|s| s.ticks);
+        let l =
+            other_use_line(&rules, &json!({ "id": id, "ticks": ticks })).unwrap_or_else(|| bad(id));
+        (l.thrown, l.effective, l.windup, l.recovery, l.cycle)
+    };
+    assert_eq!(of("adaga"), (true, Some(6.0), 3.0, 1.0, 5.0));
+    assert_eq!(of("lanca"), (true, Some(10.0), 3.0, 2.0, 6.0));
+    assert_eq!(of("tridente"), (true, Some(8.0), 3.0, 2.0, 6.0));
+    assert_eq!(of("arpao"), (true, Some(8.0), 3.0, 2.0, 6.0));
+    assert_eq!(of("azagaia"), (false, None, 2.0, 3.0, 6.0));
+    // a linha do Aríete é só dele: outra arma pesada de Velocidade 9 segue sem linha
+    let ram = json!({ "id": "ariete", "ticks": 9 });
+    let own = weapon_line(&rules, &weapons, &ram).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!((own.windup, own.blow, own.recovery), (5, 1, 3));
+    let homemade = json!({ "nome": "Garras", "classe": "pesada", "ticks": 9 });
+    assert_eq!(
+        weapon_line(&rules, &weapons, &homemade),
+        Err(TickError::NoBookLine)
+    );
+    // o livro diz o mesmo
+    let text = chapter();
+    for said in [
+        "A **Adaga** arremessada usa a do Arremesso médio (3/1/1).",
+        "A **Lança**, o **Tridente** e o **Arpão** arremessados usam a do Arremesso pesado (3/1/2).",
+        "na mão, sem arremessar, usa a da Lança (2/1/3).",
+    ] {
+        assert!(section(&text, TABLE).contains(said), "{said}");
+    }
+    let gear = std::fs::read_to_string(content().join("chapters/armas-e-armaduras.md"))
+        .unwrap_or_else(|_| bad("o capítulo das armas não abriu"));
+    assert!(gear.contains("A **Adaga** tem Efetiva de **6 m**; a **Lança**, de **10 m**; o **Tridente** e o **Arpão**, de **8 m**."));
+    // as marcadas `arremessável` com classe de mão são as quatro
+    let hand: Vec<&str> = weapons
+        .iter()
+        .filter(|w| w.tags.iter().any(|t| t == "arremessável"))
+        .filter(|w| w.stats.as_ref().map(|s| s.class) != Some(AttackClass::Thrown))
+        .map(|w| w.id.as_str())
+        .collect();
+    assert_eq!(hand, ["adaga", "lanca", "tridente", "arpao"]);
+}
 
 /// Camada 3: cada ataque do bestiário com `pgr` dá a mesma linha em inteiros, com a forma do livro; o que cita a
 /// arma herda a linha dela.
