@@ -1407,6 +1407,7 @@ proptest! {
             out.positions.retain(|id, _| (100..200).contains(id));
             out.hits.retain(|id, _| (100..200).contains(id));
             out.pushes.retain(|(id, _)| (100..200).contains(id));
+            out.paths.retain(|id, _| (100..200).contains(id));
             out
         };
         let alone = world(&[], false);

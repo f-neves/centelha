@@ -1,4 +1,4 @@
-//! Os `caminhos` do `tick`, que por enquanto só se leem: a leitura estrita, a ida e volta, o tamanho, e a prova de que
+//! Os `caminhos` do `tick`: a leitura estrita, a ida e volta, o tamanho, e a prova de que
 //! nada muda por causa deles, nem no estado nem no que vai ao jogador. Os outros campos novos são recusados.
 
 use centelha_grid::board::batch::{ViewBatch, filter};
@@ -198,6 +198,50 @@ fn the_largest_fits() {
     assert_eq!(log_from_json(&format!("[{json}]")), Ok(vec![event]));
 }
 
+/// Com 256 peças no tabuleiro o `tick` traz os caminhos; com 257, nenhum, e não os de uma parte delas.
+#[test]
+fn too_many_pieces_and_no_path_at_all() {
+    let m = Map::from_json(r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 4000, "altura": 4000,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [4000, 0], [4000, 4000], [0, 4000]]}], "muros": [], "beiras": []}"#)
+    .unwrap_or_else(|e| bad(&e.to_string()));
+    let closed = |n: i32| {
+        let mut board = Board::new(&m, Mode::Pgr);
+        let mut act = |intent: &Intent| {
+            let events = validate(&board, &m, Role::Master, intent);
+            for e in events.unwrap_or_else(|w| bad(&w.to_string())) {
+                apply(&mut board, &m, &e).unwrap_or_else(|w| bad(&w.to_string()));
+            }
+        };
+        for (piece, k) in (1..).zip(0..n) {
+            let mut one = body(0, Owner::Master);
+            one.pos = p(100 + 200 * (k % 17), 100 + 200 * (k / 17));
+            act(&Intent::Place { piece, body: one });
+        }
+        act(&Intent::Initiative {
+            rolls: vec![(1, 12, 0), (2, 12, 0)],
+        });
+        for piece in 1..=2 {
+            let to = p(120 + 200 * i32::try_from(piece - 1).unwrap_or(0), 180);
+            let order = Order::GoAlong {
+                path: vec![to],
+                speed: 250,
+                jump: false,
+            };
+            act(&Intent::Order { piece, order });
+        }
+        let events = validate(&board, &m, Role::Master, &Intent::CloseTick)
+            .unwrap_or_else(|w| bad(&w.to_string()));
+        match events.first().map(|e| &e.kind) {
+            Some(EventKind::TickClosed {
+                positions, more, ..
+            }) => (positions.len(), more.paths.len()),
+            _ => bad("tick"),
+        }
+    };
+    assert_eq!(closed(256), (2, 2));
+    assert_eq!(closed(257), (2, 0));
+}
+
 fn field() -> Map {
     let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
         "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
@@ -265,17 +309,20 @@ fn the_paths_change_nothing() {
             log.push(e);
         }
     }
-    let plain = validate(&board, &m, Role::Master, &Intent::CloseTick)
+    let mut full = validate(&board, &m, Role::Master, &Intent::CloseTick)
         .unwrap_or_else(|w| bad(&w.to_string()));
-    let mut full = plain.clone();
     let Some(EventKind::TickClosed { more, .. }) = full.first_mut().map(|e| &mut e.kind) else {
         return bad("tick");
     };
-    // o fechamento ainda não escreve nenhum
-    assert_eq!(more, &TickMore::default());
-    *more = TickMore {
-        paths: vec![(3, vec![(p(800, 500), 0), (p(700, 500), 1000)])],
-    };
+    assert_eq!(more.paths.len(), 1);
+    more.paths.push((
+        3,
+        vec![(p(800, 500), 0), (p(700, 500), 500), (p(800, 500), 1000)],
+    ));
+    let mut plain = full.clone();
+    if let Some(EventKind::TickClosed { more, .. }) = plain.first_mut().map(|e| &mut e.kind) {
+        *more = TickMore::default();
+    }
     let view = project(&board, &m, Audience::Players, None);
     let end = |events: &[Event]| {
         let mut after = board.clone();

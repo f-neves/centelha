@@ -30,6 +30,8 @@ const WALK_M_PER_S: f32 = 4.0;
 pub(super) struct Walk {
     pub(super) piece: usize,
     pub(super) via: Vec<(i32, i32)>,
+    /// O instante de cada ponto no Tick, de 0 a 1000; vazia, a peça anda na velocidade de sempre.
+    pub(super) at: Vec<u16>,
 }
 
 #[derive(Debug, Clone)]
@@ -444,14 +446,27 @@ impl Stage {
         }
     }
 
+    /// Quem pede menos movimento ao sistema (`prefers-reduced-motion`) não vê as peças andarem: elas já aparecem onde ficam.
+    fn still(&self) -> bool {
+        let query = self.win.match_media("(prefers-reduced-motion: reduce)");
+        query.ok().flatten().is_some_and(|m| m.matches())
+    }
+
     /// Troca a cena pela nova; quem está em `walks` anda na tela pelo caminho dado, de onde estava.
     pub(super) fn replace(
         &mut self,
         mut scene: Scene,
         ids: Vec<u32>,
-        walks: Vec<Walk>,
+        mut walks: Vec<Walk>,
         doors_changed: bool,
     ) {
+        if !walks.is_empty() && self.still() {
+            walks.clear();
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&[], 0);
+            }
+            self.route_dirty = true;
+        }
         for w in &walks {
             if let Some(&from) = w.via.first() {
                 let foot = scene.foot(from);
@@ -490,9 +505,12 @@ impl Stage {
         let t0 = *a.started.get_or_insert(ts);
         let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
         let done = ts - t0 >= a.ms;
+        let instant = ((ts - t0) / a.ms * 1000.0) as f32;
         for w in &a.walks {
             let at = if done {
                 w.via.last().copied()
+            } else if !w.at.is_empty() {
+                Some(crate::tick::at_instant(&w.via, &w.at, instant))
             } else {
                 Some(crate::tick::at_distance(&w.via, walked))
             };
