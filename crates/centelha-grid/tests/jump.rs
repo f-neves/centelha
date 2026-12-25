@@ -1384,5 +1384,144 @@ fn who_is_pushed_up_the_ramp_below_fell_until_the_edge() {
     assert_eq!(run(170, -270), (169, Some(203)));
     // a de 60 cm desce 70 andando: pousa 74 e 72 abaixo da beira, e sobe a rampa até 2 cm abaixo dela, e até ela
     assert_eq!(run(60, -98), (298, Some(74)));
+    assert_eq!(run(60, -97), (299, Some(73)));
     assert_eq!(run(60, -96), (300, None));
+}
+
+/// Quem é barrada ainda na rampa, um metro abaixo da beira de que ia saltar, e é posta no chão não cai da altura do salto
+/// planejado: a descida dela foi menor.
+#[test]
+fn who_is_stopped_on_the_ramp_does_not_fall_from_the_edge() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let out = crowd(&[
+        (
+            1,
+            (-298, 64),
+            25,
+            0,
+            2,
+            along(&[(-30, 150), (350, 150), (350, -179), (203, -179)]),
+        ),
+        (
+            2,
+            (458, 81),
+            25,
+            1,
+            0,
+            along(&[(-30, 150), (350, 150), (350, -124), (316, -124)]),
+        ),
+        (7, (-19, 41), 25, 0, 2, along(&[(350, 150), (262, -12)])),
+    ]);
+    assert_eq!(out.positions[&2], p(231, 99));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
+
+/// O limite: a que parou na rampa com o chão 5 cm abaixo da beira cai do pouso, como quem parou nela; com 6 cm, não. E a
+/// que parou na plataforma e é posta onde se desce andando dali também não.
+#[test]
+fn who_is_stopped_near_the_edge_falls_within_five_centimeters() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let height = |out: &TickOutcome, id: u32| out.drops.get(&id).map(|d| d.height);
+    // a 7 para em x = 315, com o chão a 295
+    let short = |x: i32, y: i32, speed: i32, jump: bool| Order::GoTo {
+        dest: p(x, y),
+        speed,
+        jump,
+    };
+    let out = crowd(&[
+        (1, (-11, -222), 60, 1, 3, short(181, 50, 26, false)),
+        (6, (480, -56), 25, 1, 2, along(&[(350, 150), (240, -65)])),
+        (7, (166, -85), 60, 1, 3, around(281, -29)),
+        (9, (411, 99), 25, 0, 1, short(210, 16, 250, true)),
+    ]);
+    assert_eq!(out.positions[&7], p(233, 90));
+    assert_eq!(height(&out, 7), Some(300));
+    // a 6, em x = 314, a 294
+    let out = crowd(&[
+        (
+            1,
+            (-203, -192),
+            100,
+            1,
+            0,
+            along(&[(-30, 150), (256, 150), (218, -70)]),
+        ),
+        (6, (382, 95), 25, 1, 3, around(313, 13)),
+        (7, (184, -258), 100, 0, 0, around(312, -118)),
+    ]);
+    assert_eq!(out.positions[&6], p(297, -18));
+    assert_eq!(height(&out, 6), None);
+    // a 2 para em cima e é posta no pé da rampa
+    let mut list: Vec<Runner> = vec![
+        (1, (323, -51), 60, 0, 2, along(&[(350, 150), (211, 70)])),
+        (
+            2,
+            (-197, 49),
+            188,
+            0,
+            0,
+            along(&[(-30, 150), (350, 150), (350, -95), (319, -95), (190, -69)]),
+        ),
+        (7, (193, -96), 25, 0, 2, along(&[(350, 150), (251, -40)])),
+    ];
+    list.extend([
+        (9, (38, -179), 60, 1, 0, walk(38, -179, 0)),
+        (14, (456, -32), 25, 1, 3, walk(456, -32, 0)),
+    ]);
+    let out = crowd(&list);
+    assert_eq!(
+        (out.positions[&2], out.hits.get(&2)),
+        (p(13, 99), Some(&14))
+    );
+    assert_eq!(height(&out, 2), None);
+}
+
+/// Quem ia saltar, não chegou ao pouso e recuou não caiu, mesmo que o assentamento a ponha noutro nível.
+#[test]
+fn who_backs_off_before_the_landing_did_not_fall() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let up = |x: i32, y: i32| along(&[(-30, 150), (350, 150), (350, y), (x, y)]);
+    let short = Order::GoTo {
+        dest: p(314, 35),
+        speed: 26,
+        jump: true,
+    };
+    let out = crowd(&[
+        (
+            1,
+            (-187, 27),
+            188,
+            0,
+            2,
+            along(&[(-30, 150), (350, 150), (538, 142)]),
+        ),
+        (3, (306, -177), 100, 1, 2, up(244, -84)),
+        (8, (433, -53), 25, 1, 2, short),
+        (13, (375, 181), 188, 1, 2, up(237, -111)),
+        (
+            14,
+            (157, -63),
+            25,
+            0,
+            2,
+            along(&[(-30, 150), (211, 150), (294, -64)]),
+        ),
+        (16, (74, -22), 60, 0, 2, along(&[(350, 150), (299, -13)])),
+        (18, (-51, -233), 100, 0, 2, up(314, 74)),
+        (20, (87, -149), 10, 0, 2, up(288, 1)),
+    ]);
+    assert_eq!(out.positions[&13], p(274, -305));
+    assert!(!out.drops.contains_key(&13), "{:?}", out.drops);
 }

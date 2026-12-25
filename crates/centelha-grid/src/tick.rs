@@ -1191,6 +1191,10 @@ pub(crate) fn split_path(
     (now, rest)
 }
 
+/// Quanto o chão de quem parou na beira do salto pode diferir da altura dela, em cm: a parada fica um pouco antes dela, e
+/// numa rampa o chão ali já é outro.
+const EDGE_SLACK_CM: i64 = 5;
+
 /// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
 ///
 /// A peça que salta anda até a beira, pousa no primeiro ponto inteiro depois da divisa, no nível de baixo, e
@@ -1497,12 +1501,16 @@ pub fn resolve_tick_full(
                 down > steps.down || (down > 0 && ground.check_climb(steps, &[j.land, q]).is_ok())
             };
             let fell = if trails[i].back {
-                trails[i].fall
+                // quem voltou sem ter chegado ao pouso não saltou, e fica sem queda
+                trails[i].fall.filter(|_| spent[i] >= t.cap)
             } else {
-                // quem parou antes do pouso cai se estava em cima e foi posto embaixo, da mesma altura de quem pousou e
-                // terminou no mesmo lugar: outra diria ao grupo quem o barrou (ADR 0018)
+                // quem parou à altura da beira e foi posto embaixo cai da mesma altura de quem pousou e terminou no mesmo
+                // lugar: outra diria ao grupo quem o barrou (ADR 0018). Quem parou mais abaixo, ainda na rampa, não: a
+                // altura do pouso seria maior que a descida dele
+                let foot = i64::from(ground.floor_at(stood[i]));
                 let left = spent[i] >= t.cap
-                    || (!below(stood[i]) && ground.check_climb(steps, &[stood[i], at]).is_err());
+                    || ((foot - i64::from(j.foot)).abs() <= EDGE_SLACK_CM
+                        && ground.check_climb(steps, &[stood[i], at]).is_err());
                 // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
                 (left && below(at)).then(|| ground.fall_height(j.foot, j.land))
             };
