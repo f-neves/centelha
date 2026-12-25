@@ -99,7 +99,7 @@ flowchart TD
 
 **Esp.** é a [Especialidade](/regras/defesas#especialidade-o-foco-que-só-vale-às-vezes). Ela só soma quando o golpe cai na situação dela.
 
-Vale a maior das duas que cabem contra aquele golpe. Contra um [projétil rápido](/regras/combate#projéteis-rápidos-só-esquiva-ou-escudo), ninguém apara com a arma. Só a Esquiva ou o escudo hábil defendem nesse caso (a Plumbata é a exceção: também se bloqueia com a arma).
+Vale a maior das duas que cabem contra aquele golpe. Contra um [projétil rápido](/regras/combate#projéteis-rápidos-só-esquiva-ou-escudo), ninguém apara com a arma. Só a Esquiva ou o escudo hábil defendem nesse caso.
 
 ---
 
@@ -123,7 +123,7 @@ flowchart TD
 - **Social x Mental:** se passa pelo juízo, é Social. Se contorna o juízo, é Mental. (Ver [As Três Defesas](/regras/defesas).)
 - **Régua x Combate Social:** dia a dia = Régua, sem rolar dado; pedido acima do nível = jogada única, que compra **alcance** só naquela cena; cena grande e tensa = Combate Social (gastar Força de Vontade para não ceder). Nenhuma das duas move a régua em geral: isso é dos atos e do cortejo. As exceções são o Coração nas Mãos, da Voz de Mel, e a queda de 1 passo para quem cede a uma Ameaça ou a uma Chantagem, até o piso de −2. (Ver [Relações Sociais](/regras/relacoes-sociais).)
 - **Três medos:** intimidação é Social. Medo mágico é Mental. Medo da cena pede Bravura (o teste da Virtude).
-- **Defesa física:** se desviou, é Esquiva. Se aparou, é Bloqueio. Vale a maior das que cabem. Contra projétil rápido, só Esquiva ou escudo hábil (a Plumbata é a exceção: também se bloqueia com a arma).
+- **Defesa física:** se desviou, é Esquiva. Se aparou, é Bloqueio. Vale a maior das que cabem. Contra projétil rápido, só Esquiva ou escudo hábil.
 - **Percepção x Perspicácia:** Percepção para o mundo. Perspicácia para as pessoas.
 - **Gastar Força de Vontade:** antes do teste, 1 ponto dá +4 na Defesa, também contra leitura. O máximo é 1 por ação.
 - **Resistir com Força de Vontade:** depois que o ataque passou, resistir custa 1 + Margem (teto 4). Esse gasto fica fora do limite de 1 por ação ([Cap. X](/regras/relacoes-sociais)). No efeito mental, com Margem 1 ou mais, dá para pagar só 1 e o efeito dura um grau a menos ([Cap. XI](/regras/defesas)). Contra leitura não dá para se recusar depois do teste. Só o número da Defesa protege, e o +4 de antes entra nele.
