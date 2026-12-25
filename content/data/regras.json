@@ -2667,10 +2667,11 @@
         "nota": "A reforma de P/G/R da D-082 (tiro e arremesso na rodada 4a, corpo a corpo na 4b, a Arte na 4c, 10/10/2026): Preparo = Velocidade − 1 − Recuperação, com o Golpe sempre em 1 Tick, e toda arma de tiro tem Recuperação. Fica numa chave à parte porque `preparo` (a fórmula por classe, acima) é lida pelo motor do Grid (combate-tempo.ts), congelado pela D-054: o motor passa a ler esta na passada do Grid (N22 em N-grid-pendencias.md). Os números são os da tabela 'Preparo, Golpe e Recuperação' do capítulo Combate Físico, e o test-capitulo-armas.mjs os prende nos dois lados. O corpo a corpo, a Investida, a Rajada e a dupla (rodada 4b) estão em `corpoACorpo`, `investida`, `rajada` e `dupla`, na mesma chave e com o mesmo motivo.",
         "corpoACorpo": [
           { "id": "leve", "nome": "Leve", "velocidade": 5, "preparo": 1, "golpe": 1, "recuperacao": 3, "armas": ["adaga", "espada-curta", "machadinha", "bastao", "sabre", "chicote", "florete"] },
-          { "id": "media", "nome": "Média", "velocidade": 6, "preparo": 2, "golpe": 1, "recuperacao": 3, "armas": ["espada-longa", "machado", "espada-serrilhada", "maca", "picareta-de-guerra", "martelo", "maca-estrela"] },
-          { "id": "haste-media", "nome": "Haste média", "velocidade": 6, "preparo": 2, "golpe": 1, "recuperacao": 3, "armas": ["lanca", "bordao", "tridente", "forcado"] },
-          { "id": "haste-guerra", "nome": "Haste de Guerra", "velocidade": 7, "preparo": 3, "golpe": 1, "recuperacao": 3, "armas": ["alabarda", "glaive", "lanca-longa", "corrente-farpada"] },
+          { "id": "media", "nome": "Média", "velocidade": 6, "preparo": 2, "golpe": 1, "recuperacao": 3, "armas": ["espada-longa", "machado", "espada-serrilhada", "maca", "picareta-de-guerra", "martelo", "maca-estrela", "clava"] },
+          { "id": "haste-media", "nome": "Haste média", "velocidade": 6, "preparo": 2, "golpe": 1, "recuperacao": 3, "armas": ["lanca", "bordao", "tridente", "forcado", "arpao", "azagaia"] },
+          { "id": "haste-guerra", "nome": "Haste de Guerra", "velocidade": 7, "preparo": 3, "golpe": 1, "recuperacao": 3, "armas": ["alabarda", "glaive", "lanca-longa", "corrente-farpada", "foice-grande", "guisarme", "poleaxe"] },
           { "id": "pesada", "nome": "Pesada", "velocidade": 7, "preparo": 3, "golpe": 1, "recuperacao": 3, "armas": ["montante", "martelo-de-guerra", "machado-pesado"] },
+          { "id": "ariete", "nome": "Aríete", "velocidade": 9, "preparo": 5, "golpe": 1, "recuperacao": 3, "armas": ["ariete"] },
           { "id": "punhos", "nome": "Punhos", "velocidade": 5, "preparo": 1, "golpe": 1, "recuperacao": 3, "armas": ["desarmado"] }
         ],
         "investida": {
@@ -2709,16 +2710,26 @@
         },
         "tiro": [
           { "id": "arremesso-leve", "nome": "Arremesso leve", "velocidade": 4, "preparo": 2, "golpe": 1, "recuperacao": 1, "armas": ["shuriken", "mini-faca", "kunai"] },
-          { "id": "arremesso-medio", "nome": "Arremesso médio", "velocidade": 5, "preparo": 3, "golpe": 1, "recuperacao": 1, "armas": ["adaga-de-arremesso", "plumbata", "bumerangue", "bumerangue-de-retorno-cortante"] },
-          { "id": "arremesso-pesado", "nome": "Arremesso pesado", "velocidade": 6, "preparo": 3, "golpe": 1, "recuperacao": 2, "armas": ["bumerangue-de-caca", "bumerangue-de-caca-cortante", "machado-de-arremesso", "azagaia", "pilum", "boleadeira", "rede", "rocha"] },
+          { "id": "arremesso-medio", "nome": "Arremesso médio", "velocidade": 5, "preparo": 3, "golpe": 1, "recuperacao": 1, "armas": ["adaga-de-arremesso", "plumbata", "bumerangue", "bumerangue-de-retorno-cortante", "adaga"] },
+          { "id": "arremesso-pesado", "nome": "Arremesso pesado", "velocidade": 6, "preparo": 3, "golpe": 1, "recuperacao": 2, "armas": ["bumerangue-de-caca", "bumerangue-de-caca-cortante", "machado-de-arremesso", "azagaia", "pilum", "boleadeira", "rede", "rocha", "lanca", "tridente", "arpao"] },
           { "id": "funda", "nome": "Funda", "velocidade": 6, "preparo": 4, "golpe": 1, "recuperacao": 1, "armas": ["funda"] },
-          { "id": "arco-curto", "nome": "Arco Curto", "velocidade": 6, "preparo": 4, "golpe": 1, "recuperacao": 1, "armas": ["arco-curto"] },
+          { "id": "arco-curto", "nome": "Arco Curto", "velocidade": 6, "preparo": 4, "golpe": 1, "recuperacao": 1, "armas": ["arco-curto", "arco-curto-reforcado"] },
           { "id": "arco-longo-composto", "nome": "Arco Longo e Composto", "velocidade": 7, "preparo": 4, "golpe": 1, "recuperacao": 2, "armas": ["arco-longo", "arco-composto"] },
           { "id": "besta-pequena", "nome": "Besta Pequena", "velocidade": 9, "preparo": 7, "golpe": 1, "recuperacao": 1, "armas": ["besta-pequena"] },
           { "id": "besta-media", "nome": "Besta Média", "velocidade": 12, "preparo": 9, "golpe": 1, "recuperacao": 2, "armas": ["besta-media"] },
           { "id": "besta-grande", "nome": "Besta Grande", "velocidade": 15, "preparo": 12, "golpe": 1, "recuperacao": 2, "armas": ["besta-grande"] },
           { "id": "azagaia-com-atlatl", "nome": "Azagaia com atlatl", "velocidade": 8, "preparo": 5, "golpe": 1, "recuperacao": 2, "armas": [], "extra": "atlatl" }
-        ]
+        ],
+        "outroUso": {
+          "nota": "As armas que servem na mão e arremessadas (respostas do autor, 23 e 24/12/2026). O uso do catálogo é a classe da arma; aqui está o outro, com a classe que escolhe a linha (`arremesso` nas de mão, `haste` na azagaia) e, no arremesso, a Efetiva em metros. A Velocidade da arma não muda. A Adaga fica abaixo da faixa do Arremesso médio (10 a 20 m) de propósito, para não igualar a Adaga de Arremesso.",
+          "armas": [
+            { "id": "adaga", "classe": "arremesso", "efetiva": 6 },
+            { "id": "lanca", "classe": "arremesso", "efetiva": 10 },
+            { "id": "tridente", "classe": "arremesso", "efetiva": 8 },
+            { "id": "arpao", "classe": "arremesso", "efetiva": 8 },
+            { "id": "azagaia", "classe": "haste" }
+          ]
+        }
       }
     },
     "escada": {

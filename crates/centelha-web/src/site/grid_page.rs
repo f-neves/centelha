@@ -45,7 +45,11 @@ pub fn weapons(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
     let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
     let rules = centelha_data::parse_sheet_rules(&text)?;
     let weapons = centelha_data::load_weapons(content_dir)?;
-    Ok(fita::catalog(&rules, &weapons))
+    let path = content_dir.join("data").join("armas-extras.json");
+    let text = std::fs::read_to_string(&path).map_err(io_error(&path))?;
+    let extras: Value = leptos::serde_json::from_str(&text)
+        .map_err(|e| SiteError::Page(format!("armas-extras.json: {e}")))?;
+    Ok(fita::catalog(&rules, &weapons, &extras))
 }
 
 /// As armas no bloco de dados: o nome, a linha `[P, G, R]` ou o motivo da recusa, o teto da Rajada e, com a linha,
