@@ -797,6 +797,23 @@ impl Map {
         out
     }
 
+    /// Os de [`Map::path_walls_with`], com as portas que barram marcadas: a peça que está sobre a linha de uma sai dela.
+    pub(crate) fn walls_with_doors(&self, states: &[(usize, DoorState)]) -> Vec<Wall> {
+        let mut doors = vec![false; self.walls.len()];
+        for o in self.openings.iter().filter(|o| o.kind == OpeningKind::Door) {
+            if let Some(d) = doors.get_mut(o.wall) {
+                *d = true;
+            }
+        }
+        let mut out = self.path_walls_with(states);
+        let blocks = self.effects(states).into_iter().zip(doors);
+        let doors = blocks.filter(|((blocks, _), _)| *blocks).map(|(_, d)| d);
+        for (w, door) in out.iter_mut().zip(doors) {
+            w.door = door;
+        }
+        out
+    }
+
     /// A visão do mapa (CB3 e CB7): só os muros que tapam, com as aberturas nos estados iniciais. Beira e borda
     /// não tapam. A leitura já conferiu o teto da grade (`sight::MAX_CELL_IDS`).
     pub fn sight(&self) -> Sight {

@@ -25,7 +25,7 @@ use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening, touch_rea
 use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::map::{DoorState, Map, OpeningKind};
-use crate::path::{PathRefusal, Wall, check_path, prefix_free};
+use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{Body, Field, Order, TickOutcome};
 use crate::timing::TimingPhase;
@@ -618,7 +618,7 @@ fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> 
             (d.wall, state)
         })
         .collect();
-    map.path_walls_with(&states)
+    map.walls_with_doors(&states)
 }
 
 /// Em que a rota do jogador esbarrou (o `em` do `esbarrou`).
@@ -677,6 +677,11 @@ fn passes(
                             && (d.revealed || !o.secret())
                     })
                 })
+                // a que se fechou com a peça no vão está sob ela: é muro, de que ela sai ([`Astride`])
+                .filter(|d| {
+                    let door = map.walls().get(d.wall);
+                    door.is_none_or(|w| !on_line(p.radius, p.pos, w))
+                })
                 .map(|d| d.wall)
                 .collect();
             (refuse, unseen, shut)
@@ -687,10 +692,21 @@ fn passes(
     let (hidden, unseen): (Vec<Numbered>, Vec<Numbered>) = unseen.into_iter().partition(ally);
     let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
     let walls = walls_for(board, map, role != Role::Master, &shut);
-    check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| match e {
-        PathRefusal::Blocked { segment, .. } => Refusal::Blocked { segment },
+    let refused = |(leg, e): (usize, PathRefusal)| match e {
+        PathRefusal::Blocked { segment, .. } => Refusal::Blocked {
+            segment: segment.saturating_add(u32::try_from(leg).unwrap_or(u32::MAX)),
+        },
         PathRefusal::Overflow => Refusal::TooLong,
-    })?;
+    };
+    let astride = Astride::new(p.radius, p.pos, &walls);
+    if astride.is_empty() {
+        check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| refused((0, e)))?;
+    } else {
+        for (leg, w) in route.windows(2).enumerate() {
+            let walls = astride.barring(&route[..=leg], &walls);
+            check_path(p.radius, w, &walls, &shapes, &[]).map_err(|e| refused((leg, e)))?;
+        }
+    }
     if let Some(&end) = route.last()
         && over(p.radius, end, &friends).next().is_some()
     {
@@ -844,9 +860,11 @@ fn cut(
     let each: Vec<Vec<Wall>> = loose.iter().map(|bar| bar.padded(1).collect()).collect();
     let hit: Vec<Wall> = each.iter().flatten().copied().collect();
     // o ponto inteiro `j` de `n` do trecho `a-b`, recuado pelo que o jogador vê (até 0,71 cm da reta que já passou)
-    let back = |a: Point, b: Point, n: i32, mut j: i64| {
+    let astride = Astride::new(radius, start, walls);
+    let back = |s: usize, (a, b): (Point, Point), n: i32, mut j: i64| {
         let at = |j: i64| along(a, b, j, i64::from(n));
-        while j > 0 && check_path(radius, &[a, at(j)], walls, fixed, &[]).is_err() {
+        let walls = astride.barring(&route[..=s], walls);
+        while j > 0 && check_path(radius, &[a, at(j)], &walls, fixed, &[]).is_err() {
             j -= 1;
         }
         at(j)
@@ -921,7 +939,7 @@ fn cut(
     }
     let stop_at = |s: usize, lo: i64| {
         let (a, b) = (*route.get(s)?, *route.get(s + 1)?);
-        Some((a, back(a, b, steps_of(a, b), lo)))
+        Some((a, back(s, (a, b), steps_of(a, b), lo)))
     };
     // o que recusa a parada em `q` com a folga `gap`: sobre uma aliada que o jogador vê (`None`), ou só sobre as que
     // ele não vê (a primeira delas)

@@ -28,13 +28,15 @@
 //! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
 //! alvo).
 
+use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn};
 use crate::ground::{Ground, JumpDown, Support, walked_limit};
 use crate::path::{
-    Param, Wall, check_path, difficult_cuts, inside_at, piece_free, prefix_free, segment_pieces,
+    Astride, Param, Wall, check_path, difficult_cuts, inside_at, on_line, piece_free, prefix_free,
+    segment_pieces,
 };
 
 /// Os subpassos de todo Tick. O número é fixo: se dependesse do passo de alguma peça, uma escondida que só anda
@@ -234,6 +236,8 @@ struct Track {
     speed_millis: u64,
     /// O salto, quando a peça o declarou e tem passo para chegar ao pouso: o teto é então o gasto até o pouso.
     jump: Option<Leap>,
+    /// As portas sobre cuja linha a peça começou.
+    astride: Astride,
 }
 
 /// O salto de um trajeto: o gasto até a beira (onde a peça para sem saltar), a beira, o pouso, o pé na beira
@@ -282,6 +286,7 @@ impl Track {
             speed_millis,
             jump: None,
             brink: None,
+            astride: Astride::default(),
         }
     }
 
@@ -539,6 +544,7 @@ impl Track {
     /// como sem o salto. O pouso não depende do passo, e fica depois da beira, então o resultado continua sem
     /// diminuir com o passo.
     fn limit(&mut self, radius: i32, height: i32, field: Field<'_>, jump: bool) {
+        self.astride = Astride::new(radius, self.points[0], field.walls);
         let mut cap = self.cap;
         // só os trechos até onde o passo chega
         let reach = self.leg_at(cap);
@@ -556,7 +562,8 @@ impl Track {
                 });
                 // os muros: o maior milésimo cujo pedaço exato passa (o começo do trecho passa, senão o trecho
                 // anterior já teria parado nele; no primeiro, a peça fica onde está)
-                let free = |w: u64| prefix_free(radius, a, b, w, leg.full, field.walls);
+                let walls = self.walls(i, field);
+                let free = |w: u64| prefix_free(radius, a, b, w, leg.full, &walls);
                 let by_walls = (!free(leg.full)).then(|| {
                     let (mut lo, mut hi) = (0, leg.full);
                     while hi - lo > 1 {
@@ -605,12 +612,24 @@ impl Track {
         cap = self.last_free((radius, height), field, cap, &|spent| spent, &mut |_| true);
         if jump
             && let (Some((li, _, Some(edge))), Some(ground)) = (limit, field.ground)
-            && let Some(leap) = self.leap(radius, height, field.walls, ground, (li, edge), cap)
+            && let Some(leap) = self.leap(
+                radius,
+                height,
+                &self.walls(li, field),
+                ground,
+                (li, edge),
+                cap,
+            )
         {
             cap = leap.0;
             self.jump = Some(leap.1);
         }
         self.cap = cap;
+    }
+
+    /// Os muros que barram a peça no trecho `leg` ([`Astride`]).
+    fn walls<'f>(&self, leg: usize, field: Field<'f>) -> Cow<'f, [Wall]> {
+        self.astride.barring(&self.points[..=leg], field.walls)
     }
 
     /// O último instante até `u` cujo ponto inteiro a reta do começo do trecho alcança sem invadir muro nem subir ou
@@ -636,7 +655,7 @@ impl Track {
             let (from, to) = (self.points[i], self.points[i + 1]);
             let reached = || {
                 (whole(from.x(), to.x()) && whole(from.y(), to.y()))
-                    || (check_path(radius, &[from, at], field.walls, &[], &[]).is_ok()
+                    || (check_path(radius, &[from, at], &self.walls(i, field), &[], &[]).is_ok()
                         && field
                             .ground
                             .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
@@ -1033,6 +1052,7 @@ pub fn resolve_tick_full(
                 thickness: 2 * (all[j].radius + cm),
                 base: i32::MIN,
                 top: i32::MAX,
+                door: false,
             };
             // só as que pararam agora perto do resto do caminho (a caixa dele com os dois raios e a folga em volta), e
             // as coladas, que podem ter deixado de ser
@@ -1213,7 +1233,13 @@ pub fn resolve_tick_full(
         .zip(&spent)
         .zip(&all)
         .map(|((t, &s), b)| {
-            Trail::new(t.as_ref().map_or_else(|| vec![b.pos], |t| t.walked_path(s)))
+            t.as_ref().map_or_else(
+                || Trail::new(vec![b.pos]),
+                |t| Trail {
+                    astride: t.astride.clone(),
+                    ..Trail::new(t.walked_path(s))
+                },
+            )
         })
         .collect();
     pushes.extend(settle(&all, field, &mut trails, &mut cur));
@@ -1393,13 +1419,19 @@ fn settle(
     // (o centro não chega ao muro; a folga de 1 cm não vale no trecho até a vencedora, que pode passar rente à ponta de um)
     debug_assert!(
         trails.iter().zip(all).zip(cur.iter()).all(|((t, b), q)| {
-            let crosses = |w: &[Point]| {
-                field.walls.iter().any(|wall| {
+            let crosses = |(k, w): (usize, &[Point])| {
+                let walls = t.walls(k, field.walls);
+                walls.iter().any(|wall| {
                     let d2 = dist2_segment_segment(w[0], w[1], wall.a, wall.b);
                     b.radius > 0 && d2.cmp_int(0) == Ordering::Equal
-                }) || check_path(0, w, field.walls, &[], &[]).is_err()
+                }) || check_path(0, w, &walls, &[], &[]).is_err()
             };
-            t.points.last() == Some(q) && !t.points.windows(2).any(|w| w[0] != w[1] && crosses(w))
+            t.points.last() == Some(q)
+                && !t
+                    .points
+                    .windows(2)
+                    .enumerate()
+                    .any(|w| w.1[0] != w.1[1] && crosses(w))
         }),
         "{trails:?}"
     );
@@ -1446,7 +1478,7 @@ fn send_back(
             return;
         };
         pushes.push((i, vec![by]));
-        trails[i] = Trail::returned(all[i].pos);
+        trails[i].turn_back(all[i].pos);
         cur[i] = all[i].pos;
     }
 }
@@ -1463,6 +1495,8 @@ struct Trail {
     /// Voltou pelo que andou até antes do último trecho, ou ao começo do Tick, e não desceu de lá sem ser andando: o salto,
     /// que é sempre no último trecho, não aconteceu.
     back: bool,
+    /// As portas sobre cuja linha a peça começou.
+    astride: Astride,
 }
 
 impl Trail {
@@ -1472,6 +1506,7 @@ impl Trail {
             millis: points.windows(2).map(|w| millis(w[0], w[1])).sum(),
             points,
             back: false,
+            astride: Astride::default(),
         }
     }
 
@@ -1481,7 +1516,7 @@ impl Trail {
     fn push(&mut self, winner: Point, spot: Point, walls: &[Wall]) {
         let keep = self.walked.saturating_sub(1);
         if let Some(&turn) = self.points.get(..keep).and_then(<[Point]>::last)
-            && open_line(turn, spot, walls)
+            && open_line(turn, spot, &self.walls(keep - 1, walls))
         {
             self.points.truncate(keep);
         } else {
@@ -1491,11 +1526,22 @@ impl Trail {
     }
 
     /// A peça voltou ao começo do Tick.
-    fn returned(start: Point) -> Self {
-        Self {
+    fn turn_back(&mut self, start: Point) {
+        *self = Self {
             back: true,
+            astride: std::mem::take(&mut self.astride),
             ..Self::new(vec![start])
-        }
+        };
+    }
+
+    /// Os muros que barram a peça no trecho que sai do ponto `leg` do caminho ([`Astride`]).
+    fn walls<'w>(&self, leg: usize, walls: &'w [Wall]) -> Cow<'w, [Wall]> {
+        self.astride.barring(&self.points[..=leg], walls)
+    }
+
+    /// Os que a barram de onde ela está.
+    fn walls_here<'w>(&self, walls: &'w [Wall]) -> Cow<'w, [Wall]> {
+        self.astride.barring(&self.points, walls)
     }
 
     /// A peça recuou até `at`, no trecho que sai do ponto `leg` do caminho.
@@ -1578,9 +1624,10 @@ fn back_off_pair(
     // mais, no máximo até o começo
     let dry = |i: usize, u: i64| {
         let (leg, q) = at(i, u);
+        let walls = trails[i].walls(leg, walls);
         near_enough(all[i].pos, trails[i].millis, q)
-            && check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
-            && open_line(trails[i].points[leg], q, walls)
+            && check_path(all[i].radius, &[q, q], &walls, &[], &[]).is_ok()
+            && open_line(trails[i].points[leg], q, &walls)
     };
     while lo > 0 && !(clear(lo) && dry(a, lo) && dry(b, lo)) {
         lo -= 1;
@@ -1663,8 +1710,9 @@ fn part(
             continue;
         };
         let fits = |i: usize, from: Point, q: Point| {
+            let walls = trails[i].walls_here(field.walls);
             near_enough(all[i].pos, trails[i].millis, q)
-                && check_path(all[i].radius, &[from, q], field.walls, &[], &[]).is_ok()
+                && check_path(all[i].radius, &[from, q], &walls, &[], &[]).is_ok()
                 && field
                     .ground
                     .is_none_or(|g| g.check_climb(all[i].height, &[from, q]).is_ok())
@@ -1717,24 +1765,31 @@ fn displace(
         .iter()
         .filter_map(|&(dx, dy)| Point::new(off(wp.x(), dx)?, off(wp.y(), dy)?).ok())
         .collect();
-    let open = |a: Point, b: Point, radius: i32| {
-        check_path(radius, &[a, b], field.walls, &[], &[]).is_ok()
+    let open = |a: Point, b: Point, radius: i32, walls: &[Wall]| {
+        check_path(radius, &[a, b], walls, &[], &[]).is_ok()
     };
+    // a perdedora sai da linha em que está; o lugar continua do lado da vencedora de todo muro
+    let own = trails[loser].walls_here(field.walls);
+    // a vencedora sobre a linha de uma porta que barra a perdedora pode ter o centro do outro lado: a perdedora só vai em
+    // reta de onde chegou, sem passar por ele
+    let across = own.iter().any(|d| d.door && on_line(w.radius, wp, d));
     // os do outro lado de uma fresta, para depois
     let mut narrow = Vec::new();
     let mut found = None;
     for (k, &spot) in spots.iter().enumerate() {
         let fits = near_enough(l.pos, trails[loser].millis, spot)
-            && open(spot, spot, l.radius)
-            && open(wp, spot, 1)
+            && open(spot, spot, l.radius, &own)
+            && open(wp, spot, 1, field.walls)
             && field
                 .ground
                 .is_none_or(|g| g.check_climb(l.height, &[wp, spot]).is_ok());
         if !fits {
             continue;
         }
-        if !open(from, spot, l.radius) {
-            narrow.push(k);
+        if !open(from, spot, l.radius, &own) {
+            if !across {
+                narrow.push(k);
+            }
             continue;
         }
         let there = on_spot(all, cur, loser, spot);
@@ -1755,7 +1810,8 @@ fn displace(
         }
     }
     if let Some(spot) = found {
-        trails[loser].push(wp, spot, field.walls);
+        let via = if across { from } else { wp };
+        trails[loser].push(via, spot, field.walls);
         // posta num nível a que não se vai andando de onde ela estava, a que tinha voltado caiu
         trails[loser].back &= field
             .ground
@@ -1805,6 +1861,7 @@ fn retreat(
     for (leg, w) in points.windows(2).enumerate().rev() {
         let (a, b) = (w[0], w[1]);
         let steps = (b.x() - a.x()).abs().max((b.y() - a.y()).abs());
+        let walls = trails[i].walls(leg, walls);
         for j in (0..steps).rev() {
             let q = lerp(
                 a,
@@ -1818,8 +1875,8 @@ fn retreat(
             }
             // o centro da vencedora, por onde o caminho passa se um muro barra a reta, pode estar além do limite
             let dry = near_enough(all[i].pos, trails[i].millis, q)
-                && check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
-                && open_line(a, q, walls);
+                && check_path(all[i].radius, &[q, q], &walls, &[], &[]).is_ok()
+                && open_line(a, q, &walls);
             if !dry {
                 continue;
             }
@@ -1831,15 +1888,16 @@ fn retreat(
             taken.push(there);
         }
     }
-    trails[i] = Trail::returned(all[i].pos);
+    trails[i].turn_back(all[i].pos);
     cur[i] = all[i].pos;
 }
 
 #[cfg(test)]
 mod tests {
+    use super::{BTreeMap, Order};
     use super::{
         Body, Field, Ground, Point, Support, Track, Trail, Wall, back_off_pair, check_path,
-        displace, near_enough, open_line, part, retreat, send_back, settle,
+        displace, near_enough, open_line, part, resolve_tick_full, retreat, send_back, settle,
     };
     use crate::ground::{GroundLevel, Slope};
     use proptest::prelude::*;
@@ -2184,6 +2242,176 @@ mod tests {
                 std::iter::successors(track.next_point(from, top, UNITS), |&u| track.next_point(u, top, UNITS))
                     .collect();
             prop_assert_eq!(fast, slow);
+        }
+    }
+
+    /// Uma peça de raio 25 em `pos`.
+    fn token(pos: Point, side: u32) -> Body {
+        Body {
+            pos,
+            radius: 25,
+            side,
+            standing: true,
+            overhead_lift: 0,
+            reach: 100,
+            height: 170,
+            support: Support::Biped,
+        }
+    }
+
+    /// A porta que barra, de `a` a `b`.
+    #[allow(clippy::panic)]
+    fn shut(a: Point, b: Point, thickness: i32) -> Wall {
+        let wall = Wall::new(a, b, thickness).unwrap_or_else(|_| panic!("porta"));
+        Wall { door: true, ..wall }
+    }
+
+    /// Onde a peça que sai de `start` pelos pontos de `path` termina o Tick, sozinha.
+    fn walk(start: Point, path: &[Point], walls: &[Wall]) -> Point {
+        let bodies = BTreeMap::from([(1, token(start, 0))]);
+        let path = path.to_vec();
+        let order = Order::GoAlong {
+            path,
+            speed: 2000,
+            jump: false,
+        };
+        let field = Field {
+            walls,
+            ..Field::default()
+        };
+        let out = resolve_tick_full(&bodies, &BTreeMap::from([(1, order)]), field);
+        out.positions.get(&1).copied().unwrap_or(start)
+    }
+
+    // sobre a linha é a menos de raio + metade da espessura do eixo: a que está ali sai para os dois lados, e a encostada,
+    // ou a menos de 1 cm de encostar, não atravessa. O muro comum barra as duas
+    #[test]
+    fn only_who_stands_on_the_line_of_the_door_leaves_it() {
+        // a espessura, a última distância sobre a linha e a primeira fora dela
+        for (thickness, on, off) in [(10, 29, 30), (5, 27, 28), (0, 24, 25), (1, 25, 26)] {
+            let door = shut(p(0, -200), p(0, 200), thickness);
+            let plain = Wall {
+                door: false,
+                ..door
+            };
+            for side in [1, -1] {
+                for x in [-side * on, -side, 0, side * on] {
+                    assert_eq!(walk(p(x, 0), &[p(side * 90, 0)], &[door]), p(side * 90, 0));
+                    assert_eq!(walk(p(x, 0), &[p(side * 90, 0)], &[plain]), p(x, 0));
+                }
+                for x in [off, off + 1] {
+                    let end = walk(p(-side * x, 0), &[p(side * 90, 0)], &[door]);
+                    assert_eq!(end, p(-side * off, 0), "{thickness} {side} {x}");
+                }
+            }
+        }
+    }
+
+    // a que saiu não cruza de volta no mesmo caminho; a que ainda está sobre a linha num ponto do caminho segue isenta
+    #[test]
+    fn who_left_the_line_does_not_cross_it_back() {
+        let door = [shut(p(0, -200), p(0, 200), 10)];
+        assert_eq!(walk(p(0, 0), &[p(90, 0), p(-90, 0)], &door), p(30, 0));
+        assert_eq!(walk(p(0, 0), &[p(30, 0), p(-90, 0)], &door), p(30, 0));
+        assert_eq!(walk(p(0, 0), &[p(29, 0), p(-90, 0)], &door), p(-90, 0));
+        assert_eq!(
+            walk(p(5, 0), &[p(-20, 9), p(20, 50), p(90, 50)], &door),
+            p(90, 50)
+        );
+        // a isenção é só daquela porta
+        let two = [door[0], shut(p(100, -200), p(100, 200), 10)];
+        assert_eq!(walk(p(0, 0), &[p(190, 0)], &two), p(70, 0));
+    }
+
+    // a vencedora está sobre a linha, com o centro do outro lado, e a que chega a ela encostada na porta perde o lugar: vai
+    // para o seu próprio lado, e não em volta do centro da vencedora
+    #[test]
+    fn the_displaced_piece_does_not_go_around_who_stands_on_the_line() {
+        let walls = [shut(p(0, -150), p(0, 150), 10)];
+        let mut first = token(p(-7, 36), 1);
+        first.overhead_lift = 2;
+        let bodies = BTreeMap::from([(1, first), (2, token(p(-44, 86), 0))]);
+        let go = |x, y, speed| Order::GoTo {
+            dest: p(x, y),
+            speed,
+            jump: false,
+        };
+        let orders = BTreeMap::from([(1, go(17, 51, 154)), (2, go(0, 0, 143))]);
+        let field = Field {
+            walls: &walls,
+            ..Field::default()
+        };
+        let out = resolve_tick_full(&bodies, &orders, field);
+        let end = |id| out.positions.get(&id).copied().unwrap_or(bodies[&id].pos);
+        assert_eq!(end(1), p(17, 51));
+        assert!(
+            end(2) != bodies[&2].pos && end(2).x() <= -30,
+            "{:?}",
+            end(2)
+        );
+    }
+
+    /// De que lado da porta em x = 0 (espessura 10) a peça de raio 25 está; 0 sobre a linha.
+    fn side_of(q: Point) -> i32 {
+        if q.x().abs() < 30 { 0 } else { q.x().signum() }
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(4096))]
+
+        // peças que andam, disputam lugar e recuam junto de uma porta que divide a sala de ponta a ponta: quem começa fora
+        // da linha termina do mesmo lado e fora dela, e ninguém termina dentro de um muro comum. A que começa sobre ela e
+        // só tem um ponto a ir não termina do lado contrário ao dele, salvo posta pelo assentamento onde não há porta a
+        // cruzar de novo
+        #[test]
+        fn nobody_goes_through_the_door_nor_ends_on_its_line(
+            raw in prop::collection::vec(
+                (-110_i32..=110, -110_i32..=110, 0_u32..2, 0_u32..3,
+                 prop::collection::vec((-90_i32..=90, -90_i32..=90), 1..4), 0_i32..=400),
+                2..6),
+        ) {
+            let room = 150;
+            let door = shut(p(0, -room), p(0, room), 10);
+            let plain = [
+                wall(p(-room, -room), p(room, -room)),
+                wall(p(-room, room), p(room, room)),
+                wall(p(-room, -room), p(-room, room)),
+                wall(p(room, -room), p(room, room)),
+            ];
+            let mut walls = plain.to_vec();
+            walls.push(door);
+            let mut bodies: BTreeMap<u32, Body> = BTreeMap::new();
+            let mut orders = BTreeMap::new();
+            for (id, (x, y, side, fah, path, speed)) in (1_u32..).zip(raw) {
+                let mut b = token(p(x, y), side);
+                b.overhead_lift = fah;
+                let far = |o: &Body| (o.pos.x() - x).pow(2) + (o.pos.y() - y).pow(2) >= 2500;
+                if !bodies.values().all(far) {
+                    continue;
+                }
+                bodies.insert(id, b);
+                let path = path.into_iter().map(|(x, y)| p(x, y)).collect();
+                orders.insert(id, Order::GoAlong { path, speed, jump: false });
+            }
+            let field = Field { walls: &walls, ..Field::default() };
+            let out = resolve_tick_full(&bodies, &orders, field);
+            let mut dry = bodies.clone();
+            for (id, b) in &bodies {
+                let end = out.positions.get(id).copied().unwrap_or(b.pos);
+                prop_assert!(check_path(25, &[end, end], &plain, &[], &[]).is_ok(), "{} {:?}", id, end);
+                if side_of(b.pos) != 0 {
+                    prop_assert_eq!(side_of(b.pos), side_of(end), "{} {:?} -> {:?}", id, b.pos, end);
+                } else {
+                    dry.remove(id);
+                }
+            }
+            // sem ninguém sobre a linha, a porta é um muro qualquer
+            if dry.len() == bodies.len() {
+                walls.pop();
+                walls.push(Wall { door: false, ..door });
+                let field = Field { walls: &walls, ..Field::default() };
+                prop_assert_eq!(resolve_tick_full(&bodies, &orders, field).positions, out.positions);
+            }
         }
     }
 }

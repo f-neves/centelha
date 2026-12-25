@@ -825,3 +825,99 @@ fn the_fight_events_that_do_not_fit() {
     .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_ne!(one.hash(), bare.hash());
 }
+
+/// A mesa com a peça 3 posta em `at`, no vão de uma porta: a comum (muro 1), fechada depois pelo Mestre, ou a secreta
+/// (muro 2), aberta sem ninguém a ver e não revelada.
+fn in_the_gap(m: &Map, wall: usize, at: Point) -> Board {
+    let mut b = Board::new(m, Mode::Pgr);
+    let door = |action| Intent::Door {
+        piece: None,
+        wall,
+        action,
+    };
+    must(&mut b, m, Role::Master, &door(DoorAction::Open));
+    let body = piece(at.x(), at.y(), Owner::Player(7));
+    must(&mut b, m, Role::Master, &Intent::Place { piece: 3, body });
+    if wall == 1 {
+        must(&mut b, m, Role::Master, &door(DoorAction::Close));
+    }
+    assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(false));
+    b
+}
+
+fn route(b: &Board, to: &[(i32, i32)]) -> Intent {
+    let at = b.pieces().get(3).map_or_else(|| bad("peça"), |q| q.pos);
+    let to = to.iter().map(|&(x, y)| p(x, y));
+    Intent::Move {
+        piece: 3,
+        route: std::iter::once(at).chain(to).collect(),
+        expect: at,
+    }
+}
+
+// a peça sobre a linha da porta que barra sai para os dois lados, na luta e fora dela, a pedido do Mestre ou do jogador,
+// e não volta a cruzar no mesmo caminho; a encostada continua barrada
+#[test]
+fn the_piece_in_the_gap_of_a_shut_door_gets_out() {
+    let m = room();
+    for (wall, y) in [(1, 450), (2, 550)] {
+        for side in [1, -1] {
+            for off in [0, 5, -5, 29] {
+                let b = in_the_gap(&m, wall, p(500 + off, y));
+                let out = (500 + 90 * side, y);
+                for role in [Role::Master, Role::Player(7)] {
+                    // a secreta aberta não barra o Mestre fora da luta
+                    let again = [out, (500 - 90 * side, y)];
+                    let open = wall == 2 && role == Role::Master;
+                    let got = run(&mut b.clone(), &m, role, &route(&b, &again));
+                    if open {
+                        assert!(got.is_ok(), "{got:?}");
+                    } else {
+                        assert_eq!(got.err(), Some(Refusal::Blocked { segment: 1 }));
+                    }
+                    let mut b = b.clone();
+                    let go = route(&b, &[out]);
+                    let events = must(&mut b, &m, role, &go);
+                    assert_eq!(events.len(), 1, "{events:?}");
+                    assert_eq!(b.pieces().get(3).map(|q| q.pos), Some(p(out.0, out.1)));
+                }
+                let mut b = b;
+                let rolls = vec![(3, 12, 0)];
+                must(&mut b, &m, Role::Master, &Intent::Initiative { rolls });
+                let order = go_to(out.0, out.1, 250);
+                let order = Intent::Order { piece: 3, order };
+                must(&mut b, &m, Role::Player(7), &order);
+                let events = must(&mut b, &m, Role::Master, &Intent::CloseTick);
+                assert_eq!(events.len(), 1, "{events:?}");
+                assert_eq!(b.pieces().get(3).map(|q| q.pos), Some(p(out.0, out.1)));
+                assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(false));
+            }
+            // a encostada: 25 do raio e 5 da porta
+            let b = in_the_gap(&m, wall, p(500 - 30 * side, y));
+            let got = run(
+                &mut b.clone(),
+                &m,
+                Role::Player(7),
+                &route(&b, &[(500 + 90 * side, y)]),
+            );
+            assert_eq!(got.err(), Some(Refusal::Blocked { segment: 0 }));
+        }
+    }
+}
+
+// pôr e reposicionar seguem como eram: ninguém é posto sobre a linha da porta fechada
+#[test]
+fn nobody_is_put_on_the_line_of_a_shut_door() {
+    let m = room();
+    let b = in_the_gap(&m, 1, p(500, 450));
+    let to = |x| Intent::Reposition {
+        piece: 3,
+        to: p(x, 450),
+    };
+    assert!(run(&mut b.clone(), &m, Role::Master, &to(529)).is_err());
+    assert!(run(&mut b.clone(), &m, Role::Master, &to(530)).is_ok());
+    let body = piece(471, 450, Owner::Master);
+    let mut bare = table(&m);
+    let put = Intent::Place { piece: 4, body };
+    assert!(run(&mut bare, &m, Role::Master, &put).is_err());
+}
