@@ -5,8 +5,6 @@
 //! O igual é o da mesma peça, no mesmo obstáculo e parada no mesmo ponto. Os Ticks seguidos são os que ainda valem: o
 //! desfeito não conta.
 
-use std::collections::BTreeSet;
-
 use centelha_grid::board::{Event, EventKind};
 
 use super::{Row, Table};
@@ -19,7 +17,7 @@ enum Group {
     Omitted,
 }
 
-fn group(k: &EventKind, players: &BTreeSet<u32>) -> Option<Group> {
+fn group(k: &EventKind, players: &[u32]) -> Option<Group> {
     match k {
         EventKind::Bumped { piece, .. } if players.contains(piece) => Some(Group::Player(*piece)),
         EventKind::Bumped { .. } => Some(Group::Master),
@@ -49,14 +47,16 @@ fn last_tick<'a, 'b>(log: &'b [&'a Event]) -> Option<(&'b [&'a Event], &'b [&'a 
 impl Table {
     /// Os eventos que ainda valem antes do `seq`.
     pub(super) fn valid_before(&self, seq: u64) -> Vec<&Event> {
-        let valid: BTreeSet<u64> = self.valid().into_iter().collect();
+        // em ordem, como o histórico
+        let valid = self.valid();
         let old = self.log.iter().take_while(|e| e.seq < seq);
-        old.filter(|e| valid.contains(&e.seq)).collect()
+        old.filter(|e| valid.binary_search(&e.seq).is_ok())
+            .collect()
     }
 
     /// Junta a linha com a igual do Tick de antes, o último de `old`: a frase diz há quantos seguidos, e `joins` traz
     /// os eventos da linha que ela substitui.
-    pub(super) fn join(&self, row: &mut Row, old: &[&Event], players: &BTreeSet<u32>) {
+    pub(super) fn join(&self, row: &mut Row, old: &[&Event], players: &[u32]) {
         let mine: Vec<&EventKind> = row
             .seqs
             .iter()
@@ -68,15 +68,15 @@ impl Table {
         let mut rest = old;
         let mut times = 1;
         while let Some((bumps, before)) = last_tick(rest) {
-            let same: Vec<&&Event> = bumps
-                .iter()
-                .filter(|e| group(&e.kind, players) == Some(who))
-                .collect();
-            if !same.iter().map(|e| &e.kind).eq(mine.iter().copied()) {
+            let same = || {
+                let bumps = bumps.iter();
+                bumps.filter(|e| group(&e.kind, players) == Some(who))
+            };
+            if !same().map(|e| &e.kind).eq(mine.iter().copied()) {
                 break;
             }
             if times == 1 {
-                row.joins = same.iter().map(|e| e.seq).collect();
+                row.joins = same().map(|e| e.seq).collect();
             }
             times += 1;
             rest = before;
