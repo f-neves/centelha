@@ -16,7 +16,7 @@ use core::fmt;
 
 use super::batch::{Change, ViewBatch};
 use super::view::{Audience, SeenPiece, View};
-use super::{Bump, EventKind, Intent};
+use super::{Bump, EventKind, Going, Intent};
 use crate::clock::ClockEvent;
 use crate::tick::Order;
 
@@ -252,6 +252,12 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
             pairs_mut(refused, f);
             pairs_mut(drops, f);
             pairs_mut(&mut more.paths, f);
+            for g in &mut more.going {
+                match g {
+                    Going::Same { piece, .. } | Going::ToMark { piece, .. } => *piece = f(*piece),
+                }
+            }
+            order_by(&mut more.going, |g| u64::from(g.piece()));
         }
         EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::BumpsOmitted { .. } => {}
     }
