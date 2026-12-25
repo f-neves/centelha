@@ -48,10 +48,15 @@ impl Table {
                     return (super::capital(&t), false);
                 }
             }
+            // a que já alcança a porta começa a ação, em vez de ficar com a ordem
+            (
+                Ok(_),
+                Intent::Order {
+                    order: Order::Use { what, path, .. },
+                    ..
+                },
+            ) => return (use_text(*what, path).to_owned(), true),
             (Ok(events), Intent::Order { order, .. }) if ordered(events) => {
-                if let Order::Use { what, path, .. } = order {
-                    return (use_text(*what, path).to_owned(), true);
-                }
                 if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
                     return (order_text(way, *speed), true);
                 }
@@ -84,10 +89,28 @@ mod tests {
     use super::*;
     use centelha_grid::board::TickMore;
     use centelha_grid::clock::MoveRefusal;
+    use centelha_grid::door::DoorUse;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
     fn fight() -> Table {
         Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap()
+    }
+
+    /// A porta diz o que o clique faz, ao alcance, onde a ação já começa, e de longe, onde fica a ordem.
+    #[test]
+    fn the_door_tells_what_the_click_does() {
+        let t = fight();
+        for (piece, path) in [(1, vec![]), (3, vec![Point::new(565, 450).unwrap()])] {
+            let text = use_text(DoorUse::Close, &path);
+            let order = Order::Use {
+                wall: 1,
+                what: DoorUse::Close,
+                path,
+                speed: 250,
+            };
+            let ask = Intent::Order { piece, order };
+            assert_eq!(t.tell(&ask, None), (text.to_owned(), true));
+        }
     }
 
     fn step(t: &Table, piece: u32, dx: i32) -> Intent {

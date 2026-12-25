@@ -717,6 +717,21 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     }
     await page.send('Page.navigate', { url: 'about:blank' });
 
+    // na luta, ao lado da porta aberta: o botão manda fechar depressa
+    ({ c, page, view } = await table(5, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
+    if (!page) return '';
+    const closer = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    await tap(page, await seekPiece(page, closer.peca));
+    await frame(page);
+    const quick = await page.eval(`(() => { const b = document.querySelector('.mesa-fechar:not([hidden]) [data-depressa]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
+    if (!quick) problem('o botão de fechar depressa não está à mão');
+    else {
+      await tap(page, quick);
+      const slam = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
+      if (slam?.peca !== closer.peca || slam.ordem?.tipo !== 'usar' || slam.ordem.muro !== 1 || slam.ordem.acao !== 'fechar_depressa' || slam.ordem.pontos.length !== 0) problem(`fechar depressa: ${JSON.stringify(slam)}`);
+    }
+    await page.send('Page.navigate', { url: 'about:blank' });
+
     // a rota que o servidor corta em algo que o grupo não vê: a prévia passa, a peça para antes, e a tela não comenta
     ({ c, page, view } = await table(3, 42));
     if (!page) return '';
