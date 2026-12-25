@@ -1,8 +1,8 @@
-//! As consequências (tarefa 143): o motor dá, na mesma intenção, eventos que vêm por causa do primeiro. São dois:
-//! o `esbarrou` (a rota ou o Tick em que a peça de um jogador parou no que o grupo não via) e a `ordem` convertida (a
-//! de seguir, ou de ir de encontro, cujo alvo saiu da vista e que virou a ida à marca). O desfazer é sempre do último
-//! evento: para desfazer o que os causou, eles saem antes. O registro os mostra debaixo da causa, e o Desfazer diz o
-//! que vai sair.
+//! As consequências (tarefa 143): o motor dá, na mesma intenção, eventos que vêm por causa do primeiro. São três:
+//! o `esbarrou` (a rota ou o Tick em que a peça de um jogador parou no que o grupo não via), o `esbarroes_omitidos`
+//! (quantos `esbarrou` do Tick não couberam) e a `ordem` convertida (a de seguir, ou de ir de encontro, cujo alvo saiu
+//! da vista e que virou a ida à marca). O desfazer é sempre do último evento: para desfazer o que os causou, eles saem
+//! antes. O registro os mostra debaixo da causa, e o Desfazer diz o que vai sair.
 //!
 //! O evento não diz de que intenção veio: a causa sai do histórico, pelas regras do motor (CONTRACTS, `board`, fatia
 //! c4 do ADR 0018).
@@ -92,6 +92,12 @@ impl Table {
             // o Tick: a peça tinha ordem nele
             (EventKind::Bumped { piece, .. }, EventKind::TickClosed { .. }) => {
                 self.before(c)?.orders().contains(*piece).then_some(None)
+            }
+            // a conta dos que não couberam: fecha a lista dos `esbarrou` do Tick
+            (EventKind::BumpsOmitted { .. }, EventKind::TickClosed { .. }) => {
+                let list = self.log.get(c + 1..i)?;
+                let bumps = |e: &Event| matches!(e.kind, EventKind::Bumped { .. });
+                list.iter().all(bumps).then_some(None)
             }
             (EventKind::Ordered { piece, order }, k) if may_hide(k) => {
                 converted(&self.before(c)?, *piece, order).map(Some)
@@ -288,10 +294,7 @@ mod tests {
             };
             let seq = go(&mut t, &f, &again)[0];
             assert_eq!(t.link(seq), None, "{dest:?} {speed}");
-            assert_eq!(
-                t.line(seq),
-                ("Peça 1 com ordem, só para este Tick.".to_owned(), false)
-            );
+            assert_eq!(t.line(seq), ("Peça 1 com ordem.".to_owned(), false));
         }
         // a ordem de ir aonde o alvo está, depois de um evento que não tira ninguém da vista: foi dada por alguém
         let (mut t, f) = at(45);
@@ -454,7 +457,7 @@ mod tests {
         assert_eq!(
             t.undo_preview(),
             (
-                "Desfaz o evento 30: Tick 2 fechado: 1 peça(s) andaram.".to_owned(),
+                "Desfaz o evento 30: Tick 2 fechado: 2 peça(s) andaram.".to_owned(),
                 true
             )
         );
@@ -466,6 +469,68 @@ mod tests {
         go(&mut t, &f, &undo_intent(28));
         assert_eq!(t.last_valid(), Some(27));
         assert_eq!(t.hash_text(), f.hash_text());
+    }
+
+    /// O Tick cheio: o `tick`, o `esbarrou` e, no fim, o `esbarroes_omitidos`, que também é do Tick. O desfazer vai em
+    /// cadeia, pelo motor de verdade: a conta, o esbarrou e o Tick.
+    #[test]
+    fn the_omitted_bumps_belong_to_the_tick_and_are_undone_first() {
+        let omitted = |seq| {
+            let kind = EventKind::BumpsOmitted { count: 36 };
+            Event {
+                v: kind.version(),
+                seq,
+                kind,
+            }
+        };
+        let log = log_through(47);
+        let log = format!(
+            r#"{},{{"v":2,"seq":32,"tipo":"esbarroes_omitidos","quantos":36}}]"#,
+            log.trim_end().strip_suffix(']').unwrap()
+        );
+        let mut t = Table::open(&map(), Mode::Pgr, &log).unwrap();
+        let f = FakeServer::new(&map(), Mode::Pgr, &log).unwrap();
+        let tick = Link {
+            cause: 30,
+            target: None,
+        };
+        assert_eq!((t.link(31), t.link(32)), (Some(tick), Some(tick)));
+        assert_eq!(
+            t.line(32),
+            (
+                "Por causa disso: esbarrões deste Tick fora da lista: 36.".to_owned(),
+                true
+            )
+        );
+        assert_eq!(
+            t.not_last_line(30),
+            "Recusado: desfaça antes: o evento 32 (esbarrões deste Tick fora da lista: 36), depois o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300))."
+        );
+        assert_eq!(
+            t.undo_preview().0,
+            "Desfaz o evento 32: Esbarrões deste Tick fora da lista: 36. Ele veio por causa do evento 30, que se desfaz depois."
+        );
+        for (seq, left) in [(32, 31), (31, 30), (30, 29)] {
+            go(&mut t, &f, &undo_intent(seq));
+            assert_eq!(t.last_valid(), Some(left));
+            assert_eq!(t.hash_text(), f.hash_text());
+        }
+        // sem o Tick logo antes da lista, ela não é dele: outra ordem no meio, ou nenhum Tick
+        let (mut t, f) = at(47);
+        let by_hand = Intent::Order {
+            piece: 1,
+            order: Order::GoTo {
+                dest: Point::new(300, 310).unwrap(),
+                speed: 100,
+                jump: false,
+            },
+        };
+        go(&mut t, &f, &by_hand);
+        t.take(&[omitted(t.seq() + 1)]).unwrap();
+        assert_eq!(t.link(t.seq()), None);
+        let (mut t, _) = at(43);
+        t.take(&[omitted(t.seq() + 1)]).unwrap();
+        assert_eq!(t.link(t.seq()), None);
     }
 
     /// A recusa do motor vira o que desfazer antes, do mais novo ao mais velho.
@@ -486,7 +551,7 @@ mod tests {
         );
         assert_eq!(
             t.not_last_line(28),
-            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300)), depois o evento 30 (tick 2 fechado: 1 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
+            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300)), depois o evento 30 (tick 2 fechado: 2 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
         );
         assert!(
             t.not_last_line(26).ends_with(", e mais 2."),

@@ -22,7 +22,7 @@
 //   revelar         o Mestre revela a porta secreta à vista do grupo: o mapa novo chega antes do lote e entra com ele; e o mapa
 //                   que se perde: a tela fica no desenho de antes, sem aceitar gesto, até o banco trazer o mapa;
 //   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
-//                   encontro; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
+//                   encontro, e parar pelo botão da peça escolhida; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
 //                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
 //   encerrado       o Mestre encerra o combate: o aviso, e nenhum gesto vale; reabre, e valem de novo; o último lote chega depois
 //                   do aviso, e a tela o busca antes de se fechar; o aviso que se perde: a recusa leva a tela a conferir; e
@@ -56,6 +56,11 @@ export function openedAt(step, extra = {}) {
   const { mapa } = read('mapa-jogadores/47.json').resposta;
   return { aseq: 12, nseq: 0, vista: JSON.stringify(vista), hash_visao, aparencias: [], mapa: { m: 1, a: 0, t: JSON.stringify(mapa) }, eu: 7, ...extra };
 }
+
+/** O que se diz quando a mesa manda algo que a página não conhece; no aviso, o botão vem junto. */
+const OLD_PAGE = 'Esta página é mais antiga que a mesa: recarregue para continuar.';
+/** A mesma resposta de um servidor mais novo que a página: a vista traz um campo que ela não tem. */
+const newerThan = (reply) => ({ ...reply, vista: JSON.stringify({ ...JSON.parse(reply.vista), novidade: true }) });
 
 const installed = new WeakMap();
 // O servidor de contas falso é um só para todas as abas, e a prova da página `personagem/` registra uma rota que responde 204
@@ -323,6 +328,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const tick = JSON.parse(withMark.vista).marcas[0].tick;
     if (marks[0] !== `Desconhecido: visto por último no Tick ${tick}` || JSON.stringify(label) !== JSON.stringify(marks)) problem(`as marcas: ${JSON.stringify([marks, label])}`);
     const pkgs = [...new Set(wasm)].sort();
+    // a cola e o WebAssembly pedidos com a versão do conteúdo: o navegador não usa o pacote de antes da publicação
+    const versions = await page.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_jogador(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
+    if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_jogador_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}`);
     return `${s.pecas.length} peças`;
   }
@@ -337,6 +345,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       ['o que não começou', `?id=${id(1)}`, [{ ...good, vista: null }], 'O combate ainda não começou.', 1],
       ['sem o mapa', `?id=${id(2)}`, [{ ...good, mapa: null }], 'O combate ainda não começou.', 1],
       ['a sessão recusada', `?id=${id(3)}`, [{ status: 401, json: {} }], 'O combate não abriu: a sessão acabou ou não vale mais, entre de novo.', 1],
+      ['a vista com o que a página não conhece', `?id=${id(5)}`, [newerThan(good)], `${OLD_PAGE}Recarregar`, 1],
+      ['a vista cortada', `?id=${id(6)}`, [{ ...good, vista: good.vista.slice(0, 40) }], 'O combate não abriu: a vista não abre: JSON malformado no byte 40.', 1],
       ['o hash que não casa', `?id=${id(4)}`, [{ ...good, hash_visao: '0000000000000000' }], 'O combate não abriu: o que o servidor mandou não bate com o que ele guardou. Recarregue a página.', 2],
     ];
     for (const [why, query, replies, want, calls] of cases) {
@@ -488,7 +498,39 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!ok) return '';
     if (!(await wait(async () => (await note(page)) === 'Sem tempo real: a mesa confere a cada 30 s.'))) problem(`sem canal, o aviso é ${JSON.stringify(await note(page))}`);
     await reach(page, c.push(45), 'sem canal');
-    return 'quatro combates';
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // a mesa ficou mais nova que a página: o aviso diz isso, a rede que cai depois não o tira, e a tela em dia tira
+    ({ c, page, ok } = await fresh(4, 44, { fast: true }));
+    if (!ok || !(await live(page, c))) return '';
+    const old = () => page.eval("document.getElementById('jogador-aviso').hasAttribute('data-antiga')");
+    c.replies.splice(0, c.replies.length, newerThan(openedAt(44)));
+    // o banco não tem os lotes que faltam: toda pergunta manda abrir de novo, até a página ler
+    const held = c.aseq;
+    c.aseq -= 1;
+    if (!(await wait(async () => (await notice(page)) === `${OLD_PAGE}Recarregar`))) problem(`a página antiga: o aviso é ${JSON.stringify(await notice(page))}`);
+    // no telefone, com a página rolada até o tabuleiro, o aviso cabe na janela
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await sleep(200);
+    const box = await page.eval("(() => { const r = document.getElementById('jogador-aviso').getBoundingClientRect(); return { x: r.left, y: r.top, ate: [r.right, r.bottom], janela: [innerWidth, innerHeight], rolada: scrollY }; })()");
+    if (!box.rolada || box.x < 0 || Math.abs(box.y - 64) > 1 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso não fica no alto da janela: ${JSON.stringify(box)}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    if ((await note(page)) !== null) problem(`a página antiga: dois avisos, ${JSON.stringify(await note(page))}`);
+    // nenhum gesto sai depois do aviso, e a tela repete a frase
+    const mine = (await state(page)).pecas.find((p) => p.minha);
+    await tap(page, await seekPiece(page, mine.id));
+    await press(page, 'virar');
+    await tap(page, await seekGoal(page, `tela(${mine.pos[0] - 100}, ${mine.pos[1]})`));
+    if (!(await wait(async () => (await said(page)) === OLD_PAGE)) || c.plays.length) problem(`o gesto na página antiga: ${c.plays.length} pedidos, e a tela diz ${JSON.stringify(await said(page))}`);
+    c.faults.push(...Array(200).fill('network'));
+    if (!(await wait(async () => (await note(page)) === 'O combate não está em dia: sem conexão com a mesa.'))) problem(`sem rede, o aviso é ${JSON.stringify(await note(page))}`);
+    if (!(await old())) problem('a rede que caiu tirou o aviso da página antiga');
+    c.replies.splice(0, c.replies.length, openedAt(44));
+    c.aseq = held;
+    c.faults.length = 0;
+    if (!(await wait(async () => !(await old()) && (await notice(page)) === null))) problem('a tela em dia ainda diz que é antiga');
+    return 'cinco combates';
   }
 
   if (viewer === 'revelar') {
@@ -627,7 +669,23 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!(await wait(() => c.plays.length === 1)) || JSON.parse(c.plays[0].body).ordem?.tipo !== 'caminho') problem(`a ordem do Tick: ${c.plays[0]?.body}`);
     c.rename([]);
     c.push(45);
+    const view45 = JSON.parse(openedAt(45).vista);
     if (!(await wait(async () => !(await state(page)).esperando))) problem('a ordem ficou esperando');
+    // a ordem que chegou aparece na peça, e o botão de parar dela manda o caminho vazio
+    const ordered = view45.pecas.filter((p) => p.ordem).map((p) => p.peca);
+    // o botão ganha o lugar no quadro seguinte
+    await frame(page);
+    s = await state(page);
+    if (!ordered.length || JSON.stringify(s.ordens) !== JSON.stringify(ordered)) problem(`as ordens na tela: ${JSON.stringify([s.ordens, ordered])}`);
+    const stopAt = await page.eval(`(() => { const b = document.querySelector('[data-parar="${ordered[0]}"]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
+    if (!stopAt) problem('o botão de parar não está à mão');
+    else {
+      const n = c.plays.length;
+      await tap(page, stopAt);
+      const stop = (await wait(() => c.plays.length === n + 1)) ? JSON.parse(c.plays[n].body) : null;
+      if (stop?.peca !== ordered[0] || stop.ordem?.tipo !== 'caminho' || stop.ordem.pontos.length !== 0) problem(`parar a peça: ${JSON.stringify(stop)}`);
+      if (!(await wait(async () => !(await state(page)).esperando, 8000))) problem('parar: a tela ficou presa esperando');
+    }
     for (const [button, kind] of [['seguir', 'seguir'], ['encontro', 'encontro']]) {
       const n = c.plays.length;
       await tap(page, await seekPiece(page, foe.peca));

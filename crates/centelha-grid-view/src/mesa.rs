@@ -17,17 +17,20 @@ use std::pin::Pin;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, replay, undo, validate,
+    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay, undo,
+    validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
 use centelha_grid::map::DoorState;
 use centelha_grid::map::Map;
+use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
 use crate::combat::{self, capital, comma, ids_of, shown_name};
 use crate::scene::{Art, Scene};
+use crate::unread::Unread;
 
 mod act;
 #[cfg(any(test, feature = "prova"))]
@@ -89,11 +92,11 @@ pub struct Table {
 
 impl Table {
     /// O combate pelo mapa do Mestre e pela lista dos eventos desde o combate novo (`[...]`, a do `eventos_desde`):
-    /// o `replay` do motor. A recusa volta em texto.
-    pub fn open(map_json: &str, mode: Mode, log_json: &str) -> Result<Self, String> {
-        let map = Map::from_json(map_json).map_err(|e| format!("o mapa não abre: {e}"))?;
+    /// o `replay` do motor.
+    pub fn open(map_json: &str, mode: Mode, log_json: &str) -> Result<Self, Unread> {
+        let map = Map::from_json(map_json).map_err(|e| Unread::map(&e))?;
         let log =
-            wire::log_from_json(log_json).map_err(|e| format!("os eventos não abrem: {e}"))?;
+            wire::log_from_json(log_json).map_err(|e| Unread::wire("os eventos não abrem", e))?;
         let base = Board::new(&map, mode);
         let board = replay(&base, &map, &log).map_err(|e| format!("os eventos não casam: {e}"))?;
         Ok(Self {
@@ -290,8 +293,8 @@ impl Table {
     /// histórico), sem mudar nada.
     pub fn preview(&self, intent: &Intent) -> Result<Vec<Event>, Refusal> {
         match intent {
-            Intent::Undo { seq } => {
-                undo(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| vec![e])
+            Intent::Undo { seq, until } => {
+                undo(&self.base, &self.map, Role::Master, &self.log, *seq, *until).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
@@ -322,21 +325,23 @@ pub enum Fed {
     Applied(usize),
     /// A tela espera uma resposta ou anima: quem trouxe os eventos tenta de novo daqui a pouco.
     Busy,
+    /// A mesa mandou o que esta página não conhece: ela é mais antiga.
+    Old,
     /// Os eventos não casam com o estado da tela (faltam eventos no meio, ou o motor não os aceita).
     Failed,
 }
 
 /// Os eventos de uma lista de textos (um evento cada), pela leitura estrita do motor.
-pub fn read_events(texts: &[String]) -> Result<Vec<Event>, String> {
+pub fn read_events(texts: &[String]) -> Result<Vec<Event>, Unread> {
     texts
         .iter()
-        .map(|t| wire::event_from_json(t).map_err(|e| format!("um evento não abre: {e}")))
+        .map(|t| wire::event_from_json(t).map_err(|e| Unread::wire("um evento não abre", e)))
         .collect()
 }
 
 /// Lê o corpo da resposta da função (`{"eventos":[...],"hash","seq"}` ou `{"recusa","frase"}`; o `{"erro","frase"}`
 /// do motor conta como recusa). Os eventos passam pela leitura estrita do motor.
-pub fn read_reply(text: &str) -> Result<Reply, String> {
+pub fn read_reply(text: &str) -> Result<Reply, Unread> {
     let fields = object_fields(text).ok_or("a resposta não é um objeto JSON")?;
     let get = |k: &str| fields.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
     let string = |k: &str| get(k).and_then(json_string);
@@ -537,6 +542,16 @@ fn json_string(v: &str) -> Option<String> {
 /// A resposta que ainda vai chegar: o corpo da resposta da função, ou o erro de transporte em texto.
 pub type Pending = Pin<Box<dyn Future<Output = Result<String, String>>>>;
 
+/// As linhas do registro que dizem por que o gesto não saiu.
+pub const CLOSED: &str = "O combate está encerrado: nada se grava nele até reabrir.";
+pub const BUSY: &str = "A mesa ainda está respondendo: espere um instante e faça de novo.";
+
+/// Por que nenhum gesto sai agora, se é o caso. `stuck`: o que só recarregar resolve (a página antiga, o estado que não bate).
+/// Vem antes de tudo: a intenção de antes pode ter valido sem a tela saber, e outra a repetiria.
+pub fn held(stuck: Option<&'static str>, closed: bool, busy: bool) -> Option<&'static str> {
+    stuck.or(closed.then_some(CLOSED)).or(busy.then_some(BUSY))
+}
+
 /// O transporte da mesa: manda a intenção (o texto exato, byte a byte, e o identificador do cliente, que faz a
 /// repetição devolver a mesma resposta) e recebe o corpo da resposta. O servidor de mentira das provas responde no navegador; o
 /// transporte de verdade fala com a função `mesa-intencao`.
@@ -607,6 +622,7 @@ pub fn body(p: &NewPiece) -> Option<Piece> {
         owner: p.owner,
         pace: PACE,
         key: Some(KEY),
+        swarm: None,
     })
 }
 
@@ -639,7 +655,7 @@ pub fn close_tick_intent() -> Intent {
 }
 
 pub fn undo_intent(seq: u64) -> Intent {
-    Intent::Undo { seq }
+    Intent::Undo { seq, until: None }
 }
 
 /// A recusa da peça nova cujo dono não é jogador da mesa. É da função do servidor, e não do motor.
@@ -650,7 +666,7 @@ pub const NOT_LAST: &str = "nao_e_o_ultimo";
 /// O evento que a intenção pede para desfazer, se ela é o desfazer.
 pub fn undo_target(intent: &str) -> Option<u64> {
     match wire::intent_from_json(intent) {
-        Ok(Intent::Undo { seq }) => Some(seq),
+        Ok(Intent::Undo { seq, .. }) => Some(seq),
         _ => None,
     }
 }
@@ -727,7 +743,7 @@ pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
                     EventKind::Ordered { piece, .. } if i > 0 => {
                         format!("A peça {piece} perde o alvo de vista e vai até a marca.")
                     }
-                    EventKind::Ordered { .. } => "ordem para este Tick".to_owned(),
+                    EventKind::Ordered { .. } => "clique para dar a ordem".to_owned(),
                     other => event_line(other),
                 })
                 .collect::<Vec<_>>()
@@ -768,6 +784,95 @@ fn door_word(s: DoorState) -> &'static str {
     }
 }
 
+/// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
+/// vista. Sem ordem que siga, nenhuma.
+pub fn going_lines(k: &EventKind) -> Vec<String> {
+    let EventKind::TickClosed { more, .. } = k else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    let ids: Vec<String> = more.going.iter().map(|g| g.piece().to_string()).collect();
+    match &ids[..] {
+        [] => {}
+        [one] => lines.push(format!("Segue com a ordem: peça {one}.")),
+        [rest @ .., last] if ids.len() <= GOING_NAMED => lines.push(format!(
+            "Seguem com a ordem: peças {} e {last}.",
+            rest.join(", ")
+        )),
+        _ => lines.push(format!("Seguem com a ordem: {} peças.", ids.len())),
+    }
+    for g in &more.going {
+        if let Going::ToMark { piece, mark } = g {
+            lines.push(format!(
+                "A peça {piece} perdeu o alvo de vista e vai até onde o viu, em ({}, {}).",
+                mark.x(),
+                mark.y()
+            ));
+        }
+    }
+    lines
+}
+
+/// A mudança de uma porta, no registro.
+fn door_line(wall: usize, state: DoorState, revealed: bool) -> String {
+    let shown = if revealed {
+        ", revelada aos jogadores"
+    } else {
+        ""
+    };
+    format!("Porta do muro {wall} {}{shown}.", door_word(state))
+}
+
+/// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, e as que
+/// mudaram.
+pub fn door_lines(k: &EventKind) -> Vec<String> {
+    let EventKind::TickClosed { more, .. } = k else {
+        return Vec::new();
+    };
+    let users = more
+        .users
+        .iter()
+        .map(|id| format!("A peça {id} chegou à porta: a ação começa no Tick seguinte."));
+    let doors = more
+        .doors
+        .iter()
+        .map(|&(wall, state, revealed)| door_line(wall, state, revealed));
+    users.chain(doors).collect()
+}
+
+/// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
+/// porta depressa, e a peça sobre a qual uma porta se fechou. O que vem depois, quem mestra decide.
+pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
+    let EventKind::TickClosed { more, .. } = k else {
+        return Vec::new();
+    };
+    let noise = more.noise.iter().map(|&(wall, id)| {
+        let text = format!(
+            "Aviso: a peça {id} fechou depressa a porta do muro {wall}, com barulho. Os jogadores não recebem nada: decida quem ouviu."
+        );
+        (text, id)
+    });
+    let in_gap = more.in_gap.iter().map(|&(wall, id)| {
+        let text = format!(
+            "Aviso: a porta do muro {wall} se fechou com a peça {id} no vão. Os jogadores não recebem nada: decida o que acontece."
+        );
+        (text, id)
+    });
+    noise.chain(in_gap).collect()
+}
+
+/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer pode ter desfeito uma mudança.
+pub fn doors_changed(k: &EventKind) -> bool {
+    match k {
+        EventKind::Door { .. } | EventKind::Reverted { .. } => true,
+        EventKind::TickClosed { more, .. } => !more.doors.is_empty(),
+        _ => false,
+    }
+}
+
+/// Até quantas peças a linha das ordens que seguem diz uma a uma.
+const GOING_NAMED: usize = 12;
+
 /// A linha do registro de um evento.
 pub fn event_line(k: &EventKind) -> String {
     match k {
@@ -786,14 +891,7 @@ pub fn event_line(k: &EventKind) -> String {
             wall,
             state,
             revealed,
-        } => {
-            let shown = if *revealed {
-                ", revelada aos jogadores"
-            } else {
-                ""
-            };
-            format!("Porta do muro {wall} {}{shown}.", door_word(*state))
-        }
+        } => door_line(*wall, *state, *revealed),
         EventKind::Entered { entries } => {
             let list = entries
                 .iter()
@@ -802,7 +900,11 @@ pub fn event_line(k: &EventKind) -> String {
                 .join(", ");
             format!("Na luta: {list}.")
         }
-        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem, só para este Tick."),
+        EventKind::Ordered {
+            piece,
+            order: Order::GoAlong { path, .. },
+        } if path.is_empty() => format!("Peça {piece} parada: não tem mais ordem."),
+        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem."),
         EventKind::TickClosed {
             tick,
             positions,
@@ -854,13 +956,15 @@ pub fn event_line(k: &EventKind) -> String {
                 }
             }
         }
+        EventKind::BumpsOmitted { count } => {
+            format!("Esbarrões deste Tick fora da lista: {count}.")
+        }
     }
 }
 
 #[cfg(test)]
-pub(super) mod tests {
+pub(crate) mod tests {
     use super::*;
-    use centelha_grid::tick::Order;
 
     const DIR: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -888,7 +992,7 @@ pub(super) mod tests {
     }
 
     /// Os eventos das respostas até o passo `upto` (incluído), em lista JSON.
-    pub(super) fn log_through(upto: usize) -> String {
+    pub(crate) fn log_through(upto: usize) -> String {
         let texts: Vec<String> = steps()
             .iter()
             .map(|(n, _)| read(&format!("cenario/{n}")))
@@ -897,7 +1001,7 @@ pub(super) mod tests {
         step_log(&refs, upto).unwrap()
     }
 
-    pub(super) fn map() -> String {
+    pub(crate) fn map() -> String {
         read("mapa.json")
     }
 
@@ -911,6 +1015,20 @@ pub(super) mod tests {
         match f.as_mut().poll(&mut cx) {
             std::task::Poll::Ready(v) => v,
             std::task::Poll::Pending => panic!("o transporte falso não respondeu na hora"),
+        }
+    }
+
+    /// O que só recarregar resolve segura todo gesto, e vem antes do resto: ele não passa quando a mesa responde ou reabre.
+    #[test]
+    fn nothing_leaves_a_screen_that_only_a_reload_fixes() {
+        use crate::unread::{APART, OLD_PAGE};
+        assert_eq!(held(None, false, false), None);
+        assert_eq!(held(None, false, true), Some(BUSY));
+        assert_eq!(held(None, true, true), Some(CLOSED));
+        for why in [OLD_PAGE, APART] {
+            for (closed, busy) in [(false, false), (true, false), (false, true), (true, true)] {
+                assert_eq!(held(Some(why), closed, busy), Some(why));
+            }
         }
     }
 
@@ -1190,6 +1308,42 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_preview_of_the_block_undoes_the_tick_and_its_bumps() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
+        let tick = t.preview(&close_tick_intent()).unwrap();
+        t.take(&tick).unwrap();
+        let pos = t.board().pieces().get(1).unwrap().pos;
+        let other = *t
+            .board()
+            .pieces()
+            .iter()
+            .find(|(id, _)| **id != 1)
+            .unwrap()
+            .0;
+        let bump = |seq| {
+            let kind = EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(other),
+                pos,
+            };
+            let v = kind.version();
+            Event { v, seq, kind }
+        };
+        t.take(&[bump(11), bump(12)]).unwrap();
+        let undo = |until| t.preview(&Intent::Undo { seq: 10, until });
+        assert_eq!(undo(None), Err(Refusal::NotLast));
+        let back = undo(Some(12)).unwrap();
+        let of = |e: &Event| match e.kind {
+            EventKind::Reverted { seq } => (e.seq, seq),
+            _ => (e.seq, 0),
+        };
+        let all: Vec<(u64, u64)> = back.iter().map(of).collect();
+        assert_eq!(all, [(13, 12), (14, 11), (15, 10)]);
+        t.take(&back).unwrap();
+        assert_eq!(t.last_valid(), Some(9));
+    }
+
+    #[test]
     fn the_events_that_arrive_twice_or_out_of_order_do_not_enter_twice() {
         let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
         assert_eq!(t.seq(), 9);
@@ -1318,6 +1472,21 @@ pub(super) mod tests {
             all[6],
             "Na luta: peça 1 no Tick 1, peça 2 no Tick 2, peça 3 no Tick 1."
         );
+        let ordered = |path: Vec<Point>| {
+            event_line(&EventKind::Ordered {
+                piece: 3,
+                order: Order::GoAlong {
+                    path,
+                    speed: 100,
+                    jump: false,
+                },
+            })
+        };
+        assert_eq!(ordered(vec![]), "Peça 3 parada: não tem mais ordem.");
+        assert_eq!(
+            ordered(vec![Point::new(300, 200).unwrap()]),
+            "Peça 3 com ordem."
+        );
         assert_eq!(
             refusal_line("a peça já está escondida"),
             "Recusado: a peça já está escondida."
@@ -1423,7 +1592,7 @@ pub(super) mod tests {
         assert!(matches!(order, Intent::Order { .. }));
         assert_eq!(
             preview_text(&t.preview(&order)),
-            ("Ordem para este Tick".to_owned(), true)
+            ("Clique para dar a ordem".to_owned(), true)
         );
         let seq = t.last_valid().unwrap();
         let what = event_line(&t.log().iter().find(|e| e.seq == seq).unwrap().kind);
@@ -1473,6 +1642,10 @@ pub(super) mod tests {
         assert_eq!(
             event_line(&w),
             "A peça 2 esbarrou na porta do muro 6 e parou em (230, 55)."
+        );
+        assert_eq!(
+            event_line(&EventKind::BumpsOmitted { count: 237 }),
+            "Esbarrões deste Tick fora da lista: 237."
         );
     }
 }

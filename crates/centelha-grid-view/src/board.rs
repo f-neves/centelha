@@ -39,6 +39,9 @@ use crate::scene::{STEP_CM, Scene, TOKEN_R_CM, dist_to_segment};
 
 /// O lado da célula da busca, em centímetros.
 pub const CELL_CM: i32 = 10;
+/// A folga dos trechos esticados da rota, em cm. A ordem que segue por vários Ticks recomeça do centímetro inteiro em
+/// que a peça parou, fora da reta por até uns centímetros: rente a um canto, o que falta do trecho bateria nele.
+const SLACK_CM: i32 = 2;
 /// A folga da busca além do que o motor pede, em centímetros.
 const MARGIN_CM: f32 = 3.0;
 /// Perto do começo e do fim (até esta distância, em cm), a busca passa por células apertadas: a peça pode estar
@@ -483,6 +486,11 @@ impl Board {
 
     /// O caminho da peça `mover` até `goal`: a busca, o esticar e a conferência do motor.
     pub fn route(&self, scene: &Scene, mover: usize, goal: Point) -> Option<Route> {
+        self.route_slack(scene, mover, goal, SLACK_CM)
+    }
+
+    /// A [`Board::route`] com `slack` cm de folga nos trechos esticados.
+    fn route_slack(&self, scene: &Scene, mover: usize, goal: Point, slack: i32) -> Option<Route> {
         let piece = scene.pieces.get(mover)?;
         let start = point(piece.cm)?;
         let body = (piece.tall_cm, piece.support);
@@ -529,7 +537,13 @@ impl Board {
                     }
                 }
                 raw.push(goal);
-                self.stretch(&raw, &tokens, body)
+                let loose = self.stretched(&raw, &tokens, body, slack);
+                // sem rota com a folga, vale a sem ela
+                if slack > 0 && self.check(&loose, &tokens, body).is_err() {
+                    self.stretched(&raw, &tokens, body, 0)
+                } else {
+                    loose
+                }
             }
             // Sem rota pela grade (a folga dela é maior que a do motor): a linha reta, se o motor aceitar, antes
             // de dizer que não há caminho. Se a reta só para no degrau, na descida ou no paredão, a régua diz isso.
@@ -714,22 +728,37 @@ impl Board {
         None
     }
 
-    /// Estica o caminho da grade: de cada ponto fixo, segue o mais longe que o motor aceita em linha reta sem
-    /// custar mais que os trechos que o atalho troca.
-    fn stretch(&self, raw: &[Point], tokens: &[Shape], body: (i32, Support)) -> Vec<Point> {
+    /// Estica o caminho da grade: de cada ponto fixo, segue o mais longe que o motor aceita em linha reta, com `slack`
+    /// cm de folga, sem custar mais que os trechos que o atalho troca. Por um lugar justo demais para a folga (um vão da
+    /// largura da peça), o atalho passa sem ela.
+    fn stretched(
+        &self,
+        raw: &[Point],
+        tokens: &[Shape],
+        body: (i32, Support),
+        slack: i32,
+    ) -> Vec<Point> {
         if raw.len() <= 2 {
             return raw.to_vec();
         }
         // O custo acumulado pelos trechos da grade (um trecho que o motor recusa pesa muito).
         let mut acc = Vec::with_capacity(raw.len());
         acc.push(0_u64);
+        // e quantos trechos da grade não têm a folga: o atalho por cima deles também não precisa dela
+        let mut tight = vec![0_usize];
+        let loose = |line: &[Point]| {
+            slack == 0 || check_path(TOKEN_R_CM + slack, line, &self.walls, tokens, &[]).is_ok()
+        };
         for pair in raw.windows(2) {
+            tight.push(tight[tight.len() - 1] + usize::from(!loose(pair)));
             let c = self.check(pair, tokens, body).map_or(u64::MAX / 4, |c| c.0);
             acc.push(acc[acc.len() - 1].saturating_add(c));
         }
         let fits = |a: usize, b: usize| {
-            self.check(&[raw[a], raw[b]], tokens, body)
+            let line = [raw[a], raw[b]];
+            self.check(&line, tokens, body)
                 .is_ok_and(|c| c.0 <= acc[b] - acc[a])
+                && (tight[b] > tight[a] || loose(&line))
         };
         let mut out = vec![raw[0]];
         let mut anchor = 0;
@@ -1005,6 +1034,124 @@ mod tests {
                 s.pieces[i].cm
             );
         }
+    }
+
+    /// Anda a rota em Ticks de `step` cm, recomeçando do centímetro inteiro em que parou: `false` se o que falta de um
+    /// trecho passa a bater.
+    fn walks(b: &Board, route: &[Point], step: f64) -> bool {
+        let f = |q: Point| (f64::from(q.x()), f64::from(q.y()));
+        let (mut at, mut next, mut left) = (route[0], 1, step);
+        while next < route.len() {
+            if b.check(&[at, route[next]], &[], BIPED).is_err() {
+                return false;
+            }
+            let ((x, y), (u, v)) = (f(at), f(route[next]));
+            let long = (u - x).hypot(v - y);
+            if long <= left {
+                left -= long;
+                at = route[next];
+                next += 1;
+            } else {
+                let k = left / long;
+                let on = |a: f64, b: f64| libm::round(a + (b - a) * k) as i32;
+                at = p(on(x, u), on(y, v));
+                left = step;
+            }
+        }
+        true
+    }
+
+    /// As rotas com dobra se andam em vários Ticks sem bater num canto. Sem a folga, umas 7 em cada 100 batiam.
+    #[test]
+    fn the_route_holds_when_walked_tick_after_tick() {
+        let mut s = scene(30);
+        s.pieces.truncate(1);
+        let b = Board::new(&s);
+        let (w, h) = ((s.width * 100.0) as i32, (s.height * 100.0) as i32);
+        let mut seed = 7_i64;
+        let mut die = |n: i32| {
+            seed = seed * 48_271 % 2_147_483_647;
+            (seed % i64::from(n)) as i32
+        };
+        let mut bent = 0;
+        for _ in 0..400 {
+            let (start, goal) = (p(die(w), die(h)), p(die(w), die(h)));
+            if b.check(&[start, start], &[], BIPED).is_err() {
+                continue;
+            }
+            s.pieces[0].cm = (start.x(), start.y());
+            let step = 250.0 - f64::from(die(150));
+            let Some(r) = b.route(&s, 0, goal) else {
+                continue;
+            };
+            if !matches!(r.outcome, Outcome::Ok | Outcome::Over) || r.points.len() < 3 {
+                continue;
+            }
+            bent += 1;
+            assert!(walks(&b, &r.points, step), "{:?} de {step} cm", r.points);
+        }
+        assert!(bent > 40, "{bent} rotas com dobra");
+    }
+
+    /// A folga não fecha passagem: por um vão da largura exata da peça até 4 cm a mais, numa parede fina e num corredor de
+    /// 3 m, há rota com ela sempre que há sem ela, e custa quase o mesmo. E o custo dito é o que o motor cobra dos pontos
+    /// da rota, que são os que a página manda.
+    #[test]
+    fn the_slack_closes_no_passage() {
+        let mut s = scene(30);
+        s.pieces.truncate(1);
+        s.ledges.clear();
+        s.difficult.clear();
+        let wall = s.walls[0];
+        let m = |v: i32| v as f32 / 100.0;
+        let bar = |a: (i32, i32), b: (i32, i32)| crate::scene::Wall {
+            a: (m(a.0), m(a.1)),
+            b: (m(b.0), m(b.1)),
+            thickness: 0.0,
+            ..wall
+        };
+        let good = |r: &Route| matches!(r.outcome, Outcome::Ok | Outcome::Over);
+        let mut through = 0;
+        for (thick, slant, off) in [10, 300]
+            .into_iter()
+            .flat_map(|t| [(t, 0, 0), (t, 0, 5), (t, 7, 1), (t, 30, 3), (t, 100, 8)])
+        {
+            for gap in 2 * TOKEN_R_CM..=2 * TOKEN_R_CM + 4 {
+                let (x, y) = (800, 600 + off);
+                let (far, low) = (x + thick, y + slant);
+                s.walls = vec![
+                    bar((x, 0), (x, y)),
+                    bar((x, y), (far, low)),
+                    bar((far, 0), (far, low)),
+                    bar((x, y + gap), (x, 2000)),
+                    bar((x, y + gap), (far, low + gap)),
+                    bar((far, low + gap), (far, 2000)),
+                ];
+                let b = Board::new(&s);
+                for (from, to) in [
+                    ((735, y + 50), (far + 65, low + 50)),
+                    ((740, y + 52), (far + 200, 900)),
+                    ((400, 300), (far + 60, low + 51)),
+                    ((300, 1000), (far + 300, 300)),
+                    ((x + 20, y + 50), (far + 300, 300)),
+                ] {
+                    s.pieces[0].cm = from;
+                    let bare = b.route_slack(&s, 0, p(to.0, to.1), 0).filter(good);
+                    let r = b.route(&s, 0, p(to.0, to.1)).filter(good);
+                    assert_eq!(r.is_some(), bare.is_some(), "{thick} {gap} {from:?}");
+                    let (Some(r), Some(bare)) = (r, bare) else {
+                        continue;
+                    };
+                    through += 1;
+                    let paid = b.check(&r.points, &[], BIPED).ok().map(|c| c.0);
+                    assert_eq!(r.cost, paid, "{:?}", r.points);
+                    let (r, bare) = (r.cost.unwrap_or(0), bare.cost.unwrap_or(0));
+                    assert!(r <= bare + 10_000, "{r} e {bare}, em {gap} de {from:?}");
+                }
+            }
+        }
+        // de longe, a busca da grade já pedia 3 cm de cada lado: por estes vãos só há rota de perto ou em reta
+        assert!(through >= 30, "{through}");
     }
 
     #[test]

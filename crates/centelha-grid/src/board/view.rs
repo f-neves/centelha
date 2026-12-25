@@ -38,12 +38,13 @@
 use std::collections::BTreeSet;
 
 use super::{Board, Owner, Piece, intent::viewer, write_order};
-use crate::clock::{Mode, Pace, PieceClock};
+use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
 use crate::door::sees_gap_middle;
 use crate::geometry::{Dir, Point};
 use crate::ground::Support;
 use crate::hash::Canonical;
-use crate::map::{DoorState, Map};
+use crate::map::{DoorState, Map, Opening};
+use crate::path::{Wall, check_path};
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
@@ -76,8 +77,12 @@ pub struct Own {
     /// correndo, a Defesa até agir, a desistência, os centímetros pagos, a queda e a entrada); `None` fora dele.
     pub time: Option<PieceClock>,
     /// A ordem de movimento para o Tick, se há; a que mira uma peça fora do grupo e fora da vista não vai (como na
-    /// narração).
+    /// narração), nem a de caminho que cruza um muro do mapa dos jogadores; na peça de jogador, esta vai com o lugar da
+    /// própria peça como caminho.
     pub order: Option<Order>,
+    /// O raio do indivíduo, só no enxame ([`SeenPiece::swarm`]): por onde a peça passa. Fica nos campos do dono porque,
+    /// com o bestiário público, diria ao grupo qual é a criatura.
+    pub passes: Option<i32>,
 }
 
 /// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
@@ -101,6 +106,8 @@ pub struct SeenPiece {
     pub support: Support,
     /// Aliada do grupo (ADR 0018, item 15, fatia c3): o grupo sabe quem são os aliados que vê.
     pub ally: bool,
+    /// Enxame: o grupo sabe que é um, e não o raio do indivíduo.
+    pub swarm: bool,
     /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
@@ -161,6 +168,7 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
         phase: clock.phase(id),
         time: clock.piece(id).cloned(),
         order: board.orders().get(id).cloned(),
+        passes: p.swarm,
     }
 }
 
@@ -184,6 +192,7 @@ fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
         standing: p.standing,
         support,
         ally,
+        swarm: p.swarm.is_some(),
         own,
     }
 }
@@ -247,21 +256,72 @@ fn sighted_only(
     (pieces, party)
 }
 
+/// A porta da ordem e da ação da peça passa ao número do mapa dos jogadores, que o `number` dá. Numa secreta que o grupo não
+/// conhece, a peça aparece livre, sem a ação e sem ordem de andar: dizer que ela está numa porta já contaria a secreta. A de
+/// parar fica, porque vale em qualquer fase.
+fn door_numbers(own: &mut Own, clock: &Clock, number: impl Fn(usize) -> Option<usize>) {
+    if let Some(time) = own.time.as_mut()
+        && let Some(r) = time.running.as_mut()
+        && let ActionKind::Door { wall, .. } = &mut r.action.kind
+    {
+        if let Some(n) = number(*wall) {
+            *wall = n;
+        } else {
+            let (free, phase) = clock.without_action(time);
+            *time = free;
+            own.phase = Some(phase);
+            let stops = |o: &Order| matches!(o, Order::GoAlong { path, .. } if path.is_empty());
+            own.order = own.order.take().filter(stops);
+        }
+    }
+    if let Some(Order::Use { wall, .. }) = own.order.as_mut() {
+        match number(*wall) {
+            Some(n) => *wall = n,
+            None => own.order = None,
+        }
+    }
+}
+
 /// A vista da audiência no estado `board` (no mapa do Mestre, `map`), com a memória da vista anterior
 /// `previous` (veja o módulo). Sem a vista anterior, a vista sai sem memória.
 pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&View>) -> View {
-    let (players, _) = board.doors().players_map(map);
+    let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
     let (mut pieces, party) = sighted(board, &players, &states, audience);
     let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
-    // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui
+    // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui. Nem a de caminho que cruza um muro
+    // do mapa dele, que pode ser uma secreta; na peça de jogador fica só que ela tem ordem, para o dono poder pará-la
+    let mut solid = None;
+    // a porta do Mestre no mapa dos jogadores
+    let number = |wall: usize| {
+        let mut known = players.openings().iter().map(Opening::wall);
+        known.find(|&w| origin.get(w).is_some_and(|from| from[..] == [wall]))
+    };
     for q in &mut pieces {
-        if let Some(own) = q.own.as_mut()
-            && let Some(Order::Approach { target, .. } | Order::Follow { target, .. }) = own.order
-            && !seen.contains(&target)
-        {
-            own.order = None;
+        let Some(own) = q.own.as_mut() else { continue };
+        door_numbers(own, clock, number);
+        let Some(order) = &own.order else { continue };
+        let (line, speed) = match order {
+            Order::Approach { target, .. } | Order::Follow { target, .. } => {
+                if !seen.contains(target) {
+                    own.order = None;
+                }
+                continue;
+            }
+            Order::GoTo { dest, speed, .. } => (vec![q.pos, *dest], *speed),
+            Order::GoAlong { path, speed, .. } | Order::Use { path, speed, .. } => {
+                let line = std::iter::once(q.pos).chain(path.iter().copied());
+                (line.collect(), *speed)
+            }
+        };
+        if crosses(solid.get_or_insert_with(|| solid_walls(&players)), &line) {
+            let own_piece = matches!(own.owner, Owner::Player(_));
+            own.order = own_piece.then(|| Order::GoAlong {
+                path: vec![q.pos],
+                speed,
+                jump: false,
+            });
         }
     }
     let mut marks: Vec<LastSeen> = Vec::new();
@@ -321,6 +381,47 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         doors,
         marks,
     }
+}
+
+/// Os muros do mapa dos jogadores `players`, sem as portas e as janelas dele. A secreta que o grupo não conhece é um deles.
+pub fn solid_walls(players: &Map) -> Vec<Wall> {
+    let mut walls = players.walls().to_vec();
+    let mut open: Vec<usize> = players.openings().iter().map(|o| o.wall()).collect();
+    open.sort_unstable();
+    let mut at = 0;
+    walls.retain(|_| {
+        at += 1;
+        open.binary_search(&(at - 1)).is_err()
+    });
+    walls
+}
+
+/// Se a linha `line`, da largura da menor peça (1 cm de raio), cruza ou encosta num dos muros `walls`.
+pub fn crosses(walls: &[Wall], line: &[Point]) -> bool {
+    // o retângulo da linha contra o do muro: quase todo muro fica longe, e a conta exata custa mais. Primeiro a linha
+    // inteira, porque o mapa pode ter 100 mil muros
+    let near = |line: &[Point]| {
+        let span = |axis: fn(Point) -> i32| {
+            let all = line.iter().map(|&q| axis(q));
+            (all.clone().min().unwrap_or(0), all.max().unwrap_or(0))
+        };
+        let (x, y) = (span(Point::x), span(Point::y));
+        move |w: &Wall| {
+            let gap = w.thickness() / 2 + 2;
+            let meets = |(low, high): (i32, i32), a: i32, b: i32| {
+                low - gap <= a.max(b) && a.min(b) <= high + gap
+            };
+            meets(x, w.a().x(), w.b().x()) && meets(y, w.a().y(), w.b().y())
+        }
+    };
+    let whole = near(line);
+    let close: Vec<Wall> = walls.iter().copied().filter(|w| whole(w)).collect();
+    line.windows(2).any(|leg| {
+        let near_leg = near(leg);
+        close
+            .iter()
+            .any(|w| near_leg(w) && check_path(1, leg, std::slice::from_ref(w), &[], &[]).is_err())
+    })
 }
 
 /// As peças que a audiência vê agora: as da vista sem memória (as peças vistas não dependem da vista anterior). O
@@ -384,9 +485,9 @@ fn point(c: &mut Canonical, p: Point) {
 impl View {
     /// Os bytes canônicos da vista, que o hash lê: a versão (`u8`), a audiência (`u8`, 0 jogadores), o Tick
     /// (`u32`), o modo (`u8`, 0 P/G/R, 1 simplificado) e as três listas, cada uma com a contagem (`u32`) na frente.
-    /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé e o
-    ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
-    ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
+    /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé (`u8`, e
+    ///   mais 2 no enxame) e o apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
+    ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), no enxame o raio do indivíduo (`i32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
     ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
     ///   luta), o tempo (`u8` 0 fora do relógio, ou 1 e os bytes do [`PieceClock::write`]) e a ordem (`u8` 0 sem
     ///   ordem, ou 1 e os bytes da ordem no hash do estado).
@@ -412,7 +513,7 @@ impl View {
                 .i32(q.radius)
                 .i32(q.height)
                 .u32(q.side)
-                .u8(u8::from(q.standing))
+                .u8(u8::from(q.standing) + 2 * u8::from(q.swarm))
                 .u8(match q.support {
                     Support::Biped => 0,
                     Support::Quadruped => 1,
@@ -425,6 +526,9 @@ impl View {
                     Owner::Master => c.u8(0),
                     Owner::Player(m) => c.u8(1).u32(m),
                 };
+                if let Some(r) = o.passes {
+                    c.i32(r);
+                }
                 c.i32(o.reach)
                     .i32(o.pace.movement_cm)
                     .i32(o.pace.dash_cm)

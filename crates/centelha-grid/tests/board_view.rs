@@ -4,9 +4,9 @@
 
 use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
-use centelha_grid::board::preview::{board_of, preview};
+use centelha_grid::board::preview::{board_of, doors_in_sight, preview};
 use centelha_grid::board::view::{Audience, LastSeen, View, project, seen, seen_now};
-use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
+use centelha_grid::board::wire::{self, WireError, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
 use centelha_grid::board::{
@@ -17,7 +17,7 @@ use centelha_grid::door::{DoorAction, DoorRefusal, Doors, sees_gap_middle, sees_
 use centelha_grid::geometry::{COORD_MAX, REACH_MAX};
 use centelha_grid::ground::Support;
 use centelha_grid::hash::Canonical;
-use centelha_grid::map::{DoorState, Map};
+use centelha_grid::map::{DoorState, Map, OpeningKind};
 use centelha_grid::path::check_path;
 use centelha_grid::sight::Viewer;
 use centelha_grid::tick::Order;
@@ -75,6 +75,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             run_cm: 900,
         },
         key: None,
+        swarm: None,
     }
 }
 
@@ -2521,6 +2522,133 @@ fn kinds_of(events: &[Event]) -> Vec<EventKind> {
     events.iter().map(|e| e.kind.clone()).collect()
 }
 
+/// O lugar `k` de um anel de 300 em volta de `center`, a `len` cm do centro, arredondado para dentro.
+fn ring(center: Point, k: usize, len: i64) -> Point {
+    // o lado do losango em passos iguais, levado ao círculo pela conta inteira
+    let k = i64::try_from(k % 300).unwrap_or(0);
+    let (side, t) = (k / 75, k % 75);
+    let (x, y) = match side {
+        0 => (75 - t, t),
+        1 => (-t, 75 - t),
+        2 => (t - 75, -t),
+        _ => (t, t - 75),
+    };
+    let own = (x * x + y * y).isqrt().max(1);
+    let to = |v: i64| i32::try_from(v * len / own).unwrap_or(0);
+    p(center.x() + to(x), center.y() + to(y))
+}
+
+/// O ponto perto do lugar `k` do anel em que uma peça de raio 1 fica encostada na base de raio 200: de 201 a menos de
+/// 202 cm do centro.
+fn touching(center: Point, k: usize) -> Point {
+    let at = ring(center, k, 201);
+    let near = (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y)));
+    near.map(|(x, y)| p(at.x() + x, at.y() + y))
+        .filter(|q| {
+            let (dx, dy) = (q.x() - center.x(), q.y() - center.y());
+            (201 * 201..202 * 202).contains(&(dx * dx + dy * dy))
+        })
+        .min_by_key(|q| (q.x() - at.x()).abs() + (q.y() - at.y()).abs())
+        .unwrap_or_else(|| bad("devia ter ponto encostado"))
+}
+
+/// A cena do corte: a peça 1 do jogador 7 e a 3 do Mestre, à vista, de raio 200 e paradas; a 2 do jogador 8 anda no
+/// canto. Com `hidden`, tantas escondidas em volta da 3 e da 1, metade em cada, todas mandadas encostar na base.
+fn crowd(m: &Map, hidden: usize) -> Board {
+    let mut b = Board::new(m, Mode::Pgr);
+    let big = |x, y, owner| Piece {
+        radius: 200,
+        ..piece(x, y, owner)
+    };
+    place(&mut b, m, 1, big(250, 250, Owner::Player(7)));
+    place(&mut b, m, 2, piece(30, 970, Owner::Player(8)));
+    place(&mut b, m, 3, big(250, 700, Owner::Master));
+    let rolls = vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)];
+    run(&mut b, m, Role::Master, &Intent::Initiative { rolls });
+    let walk = Order::GoTo {
+        dest: p(130, 970),
+        speed: 100,
+        jump: false,
+    };
+    run(
+        &mut b,
+        m,
+        Role::Player(8),
+        &Intent::Order {
+            piece: 2,
+            order: walk,
+        },
+    );
+    let ids = || (100_u32..).zip(0..hidden);
+    for (id, k) in ids() {
+        let center = if k % 2 == 0 { p(250, 250) } else { p(250, 700) };
+        let at = ring(center, k, 206);
+        let body = Piece {
+            radius: 1,
+            // do lado da base: a inimiga para com folga e não encosta
+            side: u32::from(k % 2 == 1),
+            ..piece(at.x(), at.y(), Owner::Master)
+        };
+        run(
+            &mut b,
+            m,
+            Role::Master,
+            &Intent::PlaceHidden { piece: id, body },
+        );
+    }
+    if hidden > 0 {
+        let rolls = ids().map(|(id, _)| (id, 12, 3)).collect();
+        run(&mut b, m, Role::Master, &Intent::Initiative { rolls });
+    }
+    for (id, k) in ids() {
+        let dest = if k % 2 == 0 { p(250, 250) } else { p(250, 700) };
+        let dest = touching(dest, k);
+        let order = Order::GoTo {
+            dest,
+            speed: 100,
+            jump: false,
+        };
+        run(&mut b, m, Role::Master, &Intent::Order { piece: id, order });
+    }
+    b
+}
+
+/// O fechamento do Tick cabe no limite dele (256 eventos): com 255 `esbarrou`, saem todos; com mais, ficam 254 e a
+/// conta dos outros, primeiro os da peça de jogador. O grupo não distingue o Tick cortado do mesmo Tick sem nenhuma
+/// escondida: a narração, o lote e a vista são os mesmos.
+#[test]
+fn the_cut_in_two_worlds() {
+    let m = map_with(WALLS);
+    let mut alone = crowd(&m, 0);
+    let before = view(&alone, &m, None);
+    let closed = run(&mut alone, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(closed.len(), 1);
+    let (lot, after) = filter(Some(&before), &alone, &m, Audience::Players, &closed);
+    assert!(lot.is_some());
+    for (hidden, omitted) in [(254, None), (255, None), (256, Some(2)), (290, Some(36))] {
+        let mut b = crowd(&m, hidden);
+        assert_eq!(view(&b, &m, None), before, "{hidden}");
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let bumps = |id: u32| {
+            let own = |e: &&Event| matches!(e.kind, EventKind::Bumped { piece, .. } if piece == id);
+            events.iter().filter(own).count()
+        };
+        assert_eq!(events.len(), (hidden + 1).min(256), "{hidden}");
+        let last = events.last().map(|e| e.kind.clone());
+        match omitted {
+            Some(count) => assert_eq!(last, Some(EventKind::BumpsOmitted { count })),
+            None => assert!(matches!(last, Some(EventKind::Bumped { .. }))),
+        }
+        // nenhum da peça de jogador fica de fora
+        assert_eq!(bumps(1), hidden.div_ceil(2), "{hidden}");
+        assert_eq!(b.pieces().get(1), alone.pieces().get(1));
+        assert_eq!(b.pieces().get(3), alone.pieces().get(3));
+        let (got, seen) = filter(Some(&before), &b, &m, Audience::Players, &events);
+        assert_eq!(got, lot, "{hidden}");
+        assert_eq!(seen, after, "{hidden}");
+    }
+}
+
 /// A cena da R1: a peça 1 do jogador em (300, 450), a 3 do Mestre do outro lado da porta comum aberta, em (700,
 /// 450), à vista pelo vão, e a 4 do Mestre do lado do grupo, em (300, 800). As três no relógio.
 fn chase_scene() -> (Map, Board) {
@@ -2896,16 +3024,16 @@ fn the_undo_of_the_lost_target() {
     let (hidden, converted) = (log[1].seq, log[2].seq);
     assert!(matches!(log[2].kind, EventKind::Ordered { .. }));
     assert_eq!(
-        undo(&base, &m, Role::Master, &log, hidden).err(),
+        undo(&base, &m, Role::Master, &log, hidden, None).err(),
         Some(Refusal::NotLast)
     );
-    let (first, back) =
-        undo(&base, &m, Role::Master, &log, converted).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (first, back) = undo(&base, &m, Role::Master, &log, converted, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(back.orders().get(1), Some(&follow));
     assert!(back.hidden().contains(3));
-    log.push(first);
-    let (_, again) =
-        undo(&base, &m, Role::Master, &log, hidden).unwrap_or_else(|why| bad(&format!("{why}")));
+    log.extend(first);
+    let (_, again) = undo(&base, &m, Role::Master, &log, hidden, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(again.orders().get(1), Some(&follow));
     assert!(!again.hidden().contains(3));
 }
@@ -2948,16 +3076,16 @@ fn the_undo_of_the_tick_bump() {
     assert!(matches!(log[2].kind, EventKind::Bumped { .. }));
     let (tick, bump) = (log[1].seq, log[2].seq);
     assert_eq!(
-        undo(&base, &m, Role::Master, &log, tick).err(),
+        undo(&base, &m, Role::Master, &log, tick, None).err(),
         Some(Refusal::NotLast)
     );
-    let (first, back) =
-        undo(&base, &m, Role::Master, &log, bump).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (first, back) = undo(&base, &m, Role::Master, &log, bump, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(back.pieces(), b.pieces());
     assert_eq!(back.orders(), b.orders());
-    log.push(first);
-    let (_, again) =
-        undo(&base, &m, Role::Master, &log, tick).unwrap_or_else(|why| bad(&format!("{why}")));
+    log.extend(first);
+    let (_, again) = undo(&base, &m, Role::Master, &log, tick, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(again.pieces(), ordered.pieces());
     assert_eq!(again.orders(), ordered.orders());
 }
@@ -4018,6 +4146,51 @@ fn the_tick_door_bump_warns_the_master() {
     assert_eq!(events.len(), 1, "{events:?}");
 }
 
+/// O enxame encosta na porta com o indivíduo, e não com a base de 23 cm: a porção que para a 10 cm dela não esbarrou, e a
+/// que começa a 5 cm dela, do outro lado do muro baixo, dá a volta e esbarra.
+#[test]
+fn the_swarm_bumps_the_door_with_the_individual() {
+    let tick = |start: (i32, i32), x: i32, both: bool| {
+        let (m, mut b) = nook_scene(true);
+        let portion = Piece {
+            radius: 23,
+            swarm: Some(2),
+            ..piece(start.0, start.1, Owner::Player(7))
+        };
+        place(&mut b, &m, 2, portion);
+        let rolls = vec![(2, 12, 6)];
+        master(&mut b, &m, &Intent::Initiative { rolls });
+        let order = Order::GoAlong {
+            path: vec![p(290, start.1), p(290, 55), p(x, 55)],
+            speed: 400,
+            jump: false,
+        };
+        let order = Intent::Order { piece: 2, order };
+        run(&mut b, &m, Role::Player(7), &order);
+        if both {
+            run(&mut b, &m, Role::Player(7), &into_nook(100));
+        }
+        let events = kinds_of(&run(&mut b, &m, Role::Master, &Intent::CloseTick));
+        (b.pieces().get(2).map(|q| q.pos), events[1..].to_vec())
+    };
+    assert_eq!(tick((320, 160), 217, false), (Some(p(217, 55)), vec![]));
+    // com a comum encostada na porta no mesmo Tick, só ela esbarra
+    let (_, events) = tick((320, 160), 217, true);
+    assert!(
+        matches!(events[..], [EventKind::Bumped { piece: 1, .. }]),
+        "{events:?}"
+    );
+    let pos = p(207, 55);
+    let bump = EventKind::Bumped {
+        piece: 2,
+        into: Bump::Wall(NOOK_DOOR),
+        pos,
+    };
+    for start in [(320, 160), (200, 112)] {
+        assert_eq!(tick(start, 100, false), (Some(pos), vec![bump.clone()]));
+    }
+}
+
 /// A ordem que leva a peça 1 da [`nook_scene`] pela ponta do muro baixo até `(x, 55)`, rumo à porta do canto.
 fn into_nook(x: i32) -> Intent {
     Intent::Order {
@@ -4848,6 +5021,47 @@ proptest! {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(48))]
 
+    /// As portas a destacar, pela vista, são as que o servidor diz que o grupo vê, salvo as que só o aliado escondido
+    /// vê. E são as mesmas nos dois mundos.
+    #[test]
+    fn the_doors_in_sight_are_the_ones_of_the_server(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        at in prop::option::of((30..480_i32, 30..970_i32)),
+    ) {
+        let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
+        if let Some((x, y)) = at {
+            let to = Intent::Reposition { piece: 1, to: p(x, y) };
+            let (ea, eb) = (validate(&a, &m, Role::Master, &to), validate(&b, &m, Role::Master, &to));
+            prop_assume!(ea.is_ok() && eb.is_ok());
+            run(&mut a, &m, Role::Master, &to);
+            run(&mut b, &m, Role::Master, &to);
+        }
+        let ours = |board: &Board| {
+            let (players, origin) = board.doors().players_map(&m);
+            doors_in_sight(&project(board, &m, Audience::Players, None), &players)
+                .iter()
+                .filter_map(|&w| origin.get(w).and_then(|o| o.first()).copied())
+                .collect::<std::collections::BTreeSet<usize>>()
+        };
+        let doors: std::collections::BTreeSet<usize> = m
+            .openings()
+            .iter()
+            .filter(|o| o.kind() == OpeningKind::Door)
+            .map(|o| o.wall())
+            .collect();
+        let server = seen_now(&a, &m, Audience::Players).doors;
+        let server: std::collections::BTreeSet<usize> = server.intersection(&doors).copied().collect();
+        prop_assert_eq!(ours(&a), ours(&b));
+        if ally == 2 {
+            prop_assert!(ours(&a).is_subset(&server));
+        } else {
+            prop_assert_eq!(ours(&a), server);
+        }
+    }
+
     /// O alvo da ordem em dois mundos (fatia c1): o mundo B é o A com peças do Mestre a mais, escondidas do lado do
     /// grupo ou comuns do outro lado da parede, e a mesma vista do grupo; nos dois, a porta pode estar aberta e pode
     /// haver um aliado, escondido ou não. Cada ordem do jogador a um alvo sorteado dá o mesmo resultado nos dois: a
@@ -5034,7 +5248,10 @@ proptest! {
         prop_assert_eq!(a.doors(), lean.doors());
         prop_assert_eq!(a.hidden(), lean.hidden());
         prop_assert_eq!(a.allies(), lean.allies());
-        prop_assert_eq!(a.orders(), lean.orders());
+        // a ordem que fica sai do lugar das peças: iguais eles, iguais elas
+        if moved.is_empty() {
+            prop_assert_eq!(a.orders(), lean.orders());
+        }
         // o lugar só muda nas peças que andavam, e nos dois mundos cada uma termina a até o próprio passo de onde estava,
         // e mais o que o assentamento a afasta
         prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
@@ -5074,6 +5291,28 @@ proptest! {
         prop_assert!(moved.is_empty() || !bumped.is_empty() || roams, "{:?} {:?} {:?}", moved, ea, eb);
         if same {
             prop_assert_eq!(&vlean, &va);
+        }
+        // as ordens seguem nos Ticks seguintes: enquanto o resto da vista for igual, elas e a narração também são
+        let erase = |v: &View| {
+            let mut v = strip(v);
+            for own in v.pieces.iter_mut().filter_map(|q| q.own.as_mut()) {
+                own.order = None;
+            }
+            v
+        };
+        let (mut va, mut vb) = (va, vb);
+        for _ in 0..4 {
+            if erase(&va) != erase(&vb) {
+                break;
+            }
+            prop_assert_eq!(&strip(&va), &strip(&vb));
+            let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+            let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+            let (na, nb) = (view(&a, &m, Some(&va)), view(&b, &m, Some(&vb)));
+            if erase(&na) == erase(&nb) {
+                prop_assert_eq!(told(&a, &na, &ea), told(&b, &nb, &eb));
+            }
+            (va, vb) = (na, nb);
         }
     }
 
@@ -5403,7 +5642,8 @@ fn no_refusal_carries_a_piece_number() {
             | ClockRefusal::OnlyInPgr
             | ClockRefusal::NoTicks
             | ClockRefusal::TooLong
-            | ClockRefusal::ChargeNeedsMelee => "nada",
+            | ClockRefusal::ChargeNeedsMelee
+            | ClockRefusal::DoorByOrder => "nada",
         }
     }
     fn door(r: DoorRefusal) -> &'static str {
@@ -5426,7 +5666,8 @@ fn no_refusal_carries_a_piece_number() {
             | MoveRefusal::NotFirstTick
             | MoveRefusal::NoPace
             | MoveRefusal::Reload
-            | MoveRefusal::NotEntered => "nada",
+            | MoveRefusal::NotEntered
+            | MoveRefusal::Door => "nada",
         }
     }
     fn carries(r: &Refusal) -> &'static str {
@@ -5462,6 +5703,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::NothingToUndo
             | Refusal::NotLast
             | Refusal::UndoUndo
+            | Refusal::TooManyToUndo
             | Refusal::AlreadyHidden
             | Refusal::NotHidden
             | Refusal::PlayerPiece
@@ -5796,7 +6038,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// Dois tabuleiros que só diferem no que a ficha muda numa peça do Mestre, menos o raio (a altura, o apoio, o alcance,
-    /// os passos, a FAH e as chaves), dão ao grupo a mesma vista, o mesmo hash, o mesmo texto e o mesmo lote: com a
+    /// os passos, a FAH, as chaves e, no enxame, o raio do indivíduo), dão ao grupo a mesma vista, o mesmo hash, o mesmo texto e o mesmo lote: com a
     /// peça à vista, de pé ou caída, aliada sem as intenções ou não, ao pôr, ao andar no Tick e ao sair da vista. A
     /// peça inteira é desmontada campo a campo: um campo novo no `Piece` não compila aqui sem entrar na conta.
     #[test]
@@ -5808,15 +6050,16 @@ proptest! {
         standing in any::<bool>(),
         ally in any::<bool>(),
         (dx, dy) in (-60..60_i32, -60..60_i32),
+        swarm in prop::option::of(2..=25_i32),
     ) {
         let m = room();
-        let plain = Piece { standing, ..piece(300, 700, Owner::Master) };
+        let plain = Piece { standing, swarm: swarm.map(|_| 1), ..piece(300, 700, Owner::Master) };
         let Piece {
-            pos, radius, facing, standing, side, owner,
+            pos, radius, facing, standing, side, owner, swarm: _,
             overhead_lift: _, reach: _, height: _, support: _, pace: _, key: _,
         } = plain;
         let other = Piece {
-            pos, radius, facing, standing, side, owner,
+            pos, radius, facing, standing, side, owner, swarm,
             overhead_lift: lift,
             reach,
             height,
@@ -5856,6 +6099,122 @@ proptest! {
             prop_assert_eq!(a, b, "{:?}", step);
         }
     }
+}
+
+/// O enxame na vista: o grupo sabe que é um (`enxame`), e o raio do indivíduo (`passa`) só vai com os campos do dono. A
+/// prévia põe no tabuleiro dela o raio que veio, ou 1 cm sem ele. O sinal falso, o raio sem o sinal e o enxame do grupo
+/// sem o raio não se leem.
+#[test]
+fn the_swarm_in_the_view() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    let swarm = |x, y, owner, r| Piece {
+        radius: 23,
+        swarm: Some(r),
+        ..piece(x, y, owner)
+    };
+    place(&mut b, &m, 1, swarm(300, 450, Owner::Player(7), 2));
+    for (id, y, r) in [(3, 700, 3), (4, 800, 4), (5, 900, 5)] {
+        place(&mut b, &m, id, swarm(300, y, Owner::Master, r));
+    }
+    for (id, shows_intents) in [(4, false), (5, true)] {
+        master(
+            &mut b,
+            &m,
+            &Intent::Ally {
+                piece: id,
+                shows_intents,
+            },
+        );
+    }
+    place(&mut b, &m, 6, piece(200, 700, Owner::Master));
+    let v = view(&b, &m, None);
+    let said: Vec<_> = v
+        .pieces
+        .iter()
+        .map(|q| (q.piece, q.swarm, q.own.as_ref().and_then(|o| o.passes)))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (1, true, Some(2)),
+            (3, true, None),
+            (4, true, None),
+            (5, true, Some(5)),
+            (6, false, None)
+        ]
+    );
+    let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(text.matches(r#""enxame":true"#).count(), 4, "{text}");
+    assert_eq!(text.matches(r#""passa":"#).count(), 2, "{text}");
+    assert_eq!(view_from_json(&text).ok(), Some(v.clone()));
+    let read = |from: &str, to: &str| {
+        assert!(text.contains(from), "{from} {text}");
+        view_from_json(&text.replacen(from, to, 1)).map(|_| ())
+    };
+    assert_eq!(
+        read(r#""enxame":true"#, r#""enxame":false"#),
+        Err(WireError::BadValue("enxame"))
+    );
+    assert_eq!(
+        read(r#""enxame":true,"#, ""),
+        Err(WireError::BadValue("passa"))
+    );
+    assert_eq!(
+        read(r#","passa":2"#, ""),
+        Err(WireError::MissingField("passa"))
+    );
+    // de 1 ao raio da base, como no corpo da peça: a 1 tem base de 23 cm
+    for (passes, good) in [(0, false), (-1, false), (1, true), (23, true), (24, false)] {
+        let want = if good {
+            Ok(())
+        } else {
+            Err(WireError::OutOfRange("passa"))
+        };
+        assert_eq!(
+            read(r#","passa":2"#, &format!(r#","passa":{passes}"#)),
+            want
+        );
+    }
+    // o raio do indivíduo na peça sem os campos do dono: a 3
+    let i = text.find(r#""peca":3"#).unwrap_or_else(|| bad("a 3"));
+    let (head, tail) = text.split_at(i);
+    let leak = format!(
+        "{head}{}",
+        tail.replacen(r#""enxame":true"#, r#""enxame":true,"passa":3"#, 1)
+    );
+    assert_eq!(
+        view_from_json(&leak).map(|_| ()),
+        Err(WireError::UnknownField("peca_vista"))
+    );
+    let (players, _) = b.doors().players_map(&m);
+    let guess = board_of(&v, &players);
+    let got: Vec<_> = guess
+        .pieces()
+        .iter()
+        .map(|(&id, q)| (id, q.swarm))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (1, Some(2)),
+            (3, Some(1)),
+            (4, Some(1)),
+            (5, Some(5)),
+            (6, None)
+        ]
+    );
+    // cada campo pesa no hash da vista
+    let mut other = v.clone();
+    other.pieces[1].swarm = false;
+    assert_ne!(other.hash(), v.hash());
+    let mut other = v.clone();
+    other.pieces[0]
+        .own
+        .as_mut()
+        .unwrap_or_else(|| bad("dono"))
+        .passes = Some(3);
+    assert_ne!(other.hash(), v.hash());
 }
 
 /// O aliado que mostra as intenções segue com a altura e o apoio certos.

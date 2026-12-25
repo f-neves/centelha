@@ -219,6 +219,10 @@ pub mod ids {
 // O combate da mesa (tarefa 145), no fim do arquivo como o `web::mesa`: o que as duas páginas dividem.
 #[cfg(feature = "mesa")]
 pub mod combat;
+#[cfg(feature = "mesa")]
+pub mod orders;
+#[cfg(feature = "mesa")]
+pub mod unread;
 // A mesa de verdade do Mestre (tarefa 135).
 #[cfg(feature = "mestre")]
 pub mod mesa;

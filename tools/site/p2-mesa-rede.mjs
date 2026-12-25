@@ -94,6 +94,9 @@ const FIRST = { first: true };
  * o seu estado (as entradas da P2 rodam em abas ao mesmo tempo): `fakeMesa.combat(id)` devolve o controle do
  * combate `id`, que `reset` põe no passo `upto` do roteiro.
  */
+/** Um evento de um tipo que o motor da página não conhece. */
+const NEWER = (seq) => ({ v: 2, seq, tipo: 'tipo_que_ainda_nao_existe', quantos: 3 });
+
 export function installFakeMesa(fakeAuth) {
   if (installed.has(fakeAuth)) return installed.get(fakeAuth);
   const states = new Map();
@@ -176,8 +179,12 @@ export function installFakeMesa(fakeAuth) {
     if (fault === '401') return { status: 401, json: { erro: 'jwt_invalido' } };
     if (fault === 'network') return { truncated: true };
     if (m.closed) return { status: 409, json: { erro: 'combate_encerrado' } };
+    // o motor do servidor é mais novo que o da página: a resposta traz um evento que ela não tem
+    if (fault === 'novo') return { status: 200, json: { eventos: [NEWER(m.log.length + 1)], hash: m.hash, seq: m.log.length + 1 } };
     // a função confere o dono da peça nova antes do motor
     if (fault === 'dono') return { status: 200, json: { recusa: 'dono_invalido', frase: 'O dono da peça não é um jogador desta mesa.' } };
+    // a função de antes de a ordem de parar valer em qualquer fase
+    if (fault === 'golpe') return { status: 200, json: { recusa: 'golpe', frase: 'no Tick do Golpe não se anda' } };
     let out = m.answered.get(id);
     if (!out) {
       const at = STEPS.findIndex((st, i) => i >= m.cursor && ['intencao', 'desfazer'].includes(st.chamada) && JSON.stringify(st.intencao) === entry.body);
@@ -392,6 +399,8 @@ export function installFakeMesa(fakeAuth) {
         planJoins: (...kinds) => m.plan.push(...kinds),
         /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa (sem `quiet`). */
         external: (n) => { if (apply(m, STEPS[n]) && !m.quiet) emit(m); },
+        /** Entra no histórico um evento de um motor mais novo que o da página, e o canal avisa. */
+        newer: () => { m.log.push(JSON.stringify(NEWER(m.log.length + 1))); emit(m); },
         /** O servidor deixa de responder ao sinal de vida do socket. */
         muteBeats: (on) => { m.mute = on; },
         /** Um aviso do canal que não é lote (o nome e a arte): não pede nada à tela. */

@@ -23,6 +23,7 @@ use centelha_grid_view::mesa::{
     close_tick_intent, hide_intent, intent_text, read_events, read_notes, read_players, read_reply,
     show_intent,
 };
+use centelha_grid_view::unread::Unread;
 use centelha_mesa_combate::net::live::{RealTransport, Remote};
 use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source};
 use centelha_mesa_rede::channel::{Input, Link, Output, State};
@@ -494,7 +495,12 @@ impl Sink for Screen {
             return Fed::Busy;
         }
         self.notices.borrow_mut().push(batch.notices.clone());
-        match read_events(&batch.events).and_then(|e| self.table.borrow_mut().take_fresh(e)) {
+        let events = match read_events(&batch.events) {
+            Ok(v) => v,
+            Err(Unread::Old) => return Fed::Old,
+            Err(Unread::Why(_)) => return Fed::Failed,
+        };
+        match self.table.borrow_mut().take_fresh(events) {
             Ok(done) => Fed::Applied(done.len()),
             Err(_) => Fed::Failed,
         }
@@ -903,6 +909,8 @@ fn a_request_in_the_middle_is_answered_even_when_the_first_one_fails() {
         (some(), Fed::Busy, Outcome::Quiet),
         // o que não casa continua dito: a tela perdeu eventos
         (some(), Fed::Failed, Outcome::Broken),
+        // e a página antiga também
+        (some(), Fed::Old, Outcome::Old),
     ] {
         let catcher = Catcher::new();
         let source = Interrupted {
@@ -912,6 +920,42 @@ fn a_request_in_the_middle_is_answered_even_when_the_first_one_fails() {
         };
         assert_eq!(block_on(catcher.run(&source, &Refuses(screen))), want);
         assert_eq!(source.reads.get(), 2, "{want:?}");
+    }
+}
+
+/// Uma conferência em que uma leitura não casou e a outra trouxe o que a página não lê: em qualquer ordem, a página é antiga.
+#[test]
+fn an_old_page_is_told_over_a_broken_one_in_the_same_check() {
+    struct Two(Cell<Option<Fed>>, Cell<Option<Fed>>);
+    impl Sink for Two {
+        fn known(&self) -> Option<u64> {
+            Some(0)
+        }
+        fn feed(&self, _: &Batch) -> Fed {
+            self.0.take().or_else(|| self.1.take()).unwrap()
+        }
+    }
+    struct Always<'a>(&'a Catcher, Cell<u32>);
+    impl Source for Always<'_> {
+        async fn since(&self, _: u64) -> Result<Batch, String> {
+            self.1.set(self.1.get() + 1);
+            if self.1.get() == 1 {
+                // outro pedido chega no meio
+                assert_eq!(self.0.run(&Nowhere, &Closed).await, Outcome::Quiet);
+            }
+            Ok(Batch {
+                events: vec!["{}".to_owned()],
+                notices: None,
+            })
+        }
+        async fn pause(&self, _: u32) {}
+    }
+    for (one, two) in [(Fed::Failed, Fed::Old), (Fed::Old, Fed::Failed)] {
+        let catcher = Catcher::new();
+        let source = Always(&catcher, Cell::new(0));
+        let screen = Two(Cell::new(Some(one)), Cell::new(Some(two)));
+        assert_eq!(block_on(catcher.run(&source, &screen)), Outcome::Old);
+        assert_eq!(source.1.get(), 2);
     }
 }
 

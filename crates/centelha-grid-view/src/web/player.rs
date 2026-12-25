@@ -19,11 +19,13 @@ use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
+use super::orders::{Act, Orders};
 use super::stage::{Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
 use crate::num::fixed;
+use crate::orders::{DOOR_ORDER, use_door};
 use crate::pick::Hit;
 use crate::player::{Aim, Draw, Seat};
 
@@ -35,6 +37,7 @@ struct Player {
     seat: Seat,
     /// O que chegou com peças andando na tela: entra quando elas param.
     next: Option<Seat>,
+    orders: Orders,
     /// Os rótulos das marcas, na ordem de [`Seat::marks`].
     marks: Vec<HtmlElement>,
     fita_el: Option<Element>,
@@ -76,6 +79,19 @@ pub fn show_notice(text: &str) {
     }
 }
 
+/// A mesa mandou o que esta página não conhece (o aviso, com o botão de recarregar), ou a tela voltou a ler tudo.
+pub fn old_page(old: bool) {
+    let Some(doc) = web_sys::window().and_then(|w| w.document()) else {
+        return;
+    };
+    if old {
+        super::tell_reload(&doc, ids::NOTICE, crate::unread::OLD_PAGE);
+    } else if let Some(e) = by_id(&doc, ids::NOTICE).filter(|e| e.has_attribute("data-antiga")) {
+        let _ = e.remove_attribute("data-antiga");
+        let _ = e.set_attribute("hidden", "");
+    }
+}
+
 /// Abre a tela com o combate que o servidor deu.
 pub fn open(seat: Seat, play: Play) {
     let Some(win) = web_sys::window() else { return };
@@ -97,6 +113,13 @@ pub fn open(seat: Seat, play: Play) {
         Vec::new(),
     );
     let app = Player {
+        orders: Orders::new(&stage, |act| {
+            with(|a| match act {
+                Act::Stop(id) => a.stop(id),
+                Act::Left(to) => a.stage.left_button(to),
+                Act::Focus => a.stage.request(),
+            });
+        }),
         stage,
         seat,
         next: None,
@@ -216,12 +239,8 @@ fn wire(canvas: &HtmlCanvasElement) {
     listen(target, "pointercancel", true, |_: PointerEvent| {
         with(|a| a.stage.drop_drag());
     });
-    listen(target, "pointerleave", true, |_: PointerEvent| {
-        with(|a| {
-            a.stage.hover(None);
-            a.stage.set_goal(None);
-            a.stage.wall = None;
-        });
+    listen(target, "pointerleave", true, |e: PointerEvent| {
+        with(|a| a.stage.pointer_left(&e));
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
@@ -330,10 +349,15 @@ impl Player {
                 Some(Walk {
                     piece: ids.iter().position(|&n| n == t.piece)?,
                     via: t.via.iter().map(|p| (p.x(), p.y())).collect(),
+                    at: Vec::new(),
                 })
             })
             .collect();
         let walls = self.seat.walls_differ(&draw.seat);
+        if self.seat.map() != draw.seat.map() {
+            // os números dos muros mudaram: o que estava sob o ponteiro era o de antes
+            self.stage.wall = None;
+        }
         self.seat = draw.seat;
         self.target = self.target.filter(|n| ids.contains(n));
         self.turning &= scene.selected.is_some();
@@ -364,6 +388,7 @@ impl Player {
         self.refresh_route();
         self.stage.draw(&[]);
         self.place_marks();
+        self.orders.place(&self.stage);
     }
 
     /// A peça escolhida, se é de quem olha e o combate está aberto: só ela tem gesto.
@@ -424,12 +449,30 @@ impl Player {
                 }
             }
             Some(Hit::Wall(w)) => {
-                let intent = self.mine().and_then(|id| self.seat.door(id, w));
+                let intent = self.mine().and_then(|id| self.door(id, w));
                 if intent.is_some() && !self.busy() {
                     self.send(intent);
                 }
             }
         }
+    }
+
+    /// O que o clique na porta pede. Na luta, a peça vai até ela; ainda desligado.
+    fn door(&self, id: u32, wall: usize) -> Option<centelha_grid::board::Intent> {
+        let order = || {
+            let i = self.stage.scene.selected?;
+            let (board, map) = (self.seat.board(), self.seat.map());
+            use_door(
+                (board, map),
+                (&self.stage.board, &self.stage.scene),
+                (i, id),
+                wall,
+            )
+        };
+        DOOR_ORDER
+            .then(order)
+            .flatten()
+            .or_else(|| self.seat.door(id, wall))
     }
 
     /// O clique na peça `i` da cena: com uma peça de quem olha na luta, a outra vira alvo; senão, a escolhe ou solta.
@@ -470,6 +513,13 @@ impl Player {
             .zip(self.target.take())
             .and_then(|(id, target)| self.seat.aim(id, target, how));
         self.send(intent);
+    }
+
+    /// O botão de parar da peça `id`.
+    fn stop(&mut self, id: u32) {
+        if !self.busy() {
+            self.send(crate::orders::stop_intent(self.seat.board(), id));
+        }
     }
 
     /// Manda o gesto. Quem chama já viu que a tela está livre ([`Self::busy`]).
@@ -523,7 +573,7 @@ impl Player {
         let intent = mine.and_then(|id| match (&self.stage.route, self.stage.goal) {
             (Some(r), _) => self.seat.go(id, &r.points),
             (None, Some(g)) if self.turning => self.seat.face(id, g),
-            _ => self.stage.wall.and_then(|w| self.seat.door(id, w)),
+            _ => self.stage.wall.and_then(|w| self.door(id, w)),
         });
         self.stage.preview = intent.map(|i| self.seat.tell(&i, cost));
         self.stage.show_route();
@@ -567,7 +617,15 @@ impl Player {
     }
 
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
-    fn refresh_panels(&self) {
+    fn refresh_panels(&mut self) {
+        let seat = &self.seat;
+        let all = crate::orders::shown(seat.board(), &|id| seat.label(id), &|id| {
+            !self.closed && seat.is_mine(id)
+        });
+        self.orders
+            .show(crate::orders::known(all, seat.board(), seat.map(), &|id| {
+                seat.is_mine(id)
+            }));
         let write = |el: &Option<Element>, text: &str| {
             if let Some(e) = el {
                 e.set_text_content(Some(text));
@@ -674,7 +732,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"previa\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -698,6 +756,7 @@ impl Player {
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
             self.target
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
+            self.orders.pieces(),
             self.stage.preview.as_ref().map_or_else(
                 || "null".to_owned(),
                 |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", json_quoted(t))

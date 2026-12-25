@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
-use centelha_grid::board::{Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece};
+use centelha_grid::board::{
+    Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece, TickMore,
+};
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
 };
@@ -83,6 +85,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -224,6 +227,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                         height: 120,
                     },
                 )],
+                more: TickMore::default(),
             },
         ),
         ("desfeito".into(), EventKind::Reverted { seq: 18 }),
@@ -257,6 +261,22 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 piece: 1,
                 into: Bump::Wall(1),
                 pos: p(470, 450),
+            },
+        ),
+        (
+            "esbarroes_omitidos".into(),
+            EventKind::BumpsOmitted { count: 237 },
+        ),
+        (
+            "colocada-enxame".into(),
+            EventKind::Placed {
+                piece: 4,
+                body: Piece {
+                    radius: 23,
+                    swarm: Some(3),
+                    key: None,
+                    ..piece(700, 450, Owner::Master)
+                },
             },
         ),
     ]
@@ -379,7 +399,20 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("fechar_tick".into(), Intent::CloseTick),
-        ("desfazer".into(), Intent::Undo { seq: 17 }),
+        (
+            "desfazer".into(),
+            Intent::Undo {
+                seq: 17,
+                until: None,
+            },
+        ),
+        (
+            "desfazer-ate".into(),
+            Intent::Undo {
+                seq: 17,
+                until: Some(20),
+            },
+        ),
         (
             "esconder".into(),
             Intent::Hide {
@@ -676,7 +709,11 @@ fn scenario(map_json: &str) -> Scene {
     let reply = wire::undo(&s.snapshots[fight], map_json, "mestre", &log, tick);
     assert!(json(&reply).get("recusa").is_none(), "{reply}");
     // a chamada do servidor vai pela intenção, com a mesma resposta
-    let it = intent_to_json(&Intent::Undo { seq: tick }).unwrap_or_else(|e| bad(&format!("{e}")));
+    let it = intent_to_json(&Intent::Undo {
+        seq: tick,
+        until: None,
+    })
+    .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_eq!(
         wire::undo_by_intent(&s.snapshots[fight], map_json, "mestre", &log, &it),
         reply
@@ -777,7 +814,11 @@ fn scenario(map_json: &str) -> Scene {
     let base = applied;
     let hidden = seq_of(&placed, 1);
     let log = s.log_after(base);
-    let it = intent_to_json(&Intent::Undo { seq: hidden }).unwrap_or_else(|e| bad(&format!("{e}")));
+    let it = intent_to_json(&Intent::Undo {
+        seq: hidden,
+        until: None,
+    })
+    .unwrap_or_else(|e| bad(&format!("{e}")));
     let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
     assert!(json(&reply).get("recusa").is_none(), "{reply}");
     s.record(
@@ -1256,7 +1297,12 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
     };
     let tick = seq_of(&s.replies[to], 0);
     let undo_tick = format!(r#"{{"v":1,"tipo":"desfazer","evento":{tick}}}"#);
-    let undo_cases: [(&str, &str, &str, &str); 4] = [
+    let undo_until =
+        |last: u64| format!(r#"{{"v":1,"tipo":"desfazer","evento":{tick},"ate":{last}}}"#);
+    // com o `ate` no próprio evento, a resposta é a de sem ele
+    let ask = |it: &str| wire::undo_by_intent(&s.snapshots[from], &s.map_json, "mestre", &log, it);
+    assert_eq!(ask(&undo_until(tick)), ask(&undo_tick));
+    let undo_cases: [(&str, &str, &str, &str); 7] = [
         (
             "desfazer-outra-intencao",
             "mestre",
@@ -1274,6 +1320,24 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "desfazer-menos-zero",
             "mestre",
             r#"{"v":1,"tipo":"desfazer","evento":-0}"#,
+            "json_invalido",
+        ),
+        (
+            "desfazer-ate-de-jogador",
+            "jogador:7",
+            &undo_until(tick),
+            "so_mestre",
+        ),
+        (
+            "desfazer-ate-que-nao-e-o-ultimo",
+            "mestre",
+            &undo_until(tick + 1),
+            "nao_e_o_ultimo",
+        ),
+        (
+            "desfazer-ate-nulo",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer","evento":1,"ate":null}"#,
             "json_invalido",
         ),
     ];

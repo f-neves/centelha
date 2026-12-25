@@ -66,6 +66,8 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | Ao alcance | `within` | | no Grid, de borda a borda, a borda incluída |
 | Colado | `close` | | no Grid, a até 1 m de borda a borda (`is_close`) |
 | a colada (o que barra o caminho e já está junto da peça no começo dele) | `glued` | | ADR 0018, item 11: a menos de 1 cm de encostar; barra o ponto inteiro, e a peça pode sair dela. Não confundir com `Colado` (`close`) |
+| enxame, o raio do indivíduo (da peça) | `swarm` / `"enxame"`; na vista do dono, `passes` / `"passa"` | | na peça do Grid: que ela é um enxame e por onde passa; a base (`radius`) é a da porção |
+| muro ou degrau baixo (do enxame) | `low`, `LOW_CM` | | até que altura o enxame sobe e desce, como terreno difícil |
 | Área (de efeito, no Grid) | `Area` | | um molde do Arcano posto no chão |
 | Explosão / Leque / Linha (moldes) | `Burst` / `Fan` / `Line` | | `arcano.moldes.lista` |
 | faixa de dano da área (inteiro, metade, metade com teste, fora) | `AreaBand` (`Full`, `Half`, `Light`, `Out`) | | pela fração do corpo dentro |
@@ -135,6 +137,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | aliar, desaliar | `Ally` / `"aliar"`, `Unally` / `"desaliar"` | | as intenções do Mestre; dão os eventos `aliado` e `sem_aliado` |
 | mostra as intenções (do aliado) | `shows_intents` / `"mostra_intencoes"` | | o grupo vê fase, ordem, alcance e passos do aliado; não é a `Intent` da mesa |
 | esbarrou (o encontro com o que o grupo não vê) | `Bumped` / `"esbarrou"`, com `into` / `"em"` | | ADR 0018, item 11: evento do Mestre, não narrado; `em` é `Bump::Piece` / `{"peca":N}`, a peça junto da qual a peça do jogador parou, ou `Bump::Wall` / `{"muro":N}`, a porta fechada que o grupo não vê (o muro no número do Mestre, fatia c3); desde a fatia c4, sai também depois do `tick`, para a peça que o grupo via, de jogador ou do Mestre, que uma que ele não via barrou, tirou do lugar ou deixou colada nela; desde a fatia c6, o `tick` também dá `Bump::Wall` na porta fechada (comum ou secreta revelada) que o grupo não via e em que uma peça à vista terminou encostada |
+| esbarrões omitidos | `BumpsOmitted` / `"esbarroes_omitidos"`, com `count` / `"quantos"` | | evento do Mestre, não narrado: quantos `esbarrou` ficaram fora do fechamento do Tick por não caberem no limite do fechamento do Tick (256) |
 | marca, ir até a (o alvo que sai da vista) | `Ordered` com `Order::GoTo` | | ADR 0018, item 11, fatia c4: a ordem de `encontro` ou `seguir` da peça do jogador cujo alvo sai da vista do grupo vira, na mesma intenção, a de ir até onde o grupo o viu por último |
 | prévia (do jogador) | `preview`, `board::preview` | | ADR 0018, item 11, fatia c3: a recusa que o servidor daria, calculada pela vista do grupo e pelo mapa dos jogadores |
 | intenção do jogador (a chamada) | `player_intent` / `intencao_jogador` | | ADR 0018, item 11, fatia c5: a intenção nos números da audiência; ao jogador vai só o bloco `jogador` |
@@ -169,6 +172,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | relógio da mesa / tempo de uma peça | `Clock` / `PieceClock` | | a fita do tempo; o sistema é `Mode` (`Pgr`, `Simplified`) |
 | declarar a ação / a ação em curso | `ClockEvent::Declare` / `Action` (`timing`, `kind`) | | |
 | tipo da ação: ataque, Corrida, Salto | `ActionKind` (`Strike { charge, jumping, off_hand_guard, dual, ranged, reload }`, `Run`, `Jump`) | | `off_hand_guard`: golpeia com uma mão e guarda com a outra arma (o −4 do Golpe vira −2); `dual`: a empunhadura dupla |
+| usar a porta na luta (abrir, fechar, fechar depressa) | `Order::Use`, `ActionKind::Door`, `DoorUse` (`Open`, `Close`, `Slam`) | | JSON: `usar`, `porta`, `abrir`, `fechar`, `fechar_depressa`; o Golpe dela se escreve "Tick da Ação" na tela |
 | ação fora de hora (andar, sair da área, outra) | `ClockEvent::OffBeat` / `OffBeat` (`Move`, `AreaDodge`, `Other`) | | paga em dívida (`Clock::debt`); `AreaDodge` é o desvio de área, fora da trava de uma por ação |
 | o espelho (atrasa a ação) | `ClockEvent::Delay` | | no Preparo, ou entre os Golpes da Rajada (empurra os que faltam) |
 | a ação cai pelo limiar | `ClockEvent::Dropped` | | o teste do golpe no Preparo falhou; só no P/G/R |
@@ -1136,3 +1140,13 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | abrir um combate | `create` (a tela), `new_combat` (os pedidos), `OPEN_MS` (o prazo) | por que não abriu (`maybe`: pode ter aberto) | `NotOpened` |
 
 O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido ao banco, e não muda nada no tabuleiro. O `Show` do motor (`"mostrar"`) mostra uma **peça** escondida dentro do combate. O mesmo vale para o `Shown` daqui e o `EventKind::Shown` (`"mostrada"`). Há também dois `montar_grupo`: o do `centelha_telas::mesa` monta o corpo do Grupo, e o do `centelha_telas::combates`, o bloco dos combates na mesma aba.
+
+## A página mais antiga que a mesa (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| o que o servidor mandou e a tela não leu | `Unread` (`Old`, `Why`) | a frase da página antiga | `OLD_PAGE` |
+| a tela recusa por ser antiga | `Fed::Old` | a conferência ou a abertura que acaba assim | `Outcome::Old`, `Closed::Old` |
+| por que nenhum gesto sai agora | `held` | o que só recarregar resolve, já dito | `stuck` |
+| o estado da tela não bate com o do servidor | `APART` | a frase de quando o aviso volta | `OLD_PAGE_AGAIN` |
+| a versão no endereço do pacote | `PKG_VERSION_MARK` | o resumo do conteúdo dele | `digest` |
