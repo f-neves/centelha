@@ -90,7 +90,8 @@
 //                   destaque no mapa e o Esc que o tira; o Desfazer que diz a consequência e a causa, e a recusa de
 //                   desfazer a causa antes ("desfaça antes: ...");
 //   esbarrões       um Tick com quatro esbarrões: uma linha por peça de jogador, e uma só para as do Mestre, que abre no
-//                   clique e no teclado, sem mandar nada à mesa, e continua aberta quando o registro cresce;
+//                   clique e no teclado, sem mandar nada à mesa, e continua aberta quando o registro cresce; no Tick seguinte, os
+//                   mesmos esbarrões tomam o lugar das linhas de antes, com a conta, e o aviso da anotação não se repete;
 //   rede anotação   a função recebe o texto, o combate, a peça e o token; a rede que cai manda de novo; a anotação
 //                   de outra tela aparece ao abrir o painel; a resposta com `avisos: null` mostra o aviso discreto, e
 //                   a conferência seguinte pede de antes do esbarrão e traz o aviso, sem repetir evento; o esbarrão
@@ -149,7 +150,7 @@ const STEPS = readdirSync(FIXTURES).filter((n) => n.endsWith('.json')).sort().ma
 const LANES = [
   { v: 1, tipo: 'reposicionar', peca: 1, destino: [560, 450] },
   { v: 1, tipo: 'reposicionar', peca: 2, destino: [560, 600] },
-  ...[[8, 1, [560, 750]], [9, 1, [560, 900]], [10, 1, [680, 450]], [12, 1, [680, 600]], [13, 0, [680, 750]], [14, 0, [680, 900]]].map(([peca, lado, pos]) => {
+  ...[[8, 1, [560, 750]], [9, 1, [560, 900]], [10, 1, [698, 450]], [12, 1, [698, 600]], [13, 0, [698, 750]], [14, 0, [698, 900]]].map(([peca, lado, pos]) => {
     const corpo = { ...STEPS[4].intencao.corpo, pos, lado };
     return peca > 9 ? { v: 2, tipo: 'por_escondida', peca, corpo } : { v: 1, tipo: 'por', peca, corpo };
   }),
@@ -288,8 +289,29 @@ async function runCombatPart(env, rel, ctx, viewer) {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await frame(page);
   };
+  // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar: ele já se
+  // perdeu duas vezes no CI ("escolheu null"), sem causa achada
+  const watchPointer = (page) => ev(page, `(() => {
+    if (window.__ponteiro) { window.__ponteiro.length = 0; return true; }
+    const seen = window.__ponteiro = [];
+    const add = (...x) => { seen.push([Math.round(performance.now()), ...x]); if (seen.length > 60) seen.shift(); };
+    const c = document.getElementById('mesa-tela');
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave', 'pointermove', 'lostpointercapture']) {
+      c.addEventListener(t, (e) => add(t, e.pointerId, e.button, e.clientX, e.clientY, e.offsetX, e.offsetY), true);
+    }
+    let was = '';
+    const look = () => {
+      const b = c.getBoundingClientRect();
+      const now = JSON.stringify([b.x, b.y, b.width, b.height, c.width, c.height]);
+      if (now !== was) { was = now; add('tabuleiro', now); }
+      requestAnimationFrame(look);
+    };
+    look();
+    return true;
+  })()`);
   // escolhe a peça `id` pelo clique no cartão dela
   const choose = async (page, id) => {
+    await watchPointer(page);
     let s = await ev(page, STATE);
     if (s.escolhida === id) return true;
     if (s.escolhida !== null) await escape(page);
@@ -307,7 +329,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
     await tap(page, at);
     s = await ev(page, STATE);
-    if (s.escolhida !== id) { problem(`o clique na peça ${id} escolheu ${s.escolhida}`); return false; }
+    if (s.escolhida !== id) { 
+      const over = await ev(page, `(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); return e && (e.id || e.className || e.tagName); })()`);
+      problem(`o clique na peça ${id} escolheu ${s.escolhida} (sob o ponteiro: ${s.sob}; armado: ${s.armado}; no ponto ${at.x}, ${at.y}: ${over}; o que o tabuleiro recebeu: ${JSON.stringify(await ev(page, 'window.__ponteiro'))})`);
+      return false;
+    }
     if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
     return true;
   };
@@ -896,6 +922,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (!reply.eventos) problem(`a mesa recusou ${JSON.stringify(intent)}: ${JSON.stringify(reply)}`);
     };
     for (const i of LANES) await send(i);
+    // a escondida do primeiro corredor tem anotação: o aviso dela sai uma vez, e não a cada Tick
+    if (!(await choose(page, 10))) return '';
+    await press(page, 'mesa-anotar');
+    await typeNote(page, 'ataca');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a da 10', { estado: 'Peça 10: anotação gravada.' });
     const before = await ev(page, STATE);
     const drawn = (await logRows(page)).length;
     await press(page, 'mesa-tick');
@@ -909,8 +941,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const inside = [[8, 13], [9, 14]].map(([a, b]) => `A peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`);
     const want = [
       { t: 'Tick 5 fechado: 4 peça(s) andaram.', porCausa: false, aviso: false },
-      ...[[1, 10], [2, 12]].map(([a, b]) => because(`a peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`)),
+      because(`a peça 1 esbarrou na peça 10 e parou em (${stop(1)}).`),
+      { t: 'Aviso: a peça 1 esbarrou em Peça 10 · escondida: ataca', porCausa: false, aviso: true },
+      because(`a peça 2 esbarrou na peça 12 e parou em (${stop(2)}).`),
       because(`peças do Mestre esbarraram 2 vezes no que o grupo não via.${inside.join('')}`),
+      { t: 'Seguem com a ordem: peças 1, 2, 8 e 9.', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`o registro do Tick: ${JSON.stringify(rows)}`);
     // a linha das peças do Mestre começa fechada, e abre no clique e no teclado
@@ -929,8 +964,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-desfazer');
     await settle(page);
     await is('depois do Desfazer', true);
-    if ((await logRows(page)).length !== drawn + 5) problem('o Desfazer não pôs uma linha só no registro');
-    return `quatro esbarrões em três linhas, do passo ${model.seq}`;
+    if ((await logRows(page)).length !== drawn + want.length + 1) problem('o Desfazer não pôs uma linha só no registro');
+    // o Tick inteiro desfeito e fechado de novo, e mais um: as quatro insistem, e as linhas iguais viram as do último Tick
+    for (let i = 0; i < 4; i += 1) { await press(page, 'mesa-desfazer'); await settle(page); }
+    await press(page, 'mesa-tick');
+    await settle(page);
+    await ev(page, "[...document.querySelectorAll('#mesa-registro > details > summary')].at(-1).click()");
+    for (const i of LANES.slice(-4)) await send(i);
+    const one = await logRows(page);
+    const folds = (rows) => rows.filter((r) => r.t.includes('peças do Mestre esbarraram')).length;
+    await press(page, 'mesa-tick');
+    await settle(page);
+    const two = await logRows(page);
+    const again = (r) => ({ ...r, t: r.t.replace(/(\)|via)\./, '$1, pelo 2º Tick seguido.') });
+    const last = [{ t: 'Tick 6 fechado: nenhuma peça andou.', porCausa: false, aviso: false }, ...want.filter((r) => r.porCausa).map(again)];
+    if (JSON.stringify(two.slice(-4)) !== JSON.stringify(last)) problem(`o Tick repetido: ${JSON.stringify(two.slice(-4))}`);
+    // entraram quatro linhas e saíram as três iguais, com a aberta ainda aberta
+    if (two.length !== one.length + 1 || folds(two) !== folds(one)) problem(`o registro foi de ${one.length} a ${two.length} linhas`);
+    if (!(await ev(page, "[...document.querySelectorAll('#mesa-registro > details')].at(-1).open"))) problem('a linha aberta fechou ao se juntar com a do Tick seguinte');
+    await marked(page, 'o aviso calado', [1, 10]);
+    return `quatro esbarrões em três linhas, em dois Ticks, do passo ${model.seq}`;
   }
 
   if (viewer === 'anotação') {

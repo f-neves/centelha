@@ -40,6 +40,7 @@ mod fake;
 mod links;
 mod notes;
 mod people;
+mod repeat;
 mod tell;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};

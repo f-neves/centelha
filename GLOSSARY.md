@@ -1156,4 +1156,5 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | Português | Inglês | Português | Inglês |
 |---|---|---|---|
 | a linha do registro (e o que ela abre) | `Row` (`more`) | as linhas de um lote de eventos | `Table::rows` |
-| os esbarrões de um fechamento de Tick | `TickBumps` | | |
+| os esbarrões de um fechamento de Tick | `TickBumps` | as linhas que esta substitui | `joins` |
+| o esbarrão igual do Tick de antes | `same_before` | o aviso que repete o de antes | `Notebook::repeats` |
