@@ -20,8 +20,9 @@
 //!   bípede, seja qual for o corpo dela, e a prévia calcula com isso. Ela pode errar o que esse aliado vê, porta ou peça,
 //!   por cima de um muro baixo; e pode errar se uma dessas peças, alvo de uma ordem do grupo, saiu da vista com o próprio
 //!   gesto do jogador: a ordem de ir à marca pode sair na prévia e não no servidor, ou o contrário.
-//! - se uma peça dessas é um enxame, a prévia toma o raio do indivíduo como 1 cm, e pode errar a porta que o aliado vê
-//!   rente a uma quina.
+//!
+//! O raio do indivíduo do enxame só vem com os campos do dono; sem eles, a prévia toma 1 cm. Isso não muda resposta
+//! nenhuma: a rota só lê o da peça que anda, que é do próprio jogador, e a porta se vê do centro da peça.
 //!
 //! O aliado à vista vem marcado (`aliado`) e é olho.
 

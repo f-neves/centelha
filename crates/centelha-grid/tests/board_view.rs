@@ -6095,6 +6095,18 @@ fn the_swarm_in_the_view() {
         read(r#","passa":2"#, ""),
         Err(WireError::MissingField("passa"))
     );
+    // de 1 ao raio da base, como no corpo da peça: a 1 tem base de 23 cm
+    for (passes, good) in [(0, false), (-1, false), (1, true), (23, true), (24, false)] {
+        let want = if good {
+            Ok(())
+        } else {
+            Err(WireError::OutOfRange("passa"))
+        };
+        assert_eq!(
+            read(r#","passa":2"#, &format!(r#","passa":{passes}"#)),
+            want
+        );
+    }
     // o raio do indivíduo na peça sem os campos do dono: a 3
     let i = text.find(r#""peca":3"#).unwrap_or_else(|| bad("a 3"));
     let (head, tail) = text.split_at(i);

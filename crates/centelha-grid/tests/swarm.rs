@@ -679,3 +679,52 @@ fn the_corner() {
         println!("olho em {eye:?}: {apart} de {all}");
     }
 }
+
+/// O raio do indivíduo da porção de outro jogador não muda resposta nenhuma a uma rota, nem na prévia, que não o recebe e
+/// toma 1 cm: a rota só lê o da peça que anda, e a porta se vê do olho, que é o centro. A peça do jogador vai a uma porta
+/// fechada que só a porção pode ver, perto da ponta de um muro: vista, a porta recusa a rota; não vista, corta.
+#[test]
+fn the_radius_of_another_swarm_changes_no_answer() {
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 300], "espessura": 10, "tapa": true},
+        {"de": [400, 600], "ate": [400, 1000], "espessura": 10, "tapa": true},
+        {"de": [700, 450], "ate": [700, 550], "espessura": 10, "tipo": "porta", "estado": "fechada",
+         "secreta": false, "quem_abre": "todos"}"#,
+    );
+    let intent = Intent::Move {
+        piece: 1,
+        route: vec![p(300, 900), p(300, 500), p(800, 500)],
+        expect: p(300, 900),
+    };
+    let (mut refused, mut cut) = (0, 0);
+    for x in (30..470).step_by(9) {
+        for y in (30..470).step_by(9) {
+            let answers = [1, 5, 23].map(|each| {
+                let mut b = Board::new(&m, Mode::Pgr);
+                place(&mut b, &m, 1, piece(300, 900, Owner::Player(7)));
+                place(&mut b, &m, 2, portion(x, y, each, Owner::Master));
+                must(
+                    &mut b,
+                    &m,
+                    &Intent::Ally {
+                        piece: 2,
+                        shows_intents: false,
+                    },
+                );
+                let there = validate(&b, &m, Role::Player(7), &intent)
+                    .map(|v| v.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+                let (players, _) = b.doors().players_map(&m);
+                let here = preview(&view(&b, &m), &players, Role::Player(7), &intent);
+                assert_eq!(here, there, "{x} {y} {each}");
+                there
+            });
+            assert_eq!(answers[0], answers[1], "{x} {y}");
+            assert_eq!(answers[0], answers[2], "{x} {y}");
+            match answers[0] {
+                Ok(_) => cut += 1,
+                Err(_) => refused += 1,
+            }
+        }
+    }
+    assert!(refused > 100 && cut > 100, "{refused} {cut}");
+}
