@@ -748,8 +748,9 @@ fn the_ally_at_the_corner() {
         piece: 1,
         order: approach(3, 100),
     };
+    // quem abre está fora da luta: nela, a porta só muda no fechamento do Tick
     let door = Intent::Door {
-        piece: Some(1),
+        piece: Some(4),
         wall: 2,
         action: DoorAction::Open,
     };
@@ -771,6 +772,7 @@ fn the_ally_at_the_corner() {
         };
         must(&mut b, &m, &ally);
         place(&mut b, &m, 3, piece(300, 300, Owner::Master));
+        place(&mut b, &m, 4, piece(300, 960, Owner::Player(7)));
         let rolls = vec![(1, 12, 3), (2, 11, 3), (3, 10, 3)];
         must(&mut b, &m, &Intent::Initiative { rolls });
         b

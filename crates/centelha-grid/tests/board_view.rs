@@ -2285,6 +2285,8 @@ fn the_lost_target_in_the_preview_has_the_plain_height() {
             ..piece(at.x(), at.y(), Owner::Master)
         };
         place(&mut b, &m, 3, target);
+        // quem fecha está fora da luta: nela, a porta só muda no fechamento do Tick
+        place(&mut b, &m, 2, piece(445, 510, Owner::Player(7)));
         let rolls = vec![(1, 12, 6), (3, 12, 4)];
         master(&mut b, &m, &Intent::Initiative { rolls });
         let order = Order::Approach {
@@ -2295,12 +2297,12 @@ fn the_lost_target_in_the_preview_has_the_plain_height() {
         let order = Intent::Order { piece: 1, order };
         run(&mut b, &m, Role::Player(7), &order);
         let shut = Intent::Door {
-            piece: Some(1),
+            piece: Some(2),
             wall: 1,
             action: DoorAction::Close,
         };
         let v = view(&b, &m, None);
-        assert_eq!(ids(&v), [1, 3]);
+        assert_eq!(ids(&v), [1, 2, 3]);
         let players = b.doors().players_map(&m).0;
         let here = preview(&v, &players, Role::Player(7), &shut);
         let there = validate(&b, &m, Role::Player(7), &shut).map(|e| kinds_of(&e));
@@ -5708,7 +5710,8 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::NotHidden
             | Refusal::PlayerPiece
             | Refusal::AlreadyAlly
-            | Refusal::NotAlly => "nada",
+            | Refusal::NotAlly
+            | Refusal::InGap => "nada",
         }
     }
     // o trecho não vai à frase: a de dois trechos diferentes é a mesma
