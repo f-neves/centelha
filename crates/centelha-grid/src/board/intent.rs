@@ -2087,7 +2087,6 @@ fn clock_after(
             there.pos = moved.1;
         }
         let near = touches(board, map, piece, &there, wall);
-        let busy = busy || clock.phase(piece) != Some(TimingPhase::Idle);
         if busy || !near || !clock.start(piece, action, board.doors.unknown(map, wall)) {
             return None;
         }
@@ -2251,7 +2250,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         .iter()
         .filter_map(|(&id, o)| {
             let goes = || goes_on(board, (id, o), &out.tick, field);
-            match arrived(board, map, (id, o), &out.tick, (&clock, &turned)) {
+            match arrived(board, map, (id, o), &out.tick, &turned) {
                 Arrival::Not => goes(),
                 Arrival::Done => None,
                 Arrival::Starts => {
@@ -2330,14 +2329,14 @@ enum Arrival {
     Waits,
 }
 
-/// A chegada da peça `id`, com a ordem `order`, de onde ela terminou o Tick. `next` é o relógio no Tick seguinte, e
-/// `turned`, as portas que mudaram neste.
+/// A chegada da peça `id`, com a ordem `order`, de onde ela terminou o Tick. `turned` traz as
+/// portas que mudaram neste.
 fn arrived(
     board: &Board,
     map: &Map,
     (id, order): (u32, &Order),
     out: &TickOutcome,
-    (next, turned): (&Clock, &TickMore),
+    turned: &TickMore,
 ) -> Arrival {
     let (Order::Use { wall, what, .. }, Some(p)) = (order, board.pieces.get(id)) else {
         return Arrival::Not;
@@ -2350,10 +2349,9 @@ fn arrived(
         Some(d) => Some(d.1),
         None => board.doors.get(*wall).map(|d| d.state),
     };
-    let idle = |c: &Clock| c.phase(id) == Some(TimingPhase::Idle);
     if state == Some(what.state()) {
         Arrival::Done
-    } else if idle(&board.clock) && idle(next) {
+    } else if board.clock.phase(id) == Some(TimingPhase::Idle) {
         Arrival::Starts
     } else {
         Arrival::Waits

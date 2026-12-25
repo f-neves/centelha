@@ -1583,6 +1583,24 @@ fn only_the_same_piece_is_undone_together() {
     let stop = t.act(&walk(1, &[]))[0].seq;
     let start = t.act(&gesture(5, DOOR, DoorAction::Open))[0].seq;
     assert!(undo(&t.base, &t.map, Role::Master, &t.log, stop, Some(start)).is_err());
+    // nem a de parar com outra ação, nem a de andar com a da porta
+    let ordered = |i: &Intent| match i {
+        Intent::Order { piece, order } => EventKind::Ordered {
+            piece: *piece,
+            order: order.clone(),
+        },
+        _ => bad("ordem"),
+    };
+    let declare = |action| EventKind::Clock(ClockEvent::Declare { piece: 1, action });
+    let run = Action {
+        timing: centelha_grid::timing::MOVEMENT_TIMING,
+        kind: ActionKind::Run,
+    };
+    let door = declare(door_action(DOOR, DoorUse::Open));
+    let (halt, go) = (ordered(&walk(1, &[])), ordered(&walk(1, &[(300, 650)])));
+    assert!(starts_after(&halt, &door));
+    assert!(!starts_after(&halt, &declare(run)));
+    assert!(!starts_after(&go, &door));
 }
 
 /// A porta que só o Mestre abre: a peça de jogador não a usa, nem pela mão do Mestre; a do Mestre usa.
@@ -1634,6 +1652,34 @@ fn in_the_middle_of_another_action() {
     assert!(walks.is_some());
     assert_eq!(t.code(Role::Master, &ask), walks);
     assert!(t.board.orders().get(5).is_some());
+}
+
+/// Quem chega à porta andando no Preparo de outra ação, no fim do caminho, guarda a ordem, e abre a porta depois.
+#[test]
+fn it_arrives_in_the_windup_and_waits() {
+    let mut t = Table::new(Mode::Pgr);
+    let action = Action {
+        timing: Timing::new(2, 1, 1).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    };
+    t.put_at(5, 380, 650);
+    t.act(&Intent::Declare { piece: 5, action });
+    t.act(&use_it(5, DOOR, DoorUse::Open, &[(400, 650), (440, 650)]));
+    let mut ticks = 0;
+    while t.state(DOOR) == Some(DoorState::Closed) {
+        t.tick();
+        ticks += 1;
+        assert!(ticks < 12);
+    }
+    assert_eq!(t.board.pieces().get(5).map(|q| q.pos), Some(p(440, 650)));
+    assert!(ticks > 4);
 }
 
 /// O que não gasta Ticks: o Mestre pelo controle dele, a peça fora da luta, a janela. E o gesto simples de longe recusa,
@@ -1837,6 +1883,61 @@ fn the_piece_in_the_gap() {
             assert_eq!(more, if holds { TickMore::default() } else { closed });
             assert_eq!(late.now(piece).0, Some(TimingPhase::Idle));
         }
+    }
+    // o que vale é onde ela está no fim do Tick da Ação: a que entra nele segura, e a que sai, não
+    for (from, to, held) in [(600, 500, true), (500, 700, false)] {
+        let mut t = table(false);
+        t.put_at(1, 440, 650);
+        t.put_at(9, 700, 650);
+        t.act(&Intent::Initiative {
+            rolls: vec![(9, 12, 0)],
+        });
+        t.act(&gesture(1, DOOR, DoorAction::Close));
+        t.tick();
+        t.put_at(9, from, 650);
+        t.act(&walk(9, &[(to, 650)]));
+        t.tick();
+        let open = t.state(DOOR) == Some(DoorState::Open);
+        assert_eq!(open, held, "{from} {to}");
+    }
+    // a aliada que não mostra as intenções é como as outras do Mestre
+    let mut t = table(true);
+    t.act(&Intent::Ally {
+        piece: 3,
+        shows_intents: false,
+    });
+    t.put_at(3, 440, 650);
+    let ask = gesture(3, DOOR, DoorAction::Close);
+    assert_eq!(t.code(Role::Master, &ask).as_deref(), Some("vao_ocupado"));
+    // duas escondidas no vão: o aviso é da de menor número
+    let mut t = table(true);
+    t.act(&Intent::Remove { piece: 9 });
+    for (piece, y) in [(10, 626), (9, 674)] {
+        let small = Piece {
+            radius: 20,
+            ..body(500, y, Owner::Master)
+        };
+        t.act(&Intent::PlaceHidden { piece, body: small });
+    }
+    t.put_at(1, 440, 650);
+    t.act(&gesture(1, DOOR, DoorAction::Close));
+    t.tick();
+    assert_eq!(t.tick().in_gap, [(DOOR, 9)]);
+    // no enxame, conta o corpo de cada indivíduo, e não a base inteira
+    for (x, held) in [(520, false), (510, true)] {
+        let mut t = table(false);
+        t.act(&Intent::Remove { piece: 9 });
+        let swarm = Piece {
+            swarm: Some(8),
+            ..body(x, 650, Owner::Master)
+        };
+        t.act(&Intent::Place {
+            piece: 11,
+            body: swarm,
+        });
+        t.put_at(1, 440, 650);
+        let ask = gesture(1, DOOR, DoorAction::Close);
+        assert_eq!(t.code(Role::Master, &ask).is_some(), held, "{x}");
     }
     // a do jogador e a prévia dele dão a mesma recusa
     let mut t = table(false);
