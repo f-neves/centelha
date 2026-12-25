@@ -1063,7 +1063,7 @@ pub struct TickOutcome {
     /// O mesmo par pode vir mais de uma vez.
     pub pushes: Vec<(u32, Vec<u32>)>,
     /// Os enxames em que um muro barra algum trecho do trajeto, com a ordem que andaram (o passo já cortado pelo relógio):
-    /// a mesa confere se foi uma porta que o grupo não vê ([`swarm_walk`]).
+    /// a mesa confere se foi uma porta que o grupo não vê.
     pub walled: BTreeMap<u32, Order>,
 }
 
