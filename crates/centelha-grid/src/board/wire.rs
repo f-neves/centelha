@@ -2606,6 +2606,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::PlayerPiece => "peca_de_jogador",
         Refusal::AlreadyAlly => "ja_aliado",
         Refusal::NotAlly => "nao_aliado",
+        Refusal::InGap => "vao_ocupado",
     };
     plain.to_string()
 }

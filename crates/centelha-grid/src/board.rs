@@ -39,7 +39,8 @@ pub mod wire;
 
 pub use intent::{
     ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent, ROUTE_MAX, Refusal,
-    Role, Stretch, TICK_PATHS_MAX, TickMore, apply, reaches_door, replay, stretch, undo, validate,
+    Role, Stretch, TICK_PATHS_MAX, TickMore, apply, reaches_door, replay, starts_after, stretch,
+    undo, validate,
 };
 
 pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
