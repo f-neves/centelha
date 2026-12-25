@@ -8,6 +8,7 @@
 //! Os cortes do trecho pelas divisas são frações exatas `n / d` do trecho; o comprimento de cada pedaço é
 //! arredondado para cima e os pedaços são somados como inteiros (somar frações estouraria o `i128`).
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 
 use crate::geometry::{Point, RADIUS_MAX, Shape, dist2_segment_segment, length_millis, on_segment};
@@ -21,6 +22,8 @@ pub struct Wall {
     /// A base e o topo, em cm absolutos (CB3, fatia 5b); o muro de altura cheia vai de `i32::MIN` a `i32::MAX`.
     pub(crate) base: i32,
     pub(crate) top: i32,
+    /// É uma porta que barra agora, de cuja linha a peça pode sair ([`Astride`]). Só `Map::walls_with_doors` o diz.
+    pub(crate) door: bool,
 }
 
 impl Wall {
@@ -33,6 +36,7 @@ impl Wall {
                 thickness,
                 base: i32::MIN,
                 top: i32::MAX,
+                door: false,
             })
         } else {
             Err(crate::GridError::BadRadius)
@@ -139,6 +143,55 @@ pub fn check_path(
         total = total.checked_add(cost).ok_or(PathRefusal::Overflow)?;
     }
     Ok(total)
+}
+
+/// As portas sobre cuja linha a peça começou o movimento: a que se fechou com ela no vão, ou a secreta aberta em que ela
+/// está e que barra como muro. Sobre a linha é invadir, a conta estrita de [`check_path`]: a encostada não está.
+///
+/// A porta não barra a peça até ela sair da linha, para qualquer dos lados; os outros muros barram sempre. O trecho que
+/// começa sobre a linha passa, e só sai dela uma vez, porque é reto; a partir do primeiro ponto do caminho fora dela, a
+/// porta barra como sempre. Quem começa fora de toda linha não tem isenção nenhuma, e nenhum movimento a põe sobre uma.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Astride {
+    radius: i32,
+    doors: Vec<Wall>,
+}
+
+impl Astride {
+    /// As portas de `walls` sobre cuja linha está a peça de raio `radius` em `at`.
+    pub(crate) fn new(radius: i32, at: Point, walls: &[Wall]) -> Self {
+        let on = |w: &&Wall| w.door && on_line(radius, at, w);
+        Self {
+            radius,
+            doors: walls.iter().filter(on).copied().collect(),
+        }
+    }
+
+    /// Se a peça não começou sobre a linha de nenhuma.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.doors.is_empty()
+    }
+
+    /// Dos `walls`, os que barram o trecho que sai do último ponto de `path`, o caminho da peça até ali.
+    pub(crate) fn barring<'w>(&self, path: &[Point], walls: &'w [Wall]) -> Cow<'w, [Wall]> {
+        let mut free = self.doors.clone();
+        free.retain(|w| path.iter().all(|&q| on_line(self.radius, q, w)));
+        if free.is_empty() {
+            return Cow::Borrowed(walls);
+        }
+        Cow::Owned(
+            walls
+                .iter()
+                .filter(|w| !free.contains(w))
+                .copied()
+                .collect(),
+        )
+    }
+}
+
+/// Se a peça de raio `radius` em `at` está sobre a linha do muro, e não só encostada nele.
+pub(crate) fn on_line(radius: i32, at: Point, wall: &Wall) -> bool {
+    check_path(radius, &[at, at], std::slice::from_ref(wall), &[], &[]).is_err()
 }
 
 /// CB8 no ponto exato da ordem: se a peça de raio `radius`, andando em reta de `s` até o ponto a `w / full` do
@@ -398,13 +451,37 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Param, Wall, check_path, prefix_free, sort_params};
+    use super::{Astride, Param, Wall, check_path, prefix_free, sort_params};
     use crate::geometry::Point;
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
+    }
+
+    // a porta volta a barrar desde o primeiro ponto do caminho fora da linha, mesmo que um ponto seguinte esteja sobre ela
+    // (o centro da vencedora, por onde passa o caminho da que foi posta de lado); o muro comum barra sempre
+    #[test]
+    fn the_door_bars_again_after_the_first_point_off_its_line() {
+        let plain = Wall::new(p(0, -100), p(0, 100), 10).unwrap_or_else(|_| panic!("muro"));
+        let walls = [
+            Wall {
+                door: true,
+                ..plain
+            },
+            plain,
+        ];
+        let astride = Astride::new(25, p(5, 0), &walls);
+        let bars = |xs: &[i32]| {
+            let path: Vec<Point> = xs.iter().map(|&x| p(x, 0)).collect();
+            astride.barring(&path, &walls).to_vec()
+        };
+        assert_eq!(bars(&[5]), [plain]);
+        assert_eq!(bars(&[5, -29]), [plain]);
+        assert_eq!(bars(&[5, 30]), walls);
+        assert_eq!(bars(&[5, 30, 20]), walls);
+        assert!(Astride::new(25, p(30, 0), &walls).is_empty());
     }
 
     // encostar no muro pode, também no ponto exato: ao longo da face, e com a ponta do pedaço a raio da quina

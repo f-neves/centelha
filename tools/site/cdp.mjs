@@ -323,6 +323,12 @@ export const NAVIGATING = /Inspected target navigated or closed|Execution contex
 export const CLOSED_TAB = /Session with given id not found|No target with given id/;
 
 /**
+ * As ilhas da página hidrataram, para as esperas. No começo de uma navegação o documento novo ainda não tem a raiz
+ * (`documentElement` nulo): é "ainda não", e não erro. A página que nunca hidrata continua a cair no prazo.
+ */
+export const HYDRATED = "document.documentElement?.dataset.islands === 'hydrated'";
+
+/**
  * Espera `expression` dar verdadeiro, consultando com `evalOnce` a cada 25 ms
  * até `timeout`. Erro de navegação (`NAVIGATING`) conta como "ainda não", a
  * menos que `isClosed()` diga que a aba fechou; aba fechada (`isClosed()` ou
@@ -372,6 +378,16 @@ export async function waitSelfTest() {
   check('navegação sem fim: sai pelo prazo de sempre', r.got === 'erro: esperei 150 ms por: x', r.got);
   r = await run(script([false]), 150);
   check('falso até o fim: sai pelo prazo', r.got === 'erro: esperei 150 ms por: x', r.got);
+  // a mesma expressão das provas, lida como a página a leria em cada documento
+  const page = (...roots) => { const next = script(roots); return async (e) => new Function('document', `return ${e}`)({ documentElement: await next() }); };
+  const hydrated = async (evalOnce, timeout) => { try { return String(await waitUntil(evalOnce, HYDRATED, timeout)); } catch (e) { return e.message; } };
+  const late = `esperei 150 ms por: ${HYDRATED}`;
+  let got = await hydrated(page(null, { dataset: {} }, { dataset: { islands: 'hydrated' } }), 500);
+  check('hidratação: o documento sem a raiz é "ainda não"', got === 'true', got);
+  got = await hydrated(page(null, { dataset: {} }), 150);
+  check('hidratação: a página que nunca hidrata cai no prazo', got === late, got);
+  got = await hydrated(page(null), 150);
+  check('hidratação: a raiz que nunca chega cai no prazo', got === late, got);
   return lines;
 }
 

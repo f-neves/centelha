@@ -38,21 +38,25 @@ use crate::fita::Weapon;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Aside, Batch, Fed, NewPiece, Reply, Table, Transport, ally_intent,
+    self as m, Aside, Batch, CLOSED, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
 use crate::pick::Hit;
 use crate::scene::Art;
+use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
 
 mod act;
+mod end;
 mod notes;
 #[cfg(feature = "prova")]
 pub mod proof;
 
 use act::Acts;
 use notes::Notes;
+
+pub use end::closed;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
@@ -139,6 +143,10 @@ struct Mesa {
     drawn: usize,
     notes: Notes,
     acts: Acts,
+    /// O pedido de encerrar ou reabrir está no ar.
+    ending: bool,
+    /// O que só recarregar resolve já foi dito: nenhum gesto sai mais daqui.
+    stuck: Option<&'static str>,
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
@@ -202,7 +210,6 @@ fn page_data(doc: &Document) -> (Vec<ArtSrc>, Vec<Weapon>) {
 }
 
 /// As linhas do registro sobre o encerramento.
-const CLOSED: &str = "O combate está encerrado: nada se grava nele até reabrir.";
 const REOPENED: &str = "O combate foi reaberto.";
 /// O aviso do combate de verdade.
 const REAL_NOTE: &str = "Combate da mesa. Cada ação vai para o servidor e fica gravada; a tela só muda com a resposta, e as mudanças feitas em outra tela chegam sozinhas.";
@@ -218,6 +225,20 @@ fn mode_note(doc: &Document, text: &str) {
 pub fn show_notice(text: &str) {
     if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
         notice(&doc, text);
+    }
+}
+
+/// A mesa mandou o que esta página não conhece: o aviso, com o botão de recarregar.
+pub fn old_page() {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        super::tell_reload(&doc, ids::NOTICE, OLD_PAGE);
+    }
+}
+
+/// O estado refeito na abertura não é o que o servidor guardou: o aviso, com o botão de recarregar.
+pub fn apart() {
+    if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+        super::tell_reload(&doc, ids::NOTICE, APART);
     }
 }
 
@@ -242,23 +263,6 @@ pub fn known_seq() -> Option<u64> {
 /// evento, e os avisos deles. Não entram os que a tela já tem.
 pub fn feed(batch: &Batch) -> Fed {
     with(|a| a.on_remote(batch)).unwrap_or(Fed::Failed)
-}
-
-/// O combate está encerrado, ou aberto: o aviso da página, e os gestos que deixam ou voltam a valer.
-pub fn closed(closed: bool) {
-    with(|a| {
-        if a.closed == closed {
-            return;
-        }
-        a.closed = closed;
-        if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
-            let _ = e.toggle_attribute_with_force("hidden", !closed);
-        }
-        a.say(if closed { CLOSED } else { REOPENED }.to_owned());
-        a.notes.reopened();
-        a.refresh_panels();
-        a.stage.request();
-    });
 }
 
 /// O aviso discreto do canal ("sem tempo real"): o texto dado, ou nada para esconder.
@@ -335,6 +339,8 @@ fn open(
         drawn: 0,
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
+        ending: false,
+        stuck: None,
         out_of_step: false,
     };
     MESA.with(|a| *a.borrow_mut() = Some(app));
@@ -465,6 +471,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     });
     notes::wire(doc);
     act::wire(doc);
+    end::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
@@ -528,6 +535,23 @@ fn expose(win: &Window) {
 }
 
 impl Mesa {
+    fn set_closed(&mut self, closed: bool) {
+        if self.closed == closed {
+            return;
+        }
+        self.closed = closed;
+        if let Some(doc) = self.stage.win.document() {
+            if let Some(e) = by_id(&doc, ids::CLOSED) {
+                let _ = e.toggle_attribute_with_force("hidden", !closed);
+            }
+            end::relabel(&doc, closed, None);
+        }
+        self.say(if closed { CLOSED } else { REOPENED }.to_owned());
+        self.notes.reopened();
+        self.refresh_panels();
+        self.stage.request();
+    }
+
     fn input(&self, id: &str) -> Option<HtmlInputElement> {
         self.stage
             .win
@@ -681,16 +705,10 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
-        if self.closed {
-            self.say(CLOSED.to_owned());
-            self.refresh_panels();
-            return false;
-        }
-        if self.waiting.is_some() || self.stage.moving() {
-            // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-            self.say(
-                "A mesa ainda está respondendo: espere um instante e faça de novo.".to_owned(),
-            );
+        // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
+        let busy = self.waiting.is_some() || self.stage.moving();
+        if let Some(why) = m::held(self.stuck, self.closed, busy) {
+            self.say(why.to_owned());
             self.refresh_panels();
             return false;
         }
@@ -720,7 +738,7 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
-        let reply = res.and_then(|t| {
+        let reply = res.map_err(Unread::Why).and_then(|t| {
             self.replies.push(t.clone());
             m::read_reply(&t)
         });
@@ -764,7 +782,14 @@ impl Mesa {
                 if let Some((i, from)) = sent.moved {
                     self.stage.put(i, from);
                 }
-                self.say(format!("Sem resposta da mesa: {e}."));
+                match e {
+                    // a mesa respondeu, e pode ter gravado: quem não entende é a tela
+                    Unread::Old => {
+                        self.old_page();
+                        self.say(MAYBE_IN.to_owned());
+                    }
+                    Unread::Why(e) => self.say(format!("Sem resposta da mesa: {e}.")),
+                }
             }
         }
         self.stage.route_dirty = true;
@@ -823,10 +848,7 @@ impl Mesa {
                     self.notice(n, &mut marks);
                 }
                 if self.out_of_step {
-                    self.say(
-                        "O estado da tela não bate com o do servidor: recarregue a página."
-                            .to_owned(),
-                    );
+                    self.stick(APART);
                 }
                 self.rebuild(
                     &before,
@@ -846,6 +868,22 @@ impl Mesa {
         }
     }
 
+    fn old_page(&mut self) {
+        self.stick(OLD_PAGE);
+    }
+
+    /// O que só recarregar resolve: o aviso preso à janela, a mesma frase no registro, uma vez, e nenhum gesto mais.
+    fn stick(&mut self, why: &'static str) {
+        if self.stuck.is_some() {
+            return;
+        }
+        self.stuck = Some(why);
+        if let Some(doc) = web_sys::window().and_then(|w| w.document()) {
+            super::tell_reload(&doc, ids::NOTICE, why);
+        }
+        self.say(why.to_owned());
+    }
+
     /// Os eventos que chegaram de fora (o canal, o pulso): só com a tela livre.
     fn on_remote(&mut self, batch: &Batch) -> Fed {
         if self.waiting.is_some() || self.stage.moving() {
@@ -853,7 +891,12 @@ impl Mesa {
         }
         let events = match m::read_events(&batch.events) {
             Ok(v) => v,
-            Err(e) => {
+            Err(Unread::Old) => {
+                self.old_page();
+                self.refresh_panels();
+                return Fed::Old;
+            }
+            Err(Unread::Why(e)) => {
                 self.say(format!("A tela não abriu o que veio da mesa: {e}."));
                 self.refresh_panels();
                 return Fed::Failed;

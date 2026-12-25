@@ -76,6 +76,9 @@
 //   rede abre errado
 //                   o banco com o hash que não bate com o dos eventos, e o sistema que a tela não conhece: o aviso
 //                   diz por que o combate não abriu, e nada é desenhado.
+//   rede página antiga
+//                   o servidor manda um tipo de evento que a página não conhece, ao abrir, pelo canal e na resposta a um
+//                   gesto: o aviso manda recarregar, com o botão, e a rede que cai não o traz (`rede erro de gesto`).
 //
 // As entradas da anotação e das consequências (tarefa 143):
 //
@@ -113,6 +116,7 @@
 //   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
 //                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
 //   passos 51 a 59  o Mestre declara pelas três peças com a régua digitada, a 2 desiste, e os Ticks passam até a dívida;
+//   rede encerrar   o botão da barra: a pergunta, desistir dela, encerrar, reabrir sem pergunta, o teto e a rede que cai;
 //   rede encerrado  outra tela encerra o combate: o aviso à vista, a linha no registro, e nenhum gesto sai; reabre, e o gesto
 //                   sai; encerra sem aviso: o gesto volta com 409, uma vez só, e a conferência traz o aviso da página;
 //
@@ -125,7 +129,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -145,6 +149,11 @@ function hashAt(n) {
 }
 
 /** As entradas do pacote publicado: a sessão e a rede simuladas. As outras abrem um combate de teste, com o pacote de prova. */
+/** O que se diz quando a mesa manda algo que a página não conhece; no aviso, o botão vem junto. */
+const OLD_PAGE = 'Esta página é mais antiga que a mesa: recarregue para continuar.';
+/** O que o aviso acrescenta quando volta logo depois de recarregar. */
+const AGAIN = ' Se o aviso voltar, espere alguns minutos e recarregue de novo.';
+const APART = 'O estado da tela não bate com o do servidor: recarregue a página.';
 const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
 /** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
 export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
@@ -162,6 +171,8 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     // as entradas da rede mandam de propósito o 401, o 503 e a rede que cai à função: o navegador as conta como erro
     // de carregamento
     if (viewer === 'com sessão' || viewer === 'rede anotação') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(visao_atual|anotacoes_do_mestre|eventos_com_avisos)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    // o teto e a rede que cai, que a prova de encerrar manda de propósito
+    if (viewer === 'rede encerrar') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_encerrar_combate/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -264,7 +275,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.escolhida !== null) await escape(page);
     const at = await point(page, `centelhaMesa.peca(${id})`);
     if (!at) { problem(`a peça ${id} está fora da tela`); return false; }
-    const under = await hover(page, at);
+    const spot = { ...at };
+    // o meio do cartão pode estar atrás de outra peça: vale qualquer parte dele que apareça
+    let under = await hover(page, at);
+    for (const [dx, dy] of [[14, 0], [-14, 0], [0, 10], [0, -10], [14, 10], [-14, 10], [14, -10], [-14, -10]]) {
+      if (under.sob === id) break;
+      const near = { x: spot.x + dx, y: spot.y + dy };
+      under = await hover(page, near);
+      if (under.sob === id) Object.assign(at, near);
+    }
     if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
     await tap(page, at);
     s = await ev(page, STATE);
@@ -339,6 +358,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(onlyFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`o publicado só com o ?fixture=: o aviso é ${JSON.stringify(await notice(onlyFixture))}`);
     if (fixturesAsked.length) problem(`o publicado pediu os combates de teste: ${JSON.stringify(fixturesAsked)}`);
     const pkgs = [...new Set(wasmAsked)].sort();
+    // a cola e o WebAssembly pedidos com a versão do conteúdo: o navegador não usa o pacote de antes da publicação
+    const versions = await noFixture.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_combate(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
+    if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
     return 'os avisos do pacote publicado';
   }
@@ -1037,7 +1059,29 @@ async function runCombatPart(env, rel, ctx, viewer) {
       await until(page, `!!${STATE}.previa`, 3000);
       return { at, previa: (await ev(page, STATE)).previa };
     };
+    // escolher uma peça põe texto e um botão na barra: o tabuleiro não sai do lugar
+    const board = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.y, r.height].join(); })()");
+    const at = await board();
     if (!(await choose(page, 2))) return '';
+    if ((await board()) !== at) problem(`escolher a peça tirou o tabuleiro do lugar: ${at} virou ${await board()}`);
+    // nem numa janela mais estreita, onde a barra quebra de outro jeito
+    for (const width of [1024, 768, 600, 420, 375]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await back(page);
+      if ((await ev(page, STATE)).escolhida !== 2) { problem(`em ${width} px a peça se soltou sozinha`); break; }
+      const at = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.y + scrollY, r.height].join(); })()");
+      const cut = await ev(page, "(() => { const e = document.getElementById('mesa-escolhida'), b = document.getElementById('mesa-soltar').getBoundingClientRect(), q = e.parentElement.getBoundingClientRect(); return e.scrollHeight > e.clientHeight + 1 || b.bottom > q.bottom + 1 || b.right > q.right + 1; })()");
+      if (cut) problem(`em ${width} px o rótulo da peça escolhida sai cortado`);
+      const held = await at();
+      await press(page, 'mesa-soltar');
+      await frame(page);
+      if (!(await ev(page, "document.getElementById('mesa-soltar').hidden"))) problem(`em ${width} px a peça não se soltou`);
+      if ((await at()) !== held) problem(`em ${width} px soltar a peça tirou o tabuleiro do lugar: ${held} virou ${await at()}`);
+      // a escolha volta na largura de sempre: numa janela estreita a peça pode ficar fora do quadro
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+      await back(page);
+      if (!(await choose(page, 2))) return '';
+    }
     if ((await label()) !== 'Escolhida: Peça 2 · Beto · entra no Tick 2.') problem(`o rótulo de quem não entrou: ${JSON.stringify(await label())}`);
     // a fita já mostra a entrada: a coluna do nome fica sem ela, e nada sai cortado
     const rows = JSON.parse(await ev(page, "JSON.stringify([...document.querySelectorAll('#mesa-fita th.fita-quem')].map((e) => [e.textContent, e.scrollWidth > e.clientWidth]))"));
@@ -1109,7 +1153,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await frame(page);
     const turned = JSON.parse(await where());
     const far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    if (far(turned, start) < 40) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
+    // quantos pixels o ponto anda depende da altura do tabuleiro: um vinte avos dela já é giro, e não tremor
+    const tall = await ev(page, "document.getElementById('mesa-tela').getBoundingClientRect().height");
+    if (far(turned, start) < tall / 20) problem(`arrastar não girou a câmera: ${JSON.stringify([start, turned])}`);
     // a roda, depois de soltar o botão: também fica guardada
     const span = async () => { const [a, b] = await ev(page, '[centelhaMesa.tela(300, 300), centelhaMesa.tela(600, 300)]').then((v) => v.map((t) => JSON.parse(t))); return far(a, b); };
     const wide = await span();
@@ -1134,7 +1180,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -1174,6 +1220,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.seq !== mock.seq) problem(`${why}: a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
     if (s.foraDePasso) problem(`${why}: a tela diz que saiu do passo do servidor`);
     return s;
+  };
+
+  /** Depois do aviso nenhum gesto sai: nem pedido ao servidor, nem intenção na tela, e o registro repete a frase. */
+  const stopped = async (page, why, phrase) => {
+    const [calls, notes, was] = [mock.calls.length, mock.noteCalls.length + mock.nameCalls, await ev(page, STATE)];
+    await press(page, 'mesa-tick');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[16].intencao))})`);
+    await sleep(600);
+    const s = await ev(page, STATE);
+    if (mock.calls.length !== calls || mock.noteCalls.length + mock.nameCalls !== notes || s.intencoes.length !== was.intencoes.length) problem(`${why}: saiu pedido depois do aviso (${mock.calls.length - calls} na mesa, ${s.intencoes.length - was.intencoes.length} na tela)`);
+    if (s.registro.length !== was.registro.length + 2 || s.registro.at(-1) !== phrase) problem(`${why}: o gesto barrado diz ${JSON.stringify(s.registro.slice(-2))}`);
   };
 
   if (viewer === 'rede') {
@@ -1403,6 +1460,53 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${mock.looks.size} nome`;
   }
 
+  if (viewer === 'rede encerrar') {
+    const page = await openNet(4, { still: true });
+    if (!page) return '';
+    const label = () => ev(page, "document.getElementById('mesa-encerrar').textContent");
+    const asking = () => ev(page, "document.getElementById('mesa-encerrar-pergunta').open");
+    const becomes = (on) => until(page, `document.getElementById('mesa-encerrado').hidden === ${!on}`, 10000);
+    const lines = async () => (await ev(page, STATE)).registro;
+    const before = (await lines()).length;
+    if ((await label()) !== 'Encerrar o combate') problem(`o botão diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-encerrar');
+    if (!(await asking()) || mock.endCalls.length) problem('Encerrar não perguntou antes');
+    await press(page, 'mesa-encerrar-nao');
+    if ((await asking()) || mock.endCalls.length) problem('desistir da pergunta mandou o pedido');
+    // a resposta basta: o aviso do canal deste se perde
+    mock.failEnd('calado');
+    await press(page, 'mesa-encerrar');
+    // o botão diz que espera, do clique à resposta
+    await ev(page, "(() => { const b = document.getElementById('mesa-encerrar'); window.__textos = []; new MutationObserver(() => window.__textos.push(b.textContent)).observe(b, { childList: true, characterData: true, subtree: true }); })()");
+    await press(page, 'mesa-encerrar-sim');
+    if ((await asking()) || !(await becomes(true))) problem('encerrar pela tela não a fechou');
+    if ((await ev(page, 'window.__textos'))[0] !== 'Encerrando…') problem(`com o pedido no ar, o botão passou por ${JSON.stringify(await ev(page, 'window.__textos'))}`);
+    if ((await label()) !== 'Reabrir o combate') problem(`encerrado, o botão diz ${JSON.stringify(await label())}`);
+    if ((await lines()).length !== before + 1 || (await lines()).at(-1) !== 'O combate está encerrado: nada se grava nele até reabrir.') problem(`o registro ao encerrar: ${JSON.stringify((await lines()).slice(before))}`);
+    // o teto: a frase, e continua encerrado
+    mock.failEnd('cheia');
+    await press(page, 'mesa-encerrar');
+    if (!(await until(page, `${STATE}.registro.at(-1) === 'O combate não foi reaberto: esta mesa já tem 100 combates abertos, encerre um antes.'`, 5000))) problem(`o teto: ${(await lines()).at(-1)}`);
+    if (await asking()) problem('Reabrir perguntou');
+    if ((await label()) !== 'Reabrir o combate') problem('a recusa mudou o botão');
+    // a rede cai uma vez: o pedido se repete, e reabre; o segundo clique, com ele no ar, não manda outro
+    const at = (await lines()).length;
+    mock.failEnd('network');
+    await ev(page, "(() => { const b = document.getElementById('mesa-encerrar'); b.click(); b.click(); })()");
+    if (!(await becomes(false)) || (await label()) !== 'Encerrar o combate') problem('reabrir pela tela não a devolveu');
+    // a resposta e o aviso do canal contam uma vez só no registro
+    await sleep(600);
+    if (JSON.stringify((await lines()).slice(at)) !== JSON.stringify(['O combate foi reaberto.'])) problem(`o registro ao reabrir: ${JSON.stringify((await lines()).slice(at))}`);
+    if (JSON.stringify(mock.endCalls) !== JSON.stringify([true, false, false, false])) problem(`os pedidos: ${JSON.stringify(mock.endCalls)}`);
+    await press(page, 'mesa-tick');
+    if (!(await wait(() => mock.calls.length === 1))) problem('reaberto, o gesto não saiu');
+    // e quando outra tela encerra, o botão acompanha
+    mock.close(true);
+    if (!(await becomes(true))) problem('o encerramento de outra tela não chegou');
+    if ((await label()) !== 'Reabrir o combate') problem('o botão não acompanhou a outra tela');
+    return `${mock.endCalls.length} pedidos`;
+  }
+
   // o nome da arma fica na peça que esta tela declarou: outra tela declarou por duas antes, e o aviso se perdeu
   if (viewer === 'rede declarar') {
     const page = await openNet(50, { still: true, book: [1, 1, 2] });
@@ -1562,6 +1666,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (s.foraDePasso !== true || s.registro.at(-1) !== 'O estado da tela não bate com o do servidor: recarregue a página.') problem(`o hash errado: fora de passo ${s.foraDePasso}, registro ${JSON.stringify(s.registro.at(-1))}`);
+    if ((await notice(page)) !== `${APART}Recarregar`) problem(`o hash errado: o aviso é ${JSON.stringify(await notice(page))}`);
+    await stopped(page, 'o hash errado', APART);
     await away(page);
     return `${mock.beats} sinais, ${mock.joins.length} entradas`;
   }
@@ -1595,10 +1701,72 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (await ev(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')")) problem(`${why}: a tela abriu assim mesmo`);
       if (mock.joins.length) problem(`${why}: o canal foi aberto`);
     };
-    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
-    await wrong('o sistema desconhecido', 13, { system: 'xadrez' }, 'O combate não abriu: o sistema xadrez não é conhecido por esta tela.');
-    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
+    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, `${APART}Recarregar`);
+    await wrong('o sistema desconhecido', 13, { system: 'xadrez' }, `${OLD_PAGE}Recarregar`);
+    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, `${APART}Recarregar`);
     return 'não abre';
+  }
+
+  if (viewer === 'rede página antiga') {
+    const old = "(() => { const e = document.getElementById('mesa-aviso'); return !!e && !e.hidden && e.hasAttribute('data-antiga') ? e.textContent : null; })()";
+    const told = async (page, why, more = '') => { if (!(await until(page, `${old} === ${JSON.stringify(`${OLD_PAGE}${more}Recarregar`)}`, 10000))) problem(`${why}: o aviso é ${JSON.stringify(await notice(page))}`); };
+    // ao abrir: o histórico traz o evento que a página não tem, e o botão recarrega
+    mock = fakeMesa.combat(NET_ID, 13);
+    mock.newer();
+    let page = await open(`?id=${NET_ID}`);
+    await told(page, 'ao abrir');
+    if (await ev(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')")) problem('ao abrir: a tela abriu assim mesmo');
+    const opened = () => mock.reads.filter((r) => r === 'visao').length;
+    if (opened() !== 1) problem(`ao abrir: ${opened()} leituras`);
+    await ev(page, "document.querySelector('#mesa-aviso button').click()");
+    if (!(await wait(() => opened() === 2))) problem('o botão não recarregou a página');
+    await told(page, 'depois de recarregar', AGAIN);
+    await away(page);
+    // pelo canal, com o combate aberto: o aviso não tira o tabuleiro do lugar, e o registro diz uma vez só, com o pulso
+    page = await openNet(13, { fast: true });
+    if (!page) return '';
+    const at = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y].join(); })()");
+    const [was, hash] = [await at(), mock.hash];
+    mock.newer();
+    await told(page, 'pelo canal');
+    const reads = mock.reads.length;
+    if (!(await wait(() => mock.reads.length > reads + 2))) problem('pelo canal: o pulso parou');
+    let s = await ev(page, STATE);
+    if (s.registro.filter((l) => l === OLD_PAGE).length !== 1 || s.registro.some((l) => /perdeu eventos|não abriu/.test(l))) problem(`pelo canal: o registro termina em ${JSON.stringify(s.registro.slice(-3))}`);
+    if (s.hash !== hash) problem('pelo canal: o estado da tela mudou');
+    await stopped(page, 'pelo canal', OLD_PAGE);
+    if ((await at()) !== was) problem(`pelo canal: o aviso tirou o tabuleiro do lugar, de ${was} para ${await at()}`);
+    // no telefone, o aviso cabe na janela
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+    await sleep(200);
+    const box = await ev(page, "(() => { const r = document.getElementById('mesa-aviso').getBoundingClientRect(); return { x: r.left, y: r.top, ate: [r.right, r.bottom], janela: [innerWidth, innerHeight] }; })()");
+    if (box.x < 0 || Math.abs(box.y - 64) > 1 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso não fica no alto da janela: ${JSON.stringify(box)}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await away(page);
+    // na resposta ao próprio gesto: a peça volta, e a tela não diz que faltou resposta
+    page = await openNet(4, { joined: false });
+    if (!page || !(await choose(page, 3))) return '';
+    const spot = await point(page, 'centelhaMesa.tela(800, 300)');
+    if (!spot) { problem('o ponto (800, 300) está fora da tela'); return ''; }
+    await hover(page, spot);
+    await until(page, `(() => { const s = ${STATE}; return !!s.previa && !!s.rota; })()`, 3000);
+    const before = (await ev(page, STATE)).pecas.find((p) => p.id === 3);
+    mock.failNext('novo');
+    await tap(page, spot);
+    await told(page, 'na resposta');
+    await settle(page);
+    s = await ev(page, STATE);
+    const now = s.pecas.find((p) => p.id === 3);
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify([OLD_PAGE, 'A última jogada talvez tenha entrado: confira antes de repetir.']) || s.registro.some((l) => l.startsWith('Sem resposta'))) problem(`na resposta: o registro termina em ${JSON.stringify(s.registro.slice(-2))}`);
+    if (JSON.stringify(now.pos) !== JSON.stringify(before.pos) || s.esperando) problem(`na resposta: a peça 3 está em ${now.pos}, esperando: ${s.esperando}`);
+    // o mesmo clique de novo: a intenção de antes pode ter valido, e outra a repetiria
+    const gone = mock.calls.length;
+    await tap(page, spot);
+    await sleep(300);
+    if (mock.calls.length !== gone) problem(`na resposta: o clique repetido mandou ${mock.calls.length - gone} pedidos`);
+    await stopped(page, 'na resposta', OLD_PAGE);
+    await away(page);
+    return 'ao abrir, pelo canal e na resposta';
   }
 
   if (viewer === 'rede erro de gesto') {
@@ -1639,6 +1807,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const first = await gesture('o 401 no clique', 'Sem resposta da mesa: a sessão acabou ou não vale mais, entre de novo.', ['401']);
     if (first.length !== 1) problem(`o 401 foi repetido: ${first.length} chamadas`);
     const second = await gesture('a rede que cai duas vezes', 'Sem resposta da mesa: sem conexão com a mesa.', ['network', 'network']);
+    if (await ev(page, "document.getElementById('mesa-aviso').hasAttribute('data-antiga')")) problem('a rede que cai disse que a página é antiga');
     if (second.length !== 2 || second[0].id !== second[1].id) problem(`a rede que cai: ${JSON.stringify(second.map((c) => [c.id, c.fault]))}`);
     await away(page);
     return `${mock.calls.length} chamadas, a peça voltou`;

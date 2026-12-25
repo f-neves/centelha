@@ -94,6 +94,9 @@ const FIRST = { first: true };
  * o seu estado (as entradas da P2 rodam em abas ao mesmo tempo): `fakeMesa.combat(id)` devolve o controle do
  * combate `id`, que `reset` põe no passo `upto` do roteiro.
  */
+/** Um evento de um tipo que o motor da página não conhece. */
+const NEWER = (seq) => ({ v: 2, seq, tipo: 'tipo_que_ainda_nao_existe', quantos: 3 });
+
 export function installFakeMesa(fakeAuth) {
   if (installed.has(fakeAuth)) return installed.get(fakeAuth);
   const states = new Map();
@@ -121,6 +124,9 @@ export function installFakeMesa(fakeAuth) {
     looks: new Map(),
     /** Quantas gravações do nome chegaram. */
     nameCalls: 0,
+    /** Os pedidos de encerrar (`true`) e reabrir, e as falhas dos próximos. */
+    endCalls: [],
+    endFaults: [],
     people: [],
     noteCalls: [],
     noteReads: 0,
@@ -173,6 +179,8 @@ export function installFakeMesa(fakeAuth) {
     if (fault === '401') return { status: 401, json: { erro: 'jwt_invalido' } };
     if (fault === 'network') return { truncated: true };
     if (m.closed) return { status: 409, json: { erro: 'combate_encerrado' } };
+    // o motor do servidor é mais novo que o da página: a resposta traz um evento que ela não tem
+    if (fault === 'novo') return { status: 200, json: { eventos: [NEWER(m.log.length + 1)], hash: m.hash, seq: m.log.length + 1 } };
     // a função confere o dono da peça nova antes do motor
     if (fault === 'dono') return { status: 200, json: { recusa: 'dono_invalido', frase: 'O dono da peça não é um jogador desta mesa.' } };
     let out = m.answered.get(id);
@@ -227,6 +235,23 @@ export function installFakeMesa(fakeAuth) {
     if (/[\u0000-\u001f\u007f-\u009f]/.test(v.nome.texto ?? '')) return { status: 400, json: { erro: 'aparencia_invalida', frase: 'o nome não leva caractere de controle' } };
     m.looks.set(Number(entry.query.peca), v);
     return { status: 200, json: { ok: true, mudou: true } };
+  }, FIRST);
+  /** O aviso `combate` no canal, como o banco manda ao encerrar e ao reabrir. */
+  const sayClosed = (m) => { m.closings = (m.closings ?? 0) + 1; const frame = JSON.stringify({ topic: topicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event: 'combate', payload: { e: m.closed, a: m.aseq, n: m.closings } }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); };
+  // encerrar e reabrir pela própria tela: o canal avisa também quem pediu
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_encerrar_combate', ({ entry, session }) => {
+    const { p_combate: id, p_encerrar: end } = JSON.parse(entry.body);
+    // o combate da lista do Escudo é da prova dele (p2-mesa.mjs)
+    if (!states.has(id)) return { next: true };
+    const { m, out: bad } = find(session, id);
+    if (bad) return bad;
+    m.endCalls.push(end);
+    const fault = m.endFaults.shift() ?? null;
+    if (fault === 'cheia') return { status: 413, json: { code: 'PT413', details: null, hint: null, message: 'combates_demais' } };
+    if (fault === 'network') return { truncated: true };
+    // `calado`: o aviso do canal se perde, e só a resposta conta
+    if (!!m.closed !== end) { m.closed = end; if (fault === 'calado') m.closings = (m.closings ?? 0) + 1; else sayClosed(m); }
+    return { status: 200, json: { encerrado_em: end ? '2026-12-23T12:00:00+00:00' : null } };
   }, FIRST);
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_aparencias_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
@@ -353,6 +378,8 @@ export function installFakeMesa(fakeAuth) {
         /** Os nomes e as artes das peças, e os jogadores da mesa (o nome da conta e se ainda está nela). */
         get looks() { return m.looks; },
         get nameCalls() { return m.nameCalls; },
+        get endCalls() { return m.endCalls; },
+        failEnd: (...faults) => { m.endFaults.push(...faults); },
         get people() { return m.people; },
         get noteCalls() { return m.noteCalls; },
         get frames() { return m.frames; },
@@ -370,12 +397,14 @@ export function installFakeMesa(fakeAuth) {
         planJoins: (...kinds) => m.plan.push(...kinds),
         /** Outro participante fez o passo `n` do roteiro: os eventos entram no histórico e o canal avisa (sem `quiet`). */
         external: (n) => { if (apply(m, STEPS[n]) && !m.quiet) emit(m); },
+        /** Entra no histórico um evento de um motor mais novo que o da página, e o canal avisa. */
+        newer: () => { m.log.push(JSON.stringify(NEWER(m.log.length + 1))); emit(m); },
         /** O servidor deixa de responder ao sinal de vida do socket. */
         muteBeats: (on) => { m.mute = on; },
         /** Um aviso do canal que não é lote (o nome e a arte): não pede nada à tela. */
         emitOther: (event) => { const frame = JSON.stringify({ topic: topicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event, payload: { n: 1 } }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
         /** Outra tela do Mestre encerrou o combate, ou o reabriu; `quiet`: o aviso se perde. */
-        close: (closed, { quiet = false } = {}) => { m.closed = closed; m.closings = (m.closings ?? 0) + 1; if (quiet) return; const frame = JSON.stringify({ topic: topicOf(m.id), event: 'broadcast', payload: { type: 'broadcast', event: 'combate', payload: { e: closed, a: m.aseq, n: m.closings } }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
+        close: (closed, { quiet = false } = {}) => { m.closed = closed; if (quiet) m.closings = (m.closings ?? 0) + 1; else sayClosed(m); },
         /** Com `on`, o que entra no histórico não avisa o canal (o que o Mestre faz longe da vista dos jogadores). */
         quiet: (on) => { m.quiet = on; },
         /** O servidor derruba os sockets do canal. */

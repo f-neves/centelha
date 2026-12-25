@@ -30,6 +30,7 @@
 //                nome sem as bordas vai e volta para o cabeçalho). No Grupo, o jogador: aberto pelo Escudo, vai
 //                para o Grupo; sem a aba do mestre, sem o código, com "Sair", que pergunta, apaga o vínculo e
 //                volta para `mesas/`.
+import { readFileSync } from 'node:fs';
 import { addRoutes as addMesasRoutes } from './p2-mesas.mjs';
 import { fakeUser } from './p2-sessao.mjs';
 
@@ -280,6 +281,59 @@ function addRoutes(fakeAuth) {
     ];
     return { json: entry.query.tipo === 'eq.gancho' ? rows : rows.map((r) => ({ visivel_jogadores: r.visivel_jogadores })) };
   });
+  // os combates da mesa (tarefa 145, F6a), como o `grid_combates_do_mestre` e o `grid_encerrar_combate` do banco
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_do_mestre', async ({ entry, session }) => {
+    if (!session) return denied;
+    if (JSON.parse(entry.body).p_mesa !== MASTER_TABLE) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
+    // a lista demora, como num banco de verdade: a fala do botão sai antes de ela chegar
+    await new Promise((ok) => setTimeout(ok, 200));
+    if (combatsDown) return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'caiu' } };
+    return { json: COMBATS };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_encerrar_combate', async ({ entry, session }) => {
+    if (!session) return denied;
+    const { p_combate: id, p_encerrar: end } = JSON.parse(entry.body);
+    if (combatsHold) await combatsHold;
+    const c = COMBATS.find((x) => x.id === id);
+    if (!c?.meu) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
+    if (!end && combatsFull) return { status: 413, json: { code: 'PT413', details: null, hint: null, message: 'combates_demais' } };
+    c.encerrado_em = end ? '2026-12-23T12:00:00+00:00' : null;
+    return { json: { encerrado_em: c.encerrado_em } };
+  });
+  // abrir um combate (F6c): o mapa guardado na mesa e a função `mesa-intencao`
+  fakeAuth.route('GET', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => (session ? { json: MAPS.filter((m) => ['mesa_id', 'nome'].every((k) => !entry.query[k] || m[k] === eq(entry.query[k]))).map(({ id, texto }) => ({ id, texto })) } : denied));
+  fakeAuth.route('POST', (p) => p === '/rest/v1/grid_mapa', ({ entry, session }) => {
+    if (!session) return denied;
+    MAPS.push({ id: `50000000-0000-4000-8000-00000000000${MAPS.length + 1}`, ...JSON.parse(entry.body) });
+    return { status: 201, json: { id: MAPS.at(-1).id } };
+  });
+  fakeAuth.route('POST', (p) => p === '/functions/v1/mesa-intencao', ({ entry, session }) => {
+    if (!session) return denied;
+    const map = MAPS.find((m) => m.id === entry.query.mapa && m.mesa_id === MASTER_TABLE);
+    if (entry.query.acao !== 'novo_combate' || entry.query.mesa !== MASTER_TABLE || entry.query.sistema !== 'pgr' || !map) return { status: 404, json: { erro: 'mapa_inexistente' } };
+    if (combatsFull) return { status: 413, json: { erro: 'combates_demais' } };
+    const id = COMBAT(9 - opensLeft);
+    COMBATS.unshift({ id, mapa: { id: map.id, nome: map.nome }, sistema: 'pgr', criado_em: '2026-12-23T13:00:00+00:00', encerrado_em: null, mostrado: null, meu: true });
+    opensLeft -= 1;
+    // o segundo abre, e a resposta se perde no caminho
+    return opensLeft ? { status: 201, json: { combate: id, seq: 0, hash: '0' } } : { status: 500, json: { erro: 'erro_interno' } };
+  });
+  // mostrar aos jogadores e a lista do grupo, como o `grid_mostrar_combate` e o `grid_combates_da_mesa`
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_mostrar_combate', ({ entry, session }) => {
+    if (!session) return denied;
+    const { p_combate: id, p_nome: nome } = JSON.parse(entry.body);
+    const c = COMBATS.find((x) => x.id === id);
+    if (!c?.meu) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'combate_inexistente' } };
+    c.mostrado = nome === null ? null : { nome, desde: '2026-12-23T12:30:00+00:00' };
+    return { json: c.mostrado };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_da_mesa', ({ entry, session }) => {
+    if (!session) return denied;
+    const { p_mesa: table } = JSON.parse(entry.body);
+    if (table === MASTER_TABLE) return { json: [] };
+    if (table !== PLAYER_TABLE) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
+    return { json: [{ id: COMBAT(1), nome: LONG_NAME, desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: `Z${LONG_NAME.slice(1)}`, desde: '2026-12-21T12:30:00+00:00', encerrado: true }] };
+  });
   // o Grupo: os colegas vistos por fora, o resumo gravado
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
     ? { json: [{ id: 'p2-g9', nome: 'Colega', conceito: null, dono_id: 'outra-pessoa', imagem_path: null, nivel: 'fisico', dados: { forca: 2, destreza: 3, vigor: 1, aparencia: 2, raca: 'elfo' }, extra: { pv: 14 } }] }
@@ -411,6 +465,9 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     if (got.voltar !== `${base}mesas` || got.titulo !== 'Mesa do Norte · Centelha') say('o voltar e o título');
     if (JSON.stringify(got.trilha) !== JSON.stringify(['Início', 'Mesas / Fichas', 'Mesa do Norte'])) say('a trilha');
     await checkShield({ page, ev, press, problem, calls, waitUntil, base });
+    await checkCombats({ page, ev, press, problem, calls, waitUntil, base, dialogOpen });
+    // o teto e a leitura que cai, que a prova dos combates manda de propósito
+    for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*(\/rpc\/grid_(encerrar_combate|combates_do_mestre)|\?acao=novo_combate|assets\/grid\/mapas\/)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
 
     // o novo código: cancelado não chama nada; confirmado troca o código
     const codes = () => calls.filter((c) => c.path === '/rest/v1/rpc/regenerar_codigo').length;
@@ -541,6 +598,7 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   }
 
   // o jogador no Escudo vai para o Grupo
+  const before = calls.length;
   const { page, hydrateMs } = await open(`mesa?id=${PLAYER_TABLE}`);
   await page.waitFor(`location.pathname === ${JSON.stringify(`${base}mesa/grupo/`)}`, 15000)
     .catch(async () => problem(`o jogador não foi do Escudo para o Grupo: está em ${await where(page)}`));
@@ -555,6 +613,14 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   // o Grupo do jogador: a minha ficha, o colega visto por fora, sem as tabelas do mestre
   await page.waitFor("document.querySelectorAll('#pers-grade .pc-card').length > 1 && document.querySelectorAll('#membros li').length > 0", 15000)
     .catch(() => problem('o Grupo do jogador não desenhou'));
+  // os combates que o Mestre mostrou: o nome dado, o link da página do jogador e nenhum botão
+  await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 2", 10000).catch(() => problem('a lista dos combates do grupo não chegou'));
+  const seen = await ev(page, "[...document.querySelectorAll('#combates [data-combate]')].map((li) => [li.querySelector('b').textContent, li.querySelector('a').getAttribute('href'), li.querySelector('.cb-quando').textContent.endsWith(', encerrado'), li.querySelectorAll('button').length])");
+  if (JSON.stringify(seen) !== JSON.stringify([[LONG_NAME, `${base}mesa/jogador/?id=${COMBAT(1)}`, false, 0], [`Z${LONG_NAME.slice(1)}`, `${base}mesa/jogador/?id=${COMBAT(3)}`, true, 0]])) problem(`os combates do grupo: ${JSON.stringify(seen)}`);
+  await combatsFit(page, ev, problem, 'na aba Grupo');
+  // nem de passagem pelo Escudo ele pede os combates do Mestre
+  const asked = calls.slice(before).filter((c) => /grid_(combates_do_mestre|encerrar_|mostrar_)/.test(c.path)).map((c) => c.path);
+  if (asked.length) problem(`o jogador pediu os combates do Mestre: ${asked}`);
   const g = await ev(page, GROUP);
   const sayG = (m) => problem(`Grupo do jogador, ${m}: ${JSON.stringify(g)}`);
   if (JSON.stringify(g.nomes) !== JSON.stringify(['Minha <ficha>']) || JSON.stringify(g.deFora) !== JSON.stringify(['Colega'])) sayG('os cartões');
@@ -591,6 +657,184 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
  * O Escudo do mestre (F8): o pacote dele (ADR 0010) e o da ficha resumida, o grupo com as barras, os ganchos, as notas,
  * o resumo do que os jogadores veem, o painel (contagem, trava, gravar) e a página a 1280 e a 375 px sem rolagem de lado.
  */
+// os combates da mesa: dois de quem pede, um com HTML no nome do mapa, um de outro Mestre
+const COMBAT = (n) => `00000000-0000-4000-8000-0000000f6a${String(n).padStart(2, '0')}`;
+const COMBATS = [
+  { id: COMBAT(1), mapa: { id: 'm1', nome: 'Ponte <b>velha</b>' }, sistema: 'pgr', criado_em: '2026-12-23T01:30:00+00:00', encerrado_em: null, mostrado: null, meu: true },
+  { id: COMBAT(2), mapa: { id: 'm2', nome: 'Sala' }, sistema: 'pgr', criado_em: '2026-12-22T11:00:00+00:00', encerrado_em: null, mostrado: null, meu: false },
+  { id: COMBAT(3), mapa: { id: 'm3', nome: 'Torre' }, sistema: 'pgr', criado_em: '2026-12-21T11:00:00+00:00', encerrado_em: '2026-12-21T13:00:00+00:00', mostrado: null, meu: true },
+];
+/** Um nome no teto do banco (80 letras), com HTML e sem um espaço onde quebrar. */
+const LONG_NAME = `A<i>travessia</i>${'M'.repeat(63)}`;
+/** No telefone (375 px), nada da lista dos combates passa da tela. A largura é a pedida: a da janela cresce com o que transborda. */
+async function combatsFit(page, ev, problem, where) {
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+  await new Promise((ok) => setTimeout(ok, 200));
+  const wide = await ev(page, "[...document.querySelectorAll('#combates *, #combate-novo, #combate-novo *:not(option)')].filter((e) => { const r = e.getBoundingClientRect(); return r.right > 376 || r.left < -1; }).map((e) => `${e.tagName} ${e.textContent.slice(0, 30)}`)");
+  if (wide.length) problem(`no telefone, a lista dos combates ${where} passa da tela: ${JSON.stringify(wide)}`);
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+}
+let combatsDown = false;
+// o mesmo mapa, guardado noutra mesa: o combate não pode abrir nele
+const MAPS = [{ id: '50000000-0000-4000-8000-000000000001', mesa_id: 'p2-mesa-9', nome: 'Corredor com duas salas', texto: readFileSync(new URL('../../crates/centelha-web/art/grid/mapas/corredor-com-duas-salas.json', import.meta.url), 'utf8') }];
+/** Quantos combates novos a função ainda abre: o último, sem responder que abriu. */
+let opensLeft = 2;
+let combatsFull = false;
+/** Enquanto houver, o encerrar não responde. */
+let combatsHold = null;
+
+/** O bloco dos combates no Escudo: quem vê cada botão, a confirmação, encerrar, reabrir, o teto, a falha e a largura do telefone. */
+async function checkCombats({ page, ev, press: tap, problem, calls, waitUntil, base, dialogOpen }) {
+  const list = () => ev(page, `[...document.querySelectorAll('#combates [data-combate]')].map((li) => ({ id: li.dataset.combate, nome: li.querySelector('b').textContent, fim: !!li.closest('details'), abrir: li.querySelector('a')?.getAttribute('href') ?? null, atos: [...li.querySelectorAll('[data-ato]')].map((b) => b.dataset.ato).join() }))`);
+  const said = () => ev(page, "document.getElementById('combates-fala').textContent");
+  const says = async (want) => { if (!(await page.waitFor(`document.getElementById('combates-fala').textContent === ${JSON.stringify(want)}`, 5000).then(() => true, () => false))) problem(`Combates: a fala é ${JSON.stringify(await said())}, e era ${JSON.stringify(want)}`); };
+  const button = (n, act) => `[data-combate="${COMBAT(n)}"] [data-ato="${act}"]`;
+  const ends = () => calls.filter((c) => c.path === '/rest/v1/rpc/grid_encerrar_combate');
+  // a lista atende um botão por vez e diz quando está ocupada; copiar e a janela da pergunta não esperam
+  const free = () => page.waitFor("!document.querySelector('#combates[aria-busy]')", 5000).catch(() => problem('a lista dos combates ficou ocupada'));
+  const press = async (at, sel) => { if (sel.includes('data-ato') && !sel.includes('"link"')) await free(); return tap(at, sel); };
+  const focused = () => ev(page, "(() => { const b = document.activeElement; return [b?.closest('[data-combate]')?.dataset.combate, b?.dataset.ato].join(); })()");
+  await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 3", 15000).catch(() => problem('a lista dos combates não chegou'));
+  const got = await list();
+  const want = [
+    { id: COMBAT(1), nome: 'Ponte <b>velha</b>', fim: false, abrir: `${base}mesa/combate/?id=${COMBAT(1)}`, atos: 'link,mostrar,encerrar' },
+    { id: COMBAT(2), nome: 'Sala', fim: false, abrir: null, atos: 'link' },
+    { id: COMBAT(3), nome: 'Torre', fim: true, abrir: `${base}mesa/combate/?id=${COMBAT(3)}`, atos: 'link,reabrir' },
+  ];
+  if (JSON.stringify(got) !== JSON.stringify(want)) problem(`a lista dos combates: ${JSON.stringify(got)}`);
+  if (await ev(page, "document.querySelector('#combates details').open")) problem('os encerrados começam abertos');
+  if (!/^aberto em \d\d\/\d\d\/2026 às \d\d:\d\d$/.test(await ev(page, "document.querySelector('#combates .cb-quando').textContent"))) problem(`a data do combate: ${await ev(page, "document.querySelector('#combates .cb-quando').textContent")}`);
+  // a hora é a de quem lê: num fuso fixo, com o dia que muda dele para o do banco
+  await page.send('Emulation.setTimezoneOverride', { timezoneId: 'America/Sao_Paulo' });
+  // desistir da confirmação não faz nada
+  await press(page, button(1, 'encerrar'));
+  if (!(await dialogOpen(page))) problem('Encerrar não perguntou');
+  if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg').textContent")).includes('Ponte <b>velha</b>')) problem('a pergunta não diz de que combate é');
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-cancelar');
+  // a janela fecha na hora, e o fluxo dela só acaba no evento `close`, que numa aba sem quadro demora: aí ela sai da página
+  await page.waitFor("!document.querySelector('dialog.ui-dlg')", 5000).catch(() => problem('a pergunta não fechou'));
+  await new Promise((ok) => setTimeout(ok, 150));
+  if (ends().length || (await said())) problem('desistir de encerrar mandou algo');
+  // encerrar: o combate desce, a parte recolhida abre, e o foco vai ao Reabrir
+  await press(page, button(1, 'encerrar'));
+  await dialogOpen(page);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await says('Combate encerrado: Ponte <b>velha</b>.');
+  if (ends().length !== 1 || ends()[0].body !== JSON.stringify({ p_combate: COMBAT(1), p_encerrar: true })) problem(`o pedido de encerrar: ${JSON.stringify(ends())}`);
+  if (!(await page.waitFor(`document.querySelector('#combates details').open && !!document.querySelector('#combates details ${button(1, 'reabrir')}')`, 5000).then(() => true, () => false))) problem('o combate encerrado não desceu');
+  if ((await focused()) !== `${COMBAT(1)},reabrir`) problem(`depois de encerrar, o foco está em ${await focused()}`);
+  const when = await ev(page, `document.querySelector('[data-combate="${COMBAT(1)}"] .cb-quando').textContent`);
+  if (when !== 'aberto em 22/12/2026 às 22:30, encerrado em 23/12/2026 às 09:00') problem(`a hora do combate: ${when}`);
+  // o teto: a recusa em frase, e a lista como estava
+  combatsFull = true;
+  await press(page, button(1, 'reabrir'));
+  await says('Esta mesa já tem 100 combates abertos. Encerre um antes de reabrir este.');
+  combatsFull = false;
+  // reabrir não pergunta, e o segundo clique, com o pedido no ar, não manda outro
+  await free();
+  if (!(await ev(page, `(() => { const b = document.querySelector(${JSON.stringify(button(1, 'reabrir'))}); b.click(); b.click(); return !!document.querySelector('#combates[aria-busy="true"]'); })()`))) problem('a lista ocupada não se diz ocupada');
+  await says('Combate reaberto: Ponte <b>velha</b>.');
+  if (await ev(page, "!!document.querySelector('dialog.ui-dlg[open]')")) problem('Reabrir perguntou');
+  await waitUntil(() => ends().length >= 3);
+  if (ends().length !== 3) problem(`encerrar e reabrir mandaram ${ends().length} pedidos, e eram 3`);
+  await free();
+  if ((await list())[0].atos !== 'link,mostrar,encerrar') problem('o combate reaberto não voltou aos abertos');
+  // os encerrados que estavam abertos seguem abertos
+  if (!(await ev(page, "document.querySelector('#combates details').open"))) problem('os encerrados se recolheram sozinhos');
+  // com o banco calado, copiar o link não espera a vez
+  let answer;
+  combatsHold = new Promise((ok) => { answer = ok; });
+  const sent = ends().length;
+  await press(page, button(1, 'encerrar'));
+  await dialogOpen(page);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await says('Encerrando…');
+  await press(page, button(2, 'link'));
+  if (!(await page.waitFor("/^(Link dos jogadores copiado: Sala|O navegador não deixou copiar)/.test(document.getElementById('combates-fala').textContent)", 5000).then(() => true, () => false))) problem(`com o banco calado, copiar o link ficou preso: ${await said()}`);
+  // e a recusa de quem não o conduz mais relê a lista: os botões dele saem
+  COMBATS[0].meu = false;
+  combatsHold = null;
+  answer();
+  await says('Este combate não existe mais, ou não é você quem o conduz.');
+  if (!(await page.waitFor(`!document.querySelector('${button(1, 'encerrar')}')`, 5000).then(() => true, () => false))) problem('depois da recusa, a lista não se releu');
+  if ((await list())[0].atos !== 'link' || (await focused()) !== `${COMBAT(1)},link`) problem(`a lista relida: ${JSON.stringify((await list())[0])}, foco em ${await focused()}`);
+  if (ends().length !== sent + 1) problem('a recusa mandou o pedido de novo');
+  COMBATS[0].meu = true;
+  // a leitura que cai depois do botão: as duas notícias, e a lista de antes
+  combatsDown = true;
+  await press(page, button(3, 'reabrir'));
+  if (!(await page.waitFor("document.getElementById('combates-fala').textContent.startsWith('Combate reaberto: Torre. A lista não se atualizou. ')", 5000).then(() => true, () => false))) problem(`a leitura que caiu: ${await said()}`);
+  if ((await list()).length !== 3) problem('a leitura que caiu apagou a lista');
+  combatsDown = false;
+  // o banco voltou: o mesmo botão traz a lista de agora
+  await press(page, button(3, 'reabrir'));
+  await says('Combate reaberto: Torre.');
+  // mostrar aos jogadores: a pergunta avisa antes, o nome vai sem as bordas, e a linha conta
+  const shows = () => calls.filter((c) => c.path === '/rest/v1/rpc/grid_mostrar_combate').map((c) => JSON.parse(c.body).p_nome);
+  await press(page, button(1, 'mostrar'));
+  await dialogOpen(page);
+  if (!(await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg').textContent")).startsWith('O grupo inteiro passa a ver este combate')) problem('mostrar não avisa antes de revelar');
+  await ev(page, "(() => { document.querySelector('dialog.ui-dlg[open] [name=v]').value = '  A <i>travessia</i> '; })()");
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await says('Os jogadores veem o combate como A <i>travessia</i>.');
+  if (!(await page.waitFor(`document.querySelector('[data-combate="${COMBAT(1)}"] .cb-visto b')?.textContent === 'A <i>travessia</i>'`, 5000).then(() => true, () => false))) problem('a linha não diz como os jogadores veem o combate');
+  if ((await focused()) !== `${COMBAT(1)},mostrar`) problem(`depois de mostrar, o foco está em ${await focused()}`);
+  // a linha mais larga: o nome no teto do banco e todos os botões de quem conduz
+  await press(page, button(1, 'mostrar'));
+  await dialogOpen(page);
+  await ev(page, `(() => { document.querySelector('dialog.ui-dlg[open] [name=v]').value = ${JSON.stringify(LONG_NAME)}; })()`);
+  await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+  await says(`Os jogadores veem o combate como ${LONG_NAME}.`);
+  if (!(await page.waitFor(`document.querySelector('[data-combate="${COMBAT(1)}"] .cb-visto b')?.textContent === ${JSON.stringify(LONG_NAME)}`, 5000).then(() => true, () => false))) problem('a linha não trocou o nome');
+  const acts = (await list()).find((c) => c.id === COMBAT(1)).atos;
+  if (acts !== 'link,mostrar,tirar,encerrar') problem(`os botões do combate mostrado: ${acts}`);
+  await combatsFit(page, ev, problem, 'no Escudo');
+  await press(page, button(1, 'tirar'));
+  if (!(await page.waitFor(`!document.querySelector('[data-combate="${COMBAT(1)}"] [data-ato="tirar"]')`, 5000).then(() => true, () => false))) problem('tirar da lista não mudou a linha');
+  if (JSON.stringify(shows()) !== JSON.stringify(['A <i>travessia</i>', LONG_NAME, null])) problem(`os pedidos de mostrar: ${JSON.stringify(shows())}`);
+  // abrir um combate novo: o texto do arquivo, byte a byte, e o foco no link dele
+  const opens = () => calls.filter((c) => c.path === '/functions/v1/mesa-intencao');
+  const stores = () => calls.filter((c) => c.method === 'POST' && c.path === '/rest/v1/grid_mapa').map((c) => JSON.parse(c.body));
+  await free();
+  await ev(page, "document.getElementById('combate-mapa').value = 'corredor-com-duas-salas'");
+  await ev(page, "(() => { const b = document.getElementById('combate-abrir'); b.click(); b.click(); })()");
+  await says('Combate aberto: Corredor com duas salas. Os jogadores ainda não o veem na lista deles.');
+  if (!(await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 4", 5000).then(() => true, () => false))) problem('o combate novo não entrou na lista');
+  if ((await ev(page, 'document.activeElement?.getAttribute("href")')) !== `${base}mesa/combate/?id=${COMBAT(7)}`) problem('o foco não foi ao link do combate novo');
+  const file = await ev(page, `fetch(${JSON.stringify(`${base}assets/grid/mapas/corredor-com-duas-salas.json`)}).then((r) => r.text())`);
+  if (opens().length !== 1 || stores().length !== 1 || stores()[0].texto !== file || stores()[0].nome !== 'Corredor com duas salas') problem(`abrir o combate mandou ${opens().length} pedidos e ${stores().length} mapas`);
+  // outro no mesmo mapa não guarda o mapa de novo; sem a confirmação, a fala manda ver na lista, e ele está lá
+  await free();
+  await ev(page, "document.getElementById('combate-abrir').click()");
+  await says('O servidor não confirmou o combate. Veja na lista se ele abriu antes de tentar de novo.');
+  if (!(await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 5", 5000).then(() => true, () => false))) problem('sem a confirmação, a lista não se leu de novo');
+  if (opens().length !== 2 || stores().length !== 1) problem(`o segundo combate: ${opens().length} pedidos e ${stores().length} mapas`);
+  // no telefone, com os combates novos e o formulário de abrir
+  await combatsFit(page, ev, problem, 'no Escudo, depois de abrir dois');
+  // o arquivo do mapa que falha, e o que não chega no prazo (os 10 s da página viram 300 ms aqui): nada se pede ao banco
+  let hang = false;
+  page.on('Fetch.requestPaused', (p) => { if (!hang) page.send('Fetch.failRequest', { requestId: p.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); });
+  await page.send('Fetch.enable', { patterns: [{ urlPattern: '*assets/grid/mapas/*' }] });
+  await ev(page, "(() => { const f = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => f(ms === 10000 ? 300 : ms); return true; })()");
+  const before = calls.length;
+  for (hang of [false, true]) {
+    await free();
+    await ev(page, "document.getElementById('combates-fala').textContent = ''");
+    await ev(page, "document.getElementById('combate-abrir').click()");
+    await says('O mapa não chegou, e nada foi aberto. Confira a rede e tente de novo.');
+  }
+  await free();
+  if (calls.slice(before).some((c) => /grid_mapa|mesa-intencao/.test(c.path))) problem(`sem o mapa, a página pediu ${JSON.stringify(calls.slice(before).map((c) => c.path))}`);
+  await page.send('Fetch.disable');
+  // a mesa cheia: a frase serve ao teto dos abertos e ao do total
+  combatsFull = true;
+  await ev(page, "document.getElementById('combate-abrir').click()");
+  await says('O servidor não abriu: a mesa chegou a 100 combates abertos, ou a 1.000 contando os encerrados. Encerrar um só resolve o primeiro caso.');
+  await free();
+  combatsFull = false;
+  if ((await list()).length !== 5) problem('a mesa cheia abriu um combate');
+}
+
 async function checkShield({ page, ev, press, problem, calls, waitUntil, base }) {
   // as notas rápidas chegam por último (`escudo::open` lê o grupo, os ganchos e as notas nessa ordem, e o resumo
   // já sai antes de tudo): sem esperar por elas, a prova lia o quadro ainda vazio (tarefa 114)
