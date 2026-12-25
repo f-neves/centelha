@@ -11,9 +11,9 @@ use centelha_engine::collate::fold;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms, for_reading,
-    for_saving, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class, strength_numbers,
-    trait_value,
+    ABOVE_SPARK, Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms,
+    for_reading, for_saving, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class,
+    strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use centelha_engine::timeline::TimeClass;
@@ -32,8 +32,6 @@ const MAX_MASS: f64 = 300.0;
 /// 6 com o que a Raça soma ou tira e 3 + Centelha (o capítulo dos Atributos, "Acima de 6"). O da Habilidade só subiria
 /// com Centelha 7, e a ficha para na 6.
 const TRAIT_CAP: u32 = 6;
-/// O que se soma à Centelha para dar o teto dos pontos sobrenaturais de um Atributo.
-const ABOVE_SPARK: u32 = 3;
 /// O maior nome de ataque, em letras.
 const MAX_NAME: usize = 80;
 

@@ -637,10 +637,17 @@ mod browser {
             for d in 1..=max {
                 let d = f64::from(d);
                 let capped = d > cap;
-                let tip = if capped {
-                    " title=\"Limite de criação: ative 'Evolução' na barra de XP para passar daqui\""
-                } else {
-                    ""
+                let tip = match (capped, kind_name) {
+                    (false, _) => "",
+                    (true, "attr") if d <= value => {
+                        " title=\"Ponto apagado: volta quando a Centelha subir. O XP não se perde\""
+                    }
+                    (true, "attr") => {
+                        " title=\"O teto do Atributo é o maior entre o da Raça e 3 + Centelha\""
+                    }
+                    (true, _) => {
+                        " title=\"Limite de criação: ative 'Evolução' na barra de XP para passar daqui\""
+                    }
                 };
                 let spark = if kind_name == "centelha" {
                     crate::spark::spark_svg(d <= value)
@@ -663,13 +670,14 @@ mod browser {
         /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
         /// Atributo com as bolinhas. Diferença de propósito (pedido do autor
         /// de 15/12/2026): todas as réguas têm tantas bolinhas quanto o maior
-        /// teto de Atributo da ficha (6 no humano, 7 na Raça com `+1`), e não
-        /// 7 fixas; e não há o botão de rolar ao lado do Atributo.
+        /// teto de Atributo da ficha (6 no humano, 7 na Raça com `+1`, 9 com
+        /// Centelha 6), ou o maior valor que a Centelha apagou, e não 7 fixas; e não há o botão de rolar ao lado do Atributo.
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
             let refs = self.root_refs("attrs");
             let top = self.lists.attributes.iter().fold(6.0, |m, a| {
-                f64::max(m, trait_cap(&self.tables, &sheet, "attr", Some(&a.id)))
+                let cap = trait_cap(&self.tables, &sheet, "attr", Some(&a.id));
+                f64::max(m, cap).max(trait_value(&sheet, TraitKind::Attribute, &a.id))
             });
             let dots = (6..=15).filter(|d| f64::from(*d) <= top).max().unwrap_or(6);
             let html = [
@@ -1371,8 +1379,10 @@ mod browser {
             self.refresh_dots(kind_name, key);
             if kind_name == "centelha" {
                 self.refresh_techniques();
-                // A Centelha muda o teto das Artes (`porCentelha`).
+                // A Centelha muda o teto das Artes (`porCentelha`) e o dos Atributos.
                 self.render_arts();
+                self.render_race();
+                self.render_attrs();
             }
             if kind_name == "aparencia"
                 && let Ok(Some(e)) = self.document.query_selector(".apmod")

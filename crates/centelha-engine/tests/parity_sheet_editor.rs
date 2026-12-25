@@ -496,6 +496,73 @@ fn sheet_editor_matches_typescript() {
     );
 }
 
+/// O teto do Atributo é o maior entre o natural da Raça e 3 + Centelha, também na criação (atributos.md, "Acima de 6":
+/// os exemplos são os do livro).
+#[test]
+fn the_attribute_cap_follows_the_spark() {
+    let (t, _) = tables();
+    for (race, key, spark, cap) in [
+        ("humano", "forca", 0, 6.0),
+        ("humano", "forca", 3, 6.0),
+        ("humano", "forca", 4, 7.0),
+        ("humano", "forca", 6, 9.0),
+        ("elfo", "vigor", 2, 5.0),
+        ("elfo", "vigor", 3, 6.0),
+        ("orc", "forca", 0, 7.0),
+        ("orc", "forca", 4, 7.0),
+        ("orc", "forca", 5, 8.0),
+    ] {
+        let sheet = json!({"raca": race, "centelha": spark});
+        let got = trait_cap(&t, &sheet, "attr", Some(key));
+        assert_eq!(num(got), num(cap), "{race}, {key}, Centelha {spark}");
+    }
+    // só o Atributo: a Habilidade segue em 6
+    let sheet = json!({"raca": "humano", "centelha": 6});
+    assert_eq!(num(trait_cap(&t, &sheet, "skill", Some("armas"))), num(6.0));
+}
+
+/// Cada ponto acima do natural custa 1 XP a mais, e o ponto que a Centelha apagou não se perde.
+#[test]
+fn a_supernatural_point_costs_one_more_and_waits_for_the_spark() {
+    let (t, _) = tables();
+    let mut sheet = fresh_sheet(&t);
+    let attribute = TraitKind::Attribute;
+    let xp = |sheet: &mut Value, spark: i32, value: f64| {
+        sheet["centelha"] = json!(spark);
+        set_trait(&t, sheet, attribute, "forca", value);
+        spent_xp(&t, sheet).attributes
+    };
+    // a escada do livro: o 7 custa 41 XP, o 8, 46, e o 9, 51
+    let steps = [6.0, 7.0, 8.0, 9.0].map(|v| xp(&mut sheet, 6, v));
+    let prices = [1, 2, 3].map(|i| num(steps[i] - steps[i - 1]));
+    assert_eq!(prices, [num(41.0), num(46.0), num(51.0)]);
+
+    set_trait(&t, &mut sheet, TraitKind::Spark, "centelha", 4.0);
+    assert_eq!(
+        f(&sheet["attrs"]["forca"]).to_bits(),
+        9.0_f64.to_bits(),
+        "a Centelha baixou"
+    );
+    assert_eq!(
+        num(spent_xp(&t, &sheet).attributes),
+        num(steps[3]),
+        "o XP fica"
+    );
+    step_trait(&t, &mut sheet, attribute, "forca", 1.0);
+    click_dot(&t, &mut sheet, attribute, "forca", 9.0);
+    assert_eq!(
+        f(&sheet["attrs"]["forca"]).to_bits(),
+        9.0_f64.to_bits(),
+        "a seta e o clique não o tiram"
+    );
+    click_dot(&t, &mut sheet, attribute, "forca", 7.0);
+    assert_eq!(
+        f(&sheet["attrs"]["forca"]).to_bits(),
+        7.0_f64.to_bits(),
+        "o clique num ponto aceso manda"
+    );
+}
+
 #[test]
 fn spark_stops_at_six_and_a_saved_level_survives() {
     let (t, techniques) = tables();

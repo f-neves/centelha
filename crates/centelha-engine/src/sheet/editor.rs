@@ -30,6 +30,10 @@ pub const FRESH_BUDGET: f64 = 1500.0;
 /// livro vai a 12, mas a ficha para no 6 por enquanto (pedido do autor de
 /// 15/12/2026).
 pub const MAX_SPARK_LEVEL: u32 = 6;
+/// O que se soma à Centelha para dar o teto dos pontos sobrenaturais de um Atributo.
+pub const ABOVE_SPARK: u32 = 3;
+/// O XP a mais de cada ponto sobrenatural de um Atributo, além do degrau dele.
+pub const SUPERNATURAL_EXTRA_XP: f64 = 1.0;
 
 /// As tabelas da ficha interativa: as da ficha e os catálogos dos traços.
 pub struct EditorTables {
@@ -306,6 +310,8 @@ pub fn spent_xp(t: &EditorTables, sheet: &Value) -> SpentXp {
         let floor = attribute_floor(t, sheet, a);
         let v = jv::num_or(at("attrs", a), floor);
         x.attributes += t.cost("atributo", Some(floor), v);
+        // acima do teto natural todo ponto é sobrenatural (o TypeScript não cobra o XP a mais)
+        x.attributes += js::max(0.0, v - natural_cap(t, sheet, a)) * SUPERNATURAL_EXTRA_XP;
     }
     for h in &t.skills {
         x.skills += t.cost("habilidadePrimaria", None, jv::num_or0(at("skills", h)));
@@ -379,8 +385,13 @@ pub fn attribute_floor(t: &EditorTables, sheet: &Value, key: &str) -> f64 {
     t.floor("atributo") + js::max(0.0, t.racial(sheet, key))
 }
 
+/// O teto natural de um Atributo: 6 com o que a Raça soma ou tira.
+pub fn natural_cap(t: &EditorTables, sheet: &Value, key: &str) -> f64 {
+    6.0 + t.racial(sheet, key)
+}
+
 /// `capFor`: o teto de uma trilha da ficha. `kind` é o da fonte: `attr`
-/// (6 com o ajuste racial), `skill`, `skill2`, `virtue`, `ante`, `anten` (6),
+/// (o maior entre o natural, que o TypeScript usa sozinho, e 3 + Centelha), `skill`, `skill2`, `virtue`, `ante`, `anten` (6),
 /// `centelha`, `willpower` e `aparencia` (12), e `arte2` (o teto de Arte pela
 /// Centelha, com a última linha de `arcano.tetoNivelArte` para níveis maiores).
 /// Outro valor dá 6.
@@ -410,17 +421,16 @@ pub fn trait_cap(t: &EditorTables, sheet: &Value, kind: &str, key: Option<&str>)
             6.0
         };
     }
-    let racial = if kind == "attr" {
-        key.map_or(0.0, |k| t.racial(sheet, k))
-    } else {
-        0.0
-    };
-    let base = match kind {
+    if kind == "attr" {
+        let natural = key.map_or(6.0, |k| natural_cap(t, sheet, k));
+        let spark = jv::num_or0(sheet.get("centelha"));
+        return js::max(natural, f64::from(ABOVE_SPARK) + spark);
+    }
+    match kind {
         "centelha" => f64::from(MAX_SPARK_LEVEL),
         "willpower" | "aparencia" => 12.0,
         _ => 6.0,
-    };
-    base + racial
+    }
 }
 
 /// A massa foi escrita pelo jogador? (`massaEscolhida`, a conta do
