@@ -20,14 +20,15 @@ use web_sys::{
 };
 
 use super::orders::{Act, Orders};
-use super::stage::{Stage, StageIds, Walk, on_frame};
+use super::stage::{Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
 use crate::num::fixed;
-use crate::orders::{to_shut, use_door};
+use crate::orders::{shift_hint, to_shut, use_door};
 use crate::pick::Hit;
 use crate::player::{Aim, Draw, Seat};
+use crate::way;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
@@ -53,6 +54,8 @@ struct Player {
     closed: bool,
     /// Um gesto está com a mesa.
     waiting: bool,
+    /// Como se escolhe o caminho já foi dito.
+    told: bool,
     /// Manda a jogada: o id do pedido e a intenção.
     play: Play,
 }
@@ -134,6 +137,7 @@ pub fn open(seat: Seat, play: Play) {
         target: None,
         closed: false,
         waiting: false,
+        told: false,
         play,
     };
     PLAYER.with(|a| *a.borrow_mut() = Some(app));
@@ -232,7 +236,12 @@ fn wire(canvas: &HtmlCanvasElement) {
         with(|a| a.stage.pointer_down(&e));
     });
     listen(target, "pointermove", true, |e: PointerEvent| {
-        with(|a| a.stage.pointer_move(&e, false));
+        with(|a| {
+            if !a.stage.drag_to(&e) {
+                let hit = a.under(&e);
+                a.stage.point_at(&e, hit);
+            }
+        });
     });
     listen(target, "pointerup", true, |e: PointerEvent| {
         with(|a| a.pointer_up(&e));
@@ -246,6 +255,9 @@ fn wire(canvas: &HtmlCanvasElement) {
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
         with(|a| a.stage.zoom(&e));
+    });
+    listen(target, "keydown", false, |e: web_sys::KeyboardEvent| {
+        with(|a| a.key(&e));
     });
     listen(target, "contextmenu", false, |e: web_sys::Event| {
         e.prevent_default();
@@ -273,9 +285,13 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
     };
     click(ids::TURN, |a| {
         a.turning = !a.turning;
+        a.stage.way().clear();
         a.changed();
     });
-    click(ids::RELEASE, Player::cancel);
+    click(ids::RELEASE, |a| {
+        a.stage.way().clear();
+        a.cancel();
+    });
     click(ids::FOLLOW, |a| a.aim(Aim::Follow));
     click(ids::APPROACH, |a| a.aim(Aim::Approach));
     listen(
@@ -407,11 +423,11 @@ impl Player {
         self.stage.request();
     }
 
-    /// Solta o que está armado, o alvo, ou a peça, nesta ordem.
+    /// Solta o que está armado, o alvo, o último ponto de passagem, ou a peça, nesta ordem.
     fn cancel(&mut self) {
         if self.turning {
             self.turning = false;
-        } else if self.target.take().is_none() {
+        } else if self.target.take().is_none() && !self.stage.way().back() {
             self.stage.scene.selected = None;
         }
         self.changed();
@@ -424,29 +440,18 @@ impl Player {
             Some(2) => return self.cancel(),
             _ => return,
         }
-        match self.stage.pick_at(e, self.turning) {
+        match self.under(e) {
             None => self.cancel(),
-            Some(Hit::Piece(i)) => self.pick(i),
-            Some(Hit::Floor { x_cm, z_cm, .. }) => {
-                let Some((id, to)) = self.mine().zip(crate::board::point((x_cm, z_cm))) else {
-                    return;
-                };
-                if self.busy() {
-                    return;
+            Some(Hit::Piece(i)) => {
+                self.pick(i);
+                // no toque não há Shift
+                if e.pointer_type() != "touch" {
+                    self.tell_how();
                 }
-                if self.turning {
-                    self.turning = false;
-                    let intent = self.seat.face(id, to);
-                    self.send(intent);
-                } else {
-                    // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
-                    let intent = self
-                        .stage
-                        .scene
-                        .selected
-                        .and_then(|i| self.stage.board.route_with(&self.stage.scene, i, to, false))
-                        .and_then(|r| self.seat.go(id, &r.points));
-                    self.send(intent);
+            }
+            Some(Hit::Floor { x_cm, z_cm, .. }) => {
+                if let Some(to) = crate::board::point((x_cm, z_cm)) {
+                    self.floor_click(to, e.shift_key());
                 }
             }
             Some(Hit::Wall(w)) => {
@@ -455,11 +460,85 @@ impl Player {
         }
     }
 
+    /// O clique no chão: virar, se está armado; andar; ou, com `shift`, um ponto de passagem do caminho.
+    fn floor_click(&mut self, to: centelha_grid::Point, shift: bool) {
+        let Some(id) = self.mine() else {
+            return;
+        };
+        if shift && !self.turning {
+            let said = self.stage.add_way_point(to);
+            self.say(said.err());
+            return self.changed();
+        }
+        if self.busy() {
+            return;
+        }
+        if self.turning {
+            self.turning = false;
+            let intent = self.seat.face(id, to);
+            return self.send(intent);
+        }
+        // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
+        let route = self.stage.scene.selected;
+        let route = route.and_then(|i| self.stage.route_by_way(i, to));
+        let intent = route.and_then(|r| self.seat.go(id, &r.points));
+        if intent.is_some() {
+            self.stage.way().clear();
+        }
+        self.send(intent);
+    }
+
+    /// O que está sob o ponteiro, para o gesto de agora. Armado para virar, só o chão. Com Shift e a peça própria escolhida, o
+    /// chão do ponto de passagem (o cartão de uma peça na frente não tapa o lugar), ou a porta que ela pode usar.
+    fn under(&mut self, e: &PointerEvent) -> Option<Hit> {
+        let mine = self.mine().filter(|_| e.shift_key() && !self.turning);
+        let Some(id) = mine else {
+            return self.stage.pick_at(e, self.turning);
+        };
+        if let Some(Hit::Wall(w)) = self.stage.shifted_wall(e)
+            && let Some(intent) = self.door(id, w, true)
+            && self.seat.preview(&intent).is_ok()
+        {
+            return Some(Hit::Wall(w));
+        }
+        self.stage.pick_at(e, true)
+    }
+
+    /// A tecla com o foco no tabuleiro.
+    fn key(&mut self, e: &web_sys::KeyboardEvent) {
+        match self.stage.key(e) {
+            Some(Key::Click(at)) => self.floor_click(at, e.shift_key()),
+            Some(Key::Next(on)) => {
+                let seat = &self.seat;
+                if let Some(i) = self.stage.next_piece(on, |id| seat.is_mine(id)) {
+                    self.stage.scene.selected = Some(i);
+                    self.target = None;
+                    self.tell_how();
+                    self.changed();
+                }
+            }
+            Some(Key::Aim) | None => {}
+        }
+    }
+
+    /// Diz uma vez como se escolhe o caminho, quando a peça escolhida é de quem olha.
+    fn tell_how(&mut self) {
+        if self.mine().is_some() && !std::mem::replace(&mut self.told, true) {
+            self.say(Some(way::HOW));
+        }
+    }
+
     /// O clique na porta do muro `wall`, ou num botão de fechar dela.
     fn use_door(&mut self, wall: usize, hurry: bool) {
         let intent = self.mine().and_then(|id| self.door(id, wall, hurry));
-        if intent.is_some() && !self.busy() {
-            self.send(intent);
+        if let Some(i) = intent
+            && !self.busy()
+        {
+            // o gesto que vale leva o caminho que estava começado
+            if self.seat.preview(&i).is_ok() {
+                self.stage.way().clear();
+            }
+            self.send(Some(i));
         }
     }
 
@@ -563,23 +642,26 @@ impl Player {
         }
         self.stage.route_dirty = false;
         let mine = self.mine();
-        self.stage.route = match (
-            self.stage
-                .scene
-                .selected
-                .filter(|_| mine.is_some() && !self.turning),
-            self.stage.goal,
-        ) {
-            (Some(i), Some(g)) => self.stage.board.route_with(&self.stage.scene, i, g, false),
-            _ => None,
-        };
+        let piece = self.stage.scene.selected;
+        self.stage
+            .find_route(piece.filter(|_| mine.is_some() && !self.turning));
         let cost = self.stage.route.as_ref().and_then(|r| r.cost);
         let intent = mine.and_then(|id| match (&self.stage.route, self.stage.goal) {
             (Some(r), _) => self.seat.go(id, &r.points),
             (None, Some(g)) if self.turning => self.seat.face(id, g),
-            _ => self.stage.wall.and_then(|w| self.door(id, w, false)),
+            _ => self
+                .stage
+                .wall
+                .and_then(|w| self.door(id, w, self.stage.hurry)),
         });
-        self.stage.preview = intent.map(|i| self.seat.tell(&i, cost));
+        let fresh = self.stage.way().path().is_empty();
+        self.stage.preview = intent.map(|i| {
+            let (mut text, fits) = self.seat.tell(&i, cost);
+            if fits && fresh {
+                text.push_str(shift_hint(&i));
+            }
+            (text, fits)
+        });
         self.stage.show_route();
     }
 
@@ -588,35 +670,15 @@ impl Player {
         for l in self.marks.drain(..) {
             l.remove();
         }
-        let (Some(layer), Some(doc)) = (self.stage.labels_layer(), self.stage.win.document())
-        else {
-            return;
-        };
         for (_, text, _) in self.seat.marks() {
-            let Some(el) = doc
-                .create_element("span")
-                .ok()
-                .and_then(|e| e.dyn_into::<HtmlElement>().ok())
-            else {
-                continue;
-            };
-            let _ = el.set_attribute("class", "grid-rotulo jogador-marca");
-            let _ = el.set_attribute("data-nome", &text);
-            let _ = layer.append_child(&el);
-            self.marks.push(el);
+            let el = self.stage.new_label("grid-rotulo jogador-marca", &text);
+            self.marks.extend(el);
         }
     }
 
     fn place_marks(&self) {
         for (el, (_, _, at)) in self.marks.iter().zip(self.seat.marks()) {
-            let at = self.stage.floor((at.x(), at.y()));
-            el.set_hidden(at.is_none());
-            if let Some((x, y)) = at {
-                let _ = el.style().set_property(
-                    "transform",
-                    &format!("translate({}px, {}px)", fixed(x, 0), fixed(y, 0)),
-                );
-            }
+            self.stage.place_on_floor(el, (at.x(), at.y()));
         }
     }
 
@@ -660,7 +722,11 @@ impl Player {
                         self.seat.label(id),
                         self.seat.label(t)
                     ),
-                    None => format!("Escolhida: {}.", self.seat.label(id)),
+                    None => format!(
+                        "Escolhida: {}.{}",
+                        self.seat.label(id),
+                        self.stage.way_label()
+                    ),
                 },
             ),
         );
@@ -740,7 +806,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{},\"passagens\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -769,6 +835,7 @@ impl Player {
                 || "null".to_owned(),
                 |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", json_quoted(t))
             ),
+            self.stage.way_json(),
         )
     }
 }

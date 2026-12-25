@@ -167,7 +167,8 @@ pub struct Shut {
     pub ordered: Option<DoorUse>,
 }
 
-/// As portas abertas que a peça na luta alcança de onde está, e pode fechar: a de jogador, não a que só o Mestre abre. Nenhuma enquanto ela já mexe numa porta.
+/// As portas abertas que a peça na luta alcança de onde está, e pode fechar: a de jogador, não a que só o Mestre
+/// abre. Nenhuma enquanto ela já mexe numa porta.
 pub fn to_shut(board: &Board, map: &Map, piece: u32) -> Vec<Shut> {
     let Some(p) = board.pieces().get(piece) else {
         return Vec::new();
@@ -235,18 +236,36 @@ pub fn use_text<'a>(
         (DoorUse::Open, true) if now => "Clique para abrir a porta: o Preparo é neste Tick",
         (DoorUse::Open, true) => "Clique para abrir a porta quando a peça ficar livre",
         (DoorUse::Open, false) => "Clique para ir até a porta e abrir",
-        (DoorUse::Close, true) if now => {
-            "Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho"
-        }
-        (DoorUse::Close, true) => {
-            "Clique para fechar a porta quando a peça ficar livre. Com Shift, depressa e com barulho"
-        }
-        (DoorUse::Close, false) => {
-            "Clique para ir até a porta e fechar. Com Shift, depressa e com barulho"
-        }
+        (DoorUse::Close, true) if now => "Clique para fechar a porta em 2 Ticks",
+        (DoorUse::Close, true) => "Clique para fechar a porta quando a peça ficar livre",
+        (DoorUse::Close, false) => "Clique para ir até a porta e fechar",
         (DoorUse::Slam, true) if now => "Clique para fechar a porta depressa, neste Tick",
         (DoorUse::Slam, true) => "Clique para fechar a porta depressa quando a peça ficar livre",
         (DoorUse::Slam, false) => "Clique para ir até a porta e fechar depressa",
+    }
+}
+
+/// O que a prévia diz do Shift, quando ele fecha depressa: só sem caminho começado (com um, ele põe outro ponto).
+pub fn shift_hint(intent: &Intent) -> &'static str {
+    match intent {
+        Intent::Order {
+            order:
+                Order::Use {
+                    what: DoorUse::Close,
+                    path,
+                    ..
+                },
+            ..
+        } if path.is_empty() => ". Com Shift, depressa: 1 Tick, com barulho",
+        Intent::Order {
+            order:
+                Order::Use {
+                    what: DoorUse::Close,
+                    ..
+                },
+            ..
+        } => ". Com Shift, depressa e com barulho",
+        _ => "",
     }
 }
 
@@ -885,6 +904,30 @@ mod tests {
     }
 
     /// A de outra peça aparece, sem o botão para quem não pode parar.
+    /// O Shift só muda o fechar: ao alcance, a prévia diz quanto gasta; de longe, só que é depressa.
+    #[test]
+    fn the_hint_of_the_shift_is_only_for_the_plain_close() {
+        let hint = |what, path| {
+            let order = Order::Use {
+                wall: 1,
+                what,
+                path,
+                speed: 250,
+            };
+            shift_hint(&Intent::Order { piece: 1, order })
+        };
+        assert_eq!(
+            hint(DoorUse::Close, vec![]),
+            ". Com Shift, depressa: 1 Tick, com barulho"
+        );
+        assert_eq!(
+            hint(DoorUse::Close, vec![Point::new(1, 1).unwrap()]),
+            ". Com Shift, depressa e com barulho"
+        );
+        assert_eq!(hint(DoorUse::Open, vec![]), "");
+        assert_eq!(hint(DoorUse::Slam, vec![]), "");
+    }
+
     #[test]
     fn who_cannot_stop_it_only_sees_it() {
         let table = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();

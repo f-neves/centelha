@@ -111,14 +111,14 @@ mod tests {
         busy.take(&events).unwrap();
         let far = vec![Point::new(565, 450).unwrap()];
         for (t, piece, path, text) in [
-            (&t, 1, vec![], "Clique para fechar a porta em 2 Ticks."),
-            (&t, 3, far, "Clique para ir até a porta e fechar."),
+            (&t, 1, vec![], "Clique para fechar a porta em 2 Ticks"),
+            (&t, 3, far, "Clique para ir até a porta e fechar"),
             // a ocupada só guarda a ordem
             (
                 &busy,
                 1,
                 vec![],
-                "Clique para fechar a porta quando a peça ficar livre.",
+                "Clique para fechar a porta quando a peça ficar livre",
             ),
         ] {
             let order = Order::Use {
@@ -128,8 +128,7 @@ mod tests {
                 speed: 250,
             };
             let ask = Intent::Order { piece, order };
-            let (told, fits) = t.tell(&ask, None);
-            assert!(fits && told.starts_with(text), "{told}");
+            assert_eq!(t.tell(&ask, None), (text.to_owned(), true));
         }
     }
 
