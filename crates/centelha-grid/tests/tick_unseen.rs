@@ -68,6 +68,7 @@ fn put(
             reach: 50,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         if bodies.values().any(|o| shape(o, 0).overlaps(shape(&b, 1)))
             || check_path(b.radius, &[b.pos, b.pos], walls, &[], &[]).is_err()

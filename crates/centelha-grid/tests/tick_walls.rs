@@ -40,6 +40,7 @@ fn token(x: i32, y: i32, side: u32) -> Body {
         reach: 100,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     }
 }
 
@@ -223,6 +224,7 @@ fn scene(seed: u64) -> Scene {
             reach: rng.pick(&[0, 50, 100, 100, 200]),
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         sc.bodies.insert(id, body);
         ids.push(id);

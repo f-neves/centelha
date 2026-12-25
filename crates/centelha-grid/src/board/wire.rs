@@ -1937,7 +1937,14 @@ fn read_seen(v: &Json) -> Result<SeenPiece, WireError> {
                 Json::Null => None,
                 o => Some(read_order(o)?),
             },
-            passes: swarm.then(|| f.i32("passa")).transpose()?,
+            passes: match swarm {
+                false => None,
+                true => match f.i32("passa")? {
+                    // o do corpo da peça: de 1 ao raio da base
+                    r if (1..=f.i32("raio")?).contains(&r) => Some(r),
+                    _ => return Err(WireError::OutOfRange("passa")),
+                },
+            },
         })
     } else if f.0.len() == SEEN_BODY.len() + usize::from(swarm) {
         None

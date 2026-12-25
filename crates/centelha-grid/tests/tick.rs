@@ -28,6 +28,7 @@ fn body(x: i32, y: i32, side: u32, lift: u32) -> Body {
         reach: 100,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     }
 }
 
@@ -436,6 +437,7 @@ fn following_stops_at_contact_inside_a_substep() {
         reach: 0,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     };
     let bodies = BTreeMap::from([(1, small(0, 0)), (2, small(12, 1))]);
     let orders = BTreeMap::from([
@@ -500,6 +502,7 @@ fn token(x: i32, y: i32, radius: i32, side: u32, reach: i32) -> Body {
         reach,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     }
 }
 
@@ -816,6 +819,7 @@ fn a_still_token_at_the_corner_stops_the_walk_before_the_bend() {
         reach: 0,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     };
     let bodies = BTreeMap::from([(1, small(0, 0, 5, 0)), (2, small(103, -3, 2, 1))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (100, 100)], 190))]);
@@ -837,6 +841,7 @@ fn a_still_token_past_a_sharp_bend_is_seen() {
         reach: 0,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     };
     let bodies = BTreeMap::from([(1, small(0, 0, 5, 0)), (2, small(106, 0, 2, 1))]);
     let orders = BTreeMap::from([(1, along(&[(100, 0), (0, 10)], 190))]);
@@ -858,6 +863,7 @@ fn approaching_meets_a_target_that_turns_inside_a_substep() {
         reach,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     };
     let bodies = BTreeMap::from([(1, small(9, 27, 1, 0, 3)), (2, small(59, 53, 5, 1, 0))]);
     let orders = BTreeMap::from([
@@ -888,6 +894,7 @@ fn following_sees_no_contact_that_the_bend_avoids() {
         reach: 0,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     };
     let bodies = BTreeMap::from([(1, small(30, 10, 2, 0)), (2, small(12, -29, 1, 1))]);
     let orders = BTreeMap::from([

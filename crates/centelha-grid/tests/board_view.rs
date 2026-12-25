@@ -4146,6 +4146,51 @@ fn the_tick_door_bump_warns_the_master() {
     assert_eq!(events.len(), 1, "{events:?}");
 }
 
+/// O enxame encosta na porta com o indivíduo, e não com a base de 23 cm: a porção que para a 10 cm dela não esbarrou, e a
+/// que começa a 5 cm dela, do outro lado do muro baixo, dá a volta e esbarra.
+#[test]
+fn the_swarm_bumps_the_door_with_the_individual() {
+    let tick = |start: (i32, i32), x: i32, both: bool| {
+        let (m, mut b) = nook_scene(true);
+        let portion = Piece {
+            radius: 23,
+            swarm: Some(2),
+            ..piece(start.0, start.1, Owner::Player(7))
+        };
+        place(&mut b, &m, 2, portion);
+        let rolls = vec![(2, 12, 6)];
+        master(&mut b, &m, &Intent::Initiative { rolls });
+        let order = Order::GoAlong {
+            path: vec![p(290, start.1), p(290, 55), p(x, 55)],
+            speed: 400,
+            jump: false,
+        };
+        let order = Intent::Order { piece: 2, order };
+        run(&mut b, &m, Role::Player(7), &order);
+        if both {
+            run(&mut b, &m, Role::Player(7), &into_nook(100));
+        }
+        let events = kinds_of(&run(&mut b, &m, Role::Master, &Intent::CloseTick));
+        (b.pieces().get(2).map(|q| q.pos), events[1..].to_vec())
+    };
+    assert_eq!(tick((320, 160), 217, false), (Some(p(217, 55)), vec![]));
+    // com a comum encostada na porta no mesmo Tick, só ela esbarra
+    let (_, events) = tick((320, 160), 217, true);
+    assert!(
+        matches!(events[..], [EventKind::Bumped { piece: 1, .. }]),
+        "{events:?}"
+    );
+    let pos = p(207, 55);
+    let bump = EventKind::Bumped {
+        piece: 2,
+        into: Bump::Wall(NOOK_DOOR),
+        pos,
+    };
+    for start in [(320, 160), (200, 112)] {
+        assert_eq!(tick(start, 100, false), (Some(pos), vec![bump.clone()]));
+    }
+}
+
 /// A ordem que leva a peça 1 da [`nook_scene`] pela ponta do muro baixo até `(x, 55)`, rumo à porta do canto.
 fn into_nook(x: i32) -> Intent {
     Intent::Order {
@@ -6050,6 +6095,18 @@ fn the_swarm_in_the_view() {
         read(r#","passa":2"#, ""),
         Err(WireError::MissingField("passa"))
     );
+    // de 1 ao raio da base, como no corpo da peça: a 1 tem base de 23 cm
+    for (passes, good) in [(0, false), (-1, false), (1, true), (23, true), (24, false)] {
+        let want = if good {
+            Ok(())
+        } else {
+            Err(WireError::OutOfRange("passa"))
+        };
+        assert_eq!(
+            read(r#","passa":2"#, &format!(r#","passa":{passes}"#)),
+            want
+        );
+    }
     // o raio do indivíduo na peça sem os campos do dono: a 3
     let i = text.find(r#""peca":3"#).unwrap_or_else(|| bad("a 3"));
     let (head, tail) = text.split_at(i);

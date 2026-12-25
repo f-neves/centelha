@@ -19,7 +19,11 @@
 //! - a peça sem os campos do dono (a do Mestre à vista e o aliado que não mostra as intenções) vem na vista com 1,70 m e
 //!   bípede, seja qual for o corpo dela, e a prévia calcula com isso. Ela pode errar o que esse aliado vê, porta ou peça,
 //!   por cima de um muro baixo; e pode errar se uma dessas peças, alvo de uma ordem do grupo, saiu da vista com o próprio
-//!   gesto do jogador: a ordem de ir à marca pode sair na prévia e não no servidor, ou o contrário.
+//!   gesto do jogador: a ordem de ir à marca pode sair na prévia e não no servidor, ou o contrário;
+//! - o enxame sem os campos do dono vem sem o raio do indivíduo, e a prévia toma 1 cm. A rota não depende disso: ela só
+//!   lê o da peça que anda, que é do próprio jogador, e a porta se vê do centro da peça. Mas o enxame aliado vê, na
+//!   quina de um muro, uma peça ou outra conforme esse raio, e a prévia pode errar como no caso acima: na ordem de ir à
+//!   marca, quando a porta que o jogador abre põe a vista de novo em conta.
 //!
 //! O aliado à vista vem marcado (`aliado`) e é olho.
 

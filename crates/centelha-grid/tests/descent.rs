@@ -65,6 +65,7 @@ fn walk(g: &Ground, support: Support, from: (i32, i32), to: (i32, i32), speed: i
         reach: 100,
         height: 170,
         support,
+        swarm: None,
     };
     let bodies = BTreeMap::from([(1, b)]);
     let orders = BTreeMap::from([(

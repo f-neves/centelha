@@ -81,6 +81,7 @@ fn body(x: i32) -> Body {
         reach: 100,
         height: 170,
         support: Support::Biped,
+        swarm: None,
     }
 }
 

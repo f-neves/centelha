@@ -23,6 +23,10 @@
 //! Atravessar (combate, no livro): a aliada de pé deixa passar, parada ou não, e quem pararia sobre uma que não andou
 //! recua pelo próprio caminho até o último ponto livre. A inimiga de pé barra. A caída, de qualquer lado, não barra.
 //!
+//! O enxame ([`Body::swarm`]) não barra nem é barrado por peça nenhuma, e não disputa lugar: ele ocupa o espaço das
+//! outras. Os muros, as portas e o terreno ele passa com o raio do indivíduo. Quem ele mira, de encontro ou seguindo, ele
+//! alcança quando a base menor das duas fica toda dentro da maior.
+//!
 //! O destino de `Approach` e de `Follow` é a posição do alvo no começo do Tick; a distância de parada é medida
 //! ao longo do caminho, contra onde o alvo está no mesmo instante. A busca do encontro mede em 1/16 de
 //! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
@@ -33,7 +37,8 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
 use crate::geometry::{Point, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn};
-use crate::ground::{Ground, JumpDown, Support, walked_limit};
+use crate::ground::{Ground, JumpDown, Steps, Support, walked_limit};
+use crate::low::{SWARM_STEPS, fits, over_walls};
 use crate::path::{
     Astride, Param, Wall, check_path, difficult_cuts, inside_at, on_line, piece_free, prefix_free,
     segment_pieces,
@@ -75,6 +80,39 @@ pub struct Body {
     pub height: i32,
     /// O apoio (`corpo.apoio`): decide quanto custa subir (CB10, R75).
     pub support: Support,
+    /// O enxame: o raio do indivíduo, por onde a peça passa. `None` na peça comum.
+    pub swarm: Option<i32>,
+}
+
+impl Body {
+    /// O raio com que a peça passa por muro, porta e terreno: o do indivíduo no enxame, o da base nas outras.
+    pub fn pass_radius(&self) -> i32 {
+        self.swarm.unwrap_or(self.radius)
+    }
+
+    /// O que a peça sobe e desce andando numa divisa: o enxame, os degraus baixos; as outras, pela altura.
+    pub(crate) fn steps(&self) -> Steps {
+        if self.swarm.is_some() {
+            SWARM_STEPS
+        } else {
+            self.height.into()
+        }
+    }
+
+    /// O apoio que diz o custo da subida: o enxame paga o passo em dobro, seja qual for o dele.
+    pub(crate) fn climber(&self) -> Support {
+        if self.swarm.is_some() {
+            Support::Biped
+        } else {
+            self.support
+        }
+    }
+
+    /// Se a peça barra as outras e é barrada por elas: de pé, e não é enxame. Duas peças só se barram se as duas são
+    /// assim.
+    pub fn solid(&self) -> bool {
+        self.standing && self.swarm.is_none()
+    }
 }
 
 /// O que a peça declarou para o chão neste Tick.
@@ -165,6 +203,31 @@ struct Leg {
     cost: u64,
 }
 
+impl Leg {
+    /// Põe um degrau de custo `cost` depois de `at` milésimos andados, cortando ao meio o pedaço em que ele cai.
+    fn insert_step(&mut self, at: u64, cost: u64) {
+        let mut before: u64 = 0;
+        let mut k = 0;
+        while let Some(&(len, whole, step)) = self.pieces.get(k) {
+            if before + len > at {
+                let part = at - before;
+                if part > 0 {
+                    let paid = u128::from(whole) * u128::from(part) / u128::from(len);
+                    let paid = u64::try_from(paid).unwrap_or(whole);
+                    self.pieces[k] = (len - part, whole - paid, step);
+                    self.pieces.insert(k, (part, paid, step));
+                    k += 1;
+                }
+                break;
+            }
+            before += len;
+            k += 1;
+        }
+        self.pieces.insert(k, (0, cost, true));
+        self.cost = self.cost.saturating_add(cost);
+    }
+}
+
 /// Os pedaços do trecho `a-b`, em ordem: o comprimento e o custo de cada um, em milésimos de centímetro. O
 /// terreno difícil custa o dobro do comprimento (CB8), e a subida soma `k` vezes o que sobe (CB10, R74 e R75): na
 /// rampa, ao longo do pedaço; na divisa, num pedaço de comprimento zero, pago ao passar por ela. A descida na rampa
@@ -238,6 +301,8 @@ struct Track {
     jump: Option<Leap>,
     /// As portas sobre cuja linha a peça começou.
     astride: Astride,
+    /// No enxame, até onde os muros deixam andar em cada trecho ([`over_walls`]). `None` na peça comum.
+    over: Option<Vec<Option<u64>>>,
 }
 
 /// O salto de um trajeto: o gasto até a beira (onde a peça para sem saltar), a beira, o pouso, o pé na beira
@@ -287,7 +352,23 @@ impl Track {
             jump: None,
             brink: None,
             astride: Astride::default(),
+            over: None,
         }
+    }
+
+    /// O trajeto do enxame: os muros baixos entram nos trechos como degraus, pagos onde ele entra em cada um, e os que
+    /// barram ficam anotados para o [`Track::limit`].
+    fn climb_over(&mut self, radius: i32, field: Field<'_>) {
+        let mut stops = Vec::with_capacity(self.legs.len());
+        for (i, (leg, w)) in self.legs.iter_mut().zip(self.points.windows(2)).enumerate() {
+            let walls = self.astride.barring(&self.points[..=i], field.walls);
+            let over = over_walls(radius, (w[0], w[1]), &walls, field.ground);
+            for (at, cost) in over.climbs {
+                leg.insert_step(at, cost);
+            }
+            stops.push(over.stop);
+        }
+        self.over = Some(stops);
     }
 
     /// Onde a peça está depois de gastar `spent` (milésimos de centímetro de passo), sem passar do destino nem
@@ -543,8 +624,7 @@ impl Track {
     /// lá: o teto vira o gasto até o pouso, e o salto encerra o trajeto. Sem passo para o pouso, ela para na beira,
     /// como sem o salto. O pouso não depende do passo, e fica depois da beira, então o resultado continua sem
     /// diminuir com o passo.
-    fn limit(&mut self, radius: i32, height: i32, field: Field<'_>, jump: bool) {
-        self.astride = Astride::new(radius, self.points[0], field.walls);
+    fn limit(&mut self, radius: i32, steps: Steps, field: Field<'_>, jump: bool) {
         let mut cap = self.cap;
         // só os trechos até onde o passo chega
         let reach = self.leg_at(cap);
@@ -557,14 +637,14 @@ impl Track {
                 let (a, b) = (self.points[i], self.points[i + 1]);
                 // o chão: walked / full <= t, ou < t (full · t para baixo, ou para cima menos um), e se é um salto
                 let by_ground = field.ground.and_then(|g| {
-                    let (t, upto, drop) = g.climb_block(height, a, b)?;
+                    let (t, upto, drop) = g.climb_block(steps, a, b)?;
                     Some((walked_limit(t, upto, leg.full), drop))
                 });
                 // os muros: o maior milésimo cujo pedaço exato passa (o começo do trecho passa, senão o trecho
                 // anterior já teria parado nele; no primeiro, a peça fica onde está)
                 let walls = self.walls(i, field);
                 let free = |w: u64| prefix_free(radius, a, b, w, leg.full, &walls);
-                let by_walls = (!free(leg.full)).then(|| {
+                let bisect = || {
                     let (mut lo, mut hi) = (0, leg.full);
                     while hi - lo > 1 {
                         let mid = lo + (hi - lo) / 2;
@@ -575,7 +655,11 @@ impl Track {
                         }
                     }
                     lo
-                });
+                };
+                let by_walls = match &self.over {
+                    Some(stops) => stops.get(i).copied().flatten(),
+                    None => (!free(leg.full)).then(bisect),
+                };
                 let w = match (by_ground, by_walls) {
                     (Some((g, _)), Some(m)) => Some(g.min(m)),
                     (g, m) => g.map(|g| g.0).or(m),
@@ -609,12 +693,12 @@ impl Track {
                 }
             }
         }
-        cap = self.last_free((radius, height), field, cap, &|spent| spent, &mut |_| true);
+        cap = self.last_free((radius, steps), field, cap, &|spent| spent, &mut |_| true);
         if jump
             && let (Some((li, _, Some(edge))), Some(ground)) = (limit, field.ground)
             && let Some(leap) = self.leap(
                 radius,
-                height,
+                steps,
                 &self.walls(li, field),
                 ground,
                 (li, edge),
@@ -638,7 +722,7 @@ impl Track {
     /// para trás de ponto em ponto; o começo do trecho sempre alcança.
     fn last_free(
         &self,
-        (radius, height): (i32, i32),
+        (radius, steps): (i32, Steps),
         field: Field<'_>,
         mut u: u64,
         spent: &dyn Fn(u64) -> u64,
@@ -654,11 +738,18 @@ impl Track {
             };
             let (from, to) = (self.points[i], self.points[i + 1]);
             let reached = || {
+                let climbs = || {
+                    let ok = |g: &Ground| g.check_climb(steps, &[from, at]).is_ok();
+                    field.ground.is_none_or(ok)
+                };
+                // o enxame passa por cima do muro baixo, e não para nele: o ponto inteiro também se confere
+                if self.over.is_some() {
+                    return fits(radius, (from, at), &self.walls(i, field), field.ground)
+                        && climbs();
+                }
                 (whole(from.x(), to.x()) && whole(from.y(), to.y()))
                     || (check_path(radius, &[from, at], &self.walls(i, field), &[], &[]).is_ok()
-                        && field
-                            .ground
-                            .is_none_or(|g| g.check_climb(height, &[from, at]).is_ok()))
+                        && climbs())
             };
             if u == 0 || (reached() && clear(at)) {
                 break;
@@ -687,7 +778,7 @@ impl Track {
     fn leap(
         &self,
         radius: i32,
-        height: i32,
+        steps: Steps,
         walls: &[Wall],
         ground: &Ground,
         (li, (from, until)): (usize, (u64, u64)),
@@ -695,8 +786,14 @@ impl Track {
     ) -> Option<(u64, Leap)> {
         let (a, b) = (self.points[li], self.points[li + 1]);
         let full = self.legs[li].full;
-        let ok = |p: Point| check_path(radius, &[a, p], walls, &[], &[]).is_ok();
-        let (w, land, foot) = ground.landing(height, a, b, (from, until, full), ok)?;
+        let ok = |p: Point| {
+            if self.over.is_some() {
+                fits(radius, (a, p), walls, Some(ground))
+            } else {
+                check_path(radius, &[a, p], walls, &[], &[]).is_ok()
+            }
+        };
+        let (w, land, foot) = ground.landing(steps, a, b, (from, until, full), ok)?;
         // o primeiro milésimo em que a posição já é o pouso (a busca do pouso pode ter começado no meio dele)
         let w = prev_turn(a, b, w, full).map_or(0, |v| v + 1);
         // o menor gasto que chega ao pouso: a posição anda para a frente com o gasto
@@ -842,7 +939,9 @@ struct Target<'a> {
 /// meio do subpasso para no encontro. A busca mede em 1/16 de centímetro; a parada é conferida nas posições em
 /// centímetros.
 ///
-/// Com `dist` maior que zero (ir de encontro), ela segue do contato exato, de ponto inteiro em ponto inteiro, até o
+/// O enxame não para na borda: ele entra no alvo, até a base menor ficar toda dentro da maior, seja qual for `dist`.
+///
+/// Com `dist` maior que zero (ir de encontro), ou no enxame, ela segue do contato exato, de ponto inteiro em ponto inteiro, até o
 /// primeiro que também está no alcance: o ponto truncado do contato ficaria até 2 cm fora dele, e a peça não o
 /// completaria nunca. Sem esse ponto neste subpasso, `None`: a peça continua.
 fn first_contact(
@@ -851,8 +950,13 @@ fn first_contact(
     dist: i32,
     (from, to, units): (i64, i64, i64),
 ) -> Option<i64> {
-    let reach =
-        i128::from(me.body.radius) + i128::from(target.body.radius) + i128::from(dist.max(0));
+    let (mine, its) = (i128::from(me.body.radius), i128::from(target.body.radius));
+    let enters = me.body.swarm.is_some();
+    let reach = if enters {
+        (mine - its).abs()
+    } else {
+        mine + its + i128::from(dist.max(0))
+    };
     let fine_reach = reach * SUB_CM;
     // o caminho relativo em 1/16 de cm, para achar o encontro; a parada confere as posições de verdade
     let rf = |u: i64| {
@@ -865,7 +969,7 @@ fn first_contact(
             shape(me.body, me.track.at(u, units)),
             shape(target.body, (target.at)(u)),
         );
-        !matches!(shapes, (Some(x), Some(y)) if !x.overlaps(y))
+        !enters && !matches!(shapes, (Some(x), Some(y)) if !x.overlaps(y))
     };
     // do contato exato em `u` ao primeiro ponto inteiro no alcance, o dela ou o do alvo que anda
     let enter = |mut u: i64| {
@@ -882,7 +986,11 @@ fn first_contact(
     };
     // só pela medida fina: a posição arredondada ao centímetro inventaria um contato no começo de cada subpasso
     if passes_within(rf(from), rf(from), fine_reach) {
-        return if dist > 0 { enter(from) } else { Some(from) };
+        return if dist > 0 || enters {
+            enter(from)
+        } else {
+            Some(from)
+        };
     }
     let mut cuts = vec![from, to];
     kinks(me.track, units, from, to, &mut cuts);
@@ -910,7 +1018,7 @@ fn first_contact(
                 lo = mid;
             }
         }
-        if dist > 0 {
+        if dist > 0 || enters {
             return enter(hi);
         }
         let touches = !hits(hi) && passes_within(r(hi), r(hi), reach);
@@ -954,6 +1062,32 @@ pub struct TickOutcome {
     /// da metade: quem ocupava um dos dois conta para as duas peças.
     /// O mesmo par pode vir mais de uma vez.
     pub pushes: Vec<(u32, Vec<u32>)>,
+    /// Os enxames em que um muro barra algum trecho do trajeto, com a ordem que andaram (o passo já cortado pelo relógio):
+    /// a mesa confere se foi uma porta que o grupo não vê.
+    pub walled: BTreeMap<u32, Order>,
+}
+
+/// O trajeto de uma peça no Tick, com o teto já baixado pelos muros e pelo chão.
+fn track_of(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Track {
+    let mut t = Track::new(body.pos, path, order.speed(), field, body.climber());
+    t.astride = Astride::new(body.pass_radius(), body.pos, field.walls);
+    if body.swarm.is_some() {
+        t.climb_over(body.pass_radius(), field);
+    }
+    t.limit(body.pass_radius(), body.steps(), field, order.jump());
+    t
+}
+
+/// Onde o enxame `id` termina o Tick, se o alvo da ordem não o parar antes, e os pontos do trajeto da ordem inteira,
+/// além do passo dele. As outras peças não contam: ele não é barrado e não entra no assentamento.
+pub(crate) fn swarm_walk(
+    bodies: &BTreeMap<u32, Body>,
+    (id, order): (u32, &Order),
+    field: Field<'_>,
+) -> Option<(Point, Vec<Point>)> {
+    let body = bodies.get(&id)?;
+    let track = track_of(body, order, &path_of(order, bodies, body.pos), field);
+    Some((track.at_cost(track.cap), track.points))
 }
 
 /// CB5, CB8 e CB10: [`resolve_tick`] com os saltos para baixo declarados nas ordens (`jump`).
@@ -987,11 +1121,16 @@ pub fn resolve_tick_full(
     // sem `vec![None; n]`, que levaria para o pacote o código de copiar um trajeto
     let mut tracks: Vec<Option<Track>> = (0..all.len()).map(|_| None).collect();
     for (i, order, path) in &moving {
-        let body = &all[*i];
-        let mut t = Track::new(body.pos, path, order.speed(), field, body.support);
-        t.limit(body.radius, body.height, field, order.jump());
-        tracks[*i] = Some(t);
+        tracks[*i] = Some(track_of(&all[*i], order, path, field));
     }
+    let walled = moving
+        .iter()
+        .filter(|(i, _, _)| {
+            let stops = tracks[*i].as_ref().and_then(|t| t.over.as_ref());
+            stops.is_some_and(|s| s.iter().any(Option::is_some))
+        })
+        .map(|&(i, order, _)| (ids[i], order.clone()))
+        .collect();
     let mut progress: Vec<i64> = vec![0; all.len()];
     let mut hit: Vec<Option<usize>> = vec![None; all.len()];
     // parada: quem não tem ordem, ou cujo trajeto não sai do lugar (nem passa de um ponto do caminho)
@@ -1022,7 +1161,7 @@ pub fn resolve_tick_full(
         let is_stopped = |i: usize| stopped_before.get(i).copied().unwrap_or(true);
         // as peças de pé que pararam desde o subpasso anterior; quem para fica parada até o fim do Tick
         let fresh: Vec<usize> = (0..all.len())
-            .filter(|&i| all[i].standing && is_stopped(i) && !known[i])
+            .filter(|&i| all[i].solid() && is_stopped(i) && !known[i])
             .collect();
         for &j in &fresh {
             known[j] = true;
@@ -1042,7 +1181,7 @@ pub fn resolve_tick_full(
                 continue;
             };
             let from = progress[i];
-            if !body.standing {
+            if !body.solid() {
                 continue;
             }
             // a peça parada como eixo com espessura (o diâmetro), com `cm` de folga de cada lado
@@ -1193,7 +1332,7 @@ pub fn resolve_tick_full(
             // parou no meio do caminho: o fim do trajeto já é um ponto inteiro livre dos muros, e este pode não ser
             if stops && !done {
                 let back = track.last_free(
-                    (all[i].radius, all[i].height),
+                    (all[i].pass_radius(), all[i].steps()),
                     field,
                     u64::try_from(reached).unwrap_or(0),
                     &|u| track.spent_at(i64::try_from(u).unwrap_or(0), units),
@@ -1252,13 +1391,13 @@ pub fn resolve_tick_full(
             if spent[i] < t.cap {
                 continue;
             }
-            let (at, height) = (cur[i], all[i].height);
+            let (at, steps) = (cur[i], all[i].steps());
             let fell = if trails[i].back {
                 trails[i].fall
             } else {
                 let below = at == j.land
-                    || (ground.check_climb(height, &[j.land, at]).is_ok()
-                        && ground.check_climb(height, &[j.edge, at]).is_err());
+                    || (ground.check_climb(steps, &[j.land, at]).is_ok()
+                        && ground.check_climb(steps, &[j.edge, at]).is_err());
                 // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
                 below.then(|| ground.fall_height(j.foot, j.land))
             };
@@ -1289,6 +1428,7 @@ pub fn resolve_tick_full(
         drops,
         hits,
         pushes,
+        walled,
     }
 }
 
@@ -1309,11 +1449,11 @@ fn step_back(
     cur: &mut [Point],
 ) -> Vec<(usize, Vec<usize>)> {
     let still: Vec<usize> = (0..all.len())
-        .filter(|&j| all[j].standing && cur[j] == all[j].pos)
+        .filter(|&j| all[j].solid() && cur[j] == all[j].pos)
         .collect();
     let mut left = Vec::new();
     for (i, me) in all.iter().enumerate() {
-        let (Some(track), false) = (tracks[i].as_ref(), cur[i] == me.pos || !me.standing) else {
+        let (Some(track), false) = (tracks[i].as_ref(), cur[i] == me.pos || !me.solid()) else {
             continue;
         };
         let end = cur[i];
@@ -1335,7 +1475,7 @@ fn step_back(
         }
         left.push((i, over));
         let top = track.jump.map_or(spent[i], |j| spent[i].min(j.pre));
-        spent[i] = track.last_free((me.radius, me.height), field, top, &|s| s, &mut |q| {
+        spent[i] = track.last_free((me.radius, me.steps()), field, top, &|s| s, &mut |q| {
             let by = near(q);
             let free = by.is_empty();
             if !free && left.last().is_none_or(|(_, last)| *last != by) {
@@ -1432,12 +1572,14 @@ fn settle(
                     b.radius > 0 && d2.cmp_int(0) == Ordering::Equal
                 }) || check_path(0, w, &walls, &[], &[]).is_err()
             };
-            t.points.last() == Some(q)
-                && !t
-                    .points
-                    .windows(2)
-                    .enumerate()
-                    .any(|w| w.1[0] != w.1[1] && crosses(w))
+            // o enxame passa por cima do muro baixo, e o assentamento não o toca
+            b.swarm.is_some()
+                || t.points.last() == Some(q)
+                    && !t
+                        .points
+                        .windows(2)
+                        .enumerate()
+                        .any(|w| w.1[0] != w.1[1] && crosses(w))
         }),
         "{trails:?}"
     );
@@ -1445,10 +1587,11 @@ fn settle(
     pushes
 }
 
-/// Se as duas peças de pé se invadem onde estão. Quem está de pé pode terminar sobre a caída.
+/// Se as duas peças se invadem onde estão e se barram ([`Body::solid`]): quem está de pé pode terminar sobre a caída, e o
+/// enxame, sobre qualquer uma.
 fn overlapping(all: &[Body], cur: &[Point], a: usize, b: usize) -> bool {
     let (ba, bb) = (&all[a], &all[b]);
-    if !ba.standing || !bb.standing {
+    if !ba.solid() || !bb.solid() {
         return false;
     }
     match (shape(ba, cur[a]), shape(bb, cur[b])) {
@@ -1870,11 +2013,11 @@ fn toward(o: Point, q: Point, d: (i64, i64)) -> i64 {
     (i64::from(q.x()) - i64::from(o.x())) * d.0 + (i64::from(q.y()) - i64::from(o.y())) * d.1
 }
 
-/// As peças de pé que `i` invadiria parada em `q`.
+/// As peças que barram e que `i` invadiria parada em `q`.
 fn on_spot(all: &[Body], cur: &[Point], i: usize, q: Point) -> Vec<usize> {
     let near = |j: usize| {
         let gap = i64::from(all[i].radius) + i64::from(all[j].radius);
-        j != i && all[j].standing && dist2(cur[j], q) < gap * gap
+        j != i && all[j].solid() && dist2(cur[j], q) < gap * gap
     };
     (0..all.len()).filter(|&j| near(j)).collect()
 }
@@ -2010,6 +2153,7 @@ mod tests {
             reach: 100,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         let all = [body(0), body(200), body(400)];
         let end = |ends: [i32; 3]| {
@@ -2083,6 +2227,7 @@ mod tests {
             reach: 0,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         let all = [body(0), body(200), body(100)];
         let end = [p(0, 0), p(10, 0), p(100, 0)];
@@ -2111,6 +2256,7 @@ mod tests {
             reach: 0,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         let walls = [
             wall(p(0, -35), p(0, -1)),
@@ -2148,6 +2294,7 @@ mod tests {
                 reach: 0,
                 height: 170,
                 support: Support::Biped,
+                swarm: None,
             }
         })
     }
@@ -2265,6 +2412,7 @@ mod tests {
             reach: 0,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         let all = [body(start, 1), body(end, 9)];
         let back = |walls: &[Wall]| {
@@ -2299,6 +2447,7 @@ mod tests {
             reach: 0,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         let near = p(-46, -12);
         assert!(check_path(1, &[near, near], &walls, &[], &[]).is_ok());
@@ -2357,6 +2506,7 @@ mod tests {
             reach: 100,
             height: 170,
             support: Support::Biped,
+            swarm: None,
         }
     }
 
