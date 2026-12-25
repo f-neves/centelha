@@ -719,6 +719,44 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     }
     await page.send('Page.navigate', { url: 'about:blank' });
 
+    // na luta, ao lado da porta aberta: o botão manda fechar depressa
+    ({ c, page, view } = await table(5, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
+    if (!page) return '';
+    const closer = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    await tap(page, await seekPiece(page, closer.peca));
+    await frame(page);
+    const leaf = await seek(page, 'muro(1)', (q) => q.muro === 1);
+    const shift = async (at) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers: 8, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 }); await frame(page); };
+    // com o caminho começado, Shift é ponto, também sobre a porta
+    for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) {
+      const at = await spot(page, `tela(${closer.pos[0] + dx}, ${closer.pos[1] + dy})`);
+      // o botão Parar pode estar por cima do lugar
+      if (at && !(await state(page)).passagens.length && (await page.eval(`document.elementFromPoint(${at.x}, ${at.y})?.id`)) === 'jogador-tela') await shift(at);
+    }
+    if (!(await state(page)).passagens.length) problem('nenhum ponto de passagem entrou ao lado da peça');
+    await shift(leaf);
+    let now = await state(page);
+    if (c.plays.length || !now.passagens.length || /porta/.test(now.previa?.texto ?? '')) problem(`com o caminho começado, Shift na porta: ${JSON.stringify([c.plays.length, now.passagens, now.previa])}`);
+    if ((await hover(page, leaf)).previa?.texto !== 'Clique para fechar a porta em 2 Ticks') problem(`com o caminho começado, a prévia da porta: ${JSON.stringify((await state(page)).previa)}`);
+    const quick = await page.eval(`(() => { const b = document.querySelector('.mesa-fechar:not([hidden]) [data-depressa]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
+    if (!quick) problem('o botão de fechar depressa não está à mão');
+    else {
+      await tap(page, quick);
+      const slam = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
+      if (slam?.peca !== closer.peca || slam.ordem?.tipo !== 'usar' || slam.ordem.muro !== 1 || slam.ordem.acao !== 'fechar_depressa' || slam.ordem.pontos.length !== 0) problem(`fechar depressa: ${JSON.stringify(slam)}`);
+      if ((await state(page)).passagens.length) problem('o botão da porta deixou os pontos do caminho');
+    }
+    await page.send('Page.navigate', { url: 'about:blank' });
+    // sem ponto posto, Shift e clique na folha da porta fecha depressa
+    ({ c, page, view } = await table(5, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
+    if (!page) return '';
+    await tap(page, await seekPiece(page, closer.peca));
+    await shift(await seek(page, 'muro(1)', (q) => q.muro === 1));
+    now = await state(page);
+    const byShift = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
+    if (byShift?.ordem?.acao !== 'fechar_depressa' || byShift.ordem.muro !== 1 || now.passagens.length) problem(`Shift na porta: ${JSON.stringify([byShift, now.passagens])}`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
     // a rota que o servidor corta em algo que o grupo não vê: a prévia passa, a peça para antes, e a tela não comenta
     ({ c, page, view } = await table(3, 42));
     if (!page) return '';

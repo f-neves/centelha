@@ -44,7 +44,7 @@ use crate::mesa::{
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent,
 };
 use crate::num::fixed;
-use crate::orders::{DOOR_ORDER, use_door};
+use crate::orders::{shift_hint, to_shut, use_door};
 use crate::pick::Hit;
 use crate::scene::Art;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
@@ -365,6 +365,7 @@ fn open(
         orders: Orders::new(&stage, |act| {
             with(|a| match act {
                 Act::Stop(id) => a.stop(id),
+                Act::Shut(wall, hurry) => a.wall_click(wall, hurry),
                 Act::Left(to) => a.stage.left_button(to),
                 Act::Focus => a.stage.request(),
             });
@@ -643,6 +644,8 @@ impl Mesa {
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
         self.stage.way().clear();
+        // os botões da porta só são da peça sem ferramenta armada, e o painel conta os pontos
+        self.refresh_panels();
         if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
                 (ids::PLACE, Armed::Place),
@@ -679,6 +682,7 @@ impl Mesa {
         self.stage.route_dirty = false;
         let piece = self.stage.scene.selected.filter(|_| self.armed.is_none());
         self.stage.find_route(piece);
+        let fresh = self.stage.way().path().is_empty();
         self.stage.preview = match (self.armed, self.stage.goal) {
             (Some(Armed::Place), Some(g)) => self
                 .new_piece(g)
@@ -697,7 +701,14 @@ impl Mesa {
                     .stage
                     .wall
                     .filter(|&w| self.table.board().doors().get(w).is_some())
-                    .map(|w| self.table.tell(&self.door(w), None)),
+                    .map(|w| {
+                        let intent = self.door(w, self.stage.hurry);
+                        let (mut text, fits) = self.table.tell(&intent, None);
+                        if fits && fresh {
+                            text.push_str(shift_hint(&intent));
+                        }
+                        (text, fits)
+                    }),
             },
         };
         self.stage.show_route();
@@ -1073,6 +1084,12 @@ impl Mesa {
             &|id| self.table.label(id),
             &|_| !self.closed,
         ));
+        let one = self
+            .stage
+            .selected_id()
+            .filter(|_| !self.closed && self.armed.is_none());
+        let doors = one.map(|id| to_shut(self.table.board(), self.table.map(), id));
+        self.orders.show_doors(&doors.unwrap_or_default());
         let chosen = self.stage.selected_id();
         let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
@@ -1203,13 +1220,19 @@ impl Mesa {
         }
     }
 
-    /// Com Pôr ou Reposicionar armado, ou pondo um ponto de passagem, só o chão: o cartão de uma peça na frente não tapa o
-    /// lugar.
-    fn floor_only(&self, e: &PointerEvent) -> bool {
-        match self.armed {
-            None => e.shift_key() && self.stage.scene.selected.is_some(),
-            Some(a) => matches!(a, Armed::Place | Armed::Reposition),
+    /// O que está sob o ponteiro, para o gesto de agora. Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na
+    /// frente não tapa o lugar. Com Shift e uma peça escolhida, o chão do ponto de passagem, ou a porta.
+    fn under(&mut self, e: &PointerEvent) -> Option<Hit> {
+        if self.armed.is_none() && e.shift_key() && self.stage.scene.selected.is_some() {
+            if let Some(Hit::Wall(w)) = self.stage.shifted_wall(e)
+                && self.table.preview(&self.door(w, true)).is_ok()
+            {
+                return Some(Hit::Wall(w));
+            }
+            return self.stage.pick_at(e, true);
         }
+        let floor = matches!(self.armed, Some(Armed::Place | Armed::Reposition));
+        self.stage.pick_at(e, floor)
     }
 
     /// A tecla com o foco no tabuleiro.
@@ -1234,8 +1257,10 @@ impl Mesa {
     }
 
     fn pointer_move(&mut self, e: &PointerEvent) {
-        let floor_only = self.floor_only(e);
-        self.stage.pointer_move(e, floor_only);
+        if !self.stage.drag_to(e) {
+            let hit = self.under(e);
+            self.stage.point_at(e, hit);
+        }
     }
 
     /// O clique: na peça, escolhe (ou solta); no chão, o gesto armado (pôr, reposicionar) ou o da peça escolhida
@@ -1251,7 +1276,7 @@ impl Mesa {
             }
             _ => return,
         }
-        match self.stage.pick_at(e, self.floor_only(e)) {
+        match self.under(e) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
                 let next = if self.stage.scene.selected == Some(i) {
                     None
@@ -1265,7 +1290,7 @@ impl Mesa {
                     self.floor_click(g, e.shift_key());
                 }
             }
-            Some(Hit::Wall(w)) => self.wall_click(w),
+            Some(Hit::Wall(w)) => self.wall_click(w, e.shift_key()),
             // fora do tabuleiro
             None => self.cancel(),
             Some(Hit::Piece(_)) => {}
@@ -1335,16 +1360,22 @@ impl Mesa {
         }
     }
 
-    fn wall_click(&mut self, wall: usize) {
-        let intent = self.door(wall);
+    fn wall_click(&mut self, wall: usize, hurry: bool) {
+        let intent = self.door(wall, hurry);
         if matches!(self.armed, Some(Armed::Reveal | Armed::Door)) {
             self.arm(None);
         }
-        self.send(intent, None);
+        // o gesto que vale leva o caminho que estava começado
+        let fits = self.table.preview(&intent).is_ok();
+        if self.send(intent, None) && fits {
+            self.stage.way().clear();
+            self.refresh_panels();
+        }
     }
 
-    /// O que o clique no muro pede: da peça escolhida, ou do Mestre sem peça ou com o botão dele armado.
-    fn door(&self, wall: usize) -> Intent {
+    /// O que o clique no muro pede: da peça escolhida, ou do Mestre sem peça ou com o botão dele armado. Com
+    /// `hurry`, a peça na luta fecha a porta depressa.
+    fn door(&self, wall: usize, hurry: bool) -> Intent {
         let open = self
             .table
             .board()
@@ -1355,9 +1386,8 @@ impl Mesa {
             .stage
             .selected_id()
             .filter(|_| self.armed != Some(Armed::Door));
-        // na luta, a peça vai até a porta; ainda desligado
-        if DOOR_ORDER
-            && self.armed != Some(Armed::Reveal)
+        // na luta, a peça vai até a porta
+        if self.armed != Some(Armed::Reveal)
             && let Some(i) = self.stage.scene.selected.zip(who).and_then(|who| {
                 let (board, map) = (self.table.board(), self.table.map());
                 use_door(
@@ -1365,6 +1395,7 @@ impl Mesa {
                     (&self.stage.board, &self.stage.scene),
                     who,
                     wall,
+                    hurry,
                 )
             })
         {
