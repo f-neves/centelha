@@ -45,7 +45,7 @@ As chamadas:
 
 - O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
 - O `papel` é `mestre` ou `jogador:N` e vem do banco, pela conta do JWT, nunca do corpo do pedido.
-- O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, como ela chega do navegador.
+- O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, com `"ate":seq` se são vários, como ela chega do navegador.
 - Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).
 - A `intencao_jogador` é a intenção do jogador como o navegador dele a manda: nos números de peça da audiência `jogadores`, que a `chave` do combate leva aos do motor, e com o `papel` `jogador:N` que o banco deu. Os eventos, o `hash` e o `instantaneo` são do servidor (gravar e `filtrar`); ao jogador vai só o `jogador`, byte a byte. Quando a falha é do servidor (o papel, a chave, o mapa, o instantâneo), o `jogador` traz `erro_do_servidor`, e o motivo de verdade fica no `recusa` de fora. O jogador pede mover, ordem, virar e porta; a declaração de ação dá `mestre_declara`.
 

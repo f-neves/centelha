@@ -2,7 +2,7 @@
 //! os rótulos, a régua e as peças andando. A página do Mestre e a do jogador o têm por dentro; o que cada clique faz,
 //! a prévia e os painéis são delas.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -20,6 +20,8 @@ use crate::board::{self, Board, Route};
 use crate::camera::Camera;
 use crate::math::Vec3;
 use crate::num::fixed;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+use crate::orders::Area;
 use crate::pick::{Hit, pick, ray_region, to_cm};
 use crate::scene::{Art, Scene};
 use crate::way::{NO_WAY, Way};
@@ -31,6 +33,8 @@ const WALK_M_PER_S: f32 = 4.0;
 pub(super) struct Walk {
     pub(super) piece: usize,
     pub(super) via: Vec<(i32, i32)>,
+    /// O instante de cada ponto no Tick, de 0 a 1000; vazia, a peça anda na velocidade de sempre.
+    pub(super) at: Vec<u16>,
 }
 
 #[derive(Debug, Clone)]
@@ -105,6 +109,8 @@ pub(super) struct Stage {
     /// O tabuleiro da tela para a régua (os muros, as portas de agora e a grade da busca).
     pub(super) board: Board,
     pub(super) goal: Option<Point>,
+    /// A peça sob o ponteiro e o botão dela: ver [`Stage::hold`].
+    held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
     pub(super) wall: Option<usize>,
     pub(super) route: Option<Route>,
@@ -207,6 +213,7 @@ impl Stage {
             size: (0, 0),
             resize: true,
             goal: None,
+            held: Cell::new(None),
             wall: None,
             route: None,
             route_dirty: false,
@@ -337,6 +344,7 @@ impl Stage {
     pub(super) fn hover(&mut self, piece: Option<usize>) {
         if self.scene.hovered != piece {
             self.scene.hovered = piece;
+            self.held.set(None);
             self.dirty_inst = true;
             self.request();
         }
@@ -345,16 +353,6 @@ impl Stage {
     pub(super) fn set_goal(&mut self, goal: Option<Point>) {
         if self.goal != goal {
             self.goal = goal;
-            self.route_dirty = true;
-            self.request();
-        }
-    }
-
-    /// O ponteiro saiu do tabuleiro, do chão ou de cima de um muro: o caminho se refaz até o último ponto de passagem.
-    pub(super) fn leave(&mut self) {
-        self.hover(None);
-        self.set_goal(None);
-        if self.wall.take().is_some() {
             self.route_dirty = true;
             self.request();
         }
@@ -382,8 +380,11 @@ impl Stage {
     pub(super) fn pointer_move(&mut self, e: &PointerEvent, floor_only: bool) {
         let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
             let hit = self.pick_at(e, floor_only);
+            let (x, y) = (f64::from(e.offset_x()), f64::from(e.offset_y()));
+            let held = self.held.get().is_some_and(|a| a.has(x, y));
             self.hover(match hit {
                 Some(Hit::Piece(i)) => Some(i),
+                _ if held => self.scene.hovered,
                 _ => None,
             });
             let floor = match hit {
@@ -576,14 +577,27 @@ impl Stage {
         }
     }
 
+    /// Quem pede menos movimento ao sistema (`prefers-reduced-motion`) não vê as peças andarem: elas já aparecem onde ficam.
+    fn still(&self) -> bool {
+        let query = self.win.match_media("(prefers-reduced-motion: reduce)");
+        query.ok().flatten().is_some_and(|m| m.matches())
+    }
+
     /// Troca a cena pela nova; quem está em `walks` anda na tela pelo caminho dado, de onde estava.
     pub(super) fn replace(
         &mut self,
         mut scene: Scene,
         ids: Vec<u32>,
-        walks: Vec<Walk>,
+        mut walks: Vec<Walk>,
         doors_changed: bool,
     ) {
+        if !walks.is_empty() && self.still() {
+            walks.clear();
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&[], 0);
+            }
+            self.route_dirty = true;
+        }
         for w in &walks {
             if let Some(&from) = w.via.first() {
                 let foot = scene.foot(from);
@@ -623,9 +637,12 @@ impl Stage {
         let t0 = *a.started.get_or_insert(ts);
         let walked = ((ts - t0) / 1000.0) as f32 * WALK_M_PER_S * 100.0;
         let done = ts - t0 >= a.ms;
+        let instant = ((ts - t0) / a.ms * 1000.0) as f32;
         for w in &a.walks {
             let at = if done {
                 w.via.last().copied()
+            } else if !w.at.is_empty() {
+                Some(crate::tick::at_instant(&w.via, &w.at, instant))
             } else {
                 Some(crate::tick::at_distance(&w.via, walked))
             };
@@ -775,6 +792,13 @@ impl Stage {
         Some(self.px(x, y))
     }
 
+    /// O pé da peça de número `id` onde ela está na tela, também andando, em pixels do canvas.
+    pub(super) fn foot(&self, id: u32) -> Option<(f64, f64)> {
+        let p = self.scene.pieces.get(self.index_of(id)?)?;
+        let (x, y) = self.cam.project(p.pos)?;
+        Some(self.px(x, y))
+    }
+
     /// O meio do cartão da peça de número `id`, em pixels do canvas (para a P2).
     #[cfg(feature = "jogador")]
     pub(super) fn middle(&self, id: u32) -> Option<(f64, f64)> {
@@ -785,7 +809,109 @@ impl Stage {
         Some(self.px(x, y))
     }
 
+    /// O que a peça de número `id` ocupa na tela, em pixels do canvas.
+    pub(super) fn card(&self, id: u32) -> Option<Area> {
+        self.card_at(self.index_of(id)?)
+    }
+
+    /// O que as outras peças ocupam na tela.
+    pub(super) fn cards_but(&self, id: u32) -> Vec<Area> {
+        let own = self.index_of(id);
+        (0..self.scene.pieces.len())
+            .filter(|&i| Some(i) != own)
+            .filter_map(|i| self.card_at(i))
+            .collect()
+    }
+
+    fn card_at(&self, i: usize) -> Option<Area> {
+        let p = self.scene.pieces.get(i)?;
+        let side = self.cam.right() * (p.width * 0.5);
+        let up = Vec3::new(0.0, p.height, 0.0);
+        let mut all: Option<Area> = None;
+        for corner in [p.pos - side, p.pos + side] {
+            for q in [corner, corner + up] {
+                let (x, y) = self.cam.project(q)?;
+                let (x, y) = self.px(x, y);
+                all = Some(all.map_or(
+                    Area {
+                        x0: x,
+                        y0: y,
+                        x1: x,
+                        y1: y,
+                    },
+                    |a| Area {
+                        x0: a.x0.min(x),
+                        y0: a.y0.min(y),
+                        x1: a.x1.max(x),
+                        y1: a.y1.max(y),
+                    },
+                ));
+            }
+        }
+        all
+    }
+
+    /// O que os nomes à vista ocupam, em pixels do canvas.
+    pub(super) fn names(&self) -> Vec<Area> {
+        let at = self.canvas.get_bounding_client_rect();
+        self.labels
+            .iter()
+            .filter(|el| !el.hidden())
+            .map(|el| {
+                let r = el.get_bounding_client_rect();
+                Area {
+                    x0: r.left() - at.left(),
+                    y0: r.top() - at.top(),
+                    x1: r.right() - at.left(),
+                    y1: r.bottom() - at.top(),
+                }
+            })
+            .collect()
+    }
+
+    /// O canvas do tabuleiro.
+    pub(super) fn canvas(&self) -> HtmlCanvasElement {
+        self.canvas.clone()
+    }
+
+    /// O tamanho do canvas, em pixels.
+    pub(super) fn size(&self) -> (f64, f64) {
+        self.css
+    }
+
+    /// Entre a peça sob o ponteiro e o botão dela, o ponteiro ainda conta como sobre a peça.
+    pub(super) fn hold(&self, area: Option<Area>) {
+        self.held.set(area);
+    }
+
+    /// A peça sob o ponteiro.
+    pub(super) fn hovered_id(&self) -> Option<u32> {
+        self.scene.hovered.and_then(|i| self.ids.get(i).copied())
+    }
+
+    /// O ponteiro saiu do canvas. Indo para o botão da peça, ela continua sob ele, e o botão não some.
+    pub(super) fn pointer_left(&mut self, e: &PointerEvent) {
+        if !super::orders::holds(e.related_target()) {
+            self.hover(None);
+        }
+        self.set_goal(None);
+        // de cima do chão ou de um muro, o caminho se refaz até o último ponto de passagem
+        if self.wall.take().is_some() {
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
+    /// O ponteiro saiu do botão da peça. De volta ao canvas, o movimento dele diz o que está embaixo.
+    pub(super) fn left_button(&mut self, to: Option<web_sys::EventTarget>) {
+        let canvas: &web_sys::EventTarget = self.canvas.as_ref();
+        if to.as_ref() != Some(canvas) && !super::orders::holds(to) {
+            self.hover(None);
+        }
+    }
+
     /// O ponto logo acima da peça de número `id`, em pixels do canvas.
+    #[cfg(feature = "mestre")]
     pub(super) fn above(&self, id: u32) -> Option<(f64, f64)> {
         let p = self.scene.pieces.get(self.index_of(id)?)?;
         let (x, y) = self

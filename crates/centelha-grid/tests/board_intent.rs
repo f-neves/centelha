@@ -68,6 +68,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             run_cm: 900,
         },
         key: None,
+        swarm: None,
     }
 }
 

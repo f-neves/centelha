@@ -655,6 +655,7 @@ mod tests {
                 reach: 100,
                 height: piece.tall_cm,
                 support: piece.support,
+                swarm: None,
             };
             let order = Order::GoAlong {
                 path: r.points[1..].to_vec(),
@@ -713,6 +714,7 @@ mod tests {
                 reach: 100,
                 height: piece.tall_cm,
                 support: piece.support,
+                swarm: None,
             };
             let order = Order::GoAlong {
                 path: jump.path[1..].to_vec(),

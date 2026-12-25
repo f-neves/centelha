@@ -6,7 +6,8 @@ use centelha_grid::board::wire::{
     event_from_json, event_to_json, intent_from_json, log_from_json, refusal_code, role_from_text,
 };
 use centelha_grid::board::{
-    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, validate,
+    Board, Entering, Event, EventKind, Intent, Owner, Piece, Refusal, Role, TickMore, apply,
+    validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode,
@@ -59,6 +60,7 @@ fn piece(x: i32, y: i32) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -110,7 +112,13 @@ fn the_role() {
 #[test]
 fn the_safe_integers() {
     let undo = |n: &str| intent_from_json(&format!(r#"{{"v":1,"tipo":"desfazer","evento":{n}}}"#));
-    assert_eq!(undo("9007199254740991"), Ok(Intent::Undo { seq: MAX_SAFE }));
+    assert_eq!(
+        undo("9007199254740991"),
+        Ok(Intent::Undo {
+            seq: MAX_SAFE,
+            until: None
+        })
+    );
     assert_eq!(
         undo("9007199254740992"),
         Err(WireError::OutOfRange("evento"))
@@ -373,7 +381,9 @@ fn the_strict_reading() {
 /// `tick`).
 #[test]
 fn the_worst_cases() {
-    let far = p(32_767, 32_767);
+    // como o `jsonb` devolve o texto, com espaço depois de vírgula e de dois-pontos
+    let spaced = |s: String| s.replace(',', ", ").replace(':', ": ");
+    let far = p(-32_767, -32_767);
     let tick = Event {
         v: 1,
         seq: MAX_SAFE,
@@ -394,9 +404,10 @@ fn the_worst_cases() {
                     )
                 })
                 .collect(),
+            more: TickMore::default(),
         },
     };
-    let tick_text = event_to_json(&tick).unwrap_or_else(|e| bad(&format!("{e}")));
+    let tick_text = spaced(event_to_json(&tick).unwrap_or_else(|e| bad(&format!("{e}"))));
     let order = Event {
         v: 1,
         seq: MAX_SAFE,
@@ -409,7 +420,7 @@ fn the_worst_cases() {
             },
         },
     };
-    let order_text = event_to_json(&order).unwrap_or_else(|e| bad(&format!("{e}")));
+    let order_text = spaced(event_to_json(&order).unwrap_or_else(|e| bad(&format!("{e}"))));
     let full_tick = 1024 * (order_text.len() + 1) + tick_text.len() + 1;
     println!(
         "tick: {} bytes; ordem: {} bytes; Tick cheio: {} bytes",
@@ -679,6 +690,10 @@ fn the_call_errors() {
     for text in [
         r#"{"v":1,"seq":1,"tipo":"aliado","peca":1,"mostra_intencoes":false}"#,
         r#"{"v":1,"seq":1,"tipo":"sem_aliado","peca":1}"#,
+        r#"{"v":1,"seq":1,"tipo":"esbarroes_omitidos","quantos":3}"#,
+        r#"{"v":2,"seq":1,"tipo":"esbarroes_omitidos"}"#,
+        r#"{"v":2,"seq":1,"tipo":"esbarroes_omitidos","quantos":-1}"#,
+        r#"{"v":2,"seq":1,"tipo":"esbarroes_omitidos","quantos":3,"peca":1}"#,
     ] {
         assert_eq!(
             code(&wire::apply(&snap, MAP, text), "erro"),
@@ -794,6 +809,7 @@ fn the_round_trip_of_every_variant() {
                 dexterity: -8,
                 roll: u8::MAX,
             }),
+            swarm: (k == 1).then_some(-3),
         };
         kinds.push(EventKind::Placed { piece: 9, body });
     }
@@ -931,6 +947,7 @@ fn the_round_trip_of_every_variant() {
                 height: -6,
             },
         )],
+        more: TickMore::default(),
     });
     // os da versão 2: esconder e mostrar (fatia d2), aliar e desaliar (fatia d3)
     for flag in [false, true] {
@@ -945,6 +962,8 @@ fn the_round_trip_of_every_variant() {
     }
     kinds.push(EventKind::Shown { piece: 5 });
     kinds.push(EventKind::Unallied { piece: 5 });
+    kinds.push(EventKind::BumpsOmitted { count: 1 });
+    kinds.push(EventKind::BumpsOmitted { count: u32::MAX });
     let mut texts = Vec::new();
     for (k, kind) in kinds.into_iter().enumerate() {
         let e = Event {
@@ -993,7 +1012,10 @@ fn the_round_trip_of_every_variant() {
         Intent::Initiative {
             rolls: vec![(1, -2, 3), (4, 5, 6)],
         },
-        Intent::Undo { seq: 0 },
+        Intent::Undo {
+            seq: 0,
+            until: None,
+        },
         Intent::Show { piece: 5 },
         Intent::Unally { piece: 5 },
     ]);
@@ -1272,7 +1294,13 @@ fn what_the_player_may_ask() {
                 master,
             ),
             (Intent::CloseTick, master),
-            (Intent::Undo { seq: 1 }, master),
+            (
+                Intent::Undo {
+                    seq: 1,
+                    until: None,
+                },
+                master,
+            ),
         ]
     };
     let text = |i: &Intent| wire::intent_to_json(i).unwrap_or_else(|e| bad(&format!("{e}")));

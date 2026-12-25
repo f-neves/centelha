@@ -35,9 +35,9 @@ use centelha_grid::timing::Timing;
 use centelha_grid::{Point, Shape};
 
 /// 100 sementes com 40 peças.
-const S2_100X40: u64 = 0xae76_21a6_f20a_290d;
+const S2_100X40: u64 = 0x98a8_2c9b_c553_78e4;
 /// 20 sementes com 200 peças.
-const S2_20X200: u64 = 0x4abf_a4df_e5ff_e6c8;
+const S2_20X200: u64 = 0x4120_0a07_072b_ae16;
 
 /// O gerador da bancada (congruencial de 64 bits; os 31 bits de cima).
 struct Lcg(u64);
@@ -72,6 +72,7 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::NotFirstTick => 5,
         MoveRefusal::Reload => 6,
         MoveRefusal::NotEntered => 7,
+        MoveRefusal::Door => 8,
     }
 }
 
@@ -98,6 +99,7 @@ fn answer_byte(answer: Result<(), ClockRefusal>) -> u8 {
             ClockRefusal::TooLong => 16,
             ClockRefusal::ChargeNeedsMelee => 17,
             ClockRefusal::NotEntered => 18,
+            ClockRefusal::DoorByOrder => 19,
         },
     }
 }
@@ -145,6 +147,7 @@ fn scenario(seed: u64, tokens: u32) -> u64 {
             reach: [100, 150, 300][(r.next() % 3) as usize],
             height: 170,
             support: Support::Biped,
+            swarm: None,
         };
         bodies.insert(id, b);
     }

@@ -923,6 +923,42 @@ fn a_request_in_the_middle_is_answered_even_when_the_first_one_fails() {
     }
 }
 
+/// Uma conferência em que uma leitura não casou e a outra trouxe o que a página não lê: em qualquer ordem, a página é antiga.
+#[test]
+fn an_old_page_is_told_over_a_broken_one_in_the_same_check() {
+    struct Two(Cell<Option<Fed>>, Cell<Option<Fed>>);
+    impl Sink for Two {
+        fn known(&self) -> Option<u64> {
+            Some(0)
+        }
+        fn feed(&self, _: &Batch) -> Fed {
+            self.0.take().or_else(|| self.1.take()).unwrap()
+        }
+    }
+    struct Always<'a>(&'a Catcher, Cell<u32>);
+    impl Source for Always<'_> {
+        async fn since(&self, _: u64) -> Result<Batch, String> {
+            self.1.set(self.1.get() + 1);
+            if self.1.get() == 1 {
+                // outro pedido chega no meio
+                assert_eq!(self.0.run(&Nowhere, &Closed).await, Outcome::Quiet);
+            }
+            Ok(Batch {
+                events: vec!["{}".to_owned()],
+                notices: None,
+            })
+        }
+        async fn pause(&self, _: u32) {}
+    }
+    for (one, two) in [(Fed::Failed, Fed::Old), (Fed::Old, Fed::Failed)] {
+        let catcher = Catcher::new();
+        let source = Always(&catcher, Cell::new(0));
+        let screen = Two(Cell::new(Some(one)), Cell::new(Some(two)));
+        assert_eq!(block_on(catcher.run(&source, &screen)), Outcome::Old);
+        assert_eq!(source.1.get(), 2);
+    }
+}
+
 #[test]
 fn the_screen_that_is_busy_is_waited_for_and_then_gives_up() {
     let b = with_four_events();

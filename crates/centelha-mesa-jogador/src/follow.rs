@@ -4,6 +4,7 @@
 use std::cell::{Cell, RefCell};
 
 use centelha_grid_view::player::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
+use centelha_grid_view::unread::OLD_PAGE;
 use centelha_mesa_rede::endpoint::{Endpoint, rpc};
 use centelha_mesa_rede::session::{SESSION_OVER, Session};
 use centelha_supabase::{Request, Response, SessionStorage, Transport};
@@ -139,6 +140,8 @@ pub struct Follower<T: Transport, S: SessionStorage> {
     keeper: RefCell<Keeper>,
     busy: Cell<bool>,
     again: Cell<bool>,
+    /// A mesa mandou o que esta página não lê. Só a tela em dia desliga.
+    old: Cell<bool>,
 }
 
 impl<T: Transport, S: SessionStorage> Follower<T, S> {
@@ -148,6 +151,7 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
             keeper: RefCell::new(keeper),
             busy: Cell::new(false),
             again: Cell::new(false),
+            old: Cell::new(false),
         }
     }
 
@@ -160,9 +164,21 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         self.keeper.borrow_mut().take()
     }
 
-    /// A tela espera o mapa que casa com a vista: nenhum gesto vale até ele chegar.
-    pub fn torn(&self) -> bool {
-        self.keeper.borrow().torn()
+    /// Por que nenhum gesto sai agora, se é o caso: a página é mais antiga que a mesa, ou a tela espera o mapa que casa com a
+    /// vista.
+    pub fn held(&self) -> Option<&'static str> {
+        if self.old.get() {
+            Some(OLD_PAGE)
+        } else if self.keeper.borrow().torn() {
+            Some("O mapa da mesa mudou: espere um instante e faça de novo.")
+        } else {
+            None
+        }
+    }
+
+    /// A mesa mandou o que esta página não lê.
+    pub fn old(&self) -> bool {
+        self.old.get()
     }
 
     /// O combate está encerrado: dá para olhar, e nenhum gesto vale.
@@ -175,10 +191,12 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         self.keeper.borrow().ask().batch
     }
 
-    /// Entrega um aviso do canal. Diz se é preciso conferir com o servidor.
+    /// Entrega um aviso do canal. Diz se é preciso conferir com o servidor. A página antiga não confere a cada aviso: cada
+    /// conferência dela abre o combate de novo, e o pulso já faz isso.
     pub fn hear(&self, event: &str, payload: &Value) -> bool {
-        read_news(event, payload)
-            .is_some_and(|news| self.keeper.borrow_mut().hear(news) != Need::Nothing)
+        let missing = read_news(event, payload)
+            .is_some_and(|news| self.keeper.borrow_mut().hear(news) != Need::Nothing);
+        missing && !self.old.get()
     }
 
     /// Confere a tela com o servidor. `show` é chamado a cada resposta que entrou.
@@ -189,6 +207,11 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         }
         let out = self.rounds(show).await;
         self.busy.set(false);
+        match out {
+            Outcome::Old => self.old.set(true),
+            Outcome::Fine => self.old.set(false),
+            _ => {}
+        }
         out
     }
 

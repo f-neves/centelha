@@ -1,8 +1,8 @@
 //! A mesa na luta (ADR 0017, fatia 3): a iniciativa, as ordens do Tick, o fechamento do Tick e o desfazer.
 
 use centelha_grid::board::{
-    ApplyError, Board, EVENT_VERSION, Entering, Event, EventKind, Intent, Owner, Piece, ROUTE_MAX,
-    Refusal, Role, apply, replay, undo, validate,
+    ApplyError, Board, EVENT_VERSION, Entering, Event, EventKind, Going, Intent, Owner, Piece,
+    ROUTE_MAX, Refusal, Role, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{ClockRefusal, DeclareKey, Mode, MoveRefusal, Pace, entry};
 use centelha_grid::door::DoorAction;
@@ -67,6 +67,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -118,6 +119,11 @@ fn fighting(m: &Map) -> Board {
         },
     );
     b
+}
+
+/// A ordem inteira da peça segue no Tick seguinte.
+fn same(piece: u32) -> Going {
+    Going::Same { piece, passed: 0 }
 }
 
 fn go_to(x: i32, y: i32, speed: i32) -> Order {
@@ -353,10 +359,17 @@ fn closing_the_tick() {
             positions: vec![(1, p(300, 450))],
             refused: vec![(2, MoveRefusal::FallRest)],
             drops: vec![],
+            more: TickMore {
+                // a 1 ainda não chegou, e a 2, na Recuperação da queda, guarda a ordem para quando puder andar
+                going: vec![same(1), same(2)],
+                paths: vec![(1, vec![(p(300, 200), 0), (p(300, 450), 1000)])],
+                ..TickMore::default()
+            }
         }])
     );
     assert_eq!(b.clock().tick(), 2);
-    assert!(b.orders().is_empty());
+    assert_eq!(b.orders().get(1), Some(&go_to(300, 900, 10_000)));
+    assert_eq!(b.orders().get(2), Some(&go_to(300, 700, 100)));
     assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(300, 450)));
     assert_eq!(b.clock().phase(2), Some(TimingPhase::FallRest));
     // o evento do Tick que não é o de agora não se aplica
@@ -373,6 +386,7 @@ fn closing_the_tick() {
                     positions: vec![],
                     refused: vec![],
                     drops: vec![],
+                    more: TickMore::default()
                 },
             }
         ),
@@ -451,6 +465,14 @@ fn the_hidden_secret_is_a_wall_in_the_tick() {
             positions: vec![(1, p(470, 550)), (3, p(530, 560))],
             refused: vec![],
             drops: vec![],
+            more: TickMore {
+                going: vec![same(1), same(3)],
+                paths: vec![
+                    (1, vec![(p(300, 550), 0), (p(470, 550), 680)]),
+                    (3, vec![(p(700, 560), 0), (p(530, 560), 680)]),
+                ],
+                ..TickMore::default()
+            }
         }])
     );
     // revelada, a porta aberta deixa passar
@@ -501,7 +523,7 @@ fn undoing() {
         log.extend(must(b, &m, role, &intent));
     };
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 1),
+        undo(&start, &m, Role::Master, &log, 1, None),
         Err(Refusal::NothingToUndo)
     );
     step(
@@ -524,61 +546,77 @@ fn undoing() {
         },
     );
     assert_eq!(
-        validate(&b, &m, Role::Master, &Intent::Undo { seq: 2 }),
+        validate(
+            &b,
+            &m,
+            Role::Master,
+            &Intent::Undo {
+                seq: 2,
+                until: None
+            }
+        ),
         Err(Refusal::NeedsHistory)
     );
     assert_eq!(
-        validate(&b, &m, Role::Player(7), &Intent::Undo { seq: 2 }),
+        validate(
+            &b,
+            &m,
+            Role::Player(7),
+            &Intent::Undo {
+                seq: 2,
+                until: None
+            }
+        ),
         Err(Refusal::MasterOnly)
     );
     assert_eq!(
-        undo(&start, &m, Role::Player(7), &log, 2),
+        undo(&start, &m, Role::Player(7), &log, 2, None),
         Err(Refusal::MasterOnly)
     );
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 1),
+        undo(&start, &m, Role::Master, &log, 1, None),
         Err(Refusal::NotLast)
     );
     let (ev, back) =
-        undo(&start, &m, Role::Master, &log, 2).unwrap_or_else(|why| bad(&format!("{why}")));
+        undo(&start, &m, Role::Master, &log, 2, None).unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(
         ev,
-        Event {
+        [Event {
             v: EVENT_VERSION,
             seq: 3,
             kind: EventKind::Reverted { seq: 2 },
-        }
+        }]
     );
     assert_eq!(back.seq(), 3);
     assert_eq!(back.pieces(), placed.pieces());
     // o desfeito não se aplica sozinho
     let mut alone = b.clone();
-    assert_eq!(apply(&mut alone, &m, &ev), Err(ApplyError::NeedsHistory));
+    assert_eq!(apply(&mut alone, &m, &ev[0]), Err(ApplyError::NeedsHistory));
     assert_eq!(alone, b);
-    log.push(ev);
+    log.extend(ev);
     assert_eq!(replay(&start, &m, &log), Ok(back.clone()));
     // desfazer não se desfaz; o último que vale agora é o 1
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 3),
+        undo(&start, &m, Role::Master, &log, 3, None),
         Err(Refusal::UndoUndo)
     );
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 2),
+        undo(&start, &m, Role::Master, &log, 2, None),
         Err(Refusal::NotLast)
     );
     let (ev, empty) =
-        undo(&start, &m, Role::Master, &log, 1).unwrap_or_else(|why| bad(&format!("{why}")));
+        undo(&start, &m, Role::Master, &log, 1, None).unwrap_or_else(|why| bad(&format!("{why}")));
     assert!(empty.pieces().is_empty());
     assert_eq!(empty.seq(), 4);
     // o instantâneo depois do evento 1: desfazê-lo pede um mais antigo
     assert_eq!(
-        undo(&placed, &m, Role::Master, &log[1..3], 1),
+        undo(&placed, &m, Role::Master, &log[1..3], 1, None),
         Err(Refusal::OlderBase)
     );
-    log.push(ev);
+    log.extend(ev);
     assert_eq!(replay(&placed, &m, &log[1..]), Err(ApplyError::OlderBase));
     assert_eq!(
-        undo(&start, &m, Role::Master, &log, 1),
+        undo(&start, &m, Role::Master, &log, 1, None),
         Err(Refusal::NothingToUndo)
     );
 }
@@ -646,7 +684,8 @@ fn the_broken_history() {
             &m,
             Role::Master,
             &with(ev(3, EventKind::Reverted { seq: 1 })),
-            2
+            2,
+            None
         ),
         Err(Refusal::BadHistory)
     );
@@ -685,17 +724,20 @@ fn undoing_the_close_restores_the_orders() {
     ));
     let before_close = b.clone();
     log.extend(must(&mut b, &m, Role::Master, &Intent::CloseTick));
-    assert!(b.orders().is_empty());
+    // a 1 andou 1 m e não chegou, e a 3 continua seguindo a 1
+    assert_ne!(b.pieces(), before_close.pieces());
+    assert_eq!(b.orders().len(), 2);
     let closed = log.last().map(|e| e.seq).unwrap_or_else(|| bad("evento"));
-    let (ev, back) = undo(&tick_start, &m, Role::Master, &log, closed)
+    let (ev, back) = undo(&tick_start, &m, Role::Master, &log, closed, None)
         .unwrap_or_else(|why| bad(&format!("{why}")));
-    assert_eq!(ev.kind, EventKind::Reverted { seq: closed });
+    assert_eq!(ev.len(), 1);
+    assert_eq!(ev[0].kind, EventKind::Reverted { seq: closed });
     assert_eq!(back.orders(), before_close.orders());
     assert_eq!(back.orders().len(), 2);
     assert_eq!(back.clock(), before_close.clock());
     assert_eq!(back.pieces(), before_close.pieces());
     assert_eq!(back.doors(), before_close.doors());
-    assert_eq!(back.seq(), ev.seq);
+    assert_eq!(back.seq(), ev[0].seq);
     // e o Tick fecha de novo do mesmo jeito
     let mut again = back.clone();
     let closed_again = kinds(run(&mut again, &m, Role::Master, &Intent::CloseTick));
@@ -706,15 +748,10 @@ fn undoing_the_close_restores_the_orders() {
             .map(|e| vec![e.kind.clone()])
             .unwrap_or_else(|| bad("evento")))
     );
-    let redo = Board::from_parts(
-        b.map(),
-        again.seq(),
-        b.clock().clone(),
-        b.doors().clone(),
-        b.pieces().clone(),
-    )
-    .unwrap_or_else(|e| bad(&format!("{e}")));
-    assert_eq!(again, redo);
+    assert_eq!(again.orders(), b.orders());
+    assert_eq!(again.pieces(), b.pieces());
+    assert_eq!(again.clock(), b.clock());
+    assert_eq!(again.doors(), b.doors());
 }
 
 /// Os eventos da luta que não casam com o estado não se aplicam, e nada muda: a entrada de peça já no relógio, a
@@ -824,4 +861,134 @@ fn the_fight_events_that_do_not_fit() {
     )
     .unwrap_or_else(|e| bad(&format!("{e}")));
     assert_ne!(one.hash(), bare.hash());
+}
+
+/// A mesa com a peça 3 posta em `at`, no vão de uma porta: a comum (muro 1), fechada depois pelo Mestre, ou a secreta
+/// (muro 2), aberta sem ninguém a ver e não revelada.
+fn in_the_gap(m: &Map, wall: usize, at: Point) -> Board {
+    let mut b = Board::new(m, Mode::Pgr);
+    let door = |action| Intent::Door {
+        piece: None,
+        wall,
+        action,
+    };
+    must(&mut b, m, Role::Master, &door(DoorAction::Open));
+    let body = piece(at.x(), at.y(), Owner::Player(7));
+    must(&mut b, m, Role::Master, &Intent::Place { piece: 3, body });
+    if wall == 1 {
+        must(&mut b, m, Role::Master, &door(DoorAction::Close));
+    }
+    assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(false));
+    b
+}
+
+fn route(b: &Board, to: &[(i32, i32)]) -> Intent {
+    let at = b.pieces().get(3).map_or_else(|| bad("peça"), |q| q.pos);
+    let to = to.iter().map(|&(x, y)| p(x, y));
+    Intent::Move {
+        piece: 3,
+        route: std::iter::once(at).chain(to).collect(),
+        expect: at,
+    }
+}
+
+// a peça sobre a linha da porta que barra sai para os dois lados, na luta e fora dela, a pedido do Mestre ou do jogador,
+// e não volta a cruzar no mesmo caminho; a encostada continua barrada
+#[test]
+fn the_piece_in_the_gap_of_a_shut_door_gets_out() {
+    let m = room();
+    for (wall, y) in [(1, 450), (2, 550)] {
+        for side in [1, -1] {
+            for off in [0, 5, -5, 29] {
+                let b = in_the_gap(&m, wall, p(500 + off, y));
+                let out = (500 + 90 * side, y);
+                for role in [Role::Master, Role::Player(7)] {
+                    // a secreta aberta não barra o Mestre fora da luta
+                    let again = [out, (500 - 90 * side, y)];
+                    let open = wall == 2 && role == Role::Master;
+                    let got = run(&mut b.clone(), &m, role, &route(&b, &again));
+                    if open {
+                        assert!(got.is_ok(), "{got:?}");
+                    } else {
+                        assert_eq!(got.err(), Some(Refusal::Blocked { segment: 1 }));
+                    }
+                    let mut b = b.clone();
+                    let go = route(&b, &[out]);
+                    let events = must(&mut b, &m, role, &go);
+                    assert_eq!(events.len(), 1, "{events:?}");
+                    assert_eq!(b.pieces().get(3).map(|q| q.pos), Some(p(out.0, out.1)));
+                }
+                let mut b = b;
+                let rolls = vec![(3, 12, 0)];
+                must(&mut b, &m, Role::Master, &Intent::Initiative { rolls });
+                let order = go_to(out.0, out.1, 250);
+                let order = Intent::Order { piece: 3, order };
+                must(&mut b, &m, Role::Player(7), &order);
+                let events = must(&mut b, &m, Role::Master, &Intent::CloseTick);
+                assert_eq!(events.len(), 1, "{events:?}");
+                assert_eq!(b.pieces().get(3).map(|q| q.pos), Some(p(out.0, out.1)));
+                assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(false));
+            }
+            // a encostada: 25 do raio e 5 da porta
+            let b = in_the_gap(&m, wall, p(500 - 30 * side, y));
+            let got = run(
+                &mut b.clone(),
+                &m,
+                Role::Player(7),
+                &route(&b, &[(500 + 90 * side, y)]),
+            );
+            assert_eq!(got.err(), Some(Refusal::Blocked { segment: 0 }));
+        }
+    }
+}
+
+// pôr e reposicionar seguem como eram: ninguém é posto sobre a linha da porta fechada
+#[test]
+fn nobody_is_put_on_the_line_of_a_shut_door() {
+    let m = room();
+    let b = in_the_gap(&m, 1, p(500, 450));
+    let to = |x| Intent::Reposition {
+        piece: 3,
+        to: p(x, 450),
+    };
+    assert!(run(&mut b.clone(), &m, Role::Master, &to(529)).is_err());
+    assert!(run(&mut b.clone(), &m, Role::Master, &to(530)).is_ok());
+    let body = piece(471, 450, Owner::Master);
+    let mut bare = table(&m);
+    let put = Intent::Place { piece: 4, body };
+    assert!(run(&mut bare, &m, Role::Master, &put).is_err());
+}
+
+// a peça do jogador sai do vão e esbarra na escondida: para junto dela, e não onde começou
+#[test]
+fn who_leaves_the_gap_stops_at_the_hidden_one() {
+    let m = room();
+    let mut b = in_the_gap(&m, 1, p(500, 450));
+    let body = piece(650, 457, Owner::Master);
+    must(&mut b, &m, Role::Master, &Intent::Place { piece: 4, body });
+    let hide = Intent::Hide {
+        piece: 4,
+        mark: false,
+    };
+    must(&mut b, &m, Role::Master, &hide);
+    let go = route(&b, &[(700, 463)]);
+    let events = must(&mut b, &m, Role::Player(7), &go);
+    assert_eq!(events.len(), 2, "{events:?}");
+    let end = b.pieces().get(3).map(|q| q.pos.x());
+    assert!(end.is_some_and(|x| (590..=600).contains(&x)), "{end:?}");
+}
+
+// o grupo não vê o meio do vão da porta em que a peça está, por causa de um muro que a atravessa: a porta continua um
+// muro de que ela sai, e não uma porta que ela descobre ao esbarrar
+#[test]
+fn the_gap_nobody_sees_is_not_a_bump() {
+    let across = r#"{"de": [440, 360], "ate": [560, 360], "espessura": 0, "tapa": true}"#;
+    // a porta comum de y 300 a 500
+    let walls = WALLS.replace("[500, 400]", "[500, 300]");
+    let m = map_with(&format!("{walls}, {across}"));
+    let mut b = in_the_gap(&m, 1, p(500, 332));
+    let go = route(&b, &[(400, 332)]);
+    let events = must(&mut b, &m, Role::Player(7), &go);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(b.pieces().get(3).map(|q| q.pos), Some(p(400, 332)));
 }
