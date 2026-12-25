@@ -405,3 +405,30 @@ fn the_piece_leaves_the_door_that_closed_on_it() {
         }
     }
 }
+
+/// A secreta aberta e não revelada barra no Tick, como o muro que o grupo vê, e a prévia diz o mesmo, também ao Mestre.
+#[test]
+fn the_open_secret_bars_as_a_wall() {
+    let door = r#"{"de": [200, 0], "ate": [200, 1000], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "todos"}"#;
+    let m = map_with("", door);
+    let mut b = Board::new(&m, Mode::Pgr);
+    let open = Intent::Door {
+        piece: None,
+        wall: 0,
+        action: DoorAction::Open,
+    };
+    must(&mut b, &m, &open);
+    let body = piece(100, 500, Owner::Player(7));
+    must(&mut b, &m, &Intent::Place { piece: 1, body });
+    assert!(b.doors().all().iter().all(|d| !d.revealed));
+    let rolls = vec![(1, 12, 3)];
+    must(&mut b, &m, &Intent::Initiative { rolls });
+    let order = along(vec![p(300, 500)], 250);
+    let ours = both(&b, &m, &order).unwrap_or_else(|| bad("na luta"));
+    let stop = ours.now.last().copied().unwrap_or_else(|| bad("a parada"));
+    assert!(stop.x() < 175, "{ours:?}");
+    must(&mut b, &m, &Intent::Order { piece: 1, order });
+    must(&mut b, &m, &Intent::CloseTick);
+    assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(stop));
+}
