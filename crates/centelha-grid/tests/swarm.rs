@@ -597,6 +597,7 @@ proptest! {
                     if let EventKind::TickClosed { positions, more, .. } = &mut e.kind {
                         positions.retain(|(id, _)| *id < 5);
                         more.paths.retain(|(id, _)| *id < 5);
+                        more.going.retain(|g| g.piece() < 5);
                     }
                     e.kind
                 })

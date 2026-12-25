@@ -39,6 +39,11 @@ use crate::scene::{STEP_CM, Scene, TOKEN_R_CM, dist_to_segment};
 
 /// O lado da célula da busca, em centímetros.
 pub const CELL_CM: i32 = 10;
+/// A folga dos trechos esticados da rota, em cm. A ordem que segue por vários Ticks recomeça do centímetro inteiro em
+/// que a peça parou, fora da reta por até uns centímetros: rente a um canto, o que falta do trecho bateria nele.
+const SLACK_CM: i32 = 2;
+/// Mais pontos que isto, com a folga, é um corredor em que ela não cabe: a rota sai sem ela.
+const SLACK_POINTS_MAX: usize = 64;
 /// A folga da busca além do que o motor pede, em centímetros.
 const MARGIN_CM: f32 = 3.0;
 /// Perto do começo e do fim (até esta distância, em cm), a busca passa por células apertadas: a peça pode estar
@@ -714,9 +719,25 @@ impl Board {
         None
     }
 
-    /// Estica o caminho da grade: de cada ponto fixo, segue o mais longe que o motor aceita em linha reta sem
-    /// custar mais que os trechos que o atalho troca.
+    /// O caminho da grade esticado, com [`SLACK_CM`] de folga nos cantos; por um lugar justo demais para ela, sem
+    /// folga.
     fn stretch(&self, raw: &[Point], tokens: &[Shape], body: (i32, Support)) -> Vec<Point> {
+        let loose = self.stretched(raw, tokens, body, SLACK_CM);
+        if loose.len() <= SLACK_POINTS_MAX {
+            return loose;
+        }
+        self.stretched(raw, tokens, body, 0)
+    }
+
+    /// Estica o caminho da grade: de cada ponto fixo, segue o mais longe que o motor aceita em linha reta, com `slack`
+    /// cm de folga, sem custar mais que os trechos que o atalho troca.
+    fn stretched(
+        &self,
+        raw: &[Point],
+        tokens: &[Shape],
+        body: (i32, Support),
+        slack: i32,
+    ) -> Vec<Point> {
         if raw.len() <= 2 {
             return raw.to_vec();
         }
@@ -728,8 +749,11 @@ impl Board {
             acc.push(acc[acc.len() - 1].saturating_add(c));
         }
         let fits = |a: usize, b: usize| {
-            self.check(&[raw[a], raw[b]], tokens, body)
+            let line = [raw[a], raw[b]];
+            self.check(&line, tokens, body)
                 .is_ok_and(|c| c.0 <= acc[b] - acc[a])
+                && (slack == 0
+                    || check_path(TOKEN_R_CM + slack, &line, &self.walls, tokens, &[]).is_ok())
         };
         let mut out = vec![raw[0]];
         let mut anchor = 0;
@@ -1005,6 +1029,63 @@ mod tests {
                 s.pieces[i].cm
             );
         }
+    }
+
+    /// Anda a rota em Ticks de `step` cm, recomeçando do centímetro inteiro em que parou: `false` se o que falta de um
+    /// trecho passa a bater.
+    fn walks(b: &Board, route: &[Point], step: f64) -> bool {
+        let f = |q: Point| (f64::from(q.x()), f64::from(q.y()));
+        let (mut at, mut next, mut left) = (route[0], 1, step);
+        while next < route.len() {
+            if b.check(&[at, route[next]], &[], BIPED).is_err() {
+                return false;
+            }
+            let ((x, y), (u, v)) = (f(at), f(route[next]));
+            let long = (u - x).hypot(v - y);
+            if long <= left {
+                left -= long;
+                at = route[next];
+                next += 1;
+            } else {
+                let k = left / long;
+                let on = |a: f64, b: f64| libm::round(a + (b - a) * k) as i32;
+                at = p(on(x, u), on(y, v));
+                left = step;
+            }
+        }
+        true
+    }
+
+    /// As rotas com dobra se andam em vários Ticks sem bater num canto. Sem a folga, umas 7 em cada 100 batiam.
+    #[test]
+    fn the_route_holds_when_walked_tick_after_tick() {
+        let mut s = scene(30);
+        s.pieces.truncate(1);
+        let b = Board::new(&s);
+        let (w, h) = ((s.width * 100.0) as i32, (s.height * 100.0) as i32);
+        let mut seed = 7_i64;
+        let mut die = |n: i32| {
+            seed = seed * 48_271 % 2_147_483_647;
+            (seed % i64::from(n)) as i32
+        };
+        let mut bent = 0;
+        for _ in 0..400 {
+            let (start, goal) = (p(die(w), die(h)), p(die(w), die(h)));
+            if b.check(&[start, start], &[], BIPED).is_err() {
+                continue;
+            }
+            s.pieces[0].cm = (start.x(), start.y());
+            let step = 250.0 - f64::from(die(150));
+            let Some(r) = b.route(&s, 0, goal) else {
+                continue;
+            };
+            if !matches!(r.outcome, Outcome::Ok | Outcome::Over) || r.points.len() < 3 {
+                continue;
+            }
+            bent += 1;
+            assert!(walks(&b, &r.points, step), "{:?} de {step} cm", r.points);
+        }
+        assert!(bent > 40, "{bent} rotas com dobra");
     }
 
     #[test]

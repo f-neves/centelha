@@ -130,7 +130,7 @@ pub fn order_text(cost: u64, speed: i32) -> String {
         format!("O caminho custa {cost_m} m de movimento: pode chegar neste Tick, se nada barrar")
     } else {
         format!(
-            "O caminho custa {cost_m} m de movimento, e neste Tick a peça gasta até {} m. O resto pede outra ordem",
+            "O caminho custa {cost_m} m de movimento, e neste Tick a peça gasta até {} m",
             meters(step)
         )
     }

@@ -331,7 +331,7 @@ fn the_paths_change_nothing() {
     ));
     let mut plain = full.clone();
     if let Some(EventKind::TickClosed { more, .. }) = plain.first_mut().map(|e| &mut e.kind) {
-        *more = TickMore::default();
+        more.paths.clear();
     }
     let view = project(&board, &m, Audience::Players, None);
     let end = |events: &[Event]| {

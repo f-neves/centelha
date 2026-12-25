@@ -28,7 +28,7 @@ use crate::low::{fits, over_walls};
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order, TickOutcome, split_path, swarm_walk};
+use crate::tick::{Body, Field, Order, TickOutcome, passed_points, split_path, swarm_walk};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
@@ -1519,10 +1519,13 @@ pub(crate) fn validate_with(
             {
                 return Err(Refusal::BadOrder);
             }
-            board
-                .clock
-                .move_cap(*piece, Some(&p.pace))
-                .map_err(Refusal::Move)?;
+            // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
+            if !halts(order) {
+                board
+                    .clock
+                    .move_cap(*piece, Some(&p.pace))
+                    .map_err(Refusal::Move)?;
+            }
             vec![EventKind::Ordered {
                 piece: *piece,
                 order: order.clone(),
@@ -1530,7 +1533,7 @@ pub(crate) fn validate_with(
         }
         Intent::CloseTick => {
             master(role)?;
-            close(board, map, &ground)
+            close(board, map, &ground, before)
         }
         Intent::Undo { .. } => {
             master(role)?;
@@ -1731,6 +1734,11 @@ fn target(o: &Order) -> Option<u32> {
     }
 }
 
+/// A ordem de parar: o caminho vazio. A peça fica onde está, e a ordem acaba com o Tick.
+fn halts(o: &Order) -> bool {
+    matches!(o, Order::GoAlong { path, .. } if path.is_empty())
+}
+
 /// A ordem com que a peça de `going` começa o Tick seguinte, se ele casa com a que ela tem em `board`, o estado do começo
 /// do Tick que fechou.
 fn still_going(board: &Board, going: Going) -> Option<Order> {
@@ -1819,35 +1827,38 @@ pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<St
 /// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
 /// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos. Depois
 /// dele vêm os `esbarrou`, os que cabem em [`CLOSE_EVENTS_MAX`] ([`fitted`]).
-fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
+///
+/// As ordens que não acabaram vão no `seguem` ([`goes_on`]), e a que perdeu o alvo de vista segue até a marca (a R1).
+fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<EventKind> {
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
     let orders: BTreeMap<u32, Order> = board
         .orders
         .iter()
+        // quem mandou parar não tenta andar: a fase não tem o que recusar
+        .filter(|(_, o)| !halts(o))
         .map(|(&id, o)| (id, paced(board, id, o)))
         .collect();
     let walls = walls_for(board, map, true, &[]);
     let difficult = map.difficult();
     let mut clock = board.clock.clone();
     let tick = clock.tick();
-    let out = step(
-        &mut clock,
-        &bodies,
-        &orders,
-        Field {
-            walls: &walls,
-            difficult: &difficult,
-            ground: Some(ground),
-        },
-        &paces,
-    );
+    let field = Field {
+        walls: &walls,
+        difficult: &difficult,
+        ground: Some(ground),
+    };
+    let out = step(&mut clock, &bodies, &orders, field, &paces);
+    let going: Vec<Going> = orders
+        .iter()
+        .filter_map(|(&id, o)| goes_on(board, (id, o), &out.tick, field))
+        .collect();
     let paths = if board.pieces.len() > TICK_PATHS_MAX {
         Vec::new()
     } else {
         out.tick.paths.clone().into_iter().collect()
     };
-    let closed = EventKind::TickClosed {
+    let mut closed = EventKind::TickClosed {
         tick,
         positions: out
             .tick
@@ -1858,17 +1869,71 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
             .collect(),
         refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
         drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
-        more: TickMore {
-            going: Vec::new(),
-            paths,
-        },
+        more: TickMore { going, paths },
     };
+    let lost = lost_after(board, map, std::slice::from_ref(&closed), before);
+    if let EventKind::TickClosed { more, .. } = &mut closed {
+        for kind in lost {
+            let EventKind::Ordered {
+                piece,
+                order: Order::GoTo { dest: mark, .. },
+            } = kind
+            else {
+                continue;
+            };
+            // a que já está na marca chegou
+            let there = out.tick.positions.get(&piece) == Some(&mark);
+            more.going.retain(|g| !there || g.piece() != piece);
+            for g in more.going.iter_mut().filter(|g| g.piece() == piece) {
+                *g = Going::ToMark { piece, mark };
+            }
+        }
+    }
     let bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
     let mut all = vec![closed];
     all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
         is_player(board, id)
     }));
     all
+}
+
+/// Como a ordem `order` (com o passo que o fechamento usou) da peça `id` segue no Tick seguinte. `None` se acabou: a
+/// peça saltou, chegou ao fim do caminho, ou podia andar e não saiu do lugar. A que mira uma peça só acaba no salto.
+/// Quem não podia andar nesta fase guarda a ordem inteira.
+///
+/// Só lê o que o grupo vê: a ordem, a fase da peça e onde ela terminou. "Foi barrada" não serve: o passo dela pode
+/// acabar no mesmo lugar com e sem uma escondida logo adiante (ADR 0018).
+fn goes_on(
+    board: &Board,
+    (id, order): (u32, &Order),
+    out: &TickOutcome,
+    field: Field<'_>,
+) -> Option<Going> {
+    if out.drops.contains_key(&id) {
+        return None;
+    }
+    let whole = Going::Same {
+        piece: id,
+        passed: 0,
+    };
+    let p = board.pieces.get(id)?;
+    if target(order).is_some() || board.clock.move_cap(id, Some(&p.pace)).is_err() {
+        return Some(whole);
+    }
+    let at = *out.positions.get(&id)?;
+    let passed = passed_points(&p.body(), order, at, field);
+    // os pontos em cima dela já estavam passados. A que terminou onde começou só andou se o caminho deu a volta até ali
+    let (len, before) = match order {
+        Order::GoAlong { path, .. } => {
+            let here = path.iter().take_while(|&&q| q == p.pos).count();
+            (path.len(), here)
+        }
+        _ => (1, 0),
+    };
+    (passed < len && (at != p.pos || passed > before)).then(|| Going::Same {
+        piece: id,
+        passed: u32::try_from(passed).unwrap_or(u32::MAX),
+    })
 }
 
 /// O máximo de eventos do fechamento do Tick, contando o `tick`. O limite é deste fechamento, e quem corta é o motor; o
@@ -2135,6 +2200,14 @@ fn lost_targets(
     kinds: &[EventKind],
     before: Before<'_>,
 ) -> Vec<EventKind> {
+    if !kinds.iter().any(may_hide) {
+        return Vec::new();
+    }
+    lost_after(board, map, kinds, before)
+}
+
+/// A conta do [`lost_targets`], para eventos que podem tirar uma peça da vista.
+fn lost_after(board: &Board, map: &Map, kinds: &[EventKind], before: Before<'_>) -> Vec<EventKind> {
     let chasing = || {
         board
             .orders
@@ -2142,7 +2215,7 @@ fn lost_targets(
             .filter(|&(&id, _)| is_player(board, id))
             .filter_map(|(&id, o)| target(o).map(|t| (id, o, t)))
     };
-    if !kinds.iter().any(may_hide) || chasing().next().is_none() {
+    if chasing().next().is_none() {
         return Vec::new();
     }
     let mut after = board.clone();
@@ -2182,8 +2255,9 @@ fn lost_targets(
 }
 
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
-/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam; o fechamento do
-/// Tick tira todas as ordens.
+/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
+/// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
+/// no `seguem`.
 fn may_hide(kind: &EventKind) -> bool {
     match kind {
         EventKind::Removed { .. }

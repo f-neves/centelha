@@ -5248,7 +5248,10 @@ proptest! {
         prop_assert_eq!(a.doors(), lean.doors());
         prop_assert_eq!(a.hidden(), lean.hidden());
         prop_assert_eq!(a.allies(), lean.allies());
-        prop_assert_eq!(a.orders(), lean.orders());
+        // a ordem que fica sai do lugar das peças: iguais eles, iguais elas
+        if moved.is_empty() {
+            prop_assert_eq!(a.orders(), lean.orders());
+        }
         // o lugar só muda nas peças que andavam, e nos dois mundos cada uma termina a até o próprio passo de onde estava,
         // e mais o que o assentamento a afasta
         prop_assert!(moved.is_subset(&movers), "{:?} {:?}", moved, movers);
@@ -5288,6 +5291,28 @@ proptest! {
         prop_assert!(moved.is_empty() || !bumped.is_empty() || roams, "{:?} {:?} {:?}", moved, ea, eb);
         if same {
             prop_assert_eq!(&vlean, &va);
+        }
+        // as ordens seguem nos Ticks seguintes: enquanto o resto da vista for igual, elas e a narração também são
+        let erase = |v: &View| {
+            let mut v = strip(v);
+            for own in v.pieces.iter_mut().filter_map(|q| q.own.as_mut()) {
+                own.order = None;
+            }
+            v
+        };
+        let (mut va, mut vb) = (va, vb);
+        for _ in 0..4 {
+            if erase(&va) != erase(&vb) {
+                break;
+            }
+            prop_assert_eq!(&strip(&va), &strip(&vb));
+            let ea = run(&mut a, &m, Role::Master, &Intent::CloseTick);
+            let eb = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+            let (na, nb) = (view(&a, &m, Some(&va)), view(&b, &m, Some(&vb)));
+            if erase(&na) == erase(&nb) {
+                prop_assert_eq!(told(&a, &na, &ea), told(&b, &nb, &eb));
+            }
+            (va, vb) = (na, nb);
         }
     }
 

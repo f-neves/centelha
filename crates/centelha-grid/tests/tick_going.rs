@@ -94,14 +94,12 @@ impl Scene {
         }
     }
 
-    /// O `tick` de agora, com `going` no `seguem`.
+    /// O `tick` de agora, com `going` no `seguem` em vez do que o fechamento escreveu.
     fn close(&self, going: Vec<Going>) -> Vec<Event> {
         let mut events = validate(&self.board, &self.map, Role::Master, &Intent::CloseTick)
             .unwrap_or_else(|w| bad(&w.to_string()));
         match events.first_mut().map(|e| &mut e.kind) {
             Some(EventKind::TickClosed { more, .. }) => {
-                // o fechamento ainda não o escreve
-                assert!(more.going.is_empty());
                 more.going = going;
             }
             _ => bad("tick"),

@@ -853,6 +853,11 @@ impl Mesa {
                 for n in &notices {
                     self.notice(n, &mut marks);
                 }
+                // depois das consequências: o "por causa disso" delas fala do Tick
+                for e in &fresh {
+                    let going = m::going_lines(&e.kind);
+                    self.lines.extend(going.into_iter().map(Line::from));
+                }
                 if self.out_of_step {
                     self.stick(APART);
                 }

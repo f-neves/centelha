@@ -160,6 +160,10 @@ export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\
 
 const STATE = '(window.centelhaMesa ? JSON.parse(window.centelhaMesa.estado()) : null)';
 
+// as linhas que os eventos põem no registro: uma por evento, e no Tick a das ordens que seguem, com uma por alvo
+// perdido de vista
+const linesOf = (events) => events.reduce((n, e) => n + 1 + (e.seguem ? 1 + e.seguem.filter((g) => g.length === 3).length : 0), 0);
+
 export async function checkCombatPart(env, rel, ctx, viewer) {
   try {
     return await runCombatPart(env, rel, ctx, viewer);
@@ -329,7 +333,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
       if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
       if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-      if (s.registro.length !== before.registro.length + fix.resposta.eventos.length) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
+      if (s.registro.length !== before.registro.length + linesOf(fix.resposta.eventos)) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
     } else {
       if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
       const want = `Recusado: ${fix.resposta.frase}.`;
@@ -933,11 +937,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let s = await ev(page, STATE);
     const reply = JSON.parse(s.respostas.at(-1));
     if (JSON.stringify(reply.avisos) !== JSON.stringify([{ seq: 33, peca: 8, texto: eight }])) problem(`os avisos da resposta: ${JSON.stringify(reply.avisos)}`);
-    rows = (await logRows(page)).slice(-3);
+    rows = (await logRows(page)).slice(-4);
     const wantTick = [
-      { t: 'Tick 2 fechado: 1 peça(s) andaram.', porCausa: false, aviso: false },
+      { t: 'Tick 2 fechado: 2 peça(s) andaram.', porCausa: false, aviso: false },
       { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (365, 300).', porCausa: true, aviso: false },
       { t: `Aviso: a peça 1 esbarrou em Peça 8 · escondida: ${eight}`, porCausa: false, aviso: true },
+      { t: 'Segue com a ordem: peça 1.', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com o esbarrão: ${JSON.stringify(rows)}`);
     if (await ev(page, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem('a anotação virou HTML no registro');
@@ -1124,7 +1129,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     r = await ruler(1, -120);
     if (!/^O caminho custa 1,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem curta: ${JSON.stringify(r?.previa)}`);
     r = await ruler(1, -340, 100);
-    if (!/^O caminho custa \d,\d\d m de movimento, e neste Tick a peça gasta até 2,50 m\. O resto pede outra ordem$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
+    if (!/^O caminho custa \d,\d\d m de movimento, e neste Tick a peça gasta até 2,50 m$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
     // a porta 4 (a janela do canto) e a 1: longe para a peça, e o Mestre abre
     const door = await point(page, 'centelhaMesa.muro(4)');
     let h = await hover(page, door);
@@ -1250,13 +1255,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
   // outra tela fez o passo `n`: o que chega pelo canal (ou pelo pulso) tem de levar a tela ao hash da fixture
   const arrives = async (page, n, why, ms = 10000, { lines = true } = {}) => {
     const before = await ev(page, STATE);
-    const events = STEPS[n].resposta.eventos.length;
+    const events = linesOf(STEPS[n].resposta.eventos);
     mock.external(n);
     const ok = await until(page, `(() => { const s = ${STATE}; return !!s && s.hash === ${JSON.stringify(hashAt(n))} && !s.esperando && !s.animando; })()`, ms);
     const s = await ev(page, STATE);
     if (!ok) { problem(`${why}: a tela não chegou ao hash ${hashAt(n)} (está em ${s.hash}, evento ${s.seq})`); return s; }
     if (s.hashRefeito !== s.hash) problem(`${why}: o replay da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-    if (lines && s.registro.length !== before.registro.length + events) problem(`${why}: o registro ganhou ${s.registro.length - before.registro.length} linhas para ${events} eventos`);
+    if (lines && s.registro.length !== before.registro.length + events) problem(`${why}: o registro ganhou ${s.registro.length - before.registro.length} linhas, e eram ${events}`);
     if (s.seq !== mock.seq) problem(`${why}: a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
     if (s.foraDePasso) problem(`${why}: a tela diz que saiu do passo do servidor`);
     return s;
@@ -1412,7 +1417,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     let s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).avisos !== null) problem('a resposta da prova não veio com avisos: null');
-    if (s.registro.length !== lines + 2 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
+    if (s.registro.length !== lines + 3 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
     await noteIs(page, 'o aviso de que os avisos não se leram', { avisos: true });
     await marked(page, 'sem o aviso lido', []);
     const line = `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${text}`;
@@ -1421,7 +1426,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'os avisos lidos', { avisos: false });
     if (mock.reads.at(-1) !== 'eventos:30') problem(`a conferência não pediu de antes do esbarrão: ${JSON.stringify(mock.reads)}`);
     s = await ev(page, STATE);
-    if (s.registro.length !== lines + 3 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
+    if (s.registro.length !== lines + 4 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
     await marked(page, 'o destaque da conferência', [1, 7]);
     await noHtml(page, 'o aviso da conferência');
     // lido o aviso, a conferência volta a pedir só o que falta
@@ -1435,7 +1440,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!two) return '';
     mock.noteElsewhere(7, text);
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
-    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
+    if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).', line, 'Segue com a ordem: peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
@@ -1849,6 +1854,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const second = await gesture('a rede que cai duas vezes', 'Sem resposta da mesa: sem conexão com a mesa.', ['network', 'network']);
     if (await ev(page, "document.getElementById('mesa-aviso').hasAttribute('data-antiga')")) problem('a rede que cai disse que a página é antiga');
     if (second.length !== 2 || second[0].id !== second[1].id) problem(`a rede que cai: ${JSON.stringify(second.map((c) => [c.id, c.fault]))}`);
+    // o Parar no Golpe com a função antiga, que o recusa: é um aviso no registro, e a mesa segue
+    await away(page);
+    const calm = await ev(page, STATE);
+    mock.failNext('golpe');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'ordem', peca: 3, ordem: { tipo: 'caminho', pontos: [], passo: 0, salto: false } }))})`);
+    await settle(page);
+    const free = await ev(page, STATE);
+    if (free.registro.at(-1) !== 'Recusado: no Tick do Golpe não se anda.' || free.esperando || free.hash !== calm.hash || free.seq !== calm.seq) problem(`o Parar recusado: ${JSON.stringify([free.registro.at(-1), free.esperando])}`);
+    if (!(await choose(page, 3))) return '';
+    await gesture('o gesto depois do Parar recusado', 'Sem resposta da mesa: a sessão acabou ou não vale mais, entre de novo.', ['401']);
     await away(page);
     return `${mock.calls.length} chamadas, a peça voltou`;
   }
