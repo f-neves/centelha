@@ -32,7 +32,7 @@
 use std::fmt;
 
 use super::view::{Audience, KnownDoor, LastSeen, SeenPiece, View, project};
-use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore};
+use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore, intent::is_turn};
 use crate::clock::{ActionKind, ClockEvent};
 use crate::map::Map;
 use crate::tick::Order;
@@ -380,7 +380,7 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
 
 /// O lote e a vista nova da audiência depois dos eventos `events` de uma intenção, no estado `board` de depois
 /// deles: a vista nova é a [`project`] com a memória de `previous`. Sem a vista anterior, o lote é a vista inteira.
-/// Com um `desfeito` entre os eventos, também, salvo se a vista nova é igual à anterior: o desfazer de uma ação
+/// Com um `desfeito` ou um `restaurado` entre os eventos, também, salvo se a vista nova é igual à anterior: o desfazer de uma ação
 /// longe da vista não deixa lote, como a ação não deixou. Sem mudança e sem narração, não há lote (`None`).
 pub fn filter(
     previous: Option<&View>,
@@ -390,9 +390,7 @@ pub fn filter(
     events: &[Event],
 ) -> (Option<ViewBatch>, View) {
     let new = project(board, map, audience, previous);
-    let undone = events
-        .iter()
-        .any(|e| matches!(e.kind, EventKind::Reverted { .. }));
+    let undone = events.iter().any(|e| is_turn(&e.kind));
     let batch = match previous {
         Some(prev) if !undone => {
             let changes = diff(prev, &new);

@@ -493,6 +493,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
         EventKind::Reverted { .. } => "desfeito",
+        EventKind::Restored { .. } => "restaurado",
         EventKind::Hidden { .. } => "escondida",
         EventKind::Shown { .. } => "mostrada",
         EventKind::Allied { .. } => "aliado",
@@ -674,7 +675,7 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 write_more(o, more);
             }
         }
-        EventKind::Reverted { seq } => {
+        EventKind::Reverted { seq } | EventKind::Restored { seq } => {
             o.key("evento").big(*seq);
         }
     }
@@ -763,6 +764,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Order { .. } => "ordem",
         Intent::CloseTick => "fechar_tick",
         Intent::Undo { .. } => "desfazer",
+        Intent::Restore { .. } => "restaurar",
         Intent::Hide { .. } => "esconder",
         Intent::Show { .. } => "mostrar",
         Intent::PlaceHidden { .. } => "por_escondida",
@@ -875,6 +877,9 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
             if let Some(until) = until {
                 o.key("ate").big(*until);
             }
+        }
+        Intent::Restore { seq } => {
+            o.key("evento").big(*seq);
         }
         Intent::Ally {
             piece,
@@ -1244,7 +1249,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 17] = [
+const EVENT_NAMES: [&str; 18] = [
     "colocada",
     "retirada",
     "movida",
@@ -1256,6 +1261,7 @@ const EVENT_NAMES: [&str; 17] = [
     "ordem",
     "tick",
     "desfeito",
+    "restaurado",
     "escondida",
     "mostrada",
     "aliado",
@@ -1352,7 +1358,7 @@ fn kind_from(
             "no_vao", "caminhos",
         ],
         "tick" => &["tick", "recusas", "saltos"],
-        "desfeito" => &["evento"],
+        "desfeito" | "restaurado" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" => &["peca"],
         "esbarrou" => &["peca", "em", "pos"],
@@ -1441,6 +1447,9 @@ fn kind_from(
             },
             "mostrada" => EventKind::Shown {
                 piece: f.u32("peca")?,
+            },
+            "restaurado" => EventKind::Restored {
+                seq: f.big("evento")?,
             },
             _ => EventKind::Reverted {
                 seq: f.big("evento")?,
@@ -1716,7 +1725,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 23] = [
+const INTENT_NAMES: [&str; 24] = [
     "por",
     "tirar",
     "mover",
@@ -1735,6 +1744,7 @@ const INTENT_NAMES: [&str; 23] = [
     "ordem",
     "fechar_tick",
     "desfazer",
+    "restaurar",
     "esconder",
     "mostrar",
     "por_escondida",
@@ -1762,6 +1772,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "ordem" => &["peca", "ordem"],
         "fechar_tick" => &[],
         "desfazer" => &["evento", "ate"],
+        "restaurar" => &["evento"],
         _ => &["peca"],
     };
     let f = Fields::of(&v, "intencao", &["v", "tipo"], keys)?;
@@ -1859,6 +1870,9 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         },
         "mostrar" => Intent::Show {
             piece: f.u32("peca")?,
+        },
+        "restaurar" => Intent::Restore {
+            seq: f.big("evento")?,
         },
         _ => Intent::Undo {
             seq: f.big("evento")?,
@@ -2601,6 +2615,8 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::NotLast => "nao_e_o_ultimo",
         Refusal::UndoUndo => "desfazer_desfeito",
         Refusal::TooManyToUndo => "desfazer_demais",
+        Refusal::NothingToRedo => "nada_a_refazer",
+        Refusal::NotLastUndone => "nao_e_o_ultimo_desfeito",
         Refusal::AlreadyHidden => "ja_escondida",
         Refusal::NotHidden => "nao_escondida",
         Refusal::PlayerPiece => "peca_de_jogador",
@@ -2838,7 +2854,8 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Fall { .. }
         | Intent::Initiative { .. }
         | Intent::CloseTick
-        | Intent::Undo { .. } => Ok(()),
+        | Intent::Undo { .. }
+        | Intent::Restore { .. } => Ok(()),
         Intent::Declare { .. }
         | Intent::GiveUp { .. }
         | Intent::OffBeat { .. }
@@ -2983,15 +3000,21 @@ pub fn preview(view_json: &str, players_map_json: &str, role: &str, intent_json:
 pub fn undo(base: &[u8], map_json: &str, role: &str, log_json: &str, seq: u64) -> String {
     let run = || -> Result<String, Fail> {
         let role = read_role(role)?;
-        undo_reply(base, map_json, role, log_json, (seq, None))
+        undo_reply(
+            base,
+            map_json,
+            role,
+            log_json,
+            &Intent::Undo { seq, until: None },
+        )
     };
     run().unwrap_or_else(|f| f.json("recusa"))
 }
 
-/// O desfazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`, com `"ate":seq` se
-/// são vários): a chamada do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura
-/// estrita da intenção, o tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`], que
-/// dá a mesma resposta.
+/// O desfazer e o refazer pela intenção, como ela chega do navegador (`{"v":1,"tipo":"desfazer","evento":seq}`, com
+/// `"ate":seq` se são vários, ou `{"v":1,"tipo":"restaurar","evento":seq}`): a chamada do servidor, que assim não passa o `seq` como número. A ordem da conferência: a leitura
+/// estrita da intenção, o tipo (outra intenção dá `nao_e_desfazer`), o papel (só o Mestre) e as regras de [`undo`]
+/// (que dá a mesma resposta) ou do `restore` do motor.
 pub fn undo_by_intent(
     base: &[u8],
     map_json: &str,
@@ -3000,17 +3023,18 @@ pub fn undo_by_intent(
     intent_json: &str,
 ) -> String {
     let run = || -> Result<String, Fail> {
-        let Intent::Undo { seq, until } = intent_from_json(intent_json)? else {
+        let intent = intent_from_json(intent_json)?;
+        if !matches!(intent, Intent::Undo { .. } | Intent::Restore { .. }) {
             return Err(Fail::new(
                 "nao_e_desfazer",
-                "a chamada desfazer pede a intenção desfazer",
+                "a chamada desfazer pede a intenção desfazer ou restaurar",
             ));
-        };
+        }
         let role = read_role(role)?;
         if role != Role::Master {
             return Err(Refusal::MasterOnly.into());
         }
-        undo_reply(base, map_json, role, log_json, (seq, until))
+        undo_reply(base, map_json, role, log_json, &intent)
     };
     run().unwrap_or_else(|f| f.json("recusa"))
 }
@@ -3020,12 +3044,16 @@ fn undo_reply(
     map_json: &str,
     role: Role,
     log_json: &str,
-    (seq, until): (u64, Option<u64>),
+    intent: &Intent,
 ) -> Result<String, Fail> {
     let map = read_map(map_json)?;
     let base = Board::read(base, &map)?;
     let log = log_from_json(log_json)?;
-    let (events, board) = super::undo(&base, &map, role, &log, seq, until)?;
+    let (events, board) = match *intent {
+        Intent::Undo { seq, until } => super::undo(&base, &map, role, &log, seq, until)?,
+        Intent::Restore { seq } => super::restore(&base, &map, role, &log, seq)?,
+        _ => return Err(Refusal::NeedsHistory.into()),
+    };
     let mut o = Out::default();
     o.open().key("eventos").list();
     for event in &events {

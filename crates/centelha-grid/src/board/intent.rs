@@ -240,6 +240,12 @@ pub enum Intent {
         /// O último evento a desfazer com ele, se são vários.
         until: Option<u64>,
     },
+    /// Refazer o evento `seq`, o último desfeito, com o que é da mesma intenção (só o Mestre). Pede o histórico: vai pelo
+    /// [`restore`], não pelo [`validate`].
+    Restore {
+        /// O evento.
+        seq: u64,
+    },
     /// Esconder a peça dos jogadores (só o Mestre, só peça do Mestre). Com `mark`, a peça que o grupo está vendo
     /// deixa a marca "visto por último"; sem, some sem rastro. Versão 2.
     Hide {
@@ -393,6 +399,11 @@ pub enum EventKind {
         /// O evento.
         seq: u64,
     },
+    /// `restaurado`: o evento desfeito que voltou a valer.
+    Restored {
+        /// O evento.
+        seq: u64,
+    },
     /// `escondida`: a peça sai da vista dos jogadores; com `mark`, a que o grupo via deixa a marca. Versão 2.
     Hidden {
         /// A peça.
@@ -507,7 +518,7 @@ pub enum Refusal {
     BadOrder,
     /// A fase da peça não deixa andar agora.
     Move(MoveRefusal),
-    /// Desfazer pede o histórico ([`undo`]).
+    /// Desfazer e refazer pedem o histórico ([`undo`] e [`restore`]).
     NeedsHistory,
     /// O histórico não casa com o instantâneo.
     BadHistory,
@@ -517,10 +528,14 @@ pub enum Refusal {
     NothingToUndo,
     /// Só o último evento que ainda vale se desfaz.
     NotLast,
-    /// Desfazer não se desfaz.
+    /// O desfazer e o refazer não se desfazem.
     UndoUndo,
     /// São mais de 256 eventos para desfazer de uma vez: um fechamento do Tick inteiro sempre cabe.
     TooManyToUndo,
+    /// Não há o que refazer: nada foi desfeito, ou algo novo aconteceu depois.
+    NothingToRedo,
+    /// Só o último evento desfeito se refaz.
+    NotLastUndone,
     /// A peça já está escondida.
     AlreadyHidden,
     /// A peça não está escondida.
@@ -574,6 +589,8 @@ impl fmt::Display for Refusal {
                 Self::TooManyToUndo => {
                     "são eventos demais para desfazer de uma vez: desfaça um por um"
                 }
+                Self::NothingToRedo => "não há o que refazer",
+                Self::NotLastUndone => "só o último evento desfeito se refaz",
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
@@ -1773,7 +1790,7 @@ pub(crate) fn validate_with(
             master(role)?;
             close(board, map, &ground, before)
         }
-        Intent::Undo { .. } => {
+        Intent::Undo { .. } | Intent::Restore { .. } => {
             master(role)?;
             return Err(Refusal::NeedsHistory);
         }
@@ -1795,8 +1812,8 @@ pub(crate) fn validate_with(
 }
 
 /// Aplica um evento ao estado. O erro só aparece quando o evento não casa com o estado (a versão, o número fora
-/// de ordem, o mapa trocado, a peça que não existe), e aí nada muda. O desfeito não se aplica sozinho: o estado
-/// sem o evento desfeito se refaz pelo histórico ([`replay`]).
+/// de ordem, o mapa trocado, a peça que não existe), e aí nada muda. O desfeito e o restaurado não se aplicam sozinhos: o
+/// estado se refaz pelo histórico ([`replay`]).
 pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyError> {
     if event.v != event.kind.version() {
         return Err(ApplyError::Version);
@@ -1807,7 +1824,7 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
     if board.map != Board::map_hash(map) {
         return Err(ApplyError::MapMismatch);
     }
-    if matches!(event.kind, EventKind::Reverted { .. }) {
+    if is_turn(&event.kind) {
         return Err(ApplyError::NeedsHistory);
     }
     if !apply_kind(board, map, &event.kind) {
@@ -1948,7 +1965,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             }
             fits
         }
-        EventKind::Reverted { .. } => false,
+        EventKind::Reverted { .. } | EventKind::Restored { .. } => false,
         EventKind::Hidden { piece, mark } => {
             let fits = board
                 .pieces
@@ -2867,6 +2884,7 @@ fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Ordered { .. }
         | EventKind::TickClosed { .. }
         | EventKind::Reverted { .. }
+        | EventKind::Restored { .. }
         | EventKind::Shown { .. }
         | EventKind::Allied { .. }
         | EventKind::Bumped { .. }
@@ -2885,12 +2903,30 @@ fn to_mark(o: &Order, dest: Point) -> Order {
     Order::GoTo { dest, speed, jump }
 }
 
-/// Os eventos que ainda valem no histórico depois do `base` (os números, em ordem), conferindo o histórico: a
-/// versão, os números seguidos a partir do `base`, e cada desfeito mirando o último que ainda valia. O desfeito
-/// que mira um evento do `base` ou de antes pede um `base` mais antigo (`OlderBase`).
-fn still_valid(base: u64, log: &[Event]) -> Result<Vec<u64>, ApplyError> {
-    let mut valid: Vec<u64> = Vec::new();
+/// O que o histórico deixa valendo, e o que se pode refazer: os números dos eventos.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct History {
+    /// Os eventos que ainda valem, em ordem. O último é o que o desfazer desfaz.
+    pub valid: Vec<u64>,
+    /// Os desfeitos que ainda voltam, do mais novo ao mais velho. O último é o que o refazer devolve.
+    pub undone: Vec<u64>,
+}
+
+/// Lê o histórico depois do `base`, conferindo-o: a versão, os números seguidos a partir do `base`, cada desfeito mirando o
+/// último que ainda valia, e cada restaurado, o último desfeito. Um evento comum esvazia o que se podia refazer. O desfeito
+/// ou o restaurado que mira um evento do `base` ou de antes pede um `base` mais antigo (`OlderBase`).
+pub fn history(base: u64, log: &[Event]) -> Result<History, ApplyError> {
+    let mut h = History::default();
     let mut expect = base;
+    // tira do topo de `from` o evento `seq` e o põe em `to`
+    let pass = |from: &mut Vec<u64>, to: &mut Vec<u64>, seq: u64| match from.pop() {
+        Some(top) if top == seq => {
+            to.push(top);
+            Ok(())
+        }
+        None if seq <= base => Err(ApplyError::OlderBase),
+        _ => Err(ApplyError::Mismatch),
+    };
     for e in log {
         expect = expect.checked_add(1).ok_or(ApplyError::Seq)?;
         if e.v != e.kind.version() {
@@ -2900,27 +2936,34 @@ fn still_valid(base: u64, log: &[Event]) -> Result<Vec<u64>, ApplyError> {
             return Err(ApplyError::Seq);
         }
         match e.kind {
-            EventKind::Reverted { seq } => match valid.last() {
-                Some(&top) if top == seq => {
-                    valid.pop();
-                }
-                None if seq <= base => return Err(ApplyError::OlderBase),
-                _ => return Err(ApplyError::Mismatch),
-            },
-            _ => valid.push(e.seq),
+            EventKind::Reverted { seq } => pass(&mut h.valid, &mut h.undone, seq)?,
+            EventKind::Restored { seq } => pass(&mut h.undone, &mut h.valid, seq)?,
+            _ => {
+                h.undone.clear();
+                h.valid.push(e.seq);
+            }
         }
     }
-    Ok(valid)
+    Ok(h)
+}
+
+/// O evento `next` sai e volta junto com o `first`, da mesma intenção: o que não muda o estado, ou a ação da porta que a
+/// ordem de parar começou logo depois.
+fn goes_with(first: &Event, next: &Event) -> bool {
+    matches!(
+        next.kind,
+        EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. }
+    ) || (first.seq.checked_add(1) == Some(next.seq) && starts_after(&first.kind, &next.kind))
 }
 
 /// Refaz o estado a partir do `base` (o instantâneo do começo de um Tick, ou o combate novo) com o histórico
-/// depois dele: aplica os eventos que ainda valem e pula os desfeitos. O `seq` do estado refeito é o do último
+/// depois dele: aplica os eventos que ainda valem (os restaurados também) e pula os desfeitos. O `seq` do estado refeito é o do último
 /// evento gravado. Puro.
 pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyError> {
     if base.map != Board::map_hash(map) {
         return Err(ApplyError::MapMismatch);
     }
-    let valid = still_valid(base.seq, log)?;
+    let valid = history(base.seq, log)?.valid;
     let mut b = base.clone();
     for e in log.iter().filter(|e| valid.binary_search(&e.seq).is_ok()) {
         if !apply_kind(&mut b, map, &e.kind) {
@@ -2965,17 +3008,11 @@ pub fn undo(
     if base.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
-    let valid = still_valid(base.seq, log).map_err(|e| match e {
-        ApplyError::OlderBase => Refusal::OlderBase,
-        _ => Refusal::BadHistory,
-    })?;
+    let valid = history(base.seq, log).map_err(bad_history)?.valid;
     if until.is_some() && base.seq > 0 && seq <= base.seq {
         return Err(Refusal::OlderBase);
     }
-    if log
-        .iter()
-        .any(|e| e.seq == seq && matches!(e.kind, EventKind::Reverted { .. }))
-    {
+    if log.iter().any(|e| e.seq == seq && is_turn(&e.kind)) {
         return Err(Refusal::UndoUndo);
     }
     match valid.last() {
@@ -2986,12 +3023,8 @@ pub fn undo(
     }
     let at = valid.binary_search(&seq).map_err(|_| Refusal::NotLast)?;
     let gone = valid.get(at..).unwrap_or(&[]);
-    let idle =
-        |k: &EventKind| matches!(k, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. });
-    let first = log.iter().find(|e| e.seq == seq).map(|e| &e.kind);
-    let next = |e: &Event| Some(e.seq) == seq.checked_add(1);
-    let pair = |e: &Event| next(e) && first.is_some_and(|k| starts_after(k, &e.kind));
-    let with = |e: &Event| idle(&e.kind) || pair(e);
+    let first = log.iter().find(|e| e.seq == seq);
+    let with = |e: &Event| first.is_some_and(|f| goes_with(f, e));
     if log
         .iter()
         .any(|e| e.seq > seq && gone.binary_search(&e.seq).is_ok() && !with(e))
@@ -3001,18 +3034,85 @@ pub fn undo(
     if gone.len() > UNDO_EVENTS_MAX {
         return Err(Refusal::TooManyToUndo);
     }
+    let kinds = gone.iter().rev().map(|&seq| EventKind::Reverted { seq });
+    extend(base, map, log, kinds)
+}
+
+/// O `desfeito` ou o `restaurado`: só mexe no que vale do histórico, e não se aplica sozinho.
+pub(super) fn is_turn(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Reverted { .. } | EventKind::Restored { .. }
+    )
+}
+
+fn bad_history(e: ApplyError) -> Refusal {
+    match e {
+        ApplyError::OlderBase => Refusal::OlderBase,
+        _ => Refusal::BadHistory,
+    }
+}
+
+/// Os eventos `kinds` no fim do histórico, e o estado refeito com eles.
+fn extend(
+    base: &Board,
+    map: &Map,
+    log: &[Event],
+    kinds: impl Iterator<Item = EventKind>,
+) -> Result<(Vec<Event>, Board), Refusal> {
     let mut last = log.last().map_or(base.seq, |e| e.seq);
     let mut all = log.to_vec();
-    for &seq in gone.iter().rev() {
+    for kind in kinds {
         last = last.checked_add(1).ok_or(Refusal::Overflow)?;
         all.push(Event {
-            v: EVENT_VERSION,
+            v: kind.version(),
             seq: last,
-            kind: EventKind::Reverted { seq },
+            kind,
         });
     }
     let board = replay(base, map, &all).map_err(|_| Refusal::BadHistory)?;
     Ok((all.split_off(log.len()), board))
+}
+
+/// O Mestre refaz o evento `seq`, que tem de ser o último desfeito, enquanto nada novo aconteceu depois. `base` e `log` são
+/// os do [`undo`]. Volta também, dos desfeitos que vêm em seguida, o que é da mesma intenção: os `esbarrou` do fechamento do
+/// Tick, e a ação da porta que a ordem de parar começou. Devolve um `restaurado` por evento, do mais velho ao mais novo, e o
+/// estado refeito. Puro.
+///
+/// Se o que se podia refazer pode estar no `base` ou antes, dá [`Refusal::OlderBase`]; com um evento comum depois dele, não há
+/// o que procurar mais atrás.
+pub fn restore(
+    base: &Board,
+    map: &Map,
+    role: Role,
+    log: &[Event],
+    seq: u64,
+) -> Result<(Vec<Event>, Board), Refusal> {
+    master(role)?;
+    if base.map != Board::map_hash(map) {
+        return Err(Refusal::MapMismatch);
+    }
+    let undone = history(base.seq, log).map_err(bad_history)?.undone;
+    let Some(&top) = undone.last() else {
+        return Err(if base.seq > 0 && log.iter().all(|e| is_turn(&e.kind)) {
+            Refusal::OlderBase
+        } else {
+            Refusal::NothingToRedo
+        });
+    };
+    if top != seq {
+        return Err(Refusal::NotLastUndone);
+    }
+    let at = |seq: u64| {
+        let i = log.binary_search_by_key(&seq, |e| e.seq).ok()?;
+        log.get(i)
+    };
+    let first = at(seq).ok_or(Refusal::BadHistory)?;
+    let rest = undone.iter().rev().skip(1);
+    let rest = rest.take_while(|&&n| at(n).is_some_and(|e| goes_with(first, e)));
+    let back = std::iter::once(&seq).chain(rest);
+    let kinds = back.map(|&seq| EventKind::Restored { seq });
+    extend(base, map, log, kinds)
 }
 
 #[cfg(test)]

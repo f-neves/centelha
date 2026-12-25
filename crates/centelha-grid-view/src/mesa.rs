@@ -19,8 +19,8 @@ use std::cell::RefCell;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay,
-    starts_after, undo, validate,
+    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, history, replay,
+    restore, starts_after, undo, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -205,15 +205,17 @@ impl Table {
         self.ids().last().map_or(1, |&n| n.saturating_add(1))
     }
 
-    /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` refaz o estado pelo histórico (o motor
-    /// não o aplica sozinho). Se algum não casa, nada muda e a recusa volta em texto.
+    /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` e o `restaurado` refazem o estado pelo histórico
+    /// (o motor não os aplica sozinhos). Se algum não casa, nada muda e a recusa volta em texto.
     pub fn take(&mut self, events: &[Event]) -> Result<(), String> {
         let mut log = self.log.clone();
         log.extend(events.iter().cloned());
-        let board = if events
-            .iter()
-            .any(|e| matches!(e.kind, EventKind::Reverted { .. }))
-        {
+        let board = if events.iter().any(|e| {
+            matches!(
+                e.kind,
+                EventKind::Reverted { .. } | EventKind::Restored { .. }
+            )
+        }) {
             replay(&self.base, &self.map, &log).map_err(|e| e.to_string())?
         } else {
             let mut b = self.board.clone();
@@ -301,19 +303,10 @@ impl Table {
 
     /// Os eventos que ainda valem, em ordem.
     fn valid(&self) -> Vec<u64> {
-        let undone: Vec<u64> = self
-            .log
-            .iter()
-            .filter_map(|e| match e.kind {
-                EventKind::Reverted { seq } => Some(seq),
-                _ => None,
-            })
-            .collect();
-        self.log
-            .iter()
-            .filter(|e| !matches!(e.kind, EventKind::Reverted { .. }) && !undone.contains(&e.seq))
-            .map(|e| e.seq)
-            .collect()
+        // o histórico da tela já passou pelo motor
+        history(self.base.seq(), &self.log)
+            .unwrap_or_default()
+            .valid
     }
 
     /// A prévia: o que o motor responderia à intenção do Mestre no estado de agora (o `validate`, ou o `undo` com o
@@ -322,6 +315,9 @@ impl Table {
         match intent {
             Intent::Undo { seq, until } => {
                 undo(&self.base, &self.map, Role::Master, &self.log, *seq, *until).map(|(e, _)| e)
+            }
+            Intent::Restore { seq } => {
+                restore(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
@@ -888,10 +884,10 @@ pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
     noise.chain(in_gap).collect()
 }
 
-/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer pode ter desfeito uma mudança.
+/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
-        EventKind::Door { .. } | EventKind::Reverted { .. } => true,
+        EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::Restored { .. } => true,
         EventKind::TickClosed { more, .. } => !more.doors.is_empty(),
         _ => false,
     }
@@ -951,6 +947,7 @@ pub fn event_line(k: &EventKind) -> String {
             t
         }
         EventKind::Reverted { seq } => format!("Desfeito o evento {seq}."),
+        EventKind::Restored { seq } => format!("Refeito o evento {seq}."),
         EventKind::Hidden { piece, mark } => {
             if *mark {
                 format!("Peça {piece} escondida, com a marca.")
