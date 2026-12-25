@@ -12,7 +12,7 @@ use centelha_grid::board::wire::{
 };
 use centelha_grid::board::{
     ApplyError, Board, BoardError, Event, EventKind, Going, Intent, Owner, Piece, Role, TickMore,
-    apply, replay, undo, validate,
+    apply, reaches_door, replay, undo, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, Mode, MoveRefusal, OffBeat, Pace,
@@ -670,6 +670,30 @@ fn who_is_at_the_door_starts_now() {
     let seq = board.seq() + 1;
     let got = apply(&mut board, &room(), &Event { v: 1, seq, kind });
     assert_eq!(got, Err(ApplyError::Mismatch));
+}
+
+/// O que a tela pergunta antes do gesto: a peça já alcança a porta, e pode usá-la.
+#[test]
+fn the_screen_asks_if_the_piece_reaches() {
+    let mut t = Table::new(Mode::Pgr);
+    let at = |t: &Table, piece, wall| reaches_door(&t.board, &t.map, piece, wall);
+    assert!(at(&t, 5, DOOR) && !at(&t, 1, DOOR) && !at(&t, 99, DOOR));
+    for wall in [0, SECRET, WINDOW, 99] {
+        assert!(!at(&t, 5, wall), "{wall}");
+    }
+    t.stand(5, WINDOW);
+    assert!(!at(&t, 5, WINDOW));
+    for (piece, y) in [(1, 200), (3, 850)] {
+        t.stand(piece, SECRET);
+        assert_eq!(at(&t, piece, SECRET), piece == 3);
+        t.act(&Intent::Reposition {
+            piece,
+            to: p(800, y),
+        });
+    }
+    t.master(SECRET, DoorAction::Reveal);
+    t.stand(1, SECRET);
+    assert!(at(&t, 1, SECRET));
 }
 
 /// Só a porta tem ação sem Preparo: o relógio recusa a Corrida com a régua de fechar depressa.

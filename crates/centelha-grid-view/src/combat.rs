@@ -281,7 +281,8 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
                 phase,
                 TimingPhase::Windup | TimingPhase::Blow(_) | TimingPhase::Recovery
             );
-            let movement = match clock.action(id).map(|a| a.kind) {
+            let kind = clock.action(id).map(|a| a.kind);
+            let movement = match kind {
                 Some(ActionKind::Run) if acting => Some(Movement::Run),
                 Some(ActionKind::Jump) if acting => Some(Movement::Jump),
                 _ => None,
@@ -295,6 +296,7 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
                 guard: clock.guard(id)?,
                 stride: clock.stride(id),
                 movement,
+                door: acting && matches!(kind, Some(ActionKind::Door { .. })),
                 off_balance: clock.off_balance(id, now)?,
                 action_off_balance,
             })

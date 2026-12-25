@@ -7,6 +7,7 @@ use centelha_grid::tick::Order;
 
 use super::{Table, preview_text, refusal_line};
 use crate::combat::{self, order_text};
+use crate::orders::use_text;
 
 impl Table {
     /// O Tick em que a peça entra na luta, se ela ainda não entrou.
@@ -48,6 +49,9 @@ impl Table {
                 }
             }
             (Ok(events), Intent::Order { order, .. }) if ordered(events) => {
+                if let Order::Use { what, path, .. } = order {
+                    return (use_text(*what, path).to_owned(), true);
+                }
                 if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
                     return (order_text(way, *speed), true);
                 }
@@ -78,6 +82,7 @@ mod tests {
     use super::super::tests::{log_through, map, uid};
     use super::super::*;
     use super::*;
+    use centelha_grid::board::TickMore;
     use centelha_grid::clock::MoveRefusal;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
@@ -161,7 +166,7 @@ mod tests {
                 positions,
                 refused,
                 drops: Vec::new(),
-                more: centelha_grid::board::TickMore::default(),
+                more: TickMore::default(),
             })
         };
         let at = Point::new(100, 100).unwrap();
@@ -190,7 +195,7 @@ mod tests {
                 positions: Vec::new(),
                 refused: Vec::new(),
                 drops: Vec::new(),
-                more: centelha_grid::board::TickMore {
+                more: TickMore {
                     going,
                     ..Default::default()
                 },
@@ -221,6 +226,70 @@ mod tests {
         );
         let none = EventKind::BumpsOmitted { count: 1 };
         assert_eq!(going_lines(&none), [""; 0]);
+    }
+
+    /// O que as portas fizeram no Tick: quem chegou, as que mudaram, e os dois avisos que só o Mestre recebe. Sem nada
+    /// (e com a função antiga), nenhuma linha.
+    #[test]
+    fn the_doors_of_the_tick_have_their_lines() {
+        let tick = |more| EventKind::TickClosed {
+            tick: 3,
+            positions: Vec::new(),
+            refused: Vec::new(),
+            drops: Vec::new(),
+            more,
+        };
+        let (open, shut) = (DoorState::Open, DoorState::Closed);
+        let full = tick(TickMore {
+            users: vec![1, 5],
+            doors: vec![(1, shut, false), (2, open, true)],
+            noise: vec![(1, 4)],
+            in_gap: vec![(1, 9)],
+            ..TickMore::default()
+        });
+        assert_eq!(
+            door_lines(&full),
+            [
+                "A peça 1 chegou à porta: a ação começa no Tick seguinte.",
+                "A peça 5 chegou à porta: a ação começa no Tick seguinte.",
+                "Porta do muro 1 fechada.",
+                "Porta do muro 2 aberta, revelada aos jogadores."
+            ]
+        );
+        assert_eq!(
+            door_notices(&full),
+            [
+                (
+                    "Aviso: a peça 4 fechou depressa a porta do muro 1, com barulho. Os jogadores não recebem nada: decida quem ouviu.".to_owned(),
+                    4
+                ),
+                (
+                    "Aviso: a porta do muro 1 se fechou com a peça 9 no vão. Os jogadores não recebem nada: decida o que acontece.".to_owned(),
+                    9
+                )
+            ]
+        );
+        assert!(doors_changed(&full));
+        let users = tick(TickMore {
+            users: vec![1],
+            ..TickMore::default()
+        });
+        let door = EventKind::Door {
+            wall: 1,
+            state: open,
+            revealed: false,
+        };
+        for (k, changed) in [
+            (tick(TickMore::default()), false),
+            (users, false),
+            (door, true),
+            (EventKind::Reverted { seq: 3 }, true),
+            (EventKind::Removed { piece: 1 }, false),
+        ] {
+            assert_eq!(doors_changed(&k), changed, "{k:?}");
+            assert_eq!(door_notices(&k), []);
+        }
+        assert_eq!(door_lines(&tick(TickMore::default())), [""; 0]);
     }
 
     #[test]
