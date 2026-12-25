@@ -813,6 +813,63 @@ pub fn going_lines(k: &EventKind) -> Vec<String> {
     lines
 }
 
+/// A mudança de uma porta, no registro.
+fn door_line(wall: usize, state: DoorState, revealed: bool) -> String {
+    let shown = if revealed {
+        ", revelada aos jogadores"
+    } else {
+        ""
+    };
+    format!("Porta do muro {wall} {}{shown}.", door_word(state))
+}
+
+/// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, e as que
+/// mudaram.
+pub fn door_lines(k: &EventKind) -> Vec<String> {
+    let EventKind::TickClosed { more, .. } = k else {
+        return Vec::new();
+    };
+    let users = more
+        .users
+        .iter()
+        .map(|id| format!("A peça {id} chegou à porta: a ação começa no Tick seguinte."));
+    let doors = more
+        .doors
+        .iter()
+        .map(|&(wall, state, revealed)| door_line(wall, state, revealed));
+    users.chain(doors).collect()
+}
+
+/// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
+/// porta depressa, e a peça sobre a qual uma porta se fechou. O que vem depois, quem mestra decide.
+pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
+    let EventKind::TickClosed { more, .. } = k else {
+        return Vec::new();
+    };
+    let noise = more.noise.iter().map(|&(wall, id)| {
+        let text = format!(
+            "Aviso: a peça {id} fechou depressa a porta do muro {wall}, com barulho. Os jogadores não recebem nada: decida quem ouviu."
+        );
+        (text, id)
+    });
+    let in_gap = more.in_gap.iter().map(|&(wall, id)| {
+        let text = format!(
+            "Aviso: a porta do muro {wall} se fechou com a peça {id} no vão. Os jogadores não recebem nada: decida o que acontece."
+        );
+        (text, id)
+    });
+    noise.chain(in_gap).collect()
+}
+
+/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer pode ter desfeito uma mudança.
+pub fn doors_changed(k: &EventKind) -> bool {
+    match k {
+        EventKind::Door { .. } | EventKind::Reverted { .. } => true,
+        EventKind::TickClosed { more, .. } => !more.doors.is_empty(),
+        _ => false,
+    }
+}
+
 /// Até quantas peças a linha das ordens que seguem diz uma a uma.
 const GOING_NAMED: usize = 12;
 
@@ -834,14 +891,7 @@ pub fn event_line(k: &EventKind) -> String {
             wall,
             state,
             revealed,
-        } => {
-            let shown = if *revealed {
-                ", revelada aos jogadores"
-            } else {
-                ""
-            };
-            format!("Porta do muro {wall} {}{shown}.", door_word(*state))
-        }
+        } => door_line(*wall, *state, *revealed),
         EventKind::Entered { entries } => {
             let list = entries
                 .iter()

@@ -212,7 +212,8 @@ impl Movement {
 }
 
 /// Uma célula da fita: a fase do motor, a Defesa que ela cobra, o passo de quem corre (o `stride` do relógio:
-/// Arranque ou Corrida) e se a ação em curso é a Corrida ou o Salto. `None` para a peça fora do relógio.
+/// Arranque ou Corrida), se a ação em curso é a Corrida ou o Salto, e se é a de uma porta. `None` para a peça fora do
+/// relógio.
 ///
 /// O contrapé (G019) vem do `Clock::off_balance`: `off_balance` é o do Tick da célula, e `action_off_balance` o
 /// que vale para a ação em curso, o do Tick em que ela foi declarada (nos dois sistemas).
@@ -222,17 +223,26 @@ pub struct Cell {
     pub guard: i32,
     pub stride: Option<Stride>,
     pub movement: Option<Movement>,
+    /// A ação em curso é abrir ou fechar uma porta.
+    pub door: bool,
     pub off_balance: u32,
     pub action_off_balance: Option<u32>,
 }
 
 impl Cell {
-    /// A letra da célula: a da fase, ou A (Arranque), C (Corrida) e S (Salto) na ação de movimento.
+    /// O Tick em que a porta muda.
+    fn turns_door(self) -> bool {
+        self.door && matches!(self.phase, TimingPhase::Blow(_))
+    }
+
+    /// A letra da célula: a da fase, ou A (Arranque), C (Corrida) e S (Salto) na ação de movimento, e T (Tick da Ação)
+    /// na porta.
     pub fn letter(self) -> &'static str {
         match (self.movement, self.stride) {
             (Some(Movement::Run), Some(Stride::Dash)) => "A",
             (Some(Movement::Run), _) => "C",
             (Some(Movement::Jump), _) => "S",
+            _ if self.turns_door() => "T",
             _ => phase_letter(self.phase),
         }
     }
@@ -245,6 +255,8 @@ impl Cell {
             (Some(Movement::Jump), _) => "Salto",
             (None, Some(Stride::Dash)) => "Preparo correndo, no Arranque",
             (None, Some(Stride::Run)) => "Preparo correndo, na Corrida",
+            (None, None) if self.turns_door() => "Tick da Ação, na porta",
+            (None, None) if self.door && self.phase == TimingPhase::Windup => "Preparo, na porta",
             (None, None) => phase_name(self.phase),
         }
     }
@@ -410,6 +422,8 @@ impl Fita {
                     guard: clock.guard(id)?,
                     stride: clock.stride(id),
                     movement,
+                    // a página `grid/` abre a porta na hora, fora do relógio
+                    door: false,
                     off_balance: clock.off_balance(id, now)?,
                     action_off_balance,
                 })

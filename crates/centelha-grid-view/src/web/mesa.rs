@@ -44,6 +44,7 @@ use crate::mesa::{
     place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
 };
 use crate::num::fixed;
+use crate::orders::{DOOR_ORDER, use_door};
 use crate::pick::Hit;
 use crate::scene::Art;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
@@ -105,7 +106,7 @@ enum LineKind {
     Plain,
     /// A consequência do evento de antes.
     Because,
-    /// O aviso de um esbarrão em peça anotada.
+    /// O aviso só do Mestre: o esbarrão em peça anotada, o barulho da porta e a peça no vão.
     Notice,
 }
 
@@ -857,6 +858,17 @@ impl Mesa {
                 for e in &fresh {
                     let going = m::going_lines(&e.kind);
                     self.lines.extend(going.into_iter().map(Line::from));
+                    let doors = m::door_lines(&e.kind);
+                    self.lines.extend(doors.into_iter().map(Line::from));
+                    for (text, piece) in m::door_notices(&e.kind) {
+                        self.lines.push(Line {
+                            text,
+                            kind: LineKind::Notice,
+                        });
+                        if !marks.contains(&piece) {
+                            marks.push(piece);
+                        }
+                    }
                 }
                 if self.out_of_step {
                     self.stick(APART);
@@ -927,10 +939,7 @@ impl Mesa {
         let list: Vec<Art> = self.stage.arts.iter().map(|a| a.art.clone()).collect();
         let (mut scene, ids) = m::scene_of(&self.table, &list);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
-        let doors_changed = kinds.iter().any(|k| matches!(k, EventKind::Door { .. }))
-            || kinds
-                .iter()
-                .any(|k| matches!(k, EventKind::Reverted { .. }));
+        let doors_changed = kinds.iter().any(m::doors_changed);
         // as peças que andam começam de onde estavam
         let mut walks = Vec::new();
         for k in kinds {
@@ -1237,6 +1246,21 @@ impl Mesa {
             .stage
             .selected_id()
             .filter(|_| self.armed != Some(Armed::Door));
+        // na luta, a peça vai até a porta; ainda desligado
+        if DOOR_ORDER
+            && self.armed != Some(Armed::Reveal)
+            && let Some(i) = self.stage.scene.selected.zip(who).and_then(|who| {
+                let (board, map) = (self.table.board(), self.table.map());
+                use_door(
+                    (board, map),
+                    (&self.stage.board, &self.stage.scene),
+                    who,
+                    wall,
+                )
+            })
+        {
+            return i;
+        }
         door_intent(who, wall, open, self.armed == Some(Armed::Reveal))
     }
 

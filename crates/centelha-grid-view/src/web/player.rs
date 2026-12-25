@@ -25,6 +25,7 @@ use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
 use crate::num::fixed;
+use crate::orders::{DOOR_ORDER, use_door};
 use crate::pick::Hit;
 use crate::player::{Aim, Draw, Seat};
 
@@ -353,6 +354,10 @@ impl Player {
             })
             .collect();
         let walls = self.seat.walls_differ(&draw.seat);
+        if self.seat.map() != draw.seat.map() {
+            // os números dos muros mudaram: o que estava sob o ponteiro era o de antes
+            self.stage.wall = None;
+        }
         self.seat = draw.seat;
         self.target = self.target.filter(|n| ids.contains(n));
         self.turning &= scene.selected.is_some();
@@ -444,12 +449,30 @@ impl Player {
                 }
             }
             Some(Hit::Wall(w)) => {
-                let intent = self.mine().and_then(|id| self.seat.door(id, w));
+                let intent = self.mine().and_then(|id| self.door(id, w));
                 if intent.is_some() && !self.busy() {
                     self.send(intent);
                 }
             }
         }
+    }
+
+    /// O que o clique na porta pede. Na luta, a peça vai até ela; ainda desligado.
+    fn door(&self, id: u32, wall: usize) -> Option<centelha_grid::board::Intent> {
+        let order = || {
+            let i = self.stage.scene.selected?;
+            let (board, map) = (self.seat.board(), self.seat.map());
+            use_door(
+                (board, map),
+                (&self.stage.board, &self.stage.scene),
+                (i, id),
+                wall,
+            )
+        };
+        DOOR_ORDER
+            .then(order)
+            .flatten()
+            .or_else(|| self.seat.door(id, wall))
     }
 
     /// O clique na peça `i` da cena: com uma peça de quem olha na luta, a outra vira alvo; senão, a escolhe ou solta.
@@ -550,7 +573,7 @@ impl Player {
         let intent = mine.and_then(|id| match (&self.stage.route, self.stage.goal) {
             (Some(r), _) => self.seat.go(id, &r.points),
             (None, Some(g)) if self.turning => self.seat.face(id, g),
-            _ => self.stage.wall.and_then(|w| self.seat.door(id, w)),
+            _ => self.stage.wall.and_then(|w| self.door(id, w)),
         });
         self.stage.preview = intent.map(|i| self.seat.tell(&i, cost));
         self.stage.show_route();
