@@ -1135,8 +1135,9 @@ pub struct TickOutcome {
     pub walled: BTreeMap<u32, Order>,
     /// Por onde andou cada peça que saiu do lugar: os pontos, do começo até onde ela ficou, e o instante de cada um, de
     /// 0 a [`TICK_END`]. A que perdeu o lugar no assentamento e foi posta de lado vai da última dobra livre, ou do
-    /// começo, direto a onde terminou, e só esse trecho pode cruzar um muro: passar pelo ponto ocupado, ou por uma dobra
-    /// em que ela invadiria quem terminou ali, diria que há alguém. É o desenho, e nenhuma regra o lê. Falta quem teria mais de [`PATH_POINTS_MAX`] pontos no passo da ordem.
+    /// começo, direto a onde terminou, e só esse trecho pode cruzar um muro: passar pelo ponto ocupado, ou por uma
+    /// dobra em que ela invadiria quem terminou ali, diria que há alguém. É o desenho, e nenhuma regra o lê. Falta quem
+    /// teria mais de [`PATH_POINTS_MAX`] pontos no passo da ordem.
     pub paths: BTreeMap<u32, Vec<(Point, u16)>>,
 }
 
