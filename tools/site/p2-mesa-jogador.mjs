@@ -814,7 +814,8 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     s = await state(page);
     if (s.passagens.length !== 2 || s.escolhida !== me.peca || c.plays.length) problem(`Esc com três pontos: ${JSON.stringify([s.passagens, s.escolhida, c.plays.length])}`);
     // por cima de uma aliada dá para passar, e a prévia com Shift diz o mesmo que o clique
-    const ally = view.pecas.find((p) => p.dono === 7 && p.peca !== me.peca);
+    // (a outra peça própria está a menos de 1 m da do Mestre, e ali ninguém cabe)
+    const ally = view.pecas.find((p) => p.dono === 8 && p.lado === me.lado);
     const over = await spot(page, `tela(${ally.pos})`);
     const pass = (await hover(page, over, 8)).previa;
     if (!pass?.ok || !pass.texto.startsWith('Ponto de passagem: até aqui, ')) problem(`a prévia do ponto sobre a aliada: ${JSON.stringify(pass)}`);
