@@ -1807,8 +1807,8 @@ fn displace(
     };
     // a perdedora sai da linha em que está; o lugar continua do lado da vencedora de todo muro
     let own = trails[loser].walls_here(field.walls);
-    // a vencedora sobre a linha de uma porta que barra a perdedora pode ter o centro do outro lado: a perdedora só vai em
-    // reta de onde chegou, sem passar por ele
+    // a vencedora sobre a linha de uma porta que barra a perdedora pode ter o centro do outro lado, e os lugares dali não
+    // servem: a perdedora só vai aonde chega em reta de onde está
     let across = own.iter().any(|d| d.door && on_line(w.radius, wp, d));
     // os do outro lado de uma fresta, para depois
     let mut narrow = Vec::new();
@@ -1847,8 +1847,7 @@ fn displace(
         }
     }
     if let Some(spot) = found {
-        let via = if across { from } else { wp };
-        trails[loser].push(via, spot, field.walls);
+        trails[loser].push(wp, spot, field.walls);
         trails[loser].moved(&[from, spot], l.height, field.ground);
         cur[loser] = spot;
     } else {
@@ -2546,33 +2545,6 @@ mod tests {
             ((123, -110), 25, 0, 1, &[(-46, -58)], 600),
         ];
         assert_eq!(by_the_door(5, None, &start), [(-86, -82), (39, -85)]);
-    }
-
-    // a vencedora está sobre a linha, com o centro do outro lado, e um muro barra a volta direta da perdedora: o caminho
-    // dela não passa pelo centro da vencedora
-    #[test]
-    fn the_trail_does_not_go_through_the_center_across_the_door() {
-        let all = [token(p(7, 0), 0), token(p(-30, 120), 0)];
-        let from = p(-32, 20);
-        let walls = [
-            shut(p(0, -300), p(0, 300), 10),
-            wall(p(-80, 60), p(-20, 60)),
-        ];
-        let field = Field {
-            walls: &walls,
-            ..Field::default()
-        };
-        let mut trails = [
-            Trail {
-                astride: super::Astride::new(25, all[0].pos, &walls),
-                ..Trail::new(vec![all[0].pos])
-            },
-            Trail::new(vec![all[1].pos, from]),
-        ];
-        let mut cur = [all[0].pos, from];
-        displace(&all, (0, 1), field, &mut trails, &mut cur);
-        assert!(cur[1].x() <= -30 && cur[1] != from, "{cur:?}");
-        assert_eq!(trails[1].points, [all[1].pos, from, from, cur[1]]);
     }
 
     /// De que lado da porta em x = 0 (espessura 10) a peça de raio 25 está; 0 sobre a linha.
