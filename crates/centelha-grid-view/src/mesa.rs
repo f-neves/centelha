@@ -15,6 +15,8 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use std::cell::RefCell;
+
 use centelha_grid::board::wire;
 use centelha_grid::board::{
     Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay,
@@ -38,6 +40,7 @@ mod fake;
 mod links;
 mod notes;
 mod people;
+mod repeat;
 mod tell;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
@@ -47,7 +50,7 @@ pub use act::{
 };
 #[cfg(any(test, feature = "prova"))]
 pub use fake::{FakeServer, fixture_name};
-pub use links::Link;
+pub use links::{Link, Row};
 pub use notes::{
     Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
 };
@@ -88,6 +91,8 @@ pub struct Table {
     log: Vec<Event>,
     /// Os jogadores e os nomes das peças: só para os rótulos, fora do estado.
     people: People,
+    /// Os esbarrões do último Tick de que se perguntou ([`links`]).
+    tick_bumps: RefCell<Option<links::TickBumps>>,
 }
 
 impl Table {
@@ -105,6 +110,7 @@ impl Table {
             board,
             log,
             people: People::default(),
+            tick_bumps: RefCell::new(None),
         })
     }
 

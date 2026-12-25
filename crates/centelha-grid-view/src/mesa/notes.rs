@@ -100,8 +100,8 @@ pub struct Notebook {
     /// As gravadas; nada enquanto a leitura não deu certo (a tela não deixa escrever por cima do que não leu).
     saved: Option<Vec<Notice>>,
     drafts: Vec<Notice>,
-    /// Os esbarrões cujo aviso já foi ao registro.
-    told: Vec<u64>,
+    /// Os avisos que já chegaram, ditos ou calados por repetir o de antes.
+    told: Vec<Notice>,
     /// O esbarrão mais velho cujo aviso não se leu.
     owed: Option<u64>,
 }
@@ -178,7 +178,7 @@ impl Notebook {
     /// fica devendo, e a próxima conferência os pede de novo.
     pub fn notices(&mut self, events: &[Event], got: Option<Vec<Notice>>) -> Vec<Notice> {
         let Some(got) = got else {
-            if let Some(b) = first_bump(events).filter(|b| !self.told.contains(b)) {
+            if let Some(b) = first_bump(events).filter(|&b| !self.has(b)) {
                 self.owed = Some(self.owed.map_or(b, |o| o.min(b)));
             }
             return Vec::new();
@@ -187,11 +187,22 @@ impl Notebook {
             self.owed = None;
         }
         let mut new = got;
-        new.retain(|n| !self.told.contains(&n.seq));
-        for n in &new {
-            self.told.push(n.seq);
-        }
+        new.retain(|n| !self.has(n.seq));
+        self.told.extend(new.iter().cloned());
         new
+    }
+
+    /// O aviso do esbarrão `seq` já chegou.
+    fn has(&self, seq: u64) -> bool {
+        self.told.iter().any(|n| n.seq == seq)
+    }
+
+    /// O aviso repete o do esbarrão `before`, o igual do Tick de antes: aquele já trazia a mesma anotação. A escrita
+    /// ou mudada depois do primeiro contato se diz.
+    pub fn repeats(&self, n: &Notice, before: Option<u64>) -> bool {
+        let same = |t: &&Notice| t.piece == n.piece && t.text == n.text;
+        let mut old = self.told.iter().filter(same);
+        old.any(|t| Some(t.seq) == before)
     }
 
     /// Há avisos que não se leram.
@@ -533,5 +544,22 @@ mod tests {
         for word in [CANARY, "esbarrou", "avisos"] {
             assert!(!sent.contains(word), "{word}: {sent}");
         }
+    }
+
+    /// O aviso que o Tick de antes já deu se cala; o da anotação escrita, ou mudada, depois do primeiro contato, não.
+    #[test]
+    fn a_notice_repeats_only_what_the_one_before_said() {
+        let mut b = Notebook::default();
+        assert!(!b.repeats(&notice(41, 7, "ataca"), Some(31)));
+        for n in [notice(31, 7, "ataca"), notice(41, 7, "ataca")] {
+            b.notices(&[], Some(vec![n]));
+        }
+        assert!(b.repeats(&notice(41, 7, "ataca"), Some(31)));
+        // o calado também conta como o de antes do seguinte
+        assert!(b.repeats(&notice(51, 7, "ataca"), Some(41)));
+        assert!(!b.repeats(&notice(41, 7, "foge"), Some(31)));
+        assert!(!b.repeats(&notice(41, 8, "ataca"), Some(31)));
+        assert!(!b.repeats(&notice(41, 7, "ataca"), Some(30)));
+        assert!(!b.repeats(&notice(41, 7, "ataca"), None));
     }
 }

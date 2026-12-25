@@ -55,7 +55,8 @@ Cada ação tem uma **Velocidade**, quantos Ticks ela custa antes de você poder
 
 | Ticks | Tipo de ação | Exemplos |
 |:---:|---|---|
-| 3 | Muito rápida | correr, saltar, abrir porta, sacar arma, levantar-se |
+| 2 | Porta | abrir uma porta, ou fechá-la sem barulho (fechá-la depressa custa 1 Tick, com barulho) |
+| 3 | Muito rápida | correr, saltar, sacar arma, levantar-se |
 | 4 | Utilitária | pegar item, interagir com o cenário (também é a Velocidade da Shuriken, da Mini-faca e da Kunai, armas de ataque) |
 | 5 | Ataque leve | adaga, espada curta, bastão, adaga de arremesso, plumbata |
 | 6 | Ataque médio | espada longa, machado de uma mão, lança, arco curto, azagaia |
@@ -108,6 +109,8 @@ Cada fase custa Defesa, pela mesma moeda: estar comprometido com um gesto abre a
 <p class="formula">Preparo: Defesa −2 · Golpe (o Tick em que ele sai): Defesa −4</p>
 
 É a régua que aparece mais adiante em *Correndo* (o mesmo −4 do Tick do Golpe), na Investida e na Recarga (o −2 do Preparo) e em *Golpes no mesmo instante* (o −4 no Tick do golpe). Empunhar duas armas e golpear só com uma alivia esse −4 para **−2** no Tick do Golpe: a outra mão continua guardando. Quem tem a Técnica **Ambidestria** tem o mesmo alívio golpeando com as duas.
+
+**Abrir ou fechar uma porta** expõe do mesmo jeito. São 2 Ticks, sem Recuperação: o primeiro é o Preparo, com **−2** na Defesa, e o segundo é o da Ação, com o mesmo **−4** do Golpe, e é nele que a porta se abre ou se fecha. Fechar depressa gasta só o Tick da Ação, com o **−4**, e faz barulho.
 
 ### Mirar: mais Preparo, mais Acerto
 
@@ -411,14 +414,14 @@ A **Defesa da Arma** (coluna *Defesa* em [Armas & Armaduras](/regras/armas-e-arm
 
 ### Projéteis rápidos: só Esquiva ou escudo
 
-Contra um **projétil rápido** (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso, sopro de zarabatana), **ninguém apara com a arma ou com a mão**: vem depressa demais. As saídas são duas:
+Contra um **projétil rápido** (flecha, virote, bala de funda, sopro de zarabatana), **ninguém apara com a arma ou com a mão**: vem depressa demais. As saídas são duas:
 
 - **Esquivar**, sempre.
 - **Bloquear**, só com um **escudo hábil** e se você estiver **apto** a manejá-lo.
 
-Um escudo é **hábil** quando cobre pelo menos **30% do seu corpo** (um escudo médio para uma criatura Média): o broquel e o targe são pequenos demais e não valem; do Hoplon para cima, sim. Estar **apto** exige estar consciente, não ser pego de surpresa, ter o braço do escudo livre e ter **espaço para manobrá-lo** (não vale encurralado ou no meio de galhos: é o *pouco espaço* da tabela de restrição, em que o escudo perde o bônus). Sem escudo hábil ou sem estar apto, contra o projétil rápido resta só a Esquiva. **A Plumbata é a exceção.** Ela é um projétil rápido lançado à mão. Por isso, também se bloqueia com a arma.
+Um escudo é **hábil** quando cobre pelo menos **30% do seu corpo** (um escudo médio para uma criatura Média): o broquel e o targe são pequenos demais e não valem; do Hoplon para cima, sim. Estar **apto** exige estar consciente, não ser pego de surpresa, ter o braço do escudo livre e ter **espaço para manobrá-lo** (não vale encurralado ou no meio de galhos: é o *pouco espaço* da tabela de restrição, em que o escudo perde o bônus). Sem escudo hábil ou sem estar apto, contra o projétil rápido resta só a Esquiva.
 
-Já as armas de arremesso **lentas** (a lança ou o machado lançado, o pilum, o bumerangue de caça e o de retorno, uma pedra grande) são pesadas e visíveis: essas você **bloqueia normalmente**, com arma, escudo ou mão, como no corpo a corpo.
+Só é projétil rápido o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. O que é **lançado com a mão** (a Shuriken, a Mini-faca, a Kunai, a Adaga de Arremesso, a Plumbata, a lança ou o machado lançado, o pilum, os bumerangues, uma pedra) vem mais devagar: isso você **bloqueia normalmente**, com arma, escudo ou mão, como no corpo a corpo.
 
 ### Força e massa: quando a guarda não segura
 
