@@ -479,11 +479,7 @@ impl Mesa {
         let Some(doc) = self.page() else { return };
         if let Some(piece) = piece {
             for text in std::iter::once(piece.line()).chain(piece.notes) {
-                self.lines.push(Line {
-                    text,
-                    kind: LineKind::Because,
-                    more: Vec::new(),
-                });
+                self.lines.push(Line::new(text, LineKind::Because));
             }
             self.places.used.push(piece.name);
         }

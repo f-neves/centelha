@@ -52,6 +52,7 @@ fn body(x: i32, y: i32, support: Support) -> Body {
         reach: 100,
         height: 170,
         support,
+        swarm: None,
     }
 }
 

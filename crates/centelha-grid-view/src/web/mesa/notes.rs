@@ -176,8 +176,9 @@ impl Mesa {
         if self.notes.saving {
             return;
         }
-        if self.closed {
-            super::CLOSED.clone_into(&mut self.notes.status);
+        // com a tela fora do que o servidor tem, o número pode já ser de outra peça
+        if let Some(why) = m::held(self.stuck, self.closed, false) {
+            why.clone_into(&mut self.notes.status);
             self.refresh_note();
             return;
         }
@@ -384,14 +385,13 @@ impl Mesa {
         );
     }
 
-    /// O aviso vai ao registro, e as peças dele entram em `marks`.
+    /// O aviso vai ao registro, e as peças dele entram em `marks`. O que repete o do Tick de antes só as destaca.
     pub(super) fn notice(&mut self, n: &Notice, marks: &mut Vec<u32>) {
         if let Some((text, pieces)) = m::notice_line(&self.table, n) {
-            self.lines.push(Line {
-                text,
-                kind: LineKind::Notice,
-                more: Vec::new(),
-            });
+            let before = self.table.same_before(n.seq);
+            if !self.notes.book.repeats(n, before) {
+                self.lines.push(Line::new(text, LineKind::Notice));
+            }
             for p in pieces {
                 if !marks.contains(&p) {
                     marks.push(p);

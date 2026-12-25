@@ -8,7 +8,7 @@
 use centelha_grid_view::ids::player as ids;
 use leptos::prelude::*;
 
-use super::MESA_JOGADOR_PKG_NAME;
+use super::{MESA_JOGADOR_PKG_NAME, PKG_VERSION_MARK};
 
 /// O caminho da página.
 pub const PATH: &str = "mesa/jogador";
@@ -24,12 +24,13 @@ pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
 /// O módulo da página: carrega o pacote e monta a tela.
 #[must_use]
 pub fn mount_script(base: &str) -> String {
-    let url = format!("{base}pkg/{MESA_JOGADOR_PKG_NAME}.js");
+    let url = format!("{base}pkg/{MESA_JOGADOR_PKG_NAME}.js?v={PKG_VERSION_MARK}");
+    let wasm = format!("{base}pkg/{MESA_JOGADOR_PKG_NAME}_bg.wasm?v={PKG_VERSION_MARK}");
     let notice = ids::NOTICE;
     format!(
         "try {{
   const {{ default: init, mesa_jogador_montar }} = await import(\"{url}\");
-  await init();
+  await init({{ module_or_path: \"{wasm}\" }});
   mesa_jogador_montar();
 }} catch (e) {{
   const s = document.getElementById(\"{notice}\");
@@ -82,7 +83,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
         </section>
         <ul class="muted">
             <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. A peça precisa alcançar a porta."</li>
-            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior."</li>
+            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
             <li>"Para escolher por onde a peça passa, Shift e clique no chão põe um ponto de passagem, quantos você quiser. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
             <li>"Na luta, clique noutra peça para segui-la ou ir de encontro a ela."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
@@ -100,7 +101,10 @@ mod tests {
     #[test]
     fn the_module_mounts_the_screen_from_its_own_package() {
         let s = mount_script("/centelha/");
-        assert!(s.contains("import(\"/centelha/pkg/centelha_mesa_jogador.js\")"));
+        assert!(
+            s.contains("import(\"/centelha/pkg/centelha_mesa_jogador.js?v=versao-do-pacote\")")
+        );
+        assert!(s.contains("pkg/centelha_mesa_jogador_bg.wasm?v=versao-do-pacote\""));
         assert!(s.contains("mesa_jogador_montar()"));
         assert!(s.contains(PACKAGE_FAILED_TEXT));
         assert!(!s.contains("mesa_combate"));

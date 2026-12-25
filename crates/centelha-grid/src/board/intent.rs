@@ -19,21 +19,80 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::view::{Audience, Seen, seen_among, seen_now};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
-    Action, ById, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace, capped, entry, step,
+    Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace,
+    capped, entry, step,
 };
-use crate::door::{DoorAction, DoorActor, DoorRefusal, reaches_opening, touch_reach};
+use crate::door::{
+    DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, reaches_opening, touch_reach,
+};
 use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
-use crate::map::{DoorState, Map, OpeningKind};
-use crate::path::{PathRefusal, Wall, check_path, prefix_free};
+use crate::low::{fits, over_walls};
+use crate::map::{DoorState, Map, Opening, OpeningKind};
+use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order, TickOutcome};
+use crate::tick::{Body, Field, Order, TickOutcome, passed_points, split_path, swarm_walk};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
 /// mostrar, e o aliado da fatia d3) são da versão 2 ([`EventKind::version`], [`Intent::version`]): cada tipo tem uma versão só, e a v1 está
 /// congelada.
 pub const EVENT_VERSION: u8 = 1;
+
+/// Com mais peças que isto no tabuleiro, o `tick` sai sem `caminhos`: o evento podia passar do teto do JSON.
+pub const TICK_PATHS_MAX: usize = 256;
+
+/// O que o `tick` pode trazer a mais, cada campo ausente do JSON quando vazio. Nada disto vai na narração do jogador.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TickMore {
+    /// `seguem`: as ordens que continuam no Tick seguinte, em ordem de peça. As outras acabam com o Tick. O `apply` recusa
+    /// o `tick` em que alguma não casa com a ordem que a peça tinha ([`Going`]). É o fechamento que
+    /// conta os pontos que já passaram: o `apply` não tem como saber se faltou um.
+    pub going: Vec<Going>,
+    /// `usam`: as peças que chegaram à porta da ordem de usar, em ordem. A ordem acaba, e a ação na porta começa no Tick
+    /// seguinte. A porta e o que se faz com ela estão na ordem.
+    pub users: Vec<u32>,
+    /// `portas`: as portas que mudaram neste Tick, em ordem de muro: o estado novo, e se a secreta foi revelada.
+    pub doors: Vec<(usize, DoorState, bool)>,
+    /// `barulho`: as portas fechadas depressa, em ordem de muro, e quem as fechou. É só do Mestre, que decide quem ouviu.
+    pub noise: Vec<(usize, u32)>,
+    /// `no_vao`: as portas que se fecharam sobre uma peça, em ordem de muro, e a peça de menor número em cada uma. É só do
+    /// Mestre.
+    pub in_gap: Vec<(usize, u32)>,
+    /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
+    /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
+    pub paths: Vec<(u32, Vec<(Point, u16)>)>,
+}
+
+/// Uma ordem que continua no Tick seguinte ([`TickMore::going`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Going {
+    /// `[peca, n]`: a ordem de antes, sem os `n` primeiros pontos do caminho, os que já passaram. Sobra ao menos um; nas
+    /// ordens sem caminho, `n` é 0.
+    Same {
+        /// A peça.
+        piece: u32,
+        /// Quantos pontos do caminho já passaram.
+        passed: u32,
+    },
+    /// `[peca, 0, [x, y]]`: a ordem da peça de jogador cujo alvo saiu da vista do grupo vira a ida até a marca, onde o alvo
+    /// estava no começo do Tick.
+    ToMark {
+        /// A peça.
+        piece: u32,
+        /// A marca.
+        mark: Point,
+    },
+}
+
+impl Going {
+    /// A peça da ordem.
+    pub fn piece(self) -> u32 {
+        match self {
+            Self::Same { piece, .. } | Self::ToMark { piece, .. } => piece,
+        }
+    }
+}
 
 /// O máximo de pontos de uma rota (o começo incluído).
 pub const ROUTE_MAX: usize = 256;
@@ -171,9 +230,14 @@ pub enum Intent {
     CloseTick,
     /// Desfazer o evento `seq`, o último que ainda vale (só o Mestre). Pede o histórico: vai pelo [`undo`], não
     /// pelo [`validate`].
+    ///
+    /// Com `until`, desfaz de uma vez o `seq` e o que veio depois dele, até o `until`, que é então o último que ainda vale.
+    /// Depois do `seq` só pode haver o que não muda o estado: o `esbarrou` e o `esbarroes_omitidos`.
     Undo {
         /// O evento.
         seq: u64,
+        /// O último evento a desfazer com ele, se são vários.
+        until: Option<u64>,
     },
     /// Esconder a peça dos jogadores (só o Mestre, só peça do Mestre). Com `mark`, a peça que o grupo está vendo
     /// deixa a marca "visto por último"; sem, some sem rastro. Versão 2.
@@ -320,6 +384,8 @@ pub enum EventKind {
         refused: Vec<(u32, MoveRefusal)>,
         /// Os saltos, para o Mestre decidir a queda.
         drops: Vec<(u32, JumpDown)>,
+        /// Os campos novos, que podem faltar.
+        more: TickMore,
     },
     /// `desfeito`: o evento desfeito.
     Reverted {
@@ -361,6 +427,12 @@ pub enum EventKind {
         /// Onde a peça do jogador parou.
         pos: Point,
     },
+    /// `esbarroes_omitidos`: quantos `esbarrou` o fechamento do Tick deixou de fora, por não caberem. Vem no fim dos
+    /// eventos dele. É do Mestre, como o `esbarrou`: não muda o estado e não é narrado. Versão 2.
+    BumpsOmitted {
+        /// Quantos eventos `esbarrou` (a mesma peça pode contar mais de uma vez), de 1 em diante.
+        count: u32,
+    },
 }
 
 impl EventKind {
@@ -371,7 +443,8 @@ impl EventKind {
             | Self::Shown { .. }
             | Self::Allied { .. }
             | Self::Unallied { .. }
-            | Self::Bumped { .. } => 2,
+            | Self::Bumped { .. }
+            | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -445,6 +518,8 @@ pub enum Refusal {
     NotLast,
     /// Desfazer não se desfaz.
     UndoUndo,
+    /// São mais de 256 eventos para desfazer de uma vez: um fechamento do Tick inteiro sempre cabe.
+    TooManyToUndo,
     /// A peça já está escondida.
     AlreadyHidden,
     /// A peça não está escondida.
@@ -493,6 +568,9 @@ impl fmt::Display for Refusal {
                 Self::NothingToUndo => "não há o que desfazer",
                 Self::NotLast => "só o último evento que ainda vale se desfaz",
                 Self::UndoUndo => "desfazer não se desfaz",
+                Self::TooManyToUndo => {
+                    "são eventos demais para desfazer de uma vez: desfaça um por um"
+                }
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
@@ -561,9 +639,87 @@ fn master(role: Role) -> Result<(), Refusal> {
 }
 
 /// O relógio aceita o evento? Confere numa cópia.
-fn clock(board: &Board, event: ClockEvent) -> Result<EventKind, Refusal> {
+fn clock(board: &Board, map: &Map, event: ClockEvent) -> Result<EventKind, Refusal> {
+    if let ClockEvent::OffBeat { piece, .. } = event
+        && silent(board, map, piece)
+        && let Some(phase) = board.clock.phase(piece)
+    {
+        return Err(Refusal::Clock(ClockRefusal::NoOffBeatNow(phase)));
+    }
     board.clock.clone().apply(event).map_err(Refusal::Clock)?;
     Ok(EventKind::Clock(event))
+}
+
+/// A peça abre ou fecha uma porta secreta que o grupo não conhece: na vista, ela aparece livre, e nada do que ela faz na
+/// porta fica no tempo dela.
+fn silent(board: &Board, map: &Map, piece: u32) -> bool {
+    matches!(board.clock.action(piece), Some(Action { kind: ActionKind::Door { wall, .. }, .. })
+        if board.doors.unknown(map, wall))
+}
+
+/// O evento do relógio no estado. Quem está numa porta secreta que o grupo não conhece não age fora de hora, porque a
+/// dívida correria noutro Tick, e a desistência dela não fica marcada.
+///
+/// A ação na porta, que o relógio recusa a quem a declara, começa aqui para a peça livre que já está ao alcance dela. A
+/// peça com ordem de andar não a começa: antes vem a ordem de parar, e assim, numa secreta, o grupo vê só essa.
+fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
+    if let ClockEvent::Declare { piece, action } = event
+        && let ActionKind::Door { wall, what } = action.kind
+    {
+        let fits = action.timing == what.timing()
+            && board.clock.phase(piece) == Some(TimingPhase::Idle)
+            && board.orders.get(piece).is_none_or(halts)
+            && may_use(board, map, piece, wall)
+            && board
+                .pieces
+                .get(piece)
+                .is_some_and(|p| touches(board, map, piece, p, wall));
+        let silent = board.doors.unknown(map, wall);
+        return fits && board.clock.start(piece, action, silent);
+    }
+    let quiet = match event {
+        ClockEvent::OffBeat { piece, .. } if silent(board, map, piece) => return false,
+        ClockEvent::GiveUp { piece } => silent(board, map, piece).then_some(piece),
+        _ => None,
+    };
+    let fits = board.clock.apply(event).is_ok();
+    if let Some(piece) = quiet.filter(|_| fits) {
+        board.clock.forget_gave_up(piece);
+    }
+    fits
+}
+
+/// A peça, posta em `at`, alcança a porta do muro `wall`, e pode usá-la: onde ela está, na luta, a ordem de usar não
+/// precisa de caminho. `false` para a janela, o muro e a secreta que o grupo não conhece, se a peça é de jogador. Com o
+/// tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para a tela deles.
+pub fn reaches_door(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
+    may_use(board, map, piece, wall) && board.pieces.get(piece).is_some_and(near)
+}
+
+/// A peça `p`, onde está, alcança a porta do muro `wall`, como no gesto da porta ([`reaches_opening`]).
+fn touches(board: &Board, map: &Map, piece: u32, p: &Piece, wall: usize) -> bool {
+    let actor = if is_player(board, piece) {
+        DoorActor::Player
+    } else {
+        DoorActor::Npc
+    };
+    let reach = touch_reach(p.support, p.height, p.reach);
+    let who = viewer(&map.ground(), p);
+    reaches_opening(map, &board.doors, actor, who, reach, wall).unwrap_or(false)
+}
+
+/// A peça que saiu do alcance da porta no Preparo perde a ação. No Tick da Ação, não: a porta muda.
+fn out_of_reach(board: &mut Board, map: &Map, piece: u32) {
+    let Some(ActionKind::Door { wall, .. }) = board.clock.action(piece).map(|a| a.kind) else {
+        return;
+    };
+    let near = |p: &Piece| touches(board, map, piece, p, wall);
+    if board.clock.phase(piece) == Some(TimingPhase::Windup)
+        && !board.pieces.get(piece).is_some_and(near)
+    {
+        board.clock.stop(piece);
+    }
 }
 
 /// A rota tem de 2 a [`ROUTE_MAX`] pontos e começa em `expect`.
@@ -577,30 +733,52 @@ fn route_shape(route: &[Point], expect: Point) -> Result<(), Refusal> {
 
 /// O custo da rota, sem olhar o que barra: o comprimento com o terreno difícil em dobro (CB8), mais a subida
 /// (CB10), menos o que a descida pela rampa devolve (R78), como no Tick.
-fn measure(map: &Map, ground: &Ground, p: &Piece, route: &[Point]) -> Result<u64, Refusal> {
-    let flat =
-        check_path(p.radius, route, &[], &[], &map.difficult()).map_err(|_| Refusal::TooLong)?;
+///
+/// O enxame paga também a subida dos muros baixos por cima dos quais passa ([`crate::low`]), entre os que barram o `role`.
+fn measure(
+    (board, map, ground): (&Board, &Map, &Ground),
+    role: Role,
+    p: &Piece,
+    route: &[Point],
+) -> Result<u64, Refusal> {
+    let flat = check_path(p.pass_radius(), route, &[], &[], &map.difficult())
+        .map_err(|_| Refusal::TooLong)?;
+    let mut over: u64 = 0;
+    if p.swarm.is_some() {
+        // o sem topo não se sobe: ou recusa a rota, ou é a porta que o jogador não vê, e o preço é o que ele já sabia
+        let mut walls = walls_for(board, map, role != Role::Master, &[]);
+        walls.retain(|w| w.top < i32::MAX);
+        let astride = Astride::new(p.pass_radius(), p.pos, &walls);
+        for (k, w) in route.windows(2).enumerate() {
+            let walls = astride.barring(&route[..=k], &walls);
+            let leg = over_walls(p.pass_radius(), (w[0], w[1]), &walls, Some(ground));
+            over = leg
+                .climbs
+                .iter()
+                .fold(over, |acc, c| acc.saturating_add(c.1));
+        }
+    }
     Ok(flat
-        .saturating_add(ground.climb_cost(p.support, route))
+        .saturating_add(over)
+        .saturating_add(ground.climb_cost(p.body().climber(), route))
         .saturating_sub(ground.descent_gain(route)))
 }
 
 /// Os muros que barram, com as portas de agora; com `hide` (o jogador, e o Tick para todos), a porta secreta
 /// não revelada barra como o muro que o jogador vê, mesmo aberta. As portas de `open` contam como abertas: as
 /// fechadas que o jogador não vê, que cortam a rota em vez de recusá-la.
+///
+/// A porta e a janela saem de altura cheia, para barrarem também o enxame, que passa por cima do muro baixo. A secreta
+/// não revelada que barra fica com a altura do mapa, para o Mestre também: é o muro que o jogador vê, e o Tick, que
+/// vale para todos, a toma assim. Se ele a pudesse distinguir do muro, a rota a contaria.
 fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> {
-    let states: Vec<(usize, DoorState)> = board
-        .doors
-        .all()
+    let opening = |wall: usize| map.openings().iter().find(|o| o.wall() == wall);
+    let hidden = |d: &DoorNow| !d.revealed && opening(d.wall).is_some_and(|o| o.secret());
+    let doors = board.doors.all();
+    let states: Vec<(usize, DoorState)> = doors
         .iter()
         .map(|d| {
-            let hidden = hide
-                && !d.revealed
-                && map
-                    .openings()
-                    .iter()
-                    .any(|o| o.wall() == d.wall && o.secret());
-            let state = if hidden {
+            let state = if hide && hidden(d) {
                 DoorState::Closed
             } else if open.contains(&d.wall) {
                 DoorState::Open
@@ -610,7 +788,9 @@ fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> 
             (d.wall, state)
         })
         .collect();
-    map.path_walls_with(&states)
+    map.walls_with_doors(&states, &|wall| {
+        doors.iter().any(|d| d.wall == wall && !hidden(d))
+    })
 }
 
 /// Em que a rota do jogador esbarrou (o `em` do `esbarrou`).
@@ -625,13 +805,14 @@ pub enum Bump {
 /// Uma peça de pé como círculo, com o número.
 type Numbered = (u32, Shape);
 
-/// As outras peças de pé, com o número, como círculos (a caída não barra, CB5).
-fn standing(board: &Board, except: u32) -> Vec<Numbered> {
+/// As outras peças que barram a peça `p`, de número `id`, com o número, como círculos (a caída não barra, CB5, nem o
+/// enxame, que também não é barrado).
+fn blockers(board: &Board, id: Option<u32>, p: &Piece) -> Vec<Numbered> {
     board
         .pieces
         .iter()
-        .filter(|&(&id, p)| id != except && p.standing)
-        .filter_map(|(&id, p)| Shape::circle(p.pos, p.radius).ok().map(|s| (id, s)))
+        .filter(|&(&other, q)| Some(other) != id && p.blocked_by(q))
+        .filter_map(|(&other, q)| Shape::circle(q.pos, q.radius).ok().map(|s| (other, s)))
         .collect()
 }
 
@@ -648,7 +829,7 @@ fn passes(
     (id, p): (u32, &Piece),
     route: &[Point],
 ) -> Result<(Vec<Point>, Option<Bump>), Refusal> {
-    let others = standing(board, id);
+    let others = blockers(board, Some(id), p);
     let (refuse, unseen, shut): (Vec<Numbered>, Vec<Numbered>, Vec<usize>) = match role {
         Role::Master => (others, Vec::new(), Vec::new()),
         Role::Player(_) => {
@@ -669,6 +850,11 @@ fn passes(
                             && (d.revealed || !o.secret())
                     })
                 })
+                // a que se fechou com a peça no vão está sob ela: é muro, de que ela sai ([`Astride`])
+                .filter(|d| {
+                    let door = map.walls().get(d.wall);
+                    door.is_none_or(|w| !on_line(p.pass_radius(), p.pos, w))
+                })
                 .map(|d| d.wall)
                 .collect();
             (refuse, unseen, shut)
@@ -679,33 +865,56 @@ fn passes(
     let (hidden, unseen): (Vec<Numbered>, Vec<Numbered>) = unseen.into_iter().partition(ally);
     let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
     let walls = walls_for(board, map, role != Role::Master, &shut);
-    check_path(p.radius, route, &walls, &shapes, &[]).map_err(|e| match e {
-        PathRefusal::Blocked { segment, .. } => Refusal::Blocked { segment },
+    let refused = |(leg, e): (usize, PathRefusal)| match e {
+        PathRefusal::Blocked { segment, .. } => Refusal::Blocked {
+            segment: segment.saturating_add(u32::try_from(leg).unwrap_or(u32::MAX)),
+        },
         PathRefusal::Overflow => Refusal::TooLong,
-    })?;
+    };
+    let astride = Astride::new(p.pass_radius(), p.pos, &walls);
+    // o enxame passa por cima dos muros baixos e não para em nenhum, e peça nenhuma o barra
+    let low = p.swarm.is_some().then_some(ground);
+    if low.is_some() {
+        let barred = |(leg, w): (usize, &[Point])| {
+            let walls = astride.barring(&route[..=leg], &walls);
+            !fits(p.pass_radius(), (w[0], w[1]), &walls, low)
+        };
+        if let Some(leg) = route.windows(2).enumerate().position(barred) {
+            return Err(Refusal::Blocked {
+                segment: u32::try_from(leg).unwrap_or(u32::MAX),
+            });
+        }
+    } else if astride.is_empty() {
+        check_path(p.pass_radius(), route, &walls, &shapes, &[]).map_err(|e| refused((0, e)))?;
+    } else {
+        for (leg, w) in route.windows(2).enumerate() {
+            let walls = astride.barring(&route[..=leg], &walls);
+            check_path(p.pass_radius(), w, &walls, &shapes, &[]).map_err(|e| refused((leg, e)))?;
+        }
+    }
     if let Some(&end) = route.last()
-        && over(p.radius, end, &friends).next().is_some()
+        && on_top(p.radius, end, &friends).next().is_some()
     {
         return Err(Refusal::OnAlly);
     }
     ground
-        .check_climb(p.height, route)
+        .check_climb(p.body().steps(), route)
         .map_err(Refusal::Climb)?;
     let doors: Vec<(usize, Wall)> = shut
         .iter()
         .filter_map(|&w| map.walls().get(w).map(|x| (w, *x)))
         .collect();
     Ok(cut(
-        p.radius,
+        p.pass_radius(),
         route,
-        (&walls, &shapes),
+        (&walls, &shapes, low),
         (&unseen, &doors),
         (&friends, &hidden),
     ))
 }
 
 /// As peças de `list` que a de raio `radius` parada em `at` invade.
-fn over(radius: i32, at: Point, list: &[Numbered]) -> impl Iterator<Item = u32> + '_ {
+fn on_top(radius: i32, at: Point, list: &[Numbered]) -> impl Iterator<Item = u32> + '_ {
     let me = Shape::circle(at, radius).ok();
     list.iter()
         .filter(move |(_, s)| me.is_some_and(|me| me.overlaps(*s)))
@@ -795,6 +1004,8 @@ impl Bar {
 /// ponto inteiro a invadiria, e o esbarrão é ela. Assim a peça pode se afastar da colada, como no Tick, e nunca
 /// termina sobre ela; a colada que não barra não muda nada.
 ///
+/// O enxame, que passa por cima do muro baixo sem parar nele, traz em `low` o chão.
+///
 /// Ninguém termina sobre uma aliada, das que o jogador vê (`friends`) ou não (`hidden`): se a parada, ou o fim da rota,
 /// cai sobre uma, a peça volta pela rota, de passo em passo, até o último ponto a 2 cm ou mais de encostar em todas
 /// elas. O começo da rota sempre serve. O esbarrão é o de quem a fez
@@ -802,7 +1013,7 @@ impl Bar {
 fn cut(
     radius: i32,
     route: &[Point],
-    (walls, fixed): (&[Wall], &[Shape]),
+    (walls, fixed, low): (&[Wall], &[Shape], Option<&Ground>),
     (others, doors): (&[Numbered], &[(usize, Wall)]),
     (friends, hidden): (&[Numbered], &[Numbered]),
 ) -> (Vec<Point>, Option<Bump>) {
@@ -836,9 +1047,15 @@ fn cut(
     let each: Vec<Vec<Wall>> = loose.iter().map(|bar| bar.padded(1).collect()).collect();
     let hit: Vec<Wall> = each.iter().flatten().copied().collect();
     // o ponto inteiro `j` de `n` do trecho `a-b`, recuado pelo que o jogador vê (até 0,71 cm da reta que já passou)
-    let back = |a: Point, b: Point, n: i32, mut j: i64| {
+    let astride = Astride::new(radius, start, walls);
+    let back = |s: usize, (a, b): (Point, Point), n: i32, mut j: i64| {
         let at = |j: i64| along(a, b, j, i64::from(n));
-        while j > 0 && check_path(radius, &[a, at(j)], walls, fixed, &[]).is_err() {
+        let walls = astride.barring(&route[..=s], walls);
+        let serves = |q: Point| match low {
+            Some(ground) => fits(radius, (a, q), &walls, Some(ground)),
+            None => check_path(radius, &[a, q], &walls, fixed, &[]).is_ok(),
+        };
+        while j > 0 && !serves(at(j)) {
             j -= 1;
         }
         at(j)
@@ -913,14 +1130,14 @@ fn cut(
     }
     let stop_at = |s: usize, lo: i64| {
         let (a, b) = (*route.get(s)?, *route.get(s + 1)?);
-        Some((a, back(a, b, steps_of(a, b), lo)))
+        Some((a, back(s, (a, b), steps_of(a, b), lo)))
     };
     // o que recusa a parada em `q` com a folga `gap`: sobre uma aliada que o jogador vê (`None`), ou só sobre as que
     // ele não vê (a primeira delas)
     let refuses = |q: Point, gap: i32| {
         let wide = radius.saturating_add(gap);
-        let unseen = over(wide, q, hidden).map(Bump::Piece).next();
-        let seen = over(wide, q, friends).next().is_some();
+        let unseen = on_top(wide, q, hidden).map(Bump::Piece).next();
+        let seen = on_top(wide, q, friends).next().is_some();
         (seen || unseen.is_some()).then_some(if seen { None } else { unseen })
     };
     // sobre uma aliada: a volta pela rota
@@ -961,16 +1178,15 @@ fn cut(
 /// Os eventos da rota andada: a `movida` (se a peça saiu do lugar) e o `esbarrou` (se parou numa peça que o
 /// jogador não vê).
 fn walked(
-    piece: u32,
-    p: &Piece,
-    map: &Map,
-    ground: &Ground,
+    (piece, p): (u32, &Piece),
+    (board, map, ground): (&Board, &Map, &Ground),
+    role: Role,
     (path, into): (Vec<Point>, Option<Bump>),
 ) -> Result<Vec<EventKind>, Refusal> {
     let mut out = Vec::new();
     let end = path.last().copied().unwrap_or(p.pos);
     if path.len() >= 2 {
-        let cost = measure(map, ground, p, &path)?;
+        let cost = measure((board, map, ground), role, p, &path)?;
         out.push(EventKind::Moved { piece, path, cost });
     }
     if let Some(into) = into {
@@ -982,16 +1198,11 @@ fn walked(
     }
     Ok(out)
 }
-/// O lugar `at` está livre de muro e de peça de pé para a peça de raio `radius` (sem contar a peça `except`).
-fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -> bool {
-    let others: Vec<Shape> = board
-        .pieces
-        .iter()
-        .filter(|&(&id, p)| Some(id) != except && p.standing)
-        .filter_map(|(_, p)| Shape::circle(p.pos, p.radius).ok())
-        .collect();
+/// O lugar `at` está livre de muro e de peça que barra para a peça `p` (de número `id`, se já está no tabuleiro).
+fn free(board: &Board, map: &Map, (id, p): (Option<u32>, &Piece), at: Point) -> bool {
+    let others: Vec<Shape> = blockers(board, id, p).iter().map(|&(_, s)| s).collect();
     check_path(
-        radius,
+        p.pass_radius(),
         &[at, at],
         &walls_for(board, map, false, &[]),
         &others,
@@ -1001,7 +1212,8 @@ fn free(board: &Board, map: &Map, radius: i32, at: Point, except: Option<u32>) -
 }
 
 /// A peça como a visão e o alcance a leem: o pé no chão exato sob o centro, e a altura de pé ou caída (leitura:
-/// caída, a menor medida entre o diâmetro da base e a altura).
+/// caída, a menor medida entre o diâmetro da base e a altura). O enxame vê e é visto com o raio do indivíduo: a porção
+/// chega a 1 cm do muro, e a base dela sobra do outro lado.
 pub(super) fn viewer(ground: &Ground, p: &Piece) -> Viewer {
     let height = if p.standing {
         p.height
@@ -1010,7 +1222,7 @@ pub(super) fn viewer(ground: &Ground, p: &Piece) -> Viewer {
     };
     Viewer {
         pos: p.pos,
-        radius: p.radius,
+        radius: p.pass_radius(),
         foot: ground.surface_ceil(p.pos),
         height,
     }
@@ -1106,7 +1318,7 @@ fn place(board: &Board, map: &Map, piece: u32, body: &Piece) -> Result<EventKind
     if !body.is_valid() {
         return Err(Refusal::BadPiece);
     }
-    if !free(board, map, body.radius, body.pos, None) {
+    if !free(board, map, (None, body), body.pos) {
         return Err(Refusal::Occupied);
     }
     Ok(EventKind::Placed { piece, body: *body })
@@ -1265,14 +1477,14 @@ pub(crate) fn validate_with(
                 return Err(Refusal::Moved);
             }
             route_shape(route, *expect)?;
-            measure(map, &ground, p, route)?;
+            measure((board, map, &ground), role, p, route)?;
             let went = passes(board, map, (&ground, group), role, (*piece, p), route)?;
-            walked(*piece, p, map, &ground, went)?
+            walked((*piece, p), (board, map, &ground), role, went)?
         }
         Intent::Reposition { piece, to } => {
             master(role)?;
             let p = own(board, role, *piece)?;
-            if !free(board, map, p.radius, *to, Some(*piece)) {
+            if !free(board, map, (Some(*piece), p), *to) {
                 return Err(Refusal::Occupied);
             }
             vec![EventKind::Repositioned {
@@ -1291,6 +1503,7 @@ pub(crate) fn validate_with(
             own(board, role, *piece)?;
             vec![clock(
                 board,
+                map,
                 ClockEvent::Declare {
                     piece: *piece,
                     action: *action,
@@ -1299,12 +1512,13 @@ pub(crate) fn validate_with(
         }
         Intent::GiveUp { piece } => {
             own(board, role, *piece)?;
-            vec![clock(board, ClockEvent::GiveUp { piece: *piece })?]
+            vec![clock(board, map, ClockEvent::GiveUp { piece: *piece })?]
         }
         Intent::OffBeat { piece, ticks } => {
             own(board, role, *piece)?;
             vec![clock(
                 board,
+                map,
                 ClockEvent::OffBeat {
                     piece: *piece,
                     what: OffBeat::Other { ticks: *ticks },
@@ -1319,7 +1533,7 @@ pub(crate) fn validate_with(
         } => {
             let p = own(board, role, *piece)?;
             route_shape(route, *expect)?;
-            let cost = measure(map, &ground, p, route)?;
+            let cost = measure((board, map, &ground), role, p, route)?;
             let cm = cm(cost)?;
             let what = if *area {
                 OffBeat::AreaDodge { cm }
@@ -1329,6 +1543,7 @@ pub(crate) fn validate_with(
             // a recusa do relógio vem antes da do caminho
             let paid = clock(
                 board,
+                map,
                 ClockEvent::OffBeat {
                     piece: *piece,
                     what,
@@ -1340,7 +1555,7 @@ pub(crate) fn validate_with(
             // o relógio cobra a rota pedida: o corte no esbarrão não muda o preço, que o jogador já sabia
             let went = passes(board, map, (&ground, group), role, (*piece, p), route)?;
             let mut out = vec![paid];
-            out.extend(walked(*piece, p, map, &ground, went)?);
+            out.extend(walked((*piece, p), (board, map, &ground), role, went)?);
             out
         }
         Intent::Delay { piece, ticks } => {
@@ -1348,6 +1563,7 @@ pub(crate) fn validate_with(
             own(board, role, *piece)?;
             vec![clock(
                 board,
+                map,
                 ClockEvent::Delay {
                     piece: *piece,
                     ticks: *ticks,
@@ -1357,18 +1573,19 @@ pub(crate) fn validate_with(
         Intent::Dropped { piece } => {
             master(role)?;
             own(board, role, *piece)?;
-            vec![clock(board, ClockEvent::Dropped { piece: *piece })?]
+            vec![clock(board, map, ClockEvent::Dropped { piece: *piece })?]
         }
         Intent::NoTarget { piece } => {
             master(role)?;
             own(board, role, *piece)?;
-            vec![clock(board, ClockEvent::NoTarget { piece: *piece })?]
+            vec![clock(board, map, ClockEvent::NoTarget { piece: *piece })?]
         }
         Intent::Fall { piece, rest } => {
             master(role)?;
             own(board, role, *piece)?;
             vec![clock(
                 board,
+                map,
                 ClockEvent::Fall {
                     piece: *piece,
                     rest: *rest,
@@ -1386,6 +1603,10 @@ pub(crate) fn validate_with(
         }
         Intent::Order { piece, order } => {
             let p = own(board, role, *piece)?;
+            // a de usar ainda só se lê: o fechamento não a cumpre
+            if matches!(order, Order::Use { .. }) {
+                return Err(Refusal::BadOrder);
+            }
             if board.clock.phase(*piece).is_none() {
                 return Err(Refusal::Clock(ClockRefusal::UnknownPiece));
             }
@@ -1399,10 +1620,13 @@ pub(crate) fn validate_with(
             {
                 return Err(Refusal::BadOrder);
             }
-            board
-                .clock
-                .move_cap(*piece, Some(&p.pace))
-                .map_err(Refusal::Move)?;
+            // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
+            if !halts(order) {
+                board
+                    .clock
+                    .move_cap(*piece, Some(&p.pace))
+                    .map_err(Refusal::Move)?;
+            }
             vec![EventKind::Ordered {
                 piece: *piece,
                 order: order.clone(),
@@ -1410,7 +1634,7 @@ pub(crate) fn validate_with(
         }
         Intent::CloseTick => {
             master(role)?;
-            close(board, map, &ground)
+            close(board, map, &ground, before)
         }
         Intent::Undo { .. } => {
             master(role)?;
@@ -1482,7 +1706,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             out
         }
         EventKind::Moved { piece, path, .. } => {
-            board.pieces.get_mut(*piece).is_some_and(|p| {
+            let fits = board.pieces.get_mut(*piece).is_some_and(|p| {
                 match (path.first(), path.last(), path.len() >= 2) {
                     (Some(&from), Some(&to), true) if from == p.pos => {
                         p.pos = to;
@@ -1490,17 +1714,23 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                     }
                     _ => false,
                 }
-            })
+            });
+            if fits {
+                out_of_reach(board, map, *piece);
+            }
+            fits
         }
         EventKind::Repositioned { piece, to } => {
-            board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some()
+            let fits = board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some();
+            out_of_reach(board, map, *piece);
+            fits
         }
         EventKind::Faced { piece, facing } => board
             .pieces
             .get_mut(*piece)
             .map(|p| p.facing = *facing)
             .is_some(),
-        EventKind::Clock(e) => board.clock.apply(*e).is_ok(),
+        EventKind::Clock(e) => apply_clock(board, map, *e),
         EventKind::Door {
             wall,
             state,
@@ -1534,17 +1764,40 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             fits
         }
         EventKind::Ordered { piece, order } => {
-            let fits =
-                board.clock.phase(*piece).is_some() && order_fits(*piece, order, &board.pieces);
+            let fits = board.clock.phase(*piece).is_some()
+                && order_fits(*piece, order, &board.pieces)
+                && use_fits(board, map, *piece, order);
             if fits {
                 board.orders.insert(*piece, order.clone());
             }
             fits
         }
         EventKind::TickClosed {
-            tick, positions, ..
+            tick,
+            positions,
+            drops,
+            more,
+            ..
         } => {
-            let fits = *tick == board.clock.tick()
+            // as ordens que ficam se conferem com as peças onde estavam no começo do Tick
+            let mut orders = ById::new();
+            // o mesmo que a leitura do JSON exige: em ordem de peça, sem repetição, e quem saltou não segue
+            let listed = more.going.windows(2).all(|w| w[0].piece() < w[1].piece())
+                && !drops
+                    .iter()
+                    .any(|(id, _)| more.going.binary_search_by_key(id, |g| g.piece()).is_ok());
+            let going = listed
+                && more.going.iter().all(|&g| {
+                    still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
+                })
+                && marks_were_seen(board, map, &more.going);
+            let doors = doors_after(board, map, drops, more);
+            let clock = clock_after(board, map, (positions, drops), more);
+            let (Some(doors), Some(clock)) = (doors, clock) else {
+                return false;
+            };
+            let fits = going
+                && *tick == board.clock.tick()
                 && positions.iter().all(|(id, _)| board.pieces.contains(*id));
             if fits {
                 for (id, at) in positions {
@@ -1552,8 +1805,9 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                         p.pos = *at;
                     }
                 }
-                board.clock.advance();
-                board.orders = ById::new();
+                board.doors = doors;
+                board.clock = clock;
+                board.orders = orders;
             }
             fits
         }
@@ -1589,6 +1843,8 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                 Bump::Wall(w) => board.doors.get(*w).is_some(),
             }) && board.pieces.get(*piece).is_some_and(|p| p.pos == *pos)
         }
+        // não muda o estado: sem nenhum de fora, o evento não existe
+        EventKind::BumpsOmitted { count } => *count > 0,
     }
 }
 
@@ -1596,8 +1852,167 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
 fn target(o: &Order) -> Option<u32> {
     match o {
         Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
-        Order::GoTo { .. } | Order::GoAlong { .. } => None,
+        Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } => None,
     }
+}
+
+/// A ordem de usar serve ao mapa e à peça ([`may_use`]). As outras ordens servem sempre.
+fn use_fits(board: &Board, map: &Map, piece: u32, order: &Order) -> bool {
+    match order {
+        Order::Use { wall, .. } => may_use(board, map, piece, *wall),
+        _ => true,
+    }
+}
+
+/// O muro é uma porta (a janela não se abre assim), e a peça de jogador não usa a secreta que o grupo não conhece, porque a
+/// ação dela apareceria na vista.
+pub(super) fn may_use(board: &Board, map: &Map, piece: u32, wall: usize) -> bool {
+    is_door(map, wall) && !(is_player(board, piece) && board.doors.unknown(map, wall))
+}
+
+fn is_door(map: &Map, wall: usize) -> bool {
+    let door = |o: &Opening| o.wall() == wall && o.kind() == OpeningKind::Door;
+    map.openings().iter().any(door)
+}
+
+/// Os muros em ordem, sem repetição.
+fn walls_in_order<T>(list: &[T], wall: impl Fn(&T) -> usize) -> bool {
+    list.windows(2).all(|w| wall(&w[0]) < wall(&w[1]))
+}
+
+/// As portas depois do `tick` que traz `more`. `None` se ele não casa com o estado: a que não é porta, a que não mudou, a
+/// que ninguém leva àquele estado no Tick da Ação dele, a revelada que não era segredo ou que ficou fechada, e o barulho ou a
+/// peça no vão de uma que não se fechou neste Tick. O barulho é de quem a fecha depressa, e quem age não salta.
+fn doors_after(
+    board: &Board,
+    map: &Map,
+    drops: &[(u32, JumpDown)],
+    more: &TickMore,
+) -> Option<Doors> {
+    let mut doors = board.doors.clone();
+    let acting: Vec<(u32, usize, DoorUse)> = board
+        .clock
+        .at_doors()
+        .filter(|&(id, ..)| matches!(board.clock.phase(id), Some(TimingPhase::Blow(_))))
+        .collect();
+    if drops.iter().any(|d| acting.iter().any(|a| a.0 == d.0)) {
+        return None;
+    }
+    for &(wall, state, revealed) in &more.doors {
+        let changed = doors.get(wall)?.state != state;
+        let reveals = state == DoorState::Open && doors.unknown(map, wall);
+        let done = acting.iter().any(|a| a.1 == wall && a.2.state() == state);
+        if !changed || !done || (revealed && !reveals) {
+            return None;
+        }
+        doors.set(wall, state, revealed);
+    }
+    let closed = |&(wall, piece): &(usize, u32)| {
+        more.doors.contains(&(wall, DoorState::Closed, false)) && board.pieces.contains(piece)
+    };
+    let fits = walls_in_order(&more.doors, |d| d.0)
+        && walls_in_order(&more.noise, |n| n.0)
+        && walls_in_order(&more.in_gap, |g| g.0)
+        && more.noise.iter().chain(&more.in_gap).all(closed)
+        && more
+            .noise
+            .iter()
+            .all(|&(wall, id)| acting.contains(&(id, wall, DoorUse::Slam)));
+    fits.then_some(doors)
+}
+
+/// Onde as peças terminaram o Tick, e os saltos dele.
+type Ends<'a> = (&'a [(u32, Point)], &'a [(u32, JumpDown)]);
+
+/// O relógio no Tick seguinte, com a ação na porta de cada peça do `usam` já começada. `None` se alguma não tem ordem de
+/// usar, saltou, segue com a ordem, não estava livre, ou terminou longe da porta, ou se a lista está fora de ordem.
+fn clock_after(
+    board: &Board,
+    map: &Map,
+    (positions, drops): Ends<'_>,
+    more: &TickMore,
+) -> Option<Clock> {
+    if !more.users.windows(2).all(|w| w[0] < w[1]) {
+        return None;
+    }
+    let mut clock = board.clock.clone();
+    clock.advance();
+    for &piece in &more.users {
+        let Some(&Order::Use { wall, what, .. }) = board.orders.get(piece) else {
+            return None;
+        };
+        let busy = board.clock.phase(piece) != Some(TimingPhase::Idle)
+            || drops.iter().any(|d| d.0 == piece)
+            || more.going.iter().any(|g| g.piece() == piece);
+        let action = Action {
+            timing: what.timing(),
+            kind: ActionKind::Door { wall, what },
+        };
+        let mut there = *board.pieces.get(piece)?;
+        if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
+            there.pos = moved.1;
+        }
+        let near = touches(board, map, piece, &there, wall);
+        if busy || !near || !clock.start(piece, action, board.doors.unknown(map, wall)) {
+            return None;
+        }
+    }
+    Some(clock)
+}
+
+/// A ordem de parar: o caminho vazio. A peça fica onde está, e a ordem acaba com o Tick.
+fn halts(o: &Order) -> bool {
+    matches!(o, Order::GoAlong { path, .. } if path.is_empty())
+}
+
+/// A ordem com que a peça de `going` começa o Tick seguinte, se ele casa com a que ela tem em `board`, o estado do começo
+/// do Tick que fechou.
+fn still_going(board: &Board, going: Going) -> Option<Order> {
+    let order = board.orders.get(going.piece())?;
+    match (going, order) {
+        (Going::Same { passed, .. }, Order::GoAlong { path, speed, jump }) => {
+            let rest = path.get(usize::try_from(passed).ok()?..)?;
+            (!rest.is_empty()).then(|| Order::GoAlong {
+                path: rest.to_vec(),
+                speed: *speed,
+                jump: *jump,
+            })
+        }
+        (
+            Going::Same { passed, .. },
+            Order::Use {
+                wall,
+                what,
+                path,
+                speed,
+            },
+        ) => {
+            let rest = path.get(usize::try_from(passed).ok()?..)?;
+            // sem caminho, a peça já está à porta: a que não pode começar neste Tick guarda a ordem
+            (passed == 0 || !rest.is_empty()).then(|| Order::Use {
+                wall: *wall,
+                what: *what,
+                path: rest.to_vec(),
+                speed: *speed,
+            })
+        }
+        (Going::Same { passed, .. }, _) => (passed == 0).then(|| order.clone()),
+        (Going::ToMark { piece, mark }, _) => {
+            let there = board.pieces.get(target(order)?)?.pos;
+            (is_player(board, piece) && there == mark).then(|| to_mark(order, mark))
+        }
+    }
+}
+
+/// Se o grupo via, no começo do Tick, o alvo de cada ordem que vira a ida à marca. A marca de um alvo que ele não via
+/// contaria, na vista, o lugar de uma peça escondida.
+fn marks_were_seen(board: &Board, map: &Map, going: &[Going]) -> bool {
+    let targets: BTreeSet<u32> = going
+        .iter()
+        .filter(|g| matches!(g, Going::ToMark { .. }))
+        .filter_map(|g| target(board.orders.get(g.piece())?))
+        .collect();
+    targets.is_empty() || seen_among(board, map, Audience::Players, &targets) == targets
 }
 
 /// A ordem da peça `id` vale: o passo de 0 a `REACH_MAX`, o caminho de até [`ROUTE_MAX`] pontos, e o alvo uma
@@ -1606,11 +2021,12 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
     let speed = match o {
         Order::GoTo { speed, .. }
         | Order::GoAlong { speed, .. }
+        | Order::Use { speed, .. }
         | Order::Approach { speed, .. }
         | Order::Follow { speed, .. } => *speed,
     };
     let path_ok = match o {
-        Order::GoAlong { path, .. } => path.len() <= ROUTE_MAX,
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => path.len() <= ROUTE_MAX,
         _ => true,
     };
     (0..=REACH_MAX).contains(&speed)
@@ -1618,40 +2034,92 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
         && target(o).is_none_or(|t| t != id && pieces.contains(t))
 }
 
+/// A ordem com o passo que a peça livre tem: no máximo o Deslocamento de Batalha.
+fn paced(board: &Board, id: u32, o: &Order) -> Order {
+    let free = board.clock.phase(id) == Some(TimingPhase::Idle);
+    match board.pieces.get(id) {
+        Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
+        _ => o.clone(),
+    }
+}
+
+/// A ordem com o teto de passo da fase da peça, o que o relógio aplica no Tick: 0 para quem não anda nela.
+fn in_phase(board: &Board, id: u32, o: &Order) -> Order {
+    let pace = board.pieces.get(id).map(|p| &p.pace);
+    match board.clock.move_cap(id, pace) {
+        Ok(None) => o.clone(),
+        Ok(Some(cap)) => capped(o, cap),
+        Err(_) => capped(o, 0),
+    }
+}
+
+/// Uma ordem de ir, repartida no que cabe neste Tick e no resto ([`stretch`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stretch {
+    /// De onde a peça está até onde ela para neste Tick, com as dobras. Só o lugar dela, se não anda.
+    pub now: Vec<Point>,
+    /// De onde ela para até o fim do caminho; vazio, se chega.
+    pub rest: Vec<Point>,
+}
+
+/// Até onde a peça vai neste Tick com a ordem de ir `order`, dada ou só desenhada, pela conta do fechamento: o passo da
+/// fase, os muros, o terreno e o chão. As outras peças não contam, porque também andam. `None` se a peça não está na
+/// luta, ou se a ordem mira outra peça, que anda no mesmo Tick.
+pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<Stretch> {
+    let p = board.pieces.get(piece)?;
+    board.clock.phase(piece)?;
+    let path = match order {
+        Order::GoTo { dest, .. } => std::slice::from_ref(dest),
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
+        Order::Approach { .. } | Order::Follow { .. } => return None,
+    };
+    let order = in_phase(board, piece, &paced(board, piece, order));
+    let walls = walls_for(board, map, true, &[]);
+    let field = Field {
+        walls: &walls,
+        difficult: &map.difficult(),
+        ground: Some(&map.ground()),
+    };
+    let (now, rest) = split_path(&p.body(), &order, path, field);
+    Some(Stretch { now, rest })
+}
+
 /// Fecha o Tick (ADR 0017, fatia 3): o `step` com todas as peças, as ordens pendentes (a peça livre até o
 /// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
-/// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos.
-fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
+/// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos. Depois
+/// dele vêm os `esbarrou`, os que cabem em [`CLOSE_EVENTS_MAX`] ([`fitted`]).
+///
+/// As ordens que não acabaram vão no `seguem` ([`goes_on`]), e a que perdeu o alvo de vista segue até a marca (a R1).
+fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<EventKind> {
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
     let orders: BTreeMap<u32, Order> = board
         .orders
         .iter()
-        .map(|(&id, o)| {
-            let free = board.clock.phase(id) == Some(TimingPhase::Idle);
-            let o = match board.pieces.get(id) {
-                Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
-                _ => o.clone(),
-            };
-            (id, o)
-        })
+        // quem mandou parar não tenta andar: a fase não tem o que recusar
+        .filter(|(_, o)| !halts(o))
+        .map(|(&id, o)| (id, paced(board, id, o)))
         .collect();
     let walls = walls_for(board, map, true, &[]);
     let difficult = map.difficult();
     let mut clock = board.clock.clone();
     let tick = clock.tick();
-    let out = step(
-        &mut clock,
-        &bodies,
-        &orders,
-        Field {
-            walls: &walls,
-            difficult: &difficult,
-            ground: Some(ground),
-        },
-        &paces,
-    );
-    let closed = EventKind::TickClosed {
+    let field = Field {
+        walls: &walls,
+        difficult: &difficult,
+        ground: Some(ground),
+    };
+    let out = step(&mut clock, &bodies, &orders, field, &paces);
+    let going: Vec<Going> = orders
+        .iter()
+        .filter_map(|(&id, o)| goes_on(board, (id, o), &out.tick, field))
+        .collect();
+    let paths = if board.pieces.len() > TICK_PATHS_MAX {
+        Vec::new()
+    } else {
+        out.tick.paths.clone().into_iter().collect()
+    };
+    let mut closed = EventKind::TickClosed {
         tick,
         positions: out
             .tick
@@ -1662,11 +2130,114 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
             .collect(),
         refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
         drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
+        more: TickMore {
+            going,
+            paths,
+            ..TickMore::default()
+        },
     };
-    let bumps = tick_bumps(board, map, &out.tick);
+    let lost = lost_after(board, map, std::slice::from_ref(&closed), before);
+    if let EventKind::TickClosed { more, .. } = &mut closed {
+        for (piece, mark) in lost {
+            // a que já está na marca chegou; e a que mira quem o grupo não vê (o Mestre a deu) acaba, senão o caminho da
+            // peça contaria, Tick após Tick, por onde a escondida anda
+            let mark = mark.filter(|m| out.tick.positions.get(&piece) != Some(m));
+            let Some(mark) = mark else {
+                more.going.retain(|g| g.piece() != piece);
+                continue;
+            };
+            for g in more.going.iter_mut().filter(|g| g.piece() == piece) {
+                *g = Going::ToMark { piece, mark };
+            }
+        }
+    }
+    let bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
     let mut all = vec![closed];
-    all.extend(bumps);
+    all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
+        is_player(board, id)
+    }));
     all
+}
+
+/// Como a ordem `order` (com o passo que o fechamento usou) da peça `id` segue no Tick seguinte. `None` se acabou: a
+/// peça saltou, chegou ao fim do caminho, ou podia andar e não saiu do lugar. A que mira uma peça só acaba no salto.
+/// Quem não podia andar nesta fase guarda a ordem inteira.
+///
+/// Só lê o que o grupo vê: a ordem, a fase da peça e onde ela terminou. "Foi barrada" não serve: o passo dela pode
+/// acabar no mesmo lugar com e sem uma escondida logo adiante (ADR 0018).
+fn goes_on(
+    board: &Board,
+    (id, order): (u32, &Order),
+    out: &TickOutcome,
+    field: Field<'_>,
+) -> Option<Going> {
+    if out.drops.contains_key(&id) {
+        return None;
+    }
+    let whole = Going::Same {
+        piece: id,
+        passed: 0,
+    };
+    let p = board.pieces.get(id)?;
+    if target(order).is_some() || board.clock.move_cap(id, Some(&p.pace)).is_err() {
+        return Some(whole);
+    }
+    let at = *out.positions.get(&id)?;
+    let passed = passed_points(&p.body(), &in_phase(board, id, order), at, field);
+    // os pontos em cima dela já estavam passados. A que terminou onde começou só andou se o caminho deu a volta até ali
+    let (len, before) = match order {
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => {
+            let here = path.iter().take_while(|&&q| q == p.pos).count();
+            (path.len(), here)
+        }
+        _ => (1, 0),
+    };
+    (passed < len && (at != p.pos || passed > before)).then(|| Going::Same {
+        piece: id,
+        passed: u32::try_from(passed).unwrap_or(u32::MAX),
+    })
+}
+
+/// O máximo de eventos do fechamento do Tick, contando o `tick`. O limite é deste fechamento, e quem corta é o motor; o
+/// do banco é de 1.100 por intenção, e um Tick cheio poderia passar dele e não fecharia.
+const CLOSE_EVENTS_MAX: usize = 256;
+
+/// Os `esbarrou` que cabem em `room` eventos. Se todos cabem, são eles, sem mudar nada. Se não, saem na mesma ordem os
+/// que ficam, e no fim o `esbarroes_omitidos` com quantos ficaram de fora. Ficam primeiro os das peças de jogador
+/// (`player`), e depois os das do Mestre; em cada grupo, o primeiro de cada peça antes do segundo de qualquer uma, e no
+/// empate a peça de número menor: uma peça só não gasta o lugar das outras.
+fn fitted(bumps: Vec<EventKind>, room: usize, player: &dyn Fn(u32) -> bool) -> Vec<EventKind> {
+    if bumps.len() <= room {
+        return bumps;
+    }
+    let mut times: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut ranks: Vec<(bool, usize, u32, usize)> = bumps
+        .iter()
+        .enumerate()
+        .filter_map(|(at, e)| {
+            let EventKind::Bumped { piece, .. } = e else {
+                return None;
+            };
+            let time = times.entry(*piece).or_default();
+            *time += 1;
+            Some((!player(*piece), *time, *piece, at))
+        })
+        .collect();
+    ranks.sort_unstable();
+    let stay: BTreeSet<usize> = ranks
+        .iter()
+        .take(room.saturating_sub(1))
+        .map(|r| r.3)
+        .collect();
+    let count = u32::try_from(bumps.len() - stay.len()).unwrap_or(u32::MAX);
+    let mut out: Vec<EventKind> = bumps
+        .into_iter()
+        .enumerate()
+        .filter(|(at, _)| stay.contains(at))
+        .map(|(_, e)| e)
+        .collect();
+    out.push(EventKind::BumpsOmitted { count });
+    out
 }
 
 /// A peça de jogador.
@@ -1680,9 +2251,14 @@ fn is_player(board: &Board, id: u32) -> bool {
 /// Os `esbarrou` do fechamento do Tick (ADR 0018, item 11): o Mestre sabe de todo encontro do que o grupo via no começo
 /// do Tick com o que ele não via. São os das peças ([`piece_bumps`]) e os das portas ([`door_bumps`]), em ordem de número
 /// da peça, as peças (pelo número) antes das portas (pelo muro).
-fn tick_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
+fn tick_bumps(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    bodies: &BTreeMap<u32, Body>,
+    tick: &TickOutcome,
+) -> Vec<EventKind> {
     let mut all = piece_bumps(board, map, tick);
-    all.extend(door_bumps(board, map, tick));
+    all.extend(door_bumps(board, (map, ground), bodies, tick));
     // estável: para a mesma peça, as peças vêm antes das portas
     all.sort_by_key(|e| match e {
         EventKind::Bumped { piece, .. } => *piece,
@@ -1703,7 +2279,17 @@ fn at_door(at: Point, radius: i32, (door, loose): (Wall, Option<Wall>)) -> bool 
 /// arredondamento da parada) em que não estava encostada no começo, quando o grupo não via essa porta. Só a porta que o
 /// grupo conhece como porta: a comum e a secreta revelada (a secreta escondida é muro para o grupo, e a janela barra
 /// sempre). O `em` é o muro no número do Mestre, como na `mover`.
-fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
+///
+/// O enxame barrado por uma porta encostada num muro baixo para antes do muro, longe dela. Por isso, o que terminaria
+/// noutro lugar com as portas que o grupo não vê abertas também esbarra: em cada uma que, sozinha, o para ali. Nada diz
+/// se ele já estava parado por ela no Tick anterior, e por isso avisa a cada Tick, até o que não saiu do lugar. Só se
+/// confere a porta que o trajeto da ordem dele toca: a outra não muda onde ele termina.
+fn door_bumps(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    bodies: &BTreeMap<u32, Body>,
+    tick: &TickOutcome,
+) -> Vec<EventKind> {
     let shut: Vec<(usize, Wall)> = board
         .doors
         .all()
@@ -1727,9 +2313,9 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     // sem ninguém perto da porta inteira, a vista não se calcula
     let near = |w: Wall| {
         ends.iter()
-            .any(|&(_, p, end)| at_door(end, p.radius, (w, Some(w))))
+            .any(|&(_, p, end)| at_door(end, p.pass_radius(), (w, Some(w))))
     };
-    if !shut.iter().any(|&(_, w)| near(w)) {
+    if tick.walled.is_empty() && !shut.iter().any(|&(_, w)| near(w)) {
         return Vec::new();
     }
     let now = seen_now(board, map, Audience::Players);
@@ -1741,14 +2327,49 @@ fn door_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
         .collect();
     let open: Vec<usize> = unseen.iter().map(|&(id, _)| id).collect();
     let walls = walls_for(board, map, true, &open);
+    let difficult = map.difficult();
+    let walk_with = |walls: &[Wall], swarm: (u32, &Order)| {
+        let field = Field {
+            walls,
+            difficult: &difficult,
+            ground: Some(ground),
+        };
+        swarm_walk(bodies, swarm, field)
+    };
+    // os enxames à vista que uma porta destas parou, com o trajeto da ordem de cada um
+    let held: Vec<(u32, &Order, Point, Vec<Point>)> = tick
+        .walled
+        .iter()
+        .filter(|&(id, _)| !unseen.is_empty() && now.pieces.contains(id))
+        .filter_map(|(&id, order)| {
+            let pos = *tick.positions.get(&id)?;
+            let (end, path) = walk_with(&walls, (id, order))?;
+            (end != pos).then_some((id, order, pos, path))
+        })
+        .collect();
     let mut bumps = Vec::new();
     for (wall, w) in unseen {
         let door = (w, trimmed(w, &walls));
+        // a folga cobre o arredondamento: nenhum ponto inteiro do Tick sai 1 cm da reta
+        let meets = |id: u32, path: &[Point]| {
+            let radius = bodies.get(&id).map_or(0, Body::pass_radius);
+            check_path(radius + 2, path, &[w], &[], &[]).is_err()
+        };
+        let mut met = held.iter().filter(|h| meets(h.0, &h.3)).peekable();
+        let mut stopped: Vec<u32> = Vec::new();
+        if met.peek().is_some() {
+            let others: Vec<usize> = open.iter().copied().filter(|&o| o != wall).collect();
+            let alone = walls_for(board, map, true, &others);
+            let stops = |&(id, order, pos, _): &&(u32, &Order, Point, Vec<Point>)| {
+                walk_with(&alone, (*id, order)).is_some_and(|(end, _)| end == *pos)
+            };
+            stopped.extend(met.filter(stops).map(|h| h.0));
+        }
         for &(piece, p, pos) in &ends {
-            if now.pieces.contains(&piece)
-                && at_door(pos, p.radius, door)
-                && !at_door(p.pos, p.radius, door)
-            {
+            let touches = now.pieces.contains(&piece)
+                && at_door(pos, p.pass_radius(), door)
+                && !at_door(p.pos, p.pass_radius(), door);
+            if touches || stopped.contains(&piece) {
                 bumps.push(EventKind::Bumped {
                     piece,
                     into: Bump::Wall(wall),
@@ -1775,6 +2396,8 @@ fn glued_at((a, ra): (Point, i32), (b, rb): (Point, i32)) -> bool {
 /// - barrou a outra no caminho ([`TickOutcome::hits`]);
 /// - mudou o lugar dela no assentamento ([`TickOutcome::pushes`]), sozinha ou só com outras que ele também não via;
 /// - terminou colada nela, sem importar qual das duas andou.
+///
+/// O enxame fica de fora, de um lado e do outro: ele não barra nem é barrado.
 fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let end = |id: u32, p: &Piece| tick.positions.get(&id).copied().unwrap_or(p.pos);
     let mut met: Vec<(u32, Vec<u32>)> = tick.hits.iter().map(|(&id, &q)| (id, vec![q])).collect();
@@ -1782,6 +2405,7 @@ fn piece_bumps(board: &Board, map: &Map, tick: &TickOutcome) -> Vec<EventKind> {
     let all: Vec<(u32, &Piece, Point)> = board
         .pieces
         .iter()
+        .filter(|(_, p)| p.swarm.is_none())
         .map(|(&id, p)| (id, p, end(id, p)))
         .collect();
     for &(a, pa, ea) in all.iter().filter(|(_, p, e)| p.pos != *e) {
@@ -1838,6 +2462,28 @@ fn lost_targets(
     kinds: &[EventKind],
     before: Before<'_>,
 ) -> Vec<EventKind> {
+    if !kinds.iter().any(may_hide) {
+        return Vec::new();
+    }
+    lost_after(board, map, kinds, before)
+        .into_iter()
+        .filter_map(|(piece, mark)| {
+            Some(EventKind::Ordered {
+                piece,
+                order: to_mark(board.orders.get(piece)?, mark?),
+            })
+        })
+        .collect()
+}
+
+/// As peças de jogador cuja ordem, depois de `kinds`, mira uma peça fora da vista do grupo: com a marca, onde o alvo
+/// estava, se o grupo o via antes, e sem ela, se já não o via.
+fn lost_after(
+    board: &Board,
+    map: &Map,
+    kinds: &[EventKind],
+    before: Before<'_>,
+) -> Vec<(u32, Option<Point>)> {
     let chasing = || {
         board
             .orders
@@ -1845,7 +2491,7 @@ fn lost_targets(
             .filter(|&(&id, _)| is_player(board, id))
             .filter_map(|(&id, o)| target(o).map(|t| (id, o, t)))
     };
-    if !kinds.iter().any(may_hide) || chasing().next().is_none() {
+    if chasing().next().is_none() {
         return Vec::new();
     }
     let mut after = board.clone();
@@ -1864,29 +2510,27 @@ fn lost_targets(
         .collect();
     let targets: BTreeSet<u32> = kept.iter().map(|&(_, _, t)| t).collect();
     let now = seen_among(&after, map, Audience::Players, &targets);
-    let lost: Vec<(u32, &Order, u32)> = kept
+    let lost: Vec<(u32, u32)> = kept
         .into_iter()
         .filter(|&(_, _, t)| !now.contains(&t))
+        .map(|(id, _, t)| (id, t))
         .collect();
     if lost.is_empty() {
         return Vec::new();
     }
-    let before = before(&lost.iter().map(|&(_, _, t)| t).collect());
+    let before = before(&lost.iter().map(|&(_, t)| t).collect());
     lost.into_iter()
-        .filter(|&(_, _, t)| before.contains(&t))
-        .filter_map(|(id, o, t)| {
-            let dest = board.pieces.get(t)?.pos;
-            Some(EventKind::Ordered {
-                piece: id,
-                order: to_mark(o, dest),
-            })
+        .map(|(id, t)| {
+            let there = board.pieces.get(t).filter(|_| before.contains(&t));
+            (id, there.map(|p| p.pos))
         })
         .collect()
 }
 
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
-/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam; o fechamento do
-/// Tick tira todas as ordens.
+/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
+/// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
+/// no `seguem`.
 fn may_hide(kind: &EventKind) -> bool {
     match kind {
         EventKind::Removed { .. }
@@ -1904,7 +2548,8 @@ fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Reverted { .. }
         | EventKind::Shown { .. }
         | EventKind::Allied { .. }
-        | EventKind::Bumped { .. } => false,
+        | EventKind::Bumped { .. }
+        | EventKind::BumpsOmitted { .. } => false,
     }
 }
 
@@ -1914,7 +2559,7 @@ fn to_mark(o: &Order, dest: Point) -> Order {
         Order::GoTo { speed, jump, .. }
         | Order::GoAlong { speed, jump, .. }
         | Order::Approach { speed, jump, .. } => (*speed, *jump),
-        Order::Follow { speed, .. } => (*speed, false),
+        Order::Follow { speed, .. } | Order::Use { speed, .. } => (*speed, false),
     };
     Order::GoTo { dest, speed, jump }
 }
@@ -1965,16 +2610,24 @@ pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyErro
     Ok(b)
 }
 
+/// Quantos eventos um desfazer tira de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
+const UNDO_EVENTS_MAX: usize = CLOSE_EVENTS_MAX;
+
 /// O Mestre desfaz o evento `seq`, que tem de ser o último que ainda vale (ADR 0017, item 8). `base` é o
-/// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve o evento
-/// `desfeito` e o estado refeito sem o evento. Puro.
+/// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve os eventos
+/// `desfeito` e o estado refeito sem o que se desfez. Puro.
+///
+/// Com `until`, o último que ainda vale é ele, e saem de uma vez o `seq` e os que valem depois dele, se só o `seq` muda o
+/// estado: um `desfeito` por evento, do mais novo ao mais velho. O `seq` que está no `base` ou antes dá
+/// [`Refusal::OlderBase`] antes das outras, para quem chama descer a um base mais antigo.
 pub fn undo(
     base: &Board,
     map: &Map,
     role: Role,
     log: &[Event],
     seq: u64,
-) -> Result<(Event, Board), Refusal> {
+    until: Option<u64>,
+) -> Result<(Vec<Event>, Board), Refusal> {
     master(role)?;
     if base.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
@@ -1983,6 +2636,9 @@ pub fn undo(
         ApplyError::OlderBase => Refusal::OlderBase,
         _ => Refusal::BadHistory,
     })?;
+    if until.is_some() && base.seq > 0 && seq <= base.seq {
+        return Err(Refusal::OlderBase);
+    }
     if log
         .iter()
         .any(|e| e.seq == seq && matches!(e.kind, EventKind::Reverted { .. }))
@@ -1992,23 +2648,34 @@ pub fn undo(
     match valid.last() {
         None if base.seq == 0 => return Err(Refusal::NothingToUndo),
         None => return Err(Refusal::OlderBase),
-        Some(&top) if top != seq => return Err(Refusal::NotLast),
+        Some(&top) if top != until.unwrap_or(seq) => return Err(Refusal::NotLast),
         Some(_) => {}
     }
-    let next = log
-        .last()
-        .map_or(base.seq, |e| e.seq)
-        .checked_add(1)
-        .ok_or(Refusal::Overflow)?;
-    let event = Event {
-        v: EVENT_VERSION,
-        seq: next,
-        kind: EventKind::Reverted { seq },
-    };
+    let at = valid.binary_search(&seq).map_err(|_| Refusal::NotLast)?;
+    let gone = valid.get(at..).unwrap_or(&[]);
+    let idle =
+        |k: &EventKind| matches!(k, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. });
+    if log
+        .iter()
+        .any(|e| e.seq > seq && gone.binary_search(&e.seq).is_ok() && !idle(&e.kind))
+    {
+        return Err(Refusal::NotLast);
+    }
+    if gone.len() > UNDO_EVENTS_MAX {
+        return Err(Refusal::TooManyToUndo);
+    }
+    let mut last = log.last().map_or(base.seq, |e| e.seq);
     let mut all = log.to_vec();
-    all.push(event.clone());
+    for &seq in gone.iter().rev() {
+        last = last.checked_add(1).ok_or(Refusal::Overflow)?;
+        all.push(Event {
+            v: EVENT_VERSION,
+            seq: last,
+            kind: EventKind::Reverted { seq },
+        });
+    }
     let board = replay(base, map, &all).map_err(|_| Refusal::BadHistory)?;
-    Ok((event, board))
+    Ok((all.split_off(log.len()), board))
 }
 
 #[cfg(test)]
@@ -2016,6 +2683,17 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
+
+    /// O corte da peça comum.
+    fn cut(
+        radius: i32,
+        route: &[Point],
+        (walls, fixed): (&[Wall], &[Shape]),
+        unseen: (&[Numbered], &[(usize, Wall)]),
+        allies: (&[Numbered], &[Numbered]),
+    ) -> (Vec<Point>, Option<Bump>) {
+        super::cut(radius, route, (walls, fixed, None), unseen, allies)
+    }
 
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).unwrap_or_else(|_| panic!("ponto {x} {y}"))
@@ -2027,6 +2705,113 @@ mod tests {
 
     fn circle(at: Point, radius: i32) -> Shape {
         Shape::circle(at, radius).unwrap_or_else(|_| panic!("peça {at:?}"))
+    }
+
+    /// Os `esbarrou` das peças dadas, em ordem, cada um com o seu número no `em`.
+    fn bumps(pieces: &[u32]) -> Vec<EventKind> {
+        let at = p(0, 0);
+        (0..)
+            .zip(pieces)
+            .map(|(n, &piece)| EventKind::Bumped {
+                piece,
+                into: Bump::Piece(n),
+                pos: at,
+            })
+            .collect()
+    }
+
+    /// Os que ficam no corte (a peça e o número do `em`), e quantos ficaram de fora. As peças até a 9 são de jogador.
+    fn kept(pieces: &[u32], room: usize) -> (Vec<(u32, u32)>, Option<u32>) {
+        let mut out = fitted(bumps(pieces), room, &|id| id < 10);
+        assert!(out.len() <= room);
+        let count = match out.last() {
+            Some(&EventKind::BumpsOmitted { count }) => {
+                out.pop();
+                Some(count)
+            }
+            _ => None,
+        };
+        let stay = out
+            .iter()
+            .map(|e| match e {
+                EventKind::Bumped {
+                    piece,
+                    into: Bump::Piece(n),
+                    ..
+                } => (*piece, *n),
+                _ => panic!("devia ser esbarrou: {e:?}"),
+            })
+            .collect();
+        (stay, count)
+    }
+
+    /// O corte à mão: o que cabe não muda; o que não cabe perde o lugar da conta; as de jogador primeiro, o primeiro de
+    /// cada peça antes do segundo de qualquer uma, e a ordem dos que ficam é a de antes.
+    #[test]
+    fn the_cut_by_hand() {
+        let all = [1, 1, 1, 2, 2, 20, 20, 21];
+        let whole: Vec<(u32, u32)> = all.iter().copied().zip(0..).collect();
+        assert_eq!(kept(&all, 9), (whole.clone(), None));
+        assert_eq!(kept(&all, 8), (whole, None));
+        // sete lugares: seis ficam. Todos os de jogador, e o primeiro da 20
+        let six = vec![(1, 0), (1, 1), (1, 2), (2, 3), (2, 4), (20, 5)];
+        assert_eq!(kept(&all, 7), (six, Some(2)));
+        // o segundo da 2 antes do terceiro da 1
+        let four = vec![(1, 0), (1, 1), (2, 3), (2, 4)];
+        assert_eq!(kept(&all, 5), (four, Some(4)));
+        assert_eq!(kept(&all, 4), (vec![(1, 0), (1, 1), (2, 3)], Some(5)));
+        assert_eq!(kept(&all, 3), (vec![(1, 0), (2, 3)], Some(6)));
+        // sem jogador, o primeiro da 21 antes do segundo da 20
+        assert_eq!(kept(&[20, 20, 21], 3).1, None);
+        assert_eq!(
+            kept(&[20, 20, 21, 21], 3),
+            (vec![(20, 0), (21, 2)], Some(2))
+        );
+    }
+
+    /// Só a porta que barra é marcada, na ordem do arquivo: nem a janela, que barra sempre, nem o muro, nem a borda.
+    #[test]
+    fn only_the_shut_doors_are_marked() {
+        let wall = |x: i32, tail: &str| {
+            format!(r#"{{"de": [{x}, 0], "ate": [{x}, 90], "espessura": 10{tail}}}"#)
+        };
+        let gap = |kind: &str| {
+            format!(
+                r#", "tipo": "{kind}", "estado": "fechada", "secreta": false, "quem_abre": "todos""#
+            )
+        };
+        let walls = [
+            wall(100, &gap("janela")),
+            wall(200, &gap("porta")),
+            wall(300, r#", "tapa": true"#),
+            wall(400, &gap("porta")),
+        ];
+        let text = format!(
+            r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+            "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+            "muros": [{}], "beiras": []}}"#,
+            walls.join(", ")
+        );
+        let map = Map::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+        let marked = |states: &[(usize, DoorState)]| -> Vec<(i32, bool)> {
+            let walls = map.walls_with_doors(states, &|_| false);
+            assert_eq!(walls.len(), map.path_walls_with(states).len());
+            walls
+                .iter()
+                .take(walls.len() - 4)
+                .map(|w| (w.a.x(), w.door))
+                .collect()
+        };
+        let all = [(100, false), (200, true), (300, false), (400, true)];
+        assert_eq!(marked(&[]), all);
+        assert_eq!(marked(&[(1, DoorState::Open)]), [all[0], all[2], all[3]]);
+        assert!(
+            map.walls_with_doors(&[], &|_| false)
+                .iter()
+                .rev()
+                .take(4)
+                .all(|w| !w.door)
+        );
     }
 
     /// A ponta da porta sobre o eixo do muro recua até 2 cm dele, e só a que está sobre ele; em ângulo raso, recua
@@ -2182,6 +2967,33 @@ mod tests {
     }
 
     proptest! {
+        /// O corte com listas sorteadas: a conta fecha, os que ficam seguem na ordem, e nenhum de fora passaria à frente
+        /// de um que ficou (de jogador primeiro, depois a vez dentro da peça, depois o número).
+        #[test]
+        fn the_cut_is_fair(
+            mut pieces in prop::collection::vec(prop_oneof![1..6_u32, 10..16_u32], 0..60),
+            room in 1..40_usize,
+        ) {
+            pieces.sort_unstable();
+            let (stay, count) = kept(&pieces, room);
+            let left = usize::try_from(count.unwrap_or(0)).unwrap_or(usize::MAX);
+            prop_assert_eq!(stay.len() + left, pieces.len());
+            prop_assert_eq!(count.is_some(), pieces.len() > room);
+            if count.is_some() {
+                prop_assert_eq!(stay.len(), room - 1);
+            }
+            prop_assert!(stay.windows(2).all(|w| w[0].1 < w[1].1));
+            let rank = |n: usize| {
+                let id = pieces[n];
+                (id >= 10, pieces[..n].iter().filter(|&&q| q == id).count(), id)
+            };
+            let inside: BTreeSet<usize> = stay.iter().map(|&(_, n)| usize::try_from(n).unwrap_or(0)).collect();
+            let worst = inside.iter().map(|&n| rank(n)).max();
+            for n in (0..pieces.len()).filter(|n| !inside.contains(n)) {
+                prop_assert!(worst.is_none_or(|w| w < rank(n)));
+            }
+        }
+
         /// A colada entre pontos inteiros é a da conta exata do Tick e da rota.
         #[test]
         fn the_glued_is_the_exact_one((x, y) in (-250..250_i32, -250..250_i32), ra in 1..100_i32, rb in 1..100_i32) {

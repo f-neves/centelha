@@ -1,0 +1,1 @@
+{"chamada":"desfazer","papel":"mestre","base_passo":14,"ate_passo":17,"intencao_texto":"{\"v\":1,\"tipo\":\"desfazer\",\"evento\":10,\"ate\":11}","resposta":{"recusa":"nao_e_o_ultimo","frase":"só o último evento que ainda vale se desfaz"}}
