@@ -191,7 +191,14 @@ impl Astride {
 
 /// Se a peça de raio `radius` em `at` está sobre a linha do muro, e não só encostada nele.
 pub(crate) fn on_line(radius: i32, at: Point, wall: &Wall) -> bool {
-    check_path(radius, &[at, at], std::slice::from_ref(wall), &[], &[]).is_err()
+    // longe da caixa do muro não há o que contar, e a pergunta é feita a cada peça sobre cada porta do mapa
+    let reach = i64::from(radius) + i64::from(wall.thickness);
+    let far = |q: i32, a: i32, b: i32| {
+        i64::from(q) < i64::from(a.min(b)) - reach || i64::from(q) > i64::from(a.max(b)) + reach
+    };
+    !far(at.x(), wall.a.x(), wall.b.x())
+        && !far(at.y(), wall.a.y(), wall.b.y())
+        && check_path(radius, &[at, at], std::slice::from_ref(wall), &[], &[]).is_err()
 }
 
 /// CB8 no ponto exato da ordem: se a peça de raio `radius`, andando em reta de `s` até o ponto a `w / full` do
@@ -451,13 +458,58 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Astride, Param, Wall, check_path, prefix_free, sort_params};
+    use super::{Astride, Param, Wall, check_path, on_line, prefix_free, sort_params};
     use crate::geometry::Point;
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
+    }
+
+    proptest! {
+        /// A recusa pela caixa não muda a resposta: sobre a linha é o que a conta exata diz, perto e longe do muro.
+        #[test]
+        fn far_from_the_box_is_off_the_line(
+            (ax, ay) in (-60..60, -60..60),
+            (bx, by) in (-60..60, -60..60),
+            (x, y) in (-160..160, -160..160),
+            radius in 1..60,
+            thickness in 1..60,
+        ) {
+            prop_assume!((ax, ay) != (bx, by));
+            let Ok(wall) = Wall::new(p(ax, ay), p(bx, by), thickness) else {
+                return Err(TestCaseError::reject("muro"));
+            };
+            let at = p(x, y);
+            let exact = check_path(radius, &[at, at], &[wall], &[], &[]).is_err();
+            prop_assert_eq!(on_line(radius, at, &wall), exact);
+        }
+    }
+
+    // o limite da linha, ao lado do muro e além da ponta, em x e em y: com espessura 5, o raio 25 dá 27,5 cm, e a 27 a
+    // peça está meio centímetro sobre ela, a 28 não; com espessura 4, a 27 ela só encosta
+    #[test]
+    fn half_a_centimeter_is_on_the_line() {
+        for (thickness, gap, on) in [
+            (5, 27_i32, true),
+            (5, 28, false),
+            (4, 26, true),
+            (4, 27, false),
+        ] {
+            for d in [gap, -gap] {
+                let tip = 100 * d.signum() + d;
+                for (x, y) in [(d, 0), (0, tip)] {
+                    let upright = Wall::new(p(0, -100), p(0, 100), thickness);
+                    let level = Wall::new(p(-100, 0), p(100, 0), thickness);
+                    let (Ok(upright), Ok(level)) = (upright, level) else {
+                        panic!("muro");
+                    };
+                    assert_eq!(on_line(25, p(x, y), &upright), on, "{thickness} ({x}, {y})");
+                    assert_eq!(on_line(25, p(y, x), &level), on, "{thickness} ({y}, {x})");
+                }
+            }
+        }
     }
 
     // a porta volta a barrar desde o primeiro ponto do caminho fora da linha, mesmo que um ponto seguinte esteja sobre ela
