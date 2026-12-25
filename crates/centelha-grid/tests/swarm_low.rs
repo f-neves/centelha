@@ -429,6 +429,43 @@ fn the_unseen_door_behind_the_wall() {
     assert_eq!(slow(306).1.len(), 1);
 }
 
+/// A porção com a base já sobre a linha de uma porta fechada que o grupo não vê, e o indivíduo ainda longe dela: quem
+/// encosta é o indivíduo. A rota é cortada nele, sem recusa, e o Tick avisa do contato.
+#[test]
+fn the_base_over_the_line_of_the_unseen_door() {
+    let door =
+        line(r#""tipo": "porta", "estado": "fechada", "secreta": false, "quem_abre": "todos""#);
+    // tapa o meio da porta, por onde ela se vê
+    let screen = r#"{"de": [300, 150], "ate": [490, 150], "espessura": 4, "tapa": true}"#;
+    let m = map_with("", &format!("{door}, {screen}"));
+    // a rota para a 2 cm da porta, e o Tick, no destino, encostado nela
+    let (from, cut, stop) = (p(475, 100), p(492, 100), p(494, 100));
+    let mut b = table(&m, piece(from.x(), from.y(), Owner::Player(7)));
+    let bump = |pos| EventKind::Bumped {
+        piece: 1,
+        into: Bump::Wall(0),
+        pos,
+    };
+    let moved = EventKind::Moved {
+        piece: 1,
+        path: vec![from, cut],
+        cost: 17_000,
+    };
+    assert_eq!(
+        walk(&b, &m, &[from, p(700, 100)]),
+        Ok(vec![moved, bump(cut)])
+    );
+    let rolls = vec![(1, 12, 3)];
+    must(&mut b, &m, &Intent::Initiative { rolls });
+    let order = Order::GoTo {
+        dest: stop,
+        speed: 900,
+        jump: false,
+    };
+    must(&mut b, &m, &Intent::Order { piece: 1, order });
+    assert_eq!(close(&mut b, &m), (stop, vec![bump(stop)]));
+}
+
 /// A esquiva por uma porta que o grupo não vê custa o que custaria com ela aberta: o preço não conta que ela barra.
 #[test]
 fn the_unseen_door_keeps_the_price() {
