@@ -171,6 +171,9 @@ pub mod ids {
         pub const PLACE_STOP: &str = "mesa-por-desistir";
         pub const REMOVE: &str = "mesa-tirar";
         pub const REPOSITION: &str = "mesa-reposicionar";
+        /// O modo livre: o botão que o liga, e o selo por cima do tabuleiro.
+        pub const FREE_MODE: &str = "mesa-livre";
+        pub const FREE_NOTE: &str = "mesa-livre-selo";
         pub const REVEAL: &str = "mesa-revelar";
         pub const HIDE: &str = "mesa-esconder";
         pub const MARK: &str = "mesa-marca";

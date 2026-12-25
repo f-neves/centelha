@@ -662,6 +662,13 @@ pub fn reposition_intent(piece: u32, to: Point) -> Intent {
     Intent::Reposition { piece, to }
 }
 
+/// O que pôr a peça em `at` manda no modo livre do Mestre: o reposicionar, na grade. Nada se ela já está ali.
+pub fn free_move(table: &Table, piece: u32, at: Point) -> Option<Intent> {
+    let to = snap(at)?;
+    let moves = table.piece(piece)?.pos != to;
+    moves.then(|| reposition_intent(piece, to))
+}
+
 pub fn close_tick_intent() -> Intent {
     Intent::CloseTick
 }
@@ -1531,6 +1538,42 @@ pub(crate) mod tests {
         assert!(r.contains("\"erro\":\"pedido_invalido\""), "{r}");
         assert_eq!(fake.hash_text(), h);
         assert!(fake.answer(&hide, &uid(7)).contains("\"escondida\""));
+    }
+
+    /// O modo livre na luta: uma mudança atrás da outra, com o relógio e as outras peças como estavam. O lugar ocupado
+    /// segue recusado, e pôr a peça onde ela já está não manda nada.
+    #[test]
+    fn the_free_mode_moves_pieces_and_doors_without_the_clock() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let f = FakeServer::new(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let p = |x, y| Point::new(x, y).unwrap();
+        let clock = format!("{:?}", t.board().clock());
+        let others = |t: &Table| (t.piece(1).unwrap().pos, t.piece(2).unwrap().pos);
+        let still = others(&t);
+        let moves = [
+            free_move(&t, 3, p(702, 297)).unwrap(),
+            door_intent(None, 4, Some(false), false),
+            free_move(&t, 3, p(850, 420)).unwrap(),
+        ];
+        for (n, i) in moves.iter().enumerate() {
+            let raw = f.answer(&intent_text(i).unwrap(), &uid(n + 1));
+            let Ok(Reply::Events { events, hash, .. }) = read_reply(&raw) else {
+                panic!("{raw}");
+            };
+            t.take(&events).unwrap();
+            assert_eq!(t.hash_text(), hash);
+            assert_eq!(format!("{:?}", t.board().clock()), clock);
+            if n == 0 {
+                // na grade
+                assert_eq!(t.piece(3).unwrap().pos, p(700, 300));
+                assert_eq!(free_move(&t, 3, p(698, 304)), None);
+            }
+        }
+        assert_eq!(t.piece(3).unwrap().pos, p(850, 420));
+        assert_eq!(others(&t), still);
+        let onto = free_move(&t, 3, still.0).unwrap();
+        assert!(t.preview(&onto).is_err());
+        assert_eq!(free_move(&t, 99, p(100, 100)), None);
     }
 
     /// Tirar e Reposicionar: o texto do wire (os das fixtures de intenção), e o servidor de mentira responde com o
