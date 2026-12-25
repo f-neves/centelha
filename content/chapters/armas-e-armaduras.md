@@ -71,8 +71,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 - **Sangramento**, um golpe que abre Margem deixa uma ferida que continua drenando: **Sangramento igual à Margem** (máx 3). Ver *Sangramento e Estabilização* em Vida & Ferimentos.
 - **Arremessável · Munição · Pesada**: lançar; gastar munição; Pesada só descreve: em geral são armas de duas mãos e de Preparo mais lento.
 - **Recuperar a munição**: depois do combate, se o grupo controla o campo e procura por alguns minutos, recupera **metade das flechas e dos virotes disparados**, arredondando para baixo. As flechas rústicas rendem um terço. O arremesso Recuperável continua como está.
-- **Projétil rápido**: só Esquiva ou escudo hábil defendem, salvo a Plumbata, que também se bloqueia com a arma (ver [Combate](/regras/combate), Projéteis rápidos).
-- **Bloqueável**: projétil rápido lançado à mão, que por isso também se bloqueia com a arma, além da Esquiva e do escudo hábil. Só a Plumbata.
+- **Projétil rápido**: o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. Só Esquiva ou escudo hábil defendem (ver [Combate](/regras/combate), Projéteis rápidos).
 - **Prende**: um acerto deixa o alvo **Preso** até escapar. Preso, ele não se desloca, mas age (ver Manobras em [Combate](/regras/combate)). Para escapar, a jogada é Força + Atletismo contra o total do lançamento. Cada tentativa gasta a ação. A Rede não causa dano. A Boleadeira causa o dano pequeno da tabela.
 - **Distância**: a classe do tiro, a dos arcos e das bestas (ver a tabela de armas de Distância, com a Efetiva no lugar da Defesa).
 - **Recarga**: a arma que só se recarrega parada, como a Besta (ver "recarga parada" na tabela das armas de Distância).
@@ -129,7 +128,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 | Mini-faca | Leve | ★P(N0) | 4 | 1d6−4 | +1 | 8 m | 100 g | 1 | Ágil, munição. Faca pequena, fácil de esconder; só fura pele |
 | Kunai | Leve | ★P(N0) | 4 | 1d6−4 | +1 | 8 m | 150 g | 1 | Ágil, munição. Mais pesada que a mini-faca, com argola; serve também de ferramenta (o Mestre julga) |
 | Adaga de Arremesso | Média | ★P(N0) | 5 | 1d6−2 | +1 | 10 m | 250 g | 1 | Ágil, munição. Facas às dezenas; só fura pele |
-| Plumbata | Média | ★P(N1) | 5 | 1d6−2 | +0 | 14 m | 200 g | 1 | Munição, bloqueável. Dardo de guerra, curto e pesado, com chumbo; fura couro |
+| Plumbata | Média | ★P(N1) | 5 | 1d6−2 | +0 | 14 m | 200 g | 1 | Munição. Dardo de guerra, curto e pesado, com chumbo; fura couro |
 | Bumerangue de retorno | Média | ★I ou ★C | 5 | 1d6−2 | +1 | 20 m | 300 g | 1 | Em curva; se errar, volta à mão no mesmo número de Ticks da ida (0 até a Efetiva) |
 | Bumerangue de caça | Pesada | ★I ou ★C | 6 | 1d6 | +0 | 16 m | 700 g | 1 | Reto e baixo; não volta. Troca alcance por dano |
 | Machado de Arremesso | Pesada | ★C · I | 6 | 1d6 | +1 | 12 m | 700 g | 1 | Gira no ar; golpe forte e curto |
@@ -141,7 +140,7 @@ O que a arma vira além da Pesada (Velocidade, Preparo, Acerto) continua com o M
 
 </div>
 
-- **Projétil rápido.** A Shuriken, a Mini-faca, a Kunai e a Adaga de Arremesso contam como projétil rápido (só Esquiva ou escudo hábil defendem; veja *Escudos*, abaixo, e [Combate](/regras/combate)); o Mestre julga o que for diferente. A **Plumbata** também é projétil rápido, mas é lançada à mão, e por isso pode ser defendida **também com Bloqueio**, além da Esquiva e do escudo hábil.
+- **Projétil rápido.** Desta tabela, só a **Funda** lança projétil rápido (só Esquiva ou escudo hábil defendem; veja *Escudos*, abaixo, e [Combate](/regras/combate)). O que é lançado com a mão, da Shuriken ao Pilum, também se bloqueia com a arma. O Mestre julga o que for diferente.
 - **As três leves.** Shuriken, Mini-faca e Kunai são quase iguais, e o jogador escolhe pelo estilo: a Shuriken é fina e rasa, a Mini-faca é fácil de esconder, e a Kunai, mais pesada e com argola, serve também de ferramenta (o Mestre julga). As três só furam pele (N0).
 - **Bumerangues.** Os dois existem em **Impacto** (madeira, borda arredondada: a versão comum) ou **Cortante** (borda afiada ou de metal, mais cara). O **de caça**, mais pesado, voa reto e baixo e não volta: troca alcance por dano.
 - **O bumerangue de retorno.** Voa em curva e, se errar, volta à mão no mesmo número de Ticks que levou para ir; até a Efetiva, a ida leva 0 Ticks e a volta também, porque a arma está na mão ao fim do Golpe. Pegar o de retorno **Cortante** de volta pede **Destreza + Arremesso, Dificuldade Média (10)**; se falhar, ele cai a 1 ou 2 m de você. O de retorno de Impacto volta à mão sem teste.
@@ -252,7 +251,7 @@ A **Penalidade** incide nas ações físicas. O efeito da armadura no **Quase-Ac
 
 O escudo não absorve. Quando usado, dá um **bônus de Defesa** que ajuda a *não* ser acertado. Cada escudo tem **um valor de Defesa** que entra no seu **Bloqueio**, como a Defesa de uma arma. A **Penalidade** incide nas outras ações físicas, como esquiva, e **nunca** no bloqueio do próprio escudo.
 
-Contra **projéteis rápidos** (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso), o escudo é a *única* forma de bloquear. A exceção é a Plumbata: como é lançada à mão, também se bloqueia com a arma. Veja *Projéteis rápidos: só Esquiva ou escudo* em [Combate](/regras/combate).
+Contra **projéteis rápidos** (flecha, virote, bala de funda, sopro de zarabatana), o escudo é a *única* forma de bloquear. O que é lançado com a mão também se bloqueia com a arma. Veja *Projéteis rápidos: só Esquiva ou escudo* em [Combate](/regras/combate).
 
 Para bloquear com o escudo, só vale um escudo **hábil** (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio). Você também precisa estar **apto** a manejá-lo. Sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso. O **pavês** é o extremo oposto, a parede portátil do besteiro.
 

@@ -740,7 +740,7 @@ pub fn EquipmentPage(base: String, equipment: Equipment) -> impl IntoView {
         </p>
         <p class="muted">
             "Contra " <strong>"projéteis rápidos"</strong>
-            " (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso) ele é a " <em>"única"</em>
+            " (flecha, virote, bala de funda, sopro de zarabatana) ele é a " <em>"única"</em>
             " forma de bloquear: só quem tem um escudo " <strong>"hábil"</strong>
             " (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio) e está " <strong>"apto"</strong>
             " a manejá-lo bloqueia; sem isso, resta a Esquiva."
