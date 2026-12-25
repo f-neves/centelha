@@ -818,6 +818,70 @@ proptest! {
         prop_assert_eq!(crosses(&walls, &line), exact);
     }
 
+    /// A secreta fechada e o muro comum no lugar dela: com as mesmas ordens do Mestre, na peça de jogador, no aliado que
+    /// mostra as intenções e no que não mostra, o grupo recebe o mesmo, Tick após Tick.
+    #[test]
+    fn the_secret_and_the_wall_in_two_worlds(
+        starts in prop::array::uniform3((any::<bool>(), 60..430_i32, 60..240_i32)),
+        ticks in prop::collection::vec(
+            prop::collection::vec(
+                (0..3_usize, prop::collection::vec((40..960_i32, 40..960_i32), 0..4), 50..=250_i32, any::<bool>()),
+                0..4,
+            ),
+            1..6,
+        ),
+    ) {
+        let world = |door: &str| {
+            let text = format!(
+                r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+                "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+                "muros": [{{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true}},
+                    {{"de": [500, 400], "ate": [500, 500], "espessura": 10, {door}}},
+                    {{"de": [500, 500], "ate": [500, 1000], "espessura": 10, "tapa": true}}], "beiras": []}}"#
+            );
+            let map = Map::from_json(&text).unwrap_or_else(|e| bad(&e.to_string()));
+            let pieces: Vec<(u32, Piece)> = [(1, ME, 0), (3, Owner::Master, 1), (4, Owner::Master, 2)]
+                .iter()
+                .zip(&starts)
+                .map(|(&(id, owner, row), &(right, x, y))| {
+                    (id, body(if right { x + 510 } else { x }, y + row * 330, owner))
+                })
+                .collect();
+            let mut t = Table::on(map, Mode::Pgr, &pieces, &[]);
+            for (piece, shows_intents) in [(3, true), (4, false)] {
+                t.act(&Intent::Ally { piece, shows_intents });
+            }
+            t
+        };
+        let mut worlds = [
+            world(r#""tipo": "porta", "estado": "fechada", "secreta": true, "quem_abre": "todos""#),
+            world(r#""tapa": true"#),
+        ]
+        .map(|t| {
+            let view = t.view(None);
+            (t, view)
+        });
+        prop_assert_eq!(&worlds[0].1, &worlds[1].1);
+        for orders in &ticks {
+            let given = orders.iter().map(|(who, path, speed, straight)| {
+                let order = match path.first() {
+                    Some(&(x, y)) if *straight => go(x, y, *speed),
+                    _ => along(path, *speed),
+                };
+                Intent::Order { piece: [1, 3, 4][*who], order }
+            });
+            for intent in given.chain([Intent::CloseTick]) {
+                let [a, b] = worlds.each_mut().map(|(t, view)| {
+                    let events = t.act(&intent);
+                    let (batch, new) = filter(Some(view), &t.board, &t.map, Audience::Players, &events);
+                    view.clone_from(&new);
+                    (batch, new)
+                });
+                prop_assert_eq!(a, b);
+            }
+        }
+    }
+
     /// O Mestre manda a peça do jogador atrás de uma escondida, no mesmo lugar nos dois mundos, que no A fica parada e no B
     /// anda: o que o grupo recebe é igual, Tick após Tick. Se a ordem seguisse, a peça iria aonde a escondida foi.
     #[test]
