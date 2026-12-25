@@ -77,7 +77,8 @@ fn along(path: Vec<Point>, speed: i32) -> Order {
     }
 }
 
-/// A conta para o Mestre, conferida com a do jogador pela vista.
+/// A conta para o Mestre, conferida com a do jogador pela vista. Elas batem em todas as cenas que passam por aqui; com
+/// a peça no vão de uma secreta não revelada, não (`the_piece_in_the_gap_of_the_unseen_secret`).
 fn both(b: &Board, m: &Map, order: &Order) -> Option<Stretch> {
     let ours = stretch(b, m, 1, order);
     let view = project(b, m, Audience::Players, None);
@@ -431,4 +432,76 @@ fn the_open_secret_bars_as_a_wall() {
     must(&mut b, &m, &Intent::Order { piece: 1, order });
     must(&mut b, &m, &Intent::CloseTick);
     assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(stop));
+}
+
+/// A peça do jogador posta no vão de uma secreta não revelada, aberta ou fechada de novo: o Mestre e o Tick a deixam
+/// sair do vão, e a prévia do jogador, que vê ali um muro, diz que ela fica parada: a divergência aceita. A pé ela não
+/// chega ao vão: a recusa é a mesma do muro de verdade.
+#[test]
+fn the_piece_in_the_gap_of_the_unseen_secret() {
+    let solid = |y: i32, to: i32| {
+        format!(r#"{{"de": [500, {y}], "ate": [500, {to}], "espessura": 10, "tapa": true}}"#)
+    };
+    let secret = r#"{"de": [500, 40], "ate": [500, 160], "espessura": 10, "tipo": "porta", "estado": "fechada",
+        "secreta": true, "quem_abre": "todos"}"#;
+    let with = |gap: &str| {
+        map_with(
+            "",
+            &[&solid(0, 40), gap, &solid(160, 1000)]
+                .map(String::from)
+                .join(","),
+        )
+    };
+    let m = with(secret);
+    let act = |action| Intent::Door {
+        piece: None,
+        wall: 1,
+        action,
+    };
+    let (gap, out) = (p(500, 100), p(300, 100));
+    let ready = |closed: bool, x: i32| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        must(&mut b, &m, &act(DoorAction::Open));
+        let body = piece(x, 100, Owner::Player(7));
+        must(&mut b, &m, &Intent::Place { piece: 1, body });
+        if closed {
+            must(&mut b, &m, &act(DoorAction::Close));
+        }
+        assert!(b.doors().all().iter().all(|d| !d.revealed), "{closed} {x}");
+        b
+    };
+    let walk = Intent::Move {
+        piece: 1,
+        route: vec![out, gap],
+        expect: out,
+    };
+    let wall = with(&solid(40, 160));
+    let mut plain = Board::new(&wall, Mode::Pgr);
+    let body = piece(300, 100, Owner::Player(7));
+    must(&mut plain, &wall, &Intent::Place { piece: 1, body });
+    let refused = validate(&plain, &wall, Role::Player(7), &walk);
+    assert!(refused.is_err(), "{refused:?}");
+    for closed in [false, true] {
+        let mut b = ready(closed, 500);
+        let rolls = vec![(1, 12, 3)];
+        must(&mut b, &m, &Intent::Initiative { rolls });
+        let order = along(vec![out], 250);
+        let split = |now: &[Point], rest: &[Point]| {
+            Some(Stretch {
+                now: now.to_vec(),
+                rest: rest.to_vec(),
+            })
+        };
+        assert_eq!(stretch(&b, &m, 1, &order), split(&[gap, out], &[]));
+        let view = project(&b, &m, Audience::Players, None);
+        let players = b.doors().players_map(&m).0;
+        let theirs = seen_stretch(&view, &players, 1, &order);
+        assert_eq!(theirs, split(&[gap], &[gap, out]));
+        must(&mut b, &m, &Intent::Order { piece: 1, order });
+        must(&mut b, &m, &Intent::CloseTick);
+        assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(out));
+
+        let b = ready(closed, 300);
+        assert_eq!(validate(&b, &m, Role::Player(7), &walk), refused);
+    }
 }
