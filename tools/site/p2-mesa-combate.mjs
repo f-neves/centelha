@@ -291,7 +291,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return page;
   };
   const frame = (page) => ev(page, 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
+  // o tabuleiro já desenhado no tamanho que ele tem na página: antes disso, a conta de onde cada coisa está na tela é a de
+  // outro tamanho, e o clique cai fora
+  const DRAWN = "(() => { const c = document.getElementById('mesa-tela'), r = c.getBoundingClientRect(); return r.height > 0 && Math.abs(c.width / c.height - r.width / r.height) < 0.01; })()";
   const point = async (page, expr) => {
+    if (!(await until(page, DRAWN))) problem(`o tabuleiro não chegou ao tamanho dele: ${JSON.stringify(await ev(page, "(() => { const c = document.getElementById('mesa-tela'), r = c.getBoundingClientRect(); return [c.width, c.height, r.width, r.height]; })()"))}`);
     const box = await ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
     const at = JSON.parse(await ev(page, expr));
     if (!at || at[0] < 4 || at[1] < 4 || at[0] > box.w - 4 || at[1] > box.h - 4) return null;
@@ -310,8 +314,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await frame(page);
   };
-  // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar: ele já se
-  // perdeu duas vezes no CI ("escolheu null"), sem causa achada
+  // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar
   const watchPointer = (page) => ev(page, `(() => {
     if (window.__ponteiro) { window.__ponteiro.length = 0; return true; }
     const seen = window.__ponteiro = [];

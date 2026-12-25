@@ -131,7 +131,8 @@ fn arts_match_typescript() {
         rules: centelha_data::load_rules(&content).unwrap(),
         effects: centelha_data::load_effects(&content).unwrap(),
     };
-    let r = common::read_reference("arts.json");
+    let mut r = common::read_reference("arts.json");
+    common::apply_approved_sheet_rules(&mut r, &common::approved_changes(), "arts");
     let cases = r["cases"].as_array().unwrap();
     assert_eq!(cases.len() as u64, r["count"].as_u64().unwrap());
     let mut fields = 0;

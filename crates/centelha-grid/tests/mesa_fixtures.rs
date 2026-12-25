@@ -19,7 +19,7 @@ use centelha_grid::board::{
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
 };
-use centelha_grid::door::DoorAction;
+use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
@@ -1046,6 +1046,94 @@ fn declared(s: &mut Scene) {
         Value::from("não dá para parar em cima de um aliado")
     );
     s.intent("rota-pela-aliada", "jogador:7", &back(100), None);
+    door_in_the_fight(s);
+}
+
+/// Os passos 63 em diante: a porta na luta. A 1, livre outra vez e ao lado da porta comum, aberta, com ordem de andar: com
+/// a 3 no vão, a porta recusa; sem ela, a 1 para e começa a fechá-la, na mesma intenção. A porta muda no segundo fechamento.
+/// Depois, a 2 vai de longe abri-la.
+fn door_in_the_fight(s: &mut Scene) {
+    let board = |s: &Scene| Board::decode(&s.now()).unwrap_or_else(|e| bad(&format!("{e}")));
+    let state = |s: &Scene| board(s).doors().get(1).map(|d| d.state);
+    let put = |piece, x, y| Intent::Reposition { piece, to: p(x, y) };
+    s.intent(
+        "fechar-ate-a-1-ficar-livre",
+        "mestre",
+        &Intent::CloseTick,
+        None,
+    );
+    while board(s).clock().phase(1) != Some(TimingPhase::Idle) {
+        s.intent(
+            "fechar-ate-a-1-ficar-livre",
+            "mestre",
+            &Intent::CloseTick,
+            None,
+        );
+    }
+    assert_eq!(state(s), Some(DoorState::Open));
+    s.intent("por-a-1-junto-da-porta", "mestre", &put(1, 440, 450), None);
+    s.intent("por-a-3-no-vao", "mestre", &put(3, 500, 450), None);
+    let order = Order::GoAlong {
+        path: vec![p(300, 450)],
+        speed: 100,
+        jump: false,
+    };
+    s.intent(
+        "andar-antes-da-porta",
+        "jogador:7",
+        &Intent::Order { piece: 1, order },
+        None,
+    );
+    let shut = Intent::Door {
+        piece: Some(1),
+        wall: 1,
+        action: DoorAction::Close,
+    };
+    s.intent(
+        "porta-com-a-3-no-vao",
+        "jogador:7",
+        &shut,
+        Some("vao_ocupado"),
+    );
+    s.intent("tirar-a-3-do-vao", "mestre", &put(3, 700, 450), None);
+    let r = s.intent("fechar-a-porta-na-luta", "jogador:7", &shut, None);
+    assert_eq!(r["eventos"][0]["tipo"], Value::from("ordem"));
+    assert_eq!(r["eventos"][1]["tipo"], Value::from("relogio"));
+    let r = s.intent(
+        "fechar-no-preparo-da-porta",
+        "mestre",
+        &Intent::CloseTick,
+        None,
+    );
+    assert_eq!(r["eventos"][0].get("portas"), None);
+    let r = s.intent(
+        "fechar-na-acao-da-porta",
+        "mestre",
+        &Intent::CloseTick,
+        None,
+    );
+    assert!(r["eventos"][0].get("portas").is_some());
+    assert_eq!(state(s), Some(DoorState::Closed));
+    s.intent("por-a-2-longe-da-porta", "mestre", &put(2, 420, 200), None);
+    let order = Order::Use {
+        wall: 1,
+        what: DoorUse::Open,
+        path: vec![p(420, 390)],
+        speed: 250,
+    };
+    s.intent(
+        "ir-abrir-a-porta",
+        "mestre",
+        &Intent::Order { piece: 2, order },
+        None,
+    );
+    let r = s.intent(
+        "fechar-na-chegada-a-porta",
+        "mestre",
+        &Intent::CloseTick,
+        None,
+    );
+    assert_eq!(r["eventos"][0]["usam"], Value::from(vec![2]));
 }
 
 /// As leituras recusadas, contra o instantâneo do passo 4 do cenário (as três peças postas).
