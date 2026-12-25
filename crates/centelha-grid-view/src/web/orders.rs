@@ -1,6 +1,6 @@
-//! As ordens das peças por cima do tabuleiro (tarefa 145): a linha tracejada de por onde cada uma quer ir, e, encostado na
-//! peça escolhida, sob o ponteiro ou com o foco do teclado, o botão de parar, ou o que ela vai fazer, para quem não pode
-//! pará-la. As duas telas do combate usam.
+//! As ordens das peças por cima do tabuleiro (tarefa 145): a linha tracejada de por onde cada uma quer ir, e,
+//! encostado na peça escolhida, sob o ponteiro ou com o foco do teclado, o botão de parar, ou o que ela vai fazer,
+//! para quem não pode pará-la. As duas telas do combate usam.
 //!
 //! Fica numa camada própria do palco: a dos rótulos é escondida do leitor de tela, e aqui há botões.
 

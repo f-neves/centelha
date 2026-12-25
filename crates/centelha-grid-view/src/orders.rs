@@ -1,8 +1,8 @@
-//! As ordens de movimento que as peças do combate ainda têm (tarefa 145): o que a tela do Mestre e a do jogador mostram em
-//! cada peça, e a ordem de parar. Quem desenha é o `web::orders`.
+//! As ordens de movimento que as peças do combate ainda têm (tarefa 145): o que a tela do Mestre e a do jogador
+//! mostram em cada peça, e a ordem de parar. Quem desenha é o `web::orders`.
 //!
-//! Saem todas do `Board` da tela. O do jogador vem da vista do grupo, que já não traz a ordem de quem ele não vê, nem a que
-//! mira uma peça fora da vista.
+//! Saem todas do `Board` da tela. O do jogador vem da vista do grupo, que já não traz a ordem de quem ele não vê, nem
+//! a que mira uma peça fora da vista.
 
 use centelha_grid::Point;
 use centelha_grid::board::{Board, Intent};
@@ -112,9 +112,9 @@ impl Area {
 /// Quanto o botão entra na peça: sem fresta entre os dois, o ponteiro vai de um ao outro sem passar pelo chão.
 const TOUCH: f64 = 3.0;
 
-/// Onde pôr o botão de tamanho `size`, encostado na peça que ocupa `piece`, dentro do tabuleiro `stage`: o primeiro lugar
-/// que não cobre peça nem outro botão (`busy`), de preferência também nenhum nome (`names`). Tenta a direita, a esquerda,
-/// embaixo, em cima e os cantos; sem lugar livre, fica o que cobre menos.
+/// Onde pôr o botão de tamanho `size`, encostado na peça que ocupa `piece`, dentro do tabuleiro `stage`: o primeiro
+/// lugar que não cobre peça nem outro botão (`busy`), de preferência também nenhum nome (`names`). Tenta a direita, a
+/// esquerda, embaixo, em cima e os cantos; sem lugar livre, fica o que cobre menos.
 pub fn beside(
     piece: &Area,
     size: (f64, f64),
