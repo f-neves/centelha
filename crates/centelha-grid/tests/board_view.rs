@@ -2612,7 +2612,7 @@ fn crowd(m: &Map, hidden: usize) -> Board {
     b
 }
 
-/// O fechamento do Tick cabe no limite do banco (256 eventos): com 255 `esbarrou`, saem todos; com mais, ficam 254 e a
+/// O fechamento do Tick cabe no limite dele (256 eventos): com 255 `esbarrou`, saem todos; com mais, ficam 254 e a
 /// conta dos outros, primeiro os da peça de jogador. O grupo não distingue o Tick cortado do mesmo Tick sem nenhuma
 /// escondida: a narração, o lote e a vista são os mesmos.
 #[test]

@@ -1699,8 +1699,8 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
     all
 }
 
-/// O máximo de eventos do fechamento do Tick, contando o `tick`. O banco recusa a intenção que passa do limite dele, e
-/// aí o Tick não fecharia.
+/// O máximo de eventos do fechamento do Tick, contando o `tick`. O limite é deste fechamento, e quem corta é o motor; o
+/// do banco é de 1.100 por intenção, e um Tick cheio poderia passar dele e não fecharia.
 const CLOSE_EVENTS_MAX: usize = 256;
 
 /// Os `esbarrou` que cabem em `room` eventos. Se todos cabem, são eles, sem mudar nada. Se não, saem na mesma ordem os
