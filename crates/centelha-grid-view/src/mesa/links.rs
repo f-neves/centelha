@@ -38,7 +38,7 @@ pub struct Row {
     pub because: bool,
     /// O que a linha mostra ao abrir, um esbarrão por linha (nada: a frase já diz tudo).
     pub more: Vec<String>,
-    /// Os eventos da linha igual do Tick de antes, que esta substitui ([`super::repeat`]).
+    /// Os eventos da linha igual do Tick de antes, que esta substitui.
     pub joins: Vec<u64>,
 }
 
@@ -175,7 +175,7 @@ impl Table {
 
     /// As linhas do registro dos eventos `fresh`, que a tela já tem: uma por evento, menos nos esbarrões de um Tick,
     /// que saem numa linha por peça de jogador e depois numa só para todas as do Mestre. A igual à do Tick de antes a
-    /// substitui ([`super::repeat`]).
+    /// substitui.
     pub fn rows(&self, fresh: &[Event]) -> Vec<Row> {
         let mut rows = Vec::new();
         let mut rest = fresh;
