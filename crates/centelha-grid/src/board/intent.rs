@@ -16,19 +16,20 @@ use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::view::{Audience, Seen, seen_among, seen_now};
+use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace,
     capped, entry, step,
 };
 use crate::door::{
-    DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, reaches_opening, touch_reach,
+    DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, reaches_opening, sees_opening,
+    touch_reach,
 };
 use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
 use crate::low::{fits, over_walls};
-use crate::map::{DoorState, Map, Opening, OpeningKind};
+use crate::map::{DoorState, Map, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{Body, Field, Order, TickOutcome, passed_points, split_path, swarm_walk};
@@ -530,6 +531,8 @@ pub enum Refusal {
     AlreadyAlly,
     /// O NPC não é aliado.
     NotAlly,
+    /// Há uma peça no vão da porta que se quer fechar, e o grupo a vê.
+    InGap,
 }
 
 impl fmt::Display for Refusal {
@@ -576,6 +579,7 @@ impl fmt::Display for Refusal {
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
                 Self::AlreadyAlly => "a peça já é aliada assim",
                 Self::NotAlly => "a peça não é aliada",
+                Self::InGap => "há alguém no vão da porta",
                 _ => "o combate chegou ao fim da numeração",
             }),
         }
@@ -660,31 +664,37 @@ fn silent(board: &Board, map: &Map, piece: u32) -> bool {
 /// O evento do relógio no estado. Quem está numa porta secreta que o grupo não conhece não age fora de hora, porque a
 /// dívida correria noutro Tick, e a desistência dela não fica marcada.
 ///
-/// A ação na porta, que o relógio recusa a quem a declara, começa aqui para a peça livre que já está ao alcance dela. A
-/// peça com ordem de andar não a começa: antes vem a ordem de parar, e assim, numa secreta, o grupo vê só essa.
+/// A ação na porta, que o relógio recusa a quem a declara, começa aqui para a peça livre que já está ao alcance dela. Ela
+/// tira a ordem que a peça ainda tenha: é a que o grupo não vê ([`hides_order`]), porque antes da ação vem a de parar para
+/// as outras. A de parar fica, e assim, numa secreta, o grupo vê só essa.
 fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
     if let ClockEvent::Declare { piece, action } = event
         && let ActionKind::Door { wall, what } = action.kind
     {
         let fits = action.timing == what.timing()
             && board.clock.phase(piece) == Some(TimingPhase::Idle)
-            && board.orders.get(piece).is_none_or(halts)
             && may_use(board, map, piece, wall)
             && board
                 .pieces
                 .get(piece)
                 .is_some_and(|p| touches(board, map, piece, p, wall));
         let silent = board.doors.unknown(map, wall);
-        return fits && board.clock.start(piece, action, silent);
+        let starts = fits && board.clock.start(piece, action, silent);
+        if starts && !board.orders.get(piece).is_none_or(halts) {
+            board.orders.remove(piece);
+        }
+        return starts;
     }
     let quiet = match event {
         ClockEvent::OffBeat { piece, .. } if silent(board, map, piece) => return false,
         ClockEvent::GiveUp { piece } => silent(board, map, piece).then_some(piece),
         _ => None,
     };
+    let gave_up = |piece| board.clock.piece(piece).and_then(|t| t.gave_up_at);
+    let before = quiet.and_then(gave_up);
     let fits = board.clock.apply(event).is_ok();
     if let Some(piece) = quiet.filter(|_| fits) {
-        board.clock.forget_gave_up(piece);
+        board.clock.forget_gave_up(piece, before);
     }
     fits
 }
@@ -1233,6 +1243,122 @@ fn cm(cost: u64) -> Result<i32, Refusal> {
     i32::try_from(cost.div_ceil(1000)).map_err(|_| Refusal::TooLong)
 }
 
+/// O muro que a intenção diz, no número do mapa do Mestre. O jogador fala no número do muro do mapa dos jogadores, o da
+/// vista (ADR 0018, item 11); o Mestre, no do mapa dele. O muro dos jogadores sobre uma secreta escondida não é abertura,
+/// como o muro comum.
+fn asked_wall(board: &Board, map: &Map, role: Role, wall: usize) -> Result<usize, Refusal> {
+    if role == Role::Master {
+        return Ok(wall);
+    }
+    let (players, origin) = board.doors.players_map(map);
+    let opening = players.openings().iter().any(|o| o.wall() == wall);
+    match origin.get(wall).map(Vec::as_slice) {
+        Some(&[w]) if opening => Ok(w),
+        _ => Err(Refusal::Door(DoorRefusal::NotAnOpening)),
+    }
+}
+
+/// Quem vê o vão de uma porta que se abre: as peças de jogador e os aliados, escondidos ou não (ADR 0018, item 14).
+fn watchers(board: &Board, ground: &Ground) -> Vec<Viewer> {
+    board
+        .pieces
+        .iter()
+        .filter(|&(&id, p)| matches!(p.owner, Owner::Player(_)) || board.allies.contains(id))
+        .map(|(_, p)| viewer(ground, p))
+        .collect()
+}
+
+/// A peça na luta usa a porta (a ordem de usar `order`, ou o gesto da porta, com a ordem sem caminho). Livre e já ao
+/// alcance, ela começa a ação agora; se tinha ordem de andar, antes vem a de parar. Senão, fica com a ordem, que o
+/// fechamento do Tick cumpre.
+///
+/// As recusas da porta vêm como no gesto fora da luta: primeiro as que não leem o estado dela, e a que lê (já aberta, já
+/// fechada) só de quem a alcança. Quem vai fechá-la já é avisado da peça no vão que a seguraria ([`holds`]); de longe, não,
+/// porque ela pode sair antes.
+fn use_order(
+    board: &Board,
+    map: &Map,
+    role: Role,
+    (piece, order): (u32, &Order),
+    group: &dyn Fn() -> Seen,
+) -> Result<Vec<EventKind>, Refusal> {
+    let p = own(board, role, piece)?;
+    let Order::Use {
+        wall,
+        what,
+        path,
+        speed,
+    } = order
+    else {
+        return Err(Refusal::BadOrder);
+    };
+    let (what, speed) = (*what, *speed);
+    let phase = board
+        .clock
+        .phase(piece)
+        .ok_or(Refusal::Clock(ClockRefusal::UnknownPiece))?;
+    if !order_fits(piece, order, &board.pieces) {
+        return Err(Refusal::BadOrder);
+    }
+    let wall = asked_wall(board, map, role, *wall)?;
+    if !may_use(board, map, piece, wall) {
+        return Err(Refusal::Door(DoorRefusal::NotAnOpening));
+    }
+    let masters = |o: &Opening| o.wall() == wall && o.opener() == Opener::Master;
+    if is_player(board, piece) && map.openings().iter().any(masters) {
+        return Err(Refusal::Door(DoorRefusal::MasterOpens));
+    }
+    board
+        .clock
+        .move_cap(piece, Some(&p.pace))
+        .map_err(Refusal::Move)?;
+    let ordered = |order| EventKind::Ordered { piece, order };
+    if touches(board, map, piece, p, wall) {
+        if is_done(&board.doors, wall, what) {
+            return Err(Refusal::Door(match what.state() {
+                DoorState::Open => DoorRefusal::AlreadyOpen,
+                DoorState::Closed => DoorRefusal::AlreadyClosed,
+            }));
+        }
+        if phase == TimingPhase::Idle {
+            if what.state() == DoorState::Closed {
+                let gap = in_gap(board, map, wall);
+                if holds(board, piece, &gap, || !group().pieces.is_disjoint(&gap)) {
+                    return Err(Refusal::InGap);
+                }
+            }
+            let stop = ordered(Order::GoAlong {
+                path: Vec::new(),
+                speed,
+                jump: false,
+            });
+            let action = Action {
+                timing: what.timing(),
+                kind: ActionKind::Door { wall, what },
+            };
+            let start = EventKind::Clock(ClockEvent::Declare { piece, action });
+            let halted = board.orders.get(piece).is_none_or(halts);
+            // a parada do que o grupo não via contaria que havia uma ordem: a ação a tira sem dizer
+            return Ok(if halted || hides_order(board, map, piece) {
+                vec![start]
+            } else {
+                vec![stop, start]
+            });
+        }
+    }
+    Ok(vec![ordered(Order::Use {
+        wall,
+        what,
+        path: path.clone(),
+        speed,
+    })])
+}
+
+/// A porta do muro `wall` já está como `what` a deixaria.
+fn is_done(doors: &Doors, wall: usize, what: DoorUse) -> bool {
+    doors.get(wall).is_some_and(|d| d.state == what.state())
+}
+
 fn door(
     board: &Board,
     map: &Map,
@@ -1252,26 +1378,8 @@ fn door(
             (actor, Some(p))
         }
     };
-    // o jogador fala no número do muro do mapa dos jogadores, o da vista (ADR 0018, item 11); o Mestre, no do
-    // mapa dele. O muro dos jogadores sobre uma secreta escondida não é abertura, como o muro comum
-    let wall = match role {
-        Role::Master => wall,
-        Role::Player(_) => {
-            let (players, origin) = board.doors.players_map(map);
-            let opening = players.openings().iter().any(|o| o.wall() == wall);
-            match origin.get(wall).map(Vec::as_slice) {
-                Some(&[w]) if opening => w,
-                _ => return Err(Refusal::Door(DoorRefusal::NotAnOpening)),
-            }
-        }
-    };
-    // quem vê o vão: as peças de jogador e os aliados, escondidos ou não (ADR 0018, item 14)
-    let watchers: Vec<Viewer> = board
-        .pieces
-        .iter()
-        .filter(|&(&id, p)| matches!(p.owner, Owner::Player(_)) || board.allies.contains(id))
-        .map(|(_, p)| viewer(ground, p))
-        .collect();
+    let wall = asked_wall(board, map, role, wall)?;
+    let watchers = watchers(board, ground);
     // primeiro a recusa da porta que não lê o estado, depois o alcance, e só então a que lê (já aberta, já fechada):
     // para o jogador, a secreta escondida recusa como o muro, e a porta longe dele não diz se está aberta (ADR 0018,
     // item 11)
@@ -1596,41 +1704,70 @@ pub(crate) fn validate_with(
             piece,
             wall,
             action,
-        } => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
+        } => {
+            let what = match action {
+                DoorAction::Open => Some(DoorUse::Open),
+                DoorAction::Close => Some(DoorUse::Close),
+                DoorAction::Reveal => None,
+            };
+            // na luta, a porta gasta Ticks; a janela, e o Mestre pelo controle dele, não
+            let fights = |id: &u32| board.clock.phase(*id).is_some();
+            match (piece.filter(fights), what) {
+                (Some(id), Some(what)) if !is_window(board, map, role, *wall) => {
+                    let p = own(board, role, id)?;
+                    let order = Order::Use {
+                        wall: *wall,
+                        what,
+                        path: Vec::new(),
+                        speed: p.pace.movement_cm.clamp(0, REACH_MAX),
+                    };
+                    let kinds = use_order(board, map, role, (id, &order), group)?;
+                    let wall = asked_wall(board, map, role, *wall)?;
+                    if !touches(board, map, id, p, wall) {
+                        return Err(Refusal::Reach);
+                    }
+                    kinds
+                }
+                _ => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
+            }
+        }
         Intent::Initiative { rolls } => {
             master(role)?;
             vec![initiative(board, rolls)?]
         }
         Intent::Order { piece, order } => {
-            let p = own(board, role, *piece)?;
-            // a de usar ainda só se lê: o fechamento não a cumpre
             if matches!(order, Order::Use { .. }) {
-                return Err(Refusal::BadOrder);
+                use_order(board, map, role, (*piece, order), group)?
+            } else {
+                let p = own(board, role, *piece)?;
+                if board.clock.phase(*piece).is_none() {
+                    return Err(Refusal::Clock(ClockRefusal::UnknownPiece));
+                }
+                if !order_fits(*piece, order, &board.pieces) {
+                    return Err(Refusal::BadOrder);
+                }
+                // o jogador só mira o que o grupo vê: o alvo fora da vista recusa como o que não existe (ADR 0018,
+                // item 11)
+                if let (Role::Player(_), Some(t)) = (role, target(order))
+                    && !group().pieces.contains(&t)
+                {
+                    return Err(Refusal::BadOrder);
+                }
+                // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
+                if !halts(order) {
+                    board
+                        .clock
+                        .move_cap(*piece, Some(&p.pace))
+                        .map_err(Refusal::Move)?;
+                    if order.jump() && is_at_door(board, *piece) {
+                        return Err(Refusal::Move(MoveRefusal::Door));
+                    }
+                }
+                vec![EventKind::Ordered {
+                    piece: *piece,
+                    order: order.clone(),
+                }]
             }
-            if board.clock.phase(*piece).is_none() {
-                return Err(Refusal::Clock(ClockRefusal::UnknownPiece));
-            }
-            if !order_fits(*piece, order, &board.pieces) {
-                return Err(Refusal::BadOrder);
-            }
-            // o jogador só mira o que o grupo vê: o alvo fora da vista recusa como o que não existe (ADR 0018,
-            // item 11)
-            if let (Role::Player(_), Some(t)) = (role, target(order))
-                && !group().pieces.contains(&t)
-            {
-                return Err(Refusal::BadOrder);
-            }
-            // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
-            if !halts(order) {
-                board
-                    .clock
-                    .move_cap(*piece, Some(&p.pace))
-                    .map_err(Refusal::Move)?;
-            }
-            vec![EventKind::Ordered {
-                piece: *piece,
-                order: order.clone(),
-            }]
         }
         Intent::CloseTick => {
             master(role)?;
@@ -1870,6 +2007,13 @@ pub(super) fn may_use(board: &Board, map: &Map, piece: u32, wall: usize) -> bool
     is_door(map, wall) && !(is_player(board, piece) && board.doors.unknown(map, wall))
 }
 
+/// O muro que a intenção diz é uma janela, que se abre e se fecha na hora também na luta.
+fn is_window(board: &Board, map: &Map, role: Role, wall: usize) -> bool {
+    let window = |o: &Opening| o.kind() == OpeningKind::Window;
+    asked_wall(board, map, role, wall)
+        .is_ok_and(|w| map.openings().iter().any(|o| o.wall() == w && window(o)))
+}
+
 fn is_door(map: &Map, wall: usize) -> bool {
     let door = |o: &Opening| o.wall() == wall && o.kind() == OpeningKind::Door;
     map.openings().iter().any(door)
@@ -2051,8 +2195,18 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
         && target(o).is_none_or(|t| t != id && pieces.contains(t))
 }
 
-/// A ordem com o passo que a peça livre tem: no máximo o Deslocamento de Batalha.
+/// A peça abre ou fecha uma porta, no Preparo ou no Tick da Ação.
+fn is_at_door(board: &Board, id: u32) -> bool {
+    let action = board.clock.action(id);
+    action.is_some_and(|a| matches!(a.kind, ActionKind::Door { .. }))
+}
+
+/// A ordem com o passo que a peça livre tem: no máximo o Deslocamento de Batalha. Quem está numa porta não salta, nem com
+/// o passo que pagou: a ordem anda, e o salto dela não conta neste Tick.
 fn paced(board: &Board, id: u32, o: &Order) -> Order {
+    if is_at_door(board, id) {
+        return o.clone().grounded();
+    }
     let free = board.clock.phase(id) == Some(TimingPhase::Idle);
     match board.pieces.get(id) {
         Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
@@ -2127,9 +2281,32 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         ground: Some(ground),
     };
     let out = step(&mut clock, &bodies, &orders, field, &paces);
+    let turned = doors_turned(board, (map, ground), &out.tick);
+    let mut users = Vec::new();
     let going: Vec<Going> = orders
         .iter()
-        .filter_map(|(&id, o)| goes_on(board, (id, o), &out.tick, field))
+        .filter_map(|(&id, o)| {
+            let goes = || goes_on(board, (id, o), &out.tick, field);
+            match arrived(board, map, (id, o), &out.tick, (&clock, &turned)) {
+                Arrival::Not => goes(),
+                Arrival::Done => None,
+                Arrival::Starts => {
+                    users.push(id);
+                    None
+                }
+                // o último ponto fica, mesmo já passado: sem ele, a ordem acabaria
+                Arrival::Waits => goes().or_else(|| {
+                    let len = match o {
+                        Order::Use { path, .. } => path.len(),
+                        _ => 0,
+                    };
+                    Some(Going::Same {
+                        piece: id,
+                        passed: u32::try_from(len.saturating_sub(1)).unwrap_or(u32::MAX),
+                    })
+                }),
+            }
+        })
         .collect();
     let paths = if board.pieces.len() > TICK_PATHS_MAX {
         Vec::new()
@@ -2150,7 +2327,8 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         more: TickMore {
             going,
             paths,
-            ..TickMore::default()
+            users,
+            ..turned
         },
     };
     let lost = lost_after(board, map, std::slice::from_ref(&closed), before);
@@ -2174,6 +2352,132 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         is_player(board, id)
     }));
     all
+}
+
+/// O que a chegada à porta faz com a ordem de usar, no fechamento do Tick.
+enum Arrival {
+    /// Não é a de usar, ou a peça não alcança a porta, ou saltou.
+    Not,
+    /// A porta já está como ela queria: a ordem acaba, sem gastar Ticks.
+    Done,
+    /// Fica livre no Tick seguinte: a ordem acaba, e a ação começa no Tick seguinte.
+    Starts,
+    /// Não fica: guarda a ordem.
+    Waits,
+}
+
+/// A chegada da peça `id`, com a ordem `order`, de onde ela terminou o Tick. `next` é o
+/// relógio no Tick seguinte, em que a ação começaria, e `turned`, as portas que mudaram neste.
+fn arrived(
+    board: &Board,
+    map: &Map,
+    (id, order): (u32, &Order),
+    out: &TickOutcome,
+    (next, turned): (&Clock, &TickMore),
+) -> Arrival {
+    let (Order::Use { wall, what, .. }, Some(p)) = (order, board.pieces.get(id)) else {
+        return Arrival::Not;
+    };
+    let pos = out.positions.get(&id).copied().unwrap_or(p.pos);
+    if out.drops.contains_key(&id) || !touches(board, map, id, &Piece { pos, ..*p }, *wall) {
+        return Arrival::Not;
+    }
+    let state = match turned.doors.iter().find(|d| d.0 == *wall) {
+        Some(d) => Some(d.1),
+        None => board.doors.get(*wall).map(|d| d.state),
+    };
+    if state == Some(what.state()) {
+        Arrival::Done
+    } else if next.phase(id) == Some(TimingPhase::Idle) {
+        Arrival::Starts
+    } else {
+        Arrival::Waits
+    }
+}
+
+/// As portas que mudam no fechamento do Tick, com o barulho e a peça no vão: as de quem está no Tick da Ação, depois de
+/// todos andarem. A que já está como a peça queria não muda.
+///
+/// **Ao fechar,** a peça no vão, de onde terminou, segura a porta aberta ([`holds`]). A que o grupo não vê não segura a
+/// de quem ele acompanha: a porta se fecha, e só o Mestre fica sabendo.
+fn doors_turned(board: &Board, (map, ground): (&Map, &Ground), tick: &TickOutcome) -> TickMore {
+    let mut more = TickMore::default();
+    let mut acting: BTreeMap<usize, Vec<(u32, DoorUse)>> = BTreeMap::new();
+    for (id, wall, what) in board.clock.at_doors() {
+        let now = matches!(board.clock.phase(id), Some(TimingPhase::Blow(_)));
+        if now && !is_done(&board.doors, wall, what) {
+            acting.entry(wall).or_default().push((id, what));
+        }
+    }
+    if acting.is_empty() {
+        return more;
+    }
+    let mut after = board.clone();
+    for (&id, &at) in &tick.positions {
+        if let Some(p) = after.pieces.get_mut(id) {
+            p.pos = at;
+        }
+    }
+    // quem age quer a mesma coisa em cada porta: a que pedia o estado de agora já saiu
+    let shut = |wall: usize| board.doors.get(wall).map(|d| d.state) == Some(DoorState::Closed);
+    let gaps: BTreeMap<usize, BTreeSet<u32>> = acting
+        .keys()
+        .filter(|&&wall| !shut(wall))
+        .map(|&wall| (wall, in_gap(&after, map, wall)))
+        .collect();
+    let all: BTreeSet<u32> = gaps.values().flatten().copied().collect();
+    let seen = if all.is_empty() {
+        BTreeSet::new()
+    } else {
+        seen_among(&after, map, Audience::Players, &all)
+    };
+    let watchers = watchers(&after, ground);
+    for (wall, who) in acting {
+        let Some(gap) = gaps.get(&wall) else {
+            let revealed = board.doors.unknown(map, wall)
+                && sees_opening(map, &board.doors.states_for_group(map), &watchers, wall);
+            more.doors.push((wall, DoorState::Open, revealed));
+            continue;
+        };
+        let closing: Vec<(u32, DoorUse)> = who
+            .into_iter()
+            .filter(|&(id, _)| !holds(board, id, gap, || !seen.is_disjoint(gap)))
+            .collect();
+        if closing.is_empty() {
+            continue;
+        }
+        more.doors.push((wall, DoorState::Closed, false));
+        more.in_gap.extend(gap.first().map(|&id| (wall, id)));
+        // em ordem de peça: o barulho é da primeira que a fecha depressa
+        let slam = closing.iter().find(|(_, what)| *what == DoorUse::Slam);
+        more.noise.extend(slam.map(|&(id, _)| (wall, id)));
+    }
+    more
+}
+
+/// As peças sobre a linha da porta do muro `wall`: o corpo ocupa o lugar dela fechada. O enxame conta com 1 cm, seja qual
+/// for o raio do indivíduo: esse raio é do dono, e a vista dos outros não o traz ([`super::preview`]).
+fn in_gap(board: &Board, map: &Map, wall: usize) -> BTreeSet<u32> {
+    let Some(w) = map.walls().get(wall) else {
+        return BTreeSet::new();
+    };
+    let over = |p: &Piece| {
+        let radius = p.swarm.map_or(p.radius, |_| 1);
+        check_path(radius, &[p.pos, p.pos], &[*w], &[], &[]).is_err()
+    };
+    let pieces = board.pieces.iter();
+    pieces.filter(|(_, p)| over(p)).map(|(&id, _)| id).collect()
+}
+
+/// O grupo vê o que a peça `id` tenta: a de jogador, e o aliado que mostra as intenções.
+fn shows(board: &Board, id: u32) -> bool {
+    is_player(board, id) || board.allies.get(id) == Some(&true)
+}
+
+/// As peças do vão `gap` seguram a porta que a peça `id` fecha. Para a que o grupo acompanha ([`shows`]), só contam as que
+/// ele vê (`seen`), porque a porta que não se fechasse contaria a escondida. Para a outra do Mestre, contam todas.
+fn holds(board: &Board, id: u32, gap: &BTreeSet<u32>, seen: impl FnOnce() -> bool) -> bool {
+    !gap.is_empty() && (!shows(board, id) || seen())
 }
 
 /// Como a ordem `order` (com o passo que o fechamento usou) da peça `id` segue no Tick seguinte. `None` se acabou: a
@@ -2630,12 +2934,24 @@ pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyErro
 /// Quantos eventos um desfazer tira de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
 const UNDO_EVENTS_MAX: usize = CLOSE_EVENTS_MAX;
 
+/// `next` é o começo da ação na porta que vem com a ordem de parar `stop`, da mesma peça, na mesma intenção.
+pub fn starts_after(stop: &EventKind, next: &EventKind) -> bool {
+    match (stop, next) {
+        (
+            EventKind::Ordered { piece, order },
+            EventKind::Clock(ClockEvent::Declare { piece: who, action }),
+        ) => piece == who && halts(order) && matches!(action.kind, ActionKind::Door { .. }),
+        _ => false,
+    }
+}
+
 /// O Mestre desfaz o evento `seq`, que tem de ser o último que ainda vale (ADR 0017, item 8). `base` é o
 /// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve os eventos
 /// `desfeito` e o estado refeito sem o que se desfez. Puro.
 ///
 /// Com `until`, o último que ainda vale é ele, e saem de uma vez o `seq` e os que valem depois dele, se só o `seq` muda o
-/// estado: um `desfeito` por evento, do mais novo ao mais velho. O `seq` que está no `base` ou antes dá
+/// estado: um `desfeito` por evento, do mais novo ao mais velho. Vale também para a ordem de parar com a ação da porta que
+/// a mesma peça começou logo depois, que saem da mesma intenção. O `seq` que está no `base` ou antes dá
 /// [`Refusal::OlderBase`] antes das outras, para quem chama descer a um base mais antigo.
 pub fn undo(
     base: &Board,
@@ -2672,9 +2988,13 @@ pub fn undo(
     let gone = valid.get(at..).unwrap_or(&[]);
     let idle =
         |k: &EventKind| matches!(k, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. });
+    let first = log.iter().find(|e| e.seq == seq).map(|e| &e.kind);
+    let next = |e: &Event| Some(e.seq) == seq.checked_add(1);
+    let pair = |e: &Event| next(e) && first.is_some_and(|k| starts_after(k, &e.kind));
+    let with = |e: &Event| idle(&e.kind) || pair(e);
     if log
         .iter()
-        .any(|e| e.seq > seq && gone.binary_search(&e.seq).is_ok() && !idle(&e.kind))
+        .any(|e| e.seq > seq && gone.binary_search(&e.seq).is_ok() && !with(e))
     {
         return Err(Refusal::NotLast);
     }

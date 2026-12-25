@@ -1150,3 +1150,11 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | por que nenhum gesto sai agora | `held` | o que só recarregar resolve, já dito | `stuck` |
 | o estado da tela não bate com o do servidor | `APART` | a frase de quando o aviso volta | `OLD_PAGE_AGAIN` |
 | a versão no endereço do pacote | `PKG_VERSION_MARK` | o resumo do conteúdo dele | `digest` |
+
+## Os esbarrões juntos no registro (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a linha do registro (e o que ela abre) | `Row` (`more`) | as linhas de um lote de eventos | `Table::rows` |
+| os esbarrões de um fechamento de Tick | `TickBumps` | as linhas que esta substitui | `joins` |
+| o esbarrão igual do Tick de antes | `same_before` | o aviso que repete o de antes | `Notebook::repeats` |

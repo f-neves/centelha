@@ -384,13 +384,13 @@ impl Mesa {
         );
     }
 
-    /// O aviso vai ao registro, e as peças dele entram em `marks`.
+    /// O aviso vai ao registro, e as peças dele entram em `marks`. O que repete o do Tick de antes só as destaca.
     pub(super) fn notice(&mut self, n: &Notice, marks: &mut Vec<u32>) {
         if let Some((text, pieces)) = m::notice_line(&self.table, n) {
-            self.lines.push(Line {
-                text,
-                kind: LineKind::Notice,
-            });
+            let before = self.table.same_before(n.seq);
+            if !self.notes.book.repeats(n, before) {
+                self.lines.push(Line::new(text, LineKind::Notice));
+            }
             for p in pieces {
                 if !marks.contains(&p) {
                     marks.push(p);

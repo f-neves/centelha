@@ -15,10 +15,12 @@
 use std::future::Future;
 use std::pin::Pin;
 
+use std::cell::RefCell;
+
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay, undo,
-    validate,
+    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay,
+    starts_after, undo, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -38,6 +40,7 @@ mod fake;
 mod links;
 mod notes;
 mod people;
+mod repeat;
 mod tell;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
@@ -47,7 +50,7 @@ pub use act::{
 };
 #[cfg(any(test, feature = "prova"))]
 pub use fake::{FakeServer, fixture_name};
-pub use links::Link;
+pub use links::{Link, Row};
 pub use notes::{
     Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
 };
@@ -88,6 +91,8 @@ pub struct Table {
     log: Vec<Event>,
     /// Os jogadores e os nomes das peças: só para os rótulos, fora do estado.
     people: People,
+    /// Os esbarrões do último Tick de que se perguntou ([`links`]).
+    tick_bumps: RefCell<Option<links::TickBumps>>,
 }
 
 impl Table {
@@ -105,6 +110,7 @@ impl Table {
             board,
             log,
             people: People::default(),
+            tick_bumps: RefCell::new(None),
         })
     }
 
@@ -260,7 +266,7 @@ impl Table {
         let Some(seq) = self.last_valid() else {
             return ("Nada a desfazer.".to_owned(), false);
         };
-        match self.preview(&undo_intent(seq)) {
+        match self.preview(&self.undo_ask(seq)) {
             Err(why) => (capital(&why.to_string()), false),
             Ok(_) => (self.undo_line(seq), true),
         }
@@ -270,6 +276,27 @@ impl Table {
     /// desfeito.
     pub fn last_valid(&self) -> Option<u64> {
         self.valid().last().copied()
+    }
+
+    /// O pedido de desfazer o `seq`, o último que ainda vale. A ação na porta que veio com a ordem de parar sai junto com
+    /// ela, para o Desfazer ser um só.
+    pub fn undo_ask(&self, seq: u64) -> Intent {
+        let kind = |n: u64| self.log.iter().find(|e| e.seq == n).map(|e| &e.kind);
+        let valid = self.valid();
+        let before = valid.iter().rev().nth(1).copied();
+        match before.filter(|&n| n.checked_add(1) == Some(seq)) {
+            Some(stop)
+                if kind(stop)
+                    .zip(kind(seq))
+                    .is_some_and(|(a, b)| starts_after(a, b)) =>
+            {
+                Intent::Undo {
+                    seq: stop,
+                    until: Some(seq),
+                }
+            }
+            _ => undo_intent(seq),
+        }
     }
 
     /// Os eventos que ainda valem, em ordem.
@@ -1069,7 +1096,7 @@ pub(crate) mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 42);
+        assert_eq!(checked, 53);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
@@ -1282,6 +1309,45 @@ pub(crate) mod tests {
             preview_text(&out.preview(&mv)),
             ("Anda 2,87 m de passo".to_owned(), true)
         );
+    }
+
+    #[test]
+    fn the_door_and_the_stop_are_undone_together() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let ask = |t: &mut Table, i: &Intent| {
+            let events = t.preview(i).unwrap();
+            t.take(&events).unwrap();
+            events.len()
+        };
+        let path = |path| Intent::Order {
+            piece: 1,
+            order: Order::GoAlong {
+                path,
+                speed: 100,
+                jump: false,
+            },
+        };
+        ask(&mut t, &path(vec![Point::new(300, 450).unwrap()]));
+        let walking = t.hash_text();
+        let one = t.last_valid().unwrap();
+        assert_eq!(t.undo_ask(one), undo_intent(one));
+        assert_eq!(ask(&mut t, &door_intent(Some(1), 1, Some(true), false)), 2);
+        let last = t.last_valid().unwrap();
+        let both = Intent::Undo {
+            seq: last - 1,
+            until: Some(last),
+        };
+        assert_eq!(t.undo_ask(last), both);
+        assert!(t.undo_preview().1);
+        assert_eq!(ask(&mut t, &both), 2);
+        assert_eq!(t.board().orders().len(), 1);
+        assert_eq!(t.board().clock().action(1), None);
+        assert_ne!(t.hash_text(), walking, "os números dos eventos seguem");
+        // sozinha, a ação se desfaz só
+        ask(&mut t, &undo_intent(one));
+        assert_eq!(ask(&mut t, &door_intent(Some(1), 1, Some(true), false)), 1);
+        let last = t.last_valid().unwrap();
+        assert_eq!(t.undo_ask(last), undo_intent(last));
     }
 
     #[test]

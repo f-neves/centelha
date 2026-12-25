@@ -41,7 +41,7 @@ use crate::math::Vec3;
 use crate::mesa::{
     self as m, Aside, Batch, CLOSED, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
-    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
+    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent,
 };
 use crate::num::fixed;
 use crate::orders::{DOOR_ORDER, use_door};
@@ -99,6 +99,24 @@ struct Sent {
 struct Line {
     text: String,
     kind: LineKind,
+    /// O que ela mostra ao abrir, um por linha.
+    more: Vec<String>,
+    /// Ela entra aberta: a que ela substitui estava.
+    open: bool,
+    /// Os eventos que ela conta (nenhum: não é de evento).
+    seqs: Vec<u64>,
+}
+
+impl Line {
+    fn new(text: String, kind: LineKind) -> Self {
+        Self {
+            text,
+            kind,
+            more: Vec::new(),
+            open: false,
+            seqs: Vec::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,11 +130,30 @@ enum LineKind {
 
 impl From<String> for Line {
     fn from(text: String) -> Self {
-        Self {
-            text,
-            kind: LineKind::Plain,
-        }
+        Self::new(text, LineKind::Plain)
     }
+}
+
+/// A linha na página: o texto, ou, se ela abre, o resumo com o que vem dentro.
+fn line_el(doc: &Document, l: &Line) -> Option<Element> {
+    let text = |tag: &str, t: &str| {
+        let el = doc.create_element(tag).ok()?;
+        el.set_text_content(Some(t));
+        Some(el)
+    };
+    if l.more.is_empty() {
+        return text("span", &l.text);
+    }
+    let el = doc.create_element("details").ok()?;
+    if l.open {
+        el.set_attribute("open", "").ok()?;
+    }
+    let inside = l.more.iter().map(|t| text("div", t));
+    for part in std::iter::once(text("summary", &l.text)).chain(inside) {
+        let part = part?;
+        el.append_child(&part).ok()?;
+    }
+    Some(el)
 }
 
 struct Mesa {
@@ -484,7 +521,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     });
     click(doc, ids::UNDO, |a| {
         if let Some(seq) = a.table.last_valid() {
-            a.send(undo_intent(seq), None);
+            a.send(a.table.undo_ask(seq), None);
         }
     });
     click(doc, ids::INITIATIVE, |a| {
@@ -832,24 +869,7 @@ impl Mesa {
                 {
                     self.out_of_step = self.table.hash_text() != h;
                 }
-                for e in &fresh {
-                    let (mut text, because) = self.table.line(e.seq);
-                    if let Some(said) = self.acts.sent.as_ref().and_then(|d| m::declared_line(e, d))
-                    {
-                        text = said;
-                        self.acts.sent = None;
-                    }
-                    let kind = if because {
-                        LineKind::Because
-                    } else {
-                        LineKind::Plain
-                    };
-                    self.lines.push(Line { text, kind });
-                    while let Some(i) = notices.iter().position(|n| n.seq == e.seq) {
-                        let n = notices.remove(i);
-                        self.notice(&n, &mut marks);
-                    }
-                }
+                self.log_rows(&fresh, &mut notices, &mut marks);
                 // os de esbarrões que a tela já tinha: a leitura dos avisos deles falhou antes
                 for n in &notices {
                     self.notice(n, &mut marks);
@@ -861,10 +881,7 @@ impl Mesa {
                     let doors = m::door_lines(&e.kind);
                     self.lines.extend(doors.into_iter().map(Line::from));
                     for (text, piece) in m::door_notices(&e.kind) {
-                        self.lines.push(Line {
-                            text,
-                            kind: LineKind::Notice,
-                        });
+                        self.lines.push(Line::new(text, LineKind::Notice));
                         if !marks.contains(&piece) {
                             marks.push(piece);
                         }
@@ -889,6 +906,59 @@ impl Mesa {
                 None
             }
         }
+    }
+
+    /// As linhas dos eventos novos, cada uma com os avisos dela logo depois.
+    fn log_rows(&mut self, fresh: &[Event], notices: &mut Vec<m::Notice>, marks: &mut Vec<u32>) {
+        for row in self.table.rows(fresh) {
+            let mut text = row.text;
+            let e = fresh.iter().find(|e| row.seqs.first() == Some(&e.seq));
+            let sent = self.acts.sent.as_ref();
+            if let Some(said) = e.and_then(|e| m::declared_line(e, sent?)) {
+                text = said;
+                self.acts.sent = None;
+            }
+            let kind = if row.because {
+                LineKind::Because
+            } else {
+                LineKind::Plain
+            };
+            let open = self.take_line(&row.joins);
+            self.lines.push(Line {
+                text,
+                kind,
+                more: row.more,
+                open,
+                seqs: row.seqs.clone(),
+            });
+            while let Some(i) = notices.iter().position(|n| row.seqs.contains(&n.seq)) {
+                let n = notices.remove(i);
+                self.notice(&n, marks);
+            }
+        }
+    }
+
+    /// Tira do registro a linha dos eventos `seqs`, que outra substitui. Diz se ela estava aberta.
+    fn take_line(&mut self, seqs: &[u64]) -> bool {
+        if seqs.is_empty() {
+            return false;
+        }
+        let Some(i) = self.lines.iter().rposition(|l| l.seqs == seqs) else {
+            return false;
+        };
+        let was = self.lines.remove(i);
+        if i >= self.drawn {
+            return was.open;
+        }
+        // as linhas já desenhadas são os filhos do registro, na mesma ordem
+        self.drawn -= 1;
+        let nth = format!(":scope > :nth-child({})", i + 1);
+        let old = |el: &Element| el.query_selector(&nth).ok().flatten();
+        let Some(el) = self.log_el.as_ref().and_then(old) else {
+            return false;
+        };
+        el.remove();
+        el.has_attribute("open")
     }
 
     fn old_page(&mut self) {
@@ -1098,10 +1168,9 @@ impl Mesa {
         };
         let mut first: Option<(bool, HtmlElement)> = None;
         for l in self.lines.get(self.drawn..).unwrap_or_default() {
-            let Ok(row) = doc.create_element("span") else {
+            let Some(row) = line_el(&doc, l) else {
                 return;
             };
-            row.set_text_content(Some(&l.text));
             let class = match l.kind {
                 LineKind::Plain => "mesa-linha",
                 LineKind::Because => "mesa-linha mesa-por-causa",

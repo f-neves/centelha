@@ -589,7 +589,7 @@
       },
       {
         "id": "agua",
-        "sabor": "dardo de água comprimida, duro como osso"
+        "sabor": "dardo de água comprimida, que bate e não fura"
       },
       {
         "id": "terra",
@@ -619,9 +619,21 @@
         "nome": "Duração",
         "tipo": "padrao",
         "regua": "breve"
+      },
+      {
+        "nome": "Perfuração",
+        "tipo": "fixo",
+        "valor": "N0; 2 de Mana por nível acima, até N3",
+        "nota": "só em Gelo e Terra, e até o nível da Arte"
+      },
+      {
+        "nome": "Rapidez",
+        "tipo": "fixo",
+        "valor": "3 de Mana, uma vez",
+        "nota": "a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar"
       }
     ],
-    "efeito": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir.",
+    "efeito": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir.",
     "notas": "Conjurar não pede ação própria: é o mesmo gesto de puxar uma arma da cintura ou tirar uma flecha da aljava, e sai junto com o ataque que usa o projétil. Também não paga Alcance, pela nota do livro sobre quem cria algo para ser arremessado: o objeto voa até acertar, e a jogada é a mundana (Força ou Destreza + Arremesso para arremessar, Percepção + Atirador para atirar), não a do Acerto Arcano. A Duração é só quanto tempo ele existe na mão antes de ser usado.",
     "acaoLivre": true,
     "grid": {
@@ -1215,6 +1227,12 @@
       {
         "nome": "Dano",
         "tipo": "padrao"
+      },
+      {
+        "nome": "Perfuração",
+        "tipo": "fixo",
+        "valor": "N0; 2 de Mana por nível acima, até N3",
+        "nota": "até o nível da Arte"
       }
     ],
     "efeito": "Espalha estilhaços num leque à sua frente. É matéria de verdade, então a armadura absorve normalmente, como perfuração.",

@@ -188,6 +188,16 @@ impl Doors {
         self.doors.iter().map(|d| (d.wall, d.state)).collect()
     }
 
+    /// Os estados para saber o que o grupo vê: a secreta que ele não conhece conta como o muro que é para ele, mesmo aberta.
+    /// Senão, o que ele visse através dela a contaria.
+    pub(crate) fn states_for_group(&self, map: &Map) -> Vec<(usize, DoorState)> {
+        let state = |d: &DoorNow| match self.unknown(map, d.wall) {
+            true => DoorState::Closed,
+            false => d.state,
+        };
+        self.doors.iter().map(|d| (d.wall, state(d))).collect()
+    }
+
     /// Aplica a ação de `actor` na abertura do muro `wall`. `watchers` são as peças de jogador no tabuleiro, para
     /// a porta secreta aberta à vista. Devolve se a ação revelou a porta aos jogadores. Se recusa, nada muda.
     pub fn apply(
@@ -242,7 +252,7 @@ impl Doors {
                 }
                 next.state = DoorState::Open;
                 // só a porta é secreta: o mapa recusa a janela secreta (`MapError::SecretOpening`)
-                let seen = hidden && sees_opening(map, &self.states(), watchers, wall);
+                let seen = hidden && sees_opening(map, &self.states_for_group(map), watchers, wall);
                 next.revealed |= seen;
                 seen
             }

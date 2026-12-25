@@ -5,10 +5,15 @@
 //! antes. O registro os mostra debaixo da causa, e o Desfazer diz o que vai sair.
 //!
 //! O evento não diz de que intenção veio: a causa sai do histórico, pelas regras do motor (CONTRACTS, `board`, fatia
-//! c4 do ADR 0018).
+//! c4 do ADR 0018). Os `esbarrou` de um Tick são os que o motor dá ao fechá-lo de novo no estado de antes.
+//!
+//! Um Tick pode trazer muitos `esbarrou`. O histórico guarda todos, e o registro os junta ([`Table::rows`]): uma linha
+//! por peça de jogador, e uma só para as peças do Mestre.
 
-use centelha_grid::board::{Board, Event, EventKind, Owner, replay};
+use centelha_grid::Point;
+use centelha_grid::board::{Board, Bump, Event, EventKind, Intent, Owner, Role, replay, validate};
 use centelha_grid::tick::Order;
+use std::cell::Ref;
 
 use super::{Table, event_line};
 
@@ -20,6 +25,35 @@ pub struct Link {
     /// O alvo que saiu da vista (só na ordem convertida).
     pub target: Option<u32>,
 }
+
+/// Uma linha do registro.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Row {
+    /// Os eventos que ela conta.
+    pub seqs: Vec<u64>,
+    /// A frase.
+    pub text: String,
+    /// Consequência do evento de antes.
+    pub because: bool,
+    /// O que a linha mostra ao abrir, um esbarrão por linha (nada: a frase já diz tudo).
+    pub more: Vec<String>,
+    /// Os eventos da linha igual do Tick de antes, que esta substitui.
+    pub joins: Vec<u64>,
+}
+
+/// Os `esbarrou` que o motor dá ao fechar um Tick.
+#[derive(Debug, Clone)]
+pub(super) struct TickBumps {
+    /// O evento do fechamento.
+    tick: u64,
+    /// Na ordem do motor, logo depois do fechamento.
+    kinds: Vec<EventKind>,
+    /// As peças de jogador no tabuleiro de antes: a peça pode ter saído depois.
+    players: Vec<u32>,
+}
+
+/// Quantas coisas em que uma peça de jogador esbarrou a linha dela cita, sem abrir.
+const BUMPS_SHOWN: usize = 6;
 
 /// Quantos eventos a frase do "desfaça antes" cita.
 const CHAIN_SHOWN: usize = 3;
@@ -62,7 +96,7 @@ impl Table {
         replay(&self.base, &self.map, self.log.get(..i)?).ok()
     }
 
-    fn at(&self, seq: u64) -> Option<(usize, &Event)> {
+    pub(super) fn at(&self, seq: u64) -> Option<(usize, &Event)> {
         self.log
             .iter()
             .enumerate()
@@ -89,9 +123,9 @@ impl Table {
             (EventKind::Bumped { piece, .. }, EventKind::Moved { piece: who, .. }) => {
                 (piece == who && c + 1 == i).then_some(None)
             }
-            // o Tick: a peça tinha ordem nele
-            (EventKind::Bumped { piece, .. }, EventKind::TickClosed { .. }) => {
-                self.before(c)?.orders().contains(*piece).then_some(None)
+            // o Tick: a peça pode nem ter tido ordem nele, e o esbarrou logo depois pode ser de outra intenção
+            (k @ EventKind::Bumped { .. }, EventKind::TickClosed { .. }) => {
+                (self.tick_bumps(c, cause.seq)?.kinds.get(i - c - 1) == Some(k)).then_some(None)
             }
             // a conta dos que não couberam: fecha a lista dos `esbarrou` do Tick
             (EventKind::BumpsOmitted { .. }, EventKind::TickClosed { .. }) => {
@@ -108,6 +142,161 @@ impl Table {
             cause: cause.seq,
             target,
         })
+    }
+
+    /// Os `esbarrou` do fechamento de número `tick`, no índice `c` do histórico. O último fica guardado: a prévia do
+    /// Desfazer pergunta a cada gesto.
+    fn tick_bumps(&self, c: usize, tick: u64) -> Option<Ref<'_, TickBumps>> {
+        if self
+            .tick_bumps
+            .borrow()
+            .as_ref()
+            .is_none_or(|b| b.tick != tick)
+        {
+            let before = self.before(c)?;
+            let events = validate(&before, &self.map, Role::Master, &Intent::CloseTick).ok()?;
+            let pieces = before.pieces().iter();
+            *self.tick_bumps.borrow_mut() = Some(TickBumps {
+                tick,
+                kinds: events
+                    .into_iter()
+                    .map(|e| e.kind)
+                    .filter(|k| matches!(k, EventKind::Bumped { .. }))
+                    .collect(),
+                players: pieces
+                    .filter(|(_, p)| matches!(p.owner, Owner::Player(_)))
+                    .map(|(&id, _)| id)
+                    .collect(),
+            });
+        }
+        Ref::filter_map(self.tick_bumps.borrow(), Option::as_ref).ok()
+    }
+
+    /// As linhas do registro dos eventos `fresh`, que a tela já tem: uma por evento, menos nos esbarrões de um Tick,
+    /// que saem numa linha por peça de jogador e depois numa só para todas as do Mestre. A igual à do Tick de antes a
+    /// substitui.
+    pub fn rows(&self, fresh: &[Event]) -> Vec<Row> {
+        let mut rows = Vec::new();
+        let mut rest = fresh;
+        while let Some((e, after)) = rest.split_first() {
+            let Some(tick) = self.tick_of(e.seq) else {
+                rows.push(self.row(e.seq));
+                rest = after;
+                continue;
+            };
+            let many = rest
+                .iter()
+                .take_while(|e| self.tick_of(e.seq) == Some(tick))
+                .count();
+            let (bumps, after) = rest.split_at(many);
+            rest = after;
+            rows.extend(self.tick_rows(bumps, tick));
+        }
+        rows
+    }
+
+    /// As linhas dos esbarrões `bumps`, do Tick de número `tick`; no fim, a conta dos que não couberam nele.
+    fn tick_rows(&self, bumps: &[Event], tick: u64) -> Vec<Row> {
+        let known = self.at(tick).and_then(|(c, _)| self.tick_bumps(c, tick));
+        let players = known.map(|k| k.players.clone()).unwrap_or_default();
+        let mine: Vec<(u64, u32, Bump, Point)> = bumps
+            .iter()
+            .filter_map(|e| match e.kind {
+                EventKind::Bumped { piece, into, pos } => Some((e.seq, piece, into, pos)),
+                _ => None,
+            })
+            .collect();
+        let (own, others): (Vec<_>, Vec<_>) =
+            mine.into_iter().partition(|b| players.contains(&b.1));
+        // o motor os dá em ordem de peça
+        let mut rows: Vec<Row> = own
+            .chunk_by(|a, b| a.1 == b.1)
+            .filter_map(|g| self.piece_row(g))
+            .collect();
+        if !others.is_empty() {
+            let text = format!(
+                "peças do Mestre esbarraram {} vezes no que o grupo não via.",
+                others.len()
+            );
+            rows.push(self.folded(1, &others, &text));
+        }
+        let omitted = |e: &&Event| matches!(e.kind, EventKind::BumpsOmitted { .. });
+        rows.extend(bumps.iter().filter(omitted).map(|e| self.row(e.seq)));
+        let old = self.valid_before(tick);
+        for row in &mut rows {
+            self.join(row, &old, &players);
+        }
+        rows
+    }
+
+    /// O fechamento de Tick de que o evento `seq` é consequência.
+    pub(super) fn tick_of(&self, seq: u64) -> Option<u64> {
+        let (_, e) = self.at(self.link(seq)?.cause)?;
+        matches!(e.kind, EventKind::TickClosed { .. }).then_some(e.seq)
+    }
+
+    fn row(&self, seq: u64) -> Row {
+        let (text, because) = self.line(seq);
+        Row {
+            seqs: vec![seq],
+            text,
+            because,
+            more: Vec::new(),
+            joins: Vec::new(),
+        }
+    }
+
+    /// A linha dos esbarrões de uma peça de jogador num Tick: todos param no mesmo ponto, o do fim dele.
+    fn piece_row(&self, bumps: &[(u64, u32, Bump, Point)]) -> Option<Row> {
+        let (piece, pos) = bumps.first().map(|b| (b.1, b.3))?;
+        let mut pieces = Vec::new();
+        let mut walls = Vec::new();
+        for (_, _, into, _) in bumps {
+            match into {
+                Bump::Piece(p) => pieces.push(p.to_string()),
+                Bump::Wall(w) => walls.push(w.to_string()),
+            }
+        }
+        let long = bumps.len() > BUMPS_SHOWN;
+        let told = |list: &[String], one: &str, many: &str, count: &str| match list {
+            [] => None,
+            [a] => Some(format!("{one} {a}")),
+            l if long => Some(format!("em {} {count}", l.len())),
+            l => Some(format!("{many} {}", listed(l))),
+        };
+        let into: Vec<String> = [
+            told(&pieces, "na peça", "nas peças", "peças"),
+            told(&walls, "na porta do muro", "nas portas dos muros", "portas"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        let text = format!(
+            "a peça {piece} esbarrou {} e parou em ({}, {}).",
+            into.join(" e "),
+            pos.x(),
+            pos.y()
+        );
+        Some(self.folded(BUMPS_SHOWN, bumps, &text))
+    }
+
+    /// A linha de vários esbarrões, que abre se eles passam de `shown`; a de um só fica como sempre.
+    fn folded(&self, shown: usize, bumps: &[(u64, u32, Bump, Point)], text: &str) -> Row {
+        if let [(seq, ..)] = bumps {
+            return self.row(*seq);
+        }
+        let more = if bumps.len() > shown {
+            bumps.iter().map(|b| self.told(b.0, None)).collect()
+        } else {
+            Vec::new()
+        };
+        Row {
+            seqs: bumps.iter().map(|b| b.0).collect(),
+            text: format!("Por causa disso: {text}"),
+            because: true,
+            more,
+            joins: Vec::new(),
+        }
     }
 
     /// O que o evento `seq` fez, em frase: a da consequência diz também por que a peça mudou de ordem.
@@ -181,6 +370,14 @@ impl Table {
         }
         t.push('.');
         t
+    }
+}
+
+/// "7", "7 e 8", "7, 8 e 9".
+fn listed(l: &[String]) -> String {
+    match l {
+        [rest @ .., last] if !rest.is_empty() => format!("{} e {last}", rest.join(", ")),
+        _ => l.concat(),
     }
 }
 
@@ -581,6 +778,409 @@ mod tests {
                     .to_owned(),
                 true
             )
+        );
+    }
+
+    fn walk(t: &mut Table, f: &FakeServer, piece: u32, (x, y): (i32, i32)) {
+        let order = Order::GoTo {
+            dest: Point::new(x, y).unwrap(),
+            speed: 250,
+            jump: false,
+        };
+        go(t, f, &Intent::Order { piece, order });
+    }
+
+    /// Quatro corredores depois do passo `n`: as peças 1 e 2, de jogador, e a 8 e a 9, do Mestre e à vista, cada uma
+    /// com ordem de ir em frente, e no meio do caminho de cada uma, parada, uma inimiga que o grupo não vê. A que anda para a 2 ou 3 cm dela, e por
+    /// isso o motor repete o esbarrão no Tick seguinte.
+    fn lanes(n: usize) -> (Table, FakeServer) {
+        let (mut t, f) = at(n);
+        let p = |x, y| Point::new(x, y).unwrap();
+        for (piece, y) in [(1, 450), (2, 600)] {
+            go(&mut t, &f, &reposition_intent(piece, p(560, y)));
+        }
+        for (piece, side, x, y) in [
+            (8, 1, 560, 750),
+            (9, 1, 560, 900),
+            (10, 1, 698, 450),
+            (12, 1, 698, 600),
+            (13, 0, 698, 750),
+            (14, 0, 698, 900),
+        ] {
+            let new = NewPiece {
+                at: p(x, y),
+                side,
+                owner: Owner::Master,
+                hidden: piece > 9,
+            };
+            go(&mut t, &f, &place_intent(piece, &new).unwrap());
+        }
+        let rolls = vec![(8, 30, 6), (9, 30, 6)];
+        go(&mut t, &f, &Intent::Initiative { rolls });
+        for _ in 0..3 {
+            go(&mut t, &f, &close_tick_intent());
+        }
+        for (piece, y) in [(1, 450), (2, 600), (8, 750), (9, 900)] {
+            walk(&mut t, &f, piece, (800, y));
+        }
+        (t, f)
+    }
+
+    /// Fecha o Tick: os eventos novos e as linhas deles.
+    fn closed(t: &mut Table, f: &FakeServer) -> (Vec<Event>, Vec<Row>) {
+        let n = t.log().len();
+        go(t, f, &close_tick_intent());
+        let fresh = t.log()[n..].to_vec();
+        let rows = t.rows(&fresh);
+        (fresh, rows)
+    }
+
+    /// Um Tick com os esbarrões dados, como se o motor os desse: a conta das linhas não depende das regras dele.
+    fn given(bumps: &[(u32, u32)]) -> (Table, Vec<Event>) {
+        let (mut t, f) = at(46);
+        let n = t.log().len();
+        let players = vec![1, 2, 6];
+        go(&mut t, &f, &close_tick_intent());
+        let end = t.log()[n].seq;
+        // cada uma para onde o Tick a deixa
+        let kinds: Vec<EventKind> = bumps
+            .iter()
+            .map(|&(piece, into)| EventKind::Bumped {
+                piece,
+                into: Bump::Piece(into),
+                pos: t.piece(piece).unwrap().pos,
+            })
+            .collect();
+        for e in (end + 1..=t.seq()).rev() {
+            go(&mut t, &f, &undo_intent(e));
+        }
+        go(&mut t, &f, &undo_intent(end));
+        let tick = t.seq() + 1;
+        let close = Event {
+            seq: tick,
+            ..t.log()[n].clone()
+        };
+        *t.tick_bumps.borrow_mut() = Some(TickBumps {
+            tick,
+            kinds: kinds.clone(),
+            players,
+        });
+        let mut fresh = vec![close];
+        fresh.extend((tick + 1..).zip(kinds).map(|(seq, kind)| Event {
+            v: kind.version(),
+            seq,
+            kind,
+        }));
+        t.take(&fresh).unwrap();
+        (t, fresh)
+    }
+
+    fn texts(rows: &[Row]) -> Vec<&str> {
+        rows.iter().map(|r| r.text.as_str()).collect()
+    }
+
+    /// Uma linha por peça de jogador, e uma só para as do Mestre, com o que abre. O histórico fica com todos.
+    #[test]
+    fn the_bumps_of_a_tick_share_lines() {
+        let (t, fresh) = given(&[(1, 4), (2, 3), (2, 7), (3, 7), (4, 7)]);
+        let rows = t.rows(&fresh);
+        assert_eq!(
+            texts(&rows)[1..],
+            [
+                "Por causa disso: a peça 1 esbarrou na peça 4 e parou em (352, 300).",
+                "Por causa disso: a peça 2 esbarrou nas peças 3 e 7 e parou em (300, 550).",
+                "Por causa disso: peças do Mestre esbarraram 2 vezes no que o grupo não via.",
+            ]
+        );
+        let seqs: Vec<u64> = rows.iter().flat_map(|r| r.seqs.clone()).collect();
+        assert_eq!(seqs, fresh.iter().map(|e| e.seq).collect::<Vec<_>>());
+        // onde cada uma parou é conta do motor
+        let stop = |id| {
+            let at = t.piece(id).unwrap().pos;
+            format!("{}, {}", at.x(), at.y())
+        };
+        assert_eq!(
+            rows[3].more,
+            [
+                format!("A peça 3 esbarrou na peça 7 e parou em ({}).", stop(3)),
+                format!("A peça 4 esbarrou na peça 7 e parou em ({}).", stop(4)),
+            ]
+        );
+        assert!(rows[..3].iter().all(|r| r.more.is_empty()));
+        assert_eq!(
+            rows.iter().map(|r| r.because).collect::<Vec<_>>(),
+            [false, true, true, true]
+        );
+    }
+
+    /// O motor de verdade: os quatro corredores, e o Desfazer de um em um, cada um dizendo de onde veio.
+    #[test]
+    fn the_engine_gives_the_bumps_of_the_tick() {
+        let (mut t, f) = lanes(46);
+        let (fresh, rows) = closed(&mut t, &f);
+        let first = fresh[0].seq;
+        assert_eq!(
+            rows.iter().map(|r| r.seqs.clone()).collect::<Vec<_>>(),
+            [
+                vec![first],
+                vec![first + 1],
+                vec![first + 2],
+                vec![first + 3, first + 4]
+            ]
+        );
+        for (row, said) in rows[1..].iter().zip([
+            "a peça 1 esbarrou na peça 10 e",
+            "a peça 2 esbarrou na peça 12 e",
+            "peças do Mestre esbarraram 2 vezes",
+        ]) {
+            assert!(row.text.contains(said), "{}", row.text);
+        }
+        for seq in (first + 1..first + 5).rev() {
+            assert_eq!(t.link(seq).unwrap().cause, first);
+            let said = format!("Ele veio por causa do evento {first}, que se desfaz depois.");
+            assert!(t.undo_preview().0.ends_with(&said));
+            go(&mut t, &f, &undo_intent(seq));
+        }
+        assert!(
+            t.undo_preview()
+                .0
+                .starts_with(&format!("Desfaz o evento {first}: Tick 5 fechado"))
+        );
+    }
+
+    /// O dono é o do tabuleiro de antes: a peça de jogador que saiu no mesmo lote continua com a linha dela, e o que
+    /// vem depois dos esbarrões tem a sua.
+    #[test]
+    fn the_owner_is_the_one_before_the_tick() {
+        let (mut t, f) = lanes(46);
+        let n = t.log().len();
+        let mut other = t.clone();
+        go(&mut other, &f, &close_tick_intent());
+        go(&mut other, &f, &remove_intent(2));
+        let fresh = other.log()[n..].to_vec();
+        t.take_fresh(fresh.clone()).unwrap();
+        let rows = t.rows(&fresh);
+        assert_eq!(rows.len(), 5);
+        assert!(rows[2].text.contains("a peça 2 esbarrou na peça 12 e"));
+        assert_eq!(rows[3].seqs.len(), 2);
+        assert_eq!(rows[4].text, "Peça 2 tirada.");
+    }
+
+    /// Dois Ticks com esbarrões: cada um com os seus, em qualquer ordem de pergunta.
+    #[test]
+    fn the_bumps_of_two_ticks_do_not_mix() {
+        let (mut t, f) = lanes(47);
+        assert_eq!(t.link(31).unwrap().cause, 30);
+        let (fresh, _) = closed(&mut t, &f);
+        assert_eq!(fresh.len(), 5);
+        for e in &fresh[1..] {
+            assert_eq!(t.link(e.seq).unwrap().cause, fresh[0].seq);
+        }
+        assert_eq!(t.link(31).unwrap().cause, 30);
+    }
+
+    /// O esbarrou da peça sem ordem é do Tick, se o motor o dá; o mesmo, repetido depois, é de outra intenção.
+    #[test]
+    fn the_bump_of_a_piece_without_order_belongs_to_the_tick() {
+        let (mut t, fresh) = given(&[(2, 3), (6, 4)]);
+        assert!(!t.board().orders().contains(6));
+        assert_eq!(t.link(fresh[2].seq).unwrap().cause, fresh[0].seq);
+        let again = Event {
+            seq: t.seq() + 1,
+            ..fresh[2].clone()
+        };
+        t.take(std::slice::from_ref(&again)).unwrap();
+        assert_eq!(t.link(again.seq), None);
+        assert_eq!(t.rows(&[fresh[2].clone(), again]).len(), 2);
+    }
+
+    /// Muitos numa peça de jogador só: a linha conta e abre. As portas vêm depois das peças.
+    #[test]
+    fn many_bumps_of_one_piece_are_counted() {
+        let (t, _) = at(47);
+        let pos = Point::new(1, 2).unwrap();
+        let list = |pieces: u32, walls: usize| -> Vec<(u64, u32, Bump, Point)> {
+            let p = (1..=pieces).map(Bump::Piece);
+            let w = (1..=walls).map(Bump::Wall);
+            p.chain(w).map(|b| (31, 1, b, pos)).collect()
+        };
+        for (pieces, walls, said, more) in [
+            (3, 0, "nas peças 1, 2 e 3", 0),
+            (1, 1, "na peça 1 e na porta do muro 1", 0),
+            (0, 2, "nas portas dos muros 1 e 2", 0),
+            (
+                4,
+                2,
+                "nas peças 1, 2, 3 e 4 e nas portas dos muros 1 e 2",
+                0,
+            ),
+            (6, 1, "em 6 peças e na porta do muro 1", 7),
+            (5, 2, "em 5 peças e em 2 portas", 7),
+        ] {
+            let row = t.piece_row(&list(pieces, walls)).unwrap();
+            assert_eq!(
+                row.text,
+                format!("Por causa disso: a peça 1 esbarrou {said} e parou em (1, 2).")
+            );
+            assert_eq!((row.more.len(), row.because), (more, true));
+        }
+    }
+
+    /// A peça que insiste contra o mesmo obstáculo: a linha é a do último Tick, conta há quantos seguidos e substitui a
+    /// de antes. Quem não saiu do lugar perde a ordem, e a recebe de novo.
+    #[test]
+    fn the_same_bumps_of_ticks_in_a_row_share_one_line() {
+        let (mut t, f) = lanes(46);
+        let (fresh, mut old) = closed(&mut t, &f);
+        assert!(old.iter().all(|r| r.joins.is_empty()));
+        assert_eq!(
+            going_lines(&fresh[0].kind),
+            ["Seguem com a ordem: peças 1, 2, 8 e 9."]
+        );
+        let push = |t: &mut Table, f: &FakeServer| {
+            for (piece, y) in [(1, 450), (2, 600), (8, 750), (9, 900)] {
+                walk(t, f, piece, (800, y));
+            }
+        };
+        for times in 2..5 {
+            push(&mut t, &f);
+            let (fresh, rows) = closed(&mut t, &f);
+            assert_eq!((fresh.len(), rows.len()), (5, 4));
+            assert!(going_lines(&fresh[0].kind).is_empty());
+            assert!(
+                rows[0].text.ends_with(" fechado: nenhuma peça andou."),
+                "{}",
+                rows[0].text
+            );
+            assert_eq!(rows[0].joins, Vec::<u64>::new());
+            for (row, was) in rows[1..].iter().zip(&old[1..]) {
+                assert_eq!(row.joins, was.seqs);
+                assert!(
+                    row.text
+                        .ends_with(&format!(", pelo {times}º Tick seguido.")),
+                    "{}",
+                    row.text
+                );
+            }
+            assert_eq!(rows[3].more.len(), 2);
+            old = rows;
+        }
+        // o Tick desfeito não conta: fechado de novo, é o mesmo número de Ticks seguidos
+        let tick = old[0].seqs[0];
+        for seq in (tick..tick + 5).rev() {
+            go(&mut t, &f, &undo_intent(seq));
+        }
+        let (_, rows) = closed(&mut t, &f);
+        assert_eq!(rows[1].text, old[1].text);
+        assert_eq!(t.same_before(rows[1].seqs[0]), Some(tick - 8));
+        // um Tick sem o esbarrão no meio: a conta recomeça
+        push(&mut t, &f);
+        go(
+            &mut t,
+            &f,
+            &reposition_intent(1, Point::new(300, 450).unwrap()),
+        );
+        let (_, rows) = closed(&mut t, &f);
+        assert!(!rows.iter().any(|r| r.text.contains("a peça 1 esbarrou")));
+        assert!(rows[1].text.ends_with(", pelo 5º Tick seguido."));
+        go(
+            &mut t,
+            &f,
+            &reposition_intent(1, Point::new(560, 450).unwrap()),
+        );
+        push(&mut t, &f);
+        let (_, rows) = closed(&mut t, &f);
+        assert!(rows[1].text.contains("a peça 1 esbarrou na peça 10 e"));
+        assert!(rows[1].joins.is_empty() && !rows[1].text.contains("seguido"));
+        assert_eq!(t.same_before(rows[1].seqs[0]), None);
+    }
+
+    /// Muda uma coisa só (o obstáculo, o ponto ou uma peça a mais) e a linha é nova. A conta dos que não couberam vem
+    /// depois das linhas e também se junta.
+    #[test]
+    fn a_bump_that_changed_is_another_line() {
+        let (t, _) = at(46);
+        let p = |x| Point::new(x, 100).unwrap();
+        let bump = |piece, into, x| EventKind::Bumped {
+            piece,
+            into: Bump::Piece(into),
+            pos: p(x),
+        };
+        let omitted = |count| EventKind::BumpsOmitted { count };
+        let tick = t
+            .log()
+            .iter()
+            .rfind(|e| matches!(e.kind, EventKind::TickClosed { .. }));
+        let tick = tick.unwrap().kind.clone();
+        let players: Vec<u32> = vec![1, 2];
+        // o Tick de antes, e a linha do de agora
+        let told = |old: &[EventKind], now: &[EventKind]| {
+            let mut t = t.clone();
+            let put = |t: &mut Table, k: &EventKind| {
+                let seq = t.log.last().unwrap().seq + 1;
+                let e = Event {
+                    v: k.version(),
+                    seq,
+                    kind: k.clone(),
+                };
+                t.log.push(e);
+                seq
+            };
+            put(&mut t, &tick);
+            for k in old {
+                put(&mut t, k);
+            }
+            let end = put(&mut t, &tick);
+            let mut row = Row {
+                seqs: now.iter().map(|k| put(&mut t, k)).collect(),
+                text: "Foi.".to_owned(),
+                because: true,
+                more: Vec::new(),
+                joins: Vec::new(),
+            };
+            t.join(&mut row, &t.valid_before(end), &players);
+            assert_eq!(row.joins.is_empty(), row.text == "Foi.");
+            (row.text, row.joins.len())
+        };
+        let twice = |n| ("Foi, pelo 2º Tick seguido.".to_owned(), n);
+        let new = ("Foi.".to_owned(), 0);
+        let old = [bump(1, 4, 10), bump(2, 4, 20), bump(3, 4, 30), omitted(7)];
+        assert_eq!(told(&old, &[bump(1, 4, 10)]), twice(1));
+        assert_eq!(told(&old, &[bump(3, 4, 30)]), twice(1));
+        assert_eq!(told(&old, &[omitted(7)]), twice(1));
+        for now in [
+            vec![bump(1, 5, 10)],
+            vec![bump(1, 4, 11)],
+            vec![bump(2, 4, 10)],
+            vec![bump(1, 4, 10), bump(1, 5, 10)],
+            vec![bump(3, 4, 30), bump(5, 4, 30)],
+            vec![omitted(8)],
+        ] {
+            assert_eq!(told(&old, &now), new, "{now:?}");
+        }
+        assert_eq!(told(&[], &[bump(1, 4, 10)]), new);
+    }
+
+    /// O Tick que passou do limite: a conta dos que ficaram de fora vem depois das linhas dele, e é dele.
+    #[test]
+    fn the_omitted_bumps_come_after_the_lines() {
+        let (mut t, mut fresh) = given(&[(1, 4), (3, 7), (4, 7)]);
+        let kind = EventKind::BumpsOmitted { count: 36 };
+        let last = Event {
+            v: kind.version(),
+            seq: t.seq() + 1,
+            kind,
+        };
+        t.take(std::slice::from_ref(&last)).unwrap();
+        fresh.push(last);
+        let rows = t.rows(&fresh);
+        assert_eq!(
+            texts(&rows)[1..],
+            [
+                "Por causa disso: a peça 1 esbarrou na peça 4 e parou em (352, 300).",
+                "Por causa disso: peças do Mestre esbarraram 2 vezes no que o grupo não via.",
+                "Por causa disso: esbarrões deste Tick fora da lista: 36.",
+            ]
         );
     }
 }
