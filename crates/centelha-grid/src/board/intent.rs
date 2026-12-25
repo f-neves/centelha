@@ -23,7 +23,7 @@ use crate::clock::{
     capped, entry, step,
 };
 use crate::door::{
-    DoorAction, DoorActor, DoorNow, DoorRefusal, Doors, reaches_opening, touch_reach,
+    DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, reaches_opening, touch_reach,
 };
 use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
 use crate::ground::{ClimbRefusal, Ground, JumpDown};
@@ -659,7 +659,24 @@ fn silent(board: &Board, map: &Map, piece: u32) -> bool {
 
 /// O evento do relógio no estado. Quem está numa porta secreta que o grupo não conhece não age fora de hora, porque a
 /// dívida correria noutro Tick, e a desistência dela não fica marcada.
+///
+/// A ação na porta, que o relógio recusa a quem a declara, começa aqui para a peça livre que já está ao alcance dela. A
+/// peça com ordem de andar não a começa: antes vem a ordem de parar, e assim, numa secreta, o grupo vê só essa.
 fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
+    if let ClockEvent::Declare { piece, action } = event
+        && let ActionKind::Door { wall, what } = action.kind
+    {
+        let fits = action.timing == what.timing()
+            && board.clock.phase(piece) == Some(TimingPhase::Idle)
+            && board.orders.get(piece).is_none_or(halts)
+            && may_use(board, map, piece, wall)
+            && board
+                .pieces
+                .get(piece)
+                .is_some_and(|p| touches(board, map, piece, p, wall));
+        let silent = board.doors.unknown(map, wall);
+        return fits && board.clock.start(piece, action, silent);
+    }
     let quiet = match event {
         ClockEvent::OffBeat { piece, .. } if silent(board, map, piece) => return false,
         ClockEvent::GiveUp { piece } => silent(board, map, piece).then_some(piece),
@@ -670,6 +687,31 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
         board.clock.forget_gave_up(piece);
     }
     fits
+}
+
+/// A peça `p`, onde está, alcança a porta do muro `wall`, como no gesto da porta ([`reaches_opening`]).
+fn touches(board: &Board, map: &Map, piece: u32, p: &Piece, wall: usize) -> bool {
+    let actor = if is_player(board, piece) {
+        DoorActor::Player
+    } else {
+        DoorActor::Npc
+    };
+    let reach = touch_reach(p.support, p.height, p.reach);
+    let who = viewer(&map.ground(), p);
+    reaches_opening(map, &board.doors, actor, who, reach, wall).unwrap_or(false)
+}
+
+/// A peça que saiu do alcance da porta no Preparo perde a ação. No Tick da Ação, não: a porta muda.
+fn out_of_reach(board: &mut Board, map: &Map, piece: u32) {
+    let Some(ActionKind::Door { wall, .. }) = board.clock.action(piece).map(|a| a.kind) else {
+        return;
+    };
+    let near = |p: &Piece| touches(board, map, piece, p, wall);
+    if board.clock.phase(piece) == Some(TimingPhase::Windup)
+        && !board.pieces.get(piece).is_some_and(near)
+    {
+        board.clock.stop(piece);
+    }
 }
 
 /// A rota tem de 2 a [`ROUTE_MAX`] pontos e começa em `expect`.
@@ -1656,7 +1698,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             out
         }
         EventKind::Moved { piece, path, .. } => {
-            board.pieces.get_mut(*piece).is_some_and(|p| {
+            let fits = board.pieces.get_mut(*piece).is_some_and(|p| {
                 match (path.first(), path.last(), path.len() >= 2) {
                     (Some(&from), Some(&to), true) if from == p.pos => {
                         p.pos = to;
@@ -1664,10 +1706,16 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                     }
                     _ => false,
                 }
-            })
+            });
+            if fits {
+                out_of_reach(board, map, *piece);
+            }
+            fits
         }
         EventKind::Repositioned { piece, to } => {
-            board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some()
+            let fits = board.pieces.get_mut(*piece).map(|p| p.pos = *to).is_some();
+            out_of_reach(board, map, *piece);
+            fits
         }
         EventKind::Faced { piece, facing } => board
             .pieces
@@ -1735,8 +1783,8 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                     still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
                 })
                 && marks_were_seen(board, map, &more.going);
-            let doors = doors_after(board, map, more);
-            let clock = clock_after(board, map, drops, more);
+            let doors = doors_after(board, map, drops, more);
+            let clock = clock_after(board, map, (positions, drops), more);
             let (Some(doors), Some(clock)) = (doors, clock) else {
                 return false;
             };
@@ -1800,13 +1848,18 @@ fn target(o: &Order) -> Option<u32> {
     }
 }
 
-/// A ordem de usar serve ao mapa: o muro é uma porta (a janela não se abre assim), e a peça de jogador não usa a secreta que
-/// o grupo não conhece, porque a ação dela apareceria na vista. As outras ordens servem sempre.
+/// A ordem de usar serve ao mapa e à peça ([`may_use`]). As outras ordens servem sempre.
 fn use_fits(board: &Board, map: &Map, piece: u32, order: &Order) -> bool {
-    let Order::Use { wall, .. } = order else {
-        return true;
-    };
-    is_door(map, *wall) && !(is_player(board, piece) && board.doors.unknown(map, *wall))
+    match order {
+        Order::Use { wall, .. } => may_use(board, map, piece, *wall),
+        _ => true,
+    }
+}
+
+/// O muro é uma porta (a janela não se abre assim), e a peça de jogador não usa a secreta que o grupo não conhece, porque a
+/// ação dela apareceria na vista.
+pub(super) fn may_use(board: &Board, map: &Map, piece: u32, wall: usize) -> bool {
+    is_door(map, wall) && !(is_player(board, piece) && board.doors.unknown(map, wall))
 }
 
 fn is_door(map: &Map, wall: usize) -> bool {
@@ -1820,13 +1873,28 @@ fn walls_in_order<T>(list: &[T], wall: impl Fn(&T) -> usize) -> bool {
 }
 
 /// As portas depois do `tick` que traz `more`. `None` se ele não casa com o estado: a que não é porta, a que não mudou, a
-/// revelada que não era segredo ou que ficou fechada, e o barulho ou a peça no vão de uma que não se fechou neste Tick.
-fn doors_after(board: &Board, map: &Map, more: &TickMore) -> Option<Doors> {
+/// que ninguém leva àquele estado no Tick da Ação dele, a revelada que não era segredo ou que ficou fechada, e o barulho ou a
+/// peça no vão de uma que não se fechou neste Tick. O barulho é de quem a fecha depressa, e quem age não salta.
+fn doors_after(
+    board: &Board,
+    map: &Map,
+    drops: &[(u32, JumpDown)],
+    more: &TickMore,
+) -> Option<Doors> {
     let mut doors = board.doors.clone();
+    let acting: Vec<(u32, usize, DoorUse)> = board
+        .clock
+        .at_doors()
+        .filter(|&(id, ..)| matches!(board.clock.phase(id), Some(TimingPhase::Blow(_))))
+        .collect();
+    if drops.iter().any(|d| acting.iter().any(|a| a.0 == d.0)) {
+        return None;
+    }
     for &(wall, state, revealed) in &more.doors {
         let changed = doors.get(wall)?.state != state;
         let reveals = state == DoorState::Open && doors.unknown(map, wall);
-        if !changed || !is_door(map, wall) || (revealed && !reveals) {
+        let done = acting.iter().any(|a| a.1 == wall && a.2.state() == state);
+        if !changed || !done || (revealed && !reveals) {
             return None;
         }
         doors.set(wall, state, revealed);
@@ -1837,16 +1905,23 @@ fn doors_after(board: &Board, map: &Map, more: &TickMore) -> Option<Doors> {
     let fits = walls_in_order(&more.doors, |d| d.0)
         && walls_in_order(&more.noise, |n| n.0)
         && walls_in_order(&more.in_gap, |g| g.0)
-        && more.noise.iter().chain(&more.in_gap).all(closed);
+        && more.noise.iter().chain(&more.in_gap).all(closed)
+        && more
+            .noise
+            .iter()
+            .all(|&(wall, id)| acting.contains(&(id, wall, DoorUse::Slam)));
     fits.then_some(doors)
 }
 
+/// Onde as peças terminaram o Tick, e os saltos dele.
+type Ends<'a> = (&'a [(u32, Point)], &'a [(u32, JumpDown)]);
+
 /// O relógio no Tick seguinte, com a ação na porta de cada peça do `usam` já começada. `None` se alguma não tem ordem de
-/// usar, saltou, segue com a ordem, ou não estava livre, ou se a lista está fora de ordem.
+/// usar, saltou, segue com a ordem, não estava livre, ou terminou longe da porta, ou se a lista está fora de ordem.
 fn clock_after(
     board: &Board,
     map: &Map,
-    drops: &[(u32, JumpDown)],
+    (positions, drops): Ends<'_>,
     more: &TickMore,
 ) -> Option<Clock> {
     if !more.users.windows(2).all(|w| w[0] < w[1]) {
@@ -1865,7 +1940,12 @@ fn clock_after(
             timing: what.timing(),
             kind: ActionKind::Door { wall, what },
         };
-        if busy || !clock.start(piece, action, board.doors.unknown(map, wall)) {
+        let mut there = *board.pieces.get(piece)?;
+        if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
+            there.pos = moved.1;
+        }
+        let near = touches(board, map, piece, &there, wall);
+        if busy || !near || !clock.start(piece, action, board.doors.unknown(map, wall)) {
             return None;
         }
     }
@@ -1900,7 +1980,8 @@ fn still_going(board: &Board, going: Going) -> Option<Order> {
             },
         ) => {
             let rest = path.get(usize::try_from(passed).ok()?..)?;
-            (!rest.is_empty()).then(|| Order::Use {
+            // sem caminho, a peça já está à porta: a que não pode começar neste Tick guarda a ordem
+            (passed == 0 || !rest.is_empty()).then(|| Order::Use {
                 wall: *wall,
                 what: *what,
                 path: rest.to_vec(),

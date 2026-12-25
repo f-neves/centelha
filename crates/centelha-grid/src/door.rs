@@ -107,6 +107,14 @@ pub enum DoorUse {
 }
 
 impl DoorUse {
+    /// O estado a que leva a porta.
+    pub fn state(self) -> DoorState {
+        match self {
+            Self::Open => DoorState::Open,
+            Self::Close | Self::Slam => DoorState::Closed,
+        }
+    }
+
     /// A régua: `[1, 1, 0]`, ou `[0, 1, 0]` ao fechar depressa. Não há Recuperação.
     pub fn timing(self) -> Timing {
         match self {

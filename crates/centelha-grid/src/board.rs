@@ -663,7 +663,7 @@ impl Board {
             Order::Use { wall, .. } => Some(*wall),
             _ => None,
         });
-        let mut walls = used.chain(self.clock.door_walls());
+        let mut walls = used.chain(self.clock.at_doors().map(|d| d.1));
         let doors_ok = walls.all(|w| self.doors.get(w).is_some());
         let master = |(&id, _): (&u32, &bool)| {
             self.pieces
@@ -846,6 +846,18 @@ impl Board {
         if b.map != Self::map_hash(map) || !b.doors.fits(map) {
             return Err(BoardError::MapMismatch);
         }
-        Ok(b)
+        // a ordem de usar e a ação numa porta servem ao mapa e à peça, como no `apply`
+        let used = b.orders.iter().filter_map(|(&id, o)| match o {
+            Order::Use { wall, .. } => Some((id, *wall)),
+            _ => None,
+        });
+        let mut doors = used.chain(b.clock.at_doors().map(|d| (d.0, d.1)));
+        let fits = doors.all(|(id, wall)| intent::may_use(&b, map, id, wall));
+        drop(doors);
+        if fits {
+            Ok(b)
+        } else {
+            Err(BoardError::Invalid)
+        }
     }
 }

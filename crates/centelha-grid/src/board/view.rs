@@ -257,7 +257,8 @@ fn sighted_only(
 }
 
 /// A porta da ordem e da ação da peça passa ao número do mapa dos jogadores, que o `number` dá. Numa secreta que o grupo não
-/// conhece, a peça aparece livre, sem a ação e sem ordem nenhuma: dizer que ela está numa porta já contaria a secreta.
+/// conhece, a peça aparece livre, sem a ação e sem ordem de andar: dizer que ela está numa porta já contaria a secreta. A de
+/// parar fica, porque vale em qualquer fase.
 fn door_numbers(own: &mut Own, clock: &Clock, number: impl Fn(usize) -> Option<usize>) {
     if let Some(time) = own.time.as_mut()
         && let Some(r) = time.running.as_mut()
@@ -269,7 +270,8 @@ fn door_numbers(own: &mut Own, clock: &Clock, number: impl Fn(usize) -> Option<u
             let (free, phase) = clock.without_action(time);
             *time = free;
             own.phase = Some(phase);
-            own.order = None;
+            let stops = |o: &Order| matches!(o, Order::GoAlong { path, .. } if path.is_empty());
+            own.order = own.order.take().filter(stops);
         }
     }
     if let Some(Order::Use { wall, .. }) = own.order.as_mut() {

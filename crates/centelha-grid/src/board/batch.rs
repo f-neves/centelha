@@ -33,7 +33,7 @@ use std::fmt;
 
 use super::view::{Audience, KnownDoor, LastSeen, SeenPiece, View, project};
 use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore};
-use crate::clock::ClockEvent;
+use crate::clock::{ActionKind, ClockEvent};
 use crate::map::Map;
 use crate::tick::Order;
 
@@ -313,6 +313,21 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
     for e in events {
         match &e.kind {
             EventKind::Moved { piece, .. } if party(*piece) => out.push(e.kind.clone()),
+            // a ação na porta vai com o número dela na vista; a de uma secreta que o grupo não conhece, a vista não traz
+            EventKind::Clock(ClockEvent::Declare { piece, action })
+                if matches!(action.kind, ActionKind::Door { .. }) =>
+            {
+                let own = new.pieces.iter().find(|q| q.piece == *piece);
+                let time = own.and_then(|q| q.own.as_ref()?.time.as_ref());
+                let running = time.and_then(|t| t.running.as_ref()).map(|r| r.action);
+                if let Some(action) = running.filter(|a| matches!(a.kind, ActionKind::Door { .. }))
+                {
+                    out.push(EventKind::Clock(ClockEvent::Declare {
+                        piece: *piece,
+                        action,
+                    }));
+                }
+            }
             EventKind::Clock(c) if party(clock_piece(c)) => out.push(e.kind.clone()),
             EventKind::Ordered { piece, order } if party(*piece) => {
                 let told = match order {

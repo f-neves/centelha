@@ -978,8 +978,8 @@ impl Clock {
         };
         match event {
             ClockEvent::Declare { action, .. } => {
-                // a da porta começa pela ordem de usar, no fechamento do Tick
-                if matches!(action.kind, ActionKind::Door { .. }) {
+                // a da porta começa pela ordem de usar ([`Clock::start`]); e só ela pode não ter Preparo
+                if matches!(action.kind, ActionKind::Door { .. }) || action.timing.windup() == 0 {
                     return Err(ClockRefusal::DoorByOrder);
                 }
                 if let ActionKind::Strike {
@@ -1132,7 +1132,13 @@ impl Clock {
                     return Err(ClockRefusal::TooLong);
                 }
                 if rest > 0 {
-                    p.running = None;
+                    // no Tick da Ação a porta já não se interrompe: ela muda no fim dele, com a peça caída
+                    let door = |r: &Running| matches!(r.action.kind, ActionKind::Door { .. });
+                    if !(matches!(phase, TimingPhase::Blow(_))
+                        && p.running.as_ref().is_some_and(door))
+                    {
+                        p.running = None;
+                    }
                     p.fall_until = Some(tick.saturating_add(rest));
                 }
                 Ok(())
@@ -1140,8 +1146,8 @@ impl Clock {
         }
     }
 
-    /// Começa a ação `action`, a da porta, da peça livre (quem chama confere). Com `silent`, o resto do tempo dela fica como está, também quando a
-    /// ação acaba: é a porta secreta que o grupo não conhece, e na vista o tempo da peça tem de ser o de quem não faz nada.
+    /// Começa a ação `action`, a da porta, da peça livre (quem chama confere). Com `silent`, o resto do tempo dela fica como
+    /// está, também quando a ação acaba: é a porta secreta que o grupo não conhece, e na vista o tempo da peça tem de ser o de quem não faz nada.
     pub(crate) fn start(&mut self, piece: u32, action: Action, silent: bool) -> bool {
         let tick = self.tick;
         let Some(p) = self.pieces.get_mut(piece) else {
@@ -1177,13 +1183,21 @@ impl Clock {
         (time, phase)
     }
 
-    /// As portas das ações em curso.
-    pub(crate) fn door_walls(&self) -> impl Iterator<Item = usize> + '_ {
-        let running = self.pieces.iter().filter_map(|(_, p)| p.running.as_ref());
-        running.filter_map(|r| match r.action.kind {
-            ActionKind::Door { wall, .. } => Some(wall),
-            _ => None,
-        })
+    /// A ação da peça acaba já, sem marca nenhuma no tempo dela.
+    pub(crate) fn stop(&mut self, piece: u32) {
+        if let Some(p) = self.pieces.get_mut(piece) {
+            p.running = None;
+        }
+    }
+
+    /// Quem age numa porta: a peça, o muro e o que ela faz.
+    pub(crate) fn at_doors(&self) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
+        self.pieces
+            .iter()
+            .filter_map(|(&id, p)| match p.running.as_ref()?.action.kind {
+                ActionKind::Door { wall, what } => Some((id, wall, what)),
+                _ => None,
+            })
     }
 
     /// A Defesa que a fase da peça cobra no Tick de agora (L7; combate.md, "O tempo de cada ataque", "Dois
