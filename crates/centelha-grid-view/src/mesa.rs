@@ -1221,6 +1221,42 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_preview_of_the_block_undoes_the_tick_and_its_bumps() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
+        let tick = t.preview(&close_tick_intent()).unwrap();
+        t.take(&tick).unwrap();
+        let pos = t.board().pieces().get(1).unwrap().pos;
+        let other = *t
+            .board()
+            .pieces()
+            .iter()
+            .find(|(id, _)| **id != 1)
+            .unwrap()
+            .0;
+        let bump = |seq| {
+            let kind = EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(other),
+                pos,
+            };
+            let v = kind.version();
+            Event { v, seq, kind }
+        };
+        t.take(&[bump(11), bump(12)]).unwrap();
+        let undo = |until| t.preview(&Intent::Undo { seq: 10, until });
+        assert_eq!(undo(None), Err(Refusal::NotLast));
+        let back = undo(Some(12)).unwrap();
+        let of = |e: &Event| match e.kind {
+            EventKind::Reverted { seq } => (e.seq, seq),
+            _ => (e.seq, 0),
+        };
+        let all: Vec<(u64, u64)> = back.iter().map(of).collect();
+        assert_eq!(all, [(13, 12), (14, 11), (15, 10)]);
+        t.take(&back).unwrap();
+        assert_eq!(t.last_valid(), Some(9));
+    }
+
+    #[test]
     fn the_events_that_arrive_twice_or_out_of_order_do_not_enter_twice() {
         let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
         assert_eq!(t.seq(), 9);

@@ -49,7 +49,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `grid_ane
      - `Initiative { rolls }`: `(peça, iniciativa, 1d6)`, a entrada a partir do Tick de agora; recusada inteira se alguma peça não existe, já está no relógio ou vem repetida (para rolar de novo, o Mestre desfaz). A iniciativa e o 1d6 vão para as chaves da peça, e a peça sem chave entra e fica no fim do bloco;
      - `Order { piece, order }`: a ordem de movimento para o Tick (`tick::Order`), do dono ou do Mestre, para peça no relógio. A fase de agora (`move_cap`) confere na ordem e de novo no fechamento; a peça livre anda até o Deslocamento de Batalha;
      - `CloseTick`: roda o Tick com as ordens pendentes. No Tick, a porta secreta aberta e ainda escondida barra todas as peças como muro (leitura: não vaza, e a recusa de passo é a de um muro comum);
-     - `Undo { seq }`: desfaz o último evento que ainda vale (item 8).
+     - `Undo { seq, until }`: desfaz o último evento que ainda vale; com `until`, o `seq` e os `esbarrou` que vieram depois dele (item 8).
    - `validate(&Board, &Map, Role, &Intent) -> Result<Vec<Event>, Refusal>` é pura. Devolve os eventos com o resultado já resolvido, ou a recusa com a frase.
    - `apply(&mut Board, &Map, &Event) -> Result<(), ApplyError>` aplica um evento. O erro só aparece quando o evento não casa com o estado (o `seq` fora de ordem, a peça que não existe, o mapa trocado), e aí nada muda.
 
@@ -117,7 +117,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `grid_ane
    - O combate novo é sempre um base, o do `seq` 0, e esse base nunca se apaga. Além dele ficam os dois bases mais novos; os outros saem.
    - Desfazer também mexe nos bases. O `grid_anexar_eventos`, ao gravar um `desfeito`, apaga na mesma transação os bases com `seq` maior ou igual ao do evento desfeito: o instantâneo deles leva o efeito do evento dentro, e o `replay` do motor só pula o `desfeito` que vem depois do base. Se o desfazer apaga o base mais novo, o anterior passa a ser o mais novo, e o base 0 garante que sempre sobra um para o próximo desfazer.
    - O servidor desfaz a partir do base mais novo e desce até o mais antigo: a recusa `OlderBase` (`base_antiga`) do motor faz o servidor tentar o base seguinte. Como o base 0 existe sempre, ela só chega ao Mestre quando a lista dos eventos desde o base mais antigo passa dos tetos do item 5.
-   - No motor: `replay(base, &Map, eventos depois do base)` refaz o estado (pula os desfeitos), e `undo(base, &Map, Role, eventos, seq)` devolve o `desfeito` e o estado refeito. Os dois são puros. Desfazer um desfeito é recusado. Se o último evento que vale está no `base` ou antes, a recusa pede um `base` mais antigo. O `apply` sozinho não aplica o `desfeito`.
+   - No motor: `replay(base, &Map, eventos depois do base)` refaz o estado (pula os desfeitos), e `undo(base, &Map, Role, eventos, seq, until)` devolve os `desfeito` (um só, sem `until`) e o estado refeito. Os dois são puros. Desfazer um desfeito é recusado. Se o último evento que vale está no `base` ou antes, a recusa pede um `base` mais antigo; com `until`, quem decide isso é o `seq`, o evento a desfazer, e não o último que vale, para nunca desfazer só uma parte. O `apply` sozinho não aplica o `desfeito`.
 
 9. **A rolagem fica com a mesa nesta frente.**
    - A iniciativa, o 1d6 de desempate e o que a queda pede chegam com o valor na intenção do Mestre.
