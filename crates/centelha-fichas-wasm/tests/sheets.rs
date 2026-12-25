@@ -625,15 +625,12 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
         set.insert("ativo".into(), json!(true));
         ask(&v)
     };
-    let sum = |a: &Value| -> u64 {
-        let line = a["regua"].as_array().unwrap();
-        line.iter().map(|t| t.as_u64().unwrap()).sum()
-    };
-    for (weapon, name, cap) in [
-        ("adaga", "Adaga", 3),
-        ("lanca", "Lança", 2),
-        ("tridente", "Tridente", 2),
-        ("arpao", "Arpão", 2),
+    // as linhas do combate.md, "A mesma arma, na mão ou arremessada"
+    for (weapon, name, cap, in_hand, in_flight) in [
+        ("adaga", "Adaga", 3, [1, 1, 3], [3, 1, 1]),
+        ("lanca", "Lança", 2, [2, 1, 3], [3, 1, 2]),
+        ("tridente", "Tridente", 2, [2, 1, 3], [3, 1, 2]),
+        ("arpao", "Arpão", 2, [2, 1, 3], [3, 1, 2]),
     ] {
         let n = with(json!({"ref": format!("a:{weapon}")}));
         let [hand, thrown] = n["ataques"].as_array().unwrap().as_slice() else {
@@ -647,7 +644,8 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
         assert_eq!(thrown["alcance"], Value::Null, "{n}");
         assert_eq!(thrown["teto"], 1, "{n}");
         assert_eq!(thrown["projetil_rapido"], false, "{n}");
-        assert_eq!(sum(hand), sum(thrown), "{n}");
+        assert_eq!(hand["regua"], json!(in_hand), "{n}");
+        assert_eq!(thrown["regua"], json!(in_flight), "{n}");
         assert_eq!(n["alcance"], hand["alcance"], "{n}");
         assert!(!warned(&n, "ataque_sem_alcance"), "{n}");
     }
@@ -664,7 +662,8 @@ fn a_weapon_with_two_uses_gives_two_attacks() {
     // o alcance da peça é o da azagaia na mão, e não mais o do corpo
     assert_eq!(n["alcance"], hand["alcance"], "{n}");
     assert!(hand["alcance"].as_u64().unwrap() > 68, "{n}");
-    assert_eq!(sum(hand), sum(thrown), "{n}");
+    assert_eq!(thrown["regua"], json!([3, 1, 2]), "{n}");
+    assert_eq!(hand["regua"], json!([2, 1, 3]), "{n}");
 
     for (weapon, fast) in [
         ("espada-longa", false),

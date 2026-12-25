@@ -24,6 +24,8 @@
 //   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
 //                   encontro, e parar pelo botão da peça escolhida; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
 //                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
+//   caminho         na luta, Shift e clique põe os pontos de passagem e o clique comum manda uma ordem só, por todos; Esc tira o
+//                   último; a dica cabe numa linha e não move o tabuleiro; e o mesmo pelo teclado, só com a peça própria;
 //   encerrado       o Mestre encerra o combate: o aviso, e nenhum gesto vale; reabre, e valem de novo; o último lote chega depois
 //                   do aviso, e a tela o busca antes de se fechar; o aviso que se perde: a recusa leva a tela a conferir; e
 //                   quem abre depois já o vê encerrado;
@@ -38,9 +40,9 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'ação', 'joga', 'encerrado', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'ação', 'joga', 'caminho', 'encerrado', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'encerrado', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -717,6 +719,44 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     }
     await page.send('Page.navigate', { url: 'about:blank' });
 
+    // na luta, ao lado da porta aberta: o botão manda fechar depressa
+    ({ c, page, view } = await table(5, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
+    if (!page) return '';
+    const closer = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    await tap(page, await seekPiece(page, closer.peca));
+    await frame(page);
+    const leaf = await seek(page, 'muro(1)', (q) => q.muro === 1);
+    const shift = async (at) => { for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers: 8, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 }); await frame(page); };
+    // com o caminho começado, Shift é ponto, também sobre a porta
+    for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) {
+      const at = await spot(page, `tela(${closer.pos[0] + dx}, ${closer.pos[1] + dy})`);
+      // o botão Parar pode estar por cima do lugar
+      if (at && !(await state(page)).passagens.length && (await page.eval(`document.elementFromPoint(${at.x}, ${at.y})?.id`)) === 'jogador-tela') await shift(at);
+    }
+    if (!(await state(page)).passagens.length) problem('nenhum ponto de passagem entrou ao lado da peça');
+    await shift(leaf);
+    let now = await state(page);
+    if (c.plays.length || !now.passagens.length || /porta/.test(now.previa?.texto ?? '')) problem(`com o caminho começado, Shift na porta: ${JSON.stringify([c.plays.length, now.passagens, now.previa])}`);
+    if ((await hover(page, leaf)).previa?.texto !== 'Clique para fechar a porta em 2 Ticks') problem(`com o caminho começado, a prévia da porta: ${JSON.stringify((await state(page)).previa)}`);
+    const quick = await page.eval(`(() => { const b = document.querySelector('.mesa-fechar:not([hidden]) [data-depressa]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
+    if (!quick) problem('o botão de fechar depressa não está à mão');
+    else {
+      await tap(page, quick);
+      const slam = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
+      if (slam?.peca !== closer.peca || slam.ordem?.tipo !== 'usar' || slam.ordem.muro !== 1 || slam.ordem.acao !== 'fechar_depressa' || slam.ordem.pontos.length !== 0) problem(`fechar depressa: ${JSON.stringify(slam)}`);
+      if ((await state(page)).passagens.length) problem('o botão da porta deixou os pontos do caminho');
+    }
+    await page.send('Page.navigate', { url: 'about:blank' });
+    // sem ponto posto, Shift e clique na folha da porta fecha depressa
+    ({ c, page, view } = await table(5, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
+    if (!page) return '';
+    await tap(page, await seekPiece(page, closer.peca));
+    await shift(await seek(page, 'muro(1)', (q) => q.muro === 1));
+    now = await state(page);
+    const byShift = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
+    if (byShift?.ordem?.acao !== 'fechar_depressa' || byShift.ordem.muro !== 1 || now.passagens.length) problem(`Shift na porta: ${JSON.stringify([byShift, now.passagens])}`);
+    await page.send('Page.navigate', { url: 'about:blank' });
+
     // a rota que o servidor corta em algo que o grupo não vê: a prévia passa, a peça para antes, e a tela não comenta
     ({ c, page, view } = await table(3, 42));
     if (!page) return '';
@@ -748,6 +788,66 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await tap(page, await seek(page, 'muro(1)', (q) => q.muro === 1));
     if (c.plays.length || (await shown(page, 'virar'))) problem(`quem só assiste mandou ${c.plays.length} gestos`);
     return 'seis gestos';
+  }
+
+  if (viewer === 'caminho') {
+    const { c, page, view } = await table(0, 44);
+    if (!page) return '';
+    const mine = view.pecas.filter((p) => p.dono === 7).map((p) => p.peca);
+    const me = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    const shift = async (at) => { await hover(page, at); for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers: 8, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); await frame(page); };
+    const key = async (k, code, modifiers = 0) => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: k, code: k.length === 1 ? 'KeyN' : k, windowsVirtualKeyCode: code, modifiers }); await frame(page); };
+    const marks = () => page.eval("[...document.querySelectorAll('.grid-passagem')].filter((e) => !e.hidden).map((e) => e.dataset.nome).join()");
+    const chosen = () => page.eval("document.getElementById('jogador-escolhida').textContent");
+    const at = await seekPiece(page, me.peca);
+    const before = JSON.stringify(await box(page));
+    await tap(page, at);
+    if ((await said(page)) !== 'Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.') problem(`a dica do caminho: ${JSON.stringify(await said(page))}`);
+    await steady(page);
+    if (JSON.stringify(await box(page)) !== before) problem(`a dica moveu o tabuleiro: ${before} virou ${JSON.stringify(await box(page))}`);
+    for (const p of ['tela(150, 380)', 'tela(150, 200)', 'tela(250, 150)']) await shift(await seekGoal(page, p));
+    let s = await state(page);
+    if (s.passagens.length !== 3 || (await marks()) !== '1,2,3' || !(await chosen()).endsWith('Caminho com 3 pontos de passagem.')) problem(`os pontos: ${JSON.stringify(s.passagens)}, na tela ${await marks()}, no painel ${JSON.stringify(await chosen())}`);
+    await key('Escape', 27);
+    s = await state(page);
+    if (s.passagens.length !== 2 || s.escolhida !== me.peca || c.plays.length) problem(`Esc com três pontos: ${JSON.stringify([s.passagens, s.escolhida, c.plays.length])}`);
+    const [a, b] = s.passagens;
+    const goal = await seekGoal(page, 'tela(250, 150)');
+    if (!/^O caminho custa \d,\d\d m de movimento/.test((await hover(page, goal)).previa?.texto ?? '')) problem(`a prévia do caminho: ${JSON.stringify((await state(page)).previa)}`);
+    await tap(page, goal);
+    const sent = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
+    const route = (sent?.ordem?.pontos ?? []).map((p) => p.join());
+    if (sent?.tipo !== 'ordem' || sent.ordem.tipo !== 'caminho' || route.indexOf(a.join()) < 0 || route.indexOf(b.join()) <= route.indexOf(a.join()) || route.length < 3) problem(`o caminho mandou ${c.plays[0]?.body}`);
+    if ((await state(page)).passagens.length || (await marks()) !== '') problem('depois da ordem, os pontos ficaram');
+    c.rename([]);
+    c.push(45);
+    if (!(await wait(async () => !(await state(page)).esperando))) problem('a ordem ficou esperando');
+    if (await said(page)) problem(`a dica voltou, ou a fala ficou: ${JSON.stringify(await said(page))}`);
+    // pelo teclado: N só passa pelas peças de quem olha
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
+    await page.eval("document.getElementById('jogador-tela').focus({ preventScroll: true })");
+    const seen = [];
+    for (let i = 0; i < 4; i += 1) { await key('n', 78); seen.push((await state(page)).escolhida); }
+    if (seen.some((id) => !mine.includes(id)) || new Set(seen).size !== mine.length) problem(`N passou por ${seen}, e as peças próprias são ${mine}`);
+    for (let i = 0; i < 4 && (await state(page)).escolhida !== me.peca; i += 1) await key('n', 78);
+    // a câmera girou lá em cima: vale a primeira seta que leva para um lugar livre, longe do muro
+    const arrows = [['ArrowLeft', 37], ['ArrowUp', 38], ['ArrowRight', 39], ['ArrowDown', 40]];
+    let way = null;
+    for (let i = 0; i < 4 && !way; i += 1) {
+      await key(...arrows[i]);
+      await key(...arrows[i]);
+      if (/^O caminho custa /.test((await state(page)).previa?.texto ?? '')) way = arrows[i];
+      else for (let k = 0; k < 2; k += 1) await key(...arrows[(i + 2) % 4]);
+    }
+    if (!way) { problem(`nenhuma seta leva a peça a um lugar livre: ${JSON.stringify((await state(page)).previa)}`); return ''; }
+    await key('Enter', 13, 8);
+    await key(...way);
+    s = await state(page);
+    if (s.passagens.length !== 1) problem(`o ponto pelo teclado: ${JSON.stringify([s.passagens, s.previa, await said(page)])}`);
+    await key('Enter', 13);
+    const typed = (await wait(() => c.plays.length === 2)) ? JSON.parse(c.plays[1].body) : null;
+    if (typed?.ordem?.tipo !== 'caminho' || typed.ordem.pontos[0].join() !== s.passagens[0]?.join() || typed.ordem.pontos.length < 2) problem(`fechar pelo teclado mandou ${c.plays[1]?.body}`);
+    return `${route.length} pontos na ordem`;
   }
 
   if (viewer === 'encerrado') {
