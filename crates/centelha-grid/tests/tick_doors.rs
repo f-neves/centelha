@@ -556,6 +556,44 @@ fn it_starts_in_the_tick_it_is_free() {
     assert_eq!(t.now(5), (Some(TimingPhase::Windup), Some(-2), true));
 }
 
+/// A secreta que se revela no mesmo Tick em que a aliada chega a ela já não é segredo quando a ação começa: a Defesa que a
+/// aliada trazia do ataque acaba, como em qualquer outra ação. Sem a revelação, fica.
+#[test]
+fn revealed_in_the_tick_the_action_is_known() {
+    let strike = Action {
+        timing: Timing::new(1, 1, 1).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    };
+    for revealed in [true, false] {
+        let mut t = Table::new(Mode::Simplified);
+        t.act(&Intent::Declare {
+            piece: 3,
+            action: strike,
+        });
+        t.close(TickMore::default());
+        t.begin(5, SECRET, DoorUse::Open);
+        t.close(TickMore::default());
+        assert_eq!(t.now(3).0, Some(TimingPhase::Recovery));
+        assert_eq!(t.give(3, using(SECRET, DoorUse::Close, &[])), Ok(()));
+        t.close(TickMore {
+            users: vec![3],
+            ..doors(&[(SECRET, DoorState::Open, revealed)])
+        });
+        assert!(t.now(3).2);
+        t.act(&Intent::GiveUp { piece: 3 });
+        let (phase, guard, _) = t.now(3);
+        assert_eq!(phase, Some(TimingPhase::Idle));
+        assert_eq!(guard == Some(0), revealed, "{guard:?}");
+    }
+}
+
 /// O lugar em que a peça termina o Tick também a tira da porta: no Preparo, fora do alcance, ela perde a ação; ao alcance, ou
 /// no Tick da Ação, não.
 #[test]

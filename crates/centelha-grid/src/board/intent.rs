@@ -1967,7 +1967,10 @@ fn clock_after(
             kind: ActionKind::Door { wall, what },
         };
         let near = touches(board, map, piece, &ends(piece)?, wall);
-        if busy || !near || !clock.start(piece, action, board.doors.unknown(map, wall)) {
+        // a secreta revelada neste Tick já não é segredo quando a ação começa
+        let revealed = more.doors.iter().any(|d| d.0 == wall && d.2);
+        let silent = board.doors.unknown(map, wall) && !revealed;
+        if busy || !near || !clock.start(piece, action, silent) {
             return None;
         }
     }
