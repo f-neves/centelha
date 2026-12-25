@@ -21,7 +21,7 @@ use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::TimingPhase;
+use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -202,6 +202,23 @@ impl Table {
         let events = self.closing(extra);
         self.take(&events).unwrap_or_else(|w| bad(&w.to_string()));
         events
+    }
+
+    /// O fechamento do Tick, com a peça `piece` terminando em `at`.
+    fn shoving(&self, piece: u32, at: Point, extra: TickMore) -> Vec<Event> {
+        let mut events = self.closing(extra);
+        if let Some(EventKind::TickClosed { positions, .. }) =
+            events.first_mut().map(|e| &mut e.kind)
+        {
+            positions.retain(|q| q.0 != piece);
+            positions.push((piece, at));
+            positions.sort_unstable_by_key(|q| q.0);
+        }
+        events
+    }
+
+    fn state(&self, wall: usize) -> Option<DoorState> {
+        self.board.doors().get(wall).map(|d| d.state)
     }
 
     /// O Mestre mexe na porta, pelo controle dele.
@@ -475,15 +492,126 @@ fn what_does_not_start_is_refused() {
     };
     assert_eq!(raw(&|m, _| m.going = vec![same]), mismatch);
     assert_eq!(raw(&|_, d| d.push((1, fell()))), mismatch);
-    // quem já está na porta, ou na Recuperação da queda, não começa outra
+    // quem ainda está na porta, ou na Recuperação da queda, no Tick seguinte não começa outra
     let mut busy = t.clone();
     busy.close(users(&[5]));
     let order = using(DOOR, DoorUse::Close, &[(450, 650)]);
     assert_eq!(busy.give(5, order), Ok(()));
     assert_eq!(after(&busy, users(&[5])), Err(ApplyError::Mismatch));
     let mut fallen = t.clone();
-    fallen.act(&Intent::Fall { piece: 5, rest: 1 });
+    fallen.act(&Intent::Fall { piece: 5, rest: 2 });
     assert_eq!(after(&fallen, users(&[5])), Err(ApplyError::Mismatch));
+}
+
+/// Quem está à porta com a ordem pendente começa no Tick em que fica livre, e não um depois: no fim da Recuperação da queda,
+/// no de um golpe, e no da ação em outra porta.
+#[test]
+fn it_starts_in_the_tick_it_is_free() {
+    let strike = Action {
+        timing: Timing::new(1, 1, 2).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    };
+    for (busy, ticks) in [
+        (Intent::Fall { piece: 5, rest: 2 }, 2),
+        (
+            Intent::Declare {
+                piece: 5,
+                action: strike,
+            },
+            4,
+        ),
+    ] {
+        let mut t = Table::new(Mode::Pgr);
+        t.act(&busy);
+        for left in (0..ticks).rev() {
+            assert_eq!(t.give(5, using(DOOR, DoorUse::Open, &[])), Ok(()));
+            if left == 0 {
+                break;
+            }
+            assert_eq!(
+                t.clone().take(&t.closing(users(&[5]))),
+                Err(ApplyError::Mismatch)
+            );
+            t.close(TickMore::default());
+        }
+        assert_ne!(t.now(5).0, Some(TimingPhase::Idle));
+        t.close(users(&[5]));
+        assert_eq!(t.now(5), (Some(TimingPhase::Windup), Some(-2), true));
+    }
+    let mut t = Table::new(Mode::Pgr);
+    t.begin(5, DOOR, DoorUse::Open);
+    t.close(TickMore::default());
+    assert_eq!(t.give(5, using(DOOR, DoorUse::Close, &[])), Ok(()));
+    t.close(TickMore {
+        users: vec![5],
+        ..doors(&[(DOOR, DoorState::Open, false)])
+    });
+    assert_eq!(t.now(5), (Some(TimingPhase::Windup), Some(-2), true));
+}
+
+/// A secreta que se revela no mesmo Tick em que a aliada chega a ela já não é segredo quando a ação começa: a Defesa que a
+/// aliada trazia do ataque acaba, como em qualquer outra ação. Sem a revelação, fica.
+#[test]
+fn revealed_in_the_tick_the_action_is_known() {
+    let strike = Action {
+        timing: Timing::new(1, 1, 1).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    };
+    for revealed in [true, false] {
+        let mut t = Table::new(Mode::Simplified);
+        t.act(&Intent::Declare {
+            piece: 3,
+            action: strike,
+        });
+        t.close(TickMore::default());
+        t.begin(5, SECRET, DoorUse::Open);
+        t.close(TickMore::default());
+        assert_eq!(t.now(3).0, Some(TimingPhase::Recovery));
+        assert_eq!(t.give(3, using(SECRET, DoorUse::Close, &[])), Ok(()));
+        t.close(TickMore {
+            users: vec![3],
+            ..doors(&[(SECRET, DoorState::Open, revealed)])
+        });
+        assert!(t.now(3).2);
+        t.act(&Intent::GiveUp { piece: 3 });
+        let (phase, guard, _) = t.now(3);
+        assert_eq!(phase, Some(TimingPhase::Idle));
+        assert_eq!(guard == Some(0), revealed, "{guard:?}");
+    }
+}
+
+/// O lugar em que a peça termina o Tick também a tira da porta: no Preparo, fora do alcance, ela perde a ação; ao alcance, ou
+/// no Tick da Ação, não.
+#[test]
+fn the_tick_takes_it_out_of_reach() {
+    let mut t = Table::new(Mode::Pgr);
+    t.begin(5, DOOR, DoorUse::Open);
+    let mut near = t.clone();
+    let shoved = |t: &mut Table, x: i32, more: TickMore| {
+        let events = t.shoving(5, p(x, 650), more);
+        t.take(&events)
+    };
+    assert_eq!(shoved(&mut near, 440, TickMore::default()), Ok(()));
+    assert_eq!(near.now(5).0, Some(TimingPhase::Blow(0)));
+    let open = doors(&[(DOOR, DoorState::Open, false)]);
+    assert_eq!(shoved(&mut near, 200, open), Ok(()));
+    assert_eq!(near.state(DOOR), Some(DoorState::Open));
+    assert_eq!(shoved(&mut t, 200, TickMore::default()), Ok(()));
+    assert_eq!(t.now(5), (Some(TimingPhase::Idle), Some(0), false));
 }
 
 /// As `portas` mudam o estado, cada uma por quem está no Tick da Ação nela; o `barulho` é de quem a fecha depressa, e ele e o
@@ -1153,6 +1281,8 @@ enum Step {
     Stop,
     /// O Mestre põe a aliada noutro lugar: ao alcance da secreta, ou não.
     Put(bool),
+    /// O Tick fecha com a aliada ao alcance da secreta, ou não: a empurraram.
+    Shove(bool),
     /// A aliada livre começa outra vez, sem ordem.
     Begin(DoorUse),
 }
@@ -1167,6 +1297,7 @@ fn step() -> impl Strategy<Value = Step> {
         2 => (60..440_i32, 60..940_i32).prop_map(|(x, y)| Step::Walk(x, y)),
         2 => Just(Step::Stop),
         1 => any::<bool>().prop_map(Step::Put),
+        1 => any::<bool>().prop_map(Step::Shove),
         2 => prop::sample::select(vec![DoorUse::Open, DoorUse::Close, DoorUse::Slam]).prop_map(Step::Begin),
     ]
 }
@@ -1254,6 +1385,17 @@ proptest! {
                     let to = if near { p(550, 450) } else { p(700, 450) };
                     let put = Intent::Reposition { piece: 3, to };
                     (a.act(&put), b.act(&put))
+                }
+                Step::Shove(near) => {
+                    let to = if near { p(550, 450) } else { p(700, 450) };
+                    let events = [&a, &b].map(|t| t.shoving(3, to, TickMore::default()));
+                    prop_assert_eq!(a.take(&events[0]), Ok(()));
+                    prop_assert_eq!(b.take(&events[1]), Ok(()));
+                    if acting && phase == Some(TimingPhase::Windup) {
+                        prop_assert_eq!(a.board.clock().action(3).is_some(), near);
+                    }
+                    let [ea, eb] = events;
+                    (ea, eb)
                 }
                 Step::Begin(what) => {
                     let action = door_action(SECRET, what);
