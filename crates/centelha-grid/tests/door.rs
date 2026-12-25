@@ -461,8 +461,9 @@ fn opening_again_keeps_the_reveal() {
     );
 }
 
-/// A vista é a do estado de antes da abertura, com as outras portas como estão na partida: com a secreta 4 já
-/// aberta (longe da vista, sem revelar), quem está atrás da parede de baixo vê a 1 pelo vão e a revela.
+/// A vista é a do estado de antes da abertura, com as outras portas como estão na partida. A secreta 4 aberta longe da
+/// vista, sem se revelar, conta como o muro que é para o grupo: quem está atrás da parede de baixo só vê a 1 pelo vão, e
+/// a revela, depois de conhecer a 4.
 #[test]
 fn the_view_uses_the_doors_as_they_are() {
     let m = room();
@@ -471,11 +472,13 @@ fn the_view_uses_the_doors_as_they_are() {
         d.apply(&m, DoorActor::Master, DoorAction::Open, 4, &[]),
         Ok(false)
     );
-    assert_eq!(
-        d.apply(&m, DoorActor::Master, DoorAction::Open, 1, &[far()]),
-        Ok(true)
-    );
+    let mut known = d.clone();
+    let open = |d: &mut Doors| d.apply(&m, DoorActor::Master, DoorAction::Open, 1, &[far()]);
+    assert_eq!(open(&mut d), Ok(false));
     assert_eq!(d.get(4).map(|n| n.revealed), Some(false));
+    let reveal = known.apply(&m, DoorActor::Master, DoorAction::Reveal, 4, &[]);
+    assert_eq!(reveal, Ok(true));
+    assert_eq!(open(&mut known), Ok(true));
 }
 
 /// As bordas do eixo: quem vê só o ponto de 1/8 (ou só o de 7/8) do trecho, por uma fresta, revela; quem vê só a

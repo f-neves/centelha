@@ -41,7 +41,7 @@ use crate::math::Vec3;
 use crate::mesa::{
     self as m, Aside, Batch, CLOSED, Fed, NewPiece, Reply, Table, Transport, ally_intent,
     close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
-    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent, undo_intent,
+    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent,
 };
 use crate::num::fixed;
 use crate::orders::{DOOR_ORDER, use_door};
@@ -531,7 +531,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     });
     click(doc, ids::UNDO, |a| {
         if let Some(seq) = a.table.last_valid() {
-            a.send(undo_intent(seq), None);
+            a.send(a.table.undo_ask(seq), None);
         }
     });
     click(doc, ids::INITIATIVE, |a| {

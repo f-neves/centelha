@@ -22,6 +22,156 @@
         ]
       },
       {
+        "at": 11,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Dano e projéteis\u0001\u0001 | \u0001\u0001Defesa\u0001 para acertar (Esquiva; Bloqueio só contra o que deixou matéria no mundo); depois o dano − \u0001Absorção\u0001\u0001 | \u0001dardo de fogo, raio, lança de gelo\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Dano e projéteis\u0001\u0001 | \u0001\u0001Defesa\u0001 para acertar (Esquiva, ou Bloqueio conforme o elemento: ver Projéteis das Artes, abaixo); depois o dano − \u0001Absorção\u0001\u0001 | \u0001dardo de fogo, raio, lança de gelo\u0001"
+          }
+        ]
+      },
+      {
+        "at": 18,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O nível da Arte não entra na jogada: compra o tamanho do efeito (Alvos, Alcance, Volume, Duração). O total é comparado à Defesa que o Efeito nomeia na linha \u0001Dificuldade\u0001: a \u0001Defesa Social\u0001 nos Efeitos que persuadem (Boa Impressão), a \u0001Defesa Mental\u0001 nos que impõem, plantam ou apagam algo na cabeça do alvo e nos de sorte imposta ao alvo (o Azar Marcado e o Destino Torto) (ver \u0001As Três Defesas\u0001). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano. Contra qual Defesa depende do Efeito: o dardo de fogo, o raio e a lança de gelo, que causam dano, vão contra a Defesa Física (Esquiva, ou Bloqueio se deixaram matéria no mundo), como na tabela acima; o projétil que impõe algo à mente vai contra a Defesa Mental.",
+            "l": [
+              [
+                "As Três Defesas",
+                "regras/defesas"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O nível da Arte não entra na jogada: compra o tamanho do efeito (Alvos, Alcance, Volume, Duração). O total é comparado à Defesa que o Efeito nomeia na linha \u0001Dificuldade\u0001: a \u0001Defesa Social\u0001 nos Efeitos que persuadem (Boa Impressão), a \u0001Defesa Mental\u0001 nos que impõem, plantam ou apagam algo na cabeça do alvo e nos de sorte imposta ao alvo (o Azar Marcado e o Destino Torto) (ver \u0001As Três Defesas\u0001). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano. Contra qual Defesa depende do Efeito: o dardo de fogo, o raio e a lança de gelo, que causam dano, vão contra a Defesa Física (Esquiva, ou Bloqueio conforme o elemento), como na tabela acima; o projétil que impõe algo à mente vai contra a Defesa Mental.",
+            "l": [
+              [
+                "As Três Defesas",
+                "regras/defesas"
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "at": 27,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Bloquear uma Arte segue o mesmo critério da armadura. O que deixou matéria no mundo se bloqueia como a arma de arremesso do mesmo tamanho, pelo \u0001Cap. IX\u0001: o Projétil Conjurado de Gelo, Água ou Terra, do tamanho de flecha, virote, dardo ou adaga, é projétil rápido, e só se bloqueia com escudo hábil e estando apto; a lança de gelo arremessada e a pedra grande (a da Terra, a do Arremesso) são lentas, e se bloqueiam com arma, escudo ou mão. Fogo, raio, luz, sombra e o gelo que evapora ao acertar não se bloqueiam: contra eles, só Esquiva. Quando o Efeito diz que é imbloqueável (a Prisão, a Paralisia), vale o Efeito.",
+            "l": [
+              [
+                "Cap. IX",
+                "regras/combate"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Projéteis das Artes"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um projétil de Arte voa como uma arma de arremesso, e não como uma flecha: por padrão, ele \u0001não é rápido\u0001. Quem consegue bloqueá-lo depende do que ele é feito."
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Feito de\u0001 | \u0001Arma ou mão\u0001 | \u0001Escudo\u0001 | \u0001Rápido?\u0001 | \u0001Perfuração\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Gelo, Terra\u0001\u0001 | \u0001bloqueia\u0001 | \u0001qualquer um\u0001 | \u0001só com Rapidez\u0001 | \u0001com ponta, a partir de N0\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Fogo, Água\u0001\u0001 | \u0001não bloqueia\u0001 | \u0001qualquer um\u0001 | \u0001só com Rapidez\u0001 | \u0001não tem\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Luz, Sombra\u0001\u0001 | \u0001não bloqueia\u0001 | \u0001só o hábil\u0001 | \u0001sempre\u0001 | \u0001não tem\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Raio\u0001\u0001 | \u0001não bloqueia\u0001 | \u0001só o hábil, e que não seja de metal\u0001 | \u0001sempre\u0001 | \u0001não tem\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "O gelo e a pedra têm corpo, e a arma os apara como apara uma lança arremessada. A chama e a água passam pela lâmina, mas batem no escudo. O Raio, a Luz e a Sombra são \u0001projétil rápido\u0001 por natureza, e não pagam por isso. Bloquear o \u0001Raio\u0001 com metal é como não bloquear: ele acerta do mesmo jeito. O projétil disparado de arco, besta, funda ou zarabatana também é rápido, seja do que for feito, porque sai da arma.",
+            "l": [
+              [
+                "projétil rápido",
+                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A matéria sem ponta (a pedra grande, o que o Arremesso joga) é Impacto, sem Nível de Perfuração, e se bloqueia como o gelo e a pedra. O gelo que evapora ao acertar não deixa matéria, e se bloqueia como o Fogo. Quando o Efeito diz que é imbloqueável (a Prisão, a Paralisia), vale o Efeito. O material do escudo também conta: ver \u0001Armas e Armaduras\u0001.",
+            "l": [
+              [
+                "Armas e Armaduras",
+                "regras/armas-e-armaduras#o-material-do-escudo"
+              ]
+            ]
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Dois parâmetros são só dos projéteis, nos Efeitos e no improviso:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 2 de Mana por nível, até o nível da Arte, só no Gelo e na Terra com ponta. O projétil sai em N0; N1 custa 2, N2 custa 4 e N3 custa 6, e a escala acaba aí. Disparado de uma arma, vale o maior entre o Nível de Perfuração dela e o do projétil."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 3 de Mana, uma vez, a partir do nível 3 da Arte. O projétil passa a ser rápido, e só a Esquiva ou o escudo hábil defendem."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Exemplo: uma lança de gelo com Dano 3, Perfuração 2 e Rapidez soma 3 + 4 + 3 = 10 pontos, e custa 8 de Mana com Centelha 2."
+          }
+        ]
+      },
+      {
         "at": 210,
         "questions": [
           179
@@ -38,6 +188,26 @@
             "k": "p",
             "c": "",
             "t": "Dobrar funciona como teto de propósito. Sair ILESO na borda (Dif 20) é o limite do que um mortal de ponta consegue: a régua já chama esse patamar de Limite humano, e corresponde ao teto humano de Atributo + Habilidade sem Centelha (12). O +1 racial pode levar a soma a 13. Um passo além da borda, zerar o dano exige Dif 30, Sobre-humano, que a mesma régua reserva a quem tem Centelha, Proeza ou Arte turbinando a rolagem. A partir de 3 metros a Dificuldade dobrada sai da escada inteira: não é regra dizendo que é impossível, é a própria tabela dizendo isso sozinha."
+          }
+        ]
+      },
+      {
+        "at": 233,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001A conta\u0001 Some os níveis investidos: \u00011 ponto por nível\u0001, igual em todos os parâmetros. Do total, subtraia a sua \u0001Centelha\u0001. O que sobrar é o custo em \u0001Mana\u0001, um por um. Se o total couber dentro da Centelha, o efeito é \u0001grátis e ilimitado\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "div",
+            "c": "callout.regra",
+            "t": "\u0001A conta\u0001 Some os níveis investidos: \u00011 ponto por nível\u0001, igual em todos os parâmetros, menos nos que têm preço próprio: a Cura, e a Perfuração e a Rapidez dos projéteis. Do total, subtraia a sua \u0001Centelha\u0001. O que sobrar é o custo em \u0001Mana\u0001, um por um. Se o total couber dentro da Centelha, o efeito é \u0001grátis e ilimitado\u0001."
           }
         ]
       }
@@ -2037,6 +2207,106 @@
         ]
       },
       {
+        "at": 155,
+        "questions": [
+          "Material do escudo (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Para bloquear com o escudo, só vale um escudo \u0001hábil\u0001 (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio). Você também precisa estar \u0001apto\u0001 a manejá-lo. Sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso. O \u0001pavês\u0001 é o extremo oposto, a parede portátil do besteiro."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Para bloquear um projétil rápido, só vale um escudo \u0001hábil\u0001 (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio). Você também precisa estar \u0001apto\u0001 a manejá-lo. Sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso. O \u0001pavês\u0001 é o extremo oposto, a parede portátil do besteiro."
+          }
+        ]
+      },
+      {
+        "at": 165,
+        "questions": [
+          "Material do escudo (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Integridade do equipamento"
+          }
+        ],
+        "after": [
+          {
+            "k": "h3",
+            "c": "",
+            "t": "O material do escudo"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os escudos da tabela são os mais comuns: o Broquel e o Hoplon são de metal, e os outros, de madeira. O mundo tem mais do que isso, e em algum lugar alguém faz o mesmo escudo de madeira, de pedra ou de gelo. O \u0001tamanho\u0001 continua dizendo a Defesa e se o escudo é hábil. O \u0001material\u0001 diz como ele se dá com cada elemento, e quem decide é o Mestre. Três perguntas ajudam:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Conduz?\u0001 O que conduz não segura o Raio: ele acerta como se não tivesse sido bloqueado."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Queima, derrete ou racha?\u0001 O escudo bloqueia o golpe, mas o golpe pode estragá-lo."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Deixa passar?\u0001 O que é transparente não segura a Luz."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "A tabela é um ponto de partida, e não uma lista fechada:"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Material\u0001 | \u0001Fogo\u0001 | \u0001Água\u0001 | \u0001Raio\u0001 | \u0001Gelo e Terra\u0001 | \u0001Luz e Sombra\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Metal\u0001\u0001 | \u0001bloqueia, e esquenta\u0001 | \u0001bloqueia\u0001 | \u0001\u0001não bloqueia\u0001\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Madeira\u0001\u0001 | \u0001bloqueia, e pode pegar fogo\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia, e pode rachar\u0001 | \u0001bloqueia, e a ponta pode cravar\u0001 | \u0001bloqueia\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Pedra\u0001\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia, e pode rachar\u0001 | \u0001bloqueia\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Gelo\u0001\u0001 | \u0001bloqueia, e derrete\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia\u0001 | \u0001bloqueia, e pode rachar\u0001 | \u0001bloqueia; o gelo claro deixa a Luz passar\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Num escudo de mais de um material, vale o que recebe o golpe: a madeira com aro de metal conta como madeira, e a madeira coberta por uma chapa, como metal. Quando o golpe pode estragar o escudo, o Mestre decide se ele perde um grau, pela regra da Integridade do equipamento, logo abaixo."
+          },
+          {
+            "k": "h2",
+            "c": "",
+            "t": "Integridade do equipamento"
+          }
+        ]
+      },
+      {
         "at": 180,
         "questions": [
           174
@@ -2796,7 +3066,8 @@
       {
         "at": 247,
         "questions": [
-          "Projétil rápido (25/12/2026)"
+          "Projétil rápido (25/12/2026)",
+          "Projéteis das Artes (25/12/2026)"
         ],
         "before": [
           {
@@ -2809,7 +3080,13 @@
           {
             "k": "p",
             "c": "",
-            "t": "Só é projétil rápido o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. O que é \u0001lançado com a mão\u0001 (a Shuriken, a Mini-faca, a Kunai, a Adaga de Arremesso, a Plumbata, a lança ou o machado lançado, o pilum, os bumerangues, uma pedra) vem mais devagar: isso você \u0001bloqueia normalmente\u0001, com arma, escudo ou mão, como no corpo a corpo."
+            "t": "Só é projétil rápido o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. O que é \u0001lançado com a mão\u0001 (a Shuriken, a Mini-faca, a Kunai, a Adaga de Arremesso, a Plumbata, a lança ou o machado lançado, o pilum, os bumerangues, uma pedra) vem mais devagar: isso você \u0001bloqueia normalmente\u0001, com arma, escudo ou mão, como no corpo a corpo. Os projéteis das Artes têm regra própria, que depende do elemento: ver \u0001Regras das Artes\u0001.",
+            "l": [
+              [
+                "Regras das Artes",
+                "artes/regras#projeteis"
+              ]
+            ]
           }
         ]
       },
@@ -4775,6 +5052,428 @@
           }
         ]
       }
+    ],
+    "artes/efeitos": [
+      {
+        "at": 14,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 17,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 92,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Dano:\u0001 \u0001 1d6 por nível \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Dano:\u0001 \u0001 1d6 por nível \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001até o nível da Arte\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 103,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 106,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 184,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 187,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 281,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-sabor",
+            "t": "dardo de água comprimida, duro como osso"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-sabor",
+            "t": "dardo de água comprimida, que bate e não fura"
+          }
+        ]
+      },
+      {
+        "at": 282,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 285,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 432,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Dano:\u0001 \u0001 1d6 por nível (Terra: 2d6 por nível) \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Dano:\u0001 \u0001 1d6 por nível (Terra: 2d6 por nível) \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001até o nível da Arte\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 443,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 446,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 530,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 533,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      },
+      {
+        "at": 604,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "ef-txt",
+            "t": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir."
+          }
+        ]
+      },
+      {
+        "at": 607,
+        "questions": [
+          "Projéteis das Artes (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Duração:\u0001 \u0001 Breve \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Perfuração:\u0001 \u0001 N0; 2 de Mana por nível acima, até N3 \u0001só em Gelo e Terra, e até o nível da Arte\u0001 \u0001"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Rapidez:\u0001 \u0001 3 de Mana, uma vez \u0001a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar\u0001 \u0001"
+          }
+        ]
+      }
     ]
   },
   "shield": {
@@ -5532,6 +6231,224 @@
           "/cases/5165/out/ficha/arsenal/3/item/descricao",
           "/cases/10911/out/combate/notas"
         ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": "Alcance: toque: o projétil nasce na sua mão · Dano · Duração: Breve",
+        "after": "Alcance: toque: o projétil nasce na sua mão · Dano · Duração: Breve · Perfuração · Rapidez",
+        "paths": [
+          "/cases/11584/out/texto",
+          "/cases/13740/out/parametros/texto",
+          "/cases/13741/out/parametros/texto",
+          "/cases/13742/out/parametros/texto",
+          "/cases/13743/out/parametros/texto",
+          "/cases/13744/out/parametros/texto",
+          "/cases/13745/out/parametros/texto",
+          "/cases/13746/out/parametros/texto",
+          "/cases/14209/out/parametros/texto",
+          "/cases/14210/out/parametros/texto",
+          "/cases/14211/out/parametros/texto",
+          "/cases/14212/out/parametros/texto",
+          "/cases/14213/out/parametros/texto",
+          "/cases/14214/out/parametros/texto",
+          "/cases/14215/out/parametros/texto",
+          "/cases/14678/out/parametros/texto",
+          "/cases/14679/out/parametros/texto",
+          "/cases/14680/out/parametros/texto",
+          "/cases/14681/out/parametros/texto",
+          "/cases/14682/out/parametros/texto",
+          "/cases/14683/out/parametros/texto",
+          "/cases/14684/out/parametros/texto",
+          "/cases/15147/out/parametros/texto",
+          "/cases/15148/out/parametros/texto",
+          "/cases/15149/out/parametros/texto",
+          "/cases/15150/out/parametros/texto",
+          "/cases/15151/out/parametros/texto",
+          "/cases/15152/out/parametros/texto",
+          "/cases/15153/out/parametros/texto"
+        ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": "Alcance · Área · Dano",
+        "after": "Alcance · Área · Dano · Perfuração",
+        "paths": [
+          "/cases/11596/out/texto",
+          "/cases/13788/out/parametros/texto",
+          "/cases/13789/out/parametros/texto",
+          "/cases/14257/out/parametros/texto",
+          "/cases/14258/out/parametros/texto",
+          "/cases/14726/out/parametros/texto",
+          "/cases/14727/out/parametros/texto",
+          "/cases/15195/out/parametros/texto",
+          "/cases/15196/out/parametros/texto"
+        ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo, Água e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir.",
+        "after": "Cria na mão um único projétil do elemento, do tamanho de uma flecha, de um virote, de um dardo ou de uma adaga de arremesso. Ele se arremessa como qualquer arma de arremesso, ou se encaixa num arco ou numa besta já empunhada, e se gasta no golpe. O dano é do ELEMENTO, e não da ponta: a flecha de chama não é uma flecha em chamas, é chama com formato de flecha. De Fogo e de Raio, a armadura não o segura: só a Centelha de quem recebe e a resistência ao elemento o aparam. De Gelo e Terra ele é matéria de verdade, e a armadura absorve normalmente, no modo do formato. De Água também é matéria, mas não fura: a armadura absorve como Impacto. O que o bloqueia está em Projéteis das Artes, nas Regras das Artes. Em Sombra o projétil não tem corpo: acerta e apaga, e não fere. O de Luz fere como toda Luz: contra quem tem fraqueza a luz o dano é inteiro e agravado, ignorando a Absorção, e contra o resto vale a metade; com o Dano no grau 0 (nenhum dano), só marca e acende, sem ferir.",
+        "paths": [
+          "/cases/13739/out/texto",
+          "/cases/13740/out/texto",
+          "/cases/13741/out/texto",
+          "/cases/13742/out/texto",
+          "/cases/13743/out/texto",
+          "/cases/13744/out/texto",
+          "/cases/13745/out/texto",
+          "/cases/13746/out/texto",
+          "/cases/14208/out/texto",
+          "/cases/14209/out/texto",
+          "/cases/14210/out/texto",
+          "/cases/14211/out/texto",
+          "/cases/14212/out/texto",
+          "/cases/14213/out/texto",
+          "/cases/14214/out/texto",
+          "/cases/14215/out/texto",
+          "/cases/14677/out/texto",
+          "/cases/14678/out/texto",
+          "/cases/14679/out/texto",
+          "/cases/14680/out/texto",
+          "/cases/14681/out/texto",
+          "/cases/14682/out/texto",
+          "/cases/14683/out/texto",
+          "/cases/14684/out/texto",
+          "/cases/15146/out/texto",
+          "/cases/15147/out/texto",
+          "/cases/15148/out/texto",
+          "/cases/15149/out/texto",
+          "/cases/15150/out/texto",
+          "/cases/15151/out/texto",
+          "/cases/15152/out/texto",
+          "/cases/15153/out/texto"
+        ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": "dardo de água comprimida, duro como osso",
+        "after": "dardo de água comprimida, que bate e não fura",
+        "paths": [
+          "/cases/13739/out/sabores/2/texto",
+          "/cases/14208/out/sabores/3/texto",
+          "/cases/14677/out/sabores/3/texto",
+          "/cases/15146/out/sabores/3/texto"
+        ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": [
+          {
+            "nome": "Alcance",
+            "forma": null,
+            "valor": "toque: o projétil nasce na sua mão",
+            "nota": null
+          },
+          {
+            "nome": "Dano",
+            "forma": null,
+            "valor": "1d6 por nível (Terra: 2d6 por nível)",
+            "nota": "em Sombra o projétil sai sem corpo e não fere: voa, marca e apaga, mas não abre ferimento; o de Luz fere como toda Luz, e com o Dano no grau 0 (nenhum dano) só marca e acende, sem ferir"
+          },
+          {
+            "nome": "Duração",
+            "forma": null,
+            "valor": "Breve",
+            "nota": null
+          }
+        ],
+        "after": [
+          {
+            "nome": "Alcance",
+            "forma": null,
+            "valor": "toque: o projétil nasce na sua mão",
+            "nota": null
+          },
+          {
+            "nome": "Dano",
+            "forma": null,
+            "valor": "1d6 por nível (Terra: 2d6 por nível)",
+            "nota": "em Sombra o projétil sai sem corpo e não fere: voa, marca e apaga, mas não abre ferimento; o de Luz fere como toda Luz, e com o Dano no grau 0 (nenhum dano) só marca e acende, sem ferir"
+          },
+          {
+            "nome": "Duração",
+            "forma": null,
+            "valor": "Breve",
+            "nota": null
+          },
+          {
+            "nome": "Perfuração",
+            "forma": null,
+            "valor": "N0; 2 de Mana por nível acima, até N3",
+            "nota": "só em Gelo e Terra, e até o nível da Arte"
+          },
+          {
+            "nome": "Rapidez",
+            "forma": null,
+            "valor": "3 de Mana, uma vez",
+            "nota": "a partir do nível 3 da Arte; o projétil passa a ser rápido. Raio, Luz e Sombra já são, sem pagar"
+          }
+        ],
+        "paths": [
+          "/cases/13739/out/parametros",
+          "/cases/14208/out/parametros",
+          "/cases/14677/out/parametros",
+          "/cases/15146/out/parametros"
+        ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": [
+          {
+            "nome": "Alcance",
+            "forma": null,
+            "valor": "normal",
+            "nota": null
+          },
+          {
+            "nome": "Área",
+            "forma": "area",
+            "valor": "molde Leque: 1 m · 2 m · 3 m · 4 m · 5 m · 6 m · 8 m (de raio, em leque de 60°), no mesmo grau do Efeito",
+            "nota": null
+          },
+          {
+            "nome": "Dano",
+            "forma": null,
+            "valor": "1d6 por nível (Terra: 2d6 por nível)",
+            "nota": null
+          }
+        ],
+        "after": [
+          {
+            "nome": "Alcance",
+            "forma": null,
+            "valor": "normal",
+            "nota": null
+          },
+          {
+            "nome": "Área",
+            "forma": "area",
+            "valor": "molde Leque: 1 m · 2 m · 3 m · 4 m · 5 m · 6 m · 8 m (de raio, em leque de 60°), no mesmo grau do Efeito",
+            "nota": null
+          },
+          {
+            "nome": "Dano",
+            "forma": null,
+            "valor": "1d6 por nível (Terra: 2d6 por nível)",
+            "nota": null
+          },
+          {
+            "nome": "Perfuração",
+            "forma": null,
+            "valor": "N0; 2 de Mana por nível acima, até N3",
+            "nota": "até o nível da Arte"
+          }
+        ],
+        "paths": [
+          "/cases/13787/out/parametros",
+          "/cases/14256/out/parametros",
+          "/cases/14725/out/parametros",
+          "/cases/15194/out/parametros"
+        ]
       }
     ],
     "character": [
@@ -5756,6 +6673,43 @@
           "/cases/82/ficha/equipamento/conjuntos/0/maoHabil/item/tags",
           "/cases/177/ficha/equipamento/conjuntos/1/maoInabil/item/tags",
           "/cases/185/ficha/equipamento/conjuntos/1/maoHabil/item/tags"
+        ]
+      }
+    ],
+    "arts": [
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": [
+          0,
+          1,
+          2
+        ],
+        "after": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "paths": [
+          "/cases/991/out"
+        ]
+      },
+      {
+        "question": "Projéteis das Artes (25/12/2026)",
+        "before": [
+          0,
+          1,
+          2
+        ],
+        "after": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "paths": [
+          "/cases/1003/out"
         ]
       }
     ]

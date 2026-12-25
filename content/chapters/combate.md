@@ -421,7 +421,7 @@ Contra um **projétil rápido** (flecha, virote, bala de funda, sopro de zarabat
 
 Um escudo é **hábil** quando cobre pelo menos **30% do seu corpo** (um escudo médio para uma criatura Média): o broquel e o targe são pequenos demais e não valem; do Hoplon para cima, sim. Estar **apto** exige estar consciente, não ser pego de surpresa, ter o braço do escudo livre e ter **espaço para manobrá-lo** (não vale encurralado ou no meio de galhos: é o *pouco espaço* da tabela de restrição, em que o escudo perde o bônus). Sem escudo hábil ou sem estar apto, contra o projétil rápido resta só a Esquiva.
 
-Só é projétil rápido o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. O que é **lançado com a mão** (a Shuriken, a Mini-faca, a Kunai, a Adaga de Arremesso, a Plumbata, a lança ou o machado lançado, o pilum, os bumerangues, uma pedra) vem mais devagar: isso você **bloqueia normalmente**, com arma, escudo ou mão, como no corpo a corpo.
+Só é projétil rápido o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. O que é **lançado com a mão** (a Shuriken, a Mini-faca, a Kunai, a Adaga de Arremesso, a Plumbata, a lança ou o machado lançado, o pilum, os bumerangues, uma pedra) vem mais devagar: isso você **bloqueia normalmente**, com arma, escudo ou mão, como no corpo a corpo. Os projéteis das Artes têm regra própria, que depende do elemento: ver [Regras das Artes](/artes/regras#projeteis).
 
 ### Força e massa: quando a guarda não segura
 
