@@ -383,6 +383,15 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     }
 }
 
+/// A peça mostra as intenções ao grupo, mas a ordem que ela tem não vai na vista dele: usar uma secreta que ele não conhece,
+/// cruzar um muro dele, ou mirar uma peça que ele não vê.
+pub(crate) fn hides_order(board: &Board, map: &Map, piece: u32) -> bool {
+    let view = project(board, map, Audience::Players, None);
+    let own = view.pieces.iter().find(|q| q.piece == piece);
+    let own = own.and_then(|q| q.own.as_ref());
+    board.orders().contains(piece) && own.is_some_and(|o| o.order.is_none())
+}
+
 /// Os muros do mapa dos jogadores `players`, sem as portas e as janelas dele. A secreta que o grupo não conhece é um deles.
 pub fn solid_walls(players: &Map) -> Vec<Wall> {
     let mut walls = players.walls().to_vec();
