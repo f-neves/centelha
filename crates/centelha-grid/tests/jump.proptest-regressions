@@ -1,0 +1,10 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc f8d0f5be835d69b8d58321f15fb0a47521547b65b1f06d15a5ddd5f5de184a2f # shrinks to levels = [GroundLevel { polygon: [Point { x: 60, y: -8 }, Point { x: -7, y: 54 }, Point { x: -7, y: 0 }], slope: Ramp { from: Point { x: 11, y: 56 }, z_from: 0, to: Point { x: 0, y: 0 }, z_to: 66 }, bbox: (-7, -8, 60, 54) }], walls = [], a = (-7, 48), b = (50, 20), radius = 0, height = 8
+cc ef66d6800d4ec608b299b828b77332e27cb10749d0f87e101005cea9d65b124a # shrinks to levels = [GroundLevel { polygon: [Point { x: 43, y: 44 }, Point { x: -14, y: -14 }, Point { x: 0, y: 3 }], slope: Flat(24), bbox: (-14, -14, 43, 44) }], walls = [], a = (11, 12), b = (51, 53), radius = 0, height = 8
+cc 278e91a15f45b6913ec74194e726beff550df760e052180f18cb33c39589679a # o pouso por outra divisa: a rota de (37, 28) a (-3, -18) barra no triângulo, e a reta até (3, -12) barrava na entrada da rampa, com altura 0
+cc 09f77020ae0943c9f2cb258c6e00ab3d39c7fae797cc15a45dae83c414adb6f1 # a beira do Tick 1 cm antes da do chão: a rota de (-5, -13) a (25, 55) sai da rampa em (0, -1), e o Tick parava em (0, -2)
