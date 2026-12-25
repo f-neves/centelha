@@ -1223,19 +1223,25 @@ pub fn resolve_tick_full(
             let Some((t, j)) = t.as_ref().and_then(|t| Some((t, t.jump?))) else {
                 continue;
             };
+            if spent[i] < t.cap {
+                continue;
+            }
             let (at, height) = (cur[i], all[i].height);
-            let fell = spent[i] >= t.cap
-                && !trails[i].back
-                && (at == j.land
+            let fell = if trails[i].back {
+                trails[i].fall
+            } else {
+                let below = at == j.land
                     || (ground.check_climb(height, &[j.land, at]).is_ok()
-                        && ground.check_climb(height, &[j.edge, at]).is_err()));
-            if fell {
+                        && ground.check_climb(height, &[j.edge, at]).is_err());
+                // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
+                below.then(|| ground.fall_height(j.foot, j.land))
+            };
+            if let Some(height) = fell {
                 let drop = JumpDown {
                     segment: j.segment,
                     edge: j.edge,
                     land: at,
-                    // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
-                    height: ground.fall_height(j.foot, j.land),
+                    height,
                 };
                 drops.insert(ids[i], drop);
             }
@@ -1371,11 +1377,11 @@ fn settle(
                             pushes.push((b, by));
                         }
                         if !parted {
-                            back_off_pair(all, field.walls, trails, (a, b), cur);
+                            back_off_pair(all, field, trails, (a, b), cur);
                         }
                     }
                     // quem perdeu estava parado: quem chegou não fica, volta pelo próprio caminho
-                    _ => back_off_pair(all, field.walls, trails, (a, b), cur),
+                    _ => back_off_pair(all, field, trails, (a, b), cur),
                 }
                 if cur[a] != was.0 {
                     pushes.push((a, vec![b]));
@@ -1460,9 +1466,12 @@ struct Trail {
     walked: usize,
     /// Quanto ela andou, em milésimos de centímetro.
     millis: u64,
-    /// Voltou pelo que andou até antes do último trecho, ou ao começo do Tick, e não desceu de lá sem ser andando: o salto,
-    /// que é sempre no último trecho, não aconteceu.
+    /// Voltou ao começo do Tick, ou pelo que andou até antes da beira ou do último trecho: o salto, que é sempre no
+    /// último trecho, não aconteceu.
     back: bool,
+    /// A altura da queda de quem, depois de voltar, foi posta num nível a que só se desce caindo: do chão de onde ela
+    /// saiu ao chão a que chegou. O que vem depois não a muda, salvo se a peça torna a subir o que não se sobe andando.
+    fall: Option<i32>,
 }
 
 impl Trail {
@@ -1472,6 +1481,7 @@ impl Trail {
             millis: points.windows(2).map(|w| millis(w[0], w[1])).sum(),
             points,
             back: false,
+            fall: None,
         }
     }
 
@@ -1498,9 +1508,35 @@ impl Trail {
         }
     }
 
-    /// A peça recuou até `at`, no trecho que sai do ponto `leg` do caminho.
-    fn cut(&mut self, leg: usize, at: Point) {
-        self.back |= leg + 2 < self.walked;
+    /// A peça de altura `height` foi de um ponto a outro de `way` no assentamento: se já tinha voltado, a descida que
+    /// não se desce andando é uma queda, e a subida que não se sobe andando a desfaz.
+    fn moved(&mut self, way: &[Point], height: i32, ground: Option<&Ground>) {
+        let Some(g) = ground.filter(|_| self.back) else {
+            return;
+        };
+        for w in way.windows(2) {
+            match g.check_climb(height, w) {
+                Err(e) if e.rise > 0 => self.fall = None,
+                Err(_) if self.fall.is_none() => {
+                    let fall = g.fall_height(g.floor_at(w[0]), w[1]);
+                    self.fall = (fall > 0).then_some(fall);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    /// A peça de altura `height` recuou até `at`, no trecho que sai do ponto `leg` do caminho.
+    fn cut(&mut self, (leg, at): (usize, Point), height: i32, ground: Option<&Ground>) {
+        let mut way: Vec<Point> = self.points.iter().skip(leg + 1).rev().copied().collect();
+        way.push(at);
+        // também quando, no próprio trecho do salto, ela volta para cima da beira
+        self.back |= leg + 2 < self.walked
+            || ground.is_some_and(|g| {
+                way.windows(2)
+                    .any(|w| g.check_climb(height, w).is_err_and(|e| e.rise > 0))
+            });
+        self.moved(&way, height, ground);
         self.points.truncate(leg + 1);
         self.points.push(at);
         self.walked = self.walked.min(self.points.len());
@@ -1551,11 +1587,12 @@ fn along(path: &[Point], u: u64) -> Option<(usize, Point)> {
 /// não se invadem nem invadem muro. A mesma conta para as duas, sem depender de qual vem primeiro.
 fn back_off_pair(
     all: &[Body],
-    walls: &[Wall],
+    field: Field<'_>,
     trails: &mut [Trail],
     (a, b): (usize, usize),
     cur: &mut [Point],
 ) {
+    let walls = field.walls;
     let at =
         |i: usize, u: i64| along(&trails[i].points, u.unsigned_abs()).unwrap_or((0, all[i].pos));
     let clear = |u: i64| {
@@ -1587,7 +1624,7 @@ fn back_off_pair(
     }
     let ends = [a, b].map(|i| (i, at(i, lo)));
     for (i, (leg, q)) in ends {
-        trails[i].cut(leg, q);
+        trails[i].cut((leg, q), all[i].height, field.ground);
         cur[i] = q;
     }
 }
@@ -1756,13 +1793,10 @@ fn displace(
     }
     if let Some(spot) = found {
         trails[loser].push(wp, spot, field.walls);
-        // posta num nível a que não se vai andando de onde ela estava, a que tinha voltado caiu
-        trails[loser].back &= field
-            .ground
-            .is_none_or(|g| g.check_climb(l.height, &[from, spot]).is_ok());
+        trails[loser].moved(&[from, spot], l.height, field.ground);
         cur[loser] = spot;
     } else {
-        retreat(all, loser, field.walls, trails, cur, &mut taken);
+        retreat(all, loser, field, trails, cur, &mut taken);
     }
     taken
 }
@@ -1796,11 +1830,12 @@ fn on_spot(all: &[Body], cur: &[Point], i: usize, q: Point) -> Vec<usize> {
 fn retreat(
     all: &[Body],
     i: usize,
-    walls: &[Wall],
+    field: Field<'_>,
     trails: &mut [Trail],
     cur: &mut [Point],
     taken: &mut Vec<Vec<usize>>,
 ) {
+    let walls = field.walls;
     let points = trails[i].points.clone();
     for (leg, w) in points.windows(2).enumerate().rev() {
         let (a, b) = (w[0], w[1]);
@@ -1824,7 +1859,7 @@ fn retreat(
                 continue;
             }
             if there.is_empty() {
-                trails[i].cut(leg, q);
+                trails[i].cut((leg, q), all[i].height, field.ground);
                 cur[i] = q;
                 return;
             }
@@ -1852,6 +1887,58 @@ mod tests {
     #[allow(clippy::panic)]
     fn wall(a: Point, b: Point) -> Wall {
         Wall::new(a, b, 0).unwrap_or_else(|_| panic!("muro"))
+    }
+
+    // a queda de quem tinha voltado: conta do chão de onde a peça foi posta, uma vez só; andar embaixo, ou ser posta
+    // mais abaixo ainda, não a muda; tornar a subir o que não se sobe andando a desfaz, e voltar ao começo também
+    #[test]
+    fn who_went_back_falls_once() {
+        let level = |x0: i32, x1: i32, z: i32| {
+            let poly = vec![p(x0, 0), p(x1, 0), p(x1, 100), p(x0, 100)];
+            GroundLevel::new(poly, Slope::Flat(z))
+        };
+        // de x 0 a 100, 700 cm; até 200, 640; até 300, 300; até 400, 0; até 500, 700
+        let g = Ground::new(vec![
+            level(0, 100, 700),
+            level(100, 200, 640),
+            level(200, 300, 300),
+            level(400, 500, 700),
+        ]);
+        let at = |x: i32| p(x, 50);
+        let fall = |xs: &[i32]| {
+            let mut t = Trail::new(vec![at(-90), at(50)]);
+            t.back = true;
+            let way: Vec<Point> = xs.iter().map(|&x| at(x)).collect();
+            t.moved(&way, 170, Some(&g));
+            t.fall
+        };
+        assert_eq!(fall(&[50, 150]), None);
+        assert_eq!(fall(&[50, 250]), Some(400));
+        assert_eq!(fall(&[150, 250, 280, 350]), Some(340));
+        // conta do lugar de onde caiu, e não de onde começou a ser empurrada
+        assert_eq!(fall(&[50, 150, 250]), Some(340));
+        // a reta passa por cima de um vão e chega à mesma altura
+        assert_eq!(fall(&[50, 450]), None);
+        assert_eq!(fall(&[150, 250, 150]), None);
+        assert_eq!(fall(&[150, 250, 150, 350]), Some(640));
+        // sem ter voltado, a queda é a do salto, e não esta
+        let mut t = Trail::new(vec![at(-90), at(50)]);
+        t.moved(&[at(50), at(250)], 170, Some(&g));
+        assert_eq!((t.back, t.fall), (false, None));
+        // o recuo dentro do último trecho: abaixo da beira continua embaixo, e acima dela voltou
+        let cut = |xs: &[i32], leg: usize, x: i32| {
+            let mut t = Trail::new(xs.iter().map(|&x| at(x)).collect());
+            t.cut((leg, at(x)), 170, Some(&g));
+            t.back
+        };
+        assert!(!cut(&[0, 150, 250], 1, 220) && cut(&[0, 150, 250], 1, 190));
+        // a um trecho anterior voltou, mesmo sem subir; a descida no recuo não é volta
+        assert!(cut(&[-90, -50, -10], 0, -60) && !cut(&[350, 150], 0, 250));
+        // quem caiu e recua para cima desfaz a queda
+        let mut t = Trail::new(vec![at(50), at(250)]);
+        (t.back, t.fall) = (true, Some(400));
+        t.cut((0, at(60)), 170, Some(&g));
+        assert_eq!((t.back, t.fall), (true, None));
     }
 
     // a volta ao começo, sem voltas de assentamento antes: do par que se invade volta só a de menor número que andou
@@ -1911,7 +1998,7 @@ mod tests {
     #[test]
     fn the_trail_ends_where_the_piece_stopped() {
         let mut t = Trail::new(vec![p(0, 0), p(100, 0), p(100, 100), p(0, 100)]);
-        t.cut(0, p(60, 0));
+        t.cut((0, p(60, 0)), 170, None);
         assert_eq!(t.points, [p(0, 0), p(60, 0)]);
         t.push(p(80, 0), p(80, 40), &[]);
         assert_eq!(t.points, [p(0, 0), p(80, 40)]);
@@ -2079,12 +2166,19 @@ mod tests {
         let all = [piece(start, 25), piece(spot, 108)];
         let mut trails = [walked(), Trail::new(vec![spot])];
         let mut cur = [spot, spot];
-        retreat(&all, 0, &[], &mut trails, &mut cur, &mut Vec::new());
+        retreat(
+            &all,
+            0,
+            Field::default(),
+            &mut trails,
+            &mut cur,
+            &mut Vec::new(),
+        );
         assert_eq!(cur[0], p(0, 200));
         let all = [piece(start, 25), piece(p(110, 100), 108)];
         let mut trails = [walked(), Trail::new(vec![p(110, 100), spot])];
         let mut cur = [spot, spot];
-        back_off_pair(&all, &[], &mut trails, (0, 1), &mut cur);
+        back_off_pair(&all, Field::default(), &mut trails, (0, 1), &mut cur);
         assert!(near_enough(start, 100_000, cur[0]), "{cur:?}");
     }
 
@@ -2119,7 +2213,11 @@ mod tests {
         let back = |walls: &[Wall]| {
             let mut trails = [Trail::new(vec![start, end]), Trail::new(vec![end])];
             let mut cur = [end, end];
-            retreat(&all, 0, walls, &mut trails, &mut cur, &mut Vec::new());
+            let field = Field {
+                walls,
+                ..Field::default()
+            };
+            retreat(&all, 0, field, &mut trails, &mut cur, &mut Vec::new());
             assert_eq!(trails[0].points, [start, cur[0]]);
             cur[0]
         };
@@ -2151,7 +2249,11 @@ mod tests {
         let mut trails = [Trail::new(vec![start, end]), Trail::new(vec![end])];
         let mut cur = [end, end];
         let all = [body(start, 1), body(end, 9)];
-        back_off_pair(&all, &walls, &mut trails, (0, 1), &mut cur);
+        let field = Field {
+            walls: &walls,
+            ..Field::default()
+        };
+        back_off_pair(&all, field, &mut trails, (0, 1), &mut cur);
         assert!(
             cur[0] != near && open_line(start, cur[0], &walls),
             "{cur:?}"
