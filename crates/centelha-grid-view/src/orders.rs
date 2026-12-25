@@ -7,6 +7,7 @@
 use centelha_grid::Point;
 use centelha_grid::board::view::{crosses, solid_walls};
 use centelha_grid::board::{Board, Intent};
+use centelha_grid::door::DoorUse;
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
 
@@ -38,6 +39,14 @@ pub fn shown(
             Order::GoAlong { path, .. } if path.is_empty() => return None,
             Order::GoAlong { path, .. } => ("Vai andar".to_owned(), path.clone(), None),
             Order::GoTo { dest, .. } => ("Vai andar".to_owned(), vec![*dest], None),
+            Order::Use { what, path, .. } => {
+                let text = match what {
+                    DoorUse::Open => "Vai abrir a porta",
+                    DoorUse::Close => "Vai fechar a porta",
+                    DoorUse::Slam => "Vai fechar a porta depressa",
+                };
+                (text.to_owned(), path.clone(), None)
+            }
             Order::Follow { target, .. } => (
                 format!("Vai seguir {}", label(*target)),
                 Vec::new(),
@@ -86,6 +95,7 @@ pub fn stop_intent(board: &Board, piece: u32) -> Option<Intent> {
         Order::GoAlong { path, .. } if path.is_empty() => return None,
         Order::GoAlong { speed, .. }
         | Order::GoTo { speed, .. }
+        | Order::Use { speed, .. }
         | Order::Follow { speed, .. }
         | Order::Approach { speed, .. } => *speed,
     };

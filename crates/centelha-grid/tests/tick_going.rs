@@ -474,7 +474,7 @@ fn the_pieces_are_renumbered() {
         drops: Vec::new(),
         more: TickMore {
             going,
-            paths: Vec::new(),
+            ..TickMore::default()
         },
     };
     let before = kind(vec![same(1, 3), mark(2, (5, 6))]);

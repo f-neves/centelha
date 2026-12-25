@@ -1,5 +1,5 @@
 //! Os `caminhos` do `tick`: a leitura estrita, a ida e volta, o tamanho, e a prova de que nada muda por causa deles, nem
-//! no estado nem no que vai ao jogador. O `seguem` está em `tick_going.rs`, e as `portas` ainda são recusadas.
+//! no estado nem no que vai ao jogador. O `seguem` está em `tick_going.rs`, e as portas, em `tick_doors.rs`.
 
 use centelha_grid::board::batch::{ViewBatch, filter};
 use centelha_grid::board::number::renumber_kind;
@@ -14,7 +14,7 @@ use centelha_grid::board::{
 };
 use centelha_grid::clock::{Mode, MoveRefusal, Pace};
 use centelha_grid::ground::{JumpDown, Support};
-use centelha_grid::map::Map;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
@@ -64,7 +64,12 @@ fn the_paths_go_and_come_back() {
         (4, vec![(p(5, 5), 0), (p(5, 6), 0), (p(5, 5), 3)]),
     ];
     let going = Vec::new();
-    assert_eq!(more, &TickMore { going, paths });
+    let want = TickMore {
+        going,
+        paths,
+        ..TickMore::default()
+    };
+    assert_eq!(more, &want);
     assert_eq!(text(&event), full);
     let plain = tick_with("");
     let event = event_from_json(&plain).unwrap_or_else(|e| bad(&e.to_string()));
@@ -139,15 +144,6 @@ fn the_malformed_is_refused() {
     }
 }
 
-/// As `portas` mudam o estado: a leitura só as conhece quando o `apply` as usar.
-#[test]
-fn the_doors_are_refused() {
-    for rest in [r#","portas":[[1,"aberta",true]]"#, r#","seguimento":[]"#] {
-        let got = event_from_json(&tick_with(rest)).err();
-        assert_eq!(got, Some(WireError::UnknownField("evento")), "{rest}");
-    }
-}
-
 /// O texto como o `jsonb` o devolve, com espaço depois de vírgula e de dois-pontos.
 fn spaced(json: &str) -> String {
     json.replace(',', ", ").replace(':', ": ")
@@ -173,7 +169,9 @@ fn the_largest_fits() {
         k if k % 2 == 0 => (far, TICK_END),
         _ => (near, TICK_END),
     });
-    let kind = |leapt: u32| EventKind::TickClosed {
+    // cada porta que muda tem quem age nela, e quem age não anda nem salta
+    let walls = |n: usize| (0..n).map(|k| 99_999 - 200 + k);
+    let kind = |leapt: u32, doors: usize| EventKind::TickClosed {
         tick: u32::MAX,
         positions: ids(1024).map(|k| (k, far)).collect(),
         refused: ids(1024 - leapt).map(|k| (k, word)).collect(),
@@ -185,17 +183,23 @@ fn the_largest_fits() {
             going: ids(1024 - leapt)
                 .map(|piece| Going::ToMark { piece, mark: far })
                 .collect(),
+            users: Vec::new(),
+            doors: walls(doors)
+                .map(|w| (w, DoorState::Closed, false))
+                .collect(),
+            noise: walls(doors).zip(ids(1024)).collect(),
+            in_gap: walls(doors).zip(ids(1024)).collect(),
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))
                 .collect(),
         },
     };
     let mut sizes = Vec::new();
-    for leapt in [1024, 512, 1, 0] {
+    for (leapt, doors) in [(1024, 0), (824, 200), (512, 0), (1, 0), (0, 0)] {
         let event = Event {
             v: 1,
             seq: 9_007_199_254_740_991,
-            kind: kind(leapt),
+            kind: kind(leapt, doors),
         };
         let json = spaced(&text(&event));
         assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
@@ -204,8 +208,8 @@ fn the_largest_fits() {
         sizes.push(json.len());
     }
     println!("{sizes:?} de {MAX_JSON_BYTES} B");
-    // todas saltando é o maior
-    assert!(sizes.is_sorted_by(|a, b| a > b), "{sizes:?}");
+    // o maior é o de 200 portas que se fecham com barulho sobre alguém, e todas as outras peças saltando
+    assert_eq!(sizes.iter().max(), sizes.get(1), "{sizes:?}");
 }
 
 /// Com 256 peças no tabuleiro o `tick` traz os caminhos; com 257, nenhum, e não os de uma parte delas.
@@ -395,6 +399,7 @@ fn the_batch_never_writes_them() {
             passed: 0,
         }],
         paths: vec![(1, vec![(p(0, 0), 0), (p(1, 1), 1)])],
+        ..TickMore::default()
     };
     let plain = batch_to_json(&batch(TickMore::default()));
     assert!(plain.is_ok());
@@ -411,8 +416,8 @@ fn the_pieces_are_renumbered() {
         refused: Vec::new(),
         drops: Vec::new(),
         more: TickMore {
-            going: Vec::new(),
             paths,
+            ..TickMore::default()
         },
     };
     let before = kind(vec![(1, path(1)), (2, path(2))]);

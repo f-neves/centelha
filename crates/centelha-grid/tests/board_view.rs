@@ -5642,7 +5642,8 @@ fn no_refusal_carries_a_piece_number() {
             | ClockRefusal::OnlyInPgr
             | ClockRefusal::NoTicks
             | ClockRefusal::TooLong
-            | ClockRefusal::ChargeNeedsMelee => "nada",
+            | ClockRefusal::ChargeNeedsMelee
+            | ClockRefusal::DoorByOrder => "nada",
         }
     }
     fn door(r: DoorRefusal) -> &'static str {
@@ -5665,7 +5666,8 @@ fn no_refusal_carries_a_piece_number() {
             | MoveRefusal::NotFirstTick
             | MoveRefusal::NoPace
             | MoveRefusal::Reload
-            | MoveRefusal::NotEntered => "nada",
+            | MoveRefusal::NotEntered
+            | MoveRefusal::Door => "nada",
         }
     }
     fn carries(r: &Refusal) -> &'static str {

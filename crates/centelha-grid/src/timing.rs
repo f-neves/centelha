@@ -80,6 +80,20 @@ pub const MOVEMENT_TIMING: Timing = Timing {
     recovery: 0,
 };
 
+/// A régua de abrir e de fechar uma porta: um Tick de Preparo e o Tick da Ação.
+pub(crate) const DOOR_TIMING: Timing = Timing {
+    windup: 1,
+    blows: 1,
+    recovery: 0,
+};
+
+/// A régua de fechar uma porta depressa: só o Tick da Ação. É a única sem Preparo, e o [`Timing::new`] a recusa.
+pub(crate) const DOOR_SLAM_TIMING: Timing = Timing {
+    windup: 0,
+    blows: 1,
+    recovery: 0,
+};
+
 /// Em que fase a ação está num Tick, contado da declaração.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TimingPhase {

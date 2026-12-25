@@ -23,7 +23,7 @@ use std::fmt;
 
 use crate::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use crate::codec::{CodecError, Reader, Writer};
-use crate::door::Doors;
+use crate::door::{DoorUse, Doors};
 use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX, Shape};
 use crate::ground::Support;
 use crate::hash::{Canonical, hash_bytes};
@@ -326,6 +326,28 @@ pub(crate) fn write_order(o: &Order, c: &mut Canonical) {
         Order::Follow { target, speed } => {
             c.u8(3).u32(*target).i32(*speed);
         }
+        Order::Use {
+            wall,
+            what,
+            path,
+            speed,
+        } => {
+            c.u8(4)
+                .u32(u32::try_from(*wall).unwrap_or(u32::MAX))
+                .u8(what.byte())
+                .u32(u32::try_from(path.len()).unwrap_or(u32::MAX));
+            for q in path {
+                c.i32(q.x()).i32(q.y());
+            }
+            c.i32(*speed);
+        }
+    }
+}
+
+fn encode_path(path: &[Point], w: &mut Writer) {
+    w.len(path.len());
+    for q in path {
+        w.i(i64::from(q.x())).i(i64::from(q.y()));
     }
 }
 
@@ -340,10 +362,8 @@ fn encode_order(o: &Order, w: &mut Writer) {
                 .byte(u8::from(*jump));
         }
         Order::GoAlong { path, speed, jump } => {
-            w.byte(1).len(path.len());
-            for q in path {
-                w.i(i64::from(q.x())).i(i64::from(q.y()));
-            }
+            w.byte(1);
+            encode_path(path, w);
             w.i(i64::from(*speed)).byte(u8::from(*jump));
         }
         Order::Approach {
@@ -359,6 +379,16 @@ fn encode_order(o: &Order, w: &mut Writer) {
         Order::Follow { target, speed } => {
             w.byte(3).u(u64::from(*target)).i(i64::from(*speed));
         }
+        Order::Use {
+            wall,
+            what,
+            path,
+            speed,
+        } => {
+            w.byte(4).len(*wall).byte(what.byte());
+            encode_path(path, w);
+            w.i(i64::from(*speed));
+        }
     }
 }
 
@@ -366,24 +396,21 @@ fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
     let point = |r: &mut Reader<'_>| -> Result<Point, BoardError> {
         Point::new(r.i32()?, r.i32()?).map_err(|_| BoardError::Invalid)
     };
+    let points = |r: &mut Reader<'_>| -> Result<Vec<Point>, BoardError> {
+        let n = len_max(r, 2, ROUTE_MAX)?;
+        (0..n).map(|_| point(r)).collect()
+    };
     Ok(match r.byte()? {
         0 => Order::GoTo {
             dest: point(r)?,
             speed: r.i32()?,
             jump: flag(r)?,
         },
-        1 => {
-            let n = len_max(r, 2, ROUTE_MAX)?;
-            let mut path = Vec::new();
-            for _ in 0..n {
-                path.push(point(r)?);
-            }
-            Order::GoAlong {
-                path,
-                speed: r.i32()?,
-                jump: flag(r)?,
-            }
-        }
+        1 => Order::GoAlong {
+            path: points(r)?,
+            speed: r.i32()?,
+            jump: flag(r)?,
+        },
         2 => Order::Approach {
             target: r.u32()?,
             speed: r.i32()?,
@@ -391,6 +418,12 @@ fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
         },
         3 => Order::Follow {
             target: r.u32()?,
+            speed: r.i32()?,
+        },
+        4 => Order::Use {
+            wall: usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?,
+            what: DoorUse::from_byte(r.byte()?).ok_or(BoardError::Invalid)?,
+            path: points(r)?,
             speed: r.i32()?,
         },
         _ => return Err(BoardError::Invalid),
@@ -625,13 +658,24 @@ impl Board {
         let orders_ok = self.orders.iter().all(|(&id, o)| {
             self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
         });
+        // a porta da ordem de usar e a da ação em curso são do mapa
+        let used = self.orders.iter().filter_map(|(_, o)| match o {
+            Order::Use { wall, .. } => Some(*wall),
+            _ => None,
+        });
+        let mut walls = used.chain(self.clock.door_walls());
+        let doors_ok = walls.all(|w| self.doors.get(w).is_some());
         let master = |(&id, _): (&u32, &bool)| {
             self.pieces
                 .get(id)
                 .is_some_and(|p| p.owner == Owner::Master)
         };
         let hidden_ok = self.hidden.iter().all(master) && self.allies.iter().all(master);
-        if orders_ok && hidden_ok && self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
+        if orders_ok
+            && doors_ok
+            && hidden_ok
+            && self.clock.piece_ids().all(|id| self.pieces.contains(id))
+        {
             Ok(())
         } else {
             Err(BoardError::Invalid)
@@ -644,8 +688,9 @@ impl Board {
     /// (bípede 0, quadrúpede 1, outro 2), o dono (`u8` 0 do Mestre, ou 1 e o membro em `u32`), os três passos em
     /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)), e as ordens pendentes (a contagem em
     /// `u32` e, por ordem em ordem de número, a peça em `u32` e a ordem: o tipo em `u8` (0 ir a um ponto, 1 ir pelo
-    /// caminho, 2 ir de encontro, 3 seguir), o destino (x, y em `i32`), o caminho (a contagem em `u32` e os pontos)
-    /// ou o alvo (`u32`), o passo em `i32` e, menos no seguir, o salto em `u8`). Com peça escondida, segue o marcador
+    /// caminho, 2 ir de encontro, 3 seguir, 4 usar a porta), o destino (x, y em `i32`), o caminho (a contagem em `u32` e
+    /// os pontos), o alvo (`u32`) ou o muro (`u32`), o que se faz (`u8`) e o caminho, o passo em `i32` e, menos no seguir
+    /// e no usar, o salto em `u8`). Com peça escondida, segue o marcador
     /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem
     /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Com aliado, segue o marcador 3 em `u8`, a
     /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada

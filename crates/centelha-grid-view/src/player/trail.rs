@@ -53,7 +53,7 @@ pub(super) fn trails(before: &View, batch: &ViewBatch, after: &View) -> Vec<Trai
 /// O caminho da ordem que a peça tinha, cortado onde ela chegou. Nada se ela não parou nele.
 fn ordered(was: &SeenPiece, end: Point) -> Option<Vec<Point>> {
     let path = match was.own.as_ref()?.order.as_ref()? {
-        Order::GoAlong { path, .. } => path.as_slice(),
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
         // o motor anda até ele em linha reta, como num caminho de um ponto só
         Order::GoTo { dest, .. } => std::slice::from_ref(dest),
         Order::Approach { .. } | Order::Follow { .. } => return None,

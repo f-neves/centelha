@@ -30,8 +30,9 @@ use crate::codec::{Reader, Writer};
 use crate::geometry::{Point, RADIUS_MAX, REACH_MAX, dist2_point_segment};
 use crate::ground::Support;
 use crate::hash::Canonical;
-use crate::map::{DoorState, Map, Opener};
+use crate::map::{DoorState, Map, Opener, Opening};
 use crate::sight::{Sight, Viewer};
+use crate::timing::{DOOR_SLAM_TIMING, DOOR_TIMING, Timing};
 
 /// Os pontos do eixo olhados (os de dentro, de 1/8 a 7/8).
 const AXIS_PARTS: i64 = 8;
@@ -90,6 +91,43 @@ impl DoorRefusal {
             Self::NotSecret => "esta não é secreta",
             Self::AlreadyRevealed => "já foi revelada",
         }
+    }
+}
+
+/// O que uma peça faz com uma porta na luta, gastando Ticks (regra do autor, 24/12/2026): abrir e fechar levam um Tick de
+/// Preparo, que se interrompe, e o Tick da Ação; fechar depressa é só o Tick da Ação, e faz barulho.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DoorUse {
+    /// Abrir.
+    Open,
+    /// Fechar sem barulho.
+    Close,
+    /// Fechar depressa.
+    Slam,
+}
+
+impl DoorUse {
+    /// A régua: `[1, 1, 0]`, ou `[0, 1, 0]` ao fechar depressa. Não há Recuperação.
+    pub fn timing(self) -> Timing {
+        match self {
+            Self::Open | Self::Close => DOOR_TIMING,
+            Self::Slam => DOOR_SLAM_TIMING,
+        }
+    }
+
+    /// O byte no hash e no instantâneo.
+    pub(crate) fn byte(self) -> u8 {
+        match self {
+            Self::Open => 0,
+            Self::Close => 1,
+            Self::Slam => 2,
+        }
+    }
+
+    pub(crate) fn from_byte(b: u8) -> Option<Self> {
+        [Self::Open, Self::Close, Self::Slam]
+            .get(usize::from(b))
+            .copied()
     }
 }
 
@@ -284,6 +322,12 @@ impl Doors {
                 .iter()
                 .zip(map.openings())
                 .all(|(d, o)| d.wall == o.wall() && (o.secret() || !d.revealed))
+    }
+
+    /// Se o muro `wall` é uma porta secreta que os jogadores ainda não conhecem.
+    pub(crate) fn unknown(&self, map: &Map, wall: usize) -> bool {
+        let secret = |o: &Opening| o.wall() == wall && o.secret();
+        map.openings().iter().any(secret) && !self.get(wall).is_some_and(|d| d.revealed)
     }
 
     /// O estado de agora das aberturas que o jogador conhece, nos índices do mapa dos jogadores

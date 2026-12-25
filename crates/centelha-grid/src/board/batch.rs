@@ -304,6 +304,10 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
             }
         })
     };
+    let shown = |id: u32| {
+        let own = new.pieces.iter().find(|q| q.piece == id)?.own.as_ref()?;
+        own.order.as_ref()
+    };
     let known = |id: u32| party(id) || new.pieces.iter().any(|q| q.piece == id);
     let mut out = Vec::new();
     for e in events {
@@ -314,12 +318,17 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
                 let told = match order {
                     Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
                     // a de caminho que cruza um muro do grupo a vista não traz
-                    Order::GoTo { .. } | Order::GoAlong { .. } => new
-                        .pieces
-                        .iter()
-                        .find(|q| q.piece == *piece)
-                        .and_then(|q| q.own.as_ref()?.order.as_ref())
-                        .is_some_and(|shown| shown == order),
+                    Order::GoTo { .. } | Order::GoAlong { .. } => shown(*piece) == Some(order),
+                    // a de usar vai com a porta no número do mapa dos jogadores, o da vista
+                    Order::Use { .. } => {
+                        if let Some(order @ Order::Use { .. }) = shown(*piece) {
+                            out.push(EventKind::Ordered {
+                                piece: *piece,
+                                order: order.clone(),
+                            });
+                        }
+                        false
+                    }
                 };
                 if told {
                     out.push(e.kind.clone());
@@ -382,6 +391,17 @@ pub fn filter(
                     });
                 }
             }
+            // o que só acontece a quem age, numa peça que o grupo via livre: ela estava numa secreta que ele não conhece
+            narration.retain(|k| match k {
+                EventKind::Clock(
+                    ClockEvent::GiveUp { piece }
+                    | ClockEvent::Dropped { piece }
+                    | ClockEvent::Delay { piece, .. },
+                ) => piece_at(&prev.pieces, *piece)
+                    .and_then(|q| q.own.as_ref()?.time.as_ref())
+                    .is_some_and(|t| t.running.is_some()),
+                _ => true,
+            });
             (!changes.is_empty() || !narration.is_empty()).then_some(ViewBatch::Diff {
                 audience,
                 changes,

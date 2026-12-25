@@ -36,6 +36,7 @@ use std::borrow::Cow;
 use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
+use crate::door::DoorUse;
 use crate::geometry::{Point, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn};
 use crate::ground::{Ground, JumpDown, Steps, Support, walked_limit};
 use crate::low::{SWARM_STEPS, fits, over_walls};
@@ -140,6 +141,18 @@ pub enum Order {
         /// vira salto; a peça pousa logo depois da divisa e para ali. Sem a declaração, essa descida barra.
         jump: bool,
     },
+    /// Ir a uma porta e abrir ou fechar. Anda como o `GoAlong`, sem salto; a ação na porta começa no Tick seguinte ao da
+    /// chegada. Por enquanto só se lê: nenhuma intenção a dá.
+    Use {
+        /// O muro da porta: no número do mapa do Mestre, e na vista, no do mapa dos jogadores.
+        wall: usize,
+        /// O que a peça faz com ela.
+        what: DoorUse,
+        /// Os pontos do caminho até a porta, sem o começo.
+        path: Vec<Point>,
+        /// Quanto anda neste Tick, em centímetros.
+        speed: i32,
+    },
     /// Ir de encontro a uma peça para atacar ou segurar: para na distância de combate.
     Approach {
         /// A peça alvo.
@@ -164,6 +177,7 @@ impl Order {
         match self {
             Self::GoTo { speed, .. }
             | Self::GoAlong { speed, .. }
+            | Self::Use { speed, .. }
             | Self::Approach { speed, .. }
             | Self::Follow { speed, .. } => (*speed).max(0),
         }
@@ -174,7 +188,7 @@ impl Order {
             Self::GoTo { jump, .. } | Self::GoAlong { jump, .. } | Self::Approach { jump, .. } => {
                 *jump
             }
-            Self::Follow { .. } => false,
+            Self::Follow { .. } | Self::Use { .. } => false,
         }
     }
 }
@@ -904,7 +918,7 @@ fn shape(b: &Body, pos: Point) -> Option<Shape> {
 fn path_of(order: &Order, start: &BTreeMap<u32, Body>, own: Point) -> Vec<Point> {
     match order {
         Order::GoTo { dest, .. } => vec![*dest],
-        Order::GoAlong { path, .. } => path.clone(),
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => path.clone(),
         Order::Approach { target, .. } | Order::Follow { target, .. } => {
             vec![start.get(target).map_or(own, |t| t.pos)]
         }
@@ -914,7 +928,7 @@ fn path_of(order: &Order, start: &BTreeMap<u32, Body>, own: Point) -> Vec<Point>
 /// A distância de parada contra o alvo: o alcance em `Approach`, encostar em `Follow`.
 fn stop_distance(order: &Order, body: &Body) -> Option<(u32, i32)> {
     match order {
-        Order::GoTo { .. } | Order::GoAlong { .. } => None,
+        Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } => None,
         Order::Approach { target, .. } => Some((*target, body.reach.max(0))),
         Order::Follow { target, .. } => Some((*target, 0)),
     }
@@ -1204,7 +1218,7 @@ pub(crate) fn split_path(
 /// sem quem o grupo não vê (ADR 0018).
 pub(crate) fn passed_points(body: &Body, order: &Order, at: Point, field: Field<'_>) -> usize {
     let path = match order {
-        Order::GoAlong { path, .. } => path.as_slice(),
+        Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
         Order::GoTo { dest, .. } => std::slice::from_ref(dest),
         // quem mira uma peça não tem pontos
         Order::Approach { .. } | Order::Follow { .. } => return 0,

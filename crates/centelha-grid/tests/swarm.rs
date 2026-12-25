@@ -319,7 +319,7 @@ proptest! {
             prop_assert!(!out.pushes.iter().any(|(q, by)| q == id || by.contains(id)));
             prop_assert!(check_path(b.pass_radius(), &[end(id), end(id)], &walls, &[], &[]).is_ok());
             let (target, speed) = match w.1.get(id) {
-                Some(Order::GoTo { speed, .. } | Order::GoAlong { speed, .. }) => (None, *speed),
+                Some(Order::GoTo { speed, .. } | Order::GoAlong { speed, .. } | Order::Use { speed, .. }) => (None, *speed),
                 Some(Order::Approach { target, speed, .. } | Order::Follow { target, speed }) => (Some(target), *speed),
                 None => (None, 0),
             };

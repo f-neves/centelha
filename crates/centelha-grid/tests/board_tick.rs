@@ -363,6 +363,7 @@ fn closing_the_tick() {
                 // a 1 ainda não chegou, e a 2, na Recuperação da queda, guarda a ordem para quando puder andar
                 going: vec![same(1), same(2)],
                 paths: vec![(1, vec![(p(300, 200), 0), (p(300, 450), 1000)])],
+                ..TickMore::default()
             }
         }])
     );
@@ -470,6 +471,7 @@ fn the_hidden_secret_is_a_wall_in_the_tick() {
                     (1, vec![(p(300, 550), 0), (p(470, 550), 680)]),
                     (3, vec![(p(700, 560), 0), (p(530, 560), 680)]),
                 ],
+                ..TickMore::default()
             }
         }])
     );

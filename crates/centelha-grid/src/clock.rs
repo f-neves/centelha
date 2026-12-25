@@ -22,6 +22,7 @@ use std::fmt;
 
 use crate::board::{BoardError, flag, len_max};
 use crate::codec::{Reader, Writer};
+use crate::door::DoorUse;
 use crate::hash::Canonical;
 use crate::tick::{Body, Field, Order, TickOutcome, resolve_tick_full};
 use crate::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
@@ -63,6 +64,28 @@ pub enum ActionKind {
     /// O Salto (combate.md, "Salto"): não se interrompe, não muda a Defesa, e o passo é o do salto (a ordem com
     /// `jump`, PR 412).
     Jump,
+    /// Abrir ou fechar uma porta. A régua é sempre a do [`DoorUse::timing`]. Ela só começa quando a peça chega à porta com a
+    /// ordem de usar ([`Order::Use`]); a declaração a recusa.
+    Door {
+        /// O muro da porta: no número do mapa do Mestre, e na vista, no do mapa dos jogadores.
+        wall: usize,
+        /// O que a peça faz.
+        what: DoorUse,
+    },
+}
+
+impl ActionKind {
+    /// A régua `(Preparo, Golpes, Recuperação)`, se ela serve à ação: a da porta é a do [`DoorUse::timing`] e só ela, e a
+    /// das outras é a do [`Timing::new`].
+    pub(crate) fn timing(self, (windup, blows, recovery): (u32, u32, u32)) -> Option<Timing> {
+        match self {
+            Self::Door { what, .. } => {
+                let t = what.timing();
+                ((windup, blows, recovery) == (t.windup(), t.blows(), t.recovery())).then_some(t)
+            }
+            _ => Timing::new(windup, blows, recovery).ok(),
+        }
+    }
 }
 
 /// A ação que a peça declara: a régua (com a Rajada, o Mirar e a dupla já feitos no [`Timing`]) e o tipo.
@@ -178,6 +201,9 @@ impl PieceClock {
                     .u32(u32::try_from(r.pauses.len()).unwrap_or(u32::MAX));
                 for &(start, len) in &r.pauses {
                     c.u32(start).u32(len);
+                }
+                if let ActionKind::Door { wall, .. } = r.action.kind {
+                    c.u32(u32::try_from(wall).unwrap_or(u32::MAX));
                 }
             }
         }
@@ -448,6 +474,8 @@ pub enum ClockRefusal {
     TooLong,
     /// A Investida é só corpo a corpo: arco, besta e arremesso não investem.
     ChargeNeedsMelee,
+    /// A ação na porta não se declara: começa quando a peça chega a ela com a ordem de usar.
+    DoorByOrder,
 }
 
 impl fmt::Display for ClockRefusal {
@@ -487,6 +515,7 @@ impl fmt::Display for ClockRefusal {
             Self::NoTicks => f.write_str("a ação fora de hora tem preço"),
             Self::TooLong => f.write_str("a ação passaria do teto de Ticks"),
             Self::ChargeNeedsMelee => f.write_str("a Investida é só corpo a corpo"),
+            Self::DoorByOrder => f.write_str("a porta se abre e se fecha pela ordem de ir até ela"),
         }
     }
 }
@@ -525,6 +554,8 @@ pub enum MoveRefusal {
     Reload,
     /// L13: a peça ainda não entrou na luta (leitura Q2: antes do Tick de entrada, não anda).
     NotEntered,
+    /// Quem abre ou fecha uma porta não anda, no Preparo nem no Tick da Ação.
+    Door,
 }
 
 impl fmt::Display for MoveRefusal {
@@ -538,6 +569,7 @@ impl fmt::Display for MoveRefusal {
             Self::NoPace => "falta o Deslocamento da peça",
             Self::Reload => "a besta recarrega parada: para andar, desista da recarga",
             Self::NotEntered => "a peça ainda não entrou na luta",
+            Self::Door => "a peça está na porta, e não anda até acabar",
         })
     }
 }
@@ -654,8 +686,8 @@ pub struct Clock {
     pieces: ById<PieceClock>,
 }
 
-/// O tipo da ação (`u8`: 0 ataque, 1 Corrida, 2 Salto) e os sinais do ataque (Investida 1, saltando 2, guarda da
-/// outra mão 4, dupla 8, recarga 16, a distância 32), como no hash.
+/// O tipo da ação (`u8`: 0 ataque, 1 Corrida, 2 Salto, 3 porta) e os sinais do ataque (Investida 1, saltando 2, guarda da
+/// outra mão 4, dupla 8, recarga 16, a distância 32), ou o que se faz com a porta, como no hash.
 fn action_bytes(kind: ActionKind) -> (u8, u8) {
     match kind {
         ActionKind::Strike {
@@ -676,10 +708,12 @@ fn action_bytes(kind: ActionKind) -> (u8, u8) {
         ),
         ActionKind::Run => (1, 0),
         ActionKind::Jump => (2, 0),
+        ActionKind::Door { what, .. } => (3, what.byte()),
     }
 }
 
-/// O inverso de [`action_bytes`]: recusa o tipo que não existe, o sinal além dos seis e o sinal fora do ataque.
+/// O inverso de [`action_bytes`]: recusa o tipo que não existe, o sinal além dos seis e o sinal fora do ataque. O muro da
+/// porta vem depois, e aqui é 0.
 fn action_kind(kind: u8, flags: u8) -> Result<ActionKind, BoardError> {
     match (kind, flags) {
         (0, f) if f < 64 => Ok(ActionKind::Strike {
@@ -692,6 +726,10 @@ fn action_kind(kind: u8, flags: u8) -> Result<ActionKind, BoardError> {
         }),
         (1, 0) => Ok(ActionKind::Run),
         (2, 0) => Ok(ActionKind::Jump),
+        (3, b) => {
+            let what = DoorUse::from_byte(b).ok_or(BoardError::Invalid)?;
+            Ok(ActionKind::Door { wall: 0, what })
+        }
         _ => Err(BoardError::Invalid),
     }
 }
@@ -940,6 +978,10 @@ impl Clock {
         };
         match event {
             ClockEvent::Declare { action, .. } => {
+                // a da porta começa pela ordem de usar, no fechamento do Tick
+                if matches!(action.kind, ActionKind::Door { .. }) {
+                    return Err(ClockRefusal::DoorByOrder);
+                }
                 if let ActionKind::Strike {
                     charge: true,
                     ranged,
@@ -1098,6 +1140,52 @@ impl Clock {
         }
     }
 
+    /// Começa a ação `action`, a da porta, da peça livre (quem chama confere). Com `silent`, o resto do tempo dela fica como está, também quando a
+    /// ação acaba: é a porta secreta que o grupo não conhece, e na vista o tempo da peça tem de ser o de quem não faz nada.
+    pub(crate) fn start(&mut self, piece: u32, action: Action, silent: bool) -> bool {
+        let tick = self.tick;
+        let Some(p) = self.pieces.get_mut(piece) else {
+            return false;
+        };
+        p.running = Some(Running {
+            action,
+            declared_at: tick,
+            pauses: Vec::new(),
+        });
+        if !silent {
+            p.acted = true;
+            p.off_beat_used = false;
+            p.guard_carry = 0;
+        }
+        true
+    }
+
+    /// A desistência que não fica no tempo da peça ([`Clock::start`], `silent`).
+    pub(crate) fn forget_gave_up(&mut self, piece: u32) {
+        if let Some(p) = self.pieces.get_mut(piece) {
+            p.gave_up_at = None;
+        }
+    }
+
+    /// O tempo e a fase da peça como se ela não tivesse ação em curso.
+    pub(crate) fn without_action(&self, time: &PieceClock) -> (PieceClock, TimingPhase) {
+        let time = PieceClock {
+            running: None,
+            ..time.clone()
+        };
+        let phase = self.phase_of(&time);
+        (time, phase)
+    }
+
+    /// As portas das ações em curso.
+    pub(crate) fn door_walls(&self) -> impl Iterator<Item = usize> + '_ {
+        let running = self.pieces.iter().filter_map(|(_, p)| p.running.as_ref());
+        running.filter_map(|r| match r.action.kind {
+            ActionKind::Door { wall, .. } => Some(wall),
+            _ => None,
+        })
+    }
+
     /// A Defesa que a fase da peça cobra no Tick de agora (L7; combate.md, "O tempo de cada ataque", "Dois
     /// sistemas de tempo", "Rajada", "Corrida", "Investida" e "Golpe saltando"), sempre zero ou negativa:
     /// - ataque no Preparo (e na pausa do espelho): −2, com −2 a mais na Investida;
@@ -1106,6 +1194,7 @@ impl Clock {
     /// - Golpe saltando: −2 a mais no Preparo, no Golpe e na Recuperação;
     /// - Corrida: −4 em todos os Ticks dela;
     /// - Salto: 0;
+    /// - porta: −2 no Preparo e −4 no Tick da Ação (regra do autor, 25/12/2026);
     /// - livre e dívida: o que vale até a próxima ação: o −4 de quem correu e, na simplificada, o −2 por golpe
     ///   do último ataque (combate.md, "Rajada": "−6 até a sua próxima ação" na Rajada de 3);
     /// - Recuperação da queda: 0 (L9: a Defesa só cai pelas condições, como Caído).
@@ -1136,6 +1225,19 @@ impl Clock {
             (
                 phase,
                 Some(Action {
+                    kind: ActionKind::Door { .. },
+                    ..
+                }),
+            ) => {
+                if phase == TimingPhase::Windup {
+                    -2
+                } else {
+                    -4
+                }
+            }
+            (
+                phase,
+                Some(Action {
                     timing,
                     kind:
                         ActionKind::Strike {
@@ -1162,6 +1264,8 @@ impl Clock {
     /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
     ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
+    ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa), e o muro (`u32`)
+    ///   vem no fim;
     /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
     ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os
     ///   centímetros pagos no Tick (`i32`), a Recuperação da queda (`u8` 0, ou 1 e o Tick em que acaba, o primeiro
@@ -1204,6 +1308,9 @@ impl Clock {
                         .len(r.pauses.len());
                     for &(start, len) in &r.pauses {
                         w.u(u64::from(start)).u(u64::from(len));
+                    }
+                    if let ActionKind::Door { wall, .. } = r.action.kind {
+                        w.len(wall);
                     }
                 }
             }
@@ -1250,10 +1357,9 @@ impl Clock {
             }
             last = Some(id);
             let running = if flag(r)? {
-                let kind = action_kind(r.byte()?, r.byte()?)?;
-                let (windup, blows, recovery) = (r.u32()?, r.u32()?, r.u32()?);
-                let timing =
-                    Timing::new(windup, blows, recovery).map_err(|_| BoardError::Invalid)?;
+                let mut kind = action_kind(r.byte()?, r.byte()?)?;
+                let ruler = (r.u32()?, r.u32()?, r.u32()?);
+                let timing = kind.timing(ruler).ok_or(BoardError::Invalid)?;
                 let declared_at = r.u32()?;
                 // as pausas são as que o espelho faz: de 1 Tick ou mais, cada uma depois do fim da anterior, e a
                 // ação inteira cabe no teto do ciclo (por isso nunca passam de MAX_CYCLE_TICKS)
@@ -1268,6 +1374,9 @@ impl Clock {
                         return Err(BoardError::Invalid);
                     }
                     pauses.push((start, len));
+                }
+                if let ActionKind::Door { wall, .. } = &mut kind {
+                    *wall = usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?;
                 }
                 Some(Running {
                     action: Action { timing, kind },
@@ -1336,6 +1445,10 @@ impl Clock {
             (TimingPhase::Windup, Some(ActionKind::Strike { reload: true, .. })) => {
                 return Err(MoveRefusal::Reload);
             }
+            // quem abre ou fecha uma porta não anda, salvo o que pagou para sair da área
+            (_, Some(ActionKind::Door { .. })) => {
+                return paid.map(Some).ok_or(MoveRefusal::Door);
+            }
             _ => {}
         }
         // quem corre (a Corrida e o Preparo da Investida) anda o passo do `stride`, a mesma conta que a fita mostra
@@ -1402,6 +1515,8 @@ impl Clock {
                     (ActionKind::Strike { .. }, Mode::Simplified) => {
                         per_blow(r.action.timing.blows())
                     }
+                    // já ficou como tinha de ficar no começo dela
+                    (ActionKind::Door { .. }, _) => p.guard_carry,
                     _ => 0,
                 };
                 p.running = None;
@@ -1420,6 +1535,7 @@ pub(crate) fn capped(order: &Order, cap: i32) -> Order {
     match &mut o {
         Order::GoTo { speed, .. }
         | Order::GoAlong { speed, .. }
+        | Order::Use { speed, .. }
         | Order::Approach { speed, .. }
         | Order::Follow { speed, .. } => *speed = (*speed).min(cap),
     }
