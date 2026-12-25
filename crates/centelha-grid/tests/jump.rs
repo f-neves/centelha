@@ -1062,3 +1062,84 @@ fn who_backs_off_and_is_put_on_the_same_level_did_not_jump() {
     assert_eq!(out.positions[&1], p(-32, 141));
     assert!(out.drops.is_empty(), "{:?}", out.drops);
 }
+
+/// O salto que é no último trecho de verdade, sem ponto do caminho no pouso: quem recua dentro dele até antes da beira,
+/// e desce a rampa andando para o lugar em que é posta, não saltou. Com o pouso repetido no caminho, dá no mesmo.
+#[test]
+fn who_backs_off_within_the_leg_of_the_jump_did_not_jump() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let goto = |x, y, speed| Order::GoTo {
+        dest: p(x, y),
+        speed,
+        jump: true,
+    };
+    let run = |five: &[(i32, i32)]| {
+        crowd(&[
+            (1, (35, 29), 25, 1, 2, around(245, 9)),
+            (2, (463, -31), 100, 0, 2, around(302, -1)),
+            (4, (237, -120), 25, 0, 2, goto(253, 0, 250)),
+            (5, (-25, -124), 25, 0, 2, along(five)),
+            (6, (269, 31), 100, 0, 2, goto(244, -38, 42)),
+        ])
+    };
+    let out = run(&[(-30, 150), (237, 150), (255, -98)]);
+    assert_eq!(out.positions[&5], p(152, 80));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+    assert_eq!(out, run(&[(-30, 150), (237, 150), (240, 99), (255, -98)]));
+}
+
+/// Quem recua até a rampa, no chão 213, e de lá é posta embaixo caiu essa altura, e não a da beira, mesmo que do pouso
+/// não se vá andando em reta até onde ela ficou.
+#[test]
+fn who_backs_off_falls_from_where_it_was() {
+    let g = ramp_and_cliff();
+    let walls = [
+        wall((212, -178), (281, -178), 0),
+        wall((222, -196), (368, -196), 10),
+    ];
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let list = [
+        (1, (-220, -87), 25, 0, walk(245, -39, 100)),
+        (2, (304, -35), 100, 0, walk(245, 77, 10)),
+        (4, (5, -165), 150, 1, around(231, -89)),
+        (
+            5,
+            (134, 3),
+            10,
+            1,
+            along(&[(-30, 150), (350, 150), (350, 55), (319, 55), (241, 38)]),
+        ),
+        (10, (11, 85), 100, 1, around(246, 78)),
+        (11, (187, -192), 25, 1, along(&[(350, 150), (300, -133)])),
+        (13, (-276, -41), 25, 1, along(&[(350, 150), (233, -175)])),
+    ];
+    let bodies = list.iter().map(|&(id, at, radius, side, _)| {
+        let mut b = body(at.0, at.1);
+        (b.radius, b.side, b.overhead_lift) = (radius, side, 2);
+        (id, b)
+    });
+    let orders = list.iter().map(|(id, .., o)| (*id, o.clone()));
+    let field = Field {
+        walls: &walls,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    let out = resolve_tick_full(&bodies.collect(), &orders.collect(), field);
+    let from = p(228, 150);
+    assert!(g.check_climb(170, &[p(319, 78), p(312, 328)]).is_err());
+    let drops: Vec<_> = out
+        .drops
+        .iter()
+        .map(|(&id, d)| (id, d.land, d.height))
+        .collect();
+    assert_eq!(drops, [(10, p(312, 328), g.floor_at(from))]);
+    assert_eq!(g.floor_at(from), 213);
+}
