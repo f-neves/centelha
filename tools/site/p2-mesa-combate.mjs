@@ -111,7 +111,7 @@
 //                   a régua da ordem diz quanto a peça anda neste Tick; o Tick sem ordens diz isso; soltar a peça pelo Esc
 //                   (também com o foco numa caixa de marcar da barra, onde ele se perdia), pelo clique nela, pelo botão da
 //                   direita, pelo clique fora do tabuleiro e pelo botão; a porta sob o ponteiro diz o que o clique faz, e o
-//                   "Porta pelo Mestre" a abre com uma peça longe escolhida; recarregar a página mantém a câmera.
+//                   "Porta pelo Mestre" a abre com uma peça longe escolhida; a ordem aparece na peça, com o botão que a cancela; recarregar a página mantém a câmera.
 //
 //   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
 //                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
@@ -1138,6 +1138,20 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).peca !== null || !s.portas.find((d) => d.muro === 4)?.aberta || s.armado !== null || s.escolhida !== 1) problem(`a porta aberta pelo Mestre: ${s.intencoes.at(-1)}, ${JSON.stringify(s.portas)}, armado ${s.armado}, escolhida ${s.escolhida}`);
+    // a ordem dada aparece na peça, e o botão em cima dela a cancela
+    r = await ruler(1, -120);
+    if (!r) return '';
+    await tap(page, r.at);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (JSON.stringify(s.ordens) !== '[1]') problem(`a ordem na tela: ${JSON.stringify(s.ordens)}`);
+    await frame(page);
+    const stop = await ev(page, `(() => { const b = document.querySelector('[data-parar="1"]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
+    if (!stop) { problem('o botão de parar não está à mão'); return ''; }
+    await tap(page, stop);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0 || s.ordens.length || s.registro.at(-1) !== 'Peça 1 parada: não tem mais ordem.' || s.escolhida !== 1) problem(`parar a peça: ${JSON.stringify([s.intencoes.at(-1), s.ordens, s.registro.at(-1), s.escolhida])}`);
     // o Tick sem ordem nenhuma
     await press(page, 'mesa-tick');
     await settle(page);

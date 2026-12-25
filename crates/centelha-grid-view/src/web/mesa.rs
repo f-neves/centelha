@@ -31,6 +31,7 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
+use super::orders::Orders;
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
@@ -119,6 +120,7 @@ impl From<String> for Line {
 
 struct Mesa {
     stage: Stage,
+    orders: Orders,
     log_el: Option<Element>,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
@@ -319,6 +321,9 @@ fn open(
         arts,
     );
     let app = Mesa {
+        orders: Orders::new(&stage, |id| {
+            with(|a| a.stop(id));
+        }),
         stage,
         log_el: by_id(doc, ids::LOG),
         fita_el: by_id(doc, ids::FITA),
@@ -611,6 +616,7 @@ impl Mesa {
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
         self.place_marks();
+        self.orders.place(&self.stage);
     }
 
     /// O caminho até o ponteiro (a busca da régua) e a prévia do motor para o clique ali.
@@ -967,6 +973,11 @@ impl Mesa {
                 let _ = el.toggle_attribute_with_force("hidden", none);
             }
         }
+        self.orders.show(crate::orders::shown(
+            self.table.board(),
+            &|id| self.table.label(id),
+            &|_| !self.closed,
+        ));
         let chosen = self.stage.selected_id();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
@@ -1098,6 +1109,13 @@ impl Mesa {
     }
 
     /// Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não tapa o lugar.
+    /// O botão de parar da peça `id`.
+    fn stop(&mut self, id: u32) {
+        if let Some(i) = crate::orders::stop_intent(self.table.board(), id) {
+            self.send(i, None);
+        }
+    }
+
     fn floor_only(&self) -> bool {
         matches!(self.armed, Some(Armed::Place | Armed::Reposition))
     }
@@ -1284,7 +1302,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1318,6 +1336,7 @@ impl Mesa {
             list(self.requests.iter().map(|t| q(t)).collect()),
             list(self.lines.iter().map(|l| q(&l.text)).collect()),
             list(self.notes.marked.iter().map(u32::to_string).collect()),
+            self.orders.pieces(),
         )
     }
 }

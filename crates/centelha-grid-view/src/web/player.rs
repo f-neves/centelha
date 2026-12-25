@@ -19,6 +19,7 @@ use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
+use super::orders::Orders;
 use super::stage::{Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
@@ -35,6 +36,7 @@ struct Player {
     seat: Seat,
     /// O que chegou com peças andando na tela: entra quando elas param.
     next: Option<Seat>,
+    orders: Orders,
     /// Os rótulos das marcas, na ordem de [`Seat::marks`].
     marks: Vec<HtmlElement>,
     fita_el: Option<Element>,
@@ -110,6 +112,9 @@ pub fn open(seat: Seat, play: Play) {
         Vec::new(),
     );
     let app = Player {
+        orders: Orders::new(&stage, |id| {
+            with(|a| a.stop(id));
+        }),
         stage,
         seat,
         next: None,
@@ -378,6 +383,7 @@ impl Player {
         self.refresh_route();
         self.stage.draw(&[]);
         self.place_marks();
+        self.orders.place(&self.stage);
     }
 
     /// A peça escolhida, se é de quem olha e o combate está aberto: só ela tem gesto.
@@ -486,6 +492,13 @@ impl Player {
         self.send(intent);
     }
 
+    /// O botão de parar da peça `id`.
+    fn stop(&mut self, id: u32) {
+        if !self.busy() {
+            self.send(crate::orders::stop_intent(self.seat.board(), id));
+        }
+    }
+
     /// Manda o gesto. Quem chama já viu que a tela está livre ([`Self::busy`]).
     fn send(&mut self, intent: Option<centelha_grid::board::Intent>) {
         let Some(text) = intent.as_ref().and_then(intent_text) else {
@@ -581,7 +594,13 @@ impl Player {
     }
 
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
-    fn refresh_panels(&self) {
+    fn refresh_panels(&mut self) {
+        let seat = &self.seat;
+        self.orders.show(crate::orders::shown(
+            seat.board(),
+            &|id| seat.label(id),
+            &|id| !self.closed && seat.is_mine(id),
+        ));
         let write = |el: &Option<Element>, text: &str| {
             if let Some(e) = el {
                 e.set_text_content(Some(text));
@@ -688,7 +707,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"previa\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -712,6 +731,7 @@ impl Player {
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
             self.target
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
+            self.orders.pieces(),
             self.stage.preview.as_ref().map_or_else(
                 || "null".to_owned(),
                 |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", json_quoted(t))

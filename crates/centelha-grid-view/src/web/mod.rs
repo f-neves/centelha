@@ -2595,6 +2595,8 @@ fn request_id(win: &Window) -> String {
 
 #[cfg(feature = "mestre")]
 pub mod mesa;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+mod orders;
 // A tela do jogador e o palco das duas páginas do combate (tarefa 145).
 #[cfg(feature = "jogador")]
 pub mod player;

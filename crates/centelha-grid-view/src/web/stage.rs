@@ -607,9 +607,15 @@ impl Stage {
     }
 
     /// O ponto do chão em `cm`, em pixels do canvas.
-    #[cfg(feature = "jogador")]
     pub(super) fn floor(&self, cm: (i32, i32)) -> Option<(f64, f64)> {
         let (x, y) = self.cam.project(self.scene.foot(cm))?;
+        Some(self.px(x, y))
+    }
+
+    /// O pé da peça de número `id` onde ela está na tela, também andando, em pixels do canvas.
+    pub(super) fn foot(&self, id: u32) -> Option<(f64, f64)> {
+        let p = self.scene.pieces.get(self.index_of(id)?)?;
+        let (x, y) = self.cam.project(p.pos)?;
         Some(self.px(x, y))
     }
 
