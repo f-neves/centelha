@@ -946,7 +946,8 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     })
 }
 
-/// A versão do tipo de evento ou de intenção de nome `name`: 2 para os da fatia d2 do ADR 0018, 1 para os outros.
+/// A versão do tipo de evento ou de intenção de nome `name`: 2 para os que vieram com o ADR 0018 (esconder e
+/// mostrar, o aliado, o `esbarrou` e o `esbarroes_omitidos`), 1 para os outros.
 fn name_version(name: &str) -> u8 {
     match name {
         "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esbarroes_omitidos"

@@ -2521,6 +2521,133 @@ fn kinds_of(events: &[Event]) -> Vec<EventKind> {
     events.iter().map(|e| e.kind.clone()).collect()
 }
 
+/// O lugar `k` de um anel de 300 em volta de `center`, a `len` cm do centro, arredondado para dentro.
+fn ring(center: Point, k: usize, len: i64) -> Point {
+    // o lado do losango em passos iguais, levado ao círculo pela conta inteira
+    let k = i64::try_from(k % 300).unwrap_or(0);
+    let (side, t) = (k / 75, k % 75);
+    let (x, y) = match side {
+        0 => (75 - t, t),
+        1 => (-t, 75 - t),
+        2 => (t - 75, -t),
+        _ => (t, t - 75),
+    };
+    let own = (x * x + y * y).isqrt().max(1);
+    let to = |v: i64| i32::try_from(v * len / own).unwrap_or(0);
+    p(center.x() + to(x), center.y() + to(y))
+}
+
+/// O ponto perto do lugar `k` do anel em que uma peça de raio 1 fica encostada na base de raio 200: de 201 a menos de
+/// 202 cm do centro.
+fn touching(center: Point, k: usize) -> Point {
+    let at = ring(center, k, 201);
+    let near = (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y)));
+    near.map(|(x, y)| p(at.x() + x, at.y() + y))
+        .filter(|q| {
+            let (dx, dy) = (q.x() - center.x(), q.y() - center.y());
+            (201 * 201..202 * 202).contains(&(dx * dx + dy * dy))
+        })
+        .min_by_key(|q| (q.x() - at.x()).abs() + (q.y() - at.y()).abs())
+        .unwrap_or_else(|| bad("devia ter ponto encostado"))
+}
+
+/// A cena do corte: a peça 1 do jogador 7 e a 3 do Mestre, à vista, de raio 200 e paradas; a 2 do jogador 8 anda no
+/// canto. Com `hidden`, tantas escondidas em volta da 3 e da 1, metade em cada, todas mandadas encostar na base.
+fn crowd(m: &Map, hidden: usize) -> Board {
+    let mut b = Board::new(m, Mode::Pgr);
+    let big = |x, y, owner| Piece {
+        radius: 200,
+        ..piece(x, y, owner)
+    };
+    place(&mut b, m, 1, big(250, 250, Owner::Player(7)));
+    place(&mut b, m, 2, piece(30, 970, Owner::Player(8)));
+    place(&mut b, m, 3, big(250, 700, Owner::Master));
+    let rolls = vec![(1, 12, 6), (2, 12, 5), (3, 12, 4)];
+    run(&mut b, m, Role::Master, &Intent::Initiative { rolls });
+    let walk = Order::GoTo {
+        dest: p(130, 970),
+        speed: 100,
+        jump: false,
+    };
+    run(
+        &mut b,
+        m,
+        Role::Player(8),
+        &Intent::Order {
+            piece: 2,
+            order: walk,
+        },
+    );
+    let ids = || (100_u32..).zip(0..hidden);
+    for (id, k) in ids() {
+        let center = if k % 2 == 0 { p(250, 250) } else { p(250, 700) };
+        let at = ring(center, k, 206);
+        let body = Piece {
+            radius: 1,
+            // do lado da base: a inimiga para com folga e não encosta
+            side: u32::from(k % 2 == 1),
+            ..piece(at.x(), at.y(), Owner::Master)
+        };
+        run(
+            &mut b,
+            m,
+            Role::Master,
+            &Intent::PlaceHidden { piece: id, body },
+        );
+    }
+    if hidden > 0 {
+        let rolls = ids().map(|(id, _)| (id, 12, 3)).collect();
+        run(&mut b, m, Role::Master, &Intent::Initiative { rolls });
+    }
+    for (id, k) in ids() {
+        let dest = if k % 2 == 0 { p(250, 250) } else { p(250, 700) };
+        let dest = touching(dest, k);
+        let order = Order::GoTo {
+            dest,
+            speed: 100,
+            jump: false,
+        };
+        run(&mut b, m, Role::Master, &Intent::Order { piece: id, order });
+    }
+    b
+}
+
+/// O fechamento do Tick cabe no limite dele (256 eventos): com 255 `esbarrou`, saem todos; com mais, ficam 254 e a
+/// conta dos outros, primeiro os da peça de jogador. O grupo não distingue o Tick cortado do mesmo Tick sem nenhuma
+/// escondida: a narração, o lote e a vista são os mesmos.
+#[test]
+fn the_cut_in_two_worlds() {
+    let m = map_with(WALLS);
+    let mut alone = crowd(&m, 0);
+    let before = view(&alone, &m, None);
+    let closed = run(&mut alone, &m, Role::Master, &Intent::CloseTick);
+    assert_eq!(closed.len(), 1);
+    let (lot, after) = filter(Some(&before), &alone, &m, Audience::Players, &closed);
+    assert!(lot.is_some());
+    for (hidden, omitted) in [(254, None), (255, None), (256, Some(2)), (290, Some(36))] {
+        let mut b = crowd(&m, hidden);
+        assert_eq!(view(&b, &m, None), before, "{hidden}");
+        let events = run(&mut b, &m, Role::Master, &Intent::CloseTick);
+        let bumps = |id: u32| {
+            let own = |e: &&Event| matches!(e.kind, EventKind::Bumped { piece, .. } if piece == id);
+            events.iter().filter(own).count()
+        };
+        assert_eq!(events.len(), (hidden + 1).min(256), "{hidden}");
+        let last = events.last().map(|e| e.kind.clone());
+        match omitted {
+            Some(count) => assert_eq!(last, Some(EventKind::BumpsOmitted { count })),
+            None => assert!(matches!(last, Some(EventKind::Bumped { .. }))),
+        }
+        // nenhum da peça de jogador fica de fora
+        assert_eq!(bumps(1), hidden.div_ceil(2), "{hidden}");
+        assert_eq!(b.pieces().get(1), alone.pieces().get(1));
+        assert_eq!(b.pieces().get(3), alone.pieces().get(3));
+        let (got, seen) = filter(Some(&before), &b, &m, Audience::Players, &events);
+        assert_eq!(got, lot, "{hidden}");
+        assert_eq!(seen, after, "{hidden}");
+    }
+}
+
 /// A cena da R1: a peça 1 do jogador em (300, 450), a 3 do Mestre do outro lado da porta comum aberta, em (700,
 /// 450), à vista pelo vão, e a 4 do Mestre do lado do grupo, em (300, 800). As três no relógio.
 fn chase_scene() -> (Map, Board) {
