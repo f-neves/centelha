@@ -42,6 +42,8 @@ pub enum Outcome {
     Offline(String),
     /// Os eventos não casam com o estado da tela: ela está fora de passo.
     Broken,
+    /// A mesa mandou o que esta página não conhece: ela é mais antiga.
+    Old,
 }
 
 /// Uma conferência por vez: quem chega com outra rodando só pede que ela repita a pergunta no fim.
@@ -64,19 +66,23 @@ impl Catcher {
             return Outcome::Quiet;
         }
         let mut total = 0usize;
+        let (mut broken, mut old) = (false, false);
+        // quem pediu no meio é atendido também quando esta não deu certo: a leitura dela pode ser de antes do que o pedido
+        // veio contar (o encerramento, por exemplo), e só o pulso o traria
         let last = loop {
             self.again.set(false);
             let one = pass(src, sink).await;
-            match one {
-                Outcome::Applied(n) => total += n,
-                Outcome::Quiet => {}
-                other => break other,
+            if let Outcome::Applied(n) = one {
+                total += n;
             }
+            broken |= one == Outcome::Broken;
+            old |= one == Outcome::Old;
             if !self.again.get() {
-                break if total > 0 {
-                    Outcome::Applied(total)
-                } else {
-                    Outcome::Quiet
+                break match one {
+                    _ if old => Outcome::Old,
+                    _ if broken => Outcome::Broken,
+                    Outcome::Applied(_) | Outcome::Quiet if total > 0 => Outcome::Applied(total),
+                    other => other,
                 };
             }
         };
@@ -100,6 +106,7 @@ async fn pass<S: Source, K: Sink>(src: &S, sink: &K) -> Outcome {
         match sink.feed(&batch) {
             Fed::Applied(n) => return Outcome::Applied(n),
             Fed::Failed => return Outcome::Broken,
+            Fed::Old => return Outcome::Old,
             Fed::Busy => src.pause(BUSY_WAIT_MS).await,
         }
     }

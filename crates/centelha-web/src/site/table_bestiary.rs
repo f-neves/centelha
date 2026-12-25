@@ -6,12 +6,13 @@
 //! primeiro ao último ataque (nome, pool, dano, velocidade), os elementos e o conjunto com o equipamento (D-206).
 //! Cada campo sai como está no `monsters-mesa.json` do site atual (o teste confere), com uma conta já feita: os pools
 //! do conjunto vestido (`vestida.pools`, um por ataque, com a Penalidade tirada como o `poolComPenalidade`), para a
-//! conta não precisar do motor.
+//! conta não precisar do motor. O `raio` da peça é o único campo que o site atual não tem.
 
 use std::path::Path;
 
 use centelha_engine::bestiary_card::pool_with_penalty;
 use centelha_engine::bestiary_source::js_compact;
+use centelha_engine::body::creature_radius;
 use leptos::serde_json::{self, Map, Value};
 
 use super::{SiteError, io_error};
@@ -31,6 +32,9 @@ pub const CREATURE_KEYS: [&str; 9] = [
     "imagens",
     "formaPrincipal",
 ];
+
+/// O raio da base da peça, que o `monsters-mesa.json` não tem: a prévia do pôr a peça o lê.
+pub const RADIUS_KEY: &str = "raio";
 
 /// Os campos do combate.
 pub const COMBAT_KEYS: [&str; 7] = [
@@ -115,6 +119,12 @@ pub fn slim(m: &Value) -> Value {
     Value::Object(out)
 }
 
+/// O raio da base da peça da criatura, em centímetros (a forma principal): o mesmo que o servidor dá a ela.
+fn radius(m: &Value) -> Option<u32> {
+    let width = m.get("corpo")?.get("largura")?.as_f64()?;
+    creature_radius(width, m.get("enxame").is_some_and(|v| !v.is_null()))
+}
+
 /// O texto do arquivo: a lista magra, na ordem do `monsters.json`.
 pub fn table_bestiary_json(content_dir: &Path) -> Result<String, SiteError> {
     let path = content_dir.join("data").join("monsters.json");
@@ -127,7 +137,17 @@ pub fn table_bestiary_json(content_dir: &Path) -> Result<String, SiteError> {
         })
     })?;
     let list = monsters.as_array().map_or(&[][..], Vec::as_slice);
-    Ok(js_compact(&Value::Array(list.iter().map(slim).collect())))
+    Ok(js_compact(&Value::Array(
+        list.iter().map(with_radius).collect(),
+    )))
+}
+
+fn with_radius(m: &Value) -> Value {
+    let mut out = slim(m);
+    if let (Some(o), Some(r)) = (out.as_object_mut(), radius(m)) {
+        o.insert(RADIUS_KEY.to_owned(), r.into());
+    }
+    out
 }
 
 /// Grava `<out_dir>/dados/mesa-bestiario.json` e devolve o tamanho em bytes.

@@ -5,7 +5,9 @@
 //! nativo, ou respostas gravadas nos testes.
 
 use std::fmt;
-use std::future::Future;
+use std::future::{Future, poll_fn};
+use std::pin::pin;
+use std::task::Poll;
 
 use crate::Error;
 
@@ -119,6 +121,18 @@ pub trait Transport {
         let _ = ms;
         async {}
     }
+}
+
+/// O que `work` dá, ou nada se `alarm` acabar antes. O que passou do prazo é abandonado: só para pedidos que se podem
+/// repetir ou perder.
+pub async fn within<F: Future>(work: F, alarm: impl Future<Output = ()>) -> Option<F::Output> {
+    let mut work = pin!(work);
+    let mut alarm = pin!(alarm);
+    poll_fn(|cx| match work.as_mut().poll(cx) {
+        Poll::Ready(v) => Poll::Ready(Some(v)),
+        Poll::Pending => alarm.as_mut().poll(cx).map(|()| None),
+    })
+    .await
 }
 
 /// A codificação de um valor da consulta, como o `URLSearchParams` do

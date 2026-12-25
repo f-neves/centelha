@@ -2264,6 +2264,63 @@ fn the_visible_ally_is_an_eye_in_the_preview() {
         }
     }
 }
+/// A divergência aceita da ordem que perde o alvo: a prévia toma o alvo do Mestre com 1,70 m. O jogador fecha a porta por onde
+/// via o alvo da própria ordem, e só sobra a vista por cima de um muro de 1,60 m. O alvo de 60 cm some no servidor, que
+/// manda a peça à marca, e fica à vista na prévia, que só fecha a porta. Com um alvo de 1,70 m, as duas dão o mesmo.
+#[test]
+fn the_lost_target_in_the_preview_has_the_plain_height() {
+    let m = map_with(
+        r#"{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true, "topo": 160},
+        {"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "aberta",
+        "secreta": false, "quem_abre": "todos"},
+        {"de": [500, 500], "ate": [500, 1000], "espessura": 10, "tapa": true}"#,
+    );
+    let at = p(700, 230);
+    let close = |height| {
+        let mut b = Board::new(&m, Mode::Pgr);
+        place(&mut b, &m, 1, piece(445, 450, Owner::Player(7)));
+        let target = Piece {
+            height,
+            ..piece(at.x(), at.y(), Owner::Master)
+        };
+        place(&mut b, &m, 3, target);
+        let rolls = vec![(1, 12, 6), (3, 12, 4)];
+        master(&mut b, &m, &Intent::Initiative { rolls });
+        let order = Order::Approach {
+            target: 3,
+            speed: 100,
+            jump: false,
+        };
+        let order = Intent::Order { piece: 1, order };
+        run(&mut b, &m, Role::Player(7), &order);
+        let shut = Intent::Door {
+            piece: Some(1),
+            wall: 1,
+            action: DoorAction::Close,
+        };
+        let v = view(&b, &m, None);
+        assert_eq!(ids(&v), [1, 3]);
+        let players = b.doors().players_map(&m).0;
+        let here = preview(&v, &players, Role::Player(7), &shut);
+        let there = validate(&b, &m, Role::Player(7), &shut).map(|e| kinds_of(&e));
+        (
+            here.unwrap_or_else(|why| bad(&format!("{why}"))),
+            there.unwrap_or_else(|why| bad(&format!("{why}"))),
+        )
+    };
+    let (here, there) = close(170);
+    assert_eq!(here, there);
+    assert_eq!(here.len(), 1, "{here:?}");
+    let (here, there) = close(60);
+    let order = Order::GoTo {
+        dest: at,
+        speed: 100,
+        jump: false,
+    };
+    assert_eq!(there[..1], here[..]);
+    assert_eq!(there[1..], [EventKind::Ordered { piece: 1, order }]);
+}
+
 /// A peça comum à vista não é olho do grupo na prévia: uma peça do Mestre, sem ser aliada, vê a porta do canto,
 /// mas o grupo continua sem vê-la. O servidor e a prévia cortam a rota no contato com a porta, em vez de recusá-la
 /// como se a peça fosse olho.
@@ -2384,16 +2441,10 @@ fn same_or_stops(
                     }),
                 };
                 let touching = close(*pos);
-                // ou ela voltou pela rota até sair de cima de uma aliada, e para junto da aliada
+                // ou ela voltou pela rota: da parada até junto do que o esbarrou aponta, nenhum ponto inteiro servia. A
+                // reta até ele bate num muro ou numa peça à vista do outro lado, ou ele fica a menos de 2 cm de encostar
+                // numa aliada
                 let side = b.pieces().get(*piece).map(|q| q.side);
-                let by_ally = b.pieces().iter().any(|(id, q)| {
-                    let d = f64::from(pos.x() - q.pos.x()).hypot(f64::from(pos.y() - q.pos.y()));
-                    id != piece && Some(q.side) == side && d <= f64::from(me + q.radius + SLACK)
-                });
-                // ou o ponto inteiro perto do contato raspava um muro que a reta exata não toca, e ela para rente ao muro
-                let by_wall = check_path(me + 2, &[*pos, *pos], m.walls(), &[], &[]).is_err();
-                // ou a volta raspava o que o jogador vê: da parada até junto do que o esbarrou aponta, a reta a cada ponto
-                // inteiro da rota bate num muro ou numa peça à vista do outro lado, e nenhum deles servia
                 let seen = project(b, m, Audience::Players, None);
                 let shapes: Vec<centelha_grid::Shape> = seen
                     .pieces
@@ -2402,37 +2453,53 @@ fn same_or_stops(
                     .filter(|q| Some(q.side) != side && q.standing)
                     .filter_map(|q| centelha_grid::Shape::circle(q.pos, q.radius).ok())
                     .collect();
+                let on_ally = |at: Point| {
+                    b.pieces().iter().any(|(id, q)| {
+                        let d = f64::from(at.x() - q.pos.x()).hypot(f64::from(at.y() - q.pos.y()));
+                        id != piece
+                            && Some(q.side) == side
+                            && q.standing
+                            && d < f64::from(me + q.radius + 2)
+                    })
+                };
                 let refused_ahead = || {
                     let (Some(EventKind::Moved { path, .. }), Intent::Move { route, .. }) =
                         (y.first(), intent)
                     else {
                         return false;
                     };
-                    let k = path.len() - 1;
-                    let (from, to) = (path[k - 1], route[k]);
-                    let (dx, dy) = (to.x() - from.x(), to.y() - from.y());
-                    let n = dx.abs().max(dy.abs());
-                    let at = |j: i32| {
-                        let step =
-                            |d: i32| (f64::from(d) * f64::from(j) / f64::from(n)).round() as i32;
-                        p(from.x() + step(dx), from.y() + step(dy))
-                    };
-                    let Some(stop) = (0..=n).rev().find(|&j| at(j) == *pos) else {
-                        return false;
-                    };
-                    let near = (stop + 1..=n).find(|&j| close(at(j)));
-                    near.is_some_and(|near| {
-                        (stop + 1..=near).all(|j| {
-                            check_path(me, &[from, at(j)], m.walls(), &shapes, &[]).is_err()
-                        })
-                    })
+                    let mut stopped = false;
+                    for (k, w) in route.windows(2).enumerate().skip(path.len() - 2) {
+                        let (from, to) = (w[0], w[1]);
+                        let (dx, dy) = (to.x() - from.x(), to.y() - from.y());
+                        let n = dx.abs().max(dy.abs());
+                        let at = |j: i32| {
+                            let step = |d: i32| {
+                                (f64::from(d) * f64::from(j) / f64::from(n)).round() as i32
+                            };
+                            p(from.x() + step(dx), from.y() + step(dy))
+                        };
+                        let mut first = 0;
+                        if k == path.len() - 2 {
+                            let Some(stop) = (0..=n).rev().find(|&j| at(j) == *pos) else {
+                                return false;
+                            };
+                            stopped = true;
+                            first = stop + 1;
+                        }
+                        for q in (first..=n).map(at) {
+                            let bars = check_path(me, &[from, q], m.walls(), &shapes, &[]).is_err();
+                            if !bars && !on_ally(q) {
+                                return false;
+                            }
+                            if close(q) {
+                                return stopped;
+                            }
+                        }
+                    }
+                    false
                 };
-                prop_assert!(
-                    touching || by_ally || by_wall || refused_ahead(),
-                    "{:?} {:?}",
-                    intent,
-                    y
-                );
+                prop_assert!(touching || refused_ahead(), "{:?} {:?}", intent, y);
             }
         }
         (x, y) => prop_assert!(false, "{:?} {:?}", x, y),
@@ -4990,12 +5057,19 @@ proptest! {
         // e só com um esbarrou numa peça a mais, no mesmo Tick. A 3 que saiu da vista e anda é, ela também, uma que o
         // grupo não vê: se uma a mais a segura longe do grupo, não há encontro a avisar
         let same = moved.is_empty();
-        // nem na que já começou colada: o Mestre pôs a 3 junto da escondida
+        // nem na que já começou colada: o Mestre pôs a 3 junto da escondida. Nem em quem ia de encontro à 3 ou a seguia,
+        // se a 3 terminou noutro lugar: o alvo parado para a peça noutro ponto
         let radii = |x: &Piece, y: &Piece| i64::from(x.radius + y.radius + 1);
-        moved.retain(|&id| {
+        let stuck = |id: u32| {
             let glued = |q: &Piece| before.iter().any(|(&o, e)| only_b(o) && apart_by(e.pos, q.pos) < radii(e, q).pow(2));
-            !before.get(id).is_some_and(glued)
-        });
+            before.get(id).is_some_and(glued)
+        };
+        let after_3 = |id: u32| {
+            let order = orders.get(usize::from(id == 2)).filter(|_| id != 3);
+            order.is_some_and(|o| o.0 >= 2 && o.3 == 3)
+        };
+        let held = moved.contains(&3);
+        moved.retain(|&id| !stuck(id) && !(stuck(3) && held && after_3(id)));
         let roams = b.pieces().contains(3) && movers.contains(&3) && !pb.pieces.iter().any(|q| q.piece == 3);
         prop_assert!(moved.is_empty() || !bumped.is_empty() || roams, "{:?} {:?} {:?}", moved, ea, eb);
         if same {

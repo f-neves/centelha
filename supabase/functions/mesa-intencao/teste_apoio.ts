@@ -8,7 +8,7 @@ import { exportJWK, generateKeyPair, importJWK, type JWK, SignJWT } from "jose";
 import { criarBanco } from "./banco.ts";
 import { criarHandler, type DepsHttp } from "./http.ts";
 import { criarVerificador } from "./jwt.ts";
-import { type Cola, carregarMotor } from "./motor.ts";
+import { abrirFichas, type Cola, type ColaFichas, carregarMotor } from "./motor.ts";
 import { type Config, PADRAO } from "./nucleo.ts";
 import type { Banco, Motor } from "./tipos.ts";
 
@@ -44,6 +44,13 @@ export const motor: Motor = await (async () => {
   const cola = await import(urlDeArquivo(`${PKG}/centelha_mesa.js`).href) as Cola;
   return carregarMotor(cola, Deno.readFileSync(`${PKG}/centelha_mesa_bg.wasm`));
 })();
+
+/** O módulo das fichas, de `cargo xtask fichas`. */
+export const fichas = abrirFichas(async () => {
+  const pasta = ambiente("FICHAS_PKG").replace(/\\/g, "/");
+  const cola = await import(urlDeArquivo(`${pasta}/centelha_fichas.js`).href) as ColaFichas;
+  return { cola, bytes: Deno.readFileSync(`${pasta}/centelha_fichas_bg.wasm`) };
+});
 
 // ------------------------------------------------------------------- JWT
 
@@ -157,6 +164,7 @@ export function criarDeps(config: Partial<Config> = {}, banco?: Banco): DepsHttp
   return {
     nucleo: {
       motor,
+      fichas,
       banco: banco ?? criarBanco({ urlRest: REST, chave: JWT_SERVICO }),
       config: { ...PADRAO, ...config },
       agora: () => performance.now(),

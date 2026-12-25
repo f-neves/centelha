@@ -77,7 +77,8 @@ mod pkg_names;
 pub use pkg_names::{
     BESTIARY_EDITOR_PKG_NAME, BESTIARY_PKG_NAME, CONTA_PKG_NAME, CRIATURAS_PKG_NAME,
     ESCUDO_PKG_NAME, FICHA_CARD_PKG_NAME, GRID_PKG_NAME, GRUPO_PKG_NAME, MESA_COMBATE_PKG_NAME,
-    MESA_JOGADOR_PKG_NAME, PKG_NAME, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME, SHEET_PKG_NAME,
+    MESA_JOGADOR_PKG_NAME, PKG_NAME, PKG_VERSION_MARK, PREFERENCIAS_PKG_NAME, REWARD_PKG_NAME,
+    SHEET_PKG_NAME,
 };
 
 /// O pacote que a página carrega: o da ficha em `ficha/`, o do bestiário em
@@ -1230,6 +1231,12 @@ impl Site {
             std::fs::create_dir_all(dir).map_err(io_error(dir))?;
         }
         std::fs::write(&map, grid_page::MAP_BYTES).map_err(io_error(&map))?;
+        let ready = assets.join("grid/mapas");
+        std::fs::create_dir_all(&ready).map_err(io_error(&ready))?;
+        for m in table_page::READY_MAPS {
+            let path = ready.join(format!("{}.json", m.id));
+            std::fs::write(&path, m.text).map_err(io_error(&path))?;
+        }
         let index = out_dir.join("ref-index.json");
         std::fs::write(&index, self.ref_index_json()).map_err(io_error(&index))?;
         self.copy_public_files(out_dir)?;
@@ -1402,6 +1409,11 @@ impl Site {
                 .map(|(name, _)| format!("assets/equipamento/{name}")),
         );
         files.push(grid_page::MAP_FILE.to_string());
+        files.extend(
+            table_page::READY_MAPS
+                .iter()
+                .map(|m| format!("assets/grid/mapas/{}.json", m.id)),
+        );
         let public = self.content_dir.join("public");
         for entry in std::fs::read_dir(&public).map_err(io_error(&public))? {
             let entry = entry.map_err(io_error(&public))?;

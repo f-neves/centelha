@@ -1120,3 +1120,30 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | números da peça | `PieceNumbers`, `Paces` | ataque da peça | `PieceAttack` |
 | levantar acima da cabeça (`fah`) | `overhead_lift` | teto da Rajada | `flurry_cap` |
 | massa que ergue peso | `lifting_mass` | altura suposta (a da Raça) | `assumed_height` |
+| raio da criatura | `creature_radius` | arma que não é a do livro (`arma_diferente_do_livro`) | `unlike_the_book` |
+| traço acima do teto da ficha (`ficha_acima_do_teto`) | `AboveCap` | caractere que não se vê | `unseen` |
+| ataque dado no espaço do alvo, o do enxame (`no_espaco`) | `swarm` e `to_json` | teto de eventos por intenção | `grid-eventos-teto.sql` |
+
+## Os combates da mesa (acréscimo de 23/12, PRs 526 e 536, e a F6c)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| combate da mesa (a linha da lista do Mestre) | `TableCombat` | o que o bloco dos combates pede à sessão | `CombatsApi` |
+| o que um botão da lista faz (copiar o link, encerrar, reabrir, mostrar aos jogadores, tirar da lista deles) | `Act` (`Copy`, `End`, `Reopen`, `Show`, `Unshow`) | encerrar ou reabrir pela tela do combate | `Aside::End` |
+| combate mostrado ao grupo (a linha da lista dos jogadores) | `SharedCombat` | o que a aba Grupo pede à sessão | `SharedCombatsApi` |
+| como o combate aparece aos jogadores (o nome dado) | `Shown` (`grid_mostrar_combate`, `"mostrado"`) | ler e desenhar a lista dos jogadores | `show_shared` (chamada pelo `montar_grupo` do `centelha_telas::combates`) |
+| a frase de quem gravou e não teve resposta no prazo | `WRITE_LATE` (a da leitura: `LIST_LATE`) | | |
+| mapa pronto (que o Mestre escolhe para abrir o combate) | `ReadyMap`, `READY_MAPS`, `map_url` | mapa guardado na mesa | `StoredMap` (`grid_mapa`), `store_map_mutation` |
+| abrir um combate | `create` (a tela), `new_combat` (os pedidos), `OPEN_MS` (o prazo) | por que não abriu (`maybe`: pode ter aberto) | `NotOpened` |
+
+O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido ao banco, e não muda nada no tabuleiro. O `Show` do motor (`"mostrar"`) mostra uma **peça** escondida dentro do combate. O mesmo vale para o `Shown` daqui e o `EventKind::Shown` (`"mostrada"`). Há também dois `montar_grupo`: o do `centelha_telas::mesa` monta o corpo do Grupo, e o do `centelha_telas::combates`, o bloco dos combates na mesma aba.
+
+## A página mais antiga que a mesa (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| o que o servidor mandou e a tela não leu | `Unread` (`Old`, `Why`) | a frase da página antiga | `OLD_PAGE` |
+| a tela recusa por ser antiga | `Fed::Old` | a conferência ou a abertura que acaba assim | `Outcome::Old`, `Closed::Old` |
+| por que nenhum gesto sai agora | `held` | o que só recarregar resolve, já dito | `stuck` |
+| o estado da tela não bate com o do servidor | `APART` | a frase de quando o aviso volta | `OLD_PAGE_AGAIN` |
+| a versão no endereço do pacote | `PKG_VERSION_MARK` | o resumo do conteúdo dele | `digest` |

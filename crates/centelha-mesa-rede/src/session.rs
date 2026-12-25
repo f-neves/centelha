@@ -3,13 +3,9 @@
 //! envio é o `Transport` do cliente do Supabase. O que cada resposta quer dizer é de cada página ([`Session::ask`]
 //! recebe o leitor).
 
-use std::future::{Future, poll_fn};
-use std::pin::pin;
-use std::task::Poll;
-
 use centelha_grid_view::combat::is_uuid;
 use centelha_supabase::{
-    Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport,
+    Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport, within,
 };
 
 use crate::endpoint::Endpoint;
@@ -31,18 +27,6 @@ pub const NO_CONNECTION: &str = "sem conexão com a mesa";
 
 /// A frase de quando a resposta não chegou no prazo.
 pub const TOO_LATE: &str = "a mesa demorou a responder";
-
-/// O que `work` dá, ou nada se `alarm` acabar antes. O que passou do prazo é abandonado: só para pedidos que se podem
-/// repetir ou perder.
-pub async fn within<F: Future>(work: F, alarm: impl Future<Output = ()>) -> Option<F::Output> {
-    let mut work = pin!(work);
-    let mut alarm = pin!(alarm);
-    poll_fn(|cx| match work.as_mut().poll(cx) {
-        Poll::Ready(v) => Poll::Ready(Some(v)),
-        Poll::Pending => alarm.as_mut().poll(cx).map(|()| None),
-    })
-    .await
-}
 
 /// A resposta da função: o corpo, ou o motivo de não ter resposta de verdade.
 #[derive(Debug, Clone, PartialEq, Eq)]

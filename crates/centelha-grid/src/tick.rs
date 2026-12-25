@@ -4,8 +4,8 @@
 //! usa só o que valia no começo dele (posições, caminhos e quem já parou): nos subpassos, o resultado não depende da
 //! ordem em que o motor percorre as peças. O corte é fixo: não olha o passo de ninguém nem quantas peças há, porque o
 //! grupo veria nele o que anda escondido. A exceção é o assentamento do fim, quando
-//! peças de pé terminam uma sobre a outra (caso 3): entre inimigos decide a FAH e o número só desempata FAH
-//! igual; entre aliados no mesmo lugar, fica a de menor número; com três ou mais, os pares se resolvem em ordem
+//! peças de pé terminam uma sobre a outra (caso 3): entre inimigos decide a FAH;
+//! entre aliados no mesmo lugar, fica a de menor número; com três ou mais, os pares se resolvem em ordem
 //! de número, e a volta ao começo do Tick, se ainda sobrar alguém sobre alguém, também. Os quatro casos:
 //!
 //! 1. Caminhos que se cruzam, destinos diferentes: passam, se uma não quer interferir na outra (`Order::GoTo`, em
@@ -14,8 +14,10 @@
 //! 2. Uma vai de encontro à outra (`Order::Approach`): anda até a distância de combate (o alcance dela) e para;
 //!    se as duas vão uma contra a outra, cada uma anda na proporção da própria velocidade.
 //! 3. Mesmo destino: entre aliados, fica a de menor número (ou a que não andou) e a outra vai para o lado; entre
-//!    inimigos, fica com o lugar quem tem a maior FAH, e a outra vai para o lugar livre mais perto, encostada;
-//!    FAH igual, as duas recuam juntas, cada uma pelo próprio caminho, até encostar.
+//!    inimigos, fica com o lugar quem tem a maior FAH, e a outra vai para o lugar livre mais perto, encostada; sem
+//!    lugar livre em volta, ela recua pelo próprio caminho. O desvio não gasta movimento e pode passar do passo;
+//!    FAH igual, as duas ficam encostadas onde disputaram, afastadas o mínimo, metade cada uma; sem lugar, recuam
+//!    juntas, cada uma pelo próprio caminho, até encostar.
 //! 4. Uma segue a outra (`Order::Follow`): mira a posição do alvo no começo do Tick e para ao encostar.
 //!
 //! Atravessar (combate, no livro): a aliada de pé deixa passar, parada ou não, e quem pararia sobre uma que não andou
@@ -26,10 +28,10 @@
 //! centímetro (um raspão não escapa); a parada é conferida nas posições em centímetros (ninguém termina sobre o
 //! alvo).
 
-use std::cmp::Ordering;
+use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
-use crate::geometry::{Point, Shape, dist2_segment_segment, length_millis, lerp, prev_turn};
+use crate::geometry::{Point, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn};
 use crate::ground::{Ground, JumpDown, Support, walked_limit};
 use crate::path::{
     Param, Wall, check_path, difficult_cuts, inside_at, piece_free, prefix_free, segment_pieces,
@@ -928,8 +930,9 @@ pub struct TickOutcome {
     /// `Follow`, nem o assentamento do fim). A mesa usa para o `esbarrou` do fechamento do Tick.
     pub hits: BTreeMap<u32, u32>,
     /// Quem mudou o lugar da peça no assentamento do fim: a peça, e as que juntas a tiraram de um lugar. São a que
-    /// ficou com o lugar (ou que recuou com ela) e, para cada lugar em volta que só outras peças ocupavam, essas
-    /// peças: sem todas elas, a peça ficaria ali.
+    /// ficou com o lugar (ou que recuou com ela, ou que cedeu metade junto, com FAH igual) e, para cada lugar em volta que
+    /// só outras peças ocupavam, essas peças: sem todas elas, a peça ficaria ali. Na FAH igual o lugar é o par de lugares
+    /// da metade: quem ocupava um dos dois conta para as duas peças.
     /// O mesmo par pode vir mais de uma vez.
     pub pushes: Vec<(u32, Vec<u32>)>,
 }
@@ -941,7 +944,8 @@ pub struct TickOutcome {
 /// Descer não custa passo, então o salto custa só a distância no plano até o pouso. O salto é inteiro ou não é:
 /// quem é parado antes do pouso (por uma peça, ou pelo alvo de `Approach`) fica na beira. Se o assentamento do
 /// fim a tira do pouso, o salto conta quando o lugar final se alcança andando do pouso e não da beira, e o pouso
-/// passa a ser esse lugar.
+/// passa a ser esse lugar. Não conta se ela recuou pelo próprio caminho até antes do trecho do salto, ou voltou ao
+/// começo do Tick, a não ser que de lá o assentamento a tenha posto num nível a que não se vai andando.
 pub fn resolve_tick_full(
     bodies: &BTreeMap<u32, Body>,
     orders: &BTreeMap<u32, Order>,
@@ -1221,6 +1225,7 @@ pub fn resolve_tick_full(
             };
             let (at, height) = (cur[i], all[i].height);
             let fell = spent[i] >= t.cap
+                && !trails[i].back
                 && (at == j.land
                     || (ground.check_climb(height, &[j.land, at]).is_ok()
                         && ground.check_climb(height, &[j.edge, at]).is_err()));
@@ -1358,8 +1363,18 @@ fn settle(
                             pushes.push((loser, by));
                         }
                     }
-                    // FAH igual: nenhuma fica com o lugar; as duas recuam juntas pelo próprio caminho. Ou quem perdeu
-                    // estava parado: quem chegou não fica, volta pelo próprio caminho
+                    // FAH igual: nenhuma fica com o lugar, e cada uma cede metade
+                    None if moved(cur, a) && moved(cur, b) => {
+                        let (parted, taken) = part(all, (a, b), field, trails, cur);
+                        for by in taken {
+                            pushes.push((a, by.clone()));
+                            pushes.push((b, by));
+                        }
+                        if !parted {
+                            back_off_pair(all, field.walls, trails, (a, b), cur);
+                        }
+                    }
+                    // quem perdeu estava parado: quem chegou não fica, volta pelo próprio caminho
                     _ => back_off_pair(all, field.walls, trails, (a, b), cur),
                 }
                 if cur[a] != was.0 {
@@ -1388,7 +1403,7 @@ fn settle(
         }),
         "{trails:?}"
     );
-    send_back(all, cur, &mut pushes);
+    send_back(all, trails, cur, &mut pushes);
     pushes
 }
 
@@ -1406,7 +1421,12 @@ fn overlapping(all: &[Body], cur: &[Point], a: usize, b: usize) -> bool {
 
 /// O que sobrou do assentamento: quem ainda invade alguém volta ao começo do Tick, até ninguém invadir. Dos dois de um
 /// par, volta o de menor número que andou, e o par é olhado de novo. Anota em `pushes` quem fez cada uma voltar.
-fn send_back(all: &[Body], cur: &mut [Point], pushes: &mut Vec<(usize, Vec<usize>)>) {
+fn send_back(
+    all: &[Body],
+    trails: &mut [Trail],
+    cur: &mut [Point],
+    pushes: &mut Vec<(usize, Vec<usize>)>,
+) {
     let n = all.len();
     loop {
         let mut back = None;
@@ -1426,6 +1446,7 @@ fn send_back(all: &[Body], cur: &mut [Point], pushes: &mut Vec<(usize, Vec<usize
             return;
         };
         pushes.push((i, vec![by]));
+        trails[i] = Trail::returned(all[i].pos);
         cur[i] = all[i].pos;
     }
 }
@@ -1437,13 +1458,20 @@ struct Trail {
     points: Vec<Point>,
     /// Quantos dos pontos ela andou; os outros são do assentamento.
     walked: usize,
+    /// Quanto ela andou, em milésimos de centímetro.
+    millis: u64,
+    /// Voltou pelo que andou até antes do último trecho, ou ao começo do Tick, e não desceu de lá sem ser andando: o salto,
+    /// que é sempre no último trecho, não aconteceu.
+    back: bool,
 }
 
 impl Trail {
     fn new(points: Vec<Point>) -> Self {
         Self {
             walked: points.len(),
+            millis: points.windows(2).map(|w| millis(w[0], w[1])).sum(),
             points,
+            back: false,
         }
     }
 
@@ -1462,8 +1490,17 @@ impl Trail {
         self.points.push(spot);
     }
 
+    /// A peça voltou ao começo do Tick.
+    fn returned(start: Point) -> Self {
+        Self {
+            back: true,
+            ..Self::new(vec![start])
+        }
+    }
+
     /// A peça recuou até `at`, no trecho que sai do ponto `leg` do caminho.
     fn cut(&mut self, leg: usize, at: Point) {
+        self.back |= leg + 2 < self.walked;
         self.points.truncate(leg + 1);
         self.points.push(at);
         self.walked = self.walked.min(self.points.len());
@@ -1475,13 +1512,15 @@ fn open_line(a: Point, b: Point, walls: &[Wall]) -> bool {
     check_path(1, &[a, b], walls, &[], &[]).is_ok()
 }
 
+/// O comprimento da reta de `a` a `b`, em milésimos de centímetro.
+fn millis(a: Point, b: Point) -> u64 {
+    length_millis(b.x() - a.x(), b.y() - a.y())
+}
+
 /// O ponto à fração `u / FINE` do caminho `path`, medida pelo comprimento, arredondado para o lado do começo
 /// de cada trecho, e o número do trecho. Numa reta é o mesmo que `lerp(começo, fim, u, FINE)`. Caminho vazio: `None`.
 fn along(path: &[Point], u: u64) -> Option<(usize, Point)> {
-    let lens: Vec<u64> = path
-        .windows(2)
-        .map(|w| length_millis(w[1].x() - w[0].x(), w[1].y() - w[0].y()))
-        .collect();
+    let lens: Vec<u64> = path.windows(2).map(|w| millis(w[0], w[1])).collect();
     let total = lens.iter().fold(0_u64, |acc, &l| acc.saturating_add(l));
     let (&first, &last) = (path.first()?, path.last()?);
     if total == 0 {
@@ -1539,7 +1578,8 @@ fn back_off_pair(
     // mais, no máximo até o começo
     let dry = |i: usize, u: i64| {
         let (leg, q) = at(i, u);
-        check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
+        near_enough(all[i].pos, trails[i].millis, q)
+            && check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
             && open_line(trails[i].points[leg], q, walls)
     };
     while lo > 0 && !(clear(lo) && dry(a, lo) && dry(b, lo)) {
@@ -1552,8 +1592,105 @@ fn back_off_pair(
     }
 }
 
-/// Põe `loser` no lugar livre mais perto, encostado em `winner`, começando pelo lado de onde ele veio. A reta do centro
-/// de `winner` até o lugar não cruza muro nem porta fechada: a peça não troca de lado. Sem lugar livre, volta ao começo
+/// As 16 direções em que o assentamento procura lugar, por vetores inteiros de comprimento 1000.
+const DIRS: [(i64, i64); 16] = [
+    (1000, 0),
+    (924, 383),
+    (707, 707),
+    (383, 924),
+    (0, 1000),
+    (-383, 924),
+    (-707, 707),
+    (-924, 383),
+    (-1000, 0),
+    (-924, -383),
+    (-707, -707),
+    (-383, -924),
+    (0, -1000),
+    (383, -924),
+    (707, -707),
+    (924, -383),
+];
+
+/// FAH igual: afasta `a` e `b` o mínimo de onde chegaram, metade cada uma, até ficarem encostadas. Tenta primeiro a reta
+/// entre as duas (a dos começos do Tick, se chegaram ao mesmo ponto), e depois as 16 direções, da que mais aponta para lá
+/// à que menos aponta. Cada uma vai do ponto em que chegou ao lugar com o corpo inteiro, sem muro nem subida que a barre.
+/// Devolve se achou lugar para as duas e, de cada par de lugares recusado só por causa de outras peças, quem os ocupava.
+fn part(
+    all: &[Body],
+    (a, b): (usize, usize),
+    field: Field<'_>,
+    trails: &mut [Trail],
+    cur: &mut [Point],
+) -> (bool, Vec<Vec<usize>>) {
+    // pelo começo do Tick, e não pelo número: trocar os números das duas não muda nada
+    let order = |i: usize| (all[i].pos.x(), all[i].pos.y());
+    let (a, b) = if order(a) <= order(b) { (a, b) } else { (b, a) };
+    let (pa, pb) = (cur[a], cur[b]);
+    let apart = |p: Point, q: Point| (i64::from(p.x() - q.x()), i64::from(p.y() - q.y()));
+    let starts = apart(all[a].pos, all[b].pos);
+    let line = if pa == pb { starts } else { apart(pa, pb) };
+    let dot = |(x, y): (i64, i64), d: (i64, i64)| x * d.0 + y * d.1;
+    let mut dirs = DIRS;
+    dirs.sort_by_key(|&d| Reverse((dot(line, d), dot(starts, d))));
+    let exact = if pa == pb {
+        millis(all[a].pos, all[b].pos)
+    } else {
+        millis(pa, pb)
+    };
+    let exact = i64::try_from(exact).unwrap_or(i64::MAX).max(1);
+    let tries = std::iter::once(((line.0 * 1000, line.1 * 1000), exact))
+        .chain(dirs.into_iter().map(|d| (d, 1000)));
+    let gap = i64::from(all[a].radius) + i64::from(all[b].radius) + 1;
+    // do meio entre as duas, metade da distância para o lado de `d`, arredondado para longe do meio
+    let half = |p: i32, q: i32, d: i64, len: i64| {
+        let (num, den) = ((i64::from(p) + i64::from(q)) * len + gap * d, 2 * len);
+        let low = num.div_euclid(den);
+        i32::try_from(if d > 0 && num.rem_euclid(den) > 0 {
+            low + 1
+        } else {
+            low
+        })
+        .ok()
+    };
+    let mut taken = Vec::new();
+    for ((dx, dy), len) in tries {
+        let spot = |sign: i64| {
+            let x = half(pa.x(), pb.x(), sign * dx, len)?;
+            Point::new(x, half(pa.y(), pb.y(), sign * dy, len)?).ok()
+        };
+        let (Some(qa), Some(qb)) = (spot(1), spot(-1)) else {
+            continue;
+        };
+        let fits = |i: usize, from: Point, q: Point| {
+            near_enough(all[i].pos, trails[i].millis, q)
+                && check_path(all[i].radius, &[from, q], field.walls, &[], &[]).is_ok()
+                && field
+                    .ground
+                    .is_none_or(|g| g.check_climb(all[i].height, &[from, q]).is_ok())
+        };
+        if !fits(a, pa, qa) || !fits(b, pb, qb) {
+            continue;
+        }
+        let mut there = on_spot(all, cur, a, qa);
+        there.extend(on_spot(all, cur, b, qb));
+        there.retain(|&i| i != a && i != b);
+        if there.is_empty() {
+            for (i, q) in [(a, qa), (b, qb)] {
+                trails[i].points.push(q);
+                cur[i] = q;
+            }
+            return (true, taken);
+        }
+        taken.push(there);
+    }
+    (false, taken)
+}
+
+/// Põe `loser` no lugar livre mais perto de onde ele chegou, encostado em `winner`, entre 16 direções. A reta do centro de
+/// `winner` até o lugar não cruza muro nem porta fechada: a peça não troca de lado. O lugar a que o corpo dela não passa
+/// inteiro, do outro lado de uma fresta, só vale se não houver outro. O lugar a mais de 1 m além do que ela andou não vale
+/// ([`near_enough`]). Sem lugar livre em volta, a peça recua pelo próprio caminho ([`retreat`]), no máximo até o começo
 /// do Tick. Devolve, de cada lugar recusado só por causa de outras peças, quem o ocupava.
 fn displace(
     all: &[Body],
@@ -1564,99 +1701,147 @@ fn displace(
 ) -> Vec<Vec<usize>> {
     let mut taken = Vec::new();
     let (w, l) = (&all[winner], &all[loser]);
-    let wp = cur[winner];
+    let (wp, from) = (cur[winner], cur[loser]);
     let gap = i64::from(w.radius) + i64::from(l.radius) + 1;
-    // as 16 direções, por vetores inteiros, a partir da que aponta para o começo do perdedor
-    const DIRS: [(i64, i64); 16] = [
-        (1000, 0),
-        (924, 383),
-        (707, 707),
-        (383, 924),
-        (0, 1000),
-        (-383, 924),
-        (-707, 707),
-        (-924, 383),
-        (-1000, 0),
-        (-924, -383),
-        (-707, -707),
-        (-383, -924),
-        (0, -1000),
-        (383, -924),
-        (707, -707),
-        (924, -383),
-    ];
-    let back = (
-        i64::from(l.pos.x()) - i64::from(wp.x()),
-        i64::from(l.pos.y()) - i64::from(wp.y()),
-    );
-    let first = DIRS
+    // gap / 1000 · d, arredondado para longe do vencedor
+    let off = |c: i32, d: i64| {
+        let v = gap * d;
+        let far = if v >= 0 { v + 999 } else { v - 999 } / 1000;
+        i32::try_from(i64::from(c) + far).ok()
+    };
+    // a mais perto de onde a peça chegou primeiro: a direção que mais aponta para lá. Se ela chegou bem no centro de
+    // `winner`, as 16 empatam, e vale o lado do começo do Tick
+    let mut dirs = DIRS;
+    dirs.sort_by_key(|&d| Reverse((toward(wp, from, d), toward(wp, l.pos, d))));
+    let spots: Vec<Point> = dirs
         .iter()
-        .enumerate()
-        .max_by_key(|(i, d)| (d.0 * back.0 + d.1 * back.1, std::cmp::Reverse(*i)))
-        .map_or(0, |(i, _)| i);
-    // ordem de procura: a primeira, depois alternando um passo para cada lado
-    let order = (0..16).map(|n: usize| {
-        let step = n.div_ceil(2);
-        if n % 2 == 1 {
-            (first + step) % 16
-        } else {
-            (first + 16 - step) % 16
-        }
-    });
-    for i in order {
-        let (dx, dy) = DIRS[i];
-        // gap / 1000 · (dx, dy), arredondado para longe do vencedor
-        let off = |d: i64| {
-            let v = gap * d;
-            if v >= 0 {
-                (v + 999) / 1000
-            } else {
-                (v - 999) / 1000
-            }
-        };
-        let (Ok(x), Ok(y)) = (
-            i32::try_from(i64::from(wp.x()) + off(dx)),
-            i32::try_from(i64::from(wp.y()) + off(dy)),
-        ) else {
-            continue;
-        };
-        let Ok(spot) = Point::new(x, y) else { continue };
-        let Some(ls) = shape(l, spot) else { continue };
-        let there: Vec<usize> = all
-            .iter()
-            .enumerate()
-            .filter(|&(i, b)| {
-                i != loser && b.standing && shape(b, cur[i]).is_some_and(|s| s.overlaps(ls))
-            })
-            .map(|(i, _)| i)
-            .collect();
-        let fits = check_path(l.radius, &[spot, spot], field.walls, &[], &[]).is_ok()
-            && open_line(wp, spot, field.walls)
+        .filter_map(|&(dx, dy)| Point::new(off(wp.x(), dx)?, off(wp.y(), dy)?).ok())
+        .collect();
+    let open = |a: Point, b: Point, radius: i32| {
+        check_path(radius, &[a, b], field.walls, &[], &[]).is_ok()
+    };
+    // os do outro lado de uma fresta, para depois
+    let mut narrow = Vec::new();
+    let mut found = None;
+    for (k, &spot) in spots.iter().enumerate() {
+        let fits = near_enough(l.pos, trails[loser].millis, spot)
+            && open(spot, spot, l.radius)
+            && open(wp, spot, 1)
             && field
                 .ground
                 .is_none_or(|g| g.check_climb(l.height, &[wp, spot]).is_ok());
         if !fits {
             continue;
         }
+        if !open(from, spot, l.radius) {
+            narrow.push(k);
+            continue;
+        }
+        let there = on_spot(all, cur, loser, spot);
         if there.is_empty() {
-            trails[loser].push(wp, spot, field.walls);
-            cur[loser] = spot;
-            return taken;
+            found = Some(spot);
+            break;
         }
         taken.push(there);
     }
-    // sem lugar livre em volta: fica onde estava no começo do Tick
-    trails[loser] = Trail::new(vec![l.pos]);
-    cur[loser] = l.pos;
+    if found.is_none() {
+        for k in narrow {
+            let there = on_spot(all, cur, loser, spots[k]);
+            if there.is_empty() {
+                found = Some(spots[k]);
+                break;
+            }
+            taken.push(there);
+        }
+    }
+    if let Some(spot) = found {
+        trails[loser].push(wp, spot, field.walls);
+        // posta num nível a que não se vai andando de onde ela estava, a que tinha voltado caiu
+        trails[loser].back &= field
+            .ground
+            .is_none_or(|g| g.check_climb(l.height, &[from, spot]).is_ok());
+        cur[loser] = spot;
+    } else {
+        retreat(all, loser, field.walls, trails, cur, &mut taken);
+    }
     taken
+}
+
+/// Quanto o desvio pode passar do que a peça andou no Tick, em milésimos de centímetro: 1 m.
+const BEYOND: u64 = 100_000;
+
+/// Se o lugar `q` serve a quem começou o Tick em `start` e andou `walked` milésimos: em linha reta do começo, no máximo
+/// 1 m além do que ela andou ([`BEYOND`]).
+fn near_enough(start: Point, walked: u64, q: Point) -> bool {
+    millis(start, q) <= walked + BEYOND
+}
+
+/// Quanto a direção `d`, a partir de `o`, aponta para `q` (o produto escalar).
+fn toward(o: Point, q: Point, d: (i64, i64)) -> i64 {
+    (i64::from(q.x()) - i64::from(o.x())) * d.0 + (i64::from(q.y()) - i64::from(o.y())) * d.1
+}
+
+/// As peças de pé que `i` invadiria parada em `q`.
+fn on_spot(all: &[Body], cur: &[Point], i: usize, q: Point) -> Vec<usize> {
+    let near = |j: usize| {
+        let gap = i64::from(all[i].radius) + i64::from(all[j].radius);
+        j != i && all[j].standing && dist2(cur[j], q) < gap * gap
+    };
+    (0..all.len()).filter(|&j| near(j)).collect()
+}
+
+/// Recua a peça `i` pelo caminho que ela fez no Tick, de centímetro em centímetro, até o primeiro ponto livre de muro e de
+/// peça, a no máximo 1 m além do que ela andou ([`near_enough`]). O começo do Tick sempre serve. Junta a `taken`
+/// quem ocupava cada ponto recusado só por causa de peças.
+fn retreat(
+    all: &[Body],
+    i: usize,
+    walls: &[Wall],
+    trails: &mut [Trail],
+    cur: &mut [Point],
+    taken: &mut Vec<Vec<usize>>,
+) {
+    let points = trails[i].points.clone();
+    for (leg, w) in points.windows(2).enumerate().rev() {
+        let (a, b) = (w[0], w[1]);
+        let steps = (b.x() - a.x()).abs().max((b.y() - a.y()).abs());
+        for j in (0..steps).rev() {
+            let q = lerp(
+                a,
+                b,
+                u64::from(j.unsigned_abs()),
+                u64::from(steps.unsigned_abs()),
+            );
+            let there = on_spot(all, cur, i, q);
+            if taken.last() == Some(&there) {
+                continue;
+            }
+            // o centro da vencedora, por onde o caminho passa se um muro barra a reta, pode estar além do limite
+            let dry = near_enough(all[i].pos, trails[i].millis, q)
+                && check_path(all[i].radius, &[q, q], walls, &[], &[]).is_ok()
+                && open_line(a, q, walls);
+            if !dry {
+                continue;
+            }
+            if there.is_empty() {
+                trails[i].cut(leg, q);
+                cur[i] = q;
+                return;
+            }
+            taken.push(there);
+        }
+    }
+    trails[i] = Trail::returned(all[i].pos);
+    cur[i] = all[i].pos;
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        Body, Field, Point, Support, Track, Trail, Wall, back_off_pair, check_path, displace,
-        open_line, send_back,
+        Body, Field, Ground, Point, Support, Track, Trail, Wall, back_off_pair, check_path,
+        displace, near_enough, open_line, part, retreat, send_back, settle,
     };
+    use crate::ground::{GroundLevel, Slope};
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
@@ -1686,7 +1871,16 @@ mod tests {
         let end = |ends: [i32; 3]| {
             let mut cur = ends.map(|x| p(x, 0));
             let mut pushes = Vec::new();
-            send_back(&all, &mut cur, &mut pushes);
+            let mut trails: Vec<Trail> = all
+                .iter()
+                .zip(&cur)
+                .map(|(b, &q)| Trail::new(vec![b.pos, q]))
+                .collect();
+            send_back(&all, &mut trails, &mut cur, &mut pushes);
+            // o caminho de quem volta é só o começo
+            for &(i, _) in &pushes {
+                assert_eq!(trails[i].points, [all[i].pos]);
+            }
             let by: Vec<(usize, usize)> = pushes.iter().map(|(i, q)| (*i, q[0])).collect();
             (cur.map(Point::x), by)
         };
@@ -1723,6 +1917,15 @@ mod tests {
         assert_eq!(t.points, [p(0, 0), p(80, 40)]);
     }
 
+    // o desvio passa do que a peça andou por até 1 m exato, em linha reta do começo do Tick
+    #[test]
+    fn the_place_may_be_a_meter_past_the_walk() {
+        assert!(near_enough(p(0, 0), 0, p(100, 0)));
+        assert!(!near_enough(p(0, 0), 0, p(101, 0)));
+        assert!(near_enough(p(-30, 0), 50_000, p(120, 0)));
+        assert!(!near_enough(p(-30, 0), 50_000, p(121, 0)));
+    }
+
     // a peça 1 perde o lugar para a 0, e a 2 está no primeiro lugar em volta. Com um muro ali, a 1 não caberia nem sem a
     // 2, e a 2 não mudou nada
     #[test]
@@ -1740,7 +1943,7 @@ mod tests {
         let all = [body(0), body(200), body(100)];
         let end = [p(0, 0), p(10, 0), p(100, 0)];
         let taken = |walls: &[Wall]| {
-            let mut trails = all.map(|b| Trail::new(vec![b.pos]));
+            let mut trails = [0, 1, 2].map(|i: usize| Trail::new(vec![all[i].pos, end[i]]));
             let field = Field {
                 walls,
                 ..Field::default()
@@ -1749,6 +1952,181 @@ mod tests {
         };
         assert_eq!(taken(&[]), [vec![2]]);
         assert!(taken(&[wall(p(70, -5), p(70, 5))]).is_empty());
+    }
+
+    // a vencedora numa caixa, encostada numa fresta de 2 cm por onde só a reta passa: o lugar do outro lado é o único que
+    // sobra. A 1 vai para lá; ocupado pela 2, ela não vai, e o resultado diz quem o ocupava
+    #[test]
+    fn the_place_past_a_slit_is_the_last_one() {
+        let body = |x| Body {
+            pos: p(x, 0),
+            radius: 25,
+            side: 0,
+            standing: true,
+            overhead_lift: 0,
+            reach: 0,
+            height: 170,
+            support: Support::Biped,
+        };
+        let walls = [
+            wall(p(0, -35), p(0, -1)),
+            wall(p(0, 1), p(0, 35)),
+            wall(p(0, 35), p(60, 35)),
+            wall(p(60, 35), p(60, -35)),
+            wall(p(60, -35), p(0, -35)),
+        ];
+        let field = Field {
+            walls: &walls,
+            ..Field::default()
+        };
+        let end = |third: i32| {
+            let all = [body(25), body(30), body(third)];
+            let mut trails = all.map(|b| Trail::new(vec![b.pos]));
+            let mut cur = all.map(|b| b.pos);
+            let taken = displace(&all, (0, 1), field, &mut trails, &mut cur);
+            (cur[1], taken)
+        };
+        assert_eq!(end(400), (p(-26, 0), vec![]));
+        assert_eq!(end(-60), (p(30, 0), vec![vec![2]]));
+    }
+
+    /// Inimigas de FAH igual, de 25 cm de raio, uma peça por ponto; os lados se alternam.
+    fn rivals<const N: usize>(starts: [Point; N]) -> [Body; N] {
+        let mut side = 0;
+        starts.map(|pos| {
+            side += 1;
+            Body {
+                pos,
+                radius: 25,
+                side: side % 2,
+                standing: true,
+                overhead_lift: 0,
+                reach: 0,
+                height: 170,
+                support: Support::Biped,
+            }
+        })
+    }
+
+    // as duas chegam ao mesmo ponto, uma de cada lado, e a reta entre os começos não serve: uma terceira a ocupa, ou há ali
+    // uma plataforma alta. Vale a direção mais perto dela, e os números das duas não contam
+    #[test]
+    fn the_even_dispute_tries_the_nearest_way() {
+        let (left, right, end) = (p(-300, 0), p(300, 0), p(0, 0));
+        let run = |starts: [Point; 3], field: Field<'_>| {
+            let all = rivals(starts);
+            let mut trails = all.map(|b| Trail::new(vec![b.pos, end]));
+            let mut cur = [end, end, starts[2]];
+            let (parted, taken) = part(&all, (0, 1), field, &mut trails, &mut cur);
+            assert!(parted && trails[0].points == [starts[0], end, cur[0]]);
+            (cur[0], cur[1], taken)
+        };
+        let third = p(62, 0);
+        let (l, r, taken) = run([left, right, third], Field::default());
+        assert!(r.x() == 10 && l == p(-10, -r.y()), "{l:?} {r:?}");
+        assert_eq!(taken, vec![vec![2]; 6]);
+        assert_eq!(
+            run([right, left, third], Field::default()),
+            (r, l, vec![vec![2]; 6])
+        );
+        let deck = vec![p(20, -900), p(900, -900), p(900, 900), p(20, 900)];
+        let ground = Ground::new(vec![GroundLevel::new(deck, Slope::Flat(300))]);
+        let field = Field {
+            ground: Some(&ground),
+            ..Field::default()
+        };
+        let (l, r, _) = run([left, right, p(0, 800)], field);
+        assert!(r.x() == 19 && l == p(-19, -r.y()), "{l:?} {r:?}");
+    }
+
+    // a reta entre as duas, (383, 76), fica bem no meio de duas das 16 direções, e uma peça pequena na ponta dela só deixa
+    // as duas vizinhas: vale a do lado de onde cada uma veio
+    #[test]
+    fn the_start_settles_a_tie_between_two_ways() {
+        let (pa, pb) = (p(383, 76), p(0, 0));
+        let run = |sa: Point, sb: Point| {
+            let mut all = rivals([sa, sb, p(583, 116)]);
+            for (b, r) in all.iter_mut().zip([200, 200, 1]) {
+                b.radius = r;
+            }
+            let mut trails = [vec![sa, pa], vec![sb, pb], vec![p(583, 116)]].map(Trail::new);
+            let mut cur = [pa, pb, p(583, 116)];
+            let (parted, taken) = part(&all, (0, 1), Field::default(), &mut trails, &mut cur);
+            assert!(parted && taken == [[2]], "{taken:?}");
+            (cur[0].x() - cur[1].x(), cur[0].y() - cur[1].y())
+        };
+        let (_, up) = run(p(0, 700), p(1, -700));
+        let (_, down) = run(p(0, -700), p(1, 700));
+        assert!((153..=156).contains(&up) && down == 0, "{up} {down}");
+    }
+
+    // um muro obrigou o caminho a passar pelo centro da vencedora, a mais de 1 m do que a peça andou, e ela saiu de lá: quem
+    // recua por esse trecho não para nele, nem sozinha nem com outra
+    #[test]
+    fn backing_off_keeps_to_the_limit() {
+        let (start, end, winner, spot) = (p(0, 0), p(0, 100), p(0, 260), p(100, 100));
+        let piece = |pos, radius| Body {
+            pos,
+            radius,
+            ..rivals([p(0, 0)])[0]
+        };
+        // andou 100: o limite é 200 do começo, e a vencedora estava a 260
+        let walked = || {
+            let mut t = Trail::new(vec![start, end]);
+            t.points.extend([winner, spot]);
+            t
+        };
+        let all = [piece(start, 25), piece(spot, 108)];
+        let mut trails = [walked(), Trail::new(vec![spot])];
+        let mut cur = [spot, spot];
+        retreat(&all, 0, &[], &mut trails, &mut cur, &mut Vec::new());
+        assert_eq!(cur[0], p(0, 200));
+        let all = [piece(start, 25), piece(p(110, 100), 108)];
+        let mut trails = [walked(), Trail::new(vec![p(110, 100), spot])];
+        let mut cur = [spot, spot];
+        back_off_pair(&all, &[], &mut trails, (0, 1), &mut cur);
+        assert!(near_enough(start, 100_000, cur[0]), "{cur:?}");
+    }
+
+    // FAH igual, mas uma das duas não andou: ela fica, e a que chegou volta pelo próprio caminho
+    #[test]
+    fn who_did_not_move_does_not_give_half() {
+        let all = rivals([p(-200, 0), p(0, 0)]);
+        let end = p(-10, 0);
+        let mut trails = [Trail::new(vec![all[0].pos, end]), Trail::new(vec![p(0, 0)])];
+        let mut cur = [end, p(0, 0)];
+        settle(&all, Field::default(), &mut trails, &mut cur);
+        assert_eq!(cur[1], p(0, 0));
+        assert!((-52..=-50).contains(&cur[0].x()), "{cur:?}");
+    }
+
+    // o primeiro ponto livre da volta, arredondado, é (-46, -12), que cabe ali; mas a reta do começo até ele fica a menos
+    // de 1 cm do muro: a peça recua mais
+    #[test]
+    fn the_way_back_checks_its_own_line() {
+        let (start, end) = (p(0, 0), p(-56, -15));
+        let body = |pos, radius| Body {
+            pos,
+            radius,
+            side: 0,
+            standing: true,
+            overhead_lift: 0,
+            reach: 0,
+            height: 170,
+            support: Support::Biped,
+        };
+        let all = [body(start, 1), body(end, 9)];
+        let back = |walls: &[Wall]| {
+            let mut trails = [Trail::new(vec![start, end]), Trail::new(vec![end])];
+            let mut cur = [end, end];
+            retreat(&all, 0, walls, &mut trails, &mut cur, &mut Vec::new());
+            assert_eq!(trails[0].points, [start, cur[0]]);
+            cur[0]
+        };
+        assert_eq!(back(&[]), p(-46, -12));
+        let walls = [wall(p(-19, -4), p(-15, -1))];
+        let q = back(&walls);
+        assert!(q.x() > -46 && open_line(start, q, &walls), "{q:?}");
     }
 
     // o ponto exato do recuo passa ao lado do muro, e o arredondado cabe em (-46, -12); mas a reta do começo até ele fica

@@ -1,8 +1,9 @@
 // A função `mesa-intencao` do Edge do Supabase: o motor da mesa em
 // WebAssembly (ADR 0017) com o banco do Grid (`supabase/migracoes/grid-mesa.sql`).
 //
-// Este arquivo só liga as peças com o ambiente. Ele importa a cola e o
-// WebAssembly embutido, que `cargo xtask mesa --funcao` põe ao lado dele: por
+// Este arquivo só liga as peças com o ambiente. Ele importa as colas e os
+// WebAssembly embutidos (o da mesa ao subir, o das fichas quando alguém põe uma
+// peça por elas), que `cargo xtask mesa --funcao` põe ao lado dele: por
 // isso só é montado e checado no pacote da função, e os testes usam os outros
 // módulos direto. O ambiente que a plataforma injeta:
 //   SUPABASE_URL, SUPABASE_JWKS, SUPABASE_PUBLISHABLE_KEYS (ou SUPABASE_ANON_KEY),
@@ -16,7 +17,7 @@ import { WASM_BASE64 } from "./wasm_embutido.ts";
 import { criarBanco } from "./banco.ts";
 import { criarHandler } from "./http.ts";
 import { criarVerificador } from "./jwt.ts";
-import { carregarMotor, deBase64 } from "./motor.ts";
+import { abrirFichas, carregarMotor, deBase64 } from "./motor.ts";
 import { PADRAO } from "./nucleo.ts";
 
 function chaveDe(dicionario: string | undefined, antiga: string | undefined): string {
@@ -43,12 +44,18 @@ const chavePublica = chaveDe(
 // O WebAssembly compila uma vez por isolado, no carregamento.
 const motor = carregarMotor(cola, deBase64(WASM_BASE64));
 
+const fichas = abrirFichas(async () => {
+  const [cola, embutido] = await Promise.all([import("./centelha_fichas.js"), import("./fichas_embutido.ts")]);
+  return { cola, bytes: deBase64(embutido.WASM_BASE64) };
+});
+
 // `MESA_REST_URL` só existe nos testes (o PostgREST direto, sem o `/rest/v1` do gateway).
 const urlRest = Deno.env.get("MESA_REST_URL") ?? `${urlProjeto.replace(/\/$/, "")}/rest/v1`;
 
 const handler = criarHandler({
   nucleo: {
     motor,
+    fichas,
     banco: criarBanco({ urlRest, chave: chaveServidor }),
     config: PADRAO,
     agora: () => performance.now(),

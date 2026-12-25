@@ -936,10 +936,14 @@ fn following_stops_where_it_did() {
 #[test]
 fn backing_off_from_a_tie_goes_back_along_the_own_path() {
     // inimigas de FAH igual chegam juntas, no fim do Tick, ao mesmo lugar, (100, 0): A por 10 m em volta do muro,
-    // B por 2 m em reta. As duas
-    // recuam pelo próprio caminho, na mesma fração dele: A sobe pela última perna (a reta de volta ao começo de
+    // B por 2 m em reta. Os dois muros finos, à esquerda e embaixo, não deixam lugar para as duas ali: elas recuam pelo próprio caminho, na mesma fração dele: A sobe pela última perna (a reta de volta ao começo de
     // A atravessaria o muro), e B volta para a direita
-    let walls = [Wall::new(p(0, -100), p(0, 300), 20).unwrap_or_else(|_| bad("muro"))];
+    let wall = |a, b, thick| Wall::new(a, b, thick).unwrap_or_else(|_| bad("muro"));
+    let walls = [
+        wall(p(0, -100), p(0, 300), 20),
+        wall(p(70, -30), p(70, 60), 0),
+        wall(p(70, -30), p(200, -30), 0),
+    ];
     let field = Field {
         walls: &walls,
         difficult: &[],
@@ -1336,6 +1340,41 @@ fn closed_room(x0: i32, side: i32) -> Vec<Wall> {
         .collect()
 }
 
+/// A cadeia com muro: a 2 perde o lugar e, com o muro no meio, o caminho dela passa pelo centro de quem ficou, a mais de 1 m
+/// do que ela andou. Quando ela recua por esse trecho, não pode parar nele.
+#[test]
+fn backing_off_in_a_chain_with_a_wall_keeps_to_the_limit() {
+    let wall = Wall::new(p(1095, 904), p(3210, 746), 0).unwrap_or_else(|_| bad("muro"));
+    let piece = |x, y, radius, side, lift| Body {
+        radius,
+        ..body(x, y, side, lift)
+    };
+    let go = |x, y, speed| Order::GoAlong {
+        path: vec![p(x, y)],
+        speed,
+        jump: false,
+    };
+    let bodies = [
+        (1, piece(1296, 1091, 188, 2, 3)),
+        (2, piece(1115, 851, 24, 2, 1)),
+        (3, piece(994, 979, 87, 1, 1)),
+    ];
+    let orders = [
+        (1, go(-133, 1131, 1518)),
+        (2, go(978, 902, 1165)),
+        (3, go(1004, 910, 74)),
+    ];
+    let field = Field {
+        walls: &[wall],
+        ..Field::default()
+    };
+    let out = resolve_tick_full(&bodies.into(), &orders.into(), field);
+    let far = walked(p(1115, 851), out.positions[&2]);
+    // ela andou no máximo a ordem inteira, 147 cm
+    let most = walked(p(1115, 851), p(978, 902)) + 100_000;
+    assert!(far <= most, "{far} de {most}: {out:?}");
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -1419,6 +1458,143 @@ proptest! {
 }
 
 proptest! {
+    #![proptest_config(ProptestConfig { cases: 4_000, max_global_rejects: 40_000, ..ProptestConfig::default() })]
+
+    /// Quem perde o lugar fica no livre mais perto de onde chegou, dos 16 em volta de quem ficou com ele. Todas do mesmo
+    /// lado, para só o fim do Tick decidir: a 1 e a 2 chegam no último subpasso, e as outras não andam. O arredondamento
+    /// para longe da vencedora vale até 2 cm em cada lugar.
+    #[test]
+    fn the_displaced_piece_takes_the_nearest_free_place(
+        (x1, y1, x2, y2) in (-800..800i32, -800..800i32, -800..800i32, -800..800i32),
+        (r1, r2) in (1..120i32, 1..120i32),
+        (turn, part) in (0..360i32, 0..95i32),
+        still in prop::collection::vec((-400..400i32, -400..400i32, 1..80i32), 0..8),
+    ) {
+        let with = |x, y, radius| Body { radius, ..body(x, y, 0, 0) };
+        let far = |a: Point, b: Point| f64::from(a.x() - b.x()).hypot(f64::from(a.y() - b.y()));
+        let gap = f64::from(r1 + r2);
+        let (sin, cos) = f64::from(turn).to_radians().sin_cos();
+        let off = gap * f64::from(part) / 100.0;
+        // a 2 chega sobre a 1
+        let end = p((off * cos) as i32, (off * sin) as i32);
+        let mut bodies = BTreeMap::from([(1, with(x1, y1, r1)), (2, with(x2, y2, r2))]);
+        prop_assume!(far(p(x1, y1), p(x2, y2)) >= gap);
+        // com o começo da 2 sobre o lugar da 1, a 2 pode voltar a ele, e aí é a 1 que sai
+        prop_assume!(far(p(0, 0), p(x2, y2)) >= gap);
+        let clear = |bodies: &BTreeMap<u32, Body>, q: Point, r: i32, more: f64| {
+            bodies.iter().all(|(&id, b)| id <= 2 || far(b.pos, q) >= f64::from(b.radius + r) + more)
+        };
+        for (id, &(x, y, r)) in (3..).zip(&still) {
+            if clear(&bodies, p(x, y), r, 0.0) {
+                bodies.insert(id, with(x, y, r));
+            }
+        }
+        prop_assume!(clear(&bodies, p(0, 0), r1, 3.0) && clear(&bodies, end, r2, 3.0));
+        let step = |from: Point, to: Point| {
+            i32::try_from(walked(from, to).div_ceil(1000)).unwrap_or_else(|_| bad("passo"))
+        };
+        let go = |from, dest| Order::GoTo { dest, speed: step(from, dest), jump: false };
+        let orders = BTreeMap::from([(1, go(p(x1, y1), p(0, 0))), (2, go(p(x2, y2), end))]);
+        let out = resolve_tick(&bodies, &orders, Field::default());
+        prop_assert_eq!(at(&out, 1), p(0, 0));
+        let got = far(at(&out, 2), end);
+        for k in 0..16 {
+            let (sin, cos) = (f64::from(k) * std::f64::consts::PI / 8.0).sin_cos();
+            let (x, y) = (((gap + 1.0) * cos).round() as i32, ((gap + 1.0) * sin).round() as i32);
+            // com 2 cm de folga, o lugar que o motor confere, arredondado, cabe com certeza: longe das outras e a até
+            // 1 m além do que ela andou
+            let start = p(x2, y2);
+            let near = far(p(x, y), start) <= far(end, start) + 98.0;
+            if near && clear(&bodies, p(x, y), r2, 2.0) {
+                prop_assert!(got <= far(p(x, y), end) + 3.0, "{k}: {out:?}");
+            }
+        }
+    }
+
+    /// O desvio põe a peça, em linha reta do começo do Tick, no máximo 1 m além do que ela andou, com bases de qualquer
+    /// tamanho, muros e gente em volta. Quem não tem ordem não andou nada.
+    #[test]
+    fn the_place_is_at_most_a_meter_past_the_walk(
+        list in prop::collection::vec(
+            ((-900..900i32, -900..900i32), prop_oneof![1..60i32, 60..480i32], 0..2u32, 0..3u32,
+             prop::option::weighted(0.8, (-150..150i32, -150..150i32, 0..900i32))),
+            2..10,
+        ),
+        inner in prop::collection::vec((-500..500i32, -500..500i32, -400..400i32, -400..400i32), 0..4),
+    ) {
+        let walls: Vec<Wall> = inner
+            .into_iter()
+            .map(|(x, y, vx, vy)| Wall::new(p(x, y), p(x + vx, y + vy), 10).unwrap_or_else(|_| bad("muro")))
+            .collect();
+        let shape = |q: Point, r: i32| Shape::circle(q, r).unwrap_or_else(|_| bad("forma"));
+        let (mut bodies, mut orders): (BTreeMap<u32, Body>, _) = (BTreeMap::new(), BTreeMap::new());
+        for (id, ((x, y), radius, side, fah, order)) in (1..).zip(list) {
+            let at = p(x, y);
+            if check_path(radius, &[at, at], &walls, &[], &[]).is_err()
+                || bodies.values().any(|b| shape(b.pos, b.radius).overlaps(shape(at, radius)))
+            {
+                continue;
+            }
+            bodies.insert(id, Body { radius, ..body(x, y, side, fah) });
+            if let Some((x, y, speed)) = order {
+                orders.insert(id, Order::GoTo { dest: p(x, y), speed, jump: false });
+            }
+        }
+        let field = Field { walls: &walls, difficult: &[], ground: None };
+        let out = resolve_tick(&bodies, &orders, field);
+        for (id, b) in &bodies {
+            let most = match orders.get(id) {
+                Some(Order::GoTo { dest, speed, .. }) => {
+                    walked(b.pos, *dest).min(u64::from(speed.unsigned_abs()) * 1000)
+                }
+                _ => 0,
+            };
+            let got = walked(b.pos, at(&out, *id));
+            prop_assert!(got <= most + 100_000, "{} andou até {} e ficou a {}: {:?}", id, most, got, out);
+        }
+    }
+
+    /// FAH igual: as duas ficam encostadas onde disputaram, na reta entre onde chegaram, cada uma a metade do que faltava.
+    /// Trocar os números das duas não muda nada.
+    #[test]
+    fn an_even_dispute_gives_half_each(
+        (x1, y1, x2, y2) in (-800..800i32, -800..800i32, -800..800i32, -800..800i32),
+        (r1, r2) in (1..240i32, 1..240i32),
+        (turn, part) in (0..360i32, 0..95i32),
+    ) {
+        let with = |x, y, radius, side| Body { radius, ..body(x, y, side, 100) };
+        let far = |a: Point, b: Point| f64::from(a.x() - b.x()).hypot(f64::from(a.y() - b.y()));
+        let gap = f64::from(r1 + r2);
+        let (one, two) = (with(x1, y1, r1, 0), with(x2, y2, r2, 1));
+        prop_assume!(far(one.pos, two.pos) >= gap);
+        let (sin, cos) = f64::from(turn).to_radians().sin_cos();
+        let off = gap * f64::from(part) / 100.0;
+        let ends = [p(0, 0), p((off * cos) as i32, (off * sin) as i32)];
+        let go = |b: Body, dest| Order::GoTo {
+            dest,
+            speed: i32::try_from(walked(b.pos, dest).div_ceil(1000)).unwrap_or_else(|_| bad("passo")),
+            jump: false,
+        };
+        let run = |(i, j): (u32, u32)| {
+            let bodies = BTreeMap::from([(i, one), (j, two)]);
+            let orders = BTreeMap::from([(i, go(one, ends[0])), (j, go(two, ends[1]))]);
+            let out = resolve_tick_full(&bodies, &orders, Field::default());
+            ([at(&out.positions, i), at(&out.positions, j)], out.hits.is_empty())
+        };
+        let (got, arrived) = run((1, 2));
+        prop_assert_eq!((got, arrived), run((2, 1)));
+        // a que não andou não cede, e a que foi barrada no caminho por quem já tinha parado não disputou o lugar
+        // com a metade de até 1 m, o lugar nunca fica longe demais do que cada uma andou
+        let half = (gap - far(ends[0], ends[1])) / 2.0;
+        if arrived && one.pos != ends[0] && two.pos != ends[1] && half <= 98.0 {
+            for (q, end) in got.into_iter().zip(ends) {
+                prop_assert!((far(q, end) - half).abs() <= 2.5, "{got:?} {ends:?} {half}");
+            }
+            let left = far(got[0], got[1]) - gap;
+            prop_assert!((0.0..4.0).contains(&left), "{got:?} {left}");
+        }
+    }
+
     #[test]
     fn nobody_walks_more_than_the_step(
         x1 in -3000..3000i32, y1 in -3000..3000i32, x2 in -3000..3000i32, y2 in -3000..3000i32,
@@ -1427,12 +1603,13 @@ proptest! {
         let bodies = BTreeMap::from([(1, body(x1, y1, 0, 100)), (2, body(x2, y2, 1, 100))]);
         let o1 = if approach { Order::Approach { target: 2, speed: s1, jump: false  } } else { Order::GoTo { dest: p(x2, y1), speed: s1, jump: false  } };
         let orders = BTreeMap::from([(1, o1), (2, Order::GoTo { dest: p(x1, y2), speed: s2, jump: false  })]);
-        let out = resolve_tick(&bodies, &orders, Field::default());
+        let full = resolve_tick_full(&bodies, &orders, Field::default());
+        let out = full.positions;
         // sem disputa de lugar, ninguém anda mais que o passo (com 1 cm de folga por componente)
         let a = at(&out, 1);
         let b = at(&out, 2);
         let s = |q| Shape::circle(q, 25).unwrap_or_else(|_| bad("forma"));
-        if !s(a).touches(s(b)) {
+        if full.pushes.is_empty() {
             prop_assert!(walked(p(x1, y1), a) <= u64::try_from(s1).unwrap_or(0) * 1000 + 1500);
             prop_assert!(walked(p(x2, y2), b) <= u64::try_from(s2).unwrap_or(0) * 1000 + 1500);
         }

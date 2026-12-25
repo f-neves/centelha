@@ -9,9 +9,9 @@
 //!
 //! A saída padrão é `target/mesa/`, fora do `dist/`: o pacote não vai para o site e tem teto próprio
 //! (`tools/ci/tetos-mesa.json`). Opções: `--dev` compila sem otimizar e pula o `wasm-opt`; `--out <pasta>` grava
-//! noutro lugar; `--funcao` monta também a pasta da função do servidor (`<saída>/funcao/`): os fontes versionados
-//! de `supabase/functions/mesa-intencao/` (menos os testes), a cola e o WebAssembly embutido em base64
-//! (`wasm_embutido.ts`), no formato que `supabase functions deploy --use-api --workdir <saída>/funcao` lê. O
+//! noutro lugar; `--funcao` monta também o módulo das fichas (abaixo) e a pasta da função do servidor
+//! (`<saída>/funcao/`): os fontes versionados de `supabase/functions/mesa-intencao/` (menos os testes), as duas colas
+//! e os dois WebAssembly embutidos em base64 (`wasm_embutido.ts` e `fichas_embutido.ts`), no formato que `supabase functions deploy --use-api --workdir <saída>/funcao` lê. O
 //! WebAssembly vai como texto dentro do pacote da função porque o `static_files` do Supabase não passa pelo
 //! `--use-api` e pede o Docker.
 //!
@@ -31,18 +31,22 @@ struct Pacote {
     krate: &'static str,
     /// O nome da cola e do WebAssembly no `pkg/`.
     nome: &'static str,
+    /// O arquivo com o WebAssembly em base64, no pacote da função.
+    embutido: &'static str,
 }
 
 const MESA: Pacote = Pacote {
     rotulo: "mesa",
     krate: "centelha-mesa-wasm",
     nome: NAME,
+    embutido: "wasm_embutido.ts",
 };
 
 const FICHAS: Pacote = Pacote {
     rotulo: "fichas",
     krate: "centelha-fichas-wasm",
     nome: "centelha_fichas",
+    embutido: "fichas_embutido.ts",
 };
 
 pub(crate) fn run(args: &[String]) -> Result<(), String> {
@@ -58,6 +62,7 @@ fn monta(pacote: &Pacote, args: &[String]) -> Result<(), String> {
         rotulo,
         krate,
         nome,
+        ..
     } = pacote;
     let root = repo_root();
     let mut dev = false;
@@ -129,7 +134,10 @@ fn monta(pacote: &Pacote, args: &[String]) -> Result<(), String> {
     }
 
     if funcao {
-        monta_funcao(&root, &out, &pkg, &final_wasm)?;
+        let opcoes: &[String] = if dev { &["--dev".to_string()] } else { &[] };
+        monta(&FICHAS, opcoes)?;
+        let fichas = root.join("target").join(FICHAS.rotulo).join("pkg");
+        monta_funcao(&root, &out, &[(&MESA, &pkg), (&FICHAS, &fichas)])?;
     }
 
     let size = |p: &Path| std::fs::metadata(p).map_or(0, |m| m.len());
@@ -158,8 +166,8 @@ fn vai_para_a_funcao(nome: &str) -> bool {
     fonte && !nome.ends_with(".test.ts") && !nome.starts_with("teste_")
 }
 
-/// Monta `<saída>/funcao/supabase/` com a função, a cola e o WebAssembly embutido.
-fn monta_funcao(root: &Path, out: &Path, pkg: &Path, wasm: &Path) -> Result<(), String> {
+/// Monta `<saída>/funcao/supabase/` com a função, as colas e os WebAssembly embutidos.
+fn monta_funcao(root: &Path, out: &Path, pacotes: &[(&Pacote, &Path)]) -> Result<(), String> {
     let fonte = root.join("supabase").join("functions").join(FUNCAO);
     let base = out.join("funcao");
     if base.exists() {
@@ -182,19 +190,31 @@ fn monta_funcao(root: &Path, out: &Path, pkg: &Path, wasm: &Path) -> Result<(), 
             copiados += 1;
         }
     }
-    // A cola e os tipos dela (a cola os referencia, e o `deno check` os pede).
-    for arquivo in [format!("{NAME}.js"), format!("{NAME}.d.ts")] {
-        std::fs::copy(pkg.join(&arquivo), destino.join(&arquivo))
-            .map_err(|e| format!("{arquivo}: não copiei ({e})"))?;
+    let mut total = 0;
+    for (pacote, pkg) in pacotes {
+        let Pacote {
+            rotulo,
+            nome,
+            embutido,
+            ..
+        } = pacote;
+        // A cola e os tipos dela (a cola os referencia, e o `deno check` os pede).
+        for arquivo in [format!("{nome}.js"), format!("{nome}.d.ts")] {
+            std::fs::copy(pkg.join(&arquivo), destino.join(&arquivo))
+                .map_err(|e| format!("{arquivo}: não copiei ({e})"))?;
+        }
+        let wasm = pkg.join(format!("{nome}_bg.wasm"));
+        let bytes =
+            std::fs::read(&wasm).map_err(|e| format!("{}: não li ({e})", wasm.display()))?;
+        total += bytes.len();
+        let texto = format!(
+            "// Gerado por `cargo xtask mesa --funcao`: o WebAssembly ({rotulo}) em base64. Não edite.\n\
+             export const WASM_BASE64 =\n  \"{}\";\n",
+            base64(&bytes)
+        );
+        std::fs::write(destino.join(embutido), texto)
+            .map_err(|e| format!("{embutido}: não gravei ({e})"))?;
     }
-    let bytes = std::fs::read(wasm).map_err(|e| format!("{}: não li ({e})", wasm.display()))?;
-    let embutido = format!(
-        "// Gerado por `cargo xtask mesa --funcao`: o WebAssembly da mesa em base64. Não edite.\n\
-         export const WASM_BASE64 =\n  \"{}\";\n",
-        base64(&bytes)
-    );
-    std::fs::write(destino.join("wasm_embutido.ts"), embutido)
-        .map_err(|e| format!("wasm_embutido.ts: não gravei ({e})"))?;
     std::fs::write(
         base.join("supabase").join("config.toml"),
         format!(
@@ -204,9 +224,8 @@ fn monta_funcao(root: &Path, out: &Path, pkg: &Path, wasm: &Path) -> Result<(), 
     )
     .map_err(|e| format!("config.toml: não gravei ({e})"))?;
     println!(
-        "função em {}: {copiados} fontes, a cola e o WebAssembly embutido ({} B)",
-        base.display(),
-        bytes.len()
+        "função em {}: {copiados} fontes, as colas e os WebAssembly embutidos ({total} B)",
+        base.display()
     );
     Ok(())
 }
