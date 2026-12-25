@@ -109,6 +109,8 @@ pub(super) struct Stage {
     /// O tabuleiro da tela para a régua (os muros, as portas de agora e a grade da busca).
     pub(super) board: Board,
     pub(super) goal: Option<Point>,
+    /// O Shift está apertado: o clique no chão poria um ponto de passagem.
+    pub(super) passing: bool,
     /// A peça sob o ponteiro e o botão dela: ver [`Stage::hold`].
     held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
@@ -213,6 +215,7 @@ impl Stage {
             size: (0, 0),
             resize: true,
             goal: None,
+            passing: false,
             held: Cell::new(None),
             wall: None,
             route: None,
@@ -358,6 +361,15 @@ impl Stage {
         }
     }
 
+    /// O Shift desceu ou subiu: a régua troca de regra.
+    pub(super) fn set_passing(&mut self, on: bool) {
+        if self.passing != on {
+            self.passing = on;
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
     pub(super) fn zoom(&mut self, e: &WheelEvent) {
         self.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
         self.request();
@@ -378,6 +390,7 @@ impl Stage {
     }
 
     pub(super) fn pointer_move(&mut self, e: &PointerEvent, floor_only: bool) {
+        self.set_passing(e.shift_key());
         let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
             let hit = self.pick_at(e, floor_only);
             let (x, y) = (f64::from(e.offset_x()), f64::from(e.offset_y()));
@@ -473,24 +486,21 @@ impl Stage {
         &mut self.way
     }
 
-    /// Quantos pontos de passagem há, em texto.
-    #[cfg(feature = "jogador")]
-    pub(super) fn way_label(&self) -> String {
-        self.way.label()
-    }
-
-    /// O caminho da peça até `goal`, por todos os pontos de passagem.
-    pub(super) fn route_by_way(&mut self, piece: usize, goal: Point) -> Option<Route> {
+    /// O caminho da peça até `goal`, por todos os pontos de passagem. Com `stop`, ela para ali; sem, é mais um ponto.
+    pub(super) fn route_by_way(&mut self, piece: usize, goal: Point, stop: bool) -> Option<Route> {
         self.way.keep(self.chosen());
         self.board
-            .route_on(&self.scene, piece, self.way.path(), goal, true)
+            .route_on(&self.scene, piece, self.way.path(), goal, stop)
     }
 
     /// Refaz o caminho até o ponteiro, para a régua; com pontos de passagem e o ponteiro fora do chão, até o último deles.
     pub(super) fn find_route(&mut self, piece: Option<usize>) {
         let last = self.way().path().last().copied();
         let goal = self.goal.or(last.filter(|_| self.wall.is_none()));
-        self.route = piece.zip(goal).and_then(|(i, g)| self.route_by_way(i, g));
+        let stop = !self.passing;
+        self.route = piece
+            .zip(goal)
+            .and_then(|(i, g)| self.route_by_way(i, g, stop));
     }
 
     /// Põe um ponto de passagem para a peça escolhida.
@@ -498,12 +508,8 @@ impl Stage {
         let (Some(i), Some(of)) = (self.scene.selected, self.chosen()) else {
             return Ok(());
         };
-        self.way.keep(Some(of));
         self.route_dirty = true;
-        let route = self
-            .board
-            .route_on(&self.scene, i, self.way.path(), at, false)
-            .ok_or(NO_WAY)?;
+        let route = self.route_by_way(i, at, false).ok_or(NO_WAY)?;
         self.way.add(of, route)
     }
 

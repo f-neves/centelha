@@ -301,6 +301,18 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
             }
         },
     );
+    for (name, on) in [("keydown", true), ("keyup", false)] {
+        listen(
+            win.as_ref(),
+            name,
+            true,
+            move |e: web_sys::KeyboardEvent| {
+                if e.key() == "Shift" {
+                    with(|a| a.stage.set_passing(on));
+                }
+            },
+        );
+    }
 }
 
 /// `window.centelhaJogador`.
@@ -480,8 +492,11 @@ impl Player {
         }
         // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
         let route = self.stage.scene.selected;
-        let route = route.and_then(|i| self.stage.route_by_way(i, to));
+        let route = route.and_then(|i| self.stage.route_by_way(i, to, true));
         let intent = route.and_then(|r| self.seat.go(id, &r.points));
+        if intent.as_ref().is_some_and(|i| !way::fits(i)) {
+            return self.say(Some(way::TOO_LONG));
+        }
         if intent.is_some() {
             self.stage.way().clear();
         }
@@ -628,7 +643,10 @@ impl Player {
             (None, Some(g)) if self.turning => self.seat.face(id, g),
             _ => self.stage.wall.and_then(|w| self.door(id, w)),
         });
-        self.stage.preview = intent.map(|i| self.seat.tell(&i, cost));
+        self.stage.preview = match &self.stage.route {
+            Some(r) if self.stage.passing => Some(way::tell(r)),
+            _ => intent.map(|i| self.seat.tell(&i, cost)),
+        };
         self.stage.show_route();
     }
 
@@ -651,6 +669,7 @@ impl Player {
 
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
     fn refresh_panels(&mut self) {
+        let way = self.stage.way().label();
         let seat = &self.seat;
         let all = crate::orders::shown(seat.board(), &|id| seat.label(id), &|id| {
             !self.closed && seat.is_mine(id)
@@ -685,11 +704,7 @@ impl Player {
                         self.seat.label(id),
                         self.seat.label(t)
                     ),
-                    None => format!(
-                        "Escolhida: {}.{}",
-                        self.seat.label(id),
-                        self.stage.way_label()
-                    ),
+                    None => format!("Escolhida: {}.{way}", self.seat.label(id)),
                 },
             ),
         );

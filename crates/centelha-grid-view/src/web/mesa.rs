@@ -476,6 +476,13 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
                 with(|a| a.cancel());
             }
         });
+        for (name, on) in [("keydown", true), ("keyup", false)] {
+            listen(t, name, true, move |e: web_sys::KeyboardEvent| {
+                if e.key() == "Shift" {
+                    with(|a| a.stage.set_passing(on));
+                }
+            });
+        }
     }
     let ro = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
         with(|a| {
@@ -657,6 +664,8 @@ impl Mesa {
             }
         }
         self.stage.route_dirty = true;
+        // o painel conta os pontos de passagem, que saíram
+        self.refresh_panels();
         self.stage.request();
     }
 
@@ -690,6 +699,7 @@ impl Mesa {
                 })
             }
             _ => match (&self.stage.route, self.stage.selected_id()) {
+                (Some(route), Some(_)) if self.stage.passing => Some(way::tell(route)),
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
                     .map(|i| self.table.tell(&i, route.cost)),
                 // a porta ou a janela sob o ponteiro
@@ -1314,12 +1324,17 @@ impl Mesa {
                 }
                 let route = self
                     .stage
-                    .route_by_way(i, g)
+                    .route_by_way(i, g, true)
                     .map(|r| r.points)
                     .unwrap_or_default();
                 let Some(intent) = floor_intent(&self.table, id, &route, false) else {
                     return;
                 };
+                if !way::fits(&intent) {
+                    self.say(way::TOO_LONG.to_owned());
+                    self.refresh_panels();
+                    return;
+                }
                 // fora da luta, a peça vai ao destino quando a intenção sai; volta se vier a recusa
                 let moved = match (&intent, self.stage.scene.pieces.get(i)) {
                     (Intent::Move { route, .. }, Some(p)) => {
