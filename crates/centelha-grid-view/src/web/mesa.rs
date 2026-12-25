@@ -32,7 +32,7 @@ use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
 use super::orders::{Act, Orders};
-use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
+use super::stage::{ArtSrc, Key, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::fita::Weapon;
@@ -48,6 +48,7 @@ use crate::orders::{DOOR_ORDER, use_door};
 use crate::pick::Hit;
 use crate::scene::Art;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
+use crate::way;
 
 mod act;
 mod end;
@@ -185,6 +186,8 @@ struct Mesa {
     acts: Acts,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
+    /// Como se escolhe o caminho já foi dito.
+    told: bool,
     /// O que só recarregar resolve já foi dito: nenhum gesto sai mais daqui.
     stuck: Option<&'static str>,
     /// O hash da última resposta não bateu com o estado da tela.
@@ -387,6 +390,7 @@ fn open(
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
         ending: false,
+        told: false,
         stuck: None,
         out_of_step: false,
     };
@@ -459,6 +463,9 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             a.keep_camera();
         });
     });
+    listen(target, "keydown", false, |e: web_sys::KeyboardEvent| {
+        with(|a| a.key(&e));
+    });
     listen(target, "contextmenu", false, |e: web_sys::Event| {
         e.prevent_default()
     });
@@ -484,7 +491,10 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
-    click(doc, ids::RELEASE, |a| a.cancel());
+    click(doc, ids::RELEASE, |a| {
+        a.stage.way().clear();
+        a.cancel();
+    });
     click(doc, ids::REMOVE, |a| {
         if let Some(id) = a.stage.selected_id() {
             a.send(remove_intent(id), None);
@@ -612,6 +622,9 @@ impl Mesa {
             self.stage.scene.selected = piece;
             self.stage.dirty_inst = true;
             self.stage.route_dirty = true;
+            if piece.is_some() && !self.closed && !std::mem::replace(&mut self.told, true) {
+                self.say(way::HOW.to_owned());
+            }
             self.refresh_panels();
             self.read_open_note();
             self.stage.request();
@@ -629,6 +642,7 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
+        self.stage.way().clear();
         if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
                 (ids::PLACE, Armed::Place),
@@ -664,10 +678,7 @@ impl Mesa {
         }
         self.stage.route_dirty = false;
         let piece = self.stage.scene.selected.filter(|_| self.armed.is_none());
-        self.stage.route = match (piece, self.stage.goal) {
-            (Some(i), Some(g)) => self.stage.board.route_with(&self.stage.scene, i, g, false),
-            _ => None,
-        };
+        self.stage.find_route(piece);
         self.stage.preview = match (self.armed, self.stage.goal) {
             (Some(Armed::Place), Some(g)) => self
                 .new_piece(g)
@@ -1063,10 +1074,11 @@ impl Mesa {
             &|_| !self.closed,
         ));
         let chosen = self.stage.selected_id();
+        let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(
                 || "Nenhuma peça escolhida.".to_owned(),
-                |id| format!("Escolhida: {}.", self.table.full_label(id)),
+                |id| format!("Escolhida: {}.{way}", self.table.full_label(id)),
             );
             el.set_text_content(Some(&text));
         }
@@ -1191,6 +1203,29 @@ impl Mesa {
         }
     }
 
+    /// Com Pôr ou Reposicionar armado, ou pondo um ponto de passagem, só o chão: o cartão de uma peça na frente não tapa o
+    /// lugar.
+    fn floor_only(&self, e: &PointerEvent) -> bool {
+        match self.armed {
+            None => e.shift_key() && self.stage.scene.selected.is_some(),
+            Some(a) => matches!(a, Armed::Place | Armed::Reposition),
+        }
+    }
+
+    /// A tecla com o foco no tabuleiro.
+    fn key(&mut self, e: &web_sys::KeyboardEvent) {
+        match self.stage.key(e) {
+            Some(Key::Click(at)) => self.floor_click(at, e.shift_key()),
+            Some(Key::Next(on)) => {
+                let next = self.stage.next_piece(on, |_| true);
+                self.select(next);
+            }
+            Some(Key::Aim) => {}
+            None => return,
+        }
+        self.stage.request();
+    }
+
     /// O botão de parar da peça `id`.
     fn stop(&mut self, id: u32) {
         if let Some(i) = crate::orders::stop_intent(self.table.board(), id) {
@@ -1198,13 +1233,8 @@ impl Mesa {
         }
     }
 
-    /// Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não tapa o lugar.
-    fn floor_only(&self) -> bool {
-        matches!(self.armed, Some(Armed::Place | Armed::Reposition))
-    }
-
     fn pointer_move(&mut self, e: &PointerEvent) {
-        let floor_only = self.floor_only();
+        let floor_only = self.floor_only(e);
         self.stage.pointer_move(e, floor_only);
     }
 
@@ -1221,7 +1251,7 @@ impl Mesa {
             }
             _ => return,
         }
-        match self.stage.pick_at(e, self.floor_only()) {
+        match self.stage.pick_at(e, self.floor_only(e)) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
                 let next = if self.stage.scene.selected == Some(i) {
                     None
@@ -1232,7 +1262,7 @@ impl Mesa {
             }
             Some(Hit::Floor { x_cm, z_cm, .. }) => {
                 if let Some(g) = board::point((x_cm, z_cm)) {
-                    self.floor_click(g);
+                    self.floor_click(g, e.shift_key());
                 }
             }
             Some(Hit::Wall(w)) => self.wall_click(w),
@@ -1243,7 +1273,8 @@ impl Mesa {
         self.stage.request();
     }
 
-    fn floor_click(&mut self, g: Point) {
+    /// O clique no chão. Com `shift`, um ponto de passagem do caminho da peça escolhida.
+    fn floor_click(&mut self, g: Point, shift: bool) {
         match self.armed {
             Some(Armed::Place) => {
                 if self.stage.ids.len() >= super::gl::MAX_PIECES {
@@ -1274,10 +1305,16 @@ impl Mesa {
                 let Some(id) = self.stage.ids.get(i).copied() else {
                     return;
                 };
+                if shift {
+                    if let Err(why) = self.stage.add_way_point(g) {
+                        self.say(why.to_owned());
+                    }
+                    self.refresh_panels();
+                    return;
+                }
                 let route = self
                     .stage
-                    .board
-                    .route_with(&self.stage.scene, i, g, false)
+                    .route_by_way(i, g)
                     .map(|r| r.points)
                     .unwrap_or_default();
                 let Some(intent) = floor_intent(&self.table, id, &route, false) else {
@@ -1290,7 +1327,10 @@ impl Mesa {
                     }
                     _ => None,
                 };
-                self.send(intent, moved);
+                if self.send(intent, moved) {
+                    self.stage.way().clear();
+                }
+                self.refresh_panels();
             }
         }
     }
@@ -1333,10 +1373,14 @@ impl Mesa {
         door_intent(who, wall, open, self.armed == Some(Armed::Reveal))
     }
 
-    /// Desfaz o que está armado, ou solta a peça escolhida (o Esc, o botão da direita, o clique fora do tabuleiro).
+    /// Desfaz o que está armado, tira o último ponto de passagem, ou solta a peça escolhida, nesta ordem (o Esc, o botão da direita, o clique fora do tabuleiro).
     fn cancel(&mut self) {
         if self.armed.is_some() {
             self.arm(None);
+        } else if self.stage.way().back() {
+            self.stage.route_dirty = true;
+            self.refresh_panels();
+            self.stage.request();
         } else {
             self.mark(Vec::new());
             self.select(None);
@@ -1400,7 +1444,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1435,6 +1479,7 @@ impl Mesa {
             list(self.lines.iter().map(|l| q(&l.text)).collect()),
             list(self.notes.marked.iter().map(u32::to_string).collect()),
             self.orders.pieces(),
+            self.stage.way_json(),
         )
     }
 }

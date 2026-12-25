@@ -66,7 +66,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             </div>
             <p class="muted mesa-fala" id=ids::SAID role="status"></p>
             <div class="grid-palco" id=ids::STAGE>
-                <canvas id=ids::CANVAS class="grid-tela" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
+                <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
                 <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"O Mestre encerrou este combate. Dá para olhar, mas nenhum gesto vale."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
@@ -84,9 +84,11 @@ pub fn PlayerPage(base: String) -> impl IntoView {
         <ul class="muted">
             <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. A peça precisa alcançar a porta."</li>
             <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
+            <li>"Para escolher por onde a peça passa, Shift e clique no chão põe um ponto de passagem, quantos você quiser. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
             <li>"Na luta, clique noutra peça para segui-la ou ir de encontro a ela."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
             <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar."</li>
+            <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem."</li>
         </ul>
         <script type="module" inner_html=script></script>
     }

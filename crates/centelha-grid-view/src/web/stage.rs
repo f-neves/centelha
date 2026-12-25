@@ -8,8 +8,8 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::spawn_local;
 use web_sys::{
-    Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapOptions, PointerEvent,
-    PremultiplyAlpha, ResizeQuality, WheelEvent, Window,
+    Element, HtmlCanvasElement, HtmlElement, ImageBitmap, ImageBitmapOptions, KeyboardEvent,
+    PointerEvent, PremultiplyAlpha, ResizeQuality, WheelEvent, Window,
 };
 
 use centelha_grid::Point;
@@ -24,6 +24,7 @@ use crate::num::fixed;
 use crate::orders::Area;
 use crate::pick::{Hit, pick, ray_region, to_cm};
 use crate::scene::{Art, Scene};
+use crate::way::{NO_WAY, Way};
 
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
 const WALK_M_PER_S: f32 = 4.0;
@@ -60,6 +61,20 @@ thread_local! {
 /// O que a página faz a cada quadro pedido.
 pub(super) fn on_frame(f: fn(f64)) {
     RAF.with(|c| *c.borrow_mut() = Some(Closure::new(f)));
+}
+
+/// Quanto a seta leva o ponto do teclado, em metros: sozinha, e com Shift.
+const KEY_STEP_M: f32 = 0.25;
+const KEY_LEAP_M: f32 = 1.0;
+
+/// O que a tecla pediu, com o foco no tabuleiro.
+pub(super) enum Key {
+    /// O ponto andou.
+    Aim,
+    /// O clique no ponto.
+    Click(Point),
+    /// A próxima peça, ou a anterior.
+    Next(bool),
 }
 
 /// Os `id` do palco na página: os dois rótulos, a régua e o erro do desenho.
@@ -103,6 +118,9 @@ pub(super) struct Stage {
     /// A prévia do motor para o gesto sob o ponteiro: o texto e se passa.
     pub(super) preview: Option<(String, bool)>,
     anim: Option<Anim>,
+    /// O caminho que a pessoa está escolhendo, com os pontos de passagem, e os rótulos deles.
+    way: Way,
+    way_els: Vec<HtmlElement>,
 }
 
 /// Baixa as ilustrações: `came` recebe cada uma (o índice e a imagem, ou o erro).
@@ -201,6 +219,8 @@ impl Stage {
             route_dirty: false,
             preview: None,
             anim: None,
+            way: Way::default(),
+            way_els: Vec::new(),
         }
     }
 
@@ -441,6 +461,108 @@ impl Stage {
         }
     }
 
+    /// A peça escolhida e onde ela está.
+    fn chosen(&self) -> Option<crate::way::Of> {
+        let i = self.scene.selected?;
+        Some((*self.ids.get(i)?, self.scene.pieces.get(i)?.cm))
+    }
+
+    /// O caminho que a pessoa está escolhendo para a peça de agora.
+    pub(super) fn way(&mut self) -> &mut Way {
+        self.way.keep(self.chosen());
+        &mut self.way
+    }
+
+    /// Quantos pontos de passagem há, em texto.
+    #[cfg(feature = "jogador")]
+    pub(super) fn way_label(&self) -> String {
+        self.way.label()
+    }
+
+    /// O caminho da peça até `goal`, por todos os pontos de passagem.
+    pub(super) fn route_by_way(&mut self, piece: usize, goal: Point) -> Option<Route> {
+        self.way.keep(self.chosen());
+        self.board
+            .route_on(&self.scene, piece, self.way.path(), goal, true)
+    }
+
+    /// Refaz o caminho até o ponteiro, para a régua; com pontos de passagem e o ponteiro fora do chão, até o último deles.
+    pub(super) fn find_route(&mut self, piece: Option<usize>) {
+        let last = self.way().path().last().copied();
+        let goal = self.goal.or(last.filter(|_| self.wall.is_none()));
+        self.route = piece.zip(goal).and_then(|(i, g)| self.route_by_way(i, g));
+    }
+
+    /// Põe um ponto de passagem para a peça escolhida.
+    pub(super) fn add_way_point(&mut self, at: Point) -> Result<(), &'static str> {
+        let (Some(i), Some(of)) = (self.scene.selected, self.chosen()) else {
+            return Ok(());
+        };
+        self.way.keep(Some(of));
+        self.route_dirty = true;
+        let route = self
+            .board
+            .route_on(&self.scene, i, self.way.path(), at, false)
+            .ok_or(NO_WAY)?;
+        self.way.add(of, route)
+    }
+
+    /// A tecla no tabuleiro. As setas levam o ponto pelo chão, no rumo da câmera, a partir do último ponto ou da peça.
+    pub(super) fn key(&mut self, e: &KeyboardEvent) -> Option<Key> {
+        if e.ctrl_key() || e.alt_key() || e.meta_key() {
+            return None;
+        }
+        let far = if e.shift_key() {
+            KEY_LEAP_M
+        } else {
+            KEY_STEP_M
+        };
+        let (right, ahead) = match e.key().as_str() {
+            "ArrowRight" => (far, 0.0),
+            "ArrowLeft" => (-far, 0.0),
+            "ArrowUp" => (0.0, far),
+            "ArrowDown" => (0.0, -far),
+            "Enter" => return self.goal.map(Key::Click),
+            "n" | "N" => return Some(Key::Next(!e.shift_key())),
+            _ => return None,
+        };
+        let from = self.goal.or_else(|| self.way().path().last().copied());
+        let from = from
+            .map(|p| (p.x(), p.y()))
+            .or(self.chosen().map(|c| c.1))?;
+        e.prevent_default();
+        let (r, f) = (self.cam.right(), self.cam.forward());
+        let on = |from: i32, r: f32, f: f32, size: f32| {
+            // sem o `clamp`: o pânico dele traz a escrita de números com vírgula para o pacote
+            to_cm(
+                (from as f32 / 100.0 + r * right + f * ahead)
+                    .max(0.0)
+                    .min(size),
+            )
+        };
+        let to = (
+            on(from.0, r.x, f.x, self.scene.width)?,
+            on(from.1, r.z, f.z, self.scene.height)?,
+        );
+        self.wall = None;
+        self.set_goal(board::point(to));
+        Some(Key::Aim)
+    }
+
+    /// A próxima peça que serve, na ordem dos números (ou a anterior), dando a volta. O ponto do teclado recomeça nela.
+    pub(super) fn next_piece(&mut self, on: bool, fits: impl Fn(u32) -> bool) -> Option<usize> {
+        let n = self.ids.len();
+        let at = self
+            .scene
+            .selected
+            .unwrap_or(if on { n.checked_sub(1)? } else { 0 });
+        let i = (1..=n)
+            .map(|k| (at + if on { k } else { n - k }) % n)
+            .find(|&i| self.ids.get(i).is_some_and(|&id| fits(id)))?;
+        self.goal = None;
+        Some(i)
+    }
+
     /// Desenha o caminho achado no chão.
     pub(super) fn show_route(&mut self) {
         let (line, kinds) = self
@@ -506,6 +628,7 @@ impl Stage {
                 r.set_path(&[], 0);
             }
         }
+        self.way.keep(self.chosen());
         self.dirty_inst = true;
     }
 
@@ -599,6 +722,7 @@ impl Stage {
             show_error(self.error_el.as_ref(), &e);
         }
         let _ = r.gl.take();
+        self.place_way();
         self.place_labels();
         self.place_ruler();
     }
@@ -613,6 +737,53 @@ impl Stage {
     /// Onde ficam os rótulos, por cima do canvas.
     pub(super) fn labels_layer(&self) -> Option<Element> {
         self.labels.first()?.parent_element()
+    }
+
+    /// Um rótulo novo por cima do canvas.
+    pub(super) fn new_label(&self, class: &str, text: &str) -> Option<HtmlElement> {
+        let el = self.win.document()?.create_element("span").ok()?;
+        let el = el.dyn_into::<HtmlElement>().ok()?;
+        let _ = el.set_attribute("class", class);
+        let _ = el.set_attribute("data-nome", text);
+        self.labels_layer()?.append_child(&el).ok()?;
+        Some(el)
+    }
+
+    /// Os pontos de passagem, numerados, no chão.
+    fn place_way(&mut self) {
+        let stops: Vec<Point> = self.way().stops().collect();
+        for el in self.way_els.drain(stops.len().min(self.way_els.len())..) {
+            el.remove();
+        }
+        for n in self.way_els.len()..stops.len() {
+            let el = self.new_label("grid-rotulo grid-passagem", &(n + 1).to_string());
+            self.way_els.extend(el);
+        }
+        for (el, p) in self.way_els.iter().zip(stops) {
+            self.place_on_floor(el, (p.x(), p.y()));
+        }
+    }
+
+    /// Leva o rótulo ao ponto do chão, ou o esconde se ele está fora da câmera.
+    pub(super) fn place_on_floor(&self, el: &HtmlElement, cm: (i32, i32)) {
+        let at = self.floor(cm);
+        el.set_hidden(at.is_none());
+        if let Some((x, y)) = at {
+            let _ = el.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(x, 0), fixed(y, 0)),
+            );
+        }
+    }
+
+    /// Os pontos de passagem em JSON, para a P2.
+    pub(super) fn way_json(&self) -> String {
+        let of: Vec<String> = self
+            .way
+            .stops()
+            .map(|p| format!("[{},{}]", p.x(), p.y()))
+            .collect();
+        format!("[{}]", of.join(","))
     }
 
     /// O ponto do chão em `cm`, em pixels do canvas.
@@ -724,7 +895,11 @@ impl Stage {
             self.hover(None);
         }
         self.set_goal(None);
-        self.wall = None;
+        // de cima do chão ou de um muro, o caminho se refaz até o último ponto de passagem
+        if self.wall.take().is_some() {
+            self.route_dirty = true;
+            self.request();
+        }
     }
 
     /// O ponteiro saiu do botão da peça. De volta ao canvas, o movimento dele diz o que está embaixo.

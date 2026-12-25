@@ -3773,6 +3773,8 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-aviso[data-antiga] { position: fixed; top: 4rem; left: 50%; transform: translateX(-50%); z-index: 45; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .8rem; width: max-content; max-width: calc(100% - 1rem); padding: .4rem .8rem; color: var(--ink); background: var(--panel); border: 1px solid var(--gold); border-radius: var(--r-sm); }
 /* no telefone, o bloco com content-visibility prenderia o aviso a ele, e não à janela */
 article > .grid-jogo:has(.mesa-aviso[data-antiga]) { content-visibility: visible; }
+/* O ponto de passagem do caminho, numerado, no chão. */
+.grid-passagem { translate: -50% -50%; min-width: 1.5em; padding: 0 .3em; border: 2px solid rgba(140, 240, 255, .9); border-radius: 999px; font-size: .8rem; line-height: 1.4; text-align: center; }
 .jogador-marca { translate: -50% -50%; border: 1px dashed rgba(200, 200, 200, .8); font-size: .8rem; opacity: .85; }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }
