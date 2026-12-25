@@ -716,6 +716,88 @@ fn the_order_at_a_hidden_target() {
     }
 }
 
+/// A conta dos esbarrões que ficaram de fora do fechamento do Tick é só do Mestre: o lote e a vista do grupo são os
+/// mesmos com ela e sem ela, sozinha não dá lote, e o lote que a trouxesse na narração não se lê. No estado, só o número
+/// do último evento anda; o desfazer passa por ela, e a de zero não se aplica.
+#[test]
+fn the_omitted_bumps_are_the_masters() {
+    let (m, mut b) = table();
+    let v0 = view(&b, &m, None);
+    let base = b.clone();
+    let mut events = act(
+        &mut b,
+        &m,
+        Role::Player(7),
+        &Intent::Move {
+            piece: 1,
+            route: vec![p(300, 450), p(350, 450)],
+            expect: p(300, 450),
+        },
+    );
+    let (without, seen) = step(&v0, &b, &m, &events);
+    let omitted = |b: &Board, count: u32| {
+        let kind = EventKind::BumpsOmitted { count };
+        Event {
+            v: kind.version(),
+            seq: b.seq() + 1,
+            kind,
+        }
+    };
+    let (moved, e) = (b.clone(), omitted(&b, 237));
+    assert_eq!(e.v, 2);
+    assert!(apply(&mut b, &m, &omitted(&moved, 0)).is_err());
+    assert_eq!(b, moved);
+    apply(&mut b, &m, &e).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(b.seq(), moved.seq() + 1);
+    assert_eq!(
+        (
+            b.pieces(),
+            b.clock(),
+            b.doors(),
+            b.orders(),
+            b.hidden(),
+            b.allies()
+        ),
+        (
+            moved.pieces(),
+            moved.clock(),
+            moved.doors(),
+            moved.orders(),
+            moved.hidden(),
+            moved.allies()
+        )
+    );
+    let (alone, _) = step(&seen, &b, &m, std::slice::from_ref(&e));
+    assert_eq!(alone, None);
+    events.push(e.clone());
+    let (with, after) = step(&v0, &b, &m, &events);
+    assert_eq!((&with, &after), (&without, &seen));
+    let lot = with.unwrap_or_else(|| bad("devia ter lote"));
+    assert!(!batch_json(&lot).contains("omitidos"));
+    // o lote com ela na narração
+    let ViewBatch::Diff {
+        audience,
+        changes,
+        mut narration,
+    } = lot
+    else {
+        bad("devia ser a diferença")
+    };
+    narration.push(e.kind.clone());
+    let text = batch_json(&ViewBatch::Diff {
+        audience,
+        changes,
+        narration,
+    });
+    assert!(text.contains("esbarroes_omitidos"));
+    assert_eq!(batch_from_json(&text), Err(WireError::BadValue("tipo")));
+    // o último evento é ela: desfaz-se primeiro, e o estado volta ao de antes dela
+    let (gone, back) =
+        undo(&base, &m, Role::Master, &events, e.seq).unwrap_or_else(|why| bad(&format!("{why}")));
+    assert_eq!(gone.kind, EventKind::Reverted { seq: e.seq });
+    assert_eq!(back.pieces(), moved.pieces());
+}
+
 /// Sem a vista anterior, o lote é a vista inteira. Com um `desfeito`, também, se a vista mudou; se não mudou, não há
 /// lote.
 #[test]

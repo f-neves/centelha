@@ -55,6 +55,9 @@ fn the_hide_events_are_renumbered() {
             mark: true
         }
     );
+    // a conta não é número de peça
+    let omitted = EventKind::BumpsOmitted { count: 3 };
+    assert_eq!(renumber_kind(&omitted, &f), omitted);
     assert_eq!(
         renumber_kind(&EventKind::Shown { piece: 3 }, &f),
         EventKind::Shown { piece: 103 }

@@ -251,7 +251,7 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
             pairs_mut(refused, f);
             pairs_mut(drops, f);
         }
-        EventKind::Door { .. } | EventKind::Reverted { .. } => {}
+        EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::BumpsOmitted { .. } => {}
     }
 }
 
