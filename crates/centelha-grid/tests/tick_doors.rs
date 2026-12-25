@@ -55,7 +55,18 @@ fn room_opened_by(who: &str) -> Map {
     room_with(who, "", false)
 }
 
+/// A mesma sala com outra parede inteira, em x = 700, e nela a porta secreta 8, em frente à secreta 1.
+const BEHIND: usize = 8;
+
+fn two_rooms() -> Map {
+    room_and("todos", "", false, true)
+}
+
 fn room_with(who: &str, regions: &str, both: bool) -> Map {
+    room_and(who, regions, both, false)
+}
+
+fn room_and(who: &str, regions: &str, both: bool, behind: bool) -> Map {
     let opening = |from: i32, kind: &str, secret: bool| {
         format!(
             r#"{{"de": [500, {from}], "ate": [500, {}], "espessura": 10, "tipo": "{kind}", "estado": "fechada",
@@ -66,7 +77,7 @@ fn room_with(who: &str, regions: &str, both: bool) -> Map {
     let wall = |from: i32, to: i32| {
         format!(r#"{{"de": [500, {from}], "ate": [500, {to}], "espessura": 10, "tapa": true}}"#)
     };
-    let walls = [
+    let mut walls = vec![
         wall(0, 400),
         opening(400, "porta", true),
         wall(500, 600),
@@ -75,6 +86,10 @@ fn room_with(who: &str, regions: &str, both: bool) -> Map {
         opening(800, "janela", false),
         wall(900, 1000),
     ];
+    if behind {
+        let far = [wall(0, 400), opening(400, "porta", true), wall(500, 1000)];
+        walls.extend(far.map(|w| w.replace("[500, ", "[700, ")));
+    }
     let text = format!(
         r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
         "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}{regions}],
@@ -802,7 +817,7 @@ fn fell() -> JumpDown {
 }
 
 /// Quem já está ao alcance começa na hora, pelo evento de declarar: a Preparação é o Tick de agora. O `apply` confere a porta,
-/// a régua, o alcance, a peça livre e a ordem dela.
+/// a régua, o alcance e a peça livre.
 #[test]
 fn who_is_at_the_door_starts_now() {
     let mut t = Table::new(Mode::Pgr);
@@ -846,7 +861,7 @@ fn who_is_at_the_door_starts_now() {
     assert_eq!(t.put(open.clone()), Ok(()));
     // já ocupada
     assert_eq!(t.put(open), Err(ApplyError::Mismatch));
-    // com ordem de andar; com a de parar, sim
+    // com a ordem de parar, que fica, e com a de andar, que o começo tira: a de parar antes dela é de quem escreve
     let order = |points: &[(i32, i32)]| Intent::Order {
         piece: 5,
         order: Order::GoAlong {
@@ -857,9 +872,12 @@ fn who_is_at_the_door_starts_now() {
     };
     t.act(&order(&[(300, 650)]));
     let open = declare(5, DOOR, DoorUse::Open);
-    assert_eq!(t.put(open.clone()), Err(ApplyError::Mismatch));
-    t.act(&order(&[]));
-    assert_eq!(t.put(open), Ok(()));
+    let mut halted = t.clone();
+    assert_eq!(t.put(open.clone()), Ok(()));
+    assert_eq!(t.board.orders().get(5), None);
+    halted.act(&order(&[]));
+    assert_eq!(halted.put(open), Ok(()));
+    assert!(halted.board.orders().get(5).is_some());
     // a régua é a do gesto
     let mut board = Table::new(Mode::Pgr).board;
     let action = Action {
@@ -2251,6 +2269,141 @@ fn the_secret_opened_in_sight_is_revealed() {
     }
 }
 
+/// O que se vê através de uma secreta aberta que o grupo não conhece não revela a outra, atrás dela: para ele a primeira é
+/// muro. Conhecida a primeira, revela. No gesto do Mestre e na ação da peça.
+#[test]
+fn the_secret_behind_a_secret() {
+    for (open, known, by_piece) in [
+        (true, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+        (false, false, false),
+        (false, false, true),
+    ] {
+        let mut t = Table::with(two_rooms(), Mode::Pgr);
+        t.act(&Intent::Unally { piece: 3 });
+        t.put_at(1, 300, 450);
+        t.put_at(5, 750, 450);
+        if open {
+            t.open_unseen(SECRET);
+        }
+        if known {
+            t.master(SECRET, DoorAction::Reveal);
+        }
+        if by_piece {
+            t.act(&gesture(5, BEHIND, DoorAction::Open));
+            t.tick();
+            t.tick();
+        } else {
+            t.master(BEHIND, DoorAction::Open);
+        }
+        assert_eq!(t.state(BEHIND), Some(DoorState::Open));
+        let revealed = t.board.doors().get(BEHIND).map(|d| d.revealed);
+        assert_eq!(revealed, Some(known), "{open} {by_piece}");
+    }
+}
+
+/// A aliada tem uma ordem que o grupo não vê, e o Mestre a manda abrir a porta comum ao lado: sai só o começo da ação, como
+/// se ela não tivesse ordem nenhuma. O Desfazer devolve a ordem. A que ele via ganha a de parar.
+#[test]
+fn the_hidden_order_ends_without_a_word() {
+    let across = Order::GoAlong {
+        path: vec![p(400, 450), p(600, 450)],
+        speed: 200,
+        jump: false,
+    };
+    let after = Order::Approach {
+        target: 9,
+        speed: 200,
+        jump: false,
+    };
+    let seen = Order::GoTo {
+        dest: p(300, 700),
+        speed: 200,
+        jump: false,
+    };
+    let mut b = Table::new(Mode::Pgr);
+    b.put_at(5, 200, 200);
+    b.put_at(3, 440, 685);
+    b.act(&Intent::PlaceHidden {
+        piece: 9,
+        body: body(700, 300, Owner::Master),
+    });
+    let ask = gesture(3, DOOR, DoorAction::Open);
+    let secret = using(SECRET, DoorUse::Open, &[(450, 450)]);
+    for (order, hidden) in [(secret, true), (across, true), (after, true), (seen, false)] {
+        let mut a = b.clone();
+        assert_eq!(a.give(3, order.clone()), Ok(()));
+        let view = b.view(None);
+        assert_eq!(a.view(None) == view, hidden, "{order:?}");
+        let events = a.act(&ask);
+        assert_eq!(events.len(), if hidden { 1 } else { 2 }, "{order:?}");
+        if hidden {
+            let mut b = b.clone();
+            let plain = b.act(&ask);
+            assert_eq!(sent(&view, &a, &events), sent(&view, &b, &plain));
+            assert_eq!(a.board.orders().get(3), None);
+            let last = events[0].seq;
+            let (_, back) = undo(&a.base, &a.map, Role::Master, &a.log, last, None)
+                .unwrap_or_else(|w| bad(&w.to_string()));
+            assert_eq!(back.orders().get(3), Some(&order));
+        }
+    }
+}
+
+/// Um golpe da aliada.
+fn strike(piece: u32) -> Intent {
+    let kind = ActionKind::Strike {
+        charge: false,
+        jumping: false,
+        off_hand_guard: false,
+        dual: false,
+        ranged: false,
+        reload: false,
+    };
+    let timing = Timing::new(1, 1, 1).unwrap_or_else(|_| bad("régua"));
+    Intent::Declare {
+        piece,
+        action: Action { timing, kind },
+    }
+}
+
+/// No mesmo Tick, a aliada desiste de uma ação à vista, começa uma numa secreta e desiste dela: ela continua sem poder atacar
+/// neste Tick, como se não tivesse mexido na secreta.
+#[test]
+fn giving_up_the_secret_keeps_the_other() {
+    let mut t = Table::new(Mode::Pgr);
+    t.act(&strike(3));
+    t.act(&Intent::GiveUp { piece: 3 });
+    let code = t.code(Role::Master, &strike(3));
+    assert!(code.is_some());
+    let before = (t.view(None), t.board.clock().clone());
+    t.act(&gesture(3, SECRET, DoorAction::Open));
+    t.act(&Intent::GiveUp { piece: 3 });
+    assert_eq!((t.view(None), t.board.clock().clone()), before);
+    assert_eq!(t.code(Role::Master, &strike(3)), code);
+}
+
+/// A ordem de parar só se desfaz com a ação da porta que vem logo depois dela: com um evento já desfeito no meio, não.
+#[test]
+fn only_the_next_is_undone_together() {
+    let mut t = Table::new(Mode::Pgr);
+    let stop = t.act(&walk(5, &[]))[0].seq;
+    let mut near = t.clone();
+    let middle = t.act(&walk(1, &[(200, 700)]))[0].seq;
+    let undone = undo(&t.base, &t.map, Role::Master, &t.log, middle, None);
+    let (gone, back) = undone.unwrap_or_else(|w| bad(&w.to_string()));
+    t.log.extend(gone);
+    t.board = back;
+    for (t, fits) in [(&mut t, false), (&mut near, true)] {
+        let start = t.act(&gesture(5, DOOR, DoorAction::Open))[0].seq;
+        let got = undo(&t.base, &t.map, Role::Master, &t.log, stop, Some(start));
+        assert_eq!(got.is_ok(), fits);
+        assert!(undo(&t.base, &t.map, Role::Master, &t.log, start, None).is_ok());
+    }
+}
+
 /// O Desfazer do Tick da Ação devolve a porta e o relógio; o do Tick em que ela chegou, a ordem.
 #[test]
 fn undoing_the_real_ticks() {
@@ -2387,6 +2540,108 @@ proptest! {
             prop_assert_eq!(&got, &want, "{:?}", ask);
             view = got.1;
             prop_assert_eq!(a.board.doors(), b.board.doors());
+        }
+        let again = replay(&a.base, &a.map, &a.log);
+        prop_assert_eq!(again.as_ref(), Ok(&a.board));
+    }
+}
+
+/// O que o Mestre faz com a aliada, no sorteio do que só ele sabe.
+#[derive(Debug, Clone, Copy)]
+enum Quiet {
+    Tick,
+    /// Junto das duas portas, ou só da comum.
+    Put(bool),
+    /// Só num dos mundos: fecha a secreta aberta, ou fica com a ordem de ir até ela.
+    Secret(DoorUse),
+    /// Usa a porta comum.
+    Common(DoorUse),
+    Strike,
+    GiveUp,
+    /// Anda, com uma ordem que o grupo vê.
+    Go,
+    /// A secreta de trás abre ou fecha: pelo Mestre, ou pela peça dele.
+    Behind(bool, bool),
+}
+
+fn quiet() -> impl Strategy<Value = Quiet> {
+    let shut = prop::sample::select(vec![DoorUse::Close, DoorUse::Slam]);
+    let what = prop::sample::select(vec![DoorUse::Open, DoorUse::Close, DoorUse::Slam]);
+    prop_oneof![
+        3 => Just(Quiet::Tick),
+        2 => any::<bool>().prop_map(Quiet::Put),
+        4 => shut.prop_map(Quiet::Secret),
+        3 => what.prop_map(Quiet::Common),
+        2 => Just(Quiet::Strike),
+        3 => Just(Quiet::GiveUp),
+        1 => Just(Quiet::Go),
+        2 => any::<(bool, bool)>().prop_map(|(a, b)| Quiet::Behind(a, b)),
+    ]
+}
+
+proptest! {
+    /// Num mundo há uma secreta aberta que o grupo não conhece, e a aliada mexe nela, tem ordem de ir a ela e desiste dela; no
+    /// outro, a secreta está fechada, e ela não faz nada disso. O resto é igual: a porta comum, o golpe, a desistência, e
+    /// a segunda secreta, atrás da primeira. O grupo recebe o mesmo, e o Mestre ouve as mesmas recusas.
+    #[test]
+    fn the_unknown_door_in_two_worlds(
+        mode in prop_oneof![Just(Mode::Pgr), Just(Mode::Simplified)],
+        steps in prop::collection::vec(quiet(), 1..16),
+    ) {
+        let mut b = Table::with(two_rooms(), mode);
+        b.put_at(1, 300, 450);
+        b.put_at(5, 750, 450);
+        b.put_at(3, 440, 685);
+        let mut a = b.clone();
+        a.open_unseen(SECRET);
+        let mut view = a.view(None);
+        prop_assert_eq!(&view, &b.view(None));
+        for step in steps {
+            let busy = |t: &Table| t.board.clock().action(3).is_some();
+            // ocupada na secreta, só num dos mundos: o Mestre não a manda fazer outra coisa
+            let secret = busy(&a) && !busy(&b);
+            let asks = match step {
+                Quiet::Tick => [Some(Intent::CloseTick), Some(Intent::CloseTick)],
+                Quiet::Secret(what) if !busy(&b) && b.board.orders().get(3).is_none() => {
+                    let at = a.board.pieces().get(3).map_or(p(0, 0), |q| q.pos);
+                    [Some(use_it(3, SECRET, what, &[(at.x(), at.y())])), None]
+                }
+                Quiet::GiveUp if secret => [Some(Intent::GiveUp { piece: 3 }), None],
+                Quiet::Behind(mine, opens) => {
+                    let action = if opens { DoorAction::Open } else { DoorAction::Close };
+                    let ask = Intent::Door { piece: mine.then_some(5), wall: BEHIND, action };
+                    [Some(ask.clone()), Some(ask)]
+                }
+                _ if secret => continue,
+                Quiet::Secret(_) => continue,
+                // a ordem da secreta a levaria de volta ao lugar de antes
+                Quiet::Put(_) if a.board.orders().get(3) != b.board.orders().get(3) => continue,
+                Quiet::Put(both) => {
+                    let to = if both { p(460, 550) } else { p(440, 685) };
+                    let put = Intent::Reposition { piece: 3, to };
+                    [Some(put.clone()), Some(put)]
+                }
+                Quiet::Common(what) => [(); 2].map(|()| Some(use_it(3, DOOR, what, &[]))),
+                Quiet::Strike => [(); 2].map(|()| Some(strike(3))),
+                Quiet::GiveUp => [(); 2].map(|()| Some(Intent::GiveUp { piece: 3 })),
+                Quiet::Go => [(); 2].map(|()| Some(walk(3, &[(430, 600)]))),
+            };
+            let alone = asks[1].is_none();
+            let mut sides = Vec::new();
+            for (t, ask) in [&mut a, &mut b].into_iter().zip(&asks) {
+                let got = ask.as_ref().map(|i| validate(&t.board, &t.map, Role::Master, i));
+                let (events, why) = match got {
+                    Some(Ok(events)) => (events, None),
+                    Some(Err(why)) => (Vec::new(), Some(refusal_code(&why))),
+                    None => (Vec::new(), None),
+                };
+                prop_assert_eq!(t.take(&events), Ok(()));
+                sides.push((sent(&view, t, &events), why));
+            }
+            let [got, want] = [&sides[0], &sides[1]];
+            prop_assert_eq!(&got.0, &want.0, "{:?}", step);
+            prop_assert!(alone || got.1 == want.1, "{:?} {:?} {:?}", step, got.1, want.1);
+            view = got.0.1.clone();
         }
         let again = replay(&a.base, &a.map, &a.log);
         prop_assert_eq!(again.as_ref(), Ok(&a.board));

@@ -16,7 +16,7 @@ use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::view::{Audience, Seen, seen_among, seen_now};
+use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace,
@@ -664,31 +664,37 @@ fn silent(board: &Board, map: &Map, piece: u32) -> bool {
 /// O evento do relógio no estado. Quem está numa porta secreta que o grupo não conhece não age fora de hora, porque a
 /// dívida correria noutro Tick, e a desistência dela não fica marcada.
 ///
-/// A ação na porta, que o relógio recusa a quem a declara, começa aqui para a peça livre que já está ao alcance dela. A
-/// peça com ordem de andar não a começa: antes vem a ordem de parar, e assim, numa secreta, o grupo vê só essa.
+/// A ação na porta, que o relógio recusa a quem a declara, começa aqui para a peça livre que já está ao alcance dela. Ela
+/// tira a ordem que a peça ainda tenha: é a que o grupo não vê ([`hides_order`]), porque antes da ação vem a de parar para
+/// as outras. A de parar fica, e assim, numa secreta, o grupo vê só essa.
 fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
     if let ClockEvent::Declare { piece, action } = event
         && let ActionKind::Door { wall, what } = action.kind
     {
         let fits = action.timing == what.timing()
             && board.clock.phase(piece) == Some(TimingPhase::Idle)
-            && board.orders.get(piece).is_none_or(halts)
             && may_use(board, map, piece, wall)
             && board
                 .pieces
                 .get(piece)
                 .is_some_and(|p| touches(board, map, piece, p, wall));
         let silent = board.doors.unknown(map, wall);
-        return fits && board.clock.start(piece, action, silent);
+        let starts = fits && board.clock.start(piece, action, silent);
+        if starts && !board.orders.get(piece).is_none_or(halts) {
+            board.orders.remove(piece);
+        }
+        return starts;
     }
     let quiet = match event {
         ClockEvent::OffBeat { piece, .. } if silent(board, map, piece) => return false,
         ClockEvent::GiveUp { piece } => silent(board, map, piece).then_some(piece),
         _ => None,
     };
+    let gave_up = |piece| board.clock.piece(piece).and_then(|t| t.gave_up_at);
+    let before = quiet.and_then(gave_up);
     let fits = board.clock.apply(event).is_ok();
     if let Some(piece) = quiet.filter(|_| fits) {
-        board.clock.forget_gave_up(piece);
+        board.clock.forget_gave_up(piece, before);
     }
     fits
 }
@@ -1332,7 +1338,8 @@ fn use_order(
             };
             let start = EventKind::Clock(ClockEvent::Declare { piece, action });
             let halted = board.orders.get(piece).is_none_or(halts);
-            return Ok(if halted {
+            // a parada do que o grupo não via contaria que havia uma ordem: a ação a tira sem dizer
+            return Ok(if halted || hides_order(board, map, piece) {
                 vec![start]
             } else {
                 vec![stop, start]
@@ -2428,7 +2435,7 @@ fn doors_turned(board: &Board, (map, ground): (&Map, &Ground), tick: &TickOutcom
     for (wall, who) in acting {
         let Some(gap) = gaps.get(&wall) else {
             let revealed = board.doors.unknown(map, wall)
-                && sees_opening(map, &board.doors.states(), &watchers, wall);
+                && sees_opening(map, &board.doors.states_for_group(map), &watchers, wall);
             more.doors.push((wall, DoorState::Open, revealed));
             continue;
         };
@@ -2982,7 +2989,9 @@ pub fn undo(
     let idle =
         |k: &EventKind| matches!(k, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. });
     let first = log.iter().find(|e| e.seq == seq).map(|e| &e.kind);
-    let with = |e: &Event| idle(&e.kind) || first.is_some_and(|k| starts_after(k, &e.kind));
+    let next = |e: &Event| Some(e.seq) == seq.checked_add(1);
+    let pair = |e: &Event| next(e) && first.is_some_and(|k| starts_after(k, &e.kind));
+    let with = |e: &Event| idle(&e.kind) || pair(e);
     if log
         .iter()
         .any(|e| e.seq > seq && gone.binary_search(&e.seq).is_ok() && !with(e))
