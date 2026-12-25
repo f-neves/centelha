@@ -291,8 +291,8 @@ impl Table {
     /// histórico), sem mudar nada.
     pub fn preview(&self, intent: &Intent) -> Result<Vec<Event>, Refusal> {
         match intent {
-            Intent::Undo { seq } => {
-                undo(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| vec![e])
+            Intent::Undo { seq, until } => {
+                undo(&self.base, &self.map, Role::Master, &self.log, *seq, *until).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
@@ -653,7 +653,7 @@ pub fn close_tick_intent() -> Intent {
 }
 
 pub fn undo_intent(seq: u64) -> Intent {
-    Intent::Undo { seq }
+    Intent::Undo { seq, until: None }
 }
 
 /// A recusa da peça nova cujo dono não é jogador da mesa. É da função do servidor, e não do motor.
@@ -664,7 +664,7 @@ pub const NOT_LAST: &str = "nao_e_o_ultimo";
 /// O evento que a intenção pede para desfazer, se ela é o desfazer.
 pub fn undo_target(intent: &str) -> Option<u64> {
     match wire::intent_from_json(intent) {
-        Ok(Intent::Undo { seq }) => Some(seq),
+        Ok(Intent::Undo { seq, .. }) => Some(seq),
         _ => None,
     }
 }
@@ -1218,6 +1218,42 @@ pub(super) mod tests {
         assert_eq!(t.log().len(), 11);
         assert_eq!(t.next_number(), 4);
         assert!(t.in_clock(1) && !t.in_clock(99));
+    }
+
+    #[test]
+    fn the_preview_of_the_block_undoes_the_tick_and_its_bumps() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(16)).unwrap();
+        let tick = t.preview(&close_tick_intent()).unwrap();
+        t.take(&tick).unwrap();
+        let pos = t.board().pieces().get(1).unwrap().pos;
+        let other = *t
+            .board()
+            .pieces()
+            .iter()
+            .find(|(id, _)| **id != 1)
+            .unwrap()
+            .0;
+        let bump = |seq| {
+            let kind = EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(other),
+                pos,
+            };
+            let v = kind.version();
+            Event { v, seq, kind }
+        };
+        t.take(&[bump(11), bump(12)]).unwrap();
+        let undo = |until| t.preview(&Intent::Undo { seq: 10, until });
+        assert_eq!(undo(None), Err(Refusal::NotLast));
+        let back = undo(Some(12)).unwrap();
+        let of = |e: &Event| match e.kind {
+            EventKind::Reverted { seq } => (e.seq, seq),
+            _ => (e.seq, 0),
+        };
+        let all: Vec<(u64, u64)> = back.iter().map(of).collect();
+        assert_eq!(all, [(13, 12), (14, 11), (15, 10)]);
+        t.take(&back).unwrap();
+        assert_eq!(t.last_valid(), Some(9));
     }
 
     #[test]

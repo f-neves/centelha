@@ -172,9 +172,14 @@ pub enum Intent {
     CloseTick,
     /// Desfazer o evento `seq`, o último que ainda vale (só o Mestre). Pede o histórico: vai pelo [`undo`], não
     /// pelo [`validate`].
+    ///
+    /// Com `until`, desfaz de uma vez o `seq` e o que veio depois dele, até o `until`, que é então o último que ainda vale.
+    /// Depois do `seq` só pode haver o que não muda o estado: o `esbarrou` e o `esbarroes_omitidos`.
     Undo {
         /// O evento.
         seq: u64,
+        /// O último evento a desfazer com ele, se são vários.
+        until: Option<u64>,
     },
     /// Esconder a peça dos jogadores (só o Mestre, só peça do Mestre). Com `mark`, a peça que o grupo está vendo
     /// deixa a marca "visto por último"; sem, some sem rastro. Versão 2.
@@ -453,6 +458,8 @@ pub enum Refusal {
     NotLast,
     /// Desfazer não se desfaz.
     UndoUndo,
+    /// São mais de 256 eventos para desfazer de uma vez: um fechamento do Tick inteiro sempre cabe.
+    TooManyToUndo,
     /// A peça já está escondida.
     AlreadyHidden,
     /// A peça não está escondida.
@@ -501,6 +508,9 @@ impl fmt::Display for Refusal {
                 Self::NothingToUndo => "não há o que desfazer",
                 Self::NotLast => "só o último evento que ainda vale se desfaz",
                 Self::UndoUndo => "desfazer não se desfaz",
+                Self::TooManyToUndo => {
+                    "são eventos demais para desfazer de uma vez: desfaça um por um"
+                }
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
@@ -2130,16 +2140,24 @@ pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyErro
     Ok(b)
 }
 
+/// Quantos eventos um desfazer tira de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
+const UNDO_EVENTS_MAX: usize = CLOSE_EVENTS_MAX;
+
 /// O Mestre desfaz o evento `seq`, que tem de ser o último que ainda vale (ADR 0017, item 8). `base` é o
-/// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve o evento
-/// `desfeito` e o estado refeito sem o evento. Puro.
+/// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve os eventos
+/// `desfeito` e o estado refeito sem o que se desfez. Puro.
+///
+/// Com `until`, o último que ainda vale é ele, e saem de uma vez o `seq` e os que valem depois dele, se só o `seq` muda o
+/// estado: um `desfeito` por evento, do mais novo ao mais velho. O `seq` que está no `base` ou antes dá
+/// [`Refusal::OlderBase`] antes das outras, para quem chama descer a um base mais antigo.
 pub fn undo(
     base: &Board,
     map: &Map,
     role: Role,
     log: &[Event],
     seq: u64,
-) -> Result<(Event, Board), Refusal> {
+    until: Option<u64>,
+) -> Result<(Vec<Event>, Board), Refusal> {
     master(role)?;
     if base.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
@@ -2148,6 +2166,9 @@ pub fn undo(
         ApplyError::OlderBase => Refusal::OlderBase,
         _ => Refusal::BadHistory,
     })?;
+    if until.is_some() && base.seq > 0 && seq <= base.seq {
+        return Err(Refusal::OlderBase);
+    }
     if log
         .iter()
         .any(|e| e.seq == seq && matches!(e.kind, EventKind::Reverted { .. }))
@@ -2157,23 +2178,34 @@ pub fn undo(
     match valid.last() {
         None if base.seq == 0 => return Err(Refusal::NothingToUndo),
         None => return Err(Refusal::OlderBase),
-        Some(&top) if top != seq => return Err(Refusal::NotLast),
+        Some(&top) if top != until.unwrap_or(seq) => return Err(Refusal::NotLast),
         Some(_) => {}
     }
-    let next = log
-        .last()
-        .map_or(base.seq, |e| e.seq)
-        .checked_add(1)
-        .ok_or(Refusal::Overflow)?;
-    let event = Event {
-        v: EVENT_VERSION,
-        seq: next,
-        kind: EventKind::Reverted { seq },
-    };
+    let at = valid.binary_search(&seq).map_err(|_| Refusal::NotLast)?;
+    let gone = valid.get(at..).unwrap_or(&[]);
+    let idle =
+        |k: &EventKind| matches!(k, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. });
+    if log
+        .iter()
+        .any(|e| e.seq > seq && gone.binary_search(&e.seq).is_ok() && !idle(&e.kind))
+    {
+        return Err(Refusal::NotLast);
+    }
+    if gone.len() > UNDO_EVENTS_MAX {
+        return Err(Refusal::TooManyToUndo);
+    }
+    let mut last = log.last().map_or(base.seq, |e| e.seq);
     let mut all = log.to_vec();
-    all.push(event.clone());
+    for &seq in gone.iter().rev() {
+        last = last.checked_add(1).ok_or(Refusal::Overflow)?;
+        all.push(Event {
+            v: EVENT_VERSION,
+            seq: last,
+            kind: EventKind::Reverted { seq },
+        });
+    }
     let board = replay(base, map, &all).map_err(|_| Refusal::BadHistory)?;
-    Ok((event, board))
+    Ok((all.split_off(log.len()), board))
 }
 
 #[cfg(test)]

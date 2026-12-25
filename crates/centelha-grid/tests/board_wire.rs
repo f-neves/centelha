@@ -111,7 +111,13 @@ fn the_role() {
 #[test]
 fn the_safe_integers() {
     let undo = |n: &str| intent_from_json(&format!(r#"{{"v":1,"tipo":"desfazer","evento":{n}}}"#));
-    assert_eq!(undo("9007199254740991"), Ok(Intent::Undo { seq: MAX_SAFE }));
+    assert_eq!(
+        undo("9007199254740991"),
+        Ok(Intent::Undo {
+            seq: MAX_SAFE,
+            until: None
+        })
+    );
     assert_eq!(
         undo("9007199254740992"),
         Err(WireError::OutOfRange("evento"))
@@ -1001,7 +1007,10 @@ fn the_round_trip_of_every_variant() {
         Intent::Initiative {
             rolls: vec![(1, -2, 3), (4, 5, 6)],
         },
-        Intent::Undo { seq: 0 },
+        Intent::Undo {
+            seq: 0,
+            until: None,
+        },
         Intent::Show { piece: 5 },
         Intent::Unally { piece: 5 },
     ]);
@@ -1280,7 +1289,13 @@ fn what_the_player_may_ask() {
                 master,
             ),
             (Intent::CloseTick, master),
-            (Intent::Undo { seq: 1 }, master),
+            (
+                Intent::Undo {
+                    seq: 1,
+                    until: None,
+                },
+                master,
+            ),
         ]
     };
     let text = |i: &Intent| wire::intent_to_json(i).unwrap_or_else(|e| bad(&format!("{e}")));

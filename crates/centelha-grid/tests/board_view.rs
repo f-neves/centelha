@@ -3024,16 +3024,16 @@ fn the_undo_of_the_lost_target() {
     let (hidden, converted) = (log[1].seq, log[2].seq);
     assert!(matches!(log[2].kind, EventKind::Ordered { .. }));
     assert_eq!(
-        undo(&base, &m, Role::Master, &log, hidden).err(),
+        undo(&base, &m, Role::Master, &log, hidden, None).err(),
         Some(Refusal::NotLast)
     );
-    let (first, back) =
-        undo(&base, &m, Role::Master, &log, converted).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (first, back) = undo(&base, &m, Role::Master, &log, converted, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(back.orders().get(1), Some(&follow));
     assert!(back.hidden().contains(3));
-    log.push(first);
-    let (_, again) =
-        undo(&base, &m, Role::Master, &log, hidden).unwrap_or_else(|why| bad(&format!("{why}")));
+    log.extend(first);
+    let (_, again) = undo(&base, &m, Role::Master, &log, hidden, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(again.orders().get(1), Some(&follow));
     assert!(!again.hidden().contains(3));
 }
@@ -3076,16 +3076,16 @@ fn the_undo_of_the_tick_bump() {
     assert!(matches!(log[2].kind, EventKind::Bumped { .. }));
     let (tick, bump) = (log[1].seq, log[2].seq);
     assert_eq!(
-        undo(&base, &m, Role::Master, &log, tick).err(),
+        undo(&base, &m, Role::Master, &log, tick, None).err(),
         Some(Refusal::NotLast)
     );
-    let (first, back) =
-        undo(&base, &m, Role::Master, &log, bump).unwrap_or_else(|why| bad(&format!("{why}")));
+    let (first, back) = undo(&base, &m, Role::Master, &log, bump, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(back.pieces(), b.pieces());
     assert_eq!(back.orders(), b.orders());
-    log.push(first);
-    let (_, again) =
-        undo(&base, &m, Role::Master, &log, tick).unwrap_or_else(|why| bad(&format!("{why}")));
+    log.extend(first);
+    let (_, again) = undo(&base, &m, Role::Master, &log, tick, None)
+        .unwrap_or_else(|why| bad(&format!("{why}")));
     assert_eq!(again.pieces(), ordered.pieces());
     assert_eq!(again.orders(), ordered.orders());
 }
@@ -5635,6 +5635,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::NothingToUndo
             | Refusal::NotLast
             | Refusal::UndoUndo
+            | Refusal::TooManyToUndo
             | Refusal::AlreadyHidden
             | Refusal::NotHidden
             | Refusal::PlayerPiece
