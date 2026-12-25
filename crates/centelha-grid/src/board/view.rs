@@ -366,17 +366,29 @@ pub fn solid_walls(players: &Map) -> Vec<Wall> {
 
 /// Se a linha `line`, da largura da menor peça (1 cm de raio), cruza ou encosta num dos muros `walls`.
 pub fn crosses(walls: &[Wall], line: &[Point]) -> bool {
-    line.windows(2).any(|leg| {
-        // o retângulo do trecho contra o do muro: quase todo muro fica longe, e a conta exata custa mais
-        let apart = |a: (i32, i32), b: (i32, i32), gap: i32| {
-            a.0.max(a.1) + gap < b.0.min(b.1) || b.0.max(b.1) + gap < a.0.min(a.1)
+    // o retângulo da linha contra o do muro: quase todo muro fica longe, e a conta exata custa mais. Primeiro a linha
+    // inteira, porque o mapa pode ter 100 mil muros
+    let near = |line: &[Point]| {
+        let span = |axis: fn(Point) -> i32| {
+            let all = line.iter().map(|&q| axis(q));
+            (all.clone().min().unwrap_or(0), all.max().unwrap_or(0))
         };
-        walls.iter().any(|w| {
+        let (x, y) = (span(Point::x), span(Point::y));
+        move |w: &Wall| {
             let gap = w.thickness() / 2 + 2;
-            !apart((leg[0].x(), leg[1].x()), (w.a().x(), w.b().x()), gap)
-                && !apart((leg[0].y(), leg[1].y()), (w.a().y(), w.b().y()), gap)
-                && check_path(1, leg, std::slice::from_ref(w), &[], &[]).is_err()
-        })
+            let meets = |(low, high): (i32, i32), a: i32, b: i32| {
+                low - gap <= a.max(b) && a.min(b) <= high + gap
+            };
+            meets(x, w.a().x(), w.b().x()) && meets(y, w.a().y(), w.b().y())
+        }
+    };
+    let whole = near(line);
+    let close: Vec<Wall> = walls.iter().copied().filter(|w| whole(w)).collect();
+    line.windows(2).any(|leg| {
+        let near_leg = near(leg);
+        close
+            .iter()
+            .any(|w| near_leg(w) && check_path(1, leg, std::slice::from_ref(w), &[], &[]).is_err())
     })
 }
 

@@ -4,7 +4,7 @@
 
 use centelha_grid::board::batch::{ViewBatch, filter};
 use centelha_grid::board::preview::preview;
-use centelha_grid::board::view::{Audience, View, project};
+use centelha_grid::board::view::{Audience, View, crosses, project};
 use centelha_grid::board::wire::{event_from_json, event_to_json, hash_text};
 use centelha_grid::board::{
     Board, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, apply, replay, undo,
@@ -14,6 +14,7 @@ use centelha_grid::clock::{Action, ActionKind, ClockRefusal, Mode, MoveRefusal, 
 use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
+use centelha_grid::path::{Wall, check_path};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -800,6 +801,21 @@ proptest! {
             prop_assert_eq!(&ra, &rb);
             (va, vb) = (ra.1, rb.1);
         }
+    }
+
+    /// O atalho dos retângulos não muda a resposta: cruza se, e só se, a conta exata com todos os muros recusa um trecho.
+    #[test]
+    fn crossing_is_the_exact_count(
+        walls in prop::collection::vec(((0..60_i32, 0..60_i32), (0..60_i32, 0..60_i32), 1..12_i32), 0..5),
+        line in prop::collection::vec((0..60_i32, 0..60_i32), 1..6),
+    ) {
+        let walls: Vec<Wall> = walls
+            .iter()
+            .filter_map(|&(a, b, wide)| Wall::new(p(a.0, a.1), p(b.0, b.1), wide).ok())
+            .collect();
+        let line: Vec<Point> = line.iter().map(|&(x, y)| p(x, y)).collect();
+        let exact = line.windows(2).any(|leg| check_path(1, leg, &walls, &[], &[]).is_err());
+        prop_assert_eq!(crosses(&walls, &line), exact);
     }
 
     /// O Mestre manda a peça do jogador atrás de uma escondida, no mesmo lugar nos dois mundos, que no A fica parada e no B
