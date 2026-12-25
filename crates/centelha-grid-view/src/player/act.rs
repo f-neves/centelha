@@ -97,7 +97,9 @@ impl Seat {
                 Order::Approach { target, .. } => {
                     format!("Ir de encontro: {}", self.label(*target))
                 }
-                Order::Use { what, path, .. } => crate::orders::use_text(*what, path).to_owned(),
+                Order::Use { what, path, .. } => {
+                    crate::orders::use_text(*what, path, &events).to_owned()
+                }
                 _ => "Clique para dar a ordem".to_owned(),
             },
             Intent::Door { action, .. } => match action {
