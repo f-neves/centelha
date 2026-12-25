@@ -355,11 +355,7 @@ impl Editor {
             return;
         };
         let Some(html) = with_data(&self.document, |d| {
-            let c = combat_panel_from_catalog(
-                self.tables.sheet_tables(),
-                &d.extras,
-                &self.sheet.borrow(),
-            );
+            let c = combat_panel_from_catalog(self.tables.sheet_tables(), &d.extras, &self.lit());
             combat_html(&c)
         }) else {
             return;

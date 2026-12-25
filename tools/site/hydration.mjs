@@ -2297,8 +2297,7 @@ async function checkSheetDots(page, read) {
   if ((await val('willpower')) !== will + 1) problems.push(`ficha, seta na Vontade: ${will} \u2192 ${await val('willpower')}`);
   if ((await val(virtue)) !== 1) problems.push(`ficha, a Virtude desceu do piso: ${await val(virtue)}`);
   // O teto: toda régua de Atributo tem tantas bolinhas quanto o maior teto da
-  // ficha (6 + o modificador da Raça), e as de cima do teto de cada Atributo
-  // vêm marcadas. A parte 0 já trocou a Raça (a primeira diferente do humano).
+  // ficha, e as de cima do teto de cada Atributo vêm marcadas. A parte 0 já trocou a Raça (a primeira diferente do humano).
   problems.push(...(await sheetAttrDots(page, 'na Raça da ficha')));
   // O piso: clicar na primeira bolinha leva ao piso, não abaixo.
   const floor = await page.eval("+document.querySelector('.dots[data-key=\"forca\"]').getAttribute('aria-valuemin')");
@@ -2327,8 +2326,8 @@ async function checkSheetDots(page, read) {
   await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
   const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: await val('centelha'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
-  // A troca de Raça redesenha as réguas: no humano, 6 bolinhas e nenhuma
-  // acima do teto; de volta à Raça de antes, como antes.
+  // A troca de Raça redesenha as réguas; de volta à Raça de antes, como
+  // antes. Com a Centelha em 6, todo Atributo vai a 9.
   const race = await page.eval("document.getElementById('raca-sel').value");
   const setRace = (id) => page.eval(`(() => { const s = document.getElementById('raca-sel'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); return s.value; })()`);
   await setRace('humano');
@@ -2338,20 +2337,22 @@ async function checkSheetDots(page, read) {
   return problems;
 }
 
-// As réguas de Atributo da ficha contra o `racas.json`: todas com o maior teto
-// da Raça escolhida (6 + modificador) e as bolinhas acima do teto de cada
-// Atributo marcadas com `.cap`.
+// As réguas de Atributo da ficha contra o `racas.json`: o teto de cada um é o
+// maior entre o da Raça (6 + modificador) e 3 + Centelha; todas vão até o maior
+// teto ou valor da ficha, e as bolinhas acima do teto de cada um levam `.cap`.
 async function sheetAttrDots(page, when) {
   const races = JSON.parse(readFileSync(new URL('../../content/data/racas.json', import.meta.url), 'utf8'));
   let got;
   const want = async () => {
     const id = await page.eval("document.getElementById('raca-sel').value");
     const mods = races.find((r) => r.id === id)?.atributos ?? {};
-    got = await page.eval("[...document.querySelectorAll('#attrs .dots')].map((s) => [s.dataset.key, s.querySelectorAll('.dot').length, s.querySelectorAll('.dot.cap').length])");
-    const top = Math.max(6, ...got.map(([k]) => 6 + (mods[k] ?? 0)));
-    return got.length === 9 && got.every(([k, n, c]) => n === top && c === top - (6 + (mods[k] ?? 0)));
+    const spark = await page.eval("+document.querySelector('.dots[data-kind=\"centelha\"]').getAttribute('aria-valuenow')");
+    got = await page.eval("[...document.querySelectorAll('#attrs .dots')].map((s) => [s.dataset.key, s.querySelectorAll('.dot').length, s.querySelectorAll('.dot.cap').length, +s.getAttribute('aria-valuenow')])");
+    const cap = (k) => Math.max(6 + (mods[k] ?? 0), 3 + spark);
+    const top = Math.max(6, ...got.map(([k, , , v]) => Math.max(cap(k), v)));
+    return got.length === 9 && got.every(([k, n, c]) => n === top && c === top - cap(k));
   };
-  if ((await untilTrue(want)) === null) return [late(`ficha, bolinhas dos Atributos ${when} (chave, bolinhas, acima do teto): ${JSON.stringify(got)}`)];
+  if ((await untilTrue(want)) === null) return [late(`ficha, bolinhas dos Atributos ${when} (chave, bolinhas, acima do teto, valor): ${JSON.stringify(got)}`)];
   return [];
 }
 

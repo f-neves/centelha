@@ -500,7 +500,7 @@ pub fn load(content_dir: &Path, rules: &Rules) -> Result<Paths, SiteError> {
     // gerador para com a mensagem, em vez de escrever um preço inventado.
     let price = |n: f64| {
         centelha_engine::character::level_price(rules, "atributo", n)
-            .map(|p| number(p + 1.0))
+            .map(|p| number(p + centelha_engine::sheet::SUPERNATURAL_EXTRA_XP))
             .ok_or_else(|| {
                 SiteError::Page(
                     "regras.json sem a trilha de XP `atributo`: o preço do ponto sobrenatural sai dela"
