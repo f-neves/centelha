@@ -652,12 +652,31 @@ impl Stage {
             .collect()
     }
 
+    /// O que todas as peças ocupam na tela.
+    pub(super) fn cards(&self) -> Vec<Area> {
+        (0..self.scene.pieces.len())
+            .filter_map(|i| self.card_at(i))
+            .collect()
+    }
+
+    /// O que a porta do muro `wall` ocupa na tela, como está desenhada: a aberta é a folha virada.
+    pub(super) fn door_area(&self, wall: usize) -> Option<Area> {
+        let w = self.scene.drawn_wall(wall)?;
+        let at = |(x, z)| Vec3::new(x, w.base, z);
+        self.upright([at(w.a), at(w.b)], w.height)
+    }
+
     fn card_at(&self, i: usize) -> Option<Area> {
         let p = self.scene.pieces.get(i)?;
         let side = self.cam.right() * (p.width * 0.5);
-        let up = Vec3::new(0.0, p.height, 0.0);
+        self.upright([p.pos - side, p.pos + side], p.height)
+    }
+
+    /// O que ocupa na tela o retângulo em pé de altura `height`, com estes dois cantos de baixo.
+    fn upright(&self, corners: [Vec3; 2], height: f32) -> Option<Area> {
+        let up = Vec3::new(0.0, height, 0.0);
         let mut all: Option<Area> = None;
-        for corner in [p.pos - side, p.pos + side] {
+        for corner in corners {
             for q in [corner, corner + up] {
                 let (x, y) = self.cam.project(q)?;
                 let (x, y) = self.px(x, y);

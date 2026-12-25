@@ -25,7 +25,7 @@ use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
 use crate::num::fixed;
-use crate::orders::{DOOR_ORDER, use_door};
+use crate::orders::{to_shut, use_door};
 use crate::pick::Hit;
 use crate::player::{Aim, Draw, Seat};
 
@@ -116,6 +116,7 @@ pub fn open(seat: Seat, play: Play) {
         orders: Orders::new(&stage, |act| {
             with(|a| match act {
                 Act::Stop(id) => a.stop(id),
+                Act::Shut(wall, hurry) => a.use_door(wall, hurry),
                 Act::Left(to) => a.stage.left_button(to),
                 Act::Focus => a.stage.request(),
             });
@@ -449,16 +450,21 @@ impl Player {
                 }
             }
             Some(Hit::Wall(w)) => {
-                let intent = self.mine().and_then(|id| self.door(id, w));
-                if intent.is_some() && !self.busy() {
-                    self.send(intent);
-                }
+                self.use_door(w, e.shift_key());
             }
         }
     }
 
-    /// O que o clique na porta pede. Na luta, a peça vai até ela; ainda desligado.
-    fn door(&self, id: u32, wall: usize) -> Option<centelha_grid::board::Intent> {
+    /// O clique na porta do muro `wall`, ou num botão de fechar dela.
+    fn use_door(&mut self, wall: usize, hurry: bool) {
+        let intent = self.mine().and_then(|id| self.door(id, wall, hurry));
+        if intent.is_some() && !self.busy() {
+            self.send(intent);
+        }
+    }
+
+    /// O que o clique na porta pede. Na luta, a peça vai até ela, e com `hurry` a fecha depressa.
+    fn door(&self, id: u32, wall: usize, hurry: bool) -> Option<centelha_grid::board::Intent> {
         let order = || {
             let i = self.stage.scene.selected?;
             let (board, map) = (self.seat.board(), self.seat.map());
@@ -467,12 +473,10 @@ impl Player {
                 (&self.stage.board, &self.stage.scene),
                 (i, id),
                 wall,
+                hurry,
             )
         };
-        DOOR_ORDER
-            .then(order)
-            .flatten()
-            .or_else(|| self.seat.door(id, wall))
+        order().or_else(|| self.seat.door(id, wall))
     }
 
     /// O clique na peça `i` da cena: com uma peça de quem olha na luta, a outra vira alvo; senão, a escolhe ou solta.
@@ -573,7 +577,7 @@ impl Player {
         let intent = mine.and_then(|id| match (&self.stage.route, self.stage.goal) {
             (Some(r), _) => self.seat.go(id, &r.points),
             (None, Some(g)) if self.turning => self.seat.face(id, g),
-            _ => self.stage.wall.and_then(|w| self.door(id, w)),
+            _ => self.stage.wall.and_then(|w| self.door(id, w, false)),
         });
         self.stage.preview = intent.map(|i| self.seat.tell(&i, cost));
         self.stage.show_route();
@@ -626,6 +630,10 @@ impl Player {
             .show(crate::orders::known(all, seat.board(), seat.map(), &|id| {
                 seat.is_mine(id)
             }));
+        let doors = self
+            .mine()
+            .map(|id| to_shut(self.seat.board(), self.seat.map(), id));
+        self.orders.show_doors(&doors.unwrap_or_default());
         let write = |el: &Option<Element>, text: &str| {
             if let Some(e) = el {
                 e.set_text_content(Some(text));

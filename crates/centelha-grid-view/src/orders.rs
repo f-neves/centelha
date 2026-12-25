@@ -7,6 +7,7 @@
 use centelha_grid::Point;
 use centelha_grid::board::view::{crosses, solid_walls};
 use centelha_grid::board::{Board, Intent, Owner, reaches_door};
+use centelha_grid::clock::ActionKind;
 use centelha_grid::door::DoorUse;
 use centelha_grid::map::{DoorState, Map, Opening, OpeningKind};
 use centelha_grid::path::Wall;
@@ -92,16 +93,13 @@ pub fn known(all: Vec<Shown>, board: &Board, map: &Map, mine: &dyn Fn(u32) -> bo
     all.into_iter().filter_map(seen).collect()
 }
 
-/// O clique na porta, na luta, dá a ordem de usar em vez do gesto que age na hora. Desligado até a função do servidor
-/// aceitar a ordem: com a de hoje, ela seria recusada.
-pub const DOOR_ORDER: bool = false;
-
 /// A distância do corpo à porta aonde a peça vai, em cm.
 const DOOR_GAP_CM: i32 = 10;
 
 /// A ordem de ir até a porta do muro `wall` e usá-la: abrir a fechada, fechar a aberta. Só para a peça que está na
 /// luta. Quem já alcança a porta não anda; quem está longe vai ao lado dela a que chega gastando menos. `None` se ali
-/// não há porta que ela possa usar, ou se a tela não achou caminho: aí vale o gesto de sempre, que diz por quê.
+/// não há porta que ela possa usar, ou se a tela não achou caminho: aí vale o gesto de sempre, que diz por quê. Com
+/// `hurry`, fecha depressa; a fechada abre do mesmo jeito.
 ///
 /// `who` é o lugar da peça na cena e o número dela; `(board, map)` são os do motor, e `(tiles, scene)`, os da tela.
 pub fn use_door(
@@ -109,6 +107,7 @@ pub fn use_door(
     (tiles, scene): (&crate::board::Board, &Scene),
     who: (usize, u32),
     wall: usize,
+    hurry: bool,
 ) -> Option<Intent> {
     let (mover, piece) = who;
     board.clock().piece(piece)?;
@@ -120,6 +119,7 @@ pub fn use_door(
         return None;
     }
     let what = match now.state {
+        DoorState::Open if hurry => DoorUse::Slam,
         DoorState::Open => DoorUse::Close,
         DoorState::Closed => DoorUse::Open,
     };
@@ -158,6 +158,47 @@ pub fn use_door(
     Some(Intent::Order { piece, order })
 }
 
+/// Os botões de fechar de uma porta aberta, ao alcance da peça escolhida, na luta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shut {
+    /// O muro da porta.
+    pub wall: usize,
+    /// O que a ordem que a peça já tem faz com esta porta.
+    pub ordered: Option<DoorUse>,
+}
+
+/// As portas abertas que a peça na luta alcança de onde está, e pode fechar. Nenhuma enquanto ela já mexe numa porta.
+pub fn to_shut(board: &Board, map: &Map, piece: u32) -> Vec<Shut> {
+    let Some(at) = board.pieces().get(piece).map(|p| p.pos) else {
+        return Vec::new();
+    };
+    let acting = board.clock().action(piece);
+    let at_door = acting.is_some_and(|a| matches!(a.kind, ActionKind::Door { .. }));
+    if board.clock().piece(piece).is_none() || at_door {
+        return Vec::new();
+    }
+    let ordered = |door: usize| match board.orders().get(piece) {
+        Some(Order::Use { wall, what, .. }) if *wall == door => Some(*what),
+        _ => None,
+    };
+    map.openings()
+        .iter()
+        .filter(|o| o.kind() == OpeningKind::Door)
+        .map(Opening::wall)
+        .filter(|&w| {
+            board
+                .doors()
+                .get(w)
+                .is_some_and(|d| d.state == DoorState::Open)
+        })
+        .filter(|&w| reaches_door(board, map, (piece, at), w))
+        .map(|wall| Shut {
+            wall,
+            ordered: ordered(wall),
+        })
+        .collect()
+}
+
 /// O lugar diante do meio da porta, do lado `side` (1 ou -1), com o corpo de raio `radius` a [`DOOR_GAP_CM`] dela.
 /// `None` se ele cai fora do limite das coordenadas.
 fn beside_door(w: &Wall, side: i64, radius: i32) -> Option<Point> {
@@ -184,8 +225,12 @@ pub fn use_text(what: DoorUse, path: &[Point]) -> &'static str {
     match (what, path.is_empty()) {
         (DoorUse::Open, true) => "Clique para abrir a porta: o Preparo é neste Tick",
         (DoorUse::Open, false) => "Clique para ir até a porta e abrir",
-        (DoorUse::Close, true) => "Clique para fechar a porta: o Preparo é neste Tick",
-        (DoorUse::Close, false) => "Clique para ir até a porta e fechar",
+        (DoorUse::Close, true) => {
+            "Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho"
+        }
+        (DoorUse::Close, false) => {
+            "Clique para ir até a porta e fechar. Com Shift, depressa e com barulho"
+        }
         (DoorUse::Slam, true) => "Clique para fechar a porta depressa, neste Tick",
         (DoorUse::Slam, false) => "Clique para ir até a porta e fechar depressa",
     }
@@ -478,7 +523,13 @@ mod tests {
             let (scene, ids) = crate::mesa::scene_of(t, &[]);
             let tiles = crate::board::Board::new(&scene);
             let at = ids.iter().position(|&n| n == piece).unwrap();
-            let i = use_door((t.board(), t.map()), (&tiles, &scene), (at, piece), wall)?;
+            let i = use_door(
+                (t.board(), t.map()),
+                (&tiles, &scene),
+                (at, piece),
+                wall,
+                false,
+            )?;
             match i {
                 Intent::Order { piece: who, order } if who == piece => Some(order),
                 _ => panic!("{i:?}"),
@@ -566,6 +617,57 @@ mod tests {
         );
     }
 
+    /// Os botões de fechar aparecem na porta aberta que a peça na luta alcança, dizem o que ela já tem de ordem, e somem com
+    /// a porta fechada e enquanto ela mexe numa porta. Depressa ou não, a ordem é a mesma, menos o que se faz.
+    #[test]
+    fn the_buttons_to_shut_the_door() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let see = |t: &Table, piece| to_shut(t.board(), t.map(), piece);
+        let door = |ordered| vec![Shut { wall: 1, ordered }];
+        let before = Table::open(&map(), Mode::Pgr, &log_through(12)).unwrap();
+        // fora da luta, longe da porta, e quem não existe
+        assert_eq!(
+            (see(&before, 1), see(&t, 3), see(&t, 99)),
+            (vec![], vec![], vec![])
+        );
+        assert_eq!(see(&t, 1), door(None));
+        let ask = |t: &Table, hurry| {
+            let (scene, ids) = crate::mesa::scene_of(t, &[]);
+            let tiles = crate::board::Board::new(&scene);
+            let at = ids.iter().position(|&n| n == 1).unwrap();
+            use_door((t.board(), t.map()), (&tiles, &scene), (at, 1), 1, hurry).unwrap()
+        };
+        let what = |i: &Intent| match i {
+            Intent::Order {
+                order: Order::Use { what, path, .. },
+                ..
+            } if path.is_empty() => *what,
+            _ => panic!("{i:?}"),
+        };
+        assert_eq!(what(&ask(&t, false)), DoorUse::Close);
+        let slam = ask(&t, true);
+        assert_eq!(what(&slam), DoorUse::Slam);
+        let give = |t: &Table, i: &Intent| {
+            let mut t = t.clone();
+            let events = validate(t.board(), t.map(), Role::Master, i).unwrap();
+            t.take(&events).unwrap();
+            t
+        };
+        // livre, ela já começa, e os botões somem; ocupada, guarda a ordem, e o botão a mostra
+        assert_eq!(see(&give(&t, &slam), 1), vec![]);
+        let strike = centelha_grid::board::wire::intent_from_json(
+            r#"{"v":1,"tipo":"declarar","peca":1,"acao":{"regua":[1,1,1],"tipo":"ataque","investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false}}"#,
+        );
+        let busy = give(&t, &strike.unwrap());
+        assert_eq!(see(&busy, 1), door(None));
+        assert_eq!(see(&give(&busy, &slam), 1), door(Some(DoorUse::Slam)));
+        let shut = give(&t, &crate::mesa::door_intent(None, 1, Some(true), false));
+        assert_eq!(see(&shut, 1), vec![]);
+        // com Shift, a fechada abre do mesmo jeito
+        assert_eq!(what(&ask(&shut, true)), DoorUse::Open);
+        assert_eq!(ask(&shut, true), ask(&shut, false));
+    }
+
     /// O fim do caminho é um lugar de onde a peça alcança a porta: a pequena chega mais perto, a grande fica mais longe, e
     /// a que não alcança de lugar nenhum não ganha a ordem.
     #[test]
@@ -589,7 +691,7 @@ mod tests {
             let (scene, ids) = crate::mesa::scene_of(&t, &[]);
             let tiles = crate::board::Board::new(&scene);
             let at = ids.iter().position(|&n| n == 3).unwrap();
-            let i = use_door((t.board(), t.map()), (&tiles, &scene), (at, 3), 1)?;
+            let i = use_door((t.board(), t.map()), (&tiles, &scene), (at, 3), 1, false)?;
             let Intent::Order {
                 order: Order::Use { path, .. },
                 ..
