@@ -69,8 +69,8 @@ pub use editor::{
     ABOVE_SPARK, EditorCatalogs, EditorTables, FREE_SECONDARY, FRESH_BUDGET, MAX_SPARK_LEVEL,
     PenalizedMovement, SUPERNATURAL_EXTRA_XP, Specialty, SpentXp, TechniqueStatus, attribute_floor,
     change_ancestry, clamp_specialties, effects_in_reach, fresh_sheet, half_movement_penalty,
-    mass_chosen, natural_cap, penalized_movement, specialty_cap, spent_xp, technique_status,
-    trait_cap,
+    lit_sheet, mass_chosen, natural_cap, penalized_movement, specialty_cap, spent_xp,
+    technique_status, trait_cap,
 };
 pub use equip::{
     ARMOR_EDIT_FIELDS, Catalog, EditField, FieldKind, HandRole, ItemKind, PieceKind,

@@ -12,8 +12,8 @@ use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
     ABOVE_SPARK, Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms,
-    for_reading, for_saving, player_mass, sheet_flurry_cap, sheet_numbers, sheet_time_class,
-    strength_numbers, trait_value,
+    for_reading, for_saving, lit_sheet, player_mass, sheet_flurry_cap, sheet_numbers,
+    sheet_time_class, strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use centelha_engine::timeline::TimeClass;
@@ -204,6 +204,8 @@ impl Tables {
             return Err(PieceError::NotASheet);
         }
         let sheet = &for_reading(self.sheet.catalog(), sheet);
+        self.within_the_caps(sheet)?;
+        let sheet = &lit_sheet(&self.sheet, sheet);
         let attribute = |id: &str, name: &'static str| {
             // O zero escrito vale; a ficha por preencher não tem a chave.
             match sheet.get("attrs").and_then(|a| a.get(id)) {
@@ -216,7 +218,6 @@ impl Tables {
             attribute("destreza", "Destreza")?,
         );
         attribute("forca", "Força")?;
-        self.within_the_caps(sheet)?;
         let terms = derived_terms(&self.sheet, sheet);
         // a armadura editada com Penalidade negativa daria passo a mais
         if terms.movement.penalty < 0.0 {
@@ -272,9 +273,10 @@ impl Tables {
         for (kind, id, name) in TRAITS {
             let value = whole(trait_value(sheet, kind, id), name)?;
             let cap = if kind == TraitKind::Attribute {
-                // a Raça sobe ou desce o teto natural, e o maior entre ele e 3 + Centelha é o que vale
+                // Acima do teto da Centelha de agora o ponto só está apagado ([`lit_sheet`]); acima do teto da
+                // Centelha mais alta, nenhuma ficha chegou.
                 let racial = ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0);
-                whole(f64::from(TRAIT_CAP) + racial, name)?.max(ABOVE_SPARK + spark)
+                whole(f64::from(TRAIT_CAP) + racial, name)?.max(ABOVE_SPARK + MAX_SPARK_LEVEL)
             } else {
                 TRAIT_CAP
             };

@@ -47,9 +47,12 @@ fn the_piece_has_the_numbers_the_site_shows() {
         let id = s["id"].as_str().unwrap();
         let n = ask(&s["ficha"]);
         if int(&s["ficha"]["attrs"]["forca"]) > 7.0 {
-            // só as duas que a referência inventa, para a corda do arco
-            assert_eq!(n["erro"], "ficha_acima_do_teto", "{id}: {n}");
-            count("acima do teto");
+            // Só as duas que a referência inventa, para a corda do arco: Força 9 com Centelha 3 vale 6.
+            let mut six = s["ficha"].clone();
+            six["attrs"]["forca"] = json!(6);
+            assert_eq!(n["erro"], Value::Null, "{id}: {n}");
+            assert_eq!(n, ask(&six), "{id}");
+            count("ponto apagado");
             continue;
         }
         assert_eq!(n["erro"], Value::Null, "{id}: {n}");
@@ -168,7 +171,7 @@ fn the_piece_has_the_numbers_the_site_shows() {
         ("forma gravada", 60),
         ("Atletismo secundário", 1),
         ("arma diferente do livro", 1),
-        ("acima do teto", 2),
+        ("ponto apagado", 2),
     ] {
         let n = seen.get(what).copied().unwrap_or(0);
         assert!(n >= min, "{what}: só {n} ({seen:?})");
@@ -267,8 +270,10 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
         ("habilidadesSec", "halterofilismo"),
         ("habilidadesSec", "musculatura"),
     ] {
+        // o Atributo vai ao teto da Centelha mais alta
+        let above = if group == "atributos" { 10 } else { 7 };
         for (x, code) in [
-            (json!(7), "ficha_acima_do_teto"),
+            (json!(above), "ficha_acima_do_teto"),
             (json!(100), "ficha_acima_do_teto"),
             (json!(-1), "ficha_numero_invalido"),
             (json!(2.5), "ficha_numero_invalido"),
@@ -288,9 +293,14 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
                 Value::Null,
                 "Centelha {spark}, {key} {cap}"
             );
-            v["atributos"][key] = json!(cap + 1);
-            let n = ask(&v);
-            assert_eq!(n["erro"], "ficha_acima_do_teto", "Centelha {spark}: {n}");
+            // o ponto acima do teto está apagado: a peça é a do teto
+            let at_cap = ask(&v);
+            for points in cap + 1..=9 {
+                v["atributos"][key] = json!(points);
+                assert_eq!(ask(&v), at_cap, "Centelha {spark}, {key} {points}");
+            }
+            v["atributos"][key] = json!(10);
+            assert_eq!(ask(&v)["erro"], "ficha_acima_do_teto", "Centelha {spark}");
         }
         let mut v = with("habilidades", "atletismo", json!(7));
         v["centelha"] = json!(spark);
@@ -321,8 +331,9 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
     elf["raca"] = json!("elfo");
     let n = ask(&elf);
     assert_eq!(n["destreza"], 7, "{n}");
+    let six = n["fah"].clone();
     elf["atributos"]["forca"] = json!(7);
-    assert_eq!(ask(&elf)["erro"], "ficha_acima_do_teto");
+    assert_eq!(ask(&elf)["fah"], six, "a Força do elfo para em 6");
     // a que desce, trava em 5, e só 3 + Centelha passa disso
     for (race, spark, strength, fits) in [
         ("gnomo", 2, 5, true),
@@ -336,15 +347,13 @@ fn the_sheet_cannot_give_more_than_the_site_lets_it() {
         let mut small = with("atributos", "forca", json!(strength));
         small["raca"] = json!(race);
         small["centelha"] = json!(spark);
-        let erro = &ask(&small)["erro"];
-        let expected = if fits {
-            Value::Null
-        } else {
-            json!("ficha_acima_do_teto")
-        };
+        let n = ask(&small);
+        assert_eq!(n["erro"], Value::Null, "{n}");
+        small["atributos"]["forca"] = json!(strength - 1);
         assert_eq!(
-            *erro, expected,
-            "{race}, Centelha {spark}, Força {strength}"
+            n["fah"] != ask(&small)["fah"],
+            fits,
+            "{race}, Centelha {spark}, Força {strength}: o ponto conta"
         );
     }
     assert_eq!(

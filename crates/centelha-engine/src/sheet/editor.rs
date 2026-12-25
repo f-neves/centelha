@@ -14,6 +14,7 @@ use centelha_data::{Art, Effect, Technique};
 use serde_json::{Map, Value, json};
 
 use super::SheetTables;
+use super::format::for_reading;
 use super::numbers::Movement;
 use super::value::{self as jv, num, truthy};
 use crate::character::{art_cost, effect_cost, feat_cost, specialty_cost, xp_cost, xp_floor};
@@ -390,6 +391,36 @@ pub fn natural_cap(t: &EditorTables, sheet: &Value, key: &str) -> f64 {
     6.0 + t.racial(sheet, key)
 }
 
+/// O teto de um Atributo: o maior entre o natural e 3 + Centelha.
+fn attribute_cap(natural: f64, sheet: &Value) -> f64 {
+    let spark = jv::num_or0(sheet.get("centelha"));
+    js::max(natural, f64::from(ABOVE_SPARK) + spark)
+}
+
+/// A ficha que as contas leem: na forma de leitura, com os pontos de Atributo que a Centelha apagou fora da conta. Eles
+/// voltam quando ela sobe, então a ficha guardada fica com o valor cheio. O TypeScript conta o valor cheio.
+pub fn lit_sheet(t: &SheetTables, sheet: &Value) -> Value {
+    let mut read = for_reading(t.catalog(), sheet);
+    let ancestry = t.ancestry_of(read.get("raca").unwrap_or(&Value::Null));
+    let lower: Vec<(String, f64)> = read
+        .get("attrs")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(k, v)| {
+            let racial = ancestry.and_then(|a| a.attribute(k)).map_or(0.0, or0);
+            let cap = attribute_cap(6.0 + racial, &read);
+            (v.as_f64()? > cap).then(|| (k.clone(), cap))
+        })
+        .collect();
+    if let Some(attrs) = read.get_mut("attrs").and_then(Value::as_object_mut) {
+        for (k, cap) in lower {
+            attrs.insert(k, num(cap));
+        }
+    }
+    read
+}
+
 /// `capFor`: o teto de uma trilha da ficha. `kind` é o da fonte: `attr`
 /// (o maior entre o natural, que o TypeScript usa sozinho, e 3 + Centelha), `skill`, `skill2`, `virtue`, `ante`, `anten` (6),
 /// `centelha`, `willpower` e `aparencia` (12), e `arte2` (o teto de Arte pela
@@ -423,8 +454,7 @@ pub fn trait_cap(t: &EditorTables, sheet: &Value, kind: &str, key: Option<&str>)
     }
     if kind == "attr" {
         let natural = key.map_or(6.0, |k| natural_cap(t, sheet, k));
-        let spark = jv::num_or0(sheet.get("centelha"));
-        return js::max(natural, f64::from(ABOVE_SPARK) + spark);
+        return attribute_cap(natural, sheet);
     }
     match kind {
         "centelha" => f64::from(MAX_SPARK_LEVEL),

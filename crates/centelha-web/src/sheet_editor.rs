@@ -52,10 +52,10 @@ mod browser {
         Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, SheetTables,
         SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
         derived_terms, effective_appearance, for_saving, free_secondary_name, fresh_sheet,
-        normalize_sheet, open_specialties, remove_specialty, rename_specialty, set_budget,
-        set_free_secondary_name, set_identity_field, set_specialty_level, specialty_cap,
-        specialty_count, specialty_skill_level, spent_xp, step_trait, technique_status,
-        toggle_technique, trait_cap, trait_floor, trait_value,
+        lit_sheet, normalize_sheet, open_specialties, remove_specialty, rename_specialty,
+        set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
+        specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
+        technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
     };
     use centelha_engine::sheet::{
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
@@ -1306,11 +1306,16 @@ mod browser {
             }
         }
 
+        /// A ficha que as contas leem, sem os pontos que a Centelha apagou ([`lit_sheet`]).
+        fn lit(&self) -> Value {
+            lit_sheet(self.tables.sheet_tables(), &self.sheet.borrow())
+        }
+
         /// `renderDerived`: os números do motor e, em cada valor, a frase da
         /// conta (`data-calc`, o balão; `crate::derived_calc`), montados dos
         /// termos do motor (`derived_terms`).
         fn render_derived(&self) {
-            let terms = derived_terms(self.tables.sheet_tables(), &self.sheet.borrow());
+            let terms = derived_terms(self.tables.sheet_tables(), &self.lit());
             let html = crate::derived_calc::derived_rows(&terms)
                 .iter()
                 .enumerate()

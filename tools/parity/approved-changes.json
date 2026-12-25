@@ -7385,6 +7385,97 @@
       "id": "arma/rede",
       "before": "Dano <b>1d6 +8 (I)</b>",
       "after": "Dano <b>\u2014</b>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "arma/arco-curto-forca9",
+      "before": "For\u00e7a</span><span class=\"fr-atr-v\">9</span>",
+      "after": "For\u00e7a</span><span class=\"fr-atr-v\">6</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "arma/arco-longo-forca9",
+      "before": "For\u00e7a</span><span class=\"fr-atr-v\">9</span>",
+      "after": "For\u00e7a</span><span class=\"fr-atr-v\">6</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "arma/arco-longo-forca9",
+      "before": "</b> \u00b7 Dano <b>1d6 +11 (P)</b>",
+      "after": "</b> \u00b7 Dano <b>1d6 +9 (P)</b>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/6-gravada",
+      "before": "Intelig\u00eancia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Intelig\u00eancia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/13",
+      "before": "Intelig\u00eancia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Intelig\u00eancia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/37-gravada",
+      "before": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/58",
+      "before": "Social</dt><dd>20</dd>",
+      "after": "Social</dt><dd>18</dd>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/58",
+      "before": "Compostura</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Compostura</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/69",
+      "before": "Social</dt><dd>24</dd>",
+      "after": "Social</dt><dd>22</dd>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/69",
+      "before": "Compostura</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Compostura</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/70",
+      "before": "Social</dt><dd>18</dd>",
+      "after": "Social</dt><dd>16</dd>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/70",
+      "before": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/70",
+      "before": "Compostura</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Compostura</span><span class=\"fr-atr-v\">5</span>"
     }
   ]
 }

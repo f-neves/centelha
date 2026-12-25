@@ -64,7 +64,7 @@ fn opts(v: &Value) -> Opts {
 /// `tools/parity/approved-changes.json`): no card `group`/`id`, o trecho
 /// `before` da referência vira `after`. A referência gravada não se edita.
 struct Approved {
-    question: u64,
+    question: String,
     group: String,
     id: String,
     before: String,
@@ -81,7 +81,7 @@ fn approved() -> Vec<Approved> {
         .map(|a| {
             a.iter()
                 .map(|c| Approved {
-                    question: c["question"].as_u64().unwrap(),
+                    question: c["question"].to_string(),
                     group: text(c, "group"),
                     id: text(c, "id"),
                     before: text(c, "before"),

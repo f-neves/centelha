@@ -5,7 +5,7 @@
 //! O formato, por ficha: `{"grupo": {...}, "banco": {...}}`. Os números que o JSON não guarda (`NaN`,
 //! `Infinity`) vão como texto, e quem lê os devolve a número.
 
-use centelha_engine::sheet::{SheetTables, db_summary, sheet_summary};
+use centelha_engine::sheet::{SheetTables, db_summary, lit_sheet, sheet_summary};
 use serde_json::{Map, Value, json};
 
 /// Um número do motor no JSON: o finito como número (inteiro sem `.0`), o resto como o `String()` do JavaScript.
@@ -41,7 +41,7 @@ fn truthy_or_empty(sheet: &Value) -> Value {
 
 /// O resumo de uma ficha: o que o Grupo imprime e o que vai para o banco.
 pub fn group_summary(t: &SheetTables, sheet: &Value) -> Value {
-    let s = sheet_summary(t, &truthy_or_empty(sheet));
+    let s = sheet_summary(t, &lit_sheet(t, &truthy_or_empty(sheet)));
     let b = db_summary(&s);
     let soak = |x: &centelha_engine::creature::Soak| json!({ "impacto": num(x.impact), "corte": num(x.cut), "perfuracao": num(x.pierce) });
     json!({

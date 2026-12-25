@@ -24,7 +24,7 @@ use centelha_engine::sheet::{
     ItemKind, MAX_SPARK_LEVEL, Movement, SHIELD_EDIT_FIELDS, SheetTables, WEAPON_EDIT_FIELDS,
     WEAPON_MORE_FIELDS, attribute_floor, carried_load, change_ancestry, clamp_specialties,
     current_load, dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach,
-    extra_lines, for_saving, fresh_sheet, load_bands, load_speed_fraction, mass_chosen,
+    extra_lines, for_saving, fresh_sheet, lit_sheet, load_bands, load_speed_fraction, mass_chosen,
     normalize_sheet, overhead_lift, penalized_movement, penalized_speed, piece_for, pool_text,
     sheet_anatomy, sheet_flurry_cap, sheet_numbers, short_number, spent_xp, swim_with_armor,
     technique_status, throw_cap, throw_range, throw_reserve, throw_table_weights, trait_cap,
@@ -519,6 +519,34 @@ fn the_attribute_cap_follows_the_spark() {
     // só o Atributo: a Habilidade segue em 6
     let sheet = json!({"raca": "humano", "centelha": 6});
     assert_eq!(num(trait_cap(&t, &sheet, "skill", Some("armas"))), num(6.0));
+}
+
+/// As contas leem a ficha sem o ponto que a Centelha apagou, e a ficha guardada continua com ele.
+#[test]
+fn an_extinguished_point_leaves_the_numbers() {
+    let (t, _) = tables();
+    let t = t.sheet_tables();
+    for (race, spark, value, lit) in [
+        ("humano", 6, 9.0, 9.0),
+        ("humano", 4, 9.0, 7.0),
+        ("humano", 0, 9.0, 6.0),
+        ("humano", 0, 5.0, 5.0),
+        ("orc", 4, 8.0, 7.0),
+        ("orc", 5, 8.0, 8.0),
+    ] {
+        let of =
+            |v: f64| json!({"raca": race, "centelha": spark, "attrs": {"forca": v, "vigor": 2}});
+        let sheet = of(value);
+        let got = lit_sheet(t, &sheet);
+        assert_eq!(
+            num(f(&got["attrs"]["forca"])),
+            num(lit),
+            "{race}, Centelha {spark}"
+        );
+        assert_eq!(num(f(&got["attrs"]["vigor"])), num(2.0));
+        let hp = |s: &Value| num(sheet_numbers(t, s).hp);
+        assert_eq!(hp(&got), hp(&of(lit)));
+    }
 }
 
 /// Cada ponto acima do natural custa 1 XP a mais, e o ponto que a Centelha apagou não se perde.
