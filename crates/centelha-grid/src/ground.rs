@@ -1146,6 +1146,12 @@ impl Ground {
         None
     }
 
+    /// Se a primeira coisa que barra quem anda de `a` a `p` é uma descida numa divisa, e dali até `p` a reta fica no nível
+    /// de baixo.
+    pub(crate) fn jumps_down(&self, steps: Steps, a: Point, p: Point) -> bool {
+        self.jump_to(steps, a, p).is_some()
+    }
+
     /// Se a reta de `a` a `p` é um salto que pousa em `p`: o primeiro ponto dela que barra quem anda é uma descida
     /// numa divisa (não o paredão), e dali até `p` ela fica no mesmo nível. Devolve os dois níveis dessa divisa, o de
     /// cima e o de baixo.

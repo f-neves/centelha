@@ -1496,9 +1496,11 @@ pub fn resolve_tick_full(
             let fell = if trails[i].back {
                 trails[i].fall
             } else {
+                // empurrada para onde não se vai andando do pouso, continua embaixo se da beira não se desce até lá
+                let low = || ground.fall_height(j.foot, at) > steps.down;
                 let below = at == j.land
-                    || (ground.check_climb(steps, &[j.land, at]).is_ok()
-                        && ground.check_climb(steps, &[j.edge, at]).is_err());
+                    || (ground.check_climb(steps, &[j.edge, at]).is_err()
+                        && (ground.check_climb(steps, &[j.land, at]).is_ok() || low()));
                 // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
                 below.then(|| ground.fall_height(j.foot, j.land))
             };
@@ -1842,7 +1844,11 @@ impl Trail {
                 Err(e) if e.rise > 0 => self.fall = None,
                 Err(_) if self.fall.is_none() => {
                     let fall = g.fall_height(g.floor_at(w[0]), w[1]);
-                    self.fall = (fall > 0).then_some(fall);
+                    // a reta que passa por cima de um vão e acaba, do outro lado, numa altura que se desce andando não é
+                    // queda; a que fica embaixo da divisa é, mesmo que a peça tenha saído de um chão mais baixo que ela
+                    let steps = Steps::from(height);
+                    let fell = fall > steps.down || g.jumps_down(steps, w[0], w[1]);
+                    self.fall = (fell && fall > 0).then_some(fall);
                 }
                 _ => {}
             }
@@ -2256,6 +2262,32 @@ mod tests {
         assert_eq!(fall(&[50, 450]), None);
         assert_eq!(fall(&[150, 250, 150]), None);
         assert_eq!(fall(&[150, 250, 150, 350]), Some(640));
+        // o vão com o outro lado mais baixo, a uma altura que se desce andando, também não é queda; mais que isso é
+        let gap = |far: i32| {
+            let g = Ground::new(vec![level(0, 100, 700), level(200, 300, far)]);
+            let mut t = Trail::new(vec![at(-90), at(50)]);
+            t.back = true;
+            t.moved(&[at(50), at(250)], 170, Some(&g));
+            t.fall
+        };
+        assert_eq!((gap(500), gap(499)), (None, Some(201)));
+        // de um chão mais baixo que a divisa: a reta sobe a rampa e cai do alto dela, e conta do chão de onde saiu
+        let slope = Slope::Ramp {
+            from: p(0, 50),
+            z_from: 100,
+            to: p(100, 50),
+            z_to: 199,
+        };
+        let poly = vec![p(0, 0), p(100, 0), p(100, 100), p(0, 100)];
+        let low = Ground::new(vec![GroundLevel::new(poly, slope)]);
+        let fell = |height: i32| {
+            let mut t = Trail::new(vec![at(-90), at(50)]);
+            t.back = true;
+            t.moved(&[at(50), at(250)], height, Some(&low));
+            t.fall
+        };
+        // 1,65 m de altura desce até 194 cm andando
+        assert_eq!((fell(170), fell(165)), (None, Some(149)));
         // sem ter voltado, a queda é a do salto, e não esta
         let mut t = Trail::new(vec![at(-90), at(50)]);
         t.moved(&[at(50), at(250)], 170, Some(&g));
