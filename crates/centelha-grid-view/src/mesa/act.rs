@@ -254,6 +254,8 @@ fn declared(piece: u32, action: &Action, weapon: Option<&str>) -> String {
     match action.kind {
         ActionKind::Run => format!("Peça {piece} declarou a Corrida."),
         ActionKind::Jump => format!("Peça {piece} declarou o Salto."),
+        // o relógio não a aceita: ela começa pela ordem de usar
+        ActionKind::Door { .. } => format!("Peça {piece} foi à porta."),
         ActionKind::Strike { charge, .. } => format!(
             "Peça {piece} declarou {}{}: Preparo {}, Golpe {}, Recuperação {}.",
             weapon.map_or_else(|| "um ataque".to_owned(), |w| format!("um ataque com {w}")),

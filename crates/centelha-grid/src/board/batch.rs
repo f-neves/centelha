@@ -33,7 +33,7 @@ use std::fmt;
 
 use super::view::{Audience, KnownDoor, LastSeen, SeenPiece, View, project};
 use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore};
-use crate::clock::ClockEvent;
+use crate::clock::{ActionKind, ClockEvent};
 use crate::map::Map;
 use crate::tick::Order;
 
@@ -304,22 +304,46 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
             }
         })
     };
+    let shown = |id: u32| {
+        let own = new.pieces.iter().find(|q| q.piece == id)?.own.as_ref()?;
+        own.order.as_ref()
+    };
     let known = |id: u32| party(id) || new.pieces.iter().any(|q| q.piece == id);
     let mut out = Vec::new();
     for e in events {
         match &e.kind {
             EventKind::Moved { piece, .. } if party(*piece) => out.push(e.kind.clone()),
+            // a ação na porta vai com o número dela na vista; a de uma secreta que o grupo não conhece, a vista não traz
+            EventKind::Clock(ClockEvent::Declare { piece, action })
+                if matches!(action.kind, ActionKind::Door { .. }) =>
+            {
+                let own = new.pieces.iter().find(|q| q.piece == *piece);
+                let time = own.and_then(|q| q.own.as_ref()?.time.as_ref());
+                let running = time.and_then(|t| t.running.as_ref()).map(|r| r.action);
+                if let Some(action) = running.filter(|a| matches!(a.kind, ActionKind::Door { .. }))
+                {
+                    out.push(EventKind::Clock(ClockEvent::Declare {
+                        piece: *piece,
+                        action,
+                    }));
+                }
+            }
             EventKind::Clock(c) if party(clock_piece(c)) => out.push(e.kind.clone()),
             EventKind::Ordered { piece, order } if party(*piece) => {
                 let told = match order {
                     Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
                     // a de caminho que cruza um muro do grupo a vista não traz
-                    Order::GoTo { .. } | Order::GoAlong { .. } => new
-                        .pieces
-                        .iter()
-                        .find(|q| q.piece == *piece)
-                        .and_then(|q| q.own.as_ref()?.order.as_ref())
-                        .is_some_and(|shown| shown == order),
+                    Order::GoTo { .. } | Order::GoAlong { .. } => shown(*piece) == Some(order),
+                    // a de usar vai com a porta no número do mapa dos jogadores, o da vista
+                    Order::Use { .. } => {
+                        if let Some(order @ Order::Use { .. }) = shown(*piece) {
+                            out.push(EventKind::Ordered {
+                                piece: *piece,
+                                order: order.clone(),
+                            });
+                        }
+                        false
+                    }
                 };
                 if told {
                     out.push(e.kind.clone());
@@ -382,6 +406,17 @@ pub fn filter(
                     });
                 }
             }
+            // o que só acontece a quem age, numa peça que o grupo via livre: ela estava numa secreta que ele não conhece
+            narration.retain(|k| match k {
+                EventKind::Clock(
+                    ClockEvent::GiveUp { piece }
+                    | ClockEvent::Dropped { piece }
+                    | ClockEvent::Delay { piece, .. },
+                ) => piece_at(&prev.pieces, *piece)
+                    .and_then(|q| q.own.as_ref()?.time.as_ref())
+                    .is_some_and(|t| t.running.is_some()),
+                _ => true,
+            });
             (!changes.is_empty() || !narration.is_empty()).then_some(ViewBatch::Diff {
                 audience,
                 changes,

@@ -39,11 +39,11 @@ use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
     Pace, PieceClock, Running,
 };
-use crate::door::{DoorAction, DoorRefusal};
+use crate::door::{DoorAction, DoorRefusal, DoorUse};
 use crate::geometry::{Dir, Point};
 use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
-use crate::map::{DoorState, Map};
+use crate::map::{DoorState, MAX_OPENINGS, Map};
 use crate::tick::Order;
 use crate::timing::{Timing, TimingPhase};
 
@@ -145,8 +145,10 @@ impl From<JsonError> for WireError {
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_ACTIONS: [&str; 3] = ["abrir", "fechar", "revelar"];
-const ACTION_KINDS: [&str; 3] = ["ataque", "corrida", "salto"];
-const MOVE_REFUSALS: [&str; 8] = [
+const ACTION_KINDS: [&str; 4] = ["ataque", "corrida", "salto", "porta"];
+/// O que uma peça faz com a porta na luta, na ordem do [`DoorUse`].
+const DOOR_USES: [&str; 3] = ["abrir", "fechar", "fechar_depressa"];
+const MOVE_REFUSALS: [&str; 9] = [
     "golpe",
     "recuperacao",
     "divida",
@@ -155,6 +157,7 @@ const MOVE_REFUSALS: [&str; 8] = [
     "sem_passo",
     "recarga",
     "fora_da_luta",
+    "porta",
 ];
 const STRIKE_FLAGS: [&str; 6] = [
     "investida",
@@ -183,6 +186,7 @@ fn move_refusal_word(r: MoveRefusal) -> &'static str {
         MoveRefusal::NoPace => 5,
         MoveRefusal::Reload => 6,
         MoveRefusal::NotEntered => 7,
+        MoveRefusal::Door => 8,
     }]
 }
 
@@ -197,7 +201,7 @@ const PHASES: [&str; 7] = [
     "fora_da_luta",
 ];
 
-const MOVE_REFUSAL_LIST: [MoveRefusal; 8] = [
+const MOVE_REFUSAL_LIST: [MoveRefusal; 9] = [
     MoveRefusal::Blow,
     MoveRefusal::Recovery,
     MoveRefusal::Debt,
@@ -206,6 +210,7 @@ const MOVE_REFUSAL_LIST: [MoveRefusal; 8] = [
     MoveRefusal::NoPace,
     MoveRefusal::Reload,
     MoveRefusal::NotEntered,
+    MoveRefusal::Door,
 ];
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -391,6 +396,12 @@ fn write_action(o: &mut Out, a: &Action) {
         ),
         ActionKind::Run => (ACTION_KINDS[1], [false; 6]),
         ActionKind::Jump => (ACTION_KINDS[2], [false; 6]),
+        ActionKind::Door { wall, what } => {
+            o.key("tipo").word(ACTION_KINDS[3]);
+            write_use(o, wall, what);
+            o.close();
+            return;
+        }
     };
     o.key("tipo").word(kind);
     for (k, b) in STRIKE_FLAGS.iter().zip(flags) {
@@ -399,9 +410,36 @@ fn write_action(o: &mut Out, a: &Action) {
     o.close();
 }
 
+/// O muro da porta e o que a peça faz com ela.
+fn write_use(o: &mut Out, wall: usize, what: DoorUse) {
+    let word = match what {
+        DoorUse::Open => DOOR_USES[0],
+        DoorUse::Close => DOOR_USES[1],
+        DoorUse::Slam => DOOR_USES[2],
+    };
+    o.key("muro").index(wall).key("acao").word(word);
+}
+
+/// O inverso do [`write_use`].
+fn read_use(f: &Fields<'_>) -> Result<(usize, DoorUse), WireError> {
+    let what = [DoorUse::Open, DoorUse::Close, DoorUse::Slam][f.word("acao", &DOOR_USES)?];
+    Ok((wall(f)?, what))
+}
+
 fn write_order(o: &mut Out, order: &Order) {
     o.open();
     match order {
+        Order::Use {
+            wall,
+            what,
+            path,
+            speed,
+        } => {
+            o.key("tipo").word("usar");
+            write_use(o, *wall, *what);
+            o.key("pontos").points(path);
+            o.key("passo").int(i64::from(*speed));
+        }
         Order::GoTo { dest, speed, jump } => {
             o.key("tipo").word("ir").key("destino").point(*dest);
             o.key("passo")
@@ -655,6 +693,33 @@ fn write_more(o: &mut Out, more: &TickMore) {
             o.end();
         }
         o.end();
+    }
+    if !more.users.is_empty() {
+        o.key("usam").list();
+        for id in &more.users {
+            o.int(i64::from(*id));
+        }
+        o.end();
+    }
+    if !more.doors.is_empty() {
+        o.key("portas").list();
+        for (wall, state, revealed) in &more.doors {
+            let state = match state {
+                DoorState::Open => DOOR_STATES[0],
+                DoorState::Closed => DOOR_STATES[1],
+            };
+            o.list().index(*wall).word(state).flag(*revealed).end();
+        }
+        o.end();
+    }
+    for (key, pairs) in [("barulho", &more.noise), ("no_vao", &more.in_gap)] {
+        if !pairs.is_empty() {
+            o.key(key).list();
+            for (wall, id) in pairs {
+                o.list().index(*wall).int(i64::from(*id)).end();
+            }
+            o.end();
+        }
     }
     if !more.paths.is_empty() {
         o.key("caminhos").list();
@@ -1088,19 +1153,32 @@ fn read_piece(v: &Json) -> Result<Piece, WireError> {
 }
 
 fn read_action(v: &Json) -> Result<Action, WireError> {
-    let f = Fields::of(v, "acao", &["regua", "tipo"], &STRIKE_FLAGS)?;
+    let door = peek(v, "tipo") == Some(ACTION_KINDS[3]);
+    let rest: &[&str] = if door {
+        &["muro", "acao"]
+    } else {
+        &STRIKE_FLAGS
+    };
+    let f = Fields::of(v, "acao", &["regua", "tipo"], rest)?;
     let Json::List(r) = f.get("regua")? else {
         return Err(WireError::WrongType("regua"));
     };
     let [w, b, rc] = r.as_slice() else {
         return Err(WireError::WrongType("regua"));
     };
-    let timing = Timing::new(
+    let ruler = (
         u32_of(w, "regua")?,
         u32_of(b, "regua")?,
         u32_of(rc, "regua")?,
-    )
-    .map_err(|_| WireError::BadValue("regua"))?;
+    );
+    let bad = WireError::BadValue("regua");
+    if door {
+        let (wall, what) = read_use(&f)?;
+        let kind = ActionKind::Door { wall, what };
+        let timing = kind.timing(ruler).ok_or(bad)?;
+        return Ok(Action { timing, kind });
+    }
+    let timing = Timing::new(ruler.0, ruler.1, ruler.2).map_err(|_| bad)?;
     let mut flags = [false; 6];
     for (slot, k) in flags.iter_mut().zip(STRIKE_FLAGS) {
         *slot = f.flag(k)?;
@@ -1124,12 +1202,13 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
 }
 
 fn read_order(v: &Json) -> Result<Order, WireError> {
-    let kinds = ["ir", "caminho", "encontro", "seguir"];
+    let kinds = ["ir", "caminho", "encontro", "seguir", "usar"];
     let keys: &[&str] = match peek(v, "tipo") {
         Some("ir") => &["destino", "passo", "salto"],
         Some("caminho") => &["pontos", "passo", "salto"],
         Some("encontro") => &["alvo", "passo", "salto"],
         Some("seguir") => &["alvo", "passo"],
+        Some("usar") => &["muro", "acao", "pontos", "passo"],
         _ => &[],
     };
     let f = Fields::of(v, "ordem", &["tipo"], keys)?;
@@ -1149,10 +1228,19 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
             speed: f.i32("passo")?,
             jump: f.flag("salto")?,
         },
-        _ => Order::Follow {
+        3 => Order::Follow {
             target: f.u32("alvo")?,
             speed: f.i32("passo")?,
         },
+        _ => {
+            let (wall, what) = read_use(&f)?;
+            Order::Use {
+                wall,
+                what,
+                path: f.points("pontos")?,
+                speed: f.i32("passo")?,
+            }
+        }
     })
 }
 
@@ -1260,7 +1348,8 @@ fn kind_from(
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
         "tick" if with_positions => &[
-            "tick", "posicoes", "recusas", "saltos", "seguem", "caminhos",
+            "tick", "posicoes", "recusas", "saltos", "seguem", "usam", "portas", "barulho",
+            "no_vao", "caminhos",
         ],
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
@@ -1474,6 +1563,68 @@ fn read_going(f: &Fields<'_>, drops: &[(u32, JumpDown)]) -> Result<Vec<Going>, W
     Ok(going)
 }
 
+/// A lista opcional `key` do `tick`, com até `max` itens: vazia quando falta, e a vazia escrita não é canônica.
+fn some_list<'a>(f: &Fields<'a>, key: &'static str, max: usize) -> Result<&'a [Json], WireError> {
+    if !f.has(key) {
+        return Ok(&[]);
+    }
+    match f.list(key)? {
+        [] => Err(WireError::BadValue(key)),
+        items if items.len() > max => Err(WireError::OutOfRange(key)),
+        items => Ok(items),
+    }
+}
+
+/// O que o `tick` traz das portas: `usam`, `portas`, `barulho` e `no_vao`, cada lista em ordem e sem repetição. Se elas casam
+/// com o estado, quem confere é o `apply`.
+fn read_doors_of_tick(f: &Fields<'_>) -> Result<TickMore, WireError> {
+    let wall_of = |v: &Json, key: &'static str| {
+        usize::try_from(u32_of(v, key)?).map_err(|_| WireError::OutOfRange(key))
+    };
+    let pairs = |key: &'static str| -> Result<Vec<(usize, u32)>, WireError> {
+        let list = some_list(f, key, MAX_OPENINGS)?;
+        let list = list.iter().map(|v| match v {
+            Json::List(parts) => match parts.as_slice() {
+                [wall, piece] => Ok((wall_of(wall, key)?, u32_of(piece, key)?)),
+                _ => Err(WireError::BadValue(key)),
+            },
+            _ => Err(WireError::WrongType(key)),
+        });
+        let list = list.collect::<Result<Vec<_>, _>>()?;
+        if !increasing(list.iter().map(|p| p.0)) {
+            return Err(WireError::BadValue(key));
+        }
+        Ok(list)
+    };
+    let users = some_list(f, "usam", MAX_PIECES)?.iter();
+    let users = users.map(|v| u32_of(v, "usam"));
+    let users = users.collect::<Result<Vec<_>, _>>()?;
+    let doors = some_list(f, "portas", MAX_OPENINGS)?.iter().map(|v| {
+        let Json::List(parts) = v else {
+            return Err(WireError::WrongType("portas"));
+        };
+        let [wall, state, Json::Bool(revealed)] = parts.as_slice() else {
+            return Err(WireError::BadValue("portas"));
+        };
+        let state = [DoorState::Open, DoorState::Closed][word_of(state, "portas", &DOOR_STATES)?];
+        Ok((wall_of(wall, "portas")?, state, *revealed))
+    });
+    let doors = doors.collect::<Result<Vec<_>, _>>()?;
+    if !increasing(users.iter()) {
+        return Err(WireError::BadValue("usam"));
+    }
+    if !increasing(doors.iter().map(|d| d.0)) {
+        return Err(WireError::BadValue("portas"));
+    }
+    Ok(TickMore {
+        users,
+        doors,
+        noise: pairs("barulho")?,
+        in_gap: pairs("no_vao")?,
+        ..TickMore::default()
+    })
+}
+
 /// O que o `tick` só traz quando tem o que dizer: o `seguem` ([`read_going`]) e os `caminhos`, que faltam quando não há
 /// nenhum (a lista vazia não é canônica). `positions` são as posições do mesmo evento: é nelas que os caminhos acabam.
 fn read_more(
@@ -1484,6 +1635,7 @@ fn read_more(
     let mut more = TickMore {
         going: read_going(f, drops)?,
         paths: Vec::new(),
+        ..read_doors_of_tick(f)?
     };
     if !f.has("caminhos") {
         return Ok(more);
@@ -2396,6 +2548,7 @@ fn clock_code(r: ClockRefusal) -> &'static str {
         ClockRefusal::NoTicks => "sem_ticks",
         ClockRefusal::TooLong => "longa_demais",
         ClockRefusal::ChargeNeedsMelee => "investida_corpo_a_corpo",
+        ClockRefusal::DoorByOrder => "porta_pela_ordem",
     }
 }
 
@@ -2662,6 +2815,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
             order:
                 Order::GoTo { .. }
                 | Order::GoAlong { .. }
+                | Order::Use { .. }
                 | Order::Approach { .. }
                 | Order::Follow { .. },
             ..

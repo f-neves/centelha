@@ -72,6 +72,7 @@ fn refusal_byte(why: MoveRefusal) -> u8 {
         MoveRefusal::NotFirstTick => 5,
         MoveRefusal::Reload => 6,
         MoveRefusal::NotEntered => 7,
+        MoveRefusal::Door => 8,
     }
 }
 
@@ -98,6 +99,7 @@ fn answer_byte(answer: Result<(), ClockRefusal>) -> u8 {
             ClockRefusal::TooLong => 16,
             ClockRefusal::ChargeNeedsMelee => 17,
             ClockRefusal::NotEntered => 18,
+            ClockRefusal::DoorByOrder => 19,
         },
     }
 }

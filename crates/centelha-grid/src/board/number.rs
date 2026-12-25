@@ -258,6 +258,13 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
                 }
             }
             order_by(&mut more.going, |g| u64::from(g.piece()));
+            for piece in &mut more.users {
+                *piece = f(*piece);
+            }
+            order_by(&mut more.users, |&piece| u64::from(piece));
+            for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
+                *piece = f(*piece);
+            }
         }
         EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::BumpsOmitted { .. } => {}
     }

@@ -38,12 +38,12 @@
 use std::collections::BTreeSet;
 
 use super::{Board, Owner, Piece, intent::viewer, write_order};
-use crate::clock::{Mode, Pace, PieceClock};
+use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
 use crate::door::sees_gap_middle;
 use crate::geometry::{Dir, Point};
 use crate::ground::Support;
 use crate::hash::Canonical;
-use crate::map::{DoorState, Map};
+use crate::map::{DoorState, Map, Opening};
 use crate::path::{Wall, check_path};
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
@@ -256,10 +256,36 @@ fn sighted_only(
     (pieces, party)
 }
 
+/// A porta da ordem e da ação da peça passa ao número do mapa dos jogadores, que o `number` dá. Numa secreta que o grupo não
+/// conhece, a peça aparece livre, sem a ação e sem ordem de andar: dizer que ela está numa porta já contaria a secreta. A de
+/// parar fica, porque vale em qualquer fase.
+fn door_numbers(own: &mut Own, clock: &Clock, number: impl Fn(usize) -> Option<usize>) {
+    if let Some(time) = own.time.as_mut()
+        && let Some(r) = time.running.as_mut()
+        && let ActionKind::Door { wall, .. } = &mut r.action.kind
+    {
+        if let Some(n) = number(*wall) {
+            *wall = n;
+        } else {
+            let (free, phase) = clock.without_action(time);
+            *time = free;
+            own.phase = Some(phase);
+            let stops = |o: &Order| matches!(o, Order::GoAlong { path, .. } if path.is_empty());
+            own.order = own.order.take().filter(stops);
+        }
+    }
+    if let Some(Order::Use { wall, .. }) = own.order.as_mut() {
+        match number(*wall) {
+            Some(n) => *wall = n,
+            None => own.order = None,
+        }
+    }
+}
+
 /// A vista da audiência no estado `board` (no mapa do Mestre, `map`), com a memória da vista anterior
 /// `previous` (veja o módulo). Sem a vista anterior, a vista sai sem memória.
 pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&View>) -> View {
-    let (players, _) = board.doors().players_map(map);
+    let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
     let (mut pieces, party) = sighted(board, &players, &states, audience);
     let clock = board.clock();
@@ -267,8 +293,14 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui. Nem a de caminho que cruza um muro
     // do mapa dele, que pode ser uma secreta; na peça de jogador fica só que ela tem ordem, para o dono poder pará-la
     let mut solid = None;
+    // a porta do Mestre no mapa dos jogadores
+    let number = |wall: usize| {
+        let mut known = players.openings().iter().map(Opening::wall);
+        known.find(|&w| origin.get(w).is_some_and(|from| from[..] == [wall]))
+    };
     for q in &mut pieces {
         let Some(own) = q.own.as_mut() else { continue };
+        door_numbers(own, clock, number);
         let Some(order) = &own.order else { continue };
         let (line, speed) = match order {
             Order::Approach { target, .. } | Order::Follow { target, .. } => {
@@ -278,7 +310,7 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
                 continue;
             }
             Order::GoTo { dest, speed, .. } => (vec![q.pos, *dest], *speed),
-            Order::GoAlong { path, speed, .. } => {
+            Order::GoAlong { path, speed, .. } | Order::Use { path, speed, .. } => {
                 let line = std::iter::once(q.pos).chain(path.iter().copied());
                 (line.collect(), *speed)
             }
