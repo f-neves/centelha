@@ -1482,6 +1482,7 @@ pub fn resolve_tick_full(
             )
         })
         .collect();
+    let stood = cur.clone();
     pushes.extend(settle(&all, field, &mut trails, &mut cur));
     let mut drops = BTreeMap::new();
     if let Some(ground) = field.ground {
@@ -1489,20 +1490,21 @@ pub fn resolve_tick_full(
             let Some((t, j)) = t.as_ref().and_then(|t| Some((t, t.jump?))) else {
                 continue;
             };
-            if spent[i] < t.cap {
-                continue;
-            }
             let (at, steps) = (cur[i], all[i].steps());
+            // embaixo é abaixo da beira, onde se chega andando do pouso, ou mais do que se desce andando
+            let below = |q: Point| {
+                let down = ground.fall_height(j.foot, q);
+                down > steps.down || (down > 0 && ground.check_climb(steps, &[j.land, q]).is_ok())
+            };
             let fell = if trails[i].back {
                 trails[i].fall
             } else {
-                // empurrada para onde não se vai andando do pouso, continua embaixo se da beira não se desce até lá
-                let low = || ground.fall_height(j.foot, at) > steps.down;
-                let below = at == j.land
-                    || (ground.check_climb(steps, &[j.edge, at]).is_err()
-                        && (ground.check_climb(steps, &[j.land, at]).is_ok() || low()));
+                // quem parou antes do pouso cai se estava em cima e foi posto embaixo, da mesma altura de quem pousou e
+                // terminou no mesmo lugar: outra diria ao grupo quem o barrou (ADR 0018)
+                let left = spent[i] >= t.cap
+                    || (!below(stood[i]) && ground.check_climb(steps, &[stood[i], at]).is_err());
                 // a queda acontece no pouso; o empurrão do assentamento vem depois, e não muda a altura
-                below.then(|| ground.fall_height(j.foot, j.land))
+                (left && below(at)).then(|| ground.fall_height(j.foot, j.land))
             };
             if let Some(height) = fell {
                 let drop = JumpDown {
@@ -2288,6 +2290,22 @@ mod tests {
         };
         // 1,65 m de altura desce até 194 cm andando
         assert_eq!((fell(170), fell(165)), (None, Some(149)));
+        // sobe a rampa e cai do alto dela até a altura de que saiu: não há queda
+        let slope = Slope::Ramp {
+            from: p(0, 50),
+            z_from: 0,
+            to: p(300, 50),
+            z_to: 210,
+        };
+        let poly = vec![p(0, 0), p(300, 0), p(300, 100), p(0, 100)];
+        let hill = Ground::new(vec![GroundLevel::new(poly, slope)]);
+        let over = |x: i32| {
+            let mut t = Trail::new(vec![at(-90), at(x)]);
+            t.back = true;
+            t.moved(&[at(x), at(400)], 170, Some(&hill));
+            t.fall
+        };
+        assert_eq!((over(0), over(10)), (None, Some(7)));
         // sem ter voltado, a queda é a do salto, e não esta
         let mut t = Trail::new(vec![at(-90), at(50)]);
         t.moved(&[at(50), at(250)], 170, Some(&g));
