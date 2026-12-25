@@ -1,5 +1,5 @@
-// A varredura das imagens órfãs do balde `grid-pecas` (`supabase/migracoes/grid-orfas.sql`): as do combate apagado e
-// as que ninguém alcança desde que o Mestre saiu. Roda depois de um combate novo, com a resposta já entregue, e só com o
+// A varredura das imagens órfãs do balde `grid-pecas` (`supabase/migracoes/grid-orfas.sql`): as do combate que não
+// existe mais. Roda depois de um combate novo, com a resposta já entregue, e só com o
 // segredo `MESA_VARREDURA`: apaga arquivo, e não tem volta.
 //
 // O banco decide o que é órfão, e o serviço de arquivos apaga. A falha só vai para o log, e a próxima refaz.

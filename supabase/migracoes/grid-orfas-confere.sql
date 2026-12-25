@@ -15,6 +15,6 @@ select 'grid_imagens_orfas: só o servidor executa',
                         and not has_function_privilege('authenticated', oid, 'execute') from f), false)
 union all
 select 'grid_imagens_orfas: só o balde das peças, 24 horas, e até 100 por vez',
-       coalesce((select prosrc like '%i.bucket_id = ''grid-pecas'' and i.created_at < now() - interval ''24 hours''%'
+       coalesce((select prosrc like '%o.bucket_id = ''grid-pecas'' and o.created_at < now() - interval ''24 hours''%'
                         and prosrc like '%limit least(greatest(coalesce(p_limite, 0), 0), 100)%' from f), false)
 order by 1;
