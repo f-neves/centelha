@@ -7,6 +7,7 @@ use centelha_grid::tick::Order;
 
 use super::{Table, preview_text, refusal_line};
 use crate::combat::{self, order_text};
+use crate::orders::use_text;
 
 impl Table {
     /// O Tick em que a peça entra na luta, se ela ainda não entrou.
@@ -48,6 +49,9 @@ impl Table {
                 }
             }
             (Ok(events), Intent::Order { order, .. }) if ordered(events) => {
+                if let Order::Use { what, path, .. } = order {
+                    return (use_text(*what, path).to_owned(), true);
+                }
                 if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
                     return (order_text(way, *speed), true);
                 }
@@ -78,6 +82,7 @@ mod tests {
     use super::super::tests::{log_through, map, uid};
     use super::super::*;
     use super::*;
+    use centelha_grid::board::TickMore;
     use centelha_grid::clock::MoveRefusal;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
@@ -138,7 +143,7 @@ mod tests {
         );
         assert_eq!(
             order_text(640_000, 250),
-            "O caminho custa 6,40 m de movimento, e neste Tick a peça gasta até 2,50 m. O resto pede outra ordem"
+            "O caminho custa 6,40 m de movimento, e neste Tick a peça gasta até 2,50 m"
         );
         let t = fight();
         assert_eq!(
@@ -149,7 +154,7 @@ mod tests {
                 true
             )
         );
-        assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Ordem para este Tick");
+        assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Clique para dar a ordem");
     }
 
     /// O Tick em que ninguém saiu do lugar: a tela diz só isso, e não por quê (havia ordem que não andou, ou recusada).
@@ -161,6 +166,7 @@ mod tests {
                 positions,
                 refused,
                 drops: Vec::new(),
+                more: TickMore::default(),
             })
         };
         let at = Point::new(100, 100).unwrap();
@@ -177,6 +183,113 @@ mod tests {
             closed(vec![(2, at)], no()),
             "Tick 3 fechado: 1 peça(s) andaram, 1 ordem(ns) recusada(s)."
         );
+    }
+
+    /// As ordens que seguem: uma peça, algumas, muitas, e a que perdeu o alvo. Sem nenhuma (e com a função antiga),
+    /// nada.
+    #[test]
+    fn the_orders_that_go_on_have_their_own_line() {
+        let lines = |going: Vec<Going>| {
+            going_lines(&EventKind::TickClosed {
+                tick: 3,
+                positions: Vec::new(),
+                refused: Vec::new(),
+                drops: Vec::new(),
+                more: TickMore {
+                    going,
+                    ..Default::default()
+                },
+            })
+        };
+        let same = |piece| Going::Same { piece, passed: 0 };
+        assert_eq!(lines(vec![]), [""; 0]);
+        assert_eq!(lines(vec![same(1)]), ["Segue com a ordem: peça 1."]);
+        assert_eq!(
+            lines(vec![same(1), same(3)]),
+            ["Seguem com a ordem: peças 1 e 3."]
+        );
+        let mark = Point::new(300, 310).unwrap();
+        assert_eq!(
+            lines(vec![same(1), Going::ToMark { piece: 3, mark }, same(5)]),
+            [
+                "Seguem com a ordem: peças 1, 3 e 5.",
+                "A peça 3 perdeu o alvo de vista e vai até onde o viu, em (300, 310)."
+            ]
+        );
+        assert_eq!(
+            lines((1..=12).map(same).collect()),
+            ["Seguem com a ordem: peças 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 e 12."]
+        );
+        assert_eq!(
+            lines((1..=13).map(same).collect()),
+            ["Seguem com a ordem: 13 peças."]
+        );
+        let none = EventKind::BumpsOmitted { count: 1 };
+        assert_eq!(going_lines(&none), [""; 0]);
+    }
+
+    /// O que as portas fizeram no Tick: quem chegou, as que mudaram, e os dois avisos que só o Mestre recebe. Sem nada
+    /// (e com a função antiga), nenhuma linha.
+    #[test]
+    fn the_doors_of_the_tick_have_their_lines() {
+        let tick = |more| EventKind::TickClosed {
+            tick: 3,
+            positions: Vec::new(),
+            refused: Vec::new(),
+            drops: Vec::new(),
+            more,
+        };
+        let (open, shut) = (DoorState::Open, DoorState::Closed);
+        let full = tick(TickMore {
+            users: vec![1, 5],
+            doors: vec![(1, shut, false), (2, open, true)],
+            noise: vec![(1, 4)],
+            in_gap: vec![(1, 9)],
+            ..TickMore::default()
+        });
+        assert_eq!(
+            door_lines(&full),
+            [
+                "A peça 1 chegou à porta: a ação começa no Tick seguinte.",
+                "A peça 5 chegou à porta: a ação começa no Tick seguinte.",
+                "Porta do muro 1 fechada.",
+                "Porta do muro 2 aberta, revelada aos jogadores."
+            ]
+        );
+        assert_eq!(
+            door_notices(&full),
+            [
+                (
+                    "Aviso: a peça 4 fechou depressa a porta do muro 1, com barulho. Os jogadores não recebem nada: decida quem ouviu.".to_owned(),
+                    4
+                ),
+                (
+                    "Aviso: a porta do muro 1 se fechou com a peça 9 no vão. Os jogadores não recebem nada: decida o que acontece.".to_owned(),
+                    9
+                )
+            ]
+        );
+        assert!(doors_changed(&full));
+        let users = tick(TickMore {
+            users: vec![1],
+            ..TickMore::default()
+        });
+        let door = EventKind::Door {
+            wall: 1,
+            state: open,
+            revealed: false,
+        };
+        for (k, changed) in [
+            (tick(TickMore::default()), false),
+            (users, false),
+            (door, true),
+            (EventKind::Reverted { seq: 3 }, true),
+            (EventKind::Removed { piece: 1 }, false),
+        ] {
+            assert_eq!(doors_changed(&k), changed, "{k:?}");
+            assert_eq!(door_notices(&k), []);
+        }
+        assert_eq!(door_lines(&tick(TickMore::default())), [""; 0]);
     }
 
     #[test]

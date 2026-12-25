@@ -92,7 +92,8 @@
 //                   destaque no mapa e o Esc que o tira; o Desfazer que diz a consequência e a causa, e a recusa de
 //                   desfazer a causa antes ("desfaça antes: ...");
 //   esbarrões       um Tick com quatro esbarrões: uma linha por peça de jogador, e uma só para as do Mestre, que abre no
-//                   clique e no teclado, sem mandar nada à mesa, e continua aberta quando o registro cresce;
+//                   clique e no teclado, sem mandar nada à mesa, e continua aberta quando o registro cresce; no Tick seguinte, os
+//                   mesmos esbarrões tomam o lugar das linhas de antes, com a conta, e o aviso da anotação não se repete;
 //   rede anotação   a função recebe o texto, o combate, a peça e o token; a rede que cai manda de novo; a anotação
 //                   de outra tela aparece ao abrir o painel; a resposta com `avisos: null` mostra o aviso discreto, e
 //                   a conferência seguinte pede de antes do esbarrão e traz o aviso, sem repetir evento; o esbarrão
@@ -115,7 +116,7 @@
 //                   a régua da ordem diz quanto a peça anda neste Tick; o Tick sem ordens diz isso; soltar a peça pelo Esc
 //                   (também com o foco numa caixa de marcar da barra, onde ele se perdia), pelo clique nela, pelo botão da
 //                   direita, pelo clique fora do tabuleiro e pelo botão; a porta sob o ponteiro diz o que o clique faz, e o
-//                   "Porta pelo Mestre" a abre com uma peça longe escolhida; recarregar a página mantém a câmera.
+//                   "Porta pelo Mestre" a abre com uma peça longe escolhida; a ordem aparece na peça, com o botão que a cancela; recarregar a página mantém a câmera.
 //
 //   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
 //                   a régua digitada, a recusa, desistir, a arma lembrada, a Corrida, e o Tick que se fecha com gente livre;
@@ -151,7 +152,7 @@ const STEPS = readdirSync(FIXTURES).filter((n) => n.endsWith('.json')).sort().ma
 const LANES = [
   { v: 1, tipo: 'reposicionar', peca: 1, destino: [560, 450] },
   { v: 1, tipo: 'reposicionar', peca: 2, destino: [560, 600] },
-  ...[[8, 1, [560, 750]], [9, 1, [560, 900]], [10, 1, [680, 450]], [12, 1, [680, 600]], [13, 0, [680, 750]], [14, 0, [680, 900]]].map(([peca, lado, pos]) => {
+  ...[[8, 1, [560, 750]], [9, 1, [560, 900]], [10, 1, [698, 450]], [12, 1, [698, 600]], [13, 0, [698, 750]], [14, 0, [698, 900]]].map(([peca, lado, pos]) => {
     const corpo = { ...STEPS[4].intencao.corpo, pos, lado };
     return peca > 9 ? { v: 2, tipo: 'por_escondida', peca, corpo } : { v: 1, tipo: 'por', peca, corpo };
   }),
@@ -169,6 +170,9 @@ function hashAt(n) {
 /** As entradas do pacote publicado: a sessão e a rede simuladas. As outras abrem um combate de teste, com o pacote de prova. */
 /** O que se diz quando a mesa manda algo que a página não conhece; no aviso, o botão vem junto. */
 const OLD_PAGE = 'Esta página é mais antiga que a mesa: recarregue para continuar.';
+/** O que o aviso acrescenta quando volta logo depois de recarregar. */
+const AGAIN = ' Se o aviso voltar, espere alguns minutos e recarregue de novo.';
+const APART = 'O estado da tela não bate com o do servidor: recarregue a página.';
 const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
 /** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
 export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
@@ -176,6 +180,10 @@ export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\
 /** A dica do caminho por pontos, que o registro diz uma vez, na primeira peça escolhida. Só a prova `caminho` a confere: as outras contam as linhas do combate. */
 const HOW = 'Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.';
 const STATE = `(window.centelhaMesa ? ((s) => ({ ...s, registro: s.registro.filter((l) => l !== ${JSON.stringify(HOW)}) }))(JSON.parse(window.centelhaMesa.estado())) : null)`;
+
+// as linhas que os eventos põem no registro: uma por evento, e no Tick a das ordens que seguem, com uma por alvo
+// perdido de vista
+const linesOf = (events) => events.reduce((n, e) => n + 1 + (e.seguem ? 1 + e.seguem.filter((g) => g.length === 3).length : 0), 0);
 
 export async function checkCombatPart(env, rel, ctx, viewer) {
   try {
@@ -285,8 +293,29 @@ async function runCombatPart(env, rel, ctx, viewer) {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await frame(page);
   };
+  // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar: ele já se
+  // perdeu duas vezes no CI ("escolheu null"), sem causa achada
+  const watchPointer = (page) => ev(page, `(() => {
+    if (window.__ponteiro) { window.__ponteiro.length = 0; return true; }
+    const seen = window.__ponteiro = [];
+    const add = (...x) => { seen.push([Math.round(performance.now()), ...x]); if (seen.length > 60) seen.shift(); };
+    const c = document.getElementById('mesa-tela');
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave', 'pointermove', 'lostpointercapture']) {
+      c.addEventListener(t, (e) => add(t, e.pointerId, e.button, e.clientX, e.clientY, e.offsetX, e.offsetY), true);
+    }
+    let was = '';
+    const look = () => {
+      const b = c.getBoundingClientRect();
+      const now = JSON.stringify([b.x, b.y, b.width, b.height, c.width, c.height]);
+      if (now !== was) { was = now; add('tabuleiro', now); }
+      requestAnimationFrame(look);
+    };
+    look();
+    return true;
+  })()`);
   // escolhe a peça `id` pelo clique no cartão dela
   const choose = async (page, id) => {
+    await watchPointer(page);
     let s = await ev(page, STATE);
     if (s.escolhida === id) return true;
     if (s.escolhida !== null) await escape(page);
@@ -304,7 +333,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
     await tap(page, at);
     s = await ev(page, STATE);
-    if (s.escolhida !== id) { problem(`o clique na peça ${id} escolheu ${s.escolhida}`); return false; }
+    if (s.escolhida !== id) { 
+      const over = await ev(page, `(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); return e && (e.id || e.className || e.tagName); })()`);
+      problem(`o clique na peça ${id} escolheu ${s.escolhida} (sob o ponteiro: ${s.sob}; armado: ${s.armado}; no ponto ${at.x}, ${at.y}: ${over}; o que o tabuleiro recebeu: ${JSON.stringify(await ev(page, 'window.__ponteiro'))})`);
+      return false;
+    }
     if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
     return true;
   };
@@ -346,7 +379,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
       if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
       if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-      if (s.registro.length !== before.registro.length + fix.resposta.eventos.length) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
+      if (s.registro.length !== before.registro.length + linesOf(fix.resposta.eventos)) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
     } else {
       if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
       const want = `Recusado: ${fix.resposta.frase}.`;
@@ -375,6 +408,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(onlyFixture, "(() => { const e = document.getElementById('mesa-aviso'); return !!e && e.textContent === 'Combate não informado.'; })()"))) problem(`o publicado só com o ?fixture=: o aviso é ${JSON.stringify(await notice(onlyFixture))}`);
     if (fixturesAsked.length) problem(`o publicado pediu os combates de teste: ${JSON.stringify(fixturesAsked)}`);
     const pkgs = [...new Set(wasmAsked)].sort();
+    // a cola e o WebAssembly pedidos com a versão do conteúdo: o navegador não usa o pacote de antes da publicação
+    const versions = await noFixture.eval("performance.getEntriesByType('resource').map((r) => r.name.match(/centelha_mesa_combate(?:\\.js|_bg\\.wasm)(.*)$/)?.[1]).filter((v) => v !== undefined)");
+    if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_combate_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}; esperado o comum e o do combate`);
     return 'os avisos do pacote publicado';
   }
@@ -967,6 +1003,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (!reply.eventos) problem(`a mesa recusou ${JSON.stringify(intent)}: ${JSON.stringify(reply)}`);
     };
     for (const i of LANES) await send(i);
+    // a escondida do primeiro corredor tem anotação: o aviso dela sai uma vez, e não a cada Tick
+    if (!(await choose(page, 10))) return '';
+    await press(page, 'mesa-anotar');
+    await typeNote(page, 'ataca');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a da 10', { estado: 'Peça 10: anotação gravada.' });
     const before = await ev(page, STATE);
     const drawn = (await logRows(page)).length;
     await press(page, 'mesa-tick');
@@ -980,8 +1022,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const inside = [[8, 13], [9, 14]].map(([a, b]) => `A peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`);
     const want = [
       { t: 'Tick 5 fechado: 4 peça(s) andaram.', porCausa: false, aviso: false },
-      ...[[1, 10], [2, 12]].map(([a, b]) => because(`a peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`)),
+      because(`a peça 1 esbarrou na peça 10 e parou em (${stop(1)}).`),
+      { t: 'Aviso: a peça 1 esbarrou em Peça 10 · escondida: ataca', porCausa: false, aviso: true },
+      because(`a peça 2 esbarrou na peça 12 e parou em (${stop(2)}).`),
       because(`peças do Mestre esbarraram 2 vezes no que o grupo não via.${inside.join('')}`),
+      { t: 'Seguem com a ordem: peças 1, 2, 8 e 9.', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`o registro do Tick: ${JSON.stringify(rows)}`);
     // a linha das peças do Mestre começa fechada, e abre no clique e no teclado
@@ -1000,8 +1045,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-desfazer');
     await settle(page);
     await is('depois do Desfazer', true);
-    if ((await logRows(page)).length !== drawn + 5) problem('o Desfazer não pôs uma linha só no registro');
-    return `quatro esbarrões em três linhas, do passo ${model.seq}`;
+    if ((await logRows(page)).length !== drawn + want.length + 1) problem('o Desfazer não pôs uma linha só no registro');
+    // o Tick inteiro desfeito e fechado de novo, e mais um: as quatro insistem, e as linhas iguais viram as do último Tick
+    for (let i = 0; i < 4; i += 1) { await press(page, 'mesa-desfazer'); await settle(page); }
+    await press(page, 'mesa-tick');
+    await settle(page);
+    await ev(page, "[...document.querySelectorAll('#mesa-registro > details > summary')].at(-1).click()");
+    for (const i of LANES.slice(-4)) await send(i);
+    const one = await logRows(page);
+    const folds = (rows) => rows.filter((r) => r.t.includes('peças do Mestre esbarraram')).length;
+    await press(page, 'mesa-tick');
+    await settle(page);
+    const two = await logRows(page);
+    const again = (r) => ({ ...r, t: r.t.replace(/(\)|via)\./, '$1, pelo 2º Tick seguido.') });
+    const last = [{ t: 'Tick 6 fechado: nenhuma peça andou.', porCausa: false, aviso: false }, ...want.filter((r) => r.porCausa).map(again)];
+    if (JSON.stringify(two.slice(-4)) !== JSON.stringify(last)) problem(`o Tick repetido: ${JSON.stringify(two.slice(-4))}`);
+    // entraram quatro linhas e saíram as três iguais, com a aberta ainda aberta
+    if (two.length !== one.length + 1 || folds(two) !== folds(one)) problem(`o registro foi de ${one.length} a ${two.length} linhas`);
+    if (!(await ev(page, "[...document.querySelectorAll('#mesa-registro > details')].at(-1).open"))) problem('a linha aberta fechou ao se juntar com a do Tick seguinte');
+    await marked(page, 'o aviso calado', [1, 10]);
+    return `quatro esbarrões em três linhas, em dois Ticks, do passo ${model.seq}`;
   }
 
   if (viewer === 'anotação') {
@@ -1074,11 +1137,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let s = await ev(page, STATE);
     const reply = JSON.parse(s.respostas.at(-1));
     if (JSON.stringify(reply.avisos) !== JSON.stringify([{ seq: 33, peca: 8, texto: eight }])) problem(`os avisos da resposta: ${JSON.stringify(reply.avisos)}`);
-    rows = (await logRows(page)).slice(-3);
+    rows = (await logRows(page)).slice(-4);
     const wantTick = [
-      { t: 'Tick 2 fechado: 1 peça(s) andaram.', porCausa: false, aviso: false },
+      { t: 'Tick 2 fechado: 2 peça(s) andaram.', porCausa: false, aviso: false },
       { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (365, 300).', porCausa: true, aviso: false },
       { t: `Aviso: a peça 1 esbarrou em Peça 8 · escondida: ${eight}`, porCausa: false, aviso: true },
+      { t: 'Segue com a ordem: peça 1.', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com o esbarrão: ${JSON.stringify(rows)}`);
     if (await ev(page, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem('a anotação virou HTML no registro');
@@ -1265,7 +1329,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     r = await ruler(1, -120);
     if (!/^O caminho custa 1,\d\d m de movimento: pode chegar neste Tick, se nada barrar$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem curta: ${JSON.stringify(r?.previa)}`);
     r = await ruler(1, -340, 100);
-    if (!/^O caminho custa \d,\d\d m de movimento, e neste Tick a peça gasta até 2,50 m\. O resto pede outra ordem$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
+    if (!/^O caminho custa \d,\d\d m de movimento, e neste Tick a peça gasta até 2,50 m$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
     // a porta 4 (a janela do canto) e a 1: longe para a peça, e o Mestre abre
     const door = await point(page, 'centelhaMesa.muro(4)');
     let h = await hover(page, door);
@@ -1279,11 +1343,83 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).peca !== null || !s.portas.find((d) => d.muro === 4)?.aberta || s.armado !== null || s.escolhida !== 1) problem(`a porta aberta pelo Mestre: ${s.intencoes.at(-1)}, ${JSON.stringify(s.portas)}, armado ${s.armado}, escolhida ${s.escolhida}`);
-    // o Tick sem ordem nenhuma
+    // a ordem dada aparece na peça, e o botão dela a cancela
+    r = await ruler(1, -120);
+    if (!r) return '';
+    await tap(page, r.at);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (JSON.stringify(s.ordens) !== '[1]') problem(`a ordem na tela: ${JSON.stringify(s.ordens)}`);
+    await frame(page);
+    // o botão só aparece na peça escolhida, sob o ponteiro ou com o foco do teclado, e não some no caminho até ele
+    const stopAt = () => ev(page, `(() => { const b = document.querySelector('[data-parar="1"]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b && getComputedStyle(b.parentElement).opacity === '1' ? { x, y } : null; })()`);
+    if (!(await stopAt())) problem('escolhida: o botão de parar não está à mão');
+    await escape(page);
+    await away(page);
+    await frame(page);
+    if (await stopAt()) problem('o botão de parar aparece numa peça que ninguém usa');
+    if (!(await ev(page, "document.querySelector('.mesa-pendentes polyline').getAttribute('points')"))) problem('a linha da ordem sumiu com o botão');
+    await ev(page, "document.querySelector('[data-parar=\"1\"]').focus()");
+    await frame(page);
+    if (!(await stopAt())) problem('com o foco do teclado, o botão de parar não aparece');
+    await ev(page, 'document.activeElement.blur()');
+    await frame(page);
+    if (await stopAt()) problem('sem o foco, o botão de parar não some');
+    const card = await point(page, 'centelhaMesa.peca(1)');
+    if ((await hover(page, card)).sob !== 1) problem('o ponteiro não achou a peça 1');
+    const stop = await stopAt();
+    if (!stop) { problem('sob o ponteiro, o botão de parar não aparece'); return ''; }
+    for (let k = 1; k <= 12; k++) {
+      await hover(page, { x: card.x + (stop.x - card.x) * k / 12, y: card.y + (stop.y - card.y) * k / 12 });
+      if (!(await stopAt())) { problem(`o botão de parar sumiu a ${k}/12 do caminho até ele`); return ''; }
+    }
+    await away(page);
+    await frame(page);
+    if (await stopAt()) problem('sem o ponteiro, o botão de parar não some');
+    if (!(await choose(page, 1))) return '';
+    await away(page);
+    await frame(page);
+    await tap(page, (await stopAt()) ?? stop);
+    await settle(page);
+    s = await ev(page, STATE);
+    if (JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0 || s.ordens.length || s.registro.at(-1) !== 'Peça 1 parada: não tem mais ordem.' || s.escolhida !== 1) problem(`parar a peça: ${JSON.stringify([s.intencoes.at(-1), s.ordens, s.registro.at(-1), s.escolhida])}`);
+    // parar pelo teclado leva o foco ao tabuleiro, sem rolar a página
+    r = await ruler(1, -120);
+    if (!r) return '';
+    await tap(page, r.at);
+    await settle(page);
+    await away(page);
+    await frame(page);
+    // o foco que o mouse deixa no botão, ao apertar nele e soltar fora, não o mantém à mostra
+    const held = await stopAt();
+    if (!held) { problem('com a ordem nova, o botão de parar não está à mão'); return ''; }
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: held.x, y: held.y, button: 'left', clickCount: 1, buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2, button: 'left', buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 2, y: 2, button: 'left', clickCount: 1, buttons: 0 });
+    if (!(await ev(page, "document.activeElement?.getAttribute('data-parar') === '1'"))) problem('o mouse não deixou o foco no botão de parar');
+    await ev(page, "document.getElementById('mesa-soltar').click()");
+    await frame(page);
+    if ((await ev(page, STATE)).escolhida !== null) problem('a peça continua escolhida');
+    if (await stopAt()) problem('o foco deixado pelo mouse mantém o botão de parar à mostra');
+    await ev(page, "document.activeElement.blur()");
+    await ev(page, "document.querySelector('[data-parar=\"1\"]').focus()");
+    const scroll = await ev(page, 'scrollY');
+    await ev(page, "document.activeElement.click()");
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.ordens.length || JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0) problem(`parar pelo teclado: ${JSON.stringify([s.intencoes.at(-1), s.ordens])}`);
+    if (!(await ev(page, "document.activeElement?.tagName === 'CANVAS'"))) problem(`depois de parar pelo teclado, o foco está em ${await ev(page, 'document.activeElement?.outerHTML.slice(0, 80)')}`);
+    if ((await ev(page, 'scrollY')) !== scroll) problem('parar pelo teclado rolou a página');
+    // o Tick em que a única ordem é a de parar
     await press(page, 'mesa-tick');
     await settle(page);
     s = await ev(page, STATE);
-    if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça andou.') problem(`o Tick com a ordem de parar: ${JSON.stringify(s.registro.at(-1))}`);
+    // e o Tick sem ordem nenhuma
+    await press(page, 'mesa-tick');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.registro.at(-1) !== 'Tick 2 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
     // a câmera: gira, aproxima com a roda, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
     const start = JSON.parse(await where());
@@ -1351,16 +1487,27 @@ async function runCombatPart(env, rel, ctx, viewer) {
   // outra tela fez o passo `n`: o que chega pelo canal (ou pelo pulso) tem de levar a tela ao hash da fixture
   const arrives = async (page, n, why, ms = 10000, { lines = true } = {}) => {
     const before = await ev(page, STATE);
-    const events = STEPS[n].resposta.eventos.length;
+    const events = linesOf(STEPS[n].resposta.eventos);
     mock.external(n);
     const ok = await until(page, `(() => { const s = ${STATE}; return !!s && s.hash === ${JSON.stringify(hashAt(n))} && !s.esperando && !s.animando; })()`, ms);
     const s = await ev(page, STATE);
     if (!ok) { problem(`${why}: a tela não chegou ao hash ${hashAt(n)} (está em ${s.hash}, evento ${s.seq})`); return s; }
     if (s.hashRefeito !== s.hash) problem(`${why}: o replay da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-    if (lines && s.registro.length !== before.registro.length + events) problem(`${why}: o registro ganhou ${s.registro.length - before.registro.length} linhas para ${events} eventos`);
+    if (lines && s.registro.length !== before.registro.length + events) problem(`${why}: o registro ganhou ${s.registro.length - before.registro.length} linhas, e eram ${events}`);
     if (s.seq !== mock.seq) problem(`${why}: a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
     if (s.foraDePasso) problem(`${why}: a tela diz que saiu do passo do servidor`);
     return s;
+  };
+
+  /** Depois do aviso nenhum gesto sai: nem pedido ao servidor, nem intenção na tela, e o registro repete a frase. */
+  const stopped = async (page, why, phrase) => {
+    const [calls, notes, was] = [mock.calls.length, mock.noteCalls.length + mock.nameCalls, await ev(page, STATE)];
+    await press(page, 'mesa-tick');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[16].intencao))})`);
+    await sleep(600);
+    const s = await ev(page, STATE);
+    if (mock.calls.length !== calls || mock.noteCalls.length + mock.nameCalls !== notes || s.intencoes.length !== was.intencoes.length) problem(`${why}: saiu pedido depois do aviso (${mock.calls.length - calls} na mesa, ${s.intencoes.length - was.intencoes.length} na tela)`);
+    if (s.registro.length !== was.registro.length + 2 || s.registro.at(-1) !== phrase) problem(`${why}: o gesto barrado diz ${JSON.stringify(s.registro.slice(-2))}`);
   };
 
   if (viewer === 'rede') {
@@ -1502,7 +1649,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     let s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).avisos !== null) problem('a resposta da prova não veio com avisos: null');
-    if (s.registro.length !== lines + 2 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
+    if (s.registro.length !== lines + 3 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
     await noteIs(page, 'o aviso de que os avisos não se leram', { avisos: true });
     await marked(page, 'sem o aviso lido', []);
     const line = `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${text}`;
@@ -1511,7 +1658,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'os avisos lidos', { avisos: false });
     if (mock.reads.at(-1) !== 'eventos:30') problem(`a conferência não pediu de antes do esbarrão: ${JSON.stringify(mock.reads)}`);
     s = await ev(page, STATE);
-    if (s.registro.length !== lines + 3 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
+    if (s.registro.length !== lines + 4 || s.hash !== hashAt(47) || s.hashRefeito !== s.hash || s.seq !== mock.seq) problem(`depois do aviso: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}, evento ${s.seq}`);
     await marked(page, 'o destaque da conferência', [1, 7]);
     await noHtml(page, 'o aviso da conferência');
     // lido o aviso, a conferência volta a pedir só o que falta
@@ -1525,7 +1672,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!two) return '';
     mock.noteElsewhere(7, text);
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
-    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).', line])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
+    if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).', line, 'Segue com a ordem: peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
@@ -1796,6 +1943,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (s.foraDePasso !== true || s.registro.at(-1) !== 'O estado da tela não bate com o do servidor: recarregue a página.') problem(`o hash errado: fora de passo ${s.foraDePasso}, registro ${JSON.stringify(s.registro.at(-1))}`);
+    if ((await notice(page)) !== `${APART}Recarregar`) problem(`o hash errado: o aviso é ${JSON.stringify(await notice(page))}`);
+    await stopped(page, 'o hash errado', APART);
     await away(page);
     return `${mock.beats} sinais, ${mock.joins.length} entradas`;
   }
@@ -1829,15 +1978,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (await ev(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto')")) problem(`${why}: a tela abriu assim mesmo`);
       if (mock.joins.length) problem(`${why}: o canal foi aberto`);
     };
-    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
+    await wrong('o hash que não bate', 13, { hash: '0000000000000000' }, `${APART}Recarregar`);
     await wrong('o sistema desconhecido', 13, { system: 'xadrez' }, `${OLD_PAGE}Recarregar`);
-    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, 'O combate não abriu: o estado refeito pela tela não bate com o que o servidor guardou.');
+    await wrong('o sistema simplificado, com o hash do combate de outro sistema', 0, { system: 'simplificado' }, `${APART}Recarregar`);
     return 'não abre';
   }
 
   if (viewer === 'rede página antiga') {
     const old = "(() => { const e = document.getElementById('mesa-aviso'); return !!e && !e.hidden && e.hasAttribute('data-antiga') ? e.textContent : null; })()";
-    const told = async (page, why) => { if (!(await until(page, `${old} === ${JSON.stringify(`${OLD_PAGE}Recarregar`)}`, 10000))) problem(`${why}: o aviso é ${JSON.stringify(await notice(page))}`); };
+    const told = async (page, why, more = '') => { if (!(await until(page, `${old} === ${JSON.stringify(`${OLD_PAGE}${more}Recarregar`)}`, 10000))) problem(`${why}: o aviso é ${JSON.stringify(await notice(page))}`); };
     // ao abrir: o histórico traz o evento que a página não tem, e o botão recarrega
     mock = fakeMesa.combat(NET_ID, 13);
     mock.newer();
@@ -1848,6 +1997,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (opened() !== 1) problem(`ao abrir: ${opened()} leituras`);
     await ev(page, "document.querySelector('#mesa-aviso button').click()");
     if (!(await wait(() => opened() === 2))) problem('o botão não recarregou a página');
+    await told(page, 'depois de recarregar', AGAIN);
     await away(page);
     // pelo canal, com o combate aberto: o aviso não tira o tabuleiro do lugar, e o registro diz uma vez só, com o pulso
     page = await openNet(13, { fast: true });
@@ -1861,6 +2011,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let s = await ev(page, STATE);
     if (s.registro.filter((l) => l === OLD_PAGE).length !== 1 || s.registro.some((l) => /perdeu eventos|não abriu/.test(l))) problem(`pelo canal: o registro termina em ${JSON.stringify(s.registro.slice(-3))}`);
     if (s.hash !== hash) problem('pelo canal: o estado da tela mudou');
+    await stopped(page, 'pelo canal', OLD_PAGE);
     if ((await at()) !== was) problem(`pelo canal: o aviso tirou o tabuleiro do lugar, de ${was} para ${await at()}`);
     // no telefone, o aviso cabe na janela
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
@@ -1883,8 +2034,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     const now = s.pecas.find((p) => p.id === 3);
-    if (s.registro.at(-1) !== OLD_PAGE || s.registro.some((l) => l.startsWith('Sem resposta'))) problem(`na resposta: o registro termina em ${JSON.stringify(s.registro.slice(-2))}`);
+    if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify([OLD_PAGE, 'A última jogada talvez tenha entrado: confira antes de repetir.']) || s.registro.some((l) => l.startsWith('Sem resposta'))) problem(`na resposta: o registro termina em ${JSON.stringify(s.registro.slice(-2))}`);
     if (JSON.stringify(now.pos) !== JSON.stringify(before.pos) || s.esperando) problem(`na resposta: a peça 3 está em ${now.pos}, esperando: ${s.esperando}`);
+    // o mesmo clique de novo: a intenção de antes pode ter valido, e outra a repetiria
+    const gone = mock.calls.length;
+    await tap(page, spot);
+    await sleep(300);
+    if (mock.calls.length !== gone) problem(`na resposta: o clique repetido mandou ${mock.calls.length - gone} pedidos`);
+    await stopped(page, 'na resposta', OLD_PAGE);
     await away(page);
     return 'ao abrir, pelo canal e na resposta';
   }
@@ -1929,6 +2086,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const second = await gesture('a rede que cai duas vezes', 'Sem resposta da mesa: sem conexão com a mesa.', ['network', 'network']);
     if (await ev(page, "document.getElementById('mesa-aviso').hasAttribute('data-antiga')")) problem('a rede que cai disse que a página é antiga');
     if (second.length !== 2 || second[0].id !== second[1].id) problem(`a rede que cai: ${JSON.stringify(second.map((c) => [c.id, c.fault]))}`);
+    // o Parar no Golpe com a função antiga, que o recusa: é um aviso no registro, e a mesa segue
+    await away(page);
+    const calm = await ev(page, STATE);
+    mock.failNext('golpe');
+    await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'ordem', peca: 3, ordem: { tipo: 'caminho', pontos: [], passo: 0, salto: false } }))})`);
+    await settle(page);
+    const free = await ev(page, STATE);
+    if (free.registro.at(-1) !== 'Recusado: no Tick do Golpe não se anda.' || free.esperando || free.hash !== calm.hash || free.seq !== calm.seq) problem(`o Parar recusado: ${JSON.stringify([free.registro.at(-1), free.esperando])}`);
+    if (!(await choose(page, 3))) return '';
+    await gesture('o gesto depois do Parar recusado', 'Sem resposta da mesa: a sessão acabou ou não vale mais, entre de novo.', ['401']);
     await away(page);
     return `${mock.calls.length} chamadas, a peça voltou`;
   }

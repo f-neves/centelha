@@ -23,8 +23,8 @@ use std::fmt;
 
 use crate::clock::{ById, Clock, DeclareKey, Mode, Pace};
 use crate::codec::{CodecError, Reader, Writer};
-use crate::door::Doors;
-use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX};
+use crate::door::{DoorUse, Doors};
+use crate::geometry::{Dir, Point, RADIUS_MAX, REACH_MAX, Shape};
 use crate::ground::Support;
 use crate::hash::{Canonical, hash_bytes};
 use crate::map::{MAX_BYTES, Map};
@@ -38,9 +38,11 @@ pub mod view;
 pub mod wire;
 
 pub use intent::{
-    ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role,
-    apply, replay, undo, validate,
+    ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent, ROUTE_MAX, Refusal,
+    Role, Stretch, TICK_PATHS_MAX, TickMore, apply, reaches_door, replay, stretch, undo, validate,
 };
+
+pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 
 /// A marca do começo do instantâneo.
 const MAGIC: &[u8; 3] = b"CGB";
@@ -103,11 +105,14 @@ pub struct Piece {
     pub pace: Pace,
     /// As chaves da ordem de declaração; `None` para quem não tem.
     pub key: Option<DeclareKey>,
+    /// O enxame: o raio do indivíduo, de 1 ao raio da base. `None` na peça comum. A peça
+    /// passa por muro, porta e terreno, vê e é vista com ele, e não barra nem é barrada por outra peça.
+    pub swarm: Option<i32>,
 }
 
 impl Piece {
     /// As medidas estão nos limites do instantâneo: o raio de 1 a `RADIUS_MAX`, o alcance de 0 a `REACH_MAX`, a
-    /// altura de 1 a `REACH_MAX` e cada passo de 0 a `REACH_MAX`.
+    /// altura de 1 a `REACH_MAX`, cada passo de 0 a `REACH_MAX` e o raio do indivíduo do enxame de 1 ao da base.
     pub fn is_valid(&self) -> bool {
         (1..=RADIUS_MAX).contains(&self.radius)
             && (0..=REACH_MAX).contains(&self.reach)
@@ -115,6 +120,23 @@ impl Piece {
             && [self.pace.movement_cm, self.pace.dash_cm, self.pace.run_cm]
                 .iter()
                 .all(|v| (0..=REACH_MAX).contains(v))
+            && self.swarm.is_none_or(|r| (1..=self.radius).contains(&r))
+    }
+
+    /// O byte do "de pé" no hash e no instantâneo: 1 de pé, e mais 2 no enxame, que traz o raio do indivíduo logo
+    /// depois. A peça comum grava os mesmos bytes de antes do enxame.
+    fn stance(&self) -> u8 {
+        u8::from(self.standing) + 2 * u8::from(self.swarm.is_some())
+    }
+
+    /// O raio com que a peça passa, vê e é vista: o do indivíduo no enxame, o da base nas outras.
+    pub(crate) fn pass_radius(&self) -> i32 {
+        self.swarm.unwrap_or(self.radius)
+    }
+
+    /// Se a peça `other` barra esta: a outra de pé, e nenhuma das duas é enxame.
+    pub(crate) fn blocked_by(&self, other: &Self) -> bool {
+        self.swarm.is_none() && other.body().solid()
     }
 
     /// O corpo da peça para o Tick.
@@ -128,6 +150,7 @@ impl Piece {
             reach: self.reach,
             height: self.height,
             support: self.support,
+            swarm: self.swarm,
         }
     }
 
@@ -138,8 +161,11 @@ impl Piece {
             .i32(self.radius)
             .i32(dx)
             .i32(dy)
-            .u8(u8::from(self.standing))
-            .u32(self.side)
+            .u8(self.stance());
+        if let Some(r) = self.swarm {
+            c.i32(r);
+        }
+        c.u32(self.side)
             .u32(self.overhead_lift)
             .i32(self.reach)
             .i32(self.height)
@@ -170,8 +196,11 @@ impl Piece {
             .i(i64::from(self.radius))
             .i(i64::from(dx))
             .i(i64::from(dy))
-            .byte(u8::from(self.standing))
-            .u(u64::from(self.side))
+            .byte(self.stance());
+        if let Some(r) = self.swarm {
+            w.i(i64::from(r));
+        }
+        w.u(u64::from(self.side))
             .u(u64::from(self.overhead_lift))
             .i(i64::from(self.reach))
             .i(i64::from(self.height))
@@ -211,7 +240,16 @@ impl Piece {
         if facing.components() != (dx, dy) {
             return Err(BoardError::Invalid);
         }
-        let standing = flag(r)?;
+        let stance = r.byte()?;
+        if stance > 3 {
+            return Err(BoardError::Invalid);
+        }
+        let standing = stance % 2 == 1;
+        let swarm = if stance >= 2 {
+            Some(within(r.i32()?, 1, radius)?)
+        } else {
+            None
+        };
         let side = r.u32()?;
         let overhead_lift = r.u32()?;
         let reach = within(r.i32()?, 0, REACH_MAX)?;
@@ -256,6 +294,7 @@ impl Piece {
             owner,
             pace,
             key,
+            swarm,
         })
     }
 }
@@ -287,6 +326,28 @@ pub(crate) fn write_order(o: &Order, c: &mut Canonical) {
         Order::Follow { target, speed } => {
             c.u8(3).u32(*target).i32(*speed);
         }
+        Order::Use {
+            wall,
+            what,
+            path,
+            speed,
+        } => {
+            c.u8(4)
+                .u32(u32::try_from(*wall).unwrap_or(u32::MAX))
+                .u8(what.byte())
+                .u32(u32::try_from(path.len()).unwrap_or(u32::MAX));
+            for q in path {
+                c.i32(q.x()).i32(q.y());
+            }
+            c.i32(*speed);
+        }
+    }
+}
+
+fn encode_path(path: &[Point], w: &mut Writer) {
+    w.len(path.len());
+    for q in path {
+        w.i(i64::from(q.x())).i(i64::from(q.y()));
     }
 }
 
@@ -301,10 +362,8 @@ fn encode_order(o: &Order, w: &mut Writer) {
                 .byte(u8::from(*jump));
         }
         Order::GoAlong { path, speed, jump } => {
-            w.byte(1).len(path.len());
-            for q in path {
-                w.i(i64::from(q.x())).i(i64::from(q.y()));
-            }
+            w.byte(1);
+            encode_path(path, w);
             w.i(i64::from(*speed)).byte(u8::from(*jump));
         }
         Order::Approach {
@@ -320,6 +379,16 @@ fn encode_order(o: &Order, w: &mut Writer) {
         Order::Follow { target, speed } => {
             w.byte(3).u(u64::from(*target)).i(i64::from(*speed));
         }
+        Order::Use {
+            wall,
+            what,
+            path,
+            speed,
+        } => {
+            w.byte(4).len(*wall).byte(what.byte());
+            encode_path(path, w);
+            w.i(i64::from(*speed));
+        }
     }
 }
 
@@ -327,24 +396,21 @@ fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
     let point = |r: &mut Reader<'_>| -> Result<Point, BoardError> {
         Point::new(r.i32()?, r.i32()?).map_err(|_| BoardError::Invalid)
     };
+    let points = |r: &mut Reader<'_>| -> Result<Vec<Point>, BoardError> {
+        let n = len_max(r, 2, ROUTE_MAX)?;
+        (0..n).map(|_| point(r)).collect()
+    };
     Ok(match r.byte()? {
         0 => Order::GoTo {
             dest: point(r)?,
             speed: r.i32()?,
             jump: flag(r)?,
         },
-        1 => {
-            let n = len_max(r, 2, ROUTE_MAX)?;
-            let mut path = Vec::new();
-            for _ in 0..n {
-                path.push(point(r)?);
-            }
-            Order::GoAlong {
-                path,
-                speed: r.i32()?,
-                jump: flag(r)?,
-            }
-        }
+        1 => Order::GoAlong {
+            path: points(r)?,
+            speed: r.i32()?,
+            jump: flag(r)?,
+        },
         2 => Order::Approach {
             target: r.u32()?,
             speed: r.i32()?,
@@ -352,6 +418,12 @@ fn decode_order(r: &mut Reader<'_>) -> Result<Order, BoardError> {
         },
         3 => Order::Follow {
             target: r.u32()?,
+            speed: r.i32()?,
+        },
+        4 => Order::Use {
+            wall: usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?,
+            what: DoorUse::from_byte(r.byte()?).ok_or(BoardError::Invalid)?,
+            path: points(r)?,
             speed: r.i32()?,
         },
         _ => return Err(BoardError::Invalid),
@@ -550,6 +622,19 @@ impl Board {
         &self.pieces
     }
 
+    /// O espaço que cada enxame ocupa agora, em ordem: o número dele e as peças cuja base a dele invade, de pé ou
+    /// caídas, outros enxames inclusive. É só a medida: encostar não conta, e ela não olha muro nem quem vê quem.
+    pub fn swarms_over(&self) -> Vec<(u32, Vec<u32>)> {
+        let shape = |p: &Piece| Shape::circle(p.pos, p.radius).ok();
+        let under = |id: u32, me: Option<Shape>| {
+            let over = |q: &Piece| matches!((me, shape(q)), (Some(a), Some(b)) if a.overlaps(b));
+            let others = self.pieces.iter().filter(|&(&q, _)| q != id);
+            others.filter(|(_, q)| over(q)).map(|(&q, _)| q).collect()
+        };
+        let swarms = self.pieces.iter().filter(|(_, p)| p.swarm.is_some());
+        swarms.map(|(&id, p)| (id, under(id, shape(p)))).collect()
+    }
+
     /// As ordens do Tick que ainda não fechou (ADR 0017, fatia 3), pela peça.
     pub fn orders(&self) -> &ById<Order> {
         &self.orders
@@ -573,13 +658,24 @@ impl Board {
         let orders_ok = self.orders.iter().all(|(&id, o)| {
             self.clock.phase(id).is_some() && intent::order_fits(id, o, &self.pieces)
         });
+        // a porta da ordem de usar e a da ação em curso são do mapa
+        let used = self.orders.iter().filter_map(|(_, o)| match o {
+            Order::Use { wall, .. } => Some(*wall),
+            _ => None,
+        });
+        let mut walls = used.chain(self.clock.at_doors().map(|d| d.1));
+        let doors_ok = walls.all(|w| self.doors.get(w).is_some());
         let master = |(&id, _): (&u32, &bool)| {
             self.pieces
                 .get(id)
                 .is_some_and(|p| p.owner == Owner::Master)
         };
         let hidden_ok = self.hidden.iter().all(master) && self.allies.iter().all(master);
-        if orders_ok && hidden_ok && self.clock.piece_ids().all(|id| self.pieces.contains(id)) {
+        if orders_ok
+            && doors_ok
+            && hidden_ok
+            && self.clock.piece_ids().all(|id| self.pieces.contains(id))
+        {
             Ok(())
         } else {
             Err(BoardError::Invalid)
@@ -588,12 +684,13 @@ impl Board {
 
     /// O estado no hash: o mapa (`u64`), o `seq` (`u64`), o relógio (`Clock::write`), as portas (`Doors::write`)
     /// e as peças (a contagem em `u32` e, peça a peça em ordem de número, o número em `u32`, x, y, o raio e a
-    /// direção em `i32`, de pé em `u8`, o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
+    /// direção em `i32`, de pé em `u8` (e mais 2 no enxame, com o raio do indivíduo em `i32` logo depois), o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
     /// (bípede 0, quadrúpede 1, outro 2), o dono (`u8` 0 do Mestre, ou 1 e o membro em `u32`), os três passos em
     /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)), e as ordens pendentes (a contagem em
     /// `u32` e, por ordem em ordem de número, a peça em `u32` e a ordem: o tipo em `u8` (0 ir a um ponto, 1 ir pelo
-    /// caminho, 2 ir de encontro, 3 seguir), o destino (x, y em `i32`), o caminho (a contagem em `u32` e os pontos)
-    /// ou o alvo (`u32`), o passo em `i32` e, menos no seguir, o salto em `u8`). Com peça escondida, segue o marcador
+    /// caminho, 2 ir de encontro, 3 seguir, 4 usar a porta), o destino (x, y em `i32`), o caminho (a contagem em `u32` e
+    /// os pontos), o alvo (`u32`) ou o muro (`u32`), o que se faz (`u8`) e o caminho, o passo em `i32` e, menos no seguir
+    /// e no usar, o salto em `u8`). Com peça escondida, segue o marcador
     /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem
     /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Com aliado, segue o marcador 3 em `u8`, a
     /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada
@@ -749,6 +846,18 @@ impl Board {
         if b.map != Self::map_hash(map) || !b.doors.fits(map) {
             return Err(BoardError::MapMismatch);
         }
-        Ok(b)
+        // a ordem de usar e a ação numa porta servem ao mapa e à peça, como no `apply`
+        let used = b.orders.iter().filter_map(|(&id, o)| match o {
+            Order::Use { wall, .. } => Some((id, *wall)),
+            _ => None,
+        });
+        let mut doors = used.chain(b.clock.at_doors().map(|d| (d.0, d.1)));
+        let fits = doors.all(|(id, wall)| intent::may_use(&b, map, id, wall));
+        drop(doors);
+        if fits {
+            Ok(b)
+        } else {
+            Err(BoardError::Invalid)
+        }
     }
 }

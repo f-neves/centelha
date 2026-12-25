@@ -19,10 +19,12 @@
 //! - a `movida`, o `relogio` e a `ordem` de peça do grupo, inteiros; a `ordem` só quando o alvo, se houver, é do
 //!   grupo ou está na vista nova;
 //! - a `entrada`, só com as peças do grupo (sem nenhuma, não vai);
-//! - o `tick`, só com o Tick, as recusas e os saltos das peças do grupo, sem as posições (a diferença as dá);
+//! - o `tick`, só com o Tick, as recusas e os saltos das peças do grupo, sem as posições (a diferença as dá), e a recusa só
+//!   da peça cuja ordem a vista de antes mostrava;
 //! - nada mais: a `colocada`, a `retirada`, a `reposicionada`, a `virada`, a `escondida`, a `mostrada`, o `aliado` e o
 //!   `sem_aliado` a diferença diz, a `porta` traz o número do muro do Mestre, que denuncia a secreta (a diferença
-//!   traz as portas), e o `esbarrou` é só do Mestre (a `movida` cortada já diz onde a peça parou).
+//!   traz as portas), e o `esbarrou` e o `esbarroes_omitidos` são só do Mestre (a `movida` cortada já diz onde a peça
+//!   parou, e a conta dos omitidos diria quantas escondidas o grupo tocou).
 //!
 //! O lote vazio (sem mudança e sem narração) não existe: o [`filter`] devolve `None`, o servidor não grava nada e
 //! o `aseq` da audiência não anda. O que o Mestre faz longe da vista não deixa nem um lote vazio.
@@ -30,8 +32,8 @@
 use std::fmt;
 
 use super::view::{Audience, KnownDoor, LastSeen, SeenPiece, View, project};
-use super::{Board, Event, EventKind, MAX_PIECES, Owner};
-use crate::clock::ClockEvent;
+use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore};
+use crate::clock::{ActionKind, ClockEvent};
 use crate::map::Map;
 use crate::tick::Order;
 
@@ -291,7 +293,8 @@ fn clock_piece(c: &ClockEvent) -> u32 {
     }
 }
 
-/// A narração dos eventos `events` para a audiência (veja o módulo), com o estado depois deles e a vista nova.
+/// A narração dos eventos `events` para a audiência (veja o módulo), com o estado depois deles e a vista nova. As recusas do
+/// `tick` saem todas: quem tira as da ordem que o grupo não via é o [`filter`], que tem a vista de antes.
 pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) -> Vec<EventKind> {
     let party = |id: u32| {
         board.pieces().get(id).is_some_and(|p| match audience {
@@ -301,18 +304,48 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
             }
         })
     };
+    let shown = |id: u32| {
+        let own = new.pieces.iter().find(|q| q.piece == id)?.own.as_ref()?;
+        own.order.as_ref()
+    };
     let known = |id: u32| party(id) || new.pieces.iter().any(|q| q.piece == id);
     let mut out = Vec::new();
     for e in events {
         match &e.kind {
             EventKind::Moved { piece, .. } if party(*piece) => out.push(e.kind.clone()),
+            // a ação na porta vai com o número dela na vista; a de uma secreta que o grupo não conhece, a vista não traz
+            EventKind::Clock(ClockEvent::Declare { piece, action })
+                if matches!(action.kind, ActionKind::Door { .. }) =>
+            {
+                let own = new.pieces.iter().find(|q| q.piece == *piece);
+                let time = own.and_then(|q| q.own.as_ref()?.time.as_ref());
+                let running = time.and_then(|t| t.running.as_ref()).map(|r| r.action);
+                if let Some(action) = running.filter(|a| matches!(a.kind, ActionKind::Door { .. }))
+                {
+                    out.push(EventKind::Clock(ClockEvent::Declare {
+                        piece: *piece,
+                        action,
+                    }));
+                }
+            }
             EventKind::Clock(c) if party(clock_piece(c)) => out.push(e.kind.clone()),
             EventKind::Ordered { piece, order } if party(*piece) => {
-                let target = match order {
-                    Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
-                    Order::GoTo { .. } | Order::GoAlong { .. } => None,
+                let told = match order {
+                    Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
+                    // a de caminho que cruza um muro do grupo a vista não traz
+                    Order::GoTo { .. } | Order::GoAlong { .. } => shown(*piece) == Some(order),
+                    // a de usar vai com a porta no número do mapa dos jogadores, o da vista
+                    Order::Use { .. } => {
+                        if let Some(order @ Order::Use { .. }) = shown(*piece) {
+                            out.push(EventKind::Ordered {
+                                piece: *piece,
+                                order: order.clone(),
+                            });
+                        }
+                        false
+                    }
                 };
-                if target.is_none_or(known) {
+                if told {
                     out.push(e.kind.clone());
                 }
             }
@@ -336,6 +369,8 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
                     .copied()
                     .collect(),
                 drops: drops.iter().filter(|(id, _)| party(*id)).copied().collect(),
+                // nada disto é do jogador
+                more: TickMore::default(),
             }),
             _ => {}
         }
@@ -361,7 +396,27 @@ pub fn filter(
     let batch = match previous {
         Some(prev) if !undone => {
             let changes = diff(prev, &new);
-            let narration = narrate(audience, board, &new, events);
+            let mut narration = narrate(audience, board, &new, events);
+            // a recusa do passo diz que há uma ordem: só a de quem a vista já mostrava com uma
+            for k in &mut narration {
+                if let EventKind::TickClosed { refused, .. } = k {
+                    refused.retain(|&(id, _)| {
+                        let piece = prev.pieces.iter().find(|q| q.piece == id);
+                        piece.is_some_and(|q| q.own.as_ref().is_some_and(|o| o.order.is_some()))
+                    });
+                }
+            }
+            // o que só acontece a quem age, numa peça que o grupo via livre: ela estava numa secreta que ele não conhece
+            narration.retain(|k| match k {
+                EventKind::Clock(
+                    ClockEvent::GiveUp { piece }
+                    | ClockEvent::Dropped { piece }
+                    | ClockEvent::Delay { piece, .. },
+                ) => piece_at(&prev.pieces, *piece)
+                    .and_then(|q| q.own.as_ref()?.time.as_ref())
+                    .is_some_and(|t| t.running.is_some()),
+                _ => true,
+            });
             (!changes.is_empty() || !narration.is_empty()).then_some(ViewBatch::Diff {
                 audience,
                 changes,
