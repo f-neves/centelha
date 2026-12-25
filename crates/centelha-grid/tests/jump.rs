@@ -1144,3 +1144,384 @@ fn who_backs_off_falls_from_where_it_was() {
     assert_eq!(drops, [(10, p(312, 328), g.floor_at(from))]);
     assert_eq!(g.floor_at(from), 213);
 }
+
+/// Quem recua do salto para a plataforma e dali é posta na rampa ao lado, por cima do canto vazio, a uma altura que se
+/// desce andando, não caiu.
+#[test]
+fn who_backs_off_and_is_put_on_the_ramp_did_not_fall() {
+    let down = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let walls = [wall((254, -20), (254, -53), 10)];
+    let list = [
+        (1, (-203, -122), 25, 1, around(226, -58)),
+        (2, (-266, -4), 100, 0, down(&[(350, 150), (214, -44)])),
+        (4, (-3, -49), 25, 0, around(215, -105)),
+        (5, (76, -14), 60, 0, walk(172, -181, 100)),
+        (6, (447, -142), 150, 1, walk(269, 90, 42)),
+        (7, (348, 188), 188, 0, around(277, 73)),
+        (8, (-58, -30), 25, 0, around(294, -148)),
+        (10, (-59, -89), 25, 0, around(259, -89)),
+    ];
+    let g = ramp_and_cliff();
+    let mut bodies: BTreeMap<u32, _> = list
+        .iter()
+        .map(|&(id, at, radius, side, _)| {
+            let mut b = body(at.0, at.1);
+            (b.radius, b.side, b.overhead_lift) = (radius, side, 2);
+            (id, b)
+        })
+        .collect();
+    let mut still = body(143, -214);
+    (still.radius, still.side, still.overhead_lift) = (150, 0, 2);
+    bodies.insert(9, still);
+    let orders = list.iter().map(|(id, .., o)| (*id, o.clone())).collect();
+    let field = Field {
+        walls: &walls,
+        difficult: &[],
+        ground: Some(&g),
+    };
+    let out = resolve_tick_full(&bodies, &orders, field);
+    let end = out.positions[&4];
+    assert_eq!((end, g.floor_at(end)), (p(150, 106), 140));
+    assert!(!out.drops.contains_key(&4), "{:?}", out.drops);
+}
+
+/// Quem pousa e é empurrada para um lugar embaixo a que não se vai em reta andando do pouso (há a plataforma no meio)
+/// caiu, da altura do pouso.
+#[test]
+fn who_is_pushed_past_the_corner_after_the_landing_fell() {
+    let out = crowd(&[
+        (1, (163, -152), 150, 1, 2, walk(214, 83, 10)),
+        (2, (-261, -20), 188, 1, 2, around(282, -158)),
+    ]);
+    let end = out.positions[&2];
+    assert_eq!(end, p(479, -273));
+    let drop = out.drops.get(&2).copied();
+    let drop = drop.unwrap_or_else(|| bad("o salto da 2"));
+    assert_eq!((drop.land, drop.height), (end, 300));
+    let g = ramp_and_cliff();
+    assert!(g.check_climb(170, &[p(319, -158), end]).is_err());
+}
+
+/// Quem perde o lugar do pouso e é posta de volta em cima, no alto da rampa, não caiu: da beira se desce andando até lá.
+#[test]
+fn who_is_pushed_back_up_did_not_fall() {
+    let out = crowd(&[
+        (1, (-89, -206), 25, 0, 1, around(266, 77)),
+        (2, (149, -254), 25, 1, 3, around(221, -59)),
+    ]);
+    let (end, g) = (out.positions[&1], ramp_and_cliff());
+    assert_eq!((end, g.floor_at(end)), (p(313, 109), 293));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
+
+/// Quem pousa e termina embaixo caiu, mesmo que a reta da beira até lá desça a rampa andando.
+#[test]
+fn who_ends_below_fell_though_the_ramp_goes_there() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let first = along(&[(350, 150), (218, -23)]);
+    let second = along(&[(-30, 150), (164, 150), (265, 89)]);
+    let out = crowd(&[
+        (1, (-114, -129), 188, 0, 0, first),
+        (2, (257, -190), 25, 0, 2, second),
+    ]);
+    let end = out.positions[&2];
+    let drop = out.drops.get(&2).copied();
+    let drop = drop.unwrap_or_else(|| bad("o salto da 2"));
+    assert_eq!((end, drop.land, drop.height), (p(52, 99), end, 231));
+    let g = ramp_and_cliff();
+    assert!(g.check_climb(170, &[drop.edge, end]).is_ok());
+}
+
+/// Quem pousa e é posta, por cima do vão, num chão mais baixo que a beira só o que se desce andando (2 m) não caiu; um
+/// centímetro a mais, caiu, da altura do pouso.
+#[test]
+fn the_other_side_of_the_gap_counts_by_what_is_walked_down() {
+    let end_on = |z: i32| {
+        let g = Ground::new(vec![
+            flat(rect(0, -400, 400, 400), 300),
+            flat(rect(403, -400, 600, 400), z),
+        ]);
+        let (mut other, mut jumper) = (body(415, 80), body(360, 0));
+        (other.radius, other.side, other.overhead_lift) = (10, 0, 0);
+        (jumper.side, jumper.overhead_lift) = (0, 1);
+        let bodies = BTreeMap::from([(2, other), (3, jumper)]);
+        let go = |x: i32, y: i32, speed: i32, jump: bool| Order::GoTo {
+            dest: p(x, y),
+            speed,
+            jump,
+        };
+        let orders = BTreeMap::from([(2, go(405, -20, 400, false)), (3, go(402, 0, 1000, true))]);
+        let out = resolve_tick_full(&bodies, &orders, field(&g));
+        assert_eq!(out.positions[&3], p(405, 16));
+        out.drops.get(&3).map(|d| d.height)
+    };
+    assert_eq!((end_on(180), end_on(100)), (None, None));
+    assert_eq!(end_on(99), Some(300));
+}
+
+/// Quem para antes do pouso, barrada por outra peça, e é posta embaixo pelo assentamento caiu da mesma altura que cairia
+/// sem a outra: a queda não conta ao grupo que há alguém escondido junto ao pouso.
+#[test]
+fn who_is_stopped_at_the_edge_falls_as_without_the_hidden_one() {
+    let ramp = |from: Point, z_from: i32, to: Point, z_to: i32| Slope::Ramp {
+        from,
+        z_from,
+        to,
+        z_to,
+    };
+    let g = Ground::new(vec![
+        GroundLevel::new(rect(0, 100, 320, 200), ramp(p(0, 150), 0, p(320, 150), 300)),
+        flat(rect(320, -200, 500, 200), 300),
+        GroundLevel::new(
+            rect(320, -300, 500, -200),
+            ramp(p(410, -200), 300, p(410, -300), 0),
+        ),
+        flat(rect(150, -60, 260, 60), 201),
+    ]);
+    let list: [Runner; 5] = [
+        (2, (80, 120), 10, 0, 0, around(310, 67)),
+        (4, (742, 113), 150, 0, 3, around(200, -153)),
+        (5, (-290, 142), 150, 0, 1, around(218, -27)),
+        (6, (223, -6), 10, 2, 2, walk(257, -59, 3000)),
+        (8, (684, -194), 100, 2, 2, around(275, -2)),
+    ];
+    let run = |hidden: Option<u32>| {
+        let here = list.iter().filter(|(id, ..)| Some(*id) != hidden);
+        let bodies = here.clone().map(|&(id, at, radius, side, lift, _)| {
+            let mut b = body(at.0, at.1);
+            (b.radius, b.side, b.overhead_lift) = (radius, side, lift);
+            match id {
+                2 | 4 => b.height = 300,
+                8 => (b.standing, b.swarm) = (false, Some(5)),
+                _ => {}
+            }
+            (id, b)
+        });
+        let orders = here.map(|(id, .., o)| (*id, o.clone()));
+        resolve_tick_full(&bodies.collect(), &orders.collect(), field(&g))
+    };
+    let (with, without) = (run(None), run(Some(6)));
+    // com a 6 junto ao pouso, a 5 para na beira
+    assert_eq!(with.hits.get(&5), Some(&6));
+    assert!(without.hits.is_empty());
+    for (id, end) in &without.positions {
+        assert_eq!(with.positions[id], *end);
+    }
+    assert_eq!(with.positions[&5], p(149, 67));
+    assert_eq!(with.drops, without.drops);
+    assert_eq!(with.drops[&5].height, 300);
+}
+
+/// Quem é parada no caminho, antes da beira, e o assentamento a põe num chão a que se desce andando de onde ela estava
+/// não caiu; nem a que já tinha descido andando e é posta mais adiante, no chão.
+#[test]
+fn who_is_stopped_far_from_the_edge_did_not_fall() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    // a 1 para no meio da rampa, e a 2, que saltou do lado dela, cai
+    let first = along(&[(-30, 150), (190, 150), (316, -25)]);
+    let out = crowd(&[
+        (1, (-87, -231), 25, 0, 0, around(314, 87)),
+        (2, (66, 57), 150, 1, 3, first),
+    ]);
+    assert_eq!(out.hits.get(&1), Some(&2));
+    assert_eq!(out.positions[&1], p(50, 99));
+    assert_eq!(out.drops.keys().copied().collect::<Vec<_>>(), [2]);
+    // a 1 desce a rampa, para perto do pé dela, e é posta no chão ao lado
+    let out = crowd(&[
+        (1, (398, 161), 150, 1, 0, around(214, -154)),
+        (2, (265, -18), 25, 0, 1, around(270, 17)),
+    ]);
+    assert_eq!(out.positions[&1], p(234, 99));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
+
+/// Quem pousa numa rampa e é empurrada rampa acima caiu enquanto fica abaixo da beira, mesmo que dali à beira já se suba
+/// andando; à altura da beira ou acima, não.
+#[test]
+fn who_is_pushed_up_the_ramp_below_fell_until_the_edge() {
+    let slope = Slope::Ramp {
+        from: p(700, -400),
+        z_from: 0,
+        to: p(700, 400),
+        z_to: 600,
+    };
+    let g = Ground::new(vec![
+        flat(rect(0, -400, 400, 400), 300),
+        GroundLevel::new(rect(400, -400, 1000, 400), slope),
+    ]);
+    // o fim, o chão dele e a queda de quem mede `height` e salta em `y`, com outra de 1 m de raio vindo ao pouso
+    let run = |height: i32, y: i32| {
+        let (mut other, mut jumper) = (body(700, y - 30), body(360, y));
+        (other.radius, other.side, other.overhead_lift) = (100, 0, 0);
+        (jumper.side, jumper.overhead_lift, jumper.height) = (0, 1, height);
+        let bodies = BTreeMap::from([(2, other), (3, jumper)]);
+        let go = |x: i32, y: i32, speed: i32, jump: bool| Order::GoTo {
+            dest: p(x, y),
+            speed,
+            jump,
+        };
+        let orders = BTreeMap::from([
+            (2, go(430, y - 30, 400, false)),
+            (3, go(402, y, 1000, true)),
+        ]);
+        let out = resolve_tick_full(&bodies, &orders, field(&g));
+        let at = out.positions[&3];
+        assert!(g.check_climb(height, &[p(401, y), at]).is_ok());
+        (g.floor_at(at), out.drops.get(&3).map(|d| d.height))
+    };
+    assert_eq!(run(170, -270), (169, Some(203)));
+    // a de 60 cm desce 70 andando: pousa 74 e 72 abaixo da beira, e sobe a rampa até 2 cm abaixo dela, e até ela
+    assert_eq!(run(60, -98), (298, Some(74)));
+    assert_eq!(run(60, -97), (299, Some(73)));
+    assert_eq!(run(60, -96), (300, None));
+}
+
+/// Quem é barrada ainda na rampa, um metro abaixo da beira de que ia saltar, e é posta no chão não cai da altura do salto
+/// planejado: a descida dela foi menor.
+#[test]
+fn who_is_stopped_on_the_ramp_does_not_fall_from_the_edge() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let out = crowd(&[
+        (
+            1,
+            (-298, 64),
+            25,
+            0,
+            2,
+            along(&[(-30, 150), (350, 150), (350, -179), (203, -179)]),
+        ),
+        (
+            2,
+            (458, 81),
+            25,
+            1,
+            0,
+            along(&[(-30, 150), (350, 150), (350, -124), (316, -124)]),
+        ),
+        (7, (-19, 41), 25, 0, 2, along(&[(350, 150), (262, -12)])),
+    ]);
+    assert_eq!(out.positions[&2], p(231, 99));
+    assert!(out.drops.is_empty(), "{:?}", out.drops);
+}
+
+/// O limite: a que parou na rampa com o chão 5 cm abaixo da beira cai do pouso, como quem parou nela; com 6 cm, não. E a
+/// que parou na plataforma e é posta onde se desce andando dali também não.
+#[test]
+fn who_is_stopped_near_the_edge_falls_within_five_centimeters() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let height = |out: &TickOutcome, id: u32| out.drops.get(&id).map(|d| d.height);
+    // a 7 para em x = 315, com o chão a 295
+    let short = |x: i32, y: i32, speed: i32, jump: bool| Order::GoTo {
+        dest: p(x, y),
+        speed,
+        jump,
+    };
+    let out = crowd(&[
+        (1, (-11, -222), 60, 1, 3, short(181, 50, 26, false)),
+        (6, (480, -56), 25, 1, 2, along(&[(350, 150), (240, -65)])),
+        (7, (166, -85), 60, 1, 3, around(281, -29)),
+        (9, (411, 99), 25, 0, 1, short(210, 16, 250, true)),
+    ]);
+    assert_eq!(out.positions[&7], p(233, 90));
+    assert_eq!(height(&out, 7), Some(300));
+    // a 6, em x = 314, a 294
+    let out = crowd(&[
+        (
+            1,
+            (-203, -192),
+            100,
+            1,
+            0,
+            along(&[(-30, 150), (256, 150), (218, -70)]),
+        ),
+        (6, (382, 95), 25, 1, 3, around(313, 13)),
+        (7, (184, -258), 100, 0, 0, around(312, -118)),
+    ]);
+    assert_eq!(out.positions[&6], p(297, -18));
+    assert_eq!(height(&out, 6), None);
+    // a 2 para em cima e é posta no pé da rampa
+    let mut list: Vec<Runner> = vec![
+        (1, (323, -51), 60, 0, 2, along(&[(350, 150), (211, 70)])),
+        (
+            2,
+            (-197, 49),
+            188,
+            0,
+            0,
+            along(&[(-30, 150), (350, 150), (350, -95), (319, -95), (190, -69)]),
+        ),
+        (7, (193, -96), 25, 0, 2, along(&[(350, 150), (251, -40)])),
+    ];
+    list.extend([
+        (9, (38, -179), 60, 1, 0, walk(38, -179, 0)),
+        (14, (456, -32), 25, 1, 3, walk(456, -32, 0)),
+    ]);
+    let out = crowd(&list);
+    assert_eq!(
+        (out.positions[&2], out.hits.get(&2)),
+        (p(13, 99), Some(&14))
+    );
+    assert_eq!(height(&out, 2), None);
+}
+
+/// Quem ia saltar, não chegou ao pouso e recuou não caiu, mesmo que o assentamento a ponha noutro nível.
+#[test]
+fn who_backs_off_before_the_landing_did_not_fall() {
+    let along = |path: &[(i32, i32)]| Order::GoAlong {
+        path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+        speed: 3000,
+        jump: true,
+    };
+    let up = |x: i32, y: i32| along(&[(-30, 150), (350, 150), (350, y), (x, y)]);
+    let short = Order::GoTo {
+        dest: p(314, 35),
+        speed: 26,
+        jump: true,
+    };
+    let out = crowd(&[
+        (
+            1,
+            (-187, 27),
+            188,
+            0,
+            2,
+            along(&[(-30, 150), (350, 150), (538, 142)]),
+        ),
+        (3, (306, -177), 100, 1, 2, up(244, -84)),
+        (8, (433, -53), 25, 1, 2, short),
+        (13, (375, 181), 188, 1, 2, up(237, -111)),
+        (
+            14,
+            (157, -63),
+            25,
+            0,
+            2,
+            along(&[(-30, 150), (211, 150), (294, -64)]),
+        ),
+        (16, (74, -22), 60, 0, 2, along(&[(350, 150), (299, -13)])),
+        (18, (-51, -233), 100, 0, 2, up(314, 74)),
+        (20, (87, -149), 10, 0, 2, up(288, 1)),
+    ]);
+    assert_eq!(out.positions[&13], p(274, -305));
+    assert!(!out.drops.contains_key(&13), "{:?}", out.drops);
+}
