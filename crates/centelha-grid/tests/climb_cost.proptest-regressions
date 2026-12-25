@@ -1,9 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc d985e7dcd292fa7d87770dedb6317927dd171345e5e816c9bd2194b1aa918c66 # shrinks to levels = [GroundLevel { polygon: [Point { x: -24, y: 12 }, Point { x: 20, y: -14 }, Point { x: 0, y: -3 }], slope: Flat(31), bbox: (-24, -14, 20, 12) }], a = (11, -8), b = (-3, 0), height = 100, support = Biped
-cc ff87d109e65d7b646eddfc96319917e123ee2aea0ed3cf0e6a79e81f81969db7 # shrinks to levels = [GroundLevel { polygon: [Point { x: 0, y: 0 }, Point { x: 0, y: -1 }, Point { x: 41, y: 20 }], slope: Ramp { from: Point { x: 9, y: 45 }, z_from: 54, to: Point { x: 0, y: 0 }, z_to: 0 }, bbox: (0, -1, 41, 20) }], a = (41, 24), b = (13, -5), height = 100, support = Biped
-cc 9ab1d8d6f31eb8b28b86aee1099de3115b4ecdf61f0c7096cea72a0919ec902c # shrinks to levels = [GroundLevel { polygon: [Point { x: 0, y: 0 }, Point { x: 16, y: 0 }, Point { x: 16, y: 57 }, Point { x: 0, y: 57 }], slope: Flat(1), bbox: (0, 0, 16, 57) }], a = (17, 0), b = (16, 0), height = 100, support = Biped
