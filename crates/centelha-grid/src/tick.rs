@@ -1149,12 +1149,18 @@ pub const TICK_END: u16 = 1000;
 
 /// O trajeto de uma peça no Tick, com o teto já baixado pelos muros e pelo chão.
 fn track_of(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Track {
+    let mut t = unbarred(body, order, path, field);
+    t.limit(body.pass_radius(), body.steps(), field, order.jump());
+    t
+}
+
+/// O trajeto com o custo de cada trecho, sem parar no que barra.
+fn unbarred(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Track {
     let mut t = Track::new(body.pos, path, order.speed(), field, body.climber());
     t.astride = Astride::new(body.pass_radius(), body.pos, field.walls);
     if body.swarm.is_some() {
         t.climb_over(body.pass_radius(), field);
     }
-    t.limit(body.pass_radius(), body.steps(), field, order.jump());
     t
 }
 
@@ -1203,7 +1209,7 @@ pub(crate) fn passed_points(body: &Body, order: &Order, at: Point, field: Field<
         // quem mira uma peça não tem pontos
         Order::Approach { .. } | Order::Follow { .. } => return 0,
     };
-    let track = Track::new(body.pos, path, order.speed(), field, body.climber());
+    let track = unbarred(body, order, path, field);
     let end = track.at_cost(track.cap);
     let last = track.leg_at(track.cap);
     let mut best: Option<((i128, i128), usize)> = None;

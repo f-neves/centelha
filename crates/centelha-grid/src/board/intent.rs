@@ -1807,6 +1807,16 @@ fn paced(board: &Board, id: u32, o: &Order) -> Order {
     }
 }
 
+/// A ordem com o teto de passo da fase da peça, o que o relógio aplica no Tick: 0 para quem não anda nela.
+fn in_phase(board: &Board, id: u32, o: &Order) -> Order {
+    let pace = board.pieces.get(id).map(|p| &p.pace);
+    match board.clock.move_cap(id, pace) {
+        Ok(None) => o.clone(),
+        Ok(Some(cap)) => capped(o, cap),
+        Err(_) => capped(o, 0),
+    }
+}
+
 /// Uma ordem de ir, repartida no que cabe neste Tick e no resto ([`stretch`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stretch {
@@ -1827,12 +1837,7 @@ pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<St
         Order::GoAlong { path, .. } => path.as_slice(),
         Order::Approach { .. } | Order::Follow { .. } => return None,
     };
-    let order = paced(board, piece, order);
-    let order = match board.clock.move_cap(piece, Some(&p.pace)) {
-        Ok(None) => order,
-        Ok(Some(cap)) => capped(&order, cap),
-        Err(_) => capped(&order, 0),
-    };
+    let order = in_phase(board, piece, &paced(board, piece, order));
     let walls = walls_for(board, map, true, &[]);
     let field = Field {
         walls: &walls,
@@ -1938,7 +1943,7 @@ fn goes_on(
         return Some(whole);
     }
     let at = *out.positions.get(&id)?;
-    let passed = passed_points(&p.body(), order, at, field);
+    let passed = passed_points(&p.body(), &in_phase(board, id, order), at, field);
     // os pontos em cima dela já estavam passados. A que terminou onde começou só andou se o caminho deu a volta até ali
     let (len, before) = match order {
         Order::GoAlong { path, .. } => {

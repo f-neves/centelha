@@ -571,6 +571,37 @@ fn stopping_works_while_reloading() {
     assert_eq!(t.at(1), (100, 700));
 }
 
+/// O passo do Preparo é menor que o da ordem: os pontos passados saem dele. A peça para na ida, em cima do ponto a que ainda
+/// vai voltar, e os dois ficam.
+#[test]
+fn the_step_of_the_phase_counts_the_points() {
+    let mut t = Table::new(&[(1, body(100, 700, ME))]);
+    t.order(1, along(&[(600, 700), (350, 700)], 900));
+    t.act(&Intent::Declare {
+        piece: 1,
+        action: strike(),
+    });
+    assert_eq!(t.tick(), [same(1, 0)]);
+    assert_eq!(t.at(1), (350, 700));
+}
+
+/// O enxame gasta passo para subir um muro baixo: ele para na ida, em cima do ponto da volta, e a ordem segue inteira.
+#[test]
+fn the_climb_of_the_swarm_counts_the_points() {
+    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+        "muros": [{"de": [150, 0], "ate": [150, 1000], "espessura": 0, "tapa": false, "base": 0, "topo": 50}], "beiras": []}"#;
+    let map = Map::from_json(text).unwrap_or_else(|e| bad(&e.to_string()));
+    let mut swarm = body(100, 500, Owner::Master);
+    swarm.swarm = Some(5);
+    let mut t = Table::on(map, Mode::Pgr, &[(1, swarm)], &[]);
+    t.order(1, along(&[(300, 500), (250, 500)], 250));
+    let going = t.tick();
+    let (x, _) = t.at(1);
+    assert!(x < 300, "{x}");
+    assert_eq!((x, going), (250, vec![same(1, 0)]));
+}
+
 /// Quem não pode andar nesta fase guarda a ordem, e volta a andar quando pode.
 #[test]
 fn the_blow_and_the_recovery_keep_the_order() {
@@ -753,6 +784,156 @@ fn spot() -> impl Strategy<Value = (i32, i32)> {
     (1..10_i32, 1..10_i32).prop_map(|(x, y)| (x * 50, y * 50))
 }
 
+/// Por que a peça não anda.
+#[derive(Debug, Clone, Copy)]
+enum Still {
+    Blow,
+    Recovery,
+    Reload,
+    Fallen,
+}
+
+/// Dois mundos em que a vista esconde uma ordem, e no segundo ela não existe.
+#[derive(Debug, Clone, Copy)]
+enum Pair {
+    /// A aliada que mostra as intenções segue um alvo, que o Mestre esconde sem marca, ou retira.
+    Lost,
+    /// A ordem dela cruza uma secreta.
+    Secret,
+    /// A peça de jogador mira quem o grupo não vê.
+    Unseen,
+}
+
+/// Os dois mundos com a peça parada na fase `still`, com a ordem escondida no primeiro.
+fn hidden_orders(pair: Pair, still: Still, (x, y): (i32, i32), speed: i32) -> [Table; 2] {
+    let text = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+        "muros": [{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true},
+            {"de": [500, 400], "ate": [500, 600], "espessura": 10, "tipo": "porta", "estado": "fechada", "secreta": true,
+             "quem_abre": "todos"},
+            {"de": [500, 600], "ate": [500, 1000], "espessura": 10, "tapa": true}], "beiras": []}"#;
+    let map = Map::from_json(text).unwrap_or_else(|e| bad(&e.to_string()));
+    let (owner, order) = match pair {
+        Pair::Lost => (Owner::Master, Order::Follow { target: 4, speed }),
+        Pair::Secret => (Owner::Master, along(&[(800, 500)], speed)),
+        Pair::Unseen => (ME, Order::Follow { target: 9, speed }),
+    };
+    let pieces = [
+        (1, body(x, y, owner)),
+        (2, body(60, 60, ME)),
+        (4, body(440, 940, Owner::Master)),
+    ];
+    let mut t = Table::on(
+        map,
+        Mode::Pgr,
+        &pieces,
+        &[(9, body(900, 900, Owner::Master))],
+    );
+    if owner == Owner::Master {
+        t.act(&Intent::Ally {
+            piece: 1,
+            shows_intents: true,
+        });
+    }
+    let stop = |t: &mut Table| {
+        match still {
+            Still::Fallen => t.act(&Intent::Fall { piece: 1, rest: 3 }),
+            Still::Reload | Still::Blow | Still::Recovery => t.act(&Intent::Declare {
+                piece: 1,
+                action: shot(matches!(still, Still::Reload)),
+            }),
+        };
+        let ticks = match still {
+            Still::Blow => 1,
+            Still::Recovery => 2,
+            Still::Reload | Still::Fallen => 0,
+        };
+        for _ in 0..ticks {
+            t.tick();
+        }
+    };
+    let mut without = t.clone();
+    t.order(1, order.clone());
+    stop(&mut t);
+    if let Pair::Lost = pair {
+        without = t.clone();
+        t.act(&Intent::Hide {
+            piece: 4,
+            mark: false,
+        });
+        without.act(&Intent::Remove { piece: 4 });
+    } else {
+        // sem a ordem escondida, ela anda até o mesmo lugar por uma que acaba ali
+        let end = t.at(1);
+        if end != (x, y) {
+            without.order(1, go(end.0, end.1, speed));
+        }
+        stop(&mut without);
+    }
+    [t, without]
+}
+
+/// A recusa do passo de uma ordem que a vista esconde não vai na narração: o mundo com a ordem e o sem ela dão o mesmo.
+/// Devolve quantas recusas houve, nos dois.
+fn the_refusal_is_not_told(pair: Pair, still: Still, start: (i32, i32), speed: i32) -> usize {
+    let mut worlds = hidden_orders(pair, still, start, speed);
+    let mut views = worlds.each_ref().map(|t| t.view(None));
+    assert_eq!(views[0], views[1], "{pair:?} {still:?}");
+    let mut refusals = 0;
+    for _ in 0..3 {
+        let [a, b] = [0, 1].map(|k| {
+            let t = &mut worlds[k];
+            let events = t.act(&Intent::CloseTick);
+            if let Some(EventKind::TickClosed { refused, .. }) = events.first().map(|e| &e.kind) {
+                refusals += refused.len();
+            }
+            filter(
+                Some(&views[k]),
+                &t.board,
+                &t.map,
+                Audience::Players,
+                &events,
+            )
+        });
+        // livre, a que tem a ordem anda, e o grupo vê
+        if erase(&a.1) != erase(&b.1) {
+            break;
+        }
+        assert_eq!(a, b, "{pair:?} {still:?}");
+        views = [a.1, b.1];
+    }
+    refusals
+}
+
+const PAIRS: [Pair; 3] = [Pair::Lost, Pair::Secret, Pair::Unseen];
+const STILL: [Still; 4] = [Still::Blow, Still::Recovery, Still::Reload, Still::Fallen];
+
+#[test]
+fn the_refusal_of_a_hidden_order_is_not_told() {
+    for pair in PAIRS {
+        for still in STILL {
+            let refusals = the_refusal_is_not_told(pair, still, (200, 500), 100);
+            // a peça de jogador que mira quem o grupo não vê perde a ordem no fechamento: no Golpe já não a tem
+            let ended = matches!((pair, still), (Pair::Unseen, Still::Blow | Still::Recovery));
+            assert_eq!(refusals == 0, ended, "{pair:?} {still:?}");
+        }
+    }
+    // a de uma ordem que o grupo vê vai
+    let mut t = Table::new(&[(1, body(100, 700, ME))]);
+    t.order(1, go(900, 700, 100));
+    t.act(&Intent::Fall { piece: 1, rest: 2 });
+    let view = t.view(None);
+    let events = t.act(&Intent::CloseTick);
+    let batch = filter(Some(&view), &t.board, &t.map, Audience::Players, &events).0;
+    let Some(ViewBatch::Diff { narration, .. }) = batch else {
+        return bad("lote");
+    };
+    assert!(
+        matches!(&narration[..], [EventKind::TickClosed { refused, .. }] if refused[..] == [(1, MoveRefusal::FallRest)]),
+        "{narration:?}"
+    );
+}
+
 proptest! {
     #![proptest_config(ProptestConfig { cases: 1500, max_global_rejects: 200_000, ..ProptestConfig::default() })]
 
@@ -880,6 +1061,17 @@ proptest! {
                 prop_assert_eq!(a, b);
             }
         }
+    }
+
+    /// O mesmo que `the_refusal_of_a_hidden_order_is_not_told`, de qualquer lugar e com qualquer passo.
+    #[test]
+    fn the_hidden_order_in_two_worlds(
+        pair in prop::sample::select(PAIRS.to_vec()),
+        still in prop::sample::select(STILL.to_vec()),
+        start in (100..400_i32, 200..800_i32),
+        speed in 1..=250_i32,
+    ) {
+        the_refusal_is_not_told(pair, still, start, speed);
     }
 
     /// O Mestre manda a peça do jogador atrás de uma escondida, no mesmo lugar nos dois mundos, que no A fica parada e no B
