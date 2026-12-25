@@ -3757,6 +3757,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-ordem[hidden] { display: none; }
 .mesa-ordem:has(.btn) { padding: 0; }
 .mesa-ordem .btn { pointer-events: auto; padding: .05rem .5rem; min-height: 24px; font-size: .8rem; }
+/* a altura do botão para o toque */
+@media (max-width: 900px), (pointer: coarse) { .mesa-ordem .btn { min-height: 2.75rem; padding-inline: .8rem; } }
 .mesa-alvo { border-color: rgba(250, 153, 46, .9); }
 /* O combate do lado do jogador (tarefa 145): o aviso da abertura e as marcas do que o grupo viu por último. */
 .mesa-jogador .mesa-aviso { margin: 0; flex: 1 0 100%; font-size: .9rem; color: var(--ink-soft); }
