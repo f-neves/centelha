@@ -3580,7 +3580,6 @@
         ]
       }
     ],
-    "regras/defesas": [],
     "regras/habilidades": [
       {
         "at": 2,
@@ -5481,6 +5480,58 @@
         "paths": [
           "/cases/10834/out/armas"
         ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": [
+          "ágil",
+          "arremessável",
+          "munição",
+          "projétil rápido"
+        ],
+        "after": [
+          "ágil",
+          "arremessável",
+          "munição"
+        ],
+        "paths": [
+          "/cases/2458/out",
+          "/cases/2562/out",
+          "/cases/2575/out",
+          "/cases/2588/out",
+          "/cases/5182/out/ficha/arsenal/0/item/tags",
+          "/cases/5182/out/ficha/conjuntos/0/habil/item/tags"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": [
+          "munição",
+          "arremessável",
+          "projétil rápido",
+          "bloqueável"
+        ],
+        "after": [
+          "munição",
+          "arremessável"
+        ],
+        "paths": [
+          "/cases/2510/out",
+          "/cases/5139/out/ficha/arsenal/1/item/tags",
+          "/cases/5139/out/ficha/conjuntos/0/habil/item/tags",
+          "/cases/5165/out/ficha/arsenal/3/item/tags"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1). É projétil rápido, mas é lançada à mão, então pode ser defendida também com Bloqueio (além da Esquiva e do escudo hábil).",
+        "after": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1).",
+        "paths": [
+          "/cases/5139/out/ficha/arsenal/1/item/descricao",
+          "/cases/5139/out/ficha/conjuntos/0/habil/item/descricao",
+          "/cases/5165/out/ficha/arsenal/3/item/descricao",
+          "/cases/10911/out/combate/notas"
+        ]
       }
     ],
     "character": [
@@ -5554,6 +5605,157 @@
           "/sheets/84/combate/dano",
           "/sheets/84/resumo/dano",
           "/sheets/84/banco/dano"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": [
+          "ágil",
+          "arremessável",
+          "munição",
+          "projétil rápido"
+        ],
+        "after": [
+          "ágil",
+          "arremessável",
+          "munição"
+        ],
+        "paths": [
+          "/sheets/78/leitura/conjuntos/0/habil/item/tags",
+          "/sheets/78/gravar/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/sheets/78/numeros/act/habil/w/tags",
+          "/sheets/78/numeros/act/habil/base/tags",
+          "/sheets/78/numeros/act/atk/tags",
+          "/sheets/86/leitura/conjuntos/0/habil/item/tags",
+          "/sheets/86/gravar/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/sheets/86/numeros/act/habil/w/tags",
+          "/sheets/86/numeros/act/habil/base/tags",
+          "/sheets/86/numeros/act/atk/tags",
+          "/sheets/87/leitura/conjuntos/0/habil/item/tags",
+          "/sheets/87/gravar/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/sheets/87/numeros/act/habil/w/tags",
+          "/sheets/87/numeros/act/habil/base/tags",
+          "/sheets/87/numeros/act/atk/tags",
+          "/sheets/88/leitura/conjuntos/0/habil/item/tags",
+          "/sheets/88/gravar/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/sheets/88/numeros/act/habil/w/tags",
+          "/sheets/88/numeros/act/habil/base/tags",
+          "/sheets/88/numeros/act/atk/tags",
+          "/sheets/151/leitura/conjuntos/2/inabil/item/tags",
+          "/sheets/151/gravar/equipamento/conjuntos/2/maoInabil/item/tags",
+          "/sheets/163/numeros/act/habil/base/tags",
+          "/sheets/178/leitura/conjuntos/1/inabil/item/tags",
+          "/sheets/178/gravar/equipamento/conjuntos/1/maoInabil/item/tags",
+          "/sheets/183/leitura/conjuntos/1/inabil/item/tags",
+          "/sheets/183/gravar/equipamento/conjuntos/1/maoInabil/item/tags",
+          "/sheets/183/numeros/act/inabil/w/tags",
+          "/sheets/183/numeros/act/inabil/base/tags",
+          "/sheets/187/numeros/act/inabil/base/tags"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1). É projétil rápido, mas é lançada à mão, então pode ser defendida também com Bloqueio (além da Esquiva e do escudo hábil).",
+        "after": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1).",
+        "paths": [
+          "/sheets/82/leitura/conjuntos/0/habil/item/descricao",
+          "/sheets/82/gravar/equipamento/conjuntos/0/maoHabil/item/descricao",
+          "/sheets/82/numeros/act/habil/w/descricao",
+          "/sheets/82/numeros/act/habil/w/notas",
+          "/sheets/82/numeros/act/habil/base/descricao",
+          "/sheets/82/numeros/act/habil/base/notas",
+          "/sheets/82/numeros/act/atk/descricao",
+          "/sheets/82/numeros/act/atk/notas",
+          "/sheets/176/numeros/act/habil/base/descricao",
+          "/sheets/176/numeros/act/habil/base/notas",
+          "/sheets/177/leitura/conjuntos/1/inabil/item/descricao",
+          "/sheets/177/gravar/equipamento/conjuntos/1/maoInabil/item/descricao",
+          "/sheets/177/numeros/act/inabil/w/descricao",
+          "/sheets/177/numeros/act/inabil/w/notas",
+          "/sheets/177/numeros/act/inabil/base/descricao",
+          "/sheets/177/numeros/act/inabil/base/notas",
+          "/sheets/185/leitura/conjuntos/1/habil/item/descricao",
+          "/sheets/185/gravar/equipamento/conjuntos/1/maoHabil/item/descricao"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": [
+          "munição",
+          "arremessável",
+          "projétil rápido",
+          "bloqueável"
+        ],
+        "after": [
+          "munição",
+          "arremessável"
+        ],
+        "paths": [
+          "/sheets/82/leitura/conjuntos/0/habil/item/tags",
+          "/sheets/82/gravar/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/sheets/82/numeros/act/habil/w/tags",
+          "/sheets/82/numeros/act/habil/base/tags",
+          "/sheets/82/numeros/act/atk/tags",
+          "/sheets/176/numeros/act/habil/base/tags",
+          "/sheets/177/leitura/conjuntos/1/inabil/item/tags",
+          "/sheets/177/gravar/equipamento/conjuntos/1/maoInabil/item/tags",
+          "/sheets/177/numeros/act/inabil/w/tags",
+          "/sheets/177/numeros/act/inabil/base/tags",
+          "/sheets/185/leitura/conjuntos/1/habil/item/tags",
+          "/sheets/185/gravar/equipamento/conjuntos/1/maoHabil/item/tags"
+        ]
+      }
+    ],
+    "character-write": [
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": [
+          "ágil",
+          "arremessável",
+          "munição",
+          "projétil rápido"
+        ],
+        "after": [
+          "ágil",
+          "arremessável",
+          "munição"
+        ],
+        "paths": [
+          "/cases/78/ficha/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/cases/86/ficha/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/cases/87/ficha/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/cases/88/ficha/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/cases/151/ficha/equipamento/conjuntos/2/maoInabil/item/tags",
+          "/cases/178/ficha/equipamento/conjuntos/1/maoInabil/item/tags",
+          "/cases/183/ficha/equipamento/conjuntos/1/maoInabil/item/tags"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1). É projétil rápido, mas é lançada à mão, então pode ser defendida também com Bloqueio (além da Esquiva e do escudo hábil).",
+        "after": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1).",
+        "paths": [
+          "/cases/82/ficha/equipamento/conjuntos/0/maoHabil/item/descricao",
+          "/cases/177/ficha/equipamento/conjuntos/1/maoInabil/item/descricao",
+          "/cases/185/ficha/equipamento/conjuntos/1/maoHabil/item/descricao"
+        ]
+      },
+      {
+        "question": "Projétil rápido (25/12/2026)",
+        "before": [
+          "munição",
+          "arremessável",
+          "projétil rápido",
+          "bloqueável"
+        ],
+        "after": [
+          "munição",
+          "arremessável"
+        ],
+        "paths": [
+          "/cases/82/ficha/equipamento/conjuntos/0/maoHabil/item/tags",
+          "/cases/177/ficha/equipamento/conjuntos/1/maoInabil/item/tags",
+          "/cases/185/ficha/equipamento/conjuntos/1/maoHabil/item/tags"
         ]
       }
     ]
