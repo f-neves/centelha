@@ -2,15 +2,16 @@
 //! marca do alvo que saiu da vista, a ordem de parar em qualquer fase, e os mesmos Ticks em dois mundos. A leitura e o
 //! `apply` do campo estão no `tick_going.rs`.
 
-use centelha_grid::board::batch::filter;
+use centelha_grid::board::batch::{ViewBatch, filter};
 use centelha_grid::board::preview::preview;
 use centelha_grid::board::view::{Audience, View, project};
-use centelha_grid::board::wire::hash_text;
+use centelha_grid::board::wire::{event_from_json, event_to_json, hash_text};
 use centelha_grid::board::{
     Board, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, apply, replay, undo,
     validate,
 };
 use centelha_grid::clock::{Action, ActionKind, ClockRefusal, Mode, MoveRefusal, Pace};
+use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
@@ -123,6 +124,9 @@ impl Table {
         let events = validate(&self.board, &self.map, Role::Master, intent)
             .unwrap_or_else(|w| bad(&format!("{intent:?}: {w}")));
         for e in &events {
+            // o que o motor emite, a leitura aceita, e lê igual
+            let text = event_to_json(e).unwrap_or_else(|w| bad(&format!("{w}")));
+            assert_eq!(event_from_json(&text).as_ref(), Ok(e), "{text}");
             apply(&mut self.board, &self.map, e).unwrap_or_else(|w| bad(&w.to_string()));
         }
         self.log.extend(events.iter().cloned());
@@ -377,7 +381,156 @@ fn the_target_out_of_sight_leaves_the_mark() {
     assert_eq!(t.left(1), None);
 }
 
+/// O Mestre manda a peça do jogador, um aliado e uma dele atrás de quem o grupo não vê: a do jogador acaba no fechamento,
+/// ande a escondida ou não, e as outras seguem.
+#[test]
+fn the_unseen_target_ends_the_order() {
+    for order in [
+        Order::Follow {
+            target: 9,
+            speed: 100,
+        },
+        Order::Approach {
+            target: 9,
+            speed: 100,
+            jump: false,
+        },
+    ] {
+        for lurker in [None, Some(go(1500, 900, 200))] {
+            let mut t = Table::with(
+                Mode::Pgr,
+                &[
+                    (1, body(100, 100, ME)),
+                    (3, body(100, 500, Owner::Master)),
+                    (4, body(100, 900, Owner::Master)),
+                ],
+                &[(9, body(1500, 300, Owner::Master))],
+            );
+            t.act(&Intent::Ally {
+                piece: 3,
+                shows_intents: true,
+            });
+            for id in [1, 3, 4] {
+                t.order(id, order.clone());
+            }
+            if let Some(o) = lurker {
+                t.order(9, o);
+            }
+            let going: Vec<u32> = t.tick().into_iter().map(Going::piece).collect();
+            assert_eq!(
+                going.iter().filter(|&&id| id != 9).collect::<Vec<_>>(),
+                [&3, &4]
+            );
+            assert_eq!(t.left(1), None);
+            assert_ne!(t.at(1), (100, 100));
+            // e a do aliado continua fora da vista
+            let view = t.view(None);
+            let ally = view.pieces.iter().find(|q| q.piece == 3);
+            let own = ally.and_then(|q| q.own.as_ref());
+            assert!(own.is_some_and(|o| o.order.is_none()));
+        }
+    }
+}
+
+/// A ordem por uma secreta que o grupo não conhece não vai a ele, nem na vista nem na narração. A do aliado some, e o
+/// mundo com ela é o mesmo que o mundo sem ordem nenhuma; na peça de jogador, ele só sabe que ela tem uma ordem, igual
+/// para qualquer caminho assim. Aberta a porta à vista, ou por uma que ele conhece, vai inteira.
+#[test]
+fn the_order_through_the_secret_is_not_told() {
+    let map = |secret: bool| {
+        let text = format!(
+            r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+            "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+            "muros": [{{"de": [500, 0], "ate": [500, 400], "espessura": 10, "tapa": true}},
+                {{"de": [500, 400], "ate": [500, 500], "espessura": 10, "tipo": "porta", "estado": "fechada",
+                "secreta": {secret}, "quem_abre": "todos"}},
+                {{"de": [500, 500], "ate": [500, 1000], "espessura": 10, "tapa": true}}], "beiras": []}}"#
+        );
+        Map::from_json(&text).unwrap_or_else(|e| bad(&e.to_string()))
+    };
+    let through = [
+        along(&[(450, 450), (600, 450)], 100),
+        go(600, 200, 100),
+        along(&[(450, 450), (600, 450), (300, 450)], 100),
+        along(&[(600, 450)], 100),
+    ];
+    let clear = [along(&[(450, 450), (450, 800)], 100), go(300, 900, 100)];
+    let shown = |t: &Table| {
+        let view = t.view(None);
+        let q = view.pieces.iter().find(|q| q.piece == 3);
+        q.and_then(|q| q.own.as_ref()?.order.clone())
+    };
+    for ally in [false, true] {
+        let owner = if ally { Owner::Master } else { ME };
+        let table = |secret: bool| {
+            let mut t = Table::on(
+                map(secret),
+                Mode::Pgr,
+                &[(1, body(100, 700, ME)), (3, body(300, 450, owner))],
+                &[],
+            );
+            if ally {
+                t.act(&Intent::Ally {
+                    piece: 3,
+                    shows_intents: true,
+                });
+            }
+            t
+        };
+        let sent = |t: &mut Table, order: &Order| {
+            let before = t.view(None);
+            let events = t.act(&Intent::Order {
+                piece: 3,
+                order: order.clone(),
+            });
+            let (batch, view) = filter(Some(&before), &t.board, &t.map, Audience::Players, &events);
+            let told = batch.as_ref().is_some_and(|b| match b {
+                ViewBatch::Diff { narration, .. } => !narration.is_empty(),
+                ViewBatch::Whole(_) => false,
+            });
+            let whole = view.pieces.iter().any(|q| {
+                q.piece == 3 && q.own.as_ref().and_then(|o| o.order.as_ref()) == Some(order)
+            });
+            assert_eq!(told, whole, "{order:?}");
+            (batch.is_some(), view == before)
+        };
+        for order in &through {
+            let mut t = table(true);
+            assert_eq!(sent(&mut t, order), (!ally, ally), "{order:?}");
+            let veiled = (!ally).then(|| along(&[(300, 450)], 100));
+            assert_eq!(shown(&t), veiled);
+        }
+        // a porta que ele conhece não esconde a linha, e o muro inteiro ao lado dela esconde
+        assert_eq!(sent(&mut table(false), &through[0]), (true, false));
+        assert_eq!(sent(&mut table(false), &through[1]), (!ally, ally));
+        for order in &clear {
+            assert_eq!(sent(&mut table(true), order), (true, false), "{order:?}");
+        }
+        // parar uma ordem que o grupo não via também não conta que ela existia
+        let mut t = table(true);
+        sent(&mut t, &through[0]);
+        let stop = along(&[], 100);
+        let mut plain = table(true);
+        assert_eq!(sent(&mut t, &stop), sent(&mut plain, &stop));
+        assert_eq!(t.view(None), plain.view(None));
+        // aberta à vista do grupo, ela está revelada, e a ordem aparece
+        let mut t = table(true);
+        sent(&mut t, &through[0]);
+        t.act(&Intent::Door {
+            piece: None,
+            wall: 1,
+            action: DoorAction::Open,
+        });
+        assert_eq!(shown(&t), Some(through[0].clone()));
+    }
+}
+
 fn strike() -> Action {
+    shot(false)
+}
+
+/// O golpe; o de recarga (`reload`) é o da besta, que não anda nem no Preparo.
+fn shot(reload: bool) -> Action {
     Action {
         timing: Timing::new(1, 1, 2).unwrap_or_else(|_| bad("régua")),
         kind: ActionKind::Strike {
@@ -385,10 +538,36 @@ fn strike() -> Action {
             jumping: false,
             off_hand_guard: false,
             dual: false,
-            ranged: false,
-            reload: false,
+            ranged: reload,
+            reload,
         },
     }
+}
+
+/// A besta recarrega parada, e a ordem de antes fica; parar também vale ali, para o dono e para o Mestre.
+#[test]
+fn stopping_works_while_reloading() {
+    let mut t = Table::new(&[(1, body(100, 700, ME))]);
+    t.order(1, go(900, 700, 100));
+    t.act(&Intent::Declare {
+        piece: 1,
+        action: shot(true),
+    });
+    assert_eq!(t.board.clock().phase(1), Some(TimingPhase::Windup));
+    let order = |order| Intent::Order { piece: 1, order };
+    let walk = order(go(500, 700, 100));
+    let stop = order(along(&[], 100));
+    for role in [Role::Player(7), Role::Master] {
+        let refused = validate(&t.board, &t.map, role, &walk).err();
+        assert_eq!(refused, Some(Refusal::Move(MoveRefusal::Reload)));
+        assert!(validate(&t.board, &t.map, role, &stop).is_ok());
+    }
+    let mut halted = t.clone();
+    halted.act(&stop);
+    assert_eq!(halted.tick(), []);
+    assert_eq!((halted.at(1), halted.left(1)), ((100, 700), None));
+    assert_eq!(t.tick(), [same(1, 0)]);
+    assert_eq!(t.at(1), (100, 700));
 }
 
 /// Quem não pode andar nesta fase guarda a ordem, e volta a andar quando pode.
@@ -620,6 +799,85 @@ proptest! {
             }
             prop_assert_eq!(&ra, &rb);
             (va, vb) = (ra.1, rb.1);
+        }
+    }
+
+    /// O Mestre manda a peça do jogador atrás de uma escondida, no mesmo lugar nos dois mundos, que no A fica parada e no B
+    /// anda: o que o grupo recebe é igual, Tick após Tick. Se a ordem seguisse, a peça iria aonde a escondida foi.
+    #[test]
+    fn the_unseen_target_in_two_worlds(
+        start in spot(),
+        lair in (1100..1900_i32, 100..900_i32),
+        away in prop::collection::vec((1100..1900_i32, 100..900_i32), 1..4),
+        speed in 50..=250_i32,
+        approach in any::<bool>(),
+    ) {
+        let make = |moves: bool| {
+            let mut t = Table::with(
+                Mode::Pgr,
+                &[(1, body(start.0, start.1, ME))],
+                &[(9, body(lair.0, lair.1, Owner::Master))],
+            );
+            let order = if approach {
+                Order::Approach { target: 9, speed, jump: false }
+            } else {
+                Order::Follow { target: 9, speed }
+            };
+            t.order(1, order);
+            if moves {
+                t.order(9, along(&away, 250));
+            }
+            t
+        };
+        let (mut a, mut b) = (make(false), make(true));
+        let (mut va, mut vb) = (a.view(None), b.view(None));
+        prop_assert_eq!(&va, &vb);
+        for _ in 0..4 {
+            let [ra, rb] = [(&mut a, &va), (&mut b, &vb)].map(|(t, v)| {
+                let events = t.act(&Intent::CloseTick);
+                filter(Some(v), &t.board, &t.map, Audience::Players, &events)
+            });
+            prop_assert_eq!(&ra, &rb);
+            (va, vb) = (ra.1, rb.1);
+        }
+    }
+
+    /// Com peças paradas no caminho: enquanto a ordem fica, a peça está no trecho que leva ao próximo ponto, e nele só vai
+    /// para a frente. Ela não volta a um ponto que já passou.
+    #[test]
+    fn it_never_goes_back(
+        start in spot(),
+        route in prop::collection::vec(spot(), 1..8),
+        speed in 30..=250_i32,
+        others in prop::collection::vec(spot(), 0..4),
+    ) {
+        let far = |a: (i32, i32), b: (i32, i32)| (a.0 - b.0).pow(2) + (a.1 - b.1).pow(2) > 52 * 52;
+        for (k, &q) in others.iter().enumerate() {
+            prop_assume!(far(start, q) && others[..k].iter().all(|&o| far(o, q)));
+        }
+        let mut pieces = vec![(1, body(start.0, start.1, ME))];
+        pieces.extend((2..).zip(&others).map(|(id, &(x, y))| (id, body(x, y, Owner::Master))));
+        let mut t = Table::new(&pieces);
+        t.order(1, along(&route, speed));
+        let mut points = vec![start];
+        points.extend(&route);
+        let mut last = (0, 0.0);
+        while t.left(1).is_some() {
+            t.tick();
+            let Some(Order::GoAlong { path, .. }) = t.left(1) else { break };
+            // o próximo ponto é o `k`: a ordem é sempre o fim da rota dada
+            let k = points.len() - path.len();
+            let rest: Vec<(i32, i32)> = path.iter().map(|q| (q.x(), q.y())).collect();
+            prop_assert_eq!(&rest[..], &points[k..]);
+            let f = |v: (i32, i32)| (f64::from(v.0), f64::from(v.1));
+            let ((ax, ay), (bx, by), (x, y)) = (f(points[k - 1]), f(points[k]), f(t.at(1)));
+            let (dx, dy) = (bx - ax, by - ay);
+            let long = dx.hypot(dy).max(1.0);
+            let on = ((x - ax) * dx + (y - ay) * dy) / long;
+            let off = ((x - ax) * dy - (y - ay) * dx) / long;
+            prop_assert!(off.abs() <= 5.0 && on >= -5.0 && on <= long + 5.0, "{k} {on} {off}");
+            prop_assert!(k > last.0 || on >= last.1 - 2.0, "voltou: {last:?} e {k} {on}");
+            last = (k, on);
         }
     }
 

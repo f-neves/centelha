@@ -1435,7 +1435,7 @@ pub(crate) mod tests {
         assert_eq!(ordered(vec![]), "Peça 3 parada: não tem mais ordem.");
         assert_eq!(
             ordered(vec![Point::new(300, 200).unwrap()]),
-            "Peça 3 com ordem, só para este Tick."
+            "Peça 3 com ordem."
         );
         assert_eq!(
             refusal_line("a peça já está escondida"),

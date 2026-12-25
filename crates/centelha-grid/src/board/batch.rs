@@ -309,11 +309,17 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
             EventKind::Moved { piece, .. } if party(*piece) => out.push(e.kind.clone()),
             EventKind::Clock(c) if party(clock_piece(c)) => out.push(e.kind.clone()),
             EventKind::Ordered { piece, order } if party(*piece) => {
-                let target = match order {
-                    Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
-                    Order::GoTo { .. } | Order::GoAlong { .. } => None,
+                let told = match order {
+                    Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
+                    // a de caminho que cruza um muro do grupo a vista não traz
+                    Order::GoTo { .. } | Order::GoAlong { .. } => new
+                        .pieces
+                        .iter()
+                        .find(|q| q.piece == *piece)
+                        .and_then(|q| q.own.as_ref()?.order.as_ref())
+                        .is_some_and(|shown| shown == order),
                 };
-                if target.is_none_or(known) {
+                if told {
                     out.push(e.kind.clone());
                 }
             }

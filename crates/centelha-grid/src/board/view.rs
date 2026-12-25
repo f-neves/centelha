@@ -44,6 +44,7 @@ use crate::geometry::{Dir, Point};
 use crate::ground::Support;
 use crate::hash::Canonical;
 use crate::map::{DoorState, Map};
+use crate::path::{Wall, check_path};
 use crate::sight::{Eye, Sight, Viewer};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
@@ -76,7 +77,8 @@ pub struct Own {
     /// correndo, a Defesa até agir, a desistência, os centímetros pagos, a queda e a entrada); `None` fora dele.
     pub time: Option<PieceClock>,
     /// A ordem de movimento para o Tick, se há; a que mira uma peça fora do grupo e fora da vista não vai (como na
-    /// narração).
+    /// narração), nem a de caminho que cruza um muro do mapa dos jogadores; na peça de jogador, esta vai com o lugar da
+    /// própria peça como caminho.
     pub order: Option<Order>,
     /// O raio do indivíduo, só no enxame ([`SeenPiece::swarm`]): por onde a peça passa. Fica nos campos do dono porque,
     /// com o bestiário público, diria ao grupo qual é a criatura.
@@ -262,13 +264,32 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
     let (mut pieces, party) = sighted(board, &players, &states, audience);
     let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
-    // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui
+    // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui. Nem a de caminho que cruza um muro
+    // do mapa dele, que pode ser uma secreta; na peça de jogador fica só que ela tem ordem, para o dono poder pará-la
+    let mut solid = None;
     for q in &mut pieces {
-        if let Some(own) = q.own.as_mut()
-            && let Some(Order::Approach { target, .. } | Order::Follow { target, .. }) = own.order
-            && !seen.contains(&target)
-        {
-            own.order = None;
+        let Some(own) = q.own.as_mut() else { continue };
+        let Some(order) = &own.order else { continue };
+        let (line, speed) = match order {
+            Order::Approach { target, .. } | Order::Follow { target, .. } => {
+                if !seen.contains(target) {
+                    own.order = None;
+                }
+                continue;
+            }
+            Order::GoTo { dest, speed, .. } => (vec![q.pos, *dest], *speed),
+            Order::GoAlong { path, speed, .. } => {
+                let line = std::iter::once(q.pos).chain(path.iter().copied());
+                (line.collect(), *speed)
+            }
+        };
+        if crosses(solid.get_or_insert_with(|| solid_walls(&players)), &line) {
+            let own_piece = matches!(own.owner, Owner::Player(_));
+            own.order = own_piece.then(|| Order::GoAlong {
+                path: vec![q.pos],
+                speed,
+                jump: false,
+            });
         }
     }
     let mut marks: Vec<LastSeen> = Vec::new();
@@ -328,6 +349,35 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         doors,
         marks,
     }
+}
+
+/// Os muros do mapa dos jogadores `players`, sem as portas e as janelas dele. A secreta que o grupo não conhece é um deles.
+pub fn solid_walls(players: &Map) -> Vec<Wall> {
+    let mut walls = players.walls().to_vec();
+    let mut open: Vec<usize> = players.openings().iter().map(|o| o.wall()).collect();
+    open.sort_unstable();
+    let mut at = 0;
+    walls.retain(|_| {
+        at += 1;
+        open.binary_search(&(at - 1)).is_err()
+    });
+    walls
+}
+
+/// Se a linha `line`, da largura da menor peça (1 cm de raio), cruza ou encosta num dos muros `walls`.
+pub fn crosses(walls: &[Wall], line: &[Point]) -> bool {
+    line.windows(2).any(|leg| {
+        // o retângulo do trecho contra o do muro: quase todo muro fica longe, e a conta exata custa mais
+        let apart = |a: (i32, i32), b: (i32, i32), gap: i32| {
+            a.0.max(a.1) + gap < b.0.min(b.1) || b.0.max(b.1) + gap < a.0.min(a.1)
+        };
+        walls.iter().any(|w| {
+            let gap = w.thickness() / 2 + 2;
+            !apart((leg[0].x(), leg[1].x()), (w.a().x(), w.b().x()), gap)
+                && !apart((leg[0].y(), leg[1].y()), (w.a().y(), w.b().y()), gap)
+                && check_path(1, leg, std::slice::from_ref(w), &[], &[]).is_err()
+        })
+    })
 }
 
 /// As peças que a audiência vê agora: as da vista sem memória (as peças vistas não dependem da vista anterior). O

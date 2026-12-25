@@ -43,7 +43,8 @@ pub const TICK_PATHS_MAX: usize = 256;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TickMore {
     /// `seguem`: as ordens que continuam no Tick seguinte, em ordem de peça. As outras acabam com o Tick. O `apply` recusa
-    /// o `tick` em que alguma não casa com a ordem que a peça tinha ([`Going`]). O fechamento ainda não o escreve.
+    /// o `tick` em que alguma não casa com a ordem que a peça tinha ([`Going`]). É o fechamento que
+    /// conta os pontos que já passaram: o `apply` não tem como saber se faltou um.
     pub going: Vec<Going>,
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
@@ -1667,14 +1668,22 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
         EventKind::TickClosed {
             tick,
             positions,
+            drops,
             more,
             ..
         } => {
             // as ordens que ficam se conferem com as peças onde estavam no começo do Tick
             let mut orders = ById::new();
-            let going = more.going.iter().all(|&g| {
-                still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
-            });
+            // o mesmo que a leitura do JSON exige: em ordem de peça, sem repetição, e quem saltou não segue
+            let listed = more.going.windows(2).all(|w| w[0].piece() < w[1].piece())
+                && !drops
+                    .iter()
+                    .any(|(id, _)| more.going.binary_search_by_key(id, |g| g.piece()).is_ok());
+            let going = listed
+                && more.going.iter().all(|&g| {
+                    still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
+                })
+                && marks_were_seen(board, map, &more.going);
             let fits = going
                 && *tick == board.clock.tick()
                 && positions.iter().all(|(id, _)| board.pieces.contains(*id));
@@ -1758,6 +1767,17 @@ fn still_going(board: &Board, going: Going) -> Option<Order> {
             (is_player(board, piece) && there == mark).then(|| to_mark(order, mark))
         }
     }
+}
+
+/// Se o grupo via, no começo do Tick, o alvo de cada ordem que vira a ida à marca. A marca de um alvo que ele não via
+/// contaria, na vista, o lugar de uma peça escondida.
+fn marks_were_seen(board: &Board, map: &Map, going: &[Going]) -> bool {
+    let targets: BTreeSet<u32> = going
+        .iter()
+        .filter(|g| matches!(g, Going::ToMark { .. }))
+        .filter_map(|g| target(board.orders.get(g.piece())?))
+        .collect();
+    targets.is_empty() || seen_among(board, map, Audience::Players, &targets) == targets
 }
 
 /// A ordem da peça `id` vale: o passo de 0 a `REACH_MAX`, o caminho de até [`ROUTE_MAX`] pontos, e o alvo uma
@@ -1873,17 +1893,14 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
     };
     let lost = lost_after(board, map, std::slice::from_ref(&closed), before);
     if let EventKind::TickClosed { more, .. } = &mut closed {
-        for kind in lost {
-            let EventKind::Ordered {
-                piece,
-                order: Order::GoTo { dest: mark, .. },
-            } = kind
-            else {
+        for (piece, mark) in lost {
+            // a que já está na marca chegou; e a que mira quem o grupo não vê (o Mestre a deu) acaba, senão o caminho da
+            // peça contaria, Tick após Tick, por onde a escondida anda
+            let mark = mark.filter(|m| out.tick.positions.get(&piece) != Some(m));
+            let Some(mark) = mark else {
+                more.going.retain(|g| g.piece() != piece);
                 continue;
             };
-            // a que já está na marca chegou
-            let there = out.tick.positions.get(&piece) == Some(&mark);
-            more.going.retain(|g| !there || g.piece() != piece);
             for g in more.going.iter_mut().filter(|g| g.piece() == piece) {
                 *g = Going::ToMark { piece, mark };
             }
@@ -2204,10 +2221,24 @@ fn lost_targets(
         return Vec::new();
     }
     lost_after(board, map, kinds, before)
+        .into_iter()
+        .filter_map(|(piece, mark)| {
+            Some(EventKind::Ordered {
+                piece,
+                order: to_mark(board.orders.get(piece)?, mark?),
+            })
+        })
+        .collect()
 }
 
-/// A conta do [`lost_targets`], para eventos que podem tirar uma peça da vista.
-fn lost_after(board: &Board, map: &Map, kinds: &[EventKind], before: Before<'_>) -> Vec<EventKind> {
+/// As peças de jogador cuja ordem, depois de `kinds`, mira uma peça fora da vista do grupo: com a marca, onde o alvo
+/// estava, se o grupo o via antes, e sem ela, se já não o via.
+fn lost_after(
+    board: &Board,
+    map: &Map,
+    kinds: &[EventKind],
+    before: Before<'_>,
+) -> Vec<(u32, Option<Point>)> {
     let chasing = || {
         board
             .orders
@@ -2234,22 +2265,19 @@ fn lost_after(board: &Board, map: &Map, kinds: &[EventKind], before: Before<'_>)
         .collect();
     let targets: BTreeSet<u32> = kept.iter().map(|&(_, _, t)| t).collect();
     let now = seen_among(&after, map, Audience::Players, &targets);
-    let lost: Vec<(u32, &Order, u32)> = kept
+    let lost: Vec<(u32, u32)> = kept
         .into_iter()
         .filter(|&(_, _, t)| !now.contains(&t))
+        .map(|(id, _, t)| (id, t))
         .collect();
     if lost.is_empty() {
         return Vec::new();
     }
-    let before = before(&lost.iter().map(|&(_, _, t)| t).collect());
+    let before = before(&lost.iter().map(|&(_, t)| t).collect());
     lost.into_iter()
-        .filter(|&(_, _, t)| before.contains(&t))
-        .filter_map(|(id, o, t)| {
-            let dest = board.pieces.get(t)?.pos;
-            Some(EventKind::Ordered {
-                piece: id,
-                order: to_mark(o, dest),
-            })
+        .map(|(id, t)| {
+            let there = board.pieces.get(t).filter(|_| before.contains(&t));
+            (id, there.map(|p| p.pos))
         })
         .collect()
 }
