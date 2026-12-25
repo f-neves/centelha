@@ -294,10 +294,7 @@ mod tests {
             };
             let seq = go(&mut t, &f, &again)[0];
             assert_eq!(t.link(seq), None, "{dest:?} {speed}");
-            assert_eq!(
-                t.line(seq),
-                ("Peça 1 com ordem, só para este Tick.".to_owned(), false)
-            );
+            assert_eq!(t.line(seq), ("Peça 1 com ordem.".to_owned(), false));
         }
         // a ordem de ir aonde o alvo está, depois de um evento que não tira ninguém da vista: foi dada por alguém
         let (mut t, f) = at(45);
@@ -460,7 +457,7 @@ mod tests {
         assert_eq!(
             t.undo_preview(),
             (
-                "Desfaz o evento 30: Tick 2 fechado: 1 peça(s) andaram.".to_owned(),
+                "Desfaz o evento 30: Tick 2 fechado: 2 peça(s) andaram.".to_owned(),
                 true
             )
         );
@@ -554,7 +551,7 @@ mod tests {
         );
         assert_eq!(
             t.not_last_line(28),
-            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300)), depois o evento 30 (tick 2 fechado: 1 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
+            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300)), depois o evento 30 (tick 2 fechado: 2 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
         );
         assert!(
             t.not_last_line(26).ends_with(", e mais 2."),

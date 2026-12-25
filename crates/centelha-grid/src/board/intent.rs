@@ -28,7 +28,7 @@ use crate::low::{fits, over_walls};
 use crate::map::{DoorState, Map, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order, TickOutcome, split_path, swarm_walk};
+use crate::tick::{Body, Field, Order, TickOutcome, passed_points, split_path, swarm_walk};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
@@ -43,7 +43,8 @@ pub const TICK_PATHS_MAX: usize = 256;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TickMore {
     /// `seguem`: as ordens que continuam no Tick seguinte, em ordem de peça. As outras acabam com o Tick. O `apply` recusa
-    /// o `tick` em que alguma não casa com a ordem que a peça tinha ([`Going`]). O fechamento ainda não o escreve.
+    /// o `tick` em que alguma não casa com a ordem que a peça tinha ([`Going`]). É o fechamento que
+    /// conta os pontos que já passaram: o `apply` não tem como saber se faltou um.
     pub going: Vec<Going>,
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
@@ -1519,10 +1520,13 @@ pub(crate) fn validate_with(
             {
                 return Err(Refusal::BadOrder);
             }
-            board
-                .clock
-                .move_cap(*piece, Some(&p.pace))
-                .map_err(Refusal::Move)?;
+            // parar vale em qualquer fase: não anda, e não gasta nem devolve nada
+            if !halts(order) {
+                board
+                    .clock
+                    .move_cap(*piece, Some(&p.pace))
+                    .map_err(Refusal::Move)?;
+            }
             vec![EventKind::Ordered {
                 piece: *piece,
                 order: order.clone(),
@@ -1530,7 +1534,7 @@ pub(crate) fn validate_with(
         }
         Intent::CloseTick => {
             master(role)?;
-            close(board, map, &ground)
+            close(board, map, &ground, before)
         }
         Intent::Undo { .. } => {
             master(role)?;
@@ -1664,14 +1668,22 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
         EventKind::TickClosed {
             tick,
             positions,
+            drops,
             more,
             ..
         } => {
             // as ordens que ficam se conferem com as peças onde estavam no começo do Tick
             let mut orders = ById::new();
-            let going = more.going.iter().all(|&g| {
-                still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
-            });
+            // o mesmo que a leitura do JSON exige: em ordem de peça, sem repetição, e quem saltou não segue
+            let listed = more.going.windows(2).all(|w| w[0].piece() < w[1].piece())
+                && !drops
+                    .iter()
+                    .any(|(id, _)| more.going.binary_search_by_key(id, |g| g.piece()).is_ok());
+            let going = listed
+                && more.going.iter().all(|&g| {
+                    still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
+                })
+                && marks_were_seen(board, map, &more.going);
             let fits = going
                 && *tick == board.clock.tick()
                 && positions.iter().all(|(id, _)| board.pieces.contains(*id));
@@ -1731,6 +1743,11 @@ fn target(o: &Order) -> Option<u32> {
     }
 }
 
+/// A ordem de parar: o caminho vazio. A peça fica onde está, e a ordem acaba com o Tick.
+fn halts(o: &Order) -> bool {
+    matches!(o, Order::GoAlong { path, .. } if path.is_empty())
+}
+
 /// A ordem com que a peça de `going` começa o Tick seguinte, se ele casa com a que ela tem em `board`, o estado do começo
 /// do Tick que fechou.
 fn still_going(board: &Board, going: Going) -> Option<Order> {
@@ -1750,6 +1767,17 @@ fn still_going(board: &Board, going: Going) -> Option<Order> {
             (is_player(board, piece) && there == mark).then(|| to_mark(order, mark))
         }
     }
+}
+
+/// Se o grupo via, no começo do Tick, o alvo de cada ordem que vira a ida à marca. A marca de um alvo que ele não via
+/// contaria, na vista, o lugar de uma peça escondida.
+fn marks_were_seen(board: &Board, map: &Map, going: &[Going]) -> bool {
+    let targets: BTreeSet<u32> = going
+        .iter()
+        .filter(|g| matches!(g, Going::ToMark { .. }))
+        .filter_map(|g| target(board.orders.get(g.piece())?))
+        .collect();
+    targets.is_empty() || seen_among(board, map, Audience::Players, &targets) == targets
 }
 
 /// A ordem da peça `id` vale: o passo de 0 a `REACH_MAX`, o caminho de até [`ROUTE_MAX`] pontos, e o alvo uma
@@ -1779,6 +1807,16 @@ fn paced(board: &Board, id: u32, o: &Order) -> Order {
     }
 }
 
+/// A ordem com o teto de passo da fase da peça, o que o relógio aplica no Tick: 0 para quem não anda nela.
+fn in_phase(board: &Board, id: u32, o: &Order) -> Order {
+    let pace = board.pieces.get(id).map(|p| &p.pace);
+    match board.clock.move_cap(id, pace) {
+        Ok(None) => o.clone(),
+        Ok(Some(cap)) => capped(o, cap),
+        Err(_) => capped(o, 0),
+    }
+}
+
 /// Uma ordem de ir, repartida no que cabe neste Tick e no resto ([`stretch`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stretch {
@@ -1799,12 +1837,7 @@ pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<St
         Order::GoAlong { path, .. } => path.as_slice(),
         Order::Approach { .. } | Order::Follow { .. } => return None,
     };
-    let order = paced(board, piece, order);
-    let order = match board.clock.move_cap(piece, Some(&p.pace)) {
-        Ok(None) => order,
-        Ok(Some(cap)) => capped(&order, cap),
-        Err(_) => capped(&order, 0),
-    };
+    let order = in_phase(board, piece, &paced(board, piece, order));
     let walls = walls_for(board, map, true, &[]);
     let field = Field {
         walls: &walls,
@@ -1819,35 +1852,38 @@ pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<St
 /// Deslocamento de Batalha), os muros com as portas de agora (a secreta escondida barra todos, como muro), o
 /// terreno difícil e o chão. O evento traz o resultado: as posições que mudaram, as recusas de passo e os saltos. Depois
 /// dele vêm os `esbarrou`, os que cabem em [`CLOSE_EVENTS_MAX`] ([`fitted`]).
-fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
+///
+/// As ordens que não acabaram vão no `seguem` ([`goes_on`]), e a que perdeu o alvo de vista segue até a marca (a R1).
+fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<EventKind> {
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
     let paces: ById<Pace> = board.pieces.iter().map(|(&id, p)| (id, p.pace)).collect();
     let orders: BTreeMap<u32, Order> = board
         .orders
         .iter()
+        // quem mandou parar não tenta andar: a fase não tem o que recusar
+        .filter(|(_, o)| !halts(o))
         .map(|(&id, o)| (id, paced(board, id, o)))
         .collect();
     let walls = walls_for(board, map, true, &[]);
     let difficult = map.difficult();
     let mut clock = board.clock.clone();
     let tick = clock.tick();
-    let out = step(
-        &mut clock,
-        &bodies,
-        &orders,
-        Field {
-            walls: &walls,
-            difficult: &difficult,
-            ground: Some(ground),
-        },
-        &paces,
-    );
+    let field = Field {
+        walls: &walls,
+        difficult: &difficult,
+        ground: Some(ground),
+    };
+    let out = step(&mut clock, &bodies, &orders, field, &paces);
+    let going: Vec<Going> = orders
+        .iter()
+        .filter_map(|(&id, o)| goes_on(board, (id, o), &out.tick, field))
+        .collect();
     let paths = if board.pieces.len() > TICK_PATHS_MAX {
         Vec::new()
     } else {
         out.tick.paths.clone().into_iter().collect()
     };
-    let closed = EventKind::TickClosed {
+    let mut closed = EventKind::TickClosed {
         tick,
         positions: out
             .tick
@@ -1858,17 +1894,68 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
             .collect(),
         refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
         drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
-        more: TickMore {
-            going: Vec::new(),
-            paths,
-        },
+        more: TickMore { going, paths },
     };
+    let lost = lost_after(board, map, std::slice::from_ref(&closed), before);
+    if let EventKind::TickClosed { more, .. } = &mut closed {
+        for (piece, mark) in lost {
+            // a que já está na marca chegou; e a que mira quem o grupo não vê (o Mestre a deu) acaba, senão o caminho da
+            // peça contaria, Tick após Tick, por onde a escondida anda
+            let mark = mark.filter(|m| out.tick.positions.get(&piece) != Some(m));
+            let Some(mark) = mark else {
+                more.going.retain(|g| g.piece() != piece);
+                continue;
+            };
+            for g in more.going.iter_mut().filter(|g| g.piece() == piece) {
+                *g = Going::ToMark { piece, mark };
+            }
+        }
+    }
     let bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
     let mut all = vec![closed];
     all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
         is_player(board, id)
     }));
     all
+}
+
+/// Como a ordem `order` (com o passo que o fechamento usou) da peça `id` segue no Tick seguinte. `None` se acabou: a
+/// peça saltou, chegou ao fim do caminho, ou podia andar e não saiu do lugar. A que mira uma peça só acaba no salto.
+/// Quem não podia andar nesta fase guarda a ordem inteira.
+///
+/// Só lê o que o grupo vê: a ordem, a fase da peça e onde ela terminou. "Foi barrada" não serve: o passo dela pode
+/// acabar no mesmo lugar com e sem uma escondida logo adiante (ADR 0018).
+fn goes_on(
+    board: &Board,
+    (id, order): (u32, &Order),
+    out: &TickOutcome,
+    field: Field<'_>,
+) -> Option<Going> {
+    if out.drops.contains_key(&id) {
+        return None;
+    }
+    let whole = Going::Same {
+        piece: id,
+        passed: 0,
+    };
+    let p = board.pieces.get(id)?;
+    if target(order).is_some() || board.clock.move_cap(id, Some(&p.pace)).is_err() {
+        return Some(whole);
+    }
+    let at = *out.positions.get(&id)?;
+    let passed = passed_points(&p.body(), &in_phase(board, id, order), at, field);
+    // os pontos em cima dela já estavam passados. A que terminou onde começou só andou se o caminho deu a volta até ali
+    let (len, before) = match order {
+        Order::GoAlong { path, .. } => {
+            let here = path.iter().take_while(|&&q| q == p.pos).count();
+            (path.len(), here)
+        }
+        _ => (1, 0),
+    };
+    (passed < len && (at != p.pos || passed > before)).then(|| Going::Same {
+        piece: id,
+        passed: u32::try_from(passed).unwrap_or(u32::MAX),
+    })
 }
 
 /// O máximo de eventos do fechamento do Tick, contando o `tick`. O limite é deste fechamento, e quem corta é o motor; o
@@ -2135,6 +2222,28 @@ fn lost_targets(
     kinds: &[EventKind],
     before: Before<'_>,
 ) -> Vec<EventKind> {
+    if !kinds.iter().any(may_hide) {
+        return Vec::new();
+    }
+    lost_after(board, map, kinds, before)
+        .into_iter()
+        .filter_map(|(piece, mark)| {
+            Some(EventKind::Ordered {
+                piece,
+                order: to_mark(board.orders.get(piece)?, mark?),
+            })
+        })
+        .collect()
+}
+
+/// As peças de jogador cuja ordem, depois de `kinds`, mira uma peça fora da vista do grupo: com a marca, onde o alvo
+/// estava, se o grupo o via antes, e sem ela, se já não o via.
+fn lost_after(
+    board: &Board,
+    map: &Map,
+    kinds: &[EventKind],
+    before: Before<'_>,
+) -> Vec<(u32, Option<Point>)> {
     let chasing = || {
         board
             .orders
@@ -2142,7 +2251,7 @@ fn lost_targets(
             .filter(|&(&id, _)| is_player(board, id))
             .filter_map(|(&id, o)| target(o).map(|t| (id, o, t)))
     };
-    if !kinds.iter().any(may_hide) || chasing().next().is_none() {
+    if chasing().next().is_none() {
         return Vec::new();
     }
     let mut after = board.clone();
@@ -2161,29 +2270,27 @@ fn lost_targets(
         .collect();
     let targets: BTreeSet<u32> = kept.iter().map(|&(_, _, t)| t).collect();
     let now = seen_among(&after, map, Audience::Players, &targets);
-    let lost: Vec<(u32, &Order, u32)> = kept
+    let lost: Vec<(u32, u32)> = kept
         .into_iter()
         .filter(|&(_, _, t)| !now.contains(&t))
+        .map(|(id, _, t)| (id, t))
         .collect();
     if lost.is_empty() {
         return Vec::new();
     }
-    let before = before(&lost.iter().map(|&(_, _, t)| t).collect());
+    let before = before(&lost.iter().map(|&(_, t)| t).collect());
     lost.into_iter()
-        .filter(|&(_, _, t)| before.contains(&t))
-        .filter_map(|(id, o, t)| {
-            let dest = board.pieces.get(t)?.pos;
-            Some(EventKind::Ordered {
-                piece: id,
-                order: to_mark(o, dest),
-            })
+        .map(|(id, t)| {
+            let there = board.pieces.get(t).filter(|_| before.contains(&t));
+            (id, there.map(|p| p.pos))
         })
         .collect()
 }
 
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
-/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam; o fechamento do
-/// Tick tira todas as ordens.
+/// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
+/// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
+/// no `seguem`.
 fn may_hide(kind: &EventKind) -> bool {
     match kind {
         EventKind::Removed { .. }

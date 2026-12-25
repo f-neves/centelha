@@ -5,9 +5,9 @@
 //! a que mira uma peça fora da vista.
 
 use centelha_grid::Point;
+use centelha_grid::board::view::{crosses, solid_walls};
 use centelha_grid::board::{Board, Intent};
 use centelha_grid::map::Map;
-use centelha_grid::path::{Wall, check_path};
 use centelha_grid::tick::Order;
 
 /// Uma ordem, pronta para mostrar.
@@ -65,19 +65,11 @@ pub fn shown(
 /// uma porta secreta que o grupo não conhece, e a linha que cruza o muro a contaria. A ordem assim some inteira; na peça
 /// de quem olha (`mine`), some a linha, e ficam o texto e o botão. A porta e a janela do mapa dele não escondem nada.
 pub fn known(all: Vec<Shown>, board: &Board, map: &Map, mine: &dyn Fn(u32) -> bool) -> Vec<Shown> {
-    let open = |i: usize| map.openings().iter().any(|o| o.wall() == i);
-    let walls: Vec<Wall> = map
-        .walls()
-        .iter()
-        .enumerate()
-        .filter(|&(i, _)| !open(i))
-        .map(|(_, w)| *w)
-        .collect();
+    let walls = solid_walls(map);
     let seen = |mut o: Shown| {
         let mut line = vec![board.pieces().get(o.piece)?.pos];
         line.extend(&o.way);
-        // a linha tem a largura da menor peça, 1 cm de raio
-        if check_path(1, &line, &walls, &[], &[]).is_err() {
+        if crosses(&walls, &line) {
             if !mine(o.piece) {
                 return None;
             }

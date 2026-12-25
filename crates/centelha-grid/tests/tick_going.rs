@@ -12,7 +12,7 @@ use centelha_grid::board::{
     replay, undo, validate,
 };
 use centelha_grid::clock::{Mode, Pace};
-use centelha_grid::ground::Support;
+use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
@@ -94,14 +94,12 @@ impl Scene {
         }
     }
 
-    /// O `tick` de agora, com `going` no `seguem`.
+    /// O `tick` de agora, com `going` no `seguem` em vez do que o fechamento escreveu.
     fn close(&self, going: Vec<Going>) -> Vec<Event> {
         let mut events = validate(&self.board, &self.map, Role::Master, &Intent::CloseTick)
             .unwrap_or_else(|w| bad(&w.to_string()));
         match events.first_mut().map(|e| &mut e.kind) {
             Some(EventKind::TickClosed { more, .. }) => {
-                // o fechamento ainda não o escreve
-                assert!(more.going.is_empty());
                 more.going = going;
             }
             _ => bad("tick"),
@@ -217,12 +215,80 @@ fn what_does_not_match_is_refused() {
         vec![same(1, 0), same(2, 0), same(5, 0)],
         // a mesma peça duas vezes
         vec![same(1, 0), same(1, 1)],
+        // fora da ordem das peças
+        vec![same(2, 0), same(1, 0)],
     ] {
         assert_eq!(
             s.after(going.clone()).err(),
             Some(ApplyError::Mismatch),
             "{going:?}"
         );
+    }
+}
+
+/// Quem saltou não segue, mesmo que o `seguem` diga que sim.
+#[test]
+fn who_jumped_does_not_go_on() {
+    let s = scene();
+    let mut board = s.board.clone();
+    let mut events = s.close(vec![same(1, 0), same(2, 0)]);
+    let Some(EventKind::TickClosed { drops, .. }) = events.first_mut().map(|e| &mut e.kind) else {
+        return bad("tick");
+    };
+    drops.push((
+        2,
+        JumpDown {
+            segment: 0,
+            edge: p(100, 500),
+            land: p(101, 500),
+            height: 300,
+        },
+    ));
+    let refused = events.first().map(|e| apply(&mut board, &s.map, e));
+    assert_eq!(refused, Some(Err(ApplyError::Mismatch)));
+    assert_eq!(hash_text(&board), hash_text(&s.board));
+}
+
+/// A marca de um alvo que o grupo não via no começo do Tick é recusada, atrás do muro ou escondido: ela poria na vista o
+/// lugar dele.
+#[test]
+fn the_mark_of_the_unseen_is_refused() {
+    let chase = |target| Order::Approach {
+        target,
+        speed: 200,
+        jump: false,
+    };
+    for hide in [false, true] {
+        let mut s = scene();
+        // a 5 atrás do muro de x 1500, ou escondida à frente dele
+        if hide {
+            s.act(&Intent::Hide {
+                piece: 5,
+                mark: true,
+            });
+        } else {
+            s.act(&Intent::Reposition {
+                piece: 5,
+                to: p(1700, 700),
+            });
+        }
+        let at = s.board.pieces().get(5).map(|b| (b.pos.x(), b.pos.y()));
+        let at = at.unwrap_or_else(|| bad("a 5"));
+        s.act(&Intent::Order {
+            piece: 2,
+            order: chase(5),
+        });
+        assert_eq!(
+            s.after(vec![mark(2, at)]).err(),
+            Some(ApplyError::Mismatch),
+            "{hide}"
+        );
+        // com o alvo à vista, a mesma marca vale
+        s.act(&Intent::Order {
+            piece: 2,
+            order: chase(4),
+        });
+        assert!(s.after(vec![mark(2, (900, 700))]).is_ok());
     }
 }
 

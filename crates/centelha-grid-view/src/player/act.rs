@@ -97,7 +97,7 @@ impl Seat {
                 Order::Approach { target, .. } => {
                     format!("Ir de encontro: {}", self.label(*target))
                 }
-                _ => "Ordem para este Tick".to_owned(),
+                _ => "Clique para dar a ordem".to_owned(),
             },
             Intent::Door { action, .. } => match action {
                 DoorAction::Close => "Clique para fechar a porta".to_owned(),

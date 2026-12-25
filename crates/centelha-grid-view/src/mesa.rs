@@ -17,7 +17,8 @@ use std::pin::Pin;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, replay, undo, validate,
+    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay, undo,
+    validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -742,7 +743,7 @@ pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
                     EventKind::Ordered { piece, .. } if i > 0 => {
                         format!("A peça {piece} perde o alvo de vista e vai até a marca.")
                     }
-                    EventKind::Ordered { .. } => "ordem para este Tick".to_owned(),
+                    EventKind::Ordered { .. } => "clique para dar a ordem".to_owned(),
                     other => event_line(other),
                 })
                 .collect::<Vec<_>>()
@@ -783,6 +784,38 @@ fn door_word(s: DoorState) -> &'static str {
     }
 }
 
+/// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
+/// vista. Sem ordem que siga, nenhuma.
+pub fn going_lines(k: &EventKind) -> Vec<String> {
+    let EventKind::TickClosed { more, .. } = k else {
+        return Vec::new();
+    };
+    let mut lines = Vec::new();
+    let ids: Vec<String> = more.going.iter().map(|g| g.piece().to_string()).collect();
+    match &ids[..] {
+        [] => {}
+        [one] => lines.push(format!("Segue com a ordem: peça {one}.")),
+        [rest @ .., last] if ids.len() <= GOING_NAMED => lines.push(format!(
+            "Seguem com a ordem: peças {} e {last}.",
+            rest.join(", ")
+        )),
+        _ => lines.push(format!("Seguem com a ordem: {} peças.", ids.len())),
+    }
+    for g in &more.going {
+        if let Going::ToMark { piece, mark } = g {
+            lines.push(format!(
+                "A peça {piece} perdeu o alvo de vista e vai até onde o viu, em ({}, {}).",
+                mark.x(),
+                mark.y()
+            ));
+        }
+    }
+    lines
+}
+
+/// Até quantas peças a linha das ordens que seguem diz uma a uma.
+const GOING_NAMED: usize = 12;
+
 /// A linha do registro de um evento.
 pub fn event_line(k: &EventKind) -> String {
     match k {
@@ -821,7 +854,7 @@ pub fn event_line(k: &EventKind) -> String {
             piece,
             order: Order::GoAlong { path, .. },
         } if path.is_empty() => format!("Peça {piece} parada: não tem mais ordem."),
-        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem, só para este Tick."),
+        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem."),
         EventKind::TickClosed {
             tick,
             positions,
@@ -1402,7 +1435,7 @@ pub(crate) mod tests {
         assert_eq!(ordered(vec![]), "Peça 3 parada: não tem mais ordem.");
         assert_eq!(
             ordered(vec![Point::new(300, 200).unwrap()]),
-            "Peça 3 com ordem, só para este Tick."
+            "Peça 3 com ordem."
         );
         assert_eq!(
             refusal_line("a peça já está escondida"),
@@ -1509,7 +1542,7 @@ pub(crate) mod tests {
         assert!(matches!(order, Intent::Order { .. }));
         assert_eq!(
             preview_text(&t.preview(&order)),
-            ("Ordem para este Tick".to_owned(), true)
+            ("Clique para dar a ordem".to_owned(), true)
         );
         let seq = t.last_valid().unwrap();
         let what = event_line(&t.log().iter().find(|e| e.seq == seq).unwrap().kind);

@@ -1149,12 +1149,18 @@ pub const TICK_END: u16 = 1000;
 
 /// O trajeto de uma peça no Tick, com o teto já baixado pelos muros e pelo chão.
 fn track_of(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Track {
+    let mut t = unbarred(body, order, path, field);
+    t.limit(body.pass_radius(), body.steps(), field, order.jump());
+    t
+}
+
+/// O trajeto com o custo de cada trecho, sem parar no que barra.
+fn unbarred(body: &Body, order: &Order, path: &[Point], field: Field<'_>) -> Track {
     let mut t = Track::new(body.pos, path, order.speed(), field, body.climber());
     t.astride = Astride::new(body.pass_radius(), body.pos, field.walls);
     if body.swarm.is_some() {
         t.climb_over(body.pass_radius(), field);
     }
-    t.limit(body.pass_radius(), body.steps(), field, order.jump());
     t
 }
 
@@ -1189,6 +1195,72 @@ pub(crate) fn split_path(
         rest.clear();
     }
     (now, rest)
+}
+
+/// Quantos pontos do caminho da ordem já passaram para a peça que terminou o Tick em `at`: todos, se ela chegou ao fim.
+///
+/// Sai do lugar do caminho mais perto de `at`, dentro do passo de `order`; no empate, o mais adiante. O que a barrou,
+/// peça ou muro, não entra na conta: a ordem que sobra vai na vista, e o mesmo lugar tem de dar a mesma ordem com ou
+/// sem quem o grupo não vê (ADR 0018).
+pub(crate) fn passed_points(body: &Body, order: &Order, at: Point, field: Field<'_>) -> usize {
+    let path = match order {
+        Order::GoAlong { path, .. } => path.as_slice(),
+        Order::GoTo { dest, .. } => std::slice::from_ref(dest),
+        // quem mira uma peça não tem pontos
+        Order::Approach { .. } | Order::Follow { .. } => return 0,
+    };
+    let track = unbarred(body, order, path, field);
+    let end = track.at_cost(track.cap);
+    let last = track.leg_at(track.cap);
+    let mut best: Option<((i128, i128), usize)> = None;
+    for (i, (leg, &src)) in track
+        .points
+        .windows(2)
+        .zip(&track.src)
+        .enumerate()
+        .take(last + 1)
+    {
+        let src = usize::try_from(src).unwrap_or(usize::MAX);
+        let (a, b) = (leg[0], if i == last { end } else { leg[1] });
+        let (away, there) = away_from(at, a, b);
+        let passed = if there && b == leg[1] { src + 1 } else { src };
+        // a / b <= c / d, com os denominadores positivos
+        if best.is_none_or(|(least, _)| away.0 * least.1 <= least.0 * away.1) {
+            best = Some((away, passed));
+        }
+    }
+    let mut passed = best.map_or(0, |b| b.1);
+    // o ponto repetido passa junto
+    while passed > 0
+        && path
+            .get(passed)
+            .is_some_and(|q| Some(q) == path.get(passed - 1))
+    {
+        passed += 1;
+    }
+    passed
+}
+
+/// O quadrado da distância de `p` ao trecho de `a` a `b`, numa fração exata, e se o lugar mais perto é o fim dele.
+fn away_from(p: Point, a: Point, b: Point) -> ((i128, i128), bool) {
+    let v = |p: Point, q: Point| {
+        (
+            i128::from(q.x()) - i128::from(p.x()),
+            i128::from(q.y()) - i128::from(p.y()),
+        )
+    };
+    let (leg, to) = (v(a, b), v(a, p));
+    let full = leg.0 * leg.0 + leg.1 * leg.1;
+    let along = leg.0 * to.0 + leg.1 * to.1;
+    if along >= full {
+        let rest = v(b, p);
+        return ((rest.0 * rest.0 + rest.1 * rest.1, 1), true);
+    }
+    if along <= 0 {
+        return ((to.0 * to.0 + to.1 * to.1, 1), false);
+    }
+    let side = leg.0 * to.1 - leg.1 * to.0;
+    ((side * side, full), false)
 }
 
 /// Quanto o chão de quem parou na beira do salto pode diferir da altura dela, em cm: a parada fica um pouco antes dela, e
@@ -2225,7 +2297,8 @@ mod tests {
     use super::{BTreeMap, Order};
     use super::{
         Body, Field, Ground, Point, Support, Track, Trail, Wall, back_off_pair, check_path,
-        displace, near_enough, open_line, part, resolve_tick_full, retreat, send_back, settle,
+        displace, near_enough, open_line, part, passed_points, resolve_tick_full, retreat,
+        send_back, settle,
     };
     use crate::ground::{GroundLevel, Slope};
     use proptest::prelude::*;
@@ -2701,6 +2774,24 @@ mod tests {
             support: Support::Biped,
             swarm: None,
         }
+    }
+
+    /// A peça posta de lado para além do passo dela, já na dobra: a dobra não passou, porque o passo não chegava lá.
+    #[test]
+    fn the_corner_beyond_the_step_has_not_passed() {
+        let walk = |speed| Order::GoAlong {
+            path: vec![p(400, 100), p(400, 700)],
+            speed,
+            jump: false,
+        };
+        let field = Field {
+            walls: &[],
+            difficult: &[],
+            ground: None,
+        };
+        let me = token(p(100, 100), 0);
+        assert_eq!(passed_points(&me, &walk(250), p(400, 100), field), 0);
+        assert_eq!(passed_points(&me, &walk(300), p(400, 100), field), 1);
     }
 
     /// A porta que barra, de `a` a `b`.

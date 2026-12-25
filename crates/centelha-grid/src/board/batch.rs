@@ -19,7 +19,8 @@
 //! - a `movida`, o `relogio` e a `ordem` de peça do grupo, inteiros; a `ordem` só quando o alvo, se houver, é do
 //!   grupo ou está na vista nova;
 //! - a `entrada`, só com as peças do grupo (sem nenhuma, não vai);
-//! - o `tick`, só com o Tick, as recusas e os saltos das peças do grupo, sem as posições (a diferença as dá);
+//! - o `tick`, só com o Tick, as recusas e os saltos das peças do grupo, sem as posições (a diferença as dá), e a recusa só
+//!   da peça cuja ordem a vista de antes mostrava;
 //! - nada mais: a `colocada`, a `retirada`, a `reposicionada`, a `virada`, a `escondida`, a `mostrada`, o `aliado` e o
 //!   `sem_aliado` a diferença diz, a `porta` traz o número do muro do Mestre, que denuncia a secreta (a diferença
 //!   traz as portas), e o `esbarrou` e o `esbarroes_omitidos` são só do Mestre (a `movida` cortada já diz onde a peça
@@ -292,7 +293,8 @@ fn clock_piece(c: &ClockEvent) -> u32 {
     }
 }
 
-/// A narração dos eventos `events` para a audiência (veja o módulo), com o estado depois deles e a vista nova.
+/// A narração dos eventos `events` para a audiência (veja o módulo), com o estado depois deles e a vista nova. As recusas do
+/// `tick` saem todas: quem tira as da ordem que o grupo não via é o [`filter`], que tem a vista de antes.
 pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) -> Vec<EventKind> {
     let party = |id: u32| {
         board.pieces().get(id).is_some_and(|p| match audience {
@@ -309,11 +311,17 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
             EventKind::Moved { piece, .. } if party(*piece) => out.push(e.kind.clone()),
             EventKind::Clock(c) if party(clock_piece(c)) => out.push(e.kind.clone()),
             EventKind::Ordered { piece, order } if party(*piece) => {
-                let target = match order {
-                    Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
-                    Order::GoTo { .. } | Order::GoAlong { .. } => None,
+                let told = match order {
+                    Order::Approach { target, .. } | Order::Follow { target, .. } => known(*target),
+                    // a de caminho que cruza um muro do grupo a vista não traz
+                    Order::GoTo { .. } | Order::GoAlong { .. } => new
+                        .pieces
+                        .iter()
+                        .find(|q| q.piece == *piece)
+                        .and_then(|q| q.own.as_ref()?.order.as_ref())
+                        .is_some_and(|shown| shown == order),
                 };
-                if target.is_none_or(known) {
+                if told {
                     out.push(e.kind.clone());
                 }
             }
@@ -364,7 +372,16 @@ pub fn filter(
     let batch = match previous {
         Some(prev) if !undone => {
             let changes = diff(prev, &new);
-            let narration = narrate(audience, board, &new, events);
+            let mut narration = narrate(audience, board, &new, events);
+            // a recusa do passo diz que há uma ordem: só a de quem a vista já mostrava com uma
+            for k in &mut narration {
+                if let EventKind::TickClosed { refused, .. } = k {
+                    refused.retain(|&(id, _)| {
+                        let piece = prev.pieces.iter().find(|q| q.piece == id);
+                        piece.is_some_and(|q| q.own.as_ref().is_some_and(|o| o.order.is_some()))
+                    });
+                }
+            }
             (!changes.is_empty() || !narration.is_empty()).then_some(ViewBatch::Diff {
                 audience,
                 changes,

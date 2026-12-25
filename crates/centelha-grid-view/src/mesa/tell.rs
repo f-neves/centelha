@@ -138,7 +138,7 @@ mod tests {
         );
         assert_eq!(
             order_text(640_000, 250),
-            "O caminho custa 6,40 m de movimento, e neste Tick a peça gasta até 2,50 m. O resto pede outra ordem"
+            "O caminho custa 6,40 m de movimento, e neste Tick a peça gasta até 2,50 m"
         );
         let t = fight();
         assert_eq!(
@@ -149,7 +149,7 @@ mod tests {
                 true
             )
         );
-        assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Ordem para este Tick");
+        assert_eq!(t.tell(&step(&t, 1, -30), None).0, "Clique para dar a ordem");
     }
 
     /// O Tick em que ninguém saiu do lugar: a tela diz só isso, e não por quê (havia ordem que não andou, ou recusada).
@@ -178,6 +178,49 @@ mod tests {
             closed(vec![(2, at)], no()),
             "Tick 3 fechado: 1 peça(s) andaram, 1 ordem(ns) recusada(s)."
         );
+    }
+
+    /// As ordens que seguem: uma peça, algumas, muitas, e a que perdeu o alvo. Sem nenhuma (e com a função antiga),
+    /// nada.
+    #[test]
+    fn the_orders_that_go_on_have_their_own_line() {
+        let lines = |going: Vec<Going>| {
+            going_lines(&EventKind::TickClosed {
+                tick: 3,
+                positions: Vec::new(),
+                refused: Vec::new(),
+                drops: Vec::new(),
+                more: centelha_grid::board::TickMore {
+                    going,
+                    ..Default::default()
+                },
+            })
+        };
+        let same = |piece| Going::Same { piece, passed: 0 };
+        assert_eq!(lines(vec![]), [""; 0]);
+        assert_eq!(lines(vec![same(1)]), ["Segue com a ordem: peça 1."]);
+        assert_eq!(
+            lines(vec![same(1), same(3)]),
+            ["Seguem com a ordem: peças 1 e 3."]
+        );
+        let mark = Point::new(300, 310).unwrap();
+        assert_eq!(
+            lines(vec![same(1), Going::ToMark { piece: 3, mark }, same(5)]),
+            [
+                "Seguem com a ordem: peças 1, 3 e 5.",
+                "A peça 3 perdeu o alvo de vista e vai até onde o viu, em (300, 310)."
+            ]
+        );
+        assert_eq!(
+            lines((1..=12).map(same).collect()),
+            ["Seguem com a ordem: peças 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 e 12."]
+        );
+        assert_eq!(
+            lines((1..=13).map(same).collect()),
+            ["Seguem com a ordem: 13 peças."]
+        );
+        let none = EventKind::BumpsOmitted { count: 1 };
+        assert_eq!(going_lines(&none), [""; 0]);
     }
 
     #[test]

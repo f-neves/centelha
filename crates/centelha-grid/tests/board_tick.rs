@@ -1,8 +1,8 @@
 //! A mesa na luta (ADR 0017, fatia 3): a iniciativa, as ordens do Tick, o fechamento do Tick e o desfazer.
 
 use centelha_grid::board::{
-    ApplyError, Board, EVENT_VERSION, Entering, Event, EventKind, Intent, Owner, Piece, ROUTE_MAX,
-    Refusal, Role, TickMore, apply, replay, undo, validate,
+    ApplyError, Board, EVENT_VERSION, Entering, Event, EventKind, Going, Intent, Owner, Piece,
+    ROUTE_MAX, Refusal, Role, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{ClockRefusal, DeclareKey, Mode, MoveRefusal, Pace, entry};
 use centelha_grid::door::DoorAction;
@@ -119,6 +119,11 @@ fn fighting(m: &Map) -> Board {
         },
     );
     b
+}
+
+/// A ordem inteira da peça segue no Tick seguinte.
+fn same(piece: u32) -> Going {
+    Going::Same { piece, passed: 0 }
 }
 
 fn go_to(x: i32, y: i32, speed: i32) -> Order {
@@ -355,13 +360,15 @@ fn closing_the_tick() {
             refused: vec![(2, MoveRefusal::FallRest)],
             drops: vec![],
             more: TickMore {
-                going: Vec::new(),
+                // a 1 ainda não chegou, e a 2, na Recuperação da queda, guarda a ordem para quando puder andar
+                going: vec![same(1), same(2)],
                 paths: vec![(1, vec![(p(300, 200), 0), (p(300, 450), 1000)])],
             }
         }])
     );
     assert_eq!(b.clock().tick(), 2);
-    assert!(b.orders().is_empty());
+    assert_eq!(b.orders().get(1), Some(&go_to(300, 900, 10_000)));
+    assert_eq!(b.orders().get(2), Some(&go_to(300, 700, 100)));
     assert_eq!(b.pieces().get(1).map(|q| q.pos), Some(p(300, 450)));
     assert_eq!(b.clock().phase(2), Some(TimingPhase::FallRest));
     // o evento do Tick que não é o de agora não se aplica
@@ -458,7 +465,7 @@ fn the_hidden_secret_is_a_wall_in_the_tick() {
             refused: vec![],
             drops: vec![],
             more: TickMore {
-                going: Vec::new(),
+                going: vec![same(1), same(3)],
                 paths: vec![
                     (1, vec![(p(300, 550), 0), (p(470, 550), 680)]),
                     (3, vec![(p(700, 560), 0), (p(530, 560), 680)]),
@@ -715,7 +722,9 @@ fn undoing_the_close_restores_the_orders() {
     ));
     let before_close = b.clone();
     log.extend(must(&mut b, &m, Role::Master, &Intent::CloseTick));
-    assert!(b.orders().is_empty());
+    // a 1 andou 1 m e não chegou, e a 3 continua seguindo a 1
+    assert_ne!(b.pieces(), before_close.pieces());
+    assert_eq!(b.orders().len(), 2);
     let closed = log.last().map(|e| e.seq).unwrap_or_else(|| bad("evento"));
     let (ev, back) = undo(&tick_start, &m, Role::Master, &log, closed, None)
         .unwrap_or_else(|why| bad(&format!("{why}")));
@@ -737,15 +746,10 @@ fn undoing_the_close_restores_the_orders() {
             .map(|e| vec![e.kind.clone()])
             .unwrap_or_else(|| bad("evento")))
     );
-    let redo = Board::from_parts(
-        b.map(),
-        again.seq(),
-        b.clock().clone(),
-        b.doors().clone(),
-        b.pieces().clone(),
-    )
-    .unwrap_or_else(|e| bad(&format!("{e}")));
-    assert_eq!(again, redo);
+    assert_eq!(again.orders(), b.orders());
+    assert_eq!(again.pieces(), b.pieces());
+    assert_eq!(again.clock(), b.clock());
+    assert_eq!(again.doors(), b.doors());
 }
 
 /// Os eventos da luta que não casam com o estado não se aplicam, e nada muda: a entrada de peça já no relógio, a
