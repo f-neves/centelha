@@ -64,6 +64,26 @@
         ]
       },
       {
+        "at": 9,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "Valor fixo e passivo que o atacante precisa superar: (Destreza + Habilidade) × 2 + 2 × mín(Centelha, Habilidade), mais a Especialidade quando o escopo nomeado dela se aplicar (ela não é parcela fixa: o portão dela é a situação). Vem por Esquiva ou por Bloqueio (arma, escudo ou, sem nada nas mãos, o corpo: ver Luta desarmada, no Cap. XIII). Contra projéteis rápidos (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso) não se bloqueia com arma nem com a mão: só Esquiva, ou Bloqueio com escudo hábil (cobre ≥30% do corpo, médio+ para um usuário Médio) estando apto a manejá-lo. Arremessos lentos (lança, machado, pedra grande) bloqueiam normalmente. \u0001 · também: bloqueio\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "dd",
+            "c": "",
+            "t": "Valor fixo e passivo que o atacante precisa superar: (Destreza + Habilidade) × 2 + 2 × mín(Centelha, Habilidade), mais a Especialidade quando o escopo nomeado dela se aplicar (ela não é parcela fixa: o portão dela é a situação). Vem por Esquiva ou por Bloqueio (arma, escudo ou, sem nada nas mãos, o corpo: ver Luta desarmada, no Cap. XIII). Contra projéteis rápidos (flecha, virote, bala de funda, sopro de zarabatana) não se bloqueia com arma nem com a mão: só Esquiva, ou Bloqueio com escudo hábil (cobre ≥30% do corpo, médio+ para um usuário Médio) estando apto a manejá-lo. O que é lançado com a mão, da Shuriken à lança, se bloqueia normalmente. \u0001 · também: bloqueio\u0001"
+          }
+        ]
+      },
+      {
         "at": 17,
         "questions": [
           177
@@ -1633,7 +1653,8 @@
       {
         "at": 45,
         "questions": [
-          165
+          165,
+          "Projétil rápido (25/12/2026)"
         ],
         "before": [
           {
@@ -1652,7 +1673,7 @@
           {
             "k": "li",
             "c": "",
-            "t": "\u0001Projétil rápido\u0001: só Esquiva ou escudo hábil defendem, salvo a Plumbata, que também se bloqueia com a arma (ver \u0001Combate\u0001, Projéteis rápidos).",
+            "t": "\u0001Projétil rápido\u0001: o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. Só Esquiva ou escudo hábil defendem (ver \u0001Combate\u0001, Projéteis rápidos).",
             "l": [
               [
                 "Combate",
@@ -1661,6 +1682,20 @@
             ]
           }
         ]
+      },
+      {
+        "at": 46,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Bloqueável\u0001: projétil rápido lançado à mão, que por isso também se bloqueia com a arma, além da Esquiva e do escudo hábil. Só a Plumbata."
+          }
+        ],
+        "after": []
       },
       {
         "at": 61,
@@ -1769,6 +1804,58 @@
             "k": "tr",
             "c": "",
             "t": "\u0001Aríete\u0001 | \u0001Pesada\u0001 | \u0001★I\u0001 | \u00019\u0001 | \u00011d6+12\u0001 | \u0001−6\u0001 | \u0001−6\u0001 | \u00012\u0001 | \u0001Cerco. Tora de cerco para portas e muros, também arma; lenta e sem guarda. Uma pessoa já usa; em grupo, o dano soma o bônus de Força de cada participante\u0001"
+          }
+        ]
+      },
+      {
+        "at": 80,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Plumbata\u0001 | \u0001Média\u0001 | \u0001★P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+0\u0001 | \u000114 m\u0001 | \u0001200 g\u0001 | \u00011\u0001 | \u0001Munição, bloqueável. Dardo de guerra, curto e pesado, com chumbo; fura couro\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Plumbata\u0001 | \u0001Média\u0001 | \u0001★P(N1)\u0001 | \u00015\u0001 | \u00011d6−2\u0001 | \u0001+0\u0001 | \u000114 m\u0001 | \u0001200 g\u0001 | \u00011\u0001 | \u0001Munição. Dardo de guerra, curto e pesado, com chumbo; fura couro\u0001"
+          }
+        ]
+      },
+      {
+        "at": 89,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Projétil rápido.\u0001 A Shuriken, a Mini-faca, a Kunai e a Adaga de Arremesso contam como projétil rápido (só Esquiva ou escudo hábil defendem; veja \u0001Escudos\u0001, abaixo, e \u0001Combate\u0001); o Mestre julga o que for diferente. A \u0001Plumbata\u0001 também é projétil rápido, mas é lançada à mão, e por isso pode ser defendida \u0001também com Bloqueio\u0001, além da Esquiva e do escudo hábil.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Projétil rápido.\u0001 Desta tabela, só a \u0001Funda\u0001 lança projétil rápido (só Esquiva ou escudo hábil defendem; veja \u0001Escudos\u0001, abaixo, e \u0001Combate\u0001). O que é lançado com a mão, da Shuriken ao Pilum, também se bloqueia com a arma. O Mestre julga o que for diferente.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
           }
         ]
       },
@@ -1914,6 +2001,38 @@
             "k": "p",
             "c": "",
             "t": "“Arma” aqui é todo ataque que não seja desarmado: garra, mordida e chifre contam; contra um soco, o Bloqueio com as mãos para tudo. Os punhos não barram o dano de arma nenhuma, salvo de dois modos: com a \u0001Braçadeira\u0001 de aço nos antebraços, o Bloqueio desarmado barra também o dano das armas (contra uma \u0001Clava\u0001, por exemplo); sem ela, só com a aprovação do Mestre a mão nua barra o dano da arma. Fora disso, o dano passa."
+          }
+        ]
+      },
+      {
+        "at": 154,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Contra \u0001projéteis rápidos\u0001 (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso), o escudo é a \u0001única\u0001 forma de bloquear. A exceção é a Plumbata: como é lançada à mão, também se bloqueia com a arma. Veja \u0001Projéteis rápidos: só Esquiva ou escudo\u0001 em \u0001Combate\u0001.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Contra \u0001projéteis rápidos\u0001 (flecha, virote, bala de funda, sopro de zarabatana), o escudo é a \u0001única\u0001 forma de bloquear. O que é lançado com a mão também se bloqueia com a arma. Veja \u0001Projéteis rápidos: só Esquiva ou escudo\u0001 em \u0001Combate\u0001.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
           }
         ]
       },
@@ -2388,6 +2507,56 @@
         ]
       },
       {
+        "at": 30,
+        "questions": [
+          "Porta em 2 Ticks (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00013\u0001 | \u0001Muito rápida\u0001 | \u0001correr, saltar, abrir porta, sacar arma, levantar-se\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00012\u0001 | \u0001Porta\u0001 | \u0001abrir uma porta, ou fechá-la sem barulho (fechá-la depressa custa 1 Tick, com barulho)\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00013\u0001 | \u0001Muito rápida\u0001 | \u0001correr, saltar, sacar arma, levantar-se\u0001"
+          }
+        ]
+      },
+      {
+        "at": 68,
+        "questions": [
+          "Defesa de quem mexe na porta (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "É a régua que aparece mais adiante em \u0001Correndo\u0001 (o mesmo −4 do Tick do Golpe), na Investida e na Recarga (o −2 do Preparo) e em \u0001Golpes no mesmo instante\u0001 (o −4 no Tick do golpe). Empunhar duas armas e golpear só com uma alivia esse −4 para \u0001−2\u0001 no Tick do Golpe: a outra mão continua guardando. Quem tem a Técnica \u0001Ambidestria\u0001 tem o mesmo alívio golpeando com as duas."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "É a régua que aparece mais adiante em \u0001Correndo\u0001 (o mesmo −4 do Tick do Golpe), na Investida e na Recarga (o −2 do Preparo) e em \u0001Golpes no mesmo instante\u0001 (o −4 no Tick do golpe). Empunhar duas armas e golpear só com uma alivia esse −4 para \u0001−2\u0001 no Tick do Golpe: a outra mão continua guardando. Quem tem a Técnica \u0001Ambidestria\u0001 tem o mesmo alívio golpeando com as duas."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Abrir ou fechar uma porta\u0001 expõe do mesmo jeito. São 2 Ticks, sem Recuperação: o primeiro é o Preparo, com \u0001−2\u0001 na Defesa, e o segundo é o da Ação, com o mesmo \u0001−4\u0001 do Golpe, e é nele que a porta se abre ou se fecha. Fechar depressa gasta só o Tick da Ação, com o \u0001−4\u0001, e faz barulho."
+          }
+        ]
+      },
+      {
         "at": 115,
         "questions": [
           "R79"
@@ -2581,6 +2750,66 @@
             "k": "li",
             "c": "",
             "t": "\u0001Esquiva\u0001: com a habilidade Esquiva, mais a mobilidade do terreno. Sai da frente."
+          }
+        ]
+      },
+      {
+        "at": 243,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Contra um \u0001projétil rápido\u0001 (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso, sopro de zarabatana), \u0001ninguém apara com a arma ou com a mão\u0001: vem depressa demais. As saídas são duas:"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Contra um \u0001projétil rápido\u0001 (flecha, virote, bala de funda, sopro de zarabatana), \u0001ninguém apara com a arma ou com a mão\u0001: vem depressa demais. As saídas são duas:"
+          }
+        ]
+      },
+      {
+        "at": 246,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um escudo é \u0001hábil\u0001 quando cobre pelo menos \u000130% do seu corpo\u0001 (um escudo médio para uma criatura Média): o broquel e o targe são pequenos demais e não valem; do Hoplon para cima, sim. Estar \u0001apto\u0001 exige estar consciente, não ser pego de surpresa, ter o braço do escudo livre e ter \u0001espaço para manobrá-lo\u0001 (não vale encurralado ou no meio de galhos: é o \u0001pouco espaço\u0001 da tabela de restrição, em que o escudo perde o bônus). Sem escudo hábil ou sem estar apto, contra o projétil rápido resta só a Esquiva. \u0001A Plumbata é a exceção.\u0001 Ela é um projétil rápido lançado à mão. Por isso, também se bloqueia com a arma."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um escudo é \u0001hábil\u0001 quando cobre pelo menos \u000130% do seu corpo\u0001 (um escudo médio para uma criatura Média): o broquel e o targe são pequenos demais e não valem; do Hoplon para cima, sim. Estar \u0001apto\u0001 exige estar consciente, não ser pego de surpresa, ter o braço do escudo livre e ter \u0001espaço para manobrá-lo\u0001 (não vale encurralado ou no meio de galhos: é o \u0001pouco espaço\u0001 da tabela de restrição, em que o escudo perde o bônus). Sem escudo hábil ou sem estar apto, contra o projétil rápido resta só a Esquiva."
+          }
+        ]
+      },
+      {
+        "at": 247,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Já as armas de arremesso \u0001lentas\u0001 (a lança ou o machado lançado, o pilum, o bumerangue de caça e o de retorno, uma pedra grande) são pesadas e visíveis: essas você \u0001bloqueia normalmente\u0001, com arma, escudo ou mão, como no corpo a corpo."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Só é projétil rápido o que sai de um arco, de uma besta, de uma funda ou de uma zarabatana. O que é \u0001lançado com a mão\u0001 (a Shuriken, a Mini-faca, a Kunai, a Adaga de Arremesso, a Plumbata, a lança ou o machado lançado, o pilum, os bumerangues, uma pedra) vem mais devagar: isso você \u0001bloqueia normalmente\u0001, com arma, escudo ou mão, como no corpo a corpo."
           }
         ]
       },
@@ -3351,48 +3580,7 @@
         ]
       }
     ],
-    "regras/defesas": [
-      {
-        "at": 45,
-        "questions": [
-          165
-        ],
-        "before": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Bloqueio\u0001 é uma Habilidade única. Com ela, você apara ataques com escudo, arma ou o próprio corpo, seja lá o que estiver empunhando. A defesa que a arma ou o escudo concede entra por cima, em jogo. Sem nada nas mãos, o corpo também defende pela regra da \u0001luta desarmada\u0001 (Cap. XIII). Contra um projétil rápido (flecha, virote, bala de funda), a regra é outra: só a Esquiva defende, ou o Bloqueio com escudo hábil, como explica a seção \u0001Projéteis rápidos: só Esquiva ou escudo\u0001 do Combate.",
-            "l": [
-              [
-                "luta desarmada",
-                "regras/armas-e-armaduras#luta-desarmada"
-              ],
-              [
-                "Projéteis rápidos: só Esquiva ou escudo",
-                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
-              ]
-            ]
-          }
-        ],
-        "after": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "\u0001Bloqueio\u0001 é uma Habilidade única. Com ela, você apara ataques com escudo, arma ou o próprio corpo, seja lá o que estiver empunhando. A defesa que a arma ou o escudo concede entra por cima, em jogo. Sem nada nas mãos, o corpo também defende pela regra da \u0001luta desarmada\u0001 (Cap. XIII). Contra um projétil rápido (flecha, virote, bala de funda), a regra é outra: só a Esquiva defende, ou o Bloqueio com escudo hábil (a Plumbata é a exceção: também se bloqueia com a arma), como explica a seção \u0001Projéteis rápidos: só Esquiva ou escudo\u0001 do Combate.",
-            "l": [
-              [
-                "luta desarmada",
-                "regras/armas-e-armaduras#luta-desarmada"
-              ],
-              [
-                "Projéteis rápidos: só Esquiva ou escudo",
-                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
-              ]
-            ]
-          }
-        ]
-      }
-    ],
+    "regras/defesas": [],
     "regras/habilidades": [
       {
         "at": 2,
@@ -3427,26 +3615,6 @@
                 "regras/atributos"
               ]
             ]
-          }
-        ]
-      },
-      {
-        "at": 19,
-        "questions": [
-          165
-        ],
-        "before": [
-          {
-            "k": "li",
-            "c": "",
-            "t": "\u0001Bloqueio\u0001 · Interceptar o golpe em vez de sair da frente dele: aparar com o escudo, encostar a lâmina para desviar a do outro, receber no antebraço, na manopla ou no que estiver na mão. É a outra maneira de não ser atingido, e a que funciona quando não há para onde correr: no corredor estreito, na parede de escudos, no cerco. Sustenta a Defesa por Bloqueio e vale seja lá o que você esteja empunhando. Contra o projétil rápido só serve com escudo hábil (cobre pelo menos 30% do corpo, do Hoplon para cima), porque ninguém apara uma flecha com a espada nem com um broquel. \u0001(Destreza · Força)\u0001"
-          }
-        ],
-        "after": [
-          {
-            "k": "li",
-            "c": "",
-            "t": "\u0001Bloqueio\u0001 · Interceptar o golpe em vez de sair da frente dele: aparar com o escudo, encostar a lâmina para desviar a do outro, receber no antebraço, na manopla ou no que estiver na mão. É a outra maneira de não ser atingido, e a que funciona quando não há para onde correr: no corredor estreito, na parede de escudos, no cerco. Sustenta a Defesa por Bloqueio e vale seja lá o que você esteja empunhando. Contra o projétil rápido só serve com escudo hábil (cobre pelo menos 30% do corpo, do Hoplon para cima), porque ninguém apara uma flecha com a espada nem com um broquel. A Plumbata é a exceção: também se bloqueia com a arma. \u0001(Destreza · Força)\u0001"
           }
         ]
       }
@@ -3501,38 +3669,6 @@
         ]
       },
       {
-        "at": 19,
-        "questions": [
-          165
-        ],
-        "before": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "Vale a maior das duas que cabem contra aquele golpe. Contra um \u0001projétil rápido\u0001, ninguém apara com a arma. Só a Esquiva ou o escudo hábil defendem nesse caso.",
-            "l": [
-              [
-                "projétil rápido",
-                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
-              ]
-            ]
-          }
-        ],
-        "after": [
-          {
-            "k": "p",
-            "c": "",
-            "t": "Vale a maior das duas que cabem contra aquele golpe. Contra um \u0001projétil rápido\u0001, ninguém apara com a arma. Só a Esquiva ou o escudo hábil defendem nesse caso (a Plumbata é a exceção: também se bloqueia com a arma).",
-            "l": [
-              [
-                "projétil rápido",
-                "regras/combate#proj%C3%A9teis-r%C3%A1pidos-s%C3%B3-esquiva-ou-escudo"
-              ]
-            ]
-          }
-        ]
-      },
-      {
         "at": 26,
         "questions": [
           166
@@ -3561,26 +3697,6 @@
                 "regras/relacoes-sociais"
               ]
             ]
-          }
-        ]
-      },
-      {
-        "at": 28,
-        "questions": [
-          165
-        ],
-        "before": [
-          {
-            "k": "li",
-            "c": "",
-            "t": "\u0001Defesa física:\u0001 se desviou, é Esquiva. Se aparou, é Bloqueio. Vale a maior das que cabem. Contra projétil rápido, só Esquiva ou escudo hábil."
-          }
-        ],
-        "after": [
-          {
-            "k": "li",
-            "c": "",
-            "t": "\u0001Defesa física:\u0001 se desviou, é Esquiva. Se aparou, é Bloqueio. Vale a maior das que cabem. Contra projétil rápido, só Esquiva ou escudo hábil (a Plumbata é a exceção: também se bloqueia com a arma)."
           }
         ]
       }
@@ -4327,6 +4443,20 @@
     ],
     "equipamentos": [
       {
+        "at": 13,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "label",
+            "c": "chk",
+            "t": "\u0001bloqueável\u0001"
+          }
+        ],
+        "after": []
+      },
+      {
         "at": 14,
         "questions": [
           192
@@ -4523,6 +4653,126 @@
             "k": "tr",
             "c": "astro-hvcaqdkx",
             "t": "\u0001Arco Curto Reforçado\u0001 | \u0001Distância\u0001 | \u00011d6−2\u0001 | \u0001+2\u0001 | \u000130 m\u0001 | \u00012\u0001 | \u00016\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Atirador\u0001 | \u0001munição, distância, projétil rápido\u0001"
+          }
+        ]
+      },
+      {
+        "at": 69,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Plumbata\u0001 | \u0001Arremesso\u0001 | \u00011d6−2\u0001 | \u0001+0\u0001 | \u000114 m\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Arremesso\u0001 | \u0001munição, arremessável, projétil rápido, bloqueável\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Plumbata\u0001 | \u0001Arremesso\u0001 | \u00011d6−2\u0001 | \u0001+0\u0001 | \u000114 m\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N1)\u0001 | \u0001Arremesso\u0001 | \u0001munição, arremessável\u0001"
+          }
+        ]
+      },
+      {
+        "at": 72,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Adaga de Arremesso\u0001 | \u0001Arremesso\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u000110 m\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição, projétil rápido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Adaga de Arremesso\u0001 | \u0001Arremesso\u0001 | \u00011d6−2\u0001 | \u0001+1\u0001 | \u000110 m\u0001 | \u00011\u0001 | \u00015\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição\u0001"
+          }
+        ]
+      },
+      {
+        "at": 73,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Shuriken\u0001 | \u0001Arremesso\u0001 | \u00011d6−4\u0001 | \u0001+1\u0001 | \u000110 m\u0001 | \u00011\u0001 | \u00014\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição, projétil rápido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Shuriken\u0001 | \u0001Arremesso\u0001 | \u00011d6−4\u0001 | \u0001+1\u0001 | \u000110 m\u0001 | \u00011\u0001 | \u00014\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição\u0001"
+          }
+        ]
+      },
+      {
+        "at": 74,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Kunai\u0001 | \u0001Arremesso\u0001 | \u00011d6−4\u0001 | \u0001+1\u0001 | \u00018 m\u0001 | \u00011\u0001 | \u00014\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição, projétil rápido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Kunai\u0001 | \u0001Arremesso\u0001 | \u00011d6−4\u0001 | \u0001+1\u0001 | \u00018 m\u0001 | \u00011\u0001 | \u00014\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição\u0001"
+          }
+        ]
+      },
+      {
+        "at": 75,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Mini-faca\u0001 | \u0001Arremesso\u0001 | \u00011d6−4\u0001 | \u0001+1\u0001 | \u00018 m\u0001 | \u00011\u0001 | \u00014\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição, projétil rápido\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "astro-hvcaqdkx",
+            "t": "\u0001Mini-faca\u0001 | \u0001Arremesso\u0001 | \u00011d6−4\u0001 | \u0001+1\u0001 | \u00018 m\u0001 | \u00011\u0001 | \u00014\u0001 | \u0001★Perfurante (N0)\u0001 | \u0001Arremesso\u0001 | \u0001ágil, arremessável, munição\u0001"
+          }
+        ]
+      },
+      {
+        "at": 99,
+        "questions": [
+          "Projétil rápido (25/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Contra \u0001projéteis rápidos\u0001 (flecha, virote, bala de funda, Shuriken, Mini-faca, Kunai, Adaga de Arremesso) ele é a \u0001única\u0001 forma de bloquear: só quem tem um escudo \u0001hábil\u0001 (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio) e está \u0001apto\u0001 a manejá-lo bloqueia; sem isso, resta a Esquiva."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "muted",
+            "t": "Contra \u0001projéteis rápidos\u0001 (flecha, virote, bala de funda, sopro de zarabatana) ele é a \u0001única\u0001 forma de bloquear: só quem tem um escudo \u0001hábil\u0001 (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio) e está \u0001apto\u0001 a manejá-lo bloqueia; sem isso, resta a Esquiva."
           }
         ]
       }

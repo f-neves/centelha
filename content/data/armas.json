@@ -896,8 +896,7 @@
     "tags": [
       "ágil",
       "arremessável",
-      "munição",
-      "projétil rápido"
+      "munição"
     ],
     "arma": {
       "classe": "arremesso",
@@ -1051,12 +1050,10 @@
       "pc": 35
     },
     "peso": 0.2,
-    "descricao": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1). É projétil rápido, mas é lançada à mão, então pode ser defendida também com Bloqueio (além da Esquiva e do escudo hábil).",
+    "descricao": "Dardo de guerra, curto e pesado, com chumbo: fura couro (N1).",
     "tags": [
       "munição",
-      "arremessável",
-      "projétil rápido",
-      "bloqueável"
+      "arremessável"
     ],
     "arma": {
       "classe": "arremesso",
@@ -1206,8 +1203,7 @@
     "tags": [
       "ágil",
       "arremessável",
-      "munição",
-      "projétil rápido"
+      "munição"
     ],
     "arma": {
       "classe": "arremesso",
@@ -1243,8 +1239,7 @@
     "tags": [
       "ágil",
       "arremessável",
-      "munição",
-      "projétil rápido"
+      "munição"
     ],
     "arma": {
       "classe": "arremesso",
@@ -1280,8 +1275,7 @@
     "tags": [
       "ágil",
       "arremessável",
-      "munição",
-      "projétil rápido"
+      "munição"
     ],
     "arma": {
       "classe": "arremesso",
