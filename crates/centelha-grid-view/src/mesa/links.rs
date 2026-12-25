@@ -14,7 +14,6 @@ use centelha_grid::Point;
 use centelha_grid::board::{Board, Bump, Event, EventKind, Intent, Owner, Role, replay, validate};
 use centelha_grid::tick::Order;
 use std::cell::Ref;
-use std::collections::BTreeSet;
 
 use super::{Table, event_line};
 
@@ -50,7 +49,7 @@ pub(super) struct TickBumps {
     /// Na ordem do motor, logo depois do fechamento.
     kinds: Vec<EventKind>,
     /// As peças de jogador no tabuleiro de antes: a peça pode ter saído depois.
-    players: BTreeSet<u32>,
+    players: Vec<u32>,
 }
 
 /// Quantas coisas em que uma peça de jogador esbarrou a linha dela cita, sem abrir.
@@ -840,7 +839,7 @@ mod tests {
     fn given(bumps: &[(u32, u32)]) -> (Table, Vec<Event>) {
         let (mut t, f) = at(46);
         let n = t.log().len();
-        let players = [1, 2, 6].into();
+        let players = vec![1, 2, 6];
         go(&mut t, &f, &close_tick_intent());
         let end = t.log()[n].seq;
         // cada uma para onde o Tick a deixa
@@ -1113,7 +1112,7 @@ mod tests {
             .iter()
             .rfind(|e| matches!(e.kind, EventKind::TickClosed { .. }));
         let tick = tick.unwrap().kind.clone();
-        let players: BTreeSet<u32> = [1, 2].into();
+        let players: Vec<u32> = vec![1, 2];
         // o Tick de antes, e a linha do de agora
         let told = |old: &[EventKind], now: &[EventKind]| {
             let mut t = t.clone();
