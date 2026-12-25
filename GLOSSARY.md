@@ -1181,3 +1181,10 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 |---|---|---|---|
 | modo livre | `free` (`FREE_MODE`) | o que pôr a peça manda nele | `free_move` |
 | a peça que o ponteiro leva | `carried` (`"levando"`) | largar a peça | `drop_piece` |
+
+## Desfazer em bloco (acréscimo de 25/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| bloco (do Desfazer) | `Block` | o que o Desfazer manda agora | `undo_next` |
+| os esbarrões dele | `own` | a linha do bloco desfeito | `undone_row` |

@@ -152,7 +152,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
                 <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
                 <li><b>"Modo livre: "</b>"ligado, arraste uma peça para pô-la noutro lugar, ou clique no chão com ela escolhida, e clique nas portas de onde quiser. Nada disso gasta Tick. Ele fica ligado até você desligar. A peça continua sem caber em cima de outra ou dentro de um muro."</li>
-                <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>
+                <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez. O Tick sai inteiro, com os esbarrões dele."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
                 <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar."</li>
                 <li><b>"Pelo teclado, com o foco no tabuleiro: "</b>"N escolhe a próxima peça, e Shift e N, a anterior. As setas levam o ponto de chegada pelo chão, e com Shift ele anda mais. Enter fecha o caminho, e Shift e Enter põe um ponto de passagem."</li>

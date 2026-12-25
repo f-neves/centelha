@@ -43,6 +43,7 @@ mod people;
 pub mod place;
 mod repeat;
 mod tell;
+mod undo;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
@@ -267,6 +268,9 @@ impl Table {
         let Some(seq) = self.last_valid() else {
             return ("Nada a desfazer.".to_owned(), false);
         };
+        if let Some(text) = self.undo_block_line() {
+            return (text, true);
+        }
         match self.preview(&undo_intent(seq)) {
             Err(why) => (capital(&why.to_string()), false),
             Ok(_) => (self.undo_line(seq), true),
@@ -682,10 +686,10 @@ pub const OWNER_GONE: &str = "dono_invalido";
 /// O código da recusa de desfazer um evento que não é o último que vale.
 pub const NOT_LAST: &str = "nao_e_o_ultimo";
 
-/// O evento que a intenção pede para desfazer, se ela é o desfazer.
+/// O último evento que a intenção pede para desfazer, se ela é o desfazer.
 pub fn undo_target(intent: &str) -> Option<u64> {
     match wire::intent_from_json(intent) {
-        Ok(Intent::Undo { seq, .. }) => Some(seq),
+        Ok(Intent::Undo { seq, until }) => Some(until.unwrap_or(seq)),
         _ => None,
     }
 }

@@ -1,8 +1,8 @@
 //! As consequências (tarefa 143): o motor dá, na mesma intenção, eventos que vêm por causa do primeiro. São três:
 //! o `esbarrou` (a rota ou o Tick em que a peça de um jogador parou no que o grupo não via), o `esbarroes_omitidos`
 //! (quantos `esbarrou` do Tick não couberam) e a `ordem` convertida (a de seguir, ou de ir de encontro, cujo alvo saiu
-//! da vista e que virou a ida à marca). O desfazer é sempre do último evento: para desfazer o que os causou, eles saem
-//! antes. O registro os mostra debaixo da causa, e o Desfazer diz o que vai sair.
+//! da vista e que virou a ida à marca). O desfazer é sempre do último evento: a ordem convertida sai antes do que a
+//! causou, e os esbarrões saem junto com ele (`undo`). O registro os mostra debaixo da causa, e o Desfazer diz o que vai sair.
 //!
 //! O evento não diz de que intenção veio: a causa sai do histórico, pelas regras do motor (CONTRACTS, `board`, fatia
 //! c4 do ADR 0018). Os `esbarrou` de um Tick são os que o motor dá ao fechá-lo de novo no estado de antes.
@@ -179,6 +179,11 @@ impl Table {
         let mut rows = Vec::new();
         let mut rest = fresh;
         while let Some((e, after)) = rest.split_first() {
+            if let Some((row, many)) = self.undone_row(rest) {
+                rows.push(row);
+                rest = rest.get(many..).unwrap_or_default();
+                continue;
+            }
             let Some(tick) = self.tick_of(e.seq) else {
                 rows.push(self.row(e.seq));
                 rest = after;
@@ -645,10 +650,7 @@ mod tests {
         let (mut t, f) = at(47);
         assert_eq!(
             t.undo_preview(),
-            (
-                "Desfaz o evento 31: A peça 1 esbarrou na peça 7 e parou em (352, 300). Ele veio por causa do evento 30, que se desfaz depois.".to_owned(),
-                true
-            )
+            ("Desfaz o Tick 2, com o esbarrão dele.".to_owned(), true)
         );
         go(&mut t, &f, &undo_intent(31));
         assert_eq!(
@@ -705,7 +707,7 @@ mod tests {
         );
         assert_eq!(
             t.undo_preview().0,
-            "Desfaz o evento 32: Esbarrões deste Tick fora da lista: 36. Ele veio por causa do evento 30, que se desfaz depois."
+            "Desfaz o Tick 2, com os 37 esbarrões dele."
         );
         for (seq, left) in [(32, 31), (31, 30), (30, 29)] {
             go(&mut t, &f, &undo_intent(seq));
@@ -728,6 +730,65 @@ mod tests {
         let (mut t, _) = at(43);
         t.take(&[omitted(t.seq() + 1)]).unwrap();
         assert_eq!(t.link(t.seq()), None);
+    }
+
+    /// O botão desfaz de uma vez o evento e os esbarrões dele, o registro conta numa linha só, e a mesa volta ao de antes.
+    #[test]
+    fn the_button_undoes_the_event_with_the_bumps_after_it() {
+        let (mut t, f) = at(47);
+        let before = Table::open(&map(), Mode::Pgr, &log_through(46)).unwrap();
+        let next = t.undo_next().unwrap();
+        let text = intent_text(&next).unwrap();
+        assert_eq!(text, r#"{"v":1,"tipo":"desfazer","evento":30,"ate":31}"#);
+        assert_eq!(undo_target(&text), Some(31));
+        let n = t.log().len();
+        go(&mut t, &f, &next);
+        assert_eq!(t.hash_text(), f.hash_text());
+        assert_eq!(t.last_valid(), before.last_valid());
+        let rows = t.rows(&t.log()[n..]);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].text, "Desfeito o Tick 2, com o esbarrão dele.");
+        assert_eq!(
+            (rows[0].seqs.clone(), rows[0].because),
+            (vec![32, 33], false)
+        );
+        // sem esbarrão no fim, um evento só, como sempre
+        let one = t.undo_next().unwrap();
+        assert_eq!(one, undo_intent(29));
+        go(&mut t, &f, &one);
+        assert_eq!(t.rows(&t.log()[n..])[1].text, "Desfeito o evento 29.");
+    }
+
+    /// O esbarrão solto, que não é do Tick, não é "dele"; e o bloco que o motor recusa vira o desfazer de um só.
+    #[test]
+    fn the_loose_bump_goes_along_and_the_refused_block_becomes_one_event() {
+        let (mut t, _) = at(47);
+        let pos = t.piece(1).unwrap().pos;
+        let bump = |seq| {
+            let kind = EventKind::Bumped {
+                piece: 1,
+                into: Bump::Piece(7),
+                pos,
+            };
+            Event {
+                v: kind.version(),
+                seq,
+                kind,
+            }
+        };
+        t.take(&[bump(32)]).unwrap();
+        assert_eq!(
+            t.undo_preview().0,
+            "Desfaz o Tick 2, com os 2 esbarrões que vieram depois."
+        );
+        let many: Vec<Event> = (33..=32 + 256).map(bump).collect();
+        t.take(&many).unwrap();
+        assert_eq!(t.undo_next(), Some(undo_intent(288)));
+        let (said, ok) = t.undo_preview();
+        assert!(ok && said.starts_with("Desfaz o evento 288: "), "{said}");
+        // sem nada que valha
+        let t = Table::open(&map(), Mode::Pgr, "[]").unwrap();
+        assert_eq!(t.undo_next(), None);
     }
 
     /// A recusa do motor vira o que desfazer antes, do mais novo ao mais velho.
@@ -937,8 +998,11 @@ mod tests {
         }
         for seq in (first + 1..first + 5).rev() {
             assert_eq!(t.link(seq).unwrap().cause, first);
-            let said = format!("Ele veio por causa do evento {first}, que se desfaz depois.");
-            assert!(t.undo_preview().0.ends_with(&said));
+            let said = match seq - first {
+                1 => "o esbarrão dele.".to_owned(),
+                n => format!("os {n} esbarrões dele."),
+            };
+            assert_eq!(t.undo_preview().0, format!("Desfaz o Tick 5, com {said}"));
             go(&mut t, &f, &undo_intent(seq));
         }
         assert!(

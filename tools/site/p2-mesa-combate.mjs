@@ -1160,8 +1160,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     await is('depois do Desfazer', true);
     if ((await logRows(page)).length !== drawn + want.length + 1) problem('o Desfazer não pôs uma linha só no registro');
-    // o Tick inteiro desfeito e fechado de novo, e mais um: as quatro insistem, e as linhas iguais viram as do último Tick
-    for (let i = 0; i < 4; i += 1) { await press(page, 'mesa-desfazer'); await settle(page); }
+    // ele desfez o Tick inteiro, com os quatro esbarrões, num pedido só
+    const undone = await ev(page, STATE);
+    if (undone.registro.at(-1) !== 'Desfeito o Tick 5, com os 4 esbarrões dele.' || undone.intencoes.length !== s.intencoes.length + 1 || undone.tick !== s.tick - 1) problem(`o Tick desfeito: ${JSON.stringify([undone.registro.at(-1), undone.intencoes.at(-1), undone.tick])}`);
+    // fechado de novo, e mais um: as quatro insistem, e as linhas iguais viram as do último Tick
     await press(page, 'mesa-tick');
     await settle(page);
     await ev(page, "[...document.querySelectorAll('#mesa-registro > details > summary')].at(-1).click()");
@@ -1263,8 +1265,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o aviso fica à vista no registro
     if (!(await ev(page, "(() => { const l = document.getElementById('mesa-registro'); const a = l.getBoundingClientRect(); const b = [...l.children].at(-1).getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; })()"))) problem('o aviso não está à vista no registro');
     await marked(page, 'o destaque do Tick', [1, 8]);
-    // o Desfazer: a consequência e de onde ela veio
-    if (s.previaDesfazer !== 'Desfaz o evento 33: A peça 1 esbarrou na peça 8 e parou em (365, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
+    // o Desfazer: o Tick e a consequência dele, de uma vez
+    if (s.previaDesfazer !== 'Desfaz o Tick 2, com o esbarrão dele.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
     const { hash } = s;
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'desfazer', evento: 32 }))})`);
     await settle(page);
@@ -1272,12 +1274,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
     if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (365, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
-    for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31: ']]) {
-      await press(page, 'mesa-desfazer');
-      await settle(page);
-      s = await ev(page, STATE);
-      if (s.registro.at(-1) !== `Desfeito o evento ${seq}.` || !s.previaDesfazer.startsWith(next) || s.hashRefeito !== s.hash) problem(`desfazer o ${seq}: ${JSON.stringify([s.registro.at(-1), s.previaDesfazer])}`);
-    }
+    await press(page, 'mesa-desfazer');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"desfazer","evento":32,"ate":33}' || s.registro.at(-1) !== 'Desfeito o Tick 2, com o esbarrão dele.' || !s.previaDesfazer.startsWith('Desfaz o evento 31: ') || s.hashRefeito !== s.hash) problem(`desfazer o Tick com o esbarrão: ${JSON.stringify([s.intencoes.at(-1), s.registro.at(-1), s.previaDesfazer])}`);
     // fechar de novo, e o Esc tira o destaque
     await press(page, 'mesa-tick');
     await settle(page);
