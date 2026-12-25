@@ -462,7 +462,6 @@ impl Stage {
     ) {
         if !walks.is_empty() && self.still() {
             walks.clear();
-            self.scene.path.clear();
             if let Some(r) = self.r.as_mut() {
                 r.set_path(&[], 0);
             }

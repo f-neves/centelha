@@ -1134,9 +1134,9 @@ pub struct TickOutcome {
     /// a mesa confere se foi uma porta que o grupo não vê.
     pub walled: BTreeMap<u32, Order>,
     /// Por onde andou cada peça que saiu do lugar: os pontos, do começo até onde ela ficou, e o instante de cada um, de
-    /// 0 a [`TICK_END`]. A que perdeu o lugar no assentamento e foi posta de lado vai da última dobra direto a onde
-    /// terminou, e só esse trecho pode cruzar um muro: passar pelo ponto ocupado diria que há alguém nele. É o desenho,
-    /// e nenhuma regra o lê. Falta quem teria mais de [`PATH_POINTS_MAX`] pontos no passo da ordem.
+    /// 0 a [`TICK_END`]. A que perdeu o lugar no assentamento e foi posta de lado vai da última dobra livre, ou do
+    /// começo, direto a onde terminou, e só esse trecho pode cruzar um muro: passar pelo ponto ocupado, ou por uma dobra
+    /// em que ela invadiria quem terminou ali, diria que há alguém. É o desenho, e nenhuma regra o lê. Falta quem teria mais de [`PATH_POINTS_MAX`] pontos no passo da ordem.
     pub paths: BTreeMap<u32, Vec<(Point, u16)>>,
 }
 
@@ -1777,8 +1777,9 @@ impl Trail {
         }
     }
 
-    /// O caminho a contar ([`TickOutcome::paths`]): o da peça posta de lado vai da última dobra direto a onde ela
-    /// ficou, sem passar pelo ponto que perdeu, nem pelas dobras de onde ela invadiria (`taken`) quem ficou lá.
+    /// O caminho a contar ([`TickOutcome::paths`]): o da peça posta de lado vai direto a onde ela ficou, sem passar pelo
+    /// ponto que perdeu, nem pelas últimas dobras de onde ela invadiria (`taken`) quem terminou ali: sai da última que
+    /// sobra, ou do começo.
     fn told(&self, taken: &dyn Fn(Point) -> bool) -> Vec<Point> {
         let mut out = self.points.clone();
         if !self.aside {

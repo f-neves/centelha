@@ -249,6 +249,40 @@ fn orders_to(speed: i32) -> std::collections::BTreeMap<u32, Order> {
     [(1, along(&[(200, 0)], speed))].into()
 }
 
+/// Se a peça pode ter sido tirada do lugar em que parou: outra mexeu nela no assentamento, e ela não está só recuada no
+/// próprio caminho. Quem cedeu metade (as duas se empurram) pode ter saído por 1 cm, e conta como tirada.
+fn put_aside(out: &TickOutcome, id: u32, start: Point, order: Option<&Order>) -> bool {
+    let by = |a: u32, b: u32| out.pushes.iter().any(|(x, y)| *x == a && y.contains(&b));
+    let pushed = out.pushes.iter().filter(|x| x.0 == id);
+    let halved = pushed.clone().flat_map(|x| &x.1).any(|&b| by(b, id));
+    let last = out.paths.get(&id).and_then(|got| got.last());
+    let backed = order
+        .zip(last)
+        .is_some_and(|(o, &q)| walked_there(start, o, q));
+    pushed.count() > 0 && (halved || !backed)
+}
+
+/// Se `end` está a menos de 2 cm de um trecho da ordem, e o instante `at` é o de quando a peça passou por ali.
+fn walked_there(start: Point, order: &Order, (end, at): (Point, u16)) -> bool {
+    let Order::GoAlong { path, speed, .. } = order else {
+        return false;
+    };
+    let speed = u64::try_from(*speed).unwrap_or(1).max(1);
+    let (mut from, mut walked) = (start, 0);
+    for &to in path {
+        let here = walked + length_millis(end.x() - from.x(), end.y() - from.y());
+        // a menos de 2 cm do trecho, como se ele fosse um muro sem espessura
+        let near = Wall::new(from, to, 0)
+            .is_ok_and(|leg| check_path(2, &[end, end], &[leg], &[], &[]).is_err());
+        if near && u64::from(at).abs_diff(here / speed) <= 1 + 1500 / speed {
+            return true;
+        }
+        walked += length_millis(to.x() - from.x(), to.y() - from.y());
+        from = to;
+    }
+    false
+}
+
 type Runner = ((i32, i32), Vec<(i32, i32)>, i32, u32, u32, bool);
 
 fn runner() -> impl Strategy<Value = Runner> {
@@ -267,7 +301,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(1500))]
 
     /// Num amontoado com muros: o caminho começa onde a peça estava, o tempo não volta, e ele acaba onde ela terminou.
-    /// Só o último trecho da posta de lado pode cruzar muro.
+    /// Só o último trecho de quem foi tirada do lugar pode cruzar muro, e o de quem só recuou não.
     #[test]
     fn the_paths_in_a_crowd(
         crowd in prop::collection::vec(runner(), 1..12),
@@ -299,7 +333,7 @@ proptest! {
             let points: Vec<Point> = got.iter().map(|q| q.0).collect();
             prop_assert!(points.windows(2).all(|w| w[0] != w[1]));
             prop_assert_eq!(points.last().copied(), Some(end));
-            let aside = out.pushes.iter().any(|x| x.0 == *id);
+            let aside = put_aside(&out, *id, b.pos, order.as_ref());
             let walked = &points[..points.len() - usize::from(aside)];
             prop_assert!(check_path(0, walked, &walls, &[], &[]).is_ok(), "{:?}", points);
             // sem ninguém a tirar a peça do lugar, os instantes são os do passo dela, a menos do arredondamento ao
@@ -318,7 +352,7 @@ proptest! {
     }
 
     /// O aperto: várias querem o mesmo canto, com um muro no meio. A ordem tem um trecho só, e o caminho também, mesmo
-    /// o de quem perdeu o lugar para uma que depois saiu dele; e só o da posta de lado pode cruzar o muro.
+    /// o de quem perdeu o lugar para uma que depois saiu dele; e só o de quem foi tirada do lugar pode cruzar o muro.
     #[test]
     fn the_paths_in_a_huddle(
         crowd in prop::collection::vec(
@@ -336,10 +370,11 @@ proptest! {
             }
         }
         let out = run(&pieces, &walls);
-        for (id, got) in &out.paths {
+        for (id, one, order) in &pieces {
+            let Some(got) = out.paths.get(id) else { continue };
             prop_assert_eq!(got.len(), 2, "{:?}", got);
             prop_assert_eq!(got[1].0, out.positions[id]);
-            let aside = out.pushes.iter().any(|x| x.0 == *id);
+            let aside = put_aside(&out, *id, one.pos, order.as_ref());
             prop_assert!(aside || check_path(0, &[got[0].0, got[1].0], &walls, &[], &[]).is_ok(), "{:?}", got);
         }
     }
