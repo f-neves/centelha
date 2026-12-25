@@ -1435,6 +1435,60 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (s.registro.at(-1) !== 'Tick 2 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
+    // a porta aberta ao lado da peça escolhida: os dois botões de fechar, à mão, e o Shift no clique
+    if (!(await choose(page, 1))) return '';
+    await away(page);
+    await frame(page);
+    const shut = () => ev(page, `JSON.stringify([...document.querySelectorAll('.mesa-fechar:not([hidden]) button')].map((b) => { const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return { text: b.textContent, wall: b.dataset.fechar, x, y, free: document.elementFromPoint(x, y) === b }; }))`).then((t) => JSON.parse(t));
+    const pair = await shut();
+    if (JSON.stringify(pair.map((b) => [b.text, b.wall, b.free])) !== JSON.stringify([['Fechar · 2 Ticks', '1', true], ['Fechar depressa · 1 Tick, faz barulho', '1', true]])) { problem(`os botões da porta: ${JSON.stringify(pair)}`); return ''; }
+    // com uma ferramenta do Mestre armada, os botões da peça somem, e voltam com ela
+    await press(page, 'mesa-porta-mestre');
+    if ((await shut()).length) problem('com "Porta pelo Mestre" armado, os botões da porta ficaram');
+    await press(page, 'mesa-porta-mestre');
+    await frame(page);
+    if ((await shut()).length !== 2) problem('desarmado "Porta pelo Mestre", os botões da porta não voltaram');
+    const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
+    const leaf = await point(page, 'centelhaMesa.muro(1)');
+    const told = (await hover(page, leaf)).previa?.texto;
+    if (told !== 'Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho') problem(`a prévia da porta na luta: ${JSON.stringify(told)}`);
+    const over = async (modifiers) => { await away(page); await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: leaf.x, y: leaf.y, modifiers }); await frame(page); return (await ev(page, STATE)).previa?.texto; };
+    const shifted = async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: leaf.x, y: leaf.y, modifiers: 8, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); await frame(page); };
+    const quickly = await over(8);
+    if (quickly !== 'Clique para fechar a porta depressa, neste Tick') problem(`a prévia da porta com Shift: ${JSON.stringify(quickly)}`);
+    // com o caminho começado, Shift é sempre ponto, também sobre a porta; o clique comum e os botões seguem da porta
+    const start1 = (await ev(page, STATE)).pecas.find((p) => p.id === 1).pos;
+    const mark = async () => { for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) { const p = await point(page, `centelhaMesa.tela(${start1[0] + dx}, ${start1[1] + dy})`); if (p) await tap(page, p, 8); if ((await ev(page, STATE)).passagens.length) return true; } problem('nenhum ponto de passagem entrou ao lado da peça'); return false; };
+    if (!(await mark())) return '';
+    const sentBefore = (await ev(page, STATE)).intencoes.length;
+    const pinned = await over(8);
+    if (/porta/.test(pinned ?? '')) problem(`com o caminho começado, a prévia do Shift sobre a porta: ${JSON.stringify(pinned)}`);
+    await shifted();
+    s = await ev(page, STATE);
+    if (s.intencoes.length !== sentBefore || !s.passagens.length) problem(`com o caminho começado, Shift na porta: ${JSON.stringify([s.intencoes.slice(sentBefore), s.passagens])}`);
+    const bare = await over(0);
+    if (bare !== 'Clique para fechar a porta em 2 Ticks') problem(`com o caminho começado, a prévia da porta: ${JSON.stringify(bare)}`);
+    if ((await shut()).length !== 2) problem('com o caminho começado, os botões da porta sumiram');
+    for (let i = 0; i < 9 && (await ev(page, STATE)).passagens.length; i += 1) await escape(page);
+    for (const [why, act, want] of [['Shift + clique', shifted, 'fechar_depressa'], ['o clique', () => tap(page, leaf), 'fechar'], ['o botão Fechar', async () => tap(page, (await shut())[0]), 'fechar'], ['o botão Fechar depressa', async () => tap(page, (await shut())[1]), 'fechar_depressa']]) {
+      if (why !== 'Shift + clique' && !(await mark())) return '';
+      await act();
+      const got = await asked();
+      if ((await ev(page, STATE)).passagens.length) problem(`${why} na porta deixou os pontos do caminho`);
+      if (got !== `usar 1 ${want} 0`) problem(`${why} na porta mandou ${got}`);
+      if ((await shut()).length) problem(`${why}: a peça já mexe na porta, e os botões ficaram`);
+      if (why === 'o botão Fechar depressa') break;
+      await press(page, 'mesa-desfazer');
+      await settle(page);
+      await away(page);
+      await frame(page);
+    }
+    // o Tick da Ação fecha a porta
+    await press(page, 'mesa-tick');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.portas.find((d) => d.muro === 1)?.aberta !== false) problem(`a porta fechada depressa: ${JSON.stringify(s.portas)}`);
+    await press(page, 'mesa-soltar');
     // a câmera: gira, aproxima com a roda, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
     const start = JSON.parse(await where());

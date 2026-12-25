@@ -109,8 +109,8 @@ pub(super) struct Stage {
     /// O tabuleiro da tela para a régua (os muros, as portas de agora e a grade da busca).
     pub(super) board: Board,
     pub(super) goal: Option<Point>,
-    /// O Shift está apertado: o clique no chão poria um ponto de passagem.
-    pub(super) passing: bool,
+    /// O Shift está apertado: o clique no chão poria um ponto de passagem, e o da porta a fecharia depressa.
+    pub(super) shift: bool,
     /// A peça sob o ponteiro e o botão dela: ver [`Stage::hold`].
     held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
@@ -215,7 +215,7 @@ impl Stage {
             size: (0, 0),
             resize: true,
             goal: None,
-            passing: false,
+            shift: false,
             held: Cell::new(None),
             wall: None,
             route: None,
@@ -362,9 +362,9 @@ impl Stage {
     }
 
     /// O Shift desceu ou subiu: a régua troca de regra.
-    pub(super) fn set_passing(&mut self, on: bool) {
-        if self.passing != on {
-            self.passing = on;
+    pub(super) fn set_shift(&mut self, on: bool) {
+        if self.shift != on {
+            self.shift = on;
             self.route_dirty = true;
             self.request();
         }
@@ -389,37 +389,41 @@ impl Stage {
         });
     }
 
-    pub(super) fn pointer_move(&mut self, e: &PointerEvent, floor_only: bool) {
-        self.set_passing(e.shift_key());
+    /// O ponteiro solto passou por cima de `hit`.
+    pub(super) fn point_at(&mut self, e: &PointerEvent, hit: Option<Hit>) {
+        let (x, y) = (f64::from(e.offset_x()), f64::from(e.offset_y()));
+        let held = self.held.get().is_some_and(|a| a.has(x, y));
+        self.hover(match hit {
+            Some(Hit::Piece(i)) => Some(i),
+            _ if held => self.scene.hovered,
+            _ => None,
+        });
+        let floor = match hit {
+            Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
+            _ => None,
+        };
+        self.set_goal(floor);
+        let wall = match hit {
+            Some(Hit::Wall(w)) => Some(w),
+            _ => None,
+        };
+        self.set_shift(e.shift_key());
+        if self.wall != wall {
+            self.wall = wall;
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
+    /// O movimento do ponteiro que arrasta a câmera. Diz se é ele.
+    pub(super) fn drag_to(&mut self, e: &PointerEvent) -> bool {
         let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
-            let hit = self.pick_at(e, floor_only);
-            let (x, y) = (f64::from(e.offset_x()), f64::from(e.offset_y()));
-            let held = self.held.get().is_some_and(|a| a.has(x, y));
-            self.hover(match hit {
-                Some(Hit::Piece(i)) => Some(i),
-                _ if held => self.scene.hovered,
-                _ => None,
-            });
-            let floor = match hit {
-                Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
-                _ => None,
-            };
-            self.set_goal(floor);
-            let wall = match hit {
-                Some(Hit::Wall(w)) => Some(w),
-                _ => None,
-            };
-            if self.wall != wall {
-                self.wall = wall;
-                self.route_dirty = true;
-                self.request();
-            }
-            return;
+            return false;
         };
         let (x, y) = (f64::from(e.client_x()), f64::from(e.client_y()));
         let (dx, dy) = ((x - d.x) as f32, (y - d.y) as f32);
         if !d.moved && dx.abs() + dy.abs() < 4.0 {
-            return;
+            return true;
         }
         d.moved = true;
         d.x = x;
@@ -431,6 +435,7 @@ impl Stage {
         }
         self.drag = Some(d);
         self.request();
+        true
     }
 
     /// O ponteiro que arrastava saiu.
@@ -486,6 +491,14 @@ impl Stage {
         &mut self.way
     }
 
+    /// O muro que o Shift pode apontar: só sem caminho começado. Com um ponto posto, o Shift põe outro, também sobre a porta.
+    pub(super) fn shifted_wall(&mut self, e: &PointerEvent) -> Option<Hit> {
+        self.way()
+            .path()
+            .is_empty()
+            .then(|| self.pick_at(e, false))?
+    }
+
     /// O caminho da peça até `goal`, por todos os pontos de passagem. Com `stop`, ela para ali; sem, é mais um ponto.
     pub(super) fn route_by_way(&mut self, piece: usize, goal: Point, stop: bool) -> Option<Route> {
         self.way.keep(self.chosen());
@@ -497,7 +510,7 @@ impl Stage {
     pub(super) fn find_route(&mut self, piece: Option<usize>) {
         let last = self.way().path().last().copied();
         let goal = self.goal.or(last.filter(|_| self.wall.is_none()));
-        let stop = !self.passing;
+        let stop = !self.shift;
         self.route = piece
             .zip(goal)
             .and_then(|(i, g)| self.route_by_way(i, g, stop));
@@ -829,12 +842,31 @@ impl Stage {
             .collect()
     }
 
+    /// O que todas as peças ocupam na tela.
+    pub(super) fn cards(&self) -> Vec<Area> {
+        (0..self.scene.pieces.len())
+            .filter_map(|i| self.card_at(i))
+            .collect()
+    }
+
+    /// O que a porta do muro `wall` ocupa na tela, como está desenhada: a aberta é a folha virada.
+    pub(super) fn door_area(&self, wall: usize) -> Option<Area> {
+        let w = self.scene.drawn_wall(wall)?;
+        let at = |(x, z)| Vec3::new(x, w.base, z);
+        self.upright([at(w.a), at(w.b)], w.height)
+    }
+
     fn card_at(&self, i: usize) -> Option<Area> {
         let p = self.scene.pieces.get(i)?;
         let side = self.cam.right() * (p.width * 0.5);
-        let up = Vec3::new(0.0, p.height, 0.0);
+        self.upright([p.pos - side, p.pos + side], p.height)
+    }
+
+    /// O que ocupa na tela o retângulo em pé de altura `height`, com estes dois cantos de baixo.
+    fn upright(&self, corners: [Vec3; 2], height: f32) -> Option<Area> {
+        let up = Vec3::new(0.0, height, 0.0);
         let mut all: Option<Area> = None;
-        for corner in [p.pos - side, p.pos + side] {
+        for corner in corners {
             for q in [corner, corner + up] {
                 let (x, y) = self.cam.project(q)?;
                 let (x, y) = self.px(x, y);
