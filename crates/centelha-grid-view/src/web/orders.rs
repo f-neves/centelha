@@ -5,7 +5,7 @@
 //! Fica numa camada própria do palco: a dos rótulos é escondida do leitor de tela, e aqui há botões.
 
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, EventTarget, HtmlElement};
+use web_sys::{Document, Element, EventTarget, FocusOptions, HtmlElement};
 
 use super::stage::Stage;
 use crate::num::fixed;
@@ -42,15 +42,21 @@ pub(super) struct Orders {
     layer: Option<(Document, Element, Element)>,
     list: Vec<Shown>,
     drawn: Vec<Drawn>,
+    /// O tabuleiro, que recebe o foco do botão que some.
+    rest: HtmlElement,
 }
 
 impl Orders {
     /// Põe a camada no palco. `act` recebe o que acontece nela.
     pub(super) fn new(stage: &Stage, act: fn(Act)) -> Self {
+        let rest = stage.canvas();
+        // só por aqui: o Tab não para nele
+        let _ = rest.set_attribute("tabindex", "-1");
         Self {
             layer: layer(stage, act),
             list: Vec::new(),
             drawn: Vec::new(),
+            rest: rest.into(),
         }
     }
 
@@ -60,7 +66,8 @@ impl Orders {
         format!("[{}]", all.join(","))
     }
 
-    /// Mostra estas ordens. Sem mudança, nada se refaz, e o botão com o foco o mantém.
+    /// Mostra estas ordens. O botão da peça que continua com ordem é o mesmo elemento: ele não perde o foco nem o clique
+    /// que está no meio. Se o botão com o foco sai, o foco vai para o tabuleiro.
     pub(super) fn show(&mut self, list: Vec<Shown>) {
         if self.list == list {
             return;
@@ -68,51 +75,53 @@ impl Orders {
         let Some((doc, lines, tags)) = &self.layer else {
             return;
         };
-        let focused = doc.active_element().and_then(|e| e.get_attribute(PIECE));
-        for d in self.drawn.drain(..) {
+        let focused = doc.active_element().filter(|e| e.has_attribute(PIECE));
+        let mut old: Vec<(Shown, Drawn)> = std::mem::take(&mut self.list)
+            .into_iter()
+            .zip(self.drawn.drain(..))
+            .collect();
+        let mut fresh = Vec::new();
+        for o in &list {
+            let kept = old
+                .iter()
+                .position(|(was, _)| was.piece == o.piece && was.stops == o.stops)
+                .map(|at| old.swap_remove(at));
+            let drawn = match kept {
+                Some((was, d)) => {
+                    if (&was.name, &was.text) != (&o.name, &o.text) {
+                        fill(doc, &d.tag, o);
+                    }
+                    d
+                }
+                None => {
+                    let Some(d) = draw(doc, lines, o) else {
+                        continue;
+                    };
+                    fresh.push(self.drawn.len());
+                    d
+                }
+            };
+            self.drawn.push(drawn);
+            self.list.push(o.clone());
+        }
+        for (_, d) in old {
             d.tag.remove();
             if let Some(l) = d.line {
                 l.remove();
             }
         }
-        for o in &list {
-            let Some(tag) = doc
-                .create_element("div")
-                .ok()
-                .and_then(|e| e.dyn_into::<HtmlElement>().ok())
-            else {
-                continue;
-            };
-            tag.set_class_name("mesa-ordem");
-            // quem pode parar vê só o botão, para tapar pouco do tabuleiro; o que a peça vai fazer está no nome dele
-            let button = if o.stops {
-                doc.create_element("button").ok()
-            } else {
-                tag.set_text_content(Some(&o.text));
-                None
-            };
-            if let Some(b) = &button {
-                let _ = b.set_attribute("type", "button");
-                let _ = b.set_attribute("class", "btn");
-                let _ = b.set_attribute(PIECE, &o.piece.to_string());
-                let _ = b.set_attribute("title", &o.text);
-                let _ = b.set_attribute("aria-label", &format!("Parar: {}. {}", o.name, o.text));
-                b.set_text_content(Some("Parar"));
-                let _ = tag.append_child(b);
+        // o Tab segue a ordem das peças: cada um que chega entra antes do seguinte, e os que ficam não saem do lugar
+        for &at in fresh.iter().rev() {
+            let next = self.drawn.get(at + 1).map(|d| d.tag.as_ref());
+            if let Some(d) = self.drawn.get(at) {
+                let _ = tags.insert_before(&d.tag, next);
             }
-            let _ = tags.append_child(&tag);
-            if focused.as_deref() == Some(o.piece.to_string().as_str())
-                && let Some(b) = button.and_then(|b| b.dyn_into::<HtmlElement>().ok())
-            {
-                let _ = b.focus();
-            }
-            let line = doc.create_element_ns(Some(SVG), "polyline").ok();
-            if let Some(l) = &line {
-                let _ = lines.append_child(l);
-            }
-            self.drawn.push(Drawn { line, tag });
         }
-        self.list = list;
+        if focused.is_some_and(|b| !b.is_connected()) {
+            let still = FocusOptions::new();
+            still.set_prevent_scroll(true);
+            let _ = self.rest.focus_with_options(&still);
+        }
     }
 
     /// Põe cada linha no lugar, pela câmera e por onde a peça está na tela, e mostra os botões das peças em uso.
@@ -138,8 +147,10 @@ impl Orders {
     /// O botão ou o texto da peça escolhida, da que está sob o ponteiro e da que tem o foco do teclado.
     fn place_tags(&self, stage: &Stage) {
         let Some((doc, ..)) = &self.layer else { return };
+        // o foco que o clique do mouse deixa no botão não conta
         let focused = doc
             .active_element()
+            .filter(|e| e.matches(":focus-visible").unwrap_or(false))
             .and_then(|e| e.get_attribute(PIECE)?.parse::<u32>().ok());
         let mut used = vec![];
         for id in [stage.selected_id(), stage.hovered_id(), focused] {
@@ -194,6 +205,43 @@ impl Orders {
 
 /// O atributo do botão com o número da peça.
 const PIECE: &str = "data-parar";
+
+/// A linha e o texto (ou o botão) da ordem `o`. O texto ainda fora da página.
+fn draw(doc: &Document, lines: &Element, o: &Shown) -> Option<Drawn> {
+    let tag: HtmlElement = doc.create_element("div").ok()?.dyn_into().ok()?;
+    tag.set_class_name("mesa-ordem");
+    if o.stops {
+        let b = doc.create_element("button").ok()?;
+        let _ = b.set_attribute("type", "button");
+        let _ = b.set_attribute("class", "btn");
+        let _ = b.set_attribute(PIECE, &o.piece.to_string());
+        b.set_text_content(Some("Parar"));
+        let _ = tag.append_child(&b);
+    }
+    fill(doc, &tag, o);
+    let line = doc.create_element_ns(Some(SVG), "polyline").ok();
+    if let Some(l) = &line {
+        let _ = lines.append_child(l);
+    }
+    Some(Drawn { line, tag })
+}
+
+/// O que a peça vai fazer. Quem pode parar vê só o botão, para tapar pouco do tabuleiro, e isto fica no nome dele; quem
+/// não pode vê o texto, com o nome da peça só para o leitor de tela.
+fn fill(doc: &Document, tag: &HtmlElement, o: &Shown) {
+    if let Some(b) = tag.first_element_child().filter(|_| o.stops) {
+        let _ = b.set_attribute("title", &o.text);
+        let _ = b.set_attribute("aria-label", &format!("Parar: {}. {}", o.name, o.text));
+        return;
+    }
+    tag.set_text_content(None);
+    if let Ok(name) = doc.create_element("span") {
+        let _ = name.set_attribute("class", "mesa-ordem-de");
+        name.set_text_content(Some(&format!("{}: ", o.name)));
+        let _ = tag.append_child(&name);
+    }
+    let _ = tag.append_with_str_1(&o.text);
+}
 
 /// A camada: as linhas num SVG, e os textos por cima.
 fn layer(stage: &Stage, act: fn(Act)) -> Option<(Document, Element, Element)> {

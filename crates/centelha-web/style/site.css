@@ -3755,6 +3755,7 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-pendentes polyline { fill: none; stroke: rgba(240, 190, 90, .85); stroke-width: 2; stroke-dasharray: 6 5; }
 .mesa-ordem { position: absolute; left: 0; top: 0; padding: .1rem .45rem; border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .8rem; white-space: nowrap; will-change: transform; }
 .mesa-ordem:not([data-mostra]) { opacity: 0; }
+.mesa-ordem-de { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .mesa-ordem:has(.btn) { padding: 0; }
 .mesa-ordem[data-mostra] .btn { pointer-events: auto; }
 .mesa-ordem .btn { padding: .05rem .5rem; min-height: 24px; font-size: .8rem; }

@@ -51,6 +51,7 @@ web-sys = { workspace = true, optional = true, features = [
     "Element",
     "Event",
     "EventTarget",
+    "FocusOptions",
     "HtmlButtonElement",
     "HtmlCanvasElement",
     "HtmlDialogElement",

@@ -6,6 +6,8 @@
 
 use centelha_grid::Point;
 use centelha_grid::board::{Board, Intent};
+use centelha_grid::map::Map;
+use centelha_grid::path::{Wall, check_path};
 use centelha_grid::tick::Order;
 
 /// Uma ordem, pronta para mostrar.
@@ -57,6 +59,33 @@ pub fn shown(
         })
     };
     board.orders().iter().filter_map(one).collect()
+}
+
+/// As ordens de `all` que a tela do jogador mostra, com o mapa dos jogadores (`map`). O Mestre pode traçar um caminho por
+/// uma porta secreta que o grupo não conhece, e a linha que cruza o muro a contaria. A ordem assim some inteira; na peça
+/// de quem olha (`mine`), some a linha, e ficam o texto e o botão. A porta e a janela do mapa dele não escondem nada.
+pub fn known(all: Vec<Shown>, board: &Board, map: &Map, mine: &dyn Fn(u32) -> bool) -> Vec<Shown> {
+    let open = |i: usize| map.openings().iter().any(|o| o.wall() == i);
+    let walls: Vec<Wall> = map
+        .walls()
+        .iter()
+        .enumerate()
+        .filter(|&(i, _)| !open(i))
+        .map(|(_, w)| *w)
+        .collect();
+    let seen = |mut o: Shown| {
+        let mut line = vec![board.pieces().get(o.piece)?.pos];
+        line.extend(&o.way);
+        // a linha tem a largura da menor peça, 1 cm de raio
+        if check_path(1, &line, &walls, &[], &[]).is_err() {
+            if !mine(o.piece) {
+                return None;
+            }
+            o.way.clear();
+        }
+        Some(o)
+    };
+    all.into_iter().filter_map(seen).collect()
 }
 
 /// A ordem de parar: o caminho vazio, que troca a ordem que a peça tinha. `None` se ela não tem nenhuma.
@@ -254,6 +283,51 @@ mod place_tests {
         }
     }
 
+    /// Dois retângulos só se cobrem quando se cruzam nos dois eixos: separados num deles, ou nos dois, é zero.
+    #[test]
+    fn apart_they_cover_nothing() {
+        let a = area(100.0, 100.0, 140.0, 140.0);
+        for other in [
+            area(150.0, 150.0, 190.0, 190.0),
+            area(10.0, 10.0, 90.0, 90.0),
+            area(150.0, 10.0, 190.0, 90.0),
+            area(150.0, 100.0, 190.0, 140.0),
+            area(100.0, 150.0, 140.0, 190.0),
+        ] {
+            assert_eq!((a.over(&other), other.over(&a)), (0.0, 0.0), "{other:?}");
+        }
+        assert_eq!(a.over(&area(130.0, 120.0, 190.0, 190.0)), 200.0);
+    }
+
+    /// Na borda esquerda, com a direita tomada: a esquerda poria o botão em cima da própria peça, e ele vai para baixo.
+    #[test]
+    fn at_the_left_edge_with_the_right_taken_it_goes_under() {
+        let piece = area(5.0, 200.0, 45.0, 240.0);
+        let east = area(46.0, 150.0, 120.0, 290.0);
+        let at = beside(&piece, SIZE, STAGE, &[east], &[]);
+        assert_eq!((at.x0, at.y0), (0.0, 237.0));
+        assert_eq!(at.over(&east), 14.0 * 24.0);
+    }
+
+    /// Com os lados e embaixo tomados, em cima; com o meio de cima também, os cantos de cima, a direita antes.
+    #[test]
+    fn above_and_the_corners_above() {
+        let piece = area(200.0, 200.0, 240.0, 240.0);
+        let put = |busy: &[Area]| {
+            let at = beside(&piece, SIZE, STAGE, busy, &[]);
+            assert!(busy.iter().all(|b| at.over(b) == 0.0), "{at:?}");
+            (at.x0, at.y0)
+        };
+        let west = area(100.0, 205.0, 199.0, 300.0);
+        let east = area(241.0, 205.0, 340.0, 300.0);
+        let under = area(199.0, 241.0, 241.0, 300.0);
+        assert_eq!(put(&[west, east, under]), (190.0, 179.0));
+        let top = area(205.0, 100.0, 235.0, 199.0);
+        assert_eq!(put(&[west, east, under, top]), (237.0, 179.0));
+        let corner = area(241.0, 100.0, 340.0, 199.0);
+        assert_eq!(put(&[west, east, under, top, corner]), (143.0, 179.0));
+    }
+
     /// Cercada, fica onde cobre menos.
     #[test]
     fn with_no_room_it_covers_the_least() {
@@ -368,6 +442,68 @@ mod tests {
         let at = board.pieces().get(1).unwrap().pos;
         act(&mut board, &table, Role::Master, &Intent::CloseTick);
         assert_eq!(board.pieces().get(1).unwrap().pos, at);
+    }
+
+    /// A ordem do aliado que cruza um muro do mapa dos jogadores não aparece para eles: ali pode haver uma secreta. Na
+    /// peça de quem olha some só a linha. Pela porta do mapa, e sem cruzar nada, aparece inteira.
+    #[test]
+    fn a_line_across_a_wall_is_not_told() {
+        let table = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let mut board = table.board().clone();
+        // a 1 em (440, 450); no muro de x 500, a porta comum vai de y 400 a 500, e a secreta de 500 a 600
+        let along = |path: &[(i32, i32)]| Order::GoAlong {
+            path: path.iter().map(|&(x, y)| p(x, y)).collect(),
+            speed: 250,
+            jump: false,
+        };
+        let secret = along(&[(440, 550), (600, 550)]);
+        let cases = [
+            (secret.clone(), false),
+            // a volta por ela também, e a reta para lá do muro
+            (along(&[(440, 550), (600, 550), (440, 550)]), false),
+            (
+                Order::GoTo {
+                    dest: p(600, 300),
+                    speed: 250,
+                    jump: false,
+                },
+                false,
+            ),
+            (along(&[(600, 450)]), true),
+            (along(&[(440, 550), (300, 550)]), true),
+        ];
+        let see = |b: &Board, map: &Map, mine: bool| {
+            let all = shown(b, &|n| n.to_string(), &|_| mine);
+            (all.clone(), known(all, b, map, &|_| mine))
+        };
+        for (order, whole) in cases {
+            act(
+                &mut board,
+                &table,
+                Role::Master,
+                &Intent::Order { piece: 1, order },
+            );
+            let players = board.doors().players_map(table.map()).0;
+            let (all, others) = see(&board, &players, false);
+            assert_eq!(others, if whole { all } else { vec![] });
+            let (mut all, own) = see(&board, &players, true);
+            if !whole {
+                all[0].way.clear();
+            }
+            assert_eq!(own, all);
+        }
+        // revelada, a secreta é uma porta do mapa deles
+        act(
+            &mut board,
+            &table,
+            Role::Master,
+            &Intent::Order {
+                piece: 1,
+                order: secret,
+            },
+        );
+        let (all, seen) = see(&board, &table.map().reveal(2), false);
+        assert_eq!(seen, all);
     }
 
     /// A de outra peça aparece, sem o botão para quem não pode parar.

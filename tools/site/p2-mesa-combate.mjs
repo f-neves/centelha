@@ -1183,11 +1183,43 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0 || s.ordens.length || s.registro.at(-1) !== 'Peça 1 parada: não tem mais ordem.' || s.escolhida !== 1) problem(`parar a peça: ${JSON.stringify([s.intencoes.at(-1), s.ordens, s.registro.at(-1), s.escolhida])}`);
-    // o Tick sem ordem nenhuma
+    // parar pelo teclado leva o foco ao tabuleiro, sem rolar a página
+    r = await ruler(1, -120);
+    if (!r) return '';
+    await tap(page, r.at);
+    await settle(page);
+    await away(page);
+    await frame(page);
+    // o foco que o mouse deixa no botão, ao apertar nele e soltar fora, não o mantém à mostra
+    const held = await stopAt();
+    if (!held) { problem('com a ordem nova, o botão de parar não está à mão'); return ''; }
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: held.x, y: held.y, button: 'left', clickCount: 1, buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2, button: 'left', buttons: 1 });
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 2, y: 2, button: 'left', clickCount: 1, buttons: 0 });
+    if (!(await ev(page, "document.activeElement?.getAttribute('data-parar') === '1'"))) problem('o mouse não deixou o foco no botão de parar');
+    await ev(page, "document.getElementById('mesa-soltar').click()");
+    await frame(page);
+    if ((await ev(page, STATE)).escolhida !== null) problem('a peça continua escolhida');
+    if (await stopAt()) problem('o foco deixado pelo mouse mantém o botão de parar à mostra');
+    await ev(page, "document.activeElement.blur()");
+    await ev(page, "document.querySelector('[data-parar=\"1\"]').focus()");
+    const scroll = await ev(page, 'scrollY');
+    await ev(page, "document.activeElement.click()");
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.ordens.length || JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0) problem(`parar pelo teclado: ${JSON.stringify([s.intencoes.at(-1), s.ordens])}`);
+    if (!(await ev(page, "document.activeElement?.tagName === 'CANVAS'"))) problem(`depois de parar pelo teclado, o foco está em ${await ev(page, 'document.activeElement?.outerHTML.slice(0, 80)')}`);
+    if ((await ev(page, 'scrollY')) !== scroll) problem('parar pelo teclado rolou a página');
+    // o Tick em que a única ordem é a de parar
     await press(page, 'mesa-tick');
     await settle(page);
     s = await ev(page, STATE);
-    if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'Tick 1 fechado: nenhuma peça andou.') problem(`o Tick com a ordem de parar: ${JSON.stringify(s.registro.at(-1))}`);
+    // e o Tick sem ordem nenhuma
+    await press(page, 'mesa-tick');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.registro.at(-1) !== 'Tick 2 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
     // a câmera: gira, aproxima com a roda, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
     const start = JSON.parse(await where());
