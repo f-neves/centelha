@@ -141,7 +141,8 @@ mod tests {
             );
         }
         for unknown in [
-            r#"{"v":2,"seq":2,"tipo":"esbarroes_omitidos","quantos":3}"#,
+            r#"{"v":2,"seq":2,"tipo":"novidade","quantos":3}"#,
+            r#"{"v":2,"seq":2,"tipo":"esbarroes_omitidos","quantos":3,"novo":1}"#,
             r#"{"v":1,"seq":2,"tipo":"novidade"}"#,
         ] {
             assert_eq!(old(unknown), Err(Unread::Old), "{unknown}");
