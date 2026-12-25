@@ -253,7 +253,7 @@ O escudo não absorve. Quando usado, dá um **bônus de Defesa** que ajuda a *n�
 
 Contra **projéteis rápidos** (flecha, virote, bala de funda, sopro de zarabatana), o escudo é a *única* forma de bloquear. O que é lançado com a mão também se bloqueia com a arma. Veja *Projéteis rápidos: só Esquiva ou escudo* em [Combate](/regras/combate).
 
-Para bloquear com o escudo, só vale um escudo **hábil** (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio). Você também precisa estar **apto** a manejá-lo. Sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso. O **pavês** é o extremo oposto, a parede portátil do besteiro.
+Para bloquear um projétil rápido, só vale um escudo **hábil** (cobre ≥30% do corpo, do Hoplon para cima num usuário Médio). Você também precisa estar **apto** a manejá-lo. Sem isso, resta a Esquiva. O broquel e o targe são pequenos demais para isso. O **pavês** é o extremo oposto, a parede portátil do besteiro.
 
 <div class="table-wrap">
 
@@ -270,6 +270,29 @@ Para bloquear com o escudo, só vale um escudo **hábil** (cobre ≥30% do corpo
 </div>
 
 Contra projéteis rápidos, os escudos grandes formam uma escada: o Heater não soma nada, o Kite soma +1, o Scutum +2 e o Pavês +3 (cada um sobre o Bloqueio do próprio escudo). O Heater é o leve e barato, o Kite cobre mais, o Scutum cobre quase tudo e o Pavês é a parede.
+
+### O material do escudo
+
+Os escudos da tabela são os mais comuns: o Broquel e o Hoplon são de metal, e os outros, de madeira. O mundo tem mais do que isso, e em algum lugar alguém faz o mesmo escudo de madeira, de pedra ou de gelo. O **tamanho** continua dizendo a Defesa e se o escudo é hábil. O **material** diz como ele se dá com cada elemento, e quem decide é o Mestre. Três perguntas ajudam:
+
+- **Conduz?** O que conduz não segura o Raio: ele acerta como se não tivesse sido bloqueado.
+- **Queima, derrete ou racha?** O escudo bloqueia o golpe, mas o golpe pode estragá-lo.
+- **Deixa passar?** O que é transparente não segura a Luz.
+
+A tabela é um ponto de partida, e não uma lista fechada:
+
+<div class="table-wrap">
+
+| Material | Fogo | Água | Raio | Gelo e Terra | Luz e Sombra |
+|---|---|---|---|---|---|
+| **Metal** | bloqueia, e esquenta | bloqueia | **não bloqueia** | bloqueia | bloqueia |
+| **Madeira** | bloqueia, e pode pegar fogo | bloqueia | bloqueia, e pode rachar | bloqueia, e a ponta pode cravar | bloqueia |
+| **Pedra** | bloqueia | bloqueia | bloqueia | bloqueia, e pode rachar | bloqueia |
+| **Gelo** | bloqueia, e derrete | bloqueia | bloqueia | bloqueia, e pode rachar | bloqueia; o gelo claro deixa a Luz passar |
+
+</div>
+
+Num escudo de mais de um material, vale o que recebe o golpe: a madeira com aro de metal conta como madeira, e a madeira coberta por uma chapa, como metal. Quando o golpe pode estragar o escudo, o Mestre decide se ele perde um grau, pela regra da Integridade do equipamento, logo abaixo.
 
 ## Integridade do equipamento
 

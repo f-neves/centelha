@@ -713,7 +713,7 @@ pub fn ArtsRulesPage(base: String, data: RulesData) -> impl IntoView {
             <h2 id="custo">"O que custa, e o desconto da Centelha"</h2>
             <div class="callout regra">
                 <span class="lbl">"A conta"</span> " Some os níveis investidos: " <strong>"1 ponto por nível"</strong>
-                ", igual em todos os parâmetros. Do total, subtraia a sua " <strong>"Centelha"</strong>
+                ", igual em todos os parâmetros, menos nos que têm preço próprio: a Cura, e a Perfuração e a Rapidez dos projéteis. Do total, subtraia a sua " <strong>"Centelha"</strong>
                 ". O que sobrar é o custo em " <strong>"Mana"</strong>
                 ", um por um. Se o total couber dentro da Centelha, o efeito é " <strong>"grátis e ilimitado"</strong> "."
             </div>
@@ -853,7 +853,7 @@ fn ResistSection(base: String) -> impl IntoView {
                 <tbody>
                     <tr>
                         <td><strong>"Dano e projéteis"</strong></td>
-                        <td><strong>"Defesa"</strong> " para acertar (Esquiva; Bloqueio só contra o que deixou matéria no mundo); depois o dano − " <strong>"Absorção"</strong></td>
+                        <td><strong>"Defesa"</strong> " para acertar (Esquiva, ou Bloqueio conforme o elemento: ver Projéteis das Artes, abaixo); depois o dano − " <strong>"Absorção"</strong></td>
                         <td>"dardo de fogo, raio, lança de gelo"</td>
                     </tr>
                     <tr>
@@ -899,7 +899,7 @@ fn ResistSection(base: String) -> impl IntoView {
             " nos Efeitos que persuadem (Boa Impressão), a " <strong>"Defesa Mental"</strong>
             " nos que impõem, plantam ou apagam algo na cabeça do alvo e nos de sorte imposta ao alvo (o Azar Marcado e o Destino Torto) (ver "
             <a href=u("regras/defesas")>"As Três Defesas"</a>
-            "). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano. Contra qual Defesa depende do Efeito: o dardo de fogo, o raio e a lança de gelo, que causam dano, vão contra a Defesa Física (Esquiva, ou Bloqueio se deixaram matéria no mundo), como na tabela acima; o projétil que impõe algo à mente vai contra a Defesa Mental."
+            "). Com projétil, o efeito que sai da mão e voa até o alvo, a jogada é Percepção + Acerto Arcano. Contra qual Defesa depende do Efeito: o dardo de fogo, o raio e a lança de gelo, que causam dano, vão contra a Defesa Física (Esquiva, ou Bloqueio conforme o elemento), como na tabela acima; o projétil que impõe algo à mente vai contra a Defesa Mental."
         </p>
         <p>
             <strong>"Mirar a Arte."</strong>
@@ -939,11 +939,19 @@ fn ResistSection(base: String) -> impl IntoView {
             <a href="#tempo">"sair do lugar"</a>
             ", gastando um Tick do próprio deslocamento se você ainda tem a vez, ou um Tick por metro se já agiu. A jogada é a mesma nos dois casos."
         </p>
-        <p>
-            "Bloquear uma Arte segue o mesmo critério da armadura. O que deixou matéria no mundo se bloqueia como a arma de arremesso do mesmo tamanho, pelo "
-            <a href=u("regras/combate")>"Cap. IX"</a>
-            ": o Projétil Conjurado de Gelo, Água ou Terra, do tamanho de flecha, virote, dardo ou adaga, é projétil rápido, e só se bloqueia com escudo hábil e estando apto; a lança de gelo arremessada e a pedra grande (a da Terra, a do Arremesso) são lentas, e se bloqueiam com arma, escudo ou mão. Fogo, raio, luz, sombra e o gelo que evapora ao acertar não se bloqueiam: contra eles, só Esquiva. Quando o Efeito diz que é imbloqueável (a Prisão, a Paralisia), vale o Efeito."
-        </p>
+        <h3 id="projeteis">"Projéteis das Artes"</h3>
+        <p>"Um projétil de Arte voa como uma arma de arremesso, e não como uma flecha: por padrão, ele " <strong>"não é rápido"</strong> ". Quem consegue bloqueá-lo depende do que ele é feito."</p>
+        <div class="table-wrap">
+            <table><thead><tr><th>"Feito de"</th><th>"Arma ou mão"</th><th>"Escudo"</th><th>"Rápido?"</th><th>"Perfuração"</th></tr></thead><tbody><tr><td><strong>"Gelo, Terra"</strong></td><td>"bloqueia"</td><td>"qualquer um"</td><td>"só com Rapidez"</td><td>"com ponta, a partir de N0"</td></tr><tr><td><strong>"Fogo, Água"</strong></td><td>"não bloqueia"</td><td>"qualquer um"</td><td>"só com Rapidez"</td><td>"não tem"</td></tr><tr><td><strong>"Luz, Sombra"</strong></td><td>"não bloqueia"</td><td>"só o hábil"</td><td>"sempre"</td><td>"não tem"</td></tr><tr><td><strong>"Raio"</strong></td><td>"não bloqueia"</td><td>"só o hábil, e que não seja de metal"</td><td>"sempre"</td><td>"não tem"</td></tr></tbody></table>
+        </div>
+        <p>"O gelo e a pedra têm corpo, e a arma os apara como apara uma lança arremessada. A chama e a água passam pela lâmina, mas batem no escudo. O Raio, a Luz e a Sombra são " <a href=format!("{}#projéteis-rápidos-só-esquiva-ou-escudo", u("regras/combate"))>"projétil rápido"</a> " por natureza, e não pagam por isso. Bloquear o " <strong>"Raio"</strong> " com metal é como não bloquear: ele acerta do mesmo jeito. O projétil disparado de arco, besta, funda ou zarabatana também é rápido, seja do que for feito, porque sai da arma."</p>
+        <p>"A matéria sem ponta (a pedra grande, o que o Arremesso joga) é Impacto, sem Nível de Perfuração, e se bloqueia como o gelo e a pedra. O gelo que evapora ao acertar não deixa matéria, e se bloqueia como o Fogo. Quando o Efeito diz que é imbloqueável (a Prisão, a Paralisia), vale o Efeito. O material do escudo também conta: ver " <a href=format!("{}#o-material-do-escudo", u("regras/armas-e-armaduras"))>"Armas e Armaduras"</a> "."</p>
+        <p>"Dois parâmetros são só dos projéteis, nos Efeitos e no improviso:"</p>
+        <ul>
+            <li><strong>"Perfuração:"</strong> " 2 de Mana por nível, até o nível da Arte, só no Gelo e na Terra com ponta. O projétil sai em N0; N1 custa 2, N2 custa 4 e N3 custa 6, e a escala acaba aí. Disparado de uma arma, vale o maior entre o Nível de Perfuração dela e o do projétil."</li>
+            <li><strong>"Rapidez:"</strong> " 3 de Mana, uma vez, a partir do nível 3 da Arte. O projétil passa a ser rápido, e só a Esquiva ou o escudo hábil defendem."</li>
+        </ul>
+        <p>"Exemplo: uma lança de gelo com Dano 3, Perfuração 2 e Rapidez soma 3 + 4 + 3 = 10 pontos, e custa 8 de Mana com Centelha 2."</p>
         <p>"Nos Efeitos com Ataque, a Dificuldade é a de resistir ao efeito secundário; o Mestre pede o teste que fizer sentido."</p>
         <p class="muted">
             "A " <strong>"Margem"</strong>
