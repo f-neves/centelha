@@ -39,12 +39,45 @@ pub const EVENT_VERSION: u8 = 1;
 /// Com mais peças que isto no tabuleiro, o `tick` sai sem `caminhos`: o evento podia passar do teto do JSON.
 pub const TICK_PATHS_MAX: usize = 256;
 
-/// O que o `tick` pode trazer a mais, ausente do JSON quando vazio. O `apply` não o usa, e ele não vai ao jogador.
+/// O que o `tick` pode trazer a mais, cada campo ausente do JSON quando vazio. Nada disto vai na narração do jogador.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TickMore {
+    /// `seguem`: as ordens que continuam no Tick seguinte, em ordem de peça. As outras acabam com o Tick. O `apply` recusa
+    /// o `tick` em que alguma não casa com a ordem que a peça tinha ([`Going`]). O fechamento ainda não o escreve.
+    pub going: Vec<Going>,
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
     pub paths: Vec<(u32, Vec<(Point, u16)>)>,
+}
+
+/// Uma ordem que continua no Tick seguinte ([`TickMore::going`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Going {
+    /// `[peca, n]`: a ordem de antes, sem os `n` primeiros pontos do caminho, os que já passaram. Sobra ao menos um; nas
+    /// ordens sem caminho, `n` é 0.
+    Same {
+        /// A peça.
+        piece: u32,
+        /// Quantos pontos do caminho já passaram.
+        passed: u32,
+    },
+    /// `[peca, 0, [x, y]]`: a ordem da peça de jogador cujo alvo saiu da vista do grupo vira a ida até a marca, onde o alvo
+    /// estava no começo do Tick.
+    ToMark {
+        /// A peça.
+        piece: u32,
+        /// A marca.
+        mark: Point,
+    },
+}
+
+impl Going {
+    /// A peça da ordem.
+    pub fn piece(self) -> u32 {
+        match self {
+            Self::Same { piece, .. } | Self::ToMark { piece, .. } => piece,
+        }
+    }
 }
 
 /// O máximo de pontos de uma rota (o começo incluído).
@@ -1629,9 +1662,18 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             fits
         }
         EventKind::TickClosed {
-            tick, positions, ..
+            tick,
+            positions,
+            more,
+            ..
         } => {
-            let fits = *tick == board.clock.tick()
+            // as ordens que ficam se conferem com as peças onde estavam no começo do Tick
+            let mut orders = ById::new();
+            let going = more.going.iter().all(|&g| {
+                still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
+            });
+            let fits = going
+                && *tick == board.clock.tick()
                 && positions.iter().all(|(id, _)| board.pieces.contains(*id));
             if fits {
                 for (id, at) in positions {
@@ -1640,7 +1682,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                     }
                 }
                 board.clock.advance();
-                board.orders = ById::new();
+                board.orders = orders;
             }
             fits
         }
@@ -1686,6 +1728,27 @@ fn target(o: &Order) -> Option<u32> {
     match o {
         Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
         Order::GoTo { .. } | Order::GoAlong { .. } => None,
+    }
+}
+
+/// A ordem com que a peça de `going` começa o Tick seguinte, se ele casa com a que ela tem em `board`, o estado do começo
+/// do Tick que fechou.
+fn still_going(board: &Board, going: Going) -> Option<Order> {
+    let order = board.orders.get(going.piece())?;
+    match (going, order) {
+        (Going::Same { passed, .. }, Order::GoAlong { path, speed, jump }) => {
+            let rest = path.get(usize::try_from(passed).ok()?..)?;
+            (!rest.is_empty()).then(|| Order::GoAlong {
+                path: rest.to_vec(),
+                speed: *speed,
+                jump: *jump,
+            })
+        }
+        (Going::Same { passed, .. }, _) => (passed == 0).then(|| order.clone()),
+        (Going::ToMark { piece, mark }, _) => {
+            let there = board.pieces.get(target(order)?)?.pos;
+            (is_player(board, piece) && there == mark).then(|| to_mark(order, mark))
+        }
     }
 }
 
@@ -1795,7 +1858,10 @@ fn close(board: &Board, map: &Map, ground: &Ground) -> Vec<EventKind> {
             .collect(),
         refused: out.refused.iter().map(|(&id, &r)| (id, r)).collect(),
         drops: out.tick.drops.iter().map(|(&id, &d)| (id, d)).collect(),
-        more: TickMore { paths },
+        more: TickMore {
+            going: Vec::new(),
+            paths,
+        },
     };
     let bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
     let mut all = vec![closed];

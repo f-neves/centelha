@@ -22,7 +22,7 @@
 //! vai a vista (ADR 0018), com o número da peça da audiência pela chave do combate (`super::number`), e só
 //! depois da fatia d inteira.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::batch::{
@@ -31,9 +31,9 @@ use super::batch::{
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
-    ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent,
-    MAX_PIECES, Owner, Piece, Refusal, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX,
-    TickMore,
+    ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent,
+    MAX_PIECES, Owner, Piece, ROUTE_MAX, Refusal, Role, TICK_END, TICK_PATH_POINTS_MAX,
+    TICK_PATHS_MAX, TickMore,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -644,6 +644,18 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
 
 /// O que o `tick` só traz quando tem o que dizer.
 fn write_more(o: &mut Out, more: &TickMore) {
+    if !more.going.is_empty() {
+        o.key("seguem").list();
+        for g in &more.going {
+            o.list().int(i64::from(g.piece()));
+            match g {
+                Going::Same { passed, .. } => o.int(i64::from(*passed)),
+                Going::ToMark { mark, .. } => o.int(0).point(*mark),
+            };
+            o.end();
+        }
+        o.end();
+    }
     if !more.paths.is_empty() {
         o.key("caminhos").list();
         for (id, path) in &more.paths {
@@ -1247,7 +1259,9 @@ fn kind_from(
         "porta" => &["muro", "estado", "revelou"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
-        "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos", "caminhos"],
+        "tick" if with_positions => &[
+            "tick", "posicoes", "recusas", "saltos", "seguem", "caminhos",
+        ],
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
         "escondida" => &["peca", "marca"],
@@ -1407,8 +1421,8 @@ fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireErro
             },
         ));
     }
-    // a narração não traz caminhos: lá, é um campo desconhecido
-    let more = read_more(f, &positions)?;
+    // a narração não traz nada disto: lá, são campos desconhecidos
+    let more = read_more(f, &positions, &drops)?;
     Ok(EventKind::TickClosed {
         tick: f.u32("tick")?,
         positions,
@@ -1418,10 +1432,59 @@ fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireErro
     })
 }
 
-/// Os `caminhos` do `tick`, que faltam quando não há nenhum (a lista vazia não é canônica). `positions` são as posições
-/// do mesmo evento: é nelas que os caminhos acabam.
-fn read_more(f: &Fields<'_>, positions: &[(u32, Point)]) -> Result<TickMore, WireError> {
-    let mut more = TickMore::default();
+/// O `seguem` do `tick`, que falta quando nenhuma ordem continua (a lista vazia não é canônica). A peça que saltou, uma de
+/// `drops`, não segue: o salto acaba com a ordem. Se cada uma casa com a ordem que a peça tinha, quem confere é o `apply`.
+fn read_going(f: &Fields<'_>, drops: &[(u32, JumpDown)]) -> Result<Vec<Going>, WireError> {
+    if !f.has("seguem") {
+        return Ok(Vec::new());
+    }
+    let items = f.list("seguem")?;
+    if items.is_empty() {
+        return Err(WireError::BadValue("seguem"));
+    }
+    if items.len() > MAX_PIECES {
+        return Err(WireError::OutOfRange("seguem"));
+    }
+    let leapt: BTreeSet<u32> = drops.iter().map(|d| d.0).collect();
+    let mut going: Vec<Going> = Vec::with_capacity(items.len());
+    for item in items {
+        let Json::List(parts) = item else {
+            return Err(WireError::WrongType("seguem"));
+        };
+        let most = i64::try_from(ROUTE_MAX).unwrap_or(0);
+        let one = match parts.as_slice() {
+            [piece, passed] => Going::Same {
+                piece: u32_of(piece, "seguem")?,
+                passed: u32::try_from(int_of(passed, "seguem", 0, most - 1)?)
+                    .map_err(|_| WireError::OutOfRange("seguem"))?,
+            },
+            [piece, Json::Int(0), mark] => Going::ToMark {
+                piece: u32_of(piece, "seguem")?,
+                mark: point_of(mark, "seguem")?,
+            },
+            _ => return Err(WireError::BadValue("seguem")),
+        };
+        // as peças em ordem, sem repetição
+        let in_order = going.last().is_none_or(|g| g.piece() < one.piece());
+        if !in_order || leapt.contains(&one.piece()) {
+            return Err(WireError::BadValue("seguem"));
+        }
+        going.push(one);
+    }
+    Ok(going)
+}
+
+/// O que o `tick` só traz quando tem o que dizer: o `seguem` ([`read_going`]) e os `caminhos`, que faltam quando não há
+/// nenhum (a lista vazia não é canônica). `positions` são as posições do mesmo evento: é nelas que os caminhos acabam.
+fn read_more(
+    f: &Fields<'_>,
+    positions: &[(u32, Point)],
+    drops: &[(u32, JumpDown)],
+) -> Result<TickMore, WireError> {
+    let mut more = TickMore {
+        going: read_going(f, drops)?,
+        paths: Vec::new(),
+    };
     if !f.has("caminhos") {
         return Ok(more);
     }
