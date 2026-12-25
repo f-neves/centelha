@@ -354,6 +354,10 @@ impl Player {
             })
             .collect();
         let walls = self.seat.walls_differ(&draw.seat);
+        if self.seat.map() != draw.seat.map() {
+            // os números dos muros mudaram: o que estava sob o ponteiro era o de antes
+            self.stage.wall = None;
+        }
         self.seat = draw.seat;
         self.target = self.target.filter(|n| ids.contains(n));
         self.turning &= scene.selected.is_some();

@@ -689,11 +689,11 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
     fits
 }
 
-/// A peça, onde está, já alcança a porta do muro `wall`, e pode usá-la: na luta, a ordem de usar não precisa de
-/// caminho. `false` para a janela, o muro e a secreta que o grupo não conhece, se a peça é de jogador. Com o tabuleiro
-/// da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para a tela deles.
-pub fn reaches_door(board: &Board, map: &Map, piece: u32, wall: usize) -> bool {
-    let near = |p: &Piece| touches(board, map, piece, p, wall);
+/// A peça, posta em `at`, alcança a porta do muro `wall`, e pode usá-la: onde ela está, na luta, a ordem de usar não
+/// precisa de caminho. `false` para a janela, o muro e a secreta que o grupo não conhece, se a peça é de jogador. Com o
+/// tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para a tela deles.
+pub fn reaches_door(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
     may_use(board, map, piece, wall) && board.pieces.get(piece).is_some_and(near)
 }
 

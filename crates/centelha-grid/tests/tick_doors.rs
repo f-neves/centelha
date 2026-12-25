@@ -676,7 +676,13 @@ fn who_is_at_the_door_starts_now() {
 #[test]
 fn the_screen_asks_if_the_piece_reaches() {
     let mut t = Table::new(Mode::Pgr);
-    let at = |t: &Table, piece, wall| reaches_door(&t.board, &t.map, piece, wall);
+    let at = |t: &Table, piece, wall| {
+        let pos = t.board.pieces().get(piece).map_or(p(0, 0), |q| q.pos);
+        reaches_door(&t.board, &t.map, (piece, pos), wall)
+    };
+    // de outro lugar, sem sair do dela
+    assert!(reaches_door(&t.board, &t.map, (1, p(550, 650)), DOOR));
+    assert!(!reaches_door(&t.board, &t.map, (5, p(200, 650)), DOOR));
     assert!(at(&t, 5, DOOR) && !at(&t, 1, DOOR) && !at(&t, 99, DOOR));
     for wall in [0, SECRET, WINDOW, 99] {
         assert!(!at(&t, 5, wall), "{wall}");

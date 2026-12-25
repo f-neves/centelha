@@ -123,31 +123,44 @@ pub fn use_door(
         DoorState::Open => DoorUse::Close,
         DoorState::Closed => DoorUse::Open,
     };
-    let path = if reaches_door(board, map, piece, wall) {
+    let p = board.pieces().get(piece)?;
+    let reaches = |at: Point| reaches_door(board, map, (piece, at), wall);
+    let path = if reaches(p.pos) {
         Vec::new()
     } else {
-        door_sides(map.walls().get(wall)?)
+        let w = map.walls().get(wall)?;
+        let radius = p.swarm.unwrap_or(p.radius);
+        // a tela acha caminho para o corpo de TOKEN_R_CM: a peça menor que não alcança a porta dali chega mais perto
+        let to_side = |side: i64| {
+            let far = beside_door(w, side, radius.max(TOKEN_R_CM))?;
+            let near = beside_door(w, side, radius)?;
+            let last = [far, near].into_iter().find(|&at| reaches(at))?;
+            let r = tiles.route_with(scene, mover, far, false)?;
+            let (cost, mut points) = (r.cost?, r.points);
+            if last != far {
+                points.push(last);
+            }
+            (points.len() > 1).then_some((cost, points))
+        };
+        [1, -1]
             .into_iter()
-            .filter_map(|to| tiles.route_with(scene, mover, to, false))
-            .filter(|r| r.points.len() > 1)
-            .filter_map(|r| Some((r.cost?, r.points)))
+            .filter_map(to_side)
             .min_by_key(|(cost, _)| *cost)?
             .1
             .split_off(1)
     };
-    let speed = board.pieces().get(piece)?.pace.movement_cm;
     let order = Order::Use {
         wall,
         what,
         path,
-        speed,
+        speed: p.pace.movement_cm,
     };
     Some(Intent::Order { piece, order })
 }
 
-/// Os dois lugares diante do meio da porta, um de cada lado, com o corpo a [`DOOR_GAP_CM`] dela. O que cai fora do
-/// limite das coordenadas não vem.
-fn door_sides(w: &Wall) -> Vec<Point> {
+/// O lugar diante do meio da porta, do lado `side` (1 ou -1), com o corpo de raio `radius` a [`DOOR_GAP_CM`] dela.
+/// `None` se ele cai fora do limite das coordenadas.
+fn beside_door(w: &Wall, side: i64, radius: i32) -> Option<Point> {
     let (a, b) = (w.a(), w.b());
     let mid = (
         i64::midpoint(i64::from(a.x()), i64::from(b.x())),
@@ -160,13 +173,10 @@ fn door_sides(w: &Wall) -> Vec<Point> {
     let len = i64::try_from((d.0 * d.0 + d.1 * d.1).unsigned_abs().isqrt())
         .unwrap_or(1)
         .max(1);
-    let off = i64::from(TOKEN_R_CM + w.thickness() / 2 + DOOR_GAP_CM);
-    let at = |side: i64| {
-        let x = i32::try_from(mid.0 - side * d.1 * off / len).ok()?;
-        let y = i32::try_from(mid.1 + side * d.0 * off / len).ok()?;
-        Point::new(x, y).ok()
-    };
-    [1, -1].into_iter().filter_map(at).collect()
+    let off = i64::from(radius + w.thickness() / 2 + DOOR_GAP_CM);
+    let x = i32::try_from(mid.0 - side * d.1 * off / len).ok()?;
+    let y = i32::try_from(mid.1 + side * d.0 * off / len).ok()?;
+    Point::new(x, y).ok()
 }
 
 /// O que o clique na porta faz, na luta.
@@ -445,6 +455,7 @@ mod tests {
     use crate::mesa::tests::{log_through, map};
     use centelha_grid::board::{Event, Role, apply, validate};
     use centelha_grid::clock::Mode;
+    use centelha_grid::ground::Support;
 
     fn act(board: &mut Board, table: &Table, role: Role, intent: &Intent) -> Vec<Event> {
         let events = validate(board, table.map(), role, intent).unwrap();
@@ -511,9 +522,19 @@ mod tests {
             piece: 3,
             to: p(565, 450),
         };
-        assert!(!reaches_door(&board, t.map(), 3, 1));
+        assert!(!reaches_door(
+            &board,
+            t.map(),
+            (3, board.pieces().get(3).unwrap().pos),
+            1
+        ));
         act(&mut board, &t, Role::Master, &put);
-        assert!(reaches_door(&board, t.map(), 3, 1));
+        assert!(reaches_door(
+            &board,
+            t.map(),
+            (3, board.pieces().get(3).unwrap().pos),
+            1
+        ));
         // a janela, o muro, o que não existe, e a secreta, que só a do Mestre usa
         for wall in [0, 3, 4, 99] {
             assert_eq!((order(&t, 1, wall), order(&t, 3, wall)), (None, None));
@@ -543,6 +564,49 @@ mod tests {
                 "Clique para ir até a porta e abrir"
             ]
         );
+    }
+
+    /// O fim do caminho é um lugar de onde a peça alcança a porta: a pequena chega mais perto, a grande fica mais longe, e
+    /// a que não alcança de lugar nenhum não ganha a ordem.
+    #[test]
+    fn the_way_to_the_door_ends_in_reach() {
+        let way = |radius: i32, reach: i32| {
+            let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+            let mut body = *t.board().pieces().get(3).unwrap();
+            // quem não é bípede alcança a porta com o alcance da peça
+            (body.radius, body.reach, body.support) = (radius, reach, Support::Other);
+            let roll = Intent::Initiative {
+                rolls: vec![(3, 12, 0)],
+            };
+            for i in [
+                Intent::Remove { piece: 3 },
+                Intent::Place { piece: 3, body },
+                roll,
+            ] {
+                let events = validate(t.board(), t.map(), Role::Master, &i).unwrap();
+                t.take(&events).unwrap();
+            }
+            let (scene, ids) = crate::mesa::scene_of(&t, &[]);
+            let tiles = crate::board::Board::new(&scene);
+            let at = ids.iter().position(|&n| n == 3).unwrap();
+            let i = use_door((t.board(), t.map()), (&tiles, &scene), (at, 3), 1)?;
+            let Intent::Order {
+                order: Order::Use { path, .. },
+                ..
+            } = i
+            else {
+                panic!("{i:?}")
+            };
+            let end = *path.last().unwrap();
+            assert!(reaches_door(t.board(), t.map(), (3, end), 1));
+            Some((path.len(), end))
+        };
+        let (steps, end) = way(25, 100).unwrap();
+        assert_eq!(end, p(565, 450));
+        // a pequena anda o mesmo caminho e mais um passo
+        assert_eq!(way(20, 20), Some((steps + 1, p(535, 450))));
+        assert_eq!(way(100, 20).map(|w| w.1), Some(p(615, 450)));
+        assert_eq!(way(20, 5), None);
     }
 
     /// Cada tipo de ordem aparece com o texto e a linha dela; mandada parar, some, e a peça não sai do lugar.
