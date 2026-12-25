@@ -39,7 +39,8 @@ pub mod wire;
 
 pub use intent::{
     ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent, ROUTE_MAX, Refusal, Role,
-    Stretch, apply, replay, stretch, undo, validate,
+    Stretch, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, TickMore, apply, replay, stretch,
+    undo, validate,
 };
 
 /// A marca do começo do instantâneo.

@@ -13,7 +13,9 @@ use std::path::{Path, PathBuf};
 use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
-use centelha_grid::board::{Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece};
+use centelha_grid::board::{
+    Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece, TickMore,
+};
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
 };
@@ -225,6 +227,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                         height: 120,
                     },
                 )],
+                more: TickMore::default(),
             },
         ),
         ("desfeito".into(), EventKind::Reverted { seq: 18 }),

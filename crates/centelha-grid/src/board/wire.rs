@@ -22,6 +22,7 @@
 //! vai a vista (ADR 0018), com o número da peça da audiência pela chave do combate (`super::number`), e só
 //! depois da fatia d inteira.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use super::batch::{
@@ -31,7 +32,8 @@ use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audi
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
     ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Intent,
-    MAX_PIECES, Owner, Piece, Refusal, Role,
+    MAX_PIECES, Owner, Piece, Refusal, Role, TICK_END, TICK_PATH_POINTS_MAX, TICK_PATHS_MAX,
+    TickMore,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -45,8 +47,8 @@ use crate::map::{DoorState, Map};
 use crate::tick::Order;
 use crate::timing::{Timing, TimingPhase};
 
-/// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças,
-/// todas andando e saltando (medido no teste `the_worst_cases`).
+/// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças, todas
+/// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`.
 pub const MAX_JSON_BYTES: usize = 256 * 1024;
 
 /// O máximo de eventos na lista do histórico do desfazer e do refazer.
@@ -602,6 +604,7 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             positions,
             refused,
             drops,
+            more,
         } => {
             o.key("tick").int(i64::from(*tick));
             if with_positions {
@@ -629,10 +632,29 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 o.key("altura").int(i64::from(d.height)).close();
             }
             o.end();
+            if with_positions {
+                write_more(o, more);
+            }
         }
         EventKind::Reverted { seq } => {
             o.key("evento").big(*seq);
         }
+    }
+}
+
+/// O que o `tick` só traz quando tem o que dizer.
+fn write_more(o: &mut Out, more: &TickMore) {
+    if !more.paths.is_empty() {
+        o.key("caminhos").list();
+        for (id, path) in &more.paths {
+            o.list().int(i64::from(*id)).list();
+            for (q, at) in path {
+                o.list().int(i64::from(q.x())).int(i64::from(q.y()));
+                o.int(i64::from(*at)).end();
+            }
+            o.end().end();
+        }
+        o.end();
     }
 }
 
@@ -1225,7 +1247,7 @@ fn kind_from(
         "porta" => &["muro", "estado", "revelou"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
-        "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos"],
+        "tick" if with_positions => &["tick", "posicoes", "recusas", "saltos", "caminhos"],
         "tick" => &["tick", "recusas", "saltos"],
         "desfeito" => &["evento"],
         "escondida" => &["peca", "marca"],
@@ -1385,12 +1407,76 @@ fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireErro
             },
         ));
     }
+    // a narração não traz caminhos: lá, é um campo desconhecido
+    let more = read_more(f, &positions)?;
     Ok(EventKind::TickClosed {
         tick: f.u32("tick")?,
         positions,
         refused,
         drops,
+        more,
     })
+}
+
+/// Os `caminhos` do `tick`, que faltam quando não há nenhum (a lista vazia não é canônica). `positions` são as posições
+/// do mesmo evento: é nelas que os caminhos acabam.
+fn read_more(f: &Fields<'_>, positions: &[(u32, Point)]) -> Result<TickMore, WireError> {
+    let mut more = TickMore::default();
+    if !f.has("caminhos") {
+        return Ok(more);
+    }
+    let items = f.list("caminhos")?;
+    if items.is_empty() {
+        return Err(WireError::BadValue("caminhos"));
+    }
+    if items.len() > TICK_PATHS_MAX {
+        return Err(WireError::OutOfRange("caminhos"));
+    }
+    let ends: BTreeMap<u32, Point> = positions.iter().copied().collect();
+    for item in items {
+        let Json::List(parts) = item else {
+            return Err(WireError::WrongType("caminhos"));
+        };
+        let [piece, Json::List(points)] = parts.as_slice() else {
+            return Err(WireError::BadValue("caminhos"));
+        };
+        let piece = u32_of(piece, "caminhos")?;
+        if !(2..=TICK_PATH_POINTS_MAX).contains(&points.len()) {
+            return Err(WireError::OutOfRange("caminhos"));
+        }
+        let mut path = Vec::with_capacity(points.len());
+        for q in points {
+            let Json::List(q) = q else {
+                return Err(WireError::WrongType("caminhos"));
+            };
+            let [x, y, at] = q.as_slice() else {
+                return Err(WireError::BadValue("caminhos"));
+            };
+            let to = Point::new(i32_of(x, "caminhos")?, i32_of(y, "caminhos")?)
+                .map_err(|_| WireError::OutOfRange("caminhos"))?;
+            let at = int_of(at, "caminhos", 0, i64::from(TICK_END))?;
+            path.push((
+                to,
+                u16::try_from(at).map_err(|_| WireError::OutOfRange("caminhos"))?,
+            ));
+        }
+        let (Some(&(start, at)), Some(&(end, _))) = (path.first(), path.last()) else {
+            return Err(WireError::OutOfRange("caminhos"));
+        };
+        // começa no começo do Tick, o tempo não volta, e a peça sai de cada ponto
+        let goes = path
+            .windows(2)
+            .all(|w| w[0].0 != w[1].0 && w[0].1 <= w[1].1);
+        // acaba onde a peça ficou; a que não mudou de lugar foi e voltou
+        let ends_there = end == ends.get(&piece).copied().unwrap_or(start);
+        // as peças em ordem, sem repetição
+        let in_order = more.paths.last().is_none_or(|p| p.0 < piece);
+        if at != 0 || !goes || !ends_there || !in_order {
+            return Err(WireError::BadValue("caminhos"));
+        }
+        more.paths.push((piece, path));
+    }
+    Ok(more)
 }
 
 /// Lê um evento, com até [`MAX_JSON_BYTES`].

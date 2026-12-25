@@ -175,6 +175,7 @@ mod tests {
             positions: Vec::new(),
             refused: Vec::new(),
             drops: Vec::new(),
+            more: centelha_grid::board::TickMore::default(),
         };
         let walked = |path| EventKind::Moved {
             piece,
