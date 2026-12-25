@@ -623,6 +623,16 @@ impl Mesa {
         self.lines.push(text.into());
     }
 
+    /// Os botões de fechar as portas ao alcance da peça escolhida.
+    fn refresh_doors(&mut self) {
+        let one = self
+            .stage
+            .selected_id()
+            .filter(|_| !self.closed && self.armed.is_none());
+        let doors = one.map(|id| to_shut(self.table.board(), self.table.map(), id));
+        self.orders.show_doors(&doors.unwrap_or_default());
+    }
+
     fn toggle_arm(&mut self, what: Armed) {
         let next = (self.armed != Some(what)).then_some(what);
         self.arm(next);
@@ -630,6 +640,8 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
+        // com uma ferramenta armada, os botões da porta não são da peça
+        self.refresh_doors();
         if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
                 (ids::PLACE, Armed::Place),
@@ -1063,12 +1075,7 @@ impl Mesa {
             &|id| self.table.label(id),
             &|_| !self.closed,
         ));
-        let one = self
-            .stage
-            .selected_id()
-            .filter(|_| !self.closed && self.armed.is_none());
-        let doors = one.map(|id| to_shut(self.table.board(), self.table.map(), id));
-        self.orders.show_doors(&doors.unwrap_or_default());
+        self.refresh_doors();
         let chosen = self.stage.selected_id();
         if let Some(el) = &self.selected_el {
             let text = chosen.map_or_else(

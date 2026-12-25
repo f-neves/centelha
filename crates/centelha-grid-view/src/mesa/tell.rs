@@ -50,12 +50,15 @@ impl Table {
             }
             // a que já alcança a porta começa a ação, em vez de ficar com a ordem
             (
-                Ok(_),
+                Ok(events),
                 Intent::Order {
                     order: Order::Use { what, path, .. },
                     ..
                 },
-            ) => return (use_text(*what, path).to_owned(), true),
+            ) => {
+                let kinds = events.iter().map(|e| &e.kind);
+                return (use_text(*what, path, kinds).to_owned(), true);
+            }
             (Ok(events), Intent::Order { order, .. }) if ordered(events) => {
                 if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
                     return (order_text(way, *speed), true);
@@ -100,8 +103,24 @@ mod tests {
     #[test]
     fn the_door_tells_what_the_click_does() {
         let t = fight();
-        for (piece, path) in [(1, vec![]), (3, vec![Point::new(565, 450).unwrap()])] {
-            let text = use_text(DoorUse::Close, &path);
+        let mut busy = t.clone();
+        let strike = wire::intent_from_json(
+            r#"{"v":1,"tipo":"declarar","peca":1,"acao":{"regua":[1,1,1],"tipo":"ataque","investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false}}"#,
+        );
+        let events = busy.preview(&strike.unwrap()).unwrap();
+        busy.take(&events).unwrap();
+        let far = vec![Point::new(565, 450).unwrap()];
+        for (t, piece, path, text) in [
+            (&t, 1, vec![], "Clique para fechar a porta em 2 Ticks."),
+            (&t, 3, far, "Clique para ir até a porta e fechar."),
+            // a ocupada só guarda a ordem
+            (
+                &busy,
+                1,
+                vec![],
+                "Clique para fechar a porta quando a peça ficar livre.",
+            ),
+        ] {
             let order = Order::Use {
                 wall: 1,
                 what: DoorUse::Close,
@@ -109,7 +128,8 @@ mod tests {
                 speed: 250,
             };
             let ask = Intent::Order { piece, order };
-            assert_eq!(t.tell(&ask, None), (text.to_owned(), true));
+            let (told, fits) = t.tell(&ask, None);
+            assert!(fits && told.starts_with(text), "{told}");
         }
     }
 

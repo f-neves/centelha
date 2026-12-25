@@ -6,10 +6,10 @@
 
 use centelha_grid::Point;
 use centelha_grid::board::view::{crosses, solid_walls};
-use centelha_grid::board::{Board, Intent, Owner, reaches_door};
-use centelha_grid::clock::ActionKind;
+use centelha_grid::board::{Board, EventKind, Intent, Owner, reaches_door};
+use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::DoorUse;
-use centelha_grid::map::{DoorState, Map, Opening, OpeningKind};
+use centelha_grid::map::{DoorState, Map, Opener, Opening, OpeningKind};
 use centelha_grid::path::Wall;
 use centelha_grid::tick::Order;
 
@@ -167,11 +167,12 @@ pub struct Shut {
     pub ordered: Option<DoorUse>,
 }
 
-/// As portas abertas que a peça na luta alcança de onde está, e pode fechar. Nenhuma enquanto ela já mexe numa porta.
+/// As portas abertas que a peça na luta alcança de onde está, e pode fechar: a de jogador, não a que só o Mestre abre. Nenhuma enquanto ela já mexe numa porta.
 pub fn to_shut(board: &Board, map: &Map, piece: u32) -> Vec<Shut> {
-    let Some(at) = board.pieces().get(piece).map(|p| p.pos) else {
+    let Some(p) = board.pieces().get(piece) else {
         return Vec::new();
     };
+    let (at, player) = (p.pos, matches!(p.owner, Owner::Player(_)));
     let acting = board.clock().action(piece);
     let at_door = acting.is_some_and(|a| matches!(a.kind, ActionKind::Door { .. }));
     if board.clock().piece(piece).is_none() || at_door {
@@ -184,6 +185,7 @@ pub fn to_shut(board: &Board, map: &Map, piece: u32) -> Vec<Shut> {
     map.openings()
         .iter()
         .filter(|o| o.kind() == OpeningKind::Door)
+        .filter(|o| !player || o.opener() != Opener::Master)
         .map(Opening::wall)
         .filter(|&w| {
             board
@@ -220,18 +222,30 @@ fn beside_door(w: &Wall, side: i64, radius: i32) -> Option<Point> {
     Point::new(x, y).ok()
 }
 
-/// O que o clique na porta faz, na luta.
-pub fn use_text(what: DoorUse, path: &[Point]) -> &'static str {
+/// O que o clique na porta faz, na luta, pelos eventos `kinds` que a ordem daria: a peça livre e ao alcance começa já, e a
+/// ocupada guarda a ordem até ficar livre.
+pub fn use_text<'a>(
+    what: DoorUse,
+    path: &[Point],
+    kinds: impl IntoIterator<Item = &'a EventKind>,
+) -> &'static str {
+    let begins = |k: &EventKind| matches!(k, EventKind::Clock(ClockEvent::Declare { .. }));
+    let now = kinds.into_iter().any(begins);
     match (what, path.is_empty()) {
-        (DoorUse::Open, true) => "Clique para abrir a porta: o Preparo é neste Tick",
+        (DoorUse::Open, true) if now => "Clique para abrir a porta: o Preparo é neste Tick",
+        (DoorUse::Open, true) => "Clique para abrir a porta quando a peça ficar livre",
         (DoorUse::Open, false) => "Clique para ir até a porta e abrir",
-        (DoorUse::Close, true) => {
+        (DoorUse::Close, true) if now => {
             "Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho"
+        }
+        (DoorUse::Close, true) => {
+            "Clique para fechar a porta quando a peça ficar livre. Com Shift, depressa e com barulho"
         }
         (DoorUse::Close, false) => {
             "Clique para ir até a porta e fechar. Com Shift, depressa e com barulho"
         }
-        (DoorUse::Slam, true) => "Clique para fechar a porta depressa, neste Tick",
+        (DoorUse::Slam, true) if now => "Clique para fechar a porta depressa, neste Tick",
+        (DoorUse::Slam, true) => "Clique para fechar a porta depressa quando a peça ficar livre",
         (DoorUse::Slam, false) => "Clique para ir até a porta e fechar depressa",
     }
 }
@@ -608,8 +622,18 @@ mod tests {
             panic!("sem ordem")
         };
         assert_eq!(what, DoorUse::Open);
+        let begins = EventKind::Clock(ClockEvent::Declare {
+            piece: 1,
+            action: centelha_grid::clock::Action {
+                timing: what.timing(),
+                kind: ActionKind::Door { wall: 1, what },
+            },
+        });
         assert_eq!(
-            [use_text(what, &[]), use_text(what, &[p(1, 1)])],
+            [
+                use_text(what, &[], [&begins]),
+                use_text(what, &[p(1, 1)], []),
+            ],
             [
                 "Clique para abrir a porta: o Preparo é neste Tick",
                 "Clique para ir até a porta e abrir"
@@ -663,6 +687,13 @@ mod tests {
         assert_eq!(see(&give(&busy, &slam), 1), door(Some(DoorUse::Slam)));
         let shut = give(&t, &crate::mesa::door_intent(None, 1, Some(true), false));
         assert_eq!(see(&shut, 1), vec![]);
+        // a que só o Mestre abre: a peça dele tem os botões, a de jogador não
+        let own = map().replace(r#""quem_abre":"todos""#, r#""quem_abre":"mestre""#);
+        let t = Table::open(&own, Mode::Pgr, &log_through(14)).unwrap();
+        assert_eq!(see(&t, 1), vec![]);
+        let to = p(565, 450);
+        let near = give(&t, &Intent::Reposition { piece: 3, to });
+        assert!(see(&near, 3).contains(&door(None)[0]));
         // com Shift, a fechada abre do mesmo jeito
         assert_eq!(what(&ask(&shut, true)), DoorUse::Open);
         assert_eq!(ask(&shut, true), ask(&shut, false));

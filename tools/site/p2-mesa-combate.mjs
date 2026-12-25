@@ -1346,6 +1346,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const shut = () => ev(page, `JSON.stringify([...document.querySelectorAll('.mesa-fechar:not([hidden]) button')].map((b) => { const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return { text: b.textContent, wall: b.dataset.fechar, x, y, free: document.elementFromPoint(x, y) === b }; }))`).then((t) => JSON.parse(t));
     const pair = await shut();
     if (JSON.stringify(pair.map((b) => [b.text, b.wall, b.free])) !== JSON.stringify([['Fechar · 2 Ticks', '1', true], ['Fechar depressa · 1 Tick, faz barulho', '1', true]])) { problem(`os botões da porta: ${JSON.stringify(pair)}`); return ''; }
+    // com uma ferramenta do Mestre armada, os botões da peça somem, e voltam com ela
+    await press(page, 'mesa-porta-mestre');
+    if ((await shut()).length) problem('com "Porta pelo Mestre" armado, os botões da porta ficaram');
+    await press(page, 'mesa-porta-mestre');
+    await frame(page);
+    if ((await shut()).length !== 2) problem('desarmado "Porta pelo Mestre", os botões da porta não voltaram');
     const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
     const leaf = await point(page, 'centelhaMesa.muro(1)');
     const told = (await hover(page, leaf)).previa?.texto;
