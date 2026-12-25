@@ -408,9 +408,10 @@ pub fn lit_sheet(t: &SheetTables, sheet: &Value) -> Value {
         .into_iter()
         .flatten()
         .filter_map(|(k, v)| {
+            // a leitura do `trait_value`: o número em texto também conta
             let racial = ancestry.and_then(|a| a.attribute(k)).map_or(0.0, or0);
             let cap = attribute_cap(6.0 + racial, &read);
-            (v.as_f64()? > cap).then(|| (k.clone(), cap))
+            (jv::num_or0(Some(v)) > cap).then(|| (k.clone(), cap))
         })
         .collect();
     if let Some(attrs) = read.get_mut("attrs").and_then(Value::as_object_mut) {
@@ -478,8 +479,14 @@ pub fn mass_chosen(sheet: &Value) -> bool {
 
 /// A troca de Raça (o `change` do seletor): a Raça nova; a massa sai quando o
 /// jogador não a escreveu (`mass_chosen`, o que a ficha tinha ao abrir); e
-/// cada Atributo vai para dentro do piso e do teto novos.
+/// cada Atributo vai para dentro do piso e do teto novos. O ponto que a Centelha
+/// já tinha apagado antes da troca não entra nesse corte: segue na ficha.
 pub fn change_ancestry(t: &EditorTables, sheet: &mut Value, ancestry: &str, mass_chosen: bool) {
+    let before: Vec<f64> = t
+        .attributes
+        .iter()
+        .map(|a| trait_cap(t, sheet, "attr", Some(a)))
+        .collect();
     let Some(m) = sheet.as_object_mut() else {
         return;
     };
@@ -490,13 +497,14 @@ pub fn change_ancestry(t: &EditorTables, sheet: &mut Value, ancestry: &str, mass
     let view = sheet.clone();
     let floor = t.floor("atributo");
     let mut attrs = jv::spread(view.get("attrs"));
-    for a in &t.attributes {
+    for (a, old_cap) in t.attributes.iter().zip(before) {
         let v = jv::num_or(attrs.get(a.as_str()), floor);
+        let out = js::max(0.0, v - old_cap);
         let clamped = js::max(
             attribute_floor(t, &view, a),
-            js::min(v, trait_cap(t, &view, "attr", Some(a))),
+            js::min(v - out, trait_cap(t, &view, "attr", Some(a))),
         );
-        attrs.insert(a.clone(), num(clamped));
+        attrs.insert(a.clone(), num(clamped + out));
     }
     if let Some(m) = sheet.as_object_mut() {
         m.insert("attrs".into(), Value::Object(attrs));

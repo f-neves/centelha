@@ -521,6 +521,53 @@ fn the_attribute_cap_follows_the_spark() {
     assert_eq!(num(trait_cap(&t, &sheet, "skill", Some("armas"))), num(6.0));
 }
 
+/// Uma seta, um ponto: a para baixo tira só o último ponto apagado, e devolve só o XP dele.
+#[test]
+fn the_down_arrow_takes_one_extinguished_point() {
+    let (t, _) = tables();
+    let mut sheet = fresh_sheet(&t);
+    let attribute = TraitKind::Attribute;
+    sheet["centelha"] = json!(6);
+    set_trait(&t, &mut sheet, attribute, "forca", 9.0);
+    sheet["centelha"] = json!(3);
+    let xp = |s: &Value| spent_xp(&t, s).attributes;
+    // do 9 ao 6 pelos apagados, e do 6 em diante como sempre
+    for (left, back) in [(8.0, 51.0), (7.0, 46.0), (6.0, 41.0), (5.0, 35.0)] {
+        let before = xp(&sheet);
+        step_trait(&t, &mut sheet, attribute, "forca", -1.0);
+        assert_eq!(num(f(&sheet["attrs"]["forca"])), num(left));
+        assert_eq!(num(before - xp(&sheet)), num(back), "de volta em {left}");
+    }
+}
+
+/// A troca de Raça não tira o ponto que a Centelha já tinha apagado; o que estava aceso segue o teto novo.
+#[test]
+fn an_extinguished_point_survives_the_change_of_ancestry() {
+    let (t, _) = tables();
+    for (from, to, spark, value, left) in [
+        // teto 6 e 6: os três apagados ficam
+        ("humano", "meio-elfo", 3, 9.0, 9.0),
+        // teto 6 e 7: os mesmos nove, com o 7 aceso
+        ("humano", "orc", 3, 9.0, 9.0),
+        // teto 7 e 6: o 7 estava aceso e sai; o 8 e o 9 ficam
+        ("orc", "humano", 3, 9.0, 8.0),
+        // nada apagado: a regra de sempre
+        ("orc", "humano", 3, 7.0, 6.0),
+        ("humano", "orc", 3, 6.0, 6.0),
+    ] {
+        let mut sheet = fresh_sheet(&t);
+        sheet["raca"] = json!(from);
+        sheet["centelha"] = json!(spark);
+        sheet["attrs"]["forca"] = json!(value);
+        change_ancestry(&t, &mut sheet, to, false);
+        assert_eq!(
+            num(f(&sheet["attrs"]["forca"])),
+            num(left),
+            "de {from} a {to}, com {value}"
+        );
+    }
+}
+
 /// As contas leem a ficha sem o ponto que a Centelha apagou, e a ficha guardada continua com ele.
 #[test]
 fn an_extinguished_point_leaves_the_numbers() {
@@ -544,6 +591,14 @@ fn an_extinguished_point_leaves_the_numbers() {
             "{race}, Centelha {spark}"
         );
         assert_eq!(num(f(&got["attrs"]["vigor"])), num(2.0));
+        let mut text = sheet.clone();
+        text["attrs"]["forca"] = json!(num(value));
+        let from_text = lit_sheet(t, &text);
+        assert_eq!(
+            num(trait_value(&from_text, TraitKind::Attribute, "forca")),
+            num(lit),
+            "o Atributo em texto"
+        );
         let hp = |s: &Value| num(sheet_numbers(t, s).hp);
         assert_eq!(hp(&got), hp(&of(lit)));
     }

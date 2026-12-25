@@ -38,12 +38,18 @@ const MAX_NAME: usize = 80;
 const THROWN: &str = " (no arremesso)";
 const IN_HAND: &str = " (na mão)";
 
-/// Os traços que entram nas contas da peça. O jogador grava a própria ficha direto no banco: sem o teto, ele poria uma
+/// Os nove Atributos e as Habilidades que entram nas contas da peça. O jogador grava a própria ficha direto no banco: sem o teto, ele poria uma
 /// peça de dez metros de passo.
-const TRAITS: [(TraitKind, &str, &str); 8] = [
+const TRAITS: [(TraitKind, &str, &str); 14] = [
     (TraitKind::Attribute, "raciocinio", "Raciocínio"),
     (TraitKind::Attribute, "destreza", "Destreza"),
     (TraitKind::Attribute, "forca", "Força"),
+    (TraitKind::Attribute, "vigor", "Vigor"),
+    (TraitKind::Attribute, "influencia", "Influência"),
+    (TraitKind::Attribute, "perspicacia", "Perspicácia"),
+    (TraitKind::Attribute, "compostura", "Compostura"),
+    (TraitKind::Attribute, "percepcao", "Percepção"),
+    (TraitKind::Attribute, "inteligencia", "Inteligência"),
     (TraitKind::Skill, "prontidao", "Prontidão"),
     (TraitKind::Skill, "atletismo", "Atletismo"),
     (TraitKind::Secondary, "atletismo", "Atletismo"),

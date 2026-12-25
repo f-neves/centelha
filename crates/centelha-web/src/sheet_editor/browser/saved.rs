@@ -17,7 +17,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_engine::sheet::{SheetTables, db_summary, lit_sheet, sheet_summary};
+use centelha_engine::sheet::{SheetTables, db_summary, lit_sheet, sheet_summary_read};
 use leptos::serde_json::{self, Value, json};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -74,7 +74,7 @@ pub(super) fn editable(doc: &Document) -> bool {
 /// `resumoParaBanco(resumoFicha(S))`: os números que os colegas de mesa veem (`personagens.resumo`).
 pub(super) fn db_summary_json(t: &SheetTables, saved: &Value) -> Value {
     let n = |x: f64| serde_json::Number::from_f64(x).map_or(Value::Null, Value::Number);
-    let b = db_summary(&sheet_summary(t, &lit_sheet(t, saved)));
+    let b = db_summary(&sheet_summary_read(t, &lit_sheet(t, saved)));
     json!({
         "pv": n(b.hp), "energia": n(b.energy), "mana": n(b.mana), "arma": b.weapon,
         "ataque": b.attack, "dano": b.damage, "defesa": n(b.dodge), "defBloqueio": n(b.block),

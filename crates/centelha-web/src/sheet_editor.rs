@@ -262,6 +262,15 @@ mod browser {
         format!("p{random}{tail}")
     }
 
+    /// O balão da bolinha acima do teto. `held` é o ponto que a ficha tem e a Centelha apagou.
+    fn capped_tip(kind_name: &str, held: bool) -> &'static str {
+        match (kind_name, held) {
+            ("attr", true) => "Ponto apagado: volta quando a Centelha subir. O XP não se perde",
+            ("attr", false) => "O teto do Atributo é o maior entre o da Raça e 3 + Centelha",
+            _ => "Limite de criação: ative 'Evolução' na barra de XP para passar daqui",
+        }
+    }
+
     /// O `kind` das bolinhas desta fatia.
     fn kind_of(kind: &str) -> Option<TraitKind> {
         Some(match kind {
@@ -637,17 +646,10 @@ mod browser {
             for d in 1..=max {
                 let d = f64::from(d);
                 let capped = d > cap;
-                let tip = match (capped, kind_name) {
-                    (false, _) => "",
-                    (true, "attr") if d <= value => {
-                        " title=\"Ponto apagado: volta quando a Centelha subir. O XP não se perde\""
-                    }
-                    (true, "attr") => {
-                        " title=\"O teto do Atributo é o maior entre o da Raça e 3 + Centelha\""
-                    }
-                    (true, _) => {
-                        " title=\"Limite de criação: ative 'Evolução' na barra de XP para passar daqui\""
-                    }
+                let tip = if capped {
+                    format!(" title=\"{}\"", capped_tip(kind_name, d <= value))
+                } else {
+                    String::new()
                 };
                 let spark = if kind_name == "centelha" {
                     crate::spark::spark_svg(d <= value)
@@ -1291,6 +1293,9 @@ mod browser {
                 let list = dot.class_list();
                 let _ = list.toggle_with_force("on", lit);
                 let _ = list.toggle_with_force("free", d <= floor);
+                if list.contains("cap") {
+                    let _ = dot.set_attribute("title", capped_tip(kind_name, lit));
+                }
                 // A faísca acesa e a apagada são markup diferente (o SMIL não
                 // se desliga por CSS).
                 if kind_name == "centelha" {

@@ -286,14 +286,17 @@ pub fn click_dot(t: &EditorTables, sheet: &mut Value, kind: TraitKind, key: &str
 /// `bump`: as setas do teclado, `delta` de 1 ou -1.
 pub fn step_trait(t: &EditorTables, sheet: &mut Value, kind: TraitKind, key: &str, delta: f64) {
     let now = trait_value(sheet, kind, key);
-    // O ponto acima do teto espera a Centelha voltar: a seta para cima não o tira.
-    if kind == TraitKind::Attribute
-        && delta > 0.0
-        && now > trait_cap(t, sheet, kind.source_name(), Some(key))
-    {
-        return;
-    }
     let value = now + delta;
+    // O ponto acima do teto espera a Centelha voltar: a seta para cima não o tira, e a para baixo tira um só.
+    if kind == TraitKind::Attribute {
+        let cap = trait_cap(t, sheet, kind.source_name(), Some(key));
+        if now > cap && value > cap {
+            if delta < 0.0 {
+                group(sheet, "attrs").insert(key.to_owned(), num(value));
+            }
+            return;
+        }
+    }
     set_trait(t, sheet, kind, key, value);
 }
 
