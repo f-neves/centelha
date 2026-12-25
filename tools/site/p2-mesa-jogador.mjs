@@ -631,9 +631,11 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const second = await spot(back.page, 'tela(200, 300)');
     await tap(back.page, first);
     if (!(await wait(() => back.c.plays.length === 1))) problem('o primeiro gesto não saiu');
+    // o ponteiro já espera no lugar, e a peça só anda por uns instantes: o clique sai assim que ela parte, sem esperar quadro
+    await hover(back.page, second);
     back.c.push(6);
     if (!(await wait(async () => (await state(back.page)).andando, 5000))) problem('a peça não andou');
-    await tap(back.page, second);
+    await Promise.all(['mousePressed', 'mouseReleased'].map((type) => back.page.send('Input.dispatchMouseEvent', { type, x: second.x, y: second.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 })));
     const during = await state(back.page);
     if (during.andando && back.c.plays.length !== 1) problem(`com a peça andando saiu ${back.c.plays[1]?.body}`);
     if (during.andando && (await said(back.page)) !== 'Espere a peça parar e faça de novo.') problem(`com a peça andando a tela diz ${JSON.stringify(await said(back.page))}`);

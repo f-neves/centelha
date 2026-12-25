@@ -1058,6 +1058,48 @@ mod tests {
         assert_eq!(t.rows(&[fresh[2].clone(), again]).len(), 2);
     }
 
+    /// O mesmo com o fechamento do motor e nada guardado: a escondida chega junto com a aliada 8, perde o lugar
+    /// e para encostada na peça de jogador, que não andou. A conta refeita do histórico põe o esbarrou debaixo do Tick.
+    #[test]
+    fn the_engine_bumps_a_piece_without_order_and_the_log_tells_why() {
+        let (mut t, f) = at(46);
+        let p = |x, y| Point::new(x, y).unwrap();
+        go(&mut t, &f, &reposition_intent(6, p(600, 850)));
+        for (piece, at) in [(8, p(549, 600)), (10, p(749, 762))] {
+            let new = NewPiece {
+                at,
+                side: 1,
+                owner: Owner::Master,
+                hidden: piece == 10,
+            };
+            go(&mut t, &f, &place_intent(piece, &new).unwrap());
+        }
+        let rolls = vec![(8, 30, 6), (10, 30, 6)];
+        go(&mut t, &f, &Intent::Initiative { rolls });
+        for _ in 0..3 {
+            go(&mut t, &f, &close_tick_intent());
+        }
+        for piece in [8, 10] {
+            walk(&mut t, &f, piece, (549, 800));
+        }
+        assert!(!t.board().orders().contains(6));
+        let n = t.log().len();
+        go(&mut t, &f, &close_tick_intent());
+        let fresh = t.log()[n..].to_vec();
+        let bump = fresh
+            .iter()
+            .find(|e| matches!(e.kind, EventKind::Bumped { piece: 6, .. }))
+            .unwrap();
+        *t.tick_bumps.borrow_mut() = None;
+        assert_eq!(t.link(bump.seq).unwrap().cause, fresh[0].seq);
+        let kept = t.tick_bumps.borrow().as_ref().unwrap().kinds.clone();
+        assert!(kept.contains(&bump.kind));
+        *t.tick_bumps.borrow_mut() = None;
+        let rows = t.rows(&fresh);
+        let row = rows.iter().find(|r| r.seqs == [bump.seq]).unwrap();
+        assert!(row.because && row.text.contains("a peça 6 esbarrou na peça 10 e"));
+    }
+
     /// Muitos numa peça de jogador só: a linha conta e abre. As portas vêm depois das peças.
     #[test]
     fn many_bumps_of_one_piece_are_counted() {

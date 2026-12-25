@@ -183,7 +183,18 @@ impl Order {
         }
     }
 
-    fn jump(&self) -> bool {
+    /// A ordem sem o salto.
+    pub(crate) fn grounded(mut self) -> Self {
+        match &mut self {
+            Self::GoTo { jump, .. } | Self::GoAlong { jump, .. } | Self::Approach { jump, .. } => {
+                *jump = false;
+            }
+            Self::Follow { .. } | Self::Use { .. } => {}
+        }
+        self
+    }
+
+    pub(crate) fn jump(&self) -> bool {
         match self {
             Self::GoTo { jump, .. } | Self::GoAlong { jump, .. } | Self::Approach { jump, .. } => {
                 *jump

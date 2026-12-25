@@ -1166,10 +1166,10 @@ impl Clock {
         true
     }
 
-    /// A desistência que não fica no tempo da peça ([`Clock::start`], `silent`).
-    pub(crate) fn forget_gave_up(&mut self, piece: u32) {
+    /// A desistência que não fica no tempo da peça ([`Clock::start`], `silent`): volta a marca `before`, de antes dela.
+    pub(crate) fn forget_gave_up(&mut self, piece: u32, before: Option<u32>) {
         if let Some(p) = self.pieces.get_mut(piece) {
-            p.gave_up_at = None;
+            p.gave_up_at = before;
         }
     }
 

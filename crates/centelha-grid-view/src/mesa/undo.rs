@@ -3,7 +3,7 @@
 
 use centelha_grid::board::{Event, EventKind, Intent};
 
-use super::{Row, Table, undo_intent};
+use super::{Row, Table};
 
 /// O que sai de uma vez.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,10 +61,11 @@ impl Table {
         self.preview(&intent).is_ok().then_some((b, intent))
     }
 
-    /// O que o botão Desfazer manda: o bloco, ou só o último evento que vale. Nada, se não há o que desfazer.
+    /// O que o botão Desfazer manda: o bloco, ou o último evento que vale, com a parada que veio junto ([`Table::undo_ask`]).
+    /// Nada, se não há o que desfazer.
     pub fn undo_next(&self) -> Option<Intent> {
         let block = self.undo_block().map(|(_, i)| i);
-        block.or_else(|| self.last_valid().map(undo_intent))
+        block.or_else(|| self.last_valid().map(|seq| self.undo_ask(seq)))
     }
 
     /// A prévia do bloco, em frase.
