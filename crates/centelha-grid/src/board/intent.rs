@@ -458,7 +458,7 @@ pub enum Refusal {
     NotLast,
     /// Desfazer não se desfaz.
     UndoUndo,
-    /// São mais de [`UNDO_EVENTS_MAX`] eventos para desfazer de uma vez.
+    /// São mais de 256 eventos para desfazer de uma vez: um fechamento do Tick inteiro sempre cabe.
     TooManyToUndo,
     /// A peça já está escondida.
     AlreadyHidden,
