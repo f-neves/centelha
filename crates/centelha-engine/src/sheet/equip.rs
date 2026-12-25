@@ -726,7 +726,9 @@ impl Catalog {
         for mark in FAST_MARKS {
             let has = |l: &[Value]| l.iter().any(|t| t == mark);
             match (
-                get(Some(today), "tags").and_then(Value::as_array).is_some_and(|l| has(l)),
+                get(Some(today), "tags")
+                    .and_then(Value::as_array)
+                    .is_some_and(|l| has(l)),
                 has(tags),
             ) {
                 (true, false) => tags.push(json!(mark)),

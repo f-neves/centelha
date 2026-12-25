@@ -86,7 +86,10 @@ fn a_hand_weapon_is_not_a_fast_projectile_when_thrown() {
     let (weapons, cat) = catalog();
     for id in ["adaga", "lanca", "tridente", "arpao", "azagaia"] {
         let piece = saved(&weapons, id, |tags| tags.push(json!(FAST)));
-        assert!(!is_fast_projectile(&cat.piece_item(Some(&piece)).unwrap()), "{id}");
+        assert!(
+            !is_fast_projectile(&cat.piece_item(Some(&piece)).unwrap()),
+            "{id}"
+        );
     }
 }
 
@@ -95,7 +98,12 @@ fn what_the_player_wrote_stays() {
     let (weapons, cat) = catalog();
     let own = saved(&weapons, "adaga", |tags| tags.push(json!("de família")));
     let item = cat.piece_item(Some(&own)).unwrap();
-    assert!(item["tags"].as_array().unwrap().contains(&json!("de família")));
+    assert!(
+        item["tags"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("de família"))
+    );
     // a arma personalizada não tem livro a quem perguntar
     let mut custom = saved(&weapons, "adaga", |tags| tags.push(json!(FAST)));
     custom["ref"] = json!("c");
