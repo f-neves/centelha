@@ -47,15 +47,15 @@ fn room() -> Map {
 /// A mesma sala com a parede em cima de uma plataforma de 3 m, que começa em x = 400.
 fn cliff() -> Map {
     let high = r#", {"tipo": "piso", "altura": 300, "pontos": [[400, 0], [1000, 0], [1000, 1000], [400, 1000]]}"#;
-    room_with("todos", high)
+    room_with("todos", high, false)
 }
 
 /// A mesma sala, com a porta e a janela de quem as abre: `todos` ou `mestre`.
 fn room_opened_by(who: &str) -> Map {
-    room_with(who, "")
+    room_with(who, "", false)
 }
 
-fn room_with(who: &str, regions: &str) -> Map {
+fn room_with(who: &str, regions: &str, both: bool) -> Map {
     let opening = |from: i32, kind: &str, secret: bool| {
         format!(
             r#"{{"de": [500, {from}], "ate": [500, {}], "espessura": 10, "tipo": "{kind}", "estado": "fechada",
@@ -70,7 +70,7 @@ fn room_with(who: &str, regions: &str) -> Map {
         wall(0, 400),
         opening(400, "porta", true),
         wall(500, 600),
-        opening(600, "porta", false),
+        opening(600, "porta", both),
         wall(700, 800),
         opening(800, "janela", false),
         wall(900, 1000),
@@ -637,6 +637,33 @@ fn revealed_in_the_tick_the_action_is_known() {
         assert_eq!(phase, Some(TimingPhase::Idle));
         assert_eq!(guard == Some(0), revealed, "{guard:?}");
     }
+}
+
+/// A secreta que outra peça revela no mesmo Tick não conta a que a aliada usa, se são duas.
+#[test]
+fn the_other_secret_stays_a_secret() {
+    let mut t = Table::with(room_with("todos", "", true), Mode::Simplified);
+    t.act(&Intent::Declare {
+        piece: 3,
+        action: Action {
+            timing: centelha_grid::timing::MOVEMENT_TIMING,
+            kind: ActionKind::Run,
+        },
+    });
+    t.close(TickMore::default());
+    t.act(&Intent::GiveUp { piece: 3 });
+    t.close(TickMore::default());
+    let carried = t.now(3).1;
+    assert_ne!(carried, Some(0));
+    t.begin(5, DOOR, DoorUse::Open);
+    t.close(TickMore::default());
+    assert_eq!(t.give(3, using(SECRET, DoorUse::Open, &[])), Ok(()));
+    t.close(TickMore {
+        users: vec![3],
+        ..doors(&[(DOOR, DoorState::Open, true)])
+    });
+    t.act(&Intent::GiveUp { piece: 3 });
+    assert_eq!(t.now(3), (Some(TimingPhase::Idle), carried, false));
 }
 
 /// O lugar em que a peça termina o Tick também a tira da porta: no Preparo, fora do alcance, ela perde a ação; ao alcance, ou
