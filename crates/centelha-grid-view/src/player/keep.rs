@@ -13,6 +13,7 @@ use centelha_grid::map::Map;
 
 use super::trail::{Trail, trails};
 use super::{Broken, Seat, doors_match};
+use crate::unread::Unread;
 
 /// O mapa dos jogadores como o servidor o manda: a versão, o lote a partir do qual ele vale e o texto.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -313,8 +314,7 @@ impl Keeper {
     }
 
     fn keep_map(&mut self, m: &MapText) -> Result<(), Broken> {
-        let map =
-            Map::from_json(&m.text).map_err(|e| Broken::Unread(format!("o mapa não abre: {e}")))?;
+        let map = Map::from_json(&m.text).map_err(|e| Broken::Unread(Unread::map(&e)))?;
         self.at.map = m.version;
         self.next_map = Some((m.since, map));
         self.swap_map();

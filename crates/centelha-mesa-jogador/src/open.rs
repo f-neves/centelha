@@ -3,6 +3,7 @@
 //! aparece em lugar nenhum.
 
 use centelha_grid_view::player::{Ask, Broken, Keeper, Seat};
+use centelha_grid_view::unread::Unread;
 use centelha_mesa_rede::endpoint::{Endpoint, rpc};
 use centelha_mesa_rede::session::{SESSION_OVER, Session};
 use centelha_supabase::{Request, Response, SessionStorage, Transport};
@@ -31,6 +32,8 @@ pub enum Closed {
     NotStarted,
     /// O que chegou não casa (o hash, as portas): vale abrir de novo uma vez.
     Mismatch,
+    /// A mesa mandou o que esta página não conhece: ela é mais antiga.
+    Old,
     /// Não abre: a frase inteira.
     Why(String),
 }
@@ -72,7 +75,8 @@ pub fn read_open(r: &Response) -> Result<Keeper, Closed> {
         .map(|seat| Keeper::new(seat, at).closed_as(v["encerrado"].as_bool()))
         .map_err(|e| match e {
             Broken::Hash | Broken::Doors => Closed::Mismatch,
-            Broken::Unread(t) => Closed::Why(format!("O combate não abriu: {t}.")),
+            Broken::Unread(Unread::Old) => Closed::Old,
+            Broken::Unread(Unread::Why(t)) => Closed::Why(format!("O combate não abriu: {t}.")),
         })
 }
 

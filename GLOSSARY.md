@@ -1136,3 +1136,13 @@ O pacote comum deixou de ficar sem o `centelha-data`: desde a tarefa 067, a feat
 | abrir um combate | `create` (a tela), `new_combat` (os pedidos), `OPEN_MS` (o prazo) | por que não abriu (`maybe`: pode ter aberto) | `NotOpened` |
 
 O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido ao banco, e não muda nada no tabuleiro. O `Show` do motor (`"mostrar"`) mostra uma **peça** escondida dentro do combate. O mesmo vale para o `Shown` daqui e o `EventKind::Shown` (`"mostrada"`). Há também dois `montar_grupo`: o do `centelha_telas::mesa` monta o corpo do Grupo, e o do `centelha_telas::combates`, o bloco dos combates na mesma aba.
+
+## A página mais antiga que a mesa (acréscimo de 24/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| o que o servidor mandou e a tela não leu | `Unread` (`Old`, `Why`) | a frase da página antiga | `OLD_PAGE` |
+| a tela recusa por ser antiga | `Fed::Old` | a conferência ou a abertura que acaba assim | `Outcome::Old`, `Closed::Old` |
+| por que nenhum gesto sai agora | `held` | o que só recarregar resolve, já dito | `stuck` |
+| o estado da tela não bate com o do servidor | `APART` | a frase de quando o aviso volta | `OLD_PAGE_AGAIN` |
+| a versão no endereço do pacote | `PKG_VERSION_MARK` | o resumo do conteúdo dele | `digest` |

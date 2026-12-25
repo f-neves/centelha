@@ -15,6 +15,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use centelha_grid_view::player::News;
+use centelha_grid_view::unread::OLD_PAGE;
 use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
 use centelha_mesa_jogador::open::open;
 use centelha_mesa_rede::session::{NO_CONNECTION, READ_MS, SESSION_OVER, TOO_LATE};
@@ -219,6 +220,60 @@ fn a_server_that_never_ends_does_not_hold_the_page() {
     s.replies.borrow_mut().clear();
     answer(&s, &[ok(&page(&[]))]);
     assert_eq!(catch_up(&f), Outcome::Fine);
+}
+
+/// O lote que a tela não lê faz abrir de novo: se a vista também traz o que ela não conhece, a página é antiga. A rede que
+/// cai no meio é outra coisa.
+#[test]
+fn a_mesa_newer_than_the_page_is_told_apart_from_a_net_that_fails() {
+    let restart = ok(&with(page(&[]), "recomecar", json!(true)));
+    let mut newer = opened("44");
+    newer["vista"] = json!(newer["vista"].as_str().unwrap().replacen(
+        "\"v\":1",
+        "\"v\":1,\"novo\":true",
+        1
+    ));
+    let (f, s) = follow("44");
+    // o aviso de um lote que falta faz conferir, e o gesto sai
+    let missed = json!({ "a": 9_999, "h": "0000000000000000", "n": 0 });
+    assert_eq!((f.hear("lote", &missed), f.held()), (true, None));
+    answer(&s, &[restart.clone(), ok(&newer)]);
+    assert_eq!(catch_up(&f), Outcome::Old);
+    // daí em diante nenhum gesto sai, e o canal não faz abrir o combate de novo a cada aviso
+    assert!(f.old());
+    assert_eq!((f.hear("lote", &missed), f.held()), (false, Some(OLD_PAGE)));
+    answer(&s, &[restart, None]);
+    assert!(matches!(catch_up(&f), Outcome::Failed(_)));
+    assert_eq!(f.held(), Some(OLD_PAGE));
+    // a tela em dia de novo volta a mandar
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!((f.old(), f.held()), (false, None));
+}
+
+/// O mapa que falta segura o gesto; se a página também é antiga, é isso que se diz, porque esperar não resolve.
+#[test]
+fn the_old_page_is_told_over_the_missing_map() {
+    let r = &fixture("lotes/48.json")["resposta"];
+    let reveal = json!({ "a": 13, "h": r["hash_visao"], "n": 0, "l": r["lote"].to_string() });
+    let (f, _) = follow("47");
+    assert!(f.hear("lote", &reveal));
+    assert_eq!(
+        f.held(),
+        Some("O mapa da mesa mudou: espere um instante e faça de novo.")
+    );
+    let mut newer = opened("47");
+    newer["vista"] = json!(newer["vista"].as_str().unwrap().replacen(
+        "\"v\":1",
+        "\"v\":1,\"novo\":true",
+        1
+    ));
+    let restart = ok(&with(page(&[]), "recomecar", json!(true)));
+    let (f, s) = follow("47");
+    answer(&s, &[restart, ok(&newer)]);
+    assert_eq!(catch_up(&f), Outcome::Old);
+    assert!(!f.hear("lote", &reveal));
+    assert_eq!(f.held(), Some(OLD_PAGE));
 }
 
 #[test]

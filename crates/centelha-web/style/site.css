@@ -3754,6 +3754,10 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 .mesa-jogador .mesa-aviso[hidden] { display: none; }
 /* O aviso do encerramento fica por cima do tabuleiro: aparecer e sumir não o tira do lugar, nem o ponto sob o ponteiro. */
 .grid-palco > .mesa-aviso { position: absolute; top: .5rem; left: 50%; transform: translateX(-50%); z-index: 2; box-sizing: border-box; width: max-content; max-width: calc(100% - 1rem); margin: 0; padding: .3rem .8rem; color: var(--ink); background: var(--panel); border: 1px solid var(--gold); border-radius: var(--r-sm); pointer-events: none; }
+/* A página mais antiga que a mesa: o aviso acompanha a janela, porque sem recarregar nada mais vale, e não move o tabuleiro. */
+.mesa-aviso[data-antiga] { position: fixed; top: 4rem; left: 50%; transform: translateX(-50%); z-index: 45; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .4rem .8rem; width: max-content; max-width: calc(100% - 1rem); padding: .4rem .8rem; color: var(--ink); background: var(--panel); border: 1px solid var(--gold); border-radius: var(--r-sm); }
+/* no telefone, o bloco com content-visibility prenderia o aviso a ele, e não à janela */
+article > .grid-jogo:has(.mesa-aviso[data-antiga]) { content-visibility: visible; }
 .jogador-marca { translate: -50% -50%; border: 1px dashed rgba(200, 200, 200, .8); font-size: .8rem; opacity: .85; }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }

@@ -12,6 +12,7 @@ use centelha_grid::map::Map;
 
 use crate::combat;
 use crate::scene::{Art, Scene};
+use crate::unread::Unread;
 
 mod act;
 mod keep;
@@ -28,8 +29,8 @@ const UNKNOWN: &str = "Desconhecido";
 /// Por que o que chegou não virou tabuleiro.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Broken {
-    /// A vista ou o mapa não se leem: a frase.
-    Unread(String),
+    /// A vista ou o mapa não se leem.
+    Unread(Unread),
     /// O hash da vista não é o que o servidor disse.
     Hash,
     /// As portas da vista não são as aberturas do mapa: um dos dois é mais velho que o outro.
@@ -71,12 +72,11 @@ impl Seat {
         names: Vec<(u32, String)>,
     ) -> Result<Self, Broken> {
         let view = wire::view_from_json(view)
-            .map_err(|e| Broken::Unread(format!("a vista não abre: {e}")))?;
+            .map_err(|e| Broken::Unread(Unread::wire("a vista não abre", e)))?;
         if wire::view_hash_text(&view) != hash {
             return Err(Broken::Hash);
         }
-        let map =
-            Map::from_json(map).map_err(|e| Broken::Unread(format!("o mapa não abre: {e}")))?;
+        let map = Map::from_json(map).map_err(|e| Broken::Unread(Unread::map(&e)))?;
         if !doors_match(&view, &map) {
             return Err(Broken::Doors);
         }

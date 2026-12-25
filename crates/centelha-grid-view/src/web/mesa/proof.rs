@@ -57,7 +57,7 @@ async fn start(
     };
     let map = text("mapa".to_owned()).await.map_err(failed)?;
     let log = text(fixture.to_owned()).await.map_err(failed)?;
-    let table = Table::open(&map, Mode::Pgr, &log).map_err(failed)?;
+    let table = Table::open(&map, Mode::Pgr, &log).map_err(|e| failed(e.to_string()))?;
     let fake = FakeServer::new(&map, Mode::Pgr, &log).map_err(failed)?;
     mode_note(doc, TEST_NOTE);
     open(win, doc, table, Rc::new(fake), None);
