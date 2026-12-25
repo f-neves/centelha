@@ -89,6 +89,9 @@
 //                   caminho: os dois avisos na mesma resposta, o texto como texto (nada de HTML), as três peças em
 //                   destaque no mapa e o Esc que o tira; o Desfazer que diz a consequência e a causa, e a recusa de
 //                   desfazer a causa antes ("desfaça antes: ...");
+//   esbarrões       um Tick com quatro esbarrões: uma linha por peça de jogador, e uma só para as do Mestre, que abre no
+//                   clique e no teclado, sem mandar nada à mesa, e continua aberta quando o registro cresce; no Tick seguinte, os
+//                   mesmos esbarrões tomam o lugar das linhas de antes, com a conta, e o aviso da anotação não se repete;
 //   rede anotação   a função recebe o texto, o combate, a peça e o token; a rede que cai manda de novo; a anotação
 //                   de outra tela aparece ao abrir o painel; a resposta com `avisos: null` mostra o aviso discreto, e
 //                   a conferência seguinte pede de antes do esbarrão e traz o aviso, sem repetir evento; o esbarrão
@@ -129,7 +132,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -141,6 +144,20 @@ const COMBAT_ID = '00000000-0000-4000-8000-000000000135';
 const FIXTURES = new URL('../../crates/centelha-grid/tests/fixtures/mesa/cenario/', import.meta.url);
 /** Os passos do cenário das fixtures, em ordem: o JSON de cada um. */
 const STEPS = readdirSync(FIXTURES).filter((n) => n.endsWith('.json')).sort().map((n) => JSON.parse(readFileSync(new URL(n, FIXTURES), 'utf8')));
+
+/** Os quatro corredores da `[esbarrões]`, os mesmos do teste nativo (`mesa/links.rs`, `lanes`): em cada um, uma inimiga que
+ * o grupo não vê está parada no caminho da que anda. */
+const LANES = [
+  { v: 1, tipo: 'reposicionar', peca: 1, destino: [560, 450] },
+  { v: 1, tipo: 'reposicionar', peca: 2, destino: [560, 600] },
+  ...[[8, 1, [560, 750]], [9, 1, [560, 900]], [10, 1, [698, 450]], [12, 1, [698, 600]], [13, 0, [698, 750]], [14, 0, [698, 900]]].map(([peca, lado, pos]) => {
+    const corpo = { ...STEPS[4].intencao.corpo, pos, lado };
+    return peca > 9 ? { v: 2, tipo: 'por_escondida', peca, corpo } : { v: 1, tipo: 'por', peca, corpo };
+  }),
+  { v: 1, tipo: 'iniciativa', rolagens: [8, 9].map((peca) => ({ peca, iniciativa: 30, d6: 6 })) },
+  ...Array(3).fill({ v: 1, tipo: 'fechar_tick' }),
+  ...[[1, 450], [2, 600], [8, 750], [9, 900]].map(([peca, y]) => ({ v: 1, tipo: 'ordem', peca, ordem: { tipo: 'ir', destino: [800, y], passo: 250, salto: false } })),
+];
 
 /** O hash do estado depois do passo `n`: o da última resposta até ele que tem hash. */
 function hashAt(n) {
@@ -272,8 +289,29 @@ async function runCombatPart(env, rel, ctx, viewer) {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await frame(page);
   };
+  // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar: ele já se
+  // perdeu duas vezes no CI ("escolheu null"), sem causa achada
+  const watchPointer = (page) => ev(page, `(() => {
+    if (window.__ponteiro) { window.__ponteiro.length = 0; return true; }
+    const seen = window.__ponteiro = [];
+    const add = (...x) => { seen.push([Math.round(performance.now()), ...x]); if (seen.length > 60) seen.shift(); };
+    const c = document.getElementById('mesa-tela');
+    for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave', 'pointermove', 'lostpointercapture']) {
+      c.addEventListener(t, (e) => add(t, e.pointerId, e.button, e.clientX, e.clientY, e.offsetX, e.offsetY), true);
+    }
+    let was = '';
+    const look = () => {
+      const b = c.getBoundingClientRect();
+      const now = JSON.stringify([b.x, b.y, b.width, b.height, c.width, c.height]);
+      if (now !== was) { was = now; add('tabuleiro', now); }
+      requestAnimationFrame(look);
+    };
+    look();
+    return true;
+  })()`);
   // escolhe a peça `id` pelo clique no cartão dela
   const choose = async (page, id) => {
+    await watchPointer(page);
     let s = await ev(page, STATE);
     if (s.escolhida === id) return true;
     if (s.escolhida !== null) await escape(page);
@@ -291,7 +329,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
     await tap(page, at);
     s = await ev(page, STATE);
-    if (s.escolhida !== id) { problem(`o clique na peça ${id} escolheu ${s.escolhida}`); return false; }
+    if (s.escolhida !== id) { 
+      const over = await ev(page, `(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); return e && (e.id || e.className || e.tagName); })()`);
+      problem(`o clique na peça ${id} escolheu ${s.escolhida} (sob o ponteiro: ${s.sob}; armado: ${s.armado}; no ponto ${at.x}, ${at.y}: ${over}; o que o tabuleiro recebeu: ${JSON.stringify(await ev(page, 'window.__ponteiro'))})`);
+      return false;
+    }
     if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
     return true;
   };
@@ -866,6 +908,83 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify([...s.destacadas].sort()) !== JSON.stringify(want)) problem(`${why}: as peças em destaque são ${JSON.stringify(s.destacadas)}, e não ${JSON.stringify(want)}`);
     if (JSON.stringify(labels.sort()) !== JSON.stringify(want.map((n) => `Aviso: peça ${n}`))) problem(`${why}: os rótulos do destaque são ${JSON.stringify(labels)}`);
   };
+
+  if (viewer === 'esbarrões') {
+    // as peças 1 e 2, de jogador, e a 8 e a 9, do Mestre e à vista, cada uma barrada por uma que o grupo não vê. O Tick dá
+    // quatro esbarrões, e o registro, três linhas
+    const page = await openStep(46);
+    if (!page) return '';
+    const model = await ev(page, STATE);
+    const send = async (intent) => {
+      await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(intent))})`);
+      await settle(page);
+      const reply = JSON.parse((await ev(page, STATE)).respostas.at(-1));
+      if (!reply.eventos) problem(`a mesa recusou ${JSON.stringify(intent)}: ${JSON.stringify(reply)}`);
+    };
+    for (const i of LANES) await send(i);
+    // a escondida do primeiro corredor tem anotação: o aviso dela sai uma vez, e não a cada Tick
+    if (!(await choose(page, 10))) return '';
+    await press(page, 'mesa-anotar');
+    await typeNote(page, 'ataca');
+    await press(page, 'mesa-anotacao-gravar');
+    await noteIs(page, 'a da 10', { estado: 'Peça 10: anotação gravada.' });
+    const before = await ev(page, STATE);
+    const drawn = (await logRows(page)).length;
+    await press(page, 'mesa-tick');
+    await settle(page);
+    const s = await ev(page, STATE);
+    if (s.seq !== before.seq + 5 || s.hashRefeito !== s.hash) problem(`o Tick deu ${s.seq - before.seq} eventos, e não 5`);
+    const rows = (await logRows(page)).slice(drawn);
+    const because = (t) => ({ t: `Por causa disso: ${t}`, porCausa: true, aviso: false });
+    // onde cada uma parou, pelo estado: a conta é do motor
+    const stop = (id) => s.pecas.find((p) => p.id === id).pos.join(', ');
+    const inside = [[8, 13], [9, 14]].map(([a, b]) => `A peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`);
+    const want = [
+      { t: 'Tick 5 fechado: 4 peça(s) andaram.', porCausa: false, aviso: false },
+      because(`a peça 1 esbarrou na peça 10 e parou em (${stop(1)}).`),
+      { t: 'Aviso: a peça 1 esbarrou em Peça 10 · escondida: ataca', porCausa: false, aviso: true },
+      because(`a peça 2 esbarrou na peça 12 e parou em (${stop(2)}).`),
+      because(`peças do Mestre esbarraram 2 vezes no que o grupo não via.${inside.join('')}`),
+      { t: 'Seguem com a ordem: peças 1, 2, 8 e 9.', porCausa: false, aviso: false },
+    ];
+    if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`o registro do Tick: ${JSON.stringify(rows)}`);
+    // a linha das peças do Mestre começa fechada, e abre no clique e no teclado
+    const fold = () => ev(page, "(() => { const d = document.querySelector('#mesa-registro > details'); return d && [d.open, [...d.querySelectorAll('div')].map((e) => e.checkVisibility({ contentVisibilityAuto: true }) && e.getBoundingClientRect().height > 0)]; })()");
+    const is = async (why, open) => { await frame(page); if (JSON.stringify(await fold()) !== JSON.stringify([open, [open, open]])) problem(`${why}: ${JSON.stringify(await fold())}`); };
+    await is('a linha que abre, no começo', false);
+    await ev(page, "document.querySelector('#mesa-registro > details > summary').click()");
+    await is('aberta no clique', true);
+    await ev(page, "document.querySelector('#mesa-registro > details > summary').focus()");
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await is('fechada no Enter', false);
+    if (await ev(page, STATE).then((n) => n.seq !== s.seq)) problem('abrir a linha mandou alguma coisa à mesa');
+    // aberta, ela continua aberta quando o registro ganha outra linha
+    await ev(page, "document.querySelector('#mesa-registro > details > summary').click()");
+    await press(page, 'mesa-desfazer');
+    await settle(page);
+    await is('depois do Desfazer', true);
+    if ((await logRows(page)).length !== drawn + want.length + 1) problem('o Desfazer não pôs uma linha só no registro');
+    // o Tick inteiro desfeito e fechado de novo, e mais um: as quatro insistem, e as linhas iguais viram as do último Tick
+    for (let i = 0; i < 4; i += 1) { await press(page, 'mesa-desfazer'); await settle(page); }
+    await press(page, 'mesa-tick');
+    await settle(page);
+    await ev(page, "[...document.querySelectorAll('#mesa-registro > details > summary')].at(-1).click()");
+    for (const i of LANES.slice(-4)) await send(i);
+    const one = await logRows(page);
+    const folds = (rows) => rows.filter((r) => r.t.includes('peças do Mestre esbarraram')).length;
+    await press(page, 'mesa-tick');
+    await settle(page);
+    const two = await logRows(page);
+    const again = (r) => ({ ...r, t: r.t.replace(/(\)|via)\./, '$1, pelo 2º Tick seguido.') });
+    const last = [{ t: 'Tick 6 fechado: nenhuma peça andou.', porCausa: false, aviso: false }, ...want.filter((r) => r.porCausa).map(again)];
+    if (JSON.stringify(two.slice(-4)) !== JSON.stringify(last)) problem(`o Tick repetido: ${JSON.stringify(two.slice(-4))}`);
+    // entraram quatro linhas e saíram as três iguais, com a aberta ainda aberta
+    if (two.length !== one.length + 1 || folds(two) !== folds(one)) problem(`o registro foi de ${one.length} a ${two.length} linhas`);
+    if (!(await ev(page, "[...document.querySelectorAll('#mesa-registro > details')].at(-1).open"))) problem('a linha aberta fechou ao se juntar com a do Tick seguinte');
+    await marked(page, 'o aviso calado', [1, 10]);
+    return `quatro esbarrões em três linhas, em dois Ticks, do passo ${model.seq}`;
+  }
 
   if (viewer === 'anotação') {
     const page = await openStep(45);
