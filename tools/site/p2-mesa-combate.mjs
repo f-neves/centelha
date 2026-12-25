@@ -1138,7 +1138,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).peca !== null || !s.portas.find((d) => d.muro === 4)?.aberta || s.armado !== null || s.escolhida !== 1) problem(`a porta aberta pelo Mestre: ${s.intencoes.at(-1)}, ${JSON.stringify(s.portas)}, armado ${s.armado}, escolhida ${s.escolhida}`);
-    // a ordem dada aparece na peça, e o botão em cima dela a cancela
+    // a ordem dada aparece na peça, e o botão dela a cancela
     r = await ruler(1, -120);
     if (!r) return '';
     await tap(page, r.at);
@@ -1146,9 +1146,35 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await ev(page, STATE);
     if (JSON.stringify(s.ordens) !== '[1]') problem(`a ordem na tela: ${JSON.stringify(s.ordens)}`);
     await frame(page);
-    const stop = await ev(page, `(() => { const b = document.querySelector('[data-parar="1"]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
-    if (!stop) { problem('o botão de parar não está à mão'); return ''; }
-    await tap(page, stop);
+    // o botão só aparece na peça escolhida, sob o ponteiro ou com o foco do teclado, e não some no caminho até ele
+    const stopAt = () => ev(page, `(() => { const b = document.querySelector('[data-parar="1"]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b && getComputedStyle(b.parentElement).opacity === '1' ? { x, y } : null; })()`);
+    if (!(await stopAt())) problem('escolhida: o botão de parar não está à mão');
+    await escape(page);
+    await away(page);
+    await frame(page);
+    if (await stopAt()) problem('o botão de parar aparece numa peça que ninguém usa');
+    if (!(await ev(page, "document.querySelector('.mesa-pendentes polyline').getAttribute('points')"))) problem('a linha da ordem sumiu com o botão');
+    await ev(page, "document.querySelector('[data-parar=\"1\"]').focus()");
+    await frame(page);
+    if (!(await stopAt())) problem('com o foco do teclado, o botão de parar não aparece');
+    await ev(page, 'document.activeElement.blur()');
+    await frame(page);
+    if (await stopAt()) problem('sem o foco, o botão de parar não some');
+    const card = await point(page, 'centelhaMesa.peca(1)');
+    if ((await hover(page, card)).sob !== 1) problem('o ponteiro não achou a peça 1');
+    const stop = await stopAt();
+    if (!stop) { problem('sob o ponteiro, o botão de parar não aparece'); return ''; }
+    for (let k = 1; k <= 12; k++) {
+      await hover(page, { x: card.x + (stop.x - card.x) * k / 12, y: card.y + (stop.y - card.y) * k / 12 });
+      if (!(await stopAt())) { problem(`o botão de parar sumiu a ${k}/12 do caminho até ele`); return ''; }
+    }
+    await away(page);
+    await frame(page);
+    if (await stopAt()) problem('sem o ponteiro, o botão de parar não some');
+    if (!(await choose(page, 1))) return '';
+    await away(page);
+    await frame(page);
+    await tap(page, (await stopAt()) ?? stop);
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0 || s.ordens.length || s.registro.at(-1) !== 'Peça 1 parada: não tem mais ordem.' || s.escolhida !== 1) problem(`parar a peça: ${JSON.stringify([s.intencoes.at(-1), s.ordens, s.registro.at(-1), s.escolhida])}`);

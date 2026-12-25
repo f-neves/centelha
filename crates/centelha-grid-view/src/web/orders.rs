@@ -1,18 +1,35 @@
-//! As ordens das peças por cima do tabuleiro (tarefa 145): a linha tracejada de por onde cada uma quer ir, e em cima dela
-//! o botão de parar, ou o que ela vai fazer, para quem não pode pará-la. As duas telas do combate usam.
+//! As ordens das peças por cima do tabuleiro (tarefa 145): a linha tracejada de por onde cada uma quer ir, e, encostado na
+//! peça escolhida, sob o ponteiro ou com o foco do teclado, o botão de parar, ou o que ela vai fazer, para quem não pode
+//! pará-la. As duas telas do combate usam.
 //!
 //! Fica numa camada própria do palco: a dos rótulos é escondida do leitor de tela, e aqui há botões.
 
 use wasm_bindgen::JsCast;
-use web_sys::{Document, Element, HtmlElement};
+use web_sys::{Document, Element, EventTarget, HtmlElement};
 
 use super::stage::Stage;
 use crate::num::fixed;
-use crate::orders::Shown;
+use crate::orders::{Shown, beside};
 
 const SVG: &str = "http://www.w3.org/2000/svg";
-/// O texto não passa desta altura, em pixels: perto da borda de cima, o botão sairia do palco.
-const TOP: f64 = 64.0;
+/// O que marca o botão ou o texto à vista. Os outros ficam na página sem aparecer, ao alcance do Tab.
+const SHOWN: &str = "data-mostra";
+
+/// O que aconteceu na camada.
+pub(super) enum Act {
+    /// O botão da peça foi clicado.
+    Stop(u32),
+    /// O ponteiro saiu de um botão, para este lugar.
+    Left(Option<EventTarget>),
+    /// O foco do teclado entrou num botão, ou saiu dele.
+    Focus,
+}
+
+/// Se `to` está num botão da camada.
+pub(super) fn holds(to: Option<EventTarget>) -> bool {
+    to.and_then(|t| t.dyn_into::<Element>().ok())
+        .is_some_and(|t| t.has_attribute(PIECE))
+}
 
 /// A linha e o texto de uma ordem.
 struct Drawn {
@@ -28,10 +45,10 @@ pub(super) struct Orders {
 }
 
 impl Orders {
-    /// Põe a camada no palco. `stop` recebe a peça do botão clicado.
-    pub(super) fn new(stage: &Stage, stop: fn(u32)) -> Self {
+    /// Põe a camada no palco. `act` recebe o que acontece nela.
+    pub(super) fn new(stage: &Stage, act: fn(Act)) -> Self {
         Self {
-            layer: layer(stage, stop),
+            layer: layer(stage, act),
             list: Vec::new(),
             drawn: Vec::new(),
         }
@@ -67,7 +84,6 @@ impl Orders {
                 continue;
             };
             tag.set_class_name("mesa-ordem");
-            tag.set_hidden(true);
             // quem pode parar vê só o botão, para tapar pouco do tabuleiro; o que a peça vai fazer está no nome dele
             let button = if o.stops {
                 doc.create_element("button").ok()
@@ -99,17 +115,10 @@ impl Orders {
         self.list = list;
     }
 
-    /// Põe cada linha e cada texto no lugar, pela câmera e por onde a peça está na tela.
+    /// Põe cada linha no lugar, pela câmera e por onde a peça está na tela, e mostra os botões das peças em uso.
     pub(super) fn place(&self, stage: &Stage) {
+        self.place_tags(stage);
         for (o, d) in self.list.iter().zip(&self.drawn) {
-            let at = stage.above(o.piece);
-            d.tag.set_hidden(at.is_none());
-            if let Some((x, y)) = at {
-                let _ = d.tag.style().set_property(
-                    "transform",
-                    &format!("translate({}px, {}px)", fixed(x, 0), fixed(y.max(TOP), 0)),
-                );
-            }
             let Some(line) = &d.line else { continue };
             // um ponto atrás da câmera não tem lugar na tela, e a linha some inteira
             let ends = o.way.iter().map(|p| stage.floor((p.x(), p.y())));
@@ -125,13 +134,69 @@ impl Orders {
             let _ = line.set_attribute("points", &points.join(" "));
         }
     }
+
+    /// O botão ou o texto da peça escolhida, da que está sob o ponteiro e da que tem o foco do teclado.
+    fn place_tags(&self, stage: &Stage) {
+        let Some((doc, ..)) = &self.layer else { return };
+        let focused = doc
+            .active_element()
+            .and_then(|e| e.get_attribute(PIECE)?.parse::<u32>().ok());
+        let mut used = vec![];
+        for id in [stage.selected_id(), stage.hovered_id(), focused] {
+            used.extend(id.filter(|id| !used.contains(id)));
+        }
+        for (o, d) in self.list.iter().zip(&self.drawn) {
+            if !used.contains(&o.piece) {
+                let _ = d.tag.remove_attribute(SHOWN);
+            }
+        }
+        stage.hold(None);
+        let mut names = None;
+        let mut placed = Vec::new();
+        let (w, h) = stage.size();
+        for id in &used {
+            let Some((_, d)) = self
+                .list
+                .iter()
+                .zip(&self.drawn)
+                .find(|(o, _)| o.piece == *id)
+            else {
+                continue;
+            };
+            // fora da tela, só o que tem o foco aparece, na borda mais perto
+            let card = stage.card(*id).filter(|c| {
+                focused == Some(*id) || (c.x1 > 0.0 && c.y1 > 0.0 && c.x0 < w && c.y0 < h)
+            });
+            let Some(card) = card else {
+                let _ = d.tag.remove_attribute(SHOWN);
+                continue;
+            };
+            let size = (
+                f64::from(d.tag.offset_width()),
+                f64::from(d.tag.offset_height()),
+            );
+            let mut busy = stage.cards_but(*id);
+            busy.extend(&placed);
+            let names = names.get_or_insert_with(|| stage.names());
+            let at = beside(&card, size, (w, h), &busy, names);
+            placed.push(at);
+            if stage.hovered_id() == Some(*id) {
+                stage.hold(Some(card.with(&at)));
+            }
+            let _ = d.tag.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(at.x0, 0), fixed(at.y0, 0)),
+            );
+            let _ = d.tag.set_attribute(SHOWN, "");
+        }
+    }
 }
 
 /// O atributo do botão com o número da peça.
 const PIECE: &str = "data-parar";
 
 /// A camada: as linhas num SVG, e os textos por cima.
-fn layer(stage: &Stage, stop: fn(u32)) -> Option<(Document, Element, Element)> {
+fn layer(stage: &Stage, act: fn(Act)) -> Option<(Document, Element, Element)> {
     let labels = stage.labels_layer()?;
     let doc = labels.owner_document()?;
     let tags = doc.create_element("div").ok()?;
@@ -146,8 +211,19 @@ fn layer(stage: &Stage, stop: fn(u32)) -> Option<(Document, Element, Element)> {
             .and_then(|t| t.dyn_into::<Element>().ok())
             .and_then(|t| t.get_attribute(PIECE)?.parse().ok());
         if let Some(piece) = piece {
-            stop(piece);
+            act(Act::Stop(piece));
         }
     });
+    super::listen(
+        tags.as_ref(),
+        "pointerout",
+        true,
+        move |e: web_sys::PointerEvent| act(Act::Left(e.related_target())),
+    );
+    for name in ["focusin", "focusout"] {
+        super::listen(tags.as_ref(), name, true, move |_: web_sys::Event| {
+            act(Act::Focus);
+        });
+    }
     Some((doc, lines, tags))
 }

@@ -19,7 +19,7 @@ use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
-use super::orders::Orders;
+use super::orders::{Act, Orders};
 use super::stage::{Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
@@ -112,8 +112,12 @@ pub fn open(seat: Seat, play: Play) {
         Vec::new(),
     );
     let app = Player {
-        orders: Orders::new(&stage, |id| {
-            with(|a| a.stop(id));
+        orders: Orders::new(&stage, |act| {
+            with(|a| match act {
+                Act::Stop(id) => a.stop(id),
+                Act::Left(to) => a.stage.left_button(to),
+                Act::Focus => a.stage.request(),
+            });
         }),
         stage,
         seat,
@@ -234,12 +238,8 @@ fn wire(canvas: &HtmlCanvasElement) {
     listen(target, "pointercancel", true, |_: PointerEvent| {
         with(|a| a.stage.drop_drag());
     });
-    listen(target, "pointerleave", true, |_: PointerEvent| {
-        with(|a| {
-            a.stage.hover(None);
-            a.stage.set_goal(None);
-            a.stage.wall = None;
-        });
+    listen(target, "pointerleave", true, |e: PointerEvent| {
+        with(|a| a.stage.pointer_left(&e));
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();

@@ -31,7 +31,7 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
-use super::orders::Orders;
+use super::orders::{Act, Orders};
 use super::stage::{ArtSrc, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
@@ -321,8 +321,12 @@ fn open(
         arts,
     );
     let app = Mesa {
-        orders: Orders::new(&stage, |id| {
-            with(|a| a.stop(id));
+        orders: Orders::new(&stage, |act| {
+            with(|a| match act {
+                Act::Stop(id) => a.stop(id),
+                Act::Left(to) => a.stage.left_button(to),
+                Act::Focus => a.stage.request(),
+            });
         }),
         stage,
         log_el: by_id(doc, ids::LOG),
@@ -407,12 +411,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     listen(target, "pointercancel", true, |_: PointerEvent| {
         with(|a| a.stage.drop_drag());
     });
-    listen(target, "pointerleave", true, |_: PointerEvent| {
-        with(|a| {
-            a.stage.hover(None);
-            a.stage.set_goal(None);
-            a.stage.wall = None;
-        });
+    listen(target, "pointerleave", true, |e: PointerEvent| {
+        with(|a| a.stage.pointer_left(&e));
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
@@ -1108,7 +1108,6 @@ impl Mesa {
         }
     }
 
-    /// Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não tapa o lugar.
     /// O botão de parar da peça `id`.
     fn stop(&mut self, id: u32) {
         if let Some(i) = crate::orders::stop_intent(self.table.board(), id) {
@@ -1116,6 +1115,7 @@ impl Mesa {
         }
     }
 
+    /// Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na frente não tapa o lugar.
     fn floor_only(&self) -> bool {
         matches!(self.armed, Some(Armed::Place | Armed::Reposition))
     }

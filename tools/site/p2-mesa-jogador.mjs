@@ -22,7 +22,7 @@
 //   revelar         o Mestre revela a porta secreta à vista do grupo: o mapa novo chega antes do lote e entra com ele; e o mapa
 //                   que se perde: a tela fica no desenho de antes, sem aceitar gesto, até o banco trazer o mapa;
 //   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
-//                   encontro, e parar pelo botão em cima da peça; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
+//                   encontro, e parar pelo botão da peça escolhida; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
 //                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
 //   encerrado       o Mestre encerra o combate: o aviso, e nenhum gesto vale; reabre, e valem de novo; o último lote chega depois
 //                   do aviso, e a tela o busca antes de se fechar; o aviso que se perde: a recusa leva a tela a conferir; e
@@ -671,7 +671,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     c.push(45);
     const view45 = JSON.parse(openedAt(45).vista);
     if (!(await wait(async () => !(await state(page)).esperando))) problem('a ordem ficou esperando');
-    // a ordem que chegou aparece na peça, e o botão de parar em cima dela manda o caminho vazio
+    // a ordem que chegou aparece na peça, e o botão de parar dela manda o caminho vazio
     const ordered = view45.pecas.filter((p) => p.ordem).map((p) => p.peca);
     // o botão ganha o lugar no quadro seguinte
     await frame(page);

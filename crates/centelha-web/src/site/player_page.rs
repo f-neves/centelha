@@ -83,7 +83,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
         </section>
         <ul class="muted">
             <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. A peça precisa alcançar a porta."</li>
-            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, em cima da peça, a cancela."</li>
+            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
             <li>"Na luta, clique noutra peça para segui-la ou ir de encontro a ela."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
             <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar."</li>
