@@ -59,6 +59,7 @@ fn piece(x: i32, y: i32) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 
@@ -798,6 +799,7 @@ fn the_round_trip_of_every_variant() {
                 dexterity: -8,
                 roll: u8::MAX,
             }),
+            swarm: (k == 1).then_some(-3),
         };
         kinds.push(EventKind::Placed { piece: 9, body });
     }

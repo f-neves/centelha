@@ -6,7 +6,7 @@ use centelha_grid::board::batch::{Change, ViewBatch, filter};
 use centelha_grid::board::number::{Key, renumber_view, to_audience};
 use centelha_grid::board::preview::{board_of, preview};
 use centelha_grid::board::view::{Audience, LastSeen, View, project, seen, seen_now};
-use centelha_grid::board::wire::{self, view_from_json, view_hash_text, view_to_json};
+use centelha_grid::board::wire::{self, WireError, view_from_json, view_hash_text, view_to_json};
 use std::time::Instant;
 
 use centelha_grid::board::{
@@ -75,6 +75,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             run_cm: 900,
         },
         key: None,
+        swarm: None,
     }
 }
 
@@ -5923,7 +5924,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// Dois tabuleiros que só diferem no que a ficha muda numa peça do Mestre, menos o raio (a altura, o apoio, o alcance,
-    /// os passos, a FAH e as chaves), dão ao grupo a mesma vista, o mesmo hash, o mesmo texto e o mesmo lote: com a
+    /// os passos, a FAH, as chaves e, no enxame, o raio do indivíduo), dão ao grupo a mesma vista, o mesmo hash, o mesmo texto e o mesmo lote: com a
     /// peça à vista, de pé ou caída, aliada sem as intenções ou não, ao pôr, ao andar no Tick e ao sair da vista. A
     /// peça inteira é desmontada campo a campo: um campo novo no `Piece` não compila aqui sem entrar na conta.
     #[test]
@@ -5935,15 +5936,16 @@ proptest! {
         standing in any::<bool>(),
         ally in any::<bool>(),
         (dx, dy) in (-60..60_i32, -60..60_i32),
+        swarm in prop::option::of(2..=25_i32),
     ) {
         let m = room();
-        let plain = Piece { standing, ..piece(300, 700, Owner::Master) };
+        let plain = Piece { standing, swarm: swarm.map(|_| 1), ..piece(300, 700, Owner::Master) };
         let Piece {
-            pos, radius, facing, standing, side, owner,
+            pos, radius, facing, standing, side, owner, swarm: _,
             overhead_lift: _, reach: _, height: _, support: _, pace: _, key: _,
         } = plain;
         let other = Piece {
-            pos, radius, facing, standing, side, owner,
+            pos, radius, facing, standing, side, owner, swarm,
             overhead_lift: lift,
             reach,
             height,
@@ -5983,6 +5985,110 @@ proptest! {
             prop_assert_eq!(a, b, "{:?}", step);
         }
     }
+}
+
+/// O enxame na vista: o grupo sabe que é um (`enxame`), e o raio do indivíduo (`passa`) só vai com os campos do dono. A
+/// prévia põe no tabuleiro dela o raio que veio, ou 1 cm sem ele. O sinal falso, o raio sem o sinal e o enxame do grupo
+/// sem o raio não se leem.
+#[test]
+fn the_swarm_in_the_view() {
+    let m = room();
+    let mut b = Board::new(&m, Mode::Pgr);
+    let swarm = |x, y, owner, r| Piece {
+        radius: 23,
+        swarm: Some(r),
+        ..piece(x, y, owner)
+    };
+    place(&mut b, &m, 1, swarm(300, 450, Owner::Player(7), 2));
+    for (id, y, r) in [(3, 700, 3), (4, 800, 4), (5, 900, 5)] {
+        place(&mut b, &m, id, swarm(300, y, Owner::Master, r));
+    }
+    for (id, shows_intents) in [(4, false), (5, true)] {
+        master(
+            &mut b,
+            &m,
+            &Intent::Ally {
+                piece: id,
+                shows_intents,
+            },
+        );
+    }
+    place(&mut b, &m, 6, piece(200, 700, Owner::Master));
+    let v = view(&b, &m, None);
+    let said: Vec<_> = v
+        .pieces
+        .iter()
+        .map(|q| (q.piece, q.swarm, q.own.as_ref().and_then(|o| o.passes)))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            (1, true, Some(2)),
+            (3, true, None),
+            (4, true, None),
+            (5, true, Some(5)),
+            (6, false, None)
+        ]
+    );
+    let text = view_to_json(&v).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(text.matches(r#""enxame":true"#).count(), 4, "{text}");
+    assert_eq!(text.matches(r#""passa":"#).count(), 2, "{text}");
+    assert_eq!(view_from_json(&text).ok(), Some(v.clone()));
+    let read = |from: &str, to: &str| {
+        assert!(text.contains(from), "{from} {text}");
+        view_from_json(&text.replacen(from, to, 1)).map(|_| ())
+    };
+    assert_eq!(
+        read(r#""enxame":true"#, r#""enxame":false"#),
+        Err(WireError::BadValue("enxame"))
+    );
+    assert_eq!(
+        read(r#""enxame":true,"#, ""),
+        Err(WireError::BadValue("passa"))
+    );
+    assert_eq!(
+        read(r#","passa":2"#, ""),
+        Err(WireError::MissingField("passa"))
+    );
+    // o raio do indivíduo na peça sem os campos do dono: a 3
+    let i = text.find(r#""peca":3"#).unwrap_or_else(|| bad("a 3"));
+    let (head, tail) = text.split_at(i);
+    let leak = format!(
+        "{head}{}",
+        tail.replacen(r#""enxame":true"#, r#""enxame":true,"passa":3"#, 1)
+    );
+    assert_eq!(
+        view_from_json(&leak).map(|_| ()),
+        Err(WireError::UnknownField("peca_vista"))
+    );
+    let (players, _) = b.doors().players_map(&m);
+    let guess = board_of(&v, &players);
+    let got: Vec<_> = guess
+        .pieces()
+        .iter()
+        .map(|(&id, q)| (id, q.swarm))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            (1, Some(2)),
+            (3, Some(1)),
+            (4, Some(1)),
+            (5, Some(5)),
+            (6, None)
+        ]
+    );
+    // cada campo pesa no hash da vista
+    let mut other = v.clone();
+    other.pieces[1].swarm = false;
+    assert_ne!(other.hash(), v.hash());
+    let mut other = v.clone();
+    other.pieces[0]
+        .own
+        .as_mut()
+        .unwrap_or_else(|| bad("dono"))
+        .passes = Some(3);
+    assert_ne!(other.hash(), v.hash());
 }
 
 /// O aliado que mostra as intenções segue com a altura e o apoio certos.

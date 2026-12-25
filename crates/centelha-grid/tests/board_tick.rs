@@ -67,6 +67,7 @@ fn piece(x: i32, y: i32, owner: Owner) -> Piece {
             dexterity: 4,
             roll: 0,
         }),
+        swarm: None,
     }
 }
 

@@ -78,6 +78,9 @@ pub struct Own {
     /// A ordem de movimento para o Tick, se há; a que mira uma peça fora do grupo e fora da vista não vai (como na
     /// narração).
     pub order: Option<Order>,
+    /// O raio do indivíduo, só no enxame ([`SeenPiece::swarm`]): por onde a peça passa. Fica nos campos do dono porque,
+    /// com o bestiário público, diria ao grupo qual é a criatura.
+    pub passes: Option<i32>,
 }
 
 /// Uma peça na vista: os campos do corpo e, nas do grupo, os do dono.
@@ -101,6 +104,8 @@ pub struct SeenPiece {
     pub support: Support,
     /// Aliada do grupo (ADR 0018, item 15, fatia c3): o grupo sabe quem são os aliados que vê.
     pub ally: bool,
+    /// Enxame: o grupo sabe que é um, e não o raio do indivíduo.
+    pub swarm: bool,
     /// Os campos do dono: nas peças de jogador e nos aliados com `mostra_intencoes`.
     pub own: Option<Own>,
 }
@@ -161,6 +166,7 @@ fn own(board: &Board, id: u32, p: &Piece) -> Own {
         phase: clock.phase(id),
         time: clock.piece(id).cloned(),
         order: board.orders().get(id).cloned(),
+        passes: p.swarm,
     }
 }
 
@@ -184,6 +190,7 @@ fn body(id: u32, p: &Piece, ally: bool, own: Option<Own>) -> SeenPiece {
         standing: p.standing,
         support,
         ally,
+        swarm: p.swarm.is_some(),
         own,
     }
 }
@@ -384,9 +391,9 @@ fn point(c: &mut Canonical, p: Point) {
 impl View {
     /// Os bytes canônicos da vista, que o hash lê: a versão (`u8`), a audiência (`u8`, 0 jogadores), o Tick
     /// (`u32`), o modo (`u8`, 0 P/G/R, 1 simplificado) e as três listas, cada uma com a contagem (`u32`) na frente.
-    /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé e o
-    ///   apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
-    ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
+    /// - A peça: o número (`u32`), x e y, a direção (dx, dy), o raio e a altura (`i32`), o lado (`u32`), de pé (`u8`, e
+    ///   mais 2 no enxame) e o apoio (`u8`, 0 bípede, 1 quadrúpede, 2 outro) e se tem os campos do dono (`u8`). Com eles, segue o dono
+    ///   (`u8` 0 o Mestre, ou 1 e o membro em `u32`), no enxame o raio do indivíduo (`i32`), o alcance e os três passos (`i32`) e a fase (`u8`: 0 fora do relógio, 1 Preparo, 2 Golpe, com o
     ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
     ///   luta), o tempo (`u8` 0 fora do relógio, ou 1 e os bytes do [`PieceClock::write`]) e a ordem (`u8` 0 sem
     ///   ordem, ou 1 e os bytes da ordem no hash do estado).
@@ -412,7 +419,7 @@ impl View {
                 .i32(q.radius)
                 .i32(q.height)
                 .u32(q.side)
-                .u8(u8::from(q.standing))
+                .u8(u8::from(q.standing) + 2 * u8::from(q.swarm))
                 .u8(match q.support {
                     Support::Biped => 0,
                     Support::Quadruped => 1,
@@ -425,6 +432,9 @@ impl View {
                     Owner::Master => c.u8(0),
                     Owner::Player(m) => c.u8(1).u32(m),
                 };
+                if let Some(r) = o.passes {
+                    c.i32(r);
+                }
                 c.i32(o.reach)
                     .i32(o.pace.movement_cm)
                     .i32(o.pace.dash_cm)

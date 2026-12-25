@@ -59,6 +59,8 @@ pub fn board_of(view: &View, players: &Map) -> Board {
                     |o| o.pace,
                 ),
                 key: None,
+                // o grupo sabe que é enxame; o raio do indivíduo, só o dono
+                swarm: q.swarm.then(|| own.and_then(|o| o.passes).unwrap_or(1)),
             },
         );
         if let Some(o) = own {

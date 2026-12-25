@@ -103,11 +103,13 @@ pub struct Piece {
     pub pace: Pace,
     /// As chaves da ordem de declaração; `None` para quem não tem.
     pub key: Option<DeclareKey>,
+    /// O enxame: o raio do indivíduo, de 1 ao raio da base. `None` na peça comum. Nenhuma regra o lê ainda.
+    pub swarm: Option<i32>,
 }
 
 impl Piece {
     /// As medidas estão nos limites do instantâneo: o raio de 1 a `RADIUS_MAX`, o alcance de 0 a `REACH_MAX`, a
-    /// altura de 1 a `REACH_MAX` e cada passo de 0 a `REACH_MAX`.
+    /// altura de 1 a `REACH_MAX`, cada passo de 0 a `REACH_MAX` e o raio do indivíduo do enxame de 1 ao da base.
     pub fn is_valid(&self) -> bool {
         (1..=RADIUS_MAX).contains(&self.radius)
             && (0..=REACH_MAX).contains(&self.reach)
@@ -115,6 +117,13 @@ impl Piece {
             && [self.pace.movement_cm, self.pace.dash_cm, self.pace.run_cm]
                 .iter()
                 .all(|v| (0..=REACH_MAX).contains(v))
+            && self.swarm.is_none_or(|r| (1..=self.radius).contains(&r))
+    }
+
+    /// O byte do "de pé" no hash e no instantâneo: 1 de pé, e mais 2 no enxame, que traz o raio do indivíduo logo
+    /// depois. A peça comum grava os mesmos bytes de antes do enxame.
+    fn stance(&self) -> u8 {
+        u8::from(self.standing) + 2 * u8::from(self.swarm.is_some())
     }
 
     /// O corpo da peça para o Tick.
@@ -138,8 +147,11 @@ impl Piece {
             .i32(self.radius)
             .i32(dx)
             .i32(dy)
-            .u8(u8::from(self.standing))
-            .u32(self.side)
+            .u8(self.stance());
+        if let Some(r) = self.swarm {
+            c.i32(r);
+        }
+        c.u32(self.side)
             .u32(self.overhead_lift)
             .i32(self.reach)
             .i32(self.height)
@@ -170,8 +182,11 @@ impl Piece {
             .i(i64::from(self.radius))
             .i(i64::from(dx))
             .i(i64::from(dy))
-            .byte(u8::from(self.standing))
-            .u(u64::from(self.side))
+            .byte(self.stance());
+        if let Some(r) = self.swarm {
+            w.i(i64::from(r));
+        }
+        w.u(u64::from(self.side))
             .u(u64::from(self.overhead_lift))
             .i(i64::from(self.reach))
             .i(i64::from(self.height))
@@ -211,7 +226,16 @@ impl Piece {
         if facing.components() != (dx, dy) {
             return Err(BoardError::Invalid);
         }
-        let standing = flag(r)?;
+        let stance = r.byte()?;
+        if stance > 3 {
+            return Err(BoardError::Invalid);
+        }
+        let standing = stance % 2 == 1;
+        let swarm = if stance >= 2 {
+            Some(within(r.i32()?, 1, radius)?)
+        } else {
+            None
+        };
         let side = r.u32()?;
         let overhead_lift = r.u32()?;
         let reach = within(r.i32()?, 0, REACH_MAX)?;
@@ -256,6 +280,7 @@ impl Piece {
             owner,
             pace,
             key,
+            swarm,
         })
     }
 }
@@ -588,7 +613,7 @@ impl Board {
 
     /// O estado no hash: o mapa (`u64`), o `seq` (`u64`), o relógio (`Clock::write`), as portas (`Doors::write`)
     /// e as peças (a contagem em `u32` e, peça a peça em ordem de número, o número em `u32`, x, y, o raio e a
-    /// direção em `i32`, de pé em `u8`, o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
+    /// direção em `i32`, de pé em `u8` (e mais 2 no enxame, com o raio do indivíduo em `i32` logo depois), o lado e a FAH em `u32`, o alcance e a altura em `i32`, o apoio em `u8`
     /// (bípede 0, quadrúpede 1, outro 2), o dono (`u8` 0 do Mestre, ou 1 e o membro em `u32`), os três passos em
     /// `i32` e as chaves (`u8` 0, ou 1, as quatro em `i32` e o 1d6 em `u8`)), e as ordens pendentes (a contagem em
     /// `u32` e, por ordem em ordem de número, a peça em `u32` e a ordem: o tipo em `u8` (0 ir a um ponto, 1 ir pelo
