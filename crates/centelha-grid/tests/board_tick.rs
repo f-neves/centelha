@@ -921,3 +921,37 @@ fn nobody_is_put_on_the_line_of_a_shut_door() {
     let put = Intent::Place { piece: 4, body };
     assert!(run(&mut bare, &m, Role::Master, &put).is_err());
 }
+
+// a peça do jogador sai do vão e esbarra na escondida: para junto dela, e não onde começou
+#[test]
+fn who_leaves_the_gap_stops_at_the_hidden_one() {
+    let m = room();
+    let mut b = in_the_gap(&m, 1, p(500, 450));
+    let body = piece(650, 457, Owner::Master);
+    must(&mut b, &m, Role::Master, &Intent::Place { piece: 4, body });
+    let hide = Intent::Hide {
+        piece: 4,
+        mark: false,
+    };
+    must(&mut b, &m, Role::Master, &hide);
+    let go = route(&b, &[(700, 463)]);
+    let events = must(&mut b, &m, Role::Player(7), &go);
+    assert_eq!(events.len(), 2, "{events:?}");
+    let end = b.pieces().get(3).map(|q| q.pos.x());
+    assert!(end.is_some_and(|x| (590..=600).contains(&x)), "{end:?}");
+}
+
+// o grupo não vê o meio do vão da porta em que a peça está, por causa de um muro que a atravessa: a porta continua um
+// muro de que ela sai, e não uma porta que ela descobre ao esbarrar
+#[test]
+fn the_gap_nobody_sees_is_not_a_bump() {
+    let across = r#"{"de": [440, 360], "ate": [560, 360], "espessura": 0, "tapa": true}"#;
+    // a porta comum de y 300 a 500
+    let walls = WALLS.replace("[500, 400]", "[500, 300]");
+    let m = map_with(&format!("{walls}, {across}"));
+    let mut b = in_the_gap(&m, 1, p(500, 332));
+    let go = route(&b, &[(400, 332)]);
+    let events = must(&mut b, &m, Role::Player(7), &go);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(b.pieces().get(3).map(|q| q.pos), Some(p(400, 332)));
+}

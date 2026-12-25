@@ -2058,6 +2058,51 @@ mod tests {
         Shape::circle(at, radius).unwrap_or_else(|_| panic!("peça {at:?}"))
     }
 
+    /// Só a porta que barra é marcada, na ordem do arquivo: nem a janela, que barra sempre, nem o muro, nem a borda.
+    #[test]
+    fn only_the_shut_doors_are_marked() {
+        let wall = |x: i32, tail: &str| {
+            format!(r#"{{"de": [{x}, 0], "ate": [{x}, 90], "espessura": 10{tail}}}"#)
+        };
+        let gap = |kind: &str| {
+            format!(
+                r#", "tipo": "{kind}", "estado": "fechada", "secreta": false, "quem_abre": "todos""#
+            )
+        };
+        let walls = [
+            wall(100, &gap("janela")),
+            wall(200, &gap("porta")),
+            wall(300, r#", "tapa": true"#),
+            wall(400, &gap("porta")),
+        ];
+        let text = format!(
+            r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+            "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+            "muros": [{}], "beiras": []}}"#,
+            walls.join(", ")
+        );
+        let map = Map::from_json(&text).unwrap_or_else(|e| panic!("{e}"));
+        let marked = |states: &[(usize, DoorState)]| -> Vec<(i32, bool)> {
+            let walls = map.walls_with_doors(states);
+            assert_eq!(walls.len(), map.path_walls_with(states).len());
+            walls
+                .iter()
+                .take(walls.len() - 4)
+                .map(|w| (w.a.x(), w.door))
+                .collect()
+        };
+        let all = [(100, false), (200, true), (300, false), (400, true)];
+        assert_eq!(marked(&[]), all);
+        assert_eq!(marked(&[(1, DoorState::Open)]), [all[0], all[2], all[3]]);
+        assert!(
+            map.walls_with_doors(&[])
+                .iter()
+                .rev()
+                .take(4)
+                .all(|w| !w.door)
+        );
+    }
+
     /// A ponta da porta sobre o eixo do muro recua até 2 cm dele, e só a que está sobre ele; em ângulo raso, recua
     /// mais; o muro mais fino que a porta não conta; e a porta curta demais some.
     #[test]

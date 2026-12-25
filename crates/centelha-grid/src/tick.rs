@@ -2453,6 +2453,128 @@ mod tests {
         );
     }
 
+    /// Uma peça da cena: o começo, o raio, o lado, a FAH, o caminho e a velocidade.
+    type Runner<'a> = ((i32, i32), i32, u32, u32, &'a [(i32, i32)], i32);
+
+    /// Onde as peças da cena terminam o Tick, com uma porta que barra em x = 0; todas saltam.
+    fn by_the_door(
+        thickness: i32,
+        ground: Option<&Ground>,
+        list: &[Runner<'_>],
+    ) -> Vec<(i32, i32)> {
+        let walls = [shut(p(0, -300), p(0, 300), thickness)];
+        let mut bodies = BTreeMap::new();
+        let mut orders = BTreeMap::new();
+        for (id, &((x, y), radius, side, overhead_lift, path, speed)) in (1_u32..).zip(list) {
+            let body = Body {
+                radius,
+                overhead_lift,
+                ..token(p(x, y), side)
+            };
+            bodies.insert(id, body);
+            let path = path.iter().map(|&(x, y)| p(x, y)).collect();
+            let order = Order::GoAlong {
+                path,
+                speed,
+                jump: true,
+            };
+            orders.insert(id, order);
+        }
+        let field = Field {
+            walls: &walls,
+            ground,
+            ..Field::default()
+        };
+        let out = resolve_tick_full(&bodies, &orders, field);
+        out.positions.values().map(|q| (q.x(), q.y())).collect()
+    }
+
+    // quem está sobre a linha sai dela também quando para no meio do trajeto, salta, divide o lugar, é posta de lado,
+    // recua ou volta ao começo. Cenas tiradas de um sorteio, uma para cada conta que olha os muros
+    #[test]
+    fn every_way_out_of_the_line_takes_the_door_as_open() {
+        // o ponto arredondado de quem para no meio
+        let stop: Runner = ((11, 103), 10, 0, 0, &[(-58, 27), (107, -92)], 40);
+        assert_eq!(by_the_door(10, None, &[stop]), [(-15, 74)]);
+        // o pouso do salto, da plataforma em y de -2 (à esquerda) e 12 (à direita) para baixo
+        let top = vec![p(-400, -2), p(400, 12), p(400, 400), p(-400, 400)];
+        let g = Ground::new(vec![GroundLevel::new(top, Slope::Flat(300))]);
+        let leap: Runner = ((-4, 32), 60, 0, 1, &[(42, -27), (-97, -58)], 600);
+        assert_eq!(by_the_door(10, Some(&g), &[leap]), [(17, 5)]);
+        // a metade de cada uma, com FAH igual
+        let part: [Runner; 2] = [
+            ((-87, 103), 100, 0, 0, &[(77, 26)], 600),
+            ((16, 58), 10, 1, 0, &[(0, 105)], 100),
+        ];
+        assert_eq!(by_the_door(10, None, &part), [(-81, 100), (23, 57)]);
+        // o lugar em volta da vencedora
+        let aside: [Runner; 2] = [
+            (
+                (-77, -121),
+                10,
+                1,
+                1,
+                &[(85, -38), (-16, -105), (2, 53)],
+                100,
+            ),
+            ((43, -11), 100, 1, 0, &[(-47, 57), (82, 35), (52, -60)], 600),
+        ];
+        assert_eq!(by_the_door(5, None, &aside), [(-13, -88), (-13, 23)]);
+        // o recuo das duas juntas
+        let pair: [Runner; 2] = [
+            ((107, 20), 40, 1, 1, &[(14, 81), (97, -89), (45, 1)], 600),
+            ((-85, 68), 100, 0, 0, &[(92, 2), (73, -24), (57, 51)], 40),
+        ];
+        assert_eq!(by_the_door(0, None, &pair), [(55, 54), (-85, 68)]);
+        // o recuo de uma só
+        let back: [Runner; 2] = [
+            ((97, -37), 100, 1, 0, &[(-89, 7), (30, -89), (68, -78)], 40),
+            ((-52, 54), 40, 0, 1, &[(-25, -87)], 40),
+        ];
+        assert_eq!(by_the_door(10, None, &back), [(84, -35), (-46, 18)]);
+        // o recuo pelo caminho de quem já foi posta de lado
+        let twice: [Runner; 3] = [
+            ((127, 5), 60, 0, 1, &[(80, -60)], 600),
+            ((-9, -29), 60, 1, 0, &[(-26, -25)], 100),
+            ((40, -124), 25, 1, 1, &[(50, -5)], 600),
+        ];
+        let end = [(106, -25), (20, 61), (43, -83)];
+        assert_eq!(by_the_door(10, None, &twice), end);
+        // quem voltou ao começo, sobre a linha, ainda sai dela
+        let start: [Runner; 2] = [
+            ((-86, -82), 100, 1, 0, &[(103, 46), (76, 61)], 250),
+            ((123, -110), 25, 0, 1, &[(-46, -58)], 600),
+        ];
+        assert_eq!(by_the_door(5, None, &start), [(-86, -82), (39, -85)]);
+    }
+
+    // a vencedora está sobre a linha, com o centro do outro lado, e um muro barra a volta direta da perdedora: o caminho
+    // dela não passa pelo centro da vencedora
+    #[test]
+    fn the_trail_does_not_go_through_the_center_across_the_door() {
+        let all = [token(p(7, 0), 0), token(p(-30, 120), 0)];
+        let from = p(-32, 20);
+        let walls = [
+            shut(p(0, -300), p(0, 300), 10),
+            wall(p(-80, 60), p(-20, 60)),
+        ];
+        let field = Field {
+            walls: &walls,
+            ..Field::default()
+        };
+        let mut trails = [
+            Trail {
+                astride: super::Astride::new(25, all[0].pos, &walls),
+                ..Trail::new(vec![all[0].pos])
+            },
+            Trail::new(vec![all[1].pos, from]),
+        ];
+        let mut cur = [all[0].pos, from];
+        displace(&all, (0, 1), field, &mut trails, &mut cur);
+        assert!(cur[1].x() <= -30 && cur[1] != from, "{cur:?}");
+        assert_eq!(trails[1].points, [all[1].pos, from, from, cur[1]]);
+    }
+
     /// De que lado da porta em x = 0 (espessura 10) a peça de raio 25 está; 0 sobre a linha.
     fn side_of(q: Point) -> i32 {
         if q.x().abs() < 30 { 0 } else { q.x().signum() }

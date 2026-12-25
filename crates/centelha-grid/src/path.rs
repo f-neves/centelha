@@ -451,13 +451,37 @@ fn segment_cost(a: Point, b: Point, difficult: &[Vec<Point>]) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Param, Wall, check_path, prefix_free, sort_params};
+    use super::{Astride, Param, Wall, check_path, prefix_free, sort_params};
     use crate::geometry::Point;
     use proptest::prelude::*;
 
     #[allow(clippy::panic)]
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).unwrap_or_else(|_| panic!("ponto"))
+    }
+
+    // a porta volta a barrar desde o primeiro ponto do caminho fora da linha, mesmo que um ponto seguinte esteja sobre ela
+    // (o centro da vencedora, por onde passa o caminho da que foi posta de lado); o muro comum barra sempre
+    #[test]
+    fn the_door_bars_again_after_the_first_point_off_its_line() {
+        let plain = Wall::new(p(0, -100), p(0, 100), 10).unwrap_or_else(|_| panic!("muro"));
+        let walls = [
+            Wall {
+                door: true,
+                ..plain
+            },
+            plain,
+        ];
+        let astride = Astride::new(25, p(5, 0), &walls);
+        let bars = |xs: &[i32]| {
+            let path: Vec<Point> = xs.iter().map(|&x| p(x, 0)).collect();
+            astride.barring(&path, &walls).to_vec()
+        };
+        assert_eq!(bars(&[5]), [plain]);
+        assert_eq!(bars(&[5, -29]), [plain]);
+        assert_eq!(bars(&[5, 30]), walls);
+        assert_eq!(bars(&[5, 30, 20]), walls);
+        assert!(Astride::new(25, p(30, 0), &walls).is_empty());
     }
 
     // encostar no muro pode, também no ponto exato: ao longo da face, e com a ponta do pedaço a raio da quina
