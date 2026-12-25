@@ -1925,7 +1925,11 @@ fn doors_after(
 type Ends<'a> = (&'a [(u32, Point)], &'a [(u32, JumpDown)]);
 
 /// O relógio no Tick seguinte, com a ação na porta de cada peça do `usam` já começada. `None` se alguma não tem ordem de
-/// usar, saltou, segue com a ordem, não estava livre, ou terminou longe da porta, ou se a lista está fora de ordem.
+/// usar, saltou, segue com a ordem, não fica livre no Tick seguinte, ou terminou longe da porta, ou se a lista está fora de
+/// ordem.
+///
+/// Quem estava no Preparo numa porta e terminou o Tick fora do alcance dela perde a ação, como na [`out_of_reach`]. A de quem
+/// estava no Tick da Ação já acabou.
 fn clock_after(
     board: &Board,
     map: &Map,
@@ -1937,23 +1941,36 @@ fn clock_after(
     }
     let mut clock = board.clock.clone();
     clock.advance();
+    let ends = |piece: u32| {
+        let mut there = *board.pieces.get(piece)?;
+        if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
+            there.pos = moved.1;
+        }
+        Some(there)
+    };
+    for (piece, wall, _) in board.clock.at_doors() {
+        let near = |p: Piece| touches(board, map, piece, &p, wall);
+        if !ends(piece).is_some_and(near) {
+            clock.stop(piece);
+        }
+    }
     for &piece in &more.users {
         let Some(&Order::Use { wall, what, .. }) = board.orders.get(piece) else {
             return None;
         };
-        let busy = board.clock.phase(piece) != Some(TimingPhase::Idle)
+        // livre no Tick em que começa: a que acaba neste outra ação não espera mais um
+        let busy = clock.phase(piece) != Some(TimingPhase::Idle)
             || drops.iter().any(|d| d.0 == piece)
             || more.going.iter().any(|g| g.piece() == piece);
         let action = Action {
             timing: what.timing(),
             kind: ActionKind::Door { wall, what },
         };
-        let mut there = *board.pieces.get(piece)?;
-        if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
-            there.pos = moved.1;
-        }
-        let near = touches(board, map, piece, &there, wall);
-        if busy || !near || !clock.start(piece, action, board.doors.unknown(map, wall)) {
+        let near = touches(board, map, piece, &ends(piece)?, wall);
+        // a secreta revelada neste Tick já não é segredo quando a ação começa
+        let revealed = more.doors.iter().any(|d| d.0 == wall && d.2);
+        let silent = board.doors.unknown(map, wall) && !revealed;
+        if busy || !near || !clock.start(piece, action, silent) {
             return None;
         }
     }
