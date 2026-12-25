@@ -3,7 +3,7 @@
   "partida": {
     "passo": 46,
     "arquivo": "46-esconder-o-alvo.json",
-    "hash": "9381f8ab89d3bdc3",
+    "hash": "a2a457f254f08810",
     "seq": 29
   },
   "fichas": [
@@ -141,7 +141,7 @@
             }
           }
         ],
-        "hash": "65eaee59d234c4a4",
+        "hash": "0edd40cf4a0f2b67",
         "seq": 30,
         "peca": {
           "peca": 20,
@@ -244,7 +244,7 @@
             }
           }
         ],
-        "hash": "19cfc453c320d583",
+        "hash": "10054953ccdb176d",
         "seq": 31,
         "peca": {
           "peca": 21,
@@ -358,7 +358,7 @@
             "marca": false
           }
         ],
-        "hash": "b7dec06cd0bdff4a",
+        "hash": "d0cd116e56347443",
         "seq": 33,
         "peca": {
           "peca": 22,
@@ -461,7 +461,7 @@
             }
           }
         ],
-        "hash": "ffd80b27ae8e2ebe",
+        "hash": "cf37b66517554d88",
         "seq": 34,
         "peca": {
           "peca": 23,
@@ -602,7 +602,7 @@
             "marca": false
           }
         ],
-        "hash": "6a349b5efdac47bf",
+        "hash": "f6cadf6d6772df27",
         "seq": 36,
         "peca": {
           "peca": 24,
@@ -739,7 +739,7 @@
             "marca": false
           }
         ],
-        "hash": "8a1cac3f5cad4b8d",
+        "hash": "620fca1ca2c3ebd0",
         "seq": 38,
         "peca": {
           "peca": 25,
@@ -879,7 +879,7 @@
             "marca": false
           }
         ],
-        "hash": "5545741119e79e4b",
+        "hash": "78eb2aef1f96b2d5",
         "seq": 40,
         "peca": {
           "peca": 27,
@@ -1251,7 +1251,7 @@
             "marca": false
           }
         ],
-        "hash": "d14652dc891f5303",
+        "hash": "4be1eb4b659cda4e",
         "seq": 42,
         "peca": {
           "peca": 26,
