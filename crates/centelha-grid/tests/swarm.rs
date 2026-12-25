@@ -728,3 +728,43 @@ fn the_radius_of_another_swarm_changes_no_answer() {
     }
     assert!(refused > 100 && cut > 100, "{refused} {cut}");
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(400))]
+
+    /// A peça do jogador que passa por uma porção alheia, para sobre ela ou vai de encontro a ela: nem a resposta à rota, nem
+    /// a prévia, nem o Tick dependem do raio do indivíduo da porção.
+    #[test]
+    fn the_piece_crosses_the_swarm_whatever_its_individual(
+        (sx, sy) in (100..900_i32, 100..900_i32),
+        (dx, dy) in (100..900_i32, 100..900_i32),
+        (part, aside) in (0..=10_i32, -60..=60_i32),
+        each in 2..=23_i32,
+        meets in any::<bool>(),
+        swarm_too in any::<bool>(),
+    ) {
+        let m = map_with("");
+        // a porção no caminho, ou perto dele; no fim, quando `part` é 10
+        let at = (sx + (dx - sx) * part / 10 + aside, sy + (dy - sy) * part / 10);
+        prop_assume!((25..=975).contains(&at.0) && (25..=975).contains(&at.1));
+        let mine = if swarm_too { portion(sx, sy, 3, Owner::Player(7)) } else { piece(sx, sy, Owner::Player(7)) };
+        let [a, z] = [1, each].map(|each| {
+            let mut b = Board::new(&m, Mode::Pgr);
+            place(&mut b, &m, 1, mine);
+            place(&mut b, &m, 2, portion(at.0, at.1, each, Owner::Master));
+            let route = [p(sx, sy), p(dx, dy)];
+            let there = walk(&b, &m, 1, &route);
+            let intent = Intent::Move { piece: 1, route: route.to_vec(), expect: route[0] };
+            let (players, _) = b.doors().players_map(&m);
+            let here = preview(&view(&b, &m), &players, Role::Player(7), &intent);
+            must(&mut b, &m, &Intent::Initiative { rolls: vec![(1, 12, 3), (2, 12, 0)] });
+            let order = if meets { approach(2, 600) } else { go(dx, dy, 600) };
+            must(&mut b, &m, &Intent::Order { piece: 1, order });
+            must(&mut b, &m, &Intent::Order { piece: 2, order: go(dx, dy, 300) });
+            let close: Vec<EventKind> = must(&mut b, &m, &Intent::CloseTick).into_iter().map(|e| e.kind).collect();
+            (there, here, close, view(&b, &m))
+        });
+        prop_assert_eq!(&a.0, &a.1);
+        prop_assert_eq!(a, z);
+    }
+}
