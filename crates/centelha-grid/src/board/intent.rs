@@ -1752,6 +1752,9 @@ pub(crate) fn validate_with(
                         .clock
                         .move_cap(*piece, Some(&p.pace))
                         .map_err(Refusal::Move)?;
+                    if order.jump() && is_at_door(board, *piece) {
+                        return Err(Refusal::Move(MoveRefusal::Door));
+                    }
                 }
                 vec![EventKind::Ordered {
                     piece: *piece,
@@ -2059,7 +2062,11 @@ fn doors_after(
 type Ends<'a> = (&'a [(u32, Point)], &'a [(u32, JumpDown)]);
 
 /// O relógio no Tick seguinte, com a ação na porta de cada peça do `usam` já começada. `None` se alguma não tem ordem de
-/// usar, saltou, segue com a ordem, não estava livre, ou terminou longe da porta, ou se a lista está fora de ordem.
+/// usar, saltou, segue com a ordem, não fica livre no Tick seguinte, ou terminou longe da porta, ou se a lista está fora de
+/// ordem.
+///
+/// Quem estava no Preparo numa porta e terminou o Tick fora do alcance dela perde a ação, como na [`out_of_reach`]. A de quem
+/// estava no Tick da Ação já acabou.
 fn clock_after(
     board: &Board,
     map: &Map,
@@ -2071,22 +2078,32 @@ fn clock_after(
     }
     let mut clock = board.clock.clone();
     clock.advance();
+    let ends = |piece: u32| {
+        let mut there = *board.pieces.get(piece)?;
+        if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
+            there.pos = moved.1;
+        }
+        Some(there)
+    };
+    for (piece, wall, _) in board.clock.at_doors() {
+        let near = |p: Piece| touches(board, map, piece, &p, wall);
+        if !ends(piece).is_some_and(near) {
+            clock.stop(piece);
+        }
+    }
     for &piece in &more.users {
         let Some(&Order::Use { wall, what, .. }) = board.orders.get(piece) else {
             return None;
         };
-        let busy = board.clock.phase(piece) != Some(TimingPhase::Idle)
+        // livre no Tick em que começa: a que acaba neste outra ação não espera mais um
+        let busy = clock.phase(piece) != Some(TimingPhase::Idle)
             || drops.iter().any(|d| d.0 == piece)
             || more.going.iter().any(|g| g.piece() == piece);
         let action = Action {
             timing: what.timing(),
             kind: ActionKind::Door { wall, what },
         };
-        let mut there = *board.pieces.get(piece)?;
-        if let Some(moved) = positions.iter().find(|m| m.0 == piece) {
-            there.pos = moved.1;
-        }
-        let near = touches(board, map, piece, &there, wall);
+        let near = touches(board, map, piece, &ends(piece)?, wall);
         if busy || !near || !clock.start(piece, action, board.doors.unknown(map, wall)) {
             return None;
         }
@@ -2168,8 +2185,18 @@ pub(super) fn order_fits(id: u32, o: &Order, pieces: &ById<Piece>) -> bool {
         && target(o).is_none_or(|t| t != id && pieces.contains(t))
 }
 
-/// A ordem com o passo que a peça livre tem: no máximo o Deslocamento de Batalha.
+/// A peça abre ou fecha uma porta, no Preparo ou no Tick da Ação.
+fn is_at_door(board: &Board, id: u32) -> bool {
+    let action = board.clock.action(id);
+    action.is_some_and(|a| matches!(a.kind, ActionKind::Door { .. }))
+}
+
+/// A ordem com o passo que a peça livre tem: no máximo o Deslocamento de Batalha. Quem está numa porta não salta, nem com
+/// o passo que pagou: a ordem anda, e o salto dela não conta neste Tick.
 fn paced(board: &Board, id: u32, o: &Order) -> Order {
+    if is_at_door(board, id) {
+        return o.clone().grounded();
+    }
     let free = board.clock.phase(id) == Some(TimingPhase::Idle);
     match board.pieces.get(id) {
         Some(p) if free => capped(o, p.pace.movement_cm.max(0)),
@@ -2250,7 +2277,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         .iter()
         .filter_map(|(&id, o)| {
             let goes = || goes_on(board, (id, o), &out.tick, field);
-            match arrived(board, map, (id, o), &out.tick, &turned) {
+            match arrived(board, map, (id, o), &out.tick, (&clock, &turned)) {
                 Arrival::Not => goes(),
                 Arrival::Done => None,
                 Arrival::Starts => {
@@ -2323,20 +2350,20 @@ enum Arrival {
     Not,
     /// A porta já está como ela queria: a ordem acaba, sem gastar Ticks.
     Done,
-    /// Está livre: a ordem acaba, e a ação começa no Tick seguinte.
+    /// Fica livre no Tick seguinte: a ordem acaba, e a ação começa no Tick seguinte.
     Starts,
-    /// Não está livre: guarda a ordem.
+    /// Não fica: guarda a ordem.
     Waits,
 }
 
-/// A chegada da peça `id`, com a ordem `order`, de onde ela terminou o Tick. `turned` traz as
-/// portas que mudaram neste.
+/// A chegada da peça `id`, com a ordem `order`, de onde ela terminou o Tick. `next` é o
+/// relógio no Tick seguinte, em que a ação começaria, e `turned`, as portas que mudaram neste.
 fn arrived(
     board: &Board,
     map: &Map,
     (id, order): (u32, &Order),
     out: &TickOutcome,
-    turned: &TickMore,
+    (next, turned): (&Clock, &TickMore),
 ) -> Arrival {
     let (Order::Use { wall, what, .. }, Some(p)) = (order, board.pieces.get(id)) else {
         return Arrival::Not;
@@ -2351,7 +2378,7 @@ fn arrived(
     };
     if state == Some(what.state()) {
         Arrival::Done
-    } else if board.clock.phase(id) == Some(TimingPhase::Idle) {
+    } else if next.phase(id) == Some(TimingPhase::Idle) {
         Arrival::Starts
     } else {
         Arrival::Waits
@@ -2418,12 +2445,16 @@ fn doors_turned(board: &Board, (map, ground): (&Map, &Ground), tick: &TickOutcom
     more
 }
 
-/// As peças sobre a linha da porta do muro `wall`: o corpo ocupa o lugar dela fechada.
+/// As peças sobre a linha da porta do muro `wall`: o corpo ocupa o lugar dela fechada. O enxame conta com 1 cm, seja qual
+/// for o raio do indivíduo: esse raio é do dono, e a vista dos outros não o traz ([`super::preview`]).
 fn in_gap(board: &Board, map: &Map, wall: usize) -> BTreeSet<u32> {
     let Some(w) = map.walls().get(wall) else {
         return BTreeSet::new();
     };
-    let over = |p: &Piece| check_path(p.pass_radius(), &[p.pos, p.pos], &[*w], &[], &[]).is_err();
+    let over = |p: &Piece| {
+        let radius = p.swarm.map_or(p.radius, |_| 1);
+        check_path(radius, &[p.pos, p.pos], &[*w], &[], &[]).is_err()
+    };
     let pieces = board.pieces.iter();
     pieces.filter(|(_, p)| over(p)).map(|(&id, _)| id).collect()
 }

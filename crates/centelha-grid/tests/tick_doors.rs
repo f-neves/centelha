@@ -44,8 +44,18 @@ fn room() -> Map {
     room_opened_by("todos")
 }
 
+/// A mesma sala com a parede em cima de uma plataforma de 3 m, que começa em x = 400.
+fn cliff() -> Map {
+    let high = r#", {"tipo": "piso", "altura": 300, "pontos": [[400, 0], [1000, 0], [1000, 1000], [400, 1000]]}"#;
+    room_with("todos", high)
+}
+
 /// A mesma sala, com a porta e a janela de quem as abre: `todos` ou `mestre`.
 fn room_opened_by(who: &str) -> Map {
+    room_with(who, "")
+}
+
+fn room_with(who: &str, regions: &str) -> Map {
     let opening = |from: i32, kind: &str, secret: bool| {
         format!(
             r#"{{"de": [500, {from}], "ate": [500, {}], "espessura": 10, "tipo": "{kind}", "estado": "fechada",
@@ -67,7 +77,7 @@ fn room_opened_by(who: &str) -> Map {
     ];
     let text = format!(
         r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
-        "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}],
+        "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}{regions}],
         "muros": [{}], "beiras": []}}"#,
         walls.join(",")
     );
@@ -210,6 +220,23 @@ impl Table {
         let events = self.closing(extra);
         self.take(&events).unwrap_or_else(|w| bad(&w.to_string()));
         events
+    }
+
+    /// O fechamento do Tick, com a peça `piece` terminando em `at`.
+    fn shoving(&self, piece: u32, at: Point, extra: TickMore) -> Vec<Event> {
+        let mut events = self.closing(extra);
+        if let Some(EventKind::TickClosed { positions, .. }) =
+            events.first_mut().map(|e| &mut e.kind)
+        {
+            positions.retain(|q| q.0 != piece);
+            positions.push((piece, at));
+            positions.sort_unstable_by_key(|q| q.0);
+        }
+        events
+    }
+
+    fn state(&self, wall: usize) -> Option<DoorState> {
+        self.board.doors().get(wall).map(|d| d.state)
     }
 
     /// O Mestre mexe na porta, pelo controle dele.
@@ -510,15 +537,88 @@ fn what_does_not_start_is_refused() {
     };
     assert_eq!(raw(&|m, _| m.going = vec![same]), mismatch);
     assert_eq!(raw(&|_, d| d.push((1, fell()))), mismatch);
-    // quem já está na porta, ou na Recuperação da queda, não começa outra
+    // quem ainda está na porta, ou na Recuperação da queda, no Tick seguinte não começa outra
     let mut busy = t.clone();
     busy.close(users(&[5]));
     let order = using(DOOR, DoorUse::Close, &[(450, 650)]);
     assert_eq!(busy.give(5, order), Ok(()));
     assert_eq!(after(&busy, users(&[5])), Err(ApplyError::Mismatch));
     let mut fallen = t.clone();
-    fallen.act(&Intent::Fall { piece: 5, rest: 1 });
+    fallen.act(&Intent::Fall { piece: 5, rest: 2 });
     assert_eq!(after(&fallen, users(&[5])), Err(ApplyError::Mismatch));
+}
+
+/// Quem está à porta com a ordem pendente começa no Tick em que fica livre, e não um depois: no fim da Recuperação da queda,
+/// no de um golpe, e no da ação em outra porta.
+#[test]
+fn it_starts_in_the_tick_it_is_free() {
+    let strike = Action {
+        timing: Timing::new(1, 1, 2).unwrap_or_else(|_| bad("régua")),
+        kind: ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        },
+    };
+    for (busy, ticks) in [
+        (Intent::Fall { piece: 5, rest: 2 }, 2),
+        (
+            Intent::Declare {
+                piece: 5,
+                action: strike,
+            },
+            4,
+        ),
+    ] {
+        let mut t = Table::new(Mode::Pgr);
+        t.act(&busy);
+        for left in (0..ticks).rev() {
+            assert_eq!(t.give(5, using(DOOR, DoorUse::Open, &[])), Ok(()));
+            if left == 0 {
+                break;
+            }
+            assert_eq!(
+                t.clone().take(&t.closing(users(&[5]))),
+                Err(ApplyError::Mismatch)
+            );
+            t.close(TickMore::default());
+        }
+        assert_ne!(t.now(5).0, Some(TimingPhase::Idle));
+        t.close(users(&[5]));
+        assert_eq!(t.now(5), (Some(TimingPhase::Windup), Some(-2), true));
+    }
+    let mut t = Table::new(Mode::Pgr);
+    t.begin(5, DOOR, DoorUse::Open);
+    t.close(TickMore::default());
+    assert_eq!(t.give(5, using(DOOR, DoorUse::Close, &[])), Ok(()));
+    t.close(TickMore {
+        users: vec![5],
+        ..doors(&[(DOOR, DoorState::Open, false)])
+    });
+    assert_eq!(t.now(5), (Some(TimingPhase::Windup), Some(-2), true));
+}
+
+/// O lugar em que a peça termina o Tick também a tira da porta: no Preparo, fora do alcance, ela perde a ação; ao alcance, ou
+/// no Tick da Ação, não.
+#[test]
+fn the_tick_takes_it_out_of_reach() {
+    let mut t = Table::new(Mode::Pgr);
+    t.begin(5, DOOR, DoorUse::Open);
+    let mut near = t.clone();
+    let shoved = |t: &mut Table, x: i32, more: TickMore| {
+        let events = t.shoving(5, p(x, 650), more);
+        t.take(&events)
+    };
+    assert_eq!(shoved(&mut near, 440, TickMore::default()), Ok(()));
+    assert_eq!(near.now(5).0, Some(TimingPhase::Blow(0)));
+    let open = doors(&[(DOOR, DoorState::Open, false)]);
+    assert_eq!(shoved(&mut near, 200, open), Ok(()));
+    assert_eq!(near.state(DOOR), Some(DoorState::Open));
+    assert_eq!(shoved(&mut t, 200, TickMore::default()), Ok(()));
+    assert_eq!(t.now(5), (Some(TimingPhase::Idle), Some(0), false));
 }
 
 /// As `portas` mudam o estado, cada uma por quem está no Tick da Ação nela; o `barulho` é de quem a fecha depressa, e ele e o
@@ -840,7 +940,7 @@ fn the_order_without_a_path_waits() {
     let mut t = Table::new(Mode::Pgr);
     let order = using(DOOR, DoorUse::Open, &[]);
     assert_eq!(t.give(5, order.clone()), Ok(()));
-    t.act(&Intent::Fall { piece: 5, rest: 2 });
+    t.act(&Intent::Fall { piece: 5, rest: 3 });
     for _ in 0..2 {
         let events = t.act(&Intent::CloseTick);
         let EventKind::TickClosed { more, .. } = &events[0].kind else {
@@ -1188,6 +1288,8 @@ enum Step {
     Stop,
     /// O Mestre põe a aliada noutro lugar: ao alcance da secreta, ou não.
     Put(bool),
+    /// O Tick fecha com a aliada ao alcance da secreta, ou não: a empurraram.
+    Shove(bool),
     /// A aliada livre começa outra vez, sem ordem.
     Begin(DoorUse),
 }
@@ -1202,6 +1304,7 @@ fn step() -> impl Strategy<Value = Step> {
         2 => (60..440_i32, 60..940_i32).prop_map(|(x, y)| Step::Walk(x, y)),
         2 => Just(Step::Stop),
         1 => any::<bool>().prop_map(Step::Put),
+        1 => any::<bool>().prop_map(Step::Shove),
         2 => prop::sample::select(vec![DoorUse::Open, DoorUse::Close, DoorUse::Slam]).prop_map(Step::Begin),
     ]
 }
@@ -1289,6 +1392,17 @@ proptest! {
                     let to = if near { p(550, 450) } else { p(700, 450) };
                     let put = Intent::Reposition { piece: 3, to };
                     (a.act(&put), b.act(&put))
+                }
+                Step::Shove(near) => {
+                    let to = if near { p(550, 450) } else { p(700, 450) };
+                    let events = [&a, &b].map(|t| t.shoving(3, to, TickMore::default()));
+                    prop_assert_eq!(a.take(&events[0]), Ok(()));
+                    prop_assert_eq!(b.take(&events[1]), Ok(()));
+                    if acting && phase == Some(TimingPhase::Windup) {
+                        prop_assert_eq!(a.board.clock().action(3).is_some(), near);
+                    }
+                    let [ea, eb] = events;
+                    (ea, eb)
                 }
                 Step::Begin(what) => {
                     let action = door_action(SECRET, what);
@@ -1513,10 +1627,6 @@ impl Table {
         self.act(&Intent::Reposition { piece, to: p(x, y) });
     }
 
-    fn state(&self, wall: usize) -> Option<DoorState> {
-        self.board.doors().get(wall).map(|d| d.state)
-    }
-
     fn code(&self, role: Role, intent: &Intent) -> Option<String> {
         let got = validate(&self.board, &self.map, role, intent);
         got.err().map(|r| refusal_code(&r).to_string())
@@ -1680,6 +1790,68 @@ fn it_arrives_in_the_windup_and_waits() {
     }
     assert_eq!(t.board.pieces().get(5).map(|q| q.pos), Some(p(440, 650)));
     assert!(ticks > 4);
+}
+
+/// Quem fica livre no próprio Tick que fecha, à porta com a ordem, começa a ação no seguinte.
+#[test]
+fn the_real_tick_starts_who_gets_free() {
+    let mut t = Table::new(Mode::Pgr);
+    t.act(&Intent::Fall { piece: 5, rest: 1 });
+    assert_eq!(t.give(5, using(DOOR, DoorUse::Open, &[])), Ok(()));
+    assert_eq!(t.now(5).0, Some(TimingPhase::FallRest));
+    assert_eq!(t.tick(), users(&[5]));
+    assert_eq!(t.now(5), (Some(TimingPhase::Windup), Some(-2), true));
+}
+
+/// Sai da área, no Tick da Ação, andando 120 cm sem sair do lugar. Dá 120 cm de passo pago neste Tick.
+fn dodge(piece: u32, x: i32, y: i32) -> Intent {
+    let (here, there) = (p(x, y), p(x, y + 30));
+    Intent::OffBeatMove {
+        piece,
+        route: vec![here, there, here, there, here],
+        expect: here,
+        area: true,
+    }
+}
+
+/// Com o passo pago, quem está no Tick da Ação anda, mas não salta: a ordem com salto recusa, e o salto da que já estivesse
+/// lá não conta. O Tick fecha, e a porta muda. No Preparo não há passo pago, e o salto que estivesse lá também não conta.
+#[test]
+fn who_is_at_the_door_does_not_jump() {
+    let mut t = Table::with(cliff(), Mode::Pgr);
+    t.put_at(5, 430, 650);
+    let order = |jump| Order::GoAlong {
+        path: vec![p(300, 650)],
+        speed: 250,
+        jump,
+    };
+    let go = |jump| Intent::Order {
+        piece: 5,
+        order: order(jump),
+    };
+    // livre, ela salta
+    let mut free = t.clone();
+    free.act(&go(true));
+    let events = free.act(&Intent::CloseTick);
+    assert!(matches!(&events[0].kind, EventKind::TickClosed { drops, .. } if drops.len() == 1));
+    t.act(&gesture(5, DOOR, DoorAction::Open));
+    assert_eq!(t.give(5, order(true)), Ok(()));
+    assert!(t.code(Role::Master, &dodge(5, 430, 650)).is_some());
+    let no = Some("passo_porta");
+    assert_eq!(t.code(Role::Master, &go(true)).as_deref(), no);
+    t.tick();
+    assert_eq!(t.now(5).0, Some(TimingPhase::Blow(0)));
+    t.act(&dodge(5, 430, 650));
+    assert_eq!(t.code(Role::Master, &go(true)).as_deref(), no);
+    assert_eq!(t.code(Role::Master, &go(false)), None);
+    // a ordem com salto que ficou de antes ainda está lá
+    assert_eq!(t.board.orders().get(5), Some(&order(true)));
+    let events = t.act(&Intent::CloseTick);
+    let EventKind::TickClosed { drops, more, .. } = &events[0].kind else {
+        return bad("tick");
+    };
+    assert_eq!(drops, &[]);
+    assert_eq!(more.doors, [(DOOR, DoorState::Open, false)]);
 }
 
 /// O que não gasta Ticks: o Mestre pelo controle dele, a peça fora da luta, a janela. E o gesto simples de longe recusa,
@@ -1923,21 +2095,37 @@ fn the_piece_in_the_gap() {
     t.act(&gesture(1, DOOR, DoorAction::Close));
     t.tick();
     assert_eq!(t.tick().in_gap, [(DOOR, 9)]);
-    // no enxame, conta o corpo de cada indivíduo, e não a base inteira
-    for (x, held) in [(520, false), (510, true)] {
+    // o enxame conta com 1 cm, seja qual for o raio do indivíduo: a vista não o traz, e a resposta não o conta
+    for (x, held) in [(507, false), (506, false), (505, true)] {
         let mut t = table(false);
         t.act(&Intent::Remove { piece: 9 });
-        let swarm = Piece {
-            swarm: Some(8),
-            ..body(x, 650, Owner::Master)
-        };
-        t.act(&Intent::Place {
-            piece: 11,
-            body: swarm,
-        });
         t.put_at(1, 440, 650);
-        let ask = gesture(1, DOOR, DoorAction::Close);
-        assert_eq!(t.code(Role::Master, &ask).is_some(), held, "{x}");
+        let [thin, wide] = [1, 8].map(|each| {
+            let mut t = t.clone();
+            let swarm = Piece {
+                swarm: Some(each),
+                ..body(x, 650, Owner::Master)
+            };
+            t.act(&Intent::Place {
+                piece: 11,
+                body: swarm,
+            });
+            t
+        });
+        let view = thin.view(None);
+        assert_eq!(view, wide.view(None));
+        let mine = gesture(1, 1, DoorAction::Close);
+        let (players, _) = t.board.doors().players_map(&t.map);
+        let here = preview(&view, &players, Role::Player(7), &mine);
+        assert_eq!(here.is_err(), held, "{x}");
+        for mut t in [thin, wide] {
+            assert_eq!(t.code(Role::Player(7), &mine).is_some(), held, "{x}");
+            if !held {
+                t.act(&gesture(1, DOOR, DoorAction::Close));
+                t.tick();
+                assert_eq!(t.tick().doors.len(), 1);
+            }
+        }
     }
     // a do jogador e a prévia dele dão a mesma recusa
     let mut t = table(false);
@@ -2026,6 +2214,10 @@ enum Play {
     /// Pelo gesto simples.
     Simple(bool, bool),
     GiveUp(bool),
+    /// Paga para sair de uma área, no Tick da Ação.
+    Dodge(bool),
+    /// Anda, com salto ou não.
+    Go(bool, i32, bool),
     /// A outra do jogador anda do lado de cá.
     Walk(i32, i32),
     /// A escondida, que só um dos mundos tem, muda de lugar do lado de lá, ou vai para o vão.
@@ -2040,6 +2232,8 @@ fn play() -> impl Strategy<Value = Play> {
         3 => (any::<bool>(), what()).prop_map(|(a, b)| Play::Use(a, b)),
         2 => any::<(bool, bool)>().prop_map(|(a, b)| Play::Simple(a, b)),
         1 => any::<bool>().prop_map(Play::GiveUp),
+        2 => any::<bool>().prop_map(Play::Dodge),
+        2 => (any::<bool>(), 200..480_i32, any::<bool>()).prop_map(|(a, x, j)| Play::Go(a, x, j)),
         1 => (60..380_i32, 100..500_i32).prop_map(|(x, y)| Play::Walk(x, y)),
         1 => (560..900_i32, 60..940_i32).prop_map(|(x, y)| Play::Hidden(x, y)),
         2 => Just(Play::Gap),
@@ -2055,9 +2249,10 @@ proptest! {
         mode in prop_oneof![Just(Mode::Pgr), Just(Mode::Simplified)],
         open in any::<bool>(),
         afar in any::<bool>(),
+        high in any::<bool>(),
         plays in prop::collection::vec(play(), 1..14),
     ) {
-        let mut b = Table::new(mode);
+        let mut b = Table::with(if high { cliff() } else { room() }, mode);
         b.put_at(5, 200, 200);
         b.put_at(1, if afar { 300 } else { 440 }, 625);
         b.put_at(3, 440, 685);
@@ -2086,6 +2281,16 @@ proptest! {
                 Play::GiveUp(mine) => {
                     let (role, piece, _) = who(mine);
                     (role, Intent::GiveUp { piece })
+                }
+                Play::Dodge(mine) => {
+                    let (role, piece, _) = who(mine);
+                    let at = a.board.pieces().get(piece).map_or(p(0, 0), |q| q.pos);
+                    (role, dodge(piece, at.x(), at.y()))
+                }
+                Play::Go(mine, x, jump) => {
+                    let (role, piece, _) = who(mine);
+                    let path = vec![p(x, if mine { 600 } else { 710 })];
+                    (role, Intent::Order { piece, order: Order::GoAlong { path, speed: 250, jump } })
                 }
                 Play::Walk(x, y) => (Role::Player(7), walk(2, &[(x, y)])),
                 Play::Hidden(x, y) => {
