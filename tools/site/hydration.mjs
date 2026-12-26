@@ -38,7 +38,7 @@
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { HYDRATED, NAVIGATING, detectBase, launch, listPages, serve, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
+import { HYDRATED, NAVIGATING, detectBase, lastStep, launch, listPages, serve, trackSteps, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
 import { FORM_WIDTHS, FORMS_READY, READ_FORMS, diffForms } from './bestiary-forms.mjs';
 import { MOUNTED_RUST, diffScript as bestiaryDiffScript, runScript as bestiaryRunScript, waitReport as bestiaryWaitReport, watchPackage as bestiaryWatchPackage, waitSelfTest as bestiaryWaitSelfTest } from './bestiary-filters.mjs';
@@ -693,6 +693,8 @@ async function runPage(contextId, { rel, part, viewer }, owner = browser) {
     }
   } catch (e) {
     ctx.problems.push(`a prova parou nesta página: ${e.message}`);
+    // onde cada aba estava, antes de elas fecharem
+    ctx.opened.forEach((p, i) => { const step = lastStep(p); if (step) ctx.problems.push(`o último passo da aba ${i + 1}: ${step}`); });
   } finally {
     clearTimeout(timer);
     for (const off of ctx.offs) off();
@@ -734,6 +736,7 @@ async function reopenTheme(contextId, ctx) {
 /** Uma aba nova no contexto, fechada no fim da página. */
 async function newTab(contextId, ctx) {
   const p = await (ctx.browser ?? browser).newPage({ browserContextId: contextId, newWindow: true });
+  trackSteps(p);
   ctx.opened.push(p);
   // `P2_CPU=n` desacelera a CPU de cada aba n vezes (o job de repetir, para
   // pôr à prova uma corrida que só aparece com a máquina ocupada; tarefa 065).

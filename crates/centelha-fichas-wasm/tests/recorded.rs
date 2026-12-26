@@ -351,6 +351,11 @@ fn requests() -> Vec<(&'static str, Value)> {
             ask(26, "Outro lobo", [900, 100], creature("lobo")),
         ),
         ("ficha-com-marcacao", ask(26, MARKUP, [900, 900], sheet(9))),
+        // a que a prova da tela do Mestre põe
+        (
+            "improvisada-da-prova",
+            ask(28, "Peça da prova", [700, 900], plain(3, 2, 4)),
+        ),
     ]
 }
 
@@ -425,6 +430,7 @@ fn the_answers_the_screen_uses_come_from_the_engine() {
             "enxame",
             "alcance-digitado",
             "improvisada",
+            "improvisada-da-prova",
             "ficha-vaga",
             "ficha-com-marcacao",
         ];
