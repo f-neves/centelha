@@ -138,7 +138,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
-import { installFakeMesa, placingOf } from './p2-mesa-rede.mjs';
+import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -151,9 +151,12 @@ import { installFakeMesa, placingOf } from './p2-mesa-rede.mjs';
 //   pôr recusado    a criatura sem alcance na fonte: o campo aparece só depois da recusa, e com ele a peça entra, com os
 //                   avisos do servidor no registro; os números fora do limite nem saem da tela;
 //   rede pôr        a ação própria na função, com o token e o combate; a resposta que se perde repete o mesmo id; o
-//                   servidor de antes desta ação vira uma frase; as fichas da mesa com o jogador de cada uma.
+//                   servidor de antes desta ação vira uma frase; as fichas da mesa com o jogador de cada uma;
+//   rede pôr sem dados  as fichas que não vieram: a frase e outro pedido ao entrar na aba; a ficha escolhida antes de os
+//                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
+//                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'rede pôr', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -164,6 +167,8 @@ const COMBAT_ID = '00000000-0000-4000-8000-000000000135';
 
 const FIXTURES = new URL('../../crates/centelha-grid/tests/fixtures/mesa/cenario/', import.meta.url);
 /** Os passos do cenário das fixtures, em ordem: o JSON de cada um. */
+/** O corpo que o servidor dá à improvisada que a prova põe. */
+const PLACED_BODY = JSON.parse(readFileSync(new URL('../../crates/centelha-fichas-wasm/tests/fixtures/por-peca.json', import.meta.url), 'utf8')).respostas.find((r) => r.nome === 'improvisada-da-prova').resposta.eventos[0].corpo;
 const STEPS = readdirSync(FIXTURES).filter((n) => n.endsWith('.json')).sort().map((n) => JSON.parse(readFileSync(new URL(n, FIXTURES), 'utf8')));
 
 /** Os quatro corredores da `[esbarrões]`, os mesmos do teste nativo (`mesa/links.rs`, `lanes`): em cada um, uma inimiga que
@@ -365,7 +370,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
     return true;
   };
-  // os campos do painel de pôr uma peça, com os números da improvisada que dão o corpo das fixtures
+  // os campos do painel de pôr uma peça, com os números da improvisada gravada para a prova
   const placeFields = (page, { side, owner, hidden }) => ev(page, `(() => {
     document.getElementById('mesa-por-de-improvisada').click();
     const nome = document.getElementById('mesa-por-nome');
@@ -405,16 +410,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const sent = s.intencoes.at(-1);
     if (s.pedidos.length !== s.intencoes.length || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(s.pedidos.at(-1) ?? '')) say(`o id do pedido ${JSON.stringify(s.pedidos.at(-1))} não é um UUID v4 em minúsculas`);
     if (new Set(s.pedidos).size !== s.pedidos.length) say('dois pedidos com o mesmo id');
-    const placing = JSON.stringify(placingOf(fix.intencao, PLACED_NAME));
-    if (sent !== JSON.stringify(fix.intencao) && sent !== placing) say(`a intenção mandada ${sent} não é a da fixture ${JSON.stringify(fix.intencao)}`);
+    if (sent !== JSON.stringify(fix.intencao)) say(`a intenção mandada ${sent} não é a da fixture ${JSON.stringify(fix.intencao)}`);
     const reply = JSON.parse(s.respostas.at(-1));
     if (fix.resposta.eventos) {
       if (JSON.stringify(reply.eventos) !== JSON.stringify(fix.resposta.eventos)) say(`os eventos ${JSON.stringify(reply.eventos)} não são os da fixture ${JSON.stringify(fix.resposta.eventos)}`);
       if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
       if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
       if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-      // a peça posta pelo painel ganha a linha do nome dela
-      if (s.registro.length !== before.registro.length + linesOf(fix.resposta.eventos) + (sent === placing ? 1 : 0)) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
+      if (s.registro.length !== before.registro.length + linesOf(fix.resposta.eventos)) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
     } else {
       if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
       const want = `Recusado: ${fix.resposta.frase}.`;
@@ -488,9 +491,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     });
     const s1 = await ev(page, STATE);
     if (!s1.portas.find((d) => d.muro === 2)?.aberta) problem('passo 1: a porta 2 não aparece aberta');
-    await step(page, 2, () => place(page, { side: 0, owner: 7, hidden: false }, [300, 200]));
-    await viaText(page, 3);
-    await step(page, 4, () => place(page, { side: 1, owner: null, hidden: false }, [700, 200]));
+    // o corpo destes passos é o das fixtures, que o painel não faz: as peças vão pelo texto
+    for (const n of [2, 3, 4]) await viaText(page, n);
     await away(page);
     const s = await ev(page, STATE);
     if (s.pecas.length !== 3) problem(`depois do passo 4, ${s.pecas.length} peças`);
@@ -727,8 +729,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 1))) return '';
     await step(page, 27, async () => { await mark(true); await press(page, 'mesa-esconder'); });
     await step(page, 28, () => press(page, 'mesa-mostrar'));
-    await step(page, 29, () => place(page, { side: 0, owner: 7, hidden: true }, [300, 380]));
-    await step(page, 30, () => place(page, { side: 1, owner: null, hidden: true }, [300, 380]));
+    await viaText(page, 29);
+    await viaText(page, 30);
     if ((await ev(page, STATE)).desfazivel !== 17) problem('passo 30: o Desfazer não desfaria o 17');
     if (!(await choose(page, 4))) return '';
     await step(page, 31, () => press(page, 'mesa-mostrar'));
@@ -1271,10 +1273,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // e dá um esbarrão só, nela; a anotação da 8 leva também o texto que tentaria virar HTML
     await press(page, 'mesa-anotar');
     await back(page);
-    await place(page, { side: 1, owner: null, hidden: true }, [350, 250]);
+    await place(page, { side: 1, owner: null, hidden: true }, [350, 260]);
     await settle(page);
     await away(page);
-    if (!(await ev(page, STATE)).pecas.some((p) => p.id === 8 && p.pos[0] === 350 && p.pos[1] === 250)) { problem('a peça 8 não entrou em (350, 250)'); return ''; }
+    if (!(await ev(page, STATE)).pecas.some((p) => p.id === 8 && p.pos[0] === 350 && p.pos[1] === 260)) { problem('a peça 8 não entrou em (350, 260)'); return ''; }
     if (!(await choose(page, 8))) return '';
     await press(page, 'mesa-anotar');
     await noteIs(page, 'a peça 8', { aberto: true, texto: '', titulo: 'Anotação da peça 8 (só você lê)' });
@@ -1290,7 +1292,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     rows = (await logRows(page)).slice(-4);
     const wantTick = [
       { t: 'Tick 2 fechado: 2 peça(s) andaram.', porCausa: false, aviso: false },
-      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (365, 300).', porCausa: true, aviso: false },
+      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (380, 300).', porCausa: true, aviso: false },
       { t: `Aviso: a peça 1 esbarrou em Peça 8 · escondida: ${eight}`, porCausa: false, aviso: true },
       { t: 'Segue com a ordem: peça 1.', porCausa: false, aviso: false },
     ];
@@ -1300,13 +1302,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await ev(page, "(() => { const l = document.getElementById('mesa-registro'); const a = l.getBoundingClientRect(); const b = [...l.children].at(-1).getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; })()"))) problem('o aviso não está à vista no registro');
     await marked(page, 'o destaque do Tick', [1, 8]);
     // o Desfazer: a consequência e de onde ela veio
-    if (s.previaDesfazer !== 'Desfaz o evento 33: A peça 1 esbarrou na peça 8 e parou em (365, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
+    if (s.previaDesfazer !== 'Desfaz o evento 33: A peça 1 esbarrou na peça 8 e parou em (380, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
     const { hash } = s;
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'desfazer', evento: 32 }))})`);
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
-    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (365, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (380, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
     for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31 e o de antes: a peça 8 sai do mapa.']]) {
       await press(page, 'mesa-desfazer');
@@ -1498,6 +1500,28 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-por-armar');
     await panelIs(page, 'fora do limite', { aberto: true, recado: 'Raciocínio e Prontidão vão de 0 a 6, e a Destreza, de 1 a 7.' });
     if ((await ev(page, STATE)).intencoes.length !== 2) problem('a peça fora do limite saiu da tela');
+    // o alcance digitado é da criatura que o pediu: a procura que a mantém o deixa, e a que a troca o tira
+    await press(page, 'mesa-por-de-criatura');
+    const reach = () => ev(page, "document.getElementById('mesa-por-alcance').value");
+    if ((await reach()) !== '') problem(`trocar de origem deixou o alcance ${await reach()}`);
+    await setField(page, 'mesa-por-procurar', 'xorn');
+    await press(page, 'mesa-por-armar');
+    await frame(page);
+    await boardTap(page, 380, 380);
+    await panelIs(page, 'outro xorn', { aberto: true, criatura: 'xorn', alcance: true });
+    await setField(page, 'mesa-por-alcance', '120');
+    await setField(page, 'mesa-por-procurar', 'xor');
+    await panelIs(page, 'a mesma criatura', { criatura: 'xorn', alcance: true });
+    if ((await reach()) !== '120') problem(`a procura que mantém a criatura deixou o alcance ${JSON.stringify(await reach())}`);
+    await setField(page, 'mesa-por-procurar', 'lobo');
+    await panelIs(page, 'da procura para o lobo', { criatura: 'lobo', alcance: false });
+    if ((await reach()) !== '') problem(`o lobo ficou com o alcance ${await reach()}`);
+    await press(page, 'mesa-por-armar');
+    await frame(page);
+    await boardTap(page, 380, 380);
+    const end = await ev(page, STATE);
+    const wolf = JSON.parse(end.intencoes.at(-1));
+    if (end.pecas.length !== 5 || wolf.origem?.id !== 'lobo' || 'alcance' in wolf) problem(`o lobo depois do xorn: ${end.pecas.length} peças, ${end.intencoes.at(-1)}, ${JSON.stringify(end.registro.at(-1))}`);
     return `${notes.length} avisos`;
   }
 
@@ -1529,6 +1553,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let s = await ev(page, STATE);
     const sent = JSON.parse(s.intencoes.at(-1));
     if (sent.origem?.tipo !== 'improvisada' || sent.dono !== 8) problem(`a peça do Beto saiu com o dono ${JSON.stringify(sent.dono)}`);
+    // o corpo é o que o servidor de verdade dá a estes números
+    const body = JSON.parse(s.respostas.at(-1)).eventos?.[0].corpo;
+    const want = { ...PLACED_BODY, pos: [300, 380], lado: 0, dono: 8 };
+    if (JSON.stringify(body) !== JSON.stringify(want)) problem(`o corpo da improvisada: ${JSON.stringify(body)}`);
     await back(page);
     if (!(await choose(page, 1))) return '';
     if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Ana.') problem(`a peça da Ana aparece como ${JSON.stringify(await labelOf(page))}`);
@@ -1838,16 +1866,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null } = {}) => {
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null, holdNames = false } = {}) => {
     mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks });
     mock.planJoins(...plan);
+    if (holdNames) mock.holdNames();
     const page = await open(`?id=${NET_ID}`, { fast, beat, still, book });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
@@ -2162,6 +2191,64 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.calls.length || mock.problems.length) problem(`saiu intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
     if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['A peça 3 é Peça da prova. Só você vê este nome.', 'A ficha não diz a altura; entrou 1,70 m.'])) problem(`o registro: ${JSON.stringify(s.registro.slice(-3))}`);
     if (s.pecas.length !== 3 || s.seq !== mock.seq) problem(`a tela tem ${s.pecas.length} peças, no evento ${s.seq}`);
+    await away(page);
+    return `${mock.placeCalls.length} pedidos`;
+  }
+
+  if (viewer === 'rede pôr sem dados') {
+    const page = await openNet(3, { still: true, people: [['Ana', true], ['Beto', true]], holdNames: true });
+    if (!page) return '';
+    // as fichas falham com a aba Criatura à vista: a frase espera a aba Ficha, que pede de novo
+    mock.sheetsDown(true);
+    await press(page, 'mesa-por');
+    if (!(await wait(() => mock.sheetReads >= 1, 8000))) problem('o painel não pediu as fichas');
+    await sleep(300);
+    const failed = 'As fichas da mesa não vieram. A tela pede de novo quando você abre esta aba ou o painel.';
+    if ((await panel(page)).recado === failed) problem('a falha das fichas apareceu na aba Criatura');
+    const reads = mock.sheetReads;
+    await press(page, 'mesa-por-de-ficha');
+    await panelIs(page, 'sem as fichas', { recado: failed });
+    if (!(await wait(() => mock.sheetReads > reads, 8000))) problem('a aba Ficha não pediu as fichas de novo');
+    await sleep(300);
+    mock.sheetsDown(false);
+    await press(page, 'mesa-por-de-criatura');
+    await press(page, 'mesa-por-de-ficha');
+    if (!(await until(page, "document.getElementById('mesa-por-fichas').length === 4", 8000))) problem('as fichas não vieram na segunda vez');
+    await panelIs(page, 'com as fichas', { recado: '' });
+    // os jogadores ainda não chegaram: a ficha da Ana é escolhida e a peça, preparada
+    const labels = () => ev(page, "[...document.getElementById('mesa-por-fichas').options].slice(1, 3).map((o) => o.textContent)");
+    if (JSON.stringify(await labels()) !== JSON.stringify(['Ficha de Ana · aprovado', 'Ficha de Beto · aprovado'])) problem(`as fichas sem os jogadores: ${JSON.stringify(await labels())}`);
+    const [ana, beto] = await ev(page, "[...document.getElementById('mesa-por-fichas').options].slice(1, 3).map((o) => o.value)");
+    await setField(page, 'mesa-por-fichas', ana);
+    await panelIs(page, 'a ficha antes dos jogadores', { dono: '', ficha: ana });
+    await press(page, 'mesa-por-armar');
+    mock.releaseNames();
+    await ownersAre(page, 'os jogadores', [['', 'Mestre'], ['1', 'Ana'], ['2', 'Beto']]);
+    await panelIs(page, 'o dono da ficha', { dono: '1', ficha: ana, escondida: false });
+    if (JSON.stringify(await labels()) !== JSON.stringify(['Ficha de Ana · Ana · aprovado', 'Ficha de Beto · Beto · aprovado'])) problem(`as fichas com os jogadores: ${JSON.stringify(await labels())}`);
+    // a recusa só para a prova não gravar: o que conta é o pedido
+    mock.failNext('dono');
+    await frame(page);
+    await boardTap(page, 300, 380);
+    const asked = JSON.parse(mock.placeCalls.at(-1)?.body ?? '{}');
+    if (asked.dono !== 1 || asked.origem?.id !== ana) problem(`a peça preparada antes dos jogadores saiu assim: ${JSON.stringify(asked)}`);
+    await panelIs(page, 'depois da recusa', { aberto: true, recado: 'A peça não entrou. O motivo está no registro.' });
+    // a escolha à mão fica, com a lista que chega
+    await setField(page, 'mesa-por-fichas', beto);
+    await panelIs(page, 'a ficha do Beto', { dono: '2' });
+    await setField(page, 'mesa-por-dono', '');
+    mock.people.push(['Duda', true]);
+    await press(page, 'mesa-por');
+    await press(page, 'mesa-por');
+    await ownersAre(page, 'quem entrou depois', [['', 'Mestre'], ['1', 'Ana'], ['2', 'Beto'], ['3', 'Duda']]);
+    await panelIs(page, 'o dono escolhido à mão', { dono: '', ficha: beto });
+    // a resposta se perde duas vezes, com a peça gravada: a tela não diz que ela não entrou
+    mock.failNext('lost');
+    mock.failNext('lost');
+    await place(page, { side: 1, owner: null, hidden: false }, STEPS[4].intencao.corpo.pos);
+    await panelIs(page, 'sem resposta', { aberto: true, recado: 'Não se sabe se a peça entrou: confira o tabuleiro antes de pôr de novo.' });
+    if (!(await until(page, `${STATE}.hash === ${JSON.stringify(hashAt(4))}`, 15000))) problem('a peça gravada não chegou à tela');
+    if (mock.problems.length) problem(`o servidor estranhou: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `${mock.placeCalls.length} pedidos`;
   }
