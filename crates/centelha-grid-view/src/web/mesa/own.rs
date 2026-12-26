@@ -1,4 +1,4 @@
-//! O quadro da peça escolhida (F7d): o que o banco guarda de quem veio do painel, debaixo do tabuleiro, e o aviso ao lado de
+//! O quadro da peça escolhida (F7d): o que o banco guarda de quem veio do painel, debaixo do tabuleiro, e nele o aviso de
 //! "o grupo vê as intenções".
 
 use web_sys::Document;

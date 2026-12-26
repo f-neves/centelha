@@ -6,9 +6,8 @@ use centelha_grid::board::{Event, EventKind};
 use super::{Table, array_items, comma, json_string, object_fields};
 use crate::combat::shown_name;
 
-/// O aviso ao lado de "o grupo vê as intenções", para a peça que veio de ficha ou do bestiário.
-pub const ALLY_TELLS: &str =
-    "O grupo vai saber a altura, o alcance e os passos dela, e pode descobrir o que ela é.";
+/// O aviso no quadro, com "o grupo vê as intenções" marcado, para a peça que veio de ficha ou do bestiário.
+pub const ALLY_TELLS: &str = "Aliada com as intenções à mostra, o grupo vai saber a altura, o alcance e os passos dela, e pode descobrir o que ela é.";
 
 /// De onde a peça veio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

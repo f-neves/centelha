@@ -1425,9 +1425,18 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o aviso de aliar com as intenções, só com a caixa marcada
     const warns = () => ev(page, "!document.getElementById('mesa-aliar-aviso').hidden");
     if (await warns()) problem('o aviso das intenções aparece com a caixa vazia');
-    await ev(page, "document.getElementById('mesa-aliar-intencoes').click()");
-    if (!(await warns())) problem('o aviso das intenções não aparece com a caixa marcada');
-    await ev(page, "document.getElementById('mesa-aliar-intencoes').click()");
+    // nem ele tira o tabuleiro do lugar, em janela larga ou estreita
+    for (const width of [820, 1024, 1280]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await frame(page);
+      const empty = await where();
+      await ev(page, "document.getElementById('mesa-aliar-intencoes').click()");
+      await frame(page);
+      if (!(await warns())) problem(`em ${width} px, o aviso das intenções não aparece com a caixa marcada`);
+      if ((await where()) !== empty) problem(`em ${width} px, o aviso das intenções tirou o tabuleiro do lugar: de ${empty} para ${await where()}`);
+      await ev(page, "document.getElementById('mesa-aliar-intencoes').click()");
+      await frame(page);
+    }
     await away(page);
     // no telefone, nada do painel passa da tela, de onde quer que a peça venha, nem a linha do clique armado com nome comprido
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
