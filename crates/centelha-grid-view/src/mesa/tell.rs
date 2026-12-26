@@ -1,7 +1,8 @@
 //! A tela que se explica (tarefa 146): o que o gesto vai fazer, e por que não deu, na língua de quem usa. A conta é toda do
 //! motor; aqui só se escolhem as palavras.
 
-use centelha_grid::board::{Event, EventKind, Intent, Refusal, wire};
+use centelha_grid::board::view::{Audience, seen};
+use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, wire};
 use centelha_grid::door::DoorAction;
 use centelha_grid::tick::Order;
 
@@ -64,6 +65,9 @@ impl Table {
                     return (order_text(way, *speed), true);
                 }
             }
+            (Ok(events), Intent::Complete { piece }) => {
+                return (self.completing(*piece, events), true);
+            }
             (Ok(_), Intent::Door { action, .. }) => {
                 let what = match action {
                     DoorAction::Open => "Clique para abrir a porta",
@@ -75,6 +79,42 @@ impl Table {
             _ => {}
         }
         preview_text(&got)
+    }
+}
+
+impl Table {
+    /// A prévia do completar: onde a peça termina, e por que a que persegue quem o grupo não vê dá só um passo.
+    fn completing(&self, id: u32, events: &[Event]) -> String {
+        let end = events.iter().find_map(|e| match e.kind {
+            EventKind::Completed { to, .. } => to,
+            _ => None,
+        });
+        let mut text = match end {
+            Some(at) => format!(
+                "A peça {id} completa já o que faz, e termina em ({}, {})",
+                at.x(),
+                at.y()
+            ),
+            None => format!("A peça {id} completa já o que faz, sem sair do lugar"),
+        };
+        if self.chases_unseen(id) {
+            text.push_str(": vai só o passo deste Tick, porque o alvo está fora da vista do grupo");
+        }
+        text
+    }
+
+    /// A peça de jogador com a ordem de ir até uma peça que o grupo não vê.
+    fn chases_unseen(&self, id: u32) -> bool {
+        let board = self.board();
+        let player = self
+            .piece(id)
+            .is_some_and(|p| matches!(p.owner, Owner::Player(_)));
+        let (Some(Order::Follow { target, .. } | Order::Approach { target, .. }), true) =
+            (board.orders().get(id), player)
+        else {
+            return false;
+        };
+        !seen(board, self.map(), Audience::Players).contains(target)
     }
 }
 
@@ -130,6 +170,30 @@ mod tests {
             let ask = Intent::Order { piece, order };
             assert_eq!(t.tell(&ask, None), (text.to_owned(), true));
         }
+    }
+
+    /// A prévia do completar diz onde a peça termina, e por que a que persegue a escondida anda só o passo do Tick.
+    #[test]
+    fn completing_tells_where_it_ends_and_why_so_near() {
+        let done = |orders: &[Intent]| {
+            let mut t = fight();
+            for it in orders {
+                let events = t.preview(it).unwrap();
+                t.take(&events).unwrap();
+            }
+            t.tell(&Intent::Complete { piece: 1 }, None)
+        };
+        let follow = |target| Intent::Order {
+            piece: 1,
+            order: Order::Follow { target, speed: 100 },
+        };
+        let why = "vai só o passo deste Tick, porque o alvo está fora da vista do grupo";
+        let (text, ok) = done(&[follow(3)]);
+        assert!(ok && text.starts_with("A peça 1 completa já o que faz, e termina em ("));
+        assert!(!text.contains(why), "{text}");
+        let (text, ok) = done(&[hide_intent(3, false), follow(3)]);
+        assert!(ok && text.ends_with(why), "{text}");
+        assert!(!done(&[]).1);
     }
 
     fn step(t: &Table, piece: u32, dx: i32) -> Intent {

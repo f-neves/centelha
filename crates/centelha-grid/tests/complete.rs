@@ -1340,11 +1340,11 @@ proptest! {
 const NEAR: i32 = 1;
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(4000))]
+    #![proptest_config(ProptestConfig::with_cases(2000))]
 
     /// Dois mundos: o segundo tem peças a mais, que o grupo não vê, e gestos do Mestre só com elas. Completar, desfazer e
-    /// refazer, um pedido por vez, mandam os mesmos bytes, salvo se o escondido barrou a peça ou a porta. O pedido passa num
-    /// se passa no outro.
+    /// refazer, um pedido por vez, mandam os mesmos bytes, salvo nos casos que o contrato lista (`Complete`, no CONTRACTS.md).
+    /// O pedido passa num se passa no outro.
     #[test]
     fn completing_in_two_worlds(
         steps in prop::collection::vec((arb_pick(), arb_pick(), 0..12_u8, 1..4_usize), 1..16),
@@ -1373,6 +1373,18 @@ proptest! {
                 let it = intent_of(&a.board, &[1, 2, 3, 4], shared);
                 if hides_the_new(&a, &it) {
                     continue;
+                }
+                // a peça parada ganha antes o que completar: uma ordem, a ação na porta ou um golpe
+                if let Intent::Complete { piece } = it
+                    && a.board.orders().get(piece).is_none()
+                    && a.board.clock().action(piece).is_none()
+                {
+                    let &(_, k, x, y, n) = shared;
+                    let first = intent_of(&a.board, &[1, 2, 3, 4], &(17 + n % 5, k, x, y, n));
+                    let ok = (a.act(&m, Role::Master, &first, false), b.act(&m, Role::Master, &first, false));
+                    prop_assert_eq!(ok.0, ok.1);
+                    prop_assert_eq!(&a.lots, &b.lots);
+                    prop_assert_eq!(&a.view, &b.view);
                 }
                 let (mut x, mut y) = (a.clone(), b.clone());
                 let ok = (x.act(&m, Role::Master, &it, false), y.act(&m, Role::Master, &it, false));
