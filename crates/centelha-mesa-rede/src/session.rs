@@ -3,6 +3,10 @@
 //! envio é o `Transport` do cliente do Supabase. O que cada resposta quer dizer é de cada página ([`Session::ask`]
 //! recebe o leitor).
 
+use std::cell::{Cell, RefCell};
+use std::future::poll_fn;
+use std::task::{Poll, Waker};
+
 use centelha_grid_view::combat::is_uuid;
 use centelha_supabase::{
     Auth, Client, Config, NoSession, Request, Response, SessionStorage, Transport, within,
@@ -61,6 +65,10 @@ pub struct Session<T: Transport, S: SessionStorage> {
     client: Client<T>,
     auth: Auth<S>,
     now: fn() -> i64,
+    /// Quantas vezes as leituras no ar foram abandonadas, quantas há, e quem acordar na próxima.
+    drops: Cell<u32>,
+    reading: Cell<u32>,
+    wakers: RefCell<Vec<Waker>>,
 }
 
 impl<T: Transport, S: SessionStorage> Session<T, S> {
@@ -81,6 +89,9 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
             client: Client::new(config, transport),
             auth: Auth::new(storage),
             now,
+            drops: Cell::new(0),
+            reading: Cell::new(0),
+            wakers: RefCell::default(),
         })
     }
 
@@ -94,13 +105,23 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
         &self.combat
     }
 
+    /// A rede voltou: a renovação que falhou por falta dela pode sair já.
+    pub fn network_back(&self) {
+        self.auth.network_back();
+    }
+
     /// O token de acesso de agora (a sessão guardada, renovada se estiver perto de vencer).
     ///
     /// # Errors
     ///
     /// Sem sessão, ou sem rede para renová-la: a frase.
     pub async fn token(&self) -> Result<String, String> {
-        match self.auth.session(&self.client, (self.now)()).await {
+        let mut got = self.auth.session(&self.client, (self.now)()).await;
+        // outro pedido ou outra aba renovou primeiro: vale a sessão guardada agora, sem gastar outro token de renovação
+        if matches!(got, Err(NoSession::Discarded | NoSession::Refused)) {
+            got = self.auth.session(&self.client, (self.now)()).await;
+        }
+        match got {
             Ok(s) => s
                 .access_token()
                 .map(str::to_owned)
@@ -110,13 +131,40 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
         }
     }
 
-    /// Manda uma leitura, uma vez, com o prazo [`READ_MS`].
+    /// Manda uma leitura, uma vez, com o prazo [`READ_MS`]. [`Self::drop_reads`] a abandona no ar.
     ///
     /// # Errors
     ///
     /// O pedido não chegou ao servidor, ou a resposta não chegou no prazo: a frase.
     pub async fn send(&self, request: Request) -> Result<Response, String> {
-        self.send_within(request, READ_MS).await
+        let start = self.drops.get();
+        self.reading.set(self.reading.get() + 1);
+        let dropped = poll_fn(|cx| {
+            if self.drops.get() != start {
+                return Poll::Ready(());
+            }
+            let mut wakers = self.wakers.borrow_mut();
+            if !wakers.iter().any(|w| w.will_wake(cx.waker())) {
+                wakers.push(cx.waker().clone());
+            }
+            Poll::Pending
+        });
+        let sent = within(self.send_within(request, READ_MS), dropped).await;
+        self.reading.set(self.reading.get() - 1);
+        if self.reading.get() == 0 {
+            self.wakers.borrow_mut().clear();
+        }
+        sent.unwrap_or_else(|| Err(NO_CONNECTION.to_owned()))
+    }
+
+    /// Abandona as leituras no ar: a rede voltou, e a resposta delas pode não vir. Os gestos seguem. Quem lia recebe
+    /// [`NO_CONNECTION`], e a resposta atrasada não chega a ninguém.
+    pub fn drop_reads(&self) {
+        self.drops.set(self.drops.get().wrapping_add(1));
+        let wakers = self.wakers.take();
+        for w in wakers {
+            w.wake();
+        }
     }
 
     /// Manda um pedido, uma vez, e espera a resposta por até `ms` milissegundos. O servidor pode ter atendido o que passou

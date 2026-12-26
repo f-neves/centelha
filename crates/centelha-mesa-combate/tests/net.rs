@@ -1524,10 +1524,11 @@ impl World<'_> {
                         self.connects += 1;
                         queue.push_back(match self.joins.pop_front().unwrap_or(Ok(())) {
                             Ok(()) => Input::Joined,
-                            Err(why) => Input::Failed(why.to_owned()),
+                            Err(why) => Input::Refused(why.to_owned()),
                         });
                     }
-                    Output::RetryIn(_) => queue.push_back(Input::RetryDue),
+                    Output::RetryIn { n, .. } => queue.push_back(Input::RetryDue(n)),
+                    Output::Probe => {}
                     Output::StartPulse(_) => self.pulse = true,
                     Output::CatchUp => {
                         block_on(self.catcher.run(self.remote, self.screen));
@@ -1546,7 +1547,7 @@ fn the_missing_partition_then_the_second_try_works_and_the_pulse_stays_silent() 
     let r = remote(&b);
     let screen = Screen::open(&b);
     let mut w = World {
-        link: Link::new(),
+        link: Link::new(|| 0.0),
         joins: VecDeque::from([Err(
             "MissingPartition: Realtime was unable to find the expected messages partition",
         )]),
@@ -1589,7 +1590,7 @@ fn two_failures_fall_to_the_pulse_that_brings_the_events_and_the_channel_that_co
     let r = remote(&b);
     let screen = Screen::open(&b);
     let mut w = World {
-        link: Link::new(),
+        link: Link::new(|| 0.0),
         joins: VecDeque::from([Err("MissingPartition"), Err("MissingPartition")]),
         remote: &r,
         screen: &screen,
@@ -1600,7 +1601,7 @@ fn two_failures_fall_to_the_pulse_that_brings_the_events_and_the_channel_that_co
         connects: 0,
     };
     w.feed(Input::Start);
-    assert_eq!(w.link.state(), State::Pulse);
+    assert_eq!(w.link.state(), State::Refused);
     assert!(w.pulse);
     assert_eq!(
         w.notes.last(),
@@ -1633,7 +1634,7 @@ fn the_channel_that_drops_comes_back_asking_for_what_it_missed_without_repeating
     let r = remote(&b);
     let screen = Screen::open(&b);
     let mut w = World {
-        link: Link::new(),
+        link: Link::new(|| 0.0),
         joins: VecDeque::new(),
         remote: &r,
         screen: &screen,
