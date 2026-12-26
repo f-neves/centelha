@@ -15,7 +15,7 @@
 //
 // As falhas que a prova manda (`failNext`): `503` (o banco não respondeu), `401` (a sessão não vale), `network` (o
 // pedido nem chega) e `lost` (o servidor grava, e a resposta se perde). O canal segue um plano de entradas
-// (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`.
+// (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`; `ok-late` aceita 9 s depois do pedido.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -127,6 +127,22 @@ export async function rehearseDrops({ page, channel, change, problem }) {
   }
   if (!(await page.eval('window.p2Same === true'))) problem('a página recarregou');
   return told.join('; ');
+}
+
+/** Quantos `WebSocket` a página ainda segura, depois de o navegador recolher o que ninguém usa. */
+export async function heldSockets(page) {
+  const { result } = await page.send('Runtime.evaluate', { expression: 'WebSocket.prototype' });
+  let held = Infinity;
+  // a closure que se solta larga o socket, que só sai na passada seguinte
+  for (let i = 0; i < 6 && held > 1; i += 1) {
+    await page.send('HeapProfiler.collectGarbage');
+    await new Promise((ok) => setTimeout(ok, 200));
+    const { objects } = await page.send('Runtime.queryObjects', { prototypeObjectId: result.objectId });
+    const n = await page.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: 'function () { return this.length; }', returnByValue: true });
+    await page.send('Runtime.releaseObject', { objectId: objects.objectId });
+    held = n.result.value;
+  }
+  return held;
 }
 
 const installed = new WeakMap();
@@ -454,8 +470,9 @@ export function installFakeMesa(fakeAuth) {
       if (plan === 'unauthorized' || !fakeAuth.sessionOf(token)) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
       mine = m;
       m.sockets.add(socket);
-      socket.joined = true;
-      answer('ok', { postgres_changes: [] });
+      const accept = () => { if (socket.destroyed) return; socket.joined = true; answer('ok', { postgres_changes: [] }); };
+      if (plan === 'ok-late') setTimeout(accept, 9000);
+      else accept();
     };
     socket.on('data', (d) => { buf = wsRead(Buffer.concat([buf, d]), text, () => socket.end(), (p) => socket.write(Buffer.concat([Buffer.from([0x8a, p.length]), p]))); });
     const gone2 = () => { if (mine) mine.sockets.delete(socket); };

@@ -107,7 +107,8 @@ fn interval(ms: u32, f: Closure<dyn FnMut()>) -> Option<i32> {
             i32::try_from(ms).unwrap_or(i32::MAX),
         )
         .ok();
-    f.forget();
+    // o relógio parado larga a closure
+    drop(f.into_js_value());
     id
 }
 
@@ -152,6 +153,8 @@ struct Sock {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Joining,
+    /// O servidor aceitou a entrada, e corre a janela em que ainda pode recusá-la.
+    Accepted,
     Joined,
     Dead,
 }
@@ -269,6 +272,11 @@ impl<H: Host> Wire<H> {
             if let Some(id) = s.heartbeat.take() {
                 clear(id);
             }
+            // sem elas no socket, o navegador larga as closures, e elas largam o socket
+            s.ws.set_onopen(None);
+            s.ws.set_onmessage(None);
+            s.ws.set_onclose(None);
+            s.ws.set_onerror(None);
             let _ = s.ws.close();
         }
     }
@@ -338,8 +346,7 @@ impl<H: Host> Wire<H> {
                 sock.heartbeat.set(beat);
             })
         };
-        ws.set_onopen(Some(on_open.as_ref().unchecked_ref()));
-        on_open.forget();
+        ws.set_onopen(Some(on_open.into_js_value().unchecked_ref()));
 
         let on_message = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
@@ -349,22 +356,19 @@ impl<H: Host> Wire<H> {
                 }
             })
         };
-        ws.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-        on_message.forget();
+        ws.set_onmessage(Some(on_message.into_js_value().unchecked_ref()));
 
         let on_close = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
             Closure::<dyn FnMut(CloseEvent)>::new(move |_| net.lost(&sock))
         };
-        ws.set_onclose(Some(on_close.as_ref().unchecked_ref()));
-        on_close.forget();
+        ws.set_onclose(Some(on_close.into_js_value().unchecked_ref()));
 
         let on_error = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
             Closure::<dyn FnMut(Event)>::new(move |_| net.lost(&sock))
         };
-        ws.set_onerror(Some(on_error.as_ref().unchecked_ref()));
-        on_error.forget();
+        ws.set_onerror(Some(on_error.into_js_value().unchecked_ref()));
     }
 
     /// Esta entrada ainda é a de agora e ainda não acabou?
@@ -377,11 +381,16 @@ impl<H: Host> Wire<H> {
             return;
         }
         match read_frame(text, self.host.session().combat()) {
-            Frame::Reply { ok: true, r, .. } if r.as_deref() == Some(&*join_ref.to_string()) => {
+            Frame::Reply { ok: true, r, .. }
+                if sock.phase.get() == Phase::Joining
+                    && r.as_deref() == Some(&*join_ref.to_string()) =>
+            {
+                // o prazo da entrada acaba aqui
+                sock.phase.set(Phase::Accepted);
                 // a plataforma pode recusar logo depois do `ok` (a política, a partição): espera a janela
                 let (net, sock) = (Rc::clone(self), Rc::clone(sock));
                 after(JOIN_GRACE_MS, move || {
-                    if net.alive(&sock) && sock.phase.get() == Phase::Joining {
+                    if net.alive(&sock) && sock.phase.get() == Phase::Accepted {
                         sock.phase.set(Phase::Joined);
                         net.dispatch(Input::Joined);
                     }
