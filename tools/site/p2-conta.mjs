@@ -42,6 +42,9 @@
 //   entrar vencida recusada / renovada
 //                          a sessão vencida: o servidor recusa a renovação (a sessão sai do navegador e o
 //                          formulário aparece, R22) ou aceita (vale como quem já entrou);
+//   entrar vencida em outra aba
+//                          outra aba está com a vez de renovar: esta espera, e usa a sessão que ela guardou, sem
+//                          pedir nada;
 //   entrar sem configuração
 //                          sem os `<meta>` da configuração, o aviso aparece, o formulário fica escondido e a página
 //                          não baixa o pacote da conta nem pede nada ao servidor.
@@ -70,6 +73,7 @@ export const ACCOUNT_ENTRIES = [
   { rel: 'entrar/', part: null, viewer: 'entrar retorno' },
   { rel: 'entrar/', part: null, viewer: 'entrar vencida recusada' },
   { rel: 'entrar/', part: null, viewer: 'entrar vencida renovada' },
+  { rel: 'entrar/', part: null, viewer: 'entrar vencida em outra aba' },
   { rel: 'entrar/', part: null, viewer: 'entrar sem configuração' },
 ];
 
@@ -101,8 +105,9 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
   const callsTo = (path) => calls.filter((c) => c.path === path);
 
   // abre a página (com a sessão da entrada, se houver) numa aba que anota o que ela pede
-  const open = async (path, { header = false, ready = null } = {}) => {
+  const open = async (path, { header = false, ready = null, script = null } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
+    if (script) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: script });
     await watch(tab);
     if (header) await tab.send('Network.setExtraHTTPHeaders', { headers: { [NO_CONFIG_HEADER]: '1' } });
     const { page, hydrateMs } = await env.openWithIslands(env.contextId, ctx, url(path), tab);
@@ -502,6 +507,25 @@ export async function checkAccountPart(env, rel, ctx, viewer) {
       if (loggedHidden !== true || formHidden !== false) problem('a sessão que o servidor recusou devia levar ao formulário (R22)');
       if ((await stored(page)) !== null) problem('a sessão que o servidor recusou devia sair do navegador');
     }
+    return summary;
+  }
+
+  if (viewer === 'entrar vencida em outra aba') {
+    const user = fakeUser('Ana', 'ana@exemplo.invalid');
+    ctx.session = { scenario: fakeAuth.register({ refresh: 'aceita', user }), kind: 'vencida' };
+    const other = fakeAuth.register({ user });
+    // a vez é tomada antes do pacote; solta quando a página já espera por ela, com a sessão da outra aba guardada
+    const script = `navigator.locks.request(${JSON.stringify(`lock:${key}`)}, async () => {
+      while (!(await navigator.locks.query()).pending.some((l) => l.name === ${JSON.stringify(`lock:${key}`)})) await new Promise((r) => setTimeout(r, 20));
+      window.p2Waited = true;
+      localStorage.setItem(${JSON.stringify(key)}, JSON.stringify({ access_token: ${JSON.stringify(other.access)}, token_type: 'bearer', expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: ${JSON.stringify(other.refreshToken)}, user: ${JSON.stringify(user)} }));
+    });`;
+    const { page, hydrateMs } = await open(rel, { ready: READY, script });
+    summary = `ilhas em ${hydrateMs} ms`;
+    if (!(await ev(page, 'window.p2Waited === true'))) problem('a página não esperou a vez de renovar');
+    if (callsTo('/auth/v1/token').length !== 0) problem(`com a sessão renovada pela outra aba, saíram ${callsTo('/auth/v1/token').length} renovação(ões)`);
+    if (await ev(page, "document.getElementById('entrar-logado').hidden")) problem('a sessão que a outra aba guardou devia valer como quem já entrou');
+    if (JSON.parse(await stored(page))?.access_token !== other.access) problem('a sessão da outra aba devia continuar guardada');
     return summary;
   }
 

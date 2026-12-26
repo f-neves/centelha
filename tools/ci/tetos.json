@@ -52,9 +52,9 @@
     },
     {
       "arquivo": "pkg/centelha_preferencias_bg.wasm",
-      "base": 125230,
-      "teto": 128000,
-      "motivo": "Pacote novo de configuracoes/ (tarefa 105), só essa página o baixa. Base pela medida do CI do PR 333 depois das correções da tarefa 121 (125.230 B, execução 48862457887); teto de 128.000 B: a base mais 2% (127.735 B), arredondado ao milhar seguinte (tarefa 123)."
+      "base": 128005,
+      "teto": 131000,
+      "motivo": "Atualização de 26/12/2026 (PR 578): a renovação da sessão uma por vez entre as abas, com prazo e com a conferência da conta, +1.815 B sobre os 126.190 B do main no PR 577. 128.005 B com gzip -9, medida do CI do run 52016903249 em 7a991897. Teto de 131.000 B: a base mais 2% (130.566 B), arredondado ao milhar seguinte. Anterior: pacote novo de configuracoes/ (tarefa 105), só essa página o baixa. Base pela medida do CI do PR 333 depois das correções da tarefa 121 (125.230 B, execução 48862457887); teto de 128.000 B: a base mais 2% (127.735 B), arredondado ao milhar seguinte (tarefa 123)."
     },
     {
       "arquivo": "pkg/centelha_ficha_card_bg.wasm",
