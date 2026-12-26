@@ -109,11 +109,16 @@ impl Transport for Server {
 }
 
 pub(crate) fn session(s: &Server, logged: bool) -> Session<Server, MemoryStorage> {
+    session_until(s, logged.then_some(4_102_444_800))
+}
+
+/// A sessão guardada que vence em `until` (em segundos), ou nenhuma.
+pub(crate) fn session_until(s: &Server, until: Option<u64>) -> Session<Server, MemoryStorage> {
     let storage = MemoryStorage::new();
-    if logged {
+    if let Some(until) = until {
         storage.set(
             &storage_key(&Config::new(URL, ANON)),
-            r#"{"access_token":"tok","refresh_token":"r","expires_at":4102444800,"token_type":"bearer","user":{"id":"u1"}}"#,
+            &json!({"access_token": "tok", "refresh_token": "r", "expires_at": until, "token_type": "bearer", "user": {"id": "u1"}}).to_string(),
         );
     }
     Session::new(URL, ANON, COMBAT, s.clone(), storage, || 1_800_000_000_000).unwrap()

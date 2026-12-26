@@ -34,7 +34,8 @@ use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcom
 use centelha_mesa_rede::channel::{Input, Link, Output, State};
 use centelha_mesa_rede::session::{NO_CONNECTION, RETRY_WAIT_MS, SESSION_OVER};
 use centelha_supabase::{
-    Config, Error, MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
+    Config, Error, MemoryStorage, RENEW_MS, Request, Response, SessionStorage, Transport,
+    storage_key,
 };
 use serde_json::Value;
 
@@ -171,6 +172,7 @@ enum Auth {
     Renews,
     Refuses,
     Down,
+    Hangs,
 }
 
 #[derive(Clone)]
@@ -298,7 +300,7 @@ impl FakeDatabase {
         if req.url.contains("/auth/v1/token") {
             let mode = self.0.borrow().auth;
             return match mode {
-                Auth::Down => Err(Error::transport("Failed to fetch")),
+                Auth::Down | Auth::Hangs => Err(Error::transport("Failed to fetch")),
                 Auth::Refuses => status(
                     400,
                     r#"{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"#,
@@ -458,8 +460,14 @@ impl FakeDatabase {
 
 impl Transport for FakeDatabase {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>> {
+        let hangs = request.url.contains("/auth/v1/token") && self.0.borrow().auth == Auth::Hangs;
         let r = self.handle(request);
-        async move { r }
+        async move {
+            if hangs {
+                std::future::pending::<()>().await;
+            }
+            r
+        }
     }
 
     // a espera só conta quando corre: a do prazo de um pedido que respondeu nem começa
@@ -830,6 +838,25 @@ fn the_session_that_expired_is_renewed_and_when_it_cannot_be_the_reason_is_said(
         NO_CONNECTION
     );
     assert_eq!(b.function_calls().len(), calls, "sem token, nada saiu");
+}
+
+/// A renovação que nunca responde solta a conferência no prazo dela, e a seguinte traz o que faltava.
+#[test]
+fn the_check_that_waits_for_a_hung_renewal_is_let_go() {
+    let b = with_four_events();
+    let screen = Screen::open(&b);
+    b.external(&hide(), &uuid(5));
+    b.0.borrow_mut().auth = Auth::Hangs;
+    let r = remote_with(&b, "token-velho", 1_000);
+    let catcher = Catcher::new();
+    assert_eq!(
+        block_on(catcher.run(&r, &screen)),
+        Outcome::Offline(NO_CONNECTION.to_owned())
+    );
+    assert_eq!(b.0.borrow().slept, [RENEW_MS]);
+    b.0.borrow_mut().auth = Auth::Renews;
+    assert_eq!(block_on(catcher.run(&r, &screen)), Outcome::Applied(1));
+    assert_eq!(screen.seq(), 5);
 }
 
 /// A tela que ainda não abriu: não conhece evento nenhum e não deve receber nenhum.

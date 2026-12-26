@@ -19,9 +19,11 @@ use centelha_grid_view::unread::OLD_PAGE;
 use centelha_mesa_jogador::follow::{Follower, Outcome, read_news};
 use centelha_mesa_jogador::open::open;
 use centelha_mesa_rede::session::{NO_CONNECTION, READ_MS, SESSION_OVER, TOO_LATE};
-use centelha_supabase::MemoryStorage;
+use centelha_supabase::{MemoryStorage, RENEW_MS};
 use serde_json::{Value, json};
-use server::{CANARY, COMBAT, Reply, Server, URL, block_on, fixture, ok, opened, session};
+use server::{
+    CANARY, COMBAT, Reply, Server, URL, block_on, fixture, ok, opened, session, session_until,
+};
 
 type Follow = Follower<Server, MemoryStorage>;
 
@@ -340,6 +342,23 @@ fn the_read_that_never_answers_has_a_deadline() {
     assert_eq!(catch_up(&f), Outcome::Failed(TOO_LATE.to_owned()));
     assert_eq!(*s.waits.borrow(), [READ_MS]);
     answer(&s, &[ok(&page(&[batch("45", 13)]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(hash(&f), hash_of("45"));
+}
+
+/// A renovação do token que nunca responde solta a conferência no prazo dela, e a seguinte traz o que faltava.
+#[test]
+fn the_check_that_waits_for_a_hung_renewal_is_let_go() {
+    let s = Server::default();
+    s.replies.borrow_mut().push_back(ok(&opened("44")));
+    let keeper = block_on(open(&session(&s, true))).unwrap();
+    let f = Follower::new(session_until(&s, Some(1_000)), keeper);
+    f.take();
+    s.hangs.set(1);
+    assert_eq!(catch_up(&f), Outcome::Failed(NO_CONNECTION.to_owned()));
+    assert_eq!(s.waits.borrow().last(), Some(&RENEW_MS));
+    let renewed = json!({"access_token": "tok2", "refresh_token": "r2", "expires_in": 3600, "expires_at": 4_102_444_800_u64, "token_type": "bearer", "user": {"id": "u1"}});
+    answer(&s, &[ok(&renewed), ok(&page(&[batch("45", 13)]))]);
     assert_eq!(catch_up(&f), Outcome::Fine);
     assert_eq!(hash(&f), hash_of("45"));
 }
