@@ -11,7 +11,7 @@
 
 use centelha_grid_view::fita;
 use centelha_grid_view::ids::mesa as ids;
-use centelha_grid_view::mesa::step_log;
+use centelha_grid_view::mesa::{ALLY_TELLS, step_log};
 use leptos::prelude::*;
 use leptos::serde_json::json;
 
@@ -286,6 +286,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-grupo" role="group" aria-label="Aliado do grupo">
                         <button type="button" class="btn" id=ids::ALLY>"Aliar"</button>
                         <label><input type="checkbox" id=ids::ALLY_INTENTS/>" o grupo vê as intenções"</label>
+                        <span class="grid-tick-n" id=ids::ALLY_TELLS role="status" hidden>{ALLY_TELLS}</span>
                         <button type="button" class="btn" id=ids::UNALLY>"Desaliar"</button>
                     </span>
                     <button type="button" class="btn" id=ids::NOTE_OPEN aria-expanded="false" aria-controls=ids::NOTE_PANEL disabled>"Nome e anotação"</button>
@@ -339,6 +340,12 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
             </div>
         </dialog>
+        <section class="mesa-peca" id=ids::OWN_PANEL aria-labelledby="mesa-peca-titulo" hidden>
+            <h2 id="mesa-peca-titulo">"A peça escolhida"</h2>
+            <p class="muted">"Só você vê este quadro."</p>
+            <dl id=ids::OWN_LIST></dl>
+        </section>
+        <p class="muted mesa-rede" id=ids::OWN_FAILED role="status" hidden>"Não deu para ler os nomes e os números das peças. A tela tenta de novo quando você escolher outra."</p>
         <ActionPanel actions=actions/>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>

@@ -1294,7 +1294,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const wantTick = [
       { t: 'Tick 2 fechado: 2 peça(s) andaram.', porCausa: false, aviso: false },
       { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (365, 300).', porCausa: true, aviso: false },
-      { t: `Aviso: a peça 1 esbarrou em Peça 8 · escondida: ${eight}`, porCausa: false, aviso: true },
+      { t: `Aviso: a peça 1 esbarrou em Peça 8 · ${PLACED_NAME} · escondida: ${eight}`, porCausa: false, aviso: true },
       { t: 'Segue com a ordem: peça 1.', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com o esbarrão: ${JSON.stringify(rows)}`);
@@ -1409,6 +1409,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await panelIs(page, 'fechado pelo botão', { aberto: false, botao: 'false' });
     if ((await ev(page, STATE)).intencoes.length !== before) problem('desistir mandou um pedido');
     if ((await asked()) !== 1) problem(`o bestiário foi pedido ${await asked()} vezes`);
+    // o quadro da peça escolhida, debaixo do tabuleiro: abrir não tira o tabuleiro do lugar
+    const sheetOf = () => ev(page, "(() => { const p = document.getElementById('mesa-peca'); return p.hidden ? null : Object.fromEntries([...p.querySelectorAll('dt')].map((e) => [e.textContent, e.nextElementSibling.textContent])); })()");
+    const where = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].join(); })()");
+    await away(page);
+    const still = await where();
+    if ((await sheetOf()) !== null) problem('o quadro aparece sem peça escolhida');
+    if (!(await choose(page, wolf.id))) return '';
+    if ((await where()) !== still) problem('escolher a peça tirou o tabuleiro do lugar');
+    const shown = await sheetOf();
+    const want = { 'De onde veio': 'bestiário', 'O grupo vê': 'nenhum nome', 'Anda por Tick': '7,00 m no passo de batalha, 10,00 m no arranque e 16,00 m na corrida', Altura: '0,84 m', Alcance: '0,47 m', Ataques: 'Mordida (0,47 m)' };
+    if (JSON.stringify(shown) !== JSON.stringify(want)) problem(`o quadro do lobo: ${JSON.stringify(shown)}`);
+    const said3 = await ev(page, "document.getElementById('mesa-escolhida').textContent");
+    if (said3 !== `Escolhida: Peça ${wolf.id} · Lobo · escondida.`) problem(`o rótulo do lobo: ${JSON.stringify(said3)}`);
+    // o aviso de aliar com as intenções, só com a caixa marcada
+    const warns = () => ev(page, "!document.getElementById('mesa-aliar-aviso').hidden");
+    if (await warns()) problem('o aviso das intenções aparece com a caixa vazia');
+    await ev(page, "document.getElementById('mesa-aliar-intencoes').click()");
+    if (!(await warns())) problem('o aviso das intenções não aparece com a caixa marcada');
+    await ev(page, "document.getElementById('mesa-aliar-intencoes').click()");
+    await away(page);
     // no telefone, nada do painel passa da tela, de onde quer que a peça venha, nem a linha do clique armado com nome comprido
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
     await press(page, 'mesa-por');
@@ -2089,8 +2109,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const shown = await ev(player, "document.documentElement.outerHTML + (window.centelhaMesa ? window.centelhaMesa.estado() : '')");
     if (shown.includes(CANARY) || shown.includes('esbarrou em')) problem('a página do jogador mostra a anotação');
     // nem perguntando direto ao servidor, com o token dele
-    const asked = await ev(player, `(async () => { const m = (n) => document.querySelector('meta[name="' + n + '"]').content; const headers = { Authorization: 'Bearer ${ctx.session.scenario.access}', apikey: m('centelha-supabase-anon'), 'Content-Type': 'application/json' }; const out = []; for (const [n, a] of [['grid_anotacoes_do_mestre', {}], ['grid_eventos_com_avisos', { p_seq: 0, p_limite: 200 }]]) { const r = await fetch(m('centelha-supabase-url') + '/rest/v1/rpc/' + n, { method: 'POST', headers, body: JSON.stringify({ p_combate: '${NET_ID}', ...a }) }); out.push([r.status, await r.text()]); } return out; })()`);
-    if (asked.length !== 2 || asked.some(([st, body]) => st !== 500 || !body.includes('P0002') || body.includes(CANARY))) problem(`o servidor respondeu ao jogador: ${JSON.stringify(asked)}`);
+    const asked = await ev(player, `(async () => { const m = (n) => document.querySelector('meta[name="' + n + '"]').content; const headers = { Authorization: 'Bearer ${ctx.session.scenario.access}', apikey: m('centelha-supabase-anon'), 'Content-Type': 'application/json' }; const out = []; for (const [n, a] of [['grid_anotacoes_do_mestre', {}], ['grid_pecas_do_mestre', {}], ['grid_eventos_com_avisos', { p_seq: 0, p_limite: 200 }]]) { const r = await fetch(m('centelha-supabase-url') + '/rest/v1/rpc/' + n, { method: 'POST', headers, body: JSON.stringify({ p_combate: '${NET_ID}', ...a }) }); out.push([r.status, await r.text()]); } return out; })()`);
+    if (asked.length !== 3 || asked.some(([st, body]) => st !== 500 || !body.includes('P0002') || body.includes(CANARY))) problem(`o servidor respondeu ao jogador: ${JSON.stringify(asked)}`);
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     return `${out.length} pedidos de gravar, evento ${s.seq}`;
   }
@@ -2154,6 +2174,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(labels) !== JSON.stringify(['escolha', 'Ficha de Ana · Ana · aprovado', 'Ficha de Beto · aprovado', 'Arqueiro · vaga · aprovado'])) problem(`as fichas: ${JSON.stringify(labels)}`);
     // a resposta se perde: o mesmo pedido de novo, com o mesmo id, e uma peça só
     mock.failNext('lost');
+    mock.failOwn(1);
     await place(page, { side: 1, owner: null, hidden: false }, spot);
     if (!(await until(page, `${STATE}.hash === ${JSON.stringify(hashAt(4))}`, 15000))) problem('a peça não entrou');
     await settle(page);
@@ -2163,6 +2184,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.calls.length || mock.problems.length) problem(`saiu intenção, ou o servidor estranhou: ${mock.calls.length}, ${JSON.stringify(mock.problems)}`);
     if (JSON.stringify(s.registro.slice(-2)) !== JSON.stringify(['A peça 3 é Peça da prova. Só você vê este nome.', 'A ficha não diz a altura; entrou 1,70 m.'])) problem(`o registro: ${JSON.stringify(s.registro.slice(-3))}`);
     if (s.pecas.length !== 3 || s.seq !== mock.seq) problem(`a tela tem ${s.pecas.length} peças, no evento ${s.seq}`);
+    // a peça que entrou faz a tela ler a lista de novo. A leitura falha: a tela diz, e a próxima escolha a repete
+    if (!(await until(page, "!document.getElementById('mesa-peca-falhou').hidden", 5000))) problem('a leitura que falhou não aparece');
+    if (mock.ownReads !== 2) problem(`a lista das peças foi lida ${mock.ownReads} vezes, e não 2`);
+    await away(page);
+    if (!(await choose(page, 3))) return '';
+    if (!(await until(page, `document.getElementById('mesa-escolhida').textContent === 'Escolhida: Peça 3 · ${PLACED_NAME}.' && !document.getElementById('mesa-peca').hidden && document.getElementById('mesa-peca-falhou').hidden`, 5000))) problem(`o nome da peça posta: ${JSON.stringify(await ev(page, "document.getElementById('mesa-escolhida').textContent"))}`);
+    if (mock.ownReads !== 3) problem(`depois da falha, a lista foi lida ${mock.ownReads} vezes, e não 3`);
+    // o nome que só o Mestre vê não fica guardado no navegador
+    if ((await ev(page, 'JSON.stringify([{ ...localStorage }, { ...sessionStorage }])')).includes(PLACED_NAME)) problem('o nome do Mestre ficou guardado no navegador');
     await away(page);
     return `${mock.placeCalls.length} pedidos`;
   }

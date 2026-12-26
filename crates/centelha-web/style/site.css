@@ -3742,6 +3742,10 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-por input[type=number] { width: 4.5rem; }
 #mesa-por-alcance { width: 7rem; }
 #mesa-por-achadas { width: 100%; }
+.mesa-peca[hidden] { display: none; }
+.mesa-peca dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0 0 .6rem; font-size: .9rem; }
+.mesa-peca dt { font-weight: 600; }
+.mesa-peca dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .mesa-por-linha { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
 /* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }

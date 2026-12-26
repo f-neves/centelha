@@ -1,6 +1,6 @@
 // O servidor de mentira da rede da mesa do Mestre (tarefa 136), para a Prova 2 de `mesa/combate/?id=` sem
 // `&fixture=`: a função `mesa-intencao` (as intenções e a anotação do Mestre), as leituras do banco (`grid_visao_atual`,
-// `grid_eventos_com_avisos`, `grid_anotacoes_do_mestre` e o mapa em `grid_mapa`) e o canal de tempo real (o WebSocket do Realtime, protocolo Phoenix), tudo em `http://127.0.0.1`, nas
+// `grid_eventos_com_avisos`, `grid_anotacoes_do_mestre`, `grid_pecas_do_mestre` e o mapa em `grid_mapa`) e o canal de tempo real (o WebSocket do Realtime, protocolo Phoenix), tudo em `http://127.0.0.1`, nas
 // rotas do servidor de contas falso (`startFakeAuth`). Nada sai da máquina e nenhuma conta é de verdade.
 //
 // O servidor não tem o motor: responde pelo roteiro das fixtures da mesa do motor (`cenario/NN-*.json`). Cada
@@ -137,6 +137,10 @@ export function installFakeMesa(fakeAuth) {
     people: [],
     noteCalls: [],
     noteReads: 0,
+    /** As linhas das peças postas pelo painel, com o evento que pôs cada uma, quantas vezes se leram, e as próximas falhas. */
+    own: [],
+    ownReads: 0,
+    ownFaults: 0,
     noteFaults: [],
     noticesDown: false,
     frames: [],
@@ -237,6 +241,7 @@ export function installFakeMesa(fakeAuth) {
       m.cursor = at + 1;
       out = { ...reply(STEPS[at]), peca: { peca: ask.peca, nome: ask.nome, origem: 'improvisada', ficha: null, criatura: null, numeros: { altura: 170, avisos: [{ codigo: 'altura_padrao' }] } } };
       m.answered.set(id, out);
+      if (out.eventos) m.own.push({ row: out.peca, seq: out.eventos[0].seq });
       if (apply(m, STEPS[at]) && !m.quiet) emit(m);
     }
     if (fault === 'lost') return { truncated: true };
@@ -321,6 +326,16 @@ export function installFakeMesa(fakeAuth) {
     if (bad) return bad;
     m.noteReads += 1;
     return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
+  }, FIRST);
+
+  // as peças do painel; o desfazer do pôr apaga a linha
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_pecas_do_mestre', ({ entry, session }) => {
+    const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
+    if (bad) return bad;
+    m.ownReads += 1;
+    if (m.ownFaults > 0) { m.ownFaults -= 1; return { status: 500, json: { message: 'p2' } }; }
+    const undone = new Set(m.log.map((t) => JSON.parse(t)).filter((e) => e.tipo === 'desfeito').map((e) => e.evento));
+    return { status: 200, raw: pgJson(m.own.filter((o) => !undone.has(o.seq)).map((o) => o.row)), type: 'application/json' };
   }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_visao_atual', ({ entry, session }) => {
@@ -416,6 +431,9 @@ export function installFakeMesa(fakeAuth) {
         get hash() { return m.hash; },
         get calls() { return m.calls; },
         get placeCalls() { return m.placeCalls; },
+        get ownReads() { return m.ownReads; },
+        /** As próximas `n` leituras das peças falham. */
+        failOwn: (n) => { m.ownFaults = n; },
         get reads() { return m.reads; },
         get joins() { return m.joins; },
         get beats() { return m.beats; },

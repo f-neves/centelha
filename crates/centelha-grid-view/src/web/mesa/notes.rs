@@ -190,7 +190,11 @@ impl Mesa {
     }
 
     pub(super) fn ask(&mut self, what: Aside) {
-        let turn = self.notes.turn;
+        let turn = if what == Aside::Own {
+            self.own.asked()
+        } else {
+            self.notes.turn
+        };
         let pending = self.transport.aside(what.clone());
         spawn_local(async move {
             let got = pending.await;
@@ -230,6 +234,7 @@ impl Mesa {
                 }
             }
             Aside::Sheets => self.sheets_came(got.ok().as_deref()),
+            Aside::Own => self.own_came(got.ok().as_deref(), turn),
             _ if old => return,
             Aside::Names => {
                 if let Some(list) = got.ok().and_then(|t| m::read_notes(&t)) {
@@ -249,7 +254,7 @@ impl Mesa {
     }
 
     /// Os rótulos mudaram: os do tabuleiro e os dos painéis.
-    fn relabel(&mut self) {
+    pub(super) fn relabel(&mut self) {
         for (id, p) in self.stage.ids.iter().zip(&mut self.stage.scene.pieces) {
             p.name = self.table.full_label(*id);
         }

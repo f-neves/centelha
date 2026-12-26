@@ -13,7 +13,7 @@ use serde_json::Value;
 
 use super::request::{
     Opened, accounts_request, end_request, events_request, intention_request, looks_request,
-    map_request, name_request, names_list, note_request, notes_request, open_request,
+    map_request, name_request, names_list, note_request, notes_request, open_request, own_request,
     placing_request, players_list, players_request, read_answer, read_end, read_map, read_opened,
     read_page, read_placing, sheets_list, sheets_request,
 };
@@ -203,6 +203,7 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         let write = |r| s.ask(r, read_answer, uncertain);
         match what {
             Aside::Notes => ask(notes_request(ep, &token, combat)).await,
+            Aside::Own => ask(own_request(ep, &token, combat)).await,
             Aside::Note(piece, text) => write(note_request(ep, &token, combat, piece, &text)).await,
             Aside::Names => {
                 let looks = ask(looks_request(ep, &token, combat)).await?;

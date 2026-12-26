@@ -181,7 +181,13 @@ pub mod ids {
         /// Aliar o NPC (com as intenções à vista do grupo ou não) e desaliar.
         pub const ALLY: &str = "mesa-aliar";
         pub const ALLY_INTENTS: &str = "mesa-aliar-intencoes";
+        /// O que o grupo passa a saber da aliada com as intenções à mostra.
+        pub const ALLY_TELLS: &str = "mesa-aliar-aviso";
         pub const UNALLY: &str = "mesa-desaliar";
+        /// O quadro da peça escolhida, debaixo do tabuleiro: ele, as linhas dele, e o aviso de que não se leu.
+        pub const OWN_PANEL: &str = "mesa-peca";
+        pub const OWN_LIST: &str = "mesa-peca-linhas";
+        pub const OWN_FAILED: &str = "mesa-peca-falhou";
         pub const INITIATIVE: &str = "mesa-iniciativa";
         pub const INITIATIVE_LIST: &str = "mesa-iniciativa-lista";
         pub const TICK: &str = "mesa-tick";
