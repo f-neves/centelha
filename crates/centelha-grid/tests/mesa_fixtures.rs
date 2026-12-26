@@ -279,6 +279,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 },
             },
         ),
+        ("restaurado".into(), EventKind::Restored { seq: 18 }),
     ]
 }
 
@@ -413,6 +414,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
                 until: Some(20),
             },
         ),
+        ("restaurar".into(), Intent::Restore { seq: 17 }),
         (
             "esconder".into(),
             Intent::Hide {
@@ -1342,6 +1344,13 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             0,
             "pede_historico",
         ),
+        (
+            "restaurar-pela-intencao",
+            "mestre",
+            r#"{"v":1,"tipo":"restaurar","evento":4}"#.into(),
+            0,
+            "pede_historico",
+        ),
         // as grafias que a versão 1 recusa (ADR 0017, item 5)
         (
             "menos-zero",
@@ -1418,7 +1427,7 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
     // com o `ate` no próprio evento, a resposta é a de sem ele
     let ask = |it: &str| wire::undo_by_intent(&s.snapshots[from], &s.map_json, "mestre", &log, it);
     assert_eq!(ask(&undo_until(tick)), ask(&undo_tick));
-    let undo_cases: [(&str, &str, &str, &str); 7] = [
+    let undo_cases: [(&str, &str, &str, &str); 10] = [
         (
             "desfazer-outra-intencao",
             "mestre",
@@ -1454,6 +1463,25 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "desfazer-ate-nulo",
             "mestre",
             r#"{"v":1,"tipo":"desfazer","evento":1,"ate":null}"#,
+            "json_invalido",
+        ),
+        // o `restaurar` entra pela mesma chamada
+        (
+            "restaurar-sem-nada-desfeito",
+            "mestre",
+            r#"{"v":1,"tipo":"restaurar","evento":1}"#,
+            "nada_a_refazer",
+        ),
+        (
+            "restaurar-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"restaurar","evento":1}"#,
+            "so_mestre",
+        ),
+        (
+            "restaurar-com-ate",
+            "mestre",
+            r#"{"v":1,"tipo":"restaurar","evento":1,"ate":1}"#,
             "json_invalido",
         ),
     ];
