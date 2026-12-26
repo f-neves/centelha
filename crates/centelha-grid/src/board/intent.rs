@@ -404,7 +404,7 @@ pub enum EventKind {
         more: TickMore,
     },
     /// `completada`: a peça fez já, sem o Tick andar, o que tinha por fazer. A ordem dela acaba, e a ação em curso conta
-    /// como feita ([`Clock::finish`]). Vêm depois os `esbarrou`. É do Mestre: o jogador só recebe a vista nova.
+    /// como feita (`Clock::finish`). Vêm depois os `esbarrou`. É do Mestre: o jogador só recebe a vista nova.
     Completed {
         /// A peça.
         piece: u32,
@@ -2415,7 +2415,7 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
 /// - A ordem de movimento anda inteira de uma vez ([`resolve_whole`]), com os muros, as portas, o chão e as peças de
 ///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo de um Tick,
 ///   e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
-/// - A ação em curso conta como feita, e a peça fica livre no Tick de agora ([`Clock::finish`]).
+/// - A ação em curso conta como feita, e a peça fica livre no Tick de agora (`Clock::finish`).
 /// - A porta, a da ação ou a da ordem de usar, muda já ([`used`]).
 ///
 /// A ordem de parar não é o que completar, e fica: ela acaba com o Tick, como sempre.
