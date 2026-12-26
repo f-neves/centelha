@@ -179,6 +179,10 @@ impl Host for Master {
         closing
     }
 
+    fn closed(&self) -> bool {
+        self.remote.closed()
+    }
+
     fn note(&self, text: Option<&'static str>) {
         screen::net_note(text);
     }

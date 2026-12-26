@@ -378,6 +378,70 @@ fn the_reference_covers_every_branch() {
     }
 }
 
+/// A renovação de uma sessão vencida: o que ela deu e quantos pedidos fez até agora.
+fn renew(auth: &Auth<Shared>, client: &Client<Script>, now_ms: i64) -> (Option<NoSession>, usize) {
+    let out = block_on(auth.session(client, now_ms));
+    (out.err(), client.transport().requests.borrow().len())
+}
+
+#[test]
+fn the_network_back_forgets_only_the_failure_of_the_network() {
+    const NOW: i64 = 1_800_000_000_000;
+    let good = json!({"status": 200, "json": {"access_token": "novo", "refresh_token": "r2", "expires_in": 3600, "token_type": "bearer", "user": {"id": "u1"}}});
+    // a falha, o motivo, e se a volta da rede a esquece
+    for (fault, why, forgets) in [
+        (json!({"network": true}), NoSession::Unreachable, true),
+        (
+            json!({"status": 503, "json": {}}),
+            NoSession::Unreachable,
+            false,
+        ),
+        (
+            json!({"status": 429, "json": {"msg": "devagar"}}),
+            NoSession::Refused,
+            false,
+        ),
+        (
+            json!({"status": 400, "json": {"msg": "não"}}),
+            NoSession::Refused,
+            false,
+        ),
+        (
+            json!({"status": 401, "json": {"msg": "não"}}),
+            NoSession::Refused,
+            false,
+        ),
+    ] {
+        let storage = Shared(Rc::new(MemoryStorage::new()));
+        let old = r#"{"access_token":"velho","refresh_token":"r1","expires_at":1799999000,"token_type":"bearer","user":{"id":"u1"}}"#;
+        storage.set(KEY, old);
+        let client = Client::new(
+            Config::new(URL, ANON),
+            Script {
+                responses: RefCell::new(VecDeque::from([fault.clone(), good.clone()])),
+                requests: RefCell::default(),
+                during: RefCell::default(),
+                storage: storage.clone(),
+            },
+        );
+        let auth = Auth::new(storage.clone());
+        assert_eq!(renew(&auth, &client, NOW), (Some(why), 1), "{fault}");
+        // a recusa apaga a sessão vencida: posta de volta, mostra que o bloqueio ainda está lá
+        storage.set(KEY, old);
+        assert_eq!(renew(&auth, &client, NOW + 1_000).1, 1, "{fault}");
+        auth.network_back();
+        let (left, asked) = renew(&auth, &client, NOW + 2_000);
+        assert_eq!(
+            (left.is_none(), asked),
+            (forgets, 1 + usize::from(forgets)),
+            "{fault}"
+        );
+        if !forgets {
+            assert_eq!(renew(&auth, &client, NOW + 60_000), (None, 2), "{fault}");
+        }
+    }
+}
+
 #[test]
 fn no_secret_is_printed() {
     let storage = Shared(Rc::new(MemoryStorage::new()));
