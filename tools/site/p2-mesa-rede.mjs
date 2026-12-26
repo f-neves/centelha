@@ -122,6 +122,9 @@ export function installFakeMesa(fakeAuth) {
     placeCalls: [],
     reads: [],
     joins: [],
+    // a rede cortada: o canal cai, e nenhuma entrada chega. `tries`: quantas não chegaram
+    cut: false,
+    tries: 0,
     beats: 0,
     mute: false,
     quiet: false,
@@ -388,6 +391,7 @@ export function installFakeMesa(fakeAuth) {
       if (f.event !== 'phx_join') return;
       const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
       if (!m) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
+      if (m.cut) { m.tries += 1; socket.destroy(); return; }
       const plan = m.plan.shift() ?? 'ok';
       const token = f.payload?.access_token;
       m.joins.push({ topic: f.topic, token, plan, private: f.payload?.config?.private === true });
@@ -414,6 +418,11 @@ export function installFakeMesa(fakeAuth) {
     socket.on('error', gone2);
   });
 
+  const cut = (m, on) => {
+    m.cut = on;
+    if (on) { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); }
+  };
+
   const control = {
     /** Só o canal do combate `id`, para a página do jogador (as respostas do banco são de quem chama). */
     channel: (id) => {
@@ -423,6 +432,8 @@ export function installFakeMesa(fakeAuth) {
         get joins() { return m.joins; },
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
         planJoins: (...kinds) => m.plan.push(...kinds),
+        cut: (on) => cut(m, on),
+        get tries() { return m.tries; },
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         send: (event, payload) => { const frame = JSON.stringify({ topic: topicOf(id), event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
       };
@@ -491,6 +502,9 @@ export function installFakeMesa(fakeAuth) {
         close: (closed, { quiet = false } = {}) => { m.closed = closed; if (quiet) m.closings = (m.closings ?? 0) + 1; else sayClosed(m); },
         /** Com `on`, o que entra no histórico não avisa o canal (o que o Mestre faz longe da vista dos jogadores). */
         quiet: (on) => { m.quiet = on; },
+        /** Corta a rede do canal, ou a devolve. */
+        cut: (on) => cut(m, on),
+        get tries() { return m.tries; },
         /** O servidor derruba os sockets do canal. */
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         /** O roteiro segue do passo `n`. */

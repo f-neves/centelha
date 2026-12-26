@@ -10,17 +10,23 @@ use serde_json::{Value, json};
 
 /// De quanto em quanto tempo a tela confere os eventos quando não há canal, em milissegundos.
 pub const PULSE_MS: u32 = 30_000;
-/// A espera antes da segunda tentativa de entrar, em milissegundos.
+/// A espera antes da segunda tentativa de entrar, depois de uma recusa do servidor, em milissegundos.
 pub const RETRY_MS: u32 = 2_000;
-/// A espera antes de reentrar num canal que caiu, em milissegundos.
-pub const RECONNECT_MS: u32 = 1_000;
+/// As esperas depois de cada falha seguida da rede, em milissegundos. A última se repete, sem fim.
+pub const WAITS_MS: [u32; 7] = [1_000, 2_000, 3_000, 5_000, 8_000, 15_000, PULSE_MS];
+/// Quanto da espera a sorte pode tirar, em centésimos: a mesa inteira cai junto, e não deve voltar no mesmo instante.
+const SPREAD: u32 = 30;
 /// De quanto em quanto tempo o socket manda o sinal de vida, em milissegundos.
 pub const HEARTBEAT_MS: u32 = 25_000;
 /// Depois da resposta `ok` à entrada, quanto se espera um erro de sistema antes de dar a entrada por boa.
 pub const JOIN_GRACE_MS: u32 = 1_500;
-/// Quanto se espera a resposta à entrada, em milissegundos.
+/// Quanto se espera o socket abrir e a entrada responder, e, antes disso, o token, em milissegundos.
 pub const JOIN_TIMEOUT_MS: u32 = 10_000;
-/// No pulso, a cada tantos pulsos a tela tenta entrar no canal de novo.
+/// Quanto se espera a resposta ao sinal de vida, em milissegundos: a rede que some sem fechar o socket não avisa.
+pub const BEAT_WAIT_MS: u32 = 8_000;
+/// O mesmo, para o sinal mandado quando a rede volta ou a aba reaparece, em milissegundos.
+pub const PROBE_WAIT_MS: u32 = 4_000;
+/// Depois de recusada, a cada tantos pulsos a tela tenta entrar no canal de novo.
 pub const REJOIN_EVERY: u32 = 10;
 /// O aviso discreto do pulso.
 pub const NO_REALTIME: &str = "Sem tempo real: a mesa confere a cada 30 s.";
@@ -170,14 +176,14 @@ pub fn is_missing_partition(reason: &str) -> bool {
 pub enum State {
     /// Ainda não começou.
     Idle,
-    /// Entrando: a tentativa de número tal (1 ou 2).
-    Joining(u8),
-    /// Esperando para tentar de novo: a tentativa de número tal.
-    Backoff(u8),
+    /// Uma tentativa de entrar está correndo.
+    Joining,
+    /// A rede falhou: a próxima tentativa tem hora, ou espera o combate reabrir.
+    Waiting,
+    /// O servidor recusou: a segunda tentativa tem hora; depois dela, a cada [`REJOIN_EVERY`] pulsos.
+    Refused,
     /// Entrou: os avisos chegam por ele.
     Live,
-    /// Não entrou (duas tentativas falharam): a tela confere de 30 em 30 s.
-    Pulse,
 }
 
 /// O que aconteceu.
@@ -187,29 +193,35 @@ pub enum Input {
     Start,
     /// A entrada deu certo (a resposta `ok` e nenhum erro de sistema na janela).
     Joined,
-    /// A entrada falhou: o motivo (vazio quando é falha de transporte).
-    Failed(String),
-    /// O canal que estava de pé caiu (o socket fechou, o servidor fechou o canal, o sinal de vida não voltou).
+    /// A rede: o socket não abriu, passou do prazo ou caiu, o servidor fechou o canal, o sinal de vida não voltou.
     Lost,
+    /// O servidor recusou (a política, a partição, o token), ou a sessão acabou: o motivo.
+    Refused(String),
     /// Chegou um aviso do canal.
     Lote,
-    /// Venceu a espera pedida por [`Output::RetryIn`].
-    RetryDue,
+    /// Venceu a espera de número tal, pedida por [`Output::RetryIn`].
+    RetryDue(u32),
     /// Venceu o pulso.
     PulseDue,
+    /// O navegador diz que a rede voltou.
+    Online,
+    /// A aba voltou a ficar à vista.
+    Seen,
 }
 
 /// O que a cola faz.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
-    /// Abre um socket novo e entra no canal (com o token de agora).
+    /// Abre um socket novo e entra no canal (com o token de agora). A tentativa de antes, se havia, acaba.
     Connect,
-    /// Chama [`Input::RetryDue`] daqui a tantos milissegundos.
-    RetryIn(u32),
+    /// Chama [`Input::RetryDue`] com o número `n` daqui a `ms` milissegundos.
+    RetryIn { ms: u32, n: u32 },
     /// Liga o pulso de tantos em tantos milissegundos, para o resto da vida da página (se já está ligado, nada muda).
     /// Com o canal de pé o pulso é silencioso: só confere. É ele que traz o que o Mestre faz fora da vista dos
     /// jogadores, que não gera mensagem no canal.
     StartPulse(u32),
+    /// Manda um sinal de vida agora: o canal parece de pé, e a rede pode ter sumido sem avisar.
+    Probe,
     /// Confere os eventos da tela com os do servidor.
     CatchUp,
     /// O aviso discreto na tela: o texto, ou nada para tirá-lo.
@@ -218,25 +230,44 @@ pub enum Output {
     Log(&'static str),
 }
 
-/// A regra: entrar, tentar uma vez de novo, cair no pulso, reentrar.
+/// A regra. A falha da rede tenta de novo sem desistir, com espera crescente; a recusa do servidor tenta uma vez mais e
+/// depois só de vez em quando. Uma tentativa por vez, e nenhuma repetição com o combate encerrado.
 #[derive(Debug, Clone)]
 pub struct Link {
     state: State,
+    /// A sorte, de 0 a 1: espalha as esperas.
+    luck: fn() -> f64,
+    /// As falhas seguidas da rede. Só um pulso com o canal de pé as esquece: o que entra e logo cai segue esperando mais.
+    drops: u32,
+    /// As entradas que não deram certo desde a última que deu.
+    misses: u32,
+    /// As recusas do servidor desde a última entrada que deu certo.
+    refusals: u32,
+    /// Os pulsos desde a recusa.
     pulses: u32,
-}
-
-impl Default for Link {
-    fn default() -> Self {
-        Self::new()
-    }
+    /// O número da última espera: só ela vale.
+    wait: u32,
+    /// O aviso está na tela.
+    noted: bool,
+    /// A espera venceu com o combate encerrado: a tentativa fica para quando ele reabrir.
+    held: bool,
+    closed: bool,
 }
 
 impl Link {
     #[must_use]
-    pub fn new() -> Self {
+    pub fn new(luck: fn() -> f64) -> Self {
         Self {
             state: State::Idle,
+            luck,
+            drops: 0,
+            misses: 0,
+            refusals: 0,
             pulses: 0,
+            wait: 0,
+            noted: false,
+            held: false,
+            closed: false,
         }
     }
 
@@ -245,61 +276,151 @@ impl Link {
         self.state
     }
 
+    /// O combate está encerrado, pelo que a página sabe agora. A entrada de quando a página abre acontece assim mesmo: é por
+    /// ela que chega o aviso de que ele reabriu.
+    pub fn set_closed(&mut self, closed: bool) {
+        self.closed = closed;
+    }
+
     /// Entrega o que aconteceu e devolve o que fazer, em ordem.
     pub fn step(&mut self, input: Input) -> Vec<Output> {
         match (self.state, input) {
             (State::Idle, Input::Start) => {
-                self.state = State::Joining(1);
+                self.state = State::Joining;
                 vec![Output::Connect, Output::StartPulse(PULSE_MS)]
             }
-            (State::Joining(_), Input::Joined) => {
+            (State::Joining, Input::Joined) => {
                 self.state = State::Live;
-                self.pulses = 0;
+                self.misses = 0;
+                self.refusals = 0;
+                self.noted = false;
                 // a conferência ao entrar traz o que se perdeu desde a última vez que a tela falou com a mesa
                 vec![Output::Note(None), Output::CatchUp]
             }
-            (State::Joining(n), Input::Failed(why)) => {
-                // a política que recusa (`Unauthorized`) não muda na segunda tentativa
-                if n < 2 && !why.contains("Unauthorized") {
-                    self.state = State::Backoff(n + 1);
-                    let line = if is_missing_partition(&why) {
-                        "O servidor ainda não tinha o espaço do dia para o canal: tentando de novo."
-                    } else {
-                        "O canal não abriu: tentando de novo."
-                    };
-                    vec![Output::Log(line), Output::RetryIn(RETRY_MS)]
-                } else {
-                    self.state = State::Pulse;
-                    self.pulses = 0;
-                    vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
-                }
+            (State::Live, Input::Lost) => self.lost("O canal caiu: reconectando."),
+            (State::Joining, Input::Lost) => {
+                self.misses += 1;
+                self.lost("O canal não abriu: tentando de novo.")
             }
-            (State::Joining(_), Input::Lost) => self.step(Input::Failed(String::new())),
-            (State::Backoff(n), Input::RetryDue) => {
-                self.state = State::Joining(n);
-                vec![Output::Connect]
-            }
-            (State::Live, Input::Lost) => {
-                self.state = State::Backoff(1);
+            (State::Live, Input::Refused(_)) => {
+                // o token pode ter vencido: a entrada nova leva o de agora
+                self.state = State::Refused;
+                self.pulses = 0;
                 vec![
                     Output::Log("O canal caiu: reconectando."),
-                    Output::RetryIn(RECONNECT_MS),
+                    self.retry_in(RETRY_MS),
                 ]
             }
-            (_, Input::Lote) => vec![Output::CatchUp],
-            (State::Pulse, Input::PulseDue) => {
-                self.pulses += 1;
-                if self.pulses.is_multiple_of(REJOIN_EVERY) {
-                    self.state = State::Joining(1);
-                    vec![Output::CatchUp, Output::Connect]
-                } else {
-                    vec![Output::CatchUp]
-                }
+            (State::Joining, Input::Refused(why)) => self.refused(&why),
+            (State::Waiting | State::Refused, Input::RetryDue(n)) if n == self.wait => self.again(),
+            (State::Waiting, Input::Online) => {
+                self.drops = 0;
+                self.now()
             }
-            (_, Input::PulseDue) => vec![Output::CatchUp],
+            (State::Waiting, Input::Seen) => self.now(),
+            // a tentativa que começou sem rede não tem por que esperar o prazo dela
+            (State::Joining, Input::Online) => vec![Output::Connect],
+            (State::Live, Input::Online | Input::Seen) => vec![Output::Probe],
+            (_, Input::Lote) => vec![Output::CatchUp],
+            (_, Input::PulseDue) => {
+                let mut out = vec![Output::CatchUp];
+                match self.state {
+                    State::Live => self.drops = 0,
+                    State::Waiting if self.held => out.extend(self.again()),
+                    State::Refused => {
+                        self.pulses += 1;
+                        if self.pulses >= REJOIN_EVERY {
+                            out.extend(self.again());
+                        }
+                    }
+                    _ => {}
+                }
+                out
+            }
             _ => Vec::new(),
         }
     }
+
+    /// A rede falhou: a próxima tentativa, cada vez mais longe. O aviso só aparece na segunda entrada que falha.
+    fn lost(&mut self, line: &'static str) -> Vec<Output> {
+        self.state = State::Waiting;
+        let last = WAITS_MS.len() - 1;
+        let at = usize::try_from(self.drops).map_or(last, |n| n.min(last));
+        self.drops = self.drops.saturating_add(1);
+        let mut out = if self.misses >= 2 {
+            self.note()
+        } else {
+            vec![Output::Log(line)]
+        };
+        out.push(self.retry_in(spread(WAITS_MS[at], (self.luck)())));
+        out
+    }
+
+    /// O servidor recusou a entrada. A política (`Unauthorized`) não muda na segunda tentativa.
+    fn refused(&mut self, why: &str) -> Vec<Output> {
+        self.state = State::Refused;
+        self.pulses = 0;
+        self.misses += 1;
+        self.refusals += 1;
+        if self.refusals >= 2 || why.contains("Unauthorized") {
+            // nenhuma espera corre: a próxima tentativa é a dos pulsos
+            self.wait += 1;
+            return self.note();
+        }
+        let line = if is_missing_partition(why) {
+            "O servidor ainda não tinha o espaço do dia para o canal: tentando de novo."
+        } else {
+            "O canal não abriu: tentando de novo."
+        };
+        vec![Output::Log(line), self.retry_in(RETRY_MS)]
+    }
+
+    /// Põe o aviso, uma vez, e confere: daqui em diante é o pulso que traz o que muda.
+    fn note(&mut self) -> Vec<Output> {
+        if std::mem::replace(&mut self.noted, true) {
+            return Vec::new();
+        }
+        vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
+    }
+
+    fn retry_in(&mut self, ms: u32) -> Output {
+        self.wait += 1;
+        self.held = false;
+        Output::RetryIn { ms, n: self.wait }
+    }
+
+    /// Tenta de novo, se o combate não está encerrado.
+    fn again(&mut self) -> Vec<Output> {
+        if self.closed {
+            self.held = true;
+            return self.note();
+        }
+        self.state = State::Joining;
+        self.held = false;
+        vec![Output::Connect]
+    }
+
+    /// Tenta já, sem esperar a hora; com o combate encerrado, só confere.
+    fn now(&mut self) -> Vec<Output> {
+        let mut out = if self.closed {
+            Vec::new()
+        } else {
+            self.again()
+        };
+        out.push(Output::CatchUp);
+        out
+    }
+}
+
+/// A espera com a sorte dentro: nunca passa de `ms`.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "a sorte vai de 0 a 1, e a parte que ela tira é menor que a espera"
+)]
+fn spread(ms: u32, luck: f64) -> u32 {
+    let most = f64::from(ms * SPREAD / 100);
+    ms - (most * luck.clamp(0.0, 1.0)) as u32
 }
 
 #[cfg(test)]
@@ -382,7 +503,7 @@ mod tests {
     }
 
     fn started() -> Link {
-        let mut l = Link::new();
+        let mut l = Link::new(|| 0.0);
         assert_eq!(
             l.step(Input::Start),
             vec![Output::Connect, Output::StartPulse(PULSE_MS)]
@@ -390,10 +511,30 @@ mod tests {
         l
     }
 
+    fn live() -> Link {
+        let mut l = started();
+        l.step(Input::Joined);
+        l
+    }
+
+    /// A espera que a regra pediu: quanto e o número.
+    fn wait_of(out: &[Output]) -> (u32, u32) {
+        out.iter()
+            .find_map(|o| match o {
+                Output::RetryIn { ms, n } => Some((*ms, *n)),
+                _ => None,
+            })
+            .expect("uma espera")
+    }
+
+    fn refusal(why: &str) -> Input {
+        Input::Refused(why.to_owned())
+    }
+
     #[test]
     fn the_first_join_that_works_goes_live_and_catches_up() {
         let mut l = started();
-        assert_eq!(l.state(), State::Joining(1));
+        assert_eq!(l.state(), State::Joining);
         assert_eq!(
             l.step(Input::Joined),
             vec![Output::Note(None), Output::CatchUp]
@@ -409,90 +550,219 @@ mod tests {
     #[test]
     fn the_missing_partition_gets_one_more_try_and_the_second_works() {
         let mut l = started();
-        let out = l.step(Input::Failed("MissingPartition: x".to_owned()));
-        assert_eq!(l.state(), State::Backoff(2));
-        assert!(out.contains(&Output::RetryIn(RETRY_MS)));
-        assert_eq!(l.step(Input::RetryDue), vec![Output::Connect]);
-        assert_eq!(l.state(), State::Joining(2));
-        let out = l.step(Input::Joined);
+        let (ms, n) = wait_of(&l.step(refusal("MissingPartition: x")));
+        assert_eq!((l.state(), ms), (State::Refused, RETRY_MS));
+        assert_eq!(l.step(Input::RetryDue(n)), vec![Output::Connect]);
+        assert_eq!(
+            l.step(Input::Joined),
+            vec![Output::Note(None), Output::CatchUp]
+        );
         assert_eq!(l.state(), State::Live);
-        assert!(out.contains(&Output::Note(None)));
-        assert!(out.contains(&Output::CatchUp));
     }
 
     #[test]
-    fn two_failures_fall_to_the_pulse_with_the_discreet_note() {
+    fn the_refusal_tries_twice_and_then_only_every_ten_pulses() {
         let mut l = started();
-        l.step(Input::Failed("MissingPartition".to_owned()));
-        l.step(Input::RetryDue);
-        let out = l.step(Input::Failed("MissingPartition".to_owned()));
-        assert_eq!(l.state(), State::Pulse);
-        assert_eq!(out, vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]);
-        // o pulso confere, e a cada REJOIN_EVERY pulsos tenta o canal de novo
-        for _ in 1..REJOIN_EVERY {
-            assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
-            assert_eq!(l.state(), State::Pulse);
+        let (_, n) = wait_of(&l.step(refusal("MissingPartition")));
+        l.step(Input::RetryDue(n));
+        assert_eq!(
+            l.step(refusal("MissingPartition")),
+            vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
+        );
+        for _ in 0..2 {
+            // nem a rede que volta nem a aba à vista a apressam
+            assert_eq!(l.step(Input::Online), Vec::new());
+            assert_eq!(l.step(Input::Seen), Vec::new());
+            assert_eq!(l.step(Input::RetryDue(n)), Vec::new());
+            for _ in 1..REJOIN_EVERY {
+                assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
+                assert_eq!(l.state(), State::Refused);
+            }
+            assert_eq!(
+                l.step(Input::PulseDue),
+                vec![Output::CatchUp, Output::Connect]
+            );
+            // recusada de novo: uma tentativa só, e o aviso já está na tela
+            assert_eq!(l.step(refusal("MissingPartition")), Vec::new());
         }
+        for _ in 0..REJOIN_EVERY {
+            l.step(Input::PulseDue);
+        }
+        assert!(l.step(Input::Joined).contains(&Output::Note(None)));
+        // a política não tem segunda tentativa
+        let mut p = started();
+        assert_eq!(
+            p.step(refusal("Unauthorized: You do not have permissions")),
+            vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
+        );
+        assert_eq!(p.state(), State::Refused);
+    }
+
+    #[test]
+    fn the_first_refusal_after_a_network_failure_still_has_its_second_try() {
+        let mut l = live();
+        let mut out = l.step(Input::Lost);
+        for _ in 0..3 {
+            let (_, n) = wait_of(&out);
+            l.step(Input::RetryDue(n));
+            out = l.step(Input::Lost);
+        }
+        let (_, n) = wait_of(&out);
+        l.step(Input::RetryDue(n));
+        let (ms, n) = wait_of(&l.step(refusal("MissingPartition")));
+        assert_eq!(ms, RETRY_MS);
+        assert_eq!(l.step(Input::RetryDue(n)), vec![Output::Connect]);
+        // e a recusa que vira falha da rede volta à regra da rede
+        let (_, n) = wait_of(&l.step(Input::Lost));
+        assert_eq!(l.state(), State::Waiting);
+        assert_eq!(l.step(Input::RetryDue(n)), vec![Output::Connect]);
+    }
+
+    #[test]
+    fn a_live_channel_the_server_refuses_enters_once_more_with_the_token_of_now() {
+        let mut l = live();
+        let (ms, n) = wait_of(&l.step(refusal("Token has expired")));
+        assert_eq!((l.state(), ms), (State::Refused, RETRY_MS));
+        assert_eq!(l.step(Input::RetryDue(n)), vec![Output::Connect]);
+        assert_eq!(l.step(Input::Joined).len(), 2);
+    }
+
+    #[test]
+    fn the_network_that_fails_is_tried_forever_each_time_a_little_later() {
+        let mut l = live();
+        let mut out = l.step(Input::Lost);
+        // sem aviso na tela: caiu agora há pouco
+        assert_eq!(out[0], Output::Log("O canal caiu: reconectando."));
+        assert!(!out.iter().any(|o| matches!(o, Output::Note(_))));
+        let mut waits = Vec::new();
+        let mut notes = 0;
+        for _ in 0..12 {
+            let (ms, n) = wait_of(&out);
+            waits.push(ms);
+            // o pulso confere e não tenta: a tentativa tem a hora dela
+            assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
+            assert_eq!(l.step(Input::RetryDue(n)), vec![Output::Connect]);
+            // uma por vez
+            assert_eq!(l.step(Input::RetryDue(n)), Vec::new());
+            out = l.step(Input::Lost);
+            notes += out
+                .iter()
+                .filter(|o| **o == Output::Note(Some(NO_REALTIME)))
+                .count();
+        }
+        assert_eq!(waits[..WAITS_MS.len()], WAITS_MS);
+        assert!(waits[WAITS_MS.len()..].iter().all(|&w| w == PULSE_MS));
+        assert_eq!(notes, 1, "o aviso entra uma vez");
+        let (_, n) = wait_of(&out);
+        l.step(Input::RetryDue(n));
+        assert_eq!(
+            l.step(Input::Joined),
+            vec![Output::Note(None), Output::CatchUp],
+            "ao voltar, o aviso sai e a tela pede o que faltou"
+        );
+    }
+
+    #[test]
+    fn a_channel_that_enters_and_drops_keeps_waiting_longer_until_it_holds_for_a_pulse() {
+        let mut l = live();
+        for want in [WAITS_MS[0], WAITS_MS[1], WAITS_MS[2]] {
+            let (ms, n) = wait_of(&l.step(Input::Lost));
+            assert_eq!(ms, want);
+            l.step(Input::RetryDue(n));
+            l.step(Input::Joined);
+        }
+        l.step(Input::PulseDue);
+        assert_eq!(wait_of(&l.step(Input::Lost)).0, WAITS_MS[0]);
+    }
+
+    #[test]
+    fn the_wait_is_spread_and_never_longer_than_its_step() {
+        assert_eq!(spread(30_000, 0.0), 30_000);
+        assert_eq!(spread(30_000, 1.0), 21_000);
+        assert_eq!(spread(1_000, 0.5), 850);
+        assert_eq!(spread(1_000, f64::NAN), 1_000);
+        assert_eq!(spread(1_000, 7.0), 700);
+        let mut l = Link::new(|| 1.0);
+        l.step(Input::Start);
+        assert_eq!(wait_of(&l.step(Input::Lost)).0, 700);
+    }
+
+    #[test]
+    fn the_network_back_or_the_tab_in_sight_tries_at_once_and_the_old_wait_is_worth_nothing() {
+        for wake in [Input::Online, Input::Seen] {
+            let mut l = live();
+            let (_, old) = wait_of(&l.step(Input::Lost));
+            assert_eq!(l.step(wake.clone()), vec![Output::Connect, Output::CatchUp]);
+            assert_eq!(l.state(), State::Joining);
+            assert_eq!(l.step(Input::RetryDue(old)), Vec::new());
+            // e, falhando esta, a espera velha não adianta a nova
+            let (ms, new) = wait_of(&l.step(Input::Lost));
+            assert_ne!(old, new);
+            assert_eq!(l.step(Input::RetryDue(old)), Vec::new());
+            // a rede que voltou recomeça a conta das esperas; a aba, não
+            let want = if wake == Input::Online { 0 } else { 1 };
+            assert_eq!(ms, WAITS_MS[want]);
+        }
+        // de pé, só confere se o canal vive
+        let mut l = live();
+        assert_eq!(l.step(Input::Online), vec![Output::Probe]);
+        assert_eq!(l.step(Input::Seen), vec![Output::Probe]);
+        assert_eq!(l.state(), State::Live);
+        // entrando: a aba espera a tentativa que corre, e a rede que volta a recomeça
+        let mut l = started();
+        assert_eq!(l.step(Input::Seen), Vec::new());
+        assert_eq!(l.step(Input::Online), vec![Output::Connect]);
+        assert_eq!(l.state(), State::Joining);
+    }
+
+    #[test]
+    fn a_closed_combat_is_not_tried_again_until_it_reopens() {
+        let mut l = live();
+        l.set_closed(true);
+        let (_, n) = wait_of(&l.step(Input::Lost));
+        assert_eq!(
+            l.step(Input::RetryDue(n)),
+            vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
+        );
+        assert_eq!(l.step(Input::Online), vec![Output::CatchUp]);
+        assert_eq!(l.step(Input::Seen), vec![Output::CatchUp]);
+        for _ in 0..2 * REJOIN_EVERY {
+            assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
+        }
+        l.set_closed(false);
         assert_eq!(
             l.step(Input::PulseDue),
             vec![Output::CatchUp, Output::Connect]
         );
-        assert_eq!(l.state(), State::Joining(1));
-        // entrou: o aviso sai e o pulso desliga
-        let out = l.step(Input::Joined);
-        assert!(out.contains(&Output::Note(None)));
-    }
-
-    #[test]
-    fn a_transport_failure_counts_like_the_refusal_and_the_policy_refusal_does_not_retry() {
+        // recusado e encerrado: o mesmo
         let mut l = started();
-        // o socket que não abriu (sem motivo) também tenta de novo
-        l.step(Input::Lost);
-        assert_eq!(l.state(), State::Backoff(2));
-        let mut p = started();
-        let out = p.step(Input::Failed(
-            "Unauthorized: You do not have permissions".to_owned(),
-        ));
-        assert_eq!(p.state(), State::Pulse);
-        assert!(out.contains(&Output::Note(Some(NO_REALTIME))));
-    }
-
-    #[test]
-    fn a_live_channel_that_drops_reconnects_and_the_pulse_covers_the_gap() {
-        let mut l = started();
-        l.step(Input::Joined);
-        let out = l.step(Input::Lost);
-        assert_eq!(l.state(), State::Backoff(1));
-        assert!(out.contains(&Output::RetryIn(RECONNECT_MS)));
-        // sem aviso na tela: caiu agora há pouco
-        assert!(!out.iter().any(|o| matches!(o, Output::Note(_))));
-        assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
-        assert_eq!(l.step(Input::RetryDue), vec![Output::Connect]);
-        assert_eq!(l.state(), State::Joining(1));
-        let out = l.step(Input::Joined);
-        assert!(
-            out.contains(&Output::CatchUp),
-            "ao voltar, pede os eventos que faltam"
-        );
-        // a segunda queda seguida também tem as suas duas tentativas
-        l.step(Input::Lost);
-        l.step(Input::RetryDue);
-        l.step(Input::Failed(String::new()));
-        l.step(Input::RetryDue);
-        l.step(Input::Failed(String::new()));
-        assert_eq!(l.state(), State::Pulse);
+        l.step(refusal("Unauthorized"));
+        l.set_closed(true);
+        for _ in 0..2 * REJOIN_EVERY {
+            assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
+        }
+        l.set_closed(false);
+        assert!(l.step(Input::PulseDue).contains(&Output::Connect));
     }
 
     #[test]
     fn what_comes_out_of_turn_changes_nothing() {
-        let mut l = Link::new();
-        assert_eq!(l.step(Input::Joined), Vec::new());
-        assert_eq!(l.step(Input::RetryDue), Vec::new());
+        let mut l = Link::new(|| 0.0);
+        for i in [
+            Input::Joined,
+            Input::Lost,
+            Input::RetryDue(0),
+            Input::Online,
+            Input::Seen,
+            refusal("x"),
+        ] {
+            assert_eq!(l.step(i), Vec::new());
+        }
         assert_eq!(l.state(), State::Idle);
-        let mut l = started();
-        l.step(Input::Joined);
+        let mut l = live();
         assert_eq!(l.step(Input::Joined), Vec::new());
-        assert_eq!(l.step(Input::Failed("x".to_owned())), Vec::new());
+        assert_eq!(l.step(Input::RetryDue(0)), Vec::new());
+        assert_eq!(l.step(Input::Start), Vec::new());
         assert_eq!(l.state(), State::Live);
     }
 }
