@@ -84,6 +84,51 @@ function wsRead(buf, onText, onClose, onPing) {
   }
 }
 
+/** Guarda os sockets que a página abre, para a prova os derrubar do lado de cá. */
+export const KEEP_SOCKETS = '(() => { window.p2Sockets = []; const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.p2Sockets.push(this); } }; })();';
+
+/** O erro que o navegador anota de cada pedido feito sem rede. */
+export const OFFLINE_ERROR = /ERR_INTERNET_DISCONNECTED/;
+
+/**
+ * As quedas de rede do ensaio em produção, medidas no navegador sem rede: 2 s e 10 s com o socket derrubado, e 10 s com ele
+ * de pé. Em cada uma a mesa muda no meio; com a rede de volta, o canal volta logo, sem recarregar, e a tela fica em dia.
+ * `channel`: o canal do servidor de mentira. `change(n)`: muda a mesa e devolve a conferência da tela, com o aviso apagado.
+ */
+export async function rehearseDrops({ page, channel, change, problem }) {
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const wait = async (cond, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await cond()) return true; return false; };
+  const offline = (on) => page.send('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const opened = () => page.eval('window.p2Sockets.length');
+  await page.eval('window.p2Same = true');
+  const told = [];
+  for (const [n, seconds, down] of [[0, 2, true], [1, 10, true], [2, 10, false]]) {
+    const name = `queda de ${seconds} s com o socket ${down ? 'derrubado' : 'de pé'}`;
+    const [joins, sockets] = [channel.joins.length, await opened()];
+    await offline(true);
+    const end = Date.now() + seconds * 1000;
+    if (down) {
+      await page.eval('window.p2Sockets.forEach((s) => s.close())');
+      if (!(await wait(() => channel.liveSockets === 0, 1500))) problem(`${name}: o canal não caiu`);
+    }
+    await sleep(500);
+    const fine = change(n);
+    await sleep(Math.max(0, end - Date.now()));
+    const tries = (await opened()) - sockets;
+    await offline(false);
+    const back = Date.now();
+    if (!(await wait(() => channel.liveSockets === 1, 6000))) problem(`${name}: o canal não voltou em 6 s depois da rede`);
+    const took = Date.now() - back;
+    if (!(await wait(fine, 5000))) problem(`${name}: a tela não ficou em dia`);
+    if (down ? channel.joins.length !== joins + 1 : channel.joins.length !== joins || tries !== 0) problem(`${name}: ${channel.joins.length - joins} entradas no canal, ${tries} tentativas sem rede`);
+    told.push(`${seconds} s ${down ? `sem socket: ${tries} tentativas, de volta em ${took} ms` : 'com socket: seguiu'}`);
+    // o canal precisa ficar de pé um pouco para a próxima queda contar do começo
+    await sleep(2500);
+  }
+  if (!(await page.eval('window.p2Same === true'))) problem('a página recarregou');
+  return told.join('; ');
+}
+
 const installed = new WeakMap();
 // As rotas daqui respondem antes das gerais de outras provas (a da página `personagem/` responde 204 a qualquer função do
 // banco): o servidor de contas falso é um só para todas as abas.

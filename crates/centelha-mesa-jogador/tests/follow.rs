@@ -349,6 +349,8 @@ fn the_read_that_never_answers_has_a_deadline() {
 fn the_read_of_before_the_network_came_back_is_dropped_and_another_goes() {
     let (f, s) = follow("44");
     let f = Rc::new(f);
+    // só o abandono solta a leitura, e não o prazo dela
+    s.stopped.set(true);
     s.hangs.set(1);
     // a primeira traria um lote que não casa: se entrasse, a tela abriria o combate de novo
     answer(
