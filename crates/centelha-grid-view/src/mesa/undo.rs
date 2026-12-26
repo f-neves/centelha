@@ -1,5 +1,5 @@
 //! O Desfazer em bloco: o último evento que mudou a mesa sai de uma vez com os esbarrões que vieram depois dele, que não
-//! mudam nada nela. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o bloco, o Desfazer é o de um evento só.
+//! mudam nada nela. A peça posta escondida (`colocada` e `escondida`) também sai num gesto só, que o motor já junta. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o bloco, o Desfazer é o de um evento só.
 
 use centelha_grid::board::{Event, EventKind, Intent};
 
@@ -80,7 +80,8 @@ impl Table {
         Some(format!("Desfaz {what}{}", with_bumps(b, self)))
     }
 
-    /// A linha do registro do bloco que os `desfeito` do começo de `events` contam, e quantos são.
+    /// A linha do registro do bloco que os `desfeito` do começo de `events` contam, e quantos são. A peça posta escondida
+    /// também é um gesto só.
     pub(super) fn undone_row(&self, events: &[Event]) -> Option<(Row, usize)> {
         let undone = || {
             events.iter().map_while(|e| match e.kind {
@@ -88,11 +89,21 @@ impl Table {
                 _ => None,
             })
         };
-        let b = self.block(undone())?;
-        let many = undone().take_while(|&s| s != b.cause).count() + 1;
+        let first = undone().next()?;
+        let (text, many) = if let Some(piece) = self.put_hidden(first)
+            && undone().nth(1) == first.checked_sub(1)
+        {
+            let text =
+                format!("Desfeito o evento {first} e o de antes: a peça {piece} saiu do mapa.");
+            (text, 2)
+        } else {
+            let b = self.block(undone())?;
+            let text = format!("Desfeito {}{}", self.block_name(b), with_bumps(b, self));
+            (text, undone().take_while(|&s| s != b.cause).count() + 1)
+        };
         let row = Row {
             seqs: events.iter().take(many).map(|e| e.seq).collect(),
-            text: format!("Desfeito {}{}", self.block_name(b), with_bumps(b, self)),
+            text,
             because: false,
             more: Vec::new(),
             joins: Vec::new(),

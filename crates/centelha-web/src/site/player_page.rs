@@ -82,9 +82,10 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             <div class="fita-rolagem" id=ids::FITA></div>
         </section>
         <ul class="muted">
-            <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. A peça precisa alcançar a porta."</li>
-            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem deste Tick, e ela anda quando o Mestre o fecha. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
-            <li>"Para escolher por onde a peça passa, Shift e clique no chão põe um ponto de passagem, quantos você quiser. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
+            <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. Fora da luta, a peça precisa alcançar a porta."</li>
+            <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho."</li>
+            <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem, e ela anda quando o Mestre fecha o Tick. Se não chegou, segue no Tick seguinte. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
+            <li>"Para escolher por onde a peça passa, Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
             <li>"Na luta, clique noutra peça para segui-la ou ir de encontro a ela."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
             <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar."</li>

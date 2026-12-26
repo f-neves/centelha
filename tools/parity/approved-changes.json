@@ -2000,7 +2000,8 @@
       {
         "at": 89,
         "questions": [
-          "Projétil rápido (25/12/2026)"
+          "Projétil rápido (25/12/2026)",
+          "Efetiva das armas de mão arremessadas (24/12/2026)"
         ],
         "before": [
           {
@@ -2016,6 +2017,17 @@
           }
         ],
         "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Armas de mão arremessadas.\u0001 A \u0001Adaga\u0001 tem Efetiva de \u00016 m\u0001; a \u0001Lança\u0001, de \u000110 m\u0001; o \u0001Tridente\u0001 e o \u0001Arpão\u0001, de \u00018 m\u0001. O tempo de cada uma está em \u0001Preparo, Golpe e Recuperação\u0001, em \u0001Combate\u0001. A Adaga usa os tempos do Arremesso médio, mas fica abaixo da Efetiva dele (10 a 20 m): ela é feita para a mão, e quem quer lançar mais longe leva a Adaga de Arremesso.",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
+          },
           {
             "k": "li",
             "c": "",
@@ -2798,6 +2810,56 @@
             "k": "tr",
             "c": "",
             "t": "\u00013\u0001 | \u0001Muito rápida\u0001 | \u0001correr, saltar, sacar arma, levantar-se\u0001"
+          }
+        ]
+      },
+      {
+        "at": 49,
+        "questions": [
+          "P/G/R do arremesso e do Aríete (23 e 24/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Pesada\u0001 | \u00017\u0001 | \u00013\u0001 | \u00011\u0001 | \u00013\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Pesada\u0001 | \u00017\u0001 | \u00013\u0001 | \u00011\u0001 | \u00013\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Aríete\u0001 | \u00019\u0001 | \u00015\u0001 | \u00011\u0001 | \u00013\u0001"
+          }
+        ]
+      },
+      {
+        "at": 64,
+        "questions": [
+          "P/G/R do arremesso e do Aríete (23 e 24/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A \u0001Haste\u0001 se divide em duas: a \u0001média\u0001 (Lança, Bordão, Cajado, Tridente, Arpão) e a \u0001de Guerra\u0001 (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de \u0001tiro\u0001 (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick \u0001imediatamente antes da Recuperação\u0001, que \u0001toda arma de tiro tem\u0001: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa \u0001doze Ticks\u0001 armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver \u0001Dois sistemas de tempo\u0001), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A \u0001Haste\u0001 se divide em duas: a \u0001média\u0001 (Lança, Bordão, Cajado, Tridente, Arpão) e a \u0001de Guerra\u0001 (Foice Grande, Lança Longa, Alabarda, Glaive, Guisarme, Poleaxe), maior e mais lenta. No corpo a corpo o Golpe cai no Tick logo depois do Preparo, e sobram três Ticks de Recuperação. Nas armas de \u0001tiro\u0001 (os arcos, as bestas, a Funda e o Arremesso) o Golpe cai no Tick \u0001imediatamente antes da Recuperação\u0001, que \u0001toda arma de tiro tem\u0001: quase toda a Velocidade é Preparo, e é por isso que a Besta Grande (Velocidade 15) passa \u0001doze Ticks\u0001 armando, com a guarda aberta, um Tick de Golpe e dois de Recuperação. Na versão simplificada (ver \u0001Dois sistemas de tempo\u0001), o tiro já foi rolado na declaração, e esses Ticks marcam quanto tempo a guarda fica aberta. Até o Arremesso leve tem um Tick de Recuperação depois do Golpe, o de voltar à postura."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001A mesma arma, na mão ou arremessada.\u0001 A Velocidade não muda, mas a linha da tabela, sim. A \u0001Adaga\u0001 arremessada usa a do Arremesso médio (3/1/1). A \u0001Lança\u0001, o \u0001Tridente\u0001 e o \u0001Arpão\u0001 arremessados usam a do Arremesso pesado (3/1/2). A \u0001Azagaia\u0001 é arma de arremesso, e na mão, sem arremessar, usa a da Lança (2/1/3). Arremessada, qualquer uma delas segue a regra geral do arremesso: sem Rajada e sem Investida (ver \u0001Rajada\u0001 e \u0001Investida\u0001, mais adiante)."
           }
         ]
       },
@@ -6449,6 +6511,520 @@
           "/cases/14725/out/parametros",
           "/cases/15194/out/parametros"
         ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 600,
+        "after": 603,
+        "paths": [
+          "/cases/397/out/xa",
+          "/cases/398/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 874,
+        "after": 877,
+        "paths": [
+          "/cases/397/out/total",
+          "/cases/398/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 455,
+        "after": 456,
+        "paths": [
+          "/cases/438/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 826,
+        "after": 827,
+        "paths": [
+          "/cases/438/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 340,
+        "after": 341,
+        "paths": [
+          "/cases/445/out/xa",
+          "/cases/469/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 707,
+        "after": 708,
+        "paths": [
+          "/cases/445/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 280,
+        "after": 281,
+        "paths": [
+          "/cases/457/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 604,
+        "after": 605,
+        "paths": [
+          "/cases/457/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 600,
+        "after": 602,
+        "paths": [
+          "/cases/462/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 1200,
+        "after": 1202,
+        "paths": [
+          "/cases/462/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 575,
+        "after": 576,
+        "paths": [
+          "/cases/467/out/xa",
+          "/cases/501/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 957,
+        "after": 958,
+        "paths": [
+          "/cases/467/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 928,
+        "after": 929,
+        "paths": [
+          "/cases/469/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 255,
+        "after": 256,
+        "paths": [
+          "/cases/477/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 904,
+        "after": 905,
+        "paths": [
+          "/cases/477/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 540,
+        "after": 541,
+        "paths": [
+          "/cases/479/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 1119,
+        "after": 1120,
+        "paths": [
+          "/cases/479/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 435,
+        "after": 436,
+        "paths": [
+          "/cases/480/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 1072,
+        "after": 1073,
+        "paths": [
+          "/cases/480/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 360,
+        "after": 361,
+        "paths": [
+          "/cases/490/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 881,
+        "after": 882,
+        "paths": [
+          "/cases/490/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 625,
+        "after": 626,
+        "paths": [
+          "/cases/493/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 1329,
+        "after": 1330,
+        "paths": [
+          "/cases/493/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 1201,
+        "after": 1202,
+        "paths": [
+          "/cases/501/out/total"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 715,
+        "after": 717,
+        "paths": [
+          "/cases/502/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 1142,
+        "after": 1144,
+        "paths": [
+          "/cases/502/out/total"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 5,
+        "after": 6,
+        "paths": [
+          "/cases/852/out/attrs/vigor",
+          "/cases/972/out/attrs/vigor",
+          "/cases/1021/out/attrs/forca",
+          "/cases/1022/out/attrs/forca",
+          "/cases/1032/out/attrs/inteligencia",
+          "/cases/1033/out/attrs/inteligencia",
+          "/cases/1035/out/attrs/perspicacia",
+          "/cases/1040/out/attrs/perspicacia",
+          "/cases/1040/out/attrs/compostura",
+          "/cases/1041/out/attrs/compostura",
+          "/cases/6834/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 6,
+        "after": 7,
+        "paths": [
+          "/cases/6723/out/v",
+          "/cases/6751/out/v",
+          "/cases/6807/out/v",
+          "/cases/6863/out/v",
+          "/cases/6891/out/v",
+          "/cases/6919/out/v",
+          "/cases/6947/out/v",
+          "/cases/7563/out/v",
+          "/cases/7588/out/v",
+          "/cases/7613/out/v",
+          "/cases/7638/out/v",
+          "/cases/7663/out/v",
+          "/cases/7688/out/v",
+          "/cases/7713/out/v",
+          "/cases/7738/out/v",
+          "/cases/7763/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 6,
+        "after": 8,
+        "paths": [
+          "/cases/6724/out/v",
+          "/cases/6725/out/v",
+          "/cases/6726/out/v",
+          "/cases/6727/out/v",
+          "/cases/6752/out/v",
+          "/cases/6753/out/v",
+          "/cases/6754/out/v",
+          "/cases/6755/out/v",
+          "/cases/6808/out/v",
+          "/cases/6809/out/v",
+          "/cases/6810/out/v",
+          "/cases/6811/out/v",
+          "/cases/6864/out/v",
+          "/cases/6865/out/v",
+          "/cases/6866/out/v",
+          "/cases/6867/out/v",
+          "/cases/6892/out/v",
+          "/cases/6893/out/v",
+          "/cases/6894/out/v",
+          "/cases/6895/out/v",
+          "/cases/6920/out/v",
+          "/cases/6921/out/v",
+          "/cases/6922/out/v",
+          "/cases/6923/out/v",
+          "/cases/6948/out/v",
+          "/cases/6949/out/v",
+          "/cases/6950/out/v",
+          "/cases/6951/out/v",
+          "/cases/7564/out/v",
+          "/cases/7565/out/v",
+          "/cases/7566/out/v",
+          "/cases/7567/out/v",
+          "/cases/7589/out/v",
+          "/cases/7590/out/v",
+          "/cases/7591/out/v",
+          "/cases/7592/out/v",
+          "/cases/7614/out/v",
+          "/cases/7615/out/v",
+          "/cases/7616/out/v",
+          "/cases/7617/out/v",
+          "/cases/7639/out/v",
+          "/cases/7640/out/v",
+          "/cases/7641/out/v",
+          "/cases/7642/out/v",
+          "/cases/7664/out/v",
+          "/cases/7665/out/v",
+          "/cases/7666/out/v",
+          "/cases/7667/out/v",
+          "/cases/7689/out/v",
+          "/cases/7690/out/v",
+          "/cases/7691/out/v",
+          "/cases/7692/out/v",
+          "/cases/7714/out/v",
+          "/cases/7715/out/v",
+          "/cases/7716/out/v",
+          "/cases/7717/out/v",
+          "/cases/7739/out/v",
+          "/cases/7740/out/v",
+          "/cases/7741/out/v",
+          "/cases/7742/out/v",
+          "/cases/7764/out/v",
+          "/cases/7765/out/v",
+          "/cases/7766/out/v",
+          "/cases/7767/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 1,
+        "after": 7,
+        "paths": [
+          "/cases/6735/out/v",
+          "/cases/6847/out/v",
+          "/cases/6959/out/v",
+          "/cases/7575/out/v",
+          "/cases/7675/out/v",
+          "/cases/7775/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": [],
+        "after": [
+          "attrs"
+        ],
+        "paths": [
+          "/cases/6735/out/mudou",
+          "/cases/6736/out/mudou",
+          "/cases/6763/out/mudou",
+          "/cases/6764/out/mudou",
+          "/cases/6792/out/mudou",
+          "/cases/6819/out/mudou",
+          "/cases/6820/out/mudou",
+          "/cases/6846/out/mudou",
+          "/cases/6847/out/mudou",
+          "/cases/6848/out/mudou",
+          "/cases/6875/out/mudou",
+          "/cases/6876/out/mudou",
+          "/cases/6903/out/mudou",
+          "/cases/6904/out/mudou",
+          "/cases/6931/out/mudou",
+          "/cases/6932/out/mudou",
+          "/cases/6959/out/mudou",
+          "/cases/6960/out/mudou",
+          "/cases/7575/out/mudou",
+          "/cases/7576/out/mudou",
+          "/cases/7600/out/mudou",
+          "/cases/7601/out/mudou",
+          "/cases/7625/out/mudou",
+          "/cases/7626/out/mudou",
+          "/cases/7650/out/mudou",
+          "/cases/7651/out/mudou",
+          "/cases/7675/out/mudou",
+          "/cases/7676/out/mudou",
+          "/cases/7700/out/mudou",
+          "/cases/7701/out/mudou",
+          "/cases/7725/out/mudou",
+          "/cases/7726/out/mudou",
+          "/cases/7750/out/mudou",
+          "/cases/7751/out/mudou",
+          "/cases/7775/out/mudou",
+          "/cases/7776/out/mudou"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 1,
+        "after": 8,
+        "paths": [
+          "/cases/6736/out/v",
+          "/cases/6848/out/v",
+          "/cases/6960/out/v",
+          "/cases/7576/out/v",
+          "/cases/7676/out/v",
+          "/cases/7776/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 2,
+        "after": 7,
+        "paths": [
+          "/cases/6763/out/v",
+          "/cases/6875/out/v",
+          "/cases/7600/out/v",
+          "/cases/7700/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 2,
+        "after": 8,
+        "paths": [
+          "/cases/6764/out/v",
+          "/cases/6876/out/v",
+          "/cases/7601/out/v",
+          "/cases/7701/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 7,
+        "after": 8,
+        "paths": [
+          "/cases/6780/out/v",
+          "/cases/6781/out/v",
+          "/cases/6782/out/v",
+          "/cases/6783/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 4,
+        "after": 8,
+        "paths": [
+          "/cases/6792/out/v",
+          "/cases/6820/out/v",
+          "/cases/6932/out/v",
+          "/cases/7651/out/v",
+          "/cases/7751/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 4,
+        "after": 7,
+        "paths": [
+          "/cases/6819/out/v",
+          "/cases/6931/out/v",
+          "/cases/7650/out/v",
+          "/cases/7750/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 5,
+        "after": 7,
+        "paths": [
+          "/cases/6835/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 5,
+        "after": 8,
+        "paths": [
+          "/cases/6836/out/v",
+          "/cases/6837/out/v",
+          "/cases/6838/out/v",
+          "/cases/6839/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 1,
+        "after": 6,
+        "paths": [
+          "/cases/6846/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 3,
+        "after": 7,
+        "paths": [
+          "/cases/6903/out/v",
+          "/cases/7625/out/v",
+          "/cases/7725/out/v"
+        ]
+      },
+      {
+        "question": "Teto do Atributo na ficha: o maior entre o natural da Raça e 3 + Centelha (23/12/2026)",
+        "before": 3,
+        "after": 8,
+        "paths": [
+          "/cases/6904/out/v",
+          "/cases/7626/out/v",
+          "/cases/7726/out/v"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 390,
+        "after": 391,
+        "paths": [
+          "/cases/332/out/xa"
+        ]
+      },
+      {
+        "question": "Ponto sobrenatural do Atributo: 1 XP a mais (atributos.md, \"Acima de 6\")",
+        "before": 714,
+        "after": 715,
+        "paths": [
+          "/cases/332/out/total"
+        ]
       }
     ],
     "character": [
@@ -6621,6 +7197,42 @@
           "/sheets/185/leitura/conjuntos/1/habil/item/tags",
           "/sheets/185/gravar/equipamento/conjuntos/1/maoHabil/item/tags"
         ]
+      },
+      {
+        "question": "Projétil rápido: a ficha gravada lê a marca do catálogo de hoje (25/12/2026)",
+        "before": [
+          "ágil",
+          "arremessável",
+          "munição",
+          "projétil rápido"
+        ],
+        "after": [
+          "ágil",
+          "arremessável",
+          "munição"
+        ],
+        "paths": [
+          "/sheets/163/numeros/act/habil/w/tags",
+          "/sheets/163/numeros/act/atk/tags",
+          "/sheets/187/numeros/act/inabil/w/tags"
+        ]
+      },
+      {
+        "question": "Projétil rápido: a ficha gravada lê a marca do catálogo de hoje (25/12/2026)",
+        "before": [
+          "munição",
+          "arremessável",
+          "projétil rápido",
+          "bloqueável"
+        ],
+        "after": [
+          "munição",
+          "arremessável"
+        ],
+        "paths": [
+          "/sheets/176/numeros/act/habil/w/tags",
+          "/sheets/176/numeros/act/atk/tags"
+        ]
       }
     ],
     "character-write": [
@@ -6773,6 +7385,97 @@
       "id": "arma/rede",
       "before": "Dano <b>1d6 +8 (I)</b>",
       "after": "Dano <b>\u2014</b>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "arma/arco-curto-forca9",
+      "before": "For\u00e7a</span><span class=\"fr-atr-v\">9</span>",
+      "after": "For\u00e7a</span><span class=\"fr-atr-v\">6</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "arma/arco-longo-forca9",
+      "before": "For\u00e7a</span><span class=\"fr-atr-v\">9</span>",
+      "after": "For\u00e7a</span><span class=\"fr-atr-v\">6</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "arma/arco-longo-forca9",
+      "before": "</b> \u00b7 Dano <b>1d6 +11 (P)</b>",
+      "after": "</b> \u00b7 Dano <b>1d6 +9 (P)</b>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/6-gravada",
+      "before": "Intelig\u00eancia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Intelig\u00eancia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/13",
+      "before": "Intelig\u00eancia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Intelig\u00eancia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/37-gravada",
+      "before": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/58",
+      "before": "Social</dt><dd>20</dd>",
+      "after": "Social</dt><dd>18</dd>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/58",
+      "before": "Compostura</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Compostura</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/69",
+      "before": "Social</dt><dd>24</dd>",
+      "after": "Social</dt><dd>22</dd>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/69",
+      "before": "Compostura</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Compostura</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/70",
+      "before": "Social</dt><dd>18</dd>",
+      "after": "Social</dt><dd>16</dd>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/70",
+      "before": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Perspic\u00e1cia</span><span class=\"fr-atr-v\">5</span>"
+    },
+    {
+      "question": "Ponto de Atributo que a Centelha apagou n\u00e3o conta (atributos.md, \"Acima de 6\")",
+      "group": "fichas",
+      "id": "sorteio/70",
+      "before": "Compostura</span><span class=\"fr-atr-v\">6</span>",
+      "after": "Compostura</span><span class=\"fr-atr-v\">5</span>"
     }
   ]
 }

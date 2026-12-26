@@ -203,9 +203,15 @@ impl Table {
         self.board.clock().piece(id).is_some()
     }
 
-    /// O número da peça nova: um depois do maior.
+    /// O número da peça nova: um depois do maior que o combate já teve. O da peça tirada não volta: o banco apagaria o nome,
+    /// a anotação e a aparência dela, e o desfazer a traria sem nada disso.
     pub fn next_number(&self) -> u32 {
-        self.ids().last().map_or(1, |&n| n.saturating_add(1))
+        let placed = self.log.iter().filter_map(|e| match e.kind {
+            EventKind::Placed { piece, .. } => Some(piece),
+            _ => None,
+        });
+        let last = placed.chain(self.ids().last().copied()).max();
+        last.map_or(1, |n| n.saturating_add(1))
     }
 
     /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` refaz o estado pelo histórico (o motor
@@ -1114,7 +1120,7 @@ pub(crate) mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 53);
+        assert_eq!(checked, 55);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
@@ -1213,7 +1219,8 @@ pub(crate) mod tests {
         assert_eq!(t(hide_intent(3, true)), fixture("22"));
         assert_eq!(t(show_intent(3)), fixture("24"));
         assert_eq!(t(hide_intent(3, false)), fixture("25"));
-        assert_eq!(t(undo_intent(17)), fixture("31"));
+        assert_eq!(t(show_intent(4)), fixture("31"));
+        assert_eq!(t(undo_intent(62)), fixture("78"));
         assert_eq!(t(ally_intent(4, true)), fixture("32"));
         assert_eq!(t(ally_intent(4, false)), fixture("34"));
         assert_eq!(t(ally_intent(1, true)), fixture("36"));
@@ -1367,6 +1374,38 @@ pub(crate) mod tests {
         assert_eq!(ask(&mut t, &door_intent(Some(1), 1, Some(true), false)), 1);
         let last = t.last_valid().unwrap();
         assert_eq!(t.undo_ask(last), undo_intent(last));
+    }
+
+    /// A peça posta escondida é um gesto só: um pedido, uma prévia e uma linha. O Tick com esbarrão depois dela é outro.
+    #[test]
+    fn the_piece_put_hidden_leaves_in_one_gesture() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(76)).unwrap();
+        let pieces = t.ids();
+        let piece = NewPiece {
+            at: Point::new(250, 200).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: true,
+        };
+        let events = t.preview(&place_intent(9, &piece).unwrap()).unwrap();
+        assert_eq!(events.len(), 2);
+        t.take(&events).unwrap();
+        let last = t.last_valid().unwrap();
+        assert_eq!(t.undo_next(), Some(undo_intent(last)));
+        let line = |did: &str| format!("{did} o evento {last} e o de antes: a peça 9 ");
+        assert_eq!(t.undo_preview(), (line("Desfaz") + "sai do mapa.", true));
+        let undone = t.preview(&undo_intent(last)).unwrap();
+        t.take(&undone).unwrap();
+        assert_eq!(t.ids(), pieces);
+        let rows = t.rows(&undone);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, line("Desfeito") + "saiu do mapa.");
+        assert_eq!(rows[0].seqs.len(), 2);
+        // só o esconder desfeito, num histórico de antes desta regra, é a linha de sempre
+        assert_eq!(
+            t.rows(&undone[..1])[0].text,
+            format!("Desfeito o evento {last}.")
+        );
     }
 
     #[test]
@@ -1690,7 +1729,42 @@ pub(crate) mod tests {
         t.take(&events).unwrap();
         assert_eq!(t.replayed_hash(), Some(hash));
         assert!(t.piece(3).is_none());
-        assert_eq!(t.next_number(), 3);
+        // o número da peça tirada não se repete
+        assert_eq!(t.next_number(), 4);
+    }
+
+    /// Pôr a 4 e tirar: a próxima é a 5. Desfeitos os gestos, a 4 volta, e a próxima continua sem repetir.
+    #[test]
+    fn the_number_of_a_removed_piece_is_not_given_again() {
+        let log = log_through(4);
+        let mut t = Table::open(&map(), Mode::Pgr, &log).unwrap();
+        let go = |t: &mut Table, i: &Intent| {
+            let events = t.preview(i).unwrap();
+            t.take(&events).unwrap();
+        };
+        let piece = |x| NewPiece {
+            at: Point::new(x, 650).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        assert_eq!(t.next_number(), 4);
+        go(&mut t, &place_intent(4, &piece(700)).unwrap());
+        let put = t.last_valid().unwrap();
+        go(&mut t, &remove_intent(4));
+        let off = t.last_valid().unwrap();
+        assert!(t.piece(4).is_none());
+        assert_eq!(t.next_number(), 5);
+        go(&mut t, &place_intent(5, &piece(900)).unwrap());
+        let five = t.last_valid().unwrap();
+        go(&mut t, &undo_intent(five));
+        assert_eq!(t.next_number(), 6);
+        go(&mut t, &undo_intent(off));
+        assert!(t.piece(4).is_some() && t.piece(5).is_none());
+        assert_eq!(t.next_number(), 6);
+        go(&mut t, &undo_intent(put));
+        assert!(t.piece(4).is_none());
+        assert_eq!(t.next_number(), 6);
     }
 
     /// A peça nova do combate vazio é a 1, e a do combate com peças, a seguinte à maior.
@@ -1721,6 +1795,21 @@ pub(crate) mod tests {
             t.undo_preview(),
             (format!("Desfaz o evento {seq}: {what}"), true)
         );
+        // a peça posta escondida: a tela pede o esconder, e o pôr sai junto
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(77)).unwrap();
+        let seq = t.last_valid().unwrap();
+        assert_eq!(
+            t.undo_preview(),
+            (
+                format!("Desfaz o evento {seq} e o de antes: a peça 9 sai do mapa."),
+                true
+            )
+        );
+        let ask = t.undo_ask(seq);
+        assert_eq!(ask, undo_intent(seq));
+        t.take(&t.preview(&ask).unwrap()).unwrap();
+        assert!(t.piece(9).is_none());
+        assert_eq!(t.last_valid(), Some(seq - 2));
         assert_eq!(
             Table::open(&map(), Mode::Pgr, "[]").unwrap().undo_preview(),
             ("Nada a desfazer.".to_owned(), false)

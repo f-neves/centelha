@@ -11,7 +11,9 @@
 //! por peça de jogador, e uma só para as peças do Mestre.
 
 use centelha_grid::Point;
-use centelha_grid::board::{Board, Bump, Event, EventKind, Intent, Owner, Role, replay, validate};
+use centelha_grid::board::{
+    Board, Bump, Event, EventKind, Intent, Owner, Role, placed_hidden, replay, validate,
+};
 use centelha_grid::tick::Order;
 use std::cell::Ref;
 
@@ -336,8 +338,21 @@ impl Table {
         }
     }
 
+    /// A peça que o evento `seq` escondeu logo depois de o anterior a pôr: os dois saem num pedido só.
+    pub(super) fn put_hidden(&self, seq: u64) -> Option<u32> {
+        let (_, put) = self.at(seq.checked_sub(1)?)?;
+        let (_, hid) = self.at(seq)?;
+        match hid.kind {
+            EventKind::Hidden { piece, .. } if placed_hidden(&put.kind, &hid.kind) => Some(piece),
+            _ => None,
+        }
+    }
+
     /// O que o Desfazer do evento `seq` faz, em frase.
     pub(super) fn undo_line(&self, seq: u64) -> String {
+        if let Some(piece) = self.put_hidden(seq) {
+            return format!("Desfaz o evento {seq} e o de antes: a peça {piece} sai do mapa.");
+        }
         let link = self.link(seq);
         let mut t = format!("Desfaz o evento {seq}: {}", self.told(seq, link));
         if let Some(l) = link {

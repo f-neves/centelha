@@ -2,9 +2,11 @@
 //! manda uma jogada só, com todos os trechos. O motor e o servidor recebem o que já recebiam: uma lista de pontos.
 
 use centelha_grid::Point;
-use centelha_grid::board::ROUTE_MAX;
+use centelha_grid::board::{Intent, ROUTE_MAX};
+use centelha_grid::tick::Order;
 
 use crate::board::Route;
+use crate::combat::meters;
 
 /// Como se usa, dito uma vez em cada abertura da página. Cabe numa linha: na página do jogador, uma segunda mudaria a altura
 /// do tabuleiro debaixo do ponteiro.
@@ -12,11 +14,49 @@ pub const HOW: &str =
     "Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.";
 /// O ponto aonde a peça não chega, ou onde não cabe.
 pub const NO_WAY: &str = "A peça não chega a esse ponto: escolha outro.";
-/// O caminho já tem os pontos que uma jogada leva.
-pub const TOO_LONG: &str = "O caminho já tem pontos demais: feche-o com um clique comum.";
+/// O caminho passa dos pontos que uma jogada leva.
+pub const TOO_LONG: &str = "Pontos demais no caminho: tire um com Esc, ou vá mais perto.";
 
 /// De quem é o caminho: a peça e onde ela está.
 pub type Of = (u32, (i32, i32));
+
+/// O caminho `route` pode terminar num ponto de passagem?
+fn takes(route: &Route) -> Result<(), &'static str> {
+    if !route.confirmable() {
+        return Err(NO_WAY);
+    }
+    if route.points.len() > ROUTE_MAX {
+        return Err(TOO_LONG);
+    }
+    Ok(())
+}
+
+/// A prévia do ponto de passagem no fim de `route`, e se ele entra.
+pub fn tell(route: &Route) -> (String, bool) {
+    match takes(route) {
+        Err(why) => (why.to_owned(), false),
+        Ok(()) => {
+            let cost = meters(route.cost.unwrap_or(0));
+            (
+                format!("Ponto de passagem: até aqui, {cost} m de movimento"),
+                true,
+            )
+        }
+    }
+}
+
+/// A jogada de andar cabe no que o motor aceita.
+pub fn fits(intent: &Intent) -> bool {
+    match intent {
+        Intent::Move { route, .. } => route.len() <= ROUTE_MAX,
+        // a ordem não leva o lugar de partida
+        Intent::Order {
+            order: Order::GoAlong { path, .. },
+            ..
+        } => path.len() <= ROUTE_MAX,
+        _ => true,
+    }
+}
 
 /// Os trechos até o último ponto de passagem.
 #[derive(Debug, Default)]
@@ -47,12 +87,7 @@ impl Way {
     /// A frase de por que o ponto não entrou.
     pub fn add(&mut self, of: Of, route: Route) -> Result<(), &'static str> {
         self.keep(Some(of));
-        if !route.confirmable() {
-            return Err(NO_WAY);
-        }
-        if route.points.len() > ROUTE_MAX {
-            return Err(TOO_LONG);
-        }
+        takes(&route)?;
         if route.points.len() > self.path.len().max(1) {
             self.of = Some(of);
             self.path = route.points;
@@ -168,5 +203,44 @@ mod tests {
         assert_eq!(w.add(of, long(ROUTE_MAX)), Ok(()));
         assert_eq!(w.add(of, long(ROUTE_MAX + 1)), Err(TOO_LONG));
         assert_eq!(w.path().len(), ROUTE_MAX);
+        // o clique que fecha: fora da luta a rota leva o lugar de partida, e a ordem não
+        let path = |n| long(n).points;
+        let walk = |n| Intent::Move {
+            piece: 7,
+            expect: p(0, 0),
+            route: path(n),
+        };
+        let order = |n| Intent::Order {
+            piece: 7,
+            order: Order::GoAlong {
+                path: path(n),
+                speed: 250,
+                jump: false,
+            },
+        };
+        assert!(fits(&walk(ROUTE_MAX)) && !fits(&walk(ROUTE_MAX + 1)));
+        assert!(fits(&order(ROUTE_MAX)) && !fits(&order(ROUTE_MAX + 1)));
+        assert!(fits(&Intent::CloseTick));
+    }
+
+    /// A prévia do ponto diz o que o clique com Shift faria.
+    #[test]
+    fn the_preview_of_a_point_agrees_with_the_click() {
+        for (n, outcome, said) in [
+            (2, Outcome::Ok, Ok(())),
+            (2, Outcome::Over, Ok(())),
+            (2, Outcome::NoPath, Err(NO_WAY)),
+            (2, Outcome::OnAlly, Err(NO_WAY)),
+            (ROUTE_MAX + 1, Outcome::Ok, Err(TOO_LONG)),
+        ] {
+            let mut r = route((0..n as i32).map(|x| p(x, 0)).collect(), outcome);
+            r.cost = Some(320_000);
+            let text = said.err().map_or_else(
+                || "Ponto de passagem: até aqui, 3,20 m de movimento".to_owned(),
+                str::to_owned,
+            );
+            assert_eq!(tell(&r), (text, said.is_ok()));
+            assert_eq!(Way::default().add((7, (0, 0)), r), said);
+        }
     }
 }

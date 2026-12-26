@@ -42,7 +42,7 @@ impl Mesa {
         if !takes || e.button() != 0 || e.shift_key() {
             return;
         }
-        if let Some(Hit::Piece(i)) = self.stage.pick_at(e, false)
+        if let Some(Hit::Piece(i)) = self.stage.pick_at(e.into(), false)
             && let Some(&id) = self.stage.ids.get(i)
         {
             self.stage.take_piece(e, id);
@@ -54,7 +54,7 @@ impl Mesa {
         let Some(id) = self.stage.dropped(e) else {
             return false;
         };
-        if let Some(Hit::Floor { x_cm, z_cm, .. }) = self.stage.pick_at(e, true)
+        if let Some(Hit::Floor { x_cm, z_cm, .. }) = self.stage.pick_at(e.into(), true)
             && let Some(at) = board::point((x_cm, z_cm))
         {
             self.put_free(id, at);

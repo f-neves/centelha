@@ -52,10 +52,10 @@ mod browser {
         Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, SheetTables,
         SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
         derived_terms, effective_appearance, for_saving, free_secondary_name, fresh_sheet,
-        normalize_sheet, open_specialties, remove_specialty, rename_specialty, set_budget,
-        set_free_secondary_name, set_identity_field, set_specialty_level, specialty_cap,
-        specialty_count, specialty_skill_level, spent_xp, step_trait, technique_status,
-        toggle_technique, trait_cap, trait_floor, trait_value,
+        lit_sheet, normalize_sheet, open_specialties, remove_specialty, rename_specialty,
+        set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
+        specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
+        technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
     };
     use centelha_engine::sheet::{
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
@@ -260,6 +260,15 @@ mod browser {
             .skip(clock.chars().count().saturating_sub(3))
             .collect();
         format!("p{random}{tail}")
+    }
+
+    /// O balão da bolinha acima do teto. `held` é o ponto que a ficha tem e a Centelha apagou.
+    fn capped_tip(kind_name: &str, held: bool) -> &'static str {
+        match (kind_name, held) {
+            ("attr", true) => "Ponto apagado: volta quando a Centelha subir. O XP não se perde",
+            ("attr", false) => "O teto do Atributo é o maior entre o da Raça e 3 + Centelha",
+            _ => "Limite de criação: ative 'Evolução' na barra de XP para passar daqui",
+        }
     }
 
     /// O `kind` das bolinhas desta fatia.
@@ -638,9 +647,9 @@ mod browser {
                 let d = f64::from(d);
                 let capped = d > cap;
                 let tip = if capped {
-                    " title=\"Limite de criação: ative 'Evolução' na barra de XP para passar daqui\""
+                    format!(" title=\"{}\"", capped_tip(kind_name, d <= value))
                 } else {
-                    ""
+                    String::new()
                 };
                 let spark = if kind_name == "centelha" {
                     crate::spark::spark_svg(d <= value)
@@ -663,13 +672,14 @@ mod browser {
         /// `renderAttrs`: três colunas (Físicos, Sociais, Mentais), cada
         /// Atributo com as bolinhas. Diferença de propósito (pedido do autor
         /// de 15/12/2026): todas as réguas têm tantas bolinhas quanto o maior
-        /// teto de Atributo da ficha (6 no humano, 7 na Raça com `+1`), e não
-        /// 7 fixas; e não há o botão de rolar ao lado do Atributo.
+        /// teto de Atributo da ficha (6 no humano, 7 na Raça com `+1`, 9 com
+        /// Centelha 6), ou o maior valor que a Centelha apagou, e não 7 fixas; e não há o botão de rolar ao lado do Atributo.
         fn render_attrs(&self) {
             let sheet = self.sheet.borrow();
             let refs = self.root_refs("attrs");
             let top = self.lists.attributes.iter().fold(6.0, |m, a| {
-                f64::max(m, trait_cap(&self.tables, &sheet, "attr", Some(&a.id)))
+                let cap = trait_cap(&self.tables, &sheet, "attr", Some(&a.id));
+                f64::max(m, cap).max(trait_value(&sheet, TraitKind::Attribute, &a.id))
             });
             let dots = (6..=15).filter(|d| f64::from(*d) <= top).max().unwrap_or(6);
             let html = [
@@ -1283,6 +1293,9 @@ mod browser {
                 let list = dot.class_list();
                 let _ = list.toggle_with_force("on", lit);
                 let _ = list.toggle_with_force("free", d <= floor);
+                if list.contains("cap") {
+                    let _ = dot.set_attribute("title", capped_tip(kind_name, lit));
+                }
                 // A faísca acesa e a apagada são markup diferente (o SMIL não
                 // se desliga por CSS).
                 if kind_name == "centelha" {
@@ -1298,11 +1311,16 @@ mod browser {
             }
         }
 
+        /// A ficha que as contas leem, sem os pontos que a Centelha apagou ([`lit_sheet`]).
+        fn lit(&self) -> Value {
+            lit_sheet(self.tables.sheet_tables(), &self.sheet.borrow())
+        }
+
         /// `renderDerived`: os números do motor e, em cada valor, a frase da
         /// conta (`data-calc`, o balão; `crate::derived_calc`), montados dos
         /// termos do motor (`derived_terms`).
         fn render_derived(&self) {
-            let terms = derived_terms(self.tables.sheet_tables(), &self.sheet.borrow());
+            let terms = derived_terms(self.tables.sheet_tables(), &self.lit());
             let html = crate::derived_calc::derived_rows(&terms)
                 .iter()
                 .enumerate()
@@ -1371,8 +1389,10 @@ mod browser {
             self.refresh_dots(kind_name, key);
             if kind_name == "centelha" {
                 self.refresh_techniques();
-                // A Centelha muda o teto das Artes (`porCentelha`).
+                // A Centelha muda o teto das Artes (`porCentelha`) e o dos Atributos.
                 self.render_arts();
+                self.render_race();
+                self.render_attrs();
             }
             if kind_name == "aparencia"
                 && let Ok(Some(e)) = self.document.query_selector(".apmod")
