@@ -13,7 +13,7 @@ use web_sys::{CloseEvent, Event, MessageEvent, WebSocket, Window};
 
 use crate::channel::{
     BEAT_WAIT_MS, Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output,
-    PROBE_WAIT_MS, heartbeat_frame, join_frame, read_frame, token_frame,
+    PROBE_WAIT_MS, State, heartbeat_frame, join_frame, read_frame, token_frame,
 };
 use crate::session::{SESSION_OVER, Session};
 
@@ -384,7 +384,10 @@ impl<H: Host> Wire<H> {
                 ok: false, reason, ..
             } => self.refused(sock, reason),
             Frame::Reply { .. } | Frame::Other => {}
-            Frame::Beat => sock.beat.set(None),
+            Frame::Beat => {
+                sock.beat.set(None);
+                self.dispatch(Input::Beat);
+            }
             Frame::Broadcast { event, payload } => {
                 if !Rc::clone(&self.host).heard(&event, &payload) && event == "lote" {
                     self.dispatch(Input::Lote);
@@ -413,7 +416,7 @@ impl<H: Host> Wire<H> {
         }
     }
 
-    /// O sinal de vida: sem resposta em `wait` milissegundos, o canal caiu; com o token renovado, o canal o recebe.
+    /// O sinal de vida: sem resposta em `wait` milissegundos, a regra decide se o canal caiu; com o token renovado, o canal o recebe.
     fn heartbeat(self: &Rc<Self>, sock: &Rc<Sock>, wait: u32) {
         if !self.alive(sock) {
             return;
@@ -421,10 +424,14 @@ impl<H: Host> Wire<H> {
         let n = self.next_ref();
         sock.beat.set(Some(n));
         let _ = sock.ws.send_with_str(&heartbeat_frame(n));
-        let (net, late) = (Rc::clone(self), Rc::clone(sock));
+        let (net, late, sent) = (Rc::clone(self), Rc::clone(sock), now_ms());
         after(wait, move || {
-            if late.beat.get() == Some(n) {
-                net.lost(&late);
+            if late.beat.get() == Some(n) && net.alive(&late) {
+                let waited = u32::try_from(now_ms() - sent).unwrap_or(u32::MAX);
+                net.dispatch(Input::Mute { wait, waited });
+                if net.link.borrow().state() != State::Live {
+                    net.close_socket();
+                }
             }
         });
         let (net, sock) = (Rc::clone(self), Rc::clone(sock));

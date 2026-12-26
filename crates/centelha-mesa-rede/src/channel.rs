@@ -26,6 +26,9 @@ pub const JOIN_TIMEOUT_MS: u32 = 10_000;
 pub const BEAT_WAIT_MS: u32 = 8_000;
 /// O mesmo, para o sinal mandado quando a rede volta ou a aba reaparece, em milissegundos.
 pub const PROBE_WAIT_MS: u32 = 4_000;
+/// Quanto o relógio pode passar da espera do sinal de vida antes de ela não valer, em milissegundos: o navegador atrasa e
+/// congela os relógios da aba escondida, e a resposta pode estar na fila.
+pub const LATE_MS: u32 = 2_000;
 /// Depois de recusada, a cada tantos pulsos a tela tenta entrar no canal de novo.
 pub const REJOIN_EVERY: u32 = 10;
 /// O aviso discreto do pulso.
@@ -201,6 +204,10 @@ pub enum Input {
     Lote,
     /// Venceu a espera de número tal, pedida por [`Output::RetryIn`].
     RetryDue(u32),
+    /// A resposta a um sinal de vida.
+    Beat,
+    /// Venceu a espera de um sinal de vida sem a resposta: quanto se queria esperar, e quanto o relógio esperou.
+    Mute { wait: u32, waited: u32 },
     /// Venceu o pulso.
     PulseDue,
     /// O navegador diz que a rede voltou.
@@ -251,6 +258,8 @@ pub struct Link {
     noted: bool,
     /// A espera venceu com o combate encerrado: a tentativa fica para quando ele reabrir.
     held: bool,
+    /// Um sinal de vida venceu com o relógio atrasado, e outro já saiu.
+    doubt: bool,
     closed: bool,
 }
 
@@ -267,6 +276,7 @@ impl Link {
             wait: 0,
             noted: false,
             held: false,
+            doubt: false,
             closed: false,
         }
     }
@@ -293,6 +303,7 @@ impl Link {
                 self.state = State::Live;
                 self.misses = 0;
                 self.refusals = 0;
+                self.doubt = false;
                 self.noted = false;
                 // a conferência ao entrar traz o que se perdeu desde a última vez que a tela falou com a mesa
                 vec![Output::Note(None), Output::CatchUp]
@@ -302,6 +313,18 @@ impl Link {
                 self.misses += 1;
                 self.lost("O canal não abriu: tentando de novo.")
             }
+            (State::Live, Input::Beat) => {
+                self.doubt = false;
+                Vec::new()
+            }
+            // o relógio parou com a aba: pergunta de novo, uma vez
+            (State::Live, Input::Mute { wait, waited })
+                if waited > wait.saturating_add(LATE_MS) && !self.doubt =>
+            {
+                self.doubt = true;
+                vec![Output::Probe]
+            }
+            (State::Live, Input::Mute { .. }) => self.step(Input::Lost),
             (State::Live, Input::Refused(_)) => {
                 // o token pode ter vencido: a entrada nova leva o de agora
                 self.state = State::Refused;
@@ -713,6 +736,39 @@ mod tests {
         assert_eq!(l.step(Input::Seen), Vec::new());
         assert_eq!(l.step(Input::Online), vec![Output::Connect]);
         assert_eq!(l.state(), State::Joining);
+    }
+
+    #[test]
+    fn a_late_clock_does_not_drop_a_good_channel() {
+        let on_time = Input::Mute {
+            wait: BEAT_WAIT_MS,
+            waited: BEAT_WAIT_MS + 100,
+        };
+        // a aba escondida: o relógio de 8 s tocou um minuto depois
+        let late = Input::Mute {
+            wait: BEAT_WAIT_MS,
+            waited: 60_000,
+        };
+        let mut l = live();
+        for _ in 0..3 {
+            assert_eq!(l.step(late.clone()), vec![Output::Probe]);
+            assert_eq!(l.state(), State::Live);
+            assert_eq!(l.step(Input::Beat), Vec::new());
+        }
+        // sem resposta também ao segundo, atrasado ou não, caiu; e o pulso no meio não conta como resposta
+        for second in [late.clone(), on_time.clone()] {
+            let mut l = live();
+            l.step(late.clone());
+            l.step(Input::PulseDue);
+            assert_eq!(wait_of(&l.step(second)).0, WAITS_MS[0]);
+            assert_eq!(l.state(), State::Waiting);
+        }
+        // com o relógio em dia, a primeira falta já derruba
+        let mut l = live();
+        wait_of(&l.step(on_time));
+        assert_eq!(l.state(), State::Waiting);
+        // fora do canal de pé, não diz nada
+        assert_eq!(l.step(late), Vec::new());
     }
 
     #[test]
