@@ -29,6 +29,8 @@ pub struct People {
     pub(super) players: Vec<Player>,
     /// O nome que os jogadores veem, por peça do Mestre. A que não está aqui aparece sem nome.
     pub(super) names: Vec<Notice>,
+    /// Os nomes já se leram alguma vez.
+    names_read: bool,
 }
 
 impl People {
@@ -45,13 +47,16 @@ impl People {
             .map(|p| p.name.as_str())
     }
 
-    /// O nome que os jogadores veem da peça (vazio: nenhum).
+    /// O nome que os jogadores veem da peça (vazio: nenhum, ou ainda não se sabe).
     pub fn name(&self, piece: u32) -> &str {
-        self.names
-            .iter()
-            .find(|n| n.piece == piece)
-            .map(|n| n.text.as_str())
-            .unwrap_or_default()
+        self.known_name(piece).unwrap_or_default()
+    }
+
+    /// O nome que os jogadores veem da peça, vazio se não há (nada: os nomes não se leram, e esta tela não gravou o dela).
+    pub fn known_name(&self, piece: u32) -> Option<&str> {
+        let mut names = self.names.iter();
+        let found = names.find(|n| n.piece == piece).map(|n| n.text.as_str());
+        found.or_else(|| self.names_read.then_some(""))
     }
 
     /// O servidor gravou o nome (vazio, os jogadores não veem nome).
@@ -67,6 +72,7 @@ impl People {
     /// O que o servidor tem agora.
     pub fn read_names(&mut self, names: Vec<Notice>) {
         self.names = names;
+        self.names_read = true;
     }
 
     pub(super) fn forget(&mut self, piece: u32) {

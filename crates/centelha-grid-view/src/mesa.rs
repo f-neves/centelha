@@ -273,6 +273,10 @@ impl Table {
                 self.people.forget(piece);
                 self.forget_own(piece);
             }
+            // o servidor apaga a linha da peça cujo pôr se desfez: a que volta com o número não é ela
+            if let Some(piece) = self.unplaced(&e.kind) {
+                self.forget_own(piece);
+            }
         }
         Ok(fresh)
     }

@@ -146,6 +146,7 @@ export function installFakeMesa(fakeAuth) {
     own: [],
     ownReads: 0,
     ownFaults: 0,
+    looksDown: false,
     noteFaults: [],
     noticesDown: false,
     frames: [],
@@ -314,6 +315,7 @@ export function installFakeMesa(fakeAuth) {
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_aparencias_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
+    if (m.looksDown) return { status: 200, json: { message: 'p2: sem os nomes' } };
     return { status: 200, raw: pgJson([...m.looks].map(([peca, v]) => ({ peca, ...v }))), type: 'application/json' };
   }, FIRST);
   const ownedBy = (session) => [...states.values()].filter((m) => m.master && fakeAuth.sessionOf(m.master) === session).at(-1);
@@ -444,6 +446,8 @@ export function installFakeMesa(fakeAuth) {
         get ownReads() { return m.ownReads; },
         /** As próximas `n` leituras das peças falham. */
         failOwn: (n) => { m.ownFaults = n; },
+        /** A leitura dos nomes que o grupo vê falha, até desligar. */
+        looksDown: (on) => { m.looksDown = on; },
         get sheetReads() { return m.sheetReads; },
         /** A leitura das fichas falha, até desligar. */
         sheetsDown: (on) => { m.sheetsDown = on; },

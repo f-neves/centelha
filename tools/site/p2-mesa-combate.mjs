@@ -1973,10 +1973,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null, holdNames = false } = {}) => {
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null, holdNames = false, looksDown = false } = {}) => {
     mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks });
     mock.planJoins(...plan);
     if (holdNames) mock.holdNames();
+    mock.looksDown(looksDown);
     const page = await open(`?id=${NET_ID}`, { fast, beat, still, book });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
@@ -2265,7 +2266,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   }
 
   if (viewer === 'rede pôr') {
-    const page = await openNet(3, { still: true, people: [['Ana', true], ['Beto', false]] });
+    const page = await openNet(3, { still: true, people: [['Ana', true], ['Beto', false]], looksDown: true });
     if (!page) return '';
     // o servidor de antes desta ação: a frase, e o painel de volta
     const spot = STEPS[4].intencao.corpo.pos;
@@ -2299,6 +2300,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 3))) return '';
     if (!(await until(page, `document.getElementById('mesa-escolhida').textContent === 'Escolhida: Peça 3 · ${PLACED_NAME}.' && !document.getElementById('mesa-peca').hidden && document.getElementById('mesa-peca-falhou').hidden`, 5000))) problem(`o nome da peça posta: ${JSON.stringify(await ev(page, "document.getElementById('mesa-escolhida').textContent"))}`);
     if (mock.ownReads !== 3) problem(`depois da falha, a lista foi lida ${mock.ownReads} vezes, e não 3`);
+    // os nomes que o grupo vê ainda não se leram: o quadro não diz que não há nome, e a próxima escolha os pede de novo
+    const groupSees = (t) => until(page, `[...document.querySelectorAll('#mesa-peca dt')].find((e) => e.textContent === 'O grupo vê')?.nextElementSibling.textContent === ${JSON.stringify(t)}`, 5000);
+    if (!(await groupSees('ainda não se leu'))) problem('sem a leitura dos nomes, o quadro não diz que ainda não se leu');
+    await sleep(500);
+    mock.looksDown(false);
+    await away(page);
+    if (!(await choose(page, 3))) return '';
+    if (!(await groupSees('nenhum nome'))) problem('a leitura dos nomes não se repetiu na escolha seguinte');
     // o nome que só o Mestre vê não fica guardado no navegador
     if ((await ev(page, 'JSON.stringify([{ ...localStorage }, { ...sessionStorage }])')).includes(PLACED_NAME)) problem('o nome do Mestre ficou guardado no navegador');
     await away(page);

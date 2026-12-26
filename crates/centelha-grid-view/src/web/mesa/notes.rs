@@ -33,6 +33,8 @@ pub(super) struct Notes {
     status: String,
     /// A última leitura das anotações não deu certo.
     failed: bool,
+    /// A dos nomes não deu certo: a próxima escolha de peça a repete.
+    pub(super) names_failed: bool,
     open_btn: Option<Element>,
     panel: Option<Element>,
     title: Option<Element>,
@@ -75,6 +77,7 @@ impl Notes {
             turn: 0,
             status: String::new(),
             failed: false,
+            names_failed: false,
             open_btn: by_id(doc, ids::NOTE_OPEN),
             panel: by_id(doc, ids::NOTE_PANEL),
             title: by_id(doc, ids::NOTE_TITLE),
@@ -158,6 +161,11 @@ impl Mesa {
     /// Mestre pode ter mudado um, e isso não avisa ninguém).
     pub(super) fn read_notes(&mut self) {
         self.ask(Aside::Notes);
+        self.ask_names();
+    }
+
+    pub(super) fn ask_names(&mut self) {
+        self.notes.names_failed = false;
         self.ask(Aside::Names);
     }
 
@@ -236,13 +244,15 @@ impl Mesa {
             }
             Aside::Sheets => self.sheets_came(got.ok().as_deref()),
             Aside::Own => self.own_came(got.ok().as_deref(), turn),
-            _ if old => return,
             Aside::Names => {
-                if let Some(list) = got.ok().and_then(|t| m::read_notes(&t)) {
+                let list = got.ok().filter(|_| !old).and_then(|t| m::read_notes(&t));
+                self.notes.names_failed = list.is_none();
+                if let Some(list) = list {
                     self.table.people_mut().read_names(list);
                     self.relabel();
                 }
             }
+            Aside::Notes if old => return,
             Aside::Notes => {
                 let list = got.ok().and_then(|t| m::read_notes(&t));
                 self.notes.failed = list.is_none();

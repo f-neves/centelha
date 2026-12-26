@@ -33,6 +33,8 @@ pub enum Reach {
     Cm(i64),
     /// O enxame ataca quem está no espaço dele.
     Inside,
+    /// O arco, o arremesso, o sopro: a fonte não dá um número.
+    Ranged,
     /// A fonte não diz.
     Unknown,
 }
@@ -42,6 +44,7 @@ impl Reach {
         match self {
             Self::Cm(cm) => meters(cm),
             Self::Inside => "no espaço do alvo".to_owned(),
+            Self::Ranged => "à distância".to_owned(),
             Self::Unknown => "a fonte não diz o alcance".to_owned(),
         }
     }
@@ -117,10 +120,12 @@ fn read_numbers(f: &[(String, String)]) -> Numbers {
             .iter()
             .filter_map(|a| {
                 let a = object_fields(a)?;
-                let reach = if of(&a, "no_espaco") == Some("true") {
-                    Reach::Inside
-                } else {
-                    cm(&a, "alcance").map_or(Reach::Unknown, Reach::Cm)
+                let on = |k| of(&a, k) == Some("true");
+                let reach = match cm(&a, "alcance") {
+                    _ if on("no_espaco") => Reach::Inside,
+                    Some(n) => Reach::Cm(n),
+                    None if on("distancia") => Reach::Ranged,
+                    None => Reach::Unknown,
                 };
                 Some((of(&a, "nome").and_then(json_string)?, reach))
             })
@@ -134,7 +139,7 @@ impl Table {
         self.own.iter().find(|p| p.piece == piece)
     }
 
-    /// A peça nova ainda não tem linha: a do número que ela repete não é dela.
+    /// A linha deste número não é da peça de agora: ela é nova, ou voltou quando o pôr de outra se desfez.
     pub(super) fn forget_own(&mut self, piece: u32) {
         self.own.retain(|p| p.piece != piece);
     }
@@ -154,11 +159,20 @@ impl Table {
     /// Os eventos que entraram mudam as linhas do banco: uma peça posta ganha a dela, e o desfazer do pôr a apaga. O refazer,
     /// quando o motor o tiver, devolve a linha e também conta aqui. Tirar a peça não mexe na linha.
     pub fn own_changed(&self, fresh: &[Event]) -> bool {
-        let placed = |k: &EventKind| matches!(k, EventKind::Placed { .. });
-        fresh.iter().any(|e| match e.kind {
-            EventKind::Reverted { seq } => self.at(seq).is_some_and(|(_, e)| placed(&e.kind)),
-            ref k => placed(k),
-        })
+        fresh
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::Placed { .. }) || self.unplaced(&e.kind).is_some())
+    }
+
+    /// A peça cujo pôr este evento desfez.
+    pub(super) fn unplaced(&self, k: &EventKind) -> Option<u32> {
+        let EventKind::Reverted { seq } = *k else {
+            return None;
+        };
+        match self.at(seq)?.1.kind {
+            EventKind::Placed { piece, .. } => Some(piece),
+            _ => None,
+        }
     }
 
     /// O quadro da peça: o nome de cada linha e o que ela diz. Vazio, se ela não veio do painel.
@@ -168,13 +182,13 @@ impl Table {
         };
         let n = &own.numbers;
         let mut out = vec![("De onde veio", own.source.told().to_owned())];
-        let seen = shown_name(self.people.name(piece));
+        let seen = self.people.known_name(piece).map(shown_name);
         out.push((
             "O grupo vê",
-            if seen.is_empty() {
-                "nenhum nome".to_owned()
-            } else {
-                seen
+            match seen {
+                None => "ainda não se leu".to_owned(),
+                Some(name) if name.is_empty() => "nenhum nome".to_owned(),
+                Some(name) => name,
             },
         ));
         if let Some([battle, dash, run]) = n.steps {
@@ -251,6 +265,7 @@ mod tests {
     fn the_recorded_list_reads_as_lines() {
         let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
         t.read_own(recorded());
+        t.people_mut().read_names(Vec::new());
         let line = |piece, what: &str| {
             let all = t.sheet_lines(piece);
             all.into_iter().find(|(k, _)| *k == what).map(|(_, v)| v)
@@ -287,6 +302,14 @@ mod tests {
         assert_eq!(
             said(24, "Ataques"),
             "Garras (a fonte não diz o alcance); Mordida (a fonte não diz o alcance)"
+        );
+        // o arremesso não tem número na fonte, mas ela diz que é à distância
+        let name = "<script>alert(1)</script>";
+        let thrown = format!("{name} (2,28 m); {name} (no arremesso) (à distância)");
+        assert!(
+            said(26, "Ataques").starts_with(&thrown),
+            "{}",
+            said(26, "Ataques")
         );
         assert!(t.sheet_lines(1).is_empty(), "a que não veio do painel");
         // só a de ficha e a de criatura contam ao grupo o que são
@@ -329,6 +352,57 @@ mod tests {
         );
         assert_eq!(read_own("null"), None);
         assert_eq!(read_own(r#"{"message":"x"}"#), None);
+    }
+
+    /// Os nomes públicos vêm de outra leitura: sem ela, o quadro não diz que não há nome.
+    #[test]
+    fn the_name_the_group_sees_waits_for_its_own_read() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        t.read_own(recorded());
+        let seen = |t: &Table, piece| t.sheet_lines(piece)[1].1.clone();
+        assert_eq!(seen(&t, 20), "ainda não se leu");
+        // o gravado nesta tela aparece antes da leitura, e o apagado também
+        t.people_mut().named(20, "Fera");
+        t.people_mut().named(21, "");
+        assert_eq!(seen(&t, 20), "Fera");
+        assert_eq!(seen(&t, 21), "nenhum nome");
+        assert_eq!(seen(&t, 22), "ainda não se leu");
+        let names = read_notes(r#"[{"peca":22,"texto":"Vulto"}]"#).unwrap();
+        t.people_mut().read_names(names);
+        assert_eq!(seen(&t, 22), "Vulto");
+        assert_eq!(seen(&t, 23), "nenhum nome");
+    }
+
+    /// O número reusado num histórico de antes: tirar a peça, pôr outra com o número dela e desfazer as duas coisas. A leitura
+    /// da lista falha depois do desfazer, e a peça de antes volta sem o nome nem os números da outra.
+    #[test]
+    fn the_piece_that_returns_does_not_take_the_row_of_the_other() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let piece = 2;
+        let go = |t: &mut Table, i: &Intent| {
+            let events = t.preview(i).unwrap();
+            let fresh = t.take_fresh(events).unwrap();
+            t.own_changed(&fresh)
+        };
+        go(&mut t, &remove_intent(piece));
+        let new = NewPiece {
+            at: Point::new(300, 380).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        assert!(go(&mut t, &place_intent(piece, &new).unwrap()));
+        let mut row = recorded().remove(2);
+        row.piece = piece;
+        t.read_own(vec![row]);
+        assert_eq!(t.label(piece), "Peça 2 · Lobo cinzento");
+        for asks in [true, false] {
+            let undo = undo_intent(t.last_valid().unwrap());
+            assert_eq!(go(&mut t, &undo), asks);
+        }
+        assert!(t.piece(piece).is_some());
+        assert_eq!(t.label(piece), "Peça 2");
+        assert!(t.sheet_lines(piece).is_empty());
     }
 
     /// O nome do Mestre vem antes; o que o grupo vê fica ao lado, no rótulo inteiro, só quando é outro.
