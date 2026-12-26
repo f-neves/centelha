@@ -351,6 +351,15 @@ impl Stage {
         self.scene.selected.and_then(|i| self.ids.get(i).copied())
     }
 
+    /// O chão sob o ponteiro. O ponteiro capturado sai do tabuleiro, e o raio dele ainda acharia um chão que não se vê.
+    pub(super) fn floor_at(&self, at: At) -> Option<Point> {
+        let inside = (0.0..=self.css.0).contains(&at.x) && (0.0..=self.css.1).contains(&at.y);
+        match self.pick_at(at, true).filter(|_| inside)? {
+            Hit::Floor { x_cm, z_cm, .. } => board::point((x_cm, z_cm)),
+            _ => None,
+        }
+    }
+
     /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
     pub(super) fn pick_at(&self, at: At, floor_only: bool) -> Option<Hit> {
         let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
@@ -466,10 +475,7 @@ impl Stage {
         d.moved = true;
         if self.taken.is_some() {
             self.drag = Some(d);
-            let floor = match self.pick_at(e.into(), true) {
-                Some(Hit::Floor { x_cm, z_cm, .. }) => board::point((x_cm, z_cm)),
-                _ => None,
-            };
+            let floor = self.floor_at(e.into());
             self.wall = None;
             self.set_goal(floor);
             return true;
@@ -510,9 +516,10 @@ impl Stage {
         Some(id)
     }
 
-    /// Larga a peça sem a pôr em lugar nenhum. Diz se havia uma.
+    /// Larga a peça que o ponteiro pegou, mesmo sem a ter movido, sem a pôr em lugar nenhum. Soltar o botão depois não é
+    /// clique. Diz se havia uma.
     pub(super) fn drop_piece(&mut self) -> bool {
-        if self.carried().is_none() {
+        if self.taken.is_none() {
             return false;
         }
         self.drag = None;

@@ -5,7 +5,6 @@
 use web_sys::PointerEvent;
 
 use super::{Mesa, by_id, ids};
-use crate::board;
 use crate::mesa::{free_move, preview_text};
 use crate::pick::Hit;
 use centelha_grid::Point;
@@ -14,11 +13,15 @@ use centelha_grid::Point;
 const ON: &str = "Modo livre: arraste as peças e clique nas portas. Nada disto gasta Tick.";
 
 impl Mesa {
-    /// Liga ou desliga.
+    /// Liga ou desliga. Ligar solta a ferramenta armada: o clique seguinte é do modo.
     pub(super) fn toggle_free(&mut self) {
         self.free = !self.free;
         self.stage.drop_piece();
-        self.stage.way().clear();
+        if self.free {
+            self.arm(None);
+        } else {
+            self.stage.way().clear();
+        }
         if let Some(doc) = self.stage.win.document() {
             if let Some(b) = by_id(&doc, ids::FREE_MODE) {
                 let _ = b.set_attribute("aria-pressed", if self.free { "true" } else { "false" });
@@ -49,14 +52,12 @@ impl Mesa {
         }
     }
 
-    /// Soltou a peça que levava, se levava uma. Fora do chão, ela fica onde estava.
+    /// Soltou a peça que levava, se levava uma. Fora do chão ou do tabuleiro, ela fica onde estava.
     pub(super) fn drop_at(&mut self, e: &PointerEvent) -> bool {
         let Some(id) = self.stage.dropped(e) else {
             return false;
         };
-        if let Some(Hit::Floor { x_cm, z_cm, .. }) = self.stage.pick_at(e.into(), true)
-            && let Some(at) = board::point((x_cm, z_cm))
-        {
+        if let Some(at) = self.stage.floor_at(e.into()) {
             self.put_free(id, at);
         }
         self.stage.route_dirty = true;
