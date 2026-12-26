@@ -315,6 +315,19 @@ mod tests {
             Some(&("Altura", "0,90 m".to_owned()))
         );
         assert_eq!(t.label(3), "Peça 3");
+        // um ataque do enxame não faz dos outros um alcance só
+        let mixed = r#"[{"peca":3,"nome":"","origem":"criatura","numeros":{"alcance":50,"ataques":[{"nome":"Nuvem","alcance":10,"no_espaco":true},{"nome":"Garra","alcance":50,"no_espaco":false}]}}]"#;
+        t.read_own(read_own(mixed).unwrap());
+        assert_eq!(
+            t.sheet_lines(3)[2..],
+            [
+                ("Alcance", "0,50 m".to_owned()),
+                (
+                    "Ataques",
+                    "Nuvem (no espaço do alvo); Garra (0,50 m)".to_owned()
+                )
+            ]
+        );
         assert_eq!(read_own("null"), None);
         assert_eq!(read_own(r#"{"message":"x"}"#), None);
     }
