@@ -2945,14 +2945,30 @@ pub fn starts_after(stop: &EventKind, next: &EventKind) -> bool {
     }
 }
 
+/// `next` é o esconder sem marca da peça que `first` pôs: o par que a intenção de pôr escondida grava.
+pub fn placed_hidden(first: &EventKind, next: &EventKind) -> bool {
+    match (first, next) {
+        (EventKind::Placed { piece, .. }, EventKind::Hidden { piece: who, mark }) => {
+            piece == who && !mark
+        }
+        _ => false,
+    }
+}
+
 /// O Mestre desfaz o evento `seq`, que tem de ser o último que ainda vale (ADR 0017, item 8). `base` é o
 /// instantâneo do começo de um Tick, ou o combate novo, e `log` o histórico depois dele. Devolve os eventos
 /// `desfeito` e o estado refeito sem o que se desfez. Puro.
 ///
 /// Com `until`, o último que ainda vale é ele, e saem de uma vez o `seq` e os que valem depois dele, se só o `seq` muda o
 /// estado: um `desfeito` por evento, do mais novo ao mais velho. Vale também para a ordem de parar com a ação da porta que
-/// a mesma peça começou logo depois, que saem da mesma intenção. O `seq` que está no `base` ou antes dá
-/// [`Refusal::OlderBase`] antes das outras, para quem chama descer a um base mais antigo.
+/// a mesma peça começou logo depois, que saem da mesma intenção, e para o par da peça posta escondida.
+///
+/// A peça posta escondida sai num pedido só, também sem `until`: desfazer só o esconder a mostraria ao grupo. O esconder sem
+/// marca que vem logo depois do pôr da mesma peça leva o pôr junto, também se foram dois gestos. Se o que veio antes do
+/// esconder está no `base`, que não diz o que foi, a resposta é [`Refusal::OlderBase`].
+///
+/// O `seq` que está no `base` ou antes dá [`Refusal::OlderBase`] antes das outras, para quem chama descer a um base mais
+/// antigo.
 pub fn undo(
     base: &Board,
     map: &Map,
@@ -2984,13 +3000,27 @@ pub fn undo(
         Some(&top) if top != until.unwrap_or(seq) => return Err(Refusal::NotLast),
         Some(_) => {}
     }
+    valid.binary_search(&seq).map_err(|_| Refusal::NotLast)?;
+    let at = |seq: u64| log.iter().find(|e| e.seq == seq).map(|e| &e.kind);
+    let seq = match (at(seq), seq.checked_sub(1)) {
+        // o base não diz se o último evento dele pôs a peça
+        (Some(EventKind::Hidden { mark: false, .. }), Some(before)) if before == base.seq => {
+            return Err(Refusal::OlderBase);
+        }
+        (Some(hidden), Some(before)) if at(before).is_some_and(|k| placed_hidden(k, hidden)) => {
+            before
+        }
+        _ => seq,
+    };
     let at = valid.binary_search(&seq).map_err(|_| Refusal::NotLast)?;
     let gone = valid.get(at..).unwrap_or(&[]);
     let idle =
         |k: &EventKind| matches!(k, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. });
     let first = log.iter().find(|e| e.seq == seq).map(|e| &e.kind);
     let next = |e: &Event| Some(e.seq) == seq.checked_add(1);
-    let pair = |e: &Event| next(e) && first.is_some_and(|k| starts_after(k, &e.kind));
+    let pair = |e: &Event| {
+        next(e) && first.is_some_and(|k| starts_after(k, &e.kind) || placed_hidden(k, &e.kind))
+    };
     let with = |e: &Event| idle(&e.kind) || pair(e);
     if log
         .iter()

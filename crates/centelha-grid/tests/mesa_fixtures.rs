@@ -761,7 +761,6 @@ fn scenario(map_json: &str) -> Scene {
         ),
         &reply,
     );
-    let applied = s.replies.len() - 1;
     // 22 a 29: esconder e mostrar a peça 3 (ADR 0018, fatia d2), e as recusas
     let hide = |piece, mark| Intent::Hide { piece, mark };
     s.intent("esconder-com-marca", "mestre", &hide(3, true), None);
@@ -810,23 +809,13 @@ fn scenario(map_json: &str) -> Scene {
         },
         None,
     );
-    // 31: desfazer a escondida da peça 4, a partir do instantâneo do passo 21: a peça aparece
-    let base = applied;
-    let hidden = seq_of(&placed, 1);
-    let log = s.log_after(base);
-    let it = intent_to_json(&Intent::Undo {
-        seq: hidden,
-        until: None,
-    })
-    .unwrap_or_else(|e| bad(&format!("{e}")));
-    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
-    assert!(json(&reply).get("recusa").is_none(), "{reply}");
-    s.record(
-        "desfazer-a-escondida",
-        format!(
-            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{hidden},"intencao":{it},"resposta":{reply}}}"#
-        ),
-        &reply,
+    assert_eq!(placed["eventos"][1]["tipo"], Value::from("escondida"));
+    // 31: mostrar a peça 4
+    s.intent(
+        "mostrar-a-peca-4",
+        "mestre",
+        &Intent::Show { piece: 4 },
+        None,
     );
     // 32 a 39: a peça 4, à vista do grupo, vira aliada (ADR 0018, fatia d3), com e sem as intenções, escondida e
     // desmarcada, e as recusas
@@ -1134,6 +1123,45 @@ fn door_in_the_fight(s: &mut Scene) {
         None,
     );
     assert_eq!(r["eventos"][0]["usam"], Value::from(vec![2]));
+    hidden_and_gone(s);
+}
+
+/// Os passos 77 e 78: pôr a peça 9 já escondida, à vista do grupo, e desfazer. Ela sai do mapa num pedido só, com dois
+/// `desfeito`, e o grupo não recebe nada em nenhum dos dois.
+fn hidden_and_gone(s: &mut Scene) {
+    let base = s.snapshots.len() - 1;
+    let before = Board::decode(&s.now()).unwrap_or_else(|e| bad(&format!("{e}")));
+    let placed = s.intent(
+        "por-a-peca-9-escondida",
+        "mestre",
+        &Intent::PlaceHidden {
+            piece: 9,
+            body: piece(250, 200, Owner::Master),
+        },
+        None,
+    );
+    let hidden = seq_of(&placed, 1);
+    let log = s.log_after(base);
+    let it = intent_to_json(&Intent::Undo {
+        seq: hidden,
+        until: None,
+    })
+    .unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], &s.map_json, "mestre", &log, &it);
+    let targets: Vec<Value> = [0, 1]
+        .iter()
+        .map(|&k| json(&reply)["eventos"][k]["evento"].clone())
+        .collect();
+    assert_eq!(targets, [Value::from(hidden), Value::from(hidden - 1)]);
+    s.record(
+        "desfazer-a-peca-9",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{hidden},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let after = Board::decode(&s.now()).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(after.pieces(), before.pieces());
 }
 
 /// As leituras recusadas, contra o instantâneo do passo 4 do cenário (as três peças postas).

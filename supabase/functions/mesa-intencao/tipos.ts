@@ -230,6 +230,8 @@ export interface Banco {
   /** Os avisos dos eventos de `de` a `ate` (vazio a quem não é o Mestre do combate). */
   avisos(combate: string, usuario: string, de: number, ate: number): Promise<Aviso[]>;
   anexar(args: Gravacao & { combate: string; autor: string; intencao: string }): Promise<ResultadoAnexo>;
+  /** Os nomes das imagens de peça que ninguém mais alcança, das mais antigas às mais novas. */
+  imagensOrfas(limite: number): Promise<string[]>;
   /** A carga do Mestre mais a ficha pedida. */
   carregarParaPor(combate: string, usuario: string, intencao: string, ficha: string | null): Promise<CargaParaPor | null>;
   /** A gravação de sempre mais a linha de `grid_peca`, na mesma transação. */
