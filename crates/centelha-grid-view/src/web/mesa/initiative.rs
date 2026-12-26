@@ -4,7 +4,7 @@
 use wasm_bindgen::JsCast;
 use web_sys::{Document, Element, HtmlInputElement};
 
-use super::{Mesa, by_id, click, ids};
+use super::{Mesa, by_id, click, ids, listen, with};
 use crate::mesa::{initiative_intent, roll_initiative};
 
 /// Os campos da linha de uma peça.
@@ -19,6 +19,29 @@ pub(super) fn wire(doc: &Document) {
         }
     });
     click(doc, ids::INITIATIVE_ROLL, Mesa::roll_the_rest);
+    // o total que o Mestre muda à mão já não é o do dado que saiu
+    if let Some(list) = by_id(doc, ids::INITIATIVE_LIST) {
+        listen(list.as_ref(), "input", true, |e: web_sys::Event| {
+            let field = e.target().and_then(|t| t.dyn_into::<Element>().ok());
+            let piece = field
+                .filter(|f| f.get_attribute("data-k").as_deref() == Some(TOTAL))
+                .and_then(|f| f.closest("[data-peca]").ok()?)
+                .and_then(|row| row.get_attribute("data-peca")?.parse().ok());
+            if let Some(piece) = piece {
+                with(|a| a.tell_bonus(piece));
+            }
+        });
+    }
+}
+
+/// Nada escrito no campo. O texto que o navegador não lê como número (um "-" só) também dá o valor vazio, mas é do Mestre.
+fn blank(f: &HtmlInputElement) -> bool {
+    f.value().trim().is_empty() && !f.validity().bad_input()
+}
+
+/// A conta da Iniciativa, antes do dado.
+fn sum_text(bonus: i32) -> String {
+    format!("1d6 + {bonus}")
 }
 
 fn part(list: &Element, piece: u32, k: &str) -> Option<Element> {
@@ -58,6 +81,13 @@ impl Mesa {
             .collect()
     }
 
+    /// A linha da peça volta a dizer só a conta.
+    fn tell_bonus(&self, piece: u32) {
+        if let (Some(list), Some(bonus)) = (&self.init_el, self.table.initiative_bonus(piece)) {
+            write(list, piece, "soma", &sum_text(bonus));
+        }
+    }
+
     /// Rola o 1d6 de quem tem os números no banco e ainda está em branco. O que o Mestre digitou fica. O desempate é outro
     /// dado.
     fn roll_the_rest(&mut self) {
@@ -65,18 +95,23 @@ impl Mesa {
         for id in self.outside() {
             let (Some(bonus), Some(total), Some(tie)) = (
                 self.table.initiative_bonus(id),
-                field(list, id, TOTAL).filter(|f| f.value().trim().is_empty()),
+                field(list, id, TOTAL).filter(blank),
                 field(list, id, TIE),
             ) else {
                 continue;
             };
             let (sum, die) = roll_initiative(bonus, js_sys::Math::random());
             total.set_value(&sum.to_string());
-            if tie.value().trim().is_empty() {
+            if blank(&tie) {
                 let (_, die) = roll_initiative(0, js_sys::Math::random());
                 tie.set_value(&die.to_string());
             }
-            write(list, id, "soma", &format!("1d6 + {bonus}, saiu {die}"));
+            write(
+                list,
+                id,
+                "soma",
+                &format!("{}, saiu {die}", sum_text(bonus)),
+            );
         }
     }
 
@@ -118,13 +153,13 @@ impl Mesa {
         for id in out {
             // o nome é de quem o escreveu: só como texto
             write(list, id, "nome", &self.table.label(id));
-            if let Some(bonus) = self.table.initiative_bonus(id) {
+            if self.table.initiative_bonus(id).is_some() {
                 any = true;
                 let empty = part(list, id, "soma")
                     .and_then(|e| e.text_content())
                     .is_none_or(|t| t.is_empty());
                 if empty {
-                    write(list, id, "soma", &format!("1d6 + {bonus}"));
+                    self.tell_bonus(id);
                 }
             }
         }

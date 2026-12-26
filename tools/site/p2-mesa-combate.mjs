@@ -1561,7 +1561,31 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o que o Mestre digitou na peça que tem números fica, até o 0 do desempate
     await rolls('a Iniciativa digitada', ['15', ''], ['15', '', '1d6 + 5']);
     await rolls('o desempate digitado', ['', '0'], ['9', '0', '1d6 + 5, saiu 4']);
-    await rolls('a rolagem', ['', ''], ['9', '4', '1d6 + 5, saiu 4']);
+    // o "-" escrito pelo teclado, que o navegador lê como campo vazio, também fica
+    const write = async (k, text) => {
+      await ev(page, `(() => { const f = ${field(wolf, k)}; f.focus(); f.select(); return true; })()`);
+      const key = text ? { key: text, text, code: text === '-' ? 'Minus' : `Digit${text}`, windowsVirtualKeyCode: text === '-' ? 189 : text.charCodeAt(0) } : { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 };
+      for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', type === 'keyUp' ? { type, ...key, text: undefined } : { type, ...key });
+    };
+    const roll = async (why, want) => {
+      await ev(page, '(() => { window.__random = Math.random; Math.random = () => 0.5; return true; })()');
+      await press(page, 'mesa-iniciativa-rolar');
+      await ev(page, '(() => { Math.random = window.__random; return true; })()');
+      const got = [...await wolfRow(), ...await ev(page, `[${field(wolf, 'iniciativa')}.validity.badInput, ${field(wolf, 'd6')}.validity.badInput]`)];
+      if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`);
+    };
+    await write('d6', '');
+    await write('iniciativa', '-');
+    await roll('o "-" na Iniciativa', ['', '', '1d6 + 5', true, false]);
+    await write('iniciativa', '');
+    await write('d6', '-');
+    await roll('o "-" no desempate', ['9', '', '1d6 + 5, saiu 4', false, true]);
+    // o total trocado à mão já não é o do dado
+    await write('iniciativa', '7');
+    if (JSON.stringify(await wolfRow()) !== JSON.stringify(['7', '', '1d6 + 5'])) problem(`o total trocado à mão: ${JSON.stringify(await wolfRow())}`);
+    await write('iniciativa', '');
+    await write('d6', '');
+    await roll('a rolagem', ['9', '4', '1d6 + 5, saiu 4', false, false]);
     // rolar só preenche a tela: nada sai antes de o Mestre confirmar
     await frame(page);
     s = await ev(page, STATE);
