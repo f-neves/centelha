@@ -77,49 +77,56 @@ function check(file, text, got) {
   return parsed;
 }
 
-// O cenário, em ordem: o estado e os eventos de cada passo.
-const snapshots = [];
-const events = [];
-const log = (from, to) =>
-  `[${events.slice(from + 1, to + 1).flat().map((e) => JSON.stringify(e)).join(',')}]`;
-const steps = list('cenario');
-if (steps.length === 0) fail('nenhum passo em cenario/');
-for (const [n, name] of steps.entries()) {
-  if (!name.startsWith(String(n).padStart(2, '0'))) fail(`cenario/${name}: fora da ordem`);
-  const file = `cenario/${name}`;
-  const text = read('cenario', name);
-  const step = JSON.parse(text);
-  const now = snapshots[n - 1];
-  let got;
-  switch (step.chamada) {
-    case 'novo_combate':
-      got = mesa.novo_combate(map, step.sistema);
-      break;
-    case 'intencao':
-      got = mesa.intencao(now, map, step.papel, JSON.stringify(step.intencao));
-      break;
-    case 'desfazer':
-      got = mesa.desfazer(
-        snapshots[step.base_passo],
-        map,
-        step.papel,
-        log(step.base_passo, n - 1),
-        JSON.stringify(step.intencao),
-      );
-      break;
-    case 'refazer':
-      got = mesa.refazer(snapshots[step.base_passo], map, log(step.base_passo, n - 1));
-      break;
-    case 'aplicar':
-      got = mesa.aplicar(snapshots[step.instantaneo_passo], map, JSON.stringify(step.evento));
-      break;
-    default:
-      fail(`${file}: chamada desconhecida ${step.chamada}`);
+/** Uma partida das fixtures, em ordem: o estado e os eventos de cada passo. */
+function play(dir) {
+  const snapshots = [];
+  const events = [];
+  const log = (from, to) =>
+    `[${events.slice(from + 1, to + 1).flat().map((e) => JSON.stringify(e)).join(',')}]`;
+  const steps = list(dir);
+  if (steps.length === 0) fail(`nenhum passo em ${dir}/`);
+  for (const [n, name] of steps.entries()) {
+    if (!name.startsWith(String(n).padStart(2, '0'))) fail(`${dir}/${name}: fora da ordem`);
+    const file = `${dir}/${name}`;
+    const text = read(dir, name);
+    const step = JSON.parse(text);
+    const now = snapshots[n - 1];
+    let got;
+    switch (step.chamada) {
+      case 'novo_combate':
+        got = mesa.novo_combate(map, step.sistema);
+        break;
+      case 'intencao':
+        got = mesa.intencao(now, map, step.papel, JSON.stringify(step.intencao));
+        break;
+      case 'desfazer':
+        got = mesa.desfazer(
+          snapshots[step.base_passo],
+          map,
+          step.papel,
+          log(step.base_passo, n - 1),
+          JSON.stringify(step.intencao),
+        );
+        break;
+      case 'refazer':
+        got = mesa.refazer(snapshots[step.base_passo], map, log(step.base_passo, n - 1));
+        break;
+      case 'aplicar':
+        got = mesa.aplicar(snapshots[step.instantaneo_passo], map, JSON.stringify(step.evento));
+        break;
+      default:
+        fail(`${file}: chamada desconhecida ${step.chamada}`);
+    }
+    const reply = check(file, text, got);
+    snapshots.push(reply.instantaneo === undefined ? now : bytes(reply.instantaneo));
+    events.push(reply.eventos ?? []);
   }
-  const reply = check(file, text, got);
-  snapshots.push(reply.instantaneo === undefined ? now : bytes(reply.instantaneo));
-  events.push(reply.eventos ?? []);
+  return { snapshots, events, log };
 }
+
+const { snapshots, events, log } = play('cenario');
+// a partida curta em que completar revela a secreta
+play('cenario-completar');
 
 // As recusas.
 for (const name of list('recusas')) {

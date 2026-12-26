@@ -1190,6 +1190,18 @@ impl Clock {
         }
     }
 
+    /// A ação da peça acaba já, como feita, e a peça fica livre: a dívida some com ela, e a Defesa que ela deixaria no fim
+    /// ([`Clock::advance`]) vale até a próxima ação. A Recuperação de uma queda fica. Sem ação em curso, nada muda.
+    pub(crate) fn finish(&mut self, piece: u32) {
+        let mode = self.mode;
+        if let Some(p) = self.pieces.get_mut(piece)
+            && let Some(r) = p.running.take()
+        {
+            p.guard_carry = guard_after(r.action, mode, p.guard_carry);
+            p.debt = 0;
+        }
+    }
+
     /// Quem age numa porta: a peça, o muro e o que ela faz.
     pub(crate) fn at_doors(&self) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
         self.pieces
@@ -1524,15 +1536,7 @@ impl Clock {
             if let Some(r) = &p.running
                 && r.phase(next) == TimingPhase::Idle
             {
-                p.guard_carry = match (r.action.kind, mode) {
-                    (ActionKind::Run, _) => -4,
-                    (ActionKind::Strike { .. }, Mode::Simplified) => {
-                        per_blow(r.action.timing.blows())
-                    }
-                    // já ficou como tinha de ficar no começo dela
-                    (ActionKind::Door { .. }, _) => p.guard_carry,
-                    _ => 0,
-                };
+                p.guard_carry = guard_after(r.action, mode, p.guard_carry);
                 p.running = None;
             }
             if p.fall_until.is_some_and(|until| next >= until) {
@@ -1543,17 +1547,20 @@ impl Clock {
     }
 }
 
+/// A Defesa que a ação que acabou deixa até a próxima, com `carry` a que valia.
+fn guard_after(action: Action, mode: Mode, carry: i32) -> i32 {
+    match (action.kind, mode) {
+        (ActionKind::Run, _) => -4,
+        (ActionKind::Strike { .. }, Mode::Simplified) => per_blow(action.timing.blows()),
+        // já ficou como tinha de ficar no começo dela
+        (ActionKind::Door { .. }, _) => carry,
+        _ => 0,
+    }
+}
+
 /// A ordem com o passo cortado em `cap`.
 pub(crate) fn capped(order: &Order, cap: i32) -> Order {
-    let mut o = order.clone();
-    match &mut o {
-        Order::GoTo { speed, .. }
-        | Order::GoAlong { speed, .. }
-        | Order::Use { speed, .. }
-        | Order::Approach { speed, .. }
-        | Order::Follow { speed, .. } => *speed = (*speed).min(cap),
-    }
-    o
+    order.clone().at_speed(order.speed().min(cap))
 }
 
 /// Um Tick com o relógio: cada ordem passa pela fase da peça (L11), o chão anda ([`resolve_tick_full`]) e o

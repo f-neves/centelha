@@ -32,7 +32,10 @@ use crate::low::{fits, over_walls};
 use crate::map::{DoorState, Map, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
-use crate::tick::{Body, Field, Order, TickOutcome, passed_points, split_path, swarm_walk};
+use crate::tick::{
+    Body, Field, Order, TickOutcome, passed_points, resolve_tick_full, resolve_whole, split_path,
+    swarm_walk,
+};
 use crate::timing::TimingPhase;
 
 /// A versão do formato dos tipos de evento e de intenção da v1. Os tipos novos da fatia d2 do ADR 0018 (esconder e
@@ -254,6 +257,12 @@ pub enum Intent {
         /// Deixar a marca.
         mark: bool,
     },
+    /// Completar já o que a peça faz (só o Mestre): a ordem de movimento vai até onde o caminho deixa, e a ação conta
+    /// como feita, sem gastar Ticks.
+    Complete {
+        /// A peça.
+        piece: u32,
+    },
     /// Mostrar a peça escondida (só o Mestre): ela volta à regra da visão. Versão 2.
     Show {
         /// A peça.
@@ -392,6 +401,19 @@ pub enum EventKind {
         /// Os saltos, para o Mestre decidir a queda.
         drops: Vec<(u32, JumpDown)>,
         /// Os campos novos, que podem faltar.
+        more: TickMore,
+    },
+    /// `completada`: a peça fez já, sem o Tick andar, o que tinha por fazer. A ordem dela acaba, e a ação em curso conta
+    /// como feita ([`Clock::finish`]). Vêm depois os `esbarrou`. É do Mestre: o jogador só recebe a vista nova.
+    Completed {
+        /// A peça.
+        piece: u32,
+        /// Onde ela terminou, se saiu do lugar.
+        to: Option<Point>,
+        /// O salto dela, para o Mestre decidir a queda.
+        drops: Vec<(u32, JumpDown)>,
+        /// As portas que ela mudou, com o barulho e a peça no vão; por onde andou; e em `going`, só as ordens que viram a
+        /// ida à marca, porque ela saiu da vista ou a porta tapou o alvo.
         more: TickMore,
     },
     /// `desfeito`: o evento desfeito.
@@ -536,6 +558,8 @@ pub enum Refusal {
     NothingToRedo,
     /// Só o último evento desfeito se refaz.
     NotLastUndone,
+    /// A peça não tem ordem de andar nem ação em curso.
+    NothingToComplete,
     /// A peça já está escondida.
     AlreadyHidden,
     /// A peça não está escondida.
@@ -591,6 +615,7 @@ impl fmt::Display for Refusal {
                 }
                 Self::NothingToRedo => "não há o que refazer",
                 Self::NotLastUndone => "só o último evento desfeito se refaz",
+                Self::NothingToComplete => "a peça não tem ordem nem ação para completar",
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
                 Self::PlayerPiece => "a peça de jogador não se esconde nem é aliada",
@@ -1790,6 +1815,10 @@ pub(crate) fn validate_with(
             master(role)?;
             close(board, map, &ground, before)
         }
+        Intent::Complete { piece } => {
+            master(role)?;
+            complete(board, map, &ground, *piece, before)?
+        }
         Intent::Undo { .. } | Intent::Restore { .. } => {
             master(role)?;
             return Err(Refusal::NeedsHistory);
@@ -1945,7 +1974,8 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
                     still_going(board, g).is_some_and(|o| orders.insert(g.piece(), o).is_none())
                 })
                 && marks_were_seen(board, map, &more.going);
-            let doors = doors_after(board, map, drops, more);
+            let acting: Vec<(u32, usize, DoorUse)> = acting(board).collect();
+            let doors = doors_after(board, map, drops, more, &acting);
             let clock = clock_after(board, map, (positions, drops), more);
             let (Some(doors), Some(clock)) = (doors, clock) else {
                 return false;
@@ -1965,6 +1995,12 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             }
             fits
         }
+        EventKind::Completed {
+            piece,
+            to,
+            drops,
+            more,
+        } => apply_completed(board, map, (*piece, *to), drops, more),
         EventKind::Reverted { .. } | EventKind::Restored { .. } => false,
         EventKind::Hidden { piece, mark } => {
             let fits = board
@@ -2041,7 +2077,14 @@ fn walls_in_order<T>(list: &[T], wall: impl Fn(&T) -> usize) -> bool {
     list.windows(2).all(|w| wall(&w[0]) < wall(&w[1]))
 }
 
-/// As portas depois do `tick` que traz `more`. `None` se ele não casa com o estado: a que não é porta, a que não mudou, a
+/// Quem está no Tick da Ação numa porta, o muro e o que faz.
+fn acting(board: &Board) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
+    let clock = &board.clock;
+    let blow = |id| matches!(clock.phase(id), Some(TimingPhase::Blow(_)));
+    clock.at_doors().filter(move |a| blow(a.0))
+}
+
+/// As portas depois do `tick`, ou do `completada`, que traz `more`, com quem age em cada uma em `acting`. `None` se ele não casa com o estado: a que não é porta, a que não mudou, a
 /// que ninguém leva àquele estado no Tick da Ação dele, a revelada que não era segredo ou que ficou fechada, e o barulho ou a
 /// peça no vão de uma que não se fechou neste Tick. O barulho é de quem a fecha depressa, e quem age não salta.
 fn doors_after(
@@ -2049,13 +2092,9 @@ fn doors_after(
     map: &Map,
     drops: &[(u32, JumpDown)],
     more: &TickMore,
+    acting: &[(u32, usize, DoorUse)],
 ) -> Option<Doors> {
     let mut doors = board.doors.clone();
-    let acting: Vec<(u32, usize, DoorUse)> = board
-        .clock
-        .at_doors()
-        .filter(|&(id, ..)| matches!(board.clock.phase(id), Some(TimingPhase::Blow(_))))
-        .collect();
     if drops.iter().any(|d| acting.iter().any(|a| a.0 == d.0)) {
         return None;
     }
@@ -2371,6 +2410,158 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
     all
 }
 
+/// Completa já o que a peça tem por fazer (só o Mestre). As outras ficam paradas, e o Tick não muda.
+///
+/// - A ordem de movimento anda inteira de uma vez ([`resolve_whole`]), com os muros, as portas, o chão e as peças de
+///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo de um Tick,
+///   e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
+/// - A ação em curso conta como feita, e a peça fica livre no Tick de agora ([`Clock::finish`]).
+/// - A porta, a da ação ou a da ordem de usar, muda já ([`used`]).
+///
+/// A ordem de parar não é o que completar, e fica: ela acaba com o Tick, como sempre.
+fn complete(
+    board: &Board,
+    map: &Map,
+    ground: &Ground,
+    piece: u32,
+    before: Before<'_>,
+) -> Result<Vec<EventKind>, Refusal> {
+    let me = board.pieces.get(piece).ok_or(Refusal::UnknownPiece)?;
+    let order = board.orders.get(piece).filter(|o| !halts(o));
+    if order.is_none() && board.clock.action(piece).is_none() {
+        return Err(Refusal::NothingToComplete);
+    }
+    let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
+    let out = match order {
+        Some(o) if o.speed().min(me.pace.movement_cm) > 0 => {
+            let field = Field {
+                walls: &walls_for(board, map, true, &[]),
+                difficult: &map.difficult(),
+                ground: Some(ground),
+            };
+            let order = paced(board, piece, o);
+            let unseen = |t| is_player(board, piece) && before(&BTreeSet::from([t])).is_empty();
+            if target(o).is_some_and(unseen) {
+                resolve_tick_full(&bodies, &BTreeMap::from([(piece, order)]), field)
+            } else {
+                resolve_whole(&bodies, (piece, &order), field).ok_or(Refusal::TooLong)?
+            }
+        }
+        _ => TickOutcome::default(),
+    };
+    let to = out
+        .positions
+        .get(&piece)
+        .copied()
+        .filter(|&at| at != me.pos);
+    let drops: Vec<(u32, JumpDown)> = out.drops.iter().map(|(&id, &d)| (id, d)).collect();
+    let used = used(board, map, (piece, to));
+    let mut more = turned(board, (map, ground), &out.positions, used.into_iter());
+    more.paths = out.paths.clone().into_iter().collect();
+    let mut done = EventKind::Completed {
+        piece,
+        to,
+        drops,
+        more,
+    };
+    let lost = lost_after(board, map, std::slice::from_ref(&done), before);
+    if let EventKind::Completed { more, .. } = &mut done {
+        let marks = lost.into_iter();
+        more.going = marks
+            .filter_map(|(piece, mark)| Some(Going::ToMark { piece, mark: mark? }))
+            .collect();
+    }
+    let bumps = tick_bumps(board, (map, ground), &bodies, &out);
+    let mut all = vec![done];
+    all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
+        is_player(board, id)
+    }));
+    Ok(all)
+}
+
+/// As portas que a peça usa ao completar o que faz: a da ação em curso, e a da ordem de usar, se ela a alcança de onde
+/// terminou. Se são a mesma, vale a ordem, que vem depois.
+fn used(board: &Board, map: &Map, (piece, to): (u32, Option<Point>)) -> Vec<(u32, usize, DoorUse)> {
+    let Some(me) = board.pieces.get(piece) else {
+        return Vec::new();
+    };
+    let there = Piece {
+        pos: to.unwrap_or(me.pos),
+        ..*me
+    };
+    let ordered = match board.orders.get(piece) {
+        Some(&Order::Use { wall, what, .. }) if touches(board, map, piece, &there, wall) => {
+            Some((piece, wall, what))
+        }
+        _ => None,
+    };
+    let mut at_doors = board.clock.at_doors();
+    let running = at_doors.find(|a| a.0 == piece);
+    let running = running.filter(|a| ordered.is_none_or(|o| o.1 != a.1));
+    running.into_iter().chain(ordered).collect()
+}
+
+/// Aplica o `completada`. `false`, e nada muda, se ele não casa com o estado: a peça que não tem o que completar, a que saiu
+/// do lugar sem ordem de andar, o salto de outra, a porta que ela não usa de onde terminou ([`doors_after`]), e a ida à
+/// marca que o fechamento do Tick também não aceitaria.
+fn apply_completed(
+    board: &mut Board,
+    map: &Map,
+    (piece, to): (u32, Option<Point>),
+    drops: &[(u32, JumpDown)],
+    more: &TickMore,
+) -> bool {
+    let Some(&me) = board.pieces.get(piece) else {
+        return false;
+    };
+    let order = board.orders.get(piece).filter(|o| !halts(o));
+    let fits = (order.is_some() || (board.clock.action(piece).is_some() && to.is_none()))
+        && to != Some(me.pos)
+        && (drops.is_empty() || (drops.len() == 1 && to.is_some()))
+        && drops.iter().all(|d| d.0 == piece)
+        && more.users.is_empty()
+        && more.paths.iter().all(|p| p.0 == piece)
+        && more.going.windows(2).all(|w| w[0].piece() < w[1].piece())
+        && marks_were_seen(board, map, &more.going);
+    let marks = more.going.iter().map(|&g| {
+        let mark = matches!(g, Going::ToMark { .. }) && g.piece() != piece;
+        still_going(board, g)
+            .filter(|_| mark)
+            .map(|o| (g.piece(), o))
+    });
+    let marks: Option<Vec<(u32, Order)>> = marks.collect();
+    let used = used(board, map, (piece, to));
+    let doors = doors_after(board, map, drops, more, &used);
+    let (true, Some(marks), Some(doors)) = (fits, marks, doors) else {
+        return false;
+    };
+    board.clock.finish(piece);
+    // a ação na porta da ordem de usar começa e acaba já, e deixa no tempo da peça o que deixaria nos Ticks dela
+    if let Some(&Order::Use { wall, what, .. }) = order
+        && used.iter().any(|u| u.1 == wall)
+        && !is_done(&board.doors, wall, what)
+    {
+        let action = Action {
+            timing: what.timing(),
+            kind: ActionKind::Door { wall, what },
+        };
+        let silent = board.doors.unknown(map, wall);
+        board.clock.start(piece, action, silent);
+        board.clock.finish(piece);
+    }
+    if order.is_some() {
+        board.orders.remove(piece);
+    }
+    if let (Some(p), Some(at)) = (board.pieces.get_mut(piece), to) {
+        p.pos = at;
+    }
+    for (id, order) in marks {
+        board.orders.insert(id, order);
+    }
+    board.doors = doors;
+    true
+}
+
 /// O que a chegada à porta faz com a ordem de usar, no fechamento do Tick.
 enum Arrival {
     /// Não é a de usar, ou a peça não alcança a porta, ou saltou.
@@ -2413,16 +2604,25 @@ fn arrived(
 }
 
 /// As portas que mudam no fechamento do Tick, com o barulho e a peça no vão: as de quem está no Tick da Ação, depois de
-/// todos andarem. A que já está como a peça queria não muda.
+/// todos andarem ([`turned`]).
+fn doors_turned(board: &Board, at: (&Map, &Ground), tick: &TickOutcome) -> TickMore {
+    turned(board, at, &tick.positions, acting(board))
+}
+
+/// As portas que quem age em `users` muda, com as peças em `positions`. A que já está como a peça queria não muda.
 ///
 /// **Ao fechar,** a peça no vão, de onde terminou, segura a porta aberta ([`holds`]). A que o grupo não vê não segura a
 /// de quem ele acompanha: a porta se fecha, e só o Mestre fica sabendo.
-fn doors_turned(board: &Board, (map, ground): (&Map, &Ground), tick: &TickOutcome) -> TickMore {
+fn turned(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    positions: &BTreeMap<u32, Point>,
+    users: impl Iterator<Item = (u32, usize, DoorUse)>,
+) -> TickMore {
     let mut more = TickMore::default();
     let mut acting: BTreeMap<usize, Vec<(u32, DoorUse)>> = BTreeMap::new();
-    for (id, wall, what) in board.clock.at_doors() {
-        let now = matches!(board.clock.phase(id), Some(TimingPhase::Blow(_)));
-        if now && !is_done(&board.doors, wall, what) {
+    for (id, wall, what) in users {
+        if !is_done(&board.doors, wall, what) {
             acting.entry(wall).or_default().push((id, what));
         }
     }
@@ -2430,7 +2630,7 @@ fn doors_turned(board: &Board, (map, ground): (&Map, &Ground), tick: &TickOutcom
         return more;
     }
     let mut after = board.clone();
-    for (&id, &at) in &tick.positions {
+    for (&id, &at) in positions {
         if let Some(p) = after.pieces.get_mut(id) {
             p.pos = at;
         }
@@ -2868,7 +3068,7 @@ fn lost_after(
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
 /// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
 /// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
-/// no `seguem`.
+/// no `seguem`. O completar também ([`complete`]).
 fn may_hide(kind: &EventKind) -> bool {
     match kind {
         EventKind::Removed { .. }
@@ -2883,6 +3083,7 @@ fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Entered { .. }
         | EventKind::Ordered { .. }
         | EventKind::TickClosed { .. }
+        | EventKind::Completed { .. }
         | EventKind::Reverted { .. }
         | EventKind::Restored { .. }
         | EventKind::Shown { .. }

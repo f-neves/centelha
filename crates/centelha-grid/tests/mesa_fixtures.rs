@@ -14,7 +14,7 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece, TickMore,
+    Board, Bump, Entering, Event, EventKind, Going, Intent, Owner, Piece, TickMore,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
@@ -280,6 +280,33 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("restaurado".into(), EventKind::Restored { seq: 18 }),
+        (
+            "completada".into(),
+            EventKind::Completed {
+                piece: 3,
+                to: Some(p(440, 450)),
+                drops: Vec::new(),
+                more: TickMore {
+                    going: vec![Going::ToMark {
+                        piece: 1,
+                        mark: p(400, 300),
+                    }],
+                    doors: vec![(1, DoorState::Closed, false)],
+                    noise: vec![(1, 3)],
+                    paths: vec![(3, vec![(p(400, 300), 0), (p(440, 450), 1000)])],
+                    ..TickMore::default()
+                },
+            },
+        ),
+        (
+            "completada-parada".into(),
+            EventKind::Completed {
+                piece: 3,
+                to: None,
+                drops: Vec::new(),
+                more: TickMore::default(),
+            },
+        ),
     ]
 }
 
@@ -415,6 +442,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("restaurar".into(), Intent::Restore { seq: 17 }),
+        ("completar".into(), Intent::Complete { piece: 3 }),
         (
             "esconder".into(),
             Intent::Hide {
@@ -481,6 +509,16 @@ struct Scene {
 }
 
 impl Scene {
+    fn new(map_json: &str) -> Self {
+        Self {
+            map_json: map_json.to_string(),
+            files: BTreeMap::new(),
+            snapshots: Vec::new(),
+            events: Vec::new(),
+            replies: Vec::new(),
+        }
+    }
+
     fn record(&mut self, name: &str, file: String, reply: &str) {
         let n = self.replies.len();
         let r = json(reply);
@@ -544,13 +582,7 @@ fn parts(bytes: &[u8]) -> (String, String, String) {
 }
 
 fn scenario(map_json: &str) -> Scene {
-    let mut s = Scene {
-        map_json: map_json.to_string(),
-        files: BTreeMap::new(),
-        snapshots: Vec::new(),
-        events: Vec::new(),
-        replies: Vec::new(),
-    };
+    let mut s = Scene::new(map_json);
     let reply = wire::new_combat(map_json, "pgr");
     s.record(
         "novo-combate",
@@ -1350,6 +1382,20 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             r#"{"v":1,"tipo":"restaurar","evento":4}"#.into(),
             0,
             "pede_historico",
+        ),
+        (
+            "completar-quem-nao-faz-nada",
+            "mestre",
+            r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
+            0,
+            "nada_a_completar",
+        ),
+        (
+            "completar-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
+            0,
+            "so_mestre",
         ),
         // as grafias que a versão 1 recusa (ADR 0017, item 5)
         (
@@ -2245,7 +2291,74 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(players(&s));
     files.extend(players_maps(&s));
     files.extend(s.files);
+    files.extend(completing_reveals(&map_json));
     files
+}
+
+/// Uma partida curta à parte, `cenario-completar/`: a peça do Mestre completa a ordem de abrir a porta secreta, que se
+/// revela aos jogadores, e o Mestre desfaz e refaz. No `cenario/` a secreta já foi revelada no passo 48.
+fn completing_reveals(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    for (id, body) in [
+        (1, piece(300, 550, Owner::Player(7))),
+        (3, piece(700, 550, Owner::Master)),
+    ] {
+        let put = Intent::Place { piece: id, body };
+        s.intent(&format!("por-a-peca-{id}"), "mestre", &put, None);
+    }
+    let rolls = vec![(1, 12, 6), (3, 12, 4)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let order = Order::Use {
+        wall: 2,
+        what: DoorUse::Open,
+        path: vec![p(560, 550)],
+        speed: 250,
+    };
+    let order = Intent::Order { piece: 3, order };
+    s.intent("ir-abrir-a-secreta", "mestre", &order, None);
+    let players = |s: &Scene| json(&wire::players_map(&s.now(), &s.map_json))["mapa"].clone();
+    let before = players(&s);
+    let base = s.snapshots.len() - 1;
+    let done = s.intent(
+        "completar-revela-a-secreta",
+        "mestre",
+        &Intent::Complete { piece: 3 },
+        None,
+    );
+    assert_eq!(
+        text(&done["eventos"][0]["portas"]),
+        r#"[[2,"aberta",true]]"#
+    );
+    let after = players(&s);
+    assert_ne!(after, before);
+    let seq = seq_of(&done, 0);
+    for (name, intent, map) in [
+        ("desfazer", Intent::Undo { seq, until: None }, &before),
+        ("refazer", Intent::Restore { seq }, &after),
+    ] {
+        let log = s.log_after(base);
+        let it = intent_to_json(&intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        assert_eq!(&players(&s), map, "{name}: {reply}");
+    }
+    let files = s.files.into_iter();
+    files
+        .map(|(name, f)| (name.replacen("cenario/", "cenario-completar/", 1), f))
+        .collect()
 }
 
 fn dir() -> PathBuf {

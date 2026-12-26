@@ -297,8 +297,20 @@ impl Table {
                     until: Some(seq),
                 }
             }
-            _ => undo_intent(seq),
+            _ => match self.link(seq).map(|l| l.cause) {
+                Some(done) if self.completes(done) => Intent::Undo {
+                    seq: done,
+                    until: Some(seq),
+                },
+                _ => undo_intent(seq),
+            },
         }
+    }
+
+    /// O evento `seq` é um `completada`: o Desfazer dele leva junto os `esbarrou` que vieram com ele.
+    fn completes(&self, seq: u64) -> bool {
+        self.at(seq)
+            .is_some_and(|(_, e)| matches!(e.kind, EventKind::Completed { .. }))
     }
 
     /// Os eventos que ainda valem, em ordem.
@@ -808,13 +820,20 @@ fn door_word(s: DoorState) -> &'static str {
 }
 
 /// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
-/// vista. Sem ordem que siga, nenhuma.
+/// vista. Sem ordem que siga, nenhuma. Do completar, só quem perdeu o alvo.
 pub fn going_lines(k: &EventKind) -> Vec<String> {
-    let EventKind::TickClosed { more, .. } = k else {
+    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
         return Vec::new();
     };
     let mut lines = Vec::new();
-    let ids: Vec<String> = more.going.iter().map(|g| g.piece().to_string()).collect();
+    // no completar, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
+    let tick = matches!(k, EventKind::TickClosed { .. });
+    let ids: Vec<String> = more
+        .going
+        .iter()
+        .filter(|_| tick)
+        .map(|g| g.piece().to_string())
+        .collect();
     match &ids[..] {
         [] => {}
         [one] => lines.push(format!("Segue com a ordem: peça {one}.")),
@@ -849,7 +868,7 @@ fn door_line(wall: usize, state: DoorState, revealed: bool) -> String {
 /// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, e as que
 /// mudaram.
 pub fn door_lines(k: &EventKind) -> Vec<String> {
-    let EventKind::TickClosed { more, .. } = k else {
+    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
         return Vec::new();
     };
     let users = more
@@ -866,7 +885,7 @@ pub fn door_lines(k: &EventKind) -> Vec<String> {
 /// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
 /// porta depressa, e a peça sobre a qual uma porta se fechou. O que vem depois, quem mestra decide.
 pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
-    let EventKind::TickClosed { more, .. } = k else {
+    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
         return Vec::new();
     };
     let noise = more.noise.iter().map(|&(wall, id)| {
@@ -888,7 +907,9 @@ pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
         EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::Restored { .. } => true,
-        EventKind::TickClosed { more, .. } => !more.doors.is_empty(),
+        EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
+            !more.doors.is_empty()
+        }
         _ => false,
     }
 }
@@ -942,6 +963,23 @@ pub fn event_line(k: &EventKind) -> String {
             };
             if !refused.is_empty() {
                 t.push_str(&format!(", {} ordem(ns) recusada(s)", refused.len()));
+            }
+            t.push('.');
+            t
+        }
+        EventKind::Completed {
+            piece, to, drops, ..
+        } => {
+            let mut t = match to {
+                Some(at) => format!(
+                    "Peça {piece} completou já o que fazia, e terminou em ({}, {})",
+                    at.x(),
+                    at.y()
+                ),
+                None => format!("Peça {piece} completou já o que fazia"),
+            };
+            for (_, d) in drops {
+                t.push_str(&format!(", com uma queda de {} cm", d.height));
             }
             t.push('.');
             t
