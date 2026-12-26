@@ -163,6 +163,7 @@ export interface Motor {
     intencaoJson: string,
     chave: string,
   ): string;
+  /** A intenção `desfazer` e a `restaurar`: as duas se respondem pela lista dos eventos depois do base. */
   desfazer(
     base: Uint8Array,
     mapaJson: string,
