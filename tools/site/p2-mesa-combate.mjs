@@ -67,6 +67,8 @@
 //                   da página andam 150 vezes mais depressa só nesta entrada);
 //   rede que volta   a rede do canal cortada por 10 s: a tela segue tentando, avisa, e volta poucos segundos depois; com o
 //                    aviso do navegador, na hora; com o combate encerrado, não tenta até ele reabrir;
+//   rede entrada demorada
+//                    o servidor aceita a entrada 9 s depois do pedido: o prazo de 10 s não derruba a que já foi aceita;
 //   rede das quedas do ensaio
 //                    o navegador sem rede por 2 s e por 10 s, com o socket derrubado e com ele de pé, como no ensaio em
 //                    produção: o canal volta logo depois da rede, sem recarregar;
@@ -146,7 +148,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
-import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
+import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
 
 //
@@ -167,7 +169,7 @@ import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleir
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -2097,7 +2099,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -2747,8 +2749,24 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(page, "document.getElementById('mesa-encerrado').hidden", 5000))) problem('a aba à vista não conferiu');
     await ev(page, "document.dispatchEvent(new Event('visibilitychange'))");
     if (!(await wait(() => mock.liveSockets === 1, 3000))) problem('reaberto o combate, o canal não voltou');
+    // as entradas que acabaram não ficam na memória da página: só a de agora
+    const held = await heldSockets(page);
+    if (held !== 1) problem(`a página segura ${held} sockets, e só um está em uso`);
     await away(page);
     return `${mock.tries} tentativas sem rede, de volta em ${took} ms`;
+  }
+
+  if (viewer === 'rede entrada demorada') {
+    const page = await openNet(14, { plan: ['ok-late'], joined: false });
+    if (!page) return '';
+    if (!(await wait(() => mock.liveSockets === 1, 12000))) problem('o servidor não chegou a aceitar a entrada');
+    // passa o fim do prazo e a janela depois do `ok`
+    await sleep(4000);
+    if (mock.joins.length !== 1 || mock.liveSockets !== 1) problem(`a entrada aceita aos 9 s: ${mock.joins.length} entradas, ${mock.liveSockets} de pé`);
+    mock.external(15);
+    if (!(await until(page, `${STATE}.hash === ${JSON.stringify(hashAt(15))}`, 5000))) problem('o canal aceito tarde não traz o evento');
+    await away(page);
+    return `${mock.joins.length} entrada`;
   }
 
   if (viewer === 'rede das quedas do ensaio') {
