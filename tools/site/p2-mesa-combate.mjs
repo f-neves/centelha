@@ -288,7 +288,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!at || at[0] < 4 || at[1] < 4 || at[0] > box.w - 4 || at[1] > box.h - 4) return null;
     return { x: box.x + at[0], y: box.y + at[1] };
   };
-  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return ev(page, STATE); };
+  const hover = async (page, at, modifiers = 0) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y, modifiers }); await frame(page); return ev(page, STATE); };
   const tap = async (page, at, modifiers = 0) => {
     await hover(page, at);
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
@@ -914,7 +914,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 3))) return '';
     if ((await hints()) !== 1) problem(`a dica do caminho apareceu ${await hints()} vezes`);
     const free = (await ev(page, STATE)).intencoes.length;
-    await tap(page, await at(850, 200), 8);
+    // com Shift, a prévia é a do ponto de passagem; sem, a do clique que fecha
+    const first = await at(850, 200);
+    for (const [shift, want] of [[8, true], [0, false]]) {
+      const seen = (await hover(page, first, shift)).previa;
+      if (!seen?.ok || seen.texto.startsWith('Ponto de passagem: até aqui, ') !== want) problem(`a prévia ${shift ? 'com' : 'sem'} Shift: ${JSON.stringify(seen)}`);
+    }
+    await tap(page, first, 8);
     await tap(page, await at(850, 420), 8);
     await tap(page, await at(600, 420), 8);
     let stops = await passes();
@@ -949,6 +955,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.passagens.length || (await marks()) !== '' || s.escolhida !== 3) problem(`depois de andar, sobrou ${JSON.stringify(s.passagens)}`);
     // sem ponto nenhum, Esc solta a peça, e soltar com pontos os leva junto
     await away(page);
+    await tap(page, await at(850, 420), 8);
+    // armar Reposicionar apaga o caminho, e o painel deixa de contar os pontos
+    if (!(await label()).endsWith('Caminho com 1 ponto de passagem.')) problem(`antes de Reposicionar, o painel diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-reposicionar');
+    if ((await passes()).length || (await label()).includes('Caminho com')) problem(`com Reposicionar armado, o painel diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-reposicionar');
     await tap(page, await at(850, 420), 8);
     await press(page, 'mesa-soltar');
     s = await ev(page, STATE);

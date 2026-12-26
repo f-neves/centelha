@@ -7,12 +7,12 @@
 #   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql,
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
 #      grid-combates.sql, grid-encerrar.sql, grid-dono.sql, grid-nome-jogador.sql e
-#      grid-aviso-encerrar.sql, grid-balde.sql, grid-peca-origem.sql e grid-eventos-teto.sql), e o resumo
-#      DEPOIS: igual (só acrescenta);
+#      grid-aviso-encerrar.sql, grid-balde.sql, grid-orfas.sql, grid-peca-origem.sql e grid-eventos-teto.sql),
+#      e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
-#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, por_peca.sql,
-#      eventos_teto.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
+#      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, orfas.sql,
+#      por_peca.sql, eventos_teto.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
 #      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
@@ -66,6 +66,7 @@ as_cinco() {
 cinco=$(as_cinco)
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-balde.sql"
+P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 # A volta do teto tem de devolver a função que está aqui.
 o_anexar() { P -At -c "select md5(pg_get_functiondef(p.oid)), p.proacl from pg_proc p where p.proname = 'grid_anexar_eventos'"; }
@@ -89,6 +90,7 @@ P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-balde.sql"
+P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 resumo > "$depois"
@@ -173,6 +175,12 @@ ruins=$(grep -c '|f$' "$aqui/../../target/confere-balde.txt" || true)
 grep '|f$' "$aqui/../../target/confere-balde.txt" || true
 echo "conferência do balde das peças: $total itens, $ruins ruins"
 [ "$total" -ge 19 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do balde das peças"; exit 1; }
+P -At -F '|' -f "$mig/grid-orfas-confere.sql" > "$aqui/../../target/confere-orfas.txt"
+total=$(wc -l < "$aqui/../../target/confere-orfas.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-orfas.txt" || true)
+grep '|f$' "$aqui/../../target/confere-orfas.txt" || true
+echo "conferência das imagens órfãs: $total itens, $ruins ruins"
+[ "$total" = 4 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência das imagens órfãs"; exit 1; }
 P -At -F '|' -f "$mig/grid-peca-origem-confere.sql" > "$aqui/../../target/confere-origem.txt"
 total=$(wc -l < "$aqui/../../target/confere-origem.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere-origem.txt" || true)
@@ -242,6 +250,7 @@ bateria -v encerrar_sql="$mig/grid-encerrar.sql" -v volta_sql="$mig/grid-encerra
 bateria -v aviso_sql="$mig/grid-aviso-encerrar.sql" -v volta_sql="$mig/grid-aviso-encerrar-volta.sql" -f "$aqui/aviso_encerrar.sql"
 bateria -v dono_sql="$mig/grid-dono.sql" -v volta_sql="$mig/grid-dono-volta.sql" -f "$aqui/dono.sql"
 bateria -v balde_sql="$mig/grid-balde.sql" -v volta_sql="$mig/grid-balde-volta.sql" -f "$aqui/balde.sql"
+bateria -v orfas_sql="$mig/grid-orfas.sql" -v volta_sql="$mig/grid-orfas-volta.sql" -f "$aqui/orfas.sql"
 bateria -v origem_sql="$mig/grid-peca-origem.sql" -v volta_sql="$mig/grid-peca-origem-volta.sql" -f "$aqui/por_peca.sql"
 bateria -v teto_sql="$mig/grid-eventos-teto.sql" -v volta_sql="$mig/grid-eventos-teto-volta.sql" -f "$aqui/eventos_teto.sql"
 P -f "$finais"
@@ -258,6 +267,7 @@ echo "== o desfazer"
 P -f "$mig/grid-eventos-teto-volta.sql"
 [ -n "$anexar" ] && [ "$(o_anexar)" = "$anexar" ] || { echo "FALHOU: a volta do teto de eventos não devolve a função de antes"; exit 1; }
 P -f "$mig/grid-peca-origem-volta.sql"
+P -f "$mig/grid-orfas-volta.sql"
 P -f "$mig/grid-balde-volta.sql"
 P -f "$mig/grid-aviso-encerrar-volta.sql"
 [ "$(wc -l <<< "$cinco")" = 5 ] && [ "$(as_cinco)" = "$cinco" ] || { echo "FALHOU: a volta do aviso de encerrar não devolve as funções de antes"; exit 1; }
@@ -294,6 +304,7 @@ P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-balde.sql"
+P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 echo "rodar.sh: tudo passou"

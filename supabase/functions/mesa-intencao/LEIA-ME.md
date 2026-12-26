@@ -50,10 +50,14 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 - **Erros:** 400 (`pedido_invalido`, `utf8_invalido`), 401, 404 `combate_inexistente`, 409 `fila_ocupada` (mande de novo com o mesmo `id`) ou `combate_encerrado`, 413 `intencao_grande`, 429 `muitos_pedidos` e 500 `erro_do_servidor`. Este vale para toda falha do servidor, sem dizer qual: o tamanho do estado ou do mapa já diria algo do que está escondido. O motivo fica no log, só com o código.
 - **`MESA_JOGADOR`:** sem o valor `1`, a ação responde `acao_desconhecida`, como qualquer outra que não existe. É a chave de abrir e de fechar a mesa aos jogadores sem implantar de novo.
 
+## A varredura das imagens órfãs
+
+Com `MESA_VARREDURA=1`, depois de responder a um `novo_combate`, a função apaga até 100 imagens do balde `grid-pecas` cujo combate não existe mais (`varredura.ts`; o banco decide quais, em `grid-orfas.sql`). A resposta não espera, e a falha só vai para o log. Sem o valor `1`, nada se apaga. Só ligue depois da migração, e com o aval de quem responde pela mesa: o que sai não volta.
+
 ## Os arquivos
 
 - `index.ts`: liga a função ao ambiente (só existe montado: importa as colas e os WebAssembly embutidos, o das fichas só quando alguém o pede).
-- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `por_peca.ts`: a peça pela ficha, pela criatura ou improvisada. `banco.ts`: o PostgREST. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
+- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `por_peca.ts`: a peça pela ficha, pela criatura ou improvisada. `banco.ts`: o PostgREST. `varredura.ts`: as imagens órfãs. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
 - `*.test.ts`, `teste_*.ts`: os testes. Não vão para o pacote.
 
 ## Montar e provar
