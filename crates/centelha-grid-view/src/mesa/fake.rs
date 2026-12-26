@@ -37,6 +37,8 @@ pub(super) struct FakeState {
     notes: Vec<(u32, String, u64)>,
     /// Os nomes que os jogadores veem.
     names: Vec<(u32, String)>,
+    /// As linhas das peças postas pelo painel, cada uma com o evento que a pôs.
+    own: Vec<(u64, Value)>,
 }
 
 impl FakeServer {
@@ -54,6 +56,7 @@ impl FakeServer {
                 received: Vec::new(),
                 notes: Vec::new(),
                 names: Vec::new(),
+                own: Vec::new(),
             }),
         })
     }
@@ -141,6 +144,8 @@ impl FakeServer {
             let mut piece = like["peca"].clone();
             piece["peca"] = ask["peca"].clone();
             piece["nome"] = ask["nome"].clone();
+            let seq = out["eventos"][0]["seq"].as_u64().unwrap_or_default();
+            self.state.borrow_mut().own.push((seq, piece.clone()));
             out["peca"] = piece;
         }
         out
@@ -266,6 +271,11 @@ impl FakeServer {
                         if let EventKind::Placed { piece, .. } = e.kind {
                             s.notes.retain(|(p, _, _)| *p != piece);
                             s.names.retain(|(p, _)| *p != piece);
+                            s.own.retain(|(_, row)| row["peca"] != piece);
+                        }
+                        // desfazer o pôr apaga a linha; tirar a peça, não
+                        if let EventKind::Reverted { seq } = e.kind {
+                            s.own.retain(|(placed, _)| *placed != seq);
                         }
                     }
                     s.log.extend(texts.iter().cloned());
@@ -335,6 +345,10 @@ impl Transport for FakeServer {
                 (9, "Caio".to_owned(), 0),
             ]),
             Aside::Sheets => Ok(self.sheets()),
+            Aside::Own => {
+                let own = &self.state.borrow().own;
+                Ok(Value::Array(own.iter().map(|(_, row)| row.clone()).collect()).to_string())
+            }
             Aside::End(_) => Ok(String::new()),
             Aside::Note(piece, text) => self.note(piece, &text).map(|()| String::new()),
             Aside::Name(piece, text) => self.name(piece, text).map(|()| String::new()),

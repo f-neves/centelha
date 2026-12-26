@@ -86,6 +86,17 @@ pub fn notes_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
     )
 }
 
+/// As peças postas pelo painel, com o nome que só o Mestre vê e os números (`grid_pecas_do_mestre`).
+#[must_use]
+pub fn own_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_pecas_do_mestre",
+        &json!({ "p_combate": combat }),
+    )
+}
+
 /// Os nomes e as artes que o Mestre escolheu (`grid_aparencias_do_mestre`).
 #[must_use]
 pub fn looks_request(ep: &Endpoint, token: &str, combat: &str) -> Request {

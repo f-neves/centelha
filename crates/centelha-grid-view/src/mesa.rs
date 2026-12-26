@@ -39,6 +39,7 @@ mod act;
 mod fake;
 mod links;
 mod notes;
+mod own;
 mod people;
 pub mod place;
 mod repeat;
@@ -57,6 +58,7 @@ pub use notes::{
     Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, omitted_note, read_notes,
     read_notices,
 };
+pub use own::{ALLY_TELLS, Numbers, OwnPiece, Reach, Source, read_own};
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
 
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
@@ -94,6 +96,8 @@ pub struct Table {
     log: Vec<Event>,
     /// Os jogadores e os nomes das peças: só para os rótulos, fora do estado.
     people: People,
+    /// As peças postas pelo painel ([`own`]): também só para a tela.
+    own: Vec<OwnPiece>,
     /// Os esbarrões do último Tick de que se perguntou ([`links`]).
     tick_bumps: RefCell<Option<links::TickBumps>>,
 }
@@ -113,6 +117,7 @@ impl Table {
             board,
             log,
             people: People::default(),
+            own: Vec::new(),
             tick_bumps: RefCell::new(None),
         })
     }
@@ -157,9 +162,14 @@ impl Table {
         self.board.allies().get(id).copied()
     }
 
-    /// O rótulo provisório da peça, com o que o Mestre precisa saber dela.
+    /// O rótulo da peça, com o que o Mestre precisa saber dela: o nome que só ele vê ou, sem ele, o que os jogadores veem.
     pub fn label(&self, id: u32) -> String {
-        let name = shown_name(self.people.name(id));
+        let own = self.own_name(id);
+        let name = if own.is_empty() {
+            shown_name(self.people.name(id))
+        } else {
+            own
+        };
         let player = match self.piece(id).map(|p| p.owner) {
             Some(Owner::Player(n)) => shown_name(self.people.player(n).unwrap_or_default()),
             _ => String::new(),
@@ -173,10 +183,14 @@ impl Table {
         label(id, &who, self.hidden(id), self.ally(id))
     }
 
-    /// O mesmo rótulo, com o Tick em que a peça entra na luta, se ela ainda não entrou. A fita usa o outro: ela já
+    /// O mesmo rótulo, com o nome que o grupo vê, se é outro, e o Tick em que a peça entra na luta, se ela ainda não entrou. A fita usa o outro: ela já
     /// mostra a entrada, e a coluna do nome é estreita.
     pub fn full_label(&self, id: u32) -> String {
         let mut t = self.label(id);
+        let (own, seen) = (self.own_name(id), shown_name(self.people.name(id)));
+        if !own.is_empty() && !seen.is_empty() && own != seen {
+            t.push_str(&format!(" · o grupo vê {seen}"));
+        }
         if let Some(tick) = self.enters_at(id) {
             t.push_str(&format!(" · entra no Tick {tick}"));
         }
@@ -257,6 +271,11 @@ impl Table {
             // a peça nova começa sem nome, como no servidor
             if let EventKind::Placed { piece, .. } = e.kind {
                 self.people.forget(piece);
+                self.forget_own(piece);
+            }
+            // o servidor apaga a linha da peça cujo pôr se desfez: a que volta com o número não é ela
+            if let Some(piece) = self.unplaced(&e.kind) {
+                self.forget_own(piece);
             }
         }
         Ok(fresh)
@@ -618,6 +637,8 @@ pub enum Aside {
     Players,
     /// As fichas da mesa ([`place::read_sheets`]).
     Sheets,
+    /// As peças postas pelo painel, com o nome que só o Mestre vê e os números ([`read_own`]).
+    Own,
     /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
     End(bool),
 }

@@ -11,7 +11,7 @@
 
 use centelha_grid_view::fita;
 use centelha_grid_view::ids::mesa as ids;
-use centelha_grid_view::mesa::step_log;
+use centelha_grid_view::mesa::{ALLY_TELLS, step_log};
 use leptos::prelude::*;
 use leptos::serde_json::json;
 
@@ -339,6 +339,14 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
             </div>
         </dialog>
+        <section class="mesa-peca" id=ids::OWN_PANEL aria-labelledby="mesa-peca-titulo" hidden>
+            <h2 id="mesa-peca-titulo">"A peça escolhida"</h2>
+            <p class="muted">"Só você vê este quadro."</p>
+            <dl id=ids::OWN_LIST></dl>
+            // aqui, e não ao lado da caixa: na barra de cima a frase empurraria o tabuleiro com o ponteiro nele
+            <p id=ids::ALLY_TELLS role="status" hidden>{ALLY_TELLS}</p>
+        </section>
+        <p class="muted mesa-rede" id=ids::OWN_FAILED role="status" hidden>"Não deu para ler os nomes e os números das peças. A tela tenta de novo quando você escolher outra."</p>
         <ActionPanel actions=actions/>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>

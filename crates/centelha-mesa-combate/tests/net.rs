@@ -391,6 +391,13 @@ impl FakeDatabase {
                 r#"[{{"id":"{ANA}","nome":"Ana"}},{{"id":"{BETO}","nome":" "}}]"#
             ));
         }
+        if req.url.ends_with("/rpc/grid_pecas_do_mestre") {
+            let args: Value = serde_json::from_str(req.body.as_deref().unwrap()).unwrap();
+            assert_eq!(args, serde_json::json!({ "p_combate": COMBAT }));
+            let list: Value =
+                serde_json::from_str(&block_on(s.server.aside(Aside::Own)).unwrap()).unwrap();
+            return ok(pg_json(&list));
+        }
         if req.url.ends_with("/rpc/grid_anotacoes_do_mestre") {
             let list: Value =
                 serde_json::from_str(&block_on(s.server.aside(Aside::Notes)).unwrap()).unwrap();
@@ -1392,6 +1399,10 @@ fn a_piece_goes_in_through_its_own_action() {
     }
     let placed = read_placed(&body).unwrap();
     assert_eq!((placed.piece, placed.name.as_str()), (number, "Vigia"));
+    // e a lista das peças do Mestre a traz, com o nome que só ele vê
+    let own = centelha_grid_view::mesa::read_own(&block_on(t.aside(Aside::Own)).unwrap()).unwrap();
+    assert_eq!(own.len(), 1);
+    assert_eq!((own[0].piece, own[0].name.as_str()), (number, "Vigia"));
     // o que o servidor não aceita chega como recusa, com a frase dele
     let refused = |status, body| {
         b.fail_next(Fault::Status(status, body));

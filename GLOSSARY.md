@@ -1188,3 +1188,11 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 |---|---|---|---|
 | bloco (do Desfazer) | `Block` | o que o Desfazer manda agora | `undo_next` |
 | os esbarrões dele | `own` | a linha do bloco desfeito | `undone_row` |
+
+## As peças do painel (acréscimo de 25/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a peça como o banco a guarda para o Mestre | `OwnPiece` (`Table::own`) | os números dela | `Numbers` |
+| de onde ela veio | `Source` | até onde o ataque chega | `Reach` |
+| as linhas do quadro | `sheet_lines` | os eventos que mudam as linhas do banco | `own_changed` |
