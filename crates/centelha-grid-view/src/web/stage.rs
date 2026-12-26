@@ -77,6 +77,24 @@ pub(super) enum Key {
     Next(bool),
 }
 
+/// Onde o ponteiro está no canvas, em pixels, e se o Shift está apertado.
+#[derive(Clone, Copy)]
+pub(super) struct At {
+    x: f64,
+    y: f64,
+    pub(super) shift: bool,
+}
+
+impl From<&PointerEvent> for At {
+    fn from(e: &PointerEvent) -> Self {
+        Self {
+            x: f64::from(e.offset_x()),
+            y: f64::from(e.offset_y()),
+            shift: e.shift_key(),
+        }
+    }
+}
+
 /// Os `id` do palco na página: os dois rótulos, a régua e o erro do desenho.
 pub(super) struct StageIds {
     pub(super) labels: &'static [&'static str; 2],
@@ -111,6 +129,8 @@ pub(super) struct Stage {
     pub(super) goal: Option<Point>,
     /// O Shift está apertado: o clique no chão poria um ponto de passagem, e o da porta a fecharia depressa.
     pub(super) shift: bool,
+    /// Onde o ponteiro parou, enquanto o alvo é o dele, e não o do teclado.
+    last: Option<At>,
     /// A peça sob o ponteiro e o botão dela: ver [`Stage::hold`].
     held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
@@ -216,6 +236,7 @@ impl Stage {
             resize: true,
             goal: None,
             shift: false,
+            last: None,
             held: Cell::new(None),
             wall: None,
             route: None,
@@ -320,10 +341,10 @@ impl Stage {
     }
 
     /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
-    pub(super) fn pick_at(&self, e: &PointerEvent, floor_only: bool) -> Option<Hit> {
+    pub(super) fn pick_at(&self, at: At, floor_only: bool) -> Option<Hit> {
         let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
-        let x = (2.0 * f64::from(e.offset_x()) / w - 1.0) as f32;
-        let y = (1.0 - 2.0 * f64::from(e.offset_y()) / h) as f32;
+        let x = (2.0 * at.x / w - 1.0) as f32;
+        let y = (1.0 - 2.0 * at.y / h) as f32;
         let ray = self.cam.ray(x, y)?;
         if floor_only {
             let t = self
@@ -370,6 +391,12 @@ impl Stage {
         }
     }
 
+    /// O ponteiro parado, com o Shift como está agora, para achar de novo o que há embaixo dele.
+    pub(super) fn resting(&self, shift: bool) -> Option<At> {
+        let at = self.last.filter(|_| self.drag.is_none())?;
+        Some(At { shift, ..at })
+    }
+
     pub(super) fn zoom(&mut self, e: &WheelEvent) {
         self.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
         self.request();
@@ -390,9 +417,9 @@ impl Stage {
     }
 
     /// O ponteiro solto passou por cima de `hit`.
-    pub(super) fn point_at(&mut self, e: &PointerEvent, hit: Option<Hit>) {
-        let (x, y) = (f64::from(e.offset_x()), f64::from(e.offset_y()));
-        let held = self.held.get().is_some_and(|a| a.has(x, y));
+    pub(super) fn point_at(&mut self, at: At, hit: Option<Hit>) {
+        self.last = Some(at);
+        let held = self.held.get().is_some_and(|a| a.has(at.x, at.y));
         self.hover(match hit {
             Some(Hit::Piece(i)) => Some(i),
             _ if held => self.scene.hovered,
@@ -407,7 +434,7 @@ impl Stage {
             Some(Hit::Wall(w)) => Some(w),
             _ => None,
         };
-        self.set_shift(e.shift_key());
+        self.set_shift(at.shift);
         if self.wall != wall {
             self.wall = wall;
             self.route_dirty = true;
@@ -492,11 +519,11 @@ impl Stage {
     }
 
     /// O muro que o Shift pode apontar: só sem caminho começado. Com um ponto posto, o Shift põe outro, também sobre a porta.
-    pub(super) fn shifted_wall(&mut self, e: &PointerEvent) -> Option<Hit> {
+    pub(super) fn shifted_wall(&mut self, at: At) -> Option<Hit> {
         self.way()
             .path()
             .is_empty()
-            .then(|| self.pick_at(e, false))?
+            .then(|| self.pick_at(at, false))?
     }
 
     /// O caminho da peça até `goal`, por todos os pontos de passagem. Com `stop`, ela para ali; sem, é mais um ponto.
@@ -566,6 +593,7 @@ impl Stage {
             on(from.1, r.z, f.z, self.scene.height)?,
         );
         self.wall = None;
+        self.last = None;
         self.set_goal(board::point(to));
         Some(Key::Aim)
     }
@@ -581,6 +609,7 @@ impl Stage {
             .map(|k| (at + if on { k } else { n - k }) % n)
             .find(|&i| self.ids.get(i).is_some_and(|&id| fits(id)))?;
         self.goal = None;
+        self.last = None;
         Some(i)
     }
 
@@ -934,6 +963,7 @@ impl Stage {
         if !super::orders::holds(e.related_target()) {
             self.hover(None);
         }
+        self.last = None;
         self.set_goal(None);
         // de cima do chão ou de um muro, o caminho se refaz até o último ponto de passagem
         if self.wall.take().is_some() {

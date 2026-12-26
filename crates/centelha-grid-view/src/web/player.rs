@@ -20,7 +20,7 @@ use web_sys::{
 };
 
 use super::orders::{Act, Orders};
-use super::stage::{Key, Stage, StageIds, Walk, on_frame};
+use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
@@ -238,8 +238,9 @@ fn wire(canvas: &HtmlCanvasElement) {
     listen(target, "pointermove", true, |e: PointerEvent| {
         with(|a| {
             if !a.stage.drag_to(&e) {
-                let hit = a.under(&e);
-                a.stage.point_at(&e, hit);
+                let at = (&e).into();
+                let hit = a.under(at);
+                a.stage.point_at(at, hit);
             }
         });
     });
@@ -311,7 +312,7 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
             true,
             move |e: web_sys::KeyboardEvent| {
                 if e.key() == "Shift" {
-                    with(|a| a.stage.set_shift(on));
+                    with(|a| a.turn_shift(on));
                 }
             },
         );
@@ -452,7 +453,7 @@ impl Player {
             Some(2) => return self.cancel(),
             _ => return,
         }
-        match self.under(e) {
+        match self.under(e.into()) {
             None => self.cancel(),
             Some(Hit::Piece(i)) => {
                 self.pick(i);
@@ -505,18 +506,27 @@ impl Player {
 
     /// O que está sob o ponteiro, para o gesto de agora. Armado para virar, só o chão. Com Shift e a peça própria escolhida, o
     /// chão do ponto de passagem (o cartão de uma peça na frente não tapa o lugar), ou a porta que ela pode usar.
-    fn under(&mut self, e: &PointerEvent) -> Option<Hit> {
-        let mine = self.mine().filter(|_| e.shift_key() && !self.turning);
+    fn under(&mut self, at: At) -> Option<Hit> {
+        let mine = self.mine().filter(|_| at.shift && !self.turning);
         let Some(id) = mine else {
-            return self.stage.pick_at(e, self.turning);
+            return self.stage.pick_at(at, self.turning);
         };
-        if let Some(Hit::Wall(w)) = self.stage.shifted_wall(e)
+        if let Some(Hit::Wall(w)) = self.stage.shifted_wall(at)
             && let Some(intent) = self.door(id, w, true)
             && self.seat.preview(&intent).is_ok()
         {
             return Some(Hit::Wall(w));
         }
-        self.stage.pick_at(e, true)
+        self.stage.pick_at(at, true)
+    }
+
+    /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.
+    fn turn_shift(&mut self, on: bool) {
+        let Some(at) = self.stage.resting(on) else {
+            return self.stage.set_shift(on);
+        };
+        let hit = self.under(at);
+        self.stage.point_at(at, hit);
     }
 
     /// A tecla com o foco no tabuleiro.
@@ -664,20 +674,21 @@ impl Player {
         // com o caminho começado, o Shift é sempre ponto de passagem
         let fresh = self.stage.way().path().is_empty();
         let hurry = fresh && self.stage.shift;
-        let intent = mine.and_then(|id| match (&self.stage.route, self.stage.goal) {
-            (Some(r), _) => self.seat.go(id, &r.points),
-            (None, Some(g)) if self.turning => self.seat.face(id, g),
-            _ => self.stage.wall.and_then(|w| self.door(id, w, hurry)),
-        });
         self.stage.preview = match &self.stage.route {
             Some(r) if self.stage.shift => Some(way::tell(r)),
-            _ => intent.map(|i| {
-                let (mut text, fits) = self.seat.tell(&i, cost);
-                if fits && fresh {
-                    text.push_str(shift_hint(&i));
-                }
-                (text, fits)
-            }),
+            route => mine
+                .and_then(|id| match (route, self.stage.goal) {
+                    (Some(r), _) => self.seat.go(id, &r.points),
+                    (None, Some(g)) if self.turning => self.seat.face(id, g),
+                    _ => self.stage.wall.and_then(|w| self.door(id, w, hurry)),
+                })
+                .map(|i| {
+                    let (mut text, fits) = self.seat.tell(&i, cost);
+                    if fits && fresh {
+                        text.push_str(shift_hint(&i));
+                    }
+                    (text, fits)
+                }),
         };
         self.stage.show_route();
     }
