@@ -344,6 +344,35 @@ fn the_read_that_never_answers_has_a_deadline() {
     assert_eq!(hash(&f), hash_of("45"));
 }
 
+/// A rede voltou com uma leitura no ar: ela se abandona, a resposta dela não entra, e sai outra.
+#[test]
+fn the_read_of_before_the_network_came_back_is_dropped_and_another_goes() {
+    let (f, s) = follow("44");
+    let f = Rc::new(f);
+    s.hangs.set(1);
+    // a primeira traria um lote que não casa: se entrasse, a tela abriria o combate de novo
+    answer(
+        &s,
+        &[ok(&page(&[batch("46", 13)])), ok(&page(&[batch("45", 13)]))],
+    );
+    let host = Rc::clone(&f);
+    *s.meanwhile.borrow_mut() = Some(Box::new(move || {
+        assert_eq!(catch_up(&host), Outcome::Busy);
+        host.session().drop_reads();
+    }));
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(s.asked.borrow().len(), 2);
+    assert_eq!(hash(&f), hash_of("45"));
+    // abandonada sem outra na fila, a conferência acaba, e a seguinte corre
+    s.hangs.set(1);
+    let host = Rc::clone(&f);
+    *s.meanwhile.borrow_mut() = Some(Box::new(move || host.session().drop_reads()));
+    assert_eq!(catch_up(&f), Outcome::Failed(NO_CONNECTION.to_owned()));
+    answer(&s, &[ok(&page(&[batch("46", 14)]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert_eq!(hash(&f), hash_of("46"));
+}
+
 #[test]
 fn the_channel_brings_the_batch_whole_or_asks_for_it() {
     let (f, s) = follow("44");

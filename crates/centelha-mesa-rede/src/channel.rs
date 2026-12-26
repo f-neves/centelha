@@ -342,8 +342,10 @@ impl Link {
             }
             (State::Waiting, Input::Seen) => self.now(),
             // a tentativa que começou sem rede não tem por que esperar o prazo dela
-            (State::Joining, Input::Online) => vec![Output::Connect],
-            (State::Live, Input::Online | Input::Seen) => vec![Output::Probe],
+            (State::Joining, Input::Online) => vec![Output::Connect, Output::CatchUp],
+            (State::Live, Input::Online) => vec![Output::Probe, Output::CatchUp],
+            (State::Live, Input::Seen) => vec![Output::Probe],
+            (State::Refused, Input::Online) => vec![Output::CatchUp],
             (_, Input::Lote) => vec![Output::CatchUp],
             (_, Input::PulseDue) => {
                 let mut out = vec![Output::CatchUp];
@@ -593,8 +595,8 @@ mod tests {
             vec![Output::Note(Some(NO_REALTIME)), Output::CatchUp]
         );
         for _ in 0..2 {
-            // nem a rede que volta nem a aba à vista a apressam
-            assert_eq!(l.step(Input::Online), Vec::new());
+            // nem a rede que volta nem a aba à vista a apressam: a rede só pede a conferência
+            assert_eq!(l.step(Input::Online), vec![Output::CatchUp]);
             assert_eq!(l.step(Input::Seen), Vec::new());
             assert_eq!(l.step(Input::RetryDue(n)), Vec::new());
             for _ in 1..REJOIN_EVERY {
@@ -728,13 +730,16 @@ mod tests {
         }
         // de pé, só confere se o canal vive
         let mut l = live();
-        assert_eq!(l.step(Input::Online), vec![Output::Probe]);
+        assert_eq!(l.step(Input::Online), vec![Output::Probe, Output::CatchUp]);
         assert_eq!(l.step(Input::Seen), vec![Output::Probe]);
         assert_eq!(l.state(), State::Live);
         // entrando: a aba espera a tentativa que corre, e a rede que volta a recomeça
         let mut l = started();
         assert_eq!(l.step(Input::Seen), Vec::new());
-        assert_eq!(l.step(Input::Online), vec![Output::Connect]);
+        assert_eq!(
+            l.step(Input::Online),
+            vec![Output::Connect, Output::CatchUp]
+        );
         assert_eq!(l.state(), State::Joining);
     }
 

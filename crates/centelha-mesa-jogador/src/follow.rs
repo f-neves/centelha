@@ -239,6 +239,7 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
                         Ok(k) => *self.keeper.borrow_mut() = k,
                         Err(Closed::Mismatch | Closed::NotStarted) => return Outcome::Broken,
                         Err(Closed::Old) => return Outcome::Old,
+                        Err(Closed::Why(_)) if self.again.get() => continue,
                         Err(Closed::Why(t)) => {
                             return Outcome::Failed(t.trim_end_matches('.').to_owned());
                         }

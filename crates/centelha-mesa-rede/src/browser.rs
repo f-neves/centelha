@@ -200,6 +200,7 @@ impl<H: Host> Wire<H> {
             Input::Online => self.host.session().network_back(),
             _ => {}
         }
+        let back = matches!(input, Input::Online | Input::Joined);
         let closed = self.host.closed();
         let outs = {
             let mut link = self.link.borrow_mut();
@@ -208,6 +209,10 @@ impl<H: Host> Wire<H> {
         };
         for out in outs {
             self.run(out);
+        }
+        // a conferência pedida acima já está na fila: a que estava no ar, se havia, acaba depois de saber dela, e pergunta de novo
+        if back {
+            self.host.session().drop_reads();
         }
     }
 
