@@ -625,13 +625,45 @@ fn the_group_sees_only_the_name_the_master_gave() {
         Remote::NoSession,
     ])));
     let page = Fake::default();
-    let read = || block_on(show_shared(&page, &g, BASE, "m1"));
-    read();
+    let read = || block_on(show_shared(&page, &g, BASE, "m1", None));
+    assert!(read().is_some_and(|rows| rows.len() == 1));
     assert!(page.html.borrow().contains("Ponte"));
-    read();
+    assert!(read().is_none());
     assert_eq!(*page.html.borrow(), "<p class=\"erro\">&lt;i&gt;caiu</p>");
     read();
     assert_eq!(page.went.borrow().len(), 1);
+}
+
+#[test]
+fn coming_back_to_the_page_reads_the_list_again_without_losing_it() {
+    let one = |name: &str| {
+        vec![SharedCombat {
+            id: "a".to_owned(),
+            name: name.to_owned(),
+            since: "s".to_owned(),
+            ended: false,
+        }]
+    };
+    let g = Group(RefCell::new(VecDeque::from([
+        Remote::Ready(Ok(one("Ponte"))),
+        Remote::Ready(Err("caiu".to_owned())),
+        Remote::Unreachable,
+        Remote::NoSession,
+        Remote::Ready(Ok(one("Torre"))),
+    ])));
+    let page = Fake::default();
+    "na tela".clone_into(&mut page.html.borrow_mut());
+    let mut shown = Some(one("Ponte"));
+    // sem novidade, sem resposta ou sem sessão: nem a lista nem a página mudam
+    for _ in 0..4 {
+        shown = block_on(show_shared(&page, &g, BASE, "m1", shown));
+        assert_eq!(shown, Some(one("Ponte")));
+        assert_eq!(*page.html.borrow(), "na tela");
+    }
+    assert!(page.went.borrow().is_empty());
+    shown = block_on(show_shared(&page, &g, BASE, "m1", shown));
+    assert_eq!(shown, Some(one("Torre")));
+    assert!(page.html.borrow().contains("Torre"));
 }
 
 fn open(page: &Fake, bank: &Bank) -> Option<Vec<TableCombat>> {
