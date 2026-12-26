@@ -15,7 +15,7 @@ use web_sys::{
 use crate::dom::listen;
 use crate::ui_dialog::{self, Dialog, Field};
 
-use super::{Act, Page, act, create, ids, show, show_shared};
+use super::{Act, Page, Turn, act, create, ids, show, show_shared};
 
 /// Quanto se espera o arquivo do mapa, em milissegundos: sem prazo, ele prenderia os botões da lista.
 const MAP_MS: u32 = 10_000;
@@ -280,29 +280,41 @@ pub async fn montar_grupo<A: SharedCombatsApi + 'static>(
         doc: doc.clone(),
     });
     let rows: Rc<RefCell<Option<Vec<SharedCombat>>>> = Rc::default();
-    // a volta à aba avisa duas vezes (a página à vista e a janela com o foco), e uma leitura basta
-    let busy = Rc::new(Cell::new(true));
-    let again = {
-        let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
-        let (api, base, table_id) = (Rc::clone(&api), base.to_owned(), table_id.to_owned());
+    let turn = Rc::new(Turn::default());
+    if doc.hidden() || !doc.has_focus().unwrap_or(true) {
+        turn.left();
+    }
+    let read = {
+        let (page, turn) = (Rc::clone(&page), Rc::clone(&turn));
+        let (base, table_id) = (base.to_owned(), table_id.to_owned());
         move || {
-            if page.doc.hidden() || busy.replace(true) {
-                return;
-            }
-            let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
+            let (page, rows, turn) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&turn));
             let (api, base, table_id) = (Rc::clone(&api), base.clone(), table_id.clone());
-            spawn_local(async move {
-                let shown = rows.take();
-                let got = show_shared(&*page, &*api, &base, &table_id, shown).await;
-                *rows.borrow_mut() = got;
-                busy.set(false);
-            });
+            async move {
+                loop {
+                    let shown = rows.take();
+                    let got = show_shared(&*page, &*api, &base, &table_id, shown).await;
+                    *rows.borrow_mut() = got;
+                    if !turn.again() {
+                        break;
+                    }
+                }
+            }
         }
     };
-    let back = again.clone();
-    listen(doc, "visibilitychange", move |_| back());
-    listen(&window, "focus", move |_| again());
-    let got = show_shared(&*page, &*api, base, table_id, None).await;
-    *rows.borrow_mut() = got;
-    busy.set(false);
+    let seen = {
+        let (doc, turn, read) = (doc.clone(), Rc::clone(&turn), read.clone());
+        move || {
+            if doc.hidden() {
+                turn.left();
+            } else if turn.back() {
+                spawn_local(read());
+            }
+        }
+    };
+    let focused = seen.clone();
+    listen(doc, "visibilitychange", move |_| seen());
+    listen(&window, "focus", move |_| focused());
+    listen(&window, "blur", move |_| turn.left());
+    read().await;
 }
