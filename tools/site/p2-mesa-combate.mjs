@@ -67,6 +67,9 @@
 //                   da página andam 150 vezes mais depressa só nesta entrada);
 //   rede que volta   a rede do canal cortada por 10 s: a tela segue tentando, avisa, e volta poucos segundos depois; com o
 //                    aviso do navegador, na hora; com o combate encerrado, não tenta até ele reabrir;
+//   rede das quedas do ensaio
+//                    o navegador sem rede por 2 s e por 10 s, com o socket derrubado e com ele de pé, como no ensaio em
+//                    produção: o canal volta logo depois da rede, sem recarregar;
 //   rede canal que cai
 //                   o servidor derruba o socket, outra tela age enquanto isso, e ao voltar a tela pede os eventos
 //                   desde o último que conhece: o evento entra uma vez só;
@@ -143,7 +146,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
-import { installFakeMesa } from './p2-mesa-rede.mjs';
+import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
 
 //
@@ -164,7 +167,7 @@ import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleir
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -228,6 +231,7 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     if (viewer === 'com sessão' || viewer === 'rede anotação') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(visao_atual|anotacoes_do_mestre|pecas_do_mestre|eventos_com_avisos)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     // o teto e a rede que cai, que a prova de encerrar manda de propósito
     if (viewer === 'rede encerrar') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_encerrar_combate/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    if (viewer === 'rede das quedas do ensaio') for (let i = ctx.messages.length - 1; i >= 0; i--) if (OFFLINE_ERROR.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
 }
@@ -255,9 +259,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
   // o que a prova do meio do caminho acusava (a falha `[[700,200],[700,200]]` do CI) sem a página ter defeito algum. Com
   // este relógio ela sempre tem de 8 a 16 quadros, e a conferência continua a mesma: a peça tem de passar pelo meio.
   const frameClock = `(() => { const raf = window.requestAnimationFrame.bind(window); let t = 0; window.requestAnimationFrame = (cb) => raf(() => cb((t += 16))); })();`;
-  const open = async (query, { fast = false, beat = false, still = false, clock = false, book = null } = {}) => {
+  const open = async (query, { fast = false, beat = false, still = false, clock = false, book = null, sockets = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
     await tab.send('Network.enable');
+    if (sockets) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_SOCKETS });
     if (fast || beat || still) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: scale({ pulse: fast, beat, still }) });
     // `book`: a Espada Longa com outra régua no bloco de dados, para a declaração dela ser a da fixture
     if (book) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: `document.addEventListener('readystatechange', () => { const e = document.getElementById('mesa-dados'); if (!e || document.readyState !== 'interactive') return; const d = JSON.parse(e.textContent); d.armas.find((w) => w.nome === 'Espada Longa').linha = ${JSON.stringify(book)}; e.textContent = JSON.stringify(d); });` });
@@ -2092,19 +2097,19 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null, holdNames = false, looksDown = false } = {}) => {
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null, holdNames = false, looksDown = false, sockets = false } = {}) => {
     mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks });
     mock.planJoins(...plan);
     if (holdNames) mock.holdNames();
     mock.looksDown(looksDown);
-    const page = await open(`?id=${NET_ID}`, { fast, beat, still, book });
+    const page = await open(`?id=${NET_ID}`, { fast, beat, still, book, sockets });
     if (!(await until(page, "document.getElementById('mesa-palco')?.hasAttribute('data-pronto') && !!window.centelhaMesa", 30000))) {
       problem(`a mesa de verdade não abriu: ${JSON.stringify(await notice(page))}`);
       return null;
@@ -2744,6 +2749,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await wait(() => mock.liveSockets === 1, 3000))) problem('reaberto o combate, o canal não voltou');
     await away(page);
     return `${mock.tries} tentativas sem rede, de volta em ${took} ms`;
+  }
+
+  if (viewer === 'rede das quedas do ensaio') {
+    const page = await openNet(14, { sockets: true });
+    if (!page) return '';
+    const quiet = "(() => { const e = document.getElementById('mesa-rede'); return !e || e.hidden; })()";
+    const told = await rehearseDrops({ page, channel: mock, problem, change: (n) => { mock.external(15 + n); return () => ev(page, `${quiet} && ${STATE}.hash === ${JSON.stringify(hashAt(15 + n))}`); } });
+    await away(page);
+    return told;
   }
 
   if (viewer === 'rede sem sinal de vida') {

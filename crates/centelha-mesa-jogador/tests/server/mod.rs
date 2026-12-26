@@ -71,6 +71,8 @@ pub(crate) struct Server {
     pub(crate) hangs: Rc<Cell<usize>>,
     /// As esperas pedidas, em milissegundos.
     pub(crate) waits: Rc<RefCell<Vec<f64>>>,
+    /// O relógio parou: nenhum prazo acaba.
+    pub(crate) stopped: Rc<Cell<bool>>,
 }
 
 impl Transport for Server {
@@ -100,6 +102,9 @@ impl Transport for Server {
 
     async fn sleep(&self, ms: f64) {
         self.waits.borrow_mut().push(ms);
+        if self.stopped.get() {
+            std::future::pending::<()>().await;
+        }
     }
 }
 
