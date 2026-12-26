@@ -383,6 +383,7 @@ async function tentar(
   const volta = tipoDaVolta(p.texto);
   if (volta !== null) {
     const r = await peloHistorico(deps, p.combate, carga, papel, p.texto, volta);
+    if (r === "conflito") return r;
     if ("status" in r) return r;
     resposta = r.resposta;
   } else {
@@ -453,6 +454,9 @@ function tipoDaVolta(texto: string): Volta | null {
 /**
  * O desfazer e o restaurar partem do base mais novo e descem até o mais antigo: o motor
  * responde `base_antiga` quando o evento que ele procura está no base ou antes.
+ *
+ * O histórico se lê depois da carga. Se ele já passa do `seq` dela, outro gravou no meio, e pode ter sido este mesmo
+ * pedido, mandado duas vezes: é `conflito`, e a carga seguinte acha a repetida em vez de recusar o que já entrou.
  */
 async function peloHistorico(
   deps: Deps,
@@ -461,7 +465,7 @@ async function peloHistorico(
   papel: string,
   texto: string,
   volta: Volta,
-): Promise<{ resposta: RespostaMotor } | Resposta> {
+): Promise<{ resposta: RespostaMotor } | Resposta | "conflito"> {
   const { banco, motor, config } = deps;
   let base: number | null = null; // o mais novo
   let ultima: RespostaMotor | null = null;
@@ -471,6 +475,7 @@ async function peloHistorico(
       // Sem base nenhum (não deveria: o base 0 nunca se apaga).
       return ultima && "recusa" in ultima ? { status: 200, corpo: ultima } : erro(500, "sem_base");
     }
+    if (Math.max(h.base.seq, h.eventos.at(-1)?.seq ?? 0) > carga.seq) return "conflito";
     const lista = listaDeEventos(h.eventos);
     if (h.eventos.length > config.maxEventosHistorico || codificar.encode(lista).length > config.tetoHistorico) {
       return {
