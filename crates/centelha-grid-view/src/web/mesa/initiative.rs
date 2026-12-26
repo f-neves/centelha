@@ -115,39 +115,44 @@ impl Mesa {
         }
     }
 
-    /// As linhas de quem está fora da luta. Quem entra ou sai da lista não apaga o que já se escreveu nas outras.
+    /// Tira as linhas de quem saiu e põe as de quem entrou. As outras não se mexem: o foco, o cursor e o texto pela metade
+    /// ficam. As duas listas vão pelo número da peça.
+    fn change_rows(list: &Element, out: &[u32]) {
+        let piece = |row: &Element| row.get_attribute("data-peca")?.parse::<u32>().ok();
+        let mut next = list.first_element_child();
+        while let Some(row) = next {
+            next = row.next_element_sibling();
+            if piece(&row).is_none_or(|id| !out.contains(&id)) {
+                row.remove();
+            }
+        }
+        let mut next = list.first_element_child();
+        for &id in out {
+            if let Some(row) = next.as_ref().filter(|row| piece(row) == Some(id)) {
+                next = row.next_element_sibling();
+                continue;
+            }
+            let html = format!(
+                "<p class=\"mesa-ini\" data-peca=\"{id}\"><span data-k=\"nome\"></span> <label>Iniciativa <input type=\"number\" inputmode=\"numeric\" data-k=\"{TOTAL}\"></label> <label>1d6 <input type=\"number\" inputmode=\"numeric\" min=\"0\" max=\"6\" data-k=\"{TIE}\" placeholder=\"0\"></label> <span class=\"muted\" data-k=\"soma\"></span></p>"
+            );
+            let _ = match &next {
+                Some(row) => row.insert_adjacent_html("beforebegin", &html),
+                None => list.insert_adjacent_html("beforeend", &html),
+            };
+        }
+        if out.is_empty() {
+            list.set_inner_html("<p class=\"muted\">Todas as peças já estão na luta.</p>");
+        }
+    }
+
+    /// As linhas de quem está fora da luta. Quem entra ou sai da lista não mexe nas outras.
     pub(super) fn refresh_initiative(&self) {
         let Some(list) = &self.init_el else { return };
         let out = self.outside();
         let want = out.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
         if list.get_attribute("data-pecas").as_deref() != Some(&want) {
-            let kept: Vec<(u32, [String; 2], String)> = out
-                .iter()
-                .filter_map(|&id| {
-                    let value = |k| Some(field(list, id, k)?.value());
-                    let said = part(list, id, "soma")?.text_content().unwrap_or_default();
-                    Some((id, [value(TOTAL)?, value(TIE)?], said))
-                })
-                .collect();
-            let mut html = String::new();
-            for id in &out {
-                html.push_str(&format!(
-                    "<p class=\"mesa-ini\" data-peca=\"{id}\"><span data-k=\"nome\"></span> <label>Iniciativa <input type=\"number\" inputmode=\"numeric\" data-k=\"{TOTAL}\"></label> <label>1d6 <input type=\"number\" inputmode=\"numeric\" min=\"0\" max=\"6\" data-k=\"{TIE}\" placeholder=\"0\"></label> <span class=\"muted\" data-k=\"soma\"></span></p>"
-                ));
-            }
-            if out.is_empty() {
-                html.push_str("<p class=\"muted\">Todas as peças já estão na luta.</p>");
-            }
-            list.set_inner_html(&html);
+            Self::change_rows(list, &out);
             let _ = list.set_attribute("data-pecas", &want);
-            for (id, [total, tie], said) in kept {
-                for (k, v) in [(TOTAL, total), (TIE, tie)] {
-                    if let Some(f) = field(list, id, k) {
-                        f.set_value(&v);
-                    }
-                }
-                write(list, id, "soma", &said);
-            }
         }
         let mut any = false;
         for id in out {

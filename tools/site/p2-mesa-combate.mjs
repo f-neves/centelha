@@ -1546,34 +1546,51 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!wolf) { problem(`o lobo não entrou: ${JSON.stringify(s.registro.slice(-2))}`); return ''; }
     if (!(await until(page, `${field(wolf, 'soma')}?.textContent === '1d6 + 5'`, 5000))) problem(`a conta da Iniciativa do lobo: ${JSON.stringify(await ev(page, `${field(wolf, 'soma')}?.textContent`))}`);
     if ((await ev(page, `${field(wolf, 'nome')}.textContent`)) !== `Peça ${wolf} · Lobo · escondida`) problem('a lista da Iniciativa não diz o nome do lobo');
-    // o dado da prova cai sempre em 4
+    // os dois dados da prova caem em 4 e em 6: o desempate que copiasse o primeiro apareceria
+    const throwDice = () => ev(page, "(() => { const real = Math.random, dice = [0.5, 0.9]; Math.random = () => dice.shift() ?? 0; try { document.getElementById('mesa-iniciativa-rolar').click(); } finally { Math.random = real; } return true; })()");
     const wolfRow = () => ev(page, `[${field(wolf, 'iniciativa')}.value, ${field(wolf, 'd6')}.value, ${field(wolf, 'soma')}.textContent]`);
     const rolls = async (why, typed, want) => {
-      await ev(page, `(() => { [${field(wolf, 'iniciativa')}.value, ${field(wolf, 'd6')}.value] = ${JSON.stringify(typed)}; window.__random = Math.random; Math.random = () => 0.5; return true; })()`);
-      await press(page, 'mesa-iniciativa-rolar');
-      await ev(page, '(() => { Math.random = window.__random; return true; })()');
+      await ev(page, `(() => { [${field(wolf, 'iniciativa')}.value, ${field(wolf, 'd6')}.value] = ${JSON.stringify(typed)}; return true; })()`);
+      await throwDice();
       const got = await wolfRow();
       if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`);
     };
     // nada rola sozinho quando a peça entra
     if (JSON.stringify(await wolfRow()) !== JSON.stringify(['', '', '1d6 + 5'])) problem(`o lobo entrou com a Iniciativa rolada: ${JSON.stringify(await wolfRow())}`);
-    const before = await ev(page, STATE);
-    // o que o Mestre digitou na peça que tem números fica, até o 0 do desempate
-    await rolls('a Iniciativa digitada', ['15', ''], ['15', '', '1d6 + 5']);
-    await rolls('o desempate digitado', ['', '0'], ['9', '0', '1d6 + 5, saiu 4']);
-    // o "-" escrito pelo teclado, que o navegador lê como campo vazio, também fica
+    // escreve pelo teclado, com o foco no campo
     const write = async (k, text) => {
       await ev(page, `(() => { const f = ${field(wolf, k)}; f.focus(); f.select(); return true; })()`);
       const key = text ? { key: text, text, code: text === '-' ? 'Minus' : `Digit${text}`, windowsVirtualKeyCode: text === '-' ? 189 : text.charCodeAt(0) } : { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 };
       for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', type === 'keyUp' ? { type, ...key, text: undefined } : { type, ...key });
     };
+    // outra peça sai da lista e volta, na frente da linha em que o Mestre escreve: o foco e o "-" ficam, e a rolagem não os troca
+    if (!(await choose(page, 2))) return '';
+    await write('iniciativa', '-');
+    const typing = async (why, pieces) => {
+      const got = await ev(page, `(() => { const f = ${field(wolf, 'iniciativa')}; return [[...document.querySelectorAll('#mesa-iniciativa-lista > *')].map((e) => Number(e.dataset.peca)), document.activeElement === f, f.validity.badInput, ${field(1, 'iniciativa')}.value]; })()`);
+      if (JSON.stringify(got) !== JSON.stringify([pieces, true, true, '12'])) problem(`${why}, com o Mestre no campo: ${JSON.stringify(got)}`);
+    };
+    await press(page, 'mesa-tirar');
+    await settle(page);
+    await typing('a peça 2 saiu', [1, 3, wolf]);
+    await press(page, 'mesa-desfazer');
+    await settle(page);
+    await typing('a peça 2 voltou', [1, 2, 3, wolf]);
+    await throwDice();
+    await typing('a rolagem', [1, 2, 3, wolf]);
+    if (JSON.stringify(await wolfRow()) !== JSON.stringify(['', '', '1d6 + 5'])) problem(`a rolagem trocou o que o Mestre escrevia: ${JSON.stringify(await wolfRow())}`);
+    await write('iniciativa', '');
+    await ev(page, 'document.activeElement.blur()');
+    const before = await ev(page, STATE);
+    // o que o Mestre digitou na peça que tem números fica, até o 0 do desempate
+    await rolls('a Iniciativa digitada', ['15', ''], ['15', '', '1d6 + 5']);
+    await rolls('o desempate digitado', ['', '0'], ['9', '0', '1d6 + 5, saiu 4']);
     const roll = async (why, want) => {
-      await ev(page, '(() => { window.__random = Math.random; Math.random = () => 0.5; return true; })()');
-      await press(page, 'mesa-iniciativa-rolar');
-      await ev(page, '(() => { Math.random = window.__random; return true; })()');
+      await throwDice();
       const got = [...await wolfRow(), ...await ev(page, `[${field(wolf, 'iniciativa')}.validity.badInput, ${field(wolf, 'd6')}.validity.badInput]`)];
       if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`);
     };
+    // o "-", que o navegador lê como campo vazio, também fica
     await write('d6', '');
     await write('iniciativa', '-');
     await roll('o "-" na Iniciativa', ['', '', '1d6 + 5', true, false]);
@@ -1585,7 +1602,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(await wolfRow()) !== JSON.stringify(['7', '', '1d6 + 5'])) problem(`o total trocado à mão: ${JSON.stringify(await wolfRow())}`);
     await write('iniciativa', '');
     await write('d6', '');
-    await roll('a rolagem', ['9', '4', '1d6 + 5, saiu 4', false, false]);
+    await roll('a rolagem', ['9', '6', '1d6 + 5, saiu 4', false, false]);
     // o foco no campo rolou a página até a lista: o tabuleiro volta para a tela
     await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
@@ -1594,12 +1611,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     s = await ev(page, STATE);
     if (s.intencoes.length !== before.intencoes.length || s.seq !== before.seq || s.esperando) problem(`a rolagem saiu da tela antes da hora: ${JSON.stringify(s.intencoes.slice(before.intencoes.length))}`);
     const rows = await ev(page, `[1, 2, 3, ${wolf}].map((p) => ['iniciativa', 'd6'].map((k) => document.querySelector('#mesa-iniciativa-lista [data-peca="' + p + '"] [data-k="' + k + '"]')?.value))`);
-    if (JSON.stringify(rows) !== JSON.stringify([['12', ''], ['', ''], ['', ''], ['9', '4']])) problem(`as rolagens: ${JSON.stringify(rows)}`);
+    if (JSON.stringify(rows) !== JSON.stringify([['12', ''], ['', ''], ['', ''], ['9', '6']])) problem(`as rolagens: ${JSON.stringify(rows)}`);
     await press(page, 'mesa-iniciativa');
     await settle(page);
     s = await ev(page, STATE);
     const sent = JSON.parse(s.intencoes.at(-1)).rolagens;
-    if (JSON.stringify(sent?.map((r) => [r.peca, r.iniciativa, r.d6])) !== JSON.stringify([[1, 12, 0], [wolf, 9, 4]])) problem(`o pedido da Iniciativa: ${s.intencoes.at(-1)}`);
+    if (JSON.stringify(sent?.map((r) => [r.peca, r.iniciativa, r.d6])) !== JSON.stringify([[1, 12, 0], [wolf, 9, 6]])) problem(`o pedido da Iniciativa: ${s.intencoes.at(-1)}`);
     // o lobo entra no Tick 2, 3 pontos atrás
     await press(page, 'mesa-tick');
     await settle(page);
