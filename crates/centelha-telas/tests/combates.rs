@@ -18,7 +18,9 @@ use std::task::{Context, Poll, Waker};
 use centelha_supabase::{
     CombatMap, CombatsApi, NotOpened, Remote, SharedCombat, SharedCombatsApi, Shown, TableCombat,
 };
-use centelha_telas::combates::{Act, Page, act, create, list_html, shared_html, show, show_shared};
+use centelha_telas::combates::{
+    Act, Page, Turn, act, create, list_html, shared_html, show, show_shared,
+};
 
 const BASE: &str = "/centelha/";
 
@@ -759,4 +761,31 @@ fn a_combat_that_does_not_open_says_why() {
     // sem sessão, vai para a entrada
     let (page, _, rows) = refused(Remote::NoSession);
     assert!(rows.is_none() && page.went.borrow().len() == 1);
+}
+
+/// A volta à lista do grupo: o par de avisos dá uma leitura, e a que chega no meio de outra fica para o fim, uma só.
+#[test]
+fn each_return_reads_the_shared_list_once() {
+    let t = Turn::default();
+    // sem ter saído, nada; a primeira leitura acaba
+    assert!(!t.back() && !t.again());
+    assert!(!t.back());
+    for _ in 0..2 {
+        t.left();
+        assert!(t.back() && !t.back());
+        // duas voltas no meio da leitura
+        for _ in 0..2 {
+            t.left();
+            t.left();
+            assert!(!t.back() && !t.back());
+        }
+        assert!(t.again() && !t.again());
+    }
+    // a volta no meio da segunda leitura também não se perde
+    t.left();
+    assert!(t.back());
+    t.left();
+    assert!(!t.back() && t.again());
+    t.left();
+    assert!(!t.back() && t.again() && !t.again());
 }

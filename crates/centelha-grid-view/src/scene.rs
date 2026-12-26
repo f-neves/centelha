@@ -283,6 +283,24 @@ impl Scene {
             _ => foot(&self.regions, cm),
         }
     }
+
+    /// A volta da base de raio `radius` em torno do ponto (em cm), pelo chão, fechada.
+    #[cfg(feature = "mestre")]
+    pub fn ring(&self, at: (i32, i32), radius: i32) -> Vec<Vec3> {
+        const SIDES: u16 = 32;
+        let r = radius as f32 / 100.0;
+        (0..=SIDES)
+            .map(|i| {
+                let a = f32::from(i % SIDES) * (std::f32::consts::TAU / f32::from(SIDES));
+                let (x, z) = (libm::cosf(a) * r, libm::sinf(a) * r);
+                let ground = self.foot((
+                    at.0.saturating_add(libm::roundf(x * 100.0) as i32),
+                    at.1.saturating_add(libm::roundf(z * 100.0) as i32),
+                ));
+                Vec3::new(at.0 as f32 / 100.0 + x, ground.y, at.1 as f32 / 100.0 + z)
+            })
+            .collect()
+    }
 }
 
 /// A espessura da folha da porta aberta no desenho, em metros.

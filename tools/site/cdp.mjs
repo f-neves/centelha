@@ -249,9 +249,28 @@ function watchdog(browserPid, profile) {
 /**
  * Abre o navegador sem janela num perfil temporário e devolve o cliente CDP do
  * navegador. `close()` fecha só este processo (nunca outro navegador aberto).
- * Os argumentos de `BROWSER_ARGS` entram sempre, depois de `extraArgs`.
+ * Os argumentos de `BROWSER_ARGS` entram sempre, depois de `extraArgs`. Se ele não abrir a porta de depuração, tenta
+ * mais uma vez, num perfil novo.
  */
 export async function launch(executable = findBrowser(), extraArgs = []) {
+  return tryTwice(() => openBrowser(executable, extraArgs));
+}
+
+/** O erro do navegador que não abriu no prazo: só ele merece a segunda tentativa. */
+class NotOpened extends Error {}
+
+/** Chama `open`; se o navegador não abriu, diz isso em `say` e chama uma segunda e última vez. */
+async function tryTwice(open, say = console.warn) {
+  try {
+    return await open();
+  } catch (e) {
+    if (!(e instanceof NotOpened)) throw e;
+    say(`${e.message}; segunda e última tentativa`);
+    return open();
+  }
+}
+
+async function openBrowser(executable, extraArgs) {
   const profile = mkdtempSync(join(tmpdir(), 'centelha-cdp-'));
   const proc = spawn(executable, [
     '--headless=new',
@@ -286,7 +305,7 @@ export async function launch(executable = findBrowser(), extraArgs = []) {
     if (!wsUrl) {
       if (Date.now() > deadline) {
         killNow(entry);
-        throw new Error(`o navegador não abriu a porta de depuração (saída ${exitCode})`);
+        throw new NotOpened(`o navegador não abriu a porta de depuração (saída ${exitCode})`);
       }
       await new Promise((ok) => setTimeout(ok, 100));
     }
@@ -388,7 +407,97 @@ export async function waitSelfTest() {
   check('hidratação: a página que nunca hidrata cai no prazo', got === late, got);
   got = await hydrated(page(null), 150);
   check('hidratação: a raiz que nunca chega cai no prazo', got === late, got);
+
+  // O passo em que a prova parou: a espera não se perde nas leituras dela, e o que falha ou não responde fica dito.
+  const reads = [];
+  const fake = {
+    eval: async (e) => { reads.push(e); if (e === 'null.click') throw err('eval: null.click'); return e === 'pronto' && reads.length > 2; },
+    waitFor: (e) => waitUntil((x) => fake.eval(x), e, 500, () => false),
+    goto: () => new Promise(() => {}),
+    send: async () => ({}),
+  };
+  check('passo: sem nenhum, nada', lastStep(fake) === '', lastStep(fake));
+  trackSteps(fake);
+  await fake.waitFor('pronto');
+  got = lastStep(fake, fake.step.at + 1500);
+  check('passo: a espera', reads.length === 3 && got.startsWith('esperar por pronto (') && got.endsWith('há 1.5 s, respondido'), got);
+  await fake.eval('null.click').catch(() => {});
+  got = lastStep(fake);
+  check('passo: a leitura que falha', got.startsWith('ler null.click (') && got.endsWith('falhou'), got);
+  const first = fake.step.at -= 3000;
+  await fake.eval('outra leitura');
+  check('passo: o que muda conta de novo', fake.step.at > first, lastStep(fake));
+  for (let i = 0; i < 2; i += 1) { await fake.eval('ainda não'); if (i === 0) fake.step.at -= 3000; }
+  got = lastStep(fake);
+  check('passo: o repetido conta do primeiro', /há 3\.\d s, respondido$/.test(got), got);
+  fake.goto('/x/');
+  got = lastStep(fake);
+  check('passo: a página que não abre', got.startsWith('abrir /x/ (') && got.endsWith('sem resposta'), got);
+  // a segunda tentativa de abrir o navegador, com um `open` de mentira
+  const opening = async (...steps) => {
+    const said = [];
+    let calls = 0;
+    const next = script(steps);
+    const end = await tryTwice(() => { calls += 1; return next(); }, (t) => said.push(t)).catch((e) => e.message);
+    return `${end} em ${calls}, ${said.length} no log`;
+  };
+  for (const [name, steps, want] of [
+    ['abriu de primeira', ['aberto'], 'aberto em 1, 0 no log'],
+    ['abriu na segunda, e o log diz', [new NotOpened('não abriu'), 'aberto'], 'aberto em 2, 1 no log'],
+    ['não abriu nas duas: para', [new NotOpened('não abriu')], 'não abriu em 2, 1 no log'],
+    ['outro erro não se repete', [err('sem navegador'), 'aberto'], 'sem navegador em 1, 0 no log'],
+  ]) {
+    got = await opening(...steps);
+    check(`navegador: ${name}`, got === want, got);
+  }
   return lines;
+}
+
+/**
+ * Anota em `page.step` o último passo da aba: o que se pediu, de que linha da
+ * prova, desde quando, e se já respondeu. A prova que para no meio diz onde estava
+ * (`lastStep`). As leituras repetidas de uma espera contam como a espera.
+ */
+export function trackSteps(page) {
+  let waiting = 0;
+  const wrap = (name, tell) => {
+    const run = page[name];
+    page[name] = async (...args) => {
+      if (waiting) return run(...args);
+      const from = (new Error().stack ?? '').split('\n').slice(1)
+        .map((l) => /([\w-]+\.mjs:\d+):\d+\)?$/.exec(l)?.[1])
+        .filter((f) => f && !f.startsWith('cdp.mjs:'));
+      const step = { what: tell(...args), from: from.slice(0, 3), at: Date.now(), end: 'sem resposta' };
+      // o mesmo passo repetido (uma espera feita à mão) conta do primeiro
+      const was = page.step;
+      if (was?.what === step.what && was.from.join() === step.from.join()) step.at = was.at;
+      page.step = step;
+      if (name === 'waitFor') waiting += 1;
+      try {
+        const got = await run(...args);
+        step.end = 'respondido';
+        return got;
+      } catch (e) {
+        step.end = 'falhou';
+        throw e;
+      } finally {
+        if (name === 'waitFor') waiting -= 1;
+      }
+    };
+  };
+  wrap('eval', (e) => `ler ${e}`);
+  wrap('waitFor', (e) => `esperar por ${e}`);
+  wrap('goto', (url) => `abrir ${url}`);
+  wrap('send', (method, params) => `${method} ${JSON.stringify(params ?? {})}`);
+  return page;
+}
+
+/** O último passo da aba, numa linha; vazio se ela não deu nenhum. */
+export function lastStep(page, now = Date.now()) {
+  const s = page.step;
+  if (!s) return '';
+  const what = s.what.replace(/\s+/g, ' ');
+  return `${what.length > 200 ? `${what.slice(0, 200)}…` : what} (${s.from.join(', de ') || 'linha desconhecida'}), há ${((now - s.at) / 1000).toFixed(1)} s, ${s.end}`;
 }
 
 /** Cliente CDP sobre um WebSocket: `send`, `on`, `once`, sessões por alvo. */
