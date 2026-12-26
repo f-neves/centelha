@@ -1586,6 +1586,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await write('iniciativa', '');
     await write('d6', '');
     await roll('a rolagem', ['9', '4', '1d6 + 5, saiu 4', false, false]);
+    // o foco no campo rolou a página até a lista: o tabuleiro volta para a tela
+    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
     // rolar só preenche a tela: nada sai antes de o Mestre confirmar
     await frame(page);
     s = await ev(page, STATE);
