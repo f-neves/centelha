@@ -2305,7 +2305,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await groupSees('ainda não se leu'))) problem('sem a leitura dos nomes, o quadro não diz que ainda não se leu');
     await sleep(500);
     mock.looksDown(false);
-    await away(page);
+    // solta a peça antes: escolher a que já está escolhida não é uma escolha nova
+    await escape(page);
     if (!(await choose(page, 3))) return '';
     if (!(await groupSees('nenhum nome'))) problem('a leitura dos nomes não se repetiu na escolha seguinte');
     // o nome que só o Mestre vê não fica guardado no navegador
