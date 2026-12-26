@@ -53,7 +53,7 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 
 ## A varredura das imagens órfãs
 
-Com `MESA_VARREDURA=1`, depois de responder a um `novo_combate`, a função apaga até 100 imagens do balde `grid-pecas` cujo combate não existe mais (`varredura.ts`; o banco decide quais, em `grid-orfas.sql`). A resposta não espera, e a falha só vai para o log. Sem o valor `1`, nada se apaga. Só ligue depois da migração, e com o aval de quem responde pela mesa: o que sai não volta.
+Com `MESA_VARREDURA=1`, depois de responder a um `novo_combate`, a função apaga até 100 imagens do balde `grid-pecas` cujo combate não existe mais (`varredura.ts`; o banco decide quais, em `grid-orfas.sql`). A resposta não espera, e a falha só vai para o log. Sem o valor `1`, nada se apaga. Em produção está ligada desde 26/12/2026. Noutro projeto, só ligue depois da migração, e com o aval de quem responde pela mesa: o que sai não volta.
 
 ## Os arquivos
 
