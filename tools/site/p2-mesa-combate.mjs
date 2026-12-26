@@ -42,6 +42,9 @@
 //                   onde estava);
 //   caminho         do passo 04: Shift e clique põe os pontos de passagem, numerados no chão; Esc tira o último; o clique
 //                   comum manda uma jogada só, por todos; a dica aparece uma vez; e o mesmo pelo teclado;
+//   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: pôr, anotar,
+//                   andar com pontos de passagem, o modo livre, as portas, a Iniciativa, o Tick, desfazer e declarar;
+//   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
 //                   recusado; Esc larga a peça onde estava; e, desligado, arrastar volta a girar a câmera.
@@ -139,6 +142,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
+import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -158,7 +162,7 @@ import { installFakeMesa } from './p2-mesa-rede.mjs';
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -204,10 +208,6 @@ const APART = 'O estado da tela não bate com o do servidor: recarregue a págin
 const isPublished = (viewer) => viewer === 'sem sessão' || viewer === 'com sessão' || viewer.startsWith('rede');
 /** Os arquivos que vêm de `dist-prova/` nas entradas do pacote de prova. */
 export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\.wasm|\.js)$/.test(path) || path.startsWith('mesa/combate/fixtures/');
-
-/** A dica do caminho por pontos, que o registro diz uma vez, na primeira peça escolhida. Só a prova `caminho` a confere: as outras contam as linhas do combate. */
-const HOW = 'Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.';
-const STATE = `(window.centelhaMesa ? ((s) => ({ ...s, registro: s.registro.filter((l) => l !== ${JSON.stringify(HOW)}) }))(JSON.parse(window.centelhaMesa.estado())) : null)`;
 
 // as linhas que os eventos põem no registro: uma por evento, e no Tick a das ordens que seguem, com uma por alvo
 // perdido de vista. O desfazer é um gesto só: os desfeitos que vêm juntos dão uma linha
@@ -268,11 +268,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const { page } = await env.openWithIslands(env.contextId, ctx, `${origin}${base}${rel}${query}`, tab);
     return page;
   };
-  const ev = (page, e) => page.eval(e);
-  const until = async (page, cond, ms = 15000) => {
-    for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await page.eval(cond).catch(() => false)) return true;
-    return false;
-  };
+  // os gestos do tabuleiro, os mesmos de quem conduz a página publicada
+  const gestures = masterGestures({ problem, proof: true });
+  const { ev, until, frame, point, hover, tap, away, press, settle, escape, choose, setField } = gestures;
   const where = (page) => ev(page, 'location.pathname + location.search').catch(() => '?');
 
   if (viewer === 'sem sessão') {
@@ -301,99 +299,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await ev(page, 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
     return page;
   };
-  const frame = (page) => ev(page, 'new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
-  // o tabuleiro já desenhado no tamanho que ele tem na página: antes disso, a conta de onde cada coisa está na tela é a de
-  // outro tamanho, e o clique cai fora
-  const DRAWN = "(() => { const c = document.getElementById('mesa-tela'), r = c.getBoundingClientRect(); return r.height > 0 && Math.abs(c.width / c.height - r.width / r.height) < 0.01; })()";
-  const point = async (page, expr) => {
-    if (!(await until(page, DRAWN))) problem(`o tabuleiro não chegou ao tamanho dele: ${JSON.stringify(await ev(page, "(() => { const c = document.getElementById('mesa-tela'), r = c.getBoundingClientRect(); return [c.width, c.height, r.width, r.height]; })()"))}`);
-    const box = await ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()");
-    const at = JSON.parse(await ev(page, expr));
-    if (!at || at[0] < 4 || at[1] < 4 || at[0] > box.w - 4 || at[1] > box.h - 4) return null;
-    return { x: box.x + at[0], y: box.y + at[1] };
-  };
-  const hover = async (page, at, modifiers = 0) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y, modifiers }); await frame(page); return ev(page, STATE); };
-  const tap = async (page, at, modifiers = 0) => {
-    await hover(page, at);
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
-    await frame(page);
-  };
-  const away = (page) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
-  const press = (page, id) => ev(page, `document.getElementById(${JSON.stringify(id)}).click()`);
-  const settle = (page) => until(page, `(() => { const s = ${STATE}; return !!s && !s.esperando && !s.animando; })()`, 10000);
-  const escape = async (page) => {
-    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    await frame(page);
-  };
-  // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar
-  const watchPointer = (page) => ev(page, `(() => {
-    if (window.__ponteiro) { window.__ponteiro.length = 0; return true; }
-    const seen = window.__ponteiro = [];
-    const add = (...x) => { seen.push([Math.round(performance.now()), ...x]); if (seen.length > 60) seen.shift(); };
-    const c = document.getElementById('mesa-tela');
-    for (const t of ['pointerdown', 'pointerup', 'pointercancel', 'pointerleave', 'pointermove', 'lostpointercapture']) {
-      c.addEventListener(t, (e) => add(t, e.pointerId, e.button, e.clientX, e.clientY, e.offsetX, e.offsetY), true);
-    }
-    let was = '';
-    const look = () => {
-      const b = c.getBoundingClientRect();
-      const now = JSON.stringify([b.x, b.y, b.width, b.height, c.width, c.height]);
-      if (now !== was) { was = now; add('tabuleiro', now); }
-      requestAnimationFrame(look);
-    };
-    look();
-    return true;
-  })()`);
-  // escolhe a peça `id` pelo clique no cartão dela
-  const choose = async (page, id) => {
-    await watchPointer(page);
-    let s = await ev(page, STATE);
-    if (s.escolhida === id) return true;
-    if (s.escolhida !== null) await escape(page);
-    const at = await point(page, `centelhaMesa.peca(${id})`);
-    if (!at) { problem(`a peça ${id} está fora da tela`); return false; }
-    const spot = { ...at };
-    // o meio do cartão pode estar atrás de outra peça: vale qualquer parte dele que apareça
-    let under = await hover(page, at);
-    for (const [dx, dy] of [[14, 0], [-14, 0], [0, 10], [0, -10], [14, 10], [-14, 10], [14, -10], [-14, -10]]) {
-      if (under.sob === id) break;
-      const near = { x: spot.x + dx, y: spot.y + dy };
-      under = await hover(page, near);
-      if (under.sob === id) Object.assign(at, near);
-    }
-    if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}: ${JSON.stringify(await ev(page, `(() => { const { x, y } = ${JSON.stringify(spot)}, r = document.getElementById('mesa-tela').getBoundingClientRect(); return { ponto: [x, y], tabuleiro: [r.x, r.y, r.width, r.height], tela: [innerWidth, innerHeight], rolagem: scrollY, ali: document.elementFromPoint(x, y)?.outerHTML.slice(0, 160), lugar: centelhaMesa.peca(${id}) }; })()`))}, armado ${under.armado}`); return false; }
-    await tap(page, at);
-    s = await ev(page, STATE);
-    if (s.escolhida !== id) { 
-      const over = await ev(page, `(() => { const e = document.elementFromPoint(${at.x}, ${at.y}); return e && (e.id || e.className || e.tagName); })()`);
-      problem(`o clique na peça ${id} escolheu ${s.escolhida} (sob o ponteiro: ${s.sob}; armado: ${s.armado}; no ponto ${at.x}, ${at.y}: ${over}; o que o tabuleiro recebeu: ${JSON.stringify(await ev(page, 'window.__ponteiro'))})`);
-      return false;
-    }
-    if (!(await ev(page, "document.getElementById('mesa-escolhida').textContent")).startsWith(`Escolhida: Peça ${id}`)) problem(`a peça ${id} escolhida não aparece no texto`);
-    return true;
-  };
-  // os campos do painel de pôr uma peça, com os números da improvisada gravada para a prova
-  const placeFields = (page, { side, owner, hidden }) => ev(page, `(() => {
-    document.getElementById('mesa-por-de-improvisada').click();
-    const nome = document.getElementById('mesa-por-nome');
-    nome.value = ${JSON.stringify(PLACED_NAME)};
-    nome.dispatchEvent(new Event('input', { bubbles: true }));
-    document.getElementById('mesa-por-raciocinio').value = '3';
-    document.getElementById('mesa-por-prontidao').value = '2';
-    document.getElementById('mesa-por-destreza').value = '4';
-    document.getElementById('mesa-por-lado').value = ${JSON.stringify(String(side))};
-    document.getElementById('mesa-por-dono').value = ${JSON.stringify(owner === null ? '' : String(owner))};
-    document.getElementById('mesa-por-escondida').checked = ${hidden};
-    return true;
-  })()`);
+  // a improvisada gravada para a prova
+  const MADE = { from: 'improvisada', name: PLACED_NAME, wits: 3, alertness: 2, dexterity: 4 };
   const place = async (page, fields, [x, y]) => {
     if ((await ev(page, STATE)).escolhida !== null) await escape(page);
-    if (await ev(page, "document.getElementById('mesa-por-painel').hidden")) await press(page, 'mesa-por');
-    await placeFields(page, fields);
-    await press(page, 'mesa-por-armar');
-    if ((await ev(page, STATE)).armado !== 'por') problem(`o clique não se armou: ${await ev(page, "document.getElementById('mesa-por-recado').textContent")}`);
-    await frame(page);
-    const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+    await gestures.fillPlace(page, { ...MADE, ...fields });
+    await gestures.armPlace(page);
+    const at = await point(page, `tela(${x}, ${y})`);
     if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return; }
     const s = await hover(page, at);
     if (!s.previa) problem(`Pôr em (${x}, ${y}): sem a prévia do motor sob o ponteiro`);
@@ -487,7 +399,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openStep(0);
     if (!page) return '';
     await step(page, 1, async () => {
-      const at = await point(page, 'centelhaMesa.muro(2)');
+      const at = await point(page, 'muro(2)');
       if (!at) return problem('o muro 2 está fora da tela');
       await tap(page, at);
     });
@@ -787,7 +699,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let s = await ev(page, STATE);
     if (s.armado !== 'revelar') problem(`o botão Revelar armou ${JSON.stringify(s.armado)}`);
     if ((await ev(page, "document.getElementById('mesa-revelar').getAttribute('aria-pressed')")) !== 'true') problem('o botão Revelar armado não aparece apertado');
-    const at = await point(page, 'centelhaMesa.muro(2)');
+    const at = await point(page, 'muro(2)');
     if (!at) { problem('o muro 2 está fora da tela'); return ''; }
     await tap(page, at);
     await settle(page);
@@ -810,7 +722,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const sendAt = async ([x, y], wantOk) => {
       await press(page, 'mesa-reposicionar');
       if ((await ev(page, STATE)).armado !== 'reposicionar') problem('o botão Reposicionar não armou o clique');
-      const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+      const at = await point(page, `tela(${x}, ${y})`);
       if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
       const h = await hover(page, at);
       if (h.previa?.ok !== wantOk) problem(`a prévia de reposicionar em (${x}, ${y}): ${JSON.stringify(h.previa)}`);
@@ -869,7 +781,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!page) return '';
     if (!(await choose(page, 3))) return '';
     const go = async ([x, y]) => {
-      const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+      const at = await point(page, `tela(${x}, ${y})`);
       if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
       await hover(page, at);
       await until(page, `(() => { const s = ${STATE}; return !!s.previa && !!s.rota; })()`, 3000);
@@ -887,7 +799,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o clique no chão e, logo que a resposta chega e a peça começa a andar, outro clique no chão: barrado, com a
     // linha no registro, e a peça segue o caminho do evento. Os dois cliques saem de dentro da página, para o
     // segundo cair na animação mesmo num navegador lento.
-    const busy = await point(page, 'centelhaMesa.tela(600, 400)');
+    const busy = await point(page, 'tela(600, 400)');
     if (!busy) { problem('o ponto (600, 400) está fora da tela'); return ''; }
     await hover(page, at);
     const fired = await ev(page, `new Promise((ok) => {
@@ -941,7 +853,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const marks = () => ev(page, `(() => { const s = JSON.parse(centelhaMesa.estado()); const b = document.getElementById('mesa-tela').getBoundingClientRect();
       return [...document.querySelectorAll('.grid-passagem')].filter((e) => !e.hidden).map((e, i) => { const r = e.getBoundingClientRect(); const at = JSON.parse(centelhaMesa.tela(...s.passagens[i])); return e.dataset.nome + (Math.hypot(r.x + r.width / 2 - b.x - at[0], r.y + r.height / 2 - b.y - at[1]) < 3 ? '' : ' fora do lugar'); }).join(); })()`);
     const label = () => ev(page, "document.getElementById('mesa-escolhida').textContent");
-    const at = async (x, y) => (await point(page, `centelhaMesa.tela(${x}, ${y})`)) ?? (problem(`o ponto (${x}, ${y}) está fora da tela`), { x: 2, y: 2 });
+    const at = async (x, y) => (await point(page, `tela(${x}, ${y})`)) ?? (problem(`o ponto (${x}, ${y}) está fora da tela`), { x: 2, y: 2 });
     const near = (p, [x, y], far = 6) => !!p && Math.hypot(p[0] - x, p[1] - y) <= far;
     const hints = () => ev(page, `JSON.parse(centelhaMesa.estado()).registro.filter((l) => l === ${JSON.stringify(HOW)}).length`);
     if (!(await choose(page, 3))) return '';
@@ -1021,26 +933,106 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await hints()) !== 1) problem(`no fim, a dica do caminho está ${await hints()} vezes no registro`);
     return `${sent?.rota.length} pontos na jogada`;
   }
+  // ------------------------------------------------------------ os gestos inteiros, como os usa quem conduz a página publicada
+  if (viewer === 'gestos') {
+    const page = await openStep(4);
+    if (!page) return '';
+    const mestre = masterGestures({ problem });
+    const last = (r) => r?.sent.at(-1) ?? null;
+    const posOf = (r, id) => r?.after.pecas.find((p) => p.id === id)?.pos;
+    const is = (why, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}, e era ${JSON.stringify(want)}`); };
+    // pôr: a criatura pelo nome e a improvisada
+    const wolf = await mestre.place(page, { from: 'criatura', search: 'lobo', hidden: false }, [300, 380]);
+    is('pôr o lobo', [wolf?.id, posOf(wolf, wolf?.id), wolf?.after.pecas.length, wolf?.replies.length], [4, [300, 380], 4, 1]);
+    const made = await mestre.place(page, { from: 'improvisada', name: 'Vigia', side: 1, owner: null, hidden: true, wits: 3, alertness: 2, dexterity: 4 }, [900, 550]);
+    is('pôr a improvisada', [made?.id, made?.after.pecas.find((p) => p.id === made.id)?.escondida], [5, true]);
+    if (!wolf || !made) return '';
+    const sheet = await mestre.place(page, { from: 'ficha', sheet: 'Tomás · Ana · rascunho' }, [900, 700]);
+    is('pôr pela ficha', [sheet?.id, sheet?.after.pecas.find((p) => p.id === sheet.id)?.escondida, sheet?.after.pecas.find((p) => p.id === sheet.id)?.lado], [6, false, 0]);
+    // a anotação, e a de texto igual, que não tem o que gravar
+    is('anotar', await mestre.note(page, 5, 'canário da anotação'), { saved: true, status: 'Peça 5: anotação gravada.' });
+    // andar com dois pontos de passagem
+    const walk = await mestre.move(page, 3, [600, 420], { stops: [[850, 200], [850, 420]] });
+    const route = last(walk)?.rota ?? [];
+    const by = (x, y) => route.findIndex((p) => Math.hypot(p[0] - x, p[1] - y) <= 12);
+    if (!(by(850, 200) > 0 && by(850, 420) > by(850, 200) && by(600, 420) === route.length - 1)) problem(`andar com dois pontos: ${JSON.stringify(route)}`);
+    is('onde a peça parou', posOf(walk, 3), route.at(-1));
+    // a recusa do servidor volta como resposta, e não como gesto que não saiu
+    await mestre.freeMode(page, true);
+    const taken = await mestre.carry(page, 3, wolf.after.pecas.find((p) => p.id === 1).pos);
+    is('arrastar para cima de outra peça', [taken?.replies.at(-1)?.recusa, taken?.lines.length], ['lugar_ocupado', 1]);
+    const carried = await mestre.carry(page, 3, [700, 300]);
+    is('arrastar', [last(carried)?.tipo, posOf(carried, 3)], ['reposicionar', [700, 300]]);
+    const opened = await mestre.door(page, 4);
+    is('a porta no modo livre', [last(opened)?.acao, opened?.after.portas.find((d) => d.muro === 4)?.aberta], ['abrir', true]);
+    await mestre.freeMode(page, false);
+    const shown = await mestre.reveal(page, 2);
+    is('revelar', [last(shown)?.acao, shown?.after.portas.find((d) => d.muro === 2)?.revelada], ['revelar', true]);
+    const hall = await mestre.door(page, 1, { master: true });
+    is('a porta pelo Mestre', [last(hall)?.muro, last(hall)?.peca], [1, null]);
+    // a Iniciativa: a digitada fica, e a outra se rola
+    await mestre.typeInitiative(page, 1, 12, 3);
+    const rolled = await mestre.rollInitiative(page);
+    const row = (id) => rolled?.find((l) => l.peca === id);
+    is('a Iniciativa digitada', [row(1)?.iniciativa, row(1)?.d6], ['12', '3']);
+    if (!/^1d6 \+ 5, saiu [1-6]$/.test(row(4)?.soma ?? '')) problem(`a Iniciativa rolada: ${JSON.stringify(row(4))}`);
+    const fight = await mestre.enterFight(page);
+    is('entrar na luta', last(fight)?.rolagens.map((l) => l.peca), [1, 4, 5, 6]);
+    // uma ordem com ponto de passagem, os Ticks e o desfazer
+    for (let i = 0; i < 6 && (await mestre.state(page)).pecas.some((p) => !p.naLuta && p.id === 4); i += 1) await mestre.closeTick(page);
+    // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
+    await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
+    const tick = await mestre.closeTick(page);
+    is('o clique barrado', await ev(page, 'window.__barrado'), 'mesa-tick');
+    is('fechar o Tick', tick && tick.after.tick - tick.before.tick, 1);
+    const undone = await mestre.undo(page);
+    is('desfazer', [undone && undone.after.tick - undone.before.tick, undone?.preview.startsWith('Desfaz ')], [-1, true]);
+    // declarar pelo nome do ataque
+    let bite = null;
+    const quiet = masterGestures({ problem: () => {} });
+    for (let i = 0; i < 6 && !bite; i += 1) { bite = await quiet.declare(page, 4, { attack: 'Mordida' }); if (!bite) await mestre.closeTick(page); }
+    is('declarar', [last(bite)?.tipo, last(bite)?.peca, bite?.lines.at(-1)], ['declarar', 4, 'Peça 4 declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.']);
+    // o problema não conta o que é só do Mestre
+    const said = [];
+    const loud = masterGestures({ problem: (m) => said.push(m) });
+    is('uma peça que não existe', [await loud.choose(page, 77), said.length], [false, 1]);
+    if (said.some((m) => /Vigia|canário/.test(m))) problem(`o texto do problema: ${JSON.stringify(said)}`);
+    const first = (await mestre.state(page)).intencoes.length;
+
+    // na luta: a ordem, o botão que a para, a porta que a peça abre e o botão de fechar depressa
+    const other = await openStep(14);
+    if (!other) return '';
+    const ordered = await mestre.move(other, 1, [300, 420]);
+    is('a ordem', [last(ordered)?.tipo, ordered?.after.ordens], ['ordem', [1]]);
+    const halted = await mestre.stop(other, 1);
+    is('parar', [last(halted)?.ordem?.pontos, halted?.after.ordens], [[], []]);
+    // a porta 1 está aberta: a peça a fecha e a abre
+    for (const [does, open] of [['fechar', false], ['abrir', true]]) {
+      const go = await mestre.door(other, 1, { piece: 1 });
+      is(`a peça vai ${does} a porta`, [last(go)?.ordem?.tipo, last(go)?.ordem?.acao], ['usar', does]);
+      for (let i = 0; i < 12 && (await mestre.state(other)).portas.find((d) => d.muro === 1).aberta !== open; i += 1) await mestre.closeTick(other);
+      // livre de novo
+      for (let i = 0; i < 6 && !(await ev(other, `!!document.querySelector('#mesa-livres button[data-peca="1"]')`)); i += 1) await mestre.closeTick(other);
+    }
+    const slam = await mestre.shutFast(other, 1, { piece: 1 });
+    is('fechar depressa', [last(slam)?.ordem?.acao, last(slam)?.ordem?.muro], ['fechar_depressa', 1]);
+    return `${first + (await mestre.state(other)).intencoes.length} pedidos`;
+  }
   // ------------------------------------------------------------ o modo livre do Mestre
   if (viewer === 'modo livre') {
     const page = await openStep(14);
     if (!page) return '';
-    // o movimento com o botão apertado leva o botão: sem ele, o navegador não dá ao tabuleiro o ponteiro que saiu dele
-    const mouse = (type, at, buttons) => page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
-    const at = async (x, y) => (await point(page, `centelhaMesa.tela(${x}, ${y})`)) ?? (problem(`o ponto (${x}, ${y}) está fora da tela`), { x: 2, y: 2 });
+    const mouse = (type, at, buttons) => gestures.mouse(page, type, at, { buttons });
+    const at = async (x, y) => (await point(page, `tela(${x}, ${y})`)) ?? (problem(`o ponto (${x}, ${y}) está fora da tela`), { x: 2, y: 2 });
     const seal = () => ev(page, "(() => { const e = document.getElementById('mesa-livre-selo'); return [document.getElementById('mesa-livre').getAttribute('aria-pressed'), document.getElementById('mesa-palco').hasAttribute('data-livre'), e.textContent, e.getBoundingClientRect().height > 0]; })()");
     const box = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()");
     // pega a peça 3 e a leva até `to`, sem soltar
     const carry = async (to) => {
-      const from = await point(page, 'centelhaMesa.peca(3)');
+      const from = await point(page, 'peca(3)');
       if (!from) { problem('a peça 3 está fora da tela'); return null; }
       const over = await hover(page, from);
       if (over.sob !== 3) problem(`o ponteiro sobre a peça 3 aponta ${over.sob}`);
-      await mouse('mousePressed', from, 1);
-      await mouse('mouseMoved', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, 1);
-      await mouse('mouseMoved', to, 1);
-      await frame(page);
-      return ev(page, STATE);
+      return gestures.lift(page, from, to);
     };
     const start = await ev(page, STATE);
     const place = await box();
@@ -1084,7 +1076,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // a porta, com a peça escolhida longe dela: quem abre é o Mestre
     await away(page);
     if (!(await choose(page, 3))) return '';
-    const door = await point(page, 'centelhaMesa.muro(4)');
+    const door = await point(page, 'muro(4)');
     await tap(page, door);
     await settle(page);
     s = await ev(page, STATE);
@@ -1098,7 +1090,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // Esc com o botão apertado e a peça ainda parada também a larga: nem vai, nem vira clique, nem muda a escolha
     before = await ev(page, STATE);
     const still = JSON.stringify(await at(850, 420));
-    const held = await point(page, 'centelhaMesa.peca(3)');
+    const held = await point(page, 'peca(3)');
     await hover(page, held);
     await mouse('mousePressed', held, 1);
     await escape(page);
@@ -1126,7 +1118,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       const action = () => ev(page, "[matchMedia('(pointer: coarse)').matches, getComputedStyle(document.getElementById('mesa-tela')).touchAction].join()");
       if ((await action()) !== 'true,none') problem(`o toque no modo livre: ${await action()}`);
       const touch = (type, p) => page.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p.x, y: p.y, id: 0 }] : [] });
-      const from = await point(page, 'centelhaMesa.peca(3)');
+      const from = await point(page, 'peca(3)');
       const to = await at(700, 420);
       const scroll = await ev(page, 'scrollY');
       await touch('touchStart', from);
@@ -1405,9 +1397,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     problem(`${why}: o painel está em ${JSON.stringify(now)}, e devia estar em ${JSON.stringify(want)}`);
     return now;
   };
-  const setField = (page, id, value) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); if (e.type === 'checkbox') e.checked = ${JSON.stringify(value)}; else e.value = ${JSON.stringify(value)}; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); return true; })()`);
   const boardTap = async (page, x, y) => {
-    const at = await point(page, `centelhaMesa.tela(${x}, ${y})`);
+    const at = await point(page, `tela(${x}, ${y})`);
     if (!at) { problem(`o ponto (${x}, ${y}) está fora da tela`); return null; }
     const s = await hover(page, at);
     await tap(page, at);
@@ -1821,7 +1812,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o ponteiro no chão, a `dx` cm da peça: a régua
     const ruler = async (id, dx, dy = 0) => {
       const p = (await ev(page, STATE)).pecas.find((q) => q.id === id);
-      const at = await point(page, `centelhaMesa.tela(${p.pos[0] + dx}, ${p.pos[1] + dy})`);
+      const at = await point(page, `tela(${p.pos[0] + dx}, ${p.pos[1] + dy})`);
       if (!at) { problem(`o ponto ao lado da peça ${id} está fora da tela`); return null; }
       await hover(page, at);
       await until(page, `!!${STATE}.previa`, 3000);
@@ -1871,10 +1862,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await back(page);
     const again = async () => choose(page, 2);
     if (!(await again())) return '';
-    await tap(page, await point(page, 'centelhaMesa.peca(2)'));
+    await tap(page, await point(page, 'peca(2)'));
     await free('o clique de novo na peça');
     if (!(await again())) return '';
-    const floor = await point(page, 'centelhaMesa.tela(300, 700)');
+    const floor = await point(page, 'tela(300, 700)');
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: floor.x, y: floor.y, button: 'right', clickCount: 1, buttons: type === 'mousePressed' ? 2 : 0 });
     await frame(page);
     await free('o botão da direita');
@@ -1894,7 +1885,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     r = await ruler(1, -340, 100);
     if (!/^O caminho custa \d,\d\d m de movimento, e neste Tick a peça gasta até 2,50 m$/.test(r?.previa?.texto ?? '')) problem(`a régua da ordem comprida: ${JSON.stringify(r?.previa)}`);
     // a porta 4 (a janela do canto) e a 1: longe para a peça, e o Mestre abre
-    const door = await point(page, 'centelhaMesa.muro(4)');
+    const door = await point(page, 'muro(4)');
     let h = await hover(page, door);
     if (h.previa?.ok !== false || !h.previa.texto.includes('alcança')) problem(`a porta longe da peça: ${JSON.stringify(h.previa)}`);
     await press(page, 'mesa-porta-mestre');
@@ -1928,7 +1919,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await ev(page, 'document.activeElement.blur()');
     await frame(page);
     if (await stopAt()) problem('sem o foco, o botão de parar não some');
-    const card = await point(page, 'centelhaMesa.peca(1)');
+    const card = await point(page, 'peca(1)');
     if ((await hover(page, card)).sob !== 1) problem('o ponteiro não achou a peça 1');
     const stop = await stopAt();
     if (!stop) { problem('sob o ponteiro, o botão de parar não aparece'); return ''; }
@@ -2003,7 +1994,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await frame(page);
     if ((await shut()).length !== 2) problem('desligado o modo livre, os botões da porta não voltaram');
     const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
-    const leaf = await point(page, 'centelhaMesa.muro(1)');
+    const leaf = await point(page, 'muro(1)');
     const told = (await hover(page, leaf)).previa?.texto;
     if (told !== 'Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho') problem(`a prévia da porta na luta: ${JSON.stringify(told)}`);
     const over = async (modifiers) => { await away(page); await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: leaf.x, y: leaf.y, modifiers }); await frame(page); return (await ev(page, STATE)).previa?.texto; };
@@ -2012,7 +2003,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (quickly !== 'Clique para fechar a porta depressa, neste Tick') problem(`a prévia da porta com Shift: ${JSON.stringify(quickly)}`);
     // com o caminho começado, Shift é sempre ponto, também sobre a porta; o clique comum e os botões seguem da porta
     const start1 = (await ev(page, STATE)).pecas.find((p) => p.id === 1).pos;
-    const mark = async () => { for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) { const p = await point(page, `centelhaMesa.tela(${start1[0] + dx}, ${start1[1] + dy})`); if (p) await tap(page, p, 8); if ((await ev(page, STATE)).passagens.length) return true; } problem('nenhum ponto de passagem entrou ao lado da peça'); return false; };
+    const mark = async () => { for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) { const p = await point(page, `tela(${start1[0] + dx}, ${start1[1] + dy})`); if (p) await tap(page, p, 8); if ((await ev(page, STATE)).passagens.length) return true; } problem('nenhum ponto de passagem entrou ao lado da peça'); return false; };
     if (!(await mark())) return '';
     const sentBefore = (await ev(page, STATE)).intencoes.length;
     const pinned = await over(8);
@@ -2046,7 +2037,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // a câmera: gira, aproxima com a roda, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
     const start = JSON.parse(await where());
-    const mid = await point(page, 'centelhaMesa.tela(300, 700)');
+    const mid = await point(page, 'tela(300, 700)');
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x: mid.x, y: mid.y, button: 'left', clickCount: 1, buttons: 1 });
     for (const d of [20, 60, 90]) await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: mid.x + d, y: mid.y, button: 'left', buttons: 1 });
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: mid.x + 90, y: mid.y, button: 'left', clickCount: 1, buttons: 0 });
@@ -2080,7 +2071,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -2562,6 +2553,22 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${lines.length} declarações`;
   }
 
+  if (viewer === 'rede gestos') {
+    const page = await openNet(4, { still: true });
+    if (!page) return '';
+    const said = [];
+    const mestre = masterGestures({ problem: (m) => said.push(m) });
+    const ended = await mestre.end(page);
+    if (!ended || ended.lines.length !== 1 || said.length) problem(`encerrar: ${JSON.stringify([ended?.lines, said])}`);
+    // encerrado, o gesto não sai, e o retorno diz isso
+    const barred = await mestre.closeTick(page);
+    if (barred !== null || said.length !== 1) problem(`o Tick com o combate encerrado: ${JSON.stringify([barred, said])}`);
+    said.length = 0;
+    const again = await mestre.reopen(page);
+    if (!again || said.length) problem(`reabrir: ${JSON.stringify([again?.lines, said])}`);
+    if (mock.endCalls.length !== 2) problem(`encerrar e reabrir fizeram ${mock.endCalls.length} pedidos`);
+    return `${mock.endCalls.length} pedidos`;
+  }
   if (viewer === 'rede encerrado') {
     const page = await openNet(4, { still: true });
     if (!page) return '';
@@ -2773,7 +2780,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // na resposta ao próprio gesto: a peça volta, e a tela não diz que faltou resposta
     page = await openNet(4, { joined: false });
     if (!page || !(await choose(page, 3))) return '';
-    const spot = await point(page, 'centelhaMesa.tela(800, 300)');
+    const spot = await point(page, 'tela(800, 300)');
     if (!spot) { problem('o ponto (800, 300) está fora da tela'); return ''; }
     await hover(page, spot);
     await until(page, `(() => { const s = ${STATE}; return !!s.previa && !!s.rota; })()`, 3000);
@@ -2800,7 +2807,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openNet(4, { joined: false });
     if (!page) return '';
     if (!(await choose(page, 3))) return '';
-    const at = await point(page, 'centelhaMesa.tela(800, 300)');
+    const at = await point(page, 'tela(800, 300)');
     if (!at) { problem('o ponto (800, 300) está fora da tela'); return ''; }
     await hover(page, at);
     await until(page, `(() => { const s = ${STATE}; return !!s.previa && !!s.rota; })()`, 3000);
