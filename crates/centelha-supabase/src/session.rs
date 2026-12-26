@@ -871,7 +871,8 @@ impl<S: SessionStorage> Auth<S> {
     }
 
     /// Sai (`signOut` do `auth-js`, `scope=global`): avisa o servidor e apaga a
-    /// sessão daqui, aconteça o que acontecer com o aviso. Sem sessão, só limpa.
+    /// sessão daqui, aconteça o que acontecer com o aviso, menos a de outra conta que
+    /// entrou enquanto isso. Sem sessão, só limpa.
     pub async fn sign_out<T: Transport>(
         &self,
         client: &Client<T>,
@@ -887,7 +888,10 @@ impl<S: SessionStorage> Auth<S> {
             Err(why) => return Err(SignOutError::Session(why)),
         };
         let result = Self::notify_sign_out(client, &session).await;
-        self.remove(&key);
+        // outra conta pode ter entrado enquanto o aviso ia e voltava
+        if !matches!(self.read(&key), Stored::Valid(s) if s.user_id() != session.user_id()) {
+            self.remove(&key);
+        }
         result
     }
 

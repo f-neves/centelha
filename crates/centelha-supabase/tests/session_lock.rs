@@ -65,6 +65,14 @@ async fn turns(n: u32) {
 
 impl Transport for &Site {
     async fn send(&self, request: Request) -> Result<Response, Error> {
+        if request.url.contains("/logout") {
+            turns(3).await;
+            return Ok(Response {
+                status: 204,
+                headers: Vec::new(),
+                body: String::new(),
+            });
+        }
         let body: Value = serde_json::from_str(&request.body.unwrap()).unwrap();
         let token = body["refresh_token"].as_str().unwrap().to_owned();
         self.asked.borrow_mut().push(token);
@@ -227,6 +235,37 @@ fn a_turn_that_never_comes_spends_nothing() {
     store(&s.storage, "r1", 5);
     assert_eq!(one(&s), Err(NoSession::Unreachable));
     assert!(s.asked.borrow().is_empty());
+}
+
+/// O que fica guardado depois de `u1` sair, com `meanwhile` gravado enquanto o aviso está no servidor.
+fn left_after_sign_out(meanwhile: impl Fn(&Shared)) -> Option<String> {
+    let s = site(true, 3_600);
+    let client = Client::new(
+        Config::new("https://abcd.exemplo.invalid", "anon-de-teste"),
+        &s,
+    );
+    let auth = Auth::new(s.storage.clone());
+    let mut f = pin!(auth.sign_out(&client, NOW));
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(f.as_mut().poll(&mut cx).is_pending());
+    meanwhile(&s.storage);
+    for _ in 0..10 {
+        if let Poll::Ready(got) = f.as_mut().poll(&mut cx) {
+            assert_eq!(got, Ok(()));
+            return s.storage.get(KEY);
+        }
+    }
+    panic!("a saída ficou pendurada");
+}
+
+#[test]
+fn signing_out_keeps_the_account_that_came_in_meanwhile() {
+    let left = left_after_sign_out(|s| store_of(s, "u2", "r7", 3_600));
+    assert!(left.unwrap().contains("r7"));
+    // a mesma conta, também a renovada por outra aba, e o que não se lê saem
+    assert_eq!(left_after_sign_out(|_| ()), None);
+    assert_eq!(left_after_sign_out(|s| store(s, "r2", 3_600)), None);
+    assert_eq!(left_after_sign_out(|s| s.set(KEY, "{")), None);
 }
 
 /// Espera a vez com a sessão de `u1`; enquanto isso, outra aba guarda a de `u2` e solta a vez.
