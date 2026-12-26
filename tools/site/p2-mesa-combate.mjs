@@ -208,8 +208,8 @@ const HOW = 'Shift e clique põe um ponto de passagem no caminho. Esc tira o úl
 const STATE = `(window.centelhaMesa ? ((s) => ({ ...s, registro: s.registro.filter((l) => l !== ${JSON.stringify(HOW)}) }))(JSON.parse(window.centelhaMesa.estado())) : null)`;
 
 // as linhas que os eventos põem no registro: uma por evento, e no Tick a das ordens que seguem, com uma por alvo
-// perdido de vista
-const linesOf = (events) => events.reduce((n, e) => n + 1 + (e.seguem ? 1 + e.seguem.filter((g) => g.length === 3).length : 0), 0);
+// perdido de vista. O desfazer é um gesto só: os desfeitos que vêm juntos dão uma linha
+const linesOf = (events) => events.reduce((n, e, i) => n + (e.tipo === 'desfeito' && events[i - 1]?.tipo === 'desfeito' ? 0 : 1) + (e.seguem ? 1 + e.seguem.filter((g) => g.length === 3).length : 0), 0);
 
 export async function checkCombatPart(env, rel, ctx, viewer) {
   try {
