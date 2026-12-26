@@ -18,7 +18,6 @@ use serde_json::{Value, json};
 use crate::client::Client;
 use crate::config::Session;
 use crate::error::Error;
-use crate::group_text::message;
 use crate::http::{Method, Request, Response, Transport};
 use crate::mutation::Mutation;
 use crate::query::{Relation, Select, auth_headers};
@@ -99,6 +98,9 @@ pub fn shared_combats_mutation(table_id: &str) -> Mutation {
     Mutation::rpc("grid_combates_da_mesa", Some(json!({ "p_mesa": table_id })))
 }
 
+/// A resposta que chegou e não se lê.
+const ANSWER_CUT: &str = "A resposta do servidor chegou incompleta. Recarregue a página e confira na lista antes de tentar de novo.";
+
 /// Por que o banco não deu a lista, ou não encerrou nem reabriu, em frase inteira.
 #[must_use]
 pub fn combats_error_text(e: &Error) -> String {
@@ -118,7 +120,9 @@ pub fn combats_error_text(e: &Error) -> String {
         Error::Http { code: Some(c), .. } if c == "23514" => {
             "O nome tem de ter de 1 a 80 letras, sem quebra de linha.".to_owned()
         }
-        other => format!("O servidor não aceitou: {}", message(other)),
+        // cortada no caminho, ou de outro formato: quem mandou gravar pode ter gravado
+        Error::Decode(_) => ANSWER_CUT.to_owned(),
+        Error::Http { message, .. } => format!("O servidor não aceitou: {message}"),
     }
 }
 
@@ -404,6 +408,10 @@ mod tests {
         assert_eq!(
             combats_error_text(&http(None, "outra coisa")),
             "O servidor não aceitou: outra coisa"
+        );
+        assert_eq!(
+            combats_error_text(&Error::Decode("EOF while parsing a list".to_owned())),
+            ANSWER_CUT
         );
         assert!(
             combats_error_text(&Error::transport("Failed to fetch")).starts_with("Sem conexão")

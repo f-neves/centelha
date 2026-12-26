@@ -304,6 +304,18 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
             }
         },
     );
+    for (name, on) in [("keydown", true), ("keyup", false)] {
+        listen(
+            win.as_ref(),
+            name,
+            true,
+            move |e: web_sys::KeyboardEvent| {
+                if e.key() == "Shift" {
+                    with(|a| a.stage.set_shift(on));
+                }
+            },
+        );
+    }
 }
 
 /// `window.centelhaJogador`.
@@ -480,8 +492,11 @@ impl Player {
         }
         // a rota se acha agora, até onde se clicou: a da régua pode ser a de antes
         let route = self.stage.scene.selected;
-        let route = route.and_then(|i| self.stage.route_by_way(i, to));
+        let route = route.and_then(|i| self.stage.route_by_way(i, to, true));
         let intent = route.and_then(|r| self.seat.go(id, &r.points));
+        if intent.as_ref().is_some_and(|i| !way::fits(i)) {
+            return self.say(Some(way::TOO_LONG));
+        }
         if intent.is_some() {
             self.stage.way().clear();
         }
@@ -646,22 +661,24 @@ impl Player {
         self.stage
             .find_route(piece.filter(|_| mine.is_some() && !self.turning));
         let cost = self.stage.route.as_ref().and_then(|r| r.cost);
+        // com o caminho começado, o Shift é sempre ponto de passagem
+        let fresh = self.stage.way().path().is_empty();
+        let hurry = fresh && self.stage.shift;
         let intent = mine.and_then(|id| match (&self.stage.route, self.stage.goal) {
             (Some(r), _) => self.seat.go(id, &r.points),
             (None, Some(g)) if self.turning => self.seat.face(id, g),
-            _ => self
-                .stage
-                .wall
-                .and_then(|w| self.door(id, w, self.stage.hurry)),
+            _ => self.stage.wall.and_then(|w| self.door(id, w, hurry)),
         });
-        let fresh = self.stage.way().path().is_empty();
-        self.stage.preview = intent.map(|i| {
-            let (mut text, fits) = self.seat.tell(&i, cost);
-            if fits && fresh {
-                text.push_str(shift_hint(&i));
-            }
-            (text, fits)
-        });
+        self.stage.preview = match &self.stage.route {
+            Some(r) if self.stage.shift => Some(way::tell(r)),
+            _ => intent.map(|i| {
+                let (mut text, fits) = self.seat.tell(&i, cost);
+                if fits && fresh {
+                    text.push_str(shift_hint(&i));
+                }
+                (text, fits)
+            }),
+        };
         self.stage.show_route();
     }
 
@@ -684,6 +701,7 @@ impl Player {
 
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
     fn refresh_panels(&mut self) {
+        let way = self.stage.way().label();
         let seat = &self.seat;
         let all = crate::orders::shown(seat.board(), &|id| seat.label(id), &|id| {
             !self.closed && seat.is_mine(id)
@@ -722,11 +740,7 @@ impl Player {
                         self.seat.label(id),
                         self.seat.label(t)
                     ),
-                    None => format!(
-                        "Escolhida: {}.{}",
-                        self.seat.label(id),
-                        self.stage.way_label()
-                    ),
+                    None => format!("Escolhida: {}.{way}", self.seat.label(id)),
                 },
             ),
         );

@@ -239,19 +239,29 @@ pub fn shared_html(rows: &[SharedCombat], date: &dyn Fn(&str) -> String, base: &
     format!("<ul class=\"cb-lista\">{}</ul>", of.concat())
 }
 
-/// Lê a lista do grupo e a mostra.
+/// Lê a lista do grupo e a mostra. Devolve o que a tela tem agora.
+///
+/// Com `shown` (a lista que já está na tela), é a leitura de quem voltou à página, que ninguém pediu: a que falha, ou sem
+/// sessão, deixa a lista como está, e a que não traz novidade não mexe na página.
 pub async fn show_shared(
     page: &impl Page,
     api: &impl SharedCombatsApi,
     base: &str,
     table_id: &str,
-) {
-    let rows = ready(page, base, api.shared_combats(table_id).await, |why| {
-        page.html(&format!("<p class=\"erro\">{}</p>", escape(why)));
-    });
-    if let Some(rows) = rows {
+    shown: Option<Vec<SharedCombat>>,
+) -> Option<Vec<SharedCombat>> {
+    let answer = api.shared_combats(table_id).await;
+    let rows = match (answer, &shown) {
+        (Remote::Ready(Ok(rows)), _) => rows,
+        (_, Some(_)) => return shown,
+        (other, None) => ready(page, base, other, |why| {
+            page.html(&format!("<p class=\"erro\">{}</p>", escape(why)));
+        })?,
+    };
+    if shown.as_ref() != Some(&rows) {
         page.html(&shared_html(&rows, &|iso| page.date(iso), base));
     }
+    Some(rows)
 }
 
 /// O que a leitura ou o botão deu: o valor, ou nada (a página foi para a entrada, ou a fala disse por quê).
