@@ -121,6 +121,7 @@ P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
+P -f "$mig/grid-refazer-peca.sql"
 
 cd "$raiz/supabase/functions/mesa-intencao"
 export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"

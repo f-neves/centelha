@@ -71,7 +71,21 @@ O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador,
 
 O `por_peca.test.ts` passa os pedidos gravados que a tela usa pela função e compara cada resposta. Prova também que a ficha que muda no meio recusa sem gravar, e que o jogador recebe exatamente o mesmo, venha a peça do Mestre de uma ficha, de uma criatura ou improvisada, quando o raio, a altura e o apoio são iguais.
 
-Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele.
+Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele. O `grid-refazer-peca.sql` vem antes da função que aceita `restaurar`; a de antes também segue funcionando com ele.
+
+## Refazer e a volta
+
+**Esta função ainda não aceita `restaurar`.** O banco já está pronto para ela (`grid-refazer-peca.sql`): desfazer o pôr guarda a linha da peça, o `restaurado` a devolve, e um evento comum a descarta.
+
+**Depois do primeiro `restaurado` gravado, não se volta para uma função de antes do refazer.** O motor antigo não lê o combate que tem esse evento: o desfazer dele e a leitura do histórico falham. A página antiga também não o abre. Daí em diante, a correção é para a frente: uma função nova, com o motor que conhece o evento.
+
+Antes de publicar uma função de antes, conte (só leitura). Tem de dar zero:
+
+```sql
+select count(*) as restaurados from public.grid_evento where evento->>'tipo' = 'restaurado'
+```
+
+A ordem para ligar: a migração, a página que lê o `restaurado`, a função e, por último, o botão. Enquanto o botão não existe, a volta segue aberta.
 
 ## Antes de implantar: `MESA_ORIGENS`
 
