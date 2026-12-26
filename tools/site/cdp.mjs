@@ -249,9 +249,28 @@ function watchdog(browserPid, profile) {
 /**
  * Abre o navegador sem janela num perfil temporário e devolve o cliente CDP do
  * navegador. `close()` fecha só este processo (nunca outro navegador aberto).
- * Os argumentos de `BROWSER_ARGS` entram sempre, depois de `extraArgs`.
+ * Os argumentos de `BROWSER_ARGS` entram sempre, depois de `extraArgs`. Se ele não abrir a porta de depuração, tenta
+ * mais uma vez, num perfil novo.
  */
 export async function launch(executable = findBrowser(), extraArgs = []) {
+  return tryTwice(() => openBrowser(executable, extraArgs));
+}
+
+/** O erro do navegador que não abriu no prazo: só ele merece a segunda tentativa. */
+class NotOpened extends Error {}
+
+/** Chama `open`; se o navegador não abriu, diz isso em `say` e chama uma segunda e última vez. */
+async function tryTwice(open, say = console.warn) {
+  try {
+    return await open();
+  } catch (e) {
+    if (!(e instanceof NotOpened)) throw e;
+    say(`${e.message}; segunda e última tentativa`);
+    return open();
+  }
+}
+
+async function openBrowser(executable, extraArgs) {
   const profile = mkdtempSync(join(tmpdir(), 'centelha-cdp-'));
   const proc = spawn(executable, [
     '--headless=new',
@@ -286,7 +305,7 @@ export async function launch(executable = findBrowser(), extraArgs = []) {
     if (!wsUrl) {
       if (Date.now() > deadline) {
         killNow(entry);
-        throw new Error(`o navegador não abriu a porta de depuração (saída ${exitCode})`);
+        throw new NotOpened(`o navegador não abriu a porta de depuração (saída ${exitCode})`);
       }
       await new Promise((ok) => setTimeout(ok, 100));
     }
@@ -414,6 +433,23 @@ export async function waitSelfTest() {
   fake.goto('/x/');
   got = lastStep(fake);
   check('passo: a página que não abre', got.startsWith('abrir /x/ (') && got.endsWith('sem resposta'), got);
+  // a segunda tentativa de abrir o navegador, com um `open` de mentira
+  const opening = async (...steps) => {
+    const said = [];
+    let calls = 0;
+    const next = script(steps);
+    const end = await tryTwice(() => { calls += 1; return next(); }, (t) => said.push(t)).catch((e) => e.message);
+    return `${end} em ${calls}, ${said.length} no log`;
+  };
+  for (const [name, steps, want] of [
+    ['abriu de primeira', ['aberto'], 'aberto em 1, 0 no log'],
+    ['abriu na segunda, e o log diz', [new NotOpened('não abriu'), 'aberto'], 'aberto em 2, 1 no log'],
+    ['não abriu nas duas: para', [new NotOpened('não abriu')], 'não abriu em 2, 1 no log'],
+    ['outro erro não se repete', [err('sem navegador'), 'aberto'], 'sem navegador em 1, 0 no log'],
+  ]) {
+    got = await opening(...steps);
+    check(`navegador: ${name}`, got === want, got);
+  }
   return lines;
 }
 
