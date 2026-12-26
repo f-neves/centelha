@@ -226,6 +226,7 @@ impl Mesa {
                     && self.table.meet(list)
                 {
                     self.fill_owners();
+                    self.players_came();
                     self.relabel();
                 }
             }

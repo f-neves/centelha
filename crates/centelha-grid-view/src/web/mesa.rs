@@ -808,7 +808,7 @@ impl Mesa {
         let mut placed = None;
         let mut failed = sent.placing.then(String::new);
         let reply = res.map_err(Unread::Why).and_then(|t| {
-            placed = m::place::read_placed(&t).filter(|_| sent.placing);
+            placed = sent.placing.then(|| m::place::read_placed(&t)).flatten();
             self.replies.push(t.clone());
             m::read_reply(&t)
         });
