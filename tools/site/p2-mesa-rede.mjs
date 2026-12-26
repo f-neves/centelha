@@ -94,8 +94,8 @@ const FIRST = { first: true };
  * o seu estado (as entradas da P2 rodam em abas ao mesmo tempo): `fakeMesa.combat(id)` devolve o controle do
  * combate `id`, que `reset` põe no passo `upto` do roteiro.
  */
-/** O pedido de pôr uma peça que dá a intenção `por` ou `por_escondida` das fixtures (o corpo delas é o da improvisada de 3, 2 e 4). Nada, nas outras. */
-export const placingOf = (intent, nome) => (['por', 'por_escondida'].includes(intent.tipo)
+/** O pedido de pôr uma peça que dá a intenção `por` ou `por_escondida` das fixtures. Nada, nas outras. O evento que volta tem o corpo das fixtures, e não o que o servidor dá a estes números: aqui se prova o pedido, e o corpo, no pacote de prova. */
+const placingOf = (intent, nome) => (['por', 'por_escondida'].includes(intent.tipo)
   ? { peca: intent.peca, nome, pos: intent.corpo.pos, direcao: intent.corpo.direcao, lado: intent.corpo.lado, dono: intent.corpo.dono, escondida: intent.tipo === 'por_escondida', origem: { tipo: 'improvisada', raciocinio: 3, prontidao: 2, destreza: 4 } }
   : null);
 
@@ -131,6 +131,11 @@ export function installFakeMesa(fakeAuth) {
     looks: new Map(),
     /** Quantas gravações do nome chegaram. */
     nameCalls: 0,
+    /** Quantas leituras das fichas chegaram, e se elas falham. */
+    sheetReads: 0,
+    sheetsDown: false,
+    /** Os nomes das contas esperam esta promessa. */
+    names: null,
     /** Os pedidos de encerrar (`true`) e reabrir, e as falhas dos próximos. */
     endCalls: [],
     endFaults: [],
@@ -141,6 +146,7 @@ export function installFakeMesa(fakeAuth) {
     own: [],
     ownReads: 0,
     ownFaults: 0,
+    looksDown: false,
     noteFaults: [],
     noticesDown: false,
     frames: [],
@@ -219,7 +225,7 @@ export function installFakeMesa(fakeAuth) {
     return { status: 200, json: { ...out, avisos: down ? null : notices } };
   }, FIRST);
 
-  // pôr uma peça: a improvisada de 3, 2 e 4, que tem o corpo das fixtures, no lugar de um passo do roteiro
+  // pôr uma peça: a improvisada de 3, 2 e 4, no lugar de um passo do roteiro
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'por_peca', ({ entry, session }) => {
     const { m, out: bad } = find(session, entry.query.combate);
     if (bad) return notFound(bad);
@@ -252,6 +258,9 @@ export function installFakeMesa(fakeAuth) {
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'id,nome,dono_id,status,vaga,raca:ficha->>raca', ({ entry, session }) => {
     const m = session && ownedBy(session);
     if (!m || entry.query.mesa_id !== `eq.${MESA_ID}`) return { status: 200, json: [] };
+    m.sheetReads += 1;
+    // o que não é uma lista não abre, e o navegador não escreve um erro de rede no console
+    if (m.sheetsDown) return { status: 200, json: { message: 'p2: sem as fichas' } };
     const sheet = (i, nome, dono, vaga) => ({ id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, nome, dono_id: dono, status: 'aprovado', vaga, raca: 'humano' });
     return { status: 200, json: [...m.people.map(([nome], i) => sheet(i, `Ficha de ${nome}`, account(m, i), null)), sheet(99, '', '00000000-0000-4000-8000-0000000000ff', 'Arqueiro')] };
   }, FIRST);
@@ -306,6 +315,7 @@ export function installFakeMesa(fakeAuth) {
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_aparencias_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
+    if (m.looksDown) return { status: 200, json: { message: 'p2: sem os nomes' } };
     return { status: 200, raw: pgJson([...m.looks].map(([peca, v]) => ({ peca, ...v }))), type: 'application/json' };
   }, FIRST);
   const ownedBy = (session) => [...states.values()].filter((m) => m.master && fakeAuth.sessionOf(m.master) === session).at(-1);
@@ -315,9 +325,10 @@ export function installFakeMesa(fakeAuth) {
     if (!m || JSON.parse(entry.body).p_mesa !== MESA_ID) return { status: 500, json: { code: 'P0002', message: 'mesa_inexistente' } };
     return { status: 200, json: m.people.map(([, here], i) => ({ n: i + 1, usuario: account(m, i), na_mesa: here })) };
   }, FIRST);
-  fakeAuth.route('GET', (p, q) => p === '/rest/v1/profiles' && q?.select === 'id,nome', ({ entry, session }) => {
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/profiles' && q?.select === 'id,nome', async ({ entry, session }) => {
     const m = session && ownedBy(session);
     if (!m) return { next: true };
+    if (m.names) await m.names;
     return { status: 200, json: m.people.map(([nome], i) => ({ id: account(m, i), nome })).filter((r) => entry.query.id.includes(r.id)) };
   }, FIRST);
 
@@ -333,7 +344,8 @@ export function installFakeMesa(fakeAuth) {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.ownReads += 1;
-    if (m.ownFaults > 0) { m.ownFaults -= 1; return { status: 500, json: { message: 'p2' } }; }
+    // não é uma lista: a tela a recusa como a falha, sem o navegador escrever um erro de carregamento no console
+    if (m.ownFaults > 0) { m.ownFaults -= 1; return { status: 200, json: { message: 'p2' } }; }
     const undone = new Set(m.log.map((t) => JSON.parse(t)).filter((e) => e.tipo === 'desfeito').map((e) => e.evento));
     return { status: 200, raw: pgJson(m.own.filter((o) => !undone.has(o.seq)).map((o) => o.row)), type: 'application/json' };
   }, FIRST);
@@ -434,6 +446,14 @@ export function installFakeMesa(fakeAuth) {
         get ownReads() { return m.ownReads; },
         /** As próximas `n` leituras das peças falham. */
         failOwn: (n) => { m.ownFaults = n; },
+        /** A leitura dos nomes que o grupo vê falha, até desligar. */
+        looksDown: (on) => { m.looksDown = on; },
+        get sheetReads() { return m.sheetReads; },
+        /** A leitura das fichas falha, até desligar. */
+        sheetsDown: (on) => { m.sheetsDown = on; },
+        /** Segura os nomes das contas, e com eles a lista de jogadores da tela; as fichas vêm. */
+        holdNames: () => { m.names = new Promise((ok) => { m.giveNames = ok; }); },
+        releaseNames: () => { m.giveNames?.(); m.names = null; },
         get reads() { return m.reads; },
         get joins() { return m.joins; },
         get beats() { return m.beats; },

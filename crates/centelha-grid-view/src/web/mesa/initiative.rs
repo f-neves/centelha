@@ -72,7 +72,7 @@ impl Mesa {
             };
             let (sum, die) = roll_initiative(bonus, js_sys::Math::random());
             total.set_value(&sum.to_string());
-            if matches!(tie.value().trim(), "" | "0") {
+            if tie.value().trim().is_empty() {
                 let (_, die) = roll_initiative(0, js_sys::Math::random());
                 tie.set_value(&die.to_string());
             }
@@ -97,7 +97,7 @@ impl Mesa {
             let mut html = String::new();
             for id in &out {
                 html.push_str(&format!(
-                    "<p class=\"mesa-ini\" data-peca=\"{id}\"><span data-k=\"nome\"></span> <label>Iniciativa <input type=\"number\" inputmode=\"numeric\" data-k=\"{TOTAL}\"></label> <label>1d6 <input type=\"number\" inputmode=\"numeric\" min=\"0\" max=\"6\" data-k=\"{TIE}\" value=\"0\"></label> <span class=\"muted\" data-k=\"soma\"></span></p>"
+                    "<p class=\"mesa-ini\" data-peca=\"{id}\"><span data-k=\"nome\"></span> <label>Iniciativa <input type=\"number\" inputmode=\"numeric\" data-k=\"{TOTAL}\"></label> <label>1d6 <input type=\"number\" inputmode=\"numeric\" min=\"0\" max=\"6\" data-k=\"{TIE}\" placeholder=\"0\"></label> <span class=\"muted\" data-k=\"soma\"></span></p>"
                 ));
             }
             if out.is_empty() {

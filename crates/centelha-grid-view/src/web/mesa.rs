@@ -795,7 +795,7 @@ impl Mesa {
         let mut placed = None;
         let mut failed = sent.placing.then(String::new);
         let reply = res.map_err(Unread::Why).and_then(|t| {
-            placed = m::place::read_placed(&t).filter(|_| sent.placing);
+            placed = sent.placing.then(|| m::place::read_placed(&t)).flatten();
             self.replies.push(t.clone());
             m::read_reply(&t)
         });
@@ -1092,7 +1092,10 @@ impl Mesa {
             .stage
             .selected_id()
             .filter(|_| !self.closed && self.armed.is_none());
-        let doors = one.map(|id| to_shut(self.table.board(), self.table.map(), id));
+        // no modo livre a porta fecha na hora: o preço em Ticks dos botões não valeria
+        let doors = one
+            .filter(|_| !self.free)
+            .map(|id| to_shut(self.table.board(), self.table.map(), id));
         self.orders.show_doors(&doors.unwrap_or_default());
         let chosen = self.stage.selected_id();
         let way = self.stage.way().label();

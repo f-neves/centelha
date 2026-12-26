@@ -760,6 +760,19 @@ mod tests {
         go(&mut t, &f, &next);
         assert_eq!(t.hash_text(), f.hash_text());
         assert_eq!(t.last_valid(), before.last_valid());
+        // a mesa é a de antes do Tick, e não só a mesma do servidor
+        assert_ne!(
+            Table::open(&map(), Mode::Pgr, &log_through(47))
+                .unwrap()
+                .piece(1),
+            before.piece(1)
+        );
+        for id in before.ids() {
+            assert_eq!(t.piece(id), before.piece(id), "a peça {id}");
+        }
+        assert_eq!(t.ids(), before.ids());
+        assert_eq!(t.board().clock(), before.board().clock());
+        assert_eq!(t.board().orders(), before.board().orders());
         let rows = t.rows(&t.log()[n..]);
         assert_eq!(rows.len(), 1, "{rows:?}");
         assert_eq!(rows[0].text, "Desfeito o Tick 2, com o esbarrão dele.");
@@ -804,6 +817,100 @@ mod tests {
         // sem nada que valha
         let t = Table::open(&map(), Mode::Pgr, "[]").unwrap();
         assert_eq!(t.undo_next(), None);
+    }
+
+    /// Um esbarrão solto, da peça que já estava encostada, logo depois dos eventos da mesa.
+    fn loose(t: &mut Table) {
+        let kind = EventKind::Bumped {
+            piece: 1,
+            into: Bump::Piece(2),
+            pos: t.piece(1).unwrap().pos,
+        };
+        let seq = t.seq() + 1;
+        let v = kind.version();
+        t.take(&[Event { v, seq, kind }]).unwrap();
+    }
+
+    /// Manda o que o botão manda, pelo motor: quantos eventos saíram e a única linha do registro.
+    fn press_undo(t: &mut Table) -> (usize, String) {
+        let undone = t.preview(&t.undo_next().unwrap()).unwrap();
+        t.take(&undone).unwrap();
+        let rows = t.rows(&undone);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].seqs.len(), undone.len());
+        (undone.len(), rows[0].text.clone())
+    }
+
+    /// A parada que veio com a ação da porta sai com ela, também com um esbarrão solto depois: a ordem de antes volta.
+    #[test]
+    fn the_loose_bump_does_not_split_the_stop_from_the_door() {
+        let (mut t, _) = at(14);
+        let order = Order::GoAlong {
+            path: vec![Point::new(300, 450).unwrap()],
+            speed: 100,
+            jump: false,
+        };
+        let walk = t.preview(&Intent::Order { piece: 1, order }).unwrap();
+        t.take(&walk).unwrap();
+        let (orders, clock) = (t.board().orders().clone(), t.board().clock().clone());
+        let door = t
+            .preview(&door_intent(Some(1), 1, Some(true), false))
+            .unwrap();
+        assert_eq!(door.len(), 2);
+        t.take(&door).unwrap();
+        assert_ne!(t.board().orders(), &orders);
+        loose(&mut t);
+        let last = t.seq();
+        let whole = Intent::Undo {
+            seq: last - 2,
+            until: Some(last),
+        };
+        assert_eq!(t.undo_next(), Some(whole));
+        let (said, ok) = t.undo_preview();
+        let name = format!("o evento {} e o de antes", last - 1);
+        assert!(
+            ok && said.starts_with(&format!("Desfaz {name}: ")),
+            "{said}"
+        );
+        assert!(
+            said.ends_with(", com o esbarrão que veio depois."),
+            "{said}"
+        );
+        let line = format!("Desfeito {name}, com o esbarrão que veio depois.");
+        assert_eq!(press_undo(&mut t), (3, line));
+        assert_eq!(t.board().orders(), &orders);
+        assert_eq!(t.board().clock(), &clock);
+    }
+
+    /// A peça posta escondida sai do mapa com o esbarrão solto que veio depois, e a prévia o diz.
+    #[test]
+    fn the_loose_bump_does_not_hide_that_the_piece_leaves() {
+        let (mut t, _) = at(76);
+        let ids = t.ids();
+        let new = NewPiece {
+            at: Point::new(250, 200).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: true,
+        };
+        let put = t.preview(&place_intent(9, &new).unwrap()).unwrap();
+        t.take(&put).unwrap();
+        loose(&mut t);
+        let last = t.seq();
+        let whole = Intent::Undo {
+            seq: last - 2,
+            until: Some(last),
+        };
+        assert_eq!(t.undo_next(), Some(whole));
+        let line = |did: &str, leaves: &str| {
+            format!(
+                "{did} o evento {} e o de antes, com o esbarrão que veio depois: a peça 9 {leaves} do mapa.",
+                last - 1
+            )
+        };
+        assert_eq!(t.undo_preview(), (line("Desfaz", "sai"), true));
+        assert_eq!(press_undo(&mut t), (3, line("Desfeito", "saiu")));
+        assert_eq!(t.ids(), ids);
     }
 
     /// A recusa do motor vira o que desfazer antes, do mais novo ao mais velho.
@@ -1310,10 +1417,10 @@ mod tests {
             piece,
             text: text.to_owned(),
         };
-        let said = |saved: &[Notice], told: &[Notice]| {
+        let told_of = |saved: Option<&[Notice]>, told: &[Notice]| {
             let mut b = Notebook::default();
             assert!(b.notices(&[], Some(told.to_vec())).len() == told.len());
-            if !saved.is_empty() {
+            if let Some(saved) = saved {
                 b.read(saved.to_vec());
             }
             let notes: Vec<_> = rows.iter().map(|r| omitted_note(&t, &b, r)).collect();
@@ -1322,6 +1429,9 @@ mod tests {
         };
         let maybe = Some(" Pode haver anotação entre eles.");
         let bump = fresh[1].seq;
+        // o caderno que ainda não se leu não sabe; o lido e vazio, sim
+        assert_eq!(told_of(None, &[]), maybe);
+        let said = |saved: &[Notice], told: &[Notice]| told_of(Some(saved), told);
         assert_eq!(said(&[], &[]), None);
         assert_eq!(said(&[note(0, 4, "ataca")], &[]), maybe);
         assert_eq!(

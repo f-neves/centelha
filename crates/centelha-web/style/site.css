@@ -3668,6 +3668,8 @@ article.wide:has(.grid-jogo) { max-width: none; }
 @media (pointer: coarse) {
   .grid-jogo { height: calc(100dvh - 9rem); }
   .grid-jogo .grid-tela { touch-action: pan-y; }
+  /* no modo livre, o dedo leva a peça para qualquer lado */
+  .grid-jogo [data-livre] .grid-tela { touch-action: none; }
 }
 .grid-topo .grid-barra .btn { padding-block: .2rem; }
 .grid-jogo .grid-palco { flex: 1 1 auto; height: auto; min-height: 14rem; margin: 0; }

@@ -12,13 +12,14 @@
 //  * o módulo das fichas só abre quando há o que calcular.
 
 import { ErroBanco } from "./banco.ts";
-import { EVENTOS_DEMAIS, intencao, PADRAO } from "./nucleo.ts";
+import { type Config, EVENTOS_DEMAIS, intencao, PADRAO } from "./nucleo.ts";
 import { porPeca } from "./por_peca.ts";
 import type { Banco, Fichas } from "./tipos.ts";
 import { limparFichas, provarPorPeca } from "../../../tools/mesa-banco/por-peca.mjs";
 import {
   assert,
   assertEquals,
+  bases,
   chamar,
   criarDeps,
   estado,
@@ -62,8 +63,8 @@ interface Cena {
   gravado: () => Promise<unknown>;
 }
 
-async function cena(banco?: Banco): Promise<Cena> {
-  const deps = criarDeps({}, banco);
+async function cena(banco?: Banco, config: Partial<Config> = {}): Promise<Cena> {
+  const deps = criarDeps(config, banco);
   const s = servir(deps);
   const jwt = await jwtUsuario(U.mestre);
   const { mesa, mapa } = await novaMesa();
@@ -291,6 +292,55 @@ Deno.test("a repetição da rede devolve a mesma peça, mesmo com a ficha mudada
     assertEquals((await rpcComo(U.mestre, "grid_pecas_do_mestre", { p_combate: c.combate })).corpo, []);
   } finally {
     await c.parar();
+  }
+});
+
+Deno.test("desfazer o pôr escondida, num pedido sem `ate`: saem os dois eventos, a linha e os bases, e o jogador não recebe nada", dentro, async () => {
+  const PECA_1 = lerFixture("cenario/02-por-a-peca-1.json").intencao; // do jogador 7, em (300, 200)
+  // Um base por intenção, para ele cair no par; e o de sempre. O par feito em dois gestos deixa um base entre os dois.
+  for (const [baseACada, gestos] of [[1, 1], [PADRAO.baseACada, 1], [1, 2]]) {
+    const c = await cena(undefined, { baseACada });
+    try {
+      await c.mestre(PECA_1);
+      await c.por(pedido(SOLTA, { peca: 41, nome: "Vizinha", pos: [900, 900] }));
+      const deJogador = async () => [
+        (await rpcComo(U.jogador, "grid_abrir_do_jogador", { p_combate: c.combate })).corpo,
+        (await rpcComo(U.jogador, "grid_lotes_desde", { p_combate: c.combate, p_aseq: 0 })).corpo,
+        (await sql(`select public.teste_canal('${c.combate}') as m`) as any[])[0].m,
+      ];
+      const pecas = async () => (await c.gravado() as any[])[0].pecas;
+      const antes = { jogador: await deJogador(), pecas: await pecas(), bases: await bases(c.combate) };
+
+      const posta = await c.por(pedido(SOLTA, { pos: [300, 380], escondida: gestos === 1 }));
+      if (gestos === 1) assertEquals(await deJogador(), antes.jogador, "pôr escondida não manda nada");
+      else await c.mestre({ v: 2, tipo: "esconder", peca: 40, marca: false });
+      const n = posta.corpo.eventos[0].seq as number;
+      assertEquals((await estado(c.combate)).seq, n + 1);
+      assertEquals((await pecas()).length, 2);
+      const comEla = await deJogador();
+
+      const id = crypto.randomUUID();
+      const desfaz = () => chamar(c.url, c.jwt, { acao: "intencao", combate: c.combate, id }, texto({ v: 1, tipo: "desfazer", evento: n + 1 }));
+      const r = await desfaz();
+      assertEquals(r.corpo.eventos?.map((e: any) => [e.seq, e.tipo, e.evento]), [[n + 2, "desfeito", n + 1], [n + 3, "desfeito", n]], r.texto);
+      assertEquals(await pecas(), antes.pecas, "só a linha dela sai");
+      assertEquals(await deJogador(), gestos === 1 ? antes.jogador : comEla, "o desfazer não manda nada ao jogador");
+      const ficam = await bases(c.combate);
+      assert(!ficam.includes(n) && !ficam.includes(n + 1), `base de um evento desfeito: ${ficam}`);
+      assertEquals(ficam.includes(n + 3), baseACada === 1);
+      const depois = await c.gravado();
+      assertEquals((await desfaz()).corpo.eventos, r.corpo.eventos, "a repetição da rede devolve os dois");
+      assertEquals(await c.gravado(), depois);
+
+      // O número fica livre, a peça nova traz a linha dela, e o próximo desfazer acha o caminho.
+      const outra = await c.por(pedido(SOLTA, { nome: "Outra", pos: [300, 380], escondida: true }));
+      assertEquals(outra.corpo.peca.nome, "Outra");
+      await c.mestre({ v: 1, tipo: "desfazer", evento: n + 5 });
+      await c.mestre({ v: 1, tipo: "desfazer", evento: n - 1 });
+      assertEquals(await pecas(), null);
+    } finally {
+      await c.parar();
+    }
   }
 });
 

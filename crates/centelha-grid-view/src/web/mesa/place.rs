@@ -31,6 +31,8 @@ const FROM: [From; 3] = [From::Creature, From::Sheet, From::Improvised];
 
 /// O nome que a improvisada recebe se o Mestre não escreve outro.
 const IMPROVISED_NAME: &str = "Improvisada";
+const NO_SHEETS: &str =
+    "As fichas da mesa não vieram. A tela pede de novo quando você abre esta aba ou o painel.";
 /// Os lados, como nas opções da página.
 const PLAYERS_SIDE: &str = "0";
 const ENEMIES_SIDE: &str = "1";
@@ -51,6 +53,10 @@ pub(super) struct Places {
     creatures: Vec<Creature>,
     asked: bool,
     sheets: Vec<Sheet>,
+    /// As fichas não vieram: a aba Ficha diz e pede de novo.
+    sheets_failed: bool,
+    /// O Mestre mexeu no dono ou em "entra escondida" depois da última origem: a lista que chega não os troca.
+    by_hand: bool,
 }
 
 /// O texto de um arquivo do site.
@@ -86,6 +92,14 @@ fn show(doc: &Document, id: &str, on: bool) {
 fn say(doc: &Document, id: &str, text: &str) {
     if let Some(e) = by_id(doc, id) {
         e.set_text_content(Some(text));
+    }
+}
+
+/// O alcance digitado é de uma criatura só: a linha some, e o valor sai.
+fn forget_reach(doc: &Document) {
+    show(doc, ids::PLACE_REACH_ROW, false);
+    if let Some(i) = input(doc, ids::PLACE_REACH) {
+        i.set_value("");
     }
 }
 
@@ -131,7 +145,7 @@ pub(super) fn wire(doc: &Document) {
         a.suggest(doc);
     });
     on(doc, ids::PLACE_FOUND, "change", |a, doc| {
-        show(doc, ids::PLACE_REACH_ROW, false);
+        forget_reach(doc);
         a.suggest(doc);
     });
     on(doc, ids::PLACE_SHEET, "change", Mesa::sheet_chosen);
@@ -139,7 +153,8 @@ pub(super) fn wire(doc: &Document) {
         a.places.typed = input(doc, ids::PLACE_NAME).is_some_and(|i| !i.value().trim().is_empty());
     });
     // peça escondida é sempre do Mestre: quem mudou por último vale, e a tela diz o que mudou junto
-    on(doc, ids::PLACE_HIDDEN, "change", |_, doc| {
+    on(doc, ids::PLACE_HIDDEN, "change", |a, doc| {
+        a.places.by_hand = true;
         let hidden = input(doc, ids::PLACE_HIDDEN).is_some_and(|i| i.checked());
         if hidden && !chosen(doc, ids::PLACE_OWNER).is_empty() {
             if let Some(l) = list(doc, ids::PLACE_OWNER) {
@@ -152,7 +167,8 @@ pub(super) fn wire(doc: &Document) {
             );
         }
     });
-    on(doc, ids::PLACE_OWNER, "change", |_, doc| {
+    on(doc, ids::PLACE_OWNER, "change", |a, doc| {
+        a.places.by_hand = true;
         let hidden = input(doc, ids::PLACE_HIDDEN).filter(|i| i.checked());
         if let Some(i) = hidden
             && !chosen(doc, ids::PLACE_OWNER).is_empty()
@@ -167,9 +183,27 @@ pub(super) fn wire(doc: &Document) {
     });
 }
 
+fn settle_owner(doc: &Document, owner: Option<u32>, only_master: bool) {
+    if let Some(l) = list(doc, ids::PLACE_OWNER) {
+        l.set_value(&owner.map(|n| n.to_string()).unwrap_or_default());
+        // o dono da ficha não está na lista: já saiu da mesa, ou os jogadores ainda não vieram
+        if l.selected_index() < 0 {
+            l.set_selected_index(0);
+        }
+        l.set_disabled(only_master);
+    }
+}
+
+fn chosen_owner(doc: &Document) -> Owner {
+    chosen(doc, ids::PLACE_OWNER)
+        .parse()
+        .map_or(Owner::Master, Owner::Player)
+}
+
 impl Places {
-    /// As criaturas achadas pela procura. Uma fica sempre escolhida.
+    /// As criaturas achadas pela procura. Uma fica sempre escolhida; se ela mudou, o alcance digitado era de outra.
     fn fill_creatures(&self, doc: &Document) {
+        let was = chosen(doc, ids::PLACE_FOUND);
         let what = input(doc, ids::PLACE_SEARCH)
             .map(|i| i.value())
             .unwrap_or_default();
@@ -184,6 +218,9 @@ impl Places {
             && l.selected_index() < 0
         {
             l.set_selected_index(0);
+        }
+        if chosen(doc, ids::PLACE_FOUND) != was {
+            forget_reach(doc);
         }
         say(
             doc,
@@ -295,25 +332,55 @@ impl Mesa {
     /// As fichas da mesa chegaram (ou não).
     pub(super) fn sheets_came(&mut self, text: Option<&str>) {
         let Some(doc) = self.page() else { return };
+        let on_sheets = self.places.from == From::Sheet;
         let Some(sheets) = text.and_then(read_sheets) else {
-            if self.places.from == From::Sheet {
-                say(
-                    &doc,
-                    ids::PLACE_SAID,
-                    "As fichas da mesa não vieram. Feche o painel e abra de novo.",
-                );
+            self.places.sheets_failed = true;
+            if on_sheets {
+                say(&doc, ids::PLACE_SAID, NO_SHEETS);
             }
             return;
         };
+        if std::mem::take(&mut self.places.sheets_failed) && on_sheets {
+            say(&doc, ids::PLACE_SAID, "");
+        }
         self.places.sheets = sheets;
+        self.fill_sheets(&doc);
+        self.owner_again(&doc);
+    }
+
+    /// Os jogadores da mesa chegaram: os rótulos das fichas dizem o nome deles, e o dono da ficha escolhida já pode existir.
+    pub(super) fn players_came(&mut self) {
+        let Some(doc) = self.page() else { return };
+        if !self.places.sheets.is_empty() {
+            self.fill_sheets(&doc);
+        }
+        self.owner_again(&doc);
+    }
+
+    /// O dono da ficha escolhida, de novo, se o Mestre não mexeu nele: a ficha pode ter vindo antes dos jogadores. A peça já
+    /// preparada leva o mesmo dono.
+    fn owner_again(&mut self, doc: &Document) {
+        if self.places.from != From::Sheet || self.places.by_hand {
+            return;
+        }
+        let Some(sheet) = self.places.sheet(doc) else {
+            return;
+        };
+        settle_owner(doc, sheet.owner, sheet.opening.is_some());
+        if let Some(ready) = &mut self.places.ready {
+            ready.owner = chosen_owner(doc);
+        }
+    }
+
+    fn fill_sheets(&self, doc: &Document) {
         let first = (String::new(), "escolha".to_owned());
         let rows = self.places.sheets.iter().map(|s| {
             let player = s.owner.and_then(|n| self.table.people().player(n));
             (s.id.clone(), s.label(player))
         });
-        fill(&doc, ids::PLACE_SHEET, std::iter::once(first).chain(rows));
-        if chosen(&doc, ids::PLACE_SHEET).is_empty()
-            && let Some(l) = list(&doc, ids::PLACE_SHEET)
+        fill(doc, ids::PLACE_SHEET, std::iter::once(first).chain(rows));
+        if chosen(doc, ids::PLACE_SHEET).is_empty()
+            && let Some(l) = list(doc, ids::PLACE_SHEET)
         {
             l.set_selected_index(0);
         }
@@ -329,10 +396,14 @@ impl Mesa {
         for (i, id) in ids::PLACE_PART.iter().enumerate() {
             show(doc, id, i == at);
         }
-        show(doc, ids::PLACE_REACH_ROW, false);
+        forget_reach(doc);
         say(doc, ids::PLACE_SAID, "");
         if self.places.from == From::Sheet {
             self.sheet_chosen(doc);
+            if self.places.sheets_failed {
+                say(doc, ids::PLACE_SAID, NO_SHEETS);
+                self.ask(Aside::Sheets);
+            }
         } else {
             self.settle_fields(doc, ENEMIES_SIDE, None, true, false);
             self.suggest(doc);
@@ -349,24 +420,18 @@ impl Mesa {
     }
 
     fn settle_fields(
-        &self,
+        &mut self,
         doc: &Document,
         side: &str,
         owner: Option<u32>,
         hidden: bool,
         only_master: bool,
     ) {
+        self.places.by_hand = false;
         if let Some(l) = list(doc, ids::PLACE_SIDE) {
             l.set_value(side);
         }
-        if let Some(l) = list(doc, ids::PLACE_OWNER) {
-            l.set_value(&owner.map(|n| n.to_string()).unwrap_or_default());
-            // o dono da ficha já não está na mesa
-            if l.selected_index() < 0 {
-                l.set_selected_index(0);
-            }
-            l.set_disabled(only_master);
-        }
+        settle_owner(doc, owner, only_master);
         if let Some(i) = input(doc, ids::PLACE_HIDDEN) {
             i.set_checked(hidden);
         }
@@ -426,9 +491,7 @@ impl Mesa {
         Placing {
             name: crate::mesa::place::fit_name(&name.unwrap_or_default()),
             side: chosen(doc, ids::PLACE_SIDE).parse().unwrap_or(1),
-            owner: chosen(doc, ids::PLACE_OWNER)
-                .parse()
-                .map_or(Owner::Master, Owner::Player),
+            owner: chosen_owner(doc),
             hidden: self.checked(ids::PLACE_HIDDEN),
             origin,
             reach: asks_reach.then(|| number(ids::PLACE_REACH)),
@@ -509,8 +572,8 @@ impl Mesa {
             .is_some_and(|p| p.reach.is_some())
     }
 
-    /// A peça não entrou (`code`, o da recusa; vazio, sem resposta): o painel volta aberto, com tudo preenchido, e o clique se
-    /// desarma, para o seguinte não repetir o erro.
+    /// O pedido não deu numa peça: `code` é o da recusa. Vazio, a resposta não veio ou a tela não a lê, e a peça pode ter sido
+    /// gravada. O painel volta aberto, com tudo preenchido, e o clique se desarma, para o seguinte não repetir o erro.
     pub(super) fn not_placed(&mut self, code: &str) {
         self.places.open = true;
         self.arm(None);
@@ -527,7 +590,11 @@ impl Mesa {
             say(
                 &doc,
                 ids::PLACE_SAID,
-                "A peça não entrou. O motivo está no registro.",
+                if code.is_empty() {
+                    "Não se sabe se a peça entrou: confira o tabuleiro antes de pôr de novo."
+                } else {
+                    "A peça não entrou. O motivo está no registro."
+                },
             );
             focus(&doc, ids::PLACE_ARM);
         }

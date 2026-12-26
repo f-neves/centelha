@@ -45,11 +45,17 @@ impl Mesa {
         self.refresh_own();
     }
 
-    /// A leitura que falhou se repete quando o Mestre escolhe outra peça.
+    /// A leitura que falhou, das peças ou dos nomes públicos, se repete quando o Mestre escolhe outra peça.
     pub(super) fn read_own_again(&mut self) {
-        if self.own.failed && self.stage.selected_id().is_some() {
+        if self.stage.selected_id().is_none() {
+            return;
+        }
+        if self.own.failed {
             self.own.failed = false;
             self.ask(Aside::Own);
+        }
+        if self.notes.names_failed {
+            self.ask_names();
         }
     }
 
