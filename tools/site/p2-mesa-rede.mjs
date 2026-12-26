@@ -15,7 +15,7 @@
 //
 // As falhas que a prova manda (`failNext`): `503` (o banco não respondeu), `401` (a sessão não vale), `network` (o
 // pedido nem chega) e `lost` (o servidor grava, e a resposta se perde). O canal segue um plano de entradas
-// (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`.
+// (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`; `ok-late` aceita 9 s depois do pedido.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -84,6 +84,67 @@ function wsRead(buf, onText, onClose, onPing) {
   }
 }
 
+/** Guarda os sockets que a página abre, para a prova os derrubar do lado de cá. */
+export const KEEP_SOCKETS = '(() => { window.p2Sockets = []; const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.p2Sockets.push(this); } }; })();';
+
+/** O erro que o navegador anota de cada pedido feito sem rede. */
+export const OFFLINE_ERROR = /ERR_INTERNET_DISCONNECTED/;
+
+/**
+ * As quedas de rede do ensaio em produção, medidas no navegador sem rede: 2 s e 10 s com o socket derrubado, e 10 s com ele
+ * de pé. Em cada uma a mesa muda no meio; com a rede de volta, o canal volta logo, sem recarregar, e a tela fica em dia.
+ * `channel`: o canal do servidor de mentira. `change(n)`: muda a mesa e devolve a conferência da tela, com o aviso apagado.
+ */
+export async function rehearseDrops({ page, channel, change, problem }) {
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const wait = async (cond, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await cond()) return true; return false; };
+  const offline = (on) => page.send('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const opened = () => page.eval('window.p2Sockets.length');
+  await page.eval('window.p2Same = true');
+  const told = [];
+  for (const [n, seconds, down] of [[0, 2, true], [1, 10, true], [2, 10, false]]) {
+    const name = `queda de ${seconds} s com o socket ${down ? 'derrubado' : 'de pé'}`;
+    const [joins, sockets] = [channel.joins.length, await opened()];
+    await offline(true);
+    const end = Date.now() + seconds * 1000;
+    if (down) {
+      await page.eval('window.p2Sockets.forEach((s) => s.close())');
+      if (!(await wait(() => channel.liveSockets === 0, 1500))) problem(`${name}: o canal não caiu`);
+    }
+    await sleep(500);
+    const fine = change(n);
+    await sleep(Math.max(0, end - Date.now()));
+    const tries = (await opened()) - sockets;
+    await offline(false);
+    const back = Date.now();
+    if (!(await wait(() => channel.liveSockets === 1, 6000))) problem(`${name}: o canal não voltou em 6 s depois da rede`);
+    const took = Date.now() - back;
+    if (!(await wait(fine, 5000))) problem(`${name}: a tela não ficou em dia`);
+    if (down ? channel.joins.length !== joins + 1 : channel.joins.length !== joins || tries !== 0) problem(`${name}: ${channel.joins.length - joins} entradas no canal, ${tries} tentativas sem rede`);
+    told.push(`${seconds} s ${down ? `sem socket: ${tries} tentativas, de volta em ${took} ms` : 'com socket: seguiu'}`);
+    // o canal precisa ficar de pé um pouco para a próxima queda contar do começo
+    await sleep(2500);
+  }
+  if (!(await page.eval('window.p2Same === true'))) problem('a página recarregou');
+  return told.join('; ');
+}
+
+/** Quantos `WebSocket` a página ainda segura, depois de o navegador recolher o que ninguém usa. */
+export async function heldSockets(page) {
+  const { result } = await page.send('Runtime.evaluate', { expression: 'WebSocket.prototype' });
+  let held = Infinity;
+  // a closure que se solta larga o socket, que só sai na passada seguinte
+  for (let i = 0; i < 6 && held > 1; i += 1) {
+    await page.send('HeapProfiler.collectGarbage');
+    await new Promise((ok) => setTimeout(ok, 200));
+    const { objects } = await page.send('Runtime.queryObjects', { prototypeObjectId: result.objectId });
+    const n = await page.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: 'function () { return this.length; }', returnByValue: true });
+    await page.send('Runtime.releaseObject', { objectId: objects.objectId });
+    held = n.result.value;
+  }
+  return held;
+}
+
 const installed = new WeakMap();
 // As rotas daqui respondem antes das gerais de outras provas (a da página `personagem/` responde 204 a qualquer função do
 // banco): o servidor de contas falso é um só para todas as abas.
@@ -122,6 +183,9 @@ export function installFakeMesa(fakeAuth) {
     placeCalls: [],
     reads: [],
     joins: [],
+    // a rede cortada: o canal cai, e nenhuma entrada chega. `tries`: quantas não chegaram
+    cut: false,
+    tries: 0,
     beats: 0,
     mute: false,
     quiet: false,
@@ -388,6 +452,7 @@ export function installFakeMesa(fakeAuth) {
       if (f.event !== 'phx_join') return;
       const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
       if (!m) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
+      if (m.cut) { m.tries += 1; socket.destroy(); return; }
       const plan = m.plan.shift() ?? 'ok';
       const token = f.payload?.access_token;
       m.joins.push({ topic: f.topic, token, plan, private: f.payload?.config?.private === true });
@@ -405,14 +470,20 @@ export function installFakeMesa(fakeAuth) {
       if (plan === 'unauthorized' || !fakeAuth.sessionOf(token)) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
       mine = m;
       m.sockets.add(socket);
-      socket.joined = true;
-      answer('ok', { postgres_changes: [] });
+      const accept = () => { if (socket.destroyed) return; socket.joined = true; answer('ok', { postgres_changes: [] }); };
+      if (plan === 'ok-late') setTimeout(accept, 9000);
+      else accept();
     };
     socket.on('data', (d) => { buf = wsRead(Buffer.concat([buf, d]), text, () => socket.end(), (p) => socket.write(Buffer.concat([Buffer.from([0x8a, p.length]), p]))); });
     const gone2 = () => { if (mine) mine.sockets.delete(socket); };
     socket.on('close', gone2);
     socket.on('error', gone2);
   });
+
+  const cut = (m, on) => {
+    m.cut = on;
+    if (on) { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); }
+  };
 
   const control = {
     /** Só o canal do combate `id`, para a página do jogador (as respostas do banco são de quem chama). */
@@ -423,6 +494,8 @@ export function installFakeMesa(fakeAuth) {
         get joins() { return m.joins; },
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
         planJoins: (...kinds) => m.plan.push(...kinds),
+        cut: (on) => cut(m, on),
+        get tries() { return m.tries; },
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         send: (event, payload) => { const frame = JSON.stringify({ topic: topicOf(id), event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
       };
@@ -491,6 +564,9 @@ export function installFakeMesa(fakeAuth) {
         close: (closed, { quiet = false } = {}) => { m.closed = closed; if (quiet) m.closings = (m.closings ?? 0) + 1; else sayClosed(m); },
         /** Com `on`, o que entra no histórico não avisa o canal (o que o Mestre faz longe da vista dos jogadores). */
         quiet: (on) => { m.quiet = on; },
+        /** Corta a rede do canal, ou a devolve. */
+        cut: (on) => cut(m, on),
+        get tries() { return m.tries; },
         /** O servidor derruba os sockets do canal. */
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         /** O roteiro segue do passo `n`. */
