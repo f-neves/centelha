@@ -1,17 +1,11 @@
 // O refazer do Mestre pela função (`restaurar` e o evento `restaurado`), contra o Postgres de teste.
 //
-// O motor de verdade ainda não os conhece. Aqui ele ganha uma capa que os conhece (`comRestaurar`): troca cada
-// `restaurado` pelo evento que ele refaz, com o número novo, e o motor de verdade faz as contas. O estado, a vista
-// e o mapa são os dele; a regra das duas pilhas, os números e as recusas são da capa. Quando o motor aceitar
-// `restaurar`, a capa sai e as provas ficam.
-//
 //  * desfazer e refazer: os eventos, a linha da peça, os bases, o lote e o mapa dos jogadores;
 //  * a peça posta escondida e o fechamento do Tick voltam inteiros, e o que o grupo não via não manda nada;
 //  * um gesto no meio, do Mestre ou de um jogador, e não há o que refazer;
 //  * a descida pelos bases, os tetos, as recusas, a repetição da rede e a corrida.
 
 import type { Config } from "./nucleo.ts";
-import type { Evento, Motor } from "./tipos.ts";
 import {
   assert,
   assertEquals,
@@ -30,81 +24,7 @@ import {
   U,
 } from "./teste_apoio.ts";
 
-const dentro = { ignore: !!MESA_URL }; // todos trocam o motor da função
-
-// ------------------------------------------------------------- a capa do motor
-
-const ehVolta = (e: Evento) => e.tipo === "desfeito" || e.tipo === "restaurado";
-
-/** A lista como o motor de verdade a lê, e o número que cada evento refeito tem nela. */
-function traduzir(eventos: Evento[]): { lista: Evento[]; agora: Map<number, number> } {
-  const original = new Map(eventos.map((e) => [e.seq, e]));
-  const agora = new Map<number, number>();
-  const lista = eventos.map((e) => {
-    const n = e.evento as number;
-    if (e.tipo === "restaurado") {
-      agora.set(n, e.seq);
-      return { ...original.get(n)!, seq: e.seq };
-    }
-    return e.tipo === "desfeito" && agora.has(n) ? { ...e, evento: agora.get(n) } : e;
-  });
-  return { lista, agora };
-}
-
-/** Os desfeitos que ainda se podem refazer, do mais velho ao último. */
-function desfeitos(eventos: Evento[]): number[] {
-  let pilha: number[] = [];
-  for (const e of eventos) {
-    if (e.tipo === "desfeito") pilha.push(e.evento as number);
-    else if (e.tipo === "restaurado") pilha.pop();
-    else pilha = [];
-  }
-  return pilha;
-}
-
-const recusa = (codigo: string) => JSON.stringify({ recusa: codigo, frase: codigo });
-
-/** O motor com o `restaurar`; `pedidos` conta as chamadas da `desfazer`, uma por base. */
-function comRestaurar(pedidos: { n: number }): Motor {
-  return {
-    ...real,
-    refazer: (base, mapa, texto) => real.refazer(base, mapa, JSON.stringify(traduzir(JSON.parse(texto)).lista)),
-    // Para os jogadores, o `restaurado` é como o `desfeito`: a vista inteira, ou nada.
-    filtrar: (vista, inst, mapa, audiencia, texto, chave) =>
-      real.filtrar(vista, inst, mapa, audiencia, texto.replaceAll('"tipo":"restaurado"', '"tipo":"desfeito"'), chave),
-    desfazer: (base, mapa, papel, texto, pedido) => {
-      pedidos.n++;
-      const eventos = JSON.parse(texto) as Evento[];
-      const { lista, agora } = traduzir(eventos);
-      const i = JSON.parse(pedido);
-      if (i.tipo !== "restaurar") {
-        const de = (n?: number) => n === undefined ? n : agora.get(n) ?? n;
-        const r = JSON.parse(real.desfazer(base, mapa, papel, JSON.stringify(lista),
-          JSON.stringify({ ...i, evento: de(i.evento), ate: de(i.ate) })));
-        const era = new Map([...agora].map(([n, s]) => [s, n]));
-        r.eventos = r.eventos?.map((e: Evento) => ({ ...e, evento: era.get(e.evento as number) ?? e.evento }));
-        return JSON.stringify(r);
-      }
-      const pilha = desfeitos(eventos);
-      if (pilha.length === 0) return recusa(eventos.every(ehVolta) ? "base_antiga" : "nada_a_refazer");
-      const porSeq = new Map(eventos.map((e) => [e.seq, e]));
-      const topo = porSeq.get(pilha.at(-1)!);
-      if (!topo) return recusa("base_antiga");
-      if (topo.seq !== i.evento) return recusa("nao_e_o_ultimo_desfeito");
-      const voltam = [pilha.pop()!];
-      // A ação volta inteira: os esbarrões do Tick, e o esconder de quem foi posto escondido.
-      for (;;) {
-        const e = porSeq.get(pilha.at(-1) ?? 0);
-        if (!e || !(e.tipo === "esbarrou" || (e.tipo === "escondida" && topo.tipo === "colocada" && e.peca === topo.peca))) break;
-        voltam.push(pilha.pop()!);
-      }
-      const seq = eventos.at(-1)!.seq;
-      const novos = voltam.map((evento, k) => ({ v: 1, seq: seq + 1 + k, tipo: "restaurado", evento }));
-      const estado = JSON.parse(real.refazer(base, mapa, JSON.stringify(traduzir([...eventos, ...novos]).lista)));
-      return JSON.stringify({ eventos: novos, ...estado });
-    },
-  };
-}
+const dentro = { ignore: !!MESA_URL }; // os que trocam a configuração ou contam as chamadas do motor
 
 // --------------------------------------------------------------------- a cena
 
@@ -114,8 +34,8 @@ const SOLTA = { tipo: "improvisada", raciocinio: 2, prontidao: 1, destreza: 3 };
 
 async function cena(config: Partial<Config> = {}) {
   const deps = criarDeps(config);
-  const pedidos = { n: 0 };
-  deps.nucleo.motor = comRestaurar(pedidos);
+  const pedidos = { n: 0 }; // as chamadas da `desfazer` do motor, uma por base
+  deps.nucleo.motor = { ...real, desfazer: (...a) => (pedidos.n++, real.desfazer(...a)) };
   const s = servir(deps);
   const jwt = await jwtUsuario(U.mestre);
   const { mesa, mapa } = await novaMesa();
@@ -159,7 +79,7 @@ const marcas = (eventos: any[]) => eventos.map((e) => [e.seq, e.tipo, e.evento])
 
 // ------------------------------------------------------------------- as provas
 
-Deno.test("desfazer e refazer o pôr: a peça, a linha dela e a vista voltam, e o combate segue", dentro, async () => {
+Deno.test("desfazer e refazer o pôr: a peça, a linha dela e a vista voltam, e o combate segue", async () => {
   const c = await cena();
   try {
     await c.faz(PECA_1);
@@ -187,7 +107,7 @@ Deno.test("desfazer e refazer o pôr: a peça, a linha dela e a vista voltam, e 
   }
 });
 
-Deno.test("a peça posta escondida volta inteira, e o jogador não recebe nem um byte", dentro, async () => {
+Deno.test("a peça posta escondida volta inteira, e o jogador não recebe nem um byte", async () => {
   const c = await cena();
   try {
     await c.faz(PECA_1);
@@ -196,21 +116,19 @@ Deno.test("a peça posta escondida volta inteira, e o jogador não recebe nem um
     const linhas = await c.linhas();
     const s = await c.seq();
     assertEquals(s, n + 1);
-    await c.faz(desfazer(n + 1));
-    if (await c.linhas() !== "[]") await c.faz(desfazer(n)); // o motor que ainda não tira os dois num pedido só
-    // Pedido por pedido, o esconder e o pôr passaram pela tela do Mestre; o que o jogador tem é o de agora.
-    const agora = await c.jogador();
-    const s2 = await c.seq();
-    assertEquals(marcas(await c.faz(restaurar(n))), [[s2 + 1, "restaurado", n], [s2 + 2, "restaurado", n + 1]]);
-    assertEquals(await c.linhas(), linhas);
-    assertEquals(await c.jogador(), agora, "refazer o que o grupo não via não manda nada");
-    assertEquals(agora.abriu.vista, antes.abriu.vista);
+    for (const t of [s, s + 4]) {
+      assertEquals(marcas(await c.faz(desfazer(n + 1))), [[t + 1, "desfeito", n + 1], [t + 2, "desfeito", n]]);
+      assertEquals(await c.linhas(), "[]");
+      assertEquals(marcas(await c.faz(restaurar(n))), [[t + 3, "restaurado", n], [t + 4, "restaurado", n + 1]]);
+      assertEquals(await c.linhas(), linhas);
+      assertEquals(await c.jogador(), antes);
+    }
   } finally {
     await c.parar();
   }
 });
 
-Deno.test("a porta secreta revelada: refazer troca o mapa dos jogadores, com o aseq do lote", dentro, async () => {
+Deno.test("a porta secreta revelada: refazer troca o mapa dos jogadores, com o aseq do lote", async () => {
   const c = await cena();
   try {
     await c.faz(porta("revelar"));
@@ -258,7 +176,7 @@ Deno.test("os bases: refazer tira o que ficou entre os dois, e a função desce 
   }
 });
 
-Deno.test("o fechamento do Tick com esbarrão volta inteiro: o estado, a vista e o Tick seguinte", dentro, async () => {
+Deno.test("o fechamento do Tick com esbarrão volta inteiro: o estado, a vista e o Tick seguinte", async () => {
   const c = await cena();
   try {
     await c.faz(PECA_1);
@@ -285,7 +203,7 @@ Deno.test("o fechamento do Tick com esbarrão volta inteiro: o estado, a vista e
   }
 });
 
-Deno.test("um gesto no meio, do Mestre ou de um jogador, e não há o que refazer: nada se grava", dentro, async () => {
+Deno.test("um gesto no meio, do Mestre ou de um jogador, e não há o que refazer: nada se grava", async () => {
   const c = await cena();
   try {
     await c.faz(PECA_1);
