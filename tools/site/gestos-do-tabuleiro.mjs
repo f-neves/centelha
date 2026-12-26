@@ -478,6 +478,14 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     return r && { ...r, preview };
   };
 
+  /** Refaz o último gesto desfeito. O retorno leva também a prévia lida antes do clique. */
+  const redo = async (page, { ms } = {}) => {
+    await settle(page, ms);
+    const preview = await text(page, 'mesa-refazer-previa');
+    const r = await button(page, 'mesa-refazer', 'refazer', ms);
+    return r && { ...r, preview };
+  };
+
   /** Grava a anotação da peça; o texto vazio a apaga. Devolve `{ saved, status }`, com a frase do painel; `null` se não chegou a gravar. */
   const note = async (page, id, words, { ms = 10000 } = {}) => {
     if (!(await choose(page, id))) return null;
@@ -515,7 +523,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
   const end = (page, { ms } = {}) => closing(page, true, ms);
   const reopen = (page, { ms } = {}) => closing(page, false, ms);
 
-  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, note, end, reopen };
+  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, note, end, reopen };
 }
 
 /** Os gestos de quem joga, em `mesa/jogador/`. */
