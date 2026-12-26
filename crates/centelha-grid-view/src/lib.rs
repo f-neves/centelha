@@ -189,6 +189,8 @@ pub mod ids {
         pub const OWN_LIST: &str = "mesa-peca-linhas";
         pub const OWN_FAILED: &str = "mesa-peca-falhou";
         pub const INITIATIVE: &str = "mesa-iniciativa";
+        /// Rola pelas fichas quem ainda está em branco.
+        pub const INITIATIVE_ROLL: &str = "mesa-iniciativa-rolar";
         pub const INITIATIVE_LIST: &str = "mesa-iniciativa-lista";
         pub const TICK: &str = "mesa-tick";
         pub const TICK_N: &str = "mesa-tick-n";
@@ -238,6 +240,8 @@ pub mod ids {
         pub const ACT_STATE: &str = "mesa-acao-peca";
         pub const ACT_FORM: &str = "mesa-acao-declarar";
         pub const ACT_WHAT: &str = "mesa-acao-qual";
+        /// Os ataques da peça escolhida, na lista de ações.
+        pub const ACT_OWN: &str = "mesa-acao-propria";
         pub const ACT_TYPED: &str = "mesa-acao-digitada";
         pub const ACT_WINDUP: &str = "mesa-acao-preparo";
         pub const ACT_BLOWS: &str = "mesa-acao-golpes";

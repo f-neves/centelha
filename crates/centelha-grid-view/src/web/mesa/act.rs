@@ -11,7 +11,7 @@ use web_sys::{
 use centelha_grid::clock::{Action, Clock};
 
 use super::{Mesa, by_id, click, ids, listen, with};
-use crate::fita::{Declaration, Weapon};
+use crate::fita::{Declaration, Weapon, action_label};
 use crate::mesa::{Choice, Declared, Form, declare_intent, give_up_intent};
 
 /// Os campos do formulário: qualquer um que mude refaz a prévia.
@@ -33,8 +33,10 @@ pub(super) struct Acts {
     forms: Vec<(u32, Form)>,
     /// A peça cujo formulário está na página.
     shown: Option<u32>,
-    /// A declaração que saiu com uma arma do livro, para a linha do registro.
+    /// A declaração que saiu com um ataque de nome conhecido, para a linha do registro.
     pub(super) sent: Option<Declared>,
+    /// Os ataques da peça que a lista de ações mostra.
+    own: Vec<Weapon>,
     /// As peças livres que a lista mostra, com o rótulo.
     free: Vec<(u32, String)>,
     /// Conta as prévias: a que espera para ser dita só vale se nenhuma outra veio depois.
@@ -80,6 +82,7 @@ impl Acts {
             forms: Vec::new(),
             shown: None,
             sent: None,
+            own: Vec::new(),
             free: Vec::new(),
             turn: 0,
         }
@@ -152,6 +155,30 @@ fn fill(doc: &Document, f: &Form) {
     on(ids::ACT_CHARGE, f.with.charge);
 }
 
+/// Os ataques da peça na lista de ações, logo depois de "escolha". Os nomes são de quem escreveu a ficha: vão como texto.
+fn offer(doc: &Document, own: &[Weapon]) {
+    if let Some(old) = by_id(doc, ids::ACT_OWN) {
+        old.remove();
+    }
+    let Some(list) = by_id(doc, ids::ACT_WHAT).filter(|_| !own.is_empty()) else {
+        return;
+    };
+    let Ok(group) = doc.create_element("optgroup") else {
+        return;
+    };
+    group.set_id(ids::ACT_OWN);
+    let _ = group.set_attribute("label", "Desta peça");
+    for (i, w) in own.iter().enumerate() {
+        if let Ok(o) = doc.create_element("option") {
+            let _ = o.set_attribute("value", &Choice::Own(i).value());
+            o.set_text_content(Some(&action_label(w)));
+            let _ = group.append_child(&o);
+        }
+    }
+    let second = list.first_element_child().and_then(|e| e.next_sibling());
+    let _ = list.insert_before(&group, second.as_ref());
+}
+
 pub(super) fn wire(doc: &Document) {
     for id in FIELDS {
         if let Some(e) = by_id(doc, id) {
@@ -190,7 +217,8 @@ impl Mesa {
     /// A ação do formulário para a peça livre escolhida, ou por que a régua não vale.
     fn planned(&self) -> Option<(u32, Result<Action, String>)> {
         let id = self.stage.selected_id().filter(|_| !self.closed)?;
-        let act = self.acts.form(id).action(&self.acts.weapons)?;
+        let own = self.table.own_weapons(id);
+        let act = self.acts.form(id).action(&self.acts.weapons, &own)?;
         self.table.acting(id).free.then_some((id, act))
     }
 
@@ -215,10 +243,11 @@ impl Mesa {
         let Some((id, Ok(action))) = self.planned() else {
             return;
         };
+        let own = self.table.own_weapons(id);
         let sent = self
             .acts
             .form(id)
-            .weapon(&self.acts.weapons)
+            .weapon(&self.acts.weapons, &own)
             .map(|w| Declared {
                 piece: id,
                 action,
@@ -287,16 +316,16 @@ impl Mesa {
             return;
         };
         let form = self.acts.form(id);
-        if self.acts.shown != Some(id) {
+        // a lista das peças do Mestre pode chegar com o formulário já aberto
+        let own = self.table.own_weapons(id);
+        if self.acts.shown != Some(id) || self.acts.own != own {
             self.acts.shown = Some(id);
+            offer(doc, &own);
+            self.acts.own = own;
             fill(doc, &form);
         }
         show(doc, ids::ACT_TYPED, form.choice == Choice::Other);
-        show(
-            doc,
-            ids::ACT_FLURRY_ROW,
-            matches!(form.choice, Choice::Weapon(_)),
-        );
+        show(doc, ids::ACT_FLURRY_ROW, form.choice.named());
         show(doc, ids::ACT_STRIKE, form.choice.strikes());
         let (says, ok) = match self.planned() {
             None => (String::new(), false),

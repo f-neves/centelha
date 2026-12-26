@@ -150,10 +150,12 @@ import { installFakeMesa, placingOf } from './p2-mesa-rede.mjs';
 //                   escondida; a vaga só entra com o Mestre; o nome escrito não se perde ao trocar de ficha;
 //   pôr recusado    a criatura sem alcance na fonte: o campo aparece só depois da recusa, e com ele a peça entra, com os
 //                   avisos do servidor no registro; os números fora do limite nem saem da tela;
+//   ataques da ficha  a Iniciativa rolada pelos números de quem veio do painel, sem mexer no que o Mestre digitou; o ataque
+//                   da peça vem primeiro na lista de ações e se declara pelo nome; a peça sem números não os mostra;
 //   rede pôr        a ação própria na função, com o token e o combate; a resposta que se perde repete o mesmo id; o
 //                   servidor de antes desta ação vira uma frase; as fichas da mesa com o jogador de cada uma.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'rede pôr', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede pôr', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -1458,6 +1460,56 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await escape(page);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     return `${(await ev(page, STATE)).pecas.length} peças`;
+  }
+
+  if (viewer === 'ataques da ficha') {
+    const page = await openStep(4);
+    if (!page) return '';
+    await press(page, 'mesa-por');
+    if (!(await until(page, "document.getElementById('mesa-por-achadas').length > 300"))) problem('o bestiário não encheu a lista');
+    if ((await ev(page, "document.getElementById('mesa-iniciativa-rolar').hidden")) !== true) problem('o botão de rolar aparece sem ninguém com números');
+    await setField(page, 'mesa-por-procurar', 'lobo');
+    const field = (peca, k) => `document.querySelector('#mesa-iniciativa-lista [data-peca="${peca}"] [data-k="${k}"]')`;
+    // o que o Mestre digita antes de a peça entrar na lista fica
+    await ev(page, `(() => { ${field(1, 'iniciativa')}.value = '12'; return true; })()`);
+    await press(page, 'mesa-por-armar');
+    await frame(page);
+    await boardTap(page, 300, 380);
+    let s = await ev(page, STATE);
+    const wolf = s.pecas.find((p) => p.pos[0] === 300 && p.pos[1] === 380)?.id;
+    if (!wolf) { problem(`o lobo não entrou: ${JSON.stringify(s.registro.slice(-2))}`); return ''; }
+    if (!(await until(page, `${field(wolf, 'soma')}?.textContent === '1d6 + 5'`, 5000))) problem(`a conta da Iniciativa do lobo: ${JSON.stringify(await ev(page, `${field(wolf, 'soma')}?.textContent`))}`);
+    if ((await ev(page, `${field(wolf, 'nome')}.textContent`)) !== `Peça ${wolf} · Lobo · escondida`) problem('a lista da Iniciativa não diz o nome do lobo');
+    // o dado da prova cai sempre em 4
+    await ev(page, '(() => { window.__random = Math.random; Math.random = () => 0.5; return true; })()');
+    await press(page, 'mesa-iniciativa-rolar');
+    await ev(page, '(() => { Math.random = window.__random; return true; })()');
+    const rows = await ev(page, `[1, 2, 3, ${wolf}].map((p) => ['iniciativa', 'd6'].map((k) => document.querySelector('#mesa-iniciativa-lista [data-peca="' + p + '"] [data-k="' + k + '"]')?.value))`);
+    if (JSON.stringify(rows) !== JSON.stringify([['12', '0'], ['', '0'], ['', '0'], ['9', '4']])) problem(`as rolagens: ${JSON.stringify(rows)}`);
+    if ((await ev(page, `${field(wolf, 'soma')}.textContent`)) !== '1d6 + 5, saiu 4') problem('a linha não diz o dado que saiu');
+    await press(page, 'mesa-iniciativa');
+    await settle(page);
+    s = await ev(page, STATE);
+    const sent = JSON.parse(s.intencoes.at(-1)).rolagens;
+    if (JSON.stringify(sent?.map((r) => [r.peca, r.iniciativa, r.d6])) !== JSON.stringify([[1, 12, 0], [wolf, 9, 4]])) problem(`o pedido da Iniciativa: ${s.intencoes.at(-1)}`);
+    // o lobo entra no Tick 2, 3 pontos atrás
+    await press(page, 'mesa-tick');
+    await settle(page);
+    const options = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-qual'), g = document.getElementById('mesa-acao-propria'); return g && [g.label, [...l.children].indexOf(g), [...g.children].map((o) => o.textContent)]; })()");
+    if (!(await choose(page, wolf))) return '';
+    if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
+    await setField(page, 'mesa-acao-qual', 'p0');
+    if (!(await until(page, "document.getElementById('mesa-acao-previa').textContent.startsWith('Se declarar: ')", 3000))) problem('a Mordida não tem prévia');
+    await press(page, 'mesa-acao-mandar');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.registro.at(-1) !== `Peça ${wolf} declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.`) problem(`a declaração: ${JSON.stringify(s.registro.at(-1))}`);
+    // a peça que não veio do painel só tem as armas do livro
+    await away(page);
+    if (!(await choose(page, 1))) return '';
+    if ((await options()) !== null) problem(`a peça 1 mostra ataques de outra: ${JSON.stringify(await options())}`);
+    await away(page);
+    return `${s.registro.length} linhas`;
   }
 
   if (viewer === 'pôr ficha') {
