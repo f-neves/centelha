@@ -1,15 +1,21 @@
 //! O Desfazer em bloco: o último evento que mudou a mesa sai de uma vez com os esbarrões que vieram depois dele, que não
-//! mudam nada nela. A peça posta escondida (`colocada` e `escondida`) também sai num gesto só, que o motor já junta. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o bloco, o Desfazer é o de um evento só.
+//! mudam nada nela. A ordem de parar que veio com a ação da porta e a peça posta escondida (`colocada` e `escondida`) são
+//! pares: saem num gesto só, com ou sem esbarrão depois. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o
+//! bloco, o Desfazer é o de um evento só.
 
-use centelha_grid::board::{Event, EventKind, Intent};
+use centelha_grid::board::{Event, EventKind, Intent, starts_after};
 
 use super::{Row, Table};
 
 /// O que sai de uma vez.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Block {
+    /// O primeiro que sai: o que mudou a mesa, ou o de antes, se os dois são um par.
+    first: u64,
     /// O evento que mudou a mesa.
     cause: u64,
+    /// A peça que sai do mapa: o par é o da posta escondida.
+    put: Option<u32>,
     /// O último que ainda vale.
     last: u64,
     /// Quantos esbarrões vieram depois dele, com os que não couberam na lista do Tick.
@@ -30,13 +36,23 @@ fn bumps_in(k: &EventKind) -> Option<u64> {
 impl Table {
     /// O bloco dos eventos `seqs`, do mais novo ao mais velho, até o primeiro que não é esbarrão. Nada, se não há
     /// esbarrão no fim ou nada antes deles.
-    fn block(&self, seqs: impl Iterator<Item = u64>) -> Option<Block> {
+    fn block(&self, mut seqs: impl Iterator<Item = u64>) -> Option<Block> {
         let (mut last, mut bumps, mut own) = (None, 0, Vec::new());
-        for seq in seqs {
+        while let Some(seq) = seqs.next() {
             let (_, e) = self.at(seq)?;
             let Some(n) = bumps_in(&e.kind) else {
+                let put = self.put_hidden(seq);
+                let before = seqs.next().filter(|n| n.checked_add(1) == Some(seq));
+                let pair = |n: u64| {
+                    let stops = self
+                        .at(n)
+                        .is_some_and(|(_, p)| starts_after(&p.kind, &e.kind));
+                    stops || put.is_some()
+                };
                 return Some(Block {
+                    first: before.filter(|&n| pair(n)).unwrap_or(seq),
                     cause: seq,
+                    put: put.filter(|_| before.is_some()),
                     last: last?,
                     bumps,
                     own: own
@@ -55,7 +71,7 @@ impl Table {
     fn undo_block(&self) -> Option<(Block, Intent)> {
         let b = self.block(self.valid().into_iter().rev())?;
         let intent = Intent::Undo {
-            seq: b.cause,
+            seq: b.first,
             until: Some(b.last),
         };
         self.preview(&intent).is_ok().then_some((b, intent))
@@ -71,6 +87,14 @@ impl Table {
     /// A prévia do bloco, em frase.
     pub(super) fn undo_block_line(&self) -> Option<String> {
         let (b, _) = self.undo_block()?;
+        if let Some(piece) = b.put {
+            let with = with_bumps(b, self);
+            return Some(format!(
+                "Desfaz {}{}: a peça {piece} sai do mapa.",
+                self.block_name(b),
+                with.trim_end_matches('.')
+            ));
+        }
         let what = if self.tick_number(b.cause).is_some() {
             self.block_name(b)
         } else {
@@ -98,8 +122,12 @@ impl Table {
             (text, 2)
         } else {
             let b = self.block(undone())?;
-            let text = format!("Desfeito {}{}", self.block_name(b), with_bumps(b, self));
-            (text, undone().take_while(|&s| s != b.cause).count() + 1)
+            let mut text = format!("Desfeito {}{}", self.block_name(b), with_bumps(b, self));
+            if let Some(piece) = b.put {
+                text.truncate(text.trim_end_matches('.').len());
+                text.push_str(&format!(": a peça {piece} saiu do mapa."));
+            }
+            (text, undone().take_while(|&s| s != b.first).count() + 1)
         };
         let row = Row {
             seqs: events.iter().take(many).map(|e| e.seq).collect(),
@@ -121,7 +149,14 @@ impl Table {
 
     fn block_name(&self, b: Block) -> String {
         self.tick_number(b.cause).map_or_else(
-            || format!("o evento {}", b.cause),
+            || {
+                let pair = if b.first == b.cause {
+                    ""
+                } else {
+                    " e o de antes"
+                };
+                format!("o evento {}{pair}", b.cause)
+            },
             |t| format!("o Tick {t}"),
         )
     }

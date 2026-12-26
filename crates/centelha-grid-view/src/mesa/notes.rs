@@ -205,15 +205,20 @@ impl Notebook {
         old.any(|t| Some(t.seq) == before)
     }
 
-    /// Alguma peça da mesa tem anotação gravada e nenhum aviso entre os eventos `tick` e `end`.
+    /// Alguma peça da mesa tem anotação gravada e nenhum aviso entre os eventos `tick` e `end`. Enquanto as anotações não
+    /// se leram, pode ter.
     fn untold(&self, t: &Table, tick: u64, end: u64) -> bool {
+        let Some(saved) = &self.saved else {
+            return true;
+        };
         let told = |piece| {
             let mut told = self.told.iter();
             told.any(|n| n.piece == piece && (tick..end).contains(&n.seq))
         };
         let on_table = |piece| t.board().pieces().contains(piece);
-        let mut notes = self.saved.iter().flatten();
-        notes.any(|n| !n.text.trim().is_empty() && on_table(n.piece) && !told(n.piece))
+        saved
+            .iter()
+            .any(|n| !n.text.trim().is_empty() && on_table(n.piece) && !told(n.piece))
     }
 
     /// Há avisos que não se leram.
