@@ -235,6 +235,10 @@ impl Host for Player {
         true
     }
 
+    fn closed(&self) -> bool {
+        self.follower.closed()
+    }
+
     fn note(&self, text: Option<&'static str>) {
         self.channel.set(text);
         self.tell();

@@ -16,6 +16,10 @@
 //   ao vivo         o que chega pelo canal: a peça do grupo que anda pelo caminho narrado, o lote que chega com ela ainda
 //                   andando, a marca do que sumiu, o nome que o Mestre deu e a escolha que fica; e o Tick que fecha: a do
 //                   grupo anda pela ordem dela, e a outra aparece no lugar novo, sem trajeto;
+//   queda           a rede do canal cortada por 10 s: a tela segue tentando e volta poucos segundos depois, com o que perdeu;
+//   quedas do ensaio
+//                   o navegador sem rede por 2 s e por 10 s, com o socket derrubado e com ele de pé, como no ensaio em
+//                   produção: o canal volta logo depois da rede, sem recarregar;
 //   em dia          o que se perde: o lote que falta (pede só dali em diante), o que passou calado (o pulso traz), o mapa
 //                   sem o texto, o hash que não casa e a volta ao começo (abre de novo), a rede que cai (o aviso) e volta,
 //                   o canal que a plataforma recusa e o que cai;
@@ -42,12 +46,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
-import { installFakeMesa } from './p2-mesa-rede.mjs';
+import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { playerGestures } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'porta destacada', 'encerrado', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'porta destacada', 'encerrado', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -164,7 +168,7 @@ export async function checkPlayerPart(env, rel, ctx, viewer) {
     // o aviso de desempenho do SwiftShader, do navegador da prova (o mesmo que a prova do `mesa/combate/` tira), e as
     // respostas de erro que a entrada `não abre` manda de propósito
     const drop = viewer === 'não abre' || viewer === 'em dia' || viewer === 'respostas' || viewer === 'encerrado' ? /GPU stall due to ReadPixels|Failed to load resource: .*(\/rpc\/grid_(abrir|lotes)_do_jogador|\/functions\/v1\/mesa-intencao)/ : /GPU stall due to ReadPixels/;
-    for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    for (let i = ctx.messages.length - 1; i >= 0; i--) if (drop.test(ctx.messages[i]) || (viewer === 'quedas do ensaio' && OFFLINE_ERROR.test(ctx.messages[i]))) ctx.messages.splice(i, 1);
   }
 }
 
@@ -182,8 +186,9 @@ async function runPlayerPart(env, rel, ctx, viewer) {
   const { origin } = published ? env.server : env.proofServer;
   // `fast`: o pulso de 30 s vira 200 ms, e as esperas do canal, 50 ms
   const FAST = '(() => { const si = window.setInterval.bind(window); const st = window.setTimeout.bind(window); window.setInterval = (f, ms, ...a) => si(f, ms === 30000 ? 200 : ms, ...a); window.setTimeout = (f, ms, ...a) => st(f, ms === 2000 || ms === 1000 ? 50 : ms, ...a); })();';
-  const open = async (query, { fast = false, soon = false } = {}) => {
+  const open = async (query, { fast = false, soon = false, sockets = false } = {}) => {
     const tab = await env.newTab(env.contextId, ctx);
+    if (sockets) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: KEEP_SOCKETS });
     await tab.send('Network.enable');
     if (fast) await tab.send('Page.addScriptToEvaluateOnNewDocument', { source: FAST });
     // `soon`: a prova escolhe, com a página já aberta, o prazo (`__cedo`) que passa a acabar em 400 ms
@@ -411,6 +416,37 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const tick = await other.eval('window.__p2');
     if (tick.em[0].length < 3 || tick.em[1].length !== 1) problem(`no Tick, a peça do grupo passou por ${tick.em[0].length} lugares, e a outra por ${tick.em[1].length}`);
     return `${walk.andou} e ${tick.andou} quadros andando`;
+  }
+
+  if (viewer === 'queda') {
+    const { c, page } = await table(0, 44);
+    if (!page) return '';
+    const note = () => page.eval("(() => { const e = document.getElementById('jogador-rede'); return e.hidden ? null : e.textContent; })()");
+    // a rede do canal cai por 10 s, e a tela volta poucos segundos depois dela, com o que perdeu e sem o aviso
+    c.channel.cut(true);
+    if (!(await wait(async () => (await note()) === 'Sem tempo real: a mesa confere a cada 30 s.', 6000))) problem(`sem canal, a tela diz ${JSON.stringify(await note())}`);
+    await sleep(5000);
+    const want = c.push(45);
+    await wait(() => c.channel.tries >= 4, 6000);
+    if (c.channel.tries < 4) problem(`com a rede fora, a tela tentou ${c.channel.tries} vezes`);
+    c.channel.cut(false);
+    const back = Date.now();
+    if (!(await wait(() => c.channel.liveSockets === 1, 10000))) problem('o canal não voltou depois da rede');
+    const took = Date.now() - back;
+    if (!(await wait(async () => (await note()) === null && (await page.eval('window.centelhaJogador.hashDaVista()')) === want, 5000))) problem(`depois da volta, a tela diz ${JSON.stringify(await note())}`);
+    // o navegador diz que a rede voltou: na hora
+    c.channel.cut(true);
+    await sleep(600);
+    c.channel.cut(false);
+    await page.eval("window.dispatchEvent(new Event('online'))");
+    if (!(await wait(() => c.channel.liveSockets === 1, 2500))) problem('com o aviso do navegador, o canal não voltou na hora');
+    return `${c.channel.tries} tentativas sem rede, de volta em ${took} ms`;
+  }
+
+  if (viewer === 'quedas do ensaio') {
+    const { c, page } = await table(0, 44, {}, { sockets: true });
+    if (!page) return '';
+    return rehearseDrops({ page, channel: c.channel, problem, change: (n) => { const want = c.push(45 + n); return () => page.eval(`document.getElementById('jogador-rede').hidden && window.centelhaJogador.hashDaVista() === ${JSON.stringify(want)}`); } });
   }
 
   if (viewer === 'em dia') {
