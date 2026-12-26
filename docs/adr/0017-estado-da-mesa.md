@@ -79,6 +79,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `grid_ane
    | `tick` | `TickClosed` | o Tick, as posições que mudaram, as recusas de passo e os saltos para baixo |
    | `desfeito` | `Reverted` | o `seq` desfeito |
    | `restaurado` | `Restored` | o `seq` que voltou a valer |
+   | `completada` | `Completed` | a peça que o Mestre mandou completar o que fazia, sem o Tick andar: onde terminou, o salto, as portas que mudou, por onde andou, e as ordens que viraram a ida à marca |
 
 5. **O JSON.**
    - O evento e a intenção vão ao banco e ao navegador em JSON estrito, escrito e lido pelo motor, como o `mapa.json`.

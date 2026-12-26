@@ -1053,11 +1053,17 @@ impl Mesa {
                         });
                     }
                 }
-                EventKind::TickClosed {
-                    positions, more, ..
-                } => {
+                EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
                     let cm = |p: &Point| (p.x(), p.y());
-                    let moved: Vec<_> = positions.iter().map(|(n, p)| (*n, cm(p))).collect();
+                    let moved: Vec<_> = match k {
+                        EventKind::TickClosed { positions, .. } => {
+                            positions.iter().map(|(n, p)| (*n, cm(p))).collect()
+                        }
+                        EventKind::Completed { piece, to, .. } => {
+                            to.iter().map(|p| (*piece, cm(p))).collect()
+                        }
+                        _ => Vec::new(),
+                    };
                     let paths: Vec<_> = more
                         .paths
                         .iter()

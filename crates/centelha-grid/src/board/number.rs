@@ -16,7 +16,7 @@ use core::fmt;
 
 use super::batch::{Change, ViewBatch};
 use super::view::{Audience, SeenPiece, View};
-use super::{Bump, EventKind, Going, Intent};
+use super::{Bump, EventKind, Going, Intent, TickMore};
 use crate::clock::ClockEvent;
 use crate::tick::Order;
 
@@ -213,6 +213,23 @@ fn pairs_mut<T>(list: &mut [(u32, T)], f: &dyn Fn(u32) -> u32) {
     order_by(list, |x| u64::from(x.0));
 }
 
+fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
+    pairs_mut(&mut more.paths, f);
+    for g in &mut more.going {
+        match g {
+            Going::Same { piece, .. } | Going::ToMark { piece, .. } => *piece = f(*piece),
+        }
+    }
+    order_by(&mut more.going, |g| u64::from(g.piece()));
+    for piece in &mut more.users {
+        *piece = f(*piece);
+    }
+    order_by(&mut more.users, |&piece| u64::from(piece));
+    for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
+        *piece = f(*piece);
+    }
+}
+
 fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
     match kind {
         EventKind::Placed { piece, .. }
@@ -251,20 +268,14 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
             pairs_mut(positions, f);
             pairs_mut(refused, f);
             pairs_mut(drops, f);
-            pairs_mut(&mut more.paths, f);
-            for g in &mut more.going {
-                match g {
-                    Going::Same { piece, .. } | Going::ToMark { piece, .. } => *piece = f(*piece),
-                }
-            }
-            order_by(&mut more.going, |g| u64::from(g.piece()));
-            for piece in &mut more.users {
-                *piece = f(*piece);
-            }
-            order_by(&mut more.users, |&piece| u64::from(piece));
-            for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
-                *piece = f(*piece);
-            }
+            more_mut(more, f);
+        }
+        EventKind::Completed {
+            piece, drops, more, ..
+        } => {
+            *piece = f(*piece);
+            pairs_mut(drops, f);
+            more_mut(more, f);
         }
         EventKind::Door { .. }
         | EventKind::Reverted { .. }
@@ -334,6 +345,7 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
         | Intent::Fall { piece, .. }
         | Intent::Hide { piece, .. }
         | Intent::Show { piece }
+        | Intent::Complete { piece }
         | Intent::PlaceHidden { piece, .. }
         | Intent::Ally { piece, .. }
         | Intent::Unally { piece } => *piece = f(*piece),

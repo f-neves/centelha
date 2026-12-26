@@ -1,0 +1,1 @@
+{"v":1,"seq":29,"tipo":"completada","peca":3,"destino":[440,450],"seguem":[[1,0,[400,300]]],"portas":[[1,"fechada",false]],"barulho":[[1,3]],"caminhos":[[3,[[400,300,0],[440,450,1000]]]]}

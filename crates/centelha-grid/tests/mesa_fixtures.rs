@@ -14,7 +14,7 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece, TickMore,
+    Board, Bump, Entering, Event, EventKind, Going, Intent, Owner, Piece, TickMore,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
@@ -280,6 +280,33 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("restaurado".into(), EventKind::Restored { seq: 18 }),
+        (
+            "completada".into(),
+            EventKind::Completed {
+                piece: 3,
+                to: Some(p(440, 450)),
+                drops: Vec::new(),
+                more: TickMore {
+                    going: vec![Going::ToMark {
+                        piece: 1,
+                        mark: p(400, 300),
+                    }],
+                    doors: vec![(1, DoorState::Closed, false)],
+                    noise: vec![(1, 3)],
+                    paths: vec![(3, vec![(p(400, 300), 0), (p(440, 450), 1000)])],
+                    ..TickMore::default()
+                },
+            },
+        ),
+        (
+            "completada-parada".into(),
+            EventKind::Completed {
+                piece: 3,
+                to: None,
+                drops: Vec::new(),
+                more: TickMore::default(),
+            },
+        ),
     ]
 }
 
@@ -415,6 +442,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("restaurar".into(), Intent::Restore { seq: 17 }),
+        ("completar".into(), Intent::Complete { piece: 3 }),
         (
             "esconder".into(),
             Intent::Hide {
@@ -1350,6 +1378,20 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             r#"{"v":1,"tipo":"restaurar","evento":4}"#.into(),
             0,
             "pede_historico",
+        ),
+        (
+            "completar-quem-nao-faz-nada",
+            "mestre",
+            r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
+            0,
+            "nada_a_completar",
+        ),
+        (
+            "completar-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
+            0,
+            "so_mestre",
         ),
         // as grafias que a versão 1 recusa (ADR 0017, item 5)
         (

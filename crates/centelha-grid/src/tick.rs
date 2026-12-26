@@ -37,7 +37,9 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::BTreeMap;
 
 use crate::door::DoorUse;
-use crate::geometry::{Point, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn};
+use crate::geometry::{
+    Point, REACH_MAX, Shape, dist2, dist2_segment_segment, length_millis, lerp, prev_turn,
+};
 use crate::ground::{Ground, JumpDown, Steps, Support, walked_limit};
 use crate::low::{SWARM_STEPS, fits, over_walls};
 use crate::path::{
@@ -173,7 +175,7 @@ pub enum Order {
 }
 
 impl Order {
-    fn speed(&self) -> i32 {
+    pub(crate) fn speed(&self) -> i32 {
         match self {
             Self::GoTo { speed, .. }
             | Self::GoAlong { speed, .. }
@@ -181,6 +183,18 @@ impl Order {
             | Self::Approach { speed, .. }
             | Self::Follow { speed, .. } => (*speed).max(0),
         }
+    }
+
+    /// A ordem com o passo `cm`.
+    pub(crate) fn at_speed(mut self, cm: i32) -> Self {
+        match &mut self {
+            Self::GoTo { speed, .. }
+            | Self::GoAlong { speed, .. }
+            | Self::Use { speed, .. }
+            | Self::Approach { speed, .. }
+            | Self::Follow { speed, .. } => *speed = cm,
+        }
+        self
     }
 
     /// A ordem sem o salto.
@@ -1220,6 +1234,24 @@ pub(crate) fn split_path(
         rest.clear();
     }
     (now, rest)
+}
+
+/// A ordem inteira da peça `id`, de uma vez, com todas as outras paradas: as regras do Tick, sem o passo de um Tick. O salto
+/// ainda a encerra. Ninguém mais anda: no assentamento só cede quem andou. `None` se o caminho custa mais que [`REACH_MAX`]
+/// centímetros de passo, com ou sem o que o barre: é o teto, e ela não para no meio.
+pub(crate) fn resolve_whole(
+    bodies: &BTreeMap<u32, Body>,
+    (id, order): (u32, &Order),
+    field: Field<'_>,
+) -> Option<TickOutcome> {
+    let body = bodies.get(&id)?;
+    let legs = unbarred(body, order, &path_of(order, bodies, body.pos), field).legs;
+    let cost = legs.iter();
+    let cost = cost.fold(0_u64, |sum, leg| sum.saturating_add(leg.cost));
+    // o passo justo do caminho: os instantes do desenho vão do começo ao fim
+    let speed = i32::try_from(cost.div_ceil(1000)).ok()?;
+    let order = order.clone().at_speed(speed.max(1));
+    (speed <= REACH_MAX).then(|| resolve_tick_full(bodies, &BTreeMap::from([(id, order)]), field))
 }
 
 /// Quantos pontos do caminho da ordem já passaram para a peça que terminou o Tick em `at`: todos, se ela chegou ao fim.

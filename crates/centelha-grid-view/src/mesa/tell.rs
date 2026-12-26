@@ -312,6 +312,27 @@ mod tests {
             ]
         );
         assert!(doors_changed(&full));
+        // o completar diz as mesmas portas, e das ordens, só a que perdeu o alvo
+        let mark = Point::new(300, 310).unwrap();
+        let done = EventKind::Completed {
+            piece: 4,
+            to: None,
+            drops: Vec::new(),
+            more: TickMore {
+                going: vec![Going::ToMark { piece: 3, mark }],
+                doors: vec![(1, shut, false)],
+                noise: vec![(1, 4)],
+                ..TickMore::default()
+            },
+        };
+        assert_eq!(event_line(&done), "Peça 4 completou já o que fazia.");
+        assert_eq!(door_lines(&done), ["Porta do muro 1 fechada."]);
+        assert_eq!(door_notices(&done).len(), 1);
+        assert_eq!(
+            going_lines(&done),
+            ["A peça 3 perdeu o alvo de vista e vai até onde o viu, em (300, 310)."]
+        );
+        assert!(doors_changed(&done));
         let users = tick(TickMore {
             users: vec![1],
             ..TickMore::default()
