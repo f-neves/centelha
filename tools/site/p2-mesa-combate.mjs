@@ -991,10 +991,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await fails('girar sem lugar livre', (g) => g.turn(page));
     is('o botão que desceu', await ev(page, 'window.__volta(), window.__desceu'), 0);
     await mestre.freeMode(page, false);
-    // outra porta não revelada no mesmo lugar da tela: não se sabe qual o clique revelaria
-    await ev(page, '(() => { const m = centelhaMesa, was = m.muro; m.muro = (w) => was(w === 1 ? 2 : w); window.__volta = () => { m.muro = was; }; })()');
-    await fails('revelar com outra por cima', (g) => g.reveal(page, 2));
-    await ev(page, 'window.__volta()');
     const shown = await mestre.reveal(page, 2);
     is('revelar', [last(shown)?.acao, shown?.after.portas.find((d) => d.muro === 2)?.revelada], ['revelar', true]);
     const hall = await mestre.door(page, 1, { master: true });

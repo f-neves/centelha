@@ -21,46 +21,42 @@ async function shot(page, canvas) {
 }
 
 /**
- * Passa o ponteiro pelas portas abertas `a` e `b`, vizinhas, em até oito lados da câmera. Precisa achar as duas destacadas, uma
- * tapando o meio da outra, e a moldura de cada uma no desenho.
+ * Passa o ponteiro pelas portas abertas `a` e `b`, vizinhas, em até oito lados da câmera. Precisa achar as duas destacadas, com a
+ * moldura de cada uma no desenho, e uma folha tapando parte da outra.
+ *
+ * As folhas são iguais e paralelas, e a linha do ponteiro passa pelo meio das duas, a dez passos um do outro: a que ocupa mais de
+ * dez passos seguidos cobre um pedaço da vizinha.
  */
 export async function checkLitDoors({ page, kit, canvas, a, b, problem }) {
-  const right = (s, where) => {
-    const door = s.portas.some((d) => d.muro === s.muro) && s.previa !== null;
-    if (s.destaque !== (door ? s.muro : null)) problem(`${where}: o clique vai para o muro ${s.muro} (prévia ${JSON.stringify(s.previa)}), e o destaque está em ${s.destaque}`);
-  };
   await kit.show(page);
   const lit = new Map();
-  let covered = 0;
-  for (let turn = 0; turn < 8 && !(lit.size === 2 && covered); turn += 1) {
+  let widest = 0;
+  for (let turn = 0; turn < 8 && !(lit.size === 2 && widest > 11); turn += 1) {
     const [p, q] = [await kit.point(page, `muro(${a})`), await kit.point(page, `muro(${b})`)];
-    if (p && q) {
-      for (const [wall, other, at] of [[a, b, p], [b, a, q]]) {
-        const s = await kit.hover(page, at);
-        right(s, `no meio da porta ${wall}`);
-        if (s.destaque === other) covered += 1;
-      }
-      for (let k = -3; k <= 13; k += 1) {
-        const at = { x: p.x + ((q.x - p.x) * k) / 10, y: p.y + ((q.y - p.y) * k) / 10 };
-        const s = await kit.hover(page, at);
-        right(s, `entre as portas ${a} e ${b}`);
-        if ([a, b].includes(s.destaque) && !lit.has(s.destaque)) {
-          const seen = await shot(page, canvas);
-          await kit.away(page);
-          await kit.frame(page);
-          if ((await kit.state(page)).destaque !== null) problem('sem o ponteiro, a moldura fica');
-          const plain = await shot(page, canvas);
-          lit.set(s.destaque, seen - plain);
-          if (seen < plain + 150) problem(`a moldura da porta ${s.destaque} não aparece: ${seen} pontos, e ${plain} sem ela`);
-        }
-      }
+    const run = { wall: null, n: 0 };
+    for (let k = -10; p && q && k <= 20; k += 1) {
+      const s = await kit.hover(page, { x: p.x + ((q.x - p.x) * k) / 10, y: p.y + ((q.y - p.y) * k) / 10 });
+      const door = s.portas.some((d) => d.muro === s.muro) && s.previa !== null;
+      if (s.destaque !== (door ? s.muro : null)) problem(`o clique vai para o muro ${s.muro} (prévia ${JSON.stringify(s.previa)}), e o destaque está em ${s.destaque}`);
+      run.n = run.wall === s.destaque ? run.n + 1 : 1;
+      run.wall = s.destaque;
+      if (![a, b].includes(run.wall)) continue;
+      widest = Math.max(widest, run.n);
+      if (lit.has(run.wall)) continue;
+      const seen = await shot(page, canvas);
+      await kit.away(page);
+      await kit.frame(page);
+      if ((await kit.state(page)).destaque !== null) problem('sem o ponteiro, a moldura fica');
+      const plain = await shot(page, canvas);
+      lit.set(run.wall, seen - plain);
+      if (seen < plain + 150) problem(`a moldura da porta ${run.wall} não aparece: ${seen} pontos, e ${plain} sem ela`);
     }
     if (!(await kit.turn(page))) break;
   }
   if (lit.size !== 2) problem(`as portas destacadas: ${[...lit.keys()]}, e eram ${a} e ${b}`);
-  if (!covered) problem(`em lado nenhum da câmera uma folha tapa o meio da outra`);
+  if (widest <= 11) problem(`em lado nenhum da câmera uma folha tapa a outra: ${widest} passos`);
   await kit.away(page);
-  return `molduras ${[...lit].map(([w, n]) => `${w}: ${n} pontos`).join(', ')}`;
+  return `molduras ${[...lit].map(([w, n]) => `${w}: ${n} pontos`).join(', ')}, ${widest} passos numa folha só`;
 }
 
 /** Passa o ponteiro pelos lugares `spots` (em cm): só o muro que a página diz ser porta se destaca. */

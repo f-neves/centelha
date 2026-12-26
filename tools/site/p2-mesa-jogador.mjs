@@ -857,8 +857,10 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await checkNoLitWall({ page, kit: gestures, spots: [510, 530, 550, 570, 590].flatMap((y) => [[492, y], [500, y], [508, y]]), problem });
     await page.send('Page.navigate', { url: 'about:blank' });
     // descoberta e aberta, com uma folha na frente da outra
-    ({ page } = await table(1, 48));
+    let view;
+    ({ page, view } = await table(1, 48, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
     if (!page) return '';
+    await gestures.choose(page, view.pecas.find((p) => p.dono === 7).peca);
     return checkLitDoors({ page, kit: gestures, canvas: 'jogador-tela', a: 1, b: 2, problem });
   }
 
