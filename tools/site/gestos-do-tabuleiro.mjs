@@ -98,18 +98,25 @@ function board({ problem, proof, canvas, api, read }) {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     await frame(page);
   };
-  /** Um oitavo de volta na câmera, arrastando de um canto. */
+  /**
+   * Um oitavo de volta na câmera, arrastando de um ponto do tabuleiro sem peça nem botão: no modo livre, a peça iria no lugar
+   * da câmera. Sem ponto assim, nada se aperta, e o retorno é `false`.
+   */
   const turn = async (page) => {
     const b = await box(page);
-    let from = { x: b.x + 40, y: b.y + b.h - 40 };
-    let way = 1;
-    // no modo livre, o canto com uma peça a levaria no lugar da câmera
-    if (!proof && (await hover(page, from)).sob !== null) { from = { x: b.x + b.w - 40, y: from.y }; way = -1; }
+    const spots = [0, 0.25, 0.5, 0.75, 1].flatMap((h) => [[0, 1], [1, -1], [0.5, 1]].map(([w, dir]) => ({ x: b.x + 40 + w * (b.w - 80), y: b.y + b.h - 40 - h * (b.h - 80), way: dir })));
+    let from = proof ? spots[0] : null;
+    for (const s of proof ? [] : spots) {
+      if ((await hover(page, s)).sob === null && await ev(page, `document.elementFromPoint(${s.x}, ${s.y}) === ${byId(canvas)}`)) { from = s; break; }
+    }
+    if (!from) { problem('a câmera não girou: nenhum ponto livre no tabuleiro para arrastar'); return false; }
+    const { way } = from;
     const to = (dx) => ({ x: from.x + way * dx, y: from.y });
     await mouse(page, 'mousePressed', from, { buttons: 1 });
     for (let dx = 26; dx <= 130; dx += 26) await mouse(page, 'mouseMoved', to(dx), { buttons: 1 });
     await mouse(page, 'mouseReleased', to(130));
     await frame(page);
+    return true;
   };
   /** A câmera mais longe. */
   const back = async (page) => {
@@ -129,7 +136,7 @@ function board({ problem, proof, canvas, api, read }) {
       if (at) {
         seen = await hover(page, at, modifiers);
         if (await ok(seen)) return at;
-        await turn(page);
+        if (!(await turn(page))) return null;
       } else if (proof) {
         problem(`${expr} está fora da tela`);
         return null;
@@ -148,7 +155,7 @@ function board({ problem, proof, canvas, api, read }) {
       await steady(page);
       const at = await handle(page, selector);
       if (at) { await tap(page, at); return true; }
-      await turn(page);
+      if (!(await turn(page))) return false;
     }
     problem(`${what} não está à mão`);
     return false;
@@ -164,10 +171,13 @@ function board({ problem, proof, canvas, api, read }) {
     problem('o Esc não soltou a peça');
     return false;
   };
-  /** Um ponto de passagem, com Shift e clique, para a peça já escolhida. */
+  /**
+   * Um ponto de passagem, com Shift e clique, para a peça já escolhida. O jogador não vê a rota no estado: ali o ponteiro tem de
+   * estar no chão, e não numa porta, que com Shift se fecha depressa.
+   */
   const wayPoint = async (page, to) => {
     const n = (await state(page)).passagens.length;
-    const at = await seek(page, `tela(${to})`, (s) => near(s.rota?.at(-1) ?? null, to) || (!('rota' in s) && !!s.previa && s.sob === null), SHIFT);
+    const at = await seek(page, `tela(${to})`, (s) => near(s.rota?.at(-1) ?? null, to) || (!('rota' in s) && !!s.previa && s.sob === null && s.muro === null), SHIFT);
     if (!at) return false;
     await tap(page, at, SHIFT);
     if ((await state(page)).passagens.length === n + 1) return true;
@@ -222,8 +232,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
       last = await overPiece(page, id);
       if (last?.at) return last.at;
       if (proof) break;
-      if (last) await turn(page);
-      else await b.back(page);
+      if (last) { if (!(await turn(page))) return null; } else await b.back(page);
     }
     if (!last) problem(`a peça ${id} está fora da tela`);
     else if (!proof) problem(`a peça ${id} não ficou à vista em volta nenhuma da câmera (sob o ponteiro: ${last.under.sob ?? 'nenhuma peça'})`);
@@ -282,19 +291,22 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     }, ms);
   };
   // o ponteiro no muro, e não no chão atrás dele: a prévia é a da porta, sem caminho. O estado do Mestre não diz de que muro ela
-  // é, e a folha de uma porta aberta tapa a vizinha: a prévia tem de falar do que esta porta faria, e nenhuma outra porta que
-  // faria o mesmo pode estar perto na tela. Em dúvida, o clique não sai
-  const APART = 24;
+  // é, e a folha de uma porta aberta tapa a vizinha. Mas a régua fica no pé do meio do muro da prévia: tem de estar na coluna
+  // desta porta, e na de nenhuma outra. Em dúvida, o clique não sai
   const overDoor = (page, wall) => async (s) => {
     const mine = s.portas.find((d) => d.muro === wall);
     if (!mine || s.previa === null || s.sob !== null || s.rota !== null) return false;
-    // só a porta secreta ainda escondida se revela: nas outras a prévia recusa
-    if (s.armado === 'revelar') return s.previa.ok && s.previa.texto.includes('revelar');
-    const does = mine.aberta ? /fechar/ : /abrir/;
-    if (s.previa.ok && !does.test(s.previa.texto)) return false;
-    const like = s.portas.filter((d) => d.muro !== wall && (!s.previa.ok || d.aberta === mine.aberta)).map((d) => d.muro);
-    const [here, ...others] = await ev(page, `${q([wall, ...like])}.map((w) => JSON.parse(centelhaMesa.muro(w)))`);
-    return others.every((o) => !o || Math.hypot(o[0] - here[0], o[1] - here[1]) >= APART);
+    const does = s.armado === 'revelar' ? /revelar/ : mine.aberta ? /fechar/ : /abrir/;
+    if (s.previa.ok ? !does.test(s.previa.texto) : s.armado === 'revelar') return false;
+    const under = await ev(page, `(() => {
+      const r = ${byId('mesa-regua')}, wide = ${byId('mesa-tela')}.getBoundingClientRect().width, half = r.offsetWidth / 2;
+      if (r.hidden) return [];
+      const x = new DOMMatrix(getComputedStyle(r).transform).e;
+      // a régua não sai do tabuleiro, nem a coluna com que ela se compara
+      const column = (at) => wide > 2 * half ? Math.min(Math.max(at, half), wide - half) : wide / 2;
+      return ${q(s.portas.map((d) => d.muro))}.filter((w) => { const at = JSON.parse(centelhaMesa.muro(w)); return at && Math.abs(column(at[0]) - x) <= 4; });
+    })()`);
+    return under.length === 1 && under[0] === wall;
   };
   const tapDoor = (page, what, wall, arm, modifiers, ms) => act(page, what, async () => {
     if (arm && (await state(page)).armado !== arm[1]) await press(page, arm[0]);
@@ -323,8 +335,8 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
   };
   /** O botão "Fechar depressa" da peça ao lado da porta aberta. */
   const shutFast = async (page, wall, { piece, ms } = {}) => ((await choose(page, piece)) ? act(page, `fechar depressa a porta ${wall}`, () => tapHandle(page, `.mesa-fechar:not([hidden]) [data-fechar="${wall}"][data-depressa]`, `o botão de fechar depressa a porta ${wall}`), ms) : null);
-  /** O botão que para a peça com ordem. */
-  const stop = async (page, id, { ms } = {}) => { await show(page); return act(page, `parar a peça ${id}`, () => tapHandle(page, `[data-parar="${id}"]`, `o botão de parar a peça ${id}`), ms); };
+  /** O botão que para a peça com ordem. Ele só aparece com a peça escolhida. */
+  const stop = async (page, id, { ms } = {}) => ((await choose(page, id)) ? act(page, `parar a peça ${id}`, () => tapHandle(page, `[data-parar="${id}"]`, `o botão de parar a peça ${id}`), ms) : null);
 
   /** Liga ou desliga o modo livre. Diz se ficou como se pediu. */
   const freeMode = async (page, on) => {
@@ -383,9 +395,11 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     await press(page, `mesa-por-de-${from}`);
     const lacks = (what) => { problem(`pôr uma peça: ${what}`); return false; };
     if (from === 'criatura') {
-      if (!(await until(page, `${byId('mesa-por-achadas')}.length > 0`))) return lacks('o bestiário não veio');
-      await setField(page, 'mesa-por-procurar', search);
-      if (!(await until(page, `${byId('mesa-por-achadas')}.length > 0`, 3000))) return lacks('nenhuma criatura achada');
+      // a busca primeiro: a de antes pode ter deixado a lista vazia. O bestiário que ainda não veio enche a lista já com ela
+      await setField(page, 'mesa-por-procurar', search ?? '');
+      const none = `${byId('mesa-por-recado')}.textContent === 'Nenhuma criatura com esse nome.'`;
+      if (!(await until(page, `${byId('mesa-por-achadas')}.length > 0 || ${none}`))) return lacks('o bestiário não veio');
+      if (await ev(page, none)) return lacks('nenhuma criatura achada');
       if (creature !== undefined && !(await pickOption(page, 'mesa-por-achadas', creature))) return lacks('a criatura pedida não está entre as achadas');
     }
     if (from === 'ficha') {
@@ -464,7 +478,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     return r && { ...r, preview };
   };
 
-  /** Grava a anotação da peça. Devolve `{ saved, status }`, com a frase do painel; `null` se não chegou a gravar. */
+  /** Grava a anotação da peça; o texto vazio a apaga. Devolve `{ saved, status }`, com a frase do painel; `null` se não chegou a gravar. */
   const note = async (page, id, words, { ms = 10000 } = {}) => {
     if (!(await choose(page, id))) return null;
     const open = `!${byId('mesa-anotacao')}.hidden`;
@@ -476,11 +490,11 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     const was = await text(page, 'mesa-anotacao-estado');
     await press(page, 'mesa-anotacao-gravar');
     const status = byId('mesa-anotacao-estado');
-    const done = await until(page, `${byId('mesa-anotacao-gravar')}.disabled ? ${status}.textContent.endsWith('anotação gravada.') : ${status}.textContent !== ${q(was)} && ${status}.textContent.includes('não gravou')`, ms);
+    const done = await until(page, `${byId('mesa-anotacao-gravar')}.disabled ? /anotação (gravada|apagada)\\.$/.test(${status}.textContent) : ${status}.textContent !== ${q(was)} && ${status}.textContent.includes('não gravou')`, ms);
     if (!done) problem(`anotar a peça ${id}: a mesa não respondeu`);
     const said = await text(page, 'mesa-anotacao-estado');
     await press(page, 'mesa-anotar');
-    return { saved: done && said.endsWith('anotação gravada.'), status: said };
+    return { saved: done && /anotação (gravada|apagada)\.$/.test(said), status: said };
   };
 
   const closing = async (page, on, ms = 10000) => {
@@ -528,17 +542,30 @@ export function playerGestures({ problem = raise, proof = false } = {}) {
     if (now !== id) problem(`o clique na peça ${id} escolheu ${now}`);
     return now === id;
   };
-  // a página não conta o que mandou: o gesto saiu se ela ficou esperando, ou se algo nela mudou
-  const face = (s, words) => q([s.pecas.map((p) => [p.id, p.pos]), s.portas, s.ordens, words]);
+  // a página não conta o que mandou, e o estado não basta: virar não o muda. Mas ela diz "Esperando a mesa…" sempre que manda, e
+  // só então. As falas de cada gesto ficam guardadas, também a que já trocou
+  const SENT = 'Esperando a mesa…';
+  const BUSY = ['Espere a peça parar e faça de novo.', 'A mesa ainda está respondendo: espere um instante e faça de novo.'];
+  const listen = (page) => b.ev(page, `(() => {
+    if (window.__falas) { window.__falas.length = 0; return true; }
+    const heard = window.__falas = [];
+    new MutationObserver((all) => { for (const m of all) for (const n of m.addedNodes) heard.push(n.textContent); }).observe(${b.byId('jogador-fala')}, { childList: true });
+    return true;
+  })()`);
+  /** Faz `gesture` e espera a mesa. Só o que a página não mandou se repete. `gesture` devolve `false` se já disse o problema. */
   const act = async (page, what, gesture, ms) => {
     const before = await state(page);
     for (let i = 0; i < TRIES; i += 1) {
       await settle(page, ms);
-      const was = face(await state(page), '');
+      await listen(page);
       if ((await gesture()) === false) return null;
-      const words = await said(page);
-      const now = await state(page);
-      if (!now.esperando && (words === 'Espere a peça parar e faça de novo.' || face(now, words) === was)) continue;
+      const heard = await b.ev(page, 'window.__falas');
+      if (!heard.includes(SENT)) {
+        const why = heard.findLast((t) => t !== HOW && !BUSY.includes(t));
+        if (why === undefined) continue;
+        problem(`${what}: a página não mandou: ${why}`);
+        return null;
+      }
       if (!(await settle(page, ms))) problem(`${what}: a mesa não respondeu, ou a tela não parou`);
       return { before, after: await state(page), said: await said(page) };
     }
@@ -570,8 +597,8 @@ export function playerGestures({ problem = raise, proof = false } = {}) {
   };
   /** O botão "Fechar depressa" da peça ao lado da porta aberta. */
   const shutFast = async (page, wall, { piece, ms } = {}) => ((await choose(page, piece)) ? act(page, `fechar depressa a porta ${wall}`, () => tapHandle(page, `.mesa-fechar:not([hidden]) [data-fechar="${wall}"][data-depressa]`, `o botão de fechar depressa a porta ${wall}`), ms) : null);
-  /** O botão que para a peça com ordem. */
-  const stop = async (page, id, { ms } = {}) => { await show(page); return act(page, `parar a peça ${id}`, () => tapHandle(page, `[data-parar="${id}"]`, `o botão de parar a peça ${id}`), ms); };
+  /** O botão que para a peça com ordem. Ele só aparece com a peça escolhida. */
+  const stop = async (page, id, { ms } = {}) => ((await choose(page, id)) ? act(page, `parar a peça ${id}`, () => tapHandle(page, `[data-parar="${id}"]`, `o botão de parar a peça ${id}`), ms) : null);
   /** Vira a peça para `to`. */
   const face_ = async (page, id, to, { ms } = {}) => {
     if (!(await choose(page, id))) return null;

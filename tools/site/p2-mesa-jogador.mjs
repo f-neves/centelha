@@ -863,15 +863,22 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const me = view.pecas.find((p) => p.dono === 7).peca;
     const [x, y] = wants('06-mover').rota[1];
-    const walk = await sends(c, 'andar', () => joga.move(page, me, [x, y]), (p) => p.tipo === 'mover' && p.peca === me, 6);
+    const walk = await sends(c, 'andar', () => joga.move(page, me, [x, y]), (p) => p.tipo === 'mover' && p.peca === me && Math.hypot(p.rota.at(-1)[0] - x, p.rota.at(-1)[1] - y) <= 12, 6);
     if (walk && (walk.said !== '' || place(walk.after) !== viewOf('06'))) problem(`depois de andar: ${JSON.stringify([walk.said, place(walk.after)])}`);
     const open1 = await sends(c, 'abrir a porta', () => joga.door(page, 1, { piece: me }), (p) => p.tipo === 'porta' && p.muro === 1 && p.acao === 'abrir', 7);
     if (!open1?.after.portas.find((d) => d.muro === 1)?.aberta) problem('a porta não abriu');
-    await sends(c, 'virar', () => joga.face(page, me, [200, 450]), (p) => p.tipo === 'virar');
     // a recusa volta na fala, e não como gesto que não saiu
     c.answers.push({ recusa: 'sem_caminho', frase: 'o caminho bate num muro ou numa peça' });
     const no = await sends(c, 'a recusa', () => joga.move(page, me, [200, 300]), (p) => p.tipo === 'mover');
     if (!no?.said) problem('a recusa não apareceu na fala');
+    await page.send('Page.navigate', { url: 'about:blank' });
+
+    // a mesa responde antes de o gesto olhar a tela, e nem virar nem o passo 14 mudam lugar, porta ou ordem: sai uma vez só
+    ({ c, page, view } = await table(4, 13));
+    if (!page) return '';
+    const late = Object.create(page, { send: { value: async (method, params) => { const r = await page.send(method, params); if (params?.type === 'mouseReleased') await sleep(500); return r; } } });
+    const turner = view.pecas.find((p) => p.dono === 7).peca;
+    await sends(c, 'virar', () => joga.face(late, turner, [200, 450]), (p) => p.tipo === 'virar', 14);
     await page.send('Page.navigate', { url: 'about:blank' });
 
     ({ c, page, view } = await table(1, 44));
@@ -886,14 +893,22 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const ordered = (await state(page)).ordens[0];
     if (ordered === undefined) problem('nenhuma peça com ordem para parar');
     else await sends(c, 'parar', () => joga.stop(page, ordered), (p) => p.peca === ordered && p.ordem?.pontos?.length === 0);
+    // o clique que se perde se repete, e o gesto sai uma vez
+    await page.eval("document.getElementById('jogador-seguir').addEventListener('click', (e) => { window.__barrado = true; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     await sends(c, 'seguir', () => joga.follow(page, fighter, foe), (p) => p.ordem?.tipo === 'seguir' && p.ordem.alvo === foe);
     await sends(c, 'ir de encontro', () => joga.approach(page, fighter, foe), (p) => p.ordem?.tipo === 'encontro' && p.ordem.alvo === foe);
+    if (!(await page.eval('window.__barrado'))) problem('o clique em seguir não se perdeu, e a prova não vale');
     await page.send('Page.navigate', { url: 'about:blank' });
 
     for (const [n, why, act] of [[2, 'o botão de fechar depressa', (id) => joga.shutFast(page, 1, { piece: id })], [3, 'Shift na porta', (id) => joga.door(page, 1, { piece: id, shift: true })]]) {
       ({ c, page, view } = await table(n, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
       if (!page) return '';
       const closer = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
+      // o ponto de passagem atrás da folha aberta: com Shift, o clique nela a fecharia
+      if (n === 3) {
+        const plays = c.plays.length;
+        if (!(await joga.choose(page, closer)) || !(await joga.wayPoint(page, [560, 450])) || c.plays.length !== plays) problem(`o ponto atrás da porta: ${JSON.stringify([(await state(page)).passagens, c.plays.slice(plays).map((p) => p.body)])}`);
+      }
       await sends(c, why, () => act(closer), (p) => p.ordem?.acao === 'fechar_depressa' && p.ordem.muro === 1);
       await page.send('Page.navigate', { url: 'about:blank' });
     }

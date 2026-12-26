@@ -941,7 +941,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const last = (r) => r?.sent.at(-1) ?? null;
     const posOf = (r, id) => r?.after.pecas.find((p) => p.id === id)?.pos;
     const is = (why, got, want) => { if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}, e era ${JSON.stringify(want)}`); };
-    // pôr: a criatura pelo nome e a improvisada
+    // o que se espera que falhe: `null`, um motivo e nada na mesa
+    const fails = async (why, act) => {
+      const heard = [];
+      const n = (await mestre.state(page)).intencoes.length;
+      const got = await act(masterGestures({ problem: (m) => heard.push(m) }));
+      const sent = (await mestre.state(page)).intencoes.length - n;
+      if (got || heard.length !== 1 || sent) problem(`${why}: ${JSON.stringify([!!got, heard, sent])}`);
+    };
+    // pôr: a busca sem resultado, que não atrapalha a seguinte, a criatura pelo nome e a improvisada
+    await fails('a busca sem resultado', (g) => g.place(page, { from: 'criatura', search: 'zzzz' }, [300, 380]));
     const wolf = await mestre.place(page, { from: 'criatura', search: 'lobo', hidden: false }, [300, 380]);
     is('pôr o lobo', [wolf?.id, posOf(wolf, wolf?.id), wolf?.after.pecas.length, wolf?.replies.length], [4, [300, 380], 4, 1]);
     const made = await mestre.place(page, { from: 'improvisada', name: 'Vigia', side: 1, owner: null, hidden: true, wits: 3, alertness: 2, dexterity: 4 }, [900, 550]);
@@ -951,6 +960,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     is('pôr pela ficha', [sheet?.id, sheet?.after.pecas.find((p) => p.id === sheet.id)?.escondida, sheet?.after.pecas.find((p) => p.id === sheet.id)?.lado], [6, false, 0]);
     // a anotação, e a de texto igual, que não tem o que gravar
     is('anotar', await mestre.note(page, 5, 'canário da anotação'), { saved: true, status: 'Peça 5: anotação gravada.' });
+    is('apagar a anotação', await mestre.note(page, 5, ''), { saved: true, status: 'Peça 5: anotação apagada.' });
+    await mestre.note(page, 5, 'canário da anotação');
     // andar com dois pontos de passagem
     const walk = await mestre.move(page, 3, [600, 420], { stops: [[850, 200], [850, 420]] });
     const route = last(walk)?.rota ?? [];
@@ -965,7 +976,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     is('arrastar', [last(carried)?.tipo, posOf(carried, 3)], ['reposicionar', [700, 300]]);
     const opened = await mestre.door(page, 4);
     is('a porta no modo livre', [last(opened)?.acao, opened?.after.portas.find((d) => d.muro === 4)?.aberta], ['abrir', true]);
+    // com peça em todo lugar, a câmera não gira: o botão nem desce
+    await ev(page, "(() => { const m = centelhaMesa, was = m.estado; window.__desceu = 0; document.getElementById('mesa-tela').addEventListener('pointerdown', () => { window.__desceu += 1; }); m.estado = () => JSON.stringify({ ...JSON.parse(was()), sob: 1 }); window.__volta = () => { m.estado = was; }; })()");
+    await fails('girar sem lugar livre', (g) => g.turn(page));
+    is('o botão que desceu', await ev(page, 'window.__volta(), window.__desceu'), 0);
     await mestre.freeMode(page, false);
+    // outra porta não revelada no mesmo lugar da tela: não se sabe qual o clique revelaria
+    await ev(page, '(() => { const m = centelhaMesa, was = m.muro; m.muro = (w) => was(w === 1 ? 2 : w); window.__volta = () => { m.muro = was; }; })()');
+    await fails('revelar com outra por cima', (g) => g.reveal(page, 2));
+    await ev(page, 'window.__volta()');
     const shown = await mestre.reveal(page, 2);
     is('revelar', [last(shown)?.acao, shown?.after.portas.find((d) => d.muro === 2)?.revelada], ['revelar', true]);
     const hall = await mestre.door(page, 1, { master: true });
