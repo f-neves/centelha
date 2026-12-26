@@ -163,7 +163,7 @@ pub use group_text::{
     claim_sheet_error_text, create_slot_error_text, delete_character_refused_text,
     record_strikes_error_text, set_reveal_error_text, starting_xp_error_text,
 };
-pub use http::{Method, Request, Response, Transport, within};
+pub use http::{Lock, Method, Request, Response, Transport, within};
 pub use mutation::{Count, Mutation, UpsertOptions, Written};
 pub use preferences::{
     AccountConfig, ConfigRead, ConfigRow, ConfigSaved, PreferencesApi, account_config,
@@ -176,8 +176,8 @@ pub use rows::{
 };
 pub use session::{
     Auth, AuthError, AuthErrorKind, EXPIRY_MARGIN_MS, LoginCodeProblem, LoginLinkProblem,
-    MemoryStorage, NoSession, REFRESH_FAILURE_COOLDOWN_MS, SessionStorage, SignOutError, Stored,
-    StoredSession, UrlOutcome, classify_login_code_error, classify_login_link_error,
+    MemoryStorage, NoSession, REFRESH_FAILURE_COOLDOWN_MS, RENEW_MS, SessionStorage, SignOutError,
+    Stored, StoredSession, UrlOutcome, classify_login_code_error, classify_login_link_error,
     code_is_plausible, has_expired, login_code_message, login_link_message,
     login_link_sent_message, login_link_url_error, parse_stored, parse_url_params, refresh_request,
     sign_in_with_otp_request, sign_out_request, storage_key, user_request, verify_otp_request,
