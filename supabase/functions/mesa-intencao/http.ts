@@ -27,6 +27,8 @@ export interface DepsHttp {
   origens: string[];
   /** A mesa está aberta aos jogadores? Sem isto, `?acao=jogada` é uma ação desconhecida. */
   jogador: boolean;
+  /** Depois de um combate novo, com a resposta pronta: a varredura das imagens órfãs. Sem isto, nada se varre. */
+  depoisDoCombateNovo?: () => void;
 }
 
 export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response> {
@@ -54,7 +56,9 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
         const mapa = url.searchParams.get("mapa") ?? "";
         const sistema = url.searchParams.get("sistema") ?? "";
         if (!UUID.test(mesa) || !UUID.test(mapa)) return responder(erro(400, "pedido_invalido"));
-        return responder(await novoCombate(deps.nucleo, usuario, { mesa, mapa, sistema }));
+        const r = await novoCombate(deps.nucleo, usuario, { mesa, mapa, sistema });
+        if (r.status === 201) deps.depoisDoCombateNovo?.();
+        return responder(r);
       }
       if (acao === "intencao") {
         const combate = url.searchParams.get("combate") ?? "";
