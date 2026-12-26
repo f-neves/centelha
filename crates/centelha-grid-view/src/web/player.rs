@@ -831,7 +831,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{},\"passagens\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"destaque\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -861,6 +861,7 @@ impl Player {
                 |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", json_quoted(t))
             ),
             self.stage.way_json(),
+            self.stage.lit_json(),
         )
     }
 }

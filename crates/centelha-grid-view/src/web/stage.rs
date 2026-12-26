@@ -750,6 +750,10 @@ impl Stage {
                 }
             }
         }
+        // sem subir os muros de novo, a moldura desenhada é a de antes
+        if !doors_changed {
+            scene.lit = self.scene.lit;
+        }
         self.scene = scene;
         self.ids = ids;
         self.board = Board::new(&self.scene);
@@ -854,9 +858,28 @@ impl Stage {
         true
     }
 
+    /// A porta que recebe o clique: a que está sob o ponteiro, enquanto a prévia fala dela.
+    fn lit(&self) -> Option<usize> {
+        self.wall
+            .filter(|_| self.preview.is_some() && self.anim.is_none())
+            .filter(|&w| self.scene.look(w) != crate::doors::Look::Stone)
+    }
+
+    /// A porta com a moldura, para a prova.
+    pub(super) fn lit_json(&self) -> String {
+        self.scene
+            .lit
+            .map_or_else(|| "null".to_owned(), |w| w.to_string())
+    }
+
     /// Desenha a cena, com a faixa do anel de cada peça, e põe os rótulos e a régua.
     pub(super) fn draw(&mut self, bands: &[u8]) {
+        let lit = self.lit();
         let Some(r) = self.r.as_mut() else { return };
+        if self.scene.lit != lit {
+            self.scene.lit = lit;
+            r.set_walls(&self.scene);
+        }
         if self.dirty_inst {
             r.update_instances(&self.scene, None, bands);
             self.dirty_inst = false;
