@@ -239,6 +239,8 @@ pub struct Scene {
     pub path: Vec<Vec3>,
     pub selected: Option<usize>,
     pub hovered: Option<usize>,
+    /// A porta destacada: a que recebe o clique. O desenho põe uma moldura em volta dela ([`Scene::framed`]).
+    pub lit: Option<usize>,
     /// O chão do motor (CB10), quando a cena vem de um mapa com altura. Sem ele (a cena de carga), o chão do
     /// motor é plano, e a altura das regiões é só desenho.
     pub ground: Option<Ground>,
@@ -269,6 +271,13 @@ impl Scene {
     /// O que o desenho mostra do muro `i`.
     pub fn look(&self, i: usize) -> Look {
         self.doors.as_ref().map_or(Look::Stone, |d| d.look(i))
+    }
+
+    /// O muro da moldura, como desenhado. O muro comum não a leva, nem a porta secreta que quem joga não conhece:
+    /// para a cena dele, ela é um muro comum.
+    pub fn framed(&self) -> Option<Wall> {
+        let i = self.lit.filter(|&i| self.look(i) != Look::Stone)?;
+        self.drawn_wall(i)
     }
 
     /// O pé no chão, em metros, do ponto em centímetros: a altura pelo chão do motor (`floor_at`), se houver;
@@ -721,6 +730,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         path: Vec::new(),
         selected: (count > 0).then_some(0),
         hovered: None,
+        lit: None,
         ground: None,
         doors: None,
     }
@@ -743,6 +753,7 @@ pub fn single_card(art: &Art) -> Scene {
         path: Vec::new(),
         selected: None,
         hovered: None,
+        lit: None,
         ground: None,
         doors: None,
     }

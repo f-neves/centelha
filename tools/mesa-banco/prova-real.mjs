@@ -429,7 +429,7 @@ try {
     conferir(visao.status !== 200 && JSON.stringify(visao.corpo) === JSON.stringify(inexistente.corpo), `${rotulo}: grid_visao_atual dá o mesmo erro do combate que não existe (${visao.status})`);
     const ev = await rpc(quem, "grid_eventos_desde", { p_combate: combate, p_seq: 0 });
     conferir(ev.status !== 200, `${rotulo}: grid_eventos_desde recusa (${ev.status})`);
-    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada", "grid_combate_mostrado"]) {
+    for (const tabela of ["grid_evento", "grid_base", "grid_combate", "grid_intencao", "grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada", "grid_combate_mostrado", "grid_peca_guardada"]) {
       const d = await rest(quem, `/${tabela}?select=*`);
       conferir(d.status !== 200, `${rotulo}: a tabela ${tabela} não se lê direto (${d.status})`);
     }
@@ -445,7 +445,7 @@ try {
   const sem = await funcao(null, { acao: "intencao", combate, id: crypto.randomUUID() }, "{}");
   conferir(sem.status === 401, `sem JWT a função recusa (${sem.status})`);
   // Nem o Mestre lê a chave, a vista, os lotes e as escolhas direto das tabelas: só pelas funções.
-  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada", "grid_combate_mostrado"]) {
+  for (const tabela of ["grid_chave", "grid_vista", "grid_lote", "grid_aparencia", "grid_vista_peca", "grid_anotacao", "grid_mapa_jogadores", "grid_jogador", "grid_jogada", "grid_combate_mostrado", "grid_peca_guardada"]) {
     const d = await rest("mestre", `/${tabela}?select=*`);
     conferir(d.status !== 200, `o Mestre também não lê a tabela ${tabela} direto (${d.status})`);
   }

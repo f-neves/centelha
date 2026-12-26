@@ -290,27 +290,16 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
       return true;
     }, ms);
   };
-  // o ponteiro no muro, e não no chão atrás dele: a prévia é a da porta, sem caminho. O estado do Mestre não diz de que muro ela
-  // é, e a folha de uma porta aberta tapa a vizinha. Mas a régua fica no pé do meio do muro da prévia: tem de estar na coluna
-  // desta porta, e na de nenhuma outra. Em dúvida, o clique não sai
-  const overDoor = (page, wall) => async (s) => {
+  // o ponteiro no muro, e não no chão atrás dele: a prévia é a da porta, sem caminho, e do muro pedido
+  const overDoor = (wall) => (s) => {
     const mine = s.portas.find((d) => d.muro === wall);
-    if (!mine || s.previa === null || s.sob !== null || s.rota !== null) return false;
+    if (!mine || s.muro !== wall || s.previa === null || s.sob !== null || s.rota !== null) return false;
     const does = s.armado === 'revelar' ? /revelar/ : mine.aberta ? /fechar/ : /abrir/;
-    if (s.previa.ok ? !does.test(s.previa.texto) : s.armado === 'revelar') return false;
-    const under = await ev(page, `(() => {
-      const r = ${byId('mesa-regua')}, wide = ${byId('mesa-tela')}.getBoundingClientRect().width, half = r.offsetWidth / 2;
-      if (r.hidden) return [];
-      const x = new DOMMatrix(getComputedStyle(r).transform).e;
-      // a régua não sai do tabuleiro, nem a coluna com que ela se compara
-      const column = (at) => wide > 2 * half ? Math.min(Math.max(at, half), wide - half) : wide / 2;
-      return ${q(s.portas.map((d) => d.muro))}.filter((w) => { const at = JSON.parse(centelhaMesa.muro(w)); return at && Math.abs(column(at[0]) - x) <= 4; });
-    })()`);
-    return under.length === 1 && under[0] === wall;
+    return s.previa.ok ? does.test(s.previa.texto) : s.armado !== 'revelar';
   };
   const tapDoor = (page, what, wall, arm, modifiers, ms) => act(page, what, async () => {
     if (arm && (await state(page)).armado !== arm[1]) await press(page, arm[0]);
-    const at = await seek(page, `muro(${wall})`, overDoor(page, wall), modifiers);
+    const at = await seek(page, `muro(${wall})`, overDoor(wall), modifiers);
     if (!at) return false;
     await tap(page, at, modifiers);
     return true;

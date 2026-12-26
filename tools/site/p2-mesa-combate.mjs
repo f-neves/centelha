@@ -46,6 +46,8 @@
 //                   refazer, e depois de um acontecimento novo, o botão fica desligado;
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: pôr, anotar,
 //                   andar com pontos de passagem, o modo livre, as portas, a Iniciativa, o Tick, desfazer e declarar;
+//   porta destacada
+//                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique;
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
@@ -152,6 +154,7 @@ import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
+import { checkLitDoors } from './p2-porta-destacada.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -171,7 +174,7 @@ import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleir
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'refazer', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -987,6 +990,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${(await ev(page, STATE)).intencoes.length} intenções`;
   }
 
+  if (viewer === 'porta destacada') {
+    // as duas portas do corredor abertas, com uma folha na frente da outra
+    const page = await openStep(30);
+    if (!page) return '';
+    return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, clicked: async () => JSON.parse((await ev(page, STATE)).intencoes.at(-1) ?? 'null')?.muro, problem });
+  }
+
   if (viewer === 'gestos') {
     const page = await openStep(4);
     if (!page) return '';
@@ -1034,10 +1044,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await fails('girar sem lugar livre', (g) => g.turn(page));
     is('o botão que desceu', await ev(page, 'window.__volta(), window.__desceu'), 0);
     await mestre.freeMode(page, false);
-    // outra porta não revelada no mesmo lugar da tela: não se sabe qual o clique revelaria
-    await ev(page, '(() => { const m = centelhaMesa, was = m.muro; m.muro = (w) => was(w === 1 ? 2 : w); window.__volta = () => { m.muro = was; }; })()');
-    await fails('revelar com outra por cima', (g) => g.reveal(page, 2));
-    await ev(page, 'window.__volta()');
     const shown = await mestre.reveal(page, 2);
     is('revelar', [last(shown)?.acao, shown?.after.portas.find((d) => d.muro === 2)?.revelada], ['revelar', true]);
     const hall = await mestre.door(page, 1, { master: true });

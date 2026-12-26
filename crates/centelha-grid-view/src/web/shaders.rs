@@ -80,7 +80,8 @@ void main() {
   else if (v_look == 2) c = vec3(0.70, 0.50, 0.28);
   else if (v_look == 3) c = vec3(0.45, 0.66, 0.78);
   else if (v_look == 4) c = mix(vec3(0.58, 0.55, 0.50), vec3(0.75, 0.20, 0.55), 0.5 + 0.5 * step(0.5, fract(v_w.y * 2.5)));
-  o = vec4(c * v_light * fogv(v_w.xz), 1.0);
+  // a moldura da porta que recebe o clique: a cor do contorno da peça, sem luz nem névoa
+  o = vec4(v_look == 5 ? vec3(0.96, 0.96, 0.92) : c * v_light * fogv(v_w.xz), 1.0);
 }
 ";
 
