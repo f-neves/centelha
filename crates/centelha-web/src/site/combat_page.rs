@@ -259,10 +259,6 @@ fn PlacePanel(base: String) -> impl IntoView {
 
 /// `mesa/combate/`.
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "componente do Leptos: as props chegam por valor"
-)]
 pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
     let script = mount_script(&base);
     let (actions, data) = (data.actions, data.json);
