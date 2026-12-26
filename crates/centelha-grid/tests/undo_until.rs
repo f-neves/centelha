@@ -241,6 +241,8 @@ fn the_placed_hidden_leaves_at_once() {
     let body = piece(IN_SIGHT, Owner::Master);
     s.act(&Intent::PlaceHidden { piece: 3, body });
     let n = s.last();
+    // com o esconder valendo, o pôr sozinho não é o último
+    assert_eq!(s.undo(0, n - 1, None).err(), Some(Refusal::NotLast));
     // o `ate`, do pôr ao esconder, dá o mesmo
     let mut both = s.clone();
     let asked = both.undo(0, n - 1, Some(n)).map(|e| targets(&e));
@@ -251,8 +253,6 @@ fn the_placed_hidden_leaves_at_once() {
     assert_eq!(s.board.hidden(), before.hidden());
     let view = |b: &Board| project(b, &s.map, Audience::Players, None);
     assert_eq!(view(&s.board), view(&before));
-    // e o pôr sozinho não é o último
-    assert_eq!(s.undo(0, n - 1, None).err(), Some(Refusal::NotLast));
 }
 
 /// Com o base em qualquer lugar, o esconder nunca sai sem o pôr: ou saem os dois, ou se pede um base mais antigo.
