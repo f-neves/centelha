@@ -2,11 +2,11 @@
 //! motor; aqui só se escolhem as palavras.
 
 use centelha_grid::board::view::{Audience, seen};
-use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, wire};
+use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, apply, wire};
 use centelha_grid::door::DoorAction;
 use centelha_grid::tick::Order;
 
-use super::{Table, preview_text, refusal_line};
+use super::{Table, going_lines, preview_text, refusal_line};
 use crate::combat::{self, order_text};
 use crate::orders::use_text;
 
@@ -65,6 +65,9 @@ impl Table {
                     return (order_text(way, *speed), true);
                 }
             }
+            (Ok(events), Intent::UndoPiece { .. } | Intent::RedoPiece { .. }) => {
+                return (self.giving_back(events), true);
+            }
             (Ok(events), Intent::Complete { piece }) => {
                 return (self.completing(*piece, events), true);
             }
@@ -99,6 +102,49 @@ impl Table {
         };
         if self.chases_unseen(id) {
             text.push_str(": vai só o passo deste Tick, porque o alvo está fora da vista do grupo");
+        }
+        text
+    }
+
+    /// A prévia do desfazer e do refazer de uma peça: como ela fica, e quem o grupo passa a ver com isso, sem ver agora.
+    fn giving_back(&self, events: &[Event]) -> String {
+        let mut after = self.board().clone();
+        let mut text = String::new();
+        for e in events {
+            if let EventKind::PieceBack {
+                piece,
+                seq,
+                redo,
+                state,
+                ..
+            } = &e.kind
+            {
+                let what = if *redo { "Refaz" } else { "Desfaz" };
+                let end = match state {
+                    Some(s) => format!("fica em ({}, {})", s.body.pos.x(), s.body.pos.y()),
+                    None => "sai do mapa".to_owned(),
+                };
+                text.push_str(&format!(
+                    "{what} só na peça {piece} o evento {seq}: ela {end}."
+                ));
+            }
+            for line in going_lines(&e.kind) {
+                text.push(' ');
+                text.push_str(&line);
+            }
+            // o motor acabou de o dar neste estado
+            let _ = apply(&mut after, self.map(), e);
+        }
+        let now = seen(self.board(), self.map(), Audience::Players);
+        let then = seen(&after, self.map(), Audience::Players);
+        let new: Vec<String> = then.difference(&now).map(u32::to_string).collect();
+        match &new[..] {
+            [] => {}
+            [one] => text.push_str(&format!(" Atenção: o grupo passa a ver a peça {one}.")),
+            many => text.push_str(&format!(
+                " Atenção: o grupo passa a ver as peças {}.",
+                many.join(", ")
+            )),
         }
         text
     }
@@ -173,6 +219,46 @@ mod tests {
     }
 
     /// A prévia do completar diz onde a peça termina, e por que a que persegue a escondida anda só o passo do Tick.
+    /// A prévia de desfazer e refazer uma peça só diz o que ela fica, e avisa de toda peça que o grupo passa a ver: a
+    /// escondida que se mostra, e a que volta a um lugar à vista.
+    #[test]
+    fn one_piece_back_tells_who_the_group_starts_to_see() {
+        let mut t = fight();
+        let go = |t: &mut Table, it: &Intent| {
+            let events = t.preview(it).unwrap();
+            t.take(&events).unwrap();
+        };
+        let undo = |piece| Intent::UndoPiece { piece };
+        let warns = "Atenção: o grupo passa a ver a peça 3.";
+        go(&mut t, &hide_intent(3, false));
+        let (text, ok) = t.tell(&undo(3), None);
+        assert!(ok && text.starts_with("Desfaz só na peça 3 o evento "));
+        assert!(text.ends_with(warns), "{text}");
+        go(&mut t, &undo(3));
+        let (text, ok) = t.tell(&Intent::RedoPiece { piece: 3 }, None);
+        assert!(ok && text.starts_with("Refaz só na peça 3 o evento "));
+        assert!(!text.contains("Atenção"), "{text}");
+        // tirada, e de volta à vista
+        go(&mut t, &Intent::Remove { piece: 3 });
+        assert!(t.tell(&undo(3), None).0.ends_with(warns));
+        go(&mut t, &undo(3));
+        let (text, _) = t.tell(&Intent::RedoPiece { piece: 3 }, None);
+        assert!(text.ends_with("ela sai do mapa."), "{text}");
+        // a que já se via não avisa, e a que não existe recusa
+        let face = Intent::Face {
+            piece: 1,
+            facing: Dir::new(0, -1).unwrap(),
+        };
+        go(&mut t, &face);
+        let (text, ok) = t.tell(&undo(1), None);
+        assert!(ok && !text.contains("Atenção"), "{text}");
+        assert!(!t.tell(&undo(99), None).1);
+        // o registro
+        go(&mut t, &undo(1));
+        let e = t.log().last().unwrap();
+        assert!(event_line(&e.kind).starts_with("Peça 1: desfeito só nela o evento "));
+    }
+
     #[test]
     fn completing_tells_where_it_ends_and_why_so_near() {
         let done = |orders: &[Intent]| {

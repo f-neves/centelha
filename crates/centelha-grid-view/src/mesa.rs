@@ -19,8 +19,8 @@ use std::cell::RefCell;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, history, replay,
-    restore, starts_after, undo, validate,
+    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, history, redo_piece,
+    replay, restore, starts_after, undo, undo_piece, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -330,6 +330,12 @@ impl Table {
             }
             Intent::Restore { seq } => {
                 restore(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| e)
+            }
+            Intent::UndoPiece { piece } => {
+                undo_piece(&self.base, &self.map, Role::Master, &self.log, *piece).map(|(e, _)| e)
+            }
+            Intent::RedoPiece { piece } => {
+                redo_piece(&self.base, &self.map, Role::Master, &self.log, *piece).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
@@ -820,16 +826,17 @@ fn door_word(s: DoorState) -> &'static str {
 }
 
 /// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
-/// vista. Sem ordem que siga, nenhuma. Do completar, só quem perdeu o alvo.
+/// vista. Sem ordem que siga, nenhuma. Do completar e da peça que volta, só quem perdeu o alvo.
 pub fn going_lines(k: &EventKind) -> Vec<String> {
-    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
-        return Vec::new();
+    let going = match k {
+        EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.going,
+        EventKind::PieceBack { going, .. } => going,
+        _ => return Vec::new(),
     };
     let mut lines = Vec::new();
-    // no completar, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
+    // no completar e na peça que volta, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
     let tick = matches!(k, EventKind::TickClosed { .. });
-    let ids: Vec<String> = more
-        .going
+    let ids: Vec<String> = going
         .iter()
         .filter(|_| tick)
         .map(|g| g.piece().to_string())
@@ -843,7 +850,7 @@ pub fn going_lines(k: &EventKind) -> Vec<String> {
         )),
         _ => lines.push(format!("Seguem com a ordem: {} peças.", ids.len())),
     }
-    for g in &more.going {
+    for g in going {
         if let Going::ToMark { piece, mark } = g {
             lines.push(format!(
                 "A peça {piece} perdeu o alvo de vista e vai até onde o viu, em ({}, {}).",
@@ -983,6 +990,20 @@ pub fn event_line(k: &EventKind) -> String {
             }
             t.push('.');
             t
+        }
+        EventKind::PieceBack {
+            piece,
+            seq,
+            redo,
+            state,
+            ..
+        } => {
+            let how = if *redo { "refeito" } else { "desfeito" };
+            let end = match state {
+                Some(s) => format!("está em ({}, {})", s.body.pos.x(), s.body.pos.y()),
+                None => "saiu do mapa".to_owned(),
+            };
+            format!("Peça {piece}: {how} só nela o evento {seq}, e ela {end}.")
         }
         EventKind::Reverted { seq } => format!("Desfeito o evento {seq}."),
         EventKind::Restored { seq } => format!("Refeito o evento {seq}."),

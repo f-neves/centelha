@@ -127,6 +127,8 @@ function play(dir) {
 const { snapshots, events, log } = play('cenario');
 // a partida curta em que completar revela a secreta
 play('cenario-completar');
+// a do desfazer e do refazer de uma peça só, com uma recusa no meio
+play('cenario-uma-peca');
 
 // As recusas.
 for (const name of list('recusas')) {
