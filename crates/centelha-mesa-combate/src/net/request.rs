@@ -34,6 +34,21 @@ pub fn intention_request(
     })
 }
 
+/// O pedido de pôr uma peça (`por_peca`), com as mesmas condições de [`intention_request`]: os números dela são conta do
+/// servidor.
+#[must_use]
+pub fn placing_request(
+    ep: &Endpoint,
+    token: &str,
+    combat: &str,
+    id: &str,
+    text: &str,
+) -> Option<Request> {
+    let mut r = intention_request(ep, token, combat, id, text)?;
+    r.url = r.url.replacen("?acao=intencao&", "?acao=por_peca&", 1);
+    Some(r)
+}
+
 /// Grava a anotação do Mestre na peça (vazia, apaga): o texto no corpo, como texto.
 #[must_use]
 pub fn note_request(ep: &Endpoint, token: &str, combat: &str, piece: u32, text: &str) -> Request {
@@ -130,6 +145,21 @@ pub fn players_request(ep: &Endpoint, token: &str, table: &str) -> Request {
     )
 }
 
+/// As fichas da mesa (a tabela `personagens`, que o Mestre dela lê). Da ficha inteira só vem a Raça, que diz o tamanho da base.
+#[must_use]
+pub fn sheets_request(ep: &Endpoint, token: &str, table: &str) -> Option<Request> {
+    is_uuid(table).then(|| Request {
+        method: Method::Get,
+        url: format!(
+            "{}/rest/v1/personagens?select=id,nome,dono_id,status,vaga,raca:ficha->>raca&mesa_id=eq.{table}&order=nome",
+            ep.url()
+        ),
+        headers: ep.headers(token, None),
+        body: None,
+        bytes: None,
+    })
+}
+
 /// Os nomes das contas. Só entram os identificadores com a forma de um.
 #[must_use]
 pub fn accounts_request(ep: &Endpoint, token: &str, ids: &[&str]) -> Request {
@@ -221,6 +251,25 @@ pub fn read_answer(r: &Response) -> Answer {
             true,
         ),
     }
+}
+
+/// Lê a resposta de pôr uma peça: a de [`read_answer`], com o pedido que o servidor não aceita virando recusa, para a tela
+/// dizer a frase dele e abrir o painel de volta. O servidor de antes desta ação não a conhece.
+#[must_use]
+pub fn read_placing(r: &Response) -> Answer {
+    let body = serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null);
+    let code = body["erro"].as_str().unwrap_or_default();
+    let phrase = match (r.status, code) {
+        (400, "por_peca_invalida") => body["frase"].as_str().filter(|f| !f.is_empty()),
+        (400, "acao_desconhecida") => {
+            Some("o servidor ainda não sabe pôr esta peça, tente mais tarde")
+        }
+        _ => None,
+    };
+    phrase.map_or_else(
+        || read_answer(r),
+        |phrase| Answer::Body(json!({ "recusa": code, "frase": phrase }).to_string()),
+    )
 }
 
 /// Encerrar o combate (`grid_encerrar_combate`), ou reabri-lo. Pedir o que já está não muda nada: vale repetir.
@@ -396,6 +445,26 @@ pub fn players_list(players: &Value, accounts: &Value) -> Value {
         .flatten()
         .map(|p| json!({ "seq": u8::from(p["na_mesa"] == true), "peca": p["n"], "texto": name(p) }))
         .collect()
+}
+
+/// As fichas na forma que a tela lê: o dono é o número do jogador, só de quem ainda está na mesa. Nada, se a resposta não é
+/// uma lista.
+#[must_use]
+pub fn sheets_list(sheets: &Value, players: &Value) -> Option<Value> {
+    let owner = |s: &Value| {
+        players
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|p| {
+                p["na_mesa"] == true && p["usuario"].is_string() && p["usuario"] == s["dono_id"]
+            })
+            .map(|p| p["n"].clone())
+    };
+    let list = sheets.as_array()?.iter().map(|s| {
+        json!({ "id": s["id"], "nome": s["nome"], "dono": owner(s), "status": s["status"], "vaga": s["vaga"], "raca": s["raca"] })
+    });
+    Some(list.collect())
 }
 
 /// Lê a resposta da tabela `grid_mapa`: o texto do mapa, byte a byte.

@@ -17,7 +17,12 @@ use std::pin::{Pin, pin};
 use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
+use centelha_grid::Point;
+use centelha_grid::board::Owner;
 use centelha_grid::clock::Mode;
+use centelha_grid_view::mesa::place::{
+    MEDIUM_CM, Origin, Placing, SMALL_CM, read_placed, read_sheets,
+};
 use centelha_grid_view::mesa::{
     Aside, Batch, FakeServer, Fed, Notice, Reply, Table, Transport as MesaTransport,
     close_tick_intent, hide_intent, intent_text, read_events, read_notes, read_players, read_reply,
@@ -37,6 +42,8 @@ const URL: &str = "https://abc.supabase.co";
 const ANON: &str = "chave-publica";
 const COMBAT: &str = "00000000-0000-4000-8000-000000000136";
 const MAP_ID: &str = "00000000-0000-4000-8000-0000000000aa";
+/// Os pedidos de pôr uma peça e as respostas, gravados da conta do servidor.
+const PLACINGS: &str = include_str!("../../centelha-fichas-wasm/tests/fixtures/por-peca.json");
 const TOKEN: &str = "token-do-teste";
 
 fn block_on<F: Future>(f: F) -> F::Output {
@@ -148,6 +155,8 @@ struct Inner {
     no_notices: bool,
     /// Os nomes e as artes das peças, como o banco os guarda.
     looks: Vec<Value>,
+    /// As fichas da mesa, como a tabela as devolve.
+    sheets: Value,
     /// A leitura dos nomes das contas falha.
     no_accounts: bool,
     /// O combate está encerrado (nada: o banco ainda não diz).
@@ -176,7 +185,9 @@ impl FakeDatabase {
     fn new() -> Self {
         let map = map_json();
         Self(Rc::new(RefCell::new(Inner {
-            server: FakeServer::new(&map, Mode::Pgr, "[]").unwrap(),
+            server: FakeServer::new(&map, Mode::Pgr, "[]")
+                .and_then(|f| f.with_placings(PLACINGS))
+                .unwrap(),
             map,
             events: Vec::new(),
             requests: Vec::new(),
@@ -187,6 +198,11 @@ impl FakeDatabase {
             gap: false,
             no_notices: false,
             looks: Vec::new(),
+            sheets: serde_json::json!([
+                {"id": "f1", "nome": "Lia", "dono_id": ANA, "status": "ativo", "vaga": null, "raca": "gnomo"},
+                {"id": "f2", "nome": "Rui", "dono_id": BETO, "status": "rascunho", "vaga": null, "raca": null},
+                {"id": "f3", "nome": "", "dono_id": null, "status": "rascunho", "vaga": "Curandeiro", "raca": "humano"},
+            ]),
             no_accounts: false,
             closed: None,
             auth: Auth::Renews,
@@ -195,8 +211,13 @@ impl FakeDatabase {
 
     /// O servidor recebe a intenção (como se viesse de outra tela do Mestre) e grava os eventos.
     fn external(&self, intent: &str, id: &str) -> String {
+        let body = self.0.borrow().server.answer(intent, id);
+        self.keep(body)
+    }
+
+    /// Grava os eventos da resposta que ainda não estão no banco.
+    fn keep(&self, body: String) -> String {
         let mut s = self.0.borrow_mut();
-        let body = s.server.answer(intent, id);
         let v: Value = serde_json::from_str(&body).unwrap();
         if let Some(list) = v["eventos"].as_array() {
             let have = s.events.len() as u64;
@@ -298,7 +319,14 @@ impl FakeDatabase {
                 _ => {}
             }
             let text = req.body.as_deref().unwrap();
-            let body = if req.url.contains("?acao=aparencia&") {
+            let body = if let Some(id) = req
+                .url
+                .split_once(&format!("?acao=por_peca&combate={COMBAT}&id="))
+                .map(|(_, id)| id)
+            {
+                let body = self.0.borrow().server.answer_placing(text, id);
+                self.keep(body)
+            } else if req.url.contains("?acao=aparencia&") {
                 set_look(&self.0, &req)
             } else if let Some(piece) = req.url.split("&peca=").nth(1) {
                 assert!(
@@ -345,6 +373,15 @@ impl FakeDatabase {
                 {"n": 2, "usuario": BETO, "na_mesa": false},
                 {"n": 3, "usuario": "torto,x", "na_mesa": true},
             ])));
+        }
+        if let Some((_, query)) = req.url.split_once("/rest/v1/personagens?") {
+            assert_eq!(
+                query,
+                format!(
+                    "select=id,nome,dono_id,status,vaga,raca:ficha->>raca&mesa_id=eq.{MAP_ID}&order=nome"
+                )
+            );
+            return ok(pg_json(&s.sheets));
         }
         if req.url.contains("/rest/v1/profiles?") {
             if s.no_accounts {
@@ -1278,6 +1315,110 @@ fn the_players_come_with_their_names_and_who_left_is_marked() {
     );
     b.0.borrow_mut().no_accounts = true;
     assert_eq!(players(), named("Jogador 1"));
+}
+
+/// A ficha vem com o número de quem ainda está na mesa. A de quem saiu, e a vaga, ficam sem dono.
+#[test]
+fn the_sheets_come_with_the_number_of_their_player() {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    block_on(r.open()).unwrap();
+    let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
+    let sheets = || block_on(t.aside(Aside::Sheets));
+    let got: Vec<_> = read_sheets(&sheets().unwrap())
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.id, s.owner, s.opening, s.radius))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("f1".to_owned(), Some(1), None, SMALL_CM),
+            ("f2".to_owned(), None, None, MEDIUM_CM),
+            (
+                "f3".to_owned(),
+                None,
+                Some("Curandeiro".to_owned()),
+                MEDIUM_CM
+            ),
+        ]
+    );
+    // a resposta que não é uma lista não vira mesa sem fichas
+    b.0.borrow_mut().sheets = serde_json::json!({ "message": "x" });
+    assert!(sheets().is_err());
+    // sem saber de quem são as fichas, nada
+    b.0.borrow_mut().reads_down = true;
+    assert!(sheets().is_err());
+}
+
+/// Pôr uma peça vai pela ação dela, e a resposta entra na tela como a de um gesto. O mesmo id repetido não põe outra.
+#[test]
+fn a_piece_goes_in_through_its_own_action() {
+    let b = with_four_events();
+    let r = Rc::new(remote(&b));
+    let t = RealTransport::new(Rc::clone(&r), Rc::new(|| {}));
+    let screen = Screen::open(&b);
+    let placing = Placing {
+        name: "Vigia".to_owned(),
+        side: 1,
+        owner: Owner::Master,
+        hidden: true,
+        origin: Origin::Improvised {
+            wits: 2,
+            alertness: 1,
+            dexterity: 3,
+        },
+        reach: None,
+        radius: MEDIUM_CM,
+    };
+    let number = screen.table.borrow().next_number();
+    let request = placing.request(number, Point::new(300, 300).unwrap());
+    // a resposta se perde e o pedido vai de novo, com o mesmo id
+    b.fail_next(Fault::LostReply);
+    let body = block_on(t.place(request.clone(), uuid(900))).unwrap();
+    assert_eq!(
+        b.seq(),
+        6,
+        "a colocação e a marca de escondida, uma vez só: {body}"
+    );
+    let calls = b.function_calls();
+    assert_eq!(calls.len(), 2);
+    for c in &calls {
+        assert!(c.url.ends_with(&format!(
+            "/functions/v1/mesa-intencao?acao=por_peca&combate={COMBAT}&id={}",
+            uuid(900)
+        )));
+        assert_eq!(c.body.as_deref(), Some(&*request));
+    }
+    let placed = read_placed(&body).unwrap();
+    assert_eq!((placed.piece, placed.name.as_str()), (number, "Vigia"));
+    // o que o servidor não aceita chega como recusa, com a frase dele
+    let refused = |status, body| {
+        b.fail_next(Fault::Status(status, body));
+        block_on(t.place(request.clone(), uuid(901))).map(|t| match read_reply(&t) {
+            Ok(Reply::Refused { code, phrase }) => (code, phrase),
+            other => panic!("{other:?}"),
+        })
+    };
+    let pair = |a: &str, b: &str| Ok((a.to_owned(), b.to_owned()));
+    assert_eq!(
+        refused(
+            400,
+            r#"{"erro":"por_peca_invalida","frase":"o nome tem de ter de 1 a 80 letras"}"#
+        ),
+        pair("por_peca_invalida", "o nome tem de ter de 1 a 80 letras")
+    );
+    assert_eq!(
+        refused(400, r#"{"erro":"acao_desconhecida"}"#),
+        pair(
+            "acao_desconhecida",
+            "o servidor ainda não sabe pôr esta peça, tente mais tarde"
+        )
+    );
+    // o resto é falha, como na intenção
+    assert!(refused(400, r#"{"erro":"por_peca_invalida"}"#).is_err());
+    assert!(refused(409, r#"{"erro":"combate_encerrado"}"#).is_err());
+    assert_eq!(b.seq(), 6);
 }
 
 /// O servidor com o passo 47 do cenário (o Tick em que a peça 1 encosta na 7, escondida), e a 7 anotada antes dele.

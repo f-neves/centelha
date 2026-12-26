@@ -13,8 +13,9 @@ use serde_json::Value;
 
 use super::request::{
     Opened, accounts_request, end_request, events_request, intention_request, looks_request,
-    map_request, name_request, names_list, note_request, notes_request, open_request, players_list,
-    players_request, read_answer, read_end, read_map, read_opened, read_page,
+    map_request, name_request, names_list, note_request, notes_request, open_request,
+    placing_request, players_list, players_request, read_answer, read_end, read_map, read_opened,
+    read_page, read_placing, sheets_list, sheets_request,
 };
 use super::sync::Source;
 
@@ -169,6 +170,24 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
         self.session.ask(request, read_answer, uncertain).await
     }
 
+    /// Pede a peça nova e devolve o corpo da resposta, como [`Self::intend`].
+    ///
+    /// # Errors
+    ///
+    /// A frase do que impediu: nada ficou aplicado na tela.
+    pub async fn place(
+        &self,
+        text: &str,
+        id: &str,
+        uncertain: &dyn Fn(),
+    ) -> Result<String, String> {
+        let s = &self.session;
+        let token = s.token().await?;
+        let request = placing_request(s.endpoint(), &token, s.combat(), id, text)
+            .ok_or("o pedido não tem um id válido")?;
+        s.ask(request, read_placing, uncertain).await
+    }
+
     /// O que o Mestre lê e grava ao lado do combate, no texto que a tela espera. Repetir não muda nada: a rede que cai
     /// manda o pedido de novo. `uncertain` é chamado se uma gravação pode ter valido sem a resposta chegar, ou se o combate está
     /// encerrado e a tela pode não saber.
@@ -211,6 +230,18 @@ impl<T: Transport, S: SessionStorage> Remote<T, S> {
                 let accounts = ask(accounts_request(ep, &token, &ids)).await;
                 Ok(players_list(&players, &read(accounts.unwrap_or_default())).to_string())
             }
+            Aside::Sheets => {
+                let table = self.table.borrow().clone();
+                let read = |t: String| serde_json::from_str::<Value>(&t).unwrap_or(Value::Null);
+                let request =
+                    sheets_request(ep, &token, &table).ok_or("a mesa não tem um id válido")?;
+                let sheets = read(ask(request).await?);
+                // sem os jogadores a ficha de um deles passaria por peça do Mestre: aí a lista não vale
+                let players = read(ask(players_request(ep, &token, &table)).await?);
+                sheets_list(&sheets, &players)
+                    .map(|l| l.to_string())
+                    .ok_or_else(|| "a resposta do banco não abre".to_owned())
+            }
         }
     }
 }
@@ -249,6 +280,12 @@ impl<T: Transport + 'static, S: SessionStorage + 'static> MesaTransport for Real
         let remote = Rc::clone(&self.remote);
         let uncertain = Rc::clone(&self.uncertain);
         Box::pin(async move { remote.intend(&intent, &id, &*uncertain).await })
+    }
+
+    fn place(&self, request: String, id: String) -> Pending {
+        let remote = Rc::clone(&self.remote);
+        let uncertain = Rc::clone(&self.uncertain);
+        Box::pin(async move { remote.place(&request, &id, &*uncertain).await })
     }
 
     fn aside(&self, what: Aside) -> Pending {

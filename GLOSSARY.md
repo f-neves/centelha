@@ -1165,3 +1165,12 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 |---|---|---|---|
 | o caminho que a pessoa está escolhendo | `Way` (`way.rs`) | ponto de passagem | `Way::stops`, `add_way_point` (`"passagens"` no `estado()` da P2) |
 | um trecho do caminho | `Board::leg` | o caminho por todos os pontos | `Board::route_on` |
+
+## Pôr uma peça (acréscimo de 24/12, F7d)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a peça preparada no painel, sem lugar ainda | `Placing` | de onde ela vem | `Origin` (`Sheet`, `Creature`, `Improvised`) |
+| a peça que o servidor pôs | `Placed` | a vaga da ficha | `opening` |
+| o painel de pôr | `Places` (`web/mesa/place.rs`) | a volta da base no chão | `Scene::ring` |
+| pôr várias seguidas | `PLACE_MANY` | o ponto do teclado a partir do meio da vista | `free_aim` |

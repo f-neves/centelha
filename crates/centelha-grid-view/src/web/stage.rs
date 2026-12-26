@@ -142,6 +142,11 @@ pub(super) struct Stage {
     anim: Option<Anim>,
     /// O caminho que a pessoa está escolhendo, com os pontos de passagem, e os rótulos deles.
     way: Way,
+    /// A base da peça que está para entrar: onde, o raio e se ela cabe ali.
+    #[cfg(feature = "mestre")]
+    pub(super) base: Option<(Point, i32, bool)>,
+    /// Sem peça escolhida, as setas levam o ponto a partir do meio da vista.
+    pub(super) free_aim: bool,
     way_els: Vec<HtmlElement>,
 }
 
@@ -244,6 +249,9 @@ impl Stage {
             preview: None,
             anim: None,
             way: Way::default(),
+            #[cfg(feature = "mestre")]
+            base: None,
+            free_aim: false,
             way_els: Vec::new(),
         }
     }
@@ -553,6 +561,16 @@ impl Stage {
         self.way.add(of, route)
     }
 
+    /// O meio da vista no chão, em cm, quando o ponto do teclado não depende de peça.
+    fn view_middle(&self) -> Option<(i32, i32)> {
+        let on = |v: f32, size: f32| to_cm(v.max(0.0).min(size));
+        self.free_aim.then_some(())?;
+        Some((
+            on(self.cam.target.x, self.scene.width)?,
+            on(self.cam.target.z, self.scene.height)?,
+        ))
+    }
+
     /// A tecla no tabuleiro. As setas levam o ponto pelo chão, no rumo da câmera, a partir do último ponto ou da peça.
     pub(super) fn key(&mut self, e: &KeyboardEvent) -> Option<Key> {
         // o Shift pode ter subido com o foco fora da página
@@ -577,7 +595,8 @@ impl Stage {
         let from = self.goal.or_else(|| self.way().path().last().copied());
         let from = from
             .map(|p| (p.x(), p.y()))
-            .or(self.chosen().map(|c| c.1))?;
+            .or(self.chosen().map(|c| c.1))
+            .or(self.view_middle())?;
         e.prevent_default();
         let (r, f) = (self.cam.right(), self.cam.forward());
         let on = |from: i32, r: f32, f: f32, size: f32| {
@@ -613,8 +632,24 @@ impl Stage {
         Some(i)
     }
 
-    /// Desenha o caminho achado no chão.
+    /// Desenha o caminho achado no chão, ou a base da peça que está para entrar.
     pub(super) fn show_route(&mut self) {
+        #[cfg(feature = "mestre")]
+        if let Some((at, radius, fits)) = self.base {
+            let line = self.scene.ring((at.x(), at.y()), radius);
+            let kind = if fits {
+                crate::mesh::KIND_NORMAL
+            } else {
+                crate::mesh::KIND_REFUSED
+            };
+            let kinds = vec![kind; line.len()];
+            self.scene.path.clear();
+            let (bytes, n) = crate::mesh::path(&line, &kinds, 0.04);
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&bytes.0, n);
+            }
+            return;
+        }
         let (line, kinds) = self
             .route
             .as_ref()

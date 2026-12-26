@@ -35,6 +35,10 @@ pub const PACKAGE_FAILED_TEXT: &str = super::mesas_page::PACKAGE_FAILED_TEXT;
 /// O mapa do Mestre das fixtures, byte a byte.
 pub const MAP_JSON: &str = include_str!("../../../centelha-grid/tests/fixtures/mesa/mapa.json");
 
+/// Os pedidos de pôr uma peça e as respostas, gravados da conta do servidor: o servidor de mentira responde por eles.
+pub const PLACINGS_JSON: &str =
+    include_str!("../../../centelha-fichas-wasm/tests/fixtures/por-peca.json");
+
 /// A pasta dos passos do cenário das fixtures (`cenario/NN-*.json`), lida pelo gerador na hora de gravar: um passo
 /// novo no motor entra sozinho.
 pub const STEPS_DIR: &str = concat!(
@@ -69,7 +73,10 @@ pub fn steps() -> Result<Vec<String>, String> {
 pub fn fixture_files() -> Result<Vec<(String, String)>, String> {
     let texts = steps()?;
     let steps: Vec<&str> = texts.iter().map(String::as_str).collect();
-    let mut files = vec![("mapa.json".to_owned(), MAP_JSON.to_owned())];
+    let mut files = vec![
+        ("mapa.json".to_owned(), MAP_JSON.to_owned()),
+        ("por-peca.json".to_owned(), PLACINGS_JSON.to_owned()),
+    ];
     for n in 0..steps.len() {
         files.push((format!("passo-{n:02}.json"), step_log(&steps, n)?));
     }
@@ -142,7 +149,8 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
-                <li><b>"Pôr, Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
+                <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
+                <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
                 <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar."</li>
@@ -198,12 +206,59 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
     }
 }
 
+/// O painel de pôr uma peça, com as três origens. Os textos sobre a escolha ficam ao lado dela.
+#[component]
+fn PlacePanel(base: String) -> impl IntoView {
+    let [creature, sheet, improvised] = ids::PLACE_FROM;
+    let [creature_part, sheet_part, improvised_part] = ids::PLACE_PART;
+    view! {
+        <div class="mesa-por" id=ids::PLACE_PANEL role="group" aria-label="Pôr uma peça" data-bestiario=format!("{base}{}", super::table_bestiary::TABLE_BESTIARY_FILE) hidden>
+            <div class="mesa-por-pe" role="radiogroup" aria-label="De onde ela vem">
+                <label><input type="radio" name="mesa-por-de" id=creature checked/>" Criatura do bestiário"</label>
+                <label><input type="radio" name="mesa-por-de" id=sheet/>" Ficha da mesa"</label>
+                <label><input type="radio" name="mesa-por-de" id=improvised/>" Improvisada"</label>
+            </div>
+            <div class="mesa-por-lista" id=creature_part>
+                <label>"Procurar " <input type="search" id=ids::PLACE_SEARCH autocomplete="off"/></label>
+                <select id=ids::PLACE_FOUND size="6" aria-label="Criaturas achadas"></select>
+            </div>
+            <div class="mesa-por-lista" id=sheet_part hidden>
+                <label>"Ficha " <select id=ids::PLACE_SHEET><option value="">"escolha"</option></select></label>
+            </div>
+            <div class="mesa-por-pe" id=improvised_part hidden>
+                <label>"Raciocínio " <input type="number" id=ids::PLACE_WITS min="0" max="6" value="1" inputmode="numeric"/></label>
+                <label>"Prontidão " <input type="number" id=ids::PLACE_ALERTNESS min="0" max="6" value="0" inputmode="numeric"/></label>
+                <label>"Destreza " <input type="number" id=ids::PLACE_DEXTERITY min="1" max="7" value="1" inputmode="numeric"/></label>
+            </div>
+            <div class="mesa-por-pe">
+                <label>"Nome que só você vê " <input type="text" id=ids::PLACE_NAME size="24" autocomplete="off"/></label>
+                <label>"Lado " <select id=ids::PLACE_SIDE>
+                    <option value="0">"jogadores"</option>
+                    <option value="1" selected>"inimigos"</option>
+                </select></label>
+                <label>"Dono " <select id=ids::PLACE_OWNER>
+                    <option value="">"Mestre"</option>
+                </select></label>
+                <label><input type="checkbox" id=ids::PLACE_HIDDEN checked/>" entra escondida"</label>
+            </div>
+            <div class="mesa-por-pe" id=ids::PLACE_REACH_ROW hidden>
+                <label>"Alcance, em centímetros " <input type="number" id=ids::PLACE_REACH min="1" max="100000" inputmode="numeric"/></label>
+            </div>
+            <div class="mesa-por-pe">
+                <button type="button" class="btn" id=ids::PLACE_ARM>"Clique no tabuleiro para pôr"</button>
+                <label><input type="checkbox" id=ids::PLACE_MANY/>" pôr várias seguidas"</label>
+                <span class="grid-tick-n" id=ids::PLACE_SAID role="status"></span>
+            </div>
+        </div>
+        <p class="mesa-por-linha" id=ids::PLACE_LINE hidden>
+            <span id=ids::PLACE_LINE_TEXT role="status"></span>
+            <button type="button" class="btn mini" id=ids::PLACE_STOP>"Desistir"</button>
+        </p>
+    }
+}
+
 /// `mesa/combate/`.
 #[component]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "componente do Leptos: as props chegam por valor"
-)]
 pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
     let script = mount_script(&base);
     let (actions, data) = (data.actions, data.json);
@@ -218,17 +273,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
-                    <span class="grid-grupo" role="group" aria-label="Pôr uma peça">
-                        <button type="button" class="btn" id=ids::PLACE aria-pressed="false">"Pôr"</button>
-                        <label>"Lado " <select id=ids::PLACE_SIDE>
-                            <option value="0">"jogadores"</option>
-                            <option value="1" selected>"inimigos"</option>
-                        </select></label>
-                        <label>"Dono " <select id=ids::PLACE_OWNER>
-                            <option value="">"Mestre"</option>
-                        </select></label>
-                        <label><input type="checkbox" id=ids::PLACE_HIDDEN/>" já escondida"</label>
-                    </span>
+                    <button type="button" class="btn" id=ids::PLACE aria-expanded="false" aria-controls=ids::PLACE_PANEL>"Pôr uma peça"</button>
                     <button type="button" class="btn" id=ids::REMOVE>"Tirar"</button>
                     <button type="button" class="btn" id=ids::REPOSITION aria-pressed="false">"Reposicionar"</button>
                     <span class="grid-grupo" role="group" aria-label="Esconder e mostrar">
@@ -254,6 +299,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     </span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
+                <PlacePanel base=base/>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
                 <div class="mesa-anotacao" id=ids::NOTE_PANEL role="group" aria-labelledby=ids::NOTE_TITLE hidden>
                     <p class="mesa-anotacao-pe" id=ids::NAME_ROW hidden>
@@ -329,13 +375,17 @@ mod tests {
         let files = fixture_files().unwrap();
         let count = std::fs::read_dir(STEPS_DIR).unwrap().count();
         assert!(count >= 40);
-        assert_eq!(files.len(), 1 + count);
+        assert_eq!(files.len(), 2 + count);
         assert_eq!(files[0], ("mapa.json".to_owned(), MAP_JSON.to_owned()));
-        assert_eq!(files[1], ("passo-00.json".to_owned(), "[]".to_owned()));
-        assert!(files[2].1.starts_with(r#"[{"v":1,"seq":1,"tipo":"porta""#));
-        assert_eq!(files[40].0, "passo-39.json");
-        assert_eq!(files[count].0, format!("passo-{:02}.json", count - 1));
+        assert_eq!(
+            files[1],
+            ("por-peca.json".to_owned(), PLACINGS_JSON.to_owned())
+        );
+        assert_eq!(files[2], ("passo-00.json".to_owned(), "[]".to_owned()));
+        assert!(files[3].1.starts_with(r#"[{"v":1,"seq":1,"tipo":"porta""#));
+        assert_eq!(files[41].0, "passo-39.json");
+        assert_eq!(files[count + 1].0, format!("passo-{:02}.json", count - 1));
         // o passo 20 (refazer) e o 21 (aplicar) não acrescentam eventos
-        assert_eq!(files[20].1, files[22].1);
+        assert_eq!(files[21].1, files[23].1);
     }
 }

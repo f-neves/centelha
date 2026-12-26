@@ -133,13 +133,42 @@ pub mod ids {
         pub const ERROR: &str = "mesa-erro";
         /// A peça escolhida, em texto.
         pub const SELECTED: &str = "mesa-escolhida";
-        /// Os botões do Mestre: pôr (com o lado, o dono e "já escondida"), tirar, reposicionar, revelar a porta,
+        /// Os botões do Mestre: pôr (que abre o painel), tirar, reposicionar, revelar a porta,
         /// esconder (com a marca) e mostrar, aliar e desaliar, a iniciativa (com a lista das peças fora da luta), fechar o Tick e
         /// desfazer.
         pub const PLACE: &str = "mesa-por";
         pub const PLACE_SIDE: &str = "mesa-por-lado";
         pub const PLACE_OWNER: &str = "mesa-por-dono";
         pub const PLACE_HIDDEN: &str = "mesa-por-escondida";
+        /// O painel de pôr uma peça: de onde ela vem, na ordem da criatura, da ficha e da improvisada (a escolha e os campos
+        /// de cada uma), o nome que só o Mestre vê, o alcance que só aparece quando o servidor o pede, pôr várias, o botão que
+        /// arma o clique e o recado. Com o clique armado o painel se recolhe na linha, com o botão de desistir.
+        pub const PLACE_PANEL: &str = "mesa-por-painel";
+        pub const PLACE_FROM: [&str; 3] = [
+            "mesa-por-de-criatura",
+            "mesa-por-de-ficha",
+            "mesa-por-de-improvisada",
+        ];
+        pub const PLACE_PART: [&str; 3] = [
+            "mesa-por-criatura",
+            "mesa-por-ficha",
+            "mesa-por-improvisada",
+        ];
+        pub const PLACE_SEARCH: &str = "mesa-por-procurar";
+        pub const PLACE_FOUND: &str = "mesa-por-achadas";
+        pub const PLACE_SHEET: &str = "mesa-por-fichas";
+        pub const PLACE_WITS: &str = "mesa-por-raciocinio";
+        pub const PLACE_ALERTNESS: &str = "mesa-por-prontidao";
+        pub const PLACE_DEXTERITY: &str = "mesa-por-destreza";
+        pub const PLACE_NAME: &str = "mesa-por-nome";
+        pub const PLACE_REACH_ROW: &str = "mesa-por-alcance-linha";
+        pub const PLACE_REACH: &str = "mesa-por-alcance";
+        pub const PLACE_MANY: &str = "mesa-por-varias";
+        pub const PLACE_ARM: &str = "mesa-por-armar";
+        pub const PLACE_SAID: &str = "mesa-por-recado";
+        pub const PLACE_LINE: &str = "mesa-por-linha";
+        pub const PLACE_LINE_TEXT: &str = "mesa-por-linha-texto";
+        pub const PLACE_STOP: &str = "mesa-por-desistir";
         pub const REMOVE: &str = "mesa-tirar";
         pub const REPOSITION: &str = "mesa-reposicionar";
         pub const REVEAL: &str = "mesa-revelar";

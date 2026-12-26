@@ -226,9 +226,11 @@ impl Mesa {
                     && self.table.meet(list)
                 {
                     self.fill_owners();
+                    self.players_came();
                     self.relabel();
                 }
             }
+            Aside::Sheets => self.sheets_came(got.ok().as_deref()),
             _ if old => return,
             Aside::Names => {
                 if let Some(list) = got.ok().and_then(|t| m::read_notes(&t)) {
