@@ -363,13 +363,6 @@ impl Table {
         }
         let link = self.link(seq);
         let mut t = format!("Desfaz o evento {seq}: {}", self.told(seq, link));
-        if let Some(l) = link.filter(|l| self.completes(l.cause)) {
-            return format!(
-                "Desfaz o evento {} e o que veio com ele: {}",
-                l.cause,
-                self.told(l.cause, None)
-            );
-        }
         if let Some(l) = link {
             t.push_str(&format!(
                 " Ele veio por causa do evento {}, que se desfaz depois.",
