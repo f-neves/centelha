@@ -4,11 +4,9 @@
 use std::rc::Rc;
 
 use centelha_grid::clock::Mode;
-use wasm_bindgen::JsCast;
-use wasm_bindgen::prelude::*;
-use wasm_bindgen_futures::JsFuture;
-use web_sys::{Document, Response, UrlSearchParams, Window};
+use web_sys::{Document, UrlSearchParams, Window};
 
+use super::place::fetch_text;
 use super::{mode_note, notice, open};
 use crate::mesa::{FakeServer, Table, fixture_name, is_uuid};
 
@@ -58,19 +56,11 @@ async fn start(
     let map = text("mapa".to_owned()).await.map_err(failed)?;
     let log = text(fixture.to_owned()).await.map_err(failed)?;
     let table = Table::open(&map, Mode::Pgr, &log).map_err(|e| failed(e.to_string()))?;
-    let fake = FakeServer::new(&map, Mode::Pgr, &log).map_err(failed)?;
+    let placings = text("por-peca".to_owned()).await.map_err(failed)?;
+    let fake = FakeServer::new(&map, Mode::Pgr, &log)
+        .and_then(|f| f.with_placings(&placings))
+        .map_err(failed)?;
     mode_note(doc, TEST_NOTE);
     open(win, doc, table, Rc::new(fake), None);
     Ok(())
-}
-
-async fn fetch_text(win: &Window, url: &str) -> Result<String, JsValue> {
-    let resp: Response = JsFuture::from(win.fetch_with_str(url)).await?.dyn_into()?;
-    if !resp.ok() {
-        return Err(JsValue::from_str(&format!("{url}: {}", resp.status())));
-    }
-    JsFuture::from(resp.text()?)
-        .await?
-        .as_string()
-        .ok_or_else(|| JsValue::from_str("resposta sem texto"))
 }
