@@ -693,6 +693,7 @@ impl Mesa {
         if !self.stage.begin(ts) {
             return;
         }
+        self.look_under();
         self.refresh_route();
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
@@ -1220,6 +1221,15 @@ impl Mesa {
         }
         let floor = matches!(self.armed, Some(Armed::Place | Armed::Reposition));
         self.stage.pick_at(at, floor)
+    }
+
+    /// O que está sob o ponteiro parado se procura de novo a cada quadro: a roda, a câmera e os eventos o mudam sem que ele
+    /// se mexa, e a moldura, a régua e a prévia têm de falar do que o clique acharia.
+    fn look_under(&mut self) {
+        if let Some(at) = self.stage.at_rest() {
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
+        }
     }
 
     /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.

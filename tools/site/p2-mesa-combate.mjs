@@ -950,7 +950,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // as duas portas do corredor abertas, com uma folha na frente da outra
     const page = await openStep(30);
     if (!page) return '';
-    return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, problem });
+    return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, clicked: async () => JSON.parse((await ev(page, STATE)).intencoes.at(-1) ?? 'null')?.muro, problem });
   }
 
   if (viewer === 'gestos') {

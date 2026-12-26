@@ -417,6 +417,12 @@ impl Stage {
         Some(At { shift, ..at })
     }
 
+    /// O ponteiro parado, no quadro que se vai desenhar: a câmera ou a cena podem ter mudado embaixo dele. Com as peças
+    /// andando, fica o que estava.
+    pub(super) fn at_rest(&self) -> Option<At> {
+        self.resting(self.shift).filter(|_| !self.moving())
+    }
+
     pub(super) fn zoom(&mut self, e: &WheelEvent) {
         self.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
         self.request();
@@ -473,6 +479,7 @@ impl Stage {
             return true;
         }
         d.moved = true;
+        self.last = Some(e.into());
         if self.taken.is_some() {
             self.drag = Some(d);
             let floor = self.floor_at(e.into());
@@ -532,6 +539,7 @@ impl Stage {
         self.drop_piece();
         self.drag = None;
         self.taken = None;
+        self.request();
     }
 
     /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
@@ -541,6 +549,7 @@ impl Stage {
         self.last = Some(e.into());
         self.drag = None;
         self.taken = None;
+        self.request();
         (!d.moved).then(|| e.button())
     }
 

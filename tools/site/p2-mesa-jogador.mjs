@@ -888,12 +888,14 @@ async function runPlayerPart(env, rel, ctx, viewer) {
 
   if (viewer === 'porta destacada') {
     // a porta secreta ainda fechada é muro para quem joga: nada a destaca
-    let { page } = await table(0, 44);
+    let { c, page, view } = await table(0, 44);
     if (!page) return '';
-    await checkNoLitWall({ page, kit: gestures, spots: [510, 530, 550, 570, 590].flatMap((y) => [[492, y], [500, y], [508, y]]), problem });
+    // com a peça escolhida, que é quando uma porta se destaca
+    await gestures.choose(page, view.pecas.find((p) => p.dono === 7).peca);
+    const covers = JSON.parse(c.replies[0].mapa.t).muros.findIndex((m) => m.de[0] === 500 && m.ate[0] === 500 && m.de[1] < 550 && m.ate[1] > 550);
+    await checkNoLitWall({ page, kit: gestures, spots: [510, 530, 550, 570, 590].flatMap((y) => [[492, y], [500, y], [508, y]]), wall: covers, problem });
     await page.send('Page.navigate', { url: 'about:blank' });
     // descoberta e aberta, com uma folha na frente da outra
-    let view;
     ({ page, view } = await table(1, 48, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
     if (!page) return '';
     await gestures.choose(page, view.pecas.find((p) => p.dono === 7).peca);
