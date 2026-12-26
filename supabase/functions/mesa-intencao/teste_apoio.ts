@@ -90,7 +90,7 @@ function jwtRest(papel: string, sub?: string): Promise<string> {
   return (sub ? j.setSubject(sub) : j).sign(SEGREDO);
 }
 
-const JWT_SERVICO: string = CHAVES?.servico ?? await jwtRest("service_role");
+export const JWT_SERVICO: string = CHAVES?.servico ?? await jwtRest("service_role");
 
 // ------------------------------------------------------------- PostgREST
 
