@@ -275,8 +275,9 @@ impl Table {
                 self.people.forget(piece);
                 self.forget_own(piece);
             }
-            // o servidor apaga a linha da peça cujo pôr se desfez: a que volta com o número não é ela
-            if let Some(piece) = self.unplaced(&e.kind) {
+            // o servidor apaga a linha da peça cujo pôr se desfez, e a devolve no refazer: a que a tela tem com o número
+            // pode ser de outra, até a lista ser lida de novo
+            if let Some(piece) = self.placing_turned(&e.kind) {
                 self.forget_own(piece);
             }
         }
