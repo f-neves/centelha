@@ -2975,7 +2975,7 @@ pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyErro
     Ok(b)
 }
 
-/// Quantos eventos um desfazer tira de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
+/// Quantos eventos um desfazer tira, ou um refazer devolve, de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
 const UNDO_EVENTS_MAX: usize = CLOSE_EVENTS_MAX;
 
 /// `next` é o começo da ação na porta que vem com a ordem de parar `stop`, da mesma peça, na mesma intenção.
@@ -3105,8 +3105,9 @@ fn extend(
 
 /// O Mestre refaz o evento `seq`, que tem de ser o último desfeito, enquanto nada novo aconteceu depois. `base` e `log` são
 /// os do [`undo`]. Volta também, dos desfeitos que vêm em seguida, o que é da mesma intenção: os `esbarrou` do fechamento do
-/// Tick, a ação da porta que a ordem de parar começou, e o esconder da peça posta já escondida. Devolve um `restaurado` por evento, do mais velho ao mais novo, e o
-/// estado refeito. Puro.
+/// Tick, a ação da porta que a ordem de parar começou, e o esconder da peça posta já escondida. Os `esbarrou` que passam do
+/// teto de um pedido voltam no seguinte. Devolve um `restaurado` por evento, do mais velho ao mais novo, e o estado refeito.
+/// Puro.
 ///
 /// Se o que se podia refazer pode estar no `base` ou antes, dá [`Refusal::OlderBase`]; com um evento comum depois dele, não há
 /// o que procurar mais atrás.
@@ -3139,7 +3140,7 @@ pub fn restore(
     let first = at(seq).ok_or(Refusal::BadHistory)?;
     let rest = undone.iter().rev().skip(1);
     let rest = rest.take_while(|&&n| at(n).is_some_and(|e| goes_with(first, e)));
-    let back = std::iter::once(&seq).chain(rest);
+    let back = std::iter::once(&seq).chain(rest).take(UNDO_EVENTS_MAX);
     let kinds = back.map(|&seq| EventKind::Restored { seq });
     extend(base, map, log, kinds)
 }
