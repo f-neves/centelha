@@ -1321,6 +1321,123 @@
           }
         }
       }
+    },
+    {
+      "nome": "improvisada-da-prova",
+      "pedido": {
+        "peca": 28,
+        "nome": "Peça da prova",
+        "pos": [
+          700,
+          900
+        ],
+        "direcao": [
+          1,
+          0
+        ],
+        "lado": 1,
+        "dono": "mestre",
+        "escondida": true,
+        "origem": {
+          "tipo": "improvisada",
+          "raciocinio": 3,
+          "prontidao": 2,
+          "destreza": 4
+        }
+      },
+      "resposta": {
+        "eventos": [
+          {
+            "v": 1,
+            "seq": 43,
+            "tipo": "colocada",
+            "peca": 28,
+            "corpo": {
+              "pos": [
+                700,
+                900
+              ],
+              "raio": 23,
+              "direcao": [
+                1,
+                0
+              ],
+              "de_pe": true,
+              "lado": 1,
+              "fah": 33,
+              "alcance": 68,
+              "altura": 170,
+              "apoio": "bipede",
+              "dono": "mestre",
+              "passos": {
+                "batalha": 300,
+                "arranque": 400,
+                "corrida": 700
+              },
+              "chaves": {
+                "iniciativa": 0,
+                "raciocinio": 3,
+                "prontidao": 2,
+                "destreza": 4,
+                "d6": 0
+              }
+            }
+          },
+          {
+            "v": 2,
+            "seq": 44,
+            "tipo": "escondida",
+            "peca": 28,
+            "marca": false
+          }
+        ],
+        "hash": "8ffea3e707975ec4",
+        "seq": 44,
+        "peca": {
+          "peca": 28,
+          "nome": "Peça da prova",
+          "origem": "improvisada",
+          "ficha": null,
+          "criatura": null,
+          "numeros": {
+            "v": 1,
+            "raciocinio": 3,
+            "prontidao": 2,
+            "destreza": 4,
+            "passos": {
+              "batalha": 300,
+              "arranque": 400,
+              "corrida": 700
+            },
+            "raio": 23,
+            "altura": 170,
+            "apoio": "bipede",
+            "fah": 33,
+            "alcance": 68,
+            "ataques": [
+              {
+                "nome": "Punhos",
+                "regua": [
+                  1,
+                  1,
+                  3
+                ],
+                "distancia": false,
+                "recarga": false,
+                "alcance": 68,
+                "teto": 3,
+                "projetil_rapido": false,
+                "no_espaco": false
+              }
+            ],
+            "avisos": [
+              {
+                "codigo": "altura_padrao"
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "lista": [
@@ -1699,6 +1816,50 @@
           }
         ],
         "avisos": []
+      }
+    },
+    {
+      "peca": 28,
+      "nome": "Peça da prova",
+      "origem": "improvisada",
+      "ficha": null,
+      "criatura": null,
+      "numeros": {
+        "v": 1,
+        "raciocinio": 3,
+        "prontidao": 2,
+        "destreza": 4,
+        "passos": {
+          "batalha": 300,
+          "arranque": 400,
+          "corrida": 700
+        },
+        "raio": 23,
+        "altura": 170,
+        "apoio": "bipede",
+        "fah": 33,
+        "alcance": 68,
+        "ataques": [
+          {
+            "nome": "Punhos",
+            "regua": [
+              1,
+              1,
+              3
+            ],
+            "distancia": false,
+            "recarga": false,
+            "alcance": 68,
+            "teto": 3,
+            "projetil_rapido": false,
+            "no_espaco": false
+          }
+        ],
+        "avisos": [
+          {
+            "codigo": "altura_padrao"
+          }
+        ]
       }
     }
   ]

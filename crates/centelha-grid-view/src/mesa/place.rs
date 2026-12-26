@@ -455,6 +455,28 @@ mod tests {
         }
     }
 
+    /// A improvisada de números não gravados não entra com um corpo inventado.
+    #[test]
+    fn the_fake_server_does_not_make_up_a_body() {
+        let f = FakeServer::new(&map(), Mode::Pgr, &log_through(4))
+            .unwrap()
+            .with_placings(RECORDED)
+            .unwrap();
+        let ask = |dexterity, n| {
+            let mut p = placing_of(&recorded()["respostas"][6]["pedido"]);
+            p.origin = Origin::Improvised {
+                wits: 3,
+                alertness: 2,
+                dexterity,
+            };
+            let body = p.request(9, Point::new(300, 380).unwrap());
+            serde_json::from_str::<Value>(&f.answer_placing(&body, &uid(n))).unwrap()
+        };
+        assert_eq!(ask(5, 1)["recusa"], "improvisada_sem_gravacao");
+        // a da prova da tela: a base que a prévia desenha é a que entra
+        assert_eq!(ask(4, 2)["eventos"][0]["corpo"]["raio"], MEDIUM_CM);
+    }
+
     /// A resposta gravada se lê como a de qualquer gesto, com a peça e os avisos em frase.
     #[test]
     fn the_answers_read_as_events_and_as_phrases() {

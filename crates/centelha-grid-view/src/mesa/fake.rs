@@ -65,7 +65,7 @@ impl FakeServer {
     }
 
     /// A resposta ao pedido de pôr uma peça, como a função a daria. A origem tem de estar no arquivo gravado: dele saem os
-    /// números, e do motor, se a peça entra ali. A improvisada de outros números entra com o corpo das fixtures da mesa.
+    /// números, e do motor, se a peça entra ali. A improvisada de números não gravados é recusada: aqui não se inventa um corpo.
     pub fn answer_placing(&self, request: &str, id: &str) -> String {
         if let Some((_, r)) = self.state.borrow().answered.iter().find(|(k, _)| k == id) {
             return r.clone();
@@ -92,10 +92,13 @@ impl FakeServer {
         let denied = known.iter().find(|r| r["recusa"].is_string());
         let out = match (done, denied) {
             (_, Some(no)) if vacant && ask["dono"].is_number() => (*no).clone(),
-            (Some(yes), _) => self.put(&ask, Some(yes), id),
+            (Some(yes), _) => self.put(&ask, yes, id),
             (None, Some(no)) => (*no).clone(),
             (None, None) => match ask["origem"]["tipo"].as_str() {
-                Some("improvisada") => self.put(&ask, None, id),
+                Some("improvisada") => refused(
+                    "improvisada_sem_gravacao",
+                    "o servidor de teste não tem o corpo destes números: grave-os em por-peca.json",
+                ),
                 Some("ficha") => refused("ficha_desconhecida", "a mesa não tem esta ficha"),
                 _ => refused("criatura_desconhecida", "o bestiário não tem esta criatura"),
             },
@@ -108,7 +111,7 @@ impl FakeServer {
     }
 
     /// Põe a peça pedida em `ask` pelo motor, com os números da resposta gravada `like`.
-    fn put(&self, ask: &Value, like: Option<&Value>, id: &str) -> Value {
+    fn put(&self, ask: &Value, like: &Value, id: &str) -> Value {
         let int = |v: &Value| v.as_i64().and_then(|n| i32::try_from(n).ok());
         let count = |v: &Value| v.as_u64().and_then(|n| u32::try_from(n).ok());
         let intent = || {
@@ -120,9 +123,7 @@ impl FakeServer {
                 hidden: ask["escondida"] == true,
             };
             let mut intent = place_intent(count(&ask["peca"])?, &new)?;
-            if let (Intent::Place { body, .. } | Intent::PlaceHidden { body, .. }, Some(like)) =
-                (&mut intent, like)
-            {
+            if let Intent::Place { body, .. } | Intent::PlaceHidden { body, .. } = &mut intent {
                 let old = wire::event_from_json(&like["eventos"][0].to_string()).ok()?;
                 let EventKind::Placed { body: numbers, .. } = old.kind else {
                     return None;
@@ -137,10 +138,7 @@ impl FakeServer {
         };
         let mut out: Value = serde_json::from_str(&self.run(&text, id)).unwrap_or_default();
         if out["eventos"].is_array() {
-            let mut piece = like.map_or_else(
-                || json!({ "peca": 0, "nome": "", "origem": "improvisada", "ficha": null, "criatura": null, "numeros": { "altura": 170, "avisos": [] } }),
-                |l| l["peca"].clone(),
-            );
+            let mut piece = like["peca"].clone();
             piece["peca"] = ask["peca"].clone();
             piece["nome"] = ask["nome"].clone();
             out["peca"] = piece;
