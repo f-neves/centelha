@@ -168,9 +168,9 @@ fn the_block_goes_at_once() {
     assert_eq!(seqs, [m + 1, m + 2, m + 3, m + 4]);
     assert_eq!(s.last(), m + 4);
     assert_eq!(project(&s.board, &s.map, Audience::Players, None), before);
-    // o seguinte desfaz o que veio antes do bloco
+    // o seguinte desfaz o que veio antes do bloco: a posta escondida, inteira
     let events = s.undo(0, n - 1, Some(n - 1));
-    assert_eq!(events.map(|e| targets(&e)), Ok(vec![n - 1]));
+    assert_eq!(events.map(|e| targets(&e)), Ok(vec![n - 1, n - 2]));
 }
 
 /// As recusas do pedido com `ate`, e a ordem delas.
@@ -220,6 +220,114 @@ fn the_refusals() {
     assert_eq!(ask(Role::Player(7), 1), Some(Refusal::MasterOnly));
     assert_eq!(ask(Role::Master, 1), Some(Refusal::NothingToUndo));
     assert_eq!(ask(Role::Master, 0), Some(Refusal::NothingToUndo));
+}
+
+/// Um lugar à vista do grupo.
+const IN_SIGHT: i32 = 500;
+
+/// Desfaz e diz o que saiu, com o lote que o grupo recebe.
+fn undone(s: &mut Story, from: u64, seq: u64) -> Result<(Vec<u64>, bool), Refusal> {
+    let seen = project(&s.board, &s.map, Audience::Players, None);
+    let events = s.undo(from, seq, None)?;
+    let (batch, _) = filter(Some(&seen), &s.board, &s.map, Audience::Players, &events);
+    Ok((targets(&events), batch.is_some()))
+}
+
+/// Pôr já escondida, à vista do grupo, e desfazer: a peça sai do mapa num pedido só, e o grupo não recebe nada.
+#[test]
+fn the_placed_hidden_leaves_at_once() {
+    let mut s = Story::new();
+    let before = s.board.clone();
+    let body = piece(IN_SIGHT, Owner::Master);
+    s.act(&Intent::PlaceHidden { piece: 3, body });
+    let n = s.last();
+    // o `ate`, do pôr ao esconder, dá o mesmo
+    let mut both = s.clone();
+    let asked = both.undo(0, n - 1, Some(n)).map(|e| targets(&e));
+    assert_eq!(asked, Ok(vec![n, n - 1]));
+    assert_eq!(undone(&mut s, 0, n), Ok((vec![n, n - 1], false)));
+    assert_eq!(both.board, s.board);
+    assert_eq!(s.board.pieces(), before.pieces());
+    assert_eq!(s.board.hidden(), before.hidden());
+    let view = |b: &Board| project(b, &s.map, Audience::Players, None);
+    assert_eq!(view(&s.board), view(&before));
+    // e o pôr sozinho não é o último
+    assert_eq!(s.undo(0, n - 1, None).err(), Some(Refusal::NotLast));
+}
+
+/// Com o base em qualquer lugar, o esconder nunca sai sem o pôr: ou saem os dois, ou se pede um base mais antigo.
+#[test]
+fn the_hiding_never_goes_without_the_placing() {
+    let mut s = Story::new();
+    let body = piece(IN_SIGHT, Owner::Master);
+    s.act(&Intent::PlaceHidden { piece: 3, body });
+    let n = s.last();
+    for from in 0..=n {
+        let got = undone(&mut s.clone(), from, n);
+        let want = if from <= n - 2 {
+            Ok((vec![n, n - 1], false))
+        } else {
+            Err(Refusal::OlderBase)
+        };
+        assert_eq!(got, want, "base {from}");
+    }
+}
+
+/// O que não é o par sai como sempre: esconder a peça que já estava no mapa volta a mostrá-la, também se outra peça foi
+/// posta logo antes, se o esconder deixa marca, ou se houve algo entre os dois.
+#[test]
+fn an_old_piece_hidden_comes_back() {
+    let hide = |piece, mark| Intent::Hide { piece, mark };
+    let body = || piece(IN_SIGHT, Owner::Master);
+    let with = |acts: &[Intent]| {
+        let mut s = Story::new();
+        acts.iter().for_each(|it| s.act(it));
+        let n = s.last();
+        (undone(&mut s, 0, n), n, s)
+    };
+    let put = Intent::Place {
+        piece: 3,
+        body: body(),
+    };
+    let turn = Intent::Face {
+        piece: 1,
+        facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+    };
+    let other = Intent::Place {
+        piece: 4,
+        body: piece(850, Owner::Master),
+    };
+    for acts in [
+        vec![put.clone(), turn, hide(3, false)],
+        vec![put.clone(), other, hide(3, false)],
+        vec![put.clone(), hide(3, true)],
+    ] {
+        let (got, n, s) = with(&acts);
+        assert_eq!(got, Ok((vec![n], true)), "{acts:?}");
+        assert!(!s.board.hidden().contains(3) && s.board.pieces().contains(3));
+    }
+    // com marca não é o par: vale também com o base logo antes
+    let mut s = Story::new();
+    s.act(&put);
+    s.act(&hide(3, true));
+    let n = s.last();
+    assert_eq!(undone(&mut s, n - 1, n), Ok((vec![n], true)));
+    // posta à vista e escondida logo depois, em dois gestos: o histórico é o mesmo da posta escondida, e saem os dois
+    let (got, n, s) = with(&[put, hide(3, false)]);
+    assert_eq!(got, Ok((vec![n, n - 1], false)));
+    assert!(!s.board.pieces().contains(3));
+    // o histórico de antes desta regra, só com o esconder desfeito: o pôr sai sozinho, e o já desfeito não volta a sair
+    let mut s = Story::new();
+    let kind = EventKind::Reverted { seq: 3 };
+    s.log.push(Event {
+        v: EVENT_VERSION,
+        seq: 4,
+        kind,
+    });
+    s.board = s.since(4).0;
+    assert!(!s.board.hidden().contains(2));
+    assert_eq!(s.clone().undo(0, 3, Some(2)).err(), Some(Refusal::NotLast));
+    assert_eq!(s.undo(0, 2, None).map(|e| targets(&e)), Ok(vec![2]));
 }
 
 /// Cabem 256, um fechamento do Tick inteiro. Um a mais é recusado sem desfazer nada, e aí o simples ainda vale.
@@ -329,7 +437,8 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
     /// Históricos sorteados, com desfeitos no meio e o base em qualquer lugar: o pedido com `ate` vale quando, e só quando,
-    /// os de um por um valem e só o primeiro muda o estado, e dá os mesmos eventos e o mesmo estado, hash inclusive.
+    /// os de um por um valem e só o primeiro muda o estado, e dá os mesmos eventos e o mesmo estado, hash inclusive. A 2,
+    /// posta escondida nos eventos 2 e 3, sai inteira.
     #[test]
     fn the_block_is_the_same_as_one_by_one(
         acts in prop::collection::vec((0..6_u8, 60..600_i32), 1..14),
@@ -359,11 +468,13 @@ proptest! {
             .collect();
         let until = if near { holds.last().map_or(until, |e| e.seq) } else { until };
         let from = from.min(s.last());
-        let tail: Vec<&Event> = holds.iter().copied().filter(|e| e.seq >= seq).collect();
-        let fits = tail.first().is_some_and(|e| e.seq == seq)
+        // pedir a `escondida` é pedir o par
+        let first = if seq == 3 && holds.iter().any(|e| e.seq == 3) { 2 } else { seq };
+        let tail: Vec<&Event> = holds.iter().copied().filter(|e| e.seq >= first).collect();
+        let fits = tail.first().is_some_and(|e| e.seq == first)
             && tail.last().is_some_and(|e| e.seq == until)
             && tail.iter().skip(1).all(|e| {
-                matches!(e.kind, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. })
+                (first, e.seq) == (2, 3) || matches!(e.kind, EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. })
             });
         let mut block = s.clone();
         let answer = block.undo(from, seq, Some(until));
@@ -371,12 +482,14 @@ proptest! {
         let into_base = s.log.iter().any(|e| {
             e.seq > from && matches!(e.kind, EventKind::Reverted { seq } if seq <= from)
         });
-        if into_base || (from > 0 && seq <= from) {
+        let cut = first < seq && from == 2 && holds.last().is_some_and(|e| e.seq == until);
+        if into_base || (from > 0 && seq <= from) || cut {
             prop_assert_eq!(answer, Err(Refusal::OlderBase));
         } else if fits {
             let mut single = s.clone();
             let mut events = Vec::new();
-            for e in tail.iter().rev() {
+            // o pôr sai com o esconder
+            for e in tail.iter().rev().filter(|e| e.seq != 2 || tail.len() == 1) {
                 match single.undo(0, e.seq, None) {
                     Ok(more) => events.extend(more),
                     Err(why) => prop_assert!(false, "{}", why),

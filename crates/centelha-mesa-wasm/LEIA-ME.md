@@ -34,7 +34,7 @@ As chamadas:
 |---|---|
 | `novo_combate(mapa_json, sistema)` | `{"hash","instantaneo"}` ou `{"recusa","frase"}` |
 | `intencao(instantaneo, mapa_json, papel, intencao_json)` | `{"eventos":[...],"hash","instantaneo"}` ou `{"recusa","frase"}` |
-| `desfazer(base, mapa_json, papel, eventos_json, intencao_json)` | `{"eventos":[desfeito],"hash","instantaneo"}` ou `{"recusa","frase"}` |
+| `desfazer(base, mapa_json, papel, eventos_json, intencao_json)` | `{"eventos":[desfeito ou restaurado],"hash","instantaneo"}` ou `{"recusa","frase"}` |
 | `refazer(base, mapa_json, eventos_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
 | `aplicar(instantaneo, mapa_json, evento_json)` | `{"hash","instantaneo"}` ou `{"erro","frase"}` |
 | `vista(instantaneo, mapa_json, audiencia, vista_anterior_json)` (ADR 0018) | `{"vista","hash_visao"}` ou `{"erro","frase"}` |
@@ -45,7 +45,7 @@ As chamadas:
 
 - O `instantaneo` e o `base` entram em bytes (`Uint8Array`); a resposta os devolve em base64 padrão.
 - O `papel` é `mestre` ou `jogador:N` e vem do banco, pela conta do JWT, nunca do corpo do pedido.
-- O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, com `"ate":seq` se são vários, como ela chega do navegador.
+- O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, com `"ate":seq` se são vários, ou a `{"v":1,"tipo":"restaurar","evento":seq}`, que refaz o último desfeito, como ela chega do navegador.
 - Os códigos de recusa e de erro estão no `CONTRACTS.md` (`board::wire`).
 - A `intencao_jogador` é a intenção do jogador como o navegador dele a manda: nos números de peça da audiência `jogadores`, que a `chave` do combate leva aos do motor, e com o `papel` `jogador:N` que o banco deu. Os eventos, o `hash` e o `instantaneo` são do servidor (gravar e `filtrar`); ao jogador vai só o `jogador`, byte a byte. Quando a falha é do servidor (o papel, a chave, o mapa, o instantâneo), o `jogador` traz `erro_do_servidor`, e o motivo de verdade fica no `recusa` de fora. O jogador pede mover, ordem, virar e porta; a declaração de ação dá `mestre_declara`.
 

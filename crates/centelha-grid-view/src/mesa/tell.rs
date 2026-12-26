@@ -326,6 +326,7 @@ mod tests {
             (users, false),
             (door, true),
             (EventKind::Reverted { seq: 3 }, true),
+            (EventKind::Restored { seq: 3 }, true),
             (EventKind::Removed { piece: 1 }, false),
         ] {
             assert_eq!(doors_changed(&k), changed, "{k:?}");

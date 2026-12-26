@@ -509,6 +509,8 @@ fn the_refusal_codes() {
         Refusal::NothingToUndo,
         Refusal::NotLast,
         Refusal::UndoUndo,
+        Refusal::NothingToRedo,
+        Refusal::NotLastUndone,
     ];
     for ph in phases {
         all.extend(
@@ -766,7 +768,7 @@ fn the_undo_by_intent() {
     assert_eq!(by(&snap, &other, "mestre", log, &undo(1)), "mapa_errado");
     assert_eq!(
         wire::undo_by_intent(&snap, MAP, "mestre", log, close),
-        r#"{"recusa":"nao_e_desfazer","frase":"a chamada desfazer pede a intenção desfazer"}"#
+        r#"{"recusa":"nao_e_desfazer","frase":"a chamada desfazer pede a intenção desfazer ou restaurar"}"#
     );
 }
 
@@ -888,6 +890,7 @@ fn the_round_trip_of_every_variant() {
         },
         EventKind::Removed { piece: 0 },
         EventKind::Reverted { seq: 0 },
+        EventKind::Restored { seq: 0 },
         EventKind::Moved {
             piece: 1,
             path: Vec::new(),
@@ -1016,6 +1019,7 @@ fn the_round_trip_of_every_variant() {
             seq: 0,
             until: None,
         },
+        Intent::Restore { seq: 0 },
         Intent::Show { piece: 5 },
         Intent::Unally { piece: 5 },
     ]);
@@ -1301,6 +1305,7 @@ fn what_the_player_may_ask() {
                 },
                 master,
             ),
+            (Intent::Restore { seq: 1 }, master),
         ]
     };
     let text = |i: &Intent| wire::intent_to_json(i).unwrap_or_else(|e| bad(&format!("{e}")));

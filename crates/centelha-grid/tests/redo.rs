@@ -1,6 +1,6 @@
 //! O refazer: devolve o que o Mestre acabou de desfazer. O que o jogador recebe não depende do que o grupo não vê.
 
-use centelha_grid::board::batch::filter;
+use centelha_grid::board::batch::{ViewBatch, filter};
 use centelha_grid::board::view::{Audience, View, project};
 use centelha_grid::board::{
     ApplyError, Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, history,
@@ -115,17 +115,20 @@ impl World {
         true
     }
 
-    /// Desfaz (ou refaz) o último gesto. Diz se ele é dos que só este mundo tem.
+    /// Desfaz (ou refaz) o último gesto, um pedido por vez até ele sair (ou voltar) inteiro. Diz se todos os que saíram são
+    /// só deste mundo: pôr à vista e esconder logo depois saem juntos.
     fn turn(&mut self, m: &Map, back: bool) -> Option<bool> {
-        let (from, to) = if back {
-            (&mut self.done, &mut self.undone)
-        } else {
-            (&mut self.undone, &mut self.done)
+        let take = |w: &mut Self| {
+            let (from, to) = if back {
+                (&mut w.done, &mut w.undone)
+            } else {
+                (&mut w.undone, &mut w.done)
+            };
+            let it = from.pop()?;
+            to.push(it.clone());
+            Some((it.seqs.len(), it.extra))
         };
-        let it = from.pop()?;
-        to.push(it.clone());
-        // um pedido por vez, até o gesto inteiro sair ou voltar
-        let mut left = it.seqs.len();
+        let (mut left, mut extra) = take(self)?;
         while left > 0 {
             let h = history(self.base.seq(), &self.log).unwrap_or_default();
             let list = if back { h.valid } else { h.undone };
@@ -137,12 +140,17 @@ impl World {
                 restore(ask.0, ask.1, ask.2, ask.3, ask.4)
             };
             let (events, board) = got.unwrap_or_else(|why| bad(&format!("{seq}: {why}")));
-            left -= events.len();
             self.board = board;
             self.send(m, &events);
+            while left < events.len() {
+                let more = take(self).unwrap_or_else(|| bad("mexeu em mais do que se fez"));
+                left += more.0;
+                extra &= more.1;
+            }
+            left -= events.len();
             self.log.extend(events);
         }
-        Some(it.extra)
+        Some(extra)
     }
 
     /// Desfaz ou refaz até passar por um gesto que os dois mundos têm.
@@ -159,7 +167,7 @@ impl World {
 type Pick = (u8, usize, i32, i32, u8);
 
 fn arb_pick() -> impl Strategy<Value = Pick> {
-    (0..26_u8, 0..6_usize, 30..970_i32, 30..970_i32, 0..12_u8)
+    (0..29_u8, 0..6_usize, 30..970_i32, 30..970_i32, 0..12_u8)
 }
 
 fn strike() -> Action {
@@ -258,6 +266,16 @@ fn intent_of(b: &Board, ids: &[u32], &(kind, k, x, y, n): &Pick) -> Intent {
             piece: id,
             facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
         },
+        23 => Intent::OffBeatMove {
+            piece: id,
+            route: vec![at, near],
+            expect: at,
+            area: n % 2 == 0,
+        },
+        26..=28 => Intent::PlaceHidden {
+            piece: [5, 6, id][usize::from(n) % 3],
+            body: piece(x, y, Owner::Master),
+        },
         _ => Intent::CloseTick,
     }
 }
@@ -285,7 +303,16 @@ fn worlds(m: &Map) -> (World, World) {
     put(&mut b, 12, piece(420, 700, Owner::Master), true);
     put(&mut b, 13, piece(800, 900, Owner::Master), false);
     put(&mut b, 14, piece(60, 50, Owner::Master), false);
-    let fresh = |b: World| World::new(b.board, m);
+    // o último gesto do começo não é pôr: esconder depois dele sai sozinho
+    let facing = Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));
+    let turn = Intent::Face { piece: 14, facing };
+    assert!(b.act(m, Role::Master, &turn, false));
+    // o começo não se desfaz, e nada dele conta como recebido
+    let fresh = |mut w: World| {
+        w.lots.clear();
+        w.done.clear();
+        w
+    };
     (fresh(a), fresh(b))
 }
 
@@ -542,6 +569,25 @@ fn the_door_comes_back_with_the_stop() {
     assert_eq!(s.state(), after);
 }
 
+/// A peça posta já escondida sai e volta inteira, cada vez num pedido só: o grupo não a vê em nenhum momento.
+#[test]
+fn the_placed_hidden_comes_back_hidden() {
+    let mut s = Story::new();
+    let body = piece(300, 250, Owner::Master);
+    s.act(&Intent::PlaceHidden { piece: 3, body });
+    let (n, after) = (s.last(), s.state());
+    let view = |s: &Story| project(&s.board, &s.map, Audience::Players, None);
+    let seen = view(&s);
+    for _ in 0..2 {
+        assert_eq!(s.undo(n), Ok(vec![n, n - 1]));
+        assert_eq!(view(&s), seen);
+        assert_eq!(s.redo(n), Err(Refusal::NotLastUndone));
+        assert_eq!(s.redo(n - 1), Ok(vec![n - 1, n]));
+        assert_eq!(view(&s), seen);
+        assert_eq!(s.state(), after);
+    }
+}
+
 /// O fechamento mais cheio, de 256 eventos, volta inteiro num pedido só, e cabe nos 1.100 por intenção do banco.
 #[test]
 fn the_fullest_tick_comes_back_at_once() {
@@ -604,6 +650,49 @@ fn the_refusals() {
     assert_eq!(s.redo(3), Err(Refusal::BadHistory));
 }
 
+/// O histórico em que o desfeito ou o restaurado não mira o topo da pilha dele não casa.
+#[test]
+fn the_history_only_turns_the_top() {
+    let mut s = Story::new();
+    s.step(350);
+    s.step(400);
+    let turned = |kinds: &[EventKind]| {
+        let mut log = s.log.clone();
+        for kind in kinds {
+            let (seq, kind) = (log.len() as u64 + 1, kind.clone());
+            log.push(Event { v: 1, seq, kind });
+        }
+        history(0, &log)
+    };
+    let (gone, back) = (
+        |seq| EventKind::Reverted { seq },
+        |seq| EventKind::Restored { seq },
+    );
+    assert_eq!(turned(&[gone(3)]), Err(ApplyError::Mismatch));
+    assert_eq!(
+        turned(&[gone(4), gone(3), back(4)]),
+        Err(ApplyError::Mismatch)
+    );
+    let both = turned(&[gone(4), gone(3), back(3)]).unwrap_or_default();
+    assert_eq!((both.valid, both.undone), (vec![1, 2, 3], vec![4]));
+}
+
+/// O refazer do que o grupo vê manda a vista inteira, como o desfazer, e o do que não muda a vista não manda nada.
+#[test]
+fn the_redo_sends_the_whole_view() {
+    let mut s = Story::new();
+    for (piece, to, told) in [(1, p(350, 450), true), (2, p(800, 800), false)] {
+        s.act(&Intent::Reposition { piece, to });
+        let n = s.last();
+        assert_eq!(s.undo(n), Ok(vec![n]));
+        let seen = project(&s.board, &s.map, Audience::Players, None);
+        assert_eq!(s.redo(n), Ok(vec![n]));
+        let events = s.log.last().cloned().into_iter().collect::<Vec<_>>();
+        let (lot, view) = filter(Some(&seen), &s.board, &s.map, Audience::Players, &events);
+        assert_eq!(lot, told.then_some(ViewBatch::Whole(view)));
+    }
+}
+
 /// Pela chamada `desfazer`: a leitura estrita, a resposta e as recusas.
 #[test]
 fn the_wire() {
@@ -652,6 +741,16 @@ fn the_wire() {
     }
 }
 
+/// O esconder sem marca logo depois de pôr a mesma peça à vista, em dois gestos: no histórico é o par da posta escondida.
+fn hides_the_new(w: &World, it: &Intent) -> bool {
+    let last = history(w.base.seq(), &w.log)
+        .unwrap_or_default()
+        .valid
+        .pop();
+    let put = w.log.iter().find(|e| Some(e.seq) == last).map(|e| &e.kind);
+    matches!((put, it), (Some(EventKind::Placed { piece, .. }), Intent::Hide { piece: who, mark: false }) if piece == who)
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4000))]
 
@@ -668,7 +767,12 @@ proptest! {
         for (shared, only, what, back, again) in &steps {
             // o gesto só do segundo mundo: fica se o grupo não o nota
             if what % 2 == 0 {
-                let it = intent_of(&b.board, &[11, 12, 13, 14], only);
+                let mut only = *only;
+                // as peças 5 e 6 são dos dois mundos
+                if only.0 >= 26 {
+                    only.0 = 11;
+                }
+                let it = intent_of(&b.board, &[11, 12, 13, 14], &only);
                 let own = matches!(it, Intent::Door { wall: 6, .. })
                     || !matches!(it, Intent::Door { .. } | Intent::CloseTick);
                 let mut trial = b.clone();
@@ -685,6 +789,9 @@ proptest! {
                     Some(_) if shared.4 == 0 => Role::Player(7),
                     _ => Role::Master,
                 };
+                if hides_the_new(&a, &it) {
+                    continue;
+                }
                 let (mut x, mut y) = (a.clone(), b.clone());
                 let ok = (x.act(&m, role, &it, false), y.act(&m, role, &it, false));
                 // o que o escondido muda na ida (barra, corta, aparece) tem prova própria

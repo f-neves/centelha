@@ -1093,7 +1093,7 @@ pub(crate) mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 53);
+        assert_eq!(checked, 55);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
@@ -1192,7 +1192,8 @@ pub(crate) mod tests {
         assert_eq!(t(hide_intent(3, true)), fixture("22"));
         assert_eq!(t(show_intent(3)), fixture("24"));
         assert_eq!(t(hide_intent(3, false)), fixture("25"));
-        assert_eq!(t(undo_intent(17)), fixture("31"));
+        assert_eq!(t(show_intent(4)), fixture("31"));
+        assert_eq!(t(undo_intent(62)), fixture("78"));
         assert_eq!(t(ally_intent(4, true)), fixture("32"));
         assert_eq!(t(ally_intent(4, false)), fixture("34"));
         assert_eq!(t(ally_intent(1, true)), fixture("36"));
@@ -1663,6 +1664,34 @@ pub(crate) mod tests {
             t.undo_preview(),
             (format!("Desfaz o evento {seq}: {what}"), true)
         );
+        // o que foi refeito por fora volta a ser o último que vale, e a tela lê os eventos
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(77)).unwrap();
+        let (seq, hash) = (t.last_valid().unwrap(), t.board().pieces().clone());
+        t.take(&t.preview(&undo_intent(seq)).unwrap()).unwrap();
+        let back = t.preview(&Intent::Restore { seq: seq - 1 }).unwrap();
+        assert_eq!(
+            event_line(&back[0].kind),
+            format!("Refeito o evento {}.", seq - 1)
+        );
+        t.take(&back).unwrap();
+        assert_eq!((t.last_valid(), t.board().pieces()), (Some(seq), &hash));
+        assert!(t.hidden(9));
+        assert_eq!(t.replayed_hash(), Some(t.hash_text()));
+        // a peça posta escondida: a tela pede o esconder, e o pôr sai junto
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(77)).unwrap();
+        let seq = t.last_valid().unwrap();
+        assert_eq!(
+            t.undo_preview(),
+            (
+                format!("Desfaz o evento {seq} e o de antes: a peça 9 sai do mapa."),
+                true
+            )
+        );
+        let ask = t.undo_ask(seq);
+        assert_eq!(ask, undo_intent(seq));
+        t.take(&t.preview(&ask).unwrap()).unwrap();
+        assert!(t.piece(9).is_none());
+        assert_eq!(t.last_valid(), Some(seq - 2));
         assert_eq!(
             Table::open(&map(), Mode::Pgr, "[]").unwrap().undo_preview(),
             ("Nada a desfazer.".to_owned(), false)

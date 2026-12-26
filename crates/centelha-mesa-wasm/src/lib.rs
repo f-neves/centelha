@@ -7,8 +7,8 @@
 //! fixtures de `crates/centelha-grid/tests/fixtures/mesa/` passam pelo WebAssembly no Node e no Deno
 //! (`tools/mesa/fixtures.mjs`).
 //!
-//! O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, como ela chega do navegador, e não o
-//! `seq` como número (o `u64` viraria `BigInt`): é o `undo_by_intent` do motor.
+//! O `desfazer` recebe a intenção `{"v":1,"tipo":"desfazer","evento":seq}`, ou a `restaurar` com o mesmo campo, como ela
+//! chega do navegador, e não o `seq` como número (o `u64` viraria `BigInt`): é o `undo_by_intent` do motor.
 //!
 //! `cargo xtask mesa` monta o WebAssembly, a cola e os tipos em `target/mesa/pkg/`, fora do `dist/` do site, com
 //! teto próprio (`tools/ci/tetos-mesa.json`). Quem carrega chama `initSync({ module: bytes })` da cola e depois as
