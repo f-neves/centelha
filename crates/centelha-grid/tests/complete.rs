@@ -1339,6 +1339,87 @@ proptest! {
 /// O arredondamento: o passo dos dois não é o mesmo, e a parada cai em instantes vizinhos.
 const NEAR: i32 = 1;
 
+/// A porta que no segundo mundo já estava aberta, porque o Mestre a abriu fora da vista: a peça chega a ela e não gasta a
+/// ação. Só isso muda no que o grupo vê, e os Ticks contam o mesmo.
+#[test]
+fn the_door_already_open_tells_the_same_as_the_ticks() {
+    let arrive = |opened: bool, ticks: bool| {
+        let mut f = Fight::new(&[(1, mine(300, 450))]);
+        if opened {
+            let (piece, wall, action) = (None, 6, DoorAction::Open);
+            f.go(&Intent::Door {
+                piece,
+                wall,
+                action,
+            });
+        }
+        let path = [(300, 150), (270, 140)];
+        f.order(1, using(6, DoorUse::Open, &path));
+        let before = f.view();
+        if ticks {
+            for _ in 0..8 {
+                f.go(&Intent::CloseTick);
+            }
+        } else {
+            let events = f.go(&Intent::Complete { piece: 1 });
+            let turned = !completed(&events[0].kind).3.doors.is_empty();
+            assert_eq!(turned, !opened);
+        }
+        assert_eq!(f.door(6), Some(DoorState::Open));
+        let after = wire::view_to_json(&f.view()).unwrap_or_else(|e| bad(&format!("{e}")));
+        let acted = after.contains(r#""agiu":true"#);
+        let rest = after.replace(r#""agiu":true"#, r#""agiu":false"#);
+        (before, acted, rest)
+    };
+    for ticks in [false, true] {
+        let (a, b) = (arrive(false, ticks), arrive(true, ticks));
+        assert_eq!((a.1, b.1), (true, false), "{ticks}");
+        assert_eq!((&a.0, &a.2), (&b.0, &b.2), "{ticks}");
+    }
+}
+
+/// A escondida no vão segura a porta que a peça do Mestre fecha: num mundo a porta se fecha, e no outro fica aberta. O grupo
+/// vê a porta, e o completar conta o mesmo que o fechamento do Tick.
+#[test]
+fn the_hidden_in_the_gap_holds_the_door_as_in_the_tick() {
+    let shut = |hidden: bool, tick: bool| {
+        let mut f = Fight::new(&[(1, mine(300, 450)), (3, foe(560, 450))]);
+        let (piece, wall, action) = (None, 1, DoorAction::Open);
+        f.go(&Intent::Door {
+            piece,
+            wall,
+            action,
+        });
+        f.order(3, using(1, DoorUse::Slam, &[]));
+        // entra no vão depois de a ação começar
+        if hidden {
+            let (piece, body) = (11, foe(500, 450));
+            f.go(&Intent::PlaceHidden { piece, body });
+        }
+        let before = f.view();
+        let events = if tick {
+            f.go(&Intent::CloseTick)
+        } else {
+            f.go(&Intent::Complete { piece: 3 })
+        };
+        let sent = lot(&f, &before, &events).is_some_and(|l| l.contains("portas"));
+        (f.door(1), f.view().doors, sent)
+    };
+    for tick in [false, true] {
+        let (a, b) = (shut(false, tick), shut(true, tick));
+        assert_eq!((a.0, a.2), (Some(DoorState::Closed), true), "{tick}");
+        assert_eq!((b.0, b.2), (Some(DoorState::Open), false), "{tick}");
+    }
+    assert_eq!(shut(false, false), shut(false, true));
+    assert_eq!(shut(true, false), shut(true, true));
+}
+
+/// O lote do grupo pelos eventos, desde a vista `before`.
+fn lot(f: &Fight, before: &View, events: &[Event]) -> Option<String> {
+    let (lot, _) = filter(Some(before), &f.board, &f.map, Audience::Players, events);
+    lot.map(|b| wire::batch_to_json(&b).unwrap_or_else(|e| bad(&format!("{e}"))))
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(2000))]
 
@@ -1390,16 +1471,16 @@ proptest! {
                 let ok = (x.act(&m, Role::Master, &it, false), y.act(&m, Role::Master, &it, false));
                 if matches!(it, Intent::Complete { .. }) {
                     prop_assert_eq!(ok.0, ok.1);
+                    // onde a peça parou, as portas que ela mudou e como todas ficaram
                     let shape = |w: &World| {
                         let n = w.done.last().map_or(0, |d| d.seqs.len());
-                        let e = &w.log[w.log.len() - n];
-                        let (_, to, _, more) = completed(&e.kind);
-                        (to, more.doors.clone())
+                        let to = completed(&w.log[w.log.len() - n].kind);
+                        let (to, turned) = (to.1, to.3.doors.clone());
+                        (to, turned, [1, 2, 6].map(|d| w.board.doors().get(d).map(|d| d.state)))
                     };
-                    // a peça que anda também pode chegar a ver o que só o segundo mundo tem atrás do muro: alguém, ou a
-                    // porta 6 que o Mestre mexeu; e o aliado a mais dá vista ao grupo
-                    let door = |w: &World| w.board.doors().get(6).map(|d| d.state);
-                    let found = y.view.pieces.iter().any(|q| q.piece > 10) || door(&x) != door(&y)
+                    // a peça que anda também pode chegar a ver quem só o segundo mundo tem atrás do muro; e o aliado a mais
+                    // dá vista ao grupo
+                    let found = y.view.pieces.iter().any(|q| q.piece > 10)
                         || y.board.allies().iter().any(|q| *q.0 > 10);
                     if ok.0 && !found && shape(&x) == shape(&y) {
                         prop_assert_eq!(&x.lots, &y.lots);
