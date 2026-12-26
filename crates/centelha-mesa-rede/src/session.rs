@@ -94,13 +94,23 @@ impl<T: Transport, S: SessionStorage> Session<T, S> {
         &self.combat
     }
 
+    /// A rede voltou: a renovação que falhou por falta dela pode sair já.
+    pub fn network_back(&self) {
+        self.auth.network_back();
+    }
+
     /// O token de acesso de agora (a sessão guardada, renovada se estiver perto de vencer).
     ///
     /// # Errors
     ///
     /// Sem sessão, ou sem rede para renová-la: a frase.
     pub async fn token(&self) -> Result<String, String> {
-        match self.auth.session(&self.client, (self.now)()).await {
+        let mut got = self.auth.session(&self.client, (self.now)()).await;
+        // outro pedido ou outra aba renovou primeiro: vale a sessão guardada agora, sem gastar outro token de renovação
+        if matches!(got, Err(NoSession::Discarded | NoSession::Refused)) {
+            got = self.auth.session(&self.client, (self.now)()).await;
+        }
+        match got {
             Ok(s) => s
                 .access_token()
                 .map(str::to_owned)

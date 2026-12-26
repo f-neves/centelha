@@ -195,8 +195,10 @@ impl<H: Host> Wire<H> {
 
     /// Entrega o que aconteceu à regra e faz o que ela manda.
     pub fn dispatch(self: &Rc<Self>, input: Input) {
-        if input == Input::Start {
-            self.watch();
+        match input {
+            Input::Start => self.watch(),
+            Input::Online => self.host.session().network_back(),
+            _ => {}
         }
         let closed = self.host.closed();
         let outs = {
