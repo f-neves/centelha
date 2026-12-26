@@ -253,7 +253,8 @@ export function installFakeMesa(fakeAuth) {
     const m = session && ownedBy(session);
     if (!m || entry.query.mesa_id !== `eq.${MESA_ID}`) return { status: 200, json: [] };
     m.sheetReads += 1;
-    if (m.sheetsDown) return { status: 503, json: { message: 'p2: sem as fichas' } };
+    // o que não é uma lista não abre, e o navegador não escreve um erro de rede no console
+    if (m.sheetsDown) return { status: 200, json: { message: 'p2: sem as fichas' } };
     const sheet = (i, nome, dono, vaga) => ({ id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, nome, dono_id: dono, status: 'aprovado', vaga, raca: 'humano' });
     return { status: 200, json: [...m.people.map(([nome], i) => sheet(i, `Ficha de ${nome}`, account(m, i), null)), sheet(99, '', '00000000-0000-4000-8000-0000000000ff', 'Arqueiro')] };
   }, FIRST);

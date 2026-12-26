@@ -726,8 +726,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 1))) return '';
     await step(page, 27, async () => { await mark(true); await press(page, 'mesa-esconder'); });
     await step(page, 28, () => press(page, 'mesa-mostrar'));
-    await step(page, 29, () => place(page, { side: 0, owner: 7, hidden: true }, [300, 380]));
-    await step(page, 30, () => place(page, { side: 1, owner: null, hidden: true }, [300, 380]));
+    await viaText(page, 29);
+    await viaText(page, 30);
     if ((await ev(page, STATE)).desfazivel !== 17) problem('passo 30: o Desfazer não desfaria o 17');
     if (!(await choose(page, 4))) return '';
     await step(page, 31, () => press(page, 'mesa-mostrar'));
@@ -1184,10 +1184,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // e dá um esbarrão só, nela; a anotação da 8 leva também o texto que tentaria virar HTML
     await press(page, 'mesa-anotar');
     await back(page);
-    await place(page, { side: 1, owner: null, hidden: true }, [350, 255]);
+    await place(page, { side: 1, owner: null, hidden: true }, [350, 260]);
     await settle(page);
     await away(page);
-    if (!(await ev(page, STATE)).pecas.some((p) => p.id === 8 && p.pos[0] === 350 && p.pos[1] === 255)) { problem('a peça 8 não entrou em (350, 255)'); return ''; }
+    if (!(await ev(page, STATE)).pecas.some((p) => p.id === 8 && p.pos[0] === 350 && p.pos[1] === 260)) { problem('a peça 8 não entrou em (350, 260)'); return ''; }
     if (!(await choose(page, 8))) return '';
     await press(page, 'mesa-anotar');
     await noteIs(page, 'a peça 8', { aberto: true, texto: '', titulo: 'Anotação da peça 8 (só você lê)' });
@@ -1203,7 +1203,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     rows = (await logRows(page)).slice(-4);
     const wantTick = [
       { t: 'Tick 2 fechado: 2 peça(s) andaram.', porCausa: false, aviso: false },
-      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (372, 300).', porCausa: true, aviso: false },
+      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (380, 300).', porCausa: true, aviso: false },
       { t: `Aviso: a peça 1 esbarrou em Peça 8 · escondida: ${eight}`, porCausa: false, aviso: true },
       { t: 'Segue com a ordem: peça 1.', porCausa: false, aviso: false },
     ];
@@ -1213,13 +1213,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await ev(page, "(() => { const l = document.getElementById('mesa-registro'); const a = l.getBoundingClientRect(); const b = [...l.children].at(-1).getBoundingClientRect(); return b.top >= a.top - 1 && b.bottom <= a.bottom + 1; })()"))) problem('o aviso não está à vista no registro');
     await marked(page, 'o destaque do Tick', [1, 8]);
     // o Desfazer: a consequência e de onde ela veio
-    if (s.previaDesfazer !== 'Desfaz o evento 33: A peça 1 esbarrou na peça 8 e parou em (372, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
+    if (s.previaDesfazer !== 'Desfaz o evento 33: A peça 1 esbarrou na peça 8 e parou em (380, 300). Ele veio por causa do evento 32, que se desfaz depois.') problem(`a prévia do Desfazer: ${JSON.stringify(s.previaDesfazer)}`);
     const { hash } = s;
     await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'desfazer', evento: 32 }))})`);
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
-    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (372, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (380, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
     for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31 e o de antes: a peça 8 sai do mapa.']]) {
       await press(page, 'mesa-desfazer');
