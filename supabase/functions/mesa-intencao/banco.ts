@@ -139,6 +139,7 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_intencao: a.intencao,
         ...daGravacao(a),
       }),
+    imagensOrfas: (limite) => rpc<string[]>("grid_imagens_orfas", { p_limite: limite }),
     carregarParaPor: (combate, usuario, intencao, ficha) =>
       rpc<CargaParaPor | null>("grid_carregar_para_por", {
         p_combate: combate,

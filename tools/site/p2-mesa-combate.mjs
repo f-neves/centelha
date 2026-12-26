@@ -53,6 +53,9 @@
 //                   tela pelo canal, uma vez cada; o 503 repete o pedido com o mesmo id, a recusa do motor, o 401
 //                   (a frase, nada muda) e a resposta que se perde (o mesmo id devolve os mesmos eventos); duas
 //                   respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou;
+//   rede desfazer de outra tela
+//                   do passo 76: a peça posta já escondida (77) e o desfazer dela (78) chegam de outra tela, com os dois
+//                   `desfeito`, e a peça sai do mapa;
 //   rede sem canal  a plataforma sem a partição do dia recusa duas entradas: o aviso discreto "sem tempo real", o
 //                   pulso traz o evento de outra tela, e a décima volta tenta o canal de novo e entra (os relógios
 //                   da página andam 150 vezes mais depressa só nesta entrada);
@@ -135,7 +138,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'declarar', 'passos 51 a 59', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -285,7 +288,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!at || at[0] < 4 || at[1] < 4 || at[0] > box.w - 4 || at[1] > box.h - 4) return null;
     return { x: box.x + at[0], y: box.y + at[1] };
   };
-  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return ev(page, STATE); };
+  const hover = async (page, at, modifiers = 0) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y, modifiers }); await frame(page); return ev(page, STATE); };
   const tap = async (page, at, modifiers = 0) => {
     await hover(page, at);
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
@@ -911,7 +914,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 3))) return '';
     if ((await hints()) !== 1) problem(`a dica do caminho apareceu ${await hints()} vezes`);
     const free = (await ev(page, STATE)).intencoes.length;
-    await tap(page, await at(850, 200), 8);
+    // com Shift, a prévia é a do ponto de passagem; sem, a do clique que fecha
+    const first = await at(850, 200);
+    for (const [shift, want] of [[8, true], [0, false]]) {
+      const seen = (await hover(page, first, shift)).previa;
+      if (!seen?.ok || seen.texto.startsWith('Ponto de passagem: até aqui, ') !== want) problem(`a prévia ${shift ? 'com' : 'sem'} Shift: ${JSON.stringify(seen)}`);
+    }
+    await tap(page, first, 8);
     await tap(page, await at(850, 420), 8);
     await tap(page, await at(600, 420), 8);
     let stops = await passes();
@@ -946,6 +955,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.passagens.length || (await marks()) !== '' || s.escolhida !== 3) problem(`depois de andar, sobrou ${JSON.stringify(s.passagens)}`);
     // sem ponto nenhum, Esc solta a peça, e soltar com pontos os leva junto
     await away(page);
+    await tap(page, await at(850, 420), 8);
+    // armar Reposicionar apaga o caminho, e o painel deixa de contar os pontos
+    if (!(await label()).endsWith('Caminho com 1 ponto de passagem.')) problem(`antes de Reposicionar, o painel diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-reposicionar');
+    if ((await passes()).length || (await label()).includes('Caminho com')) problem(`com Reposicionar armado, o painel diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-reposicionar');
     await tap(page, await at(850, 420), 8);
     await press(page, 'mesa-soltar');
     s = await ev(page, STATE);
@@ -1532,7 +1547,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -1685,6 +1700,23 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `${mock.calls.length} chamadas, evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede desfazer de outra tela') {
+    const page = await openNet(76);
+    if (!page) return '';
+    const before = await ev(page, STATE);
+    const nine = (s) => s.pecas.find((p) => p.id === 9);
+    const placed = await arrives(page, 77, 'a peça posta escondida (passo 77)');
+    if (!nine(placed)?.escondida) problem('passo 77: a peça 9 não chegou escondida');
+    if (STEPS[78].resposta.eventos.map((e) => e.tipo).join() !== 'desfeito,desfeito') problem('passo 78: a fixture não traz os dois `desfeito`');
+    const s = await arrives(page, 78, 'o desfazer da peça posta escondida (passo 78)');
+    if (nine(s)) problem('passo 78: a peça 9 ainda está no mapa');
+    if (s.pecas.length !== before.pecas.length || s.desfazivel !== before.desfazivel) problem(`passo 78: ${s.pecas.length} peças e o Desfazer no ${s.desfazivel}, e antes eram ${before.pecas.length} e o ${before.desfazivel}`);
+    if (mock.calls.length) problem(`a tela que não pediu nada chamou a função ${mock.calls.length} vezes`);
+    if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
+    await away(page);
+    return `evento ${s.seq}, hash ${s.hash}`;
   }
 
   if (viewer === 'rede anotação') {

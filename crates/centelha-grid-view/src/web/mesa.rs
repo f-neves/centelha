@@ -477,6 +477,13 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
                 with(|a| a.cancel());
             }
         });
+        for (name, on) in [("keydown", true), ("keyup", false)] {
+            listen(t, name, true, move |e: web_sys::KeyboardEvent| {
+                if e.key() == "Shift" {
+                    with(|a| a.stage.set_shift(on));
+                }
+            });
+        }
     }
     let ro = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
         with(|a| {
@@ -694,6 +701,7 @@ impl Mesa {
                 })
             }
             _ => match (&self.stage.route, self.stage.selected_id()) {
+                (Some(route), Some(_)) if self.stage.shift => Some(way::tell(route)),
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
                     .map(|i| self.table.tell(&i, route.cost)),
                 // a porta ou a janela sob o ponteiro
@@ -702,7 +710,7 @@ impl Mesa {
                     .wall
                     .filter(|&w| self.table.board().doors().get(w).is_some())
                     .map(|w| {
-                        let intent = self.door(w, self.stage.hurry);
+                        let intent = self.door(w, fresh && self.stage.shift);
                         let (mut text, fits) = self.table.tell(&intent, None);
                         if fits && fresh {
                             text.push_str(shift_hint(&intent));
@@ -1339,12 +1347,17 @@ impl Mesa {
                 }
                 let route = self
                     .stage
-                    .route_by_way(i, g)
+                    .route_by_way(i, g, true)
                     .map(|r| r.points)
                     .unwrap_or_default();
                 let Some(intent) = floor_intent(&self.table, id, &route, false) else {
                     return;
                 };
+                if !way::fits(&intent) {
+                    self.say(way::TOO_LONG.to_owned());
+                    self.refresh_panels();
+                    return;
+                }
                 // fora da luta, a peça vai ao destino quando a intenção sai; volta se vier a recusa
                 let moved = match (&intent, self.stage.scene.pieces.get(i)) {
                     (Intent::Move { route, .. }, Some(p)) => {

@@ -4,7 +4,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use centelha_supabase::{CombatsApi, SharedCombatsApi, TableCombat};
+use centelha_supabase::{CombatsApi, SharedCombat, SharedCombatsApi, TableCombat};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
@@ -42,8 +42,17 @@ impl DomPage {
 
 impl Page for DomPage {
     fn html(&self, html: &str) {
-        if let Some(e) = self.doc.get_element_by_id(ids::LIST) {
-            e.set_inner_html(html);
+        let Some(e) = self.doc.get_element_by_id(ids::LIST) else {
+            return;
+        };
+        // a lista nova troca os elementos: quem estava no link de um combate continua nele
+        let link = self.doc.active_element().filter(|a| a.tag_name() == "A");
+        let link = link
+            .and_then(|a| a.closest("[data-combate]").ok().flatten())
+            .and_then(|row| row.get_attribute("data-combate"));
+        e.set_inner_html(html);
+        if let Some(id) = link {
+            self.focus_link(&id);
         }
     }
 
@@ -255,8 +264,9 @@ pub async fn montar<A: CombatsApi + 'static>(
     }
 }
 
-/// Monta a lista do grupo (a aba Grupo). Sem o bloco na página, não faz nada.
-pub async fn montar_grupo<A: SharedCombatsApi>(
+/// Monta a lista do grupo (a aba Grupo) e a lê de novo a cada volta à página: o Mestre mostra um combate enquanto o jogador
+/// está noutra aba. Sem o bloco na página, não faz nada.
+pub async fn montar_grupo<A: SharedCombatsApi + 'static>(
     doc: &Document,
     base: &str,
     table_id: &str,
@@ -265,9 +275,34 @@ pub async fn montar_grupo<A: SharedCombatsApi>(
     let (Some(window), Some(_)) = (web_sys::window(), doc.get_element_by_id(ids::LIST)) else {
         return;
     };
-    let page = DomPage {
-        window,
+    let page = Rc::new(DomPage {
+        window: window.clone(),
         doc: doc.clone(),
+    });
+    let rows: Rc<RefCell<Option<Vec<SharedCombat>>>> = Rc::default();
+    // a volta à aba avisa duas vezes (a página à vista e a janela com o foco), e uma leitura basta
+    let busy = Rc::new(Cell::new(true));
+    let again = {
+        let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
+        let (api, base, table_id) = (Rc::clone(&api), base.to_owned(), table_id.to_owned());
+        move || {
+            if page.doc.hidden() || busy.replace(true) {
+                return;
+            }
+            let (page, rows, busy) = (Rc::clone(&page), Rc::clone(&rows), Rc::clone(&busy));
+            let (api, base, table_id) = (Rc::clone(&api), base.clone(), table_id.clone());
+            spawn_local(async move {
+                let shown = rows.take();
+                let got = show_shared(&*page, &*api, &base, &table_id, shown).await;
+                *rows.borrow_mut() = got;
+                busy.set(false);
+            });
+        }
     };
-    show_shared(&page, &*api, base, table_id).await;
+    let back = again.clone();
+    listen(doc, "visibilitychange", move |_| back());
+    listen(&window, "focus", move |_| again());
+    let got = show_shared(&*page, &*api, base, table_id, None).await;
+    *rows.borrow_mut() = got;
+    busy.set(false);
 }
