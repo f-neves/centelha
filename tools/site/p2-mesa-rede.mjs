@@ -342,7 +342,8 @@ export function installFakeMesa(fakeAuth) {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
     m.ownReads += 1;
-    if (m.ownFaults > 0) { m.ownFaults -= 1; return { status: 500, json: { message: 'p2' } }; }
+    // não é uma lista: a tela a recusa como a falha, sem o navegador escrever um erro de carregamento no console
+    if (m.ownFaults > 0) { m.ownFaults -= 1; return { status: 200, json: { message: 'p2' } }; }
     const undone = new Set(m.log.map((t) => JSON.parse(t)).filter((e) => e.tipo === 'desfeito').map((e) => e.evento));
     return { status: 200, raw: pgJson(m.own.filter((o) => !undone.has(o.seq)).map((o) => o.row)), type: 'application/json' };
   }, FIRST);
