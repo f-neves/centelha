@@ -211,17 +211,17 @@ impl Table {
             .unwrap_or_default()
     }
 
-    /// Os eventos que entraram mudam as linhas do banco: uma peça posta ganha a dela, e o desfazer do pôr a apaga. O refazer,
-    /// quando o motor o tiver, devolve a linha e também conta aqui. Tirar a peça não mexe na linha.
+    /// Os eventos que entraram mudam as linhas do banco: uma peça posta ganha a dela, o desfazer do pôr a apaga, e o
+    /// refazer a devolve. Tirar a peça não mexe na linha.
     pub fn own_changed(&self, fresh: &[Event]) -> bool {
-        fresh
-            .iter()
-            .any(|e| matches!(e.kind, EventKind::Placed { .. }) || self.unplaced(&e.kind).is_some())
+        fresh.iter().any(|e| {
+            matches!(e.kind, EventKind::Placed { .. }) || self.placing_turned(&e.kind).is_some()
+        })
     }
 
-    /// A peça cujo pôr este evento desfez.
-    pub(super) fn unplaced(&self, k: &EventKind) -> Option<u32> {
-        let EventKind::Reverted { seq } = *k else {
+    /// A peça cujo pôr este evento desfez ou refez.
+    pub(super) fn placing_turned(&self, k: &EventKind) -> Option<u32> {
+        let (EventKind::Reverted { seq } | EventKind::Restored { seq }) = *k else {
             return None;
         };
         match self.at(seq)?.1.kind {
@@ -517,6 +517,16 @@ mod tests {
         assert!(t.piece(piece).is_some());
         assert_eq!(t.label(piece), "Peça 2");
         assert!(t.sheet_lines(piece).is_empty());
+        // refazer o tirar não mexe na linha; refazer o pôr a devolve, e a lista se lê de novo
+        for asks in [false, true] {
+            let undone = history(0, t.log()).unwrap().undone;
+            let redo = Intent::Restore {
+                seq: *undone.last().unwrap(),
+            };
+            assert_eq!(go(&mut t, &redo), asks);
+        }
+        assert!(t.piece(piece).is_some());
+        assert_eq!(t.label(piece), "Peça 2");
     }
 
     /// O nome do Mestre vem antes; o que o grupo vê fica ao lado, no rótulo inteiro, só quando é outro.

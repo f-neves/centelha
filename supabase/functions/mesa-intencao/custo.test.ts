@@ -78,6 +78,8 @@ interface Pior {
   base: { instantaneo: string; seq: number; hash: string };
   /** O mesmo estado, depois de uma intenção `virar` do Mestre numa peça do grupo, e os eventos dela. */
   depois: { instantaneo: string; seq: number; hash: string; eventos: Evento[] };
+  /** Com ele, o base mais novo é o do próprio estado, sem evento depois: a função desce ao `base`. */
+  baseNoFim?: boolean;
   /** A vista que o servidor guardou para cada um dos dois estados. */
   vista: string;
   vistaDepois: string;
@@ -145,8 +147,8 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
     anexarPeca: () => Promise.reject(new Error("não")),
     carregarJogador: () => Promise.reject(new Error("não")),
     anexarDoJogador: () => Promise.reject(new Error("não")),
-    historico: () =>
-      Promise.resolve({
+    historico: (_combate, desde) =>
+      Promise.resolve(p.baseNoFim && desde === null ? { base: estado, eventos: [], bases: [estado.seq, p.base.seq] } : {
         base: { seq: p.base.seq, hash: p.base.hash, instantaneo: p.base.instantaneo },
         eventos: p.depois.eventos,
         bases: [p.base.seq],
@@ -198,14 +200,16 @@ async function medir(
  * a posição de cada uma e o que mais mudou). Monta pelas intenções do próprio motor: a iniciativa de todas, uma
  * ordem `ir` por peça, e o estado fica pronto para o `fechar_tick`.
  */
-let _tick: { instantaneo: string; seq: number; hash: string; vista: string } | null = null;
+let _tick: { instantaneo: string; seq: number; hash: string; vista: string; eventos: Evento[] } | null = null;
 function tickPior(p: Pior) {
   if (_tick) return _tick;
   let instantaneo = deBase64(p.base.instantaneo);
   let seq = p.base.seq;
   let hash = p.base.hash;
+  const eventos: Evento[] = [];
   const aplica = (texto: string) => {
     const r = resposta(motor.intencao(instantaneo, p.mapa, "mestre", texto));
+    eventos.push(...r.eventos);
     instantaneo = deBase64(r.instantaneo);
     seq += r.eventos.length;
     hash = r.hash;
@@ -227,7 +231,7 @@ function tickPior(p: Pior) {
     }));
   }
   const v = JSON.parse(motor.vista(instantaneo, p.mapa, "jogadores", "", CHAVE));
-  return (_tick = { instantaneo: paraBase64(instantaneo), seq, hash, vista: JSON.stringify(v.vista) });
+  return (_tick = { instantaneo: paraBase64(instantaneo), seq, hash, vista: JSON.stringify(v.vista), eventos });
 }
 
 Deno.test("o custo do maior evento, o fechamento do Tick com 1.024 peças andando, cabe no teto de 600 ms", async () => {
@@ -238,6 +242,40 @@ Deno.test("o custo do maior evento, o fechamento do Tick com 1.024 peças andand
   assert(eventos !== undefined && eventos.some((e) => e.tipo === "tick"), "o Tick fechou");
   console.log(`o evento do Tick tem ${JSON.stringify(eventos).length} bytes`);
   assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});
+
+/**
+ * O refazer nos piores históricos, com as 1.024 peças. Ele relê tudo desde o base, e o base sai com o evento desfeito:
+ * sobra o do Tick anterior, ou o de 10.000 eventos atrás.
+ */
+Deno.test("o refazer do Mestre no pior histórico cabe no teto de 600 ms", async () => {
+  const p = pior();
+  const t = tickPior(p);
+  const tick = resposta(motor.intencao(deBase64(t.instantaneo), p.mapa, "mestre", '{"v":1,"tipo":"fechar_tick"}')).eventos;
+  assertEquals(tick.map((e) => e.tipo), ["tick"]);
+  const desfeito = (seq: number, evento: number): Evento => ({ v: 1, seq, tipo: "desfeito", evento });
+
+  // 1. O Tick em que todas andam, fechado e desfeito 40 vezes: nenhum deixa base, e a lista leva os 40.
+  const ticks = [...t.eventos];
+  for (let s = t.seq + 1; s < t.seq + 80; s += 2) ticks.push({ ...tick[0], seq: s }, desfeito(s + 1, s));
+  // 2. Os 10.000 gestos de fora da luta, até o base seguinte, que o desfazer do último grava: a função desce um.
+  const gestos: Evento[] = Array.from({ length: PADRAO.baseACada - 1 }, (_, k) => (
+    { ...p.depois.eventos[0], seq: p.base.seq + 1 + k, peca: k % 512, direcao: (k >> 9) % 2 ? [1, 0] : [0, 1] }
+  ));
+  const fim = gestos.at(-1)!.seq;
+  gestos.push(desfeito(fim + 1, fim));
+
+  for (const [nome, eventos, baseNoFim] of [["40 Ticks desfeitos", ticks, false], ["10.000 gestos", gestos, true]] as const) {
+    const r = JSON.parse(motor.refazer(deBase64(p.base.instantaneo), p.mapa, JSON.stringify(eventos)));
+    const estado = { instantaneo: r.instantaneo as string, seq: eventos.at(-1)!.seq, hash: r.hash as string };
+    const v = JSON.parse(motor.vista(deBase64(estado.instantaneo), p.mapa, "jogadores", "", CHAVE));
+    const alvo = eventos.at(-1)!.evento as number;
+    const m = await medir(`refazer depois de ${nome}`, { ...p, depois: { ...estado, eventos }, baseNoFim }, estado,
+      JSON.stringify(v.vista), JSON.stringify({ v: 1, tipo: "restaurar", evento: alvo }));
+    assertEquals((m.ultima.corpo as { eventos?: Evento[] }).eventos, [{ v: 1, seq: estado.seq + 1, tipo: "restaurado", evento: alvo }]);
+    assert(m.gravado.at(-1)!.lote !== null, "o grupo vê a mudança: a vista inteira vai");
+    assert(m.mediana <= TETO_MS, `a mediana de ${m.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+  }
 });
 
 /**

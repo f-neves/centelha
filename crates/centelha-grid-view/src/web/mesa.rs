@@ -693,6 +693,7 @@ impl Mesa {
         if !self.stage.begin(ts) {
             return;
         }
+        self.look_under();
         self.refresh_route();
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
@@ -1222,6 +1223,15 @@ impl Mesa {
         self.stage.pick_at(at, floor)
     }
 
+    /// O que está sob o ponteiro parado se procura de novo a cada quadro: a roda, a câmera e os eventos o mudam sem que ele
+    /// se mexa, e a moldura, a régua e a prévia têm de falar do que o clique acharia.
+    fn look_under(&mut self) {
+        if let Some(at) = self.stage.at_rest() {
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
+        }
+    }
+
     /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.
     fn turn_shift(&mut self, on: bool) {
         let Some(at) = self.stage.resting(on) else {
@@ -1483,7 +1493,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1521,6 +1531,8 @@ impl Mesa {
             self.stage.way_json(),
             self.free,
             opt(self.stage.carried().map(|id| id.to_string())),
+            opt(self.stage.wall.map(|w| w.to_string())),
+            self.stage.lit_json(),
         )
     }
 }

@@ -415,6 +415,7 @@ impl Player {
                 trails: Vec::new(),
             });
         }
+        self.look_under();
         self.refresh_route();
         self.stage.draw(&[]);
         self.place_marks();
@@ -518,6 +519,15 @@ impl Player {
             return Some(Hit::Wall(w));
         }
         self.stage.pick_at(at, true)
+    }
+
+    /// O que está sob o ponteiro parado se procura de novo a cada quadro: a roda, a câmera e os eventos o mudam sem que ele
+    /// se mexa, e a moldura, a régua e a prévia têm de falar do que o clique acharia.
+    fn look_under(&mut self) {
+        if let Some(at) = self.stage.at_rest() {
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
+        }
     }
 
     /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.
@@ -831,7 +841,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{},\"passagens\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"destaque\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -861,6 +871,7 @@ impl Player {
                 |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", json_quoted(t))
             ),
             self.stage.way_json(),
+            self.stage.lit_json(),
         )
     }
 }

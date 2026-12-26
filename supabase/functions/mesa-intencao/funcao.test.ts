@@ -169,10 +169,10 @@ Deno.test("o desfazer desce do base mais novo ao mais antigo (base_antiga)", asy
   }
 });
 
-/** O texto é a intenção `desfazer` (pelo `tipo`, como a função decide a chamada)? */
-function eDesfazer(texto: string): boolean {
+/** O texto é a intenção `desfazer` ou a `restaurar` (pelo `tipo`, como a função decide a chamada)? */
+function eDaVolta(texto: string): boolean {
   try {
-    return JSON.parse(texto)?.tipo === "desfazer";
+    return ["desfazer", "restaurar"].includes(JSON.parse(texto)?.tipo);
   } catch {
     return false;
   }
@@ -185,8 +185,8 @@ async function recusas(a: Ambiente, combate: string, chamada: string, desfazer: 
   for (const e of Deno.readDirSync(dir)) {
     const d = lerFixture(`recusas/${e.name}`);
     if (d.chamada !== chamada || d.intencao_texto === undefined) continue;
-    // A função manda a intenção `desfazer` para o `desfazer` do motor e as outras para o `intencao`.
-    if (eDesfazer(d.intencao_texto) !== desfazer) continue;
+    // A função manda as intenções `desfazer` e `restaurar` para o `desfazer` do motor e as outras para o `intencao`.
+    if (eDaVolta(d.intencao_texto) !== desfazer) continue;
     const texto = d.intencao_texto + " ".repeat(d.espacos_no_fim ?? 0);
     let resp: { status: number; corpo: any };
     if (d.papel === "mestre") {
@@ -688,13 +688,13 @@ Deno.test("os tetos do estado: instantâneo, mapa e lista do histórico acima do
 
 Deno.test("o teto do histórico conta bytes, não letras (o desfazer e o refazer)", dentro, async () => {
   const real = criarDeps().nucleo.banco;
-  // Um evento a mais, com 100 letras de 2 bytes: a lista ganha 100 bytes a mais do que letras.
-  const NOTA = { v: 1, seq: 999999, tipo: "nota", nota: "é".repeat(100) };
+  // Um evento a mais, na frente (o último diz até onde o histórico vai), com 100 letras de 2 bytes: a lista ganha 100 bytes a mais do que letras.
+  const NOTA = { v: 1, seq: 1, tipo: "nota", nota: "é".repeat(100) };
   const banco: Banco = {
     ...real,
     historico: async (c, b) => {
       const h = await real.historico(c, b);
-      return h && { ...h, eventos: [...h.eventos, NOTA] };
+      return h && { ...h, eventos: [NOTA, ...h.eventos] };
     },
   };
   /** O tamanho em letras da lista que o banco acima entrega para o base mais novo. */
