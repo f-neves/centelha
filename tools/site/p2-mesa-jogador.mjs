@@ -824,11 +824,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const card = await seekPiece(page, ally.peca);
     const moved = (await hover(page, card, 8)).previa;
     const press16 = async (type, modifiers) => { await page.send('Input.dispatchKeyEvent', { type, key: 'Shift', code: 'ShiftLeft', windowsVirtualKeyCode: 16, modifiers }); await frame(page); return state(page); };
-    if ((await hover(page, card)).sob !== ally.peca) problem('sem Shift, o cartão da aliada não está sob o ponteiro');
+    // sem Shift, no cartão, a prévia é a do caminho até o último ponto posto
+    const bare = await hover(page, card);
+    if (bare.sob !== ally.peca) problem('sem Shift, o cartão da aliada não está sob o ponteiro');
     const down = await press16('keyDown', 8);
     if (down.sob !== null || !moved || JSON.stringify(down.previa) !== JSON.stringify(moved)) problem(`Shift com o ponteiro parado: ${JSON.stringify([down.sob, down.previa, moved])}`);
     const up = await press16('keyUp', 0);
-    if (up.sob !== ally.peca || up.previa) problem(`Shift solto com o ponteiro parado: ${JSON.stringify([up.sob, up.previa])}`);
+    if (up.sob !== ally.peca || JSON.stringify(up.previa) !== JSON.stringify(bare.previa)) problem(`Shift solto com o ponteiro parado: ${JSON.stringify([up.sob, up.previa, bare.previa])}`);
     await shift(await spot(page, `tela(${ally.pos})`));
     if ((await state(page)).passagens.length !== 3) problem(`o ponto sobre a aliada não entrou: ${JSON.stringify([(await state(page)).passagens, await said(page)])}`);
     await key('Escape', 27);
