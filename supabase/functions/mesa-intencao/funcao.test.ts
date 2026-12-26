@@ -169,10 +169,10 @@ Deno.test("o desfazer desce do base mais novo ao mais antigo (base_antiga)", asy
   }
 });
 
-/** O texto é a intenção `desfazer` (pelo `tipo`, como a função decide a chamada)? */
-function eDesfazer(texto: string): boolean {
+/** O texto é a intenção `desfazer` ou a `restaurar` (pelo `tipo`, como a função decide a chamada)? */
+function eDaVolta(texto: string): boolean {
   try {
-    return JSON.parse(texto)?.tipo === "desfazer";
+    return ["desfazer", "restaurar"].includes(JSON.parse(texto)?.tipo);
   } catch {
     return false;
   }
@@ -185,8 +185,8 @@ async function recusas(a: Ambiente, combate: string, chamada: string, desfazer: 
   for (const e of Deno.readDirSync(dir)) {
     const d = lerFixture(`recusas/${e.name}`);
     if (d.chamada !== chamada || d.intencao_texto === undefined) continue;
-    // A função manda a intenção `desfazer` para o `desfazer` do motor e as outras para o `intencao`.
-    if (eDesfazer(d.intencao_texto) !== desfazer) continue;
+    // A função manda as intenções `desfazer` e `restaurar` para o `desfazer` do motor e as outras para o `intencao`.
+    if (eDaVolta(d.intencao_texto) !== desfazer) continue;
     const texto = d.intencao_texto + " ".repeat(d.espacos_no_fim ?? 0);
     let resp: { status: number; corpo: any };
     if (d.papel === "mestre") {
