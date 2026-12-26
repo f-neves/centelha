@@ -44,6 +44,8 @@
 //                   comum manda uma jogada só, por todos; a dica aparece uma vez; e o mesmo pelo teclado;
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: pôr, anotar,
 //                   andar com pontos de passagem, o modo livre, as portas, a Iniciativa, o Tick, desfazer e declarar;
+//   porta destacada
+//                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique;
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
@@ -143,6 +145,7 @@ import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
+import { checkLitDoors } from './p2-porta-destacada.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -162,7 +165,7 @@ import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleir
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -934,6 +937,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${sent?.rota.length} pontos na jogada`;
   }
   // ------------------------------------------------------------ os gestos inteiros, como os usa quem conduz a página publicada
+  if (viewer === 'porta destacada') {
+    // as duas portas do corredor abertas, com uma folha na frente da outra
+    const page = await openStep(30);
+    if (!page) return '';
+    return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, problem });
+  }
+
   if (viewer === 'gestos') {
     const page = await openStep(4);
     if (!page) return '';

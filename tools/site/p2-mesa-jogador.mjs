@@ -28,6 +28,9 @@
 //                   último; a dica cabe numa linha e não move o tabuleiro; e o mesmo pelo teclado, só com a peça própria;
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: andar, abrir a
 //                   porta, virar, a ordem com pontos de passagem, seguir, ir de encontro, parar e fechar depressa;
+//   porta destacada
+//                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique, e a porta
+//                   secreta que quem joga não conhece nunca a leva;
 //   encerrado       o Mestre encerra o combate: o aviso, e nenhum gesto vale; reabre, e valem de novo; o último lote chega depois
 //                   do aviso, e a tela o busca antes de se fechar; o aviso que se perde: a recusa leva a tela a conferir; e
 //                   quem abre depois já o vê encerrado;
@@ -41,9 +44,10 @@ import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 import { playerGestures } from './gestos-do-tabuleiro.mjs';
+import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'encerrado', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'porta destacada', 'encerrado', 'respostas', 'canário'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -844,6 +848,18 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const typed = (await wait(() => c.plays.length === 2)) ? JSON.parse(c.plays[1].body) : null;
     if (typed?.ordem?.tipo !== 'caminho' || typed.ordem.pontos[0].join() !== s.passagens[0]?.join() || typed.ordem.pontos.length < 2) problem(`fechar pelo teclado mandou ${c.plays[1]?.body}`);
     return `${route.length} pontos na ordem`;
+  }
+
+  if (viewer === 'porta destacada') {
+    // a porta secreta ainda fechada é muro para quem joga: nada a destaca
+    let { page } = await table(0, 44);
+    if (!page) return '';
+    await checkNoLitWall({ page, kit: gestures, spots: [510, 530, 550, 570, 590].flatMap((y) => [[492, y], [500, y], [508, y]]), problem });
+    await page.send('Page.navigate', { url: 'about:blank' });
+    // descoberta e aberta, com uma folha na frente da outra
+    ({ page } = await table(1, 48));
+    if (!page) return '';
+    return checkLitDoors({ page, kit: gestures, canvas: 'jogador-tela', a: 1, b: 2, problem });
   }
 
   if (viewer === 'gestos') {
