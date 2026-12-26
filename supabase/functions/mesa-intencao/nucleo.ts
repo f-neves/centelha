@@ -7,9 +7,9 @@
 //   2. a repetição da rede (o mesmo identificador) volta com os eventos já
 //      gravados, sem passar pelo motor;
 //   3. corta os tamanhos antes de tocar no motor;
-//   4. chama o motor (`intencao`, ou `desfazer` pelo base mais novo, descendo
-//      até o mais antigo enquanto o motor responde `base_antiga`; `refazer`
-//      quando o instantâneo gravado não serve);
+//   4. chama o motor (`intencao`; a `desfazer`, para a intenção de desfazer e a de
+//      restaurar, pelo base mais novo, descendo até o mais antigo enquanto o motor
+//      responde `base_antiga`; `refazer` quando o instantâneo gravado não serve);
 //   5. projeta para os jogadores (`filtrar`, ADR 0018) sobre o estado novo, com a
 //      vista que o banco guardou, e refaz o mapa deles se uma secreta pode ter sido
 //      revelada; falha da projeção recusa tudo, sem gravar;
@@ -380,8 +380,9 @@ async function tentar(
   if (demais !== null) return erro(413, demais);
 
   let resposta: RespostaMotor;
-  if (ehDesfazer(p.texto)) {
-    const r = await desfazer(deps, p.combate, carga, papel, p.texto);
+  const volta = tipoDaVolta(p.texto);
+  if (volta !== null) {
+    const r = await peloHistorico(deps, p.combate, carga, papel, p.texto, volta);
     if ("status" in r) return r;
     resposta = r.resposta;
   } else {
@@ -435,26 +436,31 @@ export async function pedirAoMotor(
   return "status" in refeito ? refeito : pedir(refeito.instantaneo);
 }
 
-/** O texto é a intenção `desfazer`? (A leitura de verdade, estrita, é do motor.) */
-function ehDesfazer(texto: string): boolean {
+/** A intenção que o motor responde pelo histórico: `desfazer`, ou `restaurar`, que refaz o último desfeito. */
+type Volta = "desfazer" | "restaurar";
+
+/** Qual das duas o texto é, ou nulo. (A leitura de verdade, estrita, é do motor.) */
+function tipoDaVolta(texto: string): Volta | null {
   try {
     const j = JSON.parse(texto);
-    return typeof j === "object" && j !== null && j.tipo === "desfazer";
+    const tipo = typeof j === "object" && j !== null ? j.tipo : null;
+    return tipo === "desfazer" || tipo === "restaurar" ? tipo : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
 /**
- * O desfazer parte do base mais novo e desce até o mais antigo: o motor
- * responde `base_antiga` quando o último evento que vale está no base ou antes.
+ * O desfazer e o restaurar partem do base mais novo e descem até o mais antigo: o motor
+ * responde `base_antiga` quando o evento que ele procura está no base ou antes.
  */
-async function desfazer(
+async function peloHistorico(
   deps: Deps,
   combate: string,
   carga: Carga,
   papel: string,
   texto: string,
+  volta: Volta,
 ): Promise<{ resposta: RespostaMotor } | Resposta> {
   const { banco, motor, config } = deps;
   let base: number | null = null; // o mais novo
@@ -471,7 +477,7 @@ async function desfazer(
         status: 200,
         corpo: {
           recusa: "historico_longo",
-          frase: "A lista dos eventos desde o último ponto de volta ficou grande demais para desfazer.",
+          frase: `A lista dos eventos desde o último ponto de volta ficou grande demais para ${volta === "desfazer" ? "desfazer" : "refazer"}.`,
         },
       };
     }
