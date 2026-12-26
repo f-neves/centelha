@@ -1022,7 +1022,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
   if (viewer === 'modo livre') {
     const page = await openStep(14);
     if (!page) return '';
-    const mouse = (type, at, buttons) => page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
+    // o movimento com o botão apertado leva o botão: sem ele, o navegador não dá ao tabuleiro o ponteiro que saiu dele
+    const mouse = (type, at, buttons) => page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: type === 'mouseMoved' && !buttons ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1 });
     const at = async (x, y) => (await point(page, `centelhaMesa.tela(${x}, ${y})`)) ?? (problem(`o ponto (${x}, ${y}) está fora da tela`), { x: 2, y: 2 });
     const seal = () => ev(page, "(() => { const e = document.getElementById('mesa-livre-selo'); return [document.getElementById('mesa-livre').getAttribute('aria-pressed'), document.getElementById('mesa-palco').hasAttribute('data-livre'), e.textContent, e.getBoundingClientRect().height > 0]; })()");
     const box = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()");
