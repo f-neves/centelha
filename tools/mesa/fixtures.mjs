@@ -85,6 +85,8 @@ function play(dir) {
     `[${events.slice(from + 1, to + 1).flat().map((e) => JSON.stringify(e)).join(',')}]`;
   const steps = list(dir);
   if (steps.length === 0) fail(`nenhum passo em ${dir}/`);
+  // o novo combate diz o mapa, quando não é o `mapa.json`
+  const map = read('', JSON.parse(read(dir, steps[0])).mapa ?? 'mapa.json');
   for (const [n, name] of steps.entries()) {
     if (!name.startsWith(String(n).padStart(2, '0'))) fail(`${dir}/${name}: fora da ordem`);
     const file = `${dir}/${name}`;
@@ -114,6 +116,9 @@ function play(dir) {
       case 'aplicar':
         got = mesa.aplicar(snapshots[step.instantaneo_passo], map, JSON.stringify(step.evento));
         break;
+      case 'vista':
+        got = mesa.vista(now, map, step.audiencia, '', step.chave);
+        break;
       default:
         fail(`${file}: chamada desconhecida ${step.chamada}`);
     }
@@ -127,6 +132,9 @@ function play(dir) {
 const { snapshots, events, log } = play('cenario');
 // a partida curta em que completar revela a secreta
 play('cenario-completar');
+// as duas que só diferem numa porta que o grupo não vê
+play('cenario-porta-fechada');
+play('cenario-porta-aberta');
 
 // As recusas.
 for (const name of list('recusas')) {
