@@ -201,9 +201,15 @@ impl Table {
         self.board.clock().piece(id).is_some()
     }
 
-    /// O número da peça nova: um depois do maior.
+    /// O número da peça nova: um depois do maior que o combate já teve. O da peça tirada não volta: o banco apagaria o nome,
+    /// a anotação e a aparência dela, e o desfazer a traria sem nada disso.
     pub fn next_number(&self) -> u32 {
-        self.ids().last().map_or(1, |&n| n.saturating_add(1))
+        let placed = self.log.iter().filter_map(|e| match e.kind {
+            EventKind::Placed { piece, .. } => Some(piece),
+            _ => None,
+        });
+        let last = placed.chain(self.ids().last().copied()).max();
+        last.map_or(1, |n| n.saturating_add(1))
     }
 
     /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` refaz o estado pelo histórico (o motor
@@ -1641,7 +1647,42 @@ pub(crate) mod tests {
         t.take(&events).unwrap();
         assert_eq!(t.replayed_hash(), Some(hash));
         assert!(t.piece(3).is_none());
-        assert_eq!(t.next_number(), 3);
+        // o número da peça tirada não se repete
+        assert_eq!(t.next_number(), 4);
+    }
+
+    /// Pôr a 4 e tirar: a próxima é a 5. Desfeitos os gestos, a 4 volta, e a próxima continua sem repetir.
+    #[test]
+    fn the_number_of_a_removed_piece_is_not_given_again() {
+        let log = log_through(4);
+        let mut t = Table::open(&map(), Mode::Pgr, &log).unwrap();
+        let go = |t: &mut Table, i: &Intent| {
+            let events = t.preview(i).unwrap();
+            t.take(&events).unwrap();
+        };
+        let piece = |x| NewPiece {
+            at: Point::new(x, 650).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        assert_eq!(t.next_number(), 4);
+        go(&mut t, &place_intent(4, &piece(700)).unwrap());
+        let put = t.last_valid().unwrap();
+        go(&mut t, &remove_intent(4));
+        let off = t.last_valid().unwrap();
+        assert!(t.piece(4).is_none());
+        assert_eq!(t.next_number(), 5);
+        go(&mut t, &place_intent(5, &piece(900)).unwrap());
+        let five = t.last_valid().unwrap();
+        go(&mut t, &undo_intent(five));
+        assert_eq!(t.next_number(), 6);
+        go(&mut t, &undo_intent(off));
+        assert!(t.piece(4).is_some() && t.piece(5).is_none());
+        assert_eq!(t.next_number(), 6);
+        go(&mut t, &undo_intent(put));
+        assert!(t.piece(4).is_none());
+        assert_eq!(t.next_number(), 6);
     }
 
     /// A peça nova do combate vazio é a 1, e a do combate com peças, a seguinte à maior.
