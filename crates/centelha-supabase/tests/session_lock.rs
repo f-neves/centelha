@@ -14,7 +14,7 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
     Auth, Client, Config, Error, Lock, MemoryStorage, NoSession, RENEW_MS, Request, Response,
-    SessionStorage, StoredSession, Transport,
+    SessionStorage, SignOutError, StoredSession, Transport,
 };
 use serde_json::{Value, json};
 
@@ -118,7 +118,11 @@ fn site(locks: bool, secs: i64) -> Site {
 }
 
 fn store(storage: &Shared, refresh_token: &str, secs: i64) {
-    let session = json!({"access_token": "velho", "refresh_token": refresh_token, "expires_at": NOW / 1000 + secs, "token_type": "bearer", "user": {"id": "u1"}});
+    store_of(storage, "u1", refresh_token, secs);
+}
+
+fn store_of(storage: &Shared, user: &str, refresh_token: &str, secs: i64) {
+    let session = json!({"access_token": "velho", "refresh_token": refresh_token, "expires_at": NOW / 1000 + secs, "token_type": "bearer", "user": {"id": user}});
     storage.set(KEY, &session.to_string());
 }
 
@@ -219,5 +223,45 @@ fn a_turn_that_never_comes_spends_nothing() {
     // na margem dos 90 segundos, a sessão de agora ainda vale
     store(&s.storage, "r1", 60);
     assert_eq!(one(&s), r("r1"));
+    // menos a que venceu durante a espera
+    store(&s.storage, "r1", 5);
+    assert_eq!(one(&s), Err(NoSession::Unreachable));
+    assert!(s.asked.borrow().is_empty());
+}
+
+/// Espera a vez com a sessão de `u1`; enquanto isso, outra aba guarda a de `u2` e solta a vez.
+fn another_account_comes_in<T>(s: &Site, waiting: impl Future<Output = T>) -> T {
+    s.taken.set(true);
+    let mut f = pin!(waiting);
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(f.as_mut().poll(&mut cx).is_pending());
+    store_of(&s.storage, "u2", "r7", 3_600);
+    s.taken.set(false);
+    for _ in 0..1_000 {
+        if let Poll::Ready(v) = f.as_mut().poll(&mut cx) {
+            return v;
+        }
+    }
+    panic!("a aba ficou pendurada");
+}
+
+#[test]
+fn the_session_of_another_account_is_not_taken() {
+    let s = site(true, -10);
+    let got = another_account_comes_in(&s, tab(&s));
+    assert_eq!(got, Err(NoSession::Discarded));
+    assert!(s.storage.get(KEY).unwrap().contains("r7"));
+    assert!(s.asked.borrow().is_empty());
+
+    // nem para sair: a de `u2` continua no servidor e aqui
+    let s = site(true, -10);
+    let client = Client::new(
+        Config::new("https://abcd.exemplo.invalid", "anon-de-teste"),
+        &s,
+    );
+    let auth = Auth::new(s.storage.clone());
+    let got = another_account_comes_in(&s, auth.sign_out(&client, NOW));
+    assert_eq!(got, Err(SignOutError::Session(NoSession::Discarded)));
+    assert!(s.storage.get(KEY).unwrap().contains("r7"));
     assert!(s.asked.borrow().is_empty());
 }

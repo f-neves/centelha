@@ -578,7 +578,8 @@ pub enum NoSession {
     /// A rede ou o servidor falharam e o token de acesso já tinha vencido (a
     /// sessão ficou guardada, para tentar de novo).
     Unreachable,
-    /// A sessão guardada mudou durante a renovação (outra aba); a renovada foi descartada.
+    /// A sessão guardada mudou durante a renovação (outra aba), e a renovada foi descartada; ou, enquanto se esperava a vez, outra
+    /// conta entrou. A guardada fica.
     Discarded,
 }
 
@@ -658,10 +659,15 @@ impl<S: SessionStorage> Auth<S> {
         if !has_expired(&current, now_ms) {
             return Ok(current);
         }
+        let user = current.user_id().map(str::to_owned);
         let turn = async {
             let _lock = client.transport().lock(&format!("lock:{key}")).await;
             // quem estava com a vez pode ter renovado
             let current = self.current(&key)?;
+            // ou outra conta entrou: a sessão dela não é a de quem pediu
+            if current.user_id() != user.as_deref() {
+                return Err(NoSession::Discarded);
+            }
             if !has_expired(&current, now_ms) {
                 return Ok(current);
             }
@@ -672,9 +678,14 @@ impl<S: SessionStorage> Auth<S> {
                 .await
                 .or_else(|why| self.while_it_lasts(&key, current, now_ms, why))
         };
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "um prazo de segundos, sem fração de milissegundo"
+        )]
+        let late = now_ms + RENEW_MS as i64;
         within(turn, client.transport().sleep(RENEW_MS))
             .await
-            .unwrap_or_else(|| self.while_it_lasts(&key, current, now_ms, NoSession::Unreachable))
+            .unwrap_or_else(|| self.while_it_lasts(&key, current, late, NoSession::Unreachable))
     }
 
     /// A sessão guardada agora; a que não é uma sessão se apaga.
