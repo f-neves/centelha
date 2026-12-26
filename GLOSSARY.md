@@ -1174,3 +1174,10 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | a peça que o servidor pôs | `Placed` | a vaga da ficha | `opening` |
 | o painel de pôr | `Places` (`web/mesa/place.rs`) | a volta da base no chão | `Scene::ring` |
 | pôr várias seguidas | `PLACE_MANY` | o ponto do teclado a partir do meio da vista | `free_aim` |
+
+## O modo livre do Mestre (acréscimo de 25/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| modo livre | `free` (`FREE_MODE`) | o que pôr a peça manda nele | `free_move` |
+| a peça que o ponteiro leva | `carried` (`"levando"`) | largar a peça | `drop_piece` |

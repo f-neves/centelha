@@ -151,6 +151,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
                 <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
                 <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
+                <li><b>"Modo livre: "</b>"ligado, arraste uma peça para pô-la noutro lugar, ou clique no chão com ela escolhida, e clique nas portas de onde quiser. Nada disso gasta Tick. Ele fica ligado até você desligar. A peça continua sem caber em cima de outra ou dentro de um muro."</li>
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
                 <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar."</li>
@@ -270,6 +271,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <HowToUse/>
                 // fora da barra: ela enche a última linha com a peça escolhida, e um botão a mais ali a quebraria, tirando o tabuleiro do lugar
                 <button type="button" class="btn mini" id=ids::END>"Encerrar o combate"</button>
+                <button type="button" class="btn mini mesa-livre" id=ids::FREE_MODE aria-pressed="false" title="Mudar o mapa sem gastar Tick">"Modo livre"</button>
                 <p class="muted mesa-rede" id=ids::NET_NOTE role="status" hidden></p>
                 <p class="mesa-aviso" id=ids::NOTICE role="status">"Abrindo o combate…"</p>
                 <div class="grid-ordens" role="group" aria-label="Ações do Mestre">
@@ -319,6 +321,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             </div>
             <div class="grid-palco" id=ids::STAGE>
                 <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
+                <p class="mesa-livre-selo" id=ids::FREE_NOTE role="status"></p>
                 <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>

@@ -121,6 +121,8 @@ pub(super) struct Stage {
     chained: bool,
     pub(super) dirty_inst: bool,
     drag: Option<Drag>,
+    /// A peça que o ponteiro pegou, no modo livre do Mestre: ele a leva, e não a câmera.
+    taken: Option<u32>,
     css: (f64, f64),
     size: (i32, i32),
     resize: bool,
@@ -236,6 +238,7 @@ impl Stage {
             chained: false,
             dirty_inst: true,
             drag: None,
+            taken: None,
             css: (0.0, 0.0),
             size: (0, 0),
             resize: true,
@@ -346,6 +349,15 @@ impl Stage {
 
     pub(super) fn selected_id(&self) -> Option<u32> {
         self.scene.selected.and_then(|i| self.ids.get(i).copied())
+    }
+
+    /// O chão sob o ponteiro. O ponteiro capturado sai do tabuleiro, e o raio dele ainda acharia um chão que não se vê.
+    pub(super) fn floor_at(&self, at: At) -> Option<Point> {
+        let inside = (0.0..=self.css.0).contains(&at.x) && (0.0..=self.css.1).contains(&at.y);
+        match self.pick_at(at, true).filter(|_| inside)? {
+            Hit::Floor { x_cm, z_cm, .. } => board::point((x_cm, z_cm)),
+            _ => None,
+        }
     }
 
     /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
@@ -461,6 +473,13 @@ impl Stage {
             return true;
         }
         d.moved = true;
+        if self.taken.is_some() {
+            self.drag = Some(d);
+            let floor = self.floor_at(e.into());
+            self.wall = None;
+            self.set_goal(floor);
+            return true;
+        }
         d.x = x;
         d.y = y;
         if d.pan {
@@ -473,15 +492,55 @@ impl Stage {
         true
     }
 
-    /// O ponteiro que arrastava saiu.
-    pub(super) fn drop_drag(&mut self) {
+    /// O ponteiro que acabou de descer leva a peça `id`, e não a câmera.
+    #[cfg(feature = "mestre")]
+    pub(super) fn take_piece(&mut self, e: &PointerEvent, id: u32) {
+        if self.drag.is_some_and(|d| d.id == e.pointer_id()) {
+            self.taken = Some(id);
+        }
+    }
+
+    /// A peça que o ponteiro está levando: a que ele pegou e já saiu do lugar.
+    pub(super) fn carried(&self) -> Option<u32> {
+        self.taken.filter(|_| self.drag.is_some_and(|d| d.moved))
+    }
+
+    /// O ponteiro soltou a peça que levava.
+    #[cfg(feature = "mestre")]
+    pub(super) fn dropped(&mut self, e: &PointerEvent) -> Option<u32> {
+        let id = self.carried()?;
+        self.drag.filter(|d| d.id == e.pointer_id())?;
+        self.last = Some(e.into());
         self.drag = None;
+        self.taken = None;
+        Some(id)
+    }
+
+    /// Larga a peça que o ponteiro pegou, mesmo sem a ter movido, sem a pôr em lugar nenhum. Soltar o botão depois não é
+    /// clique. Diz se havia uma.
+    pub(super) fn drop_piece(&mut self) -> bool {
+        if self.taken.is_none() {
+            return false;
+        }
+        self.drag = None;
+        self.taken = None;
+        self.set_goal(None);
+        true
+    }
+
+    pub(super) fn drop_drag(&mut self) {
+        self.drop_piece();
+        self.drag = None;
+        self.taken = None;
     }
 
     /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
     pub(super) fn clicked(&mut self, e: &PointerEvent) -> Option<i16> {
         let d = self.drag.filter(|d| d.id == e.pointer_id())?;
+        // quem arrastou parou noutro lugar
+        self.last = Some(e.into());
         self.drag = None;
+        self.taken = None;
         (!d.moved).then(|| e.button())
     }
 
