@@ -601,6 +601,32 @@ fn the_fullest_tick_comes_back_at_once() {
     assert_eq!(s.redo(3), Ok((3..=258).collect()));
 }
 
+/// Os esbarrões soltos, desfeitos um a um, podem passar do que cabe num pedido: o que sobra volta no seguinte.
+#[test]
+fn the_loose_bumps_over_the_limit_come_back_in_parts() {
+    let mut s = Story::new();
+    s.step(350);
+    for _ in 0..257 {
+        s.bump();
+    }
+    let after = s.state();
+    for n in (4..=260).rev() {
+        assert_eq!(s.undo(n), Ok(vec![n]));
+    }
+    // só eles, sem o evento de antes
+    let mut alone = s.clone();
+    assert_eq!(alone.redo(4), Ok((4..=259).collect()));
+    assert_eq!(alone.redo(260), Ok(vec![260]));
+    assert_eq!(alone.redo(260), Err(Refusal::NothingToRedo));
+    assert_eq!(alone.state(), after);
+    // com ele, sobram dois
+    assert_eq!(s.undo(3), Ok(vec![3]));
+    assert_eq!(s.redo(3), Ok((3..=258).collect()));
+    assert_eq!(s.redo(4), Err(Refusal::NotLastUndone));
+    assert_eq!(s.redo(259), Ok(vec![259, 260]));
+    assert_eq!(s.state(), after);
+}
+
 /// As recusas e a ordem delas, e quando o servidor tem de descer a um base mais antigo.
 #[test]
 fn the_refusals() {

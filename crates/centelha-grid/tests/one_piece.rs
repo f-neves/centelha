@@ -508,6 +508,53 @@ fn the_taken_place_refuses() {
     s.back(1);
 }
 
+/// A recusa que diz quem está no lugar nunca chega a um jogador: em todas as chamadas que ele tem, com o lugar ocupado por uma
+/// que o grupo vê, por uma escondida, ou livre, a resposta é a mesma, byte a byte.
+#[test]
+fn the_taken_place_is_never_told_to_a_player() {
+    const KEY: &str = "00112233445566778899aabbccddeeff";
+    let replies = |taken: Option<bool>| {
+        let mut s = Story::new(&[(1, mine(300, 450)), (3, foe(700, 800))]);
+        let to = p(300, 300);
+        s.go(&Intent::Reposition { piece: 1, to });
+        if let Some(hidden) = taken {
+            let to = p(320, 460);
+            s.go(&Intent::Reposition { piece: 3, to });
+            if hidden {
+                s.go(&Intent::Hide {
+                    piece: 3,
+                    mark: false,
+                });
+            }
+        }
+        let master = s.ask(&Intent::UndoPiece { piece: 1 }).map(|_| ());
+        let want = taken.map_or(Ok(()), |_| Err(Refusal::TakenBy { piece: 3 }));
+        assert_eq!(master, want);
+        let encode = |b: &Board| b.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+        let (base, now, map) = (encode(&s.base), encode(&s.board), s.map.to_json());
+        let log: Vec<String> = s
+            .log
+            .iter()
+            .map(|e| wire::event_to_json(e).unwrap_or_else(|e| bad(&format!("{e}"))))
+            .collect();
+        let log = format!("[{}]", log.join(","));
+        let mut all = Vec::new();
+        for name in ["desfazer_peca", "refazer_peca"] {
+            let it = format!(r#"{{"v":1,"tipo":"{name}","peca":1}}"#);
+            all.push(wire::undo_by_intent(&base, &map, "jogador:7", &log, &it));
+            all.push(wire::intent(&now, &map, "jogador:7", &it));
+            all.push(wire::player_intent(&now, &map, "jogador:7", &it, KEY));
+        }
+        all
+    };
+    let free = replies(None);
+    assert_eq!(free, replies(Some(false)));
+    assert_eq!(free, replies(Some(true)));
+    for r in &free {
+        assert!(r.contains(r#""so_mestre""#) && !r.contains("lugar"), "{r}");
+    }
+}
+
 /// Com o tabuleiro cheio, a tirada não volta.
 #[test]
 fn the_full_board_refuses() {

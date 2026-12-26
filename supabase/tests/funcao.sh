@@ -123,6 +123,7 @@ P -f "$mig/grid-balde.sql"
 P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
+P -f "$mig/grid-refazer-peca.sql"
 # Duas imagens de um combate que não existe, uma delas de hoje: a varredura (`varredura.test.ts`) só leva a antiga.
 P -c "insert into storage.objects (bucket_id, name, created_at)
   select 'grid-pecas', 'dddddddd-9999-0000-0000-000000000001/eeeeeeee-9999-0000-0000-00000000000' || n || '.webp',

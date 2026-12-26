@@ -123,6 +123,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
 8. **O desfazer para os jogadores** (decisão da coordenação). Vai a vista inteira de novo, projetada do estado refeito com a memória da vista de agora, com o `aseq` seguinte.
    - **Salvo quando a vista não muda** (correção de 20/12/2026, na fatia b): se a vista nova é igual à anterior, o `filtrar` devolve `"lote": null`, como em qualquer intenção. O desfazer de uma ação feita longe da vista não deixa lote, assim como a ação não deixou. Com a vista inteira nesse caso, o `aseq` andaria, e o jogador saberia que o Mestre agiu longe e desfez.
    - **O refazer é igual:** a vista inteira, ou nenhum lote se ela não muda. A prova dos dois mundos vale para o desfazer e o refazer, um pedido por vez (`the_redo_in_two_worlds`).
+     - **O limite** (o que a prova deixa de fora, em `hides_the_new`): pôr uma peça à vista e escondê-la sem marca logo em seguida é, no histórico, o par da peça posta escondida, e os dois gestos saem e voltam juntos. Um gesto só do escondido no meio separa o par: aí eles se desfazem e se refazem um por vez, e a peça reaparece para o grupo por um pedido. O grupo pode então notar que houve algo no meio, no refazer como já era no desfazer.
 
 9. **A marca "visto por último" fica na vista e no hash** (decisão da coordenação). Quem reconecta a recebe de novo.
 

@@ -585,6 +585,8 @@ struct Cooldown {
     refresh_token: String,
     until_ms: i64,
     retryable: bool,
+    /// O pedido nem chegou ao servidor.
+    offline: bool,
 }
 
 /// Quem lê, renova, guarda e apaga a sessão, contra um [`SessionStorage`].
@@ -622,6 +624,15 @@ impl<S: SessionStorage> Auth<S> {
         self.storage.remove(key);
         self.storage.remove(&format!("{key}-code-verifier"));
         self.storage.remove(&format!("{key}-user"));
+    }
+
+    /// A rede voltou: a renovação que falhou por não chegar ao servidor pode ser tentada já. A que o servidor recusou, ou a que
+    /// ele não atendeu, espera os 60 segundos dela.
+    pub fn network_back(&self) {
+        let mut cooldown = self.cooldown.borrow_mut();
+        if cooldown.as_ref().is_some_and(|c| c.offline) {
+            *cooldown = None;
+        }
     }
 
     /// A sessão de agora (`getSession` do `auth-js`): a guardada, renovada se
@@ -684,6 +695,7 @@ impl<S: SessionStorage> Auth<S> {
             .transport()
             .send(refresh_request(client.config(), refresh_token))
             .await;
+        let offline = result.is_err();
         match session_from_token_response(result, now_ms) {
             Ok(renewed) => {
                 // outra aba mexeu na sessão enquanto isto: a renovada não se guarda
@@ -716,6 +728,7 @@ impl<S: SessionStorage> Auth<S> {
                     refresh_token: refresh_token.to_owned(),
                     until_ms: now_ms + REFRESH_FAILURE_COOLDOWN_MS,
                     retryable,
+                    offline,
                 });
                 Err(if retryable {
                     NoSession::Unreachable

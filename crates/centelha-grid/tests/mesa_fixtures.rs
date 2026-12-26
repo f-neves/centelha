@@ -2385,6 +2385,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));
     files.extend(one_piece_back(&map_json));
+    files.extend(door_already_open());
     files
 }
 
@@ -2531,6 +2532,88 @@ fn one_piece_back(map_json: &str) -> BTreeMap<String, String> {
     let all = Intent::Undo { seq, until: None };
     turn(&mut s, "desfazer-a-volta", &all, None);
     set_apart(s, "cenario-uma-peca/")
+}
+
+/// A sala com um canto atrás de um muro que tapa, e nele a porta 2, que o grupo não vê de fora.
+const CORNER: &str = r#"{"version": 4, "nome": "Sala com canto", "fonte": "Centelha", "licenca": "CC BY 4.0",
+    "largura": 1000, "altura": 1000,
+    "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+    "muros": [{"de": [0, 100], "ate": [260, 100], "espessura": 10, "tapa": true},
+        {"de": [200, 0], "ate": [200, 10], "espessura": 10, "tapa": true},
+        {"de": [200, 10], "ate": [200, 100], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": false, "quem_abre": "todos"}],
+    "beiras": []}"#;
+
+/// Duas partidas curtas que só diferem numa porta fora da vista do grupo, `cenario-porta-fechada/` e
+/// `cenario-porta-aberta/`: a peça 1 completa a ordem de ir abri-la. A já aberta não gasta a ação, e na vista só o `agiu`
+/// muda, como nos Ticks.
+fn door_already_open() -> BTreeMap<String, String> {
+    let map = Map::from_json(CORNER).unwrap_or_else(|e| bad(&format!("{e}")));
+    let map_json = map.to_json();
+    let play = |opened: bool| {
+        let mut s = Scene::new(&map_json);
+        let reply = wire::new_combat(&map_json, "pgr");
+        s.record(
+            "novo-combate",
+            format!(
+                r#"{{"chamada":"novo_combate","mapa":"mapa-canto.json","sistema":"pgr","resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        let put = Intent::Place {
+            piece: 1,
+            body: piece(300, 450, Owner::Player(7)),
+        };
+        s.intent("por-a-peca-1", "mestre", &put, None);
+        let rolls = vec![(1, 12, 6)];
+        s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+        let door = Intent::Door {
+            piece: None,
+            wall: 2,
+            action: DoorAction::Open,
+        };
+        if opened {
+            s.intent("o-mestre-abre-a-porta", "mestre", &door, None);
+        }
+        let order = Order::Use {
+            wall: 2,
+            what: DoorUse::Open,
+            path: vec![p(300, 150), p(270, 140)],
+            speed: 100,
+        };
+        let order = Intent::Order { piece: 1, order };
+        s.intent("ir-abrir-a-porta", "mestre", &order, None);
+        let view = |s: &mut Scene, name: &str| {
+            let reply = wire::view(&s.now(), &map_json, "jogadores", "", KEY);
+            s.record(
+                name,
+                format!(
+                    r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+                ),
+                &reply,
+            );
+            json(&reply)["vista"].clone()
+        };
+        let before = view(&mut s, "vista-antes");
+        let done = s.intent("completar", "mestre", &Intent::Complete { piece: 1 }, None);
+        assert_eq!(done["eventos"][0].get("portas").is_none(), opened);
+        let after = view(&mut s, "vista-depois");
+        (s, before, after)
+    };
+    let (closed, open) = (play(false), play(true));
+    assert_eq!(text(&closed.1), text(&open.1));
+    let acted = |v: &Value| text(v).contains(r#""agiu":true"#);
+    assert!(acted(&closed.2) && !acted(&open.2));
+    let same = text(&closed.2).replace(r#""agiu":true"#, r#""agiu":false"#);
+    assert_eq!(same, text(&open.2));
+    let mut files = BTreeMap::from([("mapa-canto.json".to_string(), map_json.clone())]);
+    for (s, to) in [
+        (closed.0, "cenario-porta-fechada/"),
+        (open.0, "cenario-porta-aberta/"),
+    ] {
+        files.extend(set_apart(s, to));
+    }
+    files
 }
 
 fn dir() -> PathBuf {

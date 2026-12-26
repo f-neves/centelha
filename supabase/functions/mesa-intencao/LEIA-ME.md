@@ -17,10 +17,11 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 
 - O `id` é o identificador do cliente: repetir a mesma intenção com o mesmo `id` devolve os mesmos eventos, sem passar pelo motor de novo.
 - A intenção `desfazer` (`{"v":1,"tipo":"desfazer","evento":N}`, com `"ate":M` para desfazer de uma vez o N e os `esbarrou` que vieram depois dele, até o M, com um `desfeito` por evento) é a do motor: a função desfaz do base mais novo e desce até o mais antigo enquanto o motor responde `base_antiga`. Se a lista dos eventos passa dos tetos (100 mil eventos ou 16 MiB), a recusa é `historico_longo`.
+- A intenção `restaurar` (`{"v":1,"tipo":"restaurar","evento":N}`), que refaz o último desfeito, vai pelo mesmo caminho: a função a entrega à chamada `desfazer` do motor, com a mesma descida pelos bases e os mesmos tetos. A resposta traz um `restaurado` por evento que volta, do mais velho ao mais novo. As recusas são `nada_a_refazer` e `nao_e_o_ultimo_desfeito`. Antes de publicar, ver abaixo "Refazer e a volta".
 - Pôr a peça de um jogador que não é da mesa é a recusa `dono_invalido`: quem confere é o banco, na gravação (`grid-dono.sql`).
 - Mais de 1.100 eventos numa intenção só (o motor não chega lá) é a recusa `eventos_demais`, com a frase que diz ao Mestre para tirar ou mover peças: o banco não grava, e repetir dá o mesmo. Vale também ao pôr a peça e na jogada; ao jogador, a frase é outra e não fala de peças.
 - **A projeção para os jogadores** (`projecao.ts`). Depois de cada intenção que o motor aceita, a função chama o `filtrar` do motor sobre o estado novo, com a vista que o BANCO guardou (nunca o pedido) e a chave do combate, e grava o lote e a vista junto com os eventos (`grid_anexar_com_mapa`, uma transação só). O lote e a vista vão ao banco como o motor os escreveu, byte a byte. Lote nulo (nada mudou para os jogadores): nada se grava da vista, o `aseq` não anda e nenhuma mensagem sai. A vista guardada que o motor não lê (`vista_invalida`) se refaz com `""` (vista inteira, sem memória). Qualquer outro erro do `filtrar`, ou resposta torta, recusa a intenção inteira: 500 `projecao`, sem gravar nada (a vista guardada é sempre a do `seq` do combate). A resposta ao Mestre não muda.
-- **O mapa dos jogadores.** O combate nasce com a primeira vista e com o texto do `mapa_jogadores` do motor (`grid_abrir_combate`), e o jogador os lê antes da primeira intenção. A função refaz o texto quando uma porta se revela (a `porta` com `revelou`, ou o `tick` com uma das `portas` revelada), no desfazer e no combate de antes, que ainda não o tem; quem decide se mudou é o banco, comparando. A falha do motor aqui também é 500 `projecao`, sem gravar.
+- **O mapa dos jogadores.** O combate nasce com a primeira vista e com o texto do `mapa_jogadores` do motor (`grid_abrir_combate`), e o jogador os lê antes da primeira intenção. A função refaz o texto quando uma porta se revela (a `porta` com `revelou`, ou o `tick` com uma das `portas` revelada), no desfazer, no refazer e no combate de antes, que ainda não o tem; quem decide se mudou é o banco, comparando. A falha do motor aqui também é 500 `projecao`, sem gravar.
 - **Os avisos.** Quando um `esbarrou` da resposta foi numa peça que o Mestre anotou, a resposta ganha `avisos: [{"seq","peca","texto"}]`, na repetição também. Só com o papel `mestre` dado pelo banco. A leitura vem depois da gravação: se falhar, a resposta é 200 com `avisos: null`, nunca um erro, porque a intenção já entrou.
 - **A chave do combate** só entra na chamada ao motor: nunca em resposta, em log (o log diz só o código do erro do motor) ou em mensagem de erro. Na repetição da rede ela nem é carregada.
 - O papel nunca vem do pedido: é o do banco (`grid_carregar`). Quem não é o Mestre do combate recebe 404 `combate_inexistente`, igual ao combate que não existe; em `novo_combate`, 404 `mapa_inexistente`. O da jogada também é do banco (`grid_carregar_jogador`).
@@ -75,7 +76,23 @@ O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador,
 
 O `por_peca.test.ts` passa os pedidos gravados que a tela usa pela função e compara cada resposta. Prova também que a ficha que muda no meio recusa sem gravar, e que o jogador recebe exatamente o mesmo, venha a peça do Mestre de uma ficha, de uma criatura ou improvisada, quando o raio, a altura e o apoio são iguais.
 
-Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele.
+Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele. O `grid-refazer-peca.sql` vem antes da função que aceita `restaurar`; a de antes também segue funcionando com ele.
+
+## Refazer e a volta
+
+Desfazer o pôr guarda a linha da peça, o `restaurado` a devolve, e um evento comum a descarta (`grid-refazer-peca.sql`). O `refazer.test.ts` prova o caminho inteiro, e o `custo.test.ts`, o tempo nos piores históricos: 40 fechamentos do Tick desfeitos e 10.000 gestos desde o base, com 1.024 peças.
+
+**Depois do primeiro `restaurado` gravado, não se volta para uma função de antes do refazer.** O motor antigo não lê o combate que tem esse evento: o desfazer dele e a leitura do histórico falham. A página antiga também não o abre. Daí em diante, a correção é para a frente: uma função nova, com o motor que conhece o evento.
+
+Antes de publicar uma função de antes, conte (só leitura). Tem de dar zero:
+
+```sql
+select count(*) as restaurados from public.grid_evento where evento->>'tipo' = 'restaurado'
+```
+
+A ordem para ligar: a migração, a página que lê o `restaurado`, a função e, por último, o botão. Sem o botão, quem é Mestre ainda pode mandar o pedido à mão: publicada a função, a volta não está garantida.
+
+Para voltar a uma função de antes, conte os `restaurado` logo antes e logo depois da troca. Se a segunda contagem não der zero, alguém refez no meio: republique a nova.
 
 ## Antes de implantar: `MESA_ORIGENS`
 
