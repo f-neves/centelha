@@ -528,6 +528,8 @@ impl Stage {
 
     /// A tecla no tabuleiro. As setas levam o ponto pelo chão, no rumo da câmera, a partir do último ponto ou da peça.
     pub(super) fn key(&mut self, e: &KeyboardEvent) -> Option<Key> {
+        // o Shift pode ter subido com o foco fora da página
+        self.set_shift(e.shift_key());
         if e.ctrl_key() || e.alt_key() || e.meta_key() {
             return None;
         }
