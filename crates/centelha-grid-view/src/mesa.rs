@@ -43,6 +43,7 @@ mod people;
 pub mod place;
 mod repeat;
 mod tell;
+mod undo;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
@@ -53,7 +54,8 @@ pub use act::{
 pub use fake::{FakeServer, fixture_name};
 pub use links::{Link, Row};
 pub use notes::{
-    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
+    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, omitted_note, read_notes,
+    read_notices,
 };
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
 
@@ -273,6 +275,9 @@ impl Table {
         let Some(seq) = self.last_valid() else {
             return ("Nada a desfazer.".to_owned(), false);
         };
+        if let Some(text) = self.undo_block_line() {
+            return (text, true);
+        }
         match self.preview(&self.undo_ask(seq)) {
             Err(why) => (capital(&why.to_string()), false),
             Ok(_) => (self.undo_line(seq), true),
@@ -709,10 +714,10 @@ pub const OWNER_GONE: &str = "dono_invalido";
 /// O código da recusa de desfazer um evento que não é o último que vale.
 pub const NOT_LAST: &str = "nao_e_o_ultimo";
 
-/// O evento que a intenção pede para desfazer, se ela é o desfazer.
+/// O último evento que a intenção pede para desfazer, se ela é o desfazer.
 pub fn undo_target(intent: &str) -> Option<u64> {
     match wire::intent_from_json(intent) {
-        Ok(Intent::Undo { seq, .. }) => Some(seq),
+        Ok(Intent::Undo { seq, until }) => Some(until.unwrap_or(seq)),
         _ => None,
     }
 }
@@ -1358,6 +1363,7 @@ pub(crate) mod tests {
             until: Some(last),
         };
         assert_eq!(t.undo_ask(last), both);
+        assert_eq!(t.undo_next(), Some(both.clone()));
         assert!(t.undo_preview().1);
         assert_eq!(ask(&mut t, &both), 2);
         assert_eq!(t.board().orders().len(), 1);
@@ -1368,6 +1374,38 @@ pub(crate) mod tests {
         assert_eq!(ask(&mut t, &door_intent(Some(1), 1, Some(true), false)), 1);
         let last = t.last_valid().unwrap();
         assert_eq!(t.undo_ask(last), undo_intent(last));
+    }
+
+    /// A peça posta escondida é um gesto só: um pedido, uma prévia e uma linha. O Tick com esbarrão depois dela é outro.
+    #[test]
+    fn the_piece_put_hidden_leaves_in_one_gesture() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(76)).unwrap();
+        let pieces = t.ids();
+        let piece = NewPiece {
+            at: Point::new(250, 200).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: true,
+        };
+        let events = t.preview(&place_intent(9, &piece).unwrap()).unwrap();
+        assert_eq!(events.len(), 2);
+        t.take(&events).unwrap();
+        let last = t.last_valid().unwrap();
+        assert_eq!(t.undo_next(), Some(undo_intent(last)));
+        let line = |did: &str| format!("{did} o evento {last} e o de antes: a peça 9 ");
+        assert_eq!(t.undo_preview(), (line("Desfaz") + "sai do mapa.", true));
+        let undone = t.preview(&undo_intent(last)).unwrap();
+        t.take(&undone).unwrap();
+        assert_eq!(t.ids(), pieces);
+        let rows = t.rows(&undone);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, line("Desfeito") + "saiu do mapa.");
+        assert_eq!(rows[0].seqs.len(), 2);
+        // só o esconder desfeito, num histórico de antes desta regra, é a linha de sempre
+        assert_eq!(
+            t.rows(&undone[..1])[0].text,
+            format!("Desfeito o evento {last}.")
+        );
     }
 
     #[test]

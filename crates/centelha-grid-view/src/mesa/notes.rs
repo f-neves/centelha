@@ -4,7 +4,7 @@
 
 use centelha_grid::board::{Bump, Event, EventKind};
 
-use super::{Table, array_items, json_string, object_fields};
+use super::{Row, Table, array_items, json_string, object_fields};
 
 /// Quantas letras uma anotação leva (o teto do servidor).
 pub const NOTE_MAX: usize = 2000;
@@ -205,6 +205,22 @@ impl Notebook {
         old.any(|t| Some(t.seq) == before)
     }
 
+    /// Alguma peça da mesa tem anotação gravada e nenhum aviso entre os eventos `tick` e `end`. Enquanto as anotações não
+    /// se leram, pode ter.
+    fn untold(&self, t: &Table, tick: u64, end: u64) -> bool {
+        let Some(saved) = &self.saved else {
+            return true;
+        };
+        let told = |piece| {
+            let mut told = self.told.iter();
+            told.any(|n| n.piece == piece && (tick..end).contains(&n.seq))
+        };
+        let on_table = |piece| t.board().pieces().contains(piece);
+        saved
+            .iter()
+            .any(|n| !n.text.trim().is_empty() && on_table(n.piece) && !told(n.piece))
+    }
+
     /// Há avisos que não se leram.
     pub fn owes(&self) -> bool {
         self.owed.is_some()
@@ -214,6 +230,17 @@ impl Notebook {
     pub fn since(&self, known: u64) -> u64 {
         self.owed.map_or(known, |o| known.min(o.saturating_sub(1)))
     }
+}
+
+/// O que a linha dos esbarrões que não couberam no Tick diz a mais: o servidor só avisa dos que vieram, e um dos outros
+/// pode ser numa peça anotada. Nada se toda peça anotada já teve aviso nesse Tick, ou se a linha é outra.
+pub fn omitted_note(t: &Table, book: &Notebook, row: &Row) -> Option<&'static str> {
+    let (_, e) = t.at(*row.seqs.first()?)?;
+    let EventKind::BumpsOmitted { .. } = e.kind else {
+        return None;
+    };
+    book.untold(t, t.tick_of(e.seq)?, e.seq)
+        .then_some(" Pode haver anotação entre eles.")
 }
 
 /// O aviso no registro, e as duas peças para o destaque: a que esbarrou e a anotada.
