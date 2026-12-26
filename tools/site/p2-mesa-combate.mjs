@@ -24,7 +24,8 @@
 //                   andam de onde estavam até as posições do `tick` e param nelas), desfazer o fechamento (o botão
 //                   desfaz o último evento) e fechar de novo;
 //   passos 22 a 31  do passo 21: esconder com e sem a marca, as recusas (a frase do motor no registro), mostrar,
-//                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e desfazer a escondida;
+//                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e mostrar essa;
+//   passos 77 e 78  do passo 76: pôr já escondida e desfazer, que tira a peça do mapa num pedido só;
 //   passos 32 a 39  do passo 31: aliar com e sem as intenções, as recusas (de novo, a peça de jogador), esconder o
 //                   aliado, desaliar e a recusa de desaliar de novo;
 //   revelar         do passo 00: o botão Revelar arma o clique, o clique na porta secreta manda `revelar` sem
@@ -48,10 +49,13 @@
 //
 //   rede            o combate abre pelo banco (o hash do estado refeito é o da fixture), o canal é o privado do combate
 //                   com o token da sessão; os passos 14 e 16 a 19 do Mestre vão à função (o id UUID v4, o token, o
-//                   corpo byte a byte); a ordem do jogador (passo 15), o passo 30 e o desfazer do 31 chegam de outra
+//                   corpo byte a byte); a ordem do jogador (passo 15), o passo 30 e o 31 chegam de outra
 //                   tela pelo canal, uma vez cada; o 503 repete o pedido com o mesmo id, a recusa do motor, o 401
 //                   (a frase, nada muda) e a resposta que se perde (o mesmo id devolve os mesmos eventos); duas
 //                   respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou;
+//   rede desfazer de outra tela
+//                   do passo 76: a peça posta já escondida (77) e o desfazer dela (78) chegam de outra tela, com os dois
+//                   `desfeito`, e a peça sai do mapa;
 //   rede sem canal  a plataforma sem a partição do dia recusa duas entradas: o aviso discreto "sem tempo real", o
 //                   pulso traz o evento de outra tela, e a décima volta tenta o canal de novo e entra (os relógios
 //                   da página andam 150 vezes mais depressa só nesta entrada);
@@ -134,7 +138,7 @@ import { fakeUser } from './p2-sessao.mjs';
 import { installFakeMesa } from './p2-mesa-rede.mjs';
 
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'declarar', 'passos 51 a 59', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'declarar', 'passos 51 a 59', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -698,9 +702,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await step(page, 29, () => place(page, { side: 0, owner: 7, hidden: true }, [300, 380]));
     await step(page, 30, () => place(page, { side: 1, owner: null, hidden: true }, [300, 380]));
     if ((await ev(page, STATE)).desfazivel !== 17) problem('passo 30: o Desfazer não desfaria o 17');
-    await step(page, 31, () => press(page, 'mesa-desfazer'));
+    if (!(await choose(page, 4))) return '';
+    await step(page, 31, () => press(page, 'mesa-mostrar'));
     await away(page);
     return `hash ${(await ev(page, STATE)).hash}`;
+  }
+
+  if (viewer === 'passos 77 e 78') {
+    const page = await openStep(76);
+    if (!page) return '';
+    const before = await ev(page, STATE);
+    await step(page, 77, () => ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[77].intencao))})`));
+    const placed = await ev(page, STATE);
+    if (!placed.pecas.find((p) => p.id === 9)?.escondida) problem('passo 77: a peça 9 não aparece escondida');
+    const want = `Desfaz o evento ${placed.seq} e o de antes: a peça 9 sai do mapa.`;
+    if (placed.previaDesfazer !== want) problem(`a prévia do Desfazer depois do passo 77: ${JSON.stringify(placed.previaDesfazer)}`);
+    await step(page, 78, () => press(page, 'mesa-desfazer'));
+    const s = await ev(page, STATE);
+    if (s.pecas.some((p) => p.id === 9)) problem('passo 78: a peça 9 ainda está no mapa');
+    if (s.desfazivel !== before.desfazivel) problem(`passo 78: o Desfazer desfaria o ${s.desfazivel}, e não o ${before.desfazivel}`);
+    return `hash ${s.hash}`;
   }
 
   if (viewer === 'passos 32 a 39') {
@@ -1173,7 +1194,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
     if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (365, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
-    for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31: ']]) {
+    for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31 e o de antes: a peça 8 sai do mapa.']]) {
       await press(page, 'mesa-desfazer');
       await settle(page);
       s = await ev(page, STATE);
@@ -1526,7 +1547,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -1645,9 +1666,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (c.length !== 2 || c[0].id !== c[1].id || c[0].fault !== 'lost') problem(`a resposta perdida: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
       if (mock.seq !== s.seq) problem(`depois da resposta perdida a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
     }
-    // o passo 30 e o desfazer do 31 (o `desfeito`, que refaz o estado pelo histórico) chegam de outra tela
+    // o passo 30 e o 31 chegam de outra tela
     await arrives(page, 30, 'a peça escondida (passo 30)');
-    await arrives(page, 31, 'o desfazer (passo 31)');
+    await arrives(page, 31, 'a peça mostrada (passo 31)');
     // duas respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou
     mock.skipTo(32);
     n0 = mock.calls.length;
@@ -1679,6 +1700,23 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `${mock.calls.length} chamadas, evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede desfazer de outra tela') {
+    const page = await openNet(76);
+    if (!page) return '';
+    const before = await ev(page, STATE);
+    const nine = (s) => s.pecas.find((p) => p.id === 9);
+    const placed = await arrives(page, 77, 'a peça posta escondida (passo 77)');
+    if (!nine(placed)?.escondida) problem('passo 77: a peça 9 não chegou escondida');
+    if (STEPS[78].resposta.eventos.map((e) => e.tipo).join() !== 'desfeito,desfeito') problem('passo 78: a fixture não traz os dois `desfeito`');
+    const s = await arrives(page, 78, 'o desfazer da peça posta escondida (passo 78)');
+    if (nine(s)) problem('passo 78: a peça 9 ainda está no mapa');
+    if (s.pecas.length !== before.pecas.length || s.desfazivel !== before.desfazivel) problem(`passo 78: ${s.pecas.length} peças e o Desfazer no ${s.desfazivel}, e antes eram ${before.pecas.length} e o ${before.desfazivel}`);
+    if (mock.calls.length) problem(`a tela que não pediu nada chamou a função ${mock.calls.length} vezes`);
+    if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
+    await away(page);
+    return `evento ${s.seq}, hash ${s.hash}`;
   }
 
   if (viewer === 'rede anotação') {

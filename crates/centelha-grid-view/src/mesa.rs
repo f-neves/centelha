@@ -19,8 +19,8 @@ use std::cell::RefCell;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, replay,
-    starts_after, undo, validate,
+    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, history, replay,
+    restore, starts_after, undo, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -205,15 +205,17 @@ impl Table {
         self.ids().last().map_or(1, |&n| n.saturating_add(1))
     }
 
-    /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` refaz o estado pelo histórico (o motor
-    /// não o aplica sozinho). Se algum não casa, nada muda e a recusa volta em texto.
+    /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` e o `restaurado` refazem o estado pelo histórico
+    /// (o motor não os aplica sozinhos). Se algum não casa, nada muda e a recusa volta em texto.
     pub fn take(&mut self, events: &[Event]) -> Result<(), String> {
         let mut log = self.log.clone();
         log.extend(events.iter().cloned());
-        let board = if events
-            .iter()
-            .any(|e| matches!(e.kind, EventKind::Reverted { .. }))
-        {
+        let board = if events.iter().any(|e| {
+            matches!(
+                e.kind,
+                EventKind::Reverted { .. } | EventKind::Restored { .. }
+            )
+        }) {
             replay(&self.base, &self.map, &log).map_err(|e| e.to_string())?
         } else {
             let mut b = self.board.clone();
@@ -301,19 +303,10 @@ impl Table {
 
     /// Os eventos que ainda valem, em ordem.
     fn valid(&self) -> Vec<u64> {
-        let undone: Vec<u64> = self
-            .log
-            .iter()
-            .filter_map(|e| match e.kind {
-                EventKind::Reverted { seq } => Some(seq),
-                _ => None,
-            })
-            .collect();
-        self.log
-            .iter()
-            .filter(|e| !matches!(e.kind, EventKind::Reverted { .. }) && !undone.contains(&e.seq))
-            .map(|e| e.seq)
-            .collect()
+        // o histórico da tela já passou pelo motor
+        history(self.base.seq(), &self.log)
+            .unwrap_or_default()
+            .valid
     }
 
     /// A prévia: o que o motor responderia à intenção do Mestre no estado de agora (o `validate`, ou o `undo` com o
@@ -322,6 +315,9 @@ impl Table {
         match intent {
             Intent::Undo { seq, until } => {
                 undo(&self.base, &self.map, Role::Master, &self.log, *seq, *until).map(|(e, _)| e)
+            }
+            Intent::Restore { seq } => {
+                restore(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
@@ -888,10 +884,10 @@ pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
     noise.chain(in_gap).collect()
 }
 
-/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer pode ter desfeito uma mudança.
+/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
-        EventKind::Door { .. } | EventKind::Reverted { .. } => true,
+        EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::Restored { .. } => true,
         EventKind::TickClosed { more, .. } => !more.doors.is_empty(),
         _ => false,
     }
@@ -951,6 +947,7 @@ pub fn event_line(k: &EventKind) -> String {
             t
         }
         EventKind::Reverted { seq } => format!("Desfeito o evento {seq}."),
+        EventKind::Restored { seq } => format!("Refeito o evento {seq}."),
         EventKind::Hidden { piece, mark } => {
             if *mark {
                 format!("Peça {piece} escondida, com a marca.")
@@ -1096,7 +1093,7 @@ pub(crate) mod tests {
             assert_eq!(fake.received(), vec![intent], "{name}");
             checked += 1;
         }
-        assert_eq!(checked, 53);
+        assert_eq!(checked, 55);
     }
 
     /// O servidor de mentira guarda o histórico do que respondeu: o desfazer depois de um Tick fechado por ele
@@ -1195,7 +1192,8 @@ pub(crate) mod tests {
         assert_eq!(t(hide_intent(3, true)), fixture("22"));
         assert_eq!(t(show_intent(3)), fixture("24"));
         assert_eq!(t(hide_intent(3, false)), fixture("25"));
-        assert_eq!(t(undo_intent(17)), fixture("31"));
+        assert_eq!(t(show_intent(4)), fixture("31"));
+        assert_eq!(t(undo_intent(62)), fixture("78"));
         assert_eq!(t(ally_intent(4, true)), fixture("32"));
         assert_eq!(t(ally_intent(4, false)), fixture("34"));
         assert_eq!(t(ally_intent(1, true)), fixture("36"));
@@ -1666,6 +1664,34 @@ pub(crate) mod tests {
             t.undo_preview(),
             (format!("Desfaz o evento {seq}: {what}"), true)
         );
+        // o que foi refeito por fora volta a ser o último que vale, e a tela lê os eventos
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(77)).unwrap();
+        let (seq, hash) = (t.last_valid().unwrap(), t.board().pieces().clone());
+        t.take(&t.preview(&undo_intent(seq)).unwrap()).unwrap();
+        let back = t.preview(&Intent::Restore { seq: seq - 1 }).unwrap();
+        assert_eq!(
+            event_line(&back[0].kind),
+            format!("Refeito o evento {}.", seq - 1)
+        );
+        t.take(&back).unwrap();
+        assert_eq!((t.last_valid(), t.board().pieces()), (Some(seq), &hash));
+        assert!(t.hidden(9));
+        assert_eq!(t.replayed_hash(), Some(t.hash_text()));
+        // a peça posta escondida: a tela pede o esconder, e o pôr sai junto
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(77)).unwrap();
+        let seq = t.last_valid().unwrap();
+        assert_eq!(
+            t.undo_preview(),
+            (
+                format!("Desfaz o evento {seq} e o de antes: a peça 9 sai do mapa."),
+                true
+            )
+        );
+        let ask = t.undo_ask(seq);
+        assert_eq!(ask, undo_intent(seq));
+        t.take(&t.preview(&ask).unwrap()).unwrap();
+        assert!(t.piece(9).is_none());
+        assert_eq!(t.last_valid(), Some(seq - 2));
         assert_eq!(
             Table::open(&map(), Mode::Pgr, "[]").unwrap().undo_preview(),
             ("Nada a desfazer.".to_owned(), false)
