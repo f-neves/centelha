@@ -385,7 +385,7 @@ fn draw(host: &Element, g: Graph) {
 impl Editor {
     /// Os números de força do motor.
     fn strength_nums(&self) -> StrengthNumbers {
-        strength_numbers(self.tables.sheet_tables(), &self.sheet.borrow())
+        strength_numbers(self.tables.sheet_tables(), &self.lit())
     }
 
     fn speed_at(&self, nm: &StrengthNumbers, w: f64, water: bool) -> f64 {

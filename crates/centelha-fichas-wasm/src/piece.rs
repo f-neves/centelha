@@ -11,9 +11,9 @@ use centelha_engine::collate::fold;
 use centelha_engine::js;
 use centelha_engine::reach::{NoReach, ReachBlow, ReachBody, ReachRules};
 use centelha_engine::sheet::{
-    Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms, for_reading,
-    for_saving, is_fast_projectile, other_use, player_mass, sheet_flurry_cap, sheet_numbers,
-    sheet_time_class, strength_numbers, trait_value,
+    ABOVE_SPARK, Catalog, MAX_SPARK_LEVEL, SheetTables, TraitKind, active_hand_set, derived_terms,
+    for_reading, for_saving, is_fast_projectile, lit_sheet, other_use, player_mass,
+    sheet_flurry_cap, sheet_numbers, sheet_time_class, strength_numbers, trait_value,
 };
 use centelha_engine::ticks::{BookLine, TickError, weapon_line};
 use centelha_engine::timeline::TimeClass;
@@ -32,20 +32,24 @@ const MAX_MASS: f64 = 300.0;
 /// 6 com o que a Raça soma ou tira e 3 + Centelha (o capítulo dos Atributos, "Acima de 6"). O da Habilidade só subiria
 /// com Centelha 7, e a ficha para na 6.
 const TRAIT_CAP: u32 = 6;
-/// O que se soma à Centelha para dar o teto dos pontos sobrenaturais de um Atributo.
-const ABOVE_SPARK: u32 = 3;
 /// O maior nome de ataque, em letras.
 const MAX_NAME: usize = 80;
 /// O que o nome do ataque ganha no outro uso da arma.
 const THROWN: &str = " (no arremesso)";
 const IN_HAND: &str = " (na mão)";
 
-/// Os traços que entram nas contas da peça. O jogador grava a própria ficha direto no banco: sem o teto, ele poria uma
+/// Os nove Atributos e as Habilidades que entram nas contas da peça. O jogador grava a própria ficha direto no banco: sem o teto, ele poria uma
 /// peça de dez metros de passo.
-const TRAITS: [(TraitKind, &str, &str); 8] = [
+const TRAITS: [(TraitKind, &str, &str); 14] = [
     (TraitKind::Attribute, "raciocinio", "Raciocínio"),
     (TraitKind::Attribute, "destreza", "Destreza"),
     (TraitKind::Attribute, "forca", "Força"),
+    (TraitKind::Attribute, "vigor", "Vigor"),
+    (TraitKind::Attribute, "influencia", "Influência"),
+    (TraitKind::Attribute, "perspicacia", "Perspicácia"),
+    (TraitKind::Attribute, "compostura", "Compostura"),
+    (TraitKind::Attribute, "percepcao", "Percepção"),
+    (TraitKind::Attribute, "inteligencia", "Inteligência"),
     (TraitKind::Skill, "prontidao", "Prontidão"),
     (TraitKind::Skill, "atletismo", "Atletismo"),
     (TraitKind::Secondary, "atletismo", "Atletismo"),
@@ -211,6 +215,8 @@ impl Tables {
             return Err(PieceError::NotASheet);
         }
         let sheet = &for_reading(self.sheet.catalog(), sheet);
+        self.within_the_caps(sheet)?;
+        let sheet = &lit_sheet(&self.sheet, sheet);
         let attribute = |id: &str, name: &'static str| {
             // O zero escrito vale; a ficha por preencher não tem a chave.
             match sheet.get("attrs").and_then(|a| a.get(id)) {
@@ -223,7 +229,6 @@ impl Tables {
             attribute("destreza", "Destreza")?,
         );
         attribute("forca", "Força")?;
-        self.within_the_caps(sheet)?;
         let terms = derived_terms(&self.sheet, sheet);
         // a armadura editada com Penalidade negativa daria passo a mais
         if terms.movement.penalty < 0.0 {
@@ -279,9 +284,10 @@ impl Tables {
         for (kind, id, name) in TRAITS {
             let value = whole(trait_value(sheet, kind, id), name)?;
             let cap = if kind == TraitKind::Attribute {
-                // a Raça sobe ou desce o teto natural, e o maior entre ele e 3 + Centelha é o que vale
+                // Acima do teto da Centelha de agora o ponto só está apagado ([`lit_sheet`]); acima do teto da
+                // Centelha mais alta, nenhuma ficha chegou.
                 let racial = ancestry.and_then(|a| a.attribute(id)).unwrap_or(0.0);
-                whole(f64::from(TRAIT_CAP) + racial, name)?.max(ABOVE_SPARK + spark)
+                whole(f64::from(TRAIT_CAP) + racial, name)?.max(ABOVE_SPARK + MAX_SPARK_LEVEL)
             } else {
                 TRAIT_CAP
             };
