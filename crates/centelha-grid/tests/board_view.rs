@@ -5705,6 +5705,8 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::NothingToUndo
             | Refusal::NotLast
             | Refusal::UndoUndo
+            | Refusal::NothingToRedo
+            | Refusal::NotLastUndone
             | Refusal::TooManyToUndo
             | Refusal::AlreadyHidden
             | Refusal::NotHidden

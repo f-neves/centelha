@@ -1,1 +1,1 @@
-{"chamada":"desfazer","papel":"mestre","base_passo":14,"ate_passo":17,"intencao_texto":"{\"v\":1,\"tipo\":\"fechar_tick\"}","resposta":{"recusa":"nao_e_desfazer","frase":"a chamada desfazer pede a intenção desfazer"}}
+{"chamada":"desfazer","papel":"mestre","base_passo":14,"ate_passo":17,"intencao_texto":"{\"v\":1,\"tipo\":\"fechar_tick\"}","resposta":{"recusa":"nao_e_desfazer","frase":"a chamada desfazer pede a intenção desfazer ou restaurar"}}
