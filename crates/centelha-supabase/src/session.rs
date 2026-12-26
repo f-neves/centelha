@@ -39,6 +39,12 @@
 //! `X-Client-Info`, nada de PKCE (o site usa o fluxo implícito), nenhuma
 //! renovação por relógio (a renovação é por pedido: [`Auth::session`]), e a
 //! sessão guardada sem o campo `user` não é completada com `GET /user`.
+//!
+//! **Uma renovação por vez** entre as abas e entre os pedidos da página
+//! ([`Transport::lock`]): quem chega à vez relê a sessão guardada antes de pedir.
+//! A renovação, com a espera pela vez, tem o prazo [`RENEW_MS`]; a que passa dele
+//! se abandona sem o intervalo de 60 segundos, e a tentativa seguinte relê a
+//! sessão guardada.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
@@ -46,7 +52,7 @@ use std::collections::BTreeMap;
 use serde_json::{Map, Value};
 
 use crate::config::Session;
-use crate::http::{Method, Request, Response, Transport};
+use crate::http::{Method, Request, Response, Transport, within};
 use crate::write::js_json;
 use crate::{Client, Config, Error};
 
@@ -72,6 +78,11 @@ pub use signup::{
 pub const EXPIRY_MARGIN_MS: f64 = 90_000.0;
 /// Quanto tempo o mesmo token de renovação, depois de falhar, não é tentado de novo.
 pub const REFRESH_FAILURE_COOLDOWN_MS: i64 = 60_000;
+
+/// O prazo da renovação, contando a espera pela vez, em milissegundos. O servidor aceita o mesmo token de renovação de novo
+/// por 10 segundos (o "reuse interval" padrão do Supabase, em `docs/guides/auth/sessions`): a tentativa logo depois do prazo
+/// ainda cai neles. Passados os 10, ele aceita o token cuja renovação ninguém usou, e devolve a sessão dela.
+pub const RENEW_MS: f64 = 8_000.0;
 const API_VERSION: &str = "2024-01-01";
 
 // ------------------------------------------------------------ o armazenamento
@@ -643,31 +654,54 @@ impl<S: SessionStorage> Auth<S> {
         now_ms: i64,
     ) -> Result<StoredSession, NoSession> {
         let key = storage_key(client.config());
-        let current = match self.read(&key) {
-            Stored::Absent => return Err(NoSession::Absent),
-            Stored::Invalid => {
-                self.remove(&key);
-                return Err(NoSession::Invalid);
-            }
-            Stored::Valid(s) => s,
-        };
+        let current = self.current(&key)?;
         if !has_expired(&current, now_ms) {
             return Ok(current);
         }
-        let Some(refresh_token) = current.refresh_token().map(str::to_owned) else {
-            return Err(NoSession::Refused);
-        };
-        match self.refresh(client, &key, &refresh_token, now_ms).await {
-            Ok(renewed) => Ok(renewed),
-            Err(why) => {
-                // o token de acesso ainda vale: a sessão (que continua guardada) segue valendo
-                let still_stored = matches!(self.read(&key), Stored::Valid(s) if s.refresh_token() == current.refresh_token());
-                if access_token_still_valid(&current, now_ms) && still_stored {
-                    Ok(current)
-                } else {
-                    Err(why)
-                }
+        let turn = async {
+            let _lock = client.transport().lock(&format!("lock:{key}")).await;
+            // quem estava com a vez pode ter renovado
+            let current = self.current(&key)?;
+            if !has_expired(&current, now_ms) {
+                return Ok(current);
             }
+            let Some(refresh_token) = current.refresh_token().map(str::to_owned) else {
+                return Err(NoSession::Refused);
+            };
+            self.refresh(client, &key, &refresh_token, now_ms)
+                .await
+                .or_else(|why| self.while_it_lasts(&key, current, now_ms, why))
+        };
+        within(turn, client.transport().sleep(RENEW_MS))
+            .await
+            .unwrap_or_else(|| self.while_it_lasts(&key, current, now_ms, NoSession::Unreachable))
+    }
+
+    /// A sessão guardada agora; a que não é uma sessão se apaga.
+    fn current(&self, key: &str) -> Result<StoredSession, NoSession> {
+        match self.read(key) {
+            Stored::Absent => Err(NoSession::Absent),
+            Stored::Invalid => {
+                self.remove(key);
+                Err(NoSession::Invalid)
+            }
+            Stored::Valid(s) => Ok(s),
+        }
+    }
+
+    /// Sem a renovação, a sessão `current` segue valendo enquanto o token de acesso vale e ela continua guardada.
+    fn while_it_lasts(
+        &self,
+        key: &str,
+        current: StoredSession,
+        now_ms: i64,
+        why: NoSession,
+    ) -> Result<StoredSession, NoSession> {
+        let still_stored = matches!(self.read(key), Stored::Valid(s) if s.refresh_token() == current.refresh_token());
+        if access_token_still_valid(&current, now_ms) && still_stored {
+            Ok(current)
+        } else {
+            Err(why)
         }
     }
 
@@ -716,7 +750,7 @@ impl<S: SessionStorage> Auth<S> {
                 // quem decide se a sessão acabou é a que está guardada **agora**
                 // (o `storedNow` do `auth-js`): se outra chamada ou outra aba
                 // gravou uma sessão nova enquanto este pedido ia e voltava, ela
-                // vale, e não se apaga. Sem trava entre as duas chamadas, é isto
+                // vale, e não se apaga. Sem a trava (navegador sem ela), é isto
                 // que impede a recusa mais lenta de apagar a sessão da mais rápida.
                 if !retryable {
                     let valid_now = matches!(self.read(key), Stored::Valid(s) if access_token_still_valid(&s, now_ms));

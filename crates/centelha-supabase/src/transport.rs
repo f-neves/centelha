@@ -5,6 +5,8 @@
 use wasm_bindgen::JsCast;
 
 use crate::Error;
+#[cfg(target_arch = "wasm32")]
+use crate::http::Lock;
 use crate::http::{Method, Request, Response, Transport};
 
 /// O texto de um erro de rede do navegador como o site atual o mostra: o
@@ -97,6 +99,45 @@ impl Transport for FetchTransport {
             }
         });
         let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+    }
+
+    async fn lock(&self, name: &str) -> Lock {
+        use js_sys::{Array, Function, Promise, Reflect};
+        use wasm_bindgen::JsValue;
+        use wasm_bindgen::closure::Closure;
+
+        let field = |of: &JsValue, name: &str| Reflect::get(of, &name.into()).ok();
+        let locks = field(&js_sys::global(), "navigator").and_then(|n| field(&n, "locks"));
+        let Some((locks, request)) = locks.and_then(|l| {
+            let request = field(&l, "request")?.dyn_into::<Function>().ok()?;
+            Some((l, request))
+        }) else {
+            return Lock::default();
+        };
+        // a vez dura enquanto `held` não se resolve. Quem desiste antes de ela chegar já a resolveu: ela passa direto
+        let mut release = None;
+        let held = Promise::new(&mut |resolve, _| release = Some(resolve));
+        let lock = Lock::new(move || {
+            if let Some(release) = release {
+                let _ = release.call0(&JsValue::NULL);
+            }
+        });
+        let mut asked = JsValue::UNDEFINED;
+        let granted = Promise::new(&mut |resolve, _| {
+            let held = held.clone();
+            let turn = Closure::once_into_js(move |_: JsValue| -> JsValue {
+                let _ = resolve.call0(&JsValue::NULL);
+                held.into()
+            });
+            // sem o pedido, `asked` fica sem valor, e a corrida abaixo acaba na hora
+            asked = request
+                .call2(&locks, &name.into(), &turn)
+                .unwrap_or(JsValue::UNDEFINED);
+        });
+        // o pedido que o navegador recusa também acaba a corrida: segue sem a vez
+        let first = Promise::race(&Array::of2(&granted, &asked));
+        let _ = wasm_bindgen_futures::JsFuture::from(first).await;
+        lock
     }
 }
 
