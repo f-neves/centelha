@@ -32,7 +32,7 @@ use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::{Point, map::DoorState};
 
 use super::orders::{Act, Orders};
-use super::stage::{ArtSrc, Key, Stage, StageIds, Walk, load_arts, on_frame};
+use super::stage::{ArtSrc, At, Key, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::fita::Weapon;
@@ -480,7 +480,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         for (name, on) in [("keydown", true), ("keyup", false)] {
             listen(t, name, true, move |e: web_sys::KeyboardEvent| {
                 if e.key() == "Shift" {
-                    with(|a| a.stage.set_shift(on));
+                    with(|a| a.turn_shift(on));
                 }
             });
         }
@@ -1230,17 +1230,26 @@ impl Mesa {
 
     /// O que está sob o ponteiro, para o gesto de agora. Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na
     /// frente não tapa o lugar. Com Shift e uma peça escolhida, o chão do ponto de passagem, ou a porta.
-    fn under(&mut self, e: &PointerEvent) -> Option<Hit> {
-        if self.armed.is_none() && e.shift_key() && self.stage.scene.selected.is_some() {
-            if let Some(Hit::Wall(w)) = self.stage.shifted_wall(e)
+    fn under(&mut self, at: At) -> Option<Hit> {
+        if self.armed.is_none() && at.shift && self.stage.scene.selected.is_some() {
+            if let Some(Hit::Wall(w)) = self.stage.shifted_wall(at)
                 && self.table.preview(&self.door(w, true)).is_ok()
             {
                 return Some(Hit::Wall(w));
             }
-            return self.stage.pick_at(e, true);
+            return self.stage.pick_at(at, true);
         }
         let floor = matches!(self.armed, Some(Armed::Place | Armed::Reposition));
-        self.stage.pick_at(e, floor)
+        self.stage.pick_at(at, floor)
+    }
+
+    /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.
+    fn turn_shift(&mut self, on: bool) {
+        let Some(at) = self.stage.resting(on) else {
+            return self.stage.set_shift(on);
+        };
+        let hit = self.under(at);
+        self.stage.point_at(at, hit);
     }
 
     /// A tecla com o foco no tabuleiro.
@@ -1266,8 +1275,9 @@ impl Mesa {
 
     fn pointer_move(&mut self, e: &PointerEvent) {
         if !self.stage.drag_to(e) {
-            let hit = self.under(e);
-            self.stage.point_at(e, hit);
+            let at = e.into();
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
         }
     }
 
@@ -1284,7 +1294,7 @@ impl Mesa {
             }
             _ => return,
         }
-        match self.under(e) {
+        match self.under(e.into()) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
                 let next = if self.stage.scene.selected == Some(i) {
                     None
