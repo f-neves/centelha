@@ -51,7 +51,7 @@ pub enum TickError {
     OutOfRange(&'static str),
     /// A Velocidade não é a soma do Preparo, do Golpe e da Recuperação.
     Sum,
-    /// A arma não tem linha na tabela do livro (o aríete, a Arte fora das Velocidades 5 a 7, ou a arma editada
+    /// A arma não tem linha na tabela do livro (a Arte fora das Velocidades 5 a 7, ou a arma editada
     /// com outra Velocidade).
     NoBookLine,
 }

@@ -11,6 +11,8 @@ mod browser;
 #[cfg(target_arch = "wasm32")]
 pub use browser::{montar, montar_grupo};
 
+use std::cell::Cell;
+
 use centelha_supabase::{
     CombatMap, CombatsApi, Remote, SharedCombat, SharedCombatsApi, TableCombat,
 };
@@ -237,6 +239,52 @@ pub fn shared_html(rows: &[SharedCombat], date: &dyn Fn(&str) -> String, base: &
         })
         .collect();
     format!("<ul class=\"cb-lista\">{}</ul>", of.concat())
+}
+
+/// De quem é a vez de ler a lista do grupo. Cada volta à página avisa duas vezes (a página à vista e a janela com o foco) e
+/// dá uma leitura; a que chega no meio de outra fica para o fim dela, que pode ser de antes do combate novo.
+#[derive(Debug)]
+pub struct Turn {
+    away: Cell<bool>,
+    busy: Cell<bool>,
+    missed: Cell<bool>,
+}
+
+impl Default for Turn {
+    /// A página que abre: à vista, com a primeira leitura em andamento.
+    fn default() -> Self {
+        Self {
+            away: Cell::new(false),
+            busy: Cell::new(true),
+            missed: Cell::new(false),
+        }
+    }
+}
+
+impl Turn {
+    /// A pessoa saiu da página.
+    pub fn left(&self) {
+        self.away.set(true);
+    }
+
+    /// Um aviso de volta. Diz se é hora de ler.
+    pub fn back(&self) -> bool {
+        if !self.away.replace(false) {
+            return false;
+        }
+        let busy = self.busy.replace(true);
+        if busy {
+            self.missed.set(true);
+        }
+        !busy
+    }
+
+    /// A leitura acabou. Diz se é para ler mais uma vez.
+    pub fn again(&self) -> bool {
+        let missed = self.missed.replace(false);
+        self.busy.set(missed);
+        missed
+    }
 }
 
 /// Lê a lista do grupo e a mostra. Devolve o que a tela tem agora.

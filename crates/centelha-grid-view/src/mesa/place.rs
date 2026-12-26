@@ -647,4 +647,27 @@ mod tests {
         }
         assert!(seen >= 7);
     }
+
+    /// A prévia leva a base da peça que vai entrar, e não a do corpo provisório, à vista ou escondida.
+    #[test]
+    fn the_trial_has_the_base_of_the_piece() {
+        for (radius, hidden) in [(SMALL_CM, false), (60, true)] {
+            let placing = Placing {
+                name: "Lobo".to_owned(),
+                side: 1,
+                owner: Owner::Master,
+                hidden,
+                origin: Origin::Creature("lobo".to_owned()),
+                reach: None,
+                radius,
+            };
+            let at = Point::new(300, 300).unwrap();
+            let (body, unseen) = match placing.trial(4, at).unwrap() {
+                Intent::Place { body, .. } => (body, false),
+                Intent::PlaceHidden { body, .. } => (body, true),
+                other => panic!("{other:?}"),
+            };
+            assert_eq!((body.radius, unseen), (radius, hidden));
+        }
+    }
 }

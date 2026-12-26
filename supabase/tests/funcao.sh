@@ -119,8 +119,14 @@ P -f "$mig/grid-encerrar.sql"
 P -f "$mig/grid-dono.sql"
 P -f "$mig/grid-nome-jogador.sql"
 P -f "$mig/grid-aviso-encerrar.sql"
+P -f "$mig/grid-balde.sql"
+P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
+# Duas imagens de um combate que não existe, uma delas de hoje: a varredura (`varredura.test.ts`) só leva a antiga.
+P -c "insert into storage.objects (bucket_id, name, created_at)
+  select 'grid-pecas', 'dddddddd-9999-0000-0000-000000000001/eeeeeeee-9999-0000-0000-00000000000' || n || '.webp',
+         now() - make_interval(hours => 25 * (2 - n)) from generate_series(1, 2) n"
 
 cd "$raiz/supabase/functions/mesa-intencao"
 export TESTE_CHAVES="$("$DENO" run --allow-env --allow-read --allow-net teste_chaves.ts)"
@@ -136,13 +142,14 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   servico="$(python3 -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])' 2>/dev/null || python -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])')"
   ( cd "$dir" && SUPABASE_URL="https://teste.supabase.co" SUPABASE_JWKS="$jwks" \
       SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA=8788 \
-      MESA_ORIGENS="https://site.exemplo" MESA_JOGADOR=1 exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
+      MESA_ORIGENS="https://site.exemplo" MESA_JOGADOR=1 MESA_VARREDURA=1 \
+      MESA_ARQUIVOS_URL="http://127.0.0.1:8789" exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
       > "${TMPDIR:-/tmp}/mesa-montada.log" 2>&1 ) &
   pids+=($!)
   for _ in $(seq 1 60); do
     curl -s -o /dev/null "http://127.0.0.1:8788/" && break
     sleep 0.5
   done
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts
 fi
 echo "funcao.sh: tudo passou"

@@ -10,7 +10,8 @@
 //   SUPABASE_SECRET_KEYS (ou SUPABASE_SERVICE_ROLE_KEY).
 // O que se define com `supabase secrets set`: MESA_ORIGENS (as origens do
 // navegador, separadas por vírgula; não é segredo) e MESA_JOGADOR (`1` abre a
-// mesa aos jogadores; sem ela, a ação `jogada` não existe).
+// mesa aos jogadores; sem ela, a ação `jogada` não existe) e MESA_VARREDURA (`1`
+// apaga as imagens órfãs das peças a cada combate novo; `varredura.ts`).
 
 import * as cola from "./centelha_mesa.js";
 import { WASM_BASE64 } from "./wasm_embutido.ts";
@@ -19,6 +20,10 @@ import { criarHandler } from "./http.ts";
 import { criarVerificador } from "./jwt.ts";
 import { abrirFichas, carregarMotor, deBase64 } from "./motor.ts";
 import { PADRAO } from "./nucleo.ts";
+import { varrerSemFalhar } from "./varredura.ts";
+
+// A plataforma segura o isolado até a promessa acabar, com a resposta já entregue.
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 function chaveDe(dicionario: string | undefined, antiga: string | undefined): string {
   if (dicionario) {
@@ -52,11 +57,20 @@ const fichas = abrirFichas(async () => {
 // `MESA_REST_URL` só existe nos testes (o PostgREST direto, sem o `/rest/v1` do gateway).
 const urlRest = Deno.env.get("MESA_REST_URL") ?? `${urlProjeto.replace(/\/$/, "")}/rest/v1`;
 
+const banco = criarBanco({ urlRest, chave: chaveServidor });
+// `MESA_ARQUIVOS_URL` só existe nos testes.
+const urlArquivos = Deno.env.get("MESA_ARQUIVOS_URL") ?? `${urlProjeto.replace(/\/$/, "")}/storage/v1`;
+
+function depoisDoCombateNovo() {
+  const p = varrerSemFalhar({ banco, urlArquivos, chave: chaveServidor });
+  if (typeof EdgeRuntime !== "undefined") EdgeRuntime.waitUntil(p);
+}
+
 const handler = criarHandler({
   nucleo: {
     motor,
     fichas,
-    banco: criarBanco({ urlRest, chave: chaveServidor }),
+    banco,
     config: PADRAO,
     agora: () => performance.now(),
     dormir: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -69,6 +83,7 @@ const handler = criarHandler({
   }),
   origens: (Deno.env.get("MESA_ORIGENS") ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   jogador: Deno.env.get("MESA_JOGADOR") === "1",
+  depoisDoCombateNovo: Deno.env.get("MESA_VARREDURA") === "1" ? depoisDoCombateNovo : undefined,
 });
 
 // `MESA_PORTA` também só existe nos testes: no Edge, `Deno.serve(handler)` é o que vale.

@@ -24,7 +24,8 @@
 //                   andam de onde estavam até as posições do `tick` e param nelas), desfazer o fechamento (o botão
 //                   desfaz o último evento) e fechar de novo;
 //   passos 22 a 31  do passo 21: esconder com e sem a marca, as recusas (a frase do motor no registro), mostrar,
-//                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e desfazer a escondida;
+//                   pôr já escondida (a recusa da peça de jogador e a do Mestre) e mostrar essa;
+//   passos 77 e 78  do passo 76: pôr já escondida e desfazer, que tira a peça do mapa num pedido só;
 //   passos 32 a 39  do passo 31: aliar com e sem as intenções, as recusas (de novo, a peça de jogador), esconder o
 //                   aliado, desaliar e a recusa de desaliar de novo;
 //   revelar         do passo 00: o botão Revelar arma o clique, o clique na porta secreta manda `revelar` sem
@@ -51,10 +52,13 @@
 //
 //   rede            o combate abre pelo banco (o hash do estado refeito é o da fixture), o canal é o privado do combate
 //                   com o token da sessão; os passos 14 e 16 a 19 do Mestre vão à função (o id UUID v4, o token, o
-//                   corpo byte a byte); a ordem do jogador (passo 15), o passo 30 e o desfazer do 31 chegam de outra
+//                   corpo byte a byte); a ordem do jogador (passo 15), o passo 30 e o 31 chegam de outra
 //                   tela pelo canal, uma vez cada; o 503 repete o pedido com o mesmo id, a recusa do motor, o 401
 //                   (a frase, nada muda) e a resposta que se perde (o mesmo id devolve os mesmos eventos); duas
 //                   respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou;
+//   rede desfazer de outra tela
+//                   do passo 76: a peça posta já escondida (77) e o desfazer dela (78) chegam de outra tela, com os dois
+//                   `desfeito`, e a peça sai do mapa;
 //   rede sem canal  a plataforma sem a partição do dia recusa duas entradas: o aviso discreto "sem tempo real", o
 //                   pulso traz o evento de outra tela, e a décima volta tenta o canal de novo e entra (os relógios
 //                   da página andam 150 vezes mais depressa só nesta entrada);
@@ -149,7 +153,7 @@ import { installFakeMesa, placingOf } from './p2-mesa-rede.mjs';
 //   rede pôr        a ação própria na função, com o token e o combate; a resposta que se perde repete o mesmo id; o
 //                   servidor de antes desta ação vira uma frase; as fichas da mesa com o jogador de cada uma.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'rede pôr', 'rede', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'rede pôr', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -301,7 +305,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!at || at[0] < 4 || at[1] < 4 || at[0] > box.w - 4 || at[1] > box.h - 4) return null;
     return { x: box.x + at[0], y: box.y + at[1] };
   };
-  const hover = async (page, at) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y }); await frame(page); return ev(page, STATE); };
+  const hover = async (page, at, modifiers = 0) => { await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y, modifiers }); await frame(page); return ev(page, STATE); };
   const tap = async (page, at, modifiers = 0) => {
     await hover(page, at);
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, modifiers, x: at.x, y: at.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
@@ -726,9 +730,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await step(page, 29, () => place(page, { side: 0, owner: 7, hidden: true }, [300, 380]));
     await step(page, 30, () => place(page, { side: 1, owner: null, hidden: true }, [300, 380]));
     if ((await ev(page, STATE)).desfazivel !== 17) problem('passo 30: o Desfazer não desfaria o 17');
-    await step(page, 31, () => press(page, 'mesa-desfazer'));
+    if (!(await choose(page, 4))) return '';
+    await step(page, 31, () => press(page, 'mesa-mostrar'));
     await away(page);
     return `hash ${(await ev(page, STATE)).hash}`;
+  }
+
+  if (viewer === 'passos 77 e 78') {
+    const page = await openStep(76);
+    if (!page) return '';
+    const before = await ev(page, STATE);
+    await step(page, 77, () => ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[77].intencao))})`));
+    const placed = await ev(page, STATE);
+    if (!placed.pecas.find((p) => p.id === 9)?.escondida) problem('passo 77: a peça 9 não aparece escondida');
+    const want = `Desfaz o evento ${placed.seq} e o de antes: a peça 9 sai do mapa.`;
+    if (placed.previaDesfazer !== want) problem(`a prévia do Desfazer depois do passo 77: ${JSON.stringify(placed.previaDesfazer)}`);
+    await step(page, 78, () => press(page, 'mesa-desfazer'));
+    const s = await ev(page, STATE);
+    if (s.pecas.some((p) => p.id === 9)) problem('passo 78: a peça 9 ainda está no mapa');
+    if (s.desfazivel !== before.desfazivel) problem(`passo 78: o Desfazer desfaria o ${s.desfazivel}, e não o ${before.desfazivel}`);
+    return `hash ${s.hash}`;
   }
 
   if (viewer === 'passos 32 a 39') {
@@ -921,7 +942,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await choose(page, 3))) return '';
     if ((await hints()) !== 1) problem(`a dica do caminho apareceu ${await hints()} vezes`);
     const free = (await ev(page, STATE)).intencoes.length;
-    await tap(page, await at(850, 200), 8);
+    // com Shift, a prévia é a do ponto de passagem; sem, a do clique que fecha
+    const first = await at(850, 200);
+    for (const [shift, want] of [[8, true], [0, false]]) {
+      const seen = (await hover(page, first, shift)).previa;
+      if (!seen?.ok || seen.texto.startsWith('Ponto de passagem: até aqui, ') !== want) problem(`a prévia ${shift ? 'com' : 'sem'} Shift: ${JSON.stringify(seen)}`);
+    }
+    await tap(page, first, 8);
     await tap(page, await at(850, 420), 8);
     await tap(page, await at(600, 420), 8);
     let stops = await passes();
@@ -956,6 +983,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.passagens.length || (await marks()) !== '' || s.escolhida !== 3) problem(`depois de andar, sobrou ${JSON.stringify(s.passagens)}`);
     // sem ponto nenhum, Esc solta a peça, e soltar com pontos os leva junto
     await away(page);
+    await tap(page, await at(850, 420), 8);
+    // armar Reposicionar apaga o caminho, e o painel deixa de contar os pontos
+    if (!(await label()).endsWith('Caminho com 1 ponto de passagem.')) problem(`antes de Reposicionar, o painel diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-reposicionar');
+    if ((await passes()).length || (await label()).includes('Caminho com')) problem(`com Reposicionar armado, o painel diz ${JSON.stringify(await label())}`);
+    await press(page, 'mesa-reposicionar');
     await tap(page, await at(850, 420), 8);
     await press(page, 'mesa-soltar');
     s = await ev(page, STATE);
@@ -1275,7 +1308,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
     if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (365, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
-    for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31: ']]) {
+    for (const [seq, next] of [[33, 'Desfaz o evento 32: Tick 2 fechado'], [32, 'Desfaz o evento 31 e o de antes: a peça 8 sai do mapa.']]) {
       await press(page, 'mesa-desfazer');
       await settle(page);
       s = await ev(page, STATE);
@@ -1375,6 +1408,25 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await panelIs(page, 'fechado pelo botão', { aberto: false, botao: 'false' });
     if ((await ev(page, STATE)).intencoes.length !== before) problem('desistir mandou um pedido');
     if ((await asked()) !== 1) problem(`o bestiário foi pedido ${await asked()} vezes`);
+    // no telefone, nada do painel passa da tela, de onde quer que a peça venha, nem a linha do clique armado com nome comprido
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+    await press(page, 'mesa-por');
+    const fits = async (why) => {
+      await frame(page);
+      const seen = await ev(page, "(() => { const all = [...document.querySelectorAll('#mesa-por-painel, #mesa-por-painel *:not(option), .mesa-por-linha')].map((e) => [e, e.getBoundingClientRect()]).filter(([, r]) => r.width > 0); return { quantos: all.length, fora: all.filter(([, r]) => r.right > 376 || r.left < -1).map(([e, r]) => `${e.tagName}#${e.id} ${Math.round(r.left)} a ${Math.round(r.right)}`) }; })()");
+      if (!seen.quantos || seen.fora.length) problem(`no telefone, ${why}: ${JSON.stringify(seen)}`);
+    };
+    for (const from of ['ficha', 'improvisada', 'criatura']) {
+      await press(page, `mesa-por-de-${from}`);
+      await fits(`o painel com a ${from}`);
+    }
+    await setField(page, 'mesa-por-procurar', 'lobo');
+    await setField(page, 'mesa-por-nome', 'M'.repeat(60));
+    await press(page, 'mesa-por-armar');
+    if ((await ev(page, STATE)).armado !== 'por') problem(`no telefone, o clique não se armou: ${JSON.stringify(await panel(page))}`);
+    await fits('a linha do clique armado');
+    await escape(page);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
     return `${(await ev(page, STATE)).pecas.length} peças`;
   }
 
@@ -1695,6 +1747,60 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (s.registro.at(-1) !== 'Tick 2 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
+    // a porta aberta ao lado da peça escolhida: os dois botões de fechar, à mão, e o Shift no clique
+    if (!(await choose(page, 1))) return '';
+    await away(page);
+    await frame(page);
+    const shut = () => ev(page, `JSON.stringify([...document.querySelectorAll('.mesa-fechar:not([hidden]) button')].map((b) => { const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return { text: b.textContent, wall: b.dataset.fechar, x, y, free: document.elementFromPoint(x, y) === b }; }))`).then((t) => JSON.parse(t));
+    const pair = await shut();
+    if (JSON.stringify(pair.map((b) => [b.text, b.wall, b.free])) !== JSON.stringify([['Fechar · 2 Ticks', '1', true], ['Fechar depressa · 1 Tick, faz barulho', '1', true]])) { problem(`os botões da porta: ${JSON.stringify(pair)}`); return ''; }
+    // com uma ferramenta do Mestre armada, os botões da peça somem, e voltam com ela
+    await press(page, 'mesa-porta-mestre');
+    if ((await shut()).length) problem('com "Porta pelo Mestre" armado, os botões da porta ficaram');
+    await press(page, 'mesa-porta-mestre');
+    await frame(page);
+    if ((await shut()).length !== 2) problem('desarmado "Porta pelo Mestre", os botões da porta não voltaram');
+    const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
+    const leaf = await point(page, 'centelhaMesa.muro(1)');
+    const told = (await hover(page, leaf)).previa?.texto;
+    if (told !== 'Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho') problem(`a prévia da porta na luta: ${JSON.stringify(told)}`);
+    const over = async (modifiers) => { await away(page); await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: leaf.x, y: leaf.y, modifiers }); await frame(page); return (await ev(page, STATE)).previa?.texto; };
+    const shifted = async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: leaf.x, y: leaf.y, modifiers: 8, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); await frame(page); };
+    const quickly = await over(8);
+    if (quickly !== 'Clique para fechar a porta depressa, neste Tick') problem(`a prévia da porta com Shift: ${JSON.stringify(quickly)}`);
+    // com o caminho começado, Shift é sempre ponto, também sobre a porta; o clique comum e os botões seguem da porta
+    const start1 = (await ev(page, STATE)).pecas.find((p) => p.id === 1).pos;
+    const mark = async () => { for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) { const p = await point(page, `centelhaMesa.tela(${start1[0] + dx}, ${start1[1] + dy})`); if (p) await tap(page, p, 8); if ((await ev(page, STATE)).passagens.length) return true; } problem('nenhum ponto de passagem entrou ao lado da peça'); return false; };
+    if (!(await mark())) return '';
+    const sentBefore = (await ev(page, STATE)).intencoes.length;
+    const pinned = await over(8);
+    if (/porta/.test(pinned ?? '')) problem(`com o caminho começado, a prévia do Shift sobre a porta: ${JSON.stringify(pinned)}`);
+    await shifted();
+    s = await ev(page, STATE);
+    if (s.intencoes.length !== sentBefore || !s.passagens.length) problem(`com o caminho começado, Shift na porta: ${JSON.stringify([s.intencoes.slice(sentBefore), s.passagens])}`);
+    const bare = await over(0);
+    if (bare !== 'Clique para fechar a porta em 2 Ticks') problem(`com o caminho começado, a prévia da porta: ${JSON.stringify(bare)}`);
+    if ((await shut()).length !== 2) problem('com o caminho começado, os botões da porta sumiram');
+    for (let i = 0; i < 9 && (await ev(page, STATE)).passagens.length; i += 1) await escape(page);
+    for (const [why, act, want] of [['Shift + clique', shifted, 'fechar_depressa'], ['o clique', () => tap(page, leaf), 'fechar'], ['o botão Fechar', async () => tap(page, (await shut())[0]), 'fechar'], ['o botão Fechar depressa', async () => tap(page, (await shut())[1]), 'fechar_depressa']]) {
+      if (why !== 'Shift + clique' && !(await mark())) return '';
+      await act();
+      const got = await asked();
+      if ((await ev(page, STATE)).passagens.length) problem(`${why} na porta deixou os pontos do caminho`);
+      if (got !== `usar 1 ${want} 0`) problem(`${why} na porta mandou ${got}`);
+      if ((await shut()).length) problem(`${why}: a peça já mexe na porta, e os botões ficaram`);
+      if (why === 'o botão Fechar depressa') break;
+      await press(page, 'mesa-desfazer');
+      await settle(page);
+      await away(page);
+      await frame(page);
+    }
+    // o Tick da Ação fecha a porta
+    await press(page, 'mesa-tick');
+    await settle(page);
+    s = await ev(page, STATE);
+    if (s.portas.find((d) => d.muro === 1)?.aberta !== false) problem(`a porta fechada depressa: ${JSON.stringify(s.portas)}`);
+    await press(page, 'mesa-soltar');
     // a câmera: gira, aproxima com a roda, recarrega e volta ao mesmo lugar
     const where = () => ev(page, 'centelhaMesa.tela(300, 300)');
     const start = JSON.parse(await where());
@@ -1732,7 +1838,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174' }[viewer];
+  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -1851,9 +1957,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (c.length !== 2 || c[0].id !== c[1].id || c[0].fault !== 'lost') problem(`a resposta perdida: ${JSON.stringify(c.map((x) => [x.id, x.fault]))}`);
       if (mock.seq !== s.seq) problem(`depois da resposta perdida a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
     }
-    // o passo 30 e o desfazer do 31 (o `desfeito`, que refaz o estado pelo histórico) chegam de outra tela
+    // o passo 30 e o 31 chegam de outra tela
     await arrives(page, 30, 'a peça escondida (passo 30)');
-    await arrives(page, 31, 'o desfazer (passo 31)');
+    await arrives(page, 31, 'a peça mostrada (passo 31)');
     // duas respostas perdidas: a tela diz, e a conferência traz o evento que o servidor gravou
     mock.skipTo(32);
     n0 = mock.calls.length;
@@ -1885,6 +1991,23 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `${mock.calls.length} chamadas, evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede desfazer de outra tela') {
+    const page = await openNet(76);
+    if (!page) return '';
+    const before = await ev(page, STATE);
+    const nine = (s) => s.pecas.find((p) => p.id === 9);
+    const placed = await arrives(page, 77, 'a peça posta escondida (passo 77)');
+    if (!nine(placed)?.escondida) problem('passo 77: a peça 9 não chegou escondida');
+    if (STEPS[78].resposta.eventos.map((e) => e.tipo).join() !== 'desfeito,desfeito') problem('passo 78: a fixture não traz os dois `desfeito`');
+    const s = await arrives(page, 78, 'o desfazer da peça posta escondida (passo 78)');
+    if (nine(s)) problem('passo 78: a peça 9 ainda está no mapa');
+    if (s.pecas.length !== before.pecas.length || s.desfazivel !== before.desfazivel) problem(`passo 78: ${s.pecas.length} peças e o Desfazer no ${s.desfazivel}, e antes eram ${before.pecas.length} e o ${before.desfazivel}`);
+    if (mock.calls.length) problem(`a tela que não pediu nada chamou a função ${mock.calls.length} vezes`);
+    if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
+    await away(page);
+    return `evento ${s.seq}, hash ${s.hash}`;
   }
 
   if (viewer === 'rede anotação') {
