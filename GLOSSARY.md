@@ -1196,3 +1196,5 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 | a peça como o banco a guarda para o Mestre | `OwnPiece` (`Table::own`) | os números dela | `Numbers` |
 | de onde ela veio | `Source` | até onde o ataque chega | `Reach` |
 | as linhas do quadro | `sheet_lines` | os eventos que mudam as linhas do banco | `own_changed` |
+| um ataque da peça | `Attack`, `Choice::Own` | os ataques dela na lista de ações | `own_weapons` |
+| o que se soma ao dado da Iniciativa | `initiative_bonus` | rolar quem falta | `roll_the_rest` |

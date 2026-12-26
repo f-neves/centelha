@@ -40,8 +40,8 @@ use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
     self as m, Aside, Batch, CLOSED, Fed, Reply, Table, Transport, ally_intent, close_tick_intent,
-    door_intent, floor_intent, hide_intent, initiative_intent, intent_text, remove_intent,
-    reposition_intent, show_intent, snap, unally_intent,
+    door_intent, floor_intent, hide_intent, intent_text, remove_intent, reposition_intent,
+    show_intent, snap, unally_intent,
 };
 use crate::num::fixed;
 use crate::orders::{shift_hint, to_shut, use_door};
@@ -53,6 +53,7 @@ use crate::way;
 mod act;
 mod end;
 mod free;
+mod initiative;
 mod notes;
 mod own;
 mod place;
@@ -559,12 +560,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             a.send(i, None);
         }
     });
-    click(doc, ids::INITIATIVE, |a| {
-        let rolls = a.rolls();
-        if let Some(i) = initiative_intent(&rolls) {
-            a.send(i, None);
-        }
-    });
+    initiative::wire(doc);
 }
 
 /// `window.centelhaMesa`.
@@ -744,34 +740,6 @@ impl Mesa {
             },
         };
         self.stage.show_route();
-    }
-
-    /// As rolagens da lista da iniciativa: cada peça fora da luta com o campo da iniciativa preenchido.
-    fn rolls(&self) -> Vec<(u32, i32, u8)> {
-        let Some(list) = &self.init_el else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for &id in self
-            .stage
-            .ids
-            .iter()
-            .filter(|&&id| !self.table.in_clock(id))
-        {
-            let val = |k: &str| {
-                list.query_selector(&format!("[data-peca=\"{id}\"] [data-k=\"{k}\"]"))
-                    .ok()
-                    .flatten()
-                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                    .map(|i| i.value())
-                    .unwrap_or_default()
-            };
-            if let Ok(init) = val("iniciativa").trim().parse::<i32>() {
-                let d6 = val("d6").trim().parse::<u8>().unwrap_or(0);
-                out.push((id, init, d6));
-            }
-        }
-        out
     }
 
     /// Manda a intenção. `moved`: a peça que vai ao destino na tela assim que a intenção sai (e volta se vier a
@@ -1150,30 +1118,7 @@ impl Mesa {
         if let Some(doc) = self.stage.win.document() {
             self.refresh_action(&doc);
         }
-        if let Some(el) = &self.init_el {
-            let out: Vec<u32> = self
-                .stage
-                .ids
-                .iter()
-                .copied()
-                .filter(|&id| !self.table.in_clock(id))
-                .collect();
-            let have = el.get_attribute("data-pecas").unwrap_or_default();
-            let want = out.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-            if have != want {
-                let mut html = String::new();
-                for id in &out {
-                    html.push_str(&format!(
-                        "<p class=\"mesa-ini\" data-peca=\"{id}\"><span>Peça {id}</span> <label>Iniciativa <input type=\"number\" inputmode=\"numeric\" data-k=\"iniciativa\"></label> <label>1d6 <input type=\"number\" inputmode=\"numeric\" min=\"0\" max=\"6\" data-k=\"d6\" value=\"0\"></label></p>"
-                    ));
-                }
-                if out.is_empty() {
-                    html.push_str("<p class=\"muted\">Todas as peças já estão na luta.</p>");
-                }
-                el.set_inner_html(&html);
-                let _ = el.set_attribute("data-pecas", &want);
-            }
-        }
+        self.refresh_initiative();
         self.refresh_log();
         self.refresh_own();
         self.refresh_note();

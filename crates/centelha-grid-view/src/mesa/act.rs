@@ -28,6 +28,8 @@ pub enum Choice {
     Jump,
     /// Uma arma do livro, pelo índice na lista da página.
     Weapon(usize),
+    /// Um ataque da própria peça, pelo índice na lista dela ([`Table::own_weapons`]).
+    Own(usize),
     /// A régua digitada.
     Other,
 }
@@ -39,7 +41,10 @@ impl Choice {
             "corrida" => Self::Run,
             "salto" => Self::Jump,
             "outra" => Self::Other,
-            n => n.parse().map_or(Self::Nothing, Self::Weapon),
+            n => match n.strip_prefix('p') {
+                Some(i) => i.parse().map_or(Self::Nothing, Self::Own),
+                None => n.parse().map_or(Self::Nothing, Self::Weapon),
+            },
         }
     }
 
@@ -50,11 +55,17 @@ impl Choice {
             Self::Jump => "salto".to_owned(),
             Self::Other => "outra".to_owned(),
             Self::Weapon(i) => i.to_string(),
+            Self::Own(i) => format!("p{i}"),
         }
     }
 
     pub fn strikes(self) -> bool {
-        matches!(self, Self::Weapon(_) | Self::Other)
+        matches!(self, Self::Weapon(_) | Self::Own(_) | Self::Other)
+    }
+
+    /// Um ataque com nome: a Rajada dele tem teto próprio.
+    pub fn named(self) -> bool {
+        matches!(self, Self::Weapon(_) | Self::Own(_))
     }
 }
 
@@ -85,8 +96,8 @@ impl Default for Form {
 }
 
 impl Form {
-    /// A ação, com a recusa da régua em texto; nada enquanto não há escolha.
-    pub fn action(&self, weapons: &[Weapon]) -> Option<Result<Action, String>> {
+    /// A ação, com a recusa da régua em texto; nada enquanto não há escolha. `own` são os ataques da peça.
+    pub fn action(&self, weapons: &[Weapon], own: &[Weapon]) -> Option<Result<Action, String>> {
         let movement = |kind| {
             Some(Ok(Action {
                 timing: MOVEMENT_TIMING,
@@ -103,6 +114,7 @@ impl Form {
             Choice::Run => movement(ActionKind::Run),
             Choice::Jump => movement(ActionKind::Jump),
             Choice::Weapon(i) => strike(weapons.get(i)?, self.with),
+            Choice::Own(i) => strike(own.get(i)?, self.with),
             Choice::Other => strike(
                 &Weapon {
                     name: String::new(),
@@ -120,10 +132,11 @@ impl Form {
         }
     }
 
-    /// O nome da arma do livro, para o registro desta tela: o evento guarda só a régua.
-    pub fn weapon<'a>(&self, weapons: &'a [Weapon]) -> Option<&'a str> {
+    /// O nome da arma do livro ou do ataque da peça, para o registro desta tela: o evento guarda só a régua.
+    pub fn weapon<'a>(&self, weapons: &'a [Weapon], own: &'a [Weapon]) -> Option<&'a str> {
         match self.choice {
             Choice::Weapon(i) => weapons.get(i).map(|w| w.name.as_str()),
+            Choice::Own(i) => own.get(i).map(|w| w.name.as_str()),
             _ => None,
         }
     }
@@ -330,7 +343,7 @@ pub(super) fn clock_line(e: &ClockEvent) -> String {
     }
 }
 
-/// A declaração que esta tela mandou com uma arma do livro: o evento só guarda a régua, e o nome fica aqui.
+/// A declaração que esta tela mandou com um ataque de nome conhecido: o evento só guarda a régua, e o nome fica aqui.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Sent {
     pub piece: u32,
@@ -378,7 +391,7 @@ mod tests {
     }
 
     fn plan(f: &Form) -> Result<Action, String> {
-        f.action(&weapons()).unwrap()
+        f.action(&weapons(), &[]).unwrap()
     }
 
     fn with(choice: Choice) -> Form {
@@ -424,12 +437,15 @@ mod tests {
             Choice::Other,
             Choice::Weapon(0),
             Choice::Weapon(41),
+            Choice::Own(0),
+            Choice::Own(12),
         ] {
             assert_eq!(Choice::read(&c.value()), c);
         }
         assert_eq!(Choice::read("-1"), Choice::Nothing);
-        assert!(with(Choice::Nothing).action(&weapons()).is_none());
-        assert!(with(Choice::Weapon(9)).action(&weapons()).is_none());
+        assert_eq!(Choice::read("p"), Choice::Nothing);
+        assert!(with(Choice::Nothing).action(&weapons(), &[]).is_none());
+        assert!(with(Choice::Weapon(9)).action(&weapons(), &[]).is_none());
     }
 
     #[test]
@@ -437,7 +453,7 @@ mod tests {
         let line = |a: Action| (a.timing.windup(), a.timing.blows(), a.timing.recovery());
         let mut f = with(Choice::Weapon(0));
         assert_eq!(line(plan(&f).unwrap()), (2, 1, 1));
-        assert_eq!(f.weapon(&weapons()), Some("Adaga"));
+        assert_eq!(f.weapon(&weapons(), &[]), Some("Adaga"));
         // a Rajada e o Mirar são contas do motor
         f.with.flurry = 3;
         f.with.aim = 2;
@@ -455,10 +471,10 @@ mod tests {
         f.typed = (3, 2, 2);
         f.with.aim = 0;
         assert_eq!(line(plan(&f).unwrap()), (3, 2, 2));
-        assert_eq!(f.weapon(&weapons()), None);
+        assert_eq!(f.weapon(&weapons(), &[]), None);
         f.typed = (0, 1, 0);
         assert!(
-            f.action(&weapons()).is_none(),
+            f.action(&weapons(), &[]).is_none(),
             "o Preparo ainda por digitar"
         );
         f.typed = (1, 0, 0);

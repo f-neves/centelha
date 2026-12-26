@@ -58,7 +58,7 @@ pub use notes::{
     Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, omitted_note, read_notes,
     read_notices,
 };
-pub use own::{ALLY_TELLS, Numbers, OwnPiece, Reach, Source, read_own};
+pub use own::{ALLY_TELLS, Attack, Numbers, OwnPiece, Reach, Source, read_own, roll_initiative};
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
 
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.

@@ -5,6 +5,10 @@ use centelha_grid::board::{Event, EventKind};
 
 use super::{Table, array_items, comma, json_string, object_fields};
 use crate::combat::shown_name;
+use crate::fita::Weapon;
+
+/// Por que o ataque da peça não se declara pelo nome.
+const NO_LINE: &str = "sem linha no livro: declare por “Outro ataque”";
 
 /// O aviso no quadro, com "o grupo vê as intenções" marcado, para a peça que veio de ficha ou do bestiário.
 pub const ALLY_TELLS: &str = "Aliada com as intenções à mostra, o grupo vai saber a altura, o alcance e os passos dela, e pode descobrir o que ela é.";
@@ -57,8 +61,17 @@ pub struct Numbers {
     pub steps: Option<[i64; 3]>,
     pub height: Option<i64>,
     pub reach: Option<i64>,
-    /// O nome de cada ataque e até onde ele chega.
-    pub attacks: Vec<(String, Reach)>,
+    /// O que se soma ao 1d6 da Iniciativa: Raciocínio + Prontidão.
+    pub initiative: Option<i32>,
+    pub attacks: Vec<Attack>,
+}
+
+/// Um ataque da peça.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Attack {
+    pub reach: Reach,
+    /// O nome, a régua e o teto da Rajada, como as armas do livro.
+    pub weapon: Weapon,
 }
 
 /// Uma peça do Mestre, como o banco a guarda.
@@ -116,6 +129,9 @@ fn read_numbers(f: &[(String, String)]) -> Numbers {
         steps,
         height: cm(f, "altura"),
         reach: cm(f, "alcance"),
+        initiative: cm(f, "raciocinio")
+            .zip(cm(f, "prontidao"))
+            .and_then(|(wits, alertness)| i32::try_from(wits.checked_add(alertness)?).ok()),
         attacks: attacks
             .iter()
             .filter_map(|a| {
@@ -127,13 +143,52 @@ fn read_numbers(f: &[(String, String)]) -> Numbers {
                     None if on("distancia") => Reach::Ranged,
                     None => Reach::Unknown,
                 };
-                Some((of(&a, "nome").and_then(json_string)?, reach))
+                Some(Attack {
+                    reach,
+                    weapon: read_weapon(&a)?,
+                })
             })
             .collect(),
     }
 }
 
+fn read_weapon(a: &[(String, String)]) -> Option<Weapon> {
+    let count = |t: &String| t.parse::<u32>().ok();
+    let line = of(a, "regua")
+        .and_then(array_items)
+        .and_then(|l| match &l[..] {
+            [windup, blow, recovery] => Some((count(windup)?, count(blow)?, count(recovery)?)),
+            _ => None,
+        });
+    let on = |k: &str| of(a, k) == Some("true");
+    Some(Weapon {
+        name: shown_name(&of(a, "nome").and_then(json_string)?),
+        line: line.ok_or_else(|| NO_LINE.to_owned()),
+        flurry_cap: of(a, "teto").and_then(|t| t.parse().ok()).unwrap_or(1),
+        ranged: on("distancia"),
+        reload: on("recarga"),
+    })
+}
+
+/// A rolagem da Iniciativa com `bonus`, e o dado que saiu. `random` vai de 0 a 1, sem o 1, como o do navegador.
+pub fn roll_initiative(bonus: i32, random: f64) -> (i32, u8) {
+    let die = 1 + (random * 6.0).clamp(0.0, 5.0) as u8;
+    (bonus + i32::from(die), die)
+}
+
 impl Table {
+    /// Os ataques da peça, para a lista de ações, na ordem da ficha.
+    pub fn own_weapons(&self, piece: u32) -> Vec<Weapon> {
+        self.own(piece).map_or_else(Vec::new, |p| {
+            p.numbers.attacks.iter().map(|a| a.weapon.clone()).collect()
+        })
+    }
+
+    /// O que se soma ao 1d6 da Iniciativa da peça, se o banco o diz.
+    pub fn initiative_bonus(&self, piece: u32) -> Option<i32> {
+        self.own(piece)?.numbers.initiative
+    }
+
     /// A peça como o banco a guarda, se ela veio do painel e a leitura já chegou.
     pub fn own(&self, piece: u32) -> Option<&OwnPiece> {
         self.own.iter().find(|p| p.piece == piece)
@@ -205,7 +260,7 @@ impl Table {
         if let Some(h) = n.height {
             out.push(("Altura", meters(h)));
         }
-        let swarm = !n.attacks.is_empty() && n.attacks.iter().all(|(_, r)| *r == Reach::Inside);
+        let swarm = !n.attacks.is_empty() && n.attacks.iter().all(|a| a.reach == Reach::Inside);
         if swarm {
             out.push(("Alcance", Reach::Inside.told()));
         } else if let Some(r) = n.reach {
@@ -215,9 +270,9 @@ impl Table {
             let each: Vec<String> = n
                 .attacks
                 .iter()
-                .map(|(name, reach)| match shown_name(name) {
-                    name if swarm => name,
-                    name => format!("{name} ({})", reach.told()),
+                .map(|a| match &a.weapon.name {
+                    name if swarm => name.clone(),
+                    name => format!("{name} ({})", a.reach.told()),
                 })
                 .collect();
             out.push(("Ataques", each.join("; ")));
@@ -317,6 +372,65 @@ mod tests {
             [20, 22, 25, 1].map(|p| t.ally_tells(p)),
             [true, true, false, false]
         );
+    }
+
+    /// Os ataques da ficha se declaram como as armas do livro, e o que não tem régua diz o que fazer.
+    #[test]
+    fn the_attacks_of_the_sheet_are_declared_by_name() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        t.read_own(recorded());
+        let bite = t.own_weapons(22);
+        assert_eq!(bite.len(), 1);
+        assert_eq!(
+            (bite[0].name.as_str(), bite[0].line.clone()),
+            ("Mordida", Ok((2, 1, 3)))
+        );
+        assert_eq!((bite[0].flurry_cap, bite[0].ranged), (3, false));
+        assert!(t.own_weapons(26)[1].ranged, "o arremesso");
+        assert!(t.own_weapons(1).is_empty());
+        let form = |choice| Form {
+            choice,
+            ..Form::default()
+        };
+        let mut f = form(Choice::Own(0));
+        let plan = f.action(&[], &bite).unwrap().unwrap().timing;
+        assert_eq!((plan.windup(), plan.blows(), plan.recovery()), (2, 1, 3));
+        assert_eq!(f.weapon(&[], &bite), Some("Mordida"));
+        f.with.flurry = 4;
+        assert!(
+            f.action(&[], &bite).unwrap().is_err(),
+            "passou do teto do ataque"
+        );
+        assert!(form(Choice::Own(1)).action(&[], &bite).is_none());
+        // o que o servidor manda sem régua
+        let list = r#"[{"peca":3,"nome":"","origem":"criatura","numeros":{"ataques":[{"nome":"Cauda","regua":null,"alcance":90}]}}]"#;
+        t.read_own(read_own(list).unwrap());
+        let tail = t.own_weapons(3);
+        assert_eq!(
+            form(Choice::Own(0)).action(&[], &tail),
+            Some(Err(NO_LINE.to_owned()))
+        );
+        assert_eq!(tail[0].flurry_cap, 1);
+    }
+
+    #[test]
+    fn the_initiative_is_a_die_and_the_sheet() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        t.read_own(recorded());
+        // Raciocínio 2 e Prontidão 3
+        assert_eq!(
+            (t.initiative_bonus(22), t.initiative_bonus(1)),
+            (Some(5), None)
+        );
+        assert_eq!(roll_initiative(5, 0.0), (6, 1));
+        assert_eq!(roll_initiative(5, 0.5), (9, 4));
+        assert_eq!(roll_initiative(5, 0.999_999), (11, 6));
+        assert_eq!(roll_initiative(5, 1.0), (11, 6));
+        let mut faces = [0; 6];
+        for n in 0..600 {
+            faces[usize::from(roll_initiative(0, f64::from(n) / 600.0).1) - 1] += 1;
+        }
+        assert_eq!(faces, [100; 6]);
     }
 
     /// O que falta não vira linha, e a linha que não se lê não leva as outras.
