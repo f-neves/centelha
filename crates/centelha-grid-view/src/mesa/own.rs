@@ -601,6 +601,11 @@ mod tests {
         let gone = undo(&t);
         assert!(go(&mut t, &gone), "desfazer o pôr apaga a linha");
         assert!(ask(&f).is_empty());
+        let redo = |t: &Table| send(t.redo_next().unwrap());
+        let back = redo(&t);
+        assert!(go(&mut t, &back), "refazer o pôr devolve a linha");
+        t.read_own(ask(&f));
+        assert_eq!(t.label(number), format!("Peça {number} · Lobo · escondida"));
     }
 
     /// A peça nova com o número de outra não herda a linha dela enquanto a leitura não chega.

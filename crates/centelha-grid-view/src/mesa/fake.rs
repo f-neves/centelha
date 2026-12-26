@@ -39,6 +39,8 @@ pub(super) struct FakeState {
     names: Vec<(u32, String)>,
     /// As linhas das peças postas pelo painel, cada uma com o evento que a pôs.
     own: Vec<(u64, Value)>,
+    /// As linhas que o desfazer do pôr tirou, até o próximo evento comum: o refazer as devolve.
+    kept: Vec<(u64, Value)>,
 }
 
 impl FakeServer {
@@ -57,6 +59,7 @@ impl FakeServer {
                 notes: Vec::new(),
                 names: Vec::new(),
                 own: Vec::new(),
+                kept: Vec::new(),
             }),
         })
     }
@@ -252,7 +255,12 @@ impl FakeServer {
         }
         let raw = match s.table.board().encode() {
             Err(e) => error_json("estado_grande", &e.to_string()),
-            Ok(_) if matches!(wire::intent_from_json(intent), Ok(Intent::Undo { .. })) => {
+            Ok(_)
+                if matches!(
+                    wire::intent_from_json(intent),
+                    Ok(Intent::Undo { .. } | Intent::Restore { .. })
+                ) =>
+            {
                 let base = s.table.base.encode().unwrap_or_default();
                 let log = format!("[{}]", s.log.join(","));
                 wire::undo_by_intent(&base, &self.map_json, ROLE, &log, intent)
@@ -273,9 +281,22 @@ impl FakeServer {
                             s.names.retain(|(p, _)| *p != piece);
                             s.own.retain(|(_, row)| row["peca"] != piece);
                         }
-                        // desfazer o pôr apaga a linha; tirar a peça, não
-                        if let EventKind::Reverted { seq } = e.kind {
-                            s.own.retain(|(placed, _)| *placed != seq);
+                        // desfazer o pôr guarda a linha, e refazer a devolve; tirar a peça não mexe nela
+                        match e.kind {
+                            EventKind::Reverted { seq } => {
+                                let out = s.own.extract_if(.., |(placed, _)| *placed == seq);
+                                let out: Vec<_> = out.collect();
+                                s.kept.extend(out);
+                            }
+                            EventKind::Restored { seq } => {
+                                let back = s.kept.extract_if(.., |(placed, _)| *placed == seq);
+                                let back: Vec<_> = back.collect();
+                                for (_, row) in &back {
+                                    s.own.retain(|(_, r)| r["peca"] != row["peca"]);
+                                }
+                                s.own.extend(back);
+                            }
+                            _ => s.kept.clear(),
                         }
                     }
                     s.log.extend(texts.iter().cloned());

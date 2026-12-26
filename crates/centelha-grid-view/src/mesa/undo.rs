@@ -1,13 +1,13 @@
 //! O Desfazer em bloco: o último evento que mudou a mesa sai de uma vez com os esbarrões que vieram depois dele, que não
 //! mudam nada nela. A ordem de parar que veio com a ação da porta e a peça posta escondida (`colocada` e `escondida`) são
 //! pares: saem num gesto só, com ou sem esbarrão depois. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o
-//! bloco, o Desfazer é o de um evento só.
+//! bloco, o Desfazer é o de um evento só. O Refazer devolve o último gesto desfeito, e quem junta o que volta é o motor.
 
-use centelha_grid::board::{Event, EventKind, Intent, starts_after};
+use centelha_grid::board::{Event, EventKind, Intent, history, starts_after};
 
-use super::{Row, Table};
+use super::{Row, Table, capital};
 
-/// O que sai de uma vez.
+/// O que sai, ou volta, de uma vez.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Block {
     /// O primeiro que sai: o que mudou a mesa, ou o de antes, se os dois são um par.
@@ -139,6 +139,101 @@ impl Table {
         Some((row, many))
     }
 
+    /// O que o botão Refazer manda: o último evento desfeito. Volta com ele o que é do mesmo gesto. Nada, se nada foi
+    /// desfeito ou se algo novo aconteceu depois.
+    pub fn redo_next(&self) -> Option<Intent> {
+        // o histórico da tela já passou pelo motor
+        let undone = history(self.base.seq(), &self.log)
+            .unwrap_or_default()
+            .undone;
+        undone.last().map(|&seq| Intent::Restore { seq })
+    }
+
+    /// O que o Refazer faria agora, em texto, e se passa: o gesto que volta, ou a recusa do motor.
+    pub fn redo_preview(&self) -> (String, bool) {
+        let Some(ask) = self.redo_next() else {
+            return ("Nada a refazer.".to_owned(), false);
+        };
+        let back = match self.preview(&ask) {
+            Err(why) => return (capital(&why.to_string()), false),
+            Ok(events) => restored(&events),
+        };
+        let Some((b, _)) = self.back_block(&back) else {
+            return ("Nada a refazer.".to_owned(), false);
+        };
+        let text = if b.put.is_some() || (b.bumps > 0 && self.tick_number(b.cause).is_some()) {
+            self.back_line("Refaz", "volta", b)
+        } else {
+            let what = self.told(b.cause, self.link(b.cause));
+            let what = what.trim_end_matches('.');
+            format!(
+                "Refaz {}: {what}{}",
+                self.block_name(b),
+                with_bumps(b, self)
+            )
+        };
+        (text, true)
+    }
+
+    /// A linha do registro do gesto que os `restaurado` do começo de `events` contam, e quantos são. Nada, se é um só.
+    pub(super) fn redone_row(&self, events: &[Event]) -> Option<(Row, usize)> {
+        let (b, many) = self.back_block(&restored(events))?;
+        let row = Row {
+            seqs: events.iter().take(many).map(|e| e.seq).collect(),
+            text: self.back_line("Refeito", "voltou", b),
+            because: false,
+            more: Vec::new(),
+            joins: Vec::new(),
+        };
+        (many > 1).then_some((row, many))
+    }
+
+    /// O gesto que volta com o primeiro dos eventos `seqs`, do mais velho ao mais novo, e quantos deles são dele: o par, se
+    /// é um, e os esbarrões que vêm depois.
+    fn back_block(&self, seqs: &[u64]) -> Option<(Block, usize)> {
+        let &first = seqs.first()?;
+        let (_, e) = self.at(first)?;
+        let second = seqs.get(1).copied();
+        let second = second.filter(|&n| first.checked_add(1) == Some(n));
+        let put = second.and_then(|n| self.put_hidden(n));
+        let pair = second.filter(|&n| {
+            let starts = |(_, p): (usize, &Event)| starts_after(&e.kind, &p.kind);
+            put.is_some() || self.at(n).is_some_and(starts)
+        });
+        let cause = pair.unwrap_or(first);
+        let mut many = 1 + usize::from(pair.is_some());
+        let (mut last, mut bumps, mut own) = (cause, 0, true);
+        for &seq in seqs.iter().skip(many) {
+            let Some(n) = self.at(seq).and_then(|(_, e)| bumps_in(&e.kind)) else {
+                break;
+            };
+            (last, many) = (seq, many + 1);
+            bumps += n;
+            own &= self.link(seq).is_some_and(|l| l.cause == cause);
+        }
+        let block = Block {
+            first,
+            cause,
+            put,
+            last,
+            bumps,
+            own,
+        };
+        Some((block, many))
+    }
+
+    fn back_line(&self, did: &str, comes: &str, b: Block) -> String {
+        let name = self.block_name(b);
+        let with = with_bumps(b, self);
+        match b.put {
+            Some(piece) => format!(
+                "{did} {name}{}: a peça {piece} {comes} ao mapa.",
+                with.trim_end_matches('.')
+            ),
+            None => format!("{did} {name}{with}"),
+        }
+    }
+
     /// O número do Tick que o evento `seq` fechou.
     fn tick_number(&self, seq: u64) -> Option<u32> {
         match self.at(seq)?.1.kind {
@@ -162,10 +257,20 @@ impl Table {
     }
 }
 
-/// ", com os 5 esbarrões dele." Só são "dele" os do próprio Tick.
+/// Os eventos que os `restaurado` do começo de `events` devolvem.
+fn restored(events: &[Event]) -> Vec<u64> {
+    let seq = |e: &Event| match e.kind {
+        EventKind::Restored { seq } => Some(seq),
+        _ => None,
+    };
+    events.iter().map_while(seq).collect()
+}
+
+/// ", com os 5 esbarrões dele." Só são "dele" os do próprio Tick. Sem nenhum, só o ponto.
 fn with_bumps(b: Block, t: &Table) -> String {
     let own = b.own && t.tick_number(b.cause).is_some();
     match (b.bumps, own) {
+        (0, _) => ".".to_owned(),
         (1, true) => ", com o esbarrão dele.".to_owned(),
         (1, false) => ", com o esbarrão que veio depois.".to_owned(),
         (n, true) => format!(", com os {n} esbarrões dele."),
