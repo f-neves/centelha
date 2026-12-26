@@ -327,13 +327,15 @@ function addRoutes(fakeAuth) {
     c.mostrado = nome === null ? null : { nome, desde: '2026-12-23T12:30:00+00:00' };
     return { json: c.mostrado };
   });
-  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_da_mesa', ({ entry, session }) => {
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_combates_da_mesa', async ({ entry, session }) => {
     if (!session) return denied;
     const { p_mesa: table } = JSON.parse(entry.body);
     if (table === MASTER_TABLE) return { json: [] };
     if (table !== PLAYER_TABLE) return { status: 500, json: { code: 'P0002', details: null, hint: null, message: 'mesa_inexistente' } };
+    const now = sharedNew;
+    await sharedHold;
     if (sharedDown) return { status: 500, json: { code: 'XX000', details: null, hint: null, message: 'caiu' } };
-    return { json: [...sharedNew, { id: COMBAT(1), nome: LONG_NAME, desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: `Z${LONG_NAME.slice(1)}`, desde: '2026-12-21T12:30:00+00:00', encerrado: true }] };
+    return { json: [...now, { id: COMBAT(1), nome: LONG_NAME, desde: '2026-12-23T12:30:00+00:00', encerrado: false }, { id: COMBAT(3), nome: `Z${LONG_NAME.slice(1)}`, desde: '2026-12-21T12:30:00+00:00', encerrado: true }] };
   });
   // o Grupo: os colegas vistos por fora, o resumo gravado
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grupo_visivel', ({ session }) => (session
@@ -621,7 +623,8 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   await combatsFit(page, ev, problem, 'na aba Grupo');
   // o Mestre mostra outro com o jogador noutra aba: a volta lê a lista de novo, uma vez, e o foco fica no link em que estava
   const listed = () => calls.filter((c) => c.path === '/rest/v1/rpc/grid_combates_da_mesa').length;
-  const comeBack = () => ev(page, "(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); return true; })()");
+  // sair da página e voltar, com os avisos de volta pedidos: os dois juntos, como no navegador, ou um só
+  const comeBack = (visible = true, focus = true) => ev(page, `(() => { window.dispatchEvent(new Event('blur')); if (${visible}) document.dispatchEvent(new Event('visibilitychange')); if (${focus}) window.dispatchEvent(new Event('focus')); return true; })()`);
   const names = () => ev(page, "[...document.querySelectorAll('#combates [data-combate] b')].map((b) => b.textContent)");
   await ev(page, `document.querySelector('#combates [data-combate="${COMBAT(1)}"] a').focus()`);
   sharedNew = [{ id: COMBAT(5), nome: 'O <i>poço</i>', desde: '2026-12-24T12:30:00+00:00', encerrado: false }];
@@ -631,12 +634,40 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
   if ((await names())[0] !== 'O <i>poço</i>') problem(`a lista depois da volta: ${JSON.stringify(await names())}`);
   if (listed() !== reads + 1) problem(`a volta à página leu a lista ${listed() - reads} vezes`);
   if ((await ev(page, "document.activeElement?.closest('[data-combate]')?.dataset.combate")) !== COMBAT(1)) problem('a lista nova tirou o foco do link');
+  // cada aviso basta sozinho, e o de quem não saiu não lê nada
+  const pause = () => ev(page, 'new Promise((ok) => setTimeout(() => ok(true), 300))');
+  for (const [why, visible, focus] of [['a página à vista', true, false], ['a janela com o foco', false, true]]) {
+    const n = listed();
+    await comeBack(visible, focus);
+    await pause();
+    if (listed() !== n + 1) problem(`só com o aviso d${why}, a volta leu a lista ${listed() - n} vezes`);
+  }
+  let count = listed();
+  await ev(page, "(() => { window.dispatchEvent(new Event('focus')); return true; })()");
+  await pause();
+  if (listed() !== count) problem('sem sair da página, o foco leu a lista de novo');
+  // a volta no meio de uma leitura lenta, que já saiu sem o combate novo: ela lê mais uma vez no fim, e só uma
+  let free;
+  sharedHold = new Promise((ok) => { free = ok; });
+  await comeBack();
+  if (!(await waitUntil(() => listed() === count + 1, 5000))) problem('a volta com a leitura lenta não leu a lista');
+  sharedNew = [...sharedNew, { id: COMBAT(6), nome: 'A torre', desde: '2026-12-24T12:20:00+00:00', encerrado: false }];
+  await comeBack();
+  await comeBack();
+  await pause();
+  if (listed() !== count + 1) problem('a volta não esperou a leitura em andamento');
+  sharedHold = null;
+  free();
+  await page.waitFor("document.querySelectorAll('#combates [data-combate]').length === 4", 5000).catch(() => problem('a volta no meio da leitura se perdeu: o combate novo não apareceu'));
+  await pause();
+  if (listed() !== count + 2) problem(`duas voltas no meio da leitura deram ${listed() - count - 1} leituras no fim`);
+  count = listed();
   // a leitura que cai na volta deixa a lista como está
   sharedDown = true;
   await comeBack();
-  if (!(await waitUntil(() => listed() === reads + 2, 5000))) problem('a segunda volta não leu a lista');
+  if (!(await waitUntil(() => listed() === count + 1, 5000))) problem('a segunda volta não leu a lista');
   await ev(page, 'new Promise((ok) => setTimeout(() => ok(true), 300))');
-  if ((await names()).length !== 3) problem(`a leitura que caiu mexeu na lista: ${JSON.stringify(await names())}`);
+  if ((await names()).length !== 4) problem(`a leitura que caiu mexeu na lista: ${JSON.stringify(await names())}`);
   sharedDown = false;
   for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_combates_da_mesa/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   // nem de passagem pelo Escudo ele pede os combates do Mestre
@@ -699,6 +730,7 @@ let combatsDown = false;
 // a lista do grupo: o que o Mestre mostrou depois, e a leitura que cai
 let sharedNew = [];
 let sharedDown = false;
+let sharedHold = null;
 // o mesmo mapa, guardado noutra mesa: o combate não pode abrir nele
 const MAPS = [{ id: '50000000-0000-4000-8000-000000000001', mesa_id: 'p2-mesa-9', nome: 'Corredor com duas salas', texto: readFileSync(new URL('../../crates/centelha-web/art/grid/mapas/corredor-com-duas-salas.json', import.meta.url), 'utf8') }];
 /** Quantos combates novos a função ainda abre: o último, sem responder que abriu. */

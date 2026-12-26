@@ -3,7 +3,7 @@
 //   node tools/mesa-banco/limpar-ficha.mjs --url <url> --chave <chave publicável> --mestre <arquivo do token> --id <uuid> [--apagar]
 //
 // Sem `--apagar`, só lê e diz o que faria. A ficha tem de ser da conta do token e ter o nome da prova; a mesa pode já não
-// existir (apagá-la só tira o vínculo). O pedido de apagar leva só o id e o dono: o nome se confere na leitura.
+// existir (apagá-la só tira o vínculo). O pedido de apagar leva o id, o dono e o nome juntos: se a ficha mudar depois da leitura, ela fica.
 
 import { readFileSync } from "node:fs";
 import { NOME_DA_FICHA } from "./por-peca.mjs";
@@ -33,7 +33,7 @@ async function limpar() {
     console.log(`é a ficha da prova ${args.id}: rode de novo com --apagar`);
     return 0;
   }
-  const d = await pedir("DELETE", `&dono_id=eq.${user_id}&select=id`);
+  const d = await pedir("DELETE", `&${new URLSearchParams({ dono_id: `eq.${user_id}`, nome: `eq.${NOME_DA_FICHA}`, select: "id" })}`);
   const resta = await pedir("GET", "&select=id");
   const ok = d.status === 200 && d.corpo?.length === 1 && d.corpo[0].id === args.id && resta.status === 200 && resta.corpo.length === 0;
   console.log(ok ? `apagada: ${args.id}` : `CONFIRA ${args.id}: o pedido deu ${d.status}, ${d.corpo?.length ?? "?"} linha(s)`);

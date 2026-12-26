@@ -144,11 +144,11 @@ fn HowToUse() -> impl IntoView {
             <ul>
                 <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique com o botão da direita, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
-                <li><b>"Escolher por onde a peça passa: "</b>"Shift e clique no chão põe um ponto de passagem, quantos você quiser. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
-                <li><b>"A ordem vale um Tick só: "</b>"se a peça não chegou, dê outra ordem no Tick seguinte. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
+                <li><b>"Escolher por onde a peça passa: "</b>"Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
+                <li><b>"A ordem continua: "</b>"se a peça não chegou, ela segue no Tick seguinte, até chegar, parar ou receber outra ordem. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
-                <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela, e ela precisa alcançar. O botão “Porta pelo Mestre” abre de qualquer lugar."</li>
+                <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
                 <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
                 <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez."</li>

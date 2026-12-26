@@ -7,7 +7,7 @@
 //! TypeScript: a ficha de lá cai na régua do motor (Velocidade 5 dá 4/1/0),
 //! e aqui a linha de `reforma.arte` vale (3/1/1). Decisão de 18/12/2026.
 
-use centelha_data::rules::PgrRow;
+use centelha_data::rules::{PgrOtherUse, PgrRow};
 use centelha_data::{SheetRules, Weapon};
 use serde_json::Value;
 
@@ -19,6 +19,11 @@ use crate::timeline::{self, Anatomy, AnatomyInput, TimeClass, TimeSystem};
 /// é `arremesso` no catálogo e tem linha própria.
 fn is_throw_row(id: &str) -> bool {
     id.starts_with("arremesso") || id.starts_with("funda")
+}
+
+/// A linha de uma arma só, que não vale para o resto da classe: quem não é ela não a herda pela Velocidade.
+fn is_own_row(id: &str) -> bool {
+    matches!(id, "punhos" | "ariete")
 }
 
 fn text<'a>(w: &'a Value, k: &str) -> Option<&'a str> {
@@ -152,9 +157,60 @@ fn book_row<'r>(
         .or_else(|| {
             group
                 .iter()
-                .find(|c| c.id != "punhos" && !c.weapons.is_empty() && c.speed == speed)
+                .find(|c| !is_own_row(&c.id) && !c.weapons.is_empty() && c.speed == speed)
         })
         .copied()
+}
+
+/// O outro uso de uma arma da ficha (`combate.pgr.reforma.outroUso`, pelo id): a arma de mão que se arremessa e a
+/// azagaia na mão. Devolve o item com a classe do outro uso, que as funções da régua leem como qualquer arma.
+pub fn other_use<'r>(rules: &'r SheetRules, w: &Value) -> Option<(Value, &'r PgrOtherUse)> {
+    let id = text(w, "id")?;
+    let uses = rules
+        .combat
+        .pgr
+        .as_ref()?
+        .reform
+        .as_ref()?
+        .other_use
+        .as_ref()?;
+    let other = uses.weapons.iter().find(|o| o.id == id)?;
+    if text(w, "classe") == Some(other.class.as_str()) {
+        return None;
+    }
+    let mut item = w.clone();
+    item.as_object_mut()?
+        .insert("classe".to_owned(), Value::from(other.class.as_str()));
+    Some((item, other))
+}
+
+/// A linha do outro uso da arma, como a ficha a mostra.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OtherUseLine {
+    /// Arremessada; senão, na mão.
+    pub thrown: bool,
+    /// A Efetiva em metros, no arremesso.
+    pub effective: Option<f64>,
+    pub windup: f64,
+    pub blows: f64,
+    pub recovery: f64,
+    pub cycle: f64,
+}
+
+/// A linha do livro do outro uso da arma; `None` sem outro uso, ou sem linha para a Velocidade dela.
+pub fn other_use_line(rules: &SheetRules, w: &Value) -> Option<OtherUseLine> {
+    let (item, other) = other_use(rules, w)?;
+    let class = TimeClass::from_id(&other.class)?;
+    let (class, speed, id) = weapon_keys(&item, |_, _, _| class);
+    let row = book_row(rules, class, speed, id)?;
+    Some(OtherUseLine {
+        thrown: class == TimeClass::Thrown,
+        effective: other.effective,
+        windup: row.windup,
+        blows: row.blow,
+        recovery: row.recovery,
+        cycle: row.speed,
+    })
 }
 
 /// Uma linha a mais de uma arma: a do item extra que a muda.

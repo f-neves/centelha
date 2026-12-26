@@ -7,7 +7,7 @@ use centelha_data::bestiary::{AttackClass, Body, Timing};
 use centelha_engine::body::creature_radius;
 use centelha_engine::creature::{lifted_weight, lifting_mass};
 use centelha_engine::reach::ReachBody;
-use centelha_engine::sheet::overhead_lift;
+use centelha_engine::sheet::{is_fast_projectile, overhead_lift};
 use centelha_engine::ticks::{BookLine, creature_line, flurry_cap_ticks};
 use serde_json::{Map, Value, json};
 
@@ -140,6 +140,9 @@ impl Tables {
             reach,
             unlike_the_book: false,
             flurry_cap,
+            fast_projectile: text("arma")
+                .and_then(|id| self.sheet.catalog().weapon(id))
+                .is_some_and(is_fast_projectile),
         })
     }
 }

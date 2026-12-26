@@ -24,7 +24,7 @@ use centelha_engine::sheet::{
     ItemKind, MAX_SPARK_LEVEL, Movement, SHIELD_EDIT_FIELDS, SheetTables, WEAPON_EDIT_FIELDS,
     WEAPON_MORE_FIELDS, attribute_floor, carried_load, change_ancestry, clamp_specialties,
     current_load, dual_attack_from, dual_damage_text, edit_field_base, effects_in_reach,
-    extra_lines, for_saving, fresh_sheet, load_bands, load_speed_fraction, mass_chosen,
+    extra_lines, for_saving, fresh_sheet, lit_sheet, load_bands, load_speed_fraction, mass_chosen,
     normalize_sheet, overhead_lift, penalized_movement, penalized_speed, piece_for, pool_text,
     sheet_anatomy, sheet_flurry_cap, sheet_numbers, short_number, spent_xp, swim_with_armor,
     technique_status, throw_cap, throw_range, throw_reserve, throw_table_weights, trait_cap,
@@ -493,6 +493,156 @@ fn sheet_editor_matches_typescript() {
     println!(
         "ficha interativa: {} casos, {fields} campos comparados, 0 diferenças",
         cases.len()
+    );
+}
+
+/// O teto do Atributo é o maior entre o natural da Raça e 3 + Centelha, também na criação (atributos.md, "Acima de 6":
+/// os exemplos são os do livro).
+#[test]
+fn the_attribute_cap_follows_the_spark() {
+    let (t, _) = tables();
+    for (race, key, spark, cap) in [
+        ("humano", "forca", 0, 6.0),
+        ("humano", "forca", 3, 6.0),
+        ("humano", "forca", 4, 7.0),
+        ("humano", "forca", 6, 9.0),
+        ("elfo", "vigor", 2, 5.0),
+        ("elfo", "vigor", 3, 6.0),
+        ("orc", "forca", 0, 7.0),
+        ("orc", "forca", 4, 7.0),
+        ("orc", "forca", 5, 8.0),
+    ] {
+        let sheet = json!({"raca": race, "centelha": spark});
+        let got = trait_cap(&t, &sheet, "attr", Some(key));
+        assert_eq!(num(got), num(cap), "{race}, {key}, Centelha {spark}");
+    }
+    // só o Atributo: a Habilidade segue em 6
+    let sheet = json!({"raca": "humano", "centelha": 6});
+    assert_eq!(num(trait_cap(&t, &sheet, "skill", Some("armas"))), num(6.0));
+}
+
+/// Uma seta, um ponto: a para baixo tira só o último ponto apagado, e devolve só o XP dele.
+#[test]
+fn the_down_arrow_takes_one_extinguished_point() {
+    let (t, _) = tables();
+    let mut sheet = fresh_sheet(&t);
+    let attribute = TraitKind::Attribute;
+    sheet["centelha"] = json!(6);
+    set_trait(&t, &mut sheet, attribute, "forca", 9.0);
+    sheet["centelha"] = json!(3);
+    let xp = |s: &Value| spent_xp(&t, s).attributes;
+    // do 9 ao 6 pelos apagados, e do 6 em diante como sempre
+    for (left, back) in [(8.0, 51.0), (7.0, 46.0), (6.0, 41.0), (5.0, 35.0)] {
+        let before = xp(&sheet);
+        step_trait(&t, &mut sheet, attribute, "forca", -1.0);
+        assert_eq!(num(f(&sheet["attrs"]["forca"])), num(left));
+        assert_eq!(num(before - xp(&sheet)), num(back), "de volta em {left}");
+    }
+}
+
+/// A troca de Raça não tira o ponto que a Centelha já tinha apagado; o que estava aceso segue o teto novo.
+#[test]
+fn an_extinguished_point_survives_the_change_of_ancestry() {
+    let (t, _) = tables();
+    for (from, to, spark, value, left) in [
+        // teto 6 e 6: os três apagados ficam
+        ("humano", "meio-elfo", 3, 9.0, 9.0),
+        // teto 6 e 7: os mesmos nove, com o 7 aceso
+        ("humano", "orc", 3, 9.0, 9.0),
+        // teto 7 e 6: o 7 estava aceso e sai; o 8 e o 9 ficam
+        ("orc", "humano", 3, 9.0, 8.0),
+        // nada apagado: a regra de sempre
+        ("orc", "humano", 3, 7.0, 6.0),
+        ("humano", "orc", 3, 6.0, 6.0),
+    ] {
+        let mut sheet = fresh_sheet(&t);
+        sheet["raca"] = json!(from);
+        sheet["centelha"] = json!(spark);
+        sheet["attrs"]["forca"] = json!(value);
+        change_ancestry(&t, &mut sheet, to, false);
+        assert_eq!(
+            num(f(&sheet["attrs"]["forca"])),
+            num(left),
+            "de {from} a {to}, com {value}"
+        );
+    }
+}
+
+/// As contas leem a ficha sem o ponto que a Centelha apagou, e a ficha guardada continua com ele.
+#[test]
+fn an_extinguished_point_leaves_the_numbers() {
+    let (t, _) = tables();
+    let t = t.sheet_tables();
+    for (race, spark, value, lit) in [
+        ("humano", 6, 9.0, 9.0),
+        ("humano", 4, 9.0, 7.0),
+        ("humano", 0, 9.0, 6.0),
+        ("humano", 0, 5.0, 5.0),
+        ("orc", 4, 8.0, 7.0),
+        ("orc", 5, 8.0, 8.0),
+    ] {
+        let of =
+            |v: f64| json!({"raca": race, "centelha": spark, "attrs": {"forca": v, "vigor": 2}});
+        let sheet = of(value);
+        let got = lit_sheet(t, &sheet);
+        assert_eq!(
+            num(f(&got["attrs"]["forca"])),
+            num(lit),
+            "{race}, Centelha {spark}"
+        );
+        assert_eq!(num(f(&got["attrs"]["vigor"])), num(2.0));
+        let mut text = sheet.clone();
+        text["attrs"]["forca"] = json!(num(value));
+        let from_text = lit_sheet(t, &text);
+        assert_eq!(
+            num(trait_value(&from_text, TraitKind::Attribute, "forca")),
+            num(lit),
+            "o Atributo em texto"
+        );
+        let hp = |s: &Value| num(sheet_numbers(t, s).hp);
+        assert_eq!(hp(&got), hp(&of(lit)));
+    }
+}
+
+/// Cada ponto acima do natural custa 1 XP a mais, e o ponto que a Centelha apagou não se perde.
+#[test]
+fn a_supernatural_point_costs_one_more_and_waits_for_the_spark() {
+    let (t, _) = tables();
+    let mut sheet = fresh_sheet(&t);
+    let attribute = TraitKind::Attribute;
+    let xp = |sheet: &mut Value, spark: i32, value: f64| {
+        sheet["centelha"] = json!(spark);
+        set_trait(&t, sheet, attribute, "forca", value);
+        spent_xp(&t, sheet).attributes
+    };
+    // a escada do livro: o 7 custa 41 XP, o 8, 46, e o 9, 51
+    let steps = [6.0, 7.0, 8.0, 9.0].map(|v| xp(&mut sheet, 6, v));
+    let prices = [1, 2, 3].map(|i| num(steps[i] - steps[i - 1]));
+    assert_eq!(prices, [num(41.0), num(46.0), num(51.0)]);
+
+    set_trait(&t, &mut sheet, TraitKind::Spark, "centelha", 4.0);
+    assert_eq!(
+        f(&sheet["attrs"]["forca"]).to_bits(),
+        9.0_f64.to_bits(),
+        "a Centelha baixou"
+    );
+    assert_eq!(
+        num(spent_xp(&t, &sheet).attributes),
+        num(steps[3]),
+        "o XP fica"
+    );
+    step_trait(&t, &mut sheet, attribute, "forca", 1.0);
+    click_dot(&t, &mut sheet, attribute, "forca", 9.0);
+    assert_eq!(
+        f(&sheet["attrs"]["forca"]).to_bits(),
+        9.0_f64.to_bits(),
+        "a seta e o clique não o tiram"
+    );
+    click_dot(&t, &mut sheet, attribute, "forca", 7.0);
+    assert_eq!(
+        f(&sheet["attrs"]["forca"]).to_bits(),
+        7.0_f64.to_bits(),
+        "o clique num ponto aceso manda"
     );
 }
 

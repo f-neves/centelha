@@ -355,11 +355,7 @@ impl Editor {
             return;
         };
         let Some(html) = with_data(&self.document, |d| {
-            let c = combat_panel_from_catalog(
-                self.tables.sheet_tables(),
-                &d.extras,
-                &self.sheet.borrow(),
-            );
+            let c = combat_panel_from_catalog(self.tables.sheet_tables(), &d.extras, &self.lit());
             combat_html(&c)
         }) else {
             return;
@@ -381,6 +377,33 @@ fn damage_html(damage: &Damage) -> String {
                 .join(" · ");
             format!("dano <b>{}</b>", escape(&text))
         }
+    }
+}
+
+/// As outras linhas da arma no tempo: o outro uso dela e as dos itens extras.
+fn other_lines_html(h: &mut String, t: &centelha_engine::sheet::CombatTiming) {
+    if let Some(o) = &t.other_use {
+        let _ = write!(
+            h,
+            "<div class=\"cmb\"><b>{}</b>{}: Preparo <b>{}</b> · Golpe <b>{}</b> · Recuperação <b>{}</b> <span class=\"muted\">(a mesma arma, na mesma Velocidade)</span></div>",
+            if o.thrown { "Arremessada" } else { "Na mão" },
+            o.effective
+                .map_or(String::new(), |m| format!(" (Efetiva {} m)", num(m))),
+            num(o.windup),
+            num(o.blows),
+            num(o.recovery)
+        );
+    }
+    for e in &t.extras {
+        let _ = write!(
+            h,
+            "<div class=\"cmb\"><b>Com {}</b> (Velocidade {}): Preparo <b>{}</b> · Golpe <b>{}</b> · Recuperação <b>{}</b> <span class=\"muted\">(item extra: o jogador escolhe a linha que vale, com ou sem ele)</span></div>",
+            escape(&e.name),
+            num(e.cycle),
+            num(e.windup),
+            num(e.blows),
+            num(e.recovery)
+        );
     }
 }
 
@@ -439,17 +462,7 @@ fn combat_html(c: &centelha_engine::sheet::CombatPanel) -> String {
                 String::new()
             }
         );
-        for e in &t.extras {
-            let _ = write!(
-                h,
-                "<div class=\"cmb\"><b>Com {}</b> (Velocidade {}): Preparo <b>{}</b> · Golpe <b>{}</b> · Recuperação <b>{}</b> <span class=\"muted\">(item extra: o jogador escolhe a linha que vale, com ou sem ele)</span></div>",
-                escape(&e.name),
-                num(e.cycle),
-                num(e.windup),
-                num(e.blows),
-                num(e.recovery)
-            );
-        }
+        other_lines_html(&mut h, t);
     }
     if let Some(b) = c.block {
         let _ = write!(
