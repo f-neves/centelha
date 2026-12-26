@@ -361,7 +361,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       under = await hover(page, near);
       if (under.sob === id) Object.assign(at, near);
     }
-    if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}`); return false; }
+    if (under.sob !== id) { problem(`o ponteiro sobre a peça ${id} aponta ${under.sob}: ${JSON.stringify(await ev(page, `(() => { const { x, y } = ${JSON.stringify(spot)}, r = document.getElementById('mesa-tela').getBoundingClientRect(); return { ponto: [x, y], tabuleiro: [r.x, r.y, r.width, r.height], tela: [innerWidth, innerHeight], rolagem: scrollY, ali: document.elementFromPoint(x, y)?.outerHTML.slice(0, 160), lugar: centelhaMesa.peca(${id}) }; })()`))}, armado ${under.armado}`); return false; }
     await tap(page, at);
     s = await ev(page, STATE);
     if (s.escolhida !== id) { 
@@ -1621,6 +1621,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-tick');
     await settle(page);
     const options = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-qual'), g = document.getElementById('mesa-acao-propria'); return g && [g.label, [...l.children].indexOf(g), [...g.children].map((o) => o.textContent)]; })()");
+    // a lista encolheu com a entrada na luta: o tabuleiro de novo no meio da tela
+    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
     if (!(await choose(page, wolf))) return '';
     if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
     await setField(page, 'mesa-acao-qual', 'p0');
