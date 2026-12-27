@@ -144,7 +144,7 @@ mod tests {
     }
 
     fn menu(t: &Table, me: Option<u32>, under: Under) -> Option<Menu> {
-        let (scene, ids) = crate::mesa::scene_of(t, &[]);
+        let (scene, ids) = crate::mesa::scene_of(t, &[], &mut Default::default());
         let tiles = crate::board::Board::new(&scene);
         let me = me.map(|id| (ids.iter().position(|&n| n == id).unwrap(), id));
         t.menu((&tiles, &scene), me, under)
@@ -196,7 +196,7 @@ mod tests {
             ]
         );
         // depressa é o mesmo gesto do Shift, pelo mesmo caminho
-        let (scene, ids) = crate::mesa::scene_of(&t, &[]);
+        let (scene, ids) = crate::mesa::scene_of(&t, &[], &mut Default::default());
         let tiles = crate::board::Board::new(&scene);
         let who = (ids.iter().position(|&n| n == 3).unwrap(), 3);
         let state = (t.board(), t.map());
@@ -352,7 +352,7 @@ mod tests {
         let p = |x, y| centelha_grid::Point::new(x, y).unwrap();
         let from = t.piece(1).unwrap().pos;
         let to = p(from.x() - 100, from.y());
-        let (scene, ids) = crate::mesa::scene_of(&t, &[]);
+        let (scene, ids) = crate::mesa::scene_of(&t, &[], &mut Default::default());
         let tiles = crate::board::Board::new(&scene);
         let me = ids.iter().position(|&n| n == 1).unwrap();
         let way = |at, stop| tiles.route_on(&scene, me, &[], at, stop).unwrap();

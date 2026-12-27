@@ -268,6 +268,11 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (s.tick !== view.tick || (await page.eval("document.getElementById('jogador-tick-n').textContent")) !== String(view.tick)) problem(`o Tick da tela é ${s.tick}`);
     const rows = await page.eval("[...document.querySelectorAll('#jogador-fita tbody th')].map((e) => e.textContent)");
     if ([...rows].sort().join(', ') !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`a fita tem ${JSON.stringify(rows)}`);
+    // os nomes curtos ficam à vista em cima das peças, sem o sinal da escondida, que é só do Mestre
+    const NAMES = "[...document.querySelectorAll('.grid-nome')].filter((e) => !e.hidden).map((e) => `${e.dataset.nome}${e.hasAttribute('data-oculta') ? ' (escondida)' : ''}`).sort().join(', ')";
+    let above = '';
+    for (let i = 0; i < 60 && above !== 'Do grupo, Sua peça 1, Sua peça 2'; i += 1) { await frame(page); above = await page.eval(NAMES); }
+    if (above !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`os nomes em cima das peças: ${above}`);
     // a vista inicial mostra as peças do grupo: o ponteiro no meio de cada uma a acha, sem girar a câmera
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);

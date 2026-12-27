@@ -290,9 +290,11 @@ fn wire(canvas: &HtmlCanvasElement) {
     });
     let resized = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
         with(|a| {
-            a.stage.read_size();
-            a.stage.request();
+            a.stage.refit();
         });
+    });
+    super::on_fonts(canvas, || {
+        with(|a| a.stage.refit());
     });
     if let Ok(obs) = ResizeObserver::new(resized.as_ref().unchecked_ref()) {
         obs.observe(canvas);
@@ -393,7 +395,8 @@ const WAIT: &str = "Espere a peça parar e faça de novo.";
 
 impl Player {
     /// Troca o combate à mostra, mantendo a escolha e a câmera.
-    fn replace(&mut self, draw: Draw) {
+    fn replace(&mut self, mut draw: Draw) {
+        draw.seat.follow(&self.seat);
         let chosen = self.stage.selected_id();
         let (mut scene, ids) = draw.seat.scene(&[]);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));

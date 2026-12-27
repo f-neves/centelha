@@ -186,7 +186,7 @@ impl Orders {
                 f64::from(tag.offset_width()),
                 f64::from(tag.offset_height()),
             );
-            let at = beside(&door, size, (w, h), &placed, &names);
+            let at = beside(&door, size, (w, h), &placed, names);
             placed.push(at);
             move_to(tag, &at);
         }
@@ -234,7 +234,6 @@ impl Orders {
             }
         }
         stage.hold(None);
-        let mut names = None;
         let mut placed = Vec::new();
         let (w, h) = stage.size();
         for id in &used {
@@ -260,7 +259,7 @@ impl Orders {
             );
             let mut busy = stage.cards_but(*id);
             busy.extend(&placed);
-            let names = names.get_or_insert_with(|| stage.names());
+            let names = stage.names();
             let at = beside(&card, size, (w, h), &busy, names);
             placed.push(at);
             if stage.hovered_id() == Some(*id) {

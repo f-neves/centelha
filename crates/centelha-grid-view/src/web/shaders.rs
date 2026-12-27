@@ -96,13 +96,16 @@ out vec2 v_l;
 out vec2 v_size;
 flat out vec3 v_lsr;
 out float v_fog;
+flat out float v_hid;
 void main() {
   vec2 size = i_size + vec2(2.0 * u_grow);
   vec3 r = vec3(u_right.x, 0.0, u_right.z);
   vec3 p = i_pos + r * (a_c.x * size.x) + vec3(0.0, a_c.y * size.y - u_grow, 0.0);
   v_l = vec2((a_c.x + 0.5) * size.x - u_grow, a_c.y * size.y - u_grow);
   v_size = i_size;
-  v_lsr = i_lsr;
+  // o estado da escondida vem somado de 4
+  v_hid = step(3.5, i_lsr.y);
+  v_lsr = vec3(i_lsr.x, i_lsr.y - 4.0 * v_hid, i_lsr.z);
   v_fog = max(fogv(i_pos.xz), 0.3);
   gl_Position = u_vp * vec4(p, 1.0);
 }
@@ -116,8 +119,11 @@ in vec2 v_l;
 in vec2 v_size;
 flat in vec3 v_lsr;
 in float v_fog;
+flat in float v_hid;
 out vec4 o;
 void main() {
+  // a escondida se desenha um pixel sim, um não: deixa ver o que está atrás, sem ordenar nada
+  if (v_hid > 0.5 && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5) discard;
   float f = u_card.x;
   vec2 q = (v_l - f) / (v_size - 2.0 * f);
   vec3 parch = vec3(0.87, 0.81, 0.67);
@@ -218,7 +224,7 @@ void main() {
 /// mesma conta do `attack_side` do motor, sem ângulo: com `d` o produto escalar da frente com o ponto e `c` o
 /// módulo do vetorial, frente com `d >= c`, costas com `-d > c` (no empate, o lado melhor para quem defende, CB2);
 /// `mesh::ring_sector` repete a conta e o teste a confere contra o motor. O estado traz também o setor marcado (o
-/// lado do ataque contra a peça sob o ponteiro): `estado + 4 · (1 + setor)`.
+/// lado do ataque contra a peça sob o ponteiro): `estado + 4 · (1 + setor)`; a escondida soma 64.
 pub(crate) const RING_FS: &str = "
 in vec2 v_uv;
 flat in vec2 v_face;
@@ -228,8 +234,10 @@ void main() {
   float r = length(v_uv);
   if (r > 1.3) discard;
   float shadow = 0.38 * (1.0 - smoothstep(0.25, 1.15, r));
-  float bandv = floor(v_state / 16.0 + 0.001);
-  float rest = v_state - 16.0 * bandv;
+  float hid = step(63.5, v_state);
+  float all = v_state - 64.0 * hid;
+  float bandv = floor(all / 16.0 + 0.001);
+  float rest = all - 16.0 * bandv;
   float mark = floor(rest / 4.0 + 0.01) - 1.0;
   float st = rest - 4.0 * floor(rest / 4.0 + 0.01);
   float d = dot(v_face, v_uv);
@@ -243,6 +251,13 @@ void main() {
   float band = smoothstep(inner, inner + 0.04, r) * (1.0 - smoothstep(0.98, 1.02, r));
   if (marked) col = mix(col, vec3(1.0), 0.35);
   float ring = band * (marked || st > 1.5 ? 1.0 : (st > 0.5 ? 0.9 : 0.62));
+  if (hid > 0.5) {
+    // por fora do anel, esmaecido, o tracejado lilás: doze traços na volta
+    float outer = smoothstep(1.05, 1.09, r) * (1.0 - smoothstep(1.24, 1.28, r));
+    float dash = step(0.4, fract(atan(v_uv.y, v_uv.x) * 1.9098593));
+    col = mix(col, mix(vec3(0.06, 0.05, 0.08), vec3(0.85, 0.72, 1.0), dash), step(1.03, r));
+    ring = max(ring * 0.45, outer);
+  }
   // a faixa da área (do motor): o miolo pintado, mais forte quanto maior a faixa
   float fill = bandv > 0.5 ? (1.0 - smoothstep(0.80, 0.84, r)) * (bandv > 2.5 ? 0.62 : (bandv > 1.5 ? 0.42 : 0.22)) : 0.0;
   vec3 fcol = bandv > 2.5 ? vec3(0.95, 0.25, 0.15) : (bandv > 1.5 ? vec3(0.98, 0.60, 0.18) : vec3(0.98, 0.90, 0.45));

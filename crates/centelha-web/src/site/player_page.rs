@@ -69,8 +69,8 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                 <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate como o grupo o vê, desenhado em 3D"></canvas>
                 <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"O Mestre encerrou este combate. Dá para olhar, mas nenhum gesto vale."</p>
                 <div class="grid-rotulos" aria-hidden="true">
-                    <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
-                    <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
+                    <span class="grid-rotulo grid-nome grid-escolhida" id=ids::LABELS[0] hidden></span>
+                    <span class="grid-rotulo grid-nome" id=ids::LABELS[1] hidden></span>
                     <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
                 </div>
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>

@@ -287,6 +287,7 @@ impl Keeper {
             self.at.names = page.names_version;
             if self.seat.names != *names {
                 self.seat.names.clone_from(names);
+                self.seat.meet();
                 self.changed = true;
             }
         }

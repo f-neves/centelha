@@ -564,6 +564,7 @@ mod tests {
     use super::*;
     use crate::mesa::Table;
     use crate::mesa::tests::{log_through, map};
+    use crate::names::Tags;
     use centelha_grid::board::{Event, Role, apply, validate};
     use centelha_grid::clock::Mode;
     use centelha_grid::ground::Support;
@@ -586,7 +587,7 @@ mod tests {
     #[test]
     fn the_door_in_the_fight_is_an_order() {
         let order = |t: &Table, piece: u32, wall: usize| {
-            let (scene, ids) = crate::mesa::scene_of(t, &[]);
+            let (scene, ids) = crate::mesa::scene_of(t, &[], &mut Tags::default());
             let tiles = crate::board::Board::new(&scene);
             let at = ids.iter().position(|&n| n == piece).unwrap();
             let i = use_door(
@@ -708,7 +709,7 @@ mod tests {
         );
         assert_eq!(see(&t, 1), door(None));
         let ask = |t: &Table, hurry| {
-            let (scene, ids) = crate::mesa::scene_of(t, &[]);
+            let (scene, ids) = crate::mesa::scene_of(t, &[], &mut Tags::default());
             let tiles = crate::board::Board::new(&scene);
             let at = ids.iter().position(|&n| n == 1).unwrap();
             use_door((t.board(), t.map()), (&tiles, &scene), (at, 1), 1, hurry).unwrap()
@@ -771,7 +772,7 @@ mod tests {
                 let events = validate(t.board(), t.map(), Role::Master, &i).unwrap();
                 t.take(&events).unwrap();
             }
-            let (scene, ids) = crate::mesa::scene_of(&t, &[]);
+            let (scene, ids) = crate::mesa::scene_of(&t, &[], &mut Tags::default());
             let tiles = crate::board::Board::new(&scene);
             let at = ids.iter().position(|&n| n == 3).unwrap();
             let i = use_door((t.board(), t.map()), (&tiles, &scene), (at, 3), 1, false)?;
