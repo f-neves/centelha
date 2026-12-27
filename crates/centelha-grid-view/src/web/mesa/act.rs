@@ -279,8 +279,8 @@ impl Mesa {
         }
     }
 
-    /// O painel, com o foco no controle que ficou quando o que o tinha some. Os de [`OFFERS`] não o recebem: um Enter que já
-    /// vinha para o botão de antes completaria ou desfaria sem ninguém querer.
+    /// O painel, com o foco no controle que ficou quando o que o tinha some. "Desistir" e os de [`OFFERS`] não o
+    /// recebem: um segundo Enter gastaria a ação, ou desfaria a que se acabou de declarar.
     pub(super) fn refresh_action(&mut self, doc: &Document) {
         let had = [ids::ACT_FORM, ids::ACT_GIVE_UP]
             .into_iter()
@@ -291,7 +291,7 @@ impl Mesa {
         let hidden = |e: &Element| e.closest("[hidden]").ok().flatten().is_some();
         if had.is_some_and(|e| hidden(&e)) {
             focus(
-                [ids::ACT_GIVE_UP, ids::ACT_WHAT, ids::ACT_STATE]
+                [ids::ACT_WHAT, ids::ACT_STATE]
                     .into_iter()
                     .filter_map(|id| by_id(doc, id))
                     .find(|e| !hidden(e)),

@@ -547,7 +547,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await planned()).length !== 6) problem('a peça 1 perdeu a ação do formulário');
     if ((await sent()).length) problem('mexer no formulário mandou intenção');
     await enter('mesa-acao-mandar');
-    if ((await active()) !== 'mesa-acao-desistir') problem(`depois de declarar, o foco está em ${await active()}`);
+    if ((await active()) !== 'mesa-acao-peca') problem(`depois de declarar, o foco está em ${await active()}`);
+    // um segundo Enter não desfaz o que se acabou de declarar
+    const declared = (await sent()).length;
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    await settle(page);
+    if ((await sent()).length !== declared) problem(`um Enter depois de declarar mandou ${JSON.stringify((await sent()).slice(declared))}`);
     const flags = { investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false };
     const same = async (want, why) => { const got = (await sent()).at(-1); if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`); };
     await same({ v: 1, tipo: 'declarar', peca: 1, acao: { regua: [2, 1, 3], tipo: 'ataque', ...flags } }, 'a declaração da arma');
