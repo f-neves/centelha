@@ -10,6 +10,7 @@ use centelha_grid::tick::Order;
 
 use super::{Table, comma};
 use crate::combat::{Held, capital, held_line, listed, on_blow, shown_name, strike_line};
+use crate::menu::opening_noun;
 use crate::orders::order_words;
 
 /// Até quantas peças uma linha diz uma a uma.
@@ -128,8 +129,10 @@ impl Table {
             EventKind::Faced { piece, .. } => format!("{} virou.", self.who(*piece)),
             EventKind::Clock(e) => self.clock_line(e),
             EventKind::Door {
-                state, revealed, ..
-            } => door_line(*state, *revealed),
+                wall,
+                state,
+                revealed,
+            } => door_line(opening_noun(self.map(), *wall), *state, *revealed),
             EventKind::Entered { entries } => {
                 let list: Vec<String> = entries
                     .iter()
@@ -290,7 +293,9 @@ impl Table {
             )
         });
         let doors = more.doors.iter();
-        let doors = doors.map(|&(_, state, revealed)| capital(&door_line(state, revealed)));
+        let doors = doors.map(|&(wall, state, revealed)| {
+            capital(&door_line(opening_noun(self.map(), wall), state, revealed))
+        });
         users.chain(doors).collect()
     }
 
@@ -395,8 +400,8 @@ fn walked(cost: u64) -> String {
     comma(i64::try_from(cost).unwrap_or(i64::MAX), 100_000, 2)
 }
 
-/// A mudança de uma porta.
-fn door_line(state: DoorState, revealed: bool) -> String {
+/// A mudança de uma porta ou janela, `what`.
+fn door_line(what: &str, state: DoorState, revealed: bool) -> String {
     let state = match state {
         DoorState::Open => "aberta",
         DoorState::Closed => "fechada",
@@ -406,7 +411,7 @@ fn door_line(state: DoorState, revealed: bool) -> String {
     } else {
         ""
     };
-    format!("porta {state}{shown}.")
+    format!("{what} {state}{shown}.")
 }
 
 /// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
@@ -712,7 +717,10 @@ mod tests {
         go(&mut t, &door_intent(None, 4, Some(false), false));
         assert_eq!(
             (last(&t), t.doors_told(t.seq())),
-            ("Porta aberta.".into(), vec![4])
+            (
+                "Janela aberta: deixa ver, não deixa passar.".into(),
+                vec![4]
+            )
         );
         go(&mut t, &super::super::hide_intent(3, true));
         go(&mut t, &show_intent(3));

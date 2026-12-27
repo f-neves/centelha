@@ -216,14 +216,38 @@ pub(crate) fn door_uses(
     vec![first, fast]
 }
 
+/// "porta" ou "janela": o nome da abertura do muro `wall`. Os dois pedem o mesmo artigo. O muro sem abertura é "porta": a
+/// secreta que o mapa não mostra não ganha nome próprio.
+pub(crate) fn opening_noun(map: &Map, wall: usize) -> &'static str {
+    match map.openings().iter().find(|o| o.wall() == wall) {
+        Some(o) if o.kind() == OpeningKind::Window => "janela",
+        _ => "porta",
+    }
+}
+
+/// O que se diz da abertura do muro `wall` ao apontar ou abrir: a janela deixa ver, aberta ou fechada, e nunca dá passagem.
+/// Vazio na porta.
+pub(crate) fn no_way_through(map: &Map, wall: usize) -> &'static str {
+    if opening_noun(map, wall) == "janela" {
+        ": deixa ver, não deixa passar"
+    } else {
+        ""
+    }
+}
+
+/// A recusa de `intent`, que o motor diz sempre com "porta", com o nome certo da abertura.
+pub(crate) fn name_opening(map: &Map, intent: &Intent, why: &str) -> String {
+    match intent {
+        Intent::Door { wall, .. } => why.replace("porta", opening_noun(map, *wall)),
+        _ => why.to_owned(),
+    }
+}
+
 /// O nome da abertura do muro `wall`, com o estado dela. Nada, se ali só há muro.
 pub(crate) fn opening_title(board: &Board, map: &Map, wall: usize) -> Option<String> {
-    let kind = map.openings().iter().find(|o| o.wall() == wall)?.kind();
+    map.openings().iter().find(|o| o.wall() == wall)?;
     let open = board.doors().get(wall)?.state == centelha_grid::map::DoorState::Open;
-    let what = match kind {
-        OpeningKind::Door => "Porta",
-        OpeningKind::Window => "Janela",
-    };
+    let what = crate::combat::capital(opening_noun(map, wall));
     Some(format!(
         "{what} {}",
         if open { "aberta" } else { "fechada" }
