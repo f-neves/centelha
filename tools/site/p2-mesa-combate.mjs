@@ -160,7 +160,7 @@ import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
-import { MASTER_PETITIONS, checkMasterAsks, installFakePetitions } from './p2-outra-coisa.mjs';
+import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -2435,9 +2435,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const c = installFakePetitions(fakeAuth).of(NET_ID);
     const points = [[300, 300], [500, 300]];
     c.list = MASTER_PETITIONS.map((p, i) => ({ ...p, ponto: points[i] }));
+    const free = holdAnswers(c);
     const page = await openNet(13);
     if (!page) return '';
-    return checkMasterAsks({ page, kit: masterGestures({ problem }), c, points, sent: async () => (await ev(page, STATE)).intencoes.length, problem });
+    return checkMasterAsks({ page, kit: masterGestures({ problem }), c, points, free, sent: async () => (await ev(page, STATE)).intencoes.length, problem });
   }
 
   if (viewer === 'rede anotação') {

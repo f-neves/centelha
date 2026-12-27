@@ -8,7 +8,7 @@ use super::{Line, LineKind, Mesa, by_id, click, ids, with};
 use crate::mesa::{self as m, Aside};
 use crate::petition::{
     Desk, LETTERS, MOVED, Petition, Reply, SUGGESTED, State, Verdict, read_list, read_reply,
-    typed_ruler,
+    typed_ruler, unread,
 };
 use crate::web::drawer;
 use crate::web::petition::{Click, Panel, button, child, keep_reading, put, rest_on, words};
@@ -43,6 +43,10 @@ pub(super) struct Asks {
     rows: Vec<Row>,
     /// Quantos há, no botão que leva até eles.
     count: Option<Element>,
+    /// A fala da lista é da leitura: a que ainda não chegou, ou a que falhou.
+    unread: bool,
+    /// O gesto acabou de dizer algo, que a leitura logo depois dele não apaga ao falhar.
+    fresh: bool,
 }
 
 impl Asks {
@@ -55,6 +59,8 @@ impl Asks {
             panel: Panel::new(doc, ids::ASKS_LIST, ids::ASKS_SAID, act),
             rows: Vec::new(),
             count: by_id(doc, ids::ASKS_COUNT),
+            unread: true,
+            fresh: false,
         }
     }
 
@@ -166,17 +172,30 @@ impl Row {
     }
 }
 
+/// O que a lista diz quando não há nada a dizer dela.
+fn calm(some: bool) -> &'static str {
+    if some { "" } else { "Nenhum pedido aberto." }
+}
+
 impl Mesa {
     pub(super) fn read_petitions(&mut self) {
-        if !self.asks.desk.busy() {
-            self.ask(Aside::Petitions);
+        if let Some(turn) = self.asks.desk.start_reading() {
+            self.ask_in(Aside::Petitions, turn);
         }
     }
 
     /// A lista chegou. Sem ela, fica o que já se sabia, e a próxima leitura tenta de novo.
-    pub(super) fn petitions_came(&mut self, got: Option<&str>, turn: u32) {
-        let Some(list) = got.and_then(read_list) else {
-            return;
+    pub(super) fn petitions_came(&mut self, got: Result<String, String>, turn: u32) {
+        let fresh = std::mem::take(&mut self.asks.fresh);
+        let list = match got.map(|body| read_list(&body)) {
+            Ok(Some(list)) => list,
+            other => {
+                if self.asks.desk.end_reading(turn) && !fresh {
+                    self.asks.unread = true;
+                    self.asks.say(&unread(&other.err().unwrap_or_default()));
+                }
+                return;
+            }
         };
         let known: Vec<String> = self.asks.desk.list().iter().map(|p| p.id.clone()).collect();
         let Some(changed) = self.asks.desk.read(turn, list) else {
@@ -193,6 +212,9 @@ impl Mesa {
         }
         self.asks.desk.keep_open();
         self.refresh_petitions();
+        if std::mem::take(&mut self.asks.unread) {
+            self.asks.say(calm(self.asks.desk.has_open()));
+        }
         self.refresh_panels();
     }
 
@@ -259,11 +281,7 @@ impl Mesa {
         }
         if stirred {
             panel.stirred();
-            panel.say(if list.is_empty() {
-                "Nenhum pedido aberto."
-            } else {
-                ""
-            });
+            panel.say(calm(!list.is_empty()));
             self.stage.request();
         }
     }
@@ -347,6 +365,8 @@ impl Mesa {
         if !said.is_empty() || self.asks.desk.has_open() {
             self.asks.say(&said);
         }
+        self.asks.unread = false;
+        self.asks.fresh = !said.is_empty();
         self.refresh_panels();
         self.read_petitions();
     }

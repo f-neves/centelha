@@ -20,6 +20,18 @@ pub const SETTLE_MS: f64 = 600.0;
 /// O que se diz desse clique.
 pub const MOVED: &str = "O pedido acabou de mudar: confira e clique de novo.";
 
+/// A sessão que não vale mais, sem ponto final: as telas a reconhecem, porque ler de novo não adianta.
+pub const SESSION_OVER: &str = "a sessão acabou ou não vale mais, entre de novo";
+
+/// O que se diz da leitura dos pedidos que não deu certo por `why`.
+pub fn unread(why: &str) -> String {
+    if why == SESSION_OVER {
+        format!("Não deu para ler os pedidos: {SESSION_OVER}.")
+    } else {
+        "Não deu para ler os pedidos agora. A tela tenta de novo sozinha.".to_owned()
+    }
+}
+
 /// Como o pedido está.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum State {
@@ -107,8 +119,11 @@ impl Verdict {
         match self {
             Self::Refuse => p.state == State::Refused,
             Self::Free => p.state == State::Accepted && p.ruler.is_none(),
+            // o mesmo preço com a mesma resposta não muda nada no servidor, e está feito
             Self::Price(r) => {
-                p.state == State::Offered && p.ruler == Some(r) && p.offer == offer + 1
+                p.state == State::Offered
+                    && p.ruler == Some(r)
+                    && (p.offer == offer || p.offer == offer + 1)
             }
             Self::Withdraw => p.state == State::Waiting && p.offer == offer + 1,
         }
@@ -270,12 +285,14 @@ impl Petition {
 }
 
 /// Os pedidos que a tela mostra. A ordem é a de chegada nela, e não muda sozinha. Um gesto por vez, e a leitura que saiu
-/// antes do fim de um gesto não vale: ela pode trazer o pedido de antes dele.
+/// antes do fim de um gesto não vale: ela pode trazer o pedido de antes dele. Uma leitura por vez, também.
 #[derive(Debug, Default)]
 pub struct Desk {
     list: Vec<Petition>,
     turn: u32,
     busy: bool,
+    /// A leitura que está no ar.
+    reading: Option<u32>,
 }
 
 impl Desk {
@@ -317,14 +334,26 @@ impl Desk {
         }
     }
 
-    /// O número da leitura que sai agora.
-    pub fn turn(&self) -> u32 {
-        self.turn
+    /// Uma leitura sai, com este número. Nada, com um gesto no ar ou com outra leitura que ainda vale.
+    pub fn start_reading(&mut self) -> Option<u32> {
+        if self.busy || self.reading == Some(self.turn) {
+            return None;
+        }
+        self.reading = Some(self.turn);
+        self.reading
+    }
+
+    /// A leitura de número `turn` voltou, com a lista ou sem ela. Diz se ela ainda vale.
+    pub fn end_reading(&mut self, turn: u32) -> bool {
+        if self.reading == Some(turn) {
+            self.reading = None;
+        }
+        !self.busy && turn == self.turn
     }
 
     /// A leitura de número `turn` chegou. Diz os que são novos ou mudaram de estado ou de proposta; nada, se ela não vale.
     pub fn read(&mut self, turn: u32, mut fresh: Vec<Petition>) -> Option<Vec<Petition>> {
-        if self.busy || turn != self.turn {
+        if !self.end_reading(turn) {
             return None;
         }
         let place = |p: &Petition| self.list.iter().position(|q| q.id == p.id);
@@ -474,7 +503,10 @@ mod tests {
         let mut p = one("a", "proposto", 1);
         p.ruler = Some(SUGGESTED);
         assert!(price.did(&p, 0));
-        assert!(!price.did(&p, 1));
+        // o mesmo preço outra vez: o servidor não mexe em nada, e está feito
+        assert!(price.did(&p, 1));
+        assert!(!price.did(&p, 2));
+        assert!(!Verdict::Price([3, 1, 1]).did(&p, 1));
         assert!(!Verdict::Refuse.did(&p, 1));
         assert!(Verdict::Withdraw.did(&one("a", "esperando", 2), 1));
         assert!(Verdict::Free.did(&one("a", "aceito", 0), 0));
@@ -485,33 +517,57 @@ mod tests {
     #[test]
     fn the_list_keeps_its_order_and_drops_the_old_reading() {
         let mut d = Desk::default();
-        let t = d.turn();
+        let t = d.turn;
         let both = vec![one("a", "esperando", 0), one("b", "esperando", 0)];
         assert_eq!(d.read(t, both.clone()).unwrap().len(), 2);
         // nada mudou
-        assert_eq!(d.read(d.turn(), both.clone()), Some(Vec::new()));
+        assert_eq!(d.read(d.turn, both.clone()), Some(Vec::new()));
         // o servidor põe os fechados depois: aqui o lugar é o de antes, e o novo vai para o fim
         let next = vec![
             one("b", "esperando", 0),
             one("c", "esperando", 0),
             one("a", "recusado", 0),
         ];
-        let changed = d.read(d.turn(), next).unwrap();
+        let changed = d.read(d.turn, next).unwrap();
         let ids = |l: &[Petition]| l.iter().map(|p| p.id.clone()).collect::<Vec<_>>();
         assert_eq!(ids(d.list()), ["a", "b", "c"]);
         assert_eq!(ids(&changed), ["a", "c"]);
         // a leitura que cruzou com um gesto não vale, nem durante nem depois
-        let old = d.turn();
+        let old = d.turn;
         assert!(d.start());
         assert!(!d.start());
         assert_eq!(d.read(old, Vec::new()), None);
-        assert_eq!(d.read(d.turn(), Vec::new()), None);
+        assert_eq!(d.read(d.turn, Vec::new()), None);
         d.finish(Some(one("b", "cancelado", 0)));
         assert_eq!(d.read(old, Vec::new()), None);
         assert_eq!(d.find("b").unwrap().state, State::Cancelled);
         assert!(d.has_open());
-        assert_eq!(d.read(d.turn(), Vec::new()), Some(Vec::new()));
+        assert_eq!(d.read(d.turn, Vec::new()), Some(Vec::new()));
         assert!(!d.has_open());
+    }
+
+    #[test]
+    fn one_reading_goes_at_a_time() {
+        let mut d = Desk::default();
+        let slow = d.start_reading().unwrap();
+        assert_eq!(d.start_reading(), None);
+        // o gesto passa na frente, e a leitura de depois dele não espera a velha
+        assert!(d.start());
+        assert_eq!(d.start_reading(), None);
+        d.finish(Some(one("a", "esperando", 0)));
+        let new = d.start_reading().unwrap();
+        assert_eq!(d.read(slow, Vec::new()), None);
+        assert_eq!(d.start_reading(), None);
+        // a que falhou também abre a vez
+        assert!(d.end_reading(new));
+        assert!(d.start_reading().is_some());
+    }
+
+    #[test]
+    fn the_failed_reading_says_when_trying_again_does_not_help() {
+        assert!(unread(SESSION_OVER).contains("entre de novo"));
+        assert!(!unread(SESSION_OVER).contains("sozinha"));
+        assert!(unread("o servidor não respondeu").contains("tenta de novo sozinha"));
     }
 
     #[test]

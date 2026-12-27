@@ -12,7 +12,7 @@ use web_sys::{
 use super::{AskMaster, Player, ids, with};
 use crate::combat::refusal_line;
 use crate::menu::who_line;
-use crate::petition::{Desk, Gesture, MOVED, Petition, Reply, State, count_letters};
+use crate::petition::{Desk, Gesture, MOVED, Petition, Reply, State, count_letters, unread};
 use crate::web::drawer;
 use crate::web::menu::{beside, stay_still};
 use crate::web::petition::{Click, Panel, button, child, keep_reading, put, rest_on, words};
@@ -67,6 +67,8 @@ pub(super) struct Asks {
     /// O último pedido que saiu, com o id dele.
     sent: Option<(Draft, String)>,
     ask: AskMaster,
+    /// Os pedidos já foram lidos uma vez: antes disso não se sabe se há um aberto.
+    read: bool,
 }
 
 impl Asks {
@@ -82,6 +84,7 @@ impl Asks {
             paper: Paper::mount(doc, canvas),
             sent: None,
             ask,
+            read: false,
         }
     }
 
@@ -92,11 +95,11 @@ impl Asks {
     }
 }
 
-/// Lê ao abrir e, com um pedido aberto, de tempo em tempo.
+/// Lê ao abrir, até conseguir, e, com um pedido aberto, de tempo em tempo.
 pub(super) fn start(doc: &Document) {
     keep_reading(doc, READ_MS, || {
         with(|a| {
-            if a.asks.desk.has_open() {
+            if a.asks.desk.has_open() || !a.asks.read {
                 a.read_petitions();
             }
         });
@@ -156,6 +159,11 @@ impl Paper {
     fn is_open(&self) -> bool {
         !self.el.hidden()
     }
+
+    /// Ainda tem o que saiu em `d`, e não outro texto, nem o de outra peça.
+    fn holds(&self, d: &Draft) -> bool {
+        self.about.0 == d.piece && self.text.value() == d.text
+    }
 }
 
 impl Row {
@@ -190,7 +198,10 @@ impl Row {
         put(&self.who, &format!("{who}: "));
         let can = p.can_confirm() && !closed;
         let open = p.is_open() && !closed;
-        let lost = (!can && panel.focused(&self.confirm)) || (!open && panel.focused(&self.cancel));
+        // com o preço trocado, um Enter no Confirmar aceitaria o que a pessoa ainda não leu
+        let moved = self.shown.as_ref().is_some_and(|s| s.offer != p.offer);
+        let lost = ((!can || moved) && panel.focused(&self.confirm))
+            || (!open && panel.focused(&self.cancel));
         // o lugar do Confirmar fica guardado enquanto o pedido está aberto
         let _ = self
             .confirm
@@ -217,10 +228,9 @@ impl Row {
 
 impl Player {
     pub(super) fn read_petitions(&mut self) {
-        if self.asks.desk.busy() {
+        let Some(turn) = self.asks.desk.start_reading() else {
             return;
-        }
-        let turn = self.asks.desk.turn();
+        };
         let pending = (self.asks.ask)(Gesture::Read);
         spawn_local(async move {
             let got = pending.await;
@@ -229,18 +239,20 @@ impl Player {
     }
 
     fn petitions_came(&mut self, turn: u32, got: Result<String, String>) {
-        let list = got.ok().and_then(|body| crate::petition::read_list(&body));
-        let Some(list) = list else {
-            if self.asks.desk.has_open() {
-                self.asks
-                    .say("Não deu para ler o pedido agora. A tela tenta de novo sozinha.");
+        let list = match got.map(|body| crate::petition::read_list(&body)) {
+            Ok(Some(list)) => list,
+            other => {
+                if self.asks.desk.end_reading(turn) && self.asks.desk.has_open() {
+                    self.asks.say(&unread(&other.err().unwrap_or_default()));
+                }
+                return;
             }
-            return;
         };
         let first = self.asks.rows.is_empty();
         let Some(changed) = self.asks.desk.read(turn, list) else {
             return;
         };
+        self.asks.read = true;
         let answered = changed
             .iter()
             .any(|p| !matches!(p.state, State::Waiting | State::Cancelled));
@@ -381,18 +393,35 @@ impl Player {
         };
         let done = kept.is_some();
         self.asks.desk.finish(kept);
+        // enquanto o pedido ia, a pessoa pode ter mexido no texto, ou estar escrevendo o de outra peça
+        let same = match (&self.asks.paper, &self.asks.sent) {
+            (Some(p), Some((d, _))) => p.holds(d),
+            _ => false,
+        };
         if done {
             self.asks.sent = None;
-            if let Some(p) = &self.asks.paper {
-                p.text.set_value("");
+            if same {
+                if let Some(p) = &self.asks.paper {
+                    p.text.set_value("");
+                }
+                self.close_paper();
+            } else if let Some(p) = &self.asks.paper {
+                put(&p.said, "O pedido de antes já foi. Este texto, não.");
             }
-            self.close_paper();
             let at = self.panels_at();
             self.say(Some(&format!(
                 "O pedido foi ao Mestre. A resposta aparece {at}."
             )));
-        } else if let Some(p) = &self.asks.paper {
-            put(&p.said, why.as_deref().unwrap_or_default());
+        } else {
+            match self.asks.paper.as_ref().filter(|p| same && p.is_open()) {
+                Some(p) => put(&p.said, why.as_deref().unwrap_or_default()),
+                None => {
+                    if let Some(p) = &self.asks.paper {
+                        put(&p.said, "");
+                    }
+                    self.say(why.as_deref());
+                }
+            }
         }
         self.refresh_petitions();
         self.paper_changed();
@@ -456,13 +485,19 @@ impl Player {
 
     /// A leitura depois de um gesto não apaga o que se acabou de dizer dele.
     fn read_petitions_quietly(&mut self) {
-        let turn = self.asks.desk.turn();
+        let Some(turn) = self.asks.desk.start_reading() else {
+            return;
+        };
         let pending = (self.asks.ask)(Gesture::Read);
         spawn_local(async move {
             let list = pending.await.ok();
             let list = list.and_then(|b| crate::petition::read_list(&b));
             with(|a| {
-                if list.is_some_and(|l| a.asks.desk.read(turn, l).is_some()) {
+                let Some(list) = list else {
+                    a.asks.desk.end_reading(turn);
+                    return;
+                };
+                if a.asks.desk.read(turn, list).is_some() {
                     a.refresh_petitions();
                 }
             });

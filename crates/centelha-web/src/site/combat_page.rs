@@ -154,7 +154,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Desfazer só desta peça: "</b>"no painel “Ação”, a peça escolhida volta a como estava antes da última mudança dela. As outras peças e as portas ficam como estão. O “Refazer só desta peça” devolve a mudança, enquanto nada novo mexer nela."</li>
                 <li><b>"Os nomes: "</b>"cada peça tem o nome em cima, e as de nome igual ganham um número. Com muita gente junta, parte dos nomes só aparece ao apontar a peça. O nome da escolhida tem a borda dourada. A peça que os jogadores não veem fica esmaecida, com o anel e o nome tracejados. O ponteiro sobre a peça mostra o rótulo inteiro."</li>
                 <li><b>"Completar já: "</b>"no painel “Ação”, faz a peça escolhida terminar agora a ação e o caminho dela, sem fechar o Tick. As outras peças não andam. A linha ao lado do botão diz o que ela completa."</li>
-                <li><b>"Os pedidos dos jogadores: "</b>"quando um jogador escolhe “Outra coisa…”, o pedido aparece no registro, no ponto do tabuleiro e na lista “Pedidos dos jogadores”, no fim da página. Responda recusando, deixando de graça ou pondo um preço em Ticks: com preço, a ação só vale quando o jogador confirma."</li>
+                <li><b>"Os pedidos dos jogadores: "</b>"quando um jogador escolhe “Outra coisa…”, o pedido aparece no registro, no ponto do tabuleiro e na lista “Pedidos dos jogadores”, aonde o botão “Pedidos” leva. Responda recusando, deixando de graça ou pondo um preço em Ticks: com preço, a ação só vale quando o jogador confirma."</li>
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
                 <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
                 <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
@@ -177,7 +177,7 @@ fn PetitionPanel() -> impl IntoView {
         <section class="pedidos" aria-labelledby=ids::ASKS_TITLE>
             <h2 id=ids::ASKS_TITLE>"Pedidos dos jogadores"</h2>
             <p class="muted">"O que cada um quer tentar além do que o menu oferece. Com preço, a ação só vale quando o jogador confirma."</p>
-            <p class="muted pedidos-fala" id=ids::ASKS_SAID role="status">"Nenhum pedido aberto."</p>
+            <p class="muted pedidos-fala" id=ids::ASKS_SAID role="status">"Lendo os pedidos…"</p>
             <div class="pedidos-lista" id=ids::ASKS_LIST></div>
         </section>
     }
