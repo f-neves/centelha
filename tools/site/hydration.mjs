@@ -48,6 +48,7 @@ import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.m
 import { CONTA_ADMIN_ENTRIES, CONTA_ADMIN_RELS, checkContaAdminPart, expectedFailure as contaAdminFailure, isContaAdminEntry } from './p2-conta-admin.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry, isProofFile } from './p2-mesa-combate.mjs';
+import { checkGridFullScreen } from './p2-tela-cheia.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
@@ -5328,6 +5329,7 @@ async function checkGridPage(contextId, ctx, page, url) {
   if (after.quadros !== settled.quadros) say(`depois de soltar, a cena seguiu pintando (${after.quadros - settled.quadros} quadros em 1,5 s)`);
   await checkGridMove(page, say, STATE);
   await checkGridFita(page, say, STATE);
+  await checkGridFullScreen(page, say, STATE);
   // A perda de contexto e a volta, sem recarregar.
   const lost = await page.eval("(() => { const gl = document.getElementById('grid-tela').getContext('webgl2'); const x = gl && gl.getExtension('WEBGL_lose_context'); if (!x) return false; x.loseContext(); setTimeout(() => x.restoreContext(), 50); return true; })()");
   if (!lost) say('sem WEBGL_lose_context para a prova da perda de contexto');
