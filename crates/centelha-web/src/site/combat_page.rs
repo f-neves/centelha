@@ -275,6 +275,28 @@ fn OwnPanel() -> impl IntoView {
     }
 }
 
+/// O tabuleiro, com o que fica por cima dele.
+#[component]
+fn Board() -> impl IntoView {
+    view! {
+        <div class="grid-palco" id=ids::STAGE>
+            <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
+            <p class="mesa-livre-selo" id=ids::FREE_NOTE role="status"></p>
+            <div class="mesa-perseguir" id=ids::CHASE role="group" aria-label="A peça de antes e a escolhida" hidden>
+                <button type="button" class="btn" id=ids::FOLLOW title="Vai para onde o alvo está e para ao encostar" hidden></button>
+                <button type="button" class="btn" id=ids::APPROACH title="Vai até a distância de combate do alvo" hidden></button>
+            </div>
+            <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
+            <div class="grid-rotulos" aria-hidden="true">
+                <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
+                <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
+                <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
+            </div>
+            <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
+        </div>
+    }
+}
+
 /// `mesa/combate/`.
 #[component]
 pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
@@ -338,21 +360,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     </div>
                 </div>
             </div>
-            <div class="grid-palco" id=ids::STAGE>
-                <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
-                <p class="mesa-livre-selo" id=ids::FREE_NOTE role="status"></p>
-                <div class="mesa-perseguir" id=ids::CHASE role="group" aria-label="A peça de antes e a escolhida" hidden>
-                    <button type="button" class="btn" id=ids::FOLLOW title="Vai para onde o alvo está e para ao encostar" hidden></button>
-                    <button type="button" class="btn" id=ids::APPROACH title="Vai até a distância de combate do alvo" hidden></button>
-                </div>
-                <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
-                <div class="grid-rotulos" aria-hidden="true">
-                    <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
-                    <span class="grid-rotulo" id=ids::LABELS[1] hidden></span>
-                    <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
-                </div>
-                <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
-            </div>
+            <Board/>
         </div>
         <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
             <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
