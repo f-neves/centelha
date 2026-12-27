@@ -6,7 +6,7 @@
 
 use centelha_grid::Point;
 use centelha_grid::board::view::{crosses, solid_walls};
-use centelha_grid::board::{Board, EventKind, Intent, Owner, reaches_door};
+use centelha_grid::board::{Board, EventKind, Intent, Owner, Piece, reaches_door};
 use centelha_grid::clock::ClockEvent;
 use centelha_grid::door::DoorUse;
 use centelha_grid::map::{DoorState, Map, Opening, OpeningKind};
@@ -159,30 +159,7 @@ pub fn use_door(
     };
     let p = board.pieces().get(piece)?;
     let reaches = |at: Point| reaches_door(board, map, (piece, at), wall);
-    let path = if reaches(p.pos) {
-        Vec::new()
-    } else {
-        let w = map.walls().get(wall)?;
-        let radius = p.swarm.unwrap_or(p.radius);
-        // a tela acha caminho para o corpo de TOKEN_R_CM: a peça menor que não alcança a porta dali chega mais perto
-        let to_side = |side: i64| {
-            let far = beside_door(w, side, radius.max(TOKEN_R_CM))?;
-            let near = beside_door(w, side, radius)?;
-            let last = [far, near].into_iter().find(|&at| reaches(at))?;
-            let r = tiles.route_with(scene, mover, far, false)?;
-            let (cost, mut points) = (r.cost?, r.points);
-            if last != far {
-                points.push(last);
-            }
-            (points.len() > 1).then_some((cost, points))
-        };
-        [1, -1]
-            .into_iter()
-            .filter_map(to_side)
-            .min_by_key(|(cost, _)| *cost)?
-            .1
-            .split_off(1)
-    };
+    let path = path_beside(map.walls().get(wall)?, (tiles, scene), (mover, p), reaches)?;
     let order = Order::Use {
         wall,
         what,
@@ -190,6 +167,34 @@ pub fn use_door(
         speed: p.pace.movement_cm,
     };
     Some(Intent::Order { piece, order })
+}
+
+/// O caminho da peça `p`, a `mover` da cena, até o lado mais perto do vão `w` de onde ela o alcança (`reaches`). Vazio se já o
+/// alcança; nada se não há como chegar.
+pub(crate) fn path_beside(
+    w: &Wall,
+    (tiles, scene): (&crate::board::Board, &Scene),
+    (mover, p): (usize, &Piece),
+    reaches: impl Fn(Point) -> bool,
+) -> Option<Vec<Point>> {
+    if reaches(p.pos) {
+        return Some(Vec::new());
+    }
+    let radius = p.swarm.unwrap_or(p.radius);
+    // a tela acha caminho para o corpo de TOKEN_R_CM: a peça menor que não alcança a porta dali chega mais perto
+    let to_side = |side: i64| {
+        let far = beside_door(w, side, radius.max(TOKEN_R_CM))?;
+        let near = beside_door(w, side, radius)?;
+        let last = [far, near].into_iter().find(|&at| reaches(at))?;
+        let r = tiles.route_with(scene, mover, far, false)?;
+        let (cost, mut points) = (r.cost?, r.points);
+        if last != far {
+            points.push(last);
+        }
+        (points.len() > 1).then_some((cost, points))
+    };
+    let sides = [1, -1].into_iter().filter_map(to_side);
+    Some(sides.min_by_key(|(cost, _)| *cost)?.1.split_off(1))
 }
 
 /// O lugar diante do meio da porta, do lado `side` (1 ou -1), com o corpo de raio `radius` a [`DOOR_GAP_CM`] dela.

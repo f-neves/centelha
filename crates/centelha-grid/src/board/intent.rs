@@ -794,6 +794,12 @@ pub fn reaches_door(board: &Board, map: &Map, (piece, at): (u32, Point), wall: u
     may_use(board, map, piece, (wall, DoorUse::Open)) && board.pieces.get(piece).is_some_and(near)
 }
 
+/// O [`reaches_door`] da janela: a peça, posta em `at`, a alcança e pode passar por ela.
+pub fn reaches_window(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
+    may_use(board, map, piece, (wall, DoorUse::Pass)) && board.pieces.get(piece).is_some_and(near)
+}
+
 /// A peça `p`, onde está, alcança a porta do muro `wall`, como no gesto da porta ([`reaches_opening`]).
 fn touches(board: &Board, map: &Map, piece: u32, p: &Piece, wall: usize) -> bool {
     let actor = if is_player(board, piece) {

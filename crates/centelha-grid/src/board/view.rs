@@ -483,6 +483,20 @@ pub fn seen_now(board: &Board, map: &Map, audience: Audience) -> Seen {
     }
 }
 
+/// Um olho da audiência vê agora o chão no ponto `at`. O tabuleiro é o da vista, sobre o mapa dos jogadores `players`.
+pub(super) fn sees_floor(board: &Board, players: &Map, audience: Audience, at: Point) -> bool {
+    let ground = players.ground();
+    let sight: Sight = players.sight_with(&board.doors().players_states(players));
+    let z = ground.surface_ceil(at);
+    let mut eyes = board.pieces().iter();
+    eyes.any(|(&id, p)| {
+        let v = viewer(&ground, p);
+        let foot = v.foot.max(ground.surface_ceil(v.pos));
+        let eye = foot.saturating_add(v.height);
+        is_eye(audience, board, id, p) && sight.clear_with_height(Some(&ground), v.pos, eye, at, z)
+    })
+}
+
 fn len32(n: usize) -> u32 {
     u32::try_from(n).unwrap_or(u32::MAX)
 }
