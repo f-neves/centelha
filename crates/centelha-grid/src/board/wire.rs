@@ -45,7 +45,7 @@ use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
 use crate::map::{DoorState, MAX_OPENINGS, Map};
 use crate::tick::Order;
-use crate::timing::{Timing, TimingPhase};
+use crate::timing::TimingPhase;
 
 /// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças, todas
 /// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`.
@@ -1275,7 +1275,6 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
         let timing = kind.timing(ruler).ok_or(bad)?;
         return Ok(Action { timing, kind });
     }
-    let timing = Timing::new(ruler.0, ruler.1, ruler.2).map_err(|_| bad)?;
     let mut flags = [false; 6];
     for (slot, k) in flags.iter_mut().zip(STRIKE_FLAGS) {
         *slot = f.flag(k)?;
@@ -1296,9 +1295,7 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
         4 => ActionKind::Other,
         _ => ActionKind::Jump,
     };
-    if kind.timing(ruler).is_none() {
-        return Err(WireError::BadValue("regua"));
-    }
+    let timing = kind.timing(ruler).ok_or(bad)?;
     Ok(Action { timing, kind })
 }
 

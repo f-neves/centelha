@@ -542,6 +542,8 @@ impl fmt::Display for ClockRefusal {
             Self::BetweenBlows => f.write_str("entre os golpes não se interrompe"),
             Self::JumpCannotStop => f.write_str("o Salto não se interrompe"),
             Self::OnlyInPgr => f.write_str("o limiar vale só no P/G/R"),
+            // no Tick da Ação, só o que não é ataque chega aqui
+            Self::NotInBlow(TimingPhase::Blow(_)) => f.write_str("o sem alvo só vale no ataque"),
             Self::NotInBlow(p) => write!(
                 f,
                 "sem alvo só no Tick do Golpe, e a peça está em {}",

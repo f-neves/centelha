@@ -758,6 +758,10 @@ fn no_target_cuts_the_flurry() {
         r.apply(ClockEvent::NoTarget { piece: 1 }),
         Err(ClockRefusal::NotInBlow(Blow(0)))
     );
+    assert_eq!(
+        ClockRefusal::NotInBlow(Blow(0)).to_string(),
+        "o sem alvo só vale no ataque"
+    );
 }
 
 /// A Corrida: Arranque nos 3 primeiros Ticks seguidos correndo, Corrida depois, também numa Corrida declarada logo
