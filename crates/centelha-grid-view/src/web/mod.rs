@@ -13,6 +13,7 @@
 //! `ladrilhos`). E `teste=cartao`, a cena do teste de imagem da P2 (um cartão só, de frente).
 
 mod fita;
+mod full;
 mod gl;
 mod measure;
 mod shaders;
@@ -173,6 +174,58 @@ struct Drag {
     y: f64,
     moved: bool,
     pan: bool,
+    /// O segundo dedo no tabuleiro, com o lugar dele: os dois fazem a pinça.
+    second: Option<(i32, f64, f64)>,
+}
+
+impl Drag {
+    fn start(e: &PointerEvent) -> Self {
+        Self {
+            id: e.pointer_id(),
+            x: f64::from(e.client_x()),
+            y: f64::from(e.client_y()),
+            moved: false,
+            pan: e.button() == 2 || e.shift_key(),
+            second: None,
+        }
+    }
+
+    /// Outro dedo desceu. Diz se é o segundo; daí em diante o gesto não é clique.
+    fn join(&mut self, e: &PointerEvent) -> bool {
+        if self.second.is_some() || e.pointer_type() != "touch" {
+            return false;
+        }
+        self.second = Some((
+            e.pointer_id(),
+            f64::from(e.client_x()),
+            f64::from(e.client_y()),
+        ));
+        self.moved = true;
+        true
+    }
+
+    /// O ponteiro `id` é deste gesto.
+    fn has(&self, id: i32) -> bool {
+        self.id == id || self.second.is_some_and(|s| s.0 == id)
+    }
+
+    /// Com os dois dedos no tabuleiro, leva a câmera pela pinça. Diz se foi.
+    fn pinch(&mut self, e: &PointerEvent, cam: &mut Camera, screen_h: f32) -> bool {
+        let Some((id, x, y)) = self.second else {
+            return false;
+        };
+        let to = (f64::from(e.client_x()), f64::from(e.client_y()));
+        if e.pointer_id() == id {
+            cam.pinch((self.x, self.y), (x, y), to, screen_h);
+            self.second = Some((id, to.0, to.1));
+        } else if e.pointer_id() == self.id {
+            cam.pinch((x, y), (self.x, self.y), to, screen_h);
+            (self.x, self.y) = to;
+        } else {
+            return false;
+        }
+        true
+    }
 }
 
 /// Os momentos da abertura e da perda de contexto (ms do `performance.now()`).
@@ -622,6 +675,7 @@ pub fn start() {
         a.request();
     });
     wire(&doc, &canvas);
+    full::mount(&doc, ids::STAGE);
     measure::observe_long_frames();
     expose(&win);
     load(cfg);
@@ -836,8 +890,10 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
                     with(|a| {
                         if a.tool.is_some() {
                             a.set_tool(None);
-                        } else {
+                        } else if a.scene.selected.is_some() {
                             a.select(None);
+                        } else {
+                            full::leave();
                         }
                     });
                 }
@@ -1618,20 +1674,20 @@ impl App {
     }
 
     fn pointer_down(&mut self, e: &PointerEvent) {
-        if self.drag.is_some() {
+        if let Some(d) = self.drag.as_mut() {
+            d.join(e);
             return;
         }
         let _ = self.canvas.set_pointer_capture(e.pointer_id());
-        self.drag = Some(Drag {
-            id: e.pointer_id(),
-            x: f64::from(e.client_x()),
-            y: f64::from(e.client_y()),
-            moved: false,
-            pan: e.button() == 2 || e.shift_key(),
-        });
+        self.drag = Some(Drag::start(e));
     }
 
     fn pointer_move(&mut self, e: &PointerEvent) {
+        if let Some(d) = self.drag.as_mut()
+            && d.pinch(e, &mut self.cam, self.css.1 as f32)
+        {
+            return self.request();
+        }
         let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
             let hit = self.pick_at(e);
             self.hover(match hit {
@@ -1670,7 +1726,7 @@ impl App {
     }
 
     fn pointer_up(&mut self, e: &PointerEvent) {
-        let Some(d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
+        let Some(d) = self.drag.filter(|d| d.has(e.pointer_id())) else {
             return;
         };
         self.drag = None;

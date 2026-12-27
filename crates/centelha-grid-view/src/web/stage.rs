@@ -432,17 +432,16 @@ impl Stage {
     }
 
     pub(super) fn pointer_down(&mut self, e: &PointerEvent) {
-        if self.drag.is_some() {
+        if let Some(d) = self.drag.as_mut() {
+            if d.join(e) {
+                // o segundo dedo é da câmera: a peça que o primeiro levava fica onde estava
+                self.taken = None;
+                self.set_goal(None);
+            }
             return;
         }
         let _ = self.canvas.set_pointer_capture(e.pointer_id());
-        self.drag = Some(Drag {
-            id: e.pointer_id(),
-            x: f64::from(e.client_x()),
-            y: f64::from(e.client_y()),
-            moved: false,
-            pan: e.button() == 2 || e.shift_key(),
-        });
+        self.drag = Some(Drag::start(e));
     }
 
     /// O ponteiro solto passou por cima de `hit`.
@@ -473,6 +472,12 @@ impl Stage {
 
     /// O movimento do ponteiro que arrasta a câmera. Diz se é ele.
     pub(super) fn drag_to(&mut self, e: &PointerEvent) -> bool {
+        if let Some(d) = self.drag.as_mut()
+            && d.pinch(e, &mut self.cam, self.css.1 as f32)
+        {
+            self.request();
+            return true;
+        }
         let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
             return false;
         };
@@ -547,7 +552,7 @@ impl Stage {
 
     /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
     pub(super) fn clicked(&mut self, e: &PointerEvent) -> Option<i16> {
-        let d = self.drag.filter(|d| d.id == e.pointer_id())?;
+        let d = self.drag.filter(|d| d.has(e.pointer_id()))?;
         // quem arrastou parou noutro lugar
         self.last = Some(e.into());
         self.drag = None;

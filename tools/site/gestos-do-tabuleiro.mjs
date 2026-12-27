@@ -184,7 +184,7 @@ function board({ problem, proof, canvas, api, read }) {
     problem(`o ponto de passagem em ${to} não entrou`);
     return false;
   };
-  return { ev, state, until, frame, text, press, box, point, steady, show, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, release, wayPoint, byId };
+  return { api, ev, state, until, frame, text, press, box, point, steady, show, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, release, wayPoint, byId };
 }
 
 /** Os gestos do Mestre, em `mesa/combate/`. */

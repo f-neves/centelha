@@ -132,6 +132,16 @@ impl Camera {
         );
     }
 
+    /// A pinça: um dedo parado em `still` e o outro indo de `from` a `to`, em pixels da tela de altura `screen_h`. A distância
+    /// entre os dois aproxima ou afasta, e o meio deles arrasta o chão.
+    pub fn pinch(&mut self, still: (f64, f64), from: (f64, f64), to: (f64, f64), screen_h: f32) {
+        // dois dedos quase juntos não dão um salto
+        let apart = |p: (f64, f64)| libm::hypot(p.0 - still.0, p.1 - still.1).max(24.0);
+        self.zoom((apart(from) / apart(to)) as f32);
+        let half = |a: f64, b: f64| ((b - a) * 0.5) as f32;
+        self.pan(half(from.0, to.0), half(from.1, to.1), screen_h);
+    }
+
     /// O raio que sai do ponto da tela em coordenadas normalizadas (-1 a 1, y para cima).
     pub fn ray(&self, ndc_x: f32, ndc_y: f32) -> Option<Ray> {
         let inv = self.view_proj().inverse()?;
@@ -158,6 +168,26 @@ impl Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn two_fingers_zoom_by_their_distance_and_drag_by_their_middle() {
+        let start = Camera::new(20.0, 15.0, 1.0);
+        // afastar os dedos ao dobro aproxima à metade da distância
+        let mut c = start;
+        c.pinch((0.0, 0.0), (100.0, 0.0), (200.0, 0.0), 400.0);
+        assert!((c.distance - start.distance / 2.0).abs() < 1e-3);
+        // o dedo que gira em volta do outro não aproxima, e o meio leva o chão
+        let mut c = start;
+        c.pinch((0.0, 0.0), (100.0, 0.0), (0.0, 100.0), 400.0);
+        assert!((c.distance - start.distance).abs() < 1e-3);
+        let mut by_hand = start;
+        by_hand.pan(-50.0, 50.0, 400.0);
+        assert_eq!(c.target, by_hand.target);
+        // quase juntos, contam como a 24 pixels: nada de salto
+        let mut c = start;
+        c.pinch((0.0, 0.0), (0.0, 0.0), (30.0, 0.0), 400.0);
+        assert!((c.distance - start.distance * 0.8).abs() < 1e-3);
+    }
 
     #[test]
     fn the_saved_camera_comes_back_inside_the_limits() {
