@@ -43,6 +43,25 @@ export interface Carga {
  */
 export type CargaJogador = { limite: true } | { feita: true } | Carga;
 
+/** O pedido de "Outra coisa…" como quem pediu o lê (`grid_pedido_lido`): só passa. */
+export type PedidoLido = Record<string, unknown>;
+
+/** O que `grid_carregar_pedir` devolve (nulo como em [`CargaJogador`]). A chave só vai ao motor. */
+export type CargaPedir = { limite: true } | { pedido: PedidoLido } | { sem_a_peca: true } | { chave: string };
+
+/** O que o banco responde quando nada se declara, ou quando já se declarou. */
+export type PedidoSemCarga =
+  | { inexistente: true }
+  | { sem_a_peca: true }
+  | { feito: true; pedido: PedidoLido }
+  | { mudou: true; pedido: PedidoLido };
+
+/** O que `grid_carregar_confirmar` devolve: o de cima, ou a carga do Mestre com a peça e a régua da linha. */
+export type CargaConfirmar =
+  | { limite: true }
+  | PedidoSemCarga
+  | Carga & { pedido_peca: number; pedido_regua: number[] };
+
 /** O que `grid_carregar_para_por` junta à carga do Mestre. */
 export interface CargaParaPor extends Carga {
   /** A ficha pedida; nula se ela não é da mesa do combate ou não existe, sem distinção. O texto é nulo acima de 512 KB. */
@@ -192,6 +211,8 @@ export interface Motor {
     chave: string,
   ): string;
   numero(chave: string, audiencia: string, peca: number): string;
+  /** A volta: a peça que a audiência vê com o número, sem olhar se ela existe. */
+  peca_do_numero(chave: string, audiencia: string, numero: number): string;
   /** O mapa que vai ao navegador do jogador: o do combate com as secretas não reveladas como muro (ADR 0018, item 12). */
   mapa_jogadores(instantaneo: Uint8Array, mapaJson: string): string;
 }
@@ -252,6 +273,24 @@ export interface Banco {
   carregarJogador(combate: string, usuario: string, intencao: string, conta: boolean): Promise<CargaJogador | null>;
   /** A gravação de sempre, com o registro de que jogador a fez. */
   anexarDoJogador(args: Gravacao & { combate: string; usuario: string; intencao: string }): Promise<{ ok: boolean }>;
+  /** Antes de gravar um pedido: `numero` é o da peça na vista dos jogadores. */
+  carregarPedir(combate: string, usuario: string, id: string, numero: number): Promise<CargaPedir | null>;
+  gravarPedido(a: {
+    combate: string;
+    usuario: string;
+    id: string;
+    peca: number;
+    numero: number;
+    x: number;
+    y: number;
+    texto: string;
+  }): Promise<{ pedido: PedidoLido } | { sem_a_peca: true } | { aberto: true }>;
+  /** O estado para declarar a ação de um pedido. `conta` como em `carregarJogador`. */
+  carregarConfirmar(combate: string, usuario: string, id: string, proposta: number, conta: boolean): Promise<CargaConfirmar | null>;
+  /** A declaração e o pedido aceito, numa transação. */
+  anexarDoPedido(
+    args: Gravacao & { combate: string; usuario: string; id: string; proposta: number },
+  ): Promise<PedidoSemCarga | { conflito: true }>;
 }
 
 /** O que a função responde: o estado HTTP e o corpo JSON. */

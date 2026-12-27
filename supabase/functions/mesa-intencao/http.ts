@@ -4,6 +4,8 @@
 // A chamada vai na URL e o corpo é o texto da intenção, byte a byte:
 //   POST ?acao=intencao&combate=<uuid>&id=<uuid>      corpo: a intenção JSON
 //   POST ?acao=jogada&combate=<uuid>&id=<uuid>        corpo: a intenção de um jogador (só com a mesa aberta a eles)
+//   POST ?acao=pedir&combate=<uuid>&id=<uuid>         corpo: {"peca","ponto":[x,y],"texto"} (`pedido.ts`; idem)
+//   POST ?acao=confirmar&combate=<uuid>&id=<uuid>&proposta=<número>   (idem)
 //   POST ?acao=novo_combate&mesa=<uuid>&mapa=<uuid>&sistema=pgr|simplificado
 //   POST ?acao=por_peca&combate=<uuid>&id=<uuid>      corpo: {"peca","nome","pos",...,"origem":{...}} (`por_peca.ts`)
 //   POST ?acao=aparencia&combate=<uuid>&peca=<número>  corpo: {"nome":{...},"arte":{...}}
@@ -14,6 +16,7 @@
 import { ErroBanco } from "./banco.ts";
 import { jogada } from "./jogada.ts";
 import { anotacao, aparencia, type Deps, intencao, novoCombate } from "./nucleo.ts";
+import { confirmar, pedir } from "./pedido.ts";
 import { porPeca } from "./por_peca.ts";
 import type { Resposta } from "./tipos.ts";
 import type { Verificador } from "./jwt.ts";
@@ -25,7 +28,7 @@ export interface DepsHttp {
   verificar: Verificador;
   /** As origens do navegador que podem chamar (o site e o instalável). Vazio: nenhuma. */
   origens: string[];
-  /** A mesa está aberta aos jogadores? Sem isto, `?acao=jogada` é uma ação desconhecida. */
+  /** A mesa está aberta aos jogadores? Sem isto, `jogada`, `pedir` e `confirmar` são ações desconhecidas. */
   jogador: boolean;
   /** Depois de um combate novo, com a resposta pronta: a varredura das imagens órfãs. Sem isto, nada se varre. */
   depoisDoCombateNovo?: () => void;
@@ -45,7 +48,9 @@ export function criarHandler(deps: DepsHttp): (req: Request) => Promise<Response
 
     const url = new URL(req.url);
     const acao = url.searchParams.get("acao");
-    if (acao === "jogada" && deps.jogador) return responder(await responderJogada(deps, req, url));
+    if (deps.jogador && (acao === "jogada" || acao === "pedir" || acao === "confirmar")) {
+      return responder(await responderJogador(deps, req, url, acao));
+    }
 
     const usuario = await quemPede(deps, req);
     if (typeof usuario !== "string") return responder(usuario);
@@ -109,20 +114,33 @@ async function quemPede(deps: DepsHttp, req: Request): Promise<string | Resposta
 }
 
 /**
- * A intenção de um jogador. O tamanho se corta antes do token e do banco; o pedido só diz o combate, o
- * identificador e a intenção (o papel e o N são do banco); e toda falha do servidor sai como `erro_do_servidor`,
- * com o motivo só no log: o tamanho do estado ou do mapa já diria algo do que está escondido.
+ * O que é só de um jogador: a intenção, o pedido e a confirmação dele. O tamanho se corta antes do token e do
+ * banco. A chamada só diz o combate, o identificador e o que ele quer: o papel e o N são do banco. Toda falha do
+ * servidor sai como `erro_do_servidor`, com o motivo só no log: o tamanho do estado ou do mapa já diria algo do
+ * que está escondido.
  */
-async function responderJogada(deps: DepsHttp, req: Request, url: URL): Promise<Resposta> {
+async function responderJogador(
+  deps: DepsHttp,
+  req: Request,
+  url: URL,
+  acao: "jogada" | "pedir" | "confirmar",
+): Promise<Resposta> {
   try {
-    const texto = await lerCorpo(req, deps.nucleo.config.tetoJogada);
-    if (texto === "demais") return erro(413, "intencao_grande");
+    const { tetoJogada, tetoPedido } = deps.nucleo.config;
+    const texto = acao === "confirmar" ? "" : await lerCorpo(req, acao === "pedir" ? tetoPedido : tetoJogada);
+    if (texto === "demais") return erro(413, acao === "pedir" ? "pedido_grande" : "intencao_grande");
     const usuario = await quemPede(deps, req);
     if (typeof usuario !== "string") return usuario;
     const combate = url.searchParams.get("combate") ?? "";
     const id = url.searchParams.get("id") ?? "";
     if (!UUID.test(combate) || !UUID.test(id)) return erro(400, "pedido_invalido");
     if (texto === "utf8") return erro(400, "utf8_invalido");
+    if (acao === "pedir") return await pedir(deps.nucleo, usuario, { combate, id, corpo: texto });
+    if (acao === "confirmar") {
+      const proposta = url.searchParams.get("proposta") ?? "";
+      if (!/^[1-9][0-9]{0,8}$/.test(proposta)) return erro(400, "pedido_invalido");
+      return await confirmar(deps.nucleo, usuario, { combate, id, proposta: Number(proposta) });
+    }
     return await jogada(deps.nucleo, usuario, { combate, id, texto });
   } catch (e) {
     const r = erroDeFalha(e);

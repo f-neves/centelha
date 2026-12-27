@@ -47,6 +47,8 @@ export interface Config {
   tetoAnotacao: number;
   /** O pedido de pôr uma peça pela ficha ou pela criatura. */
   tetoPorPeca: number;
+  /** O corpo de um pedido (300 letras de até 12 bytes, no JSON que escreve tudo em `\u`, cabem). */
+  tetoPedido: number;
 }
 
 export const PADRAO: Config = {
@@ -61,6 +63,7 @@ export const PADRAO: Config = {
   tetoAparencia: 8 * 1024,
   tetoAnotacao: 8 * 1024,
   tetoPorPeca: 8 * 1024,
+  tetoPedido: 8 * 1024,
 };
 
 export interface Deps {
