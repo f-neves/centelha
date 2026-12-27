@@ -104,7 +104,7 @@ fn the_fall_and_the_courtship_say_the_sum() {
 #[test]
 fn the_crafting_rows_say_the_time_and_why_a_piece_is_out_of_reach() {
     let d = centelha_data::craft::load_craft(
-        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content"),
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content"),
     )
     .unwrap();
     let smith = json!({ "attrs": { "destreza": 3 }, "skills2": { "ferreiro": 3 } });
