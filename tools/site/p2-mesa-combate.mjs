@@ -42,6 +42,8 @@
 //                   onde estava);
 //   caminho         do passo 04: Shift e clique põe os pontos de passagem, numerados no chão; Esc tira o último; o clique
 //                   comum manda uma jogada só, por todos; a dica aparece uma vez; e o mesmo pelo teclado;
+//   refazer         desfaz e refaz o Tick e a peça posta escondida: a mesa volta ao que era, numa linha só do registro; sem o que
+//                   refazer, e depois de um acontecimento novo, o botão fica desligado;
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: pôr, anotar,
 //                   andar com pontos de passagem, o modo livre, as portas, a Iniciativa, o Tick, desfazer e declarar;
 //   porta destacada
@@ -172,7 +174,7 @@ import { checkLitDoors } from './p2-porta-destacada.mjs';
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -946,6 +948,48 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${sent?.rota.length} pontos na jogada`;
   }
   // ------------------------------------------------------------ os gestos inteiros, como os usa quem conduz a página publicada
+  if (viewer === 'refazer') {
+    const page = await openStep(16);
+    if (!page) return '';
+    const mestre = masterGestures({ problem });
+    const board = (s) => JSON.stringify([s?.tick, s?.pecas, s?.portas]);
+    const none = async (why) => {
+      const got = await ev(page, "[document.getElementById('mesa-refazer').getAttribute('aria-disabled'), document.getElementById('mesa-refazer-previa').textContent]");
+      const n = (await ev(page, STATE)).intencoes.length;
+      await press(page, 'mesa-refazer');
+      const sent = (await ev(page, STATE)).intencoes.length - n;
+      if (JSON.stringify([...got, sent]) !== JSON.stringify(['true', 'Nada a refazer.', 0])) problem(`${why}, o Refazer: ${JSON.stringify([...got, sent])}`);
+    };
+    // desfaz e refaz pelo botão: a mesa volta ao que era, numa linha só, e nada mais fica por refazer
+    const again = async (why, says) => {
+      const was = await ev(page, STATE);
+      const undone = await mestre.undo(page);
+      if (!undone || board(undone.after) === board(was)) problem(`${why}: o Desfazer não mudou a mesa`);
+      if ((await ev(page, "document.getElementById('mesa-refazer').getAttribute('aria-disabled')")) !== 'false') problem(`${why}: o Refazer continua desligado`);
+      await ev(page, "document.getElementById('mesa-refazer').focus()");
+      const back = await mestre.redo(page);
+      if (!back) return;
+      if (!says.test(back.preview)) problem(`${why}: a prévia do Refazer diz ${JSON.stringify(back.preview)}`);
+      if (back.sent.length !== 1 || back.sent[0].tipo !== 'restaurar' || back.lines.length !== 1 || !back.lines[0].startsWith('Refeito')) problem(`${why}: ${JSON.stringify([back.sent, back.lines])}`);
+      if (board(back.after) !== board(was)) problem(`${why}: a mesa refeita é ${board(back.after)}, e era ${board(was)}`);
+      if ((await ev(page, 'document.activeElement?.id')) !== 'mesa-refazer') problem(`${why}: o foco saiu do Refazer`);
+      await none(why);
+    };
+    await none('com nada desfeito');
+    if (!(await mestre.closeTick(page))) return '';
+    await again('o Tick', /^Refaz o Tick \d/);
+    // a peça posta escondida volta com o esconder, e o quadro dela também
+    const wolf = await mestre.place(page, { from: 'criatura', search: 'lobo', hidden: true }, [300, 700]);
+    if (!wolf) return '';
+    await again('a peça posta', new RegExp(`a peça ${wolf.id} volta ao mapa`));
+    if (!(await ev(page, STATE)).pecas.find((p) => p.id === wolf.id)?.escondida) problem('a peça refeita não voltou escondida');
+    // um acontecimento novo acaba com o que havia por refazer
+    await mestre.undo(page);
+    if (!(await mestre.door(page, 4, { master: true }))) problem('a janela não abriu');
+    await none('depois de um acontecimento novo');
+    return `${(await ev(page, STATE)).intencoes.length} intenções`;
+  }
+
   if (viewer === 'porta destacada') {
     // as duas portas do corredor abertas, com uma folha na frente da outra
     const page = await openStep(30);

@@ -197,6 +197,9 @@ pub mod ids {
         pub const UNDO: &str = "mesa-desfazer";
         /// O que o Desfazer faria agora: o evento que ele desfaz, ou a recusa.
         pub const UNDO_PREVIEW: &str = "mesa-desfazer-previa";
+        pub const REDO: &str = "mesa-refazer";
+        /// O que o Refazer traria de volta agora, ou a recusa.
+        pub const REDO_PREVIEW: &str = "mesa-refazer-previa";
         /// O registro: os eventos e as recusas, a mais nova no fim.
         pub const LOG: &str = "mesa-registro";
         /// A fita do tempo, do relógio do `Board`.
