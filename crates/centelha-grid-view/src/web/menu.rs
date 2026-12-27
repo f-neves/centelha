@@ -344,7 +344,7 @@ fn wire(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
         e.prevent_default();
         e.stop_propagation();
     });
-    close_outside(doc, el, act);
+    close_outside(doc, el, opened, act);
     // o dedo que abriu a caixa sobe com ela aberta: o segundo toque se conta daí
     let (of, last) = (el.clone(), Rc::clone(opened));
     if let Some(win) = doc.default_view() {
@@ -356,13 +356,14 @@ fn wire(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
     }
 }
 
-/// O que se faz fora da caixa a fecha. O clique que a fecha não chega ao tabuleiro: ele não manda a peça andar.
-fn close_outside(doc: &Document, el: &HtmlElement, act: fn(Act)) {
+/// O que se faz fora da caixa a fecha, menos o segundo toque rápido no lugar do que a abriu. O clique que a fecha não chega ao
+/// tabuleiro: ele não manda a peça andar.
+fn close_outside(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
     let Some(win) = doc.default_view() else {
         return;
     };
     for name in ["pointerdown", "wheel", "resize", "scroll"] {
-        let of = el.clone();
+        let (of, first) = (el.clone(), Rc::clone(opened));
         let cb = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
             let at = e.target().and_then(|t| t.dyn_into::<Element>().ok());
             let inside = at.as_ref().is_some_and(|t| of.contains(Some(t)));
@@ -371,8 +372,16 @@ fn close_outside(doc: &Document, el: &HtmlElement, act: fn(Act)) {
             if of.hidden() || inside || apart {
                 return;
             }
-            act(Act::Close);
-            let main = e.dyn_ref::<PointerEvent>().is_some_and(|p| p.button() == 0);
+            let press = e
+                .dyn_ref::<PointerEvent>()
+                .filter(|_| e.type_() == "pointerdown");
+            let again = press
+                .zip(first.get())
+                .is_some_and(|(p, t)| Tap::of(p).repeats(t));
+            if !again {
+                act(Act::Close);
+            }
+            let main = press.is_some_and(|p| p.button() == 0);
             let on_board = e
                 .target()
                 .is_some_and(|t| t.dyn_ref::<HtmlCanvasElement>().is_some());

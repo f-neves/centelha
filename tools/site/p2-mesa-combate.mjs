@@ -136,8 +136,8 @@
 //
 //   explica         do passo 14: a peça que ainda não entrou na luta diz em que Tick entra, no rótulo, na régua e na recusa;
 //                   a régua da ordem diz quanto a peça anda neste Tick; o Tick sem ordens diz isso; soltar a peça pelo Esc
-//                   (também com o foco numa caixa de marcar da barra, onde ele se perdia), pelo clique nela, pelo botão da
-//                   direita, pelo clique fora do tabuleiro e pelo botão; a porta sob o ponteiro diz o que o clique faz, e o
+//                   (também com o foco numa caixa de marcar da barra, onde ele se perdia), pelo clique nela,
+//                   pelo clique fora do tabuleiro e pelo botão; a porta sob o ponteiro diz o que o clique faz, e o
 //                   "Porta pelo Mestre" a abre com uma peça longe escolhida; a ordem aparece na peça, com o botão que a cancela; recarregar a página mantém a câmera.
 //
 //   declarar        o painel da ação: a lista de quem está livre, a prévia na frase e na fita sem mandar nada, a arma do livro e
@@ -154,10 +154,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
-import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
+import { HOW, MASTER_STATE as STATE, masterGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkFullScreen } from './p2-tela-cheia.mjs';
+import { checkMenu } from './p2-menu.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -177,7 +178,9 @@ import { checkFullScreen } from './p2-tela-cheia.mjs';
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica', 'celular'];
+/** O que se diz da linha escolhida depois que a mesa mudou. */
+const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'menu', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -1040,6 +1043,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, clicked: async () => JSON.parse((await ev(page, STATE)).intencoes.at(-1) ?? 'null')?.muro, problem });
   }
 
+  if (viewer === 'menu') {
+    const page = await openStep(14);
+    if (!page) return '';
+    return checkMenu({ page, kit: masterGestures({ problem }), canvas: 'mesa-tela', me: 1, other: 3, wall: 1, master: true, sent: async () => (await ev(page, STATE)).intencoes.length, name: 'mestre', problem });
+  }
+
   if (viewer === 'tela cheia') {
     const page = await openStep(16);
     if (!page) return '';
@@ -1108,24 +1117,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // uma ordem com ponto de passagem, os Ticks e o desfazer
     // a peça 4 entrou com o Tick 2, e antes dele o motor não aceita ordem dela
     await mestre.closeTick(page);
-    // a peça do Mestre vai atrás de outra, e volta a ser a escolhida
+    // a peça vai atrás de outra pelo menu dela, e continua a escolhida
     const chased = await mestre.follow(page, 4, 1);
     is('seguir', [last(chased)?.peca, last(chased)?.ordem.tipo, last(chased)?.ordem.alvo, chased?.after.escolhida], [4, 'seguir', 1, 4]);
     const met = await mestre.approach(page, 4, 1);
     is('ir ao encontro', [last(met)?.peca, last(met)?.ordem.tipo, last(met)?.ordem.alvo, met?.after.escolhida], [4, 'encontro', 1, 4]);
-    const chasing = (tab = page) => ev(tab, "!document.getElementById('mesa-perseguir').hidden");
-    if (await chasing()) problem('os botões de perseguir ficaram depois da ordem');
-    // eles saem com o clique em outro lugar e com o modo livre, e não vêm quando a de antes é de jogador
-    const both = async (from, to) => (await mestre.choose(page, from)) && (await mestre.pick(page, to));
-    if (!(await both(4, 1)) || !(await chasing())) problem('os botões de perseguir não vieram');
-    await mestre.freeMode(page, true);
-    if (await chasing()) problem('os botões de perseguir ficaram no modo livre');
-    await mestre.freeMode(page, false);
-    if (await chasing()) problem('os botões de perseguir voltaram com o fim do modo livre');
-    if (!(await both(4, 1)) || !(await chasing())) problem('os botões de perseguir não voltaram');
-    await escape(page);
-    if (await chasing()) problem('os botões de perseguir ficaram com a peça solta');
-    if (!(await both(1, 4)) || (await chasing())) problem('a peça de jogador trouxe os botões de perseguir');
     // a ordem de ir ao encontro, completada já: a peça anda, o Tick não, e não sobra o que completar
     const done = await mestre.complete(page, 4);
     is('completar', [last(done)?.tipo, last(done)?.peca, done && done.after.tick - done.before.tick, done?.after.ordens.includes(4)], ['completar', 4, 0, false]);
@@ -1164,9 +1160,6 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // na luta: a ordem, o botão que a para, a porta que a peça abre e o botão de fechar depressa
     const other = await openStep(14);
     if (!other) return '';
-    // o ponto de passagem também tira os botões de perseguir
-    if (!(await mestre.choose(other, 3)) || !(await mestre.pick(other, 1)) || !(await chasing(other))) problem('os botões de perseguir não vieram no passo 14');
-    if (!(await mestre.wayPoint(other, [300, 420])) || (await chasing(other))) problem('os botões de perseguir ficaram com o ponto de passagem');
     const ordered = await mestre.move(other, 1, [300, 420]);
     is('a ordem', [last(ordered)?.tipo, ordered?.after.ordens], ['ordem', [1]]);
     const halted = await mestre.stop(other, 1);
@@ -2024,7 +2017,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     let s = await ev(page, STATE);
     if (s.registro.at(-1) !== `Recusado: ${early}.`) problem(`a recusa de quem não entrou: ${JSON.stringify(s.registro.at(-1))}`);
-    // soltar a peça, dos cinco jeitos; o primeiro com o foco numa caixa de marcar da barra
+    // soltar a peça, dos quatro jeitos; o primeiro com o foco numa caixa de marcar da barra
     const box = await ev(page, "(() => { const e = document.getElementById('mesa-marca'); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
     if ((await ev(page, 'document.activeElement?.id')) !== 'mesa-marca') problem('o clique na caixa não lhe deu o foco');
@@ -2039,7 +2032,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const floor = await point(page, 'tela(300, 700)');
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: floor.x, y: floor.y, button: 'right', clickCount: 1, buttons: type === 'mousePressed' ? 2 : 0 });
     await frame(page);
-    await free('o botão da direita');
+    // no chão, com a peça escolhida, há o que fazer: o menu abre e a peça continua escolhida
+    if (!(await readMenu(page))) problem('o botão da direita no chão não abriu o menu');
+    await escape(page);
+    if ((await readMenu(page)) || (await ev(page, STATE)).escolhida !== 2) problem('o Esc do menu não o fechou, ou soltou a peça');
+    // com uma ferramenta armada não há menu: ele a desarma
+    await press(page, 'mesa-porta-mestre');
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: floor.x, y: floor.y, button: 'right', clickCount: 1, buttons: type === 'mousePressed' ? 2 : 0 });
+    await frame(page);
+    if ((await readMenu(page)) || (await ev(page, STATE)).armado) problem('o botão da direita com a ferramenta armada');
+    await escape(page);
+    await free('o Esc');
     if (!(await again())) return '';
     const corner = await ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return { x: r.x + 8, y: r.y + 8 }; })()");
     await tap(page, corner);
@@ -2145,34 +2148,23 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (s.registro.at(-1) !== 'Tick 2 fechado: nenhuma peça andou.') problem(`o Tick vazio: ${JSON.stringify(s.registro.at(-1))}`);
-    // a porta aberta ao lado da peça escolhida: os dois botões de fechar, à mão, e o Shift no clique
+    // a porta aberta ao lado da peça escolhida: as linhas do menu dela, e o Shift no clique
     if (!(await choose(page, 1))) return '';
     await away(page);
     await frame(page);
-    const shut = () => ev(page, `JSON.stringify([...document.querySelectorAll('.mesa-fechar:not([hidden]) button')].map((b) => { const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return { text: b.textContent, wall: b.dataset.fechar, x, y, free: document.elementFromPoint(x, y) === b }; }))`).then((t) => JSON.parse(t));
-    const pair = await shut();
-    if (JSON.stringify(pair.map((b) => [b.text, b.wall, b.free])) !== JSON.stringify([['Fechar · 2 Ticks', '1', true], ['Fechar depressa · 1 Tick, faz barulho', '1', true]])) { problem(`os botões da porta: ${JSON.stringify(pair)}`); return ''; }
-    // com uma ferramenta do Mestre armada, os botões da peça somem, e voltam com ela
-    await press(page, 'mesa-porta-mestre');
-    if ((await shut()).length) problem('com "Porta pelo Mestre" armado, os botões da porta ficaram');
-    await press(page, 'mesa-porta-mestre');
-    await frame(page);
-    if ((await shut()).length !== 2) problem('desarmado "Porta pelo Mestre", os botões da porta não voltaram');
-    // no modo livre a porta fecha na hora, e os botões diriam um preço que não se paga
-    await press(page, 'mesa-livre');
-    if ((await shut()).length) problem('no modo livre, os botões da porta ficaram');
-    await press(page, 'mesa-livre');
-    await frame(page);
-    if ((await shut()).length !== 2) problem('desligado o modo livre, os botões da porta não voltaram');
-    const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
     const leaf = await point(page, 'muro(1)');
+    const doorMenu = async () => { await tap(page, leaf, 0, 'right'); return readMenu(page); };
+    const pair = await doorMenu();
+    if (JSON.stringify(pair?.rows.map((l) => [l.text, l.price, l.off, l.master])) !== JSON.stringify([['Fechar', '2 Ticks', false, false], ['Fechar depressa', '1 Tick, faz barulho', false, false], ['Fechar agora', null, false, true]])) { problem(`o menu da porta: ${JSON.stringify(pair)}`); return ''; }
+    await escape(page);
+    const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
     const told = (await hover(page, leaf)).previa?.texto;
     if (told !== 'Clique para fechar a porta em 2 Ticks. Com Shift, depressa: 1 Tick, com barulho') problem(`a prévia da porta na luta: ${JSON.stringify(told)}`);
     const over = async (modifiers) => { await away(page); await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: leaf.x, y: leaf.y, modifiers }); await frame(page); return (await ev(page, STATE)).previa?.texto; };
     const shifted = async () => { for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: leaf.x, y: leaf.y, modifiers: 8, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 }); await frame(page); };
     const quickly = await over(8);
     if (quickly !== 'Clique para fechar a porta depressa, neste Tick') problem(`a prévia da porta com Shift: ${JSON.stringify(quickly)}`);
-    // com o caminho começado, Shift é sempre ponto, também sobre a porta; o clique comum e os botões seguem da porta
+    // com o caminho começado, Shift é sempre ponto, também sobre a porta; o clique comum e o menu seguem da porta
     const start1 = (await ev(page, STATE)).pecas.find((p) => p.id === 1).pos;
     const mark = async () => { for (const [dx, dy] of [[-60, 0], [0, 60], [0, -60], [60, 0]]) { const p = await point(page, `tela(${start1[0] + dx}, ${start1[1] + dy})`); if (p) await tap(page, p, 8); if ((await ev(page, STATE)).passagens.length) return true; } problem('nenhum ponto de passagem entrou ao lado da peça'); return false; };
     if (!(await mark())) return '';
@@ -2184,16 +2176,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.intencoes.length !== sentBefore || !s.passagens.length) problem(`com o caminho começado, Shift na porta: ${JSON.stringify([s.intencoes.slice(sentBefore), s.passagens])}`);
     const bare = await over(0);
     if (bare !== 'Clique para fechar a porta em 2 Ticks') problem(`com o caminho começado, a prévia da porta: ${JSON.stringify(bare)}`);
-    if ((await shut()).length !== 2) problem('com o caminho começado, os botões da porta sumiram');
     for (let i = 0; i < 9 && (await ev(page, STATE)).passagens.length; i += 1) await escape(page);
-    for (const [why, act, want] of [['Shift + clique', shifted, 'fechar_depressa'], ['o clique', () => tap(page, leaf), 'fechar'], ['o botão Fechar', async () => tap(page, (await shut())[0]), 'fechar'], ['o botão Fechar depressa', async () => tap(page, (await shut())[1]), 'fechar_depressa']]) {
+    for (const [why, act, want] of [['Shift + clique', shifted, 'fechar_depressa'], ['o clique', () => tap(page, leaf), 'fechar'], ['a linha Fechar', () => gestures.fromMenu(page, leaf, 'Fechar'), 'fechar'], ['a linha Fechar depressa', () => gestures.fromMenu(page, leaf, 'Fechar depressa'), 'fechar_depressa']]) {
       if (why !== 'Shift + clique' && !(await mark())) return '';
       await act();
       const got = await asked();
       if ((await ev(page, STATE)).passagens.length) problem(`${why} na porta deixou os pontos do caminho`);
       if (got !== `usar 1 ${want} 0`) problem(`${why} na porta mandou ${got}`);
-      if ((await shut()).length) problem(`${why}: a peça já mexe na porta, e os botões ficaram`);
-      if (why === 'o botão Fechar depressa') break;
+      if (why === 'a linha Fechar depressa') break;
       await press(page, 'mesa-desfazer');
       await settle(page);
       await away(page);
@@ -2476,11 +2466,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const two = await openNet(46);
     if (!two) return '';
     mock.noteElsewhere(7, text);
-    // os botões de perseguir saem com o Tick que outra tela fechou
-    const chasing = () => ev(two, "!document.getElementById('mesa-perseguir').hidden");
-    if (!(await choose(two, 3)) || !(await gestures.pick(two, 1)) || !(await chasing())) problem('os botões de perseguir não vieram');
+    // a mesa muda com o menu aberto: ele fica, e a linha escolhida não manda nada
+    const target = (await choose(two, 3)) && await gestures.seek(two, 'peca(1)', (q) => q.sob === 1);
+    if (target) await tap(two, target, 0, 'right');
+    if (!(await readMenu(two))) problem('o menu da peça 1 não abriu');
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
-    if (await chasing()) problem('os botões de perseguir ficaram com o Tick de outra tela');
+    const asked0 = s.intencoes.length;
+    if (!(await readMenu(two))) problem('o Tick de outra tela fechou o menu');
+    await gestures.pickLine(two, 'Seguir');
+    s = await ev(two, STATE);
+    if (s.intencoes.length !== asked0 || s.registro.at(-1) !== STALE) problem(`a linha de um menu velho: ${JSON.stringify([s.intencoes.slice(asked0), s.registro.at(-1)])}`);
+    s = { ...s, registro: s.registro.slice(0, -1) };
     if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou.', line, 'Segue com a ordem: a peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
