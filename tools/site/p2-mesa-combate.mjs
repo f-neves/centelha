@@ -1073,7 +1073,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     is('seguir', [last(chased)?.peca, last(chased)?.ordem.tipo, last(chased)?.ordem.alvo, chased?.after.escolhida], [4, 'seguir', 1, 4]);
     const met = await mestre.approach(page, 4, 1);
     is('ir ao encontro', [last(met)?.peca, last(met)?.ordem.tipo, last(met)?.ordem.alvo, met?.after.escolhida], [4, 'encontro', 1, 4]);
-    const chasing = () => ev(page, "!document.getElementById('mesa-perseguir').hidden");
+    const chasing = (tab = page) => ev(tab, "!document.getElementById('mesa-perseguir').hidden");
     if (await chasing()) problem('os botões de perseguir ficaram depois da ordem');
     // eles saem com o clique em outro lugar e com o modo livre, e não vêm quando a de antes é de jogador
     const both = async (from, to) => (await mestre.choose(page, from)) && (await mestre.pick(page, to));
@@ -1108,6 +1108,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // na luta: a ordem, o botão que a para, a porta que a peça abre e o botão de fechar depressa
     const other = await openStep(14);
     if (!other) return '';
+    // o ponto de passagem também tira os botões de perseguir
+    if (!(await mestre.choose(other, 3)) || !(await mestre.pick(other, 1)) || !(await chasing(other))) problem('os botões de perseguir não vieram no passo 14');
+    if (!(await mestre.wayPoint(other, [300, 420])) || (await chasing(other))) problem('os botões de perseguir ficaram com o ponto de passagem');
     const ordered = await mestre.move(other, 1, [300, 420]);
     is('a ordem', [last(ordered)?.tipo, ordered?.after.ordens], ['ordem', [1]]);
     const halted = await mestre.stop(other, 1);
@@ -2417,7 +2420,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const two = await openNet(46);
     if (!two) return '';
     mock.noteElsewhere(7, text);
+    // os botões de perseguir saem com o Tick que outra tela fechou
+    const chasing = () => ev(two, "!document.getElementById('mesa-perseguir').hidden");
+    if (!(await choose(two, 3)) || !(await gestures.pick(two, 1)) || !(await chasing())) problem('os botões de perseguir não vieram');
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
+    if (await chasing()) problem('os botões de perseguir ficaram com o Tick de outra tela');
     if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou.', line, 'Segue com a ordem: a peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
