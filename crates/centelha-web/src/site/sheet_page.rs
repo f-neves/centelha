@@ -514,11 +514,13 @@ pub fn SheetSkeleton(
                         <button class="deriv-toggle" id="deriv-toggle" type="button">"Expandir"</button>
                     </h2>
                     <div class="panel no-gloss" id="derived"></div>
-                    <div class="derv no-gloss" id="cortejo"></div>
-                    <details class="queda no-gloss">
-                        <summary>"Queda"</summary>
-                        <div id="queda-corpo"></div>
-                    </details>
+                    <div class="panel no-gloss">
+                        <div class="derv" id="cortejo"></div>
+                        <details class="queda">
+                            <summary>"Queda"</summary>
+                            <div id="queda-corpo"></div>
+                        </details>
+                    </div>
                 </div>
             </div>
         </div>
