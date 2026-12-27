@@ -149,6 +149,13 @@ impl Transport for &Script {
             body,
         })
     }
+
+    /// Um relógio mais lento que as respostas: o prazo da renovação não acaba antes delas.
+    async fn sleep(&self, _: f64) {
+        for _ in 0..10 {
+            YieldOnce(false).await;
+        }
+    }
 }
 
 fn config() -> Config {

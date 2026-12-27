@@ -1473,6 +1473,17 @@ pub(crate) mod tests {
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].text, line("Desfeito") + "saiu do mapa.");
         assert_eq!(rows[0].seqs.len(), 2);
+        let mut again = t.clone();
+        assert_eq!(
+            again.redo_preview(),
+            (line("Refaz") + "volta ao mapa.", true)
+        );
+        let back = again.preview(&again.redo_next().unwrap()).unwrap();
+        again.take(&back).unwrap();
+        let rows = again.rows(&back);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, line("Refeito") + "voltou ao mapa.");
+        assert!(again.hidden(9));
         // só o esconder desfeito, num histórico de antes desta regra, é a linha de sempre
         assert_eq!(
             t.rows(&undone[..1])[0].text,

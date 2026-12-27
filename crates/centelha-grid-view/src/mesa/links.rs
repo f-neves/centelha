@@ -189,7 +189,7 @@ impl Table {
         let mut rows = Vec::new();
         let mut rest = fresh;
         while let Some((e, after)) = rest.split_first() {
-            if let Some((row, many)) = self.undone_row(rest) {
+            if let Some((row, many)) = self.undone_row(rest).or_else(|| self.redone_row(rest)) {
                 rows.push(row);
                 rest = rest.get(many..).unwrap_or_default();
                 continue;
@@ -315,7 +315,7 @@ impl Table {
     }
 
     /// O que o evento `seq` fez, em frase: a da consequência diz também por que a peça mudou de ordem.
-    fn told(&self, seq: u64, link: Option<Link>) -> String {
+    pub(super) fn told(&self, seq: u64, link: Option<Link>) -> String {
         let Some((_, e)) = self.at(seq) else {
             return String::new();
         };
@@ -363,13 +363,6 @@ impl Table {
         }
         let link = self.link(seq);
         let mut t = format!("Desfaz o evento {seq}: {}", self.told(seq, link));
-        if let Some(l) = link.filter(|l| self.completes(l.cause)) {
-            return format!(
-                "Desfaz o evento {} e o que veio com ele: {}",
-                l.cause,
-                self.told(l.cause, None)
-            );
-        }
         if let Some(l) = link {
             t.push_str(&format!(
                 " Ele veio por causa do evento {}, que se desfaz depois.",
@@ -683,11 +676,32 @@ mod tests {
                 assert_eq!(other.link(seq), None);
                 assert!(other.undo_preview().0.ends_with("que veio depois."));
             }
-            let undo = t.undo_next().unwrap();
+            let (undo, after) = (t.undo_next().unwrap(), t.board().clone());
             ask(&mut t, &undo);
             assert_eq!(t.board().pieces(), before.pieces());
             assert_eq!(t.board().orders(), before.orders());
             assert_eq!(t.last_valid(), Some(seq));
+            // o Refazer devolve os dois num gesto só, também numa linha só no registro
+            let with = if hidden {
+                ", com o esbarrão dele."
+            } else {
+                "."
+            };
+            let told = line.trim_end_matches('.');
+            let text = format!("Refaz o evento {}: {told}{with}", seq + 1);
+            assert_eq!(t.redo_preview(), (text, true));
+            let again = t.redo_next().unwrap();
+            let back = ask(&mut t, &again);
+            assert_eq!(back.len(), done.len());
+            let rows = t.rows(&back);
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            if hidden {
+                let text = format!("Refeito o evento {}, com o esbarrão dele.", seq + 1);
+                assert_eq!(rows[0].text, text);
+            }
+            assert_eq!(t.board().pieces(), after.pieces());
+            assert_eq!(t.board().orders(), after.orders());
+            assert_eq!(t.last_valid(), Some(last));
         }
     }
 
@@ -934,6 +948,93 @@ mod tests {
         (undone.len(), rows[0].text.clone())
     }
 
+    /// O mesmo com o Refazer.
+    fn press_redo(t: &mut Table) -> (usize, String) {
+        let back = t.preview(&t.redo_next().unwrap()).unwrap();
+        t.take(&back).unwrap();
+        let rows = t.rows(&back);
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        assert_eq!(rows[0].seqs.len(), back.len());
+        assert_eq!(t.replayed_hash(), Some(t.hash_text()));
+        (back.len(), rows[0].text.clone())
+    }
+
+    /// O Refazer devolve o Tick com o esbarrão dele, também se saíram um por um, e o registro conta uma linha só. O que
+    /// acontece de novo na mesa esvazia o botão.
+    #[test]
+    fn the_button_brings_the_tick_back_with_its_bumps() {
+        let (mut t, f) = at(47);
+        let nothing = ("Nada a refazer.".to_owned(), false);
+        assert_eq!((t.redo_next(), t.redo_preview()), (None, nothing.clone()));
+        let (board, last) = (t.board().clone(), t.last_valid());
+        for one_by_one in [false, true] {
+            if one_by_one {
+                go(&mut t, &f, &undo_intent(31));
+                assert_eq!(
+                    t.redo_preview(),
+                    (
+                        "Refaz o evento 31: A peça 1 esbarrou na peça 7 e parou em (352, 300)."
+                            .to_owned(),
+                        true
+                    )
+                );
+                go(&mut t, &f, &undo_intent(30));
+            } else {
+                let block = t.undo_next().unwrap();
+                go(&mut t, &f, &block);
+            }
+            let next = t.redo_next().unwrap();
+            assert_eq!(
+                intent_text(&next).unwrap(),
+                r#"{"v":1,"tipo":"restaurar","evento":30}"#
+            );
+            let said = "Refaz o Tick 2, com o esbarrão dele.".to_owned();
+            assert_eq!(t.redo_preview(), (said, true));
+            let n = t.log().len();
+            assert_eq!(go(&mut t, &f, &next).len(), 2);
+            let rows = t.rows(&t.log()[n..]);
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            assert_eq!(rows[0].text, "Refeito o Tick 2, com o esbarrão dele.");
+            assert_eq!(t.hash_text(), f.hash_text());
+            assert_eq!(t.last_valid(), last);
+            assert_eq!(t.board().pieces(), board.pieces());
+            assert_eq!(t.board().clock(), board.clock());
+            assert_eq!(t.board().orders(), board.orders());
+            assert_eq!(t.redo_preview(), nothing);
+        }
+        // dois gestos desfeitos voltam um de cada vez, do mais velho ao mais novo
+        let block = t.undo_next().unwrap();
+        go(&mut t, &f, &block);
+        go(&mut t, &f, &undo_intent(29));
+        let next = t.redo_next().unwrap();
+        assert_eq!(next, Intent::Restore { seq: 29 });
+        assert!(t.redo_preview().0.starts_with(
+            "Refaz o evento 29: A peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300)."
+        ));
+        go(&mut t, &f, &next);
+        assert_eq!(
+            t.rows(&t.log()[t.log().len() - 1..])[0].text,
+            "Refeito o evento 29."
+        );
+        assert_eq!(t.redo_next(), Some(Intent::Restore { seq: 30 }));
+        // os dois gestos na mesma leva de eventos: uma linha de cada
+        let n = t.log().len() - 1;
+        go(&mut t, &f, &Intent::Restore { seq: 30 });
+        let rows: Vec<String> = t.rows(&t.log()[n..]).into_iter().map(|r| r.text).collect();
+        assert_eq!(
+            rows,
+            [
+                "Refeito o evento 29.",
+                "Refeito o Tick 2, com o esbarrão dele."
+            ]
+        );
+        // um gesto novo, e não há o que refazer
+        let block = t.undo_next().unwrap();
+        go(&mut t, &f, &block);
+        go(&mut t, &f, &show_intent(7));
+        assert_eq!((t.redo_next(), t.redo_preview()), (None, nothing));
+    }
+
     /// A parada que veio com a ação da porta sai com ela, também com um esbarrão solto depois: a ordem de antes volta.
     #[test]
     fn the_loose_bump_does_not_split_the_stop_from_the_door() {
@@ -973,6 +1074,23 @@ mod tests {
         assert_eq!(press_undo(&mut t), (3, line));
         assert_eq!(t.board().orders(), &orders);
         assert_eq!(t.board().clock(), &clock);
+        // e volta inteira
+        let (said, ok) = t.redo_preview();
+        assert!(ok && said.starts_with(&format!("Refaz {name}: ")), "{said}");
+        assert!(
+            said.ends_with(", com o esbarrão que veio depois."),
+            "{said}"
+        );
+        let line = format!("Refeito {name}, com o esbarrão que veio depois.");
+        assert_eq!(press_redo(&mut t), (3, line));
+        assert_ne!(t.board().orders(), &orders);
+        // sem o esbarrão, o par também é um gesto só
+        t.take(&t.preview(&undo_intent(last)).unwrap()).unwrap();
+        let pair = t.preview(&t.undo_next().unwrap()).unwrap();
+        assert_eq!(pair.len(), 2);
+        t.take(&pair).unwrap();
+        // o esbarrão desfeito à parte volta junto: é o motor que junta
+        assert_eq!(press_redo(&mut t).0, 3);
     }
 
     /// A peça posta escondida sai do mapa com o esbarrão solto que veio depois, e a prévia o diz.
@@ -1004,6 +1122,10 @@ mod tests {
         assert_eq!(t.undo_preview(), (line("Desfaz", "sai"), true));
         assert_eq!(press_undo(&mut t), (3, line("Desfeito", "saiu")));
         assert_eq!(t.ids(), ids);
+        let line = |did: &str, comes: &str| line(did, comes).replace("do mapa", "ao mapa");
+        assert_eq!(t.redo_preview(), (line("Refaz", "volta"), true));
+        assert_eq!(press_redo(&mut t), (3, line("Refeito", "voltou")));
+        assert!(t.hidden(9));
     }
 
     /// A recusa do motor vira o que desfazer antes, do mais novo ao mais velho.

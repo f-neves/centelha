@@ -172,6 +172,8 @@ struct Mesa {
     selected_el: Option<Element>,
     tick_el: Option<Element>,
     undo_el: Option<Element>,
+    redo: Option<Element>,
+    redo_el: Option<Element>,
     init_el: Option<Element>,
     table: Table,
     transport: Rc<dyn Transport>,
@@ -388,6 +390,8 @@ fn open(
         selected_el: by_id(doc, ids::SELECTED),
         tick_el: by_id(doc, ids::TICK_N),
         undo_el: by_id(doc, ids::UNDO_PREVIEW),
+        redo: by_id(doc, ids::REDO),
+        redo_el: by_id(doc, ids::REDO_PREVIEW),
         init_el: by_id(doc, ids::INITIATIVE_LIST),
         table,
         transport,
@@ -560,6 +564,11 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             a.send(i, None);
         }
     });
+    click(doc, ids::REDO, |a| {
+        if let Some(i) = a.table.redo_next() {
+            a.send(i, None);
+        }
+    });
     initiative::wire(doc);
 }
 
@@ -693,6 +702,7 @@ impl Mesa {
         if !self.stage.begin(ts) {
             return;
         }
+        self.look_under();
         self.refresh_route();
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
@@ -1120,6 +1130,14 @@ impl Mesa {
             el.set_text_content(Some(&text));
             let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
         }
+        let (text, ok) = self.table.redo_preview();
+        if let Some(el) = &self.redo_el {
+            el.set_text_content(Some(&text));
+        }
+        if let Some(el) = &self.redo {
+            // `disabled` tiraria o foco de quem o aperta pelo teclado
+            let _ = el.set_attribute("aria-disabled", if ok { "false" } else { "true" });
+        }
         self.refresh_fita();
         if let Some(doc) = self.stage.win.document() {
             self.refresh_action(&doc);
@@ -1226,6 +1244,15 @@ impl Mesa {
         }
         let floor = matches!(self.armed, Some(Armed::Place | Armed::Reposition));
         self.stage.pick_at(at, floor)
+    }
+
+    /// O que está sob o ponteiro parado se procura de novo a cada quadro: a roda, a câmera e os eventos o mudam sem que ele
+    /// se mexa, e a moldura, a régua e a prévia têm de falar do que o clique acharia.
+    fn look_under(&mut self) {
+        if let Some(at) = self.stage.at_rest() {
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
+        }
     }
 
     /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.
@@ -1489,7 +1516,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1518,6 +1545,7 @@ impl Mesa {
             opt(self.table.last_valid().map(|v| v.to_string())),
             opt(self.table.replayed_hash().map(|h| q(&h))),
             q(&self.table.undo_preview().0),
+            q(&self.table.redo_preview().0),
             list(self.sent.iter().map(|t| q(t)).collect()),
             list(self.replies.iter().map(|t| q(t)).collect()),
             list(self.requests.iter().map(|t| q(t)).collect()),
@@ -1527,6 +1555,8 @@ impl Mesa {
             self.stage.way_json(),
             self.free,
             opt(self.stage.carried().map(|id| id.to_string())),
+            opt(self.stage.wall.map(|w| w.to_string())),
+            self.stage.lit_json(),
         )
     }
 }
