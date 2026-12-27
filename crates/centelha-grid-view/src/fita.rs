@@ -291,12 +291,14 @@ impl Cell {
             (None, Some(Stride::Dash)) => "Preparo correndo, no Arranque",
             (None, Some(Stride::Run)) => "Preparo correndo, na Corrida",
             (None, None) if self.acts() && self.window => "Tick da Ação, na janela",
-            (None, None) if self.acts() && self.door => "Tick da Ação, na porta",
+            (None, None) if self.acts() && self.door => "Tick da Ação, na porta ou janela",
             (None, None) if self.acts() => "Tick da Ação",
             (None, None) if self.window && self.phase == TimingPhase::Windup => {
                 "Preparo, na janela"
             }
-            (None, None) if self.door && self.phase == TimingPhase::Windup => "Preparo, na porta",
+            (None, None) if self.door && self.phase == TimingPhase::Windup => {
+                "Preparo, na porta ou janela"
+            }
             (None, None) => phase_name(self.phase),
         }
     }

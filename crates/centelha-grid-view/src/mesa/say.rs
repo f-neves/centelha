@@ -5,7 +5,6 @@
 
 use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
 use centelha_grid::clock::{ActionKind, ClockEvent};
-use centelha_grid::door::DoorUse;
 use centelha_grid::map::DoorState;
 use centelha_grid::tick::Order;
 
@@ -143,7 +142,7 @@ impl Table {
             }
             EventKind::Ordered { piece, order } => {
                 let who = self.who(*piece);
-                match order_words(order, &|id| self.who(id), &|id| self.of(id)) {
+                match order_words(order, self.map(), &|id| self.who(id), &|id| self.of(id)) {
                     Some(does) => format!("{who} {does}."),
                     None => format!("{who} parou: não tem mais ordem."),
                 }
@@ -288,14 +287,10 @@ impl Table {
             return Vec::new();
         };
         let users = more.users.iter().map(|&id| {
-            let window = matches!(
-                self.board().clock().action(id).map(|a| a.kind),
-                Some(ActionKind::Door {
-                    what: DoorUse::Pass,
-                    ..
-                })
-            );
-            let what = if window { "janela" } else { "porta" };
+            let what = match self.board().clock().action(id).map(|a| a.kind) {
+                Some(ActionKind::Door { wall, .. }) => opening_noun(self.map(), wall),
+                _ => "porta",
+            };
             format!(
                 "{} chegou à {what}: a ação começa no Tick seguinte.",
                 capital(&self.who(id))
@@ -322,16 +317,18 @@ impl Table {
         let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
             return Vec::new();
         };
-        let noise = more.noise.iter().map(|&(_, id)| {
+        let noise = more.noise.iter().map(|&(wall, id)| {
+            let what = opening_noun(self.map(), wall);
             let text = format!(
-                "Aviso: {} fechou a porta depressa, com barulho. Os jogadores não recebem nada: decida quem ouviu.",
+                "Aviso: {} fechou a {what} depressa, com barulho. Os jogadores não recebem nada: decida quem ouviu.",
                 self.who(id)
             );
             (text, id)
         });
-        let in_gap = more.in_gap.iter().map(|&(_, id)| {
+        let in_gap = more.in_gap.iter().map(|&(wall, id)| {
+            let what = opening_noun(self.map(), wall);
             let text = format!(
-                "Aviso: a porta se fechou com {} no vão. Os jogadores não recebem nada: decida o que acontece.",
+                "Aviso: a {what} se fechou com {} no vão. Os jogadores não recebem nada: decida o que acontece.",
                 self.who(id)
             );
             (text, id)
@@ -347,7 +344,7 @@ impl Table {
         };
         let facts = self.tick_facts(c, seq);
         let doors = facts.held.iter();
-        let doors = doors.map(|h| held_line(h, &|id| self.who(id)));
+        let doors = doors.map(|h| held_line(h, self.map(), &|id| self.who(id)));
         let shut_out = facts.shut_out.iter().map(|&id| {
             format!(
                 "{} parou: a janela por onde ia passar está fechada.",
@@ -451,7 +448,7 @@ mod tests {
     use centelha_grid::Point;
     use centelha_grid::board::Piece;
     use centelha_grid::clock::{Action, Mode};
-    use centelha_grid::door::DoorAction;
+    use centelha_grid::door::{DoorAction, DoorUse};
     use centelha_grid::timing::Timing;
 
     use super::super::act::declare_intent;
@@ -587,6 +584,14 @@ mod tests {
                 assert!(t.held_lines(seq).is_empty());
                 assert_eq!(t.door_lines(&tick[0].kind), ["Porta fechada."]);
             }
+            let window = crate::combat::Held {
+                wall: 4,
+                gap: vec![3],
+            };
+            assert_eq!(
+                held_line(&window, t.map(), &|id| t.who(id)),
+                "A janela não fechou: Lobo está no vão."
+            );
             // a prévia do Desfazer fala da mesma porta, e a linha do desfeito também
             let undo = t.undo_next().unwrap();
             assert_eq!(t.doors_of(&undo), [1]);

@@ -235,10 +235,19 @@ pub(crate) fn opening_noun(map: &Map, wall: usize) -> &'static str {
     }
 }
 
+/// `text`, que fala em "porta", com o nome certo da abertura do muro `wall`.
+pub(crate) fn named(map: &Map, wall: usize, text: &str) -> String {
+    text.replace("porta", opening_noun(map, wall))
+}
+
 /// A recusa de `intent`, que o motor diz sempre com "porta", com o nome certo da abertura.
 pub(crate) fn name_opening(map: &Map, intent: &Intent, why: &str) -> String {
     match intent {
-        Intent::Door { wall, .. } => why.replace("porta", opening_noun(map, *wall)),
+        Intent::Door { wall, .. }
+        | Intent::Order {
+            order: Order::Use { wall, .. },
+            ..
+        } => named(map, *wall, why),
         _ => why.to_owned(),
     }
 }

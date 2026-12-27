@@ -130,7 +130,11 @@ impl Since {
             said.push(STOPPED.to_owned());
         }
         let who = |id| seat.called(id, "a ", "");
-        said.extend(self.held.iter().map(|h| combat::held_line(h, &who)));
+        said.extend(
+            self.held
+                .iter()
+                .map(|h| combat::held_line(h, seat.map(), &who)),
+        );
         if self.tick {
             let timed = seat.timed();
             let mut blows = combat::on_blow(seat.board());

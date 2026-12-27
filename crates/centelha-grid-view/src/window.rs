@@ -1,7 +1,6 @@
 //! Passar pela janela, no menu das duas telas do combate: a ordem, a linha, o aviso da queda e a pergunta antes dela.
 //!
-//! O autor ainda pode mudar três leituras desta regra. Os números e as regras moram no motor (`board::window`), e todo texto
-//! que fala delas, aqui.
+//! Os números e as regras moram no motor (`board::window`), e todo texto que fala deles, aqui.
 
 use centelha_grid::Point;
 use centelha_grid::board::{Board, Intent, Landing, Refusal, reaches_window};
