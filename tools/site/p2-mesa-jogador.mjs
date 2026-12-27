@@ -941,7 +941,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       change(map);
       const { c, page } = await table(n, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(map) } });
       if (!page) return '';
-      said.push(await checkWindow({ page, kit: playerGestures({ problem }), me: vista.pecas[0].peca, wall: 3, sent: async () => c.plays.map((p) => JSON.parse(p.body)), how, warning: 'Daqui não dá para ver o chão do outro lado: pode haver queda.', name: 'jogador', problem }));
+      said.push(await checkWindow({ page, kit: playerGestures({ problem }), me: vista.pecas[0].peca, wall: 3, sent: async () => c.plays.map((p) => JSON.parse(p.body)), how, warning: 'Não dá para ver o chão do outro lado.', name: 'jogador', problem }));
       await page.send('Page.navigate', { url: 'about:blank' });
     }
     return said.join(', ');

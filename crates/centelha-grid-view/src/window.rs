@@ -14,7 +14,7 @@ use crate::menu::{Does, Ground, Line, Menu, door_text, opening_noun};
 use crate::orders::path_beside;
 
 /// Quem joga não vê o chão do outro lado: a frase é a mesma, haja queda ou não.
-pub(crate) const UNSEEN: &str = "Daqui não dá para ver o chão do outro lado: pode haver queda.";
+pub(crate) const UNSEEN: &str = "Não dá para ver o chão do outro lado.";
 const TITLE: &str = "Passar pela janela";
 const STAY: &str = "Ficar deste lado";
 const GO: &str = "Passar assim mesmo";
