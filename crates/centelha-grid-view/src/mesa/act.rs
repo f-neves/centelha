@@ -357,8 +357,12 @@ impl Table {
             }
             ClockEvent::Dropped { .. } => format!("{who} perdeu a ação no Preparo."),
             ClockEvent::NoTarget { .. } => format!("{who} ficou sem alvo no Golpe."),
+            ClockEvent::Fall { rest: 0, .. } => {
+                format!("{who} caiu, sem Recuperação por essa queda.")
+            }
+            // os Ticks que valem, que podem ser os que faltavam de outra queda
             ClockEvent::Fall { rest, .. } => {
-                format!("{who} caiu, com {} de Recuperação.", many(*rest))
+                format!("{who} caiu, e fica {} em Recuperação.", many(*rest))
             }
         }
     }
@@ -731,7 +735,11 @@ mod tests {
             ),
             (
                 ClockEvent::Fall { piece: 2, rest: 2 },
-                "A peça 2 caiu, com 2 Ticks de Recuperação.",
+                "A peça 2 caiu, e fica 2 Ticks em Recuperação.",
+            ),
+            (
+                ClockEvent::Fall { piece: 2, rest: 0 },
+                "A peça 2 caiu, sem Recuperação por essa queda.",
             ),
         ] {
             assert_eq!(event_line(&EventKind::Clock(e)), want);
