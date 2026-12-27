@@ -684,7 +684,7 @@ O endereço do `.js` e do `.wasm` das duas páginas leva `?v=` com o resumo do c
 
 ## O banco do site: limites da criação e admins (supabase/)
 
-As duas migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/site.sh`, que o `rodar.sh` chama.
+As migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/site.sh`, que o `rodar.sh` chama.
 
 **Os limites da criação** (`migracoes/mesa-limites.sql`, com volta e confere): a coluna `mesas.limites_criacao`, `jsonb`. Nula ou `{}` é sem limite; senão, um objeto com `atributo`, `habilidade` e `centelha`, todos opcionais, inteiros de 0 a 12. A chave que falta é sem limite, e 0 é limite.
 
@@ -705,6 +705,8 @@ As duas migrações que mudam o site, e não o Grid. A prova é o `supabase/test
 
 - Uma mudança por vez, com trava em `admins`: dois admins que se tiram ao mesmo tempo não zeram a lista.
 - O histórico é a tabela `admin_mudancas` (`id`, `feito_por`, `conta`, `virou_admin`, `em`), que só admin lê e ninguém escreve. Só guarda mudança de verdade, e a linha fica quando a conta se apaga.
+
+**O último admin não se apaga** (`migracoes/admin-ultimo.sql`, com volta e confere): com um admin só, a `excluir_minha_conta` dele e a `admin_excluir_conta` nele mesmo dão 409 `PT409` `ultimo_admin`, e a conta fica inteira. Para apagá-la, promova outra antes. Vale também para dois admins que se apagam ao mesmo tempo, e para o painel do Supabase.
 
 ## O banco da mesa (supabase/)
 
