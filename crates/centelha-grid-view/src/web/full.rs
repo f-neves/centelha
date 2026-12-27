@@ -16,8 +16,8 @@ use crate::ids;
 const FULL: &str = "data-cheia";
 /// O que ele cobre e que se desligou por isso.
 const COVERED: &str = "data-cheia-coberto";
-/// O que nunca se desliga.
-const LEFT: &str = "dialog, script, style, template";
+/// O que nunca se desliga. A gaveta fechada o CSS já tira da página, e aberta ela se usa.
+const LEFT: &str = "dialog, script, style, template, .grid-gaveta";
 const EXIT: &str = "Sair da tela cheia";
 
 thread_local! {
@@ -89,7 +89,13 @@ fn enter(block: &Element) {
     cover(block);
     let options = Object::new();
     let _ = Reflect::set(&options, &"navigationUI".into(), &"hide".into());
-    call(block, "requestFullscreen", &Array::of1(&options));
+    // quem a pede é o artigo, que tem o tabuleiro e a gaveta dos painéis
+    let whole = block.closest("article").ok().flatten();
+    call(
+        whole.as_ref().unwrap_or(block),
+        "requestFullscreen",
+        &Array::of1(&options),
+    );
 }
 
 /// O que o bloco cobre sai do Tab e do leitor de tela. Os diálogos ficam: eles abrem por cima.
@@ -134,6 +140,8 @@ fn close() {
         return;
     }
     let _ = block.remove_attribute(FULL);
+    #[cfg(feature = "mesa")]
+    super::drawer::forget(&doc);
     uncover(&doc);
     keyboard(&doc, "unlock", &Array::new());
     if let Some(button) = label(&block, ids::FULL_ENTER) {

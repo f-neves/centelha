@@ -20,7 +20,7 @@ const SMALL = { width: 390, height: 664, deviceScaleFactor: 2, mobile: true };
 const LYING = { width: 844, height: 330, deviceScaleFactor: 2, mobile: true };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** Quantos controles fora do bloco ainda se alcançam, e quantas partes da página estão desligadas. */
-const LOOSE = "[...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((e) => !e.closest('.grid-jogo, [inert], dialog') && e.checkVisibility()).length";
+const LOOSE = "[...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((e) => !e.closest('.grid-jogo, .grid-jogo[data-gaveta] ~ .grid-gaveta, [inert], dialog') && e.checkVisibility()).length";
 const INERT = "document.querySelectorAll('[inert]').length";
 const BUTTON = "document.querySelector('.grid-cheia')";
 
@@ -53,7 +53,7 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
   const look = () => ev(page, `(() => { const p = (x) => JSON.parse(window.${kit.api}.tela(x, 500)); const [a, b, c] = [p(400), p(600), p(500)]; return { size: Math.hypot(b[0] - a[0], b[1] - a[1]), x: c[0], y: c[1] }; })()`);
   /** Um lugar do tabuleiro à vista, com o maior espaço livre de botões em volta: `[x, y, espaço]`. */
   const free = async () => {
-    const spot = await ev(page, `(() => { const c = document.getElementById(${JSON.stringify(canvas)}), r = c.getBoundingClientRect(); const ok = (x, y) => y > 4 && y < innerHeight - 4 && document.elementFromPoint(x, y) === c; for (const m of [70, 55, 40]) for (let y = Math.min(r.bottom, innerHeight) - m - 5; y > r.top + m; y -= 10) for (const x of [r.x + r.width / 2, r.x + m + 5, r.right - m - 5]) if ([[0, 0], [-m, 0], [m, 0], [0, -m], [0, m]].every(([a, b]) => ok(x + a, y + b))) return [x, y, m]; return null; })()`);
+    const spot = await ev(page, `(() => { const c = document.getElementById(${JSON.stringify(canvas)}), r = c.getBoundingClientRect(); const ok = (x, y) => y > 4 && y < innerHeight - 4 && document.elementFromPoint(x, y) === c; for (const m of [70, 55, 40]) for (let y = Math.min(r.bottom, innerHeight) - m - 5; y > r.top + m; y -= 10) for (const x of [r.x + r.width / 2, r.x + m + 5, r.right - m - 5]) if ([[0, 0], ...[m * 0.4, m].flatMap((d) => [[-d, 0], [d, 0], [0, -d], [0, d]])].every(([a, b]) => ok(x + a, y + b))) return [x, y, m]; return null; })()`);
     if (!spot) problem('não há lugar livre no tabuleiro para os dois dedos');
     return spot;
   };
@@ -267,6 +267,155 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
   await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await size(DESKTOP);
   return 'computador, celular em pé e deitado, e recusa';
+}
+
+/**
+ * A gaveta dos painéis, só com o CSS: em cada janela, ela abre pelo botão com o foco no fechar, não toca o tabuleiro, deixa a
+ * peça escolhida à vista e fecha pelo ✕, pelo Esc e arrastada, com o foco de volta no botão e a câmera onde estava. `label` é
+ * o que o botão diz, `reach` os controles que têm de estar à mão nela, `fill` mexe num formulário e devolve como ele ficou.
+ */
+export async function checkDrawer({ page, kit, canvas, piece, name, problem, label, reach, fill = null }) {
+  const { ev, frame, steady, state, tap, escape } = kit;
+  const shot = async (what) => { if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, `${name}-gaveta-${what}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64')); };
+  const at = (selector) => ev(page, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; const over = document.elementFromPoint(x, y); return { x, y, w: r.width, h: r.height, hit: over === e || e.contains(over) }; })()`);
+  const rect = (selector) => ev(page, `(() => { const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: r.x, y: r.y, r: r.right, b: r.bottom }; })()`);
+  const isOpen = () => ev(page, "document.querySelector('.grid-jogo').hasAttribute('data-gaveta')");
+  const isFull = () => ev(page, "document.querySelector('.grid-jogo').hasAttribute('data-cheia')");
+  const focus = () => ev(page, "document.activeElement.id || document.activeElement.className");
+  const press = async (selector) => { const p = await at(selector); if (!p?.hit) problem(`gaveta: ${selector} não está à mão: ${JSON.stringify(p)}`); if (p) await tap(page, p); await frame(page); };
+  // o ponto do chão no meio da vista e a escala dela, do meio do tabuleiro e pela altura dele
+  const camera = () => ev(page, `(() => { const c = document.getElementById(${JSON.stringify(canvas)}), h = c.clientHeight, w = c.clientWidth; return [[0, 0], [500, 500]].flatMap(([x, y]) => { const p = JSON.parse(window.${kit.api}.tela(x, y)); return [(p[0] - w / 2) / h, p[1] / h]; }); })()`);
+  const same = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.01);
+  const seen = async (what) => {
+    const p = await kit.point(page, `peca(${piece})`);
+    const c = await rect(`#${canvas}`);
+    if (!(p && p.x > c.x && p.x < c.r && p.y > c.y && p.y < c.b)) problem(`gaveta: ${what}: a peça escolhida ficou fora do tabuleiro: ${JSON.stringify([p, c])}`);
+  };
+  const shut = async (what, was) => {
+    await steady(page);
+    if (await isOpen()) return problem(`gaveta: ${what}: não fechou`);
+    if (!(await isFull())) problem(`gaveta: ${what}: saiu da tela cheia junto`);
+    if ((await focus()) !== 'grid-gaveta-abrir') problem(`gaveta: ${what}: o foco foi para ${await focus()}`);
+    const loose = await ev(page, LOOSE);
+    if (loose) problem(`gaveta: ${what}: ${loose} controles cobertos ainda se alcançam`);
+    if (!same(await camera(), was)) problem(`gaveta: ${what}: a câmera era ${was} e ficou ${await camera()}`);
+    if ((await state(page)).escolhida !== piece) problem(`gaveta: ${what}: a peça se soltou`);
+  };
+
+  if (await ev(page, "document.getElementById('grid-gaveta-abrir').checkVisibility() || document.querySelector('.gaveta-topo').checkVisibility()")) problem('gaveta: ela aparece fora da tela cheia');
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  if ((await state(page)).escolhida !== piece) await kit.choose(page, piece);
+  await ev(page, `(() => { const c = document.getElementById(${JSON.stringify(canvas)}); window.__perdas = 0; c.addEventListener('webglcontextlost', () => { window.__perdas += 1; }); window.__tela = c; Element.prototype.__cheia = Element.prototype.requestFullscreen; Element.prototype.requestFullscreen = undefined; return true; })()`);
+  const filled = fill ? await fill() : null;
+  await ev(page, `${BUTTON}.click()`);
+  for (const [what, s] of [['computador', DESKTOP], ['em pé', SMALL], ['deitado', LYING]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', s);
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: s.mobile, maxTouchPoints: 5 });
+    await steady(page);
+    const was = await camera();
+    const whole = await rect('.grid-palco');
+    if ((await ev(page, "document.getElementById('grid-gaveta-abrir').textContent")) !== label) problem(`gaveta: o botão diz ${await ev(page, "document.getElementById('grid-gaveta-abrir').textContent")}`);
+    await press('#grid-gaveta-abrir');
+    await steady(page);
+    if (!(await isOpen())) { problem(`gaveta: ${what}: o botão não abriu`); continue; }
+    if ((await focus()) !== 'btn gaveta-fecha') problem(`gaveta: ${what}: o foco foi para ${await focus()}`);
+    const [board, drawer] = [await rect('.grid-palco'), await rect('#grid-gaveta')];
+    if (board.r > drawer.x + 1 && board.b > drawer.y + 1) problem(`gaveta: ${what}: ela tapa o tabuleiro: ${JSON.stringify([board, drawer])}`);
+    if (what === 'em pé' ? drawer.x !== 0 || drawer.b !== s.height : drawer.r !== s.width || drawer.y !== 0) problem(`gaveta: ${what}: ela está em ${JSON.stringify(drawer)}`);
+    await seen(what);
+    for (const id of ['.gaveta-fecha', ...reach]) {
+      const p = await at(id);
+      if (!p?.hit || Math.min(p.w, p.h) < 44) problem(`gaveta: ${what}: ${id} não está à mão, ou é pequeno: ${JSON.stringify(p)}`);
+    }
+    await shot(what);
+    // os atalhos: o título fica embaixo da faixa do alto, ou a gaveta já está no fim
+    for (const id of await ev(page, "[...document.querySelectorAll('#grid-gaveta [data-ir]')].map((b) => b.dataset.ir)")) {
+      await press(`#grid-gaveta [data-ir="${id}"]`);
+      // ela rola macio: espera parar
+      for (let k = 0, y = null; k < 40; k += 1) { const now = await ev(page, "document.getElementById('grid-gaveta').scrollTop"); if (now === y) break; y = now; await sleep(60); }
+      const ok = await ev(page, `(() => { const g = document.getElementById('grid-gaveta'); const d = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect().top - g.querySelector('.gaveta-topo').getBoundingClientRect().bottom; return Math.abs(d) < 2 || (d > 0 && g.scrollTop + g.clientHeight >= g.scrollHeight - 2) ? '' : [d, g.scrollTop, g.clientHeight, g.scrollHeight].join(); })()`);
+      if (ok) problem(`gaveta: ${what}: o atalho não levou a ${id}: ${ok}`);
+    }
+    // ela guarda onde estava rolada: na janela seguinte, do começo
+    await ev(page, "document.getElementById('grid-gaveta').scrollTop = 0; true");
+    await press('.gaveta-fecha');
+    await shut(`${what}, pelo ✕`, was);
+    if (JSON.stringify(await rect('.grid-palco')) !== JSON.stringify(whole)) problem(`gaveta: ${what}: o tabuleiro não voltou ao tamanho`);
+    await press('#grid-gaveta-abrir');
+    if (fill) await ev(page, "document.getElementById('mesa-acao-preparo').focus(); true");
+    await escape(page);
+    await shut(`${what}, pelo Esc`, was);
+    // e o de um diálogo também não é dela
+    await press('#grid-gaveta-abrir');
+    await ev(page, "(() => { const d = document.createElement('dialog'); d.id = 'p2-dialogo'; d.textContent = 'prova'; document.body.append(d); d.showModal(); return true; })()");
+    await escape(page);
+    if (!(await isOpen())) problem(`gaveta: ${what}: o Esc do diálogo a fechou`);
+    await ev(page, "document.getElementById('p2-dialogo').remove(); document.querySelector('.gaveta-fecha').click(); true");
+    await shut(`${what}, depois do diálogo`, was);
+    // o Esc do menu do tabuleiro é dele: na página do Mestre, onde a peça escolhida sempre tem menu
+    if (fill && !s.mobile) {
+      await press('#grid-gaveta-abrir');
+      await tap(page, await kit.point(page, `peca(${piece})`), 0, 'right');
+      const menu = () => ev(page, "!!document.querySelector('.grid-menu:not([hidden])')");
+      if (!(await menu())) problem('gaveta: o menu não abriu com ela aberta');
+      await escape(page);
+      if ((await menu()) || !(await isOpen())) problem('gaveta: o Esc do menu tinha de fechar só ele');
+      await press('.gaveta-fecha');
+      await shut('depois do menu', was);
+    }
+    // arrastada para fora
+    await press('#grid-gaveta-abrir');
+    const x = await rect('.gaveta-topo');
+    const from = { x: x.x + 4, y: x.y + 4 };
+    const to = what === 'em pé' ? { x: from.x, y: from.y + 60 } : { x: from.x + 60, y: from.y };
+    if (s.mobile) for (const [type, p] of [['touchStart', from], ['touchMove', to], ['touchEnd', null]]) await page.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [p] : [] });
+    else for (const [type, p] of [['mousePressed', from], ['mouseMoved', to], ['mouseReleased', to]]) await page.send('Input.dispatchMouseEvent', { type, ...p, button: 'left', buttons: 1, clickCount: 1 });
+    await frame(page);
+    await shut(`${what}, arrastada`, was);
+  }
+  // a peça que o tabuleiro menor cortaria: a câmera a traz, e volta ao fechar
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await page.send('Emulation.setDeviceMetricsOverride', { ...DESKTOP, width: 1000 });
+  await steady(page);
+  const spot = await ev(page, `(() => { const c = document.getElementById(${JSON.stringify(canvas)}), r = c.getBoundingClientRect(); for (let y = r.top + 20; y < r.bottom; y += 10) for (let x = r.x + 20; x < r.right; x += 10) if (document.elementFromPoint(x, y) === c) return { x, y }; return null; })()`);
+  // cada vez mais de perto, até a peça ficar na beira: a câmera não passa da beira do mapa
+  const left = async () => (await rect(`#${canvas}`)).r - ((await kit.point(page, `peca(${piece})`))?.x ?? NaN);
+  let gone = await left();
+  for (let k = 0; k < 5 && !(gone < 150); k += 1) {
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...spot, deltaX: 0, deltaY: -240 });
+    await frame(page);
+    const by = (await left()) - 40;
+    if (Number.isNaN(by)) break;
+    for (const [type, x] of [['mousePressed', spot.x], ['mouseMoved', spot.x + by / 2], ['mouseMoved', spot.x + by], ['mouseReleased', spot.x + by]]) { await page.send('Input.dispatchMouseEvent', { type, x, y: spot.y, modifiers: 8, button: 'left', buttons: 1, clickCount: 1 }); await frame(page); }
+    gone = await left();
+  }
+  const aside = await camera();
+  if (!(gone < 150)) problem(`gaveta: a prova não levou a peça para o lado: ${gone}`);
+  await press('#grid-gaveta-abrir');
+  await steady(page);
+  await seen('com a peça de lado');
+  await press('.gaveta-fecha');
+  await shut('com a peça de lado', aside);
+  // aberta, ela sai junto com a tela cheia, e os painéis voltam a ser os da página, com o formulário como estava
+  await press('#grid-gaveta-abrir');
+  await ev(page, `${BUTTON}.click()`);
+  await frame(page);
+  if ((await isFull()) || (await isOpen())) problem('gaveta: ela ficou depois da tela cheia');
+  if (await ev(page, "document.getElementById('grid-gaveta').matches('[inert]') || document.getElementById('grid-gaveta-abrir').getAttribute('aria-expanded') !== 'false'")) problem('gaveta: ela ficou desligada na página');
+  if (fill && JSON.stringify(await fill(true)) !== JSON.stringify(filled)) problem(`gaveta: o formulário era ${JSON.stringify(filled)} e ficou ${JSON.stringify(await fill(true))}`);
+  if (await ev(page, `window.__perdas || window.__tela !== document.getElementById(${JSON.stringify(canvas)}) || window.__tela.getContext('webgl2').isContextLost()`)) problem('gaveta: o tabuleiro se refez');
+  await ev(page, 'Element.prototype.requestFullscreen = Element.prototype.__cheia; true');
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  // com a tela cheia do navegador, os painéis aparecem nela
+  await ev(page, "navigator.keyboard && (navigator.keyboard.lock = async () => {}); true");
+  await press('.grid-cheia');
+  if (!(await kit.until(page, '!!document.fullscreenElement', 5000))) problem('gaveta: o navegador não entrou na tela cheia dele');
+  await press('#grid-gaveta-abrir');
+  if (!(await at('.gaveta-fecha')).hit) problem('gaveta: na tela cheia do navegador, ela não aparece');
+  await press('.grid-cheia');
+  await kit.until(page, '!document.fullscreenElement', 5000);
+  return 'nas três janelas, pelo ✕, pelo Esc e arrastada';
 }
 
 /** A `grid/`, só com o CSS: entrar, o Esc que solta a ferramenta, depois a peça, e só então sai, e o botão que sai. */

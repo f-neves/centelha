@@ -132,6 +132,29 @@ impl Camera {
         );
     }
 
+    /// Leva o ponto `p` para dentro da tela, se ele está fora dela ou na beira, sem andar mais que isso. Diz se andou.
+    #[cfg(feature = "mesa")]
+    pub fn bring(&mut self, p: Vec3) -> bool {
+        // o que ainda se vê bem, e onde o ponto fica quando a câmera anda
+        const SEEN: f32 = 0.9;
+        const EDGE: f32 = 0.85;
+        let by = match self.project(p) {
+            Some((x, y)) if x.abs() <= SEEN && y.abs() <= SEEN => return false,
+            // o ponto do mundo que está agora onde `p` deve ficar, na altura dele
+            Some((x, y)) => self
+                .ray(clamp(x, -EDGE, EDGE), clamp(y, -EDGE, EDGE))
+                .filter(|r| r.dir.y < 0.0)
+                .map(|r| p - r.at((p.y - r.origin.y) / r.dir.y)),
+            None => None,
+        };
+        let to = by.map_or(p, |by| self.target + by);
+        let was = self.target;
+        let [x0, z0, x1, z1] = self.bounds;
+        self.target.x = clamp(to.x, x0, x1);
+        self.target.z = clamp(to.z, z0, z1);
+        self.target != was
+    }
+
     /// A pinça: um dedo parado em `still` e o outro indo de `from` a `to`, em pixels da tela de altura `screen_h`. A distância
     /// entre os dois aproxima ou afasta, e o meio deles arrasta o chão.
     pub fn pinch(&mut self, still: (f64, f64), from: (f64, f64), to: (f64, f64), screen_h: f32) {
@@ -168,6 +191,38 @@ impl Camera {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "mesa")]
+    #[test]
+    fn a_piece_out_of_sight_comes_to_the_edge_and_no_further() {
+        // a tela em pé corta os lados do mapa
+        let start = Camera::new(20.0, 15.0, 0.5);
+        let mut c = start;
+        assert!(!c.bring(start.target));
+        assert_eq!(c, start);
+        for (x, z) in [(1.0, 14.0), (19.0, 1.0), (19.0, 14.0), (1.0, 1.0)] {
+            let p = Vec3::new(x, 0.9, z);
+            let out = |c: &Camera| {
+                let (x, y) = c.project(p).unwrap();
+                x.abs().max(y.abs())
+            };
+            let mut c = start;
+            let was = out(&c);
+            assert_eq!(c.bring(p), was > 0.9, "{p:?}");
+            if was > 0.9 {
+                assert!((out(&c) - 0.85).abs() < 1e-3, "{p:?}: {}", out(&c));
+            }
+            // só o ponto olhado anda
+            assert_eq!(
+                Camera {
+                    target: start.target,
+                    ..c
+                },
+                start
+            );
+            assert!(!c.bring(p));
+        }
+    }
 
     #[test]
     fn two_fingers_zoom_by_their_distance_and_drag_by_their_middle() {

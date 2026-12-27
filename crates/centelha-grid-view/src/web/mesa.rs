@@ -443,6 +443,7 @@ fn open(
     wire(doc, &canvas);
     super::keep_pinch(&canvas);
     super::full::mount(doc, ids::STAGE);
+    super::drawer::mount(doc);
     expose(win);
     if let Some((cfg, arts)) = with(|a| (a.stage.cfg, a.stage.arts.clone())) {
         load_arts(cfg, arts, |i, res| {
