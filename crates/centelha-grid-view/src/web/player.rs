@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_grid::board::wire;
+use centelha_grid::board::Intent;
 use js_sys::{Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -41,6 +41,8 @@ const FITA_TICKS: u32 = 12;
 struct Player {
     stage: Stage,
     seat: Seat,
+    /// O último gesto que saiu, para dizer a recusa com o nome do que ele mexe.
+    asked: Option<Intent>,
     /// O que chegou com peças andando na tela: entra quando elas param.
     next: Option<Seat>,
     orders: Orders,
@@ -147,6 +149,7 @@ pub fn open(seat: Seat, play: Play) {
         }),
         closed: false,
         waiting: false,
+        asked: None,
         walk: None,
         news: String::new(),
         told: false,
@@ -245,11 +248,9 @@ pub fn say(text: &str) {
     with(|a| a.say(Some(text)));
 }
 
-/// A linha da recusa que o servidor deu à intenção `text`.
-pub fn refusal(text: &str, phrase: &str) -> String {
-    let named = wire::intent_from_json(text)
-        .ok()
-        .and_then(|i| with(|a| name_opening(a.seat.map(), &i, phrase)));
+/// A linha da recusa que o servidor deu ao último gesto.
+pub fn refusal(phrase: &str) -> String {
+    let named = with(|a| Some(name_opening(a.seat.map(), a.asked.as_ref()?, phrase))).flatten();
     refusal_line(named.as_deref().unwrap_or(phrase))
 }
 
@@ -694,12 +695,13 @@ impl Player {
     }
 
     /// Manda o gesto. Quem chama já viu que a tela está livre ([`Self::busy`]).
-    fn send(&mut self, intent: Option<centelha_grid::board::Intent>) {
+    fn send(&mut self, intent: Option<Intent>) {
         let Some(text) = intent.as_ref().and_then(intent_text) else {
             return self.changed();
         };
         self.waiting = true;
         self.walk = intent.as_ref().and_then(Trip::of);
+        self.asked = intent;
         self.news.clear();
         self.say(Some("Esperando a mesa…"));
         self.changed();

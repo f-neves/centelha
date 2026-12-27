@@ -143,7 +143,7 @@ impl Player {
         let before = self.follower.at();
         spawn_local(async move {
             let luck = js_sys::Math::random();
-            let line = |t: &str| screen::refusal(&intent, t);
+            let line = |t: &str| screen::refusal(t);
             let waiting = || self.pending.get() == Some(n);
             // o aviso da página antiga pode chegar entre um pedido e a repetição dele
             let wanted = || waiting() && !self.follower.old();

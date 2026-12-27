@@ -217,7 +217,7 @@ mod tests {
             door(Some(1), 4),
             [
                 "Janela fechada",
-                "Abrir x A peça não alcança a porta",
+                "Abrir x A peça não alcança a janela",
                 "*Abrir agora"
             ]
         );
