@@ -502,6 +502,12 @@ impl Fita {
     /// nada muda.
     pub fn event(&mut self, piece: usize, e: TableEvent) -> Result<(), String> {
         let id = u32::try_from(piece).map_err(|_| "peça fora da conta".to_string())?;
+        let e = match e {
+            TableEvent::Fall { rest } => TableEvent::Fall {
+                rest: self.clock.fall_rest(id, rest),
+            },
+            e => e,
+        };
         self.clock.apply(e.clock(id)).map_err(|why| why.to_string())
     }
 
@@ -1189,6 +1195,16 @@ mod tests {
         // fora do Golpe, o motor recusa
         idle(&mut f, 1);
         assert!(f.event(0, TableEvent::NoTarget).is_err());
+    }
+
+    #[test]
+    fn a_second_fall_keeps_the_later_end() {
+        let mut f = Fita::new(Mode::Pgr, 1);
+        assert_eq!(f.event(0, TableEvent::Fall { rest: 3 }), Ok(()));
+        assert_eq!(f.event(0, TableEvent::Fall { rest: 1 }), Ok(()));
+        let falling = |c: &Column| c.cells[0].map(|x| phase_letter(x.phase)) == Some("Q");
+        let cols = f.columns(1, 5);
+        assert_eq!(cols.iter().filter(|c| falling(c)).count(), 3);
     }
 
     #[test]
