@@ -9,6 +9,7 @@ use centelha_grid::board::{Board, Intent};
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::map::{Map, OpeningKind};
 use centelha_grid::tick::Order;
+use centelha_grid::timing::TimingPhase;
 
 use crate::board::Route;
 use crate::combat::meters;
@@ -70,6 +71,13 @@ impl Menu {
     pub(crate) fn new(title: String, lines: Vec<Line>) -> Option<Self> {
         (!lines.is_empty()).then_some(Self { title, lines })
     }
+
+    /// Só a parte do Mestre, que vale na hora: o modo livre diz que nada gasta Tick, e as linhas da peça gastam.
+    #[cfg(all(feature = "mestre", any(feature = "web", test)))]
+    pub(crate) fn at_once(self) -> Option<Self> {
+        let lines = self.lines.into_iter().filter(|l| l.master).collect();
+        Self::new(self.title, lines)
+    }
 }
 
 impl Line {
@@ -111,12 +119,27 @@ impl Line {
         })
     }
 
+    #[cfg(feature = "mestre")]
     pub(crate) fn by_master(self) -> Self {
         Self {
             master: true,
             ..self
         }
     }
+}
+
+/// Quem age, embaixo do título: o nome da peça escolhida e como ela está neste Tick. `name` falta quando o título já é ela.
+pub fn who_line(name: Option<&str>, phase: Option<TimingPhase>) -> String {
+    let now = match phase {
+        Some(TimingPhase::Idle) => "livre neste Tick",
+        Some(TimingPhase::Windup) => "no Preparo",
+        Some(TimingPhase::Blow(_)) => "no Golpe",
+        Some(TimingPhase::Recovery) => "na Recuperação",
+        Some(TimingPhase::Debt) => "na Dívida",
+        Some(TimingPhase::FallRest) => "na Recuperação da queda",
+        Some(TimingPhase::OutOfCombat) | None => "fora da luta",
+    };
+    name.map_or_else(|| crate::combat::capital(now), |n| format!("{n}, {now}"))
 }
 
 fn length(cost: u64) -> String {
@@ -210,6 +233,21 @@ pub(crate) fn opening_title(board: &Board, map: &Map, wall: usize) -> Option<Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn who_acts_and_how_it_is_now() {
+        let idle = Some(TimingPhase::Idle);
+        assert_eq!(
+            who_line(Some("Peça 3 · Ana"), idle),
+            "Peça 3 · Ana, livre neste Tick"
+        );
+        assert_eq!(who_line(None, idle), "Livre neste Tick");
+        assert_eq!(who_line(None, None), "Fora da luta");
+        assert_eq!(
+            who_line(Some("Peça 1"), Some(TimingPhase::Windup)),
+            "Peça 1, no Preparo"
+        );
+    }
 
     #[test]
     fn the_price_is_the_rule_of_the_engine() {

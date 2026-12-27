@@ -16,7 +16,6 @@ impl Mesa {
     /// Liga ou desliga. Ligar solta a ferramenta armada: o clique seguinte é do modo.
     pub(super) fn toggle_free(&mut self) {
         self.free = !self.free;
-        self.chaser = None;
         self.stage.drop_piece();
         if self.free {
             self.arm(None);

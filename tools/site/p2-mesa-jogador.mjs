@@ -48,13 +48,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
-import { playerGestures } from './gestos-do-tabuleiro.mjs';
+import { playerGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkFullScreen } from './p2-tela-cheia.mjs';
+import { checkMenu } from './p2-menu.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'menu', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -617,7 +618,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     await tap(page, await seek(page, 'muro(1)', (q) => q.muro === 1));
     if (c.plays.length || (await state(page)).previa) problem(`a peça do grupo mandou ${c.plays.length} gestos`);
     await tap(page, await seekPiece(page, me.peca));
-    if (!(await shown(page, 'virar')) || (await shown(page, 'seguir'))) problem('os botões da peça própria, fora da luta');
+    if (!(await shown(page, 'virar'))) problem('os botões da peça própria, fora da luta');
     const to = await seekGoal(page, `tela(${walk.rota[1][0]}, ${walk.rota[1][1]})`);
     let s = await hover(page, to);
     if (!/^O caminho custa \d,\d\d m de movimento, pelo que você vê$/.test(s.previa?.texto ?? '') || !s.previa.ok) problem(`a prévia de andar: ${JSON.stringify(s.previa)}`);
@@ -711,30 +712,29 @@ async function runPlayerPart(env, rel, ctx, viewer) {
       if (stop?.peca !== ordered[0] || stop.ordem?.tipo !== 'caminho' || stop.ordem.pontos.length !== 0) problem(`parar a peça: ${JSON.stringify(stop)}`);
       if (!(await wait(async () => !(await state(page)).esperando, 8000))) problem('parar: a tela ficou presa esperando');
     }
-    for (const [button, kind] of [['seguir', 'seguir'], ['encontro', 'encontro']]) {
+    // o clique comum na peça de outro abre o menu, e a peça de quem olha continua a escolhida
+    for (const [line, kind] of [['Seguir', 'seguir'], ['Ir ao encontro', 'encontro']]) {
       const n = c.plays.length;
       await tap(page, await seekPiece(page, foe.peca));
-      s = await state(page);
-      if (s.alvo !== foe.peca || s.escolhida !== fighter.peca || !(await shown(page, button))) problem(`o alvo: ${JSON.stringify([s.alvo, s.escolhida])}`);
-      await press(page, button);
+      if ((await state(page)).escolhida !== fighter.peca) problem('o clique na peça de outro soltou a escolhida');
+      await gestures.pickLine(page, line);
       const order = (await wait(() => c.plays.length === n + 1)) ? JSON.parse(c.plays[n].body).ordem : null;
-      if (order?.tipo !== kind || order.alvo !== foe.peca) problem(`${button}: ${JSON.stringify(order)}`);
-      if ((await state(page)).alvo !== null) problem(`${button}: o alvo ficou`);
+      if (order?.tipo !== kind || order.alvo !== foe.peca) problem(`${line}: ${JSON.stringify(order)}`);
       // nenhuma mudança vem: a tela pergunta uma vez e segue
-      if (!(await wait(async () => !(await state(page)).esperando, 8000))) problem(`${button}: a tela ficou presa esperando`);
+      if (!(await wait(async () => !(await state(page)).esperando, 8000))) problem(`${line}: a tela ficou presa esperando`);
     }
-    // soltar: o alvo primeiro, depois a peça; pelo Esc, pela direita e pelo botão
+    // soltar: o menu primeiro, depois a peça; pelo Esc e pelo botão
     const esc = async () => { for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await frame(page); };
     await tap(page, await seekPiece(page, foe.peca));
+    if (!(await readMenu(page))) problem('o clique na peça de outro não abriu o menu');
     await esc();
-    s = await state(page);
-    if (s.alvo !== null || s.escolhida !== fighter.peca) problem(`o Esc com alvo: ${JSON.stringify([s.alvo, s.escolhida])}`);
+    if ((await readMenu(page)) || (await state(page)).escolhida !== fighter.peca) problem('o Esc com o menu aberto');
     // o Esc de quem escreve num campo é do campo
     const typed = await page.eval("(() => { const e = document.createElement('input'); e.id = 'p2-campo'; document.body.append(e); e.focus({ preventScroll: true }); return document.activeElement === e; })()");
     await esc();
     if (!typed || (await state(page)).escolhida !== fighter.peca) problem('o Esc num campo de texto soltou a peça');
     await page.eval("document.getElementById('p2-campo').remove()");
-    const release = [['o Esc', esc], ['o botão da direita', async () => tap(page, await spot(page, 'tela(200, 400)'), 0, 'right')], ['o botão Soltar', () => press(page, 'soltar')]];
+    const release = [['o Esc', esc], ['o botão Soltar', () => press(page, 'soltar')]];
     for (const [why, act] of release) {
       if ((await state(page)).escolhida !== fighter.peca) await tap(page, await seekPiece(page, fighter.peca));
       await act();
@@ -742,7 +742,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     }
     await page.send('Page.navigate', { url: 'about:blank' });
 
-    // na luta, ao lado da porta aberta: o botão manda fechar depressa
+    // na luta, ao lado da porta aberta: o menu dela manda fechar depressa
     ({ c, page, view } = await table(5, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
     if (!page) return '';
     const closer = view.pecas.find((p) => p.dono === 7 && p.tempo);
@@ -761,13 +761,10 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     let now = await state(page);
     if (c.plays.length || !now.passagens.length || /porta/.test(now.previa?.texto ?? '')) problem(`com o caminho começado, Shift na porta: ${JSON.stringify([c.plays.length, now.passagens, now.previa])}`);
     if ((await hover(page, leaf)).previa?.texto !== 'Clique para fechar a porta em 2 Ticks') problem(`com o caminho começado, a prévia da porta: ${JSON.stringify((await state(page)).previa)}`);
-    const quick = await page.eval(`(() => { const b = document.querySelector('.mesa-fechar:not([hidden]) [data-depressa]'); if (!b) return null; const r = b.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return document.elementFromPoint(x, y) === b ? { x, y } : null; })()`);
-    if (!quick) problem('o botão de fechar depressa não está à mão');
-    else {
-      await tap(page, quick);
+    if (await gestures.fromMenu(page, leaf, 'Fechar depressa')) {
       const slam = (await wait(() => c.plays.length === 1)) ? JSON.parse(c.plays[0].body) : null;
       if (slam?.peca !== closer.peca || slam.ordem?.tipo !== 'usar' || slam.ordem.muro !== 1 || slam.ordem.acao !== 'fechar_depressa' || slam.ordem.pontos.length !== 0) problem(`fechar depressa: ${JSON.stringify(slam)}`);
-      if ((await state(page)).passagens.length) problem('o botão da porta deixou os pontos do caminho');
+      if ((await state(page)).passagens.length) problem('a linha da porta deixou os pontos do caminho');
     }
     await page.send('Page.navigate', { url: 'about:blank' });
     // sem ponto posto, Shift e clique na folha da porta fecha depressa
@@ -920,6 +917,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     return checkLitDoors({ page, kit: gestures, canvas: 'jogador-tela', a: 1, b: 2, problem });
   }
 
+  if (viewer === 'menu') {
+    const { c, page, view } = await table(1, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } });
+    if (!page) return '';
+    const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
+    return checkMenu({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me, other: view.pecas.find((p) => p.dono !== 7).peca, wall: 1, master: false, sent: async () => c.plays.length, name: 'jogador', problem });
+  }
+
   if (viewer === 'tela cheia') {
     const { page } = await table(0, 43);
     if (!page) return '';
@@ -975,13 +979,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (ordered === undefined) problem('nenhuma peça com ordem para parar');
     else await sends(c, 'parar', () => joga.stop(page, ordered), (p) => p.peca === ordered && p.ordem?.pontos?.length === 0);
     // o clique que se perde se repete, e o gesto sai uma vez
-    await page.eval("document.getElementById('jogador-seguir').addEventListener('click', (e) => { window.__barrado = true; e.stopImmediatePropagation(); }, { capture: true, once: true })");
+    await page.eval("document.querySelector('.grid-menu').addEventListener('click', (e) => { window.__barrado = true; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     await sends(c, 'seguir', () => joga.follow(page, fighter, foe), (p) => p.ordem?.tipo === 'seguir' && p.ordem.alvo === foe);
     await sends(c, 'ir de encontro', () => joga.approach(page, fighter, foe), (p) => p.ordem?.tipo === 'encontro' && p.ordem.alvo === foe);
     if (!(await page.eval('window.__barrado'))) problem('o clique em seguir não se perdeu, e a prova não vale');
     await page.send('Page.navigate', { url: 'about:blank' });
 
-    for (const [n, why, act] of [[2, 'o botão de fechar depressa', (id) => joga.shutFast(page, 1, { piece: id })], [3, 'Shift na porta', (id) => joga.door(page, 1, { piece: id, shift: true })]]) {
+    for (const [n, why, act] of [[2, 'fechar depressa pelo menu', (id) => joga.shutFast(page, 1, { piece: id })], [3, 'Shift na porta', (id) => joga.door(page, 1, { piece: id, shift: true })]]) {
       ({ c, page, view } = await table(n, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } }));
       if (!page) return '';
       const closer = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
@@ -1020,16 +1024,16 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!(await wait(async () => !(await notice(page))))) problem('o combate reaberto segue encerrado');
     await still('reabrir');
     if ((await said(page)) !== REOPENED) problem(`ao reabrir a tela diz ${JSON.stringify(await said(page))}`);
-    // com um alvo marcado, ou com o Virar armado, encerrar solta: ao reabrir nada volta sozinho
+    // com o menu aberto, ou com o Virar armado, encerrar fecha e solta: ao reabrir nada volta sozinho
     const other = view.pecas.find((p) => p.peca !== fighter.peca && p.dono !== 7);
     await tap(page, await seekPiece(page, other.peca));
-    if ((await state(page)).alvo !== other.peca || !(await shown(page, 'seguir')) || !(await shown(page, 'encontro'))) problem(`o alvo não ficou marcado: ${JSON.stringify((await state(page)).alvo)}`);
+    if (!(await readMenu(page))) problem('o menu da peça de outro não abriu');
     c.close(true);
-    if (!(await wait(() => notice(page)))) problem('o encerramento com alvo não apareceu');
-    if ((await shown(page, 'seguir')) || (await shown(page, 'encontro'))) problem('com o combate encerrado, seguir e ir de encontro ficaram');
+    if (!(await wait(() => notice(page)))) problem('o encerramento com o menu aberto não apareceu');
+    if (await readMenu(page)) problem('com o combate encerrado, o menu ficou');
     c.close(false);
-    if (!(await wait(async () => !(await notice(page))))) problem('o reabrir depois do alvo não chegou');
-    if ((await state(page)).alvo !== null || (await shown(page, 'seguir'))) problem('ao reabrir, o alvo voltou sozinho');
+    if (!(await wait(async () => !(await notice(page))))) problem('o reabrir depois do menu não chegou');
+    if (await readMenu(page)) problem('ao reabrir, o menu voltou sozinho');
     await press(page, 'virar');
     if (!(await state(page)).virando) problem('o Virar não armou');
     c.close(true);

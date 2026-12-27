@@ -1,0 +1,127 @@
+//! O menu do tabuleiro na tela de quem joga: o botão da direita, o toque longo, a tecla de menu e, na luta, o clique na peça de
+//! outro o abrem. As linhas são as do `Seat::menu`, que só sabe o que o grupo vê.
+
+use super::Player;
+use crate::board;
+use crate::menu::{Does, Under, who_line};
+use crate::pick::Hit;
+use crate::way;
+use crate::web::menu::{Act, MenuBox, Picked, STALE};
+
+impl Player {
+    pub(super) fn menu_open(&self) -> bool {
+        self.menu.as_ref().is_some_and(MenuBox::is_open)
+    }
+
+    /// Fecha o menu. Diz se ele estava aberto.
+    pub(super) fn close_menu(&mut self) -> bool {
+        let was = self.menu.as_mut().is_some_and(MenuBox::close);
+        if was {
+            self.stage.point_nowhere();
+        }
+        was
+    }
+
+    /// O dedo `id` ficou parado em `at`: o menu abre, e o levantar dele já não é clique.
+    pub(super) fn long_press(&mut self, id: i32, at: (f64, f64)) {
+        if self.stage.held_still(id) && self.menu_at(at) {
+            self.stage.drop_drag();
+        }
+    }
+
+    /// Abre o menu do que está no ponto `at` da janela. Diz se há um: com virar armado, ou sem o que fazer ali, não.
+    pub(super) fn menu_at(&mut self, at: (f64, f64)) -> bool {
+        let on = self.stage.inside(at);
+        let Some(hit) = self.stage.pick_at(on, false) else {
+            return false;
+        };
+        let open = self.open_menu(hit, at, false);
+        if open {
+            self.stage.point_at(on, Some(hit));
+        }
+        open
+    }
+
+    /// O menu do que o teclado aponta.
+    pub(super) fn menu_by_key(&mut self) {
+        if let Some((hit, at)) = self.stage.aimed() {
+            self.open_menu(hit, at, true);
+        }
+    }
+
+    /// `by_key`: quem abriu foi o teclado.
+    fn open_menu(&mut self, hit: Hit, at: (f64, f64), by_key: bool) -> bool {
+        if self.closed || self.turning {
+            return false;
+        }
+        let chosen = self.stage.scene.selected.zip(self.mine());
+        let ways = match hit {
+            Hit::Floor { x_cm, z_cm, .. } => board::point((x_cm, z_cm)).map(|to| {
+                let (stop, pass) = self.stage.both_ways(to);
+                (to, stop, pass)
+            }),
+            _ => None,
+        };
+        let under = match (hit, &ways) {
+            (Hit::Piece(i), _) => self.stage.ids.get(i).map(|&id| Under::Piece(id)),
+            (Hit::Wall(w), _) => Some(Under::Wall(w)),
+            (Hit::Floor { .. }, ways) => ways.as_ref().map(|(at, stop, pass)| Under::Floor {
+                at: *at,
+                stop: stop.as_ref(),
+                pass: pass.as_ref(),
+            }),
+        };
+        let ground = (&self.stage.board, &self.stage.scene);
+        let Some(menu) = under.and_then(|u| self.seat.menu(ground, chosen, u)) else {
+            return false;
+        };
+        let who = chosen.map_or_else(String::new, |(i, id)| {
+            let name = (hit != Hit::Piece(i)).then(|| self.seat.label(id));
+            who_line(name.as_deref(), self.seat.board().clock().phase(id))
+        });
+        let Some(shown) = &mut self.menu else {
+            return false;
+        };
+        shown.show(&menu, &who, at, by_key);
+        true
+    }
+
+    pub(super) fn menu_act(&mut self, act: Act) {
+        let picked = match act {
+            Act::Close => {
+                self.close_menu();
+                return;
+            }
+            Act::Pick(row) => self.menu.as_mut().and_then(|m| m.pick(row)),
+        };
+        let does = match picked {
+            None => return,
+            Some(Picked::Stale) => {
+                self.say(Some(STALE));
+                self.stage.point_nowhere();
+                return;
+            }
+            Some(Picked::Does(does)) => does,
+        };
+        self.stage.point_nowhere();
+        match does {
+            Does::Ask(intent) if !way::fits(&intent) => self.say(Some(way::TOO_LONG)),
+            Does::Ask(intent) => {
+                if !self.busy() {
+                    self.stage.way().clear();
+                    self.send(Some(intent));
+                }
+            }
+            Does::Choose(id) => {
+                self.stage.scene.selected = self.stage.index_of(id);
+                self.tell_how();
+                self.changed();
+            }
+            Does::WayPoint(at) => {
+                let said = self.stage.add_way_point(at);
+                self.say(said.err());
+                self.changed();
+            }
+        }
+    }
+}

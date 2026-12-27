@@ -31,6 +31,7 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
+use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::stage::{ArtSrc, At, Key, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
@@ -45,7 +46,7 @@ use crate::mesa::{
 };
 use crate::names::Tags;
 use crate::num::fixed;
-use crate::orders::{Aim, shift_hint, to_shut, use_door};
+use crate::orders::{shift_hint, use_door};
 use crate::pick::Hit;
 use crate::scene::Art;
 use crate::unread::{APART, MAYBE_IN, OLD_PAGE, Unread};
@@ -55,6 +56,7 @@ mod act;
 mod end;
 mod free;
 mod initiative;
+mod menu;
 mod notes;
 mod own;
 mod place;
@@ -202,8 +204,8 @@ struct Mesa {
     notes: Notes,
     acts: Acts,
     places: Places,
-    /// A peça que estava escolhida quando se clicou na de agora.
-    chaser: Option<u32>,
+    /// O menu do que está sob o ponteiro ([`menu`]).
+    menu: Option<MenuBox>,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
     /// O modo livre está ligado ([`free`]).
@@ -217,9 +219,6 @@ struct Mesa {
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
-
-/// Os botões da peça que persegue outra.
-const AIMS: [(&str, Aim); 2] = [(ids::FOLLOW, Aim::Follow), (ids::APPROACH, Aim::Approach)];
 
 /// O que um botão mandaria agora.
 type Next = fn(&Table) -> Option<Intent>;
@@ -396,7 +395,6 @@ fn open(
         orders: Orders::new(&stage, |act| {
             with(|a| match act {
                 Act::Stop(id) => a.stop(id),
-                Act::Shut(wall, hurry) => a.wall_click(wall, hurry),
                 Act::Left(to) => a.stage.left_button(to),
                 Act::Focus => a.stage.request(),
             });
@@ -428,7 +426,9 @@ fn open(
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
         places: Places::default(),
-        chaser: None,
+        menu: MenuBox::mount(&canvas, |act| {
+            with(|a| a.menu_act(act));
+        }),
         ending: false,
         free: false,
         own: own::Reading::default(),
@@ -488,6 +488,9 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             let _ = f.blur();
         }
         with(|a| a.pointer_down(&e));
+        long_press(&e, |id, at| {
+            with(|a| a.long_press(id, at));
+        });
     });
     listen(target, "pointermove", true, |e: PointerEvent| {
         with(|a| a.pointer_move(&e));
@@ -499,7 +502,11 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         with(|a| a.stage.drop_drag());
     });
     listen(target, "pointerleave", true, |e: PointerEvent| {
-        with(|a| a.stage.pointer_left(&e));
+        with(|a| {
+            if !a.menu_open() {
+                a.stage.pointer_left(&e);
+            }
+        });
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
@@ -543,9 +550,6 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     ro.forget();
     place::wire(doc);
     click(doc, ids::FREE_MODE, Mesa::toggle_free);
-    for (id, how) in AIMS {
-        click(doc, id, move |a| a.send_chase(how));
-    }
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
@@ -674,6 +678,7 @@ impl Mesa {
             return;
         }
         self.closed = closed;
+        self.close_menu();
         if let Some(doc) = self.stage.win.document() {
             if let Some(e) = by_id(&doc, ids::CLOSED) {
                 let _ = e.toggle_attribute_with_force("hidden", !closed);
@@ -699,7 +704,6 @@ impl Mesa {
     }
 
     fn select(&mut self, piece: Option<usize>) {
-        self.chaser = None;
         if self.stage.scene.selected != piece {
             self.notes.leave();
             self.stage.scene.selected = piece;
@@ -719,72 +723,6 @@ impl Mesa {
         }
     }
 
-    /// Escolhe outra peça no tabuleiro. A de antes, se é do Mestre e está na luta, pode segui-la ou ir ao encontro dela.
-    fn pick(&mut self, piece: Option<usize>) {
-        let was = self.stage.selected_id();
-        self.select(piece);
-        let now = self.stage.selected_id();
-        self.chaser = was.filter(|_| now.is_some() && now != was);
-        self.refresh_chase();
-    }
-
-    fn chase(&self, how: Aim) -> Option<(Intent, String)> {
-        let target = self.stage.selected_id()?;
-        let free = !self.closed && !self.free && self.armed.is_none();
-        self.table.chase(self.chaser.filter(|_| free)?, target, how)
-    }
-
-    /// O gesto seguinte não é o de perseguir: os botões saem.
-    fn drop_chase(&mut self) {
-        if self.chaser.take().is_some() {
-            self.refresh_chase();
-        }
-    }
-
-    /// Os dois botões por cima do tabuleiro.
-    fn refresh_chase(&self) {
-        let Some(doc) = self.stage.win.document() else {
-            return;
-        };
-        let hide = |id: &str, on: bool| {
-            if let Some(e) = by_id(&doc, id) {
-                let _ = e.toggle_attribute_with_force("hidden", on);
-            }
-        };
-        let mut none = true;
-        for (id, how) in AIMS {
-            let ask = self.chase(how);
-            none &= ask.is_none();
-            hide(id, ask.is_none());
-            if let (Some(e), Some((_, says))) = (by_id(&doc, id), ask) {
-                e.set_text_content(Some(&says));
-            }
-        }
-        hide(ids::CHASE, none);
-    }
-
-    /// Manda a ordem, e a peça que a recebeu volta a ser a escolhida.
-    fn send_chase(&mut self, how: Aim) {
-        let Some((ask, _)) = self.chase(how) else {
-            return;
-        };
-        let back = self.chaser;
-        // com outro gesto no ar, nada sai e os botões ficam para a pessoa tentar de novo
-        if !self.send(ask, None) {
-            return;
-        }
-        self.select(back.and_then(|id| self.stage.ids.iter().position(|&n| n == id)));
-        // o botão sumiu com o foco nele: o teclado continua no tabuleiro
-        let canvas = self
-            .stage
-            .win
-            .document()
-            .and_then(|d| by_id(&d, ids::CANVAS));
-        if let Some(c) = canvas.and_then(|e| e.dyn_into::<HtmlElement>().ok()) {
-            let _ = c.focus();
-        }
-    }
-
     fn say(&mut self, text: String) {
         self.lines.push(text.into());
     }
@@ -796,11 +734,10 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
-        self.chaser = None;
         self.stage.free_aim = what == Some(Armed::Place);
         self.stage.way().clear();
         self.show_places();
-        // os botões da porta só são da peça sem ferramenta armada, e o painel conta os pontos
+        // o painel conta os pontos
         self.refresh_panels();
         if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
@@ -892,7 +829,6 @@ impl Mesa {
             self.refresh_panels();
             return false;
         }
-        self.chaser = None;
         let id = request_id(&self.stage.win);
         self.requests.push(id.clone());
         self.sent.push(text.clone());
@@ -1015,10 +951,8 @@ impl Mesa {
         let last = events.last().map(|e| e.seq);
         match self.table.take_fresh(events.clone()) {
             Ok(fresh) => {
-                // o Tick também fecha em outra tela
-                let tick = |e: &Event| matches!(e.kind, EventKind::TickClosed { .. });
-                if fresh.iter().any(tick) {
-                    self.chaser = None;
+                if let Some(m) = self.menu.as_mut().filter(|_| !fresh.is_empty()) {
+                    m.outdate();
                 }
                 self.notes.book.happened(&fresh);
                 if self.table.own_changed(&fresh) {
@@ -1268,15 +1202,6 @@ impl Mesa {
             &|id| self.table.label(id),
             &|_| !self.closed,
         ));
-        let one = self
-            .stage
-            .selected_id()
-            .filter(|_| !self.closed && self.armed.is_none());
-        // no modo livre a porta fecha na hora: o preço em Ticks dos botões não valeria
-        let doors = one
-            .filter(|_| !self.free)
-            .map(|id| to_shut(self.table.board(), self.table.map(), id));
-        self.orders.show_doors(&doors.unwrap_or_default());
         let chosen = self.stage.selected_id();
         let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
@@ -1311,7 +1236,6 @@ impl Mesa {
         self.refresh_log();
         self.refresh_own();
         self.refresh_note();
-        self.refresh_chase();
     }
 
     /// A fita, com a ação do formulário prevista na linha da peça escolhida.
@@ -1432,11 +1356,15 @@ impl Mesa {
 
     /// A tecla com o foco no tabuleiro.
     fn key(&mut self, e: &web_sys::KeyboardEvent) {
+        if asks_menu(e) {
+            e.prevent_default();
+            return self.menu_by_key();
+        }
         match self.stage.key(e) {
             Some(Key::Click(at)) => self.floor_click(at, e.shift_key()),
             Some(Key::Next(on)) => {
                 let next = self.stage.next_piece(on, |_| true);
-                self.pick(next);
+                self.select(next);
             }
             Some(Key::Aim) => {}
             None => return,
@@ -1452,7 +1380,7 @@ impl Mesa {
     }
 
     fn pointer_move(&mut self, e: &PointerEvent) {
-        if !self.stage.drag_to(e) {
+        if !self.stage.drag_to(e) && !self.menu_open() {
             let at = e.into();
             let hit = self.under(at);
             self.stage.point_at(at, hit);
@@ -1470,7 +1398,10 @@ impl Mesa {
         match button {
             Some(0) => {}
             Some(2) => {
-                self.cancel();
+                let at = (f64::from(e.client_x()), f64::from(e.client_y()));
+                if !self.menu_at(at) {
+                    self.cancel();
+                }
                 return;
             }
             _ => return,
@@ -1482,7 +1413,7 @@ impl Mesa {
                 } else {
                     Some(i)
                 };
-                self.pick(next);
+                self.select(next);
             }
             Some(Hit::Floor { x_cm, z_cm, .. }) => {
                 if let Some(g) = board::point((x_cm, z_cm)) {
@@ -1501,7 +1432,6 @@ impl Mesa {
 
     /// O clique no chão. Com `shift`, um ponto de passagem do caminho da peça escolhida.
     fn floor_click(&mut self, g: Point, shift: bool) {
-        self.drop_chase();
         match self.armed {
             Some(Armed::Place) => {
                 if self.stage.ids.len() >= super::gl::MAX_PIECES {
@@ -1551,23 +1481,26 @@ impl Mesa {
                     self.refresh_panels();
                     return;
                 }
-                // fora da luta, a peça vai ao destino quando a intenção sai; volta se vier a recusa
-                let moved = match (&intent, self.stage.scene.pieces.get(i)) {
-                    (Intent::Move { route, .. }, Some(p)) => {
-                        route.last().map(|to| (i, p.cm, (to.x(), to.y())))
-                    }
-                    _ => None,
-                };
-                if self.send(intent, moved) {
-                    self.stage.way().clear();
-                }
-                self.refresh_panels();
+                self.send_walk(i, intent);
             }
         }
     }
 
+    /// Manda andar a peça de índice `i`. Fora da luta, ela vai ao destino quando a intenção sai, e volta se vier a recusa.
+    fn send_walk(&mut self, i: usize, intent: Intent) {
+        let moved = match (&intent, self.stage.scene.pieces.get(i)) {
+            (Intent::Move { route, .. }, Some(p)) => {
+                route.last().map(|to| (i, p.cm, (to.x(), to.y())))
+            }
+            _ => None,
+        };
+        if self.send(intent, moved) {
+            self.stage.way().clear();
+        }
+        self.refresh_panels();
+    }
+
     fn wall_click(&mut self, wall: usize, hurry: bool) {
-        self.drop_chase();
         let intent = self.door(wall, hurry);
         if matches!(self.armed, Some(Armed::Reveal | Armed::Door)) {
             self.arm(None);
@@ -1611,11 +1544,11 @@ impl Mesa {
         door_intent(who, wall, open, self.armed == Some(Armed::Reveal))
     }
 
-    /// Desfaz o que está armado, tira o último ponto de passagem, ou solta a peça escolhida, nesta ordem (o Esc, o botão da direita, o clique fora do tabuleiro).
+    /// Desfaz o que está armado, tira o último ponto de passagem, ou solta a peça escolhida, nesta ordem (o Esc, o clique fora do tabuleiro, o botão da direita onde não há menu).
     /// Diz se havia o que soltar.
     fn cancel(&mut self) -> bool {
-        if self.stage.drop_piece() {
-            // só a peça que ele levava: ela fica onde estava
+        if self.close_menu() || self.stage.drop_piece() {
+            // só o menu, ou a peça que ele levava: ela fica onde estava
         } else if self.armed == Some(Armed::Place) {
             self.stop_placing();
         } else if self.armed.is_some() {
