@@ -578,7 +578,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
 /** Os gestos de quem joga, em `mesa/jogador/`. */
 export function playerGestures({ problem = raise, proof = false } = {}) {
   const b = board({ problem, proof, canvas: 'jogador-tela', api: 'centelhaJogador', read: PLAYER_STATE });
-  const { state, until, text, show, tap, seek, tapHandle, release, wayPoint } = b;
+  const { state, until, text, show, tap, seek, escape, tapHandle, release, wayPoint } = b;
   const settle = (page, ms = 10000) => until(page, `(() => { const s = ${PLAYER_STATE}; return !!s && !s.esperando && !s.andando; })()`, ms);
   const press = async (page, what) => { await b.press(page, `jogador-${what}`); await b.frame(page); };
   const said = (page) => text(page, 'jogador-fala');
@@ -666,6 +666,8 @@ export function playerGestures({ problem = raise, proof = false } = {}) {
   };
   // na luta, o clique comum na peça de outro abre o menu
   const chase = async (page, line, id, target, ms) => ((await choose(page, id)) ? act(page, `${line} a peça ${target} com a ${id}`, async () => {
+    // na repetição o menu de antes ainda está aberto, e o clique fora dele só o fecharia
+    if (await readMenu(page)) await escape(page);
     const at = await seekPiece(page, target);
     if (!at) return false;
     await tap(page, at);

@@ -246,6 +246,30 @@ mod tests {
         );
     }
 
+    /// No modo livre nada gasta Tick: ficam só as linhas que valem na hora.
+    #[test]
+    fn the_free_mode_keeps_only_what_the_master_does_at_once() {
+        let t = at(14);
+        let free = |me, under| said(menu(&t, me, under).and_then(Menu::at_once));
+        assert_eq!(
+            free(Some(1), Under::Wall(1)),
+            ["Porta aberta", "*Fechar agora"]
+        );
+        let floor = Under::Floor {
+            at: centelha_grid::Point::new(300, 420).unwrap(),
+            stop: None,
+            pass: None,
+        };
+        assert_eq!(free(Some(1), floor), ["Chão", "*Pôr aqui, sem andar"]);
+        assert!(
+            free(Some(1), Under::Piece(3))[1..]
+                .iter()
+                .all(|l| l.starts_with('*'))
+        );
+        // a peça de jogador sem ordem não tem o que se faça na hora
+        assert_eq!(free(Some(3), Under::Piece(1)), [""; 0]);
+    }
+
     #[test]
     fn the_piece_has_what_the_chosen_one_does_and_what_the_master_does() {
         let mut t = at(14);

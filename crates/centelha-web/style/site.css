@@ -3798,7 +3798,10 @@ article > .grid-jogo:has(.grid-menu:not([hidden])) { content-visibility: visible
 .grid-menu-linha:focus { outline: none; background: rgba(243, 234, 212, .15); }
 .grid-menu-linha:focus-visible { box-shadow: inset 3px 0 0 #f3ead4; }
 .grid-menu-preco { flex: 0 1 auto; font-size: .82rem; opacity: .72; text-align: right; }
-.grid-menu-linha[aria-disabled] { opacity: .45; cursor: default; }
+.grid-menu:focus { outline: none; }
+.grid-menu-linha[aria-disabled] { cursor: default; }
+.grid-menu-linha[aria-disabled] .grid-menu-texto { opacity: .45; }
+.grid-menu-linha[aria-disabled] .grid-menu-preco { opacity: .8; }
 .grid-menu-linha[aria-disabled] .grid-menu-texto { flex: none; max-width: 55%; }
 .grid-menu-mestre { margin-top: .3rem; padding: .45rem .8rem .15rem; border-top: 1px solid rgba(243, 234, 212, .2); color: #7fe0cd; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; }
 .grid-menu-linha[data-mestre] { color: #7fe0cd; }
