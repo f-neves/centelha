@@ -4,9 +4,11 @@
 //! ([`Trail`]). O evento que sai ([`EventKind::PieceBack`]) leva o estado inteiro da peça, e aplicá-lo não procura nada para
 //! trás. Para o desfazer de todos ([`super::undo`]) ele é um evento comum.
 
+use std::collections::BTreeSet;
+
 use super::intent::{
     apply_kind, bad_history, blockers, fits_place, history, is_turn, lost_after, marks_were_seen,
-    may_use, placed_hidden, starts_after, still_going, target, to_mark, use_fits,
+    may_hide, may_use, placed_hidden, starts_after, still_going, target, to_mark, use_fits,
 };
 use super::view::{Audience, seen_among};
 use super::{Board, Event, EventKind, Going, MAX_PIECES, Piece, Refusal, Role};
@@ -77,7 +79,7 @@ struct Step {
     seq: u64,
     /// Como ela estava antes dele.
     before: Moment,
-    /// A ida à marca, se a mudança a fez perder o alvo de vista ([`super::validate`]).
+    /// A ida à marca que o [`super::validate`] daria, se a mudança podia tirar o alvo da vista ([`may_hide`]).
     mark: Option<Order>,
     /// Desde o `seq` só veio o que é da mesma intenção.
     open: bool,
@@ -96,7 +98,8 @@ struct Trail {
 }
 
 /// O evento `e` é da mesma intenção que abriu a mudança `step`, cujo evento é `first`, ou é o esconder logo depois de pôr.
-fn joins(step: &Step, first: Option<&Event>, e: &Event) -> bool {
+/// `lost` diz se o grupo não vê o alvo da ordem de antes: a ordem igual à ida à marca, com ele à vista, foi dada à mão.
+fn joins(step: &Step, first: Option<&Event>, e: &Event, lost: impl Fn(u32) -> bool) -> bool {
     let Some(first) = first else {
         return false;
     };
@@ -105,7 +108,12 @@ fn joins(step: &Step, first: Option<&Event>, e: &Event) -> bool {
         (a, b) if next && (placed_hidden(a, b) || starts_after(a, b)) => true,
         // na luta, a peça só anda por fora do Tick no andar fora de hora
         (EventKind::Clock(ClockEvent::OffBeat { .. }), EventKind::Moved { .. }) => next,
-        (_, EventKind::Ordered { order, .. }) => step.open && step.mark.as_ref() == Some(order),
+        (_, EventKind::Ordered { order, .. }) => {
+            let chased = step.before.state.as_ref().and_then(|s| s.order.as_ref());
+            step.open
+                && step.mark.as_ref() == Some(order)
+                && chased.and_then(target).is_some_and(lost)
+        }
         _ => false,
     }
 }
@@ -130,6 +138,7 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
         let tick = t.board.clock.tick();
         // a marca que o `validate` daria: onde o alvo está antes do evento
         let order = last.as_ref().and_then(|s| s.order.as_ref());
+        let order = order.filter(|_| may_hide(&e.kind));
         let mark = order.and_then(|o| Some(to_mark(o, t.board.pieces.get(target(o)?)?.pos)));
         if !apply_kind(&mut t.board, map, &e.kind) {
             return Err(Refusal::BadHistory);
@@ -167,8 +176,14 @@ fn trail(base: &Board, map: &Map, log: &[Event], id: u32) -> Result<Trail, Refus
                 let state = std::mem::replace(&mut last, now);
                 t.fresh = true;
                 t.undone.clear();
-                joined = t.done.last().is_some_and(|s| joins(s, at(s.seq), e));
-                if !joined {
+                let board = &t.board;
+                let lost =
+                    |t| seen_among(board, map, Audience::Players, &BTreeSet::from([t])).is_empty();
+                if let Some(s) = t.done.last_mut().filter(|s| joins(s, at(s.seq), e, lost)) {
+                    // no andar fora de hora, quem tira o alvo da vista é o segundo evento
+                    s.mark = mark;
+                    joined = true;
+                } else {
                     t.done.push(Step {
                         seq: e.seq,
                         before: Moment { tick, state },

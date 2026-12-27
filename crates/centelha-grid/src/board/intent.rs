@@ -3126,7 +3126,7 @@ pub(super) fn lost_after(
 /// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
 /// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
 /// no `seguem`. O completar também ([`complete`]), e a peça que volta ([`super::one`]).
-fn may_hide(kind: &EventKind) -> bool {
+pub(super) fn may_hide(kind: &EventKind) -> bool {
     match kind {
         EventKind::Removed { .. }
         | EventKind::Moved { .. }

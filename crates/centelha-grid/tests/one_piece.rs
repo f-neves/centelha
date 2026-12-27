@@ -1,6 +1,7 @@
 //! Desfazer e refazer uma peça só: ela volta inteira a como estava, com o tempo que faltava, e o resto da mesa fica. O que o
 //! jogador recebe é só a diferença da vista.
 
+use centelha_grid::Dir;
 use centelha_grid::board::view::{Audience, seen};
 use centelha_grid::board::{
     ApplyError, Board, Event, EventKind, Going, Intent, MAX_PIECES, PIECE_LOG_BYTES_MAX, Piece,
@@ -351,7 +352,39 @@ fn completing_and_repositioning_are_one_change_each() {
     assert_eq!(s.of(1).map(|q| (q.body.pos, q.order)), Some((to, None)));
 }
 
-/// Andar fora de hora paga e anda: é uma mudança só. A ação da porta que troca a ordem de parar, também.
+/// A ordem que o Mestre dá logo depois de outro gesto, igual à ida à marca, é outra mudança: depois de virar a peça, também
+/// se ela seguia quem o grupo não vê, e depois de reposicioná-la com o alvo ainda à vista.
+#[test]
+fn the_order_equal_to_the_mark_is_its_own_change() {
+    let turn = Intent::Face {
+        piece: 1,
+        facing: Dir::new(0, 1).unwrap_or_else(|_| bad("direção")),
+    };
+    let near = Intent::Reposition {
+        piece: 1,
+        to: p(320, 450),
+    };
+    for (first, hidden) in [(&turn, false), (&turn, true), (&near, false)] {
+        let mut s = Story::new(&[(1, mine(300, 450)), (3, foe(300, 250))]);
+        if hidden {
+            s.go(&Intent::Hide {
+                piece: 3,
+                mark: false,
+            });
+        }
+        s.order(1, follow(3));
+        let start = s.of(1);
+        assert_eq!(s.go(first).len(), 1);
+        let turned = s.of(1);
+        s.order(1, go_to(300, 250));
+        s.back(1);
+        assert_eq!(s.of(1), turned, "{first:?}");
+        s.back(1);
+        assert_eq!(s.of(1), start, "{first:?}");
+    }
+}
+
+/// Andar fora de hora paga e anda: é uma mudança só, também com a ida à marca de quem perde o alvo no caminho. A ação da porta que troca a ordem de parar, também.
 #[test]
 fn the_two_events_of_one_gesture_go_together() {
     let mut s = Story::new(&[(1, mine(440, 450)), (3, foe(700, 450))]);
@@ -370,6 +403,35 @@ fn the_two_events_of_one_gesture_go_together() {
     assert_eq!(events.len(), 2);
     assert_eq!(seq_of(&s.back(1)), events[0].seq);
     assert_eq!(s.of(1), before);
+
+    let mut s = Story::new(&[(1, mine(400, 60)), (3, foe(232, 60))]);
+    s.go(&Intent::Declare {
+        piece: 1,
+        action: action(1, 1, 4, strike().kind),
+    });
+    s.order(1, follow(3));
+    let from = s.of(1).map_or_else(|| bad("peça"), |q| q.body.pos);
+    s.close(1);
+    s.go(&Intent::Reposition { piece: 1, to: from });
+    s.close(1);
+    s.go(&Intent::Reposition { piece: 1, to: from });
+    let before = s.of(1);
+    let events = s.go(&Intent::OffBeatMove {
+        piece: 1,
+        route: vec![from, p(230, 200)],
+        expect: from,
+        area: false,
+    });
+    assert_eq!(events.len(), 3, "{events:?}");
+    let after = s.of(1);
+    assert_eq!(
+        after.as_ref().and_then(|q| q.order.clone()),
+        Some(go_to(232, 60))
+    );
+    assert_eq!(seq_of(&s.back(1)), events[0].seq);
+    assert_eq!(s.of(1), before);
+    s.forth(1);
+    assert_eq!(s.of(1), after);
 
     let mut s = Story::new(&[(1, mine(440, 450)), (3, foe(700, 450))]);
     s.order(1, go_to(300, 450));
@@ -489,7 +551,7 @@ fn the_taken_place_refuses() {
     s.go(&door(DoorAction::Close));
     assert_eq!(s.ask(&ask), Err(Refusal::Occupied));
     // o que não a tira do lugar não olha o lugar
-    let facing = centelha_grid::Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));
+    let facing = Dir::new(0, 1).unwrap_or_else(|_| bad("direção"));
     s.go(&Intent::Face { piece: 1, facing });
     s.back(1);
     // nem com outra por cima dela, num histórico que o motor de hoje não faria
@@ -595,7 +657,8 @@ fn the_gone_target_and_the_change_that_changes_nothing() {
     let given = s.log.last().map(|e| e.seq);
     s.order(1, follow(3));
     s.go(&Intent::Remove { piece: 3 });
-    assert_eq!(s.of(1).and_then(|q| q.order), s.of(1).and_then(|q| q.order));
+    // vai aonde o grupo a viu, com o passo de quem seguia
+    assert_eq!(s.of(1).and_then(|q| q.order), Some(go_to(300, 250)));
     s.order(1, halt());
     // antes do parar, a ida à marca; antes dela, a ordem de seguir a 3, que não existe mais: pulada, como a de antes de a
     // dar, que é igual
