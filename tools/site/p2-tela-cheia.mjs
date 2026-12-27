@@ -83,6 +83,7 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
     if (!(await ev(page, `document.activeElement === ${BUTTON}`))) problem(`${what}: o foco não voltou ao botão`);
   };
 
+  if (await ev(page, `${BUTTON}.disabled`)) problem('o botão continuou desligado com o tabuleiro aberto');
   // com a tela cheia do navegador
   let was = await before('computador', DESKTOP);
   await click();

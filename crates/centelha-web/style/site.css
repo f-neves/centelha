@@ -3765,6 +3765,8 @@ details.mesa-linha > div { padding-left: 1.2em; }
 /* A tela cheia: o bloco do tabuleiro cobre a janela, com os botões e as falas dele. A do navegador, onde existe, entra por
    cima; no iPhone, que só a tem para vídeo, é este CSS que a faz. O botão de entrar é o de sair, e fica à vista. */
 .grid-cheia { position: absolute; top: .5rem; right: .5rem; z-index: 3; background: var(--panel); }
+/* desligado até o tabuleiro abrir */
+.grid-cheia[disabled] { opacity: .45; cursor: default; }
 @media (max-width: 900px), (pointer: coarse) {
   .grid-cheia { min-height: 44px; }
   .grid-palco > .mesa-aviso { top: calc(1rem + 44px); }
