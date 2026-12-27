@@ -296,7 +296,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
   };
   // os gestos do tabuleiro, os mesmos de quem conduz a página publicada
   const gestures = masterGestures({ problem, proof: true });
-  const { ev, until, frame, point, hover, tap, away, press, settle, escape, choose, setField } = gestures;
+  const { ev, until, frame, point, hover, tap, away, press, settle, show, focusField, escape, choose, setField } = gestures;
   const where = (page) => ev(page, 'location.pathname + location.search').catch(() => '?');
 
   if (viewer === 'sem sessão') {
@@ -500,7 +500,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const says = async (id, want, why) => { const t = await text(id); if (t !== want) problem(`${why}: ${JSON.stringify(t)}, e era ${JSON.stringify(want)}`); };
     const spoken = async (want, why) => { if (!(await until(page, `document.getElementById('mesa-acao-previa').textContent === ${JSON.stringify(want)}`, 3000))) problem(`${why}: ${JSON.stringify(await text('mesa-acao-previa'))}, e era ${JSON.stringify(want)}`); };
     // o botão com o foco, como quem aperta Enter nele
-    const enter = async (id) => { await ev(page, `document.getElementById(${JSON.stringify(id)}).focus()`); await press(page, id); await settle(page); };
+    const enter = async (id) => { await focusField(page, `document.getElementById(${JSON.stringify(id)})`); await press(page, id); await settle(page); };
     const active = () => ev(page, 'document.activeElement?.id');
     const go = async (id) => { await press(page, id); await settle(page); };
     const sword = await ev(page, "[...document.querySelectorAll('#mesa-acao-qual option')].find((o) => o.textContent === 'Espada Longa (P 2, G 1, R 3)')?.value");
@@ -509,7 +509,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await free()).join() !== '1,3') problem(`livres no Tick 1: ${await free()}`);
     if (!(await hidden('mesa-acao-declarar')) || !(await hidden('mesa-acao-desistir'))) problem('sem peça escolhida, o painel oferece ação');
     // escolher não refaz a lista: o mesmo botão continua lá, com o foco
-    await ev(page, "(() => { const b = document.querySelector('#mesa-livres button[data-peca=\"1\"]'); b.focus(); b.__p2 = true; b.click(); })()");
+    await focusField(page, "document.querySelector('#mesa-livres button[data-peca=\"1\"]')");
+    await ev(page, '(() => { const b = document.activeElement; b.__p2 = true; b.click(); })()');
     if ((await ev(page, STATE)).escolhida !== 1) problem('o nome na lista não escolheu a peça');
     if (!(await ev(page, 'document.activeElement?.__p2 === true'))) problem('escolher pela lista a refez, ou perdeu o foco');
     if (!(await text('mesa-acao-peca')).endsWith(' está livre neste Tick.')) problem(`a peça livre: ${await text('mesa-acao-peca')}`);
@@ -586,8 +587,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await go('mesa-tick');
     if ((await free()).join() !== '2') problem(`livres no Tick 2: ${await free()}`);
     // o foco no painel rolou a página até ele
-    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
-    await frame(page);
+    await show(page);
     await choose(page, 1);
     await enter('mesa-acao-desistir');
     if ((await active()) !== 'mesa-acao-qual') problem(`depois de desistir, o foco está em ${await active()}`);
@@ -1008,7 +1008,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       const undone = await mestre.undo(page);
       if (!undone || board(undone.after) === board(was)) problem(`${why}: o Desfazer não mudou a mesa`);
       if ((await ev(page, "document.getElementById('mesa-refazer').getAttribute('aria-disabled')")) !== 'false') problem(`${why}: o Refazer continua desligado`);
-      await ev(page, "document.getElementById('mesa-refazer').focus()");
+      await focusField(page, "document.getElementById('mesa-refazer')");
       const back = await mestre.redo(page);
       if (!back) return;
       if (!says.test(back.preview)) problem(`${why}: a prévia do Refazer diz ${JSON.stringify(back.preview)}`);
@@ -1374,8 +1374,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const logRows = (page) => ev(page, `[...document.querySelectorAll('#mesa-registro > .mesa-linha')].filter((e) => e.textContent !== ${JSON.stringify(HOW)}).map((e) => ({ t: e.textContent, porCausa: e.classList.contains('mesa-por-causa'), aviso: e.classList.contains('mesa-linha-aviso') }))`);
   // o painel muda a altura da faixa do topo: o tabuleiro no lugar e a página parada antes do próximo clique no mapa
   const back = async (page) => {
-    await ev(page, "(() => { document.activeElement?.blur(); document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()");
-    await frame(page);
+    await ev(page, 'document.activeElement?.blur()');
+    await show(page);
   };
   // como o registro chama as peças: na mesa de mentira, as de jogador têm o nome dele (Ana tem duas: vai também o número), e a
   // posta pelo painel, o dela
@@ -1738,7 +1738,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(await wolfRow()) !== JSON.stringify(['', '', '1d6 + 5'])) problem(`o lobo entrou com a Iniciativa rolada: ${JSON.stringify(await wolfRow())}`);
     // escreve pelo teclado, com o foco no campo
     const write = async (k, text) => {
-      await ev(page, `(() => { const f = ${field(wolf, k)}; f.focus(); f.select(); return true; })()`);
+      await focusField(page, field(wolf, k), { select: true });
       const key = text ? { key: text, text, code: text === '-' ? 'Minus' : `Digit${text}`, windowsVirtualKeyCode: text === '-' ? 189 : text.charCodeAt(0) } : { key: 'Backspace', code: 'Backspace', windowsVirtualKeyCode: 8 };
       for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', type === 'keyUp' ? { type, ...key, text: undefined } : { type, ...key });
     };
@@ -1783,8 +1783,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await write('d6', '');
     await roll('a rolagem', ['9', '6', '1d6 + 5, saiu 4', false, false]);
     // o foco no campo rolou a página até a lista: o tabuleiro volta para a tela
-    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
-    await frame(page);
+    await show(page);
     // rolar só preenche a tela: nada sai antes de o Mestre confirmar
     await frame(page);
     s = await ev(page, STATE);
@@ -1801,8 +1800,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     const options = () => ev(page, "(() => { const l = document.getElementById('mesa-acao-qual'), g = document.getElementById('mesa-acao-propria'); return g && [g.label, [...l.children].indexOf(g), [...g.children].map((o) => o.textContent)]; })()");
     // a lista encolheu com a entrada na luta: o tabuleiro de novo no meio da tela
-    await ev(page, "document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
-    await frame(page);
+    await show(page);
     if (!(await choose(page, wolf))) return '';
     if (JSON.stringify(await options()) !== JSON.stringify(['Desta peça', 1, ['Mordida (P 2, G 1, R 3)']])) problem(`os ataques do lobo: ${JSON.stringify(await options())}`);
     await setField(page, 'mesa-acao-qual', 'p0');

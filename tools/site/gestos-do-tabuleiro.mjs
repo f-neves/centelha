@@ -95,6 +95,18 @@ function board({ problem, proof, canvas, api, read }) {
     await frame(page);
     await steady(page);
   };
+  /**
+   * O foco em `where`, como quem o toca: a página vai até ele de uma vez, e o foco vem sem rolar. O `focus()` simples num campo
+   * fora da janela começa uma rolagem suave (a do site), que um `scrollIntoView` instantâneo não corta de todo: a página ainda
+   * anda depois dele, e o tabuleiro sai de baixo do ponteiro.
+   */
+  const focusField = (page, where, { select = false } = {}) => ev(page, `(() => {
+    const e = ${where}, r = e.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > innerHeight) e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    e.focus({ preventScroll: true });
+    if (${select}) e.select();
+    return true;
+  })()`);
   const mouse = (page, type, at, { modifiers = 0, button = 'left', buttons = 0 } = {}) => page.send('Input.dispatchMouseEvent', type === 'mouseMoved'
     // o movimento com o botão apertado leva o botão: sem ele, o navegador não dá ao tabuleiro o ponteiro que saiu dele
     ? { type, x: at.x, y: at.y, modifiers, button: buttons ? button : 'none', buttons, clickCount: 0 }
@@ -212,7 +224,7 @@ function board({ problem, proof, canvas, api, read }) {
     problem(`o ponto de passagem em ${to} não entrou`);
     return false;
   };
-  return { api, ev, state, until, frame, text, press, box, point, steady, show, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, pickLine, fromMenu, release, wayPoint, byId };
+  return { api, ev, state, until, frame, text, press, box, point, steady, show, focusField, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, pickLine, fromMenu, release, wayPoint, byId };
 }
 
 /** Os gestos do Mestre, em `mesa/combate/`. */
