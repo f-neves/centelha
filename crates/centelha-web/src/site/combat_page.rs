@@ -367,7 +367,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
             <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
-            <FitaLetters/>
+            <grid_page::FitaLetters/>
             <div class="fita-rolagem" id=ids::FITA></div>
             <h3>"Iniciativa"</h3>
             <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande. O botão de rolar soma o dado aos números da ficha ou do bestiário, só em quem está em branco."</p>
