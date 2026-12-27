@@ -14,10 +14,11 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, Entering, Event, EventKind, Going, Intent, Owner, Piece, TickMore,
+    Board, Bump, Entering, Event, EventKind, Going, Intent, Owner, Piece, PieceState, Role,
+    TickMore, apply, validate,
 };
 use centelha_grid::clock::{
-    Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
+    Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
 };
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::{JumpDown, Support};
@@ -307,7 +308,63 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 more: TickMore::default(),
             },
         ),
+        (
+            "peca-devolvida".into(),
+            EventKind::PieceBack {
+                piece: 3,
+                seq: 18,
+                redo: false,
+                state: Some(Box::new(whole_piece())),
+                going: vec![Going::ToMark {
+                    piece: 1,
+                    mark: p(400, 300),
+                }],
+            },
+        ),
+        (
+            "peca-devolvida-tirada".into(),
+            EventKind::PieceBack {
+                piece: 3,
+                seq: 18,
+                redo: true,
+                state: None,
+                going: Vec::new(),
+            },
+        ),
     ]
+}
+
+/// A peça do Mestre com tudo o que o estado dela leva, pelo motor: na luta, com ordem, escondida e aliada.
+fn whole_piece() -> PieceState {
+    let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
+    let mut board = Board::new(&map, Mode::Pgr);
+    for it in [
+        Intent::PlaceHidden {
+            piece: 3,
+            body: piece(400, 300, Owner::Master),
+        },
+        Intent::Initiative {
+            rolls: vec![(3, 12, 4)],
+        },
+        Intent::Order {
+            piece: 3,
+            order: Order::GoTo {
+                dest: p(440, 450),
+                speed: 100,
+                jump: false,
+            },
+        },
+        Intent::Ally {
+            piece: 3,
+            shows_intents: true,
+        },
+    ] {
+        let events = validate(&board, &map, Role::Master, &it);
+        for e in &events.unwrap_or_else(|e| bad(&format!("{it:?}: {e}"))) {
+            apply(&mut board, &map, e).unwrap_or_else(|e| bad(&format!("{e}")));
+        }
+    }
+    PieceState::of(&board, 3).unwrap_or_else(|| bad("sem a peça"))
 }
 
 /// Um exemplo de cada intenção, com o nome do arquivo (a ordem, uma de cada tipo).
@@ -443,6 +500,8 @@ fn intent_examples() -> Vec<(String, Intent)> {
         ),
         ("restaurar".into(), Intent::Restore { seq: 17 }),
         ("completar".into(), Intent::Complete { piece: 3 }),
+        ("desfazer-peca".into(), Intent::UndoPiece { piece: 3 }),
+        ("refazer-peca".into(), Intent::RedoPiece { piece: 3 }),
         (
             "esconder".into(),
             Intent::Hide {
@@ -1384,6 +1443,13 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "pede_historico",
         ),
         (
+            "desfazer-peca-pela-intencao",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer_peca","peca":1}"#.into(),
+            0,
+            "pede_historico",
+        ),
+        (
             "completar-quem-nao-faz-nada",
             "mestre",
             r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
@@ -1473,7 +1539,7 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
     // com o `ate` no próprio evento, a resposta é a de sem ele
     let ask = |it: &str| wire::undo_by_intent(&s.snapshots[from], &s.map_json, "mestre", &log, it);
     assert_eq!(ask(&undo_until(tick)), ask(&undo_tick));
-    let undo_cases: [(&str, &str, &str, &str); 10] = [
+    let undo_cases: [(&str, &str, &str, &str); 14] = [
         (
             "desfazer-outra-intencao",
             "mestre",
@@ -1528,6 +1594,32 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             "restaurar-com-ate",
             "mestre",
             r#"{"v":1,"tipo":"restaurar","evento":1,"ate":1}"#,
+            "json_invalido",
+        ),
+        // o de uma peça só, também
+        (
+            "desfazer-peca-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"desfazer_peca","peca":1}"#,
+            "so_mestre",
+        ),
+        (
+            "refazer-peca-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"refazer_peca","peca":1}"#,
+            "so_mestre",
+        ),
+        // sem mudança dela depois do base: a página desce a um mais antigo
+        (
+            "desfazer-peca-base-antiga",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer_peca","peca":99}"#,
+            "base_antiga",
+        ),
+        (
+            "desfazer-peca-com-evento",
+            "mestre",
+            r#"{"v":1,"tipo":"desfazer_peca","peca":1,"evento":1}"#,
             "json_invalido",
         ),
     ];
@@ -2292,6 +2384,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(players_maps(&s));
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));
+    files.extend(one_piece_back(&map_json));
     files.extend(door_already_open());
     files
 }
@@ -2356,10 +2449,89 @@ fn completing_reveals(map_json: &str) -> BTreeMap<String, String> {
         );
         assert_eq!(&players(&s), map, "{name}: {reply}");
     }
+    set_apart(s, "cenario-completar/")
+}
+
+/// Os arquivos de uma partida à parte, na pasta `to`.
+fn set_apart(s: Scene, to: &str) -> BTreeMap<String, String> {
     let files = s.files.into_iter();
     files
-        .map(|(name, f)| (name.replacen("cenario/", "cenario-completar/", 1), f))
+        .map(|(name, f)| (name.replacen("cenario/", to, 1), f))
         .collect()
+}
+
+/// Outra partida curta, `cenario-uma-peca/`: o Mestre desfaz e refaz só a peça 1, com a 3 onde está; o lugar antigo dela,
+/// com a 3 em cima, recusa; e o desfazer de todos desfaz a volta. A recusa também é um passo, sem evento e sem estado novo.
+fn one_piece_back(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    for (id, body) in [
+        (1, piece(300, 550, Owner::Player(7))),
+        (3, piece(300, 300, Owner::Master)),
+    ] {
+        let put = Intent::Place { piece: id, body };
+        s.intent(&format!("por-a-peca-{id}"), "mestre", &put, None);
+    }
+    let rolls = vec![(1, 12, 6), (3, 12, 6)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    let base = s.snapshots.len() - 1;
+    let order = Order::GoTo {
+        dest: p(300, 700),
+        speed: 100,
+        jump: false,
+    };
+    let order = Intent::Order { piece: 1, order };
+    s.intent("a-peca-1-vai", "mestre", &order, None);
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let hide = Intent::Hide {
+        piece: 3,
+        mark: false,
+    };
+    s.intent("esconder-a-3", "mestre", &hide, None);
+    let turn = |s: &mut Scene, name: &str, intent: &Intent, code: Option<&str>| {
+        let log = s.log_after(base);
+        let it = intent_to_json(intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+        let got = json(&reply);
+        assert_eq!(got["recusa"].as_str(), code, "{name}: {reply}");
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"intencao":{it},"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        got
+    };
+    let (undo, redo) = (
+        Intent::UndoPiece { piece: 1 },
+        Intent::RedoPiece { piece: 1 },
+    );
+    // a ordem volta por fazer, e a 3 segue escondida
+    let back = turn(&mut s, "desfazer-so-a-1", &undo, None);
+    assert!(back["eventos"][0]["estado"]["ordem"].is_object());
+    turn(&mut s, "refazer-so-a-1", &redo, None);
+    let free = |piece, x, y| Intent::Reposition { piece, to: p(x, y) };
+    s.intent("a-1-sai-do-lugar", "mestre", &free(1, 100, 300), None);
+    s.intent("a-3-fica-no-lugar-dela", "mestre", &free(3, 300, 600), None);
+    let taken = Some("lugar_de_outra");
+    turn(&mut s, "o-lugar-da-1-tem-a-3", &undo, taken);
+    turn(
+        &mut s,
+        "desfazer-so-a-3",
+        &Intent::UndoPiece { piece: 3 },
+        None,
+    );
+    let back = turn(&mut s, "agora-a-1-volta", &undo, None);
+    let seq = seq_of(&back, 0);
+    let all = Intent::Undo { seq, until: None };
+    turn(&mut s, "desfazer-a-volta", &all, None);
+    set_apart(s, "cenario-uma-peca/")
 }
 
 /// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.
@@ -2488,8 +2660,7 @@ fn door_already_open() -> BTreeMap<String, String> {
         (closed.0, "cenario-porta-fechada/"),
         (open.0, "cenario-porta-aberta/"),
     ] {
-        let named = s.files.into_iter();
-        files.extend(named.map(|(name, f)| (name.replacen("cenario/", to, 1), f)));
+        files.extend(set_apart(s, to));
     }
     files
 }

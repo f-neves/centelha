@@ -182,6 +182,35 @@ pub struct PieceClock {
 }
 
 impl PieceClock {
+    /// O tempo da peça `ticks` Ticks depois, com o mesmo que faltava: todo Tick da mesa guardado anda junto. As
+    /// pausas contam da declaração, e ficam.
+    pub(crate) fn later(mut self, ticks: u32) -> Self {
+        let on = |t: &mut u32| *t = t.saturating_add(ticks);
+        if let Some(r) = &mut self.running {
+            on(&mut r.declared_at);
+        }
+        self.gave_up_at.iter_mut().for_each(on);
+        self.fall_until.iter_mut().for_each(on);
+        self.entry.iter_mut().for_each(|e| on(&mut e.tick));
+        self
+    }
+
+    /// As pausas são as que o espelho faz, como o [`Clock::decode`] exige: de 1 Tick ou mais, cada uma depois do fim da
+    /// anterior, e a ação inteira no teto do ciclo.
+    pub(crate) fn is_valid(&self) -> bool {
+        let Some(r) = &self.running else {
+            return true;
+        };
+        let mut length = r.action.timing.speed();
+        let mut end = 0;
+        r.pauses.iter().all(|&(start, len)| {
+            length = length.saturating_add(len);
+            let fits = len > 0 && start >= end && length <= MAX_CYCLE_TICKS;
+            end = start.saturating_add(len);
+            fits
+        })
+    }
+
     /// O tempo da peça nos bytes canônicos, na ordem do [`Clock::write`] (sem o número da peça).
     pub fn write(&self, c: &mut Canonical) {
         match &self.running {
@@ -800,6 +829,14 @@ impl Clock {
     pub fn join(&mut self, piece: u32) {
         if !self.pieces.contains(piece) {
             self.pieces.insert(piece, PieceClock::default());
+        }
+    }
+
+    /// O tempo da peça passa a ser `time`; com `None`, ela fica fora do relógio.
+    pub(crate) fn put(&mut self, piece: u32, time: Option<PieceClock>) {
+        self.pieces.remove(piece);
+        if let Some(time) = time {
+            self.pieces.insert(piece, time);
         }
     }
 
