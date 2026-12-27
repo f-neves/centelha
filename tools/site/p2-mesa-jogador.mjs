@@ -522,13 +522,15 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const held = c.aseq;
     c.aseq -= 1;
     if (!(await wait(async () => (await notice(page)) === `${OLD_PAGE}Recarregar`))) problem(`a página antiga: o aviso é ${JSON.stringify(await notice(page))}`);
-    // no telefone, com a página rolada até o tabuleiro, o aviso cabe na janela
+    // no telefone, com a página rolada até a fita, abaixo do tabuleiro, o aviso cabe na janela
     await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
-    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await page.eval("document.getElementById('jogador-fita').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await sleep(200);
     const box = await page.eval("(() => { const r = document.getElementById('jogador-aviso').getBoundingClientRect(); return { x: r.left, y: r.top, ate: [r.right, r.bottom], janela: [innerWidth, innerHeight], rolada: scrollY }; })()");
     if (!box.rolada || box.x < 0 || Math.abs(box.y - 64) > 1 || box.ate[0] > box.janela[0] || box.ate[1] > box.janela[1]) problem(`no telefone, o aviso não fica no alto da janela: ${JSON.stringify(box)}`);
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    await frame(page);
     if ((await note(page)) !== null) problem(`a página antiga: dois avisos, ${JSON.stringify(await note(page))}`);
     // nenhum gesto sai depois do aviso, e a tela repete a frase
     const mine = (await state(page)).pecas.find((p) => p.minha);
