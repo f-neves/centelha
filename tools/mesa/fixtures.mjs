@@ -134,6 +134,8 @@ const { snapshots, events, log } = play('cenario');
 play('cenario-completar');
 // a do desfazer e do refazer de uma peça só, com uma recusa no meio
 play('cenario-uma-peca');
+// a de quem passa pela janela aberta
+play('cenario-janela');
 // as duas que só diferem numa porta que o grupo não vê
 play('cenario-porta-fechada');
 play('cenario-porta-aberta');

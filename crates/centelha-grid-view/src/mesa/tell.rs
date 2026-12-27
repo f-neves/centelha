@@ -89,6 +89,9 @@ impl Table {
                     DoorAction::Open => format!("Clique para abrir a {what}"),
                     DoorAction::Close => format!("Clique para fechar a {what}"),
                     DoorAction::Reveal => format!("Clique para revelar a {what} aos jogadores"),
+                    DoorAction::Pass => {
+                        return (format!("Clique para passar pela {what}"), true);
+                    }
                 };
                 return (text + no_way_through(self.map(), *wall), true);
             }
@@ -109,11 +112,16 @@ impl Table {
             ActionKind::Door { what, .. } => match what {
                 DoorUse::Open => "o abrir da porta",
                 DoorUse::Close | DoorUse::Slam => "o fechar da porta",
+                DoorUse::Pass => "a passagem pela janela",
             },
         });
         let order = self.board().orders().get(id).and_then(|o| match o {
             Order::GoAlong { path, .. } if path.is_empty() => None,
             Order::GoAlong { .. } | Order::GoTo { .. } => Some("a caminhada".to_owned()),
+            Order::Use {
+                what: DoorUse::Pass,
+                ..
+            } => Some("a ida até a janela".to_owned()),
             Order::Use { .. } => Some("a ida até a porta".to_owned()),
             Order::Follow { target, .. } | Order::Approach { target, .. } => {
                 Some(format!("a ida até {}", self.who(*target)))

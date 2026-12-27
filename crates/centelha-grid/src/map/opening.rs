@@ -9,9 +9,9 @@
 //! | porta aberta | livre | livre |
 //! | janela, aberta ou fechada | barra | livre |
 //!
-//! Passar pela janela aberta é escalar, e isso fica para depois. O estado da porta durante a partida é da mesa
-//! (um evento), não do mapa: quem chama dá os estados (`Map::path_walls_with`, `Map::sight_with`), e sem eles
-//! valem os iniciais.
+//! Pela janela aberta só passa quem gasta a ação de passar (`DoorUse::Pass`); o caminho comum ela barra sempre. O estado
+//! da porta durante a partida é da mesa (um evento), não do mapa: quem chama dá os estados (`Map::path_walls_with`,
+//! `Map::sight_with`), e sem eles valem os iniciais.
 
 /// O que a abertura é.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

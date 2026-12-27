@@ -33,7 +33,7 @@ use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, V
 use super::{
     ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent,
     MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Role, TICK_END,
-    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, TickMore,
+    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -144,10 +144,12 @@ impl From<JsonError> for WireError {
 
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
-const DOOR_ACTIONS: [&str; 3] = ["abrir", "fechar", "revelar"];
+const DOOR_ACTIONS: [&str; 4] = ["abrir", "fechar", "revelar", "passar"];
 const ACTION_KINDS: [&str; 5] = ["ataque", "corrida", "salto", "porta", "outra"];
 /// O que uma peça faz com a porta na luta, na ordem do [`DoorUse`].
-const DOOR_USES: [&str; 3] = ["abrir", "fechar", "fechar_depressa"];
+const DOOR_USES: [&str; 4] = ["abrir", "fechar", "fechar_depressa", "passar"];
+/// O que houve com quem ia passar por uma janela, na ordem do [`Through`].
+const THROUGH: [&str; 3] = ["passou", "fechada", "ocupada"];
 const MOVE_REFUSALS: [&str; 9] = [
     "golpe",
     "recuperacao",
@@ -417,13 +419,15 @@ fn write_use(o: &mut Out, wall: usize, what: DoorUse) {
         DoorUse::Open => DOOR_USES[0],
         DoorUse::Close => DOOR_USES[1],
         DoorUse::Slam => DOOR_USES[2],
+        DoorUse::Pass => DOOR_USES[3],
     };
     o.key("muro").index(wall).key("acao").word(word);
 }
 
 /// O inverso do [`write_use`].
 fn read_use(f: &Fields<'_>) -> Result<(usize, DoorUse), WireError> {
-    let what = [DoorUse::Open, DoorUse::Close, DoorUse::Slam][f.word("acao", &DOOR_USES)?];
+    let what = [DoorUse::Open, DoorUse::Close, DoorUse::Slam, DoorUse::Pass]
+        [f.word("acao", &DOOR_USES)?];
     Ok((wall(f)?, what))
 }
 
@@ -808,6 +812,18 @@ fn write_more(o: &mut Out, more: &TickMore) {
             o.end();
         }
     }
+    if !more.windows.is_empty() {
+        o.key("janelas").list();
+        for (id, wall, how) in &more.windows {
+            let how = match how {
+                Through::Passed => THROUGH[0],
+                Through::Shut => THROUGH[1],
+                Through::NoRoom => THROUGH[2],
+            };
+            o.list().int(i64::from(*id)).index(*wall).word(how).end();
+        }
+        o.end();
+    }
     if !more.paths.is_empty() {
         o.key("caminhos").list();
         for (id, path) in &more.paths {
@@ -947,6 +963,7 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
                 DoorAction::Open => DOOR_ACTIONS[0],
                 DoorAction::Close => DOOR_ACTIONS[1],
                 DoorAction::Reveal => DOOR_ACTIONS[2],
+                DoorAction::Pass => DOOR_ACTIONS[3],
             };
             o.key("muro").index(*wall).key("acao").word(action);
         }
@@ -1450,11 +1467,12 @@ fn kind_from(
         "ordem" => &["peca", "ordem"],
         "tick" if with_positions => &[
             "tick", "posicoes", "recusas", "saltos", "seguem", "usam", "portas", "barulho",
-            "no_vao", "caminhos",
+            "no_vao", "janelas", "caminhos",
         ],
         "tick" => &["tick", "recusas", "saltos"],
         "completada" => &[
-            "peca", "destino", "saltos", "seguem", "portas", "barulho", "no_vao", "caminhos",
+            "peca", "destino", "saltos", "seguem", "portas", "barulho", "no_vao", "janelas",
+            "caminhos",
         ],
         "peca_devolvida" => &["peca", "evento", "refaz", "estado", "seguem"],
         "desfeito" | "restaurado" => &["evento"],
@@ -1759,6 +1777,21 @@ fn read_doors_of_tick(f: &Fields<'_>) -> Result<TickMore, WireError> {
         Ok((wall_of(wall, "portas")?, state, *revealed))
     });
     let doors = doors.collect::<Result<Vec<_>, _>>()?;
+    let windows = some_list(f, "janelas", MAX_PIECES)?.iter().map(|v| {
+        let Json::List(parts) = v else {
+            return Err(WireError::WrongType("janelas"));
+        };
+        let [piece, wall, how] = parts.as_slice() else {
+            return Err(WireError::BadValue("janelas"));
+        };
+        let how =
+            [Through::Passed, Through::Shut, Through::NoRoom][word_of(how, "janelas", &THROUGH)?];
+        Ok((u32_of(piece, "janelas")?, wall_of(wall, "janelas")?, how))
+    });
+    let windows = windows.collect::<Result<Vec<_>, _>>()?;
+    if !increasing(windows.iter().map(|w| w.0)) {
+        return Err(WireError::BadValue("janelas"));
+    }
     if !increasing(users.iter()) {
         return Err(WireError::BadValue("usam"));
     }
@@ -1770,6 +1803,7 @@ fn read_doors_of_tick(f: &Fields<'_>) -> Result<TickMore, WireError> {
         doors,
         noise: pairs("barulho")?,
         in_gap: pairs("no_vao")?,
+        windows,
         ..TickMore::default()
     })
 }
@@ -1980,7 +2014,8 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             action: match f.word("acao", &DOOR_ACTIONS)? {
                 0 => DoorAction::Open,
                 1 => DoorAction::Close,
-                _ => DoorAction::Reveal,
+                2 => DoorAction::Reveal,
+                _ => DoorAction::Pass,
             },
         },
         "iniciativa" => {
@@ -2728,6 +2763,9 @@ fn door_code(r: DoorRefusal) -> &'static str {
         DoorRefusal::MasterReveals => "so_o_mestre_revela",
         DoorRefusal::NotSecret => "nao_e_secreta",
         DoorRefusal::AlreadyRevealed => "ja_revelada",
+        DoorRefusal::Shut => "esta_fechada",
+        DoorRefusal::TooHigh => "alta_demais",
+        DoorRefusal::TooNarrow => "nao_cabe",
     }
 }
 

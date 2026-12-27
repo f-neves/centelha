@@ -229,6 +229,10 @@ fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
         *piece = f(*piece);
     }
     order_by(&mut more.users, |&piece| u64::from(piece));
+    for (piece, ..) in &mut more.windows {
+        *piece = f(*piece);
+    }
+    order_by(&mut more.windows, |w| u64::from(w.0));
     for (_, piece) in more.noise.iter_mut().chain(&mut more.in_gap) {
         *piece = f(*piece);
     }

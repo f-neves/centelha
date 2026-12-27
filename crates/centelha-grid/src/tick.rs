@@ -143,10 +143,10 @@ pub enum Order {
         /// vira salto; a peça pousa logo depois da divisa e para ali. Sem a declaração, essa descida barra.
         jump: bool,
     },
-    /// Ir a uma porta e abrir ou fechar. Anda como o `GoAlong`, sem salto; a ação na porta começa no Tick seguinte ao da
-    /// chegada. Por enquanto só se lê: nenhuma intenção a dá.
+    /// Ir a uma porta e abrir ou fechar, ou a uma janela aberta e passar por ela. Anda como o `GoAlong`, sem salto; a ação
+    /// começa no Tick seguinte ao da chegada.
     Use {
-        /// O muro da porta: no número do mapa do Mestre, e na vista, no do mapa dos jogadores.
+        /// O muro da porta ou da janela: no número do mapa do Mestre, e na vista, no do mapa dos jogadores.
         wall: usize,
         /// O que a peça faz com ela.
         what: DoorUse,

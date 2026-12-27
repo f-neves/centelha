@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"mestre","intencao":{"v":1,"tipo":"porta","peca":null,"muro":4,"acao":"abrir"},"resposta":{"eventos":[{"v":1,"seq":3,"tipo":"porta","muro":4,"estado":"aberta","revelou":false}],"hash":"d0edf54a477e433d","instantaneo":"Q0dCA5e5vTouVXXrAwEAAQEAAAAAAAAAAAEBAAMBAQACAQAEAAABAYQHpA0yAgABAArIAdQCAAEH9AOwCYgOARgGBAgGAAAA"}}
