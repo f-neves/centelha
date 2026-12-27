@@ -131,15 +131,7 @@ impl Table {
             text.push_str(": vai só o passo deste Tick, porque o alvo está fora da vista do grupo");
         }
         text.push('.');
-        let strikes = |a: Action| matches!(a.kind, ActionKind::Strike { .. });
-        let clock = self.board().clock();
-        let due = matches!(
-            clock.phase(id),
-            Some(TimingPhase::Windup | TimingPhase::Blow(_))
-        );
-        if due && clock.action(id).is_some_and(strikes) {
-            text.push_str(" O golpe conta agora: hora de rolar.");
-        }
+        text.push_str(&self.blows_due(id));
         for e in events {
             for line in self.door_lines(&e.kind) {
                 text.push(' ');
@@ -154,6 +146,35 @@ impl Table {
             }
         }
         text
+    }
+
+    /// Os golpes que o completar faz contar agora. O do Tick de agora a tela já anunciou, e não se rola de novo; os que ainda
+    /// não vieram, ninguém mais anuncia.
+    fn blows_due(&self, id: u32) -> String {
+        let clock = self.board().clock();
+        let blows = match clock.action(id) {
+            Some(Action {
+                kind: ActionKind::Strike { .. },
+                timing,
+            }) => timing.blows(),
+            _ => return String::new(),
+        };
+        let (told, left) = match clock.phase(id) {
+            Some(TimingPhase::Windup) => ("", blows),
+            Some(TimingPhase::Blow(n)) => (
+                " O golpe deste Tick já foi anunciado: não role de novo.",
+                blows.saturating_sub(n + 1),
+            ),
+            _ => return String::new(),
+        };
+        let now = match (left, told) {
+            (0, _) => String::new(),
+            (1, "") => " O golpe conta agora: hora de rolar.".to_owned(),
+            (1, _) => " O golpe que falta conta agora: hora de rolar.".to_owned(),
+            (n, "") => format!(" Os {n} golpes contam agora: hora de rolar."),
+            (n, _) => format!(" Os {n} golpes que faltam contam agora: hora de rolar."),
+        };
+        format!("{told}{now}")
     }
 
     /// A prévia do desfazer e do refazer de uma peça: como ela fica, e quem o grupo passa a ver com isso, sem ver agora.
@@ -376,6 +397,32 @@ mod tests {
             act(ActionKind::Other),
             "A peça 1 completa já a outra ação, sem sair do lugar."
         );
+        // a cada fase, o que ainda se rola: `ticks` fechados depois de declarar 2 Ticks de Preparo e `blows` golpes
+        let after = |ticks: usize, blows| {
+            let timing = Timing::new(2, blows, 3).unwrap();
+            let kind = strike;
+            let mut orders = vec![declare_intent(1, Action { timing, kind })];
+            orders.extend(std::iter::repeat_n(close_tick_intent(), ticks));
+            let text = done(&orders).0;
+            let start = "A peça 1 completa já o ataque, sem sair do lugar.";
+            text.strip_prefix(start).unwrap().to_owned()
+        };
+        let told = " O golpe deste Tick já foi anunciado: não role de novo.";
+        assert_eq!(after(1, 1), " O golpe conta agora: hora de rolar.");
+        assert_eq!(after(2, 1), told);
+        assert_eq!(after(3, 1), "");
+        // a Rajada: os golpes que ainda não vieram não se perdem
+        assert_eq!(after(0, 3), " Os 3 golpes contam agora: hora de rolar.");
+        assert_eq!(
+            after(2, 3),
+            format!("{told} Os 2 golpes que faltam contam agora: hora de rolar.")
+        );
+        assert_eq!(
+            after(3, 3),
+            format!("{told} O golpe que falta conta agora: hora de rolar.")
+        );
+        assert_eq!(after(4, 3), told);
+        assert_eq!(after(5, 3), "");
     }
 
     fn step(t: &Table, piece: u32, dx: i32) -> Intent {
