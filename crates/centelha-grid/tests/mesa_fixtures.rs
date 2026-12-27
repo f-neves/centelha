@@ -14,7 +14,7 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, Entering, Event, EventKind, Intent, Owner, Piece, TickMore,
+    Board, Bump, Entering, Event, EventKind, Going, Intent, Owner, Piece, TickMore,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, MoveRefusal, OffBeat, Pace,
@@ -280,6 +280,33 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
         ("restaurado".into(), EventKind::Restored { seq: 18 }),
+        (
+            "completada".into(),
+            EventKind::Completed {
+                piece: 3,
+                to: Some(p(440, 450)),
+                drops: Vec::new(),
+                more: TickMore {
+                    going: vec![Going::ToMark {
+                        piece: 1,
+                        mark: p(400, 300),
+                    }],
+                    doors: vec![(1, DoorState::Closed, false)],
+                    noise: vec![(1, 3)],
+                    paths: vec![(3, vec![(p(400, 300), 0), (p(440, 450), 1000)])],
+                    ..TickMore::default()
+                },
+            },
+        ),
+        (
+            "completada-parada".into(),
+            EventKind::Completed {
+                piece: 3,
+                to: None,
+                drops: Vec::new(),
+                more: TickMore::default(),
+            },
+        ),
     ]
 }
 
@@ -415,6 +442,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("restaurar".into(), Intent::Restore { seq: 17 }),
+        ("completar".into(), Intent::Complete { piece: 3 }),
         (
             "esconder".into(),
             Intent::Hide {
@@ -481,6 +509,16 @@ struct Scene {
 }
 
 impl Scene {
+    fn new(map_json: &str) -> Self {
+        Self {
+            map_json: map_json.to_string(),
+            files: BTreeMap::new(),
+            snapshots: Vec::new(),
+            events: Vec::new(),
+            replies: Vec::new(),
+        }
+    }
+
     fn record(&mut self, name: &str, file: String, reply: &str) {
         let n = self.replies.len();
         let r = json(reply);
@@ -544,13 +582,7 @@ fn parts(bytes: &[u8]) -> (String, String, String) {
 }
 
 fn scenario(map_json: &str) -> Scene {
-    let mut s = Scene {
-        map_json: map_json.to_string(),
-        files: BTreeMap::new(),
-        snapshots: Vec::new(),
-        events: Vec::new(),
-        replies: Vec::new(),
-    };
+    let mut s = Scene::new(map_json);
     let reply = wire::new_combat(map_json, "pgr");
     s.record(
         "novo-combate",
@@ -1350,6 +1382,20 @@ fn refusals(s: &Scene) -> BTreeMap<String, String> {
             r#"{"v":1,"tipo":"restaurar","evento":4}"#.into(),
             0,
             "pede_historico",
+        ),
+        (
+            "completar-quem-nao-faz-nada",
+            "mestre",
+            r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
+            0,
+            "nada_a_completar",
+        ),
+        (
+            "completar-de-jogador",
+            "jogador:7",
+            r#"{"v":1,"tipo":"completar","peca":1}"#.into(),
+            0,
+            "so_mestre",
         ),
         // as grafias que a versão 1 recusa (ADR 0017, item 5)
         (
@@ -2245,6 +2291,206 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(players(&s));
     files.extend(players_maps(&s));
     files.extend(s.files);
+    files.extend(completing_reveals(&map_json));
+    files.extend(door_already_open());
+    files
+}
+
+/// Uma partida curta à parte, `cenario-completar/`: a peça do Mestre completa a ordem de abrir a porta secreta, que se
+/// revela aos jogadores, e o Mestre desfaz e refaz. No `cenario/` a secreta já foi revelada no passo 48.
+fn completing_reveals(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    for (id, body) in [
+        (1, piece(300, 550, Owner::Player(7))),
+        (3, piece(700, 550, Owner::Master)),
+    ] {
+        let put = Intent::Place { piece: id, body };
+        s.intent(&format!("por-a-peca-{id}"), "mestre", &put, None);
+    }
+    let rolls = vec![(1, 12, 6), (3, 12, 4)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let order = Order::Use {
+        wall: 2,
+        what: DoorUse::Open,
+        path: vec![p(560, 550)],
+        speed: 250,
+    };
+    let order = Intent::Order { piece: 3, order };
+    s.intent("ir-abrir-a-secreta", "mestre", &order, None);
+    let players = |s: &Scene| json(&wire::players_map(&s.now(), &s.map_json))["mapa"].clone();
+    let before = players(&s);
+    let base = s.snapshots.len() - 1;
+    let done = s.intent(
+        "completar-revela-a-secreta",
+        "mestre",
+        &Intent::Complete { piece: 3 },
+        None,
+    );
+    assert_eq!(
+        text(&done["eventos"][0]["portas"]),
+        r#"[[2,"aberta",true]]"#
+    );
+    let after = players(&s);
+    assert_ne!(after, before);
+    let seq = seq_of(&done, 0);
+    for (name, intent, map) in [
+        ("desfazer", Intent::Undo { seq, until: None }, &before),
+        ("refazer", Intent::Restore { seq }, &after),
+    ] {
+        let log = s.log_after(base);
+        let it = intent_to_json(&intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        assert_eq!(&players(&s), map, "{name}: {reply}");
+    }
+    let files = s.files.into_iter();
+    files
+        .map(|(name, f)| (name.replacen("cenario/", "cenario-completar/", 1), f))
+        .collect()
+}
+
+/// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.
+const CORNER: &str = r#"{"version": 4, "nome": "Sala com canto", "fonte": "Centelha", "licenca": "CC BY 4.0",
+    "largura": 1000, "altura": 1000,
+    "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}],
+    "muros": [{"de": [0, 100], "ate": [260, 100], "espessura": 10, "tapa": true},
+        {"de": [200, 0], "ate": [200, 10], "espessura": 10, "tapa": true},
+        {"de": [200, 10], "ate": [200, 100], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": false, "quem_abre": "todos"},
+        {"de": [0, 900], "ate": [260, 900], "espessura": 10, "tapa": true},
+        {"de": [200, 990], "ate": [200, 1000], "espessura": 10, "tapa": true},
+        {"de": [200, 900], "ate": [200, 990], "espessura": 10, "tipo": "porta", "estado": "fechada",
+            "secreta": false, "quem_abre": "todos"}],
+    "beiras": []}"#;
+
+/// Duas partidas curtas que só diferem nas portas fora da vista do grupo, `cenario-porta-fechada/` e
+/// `cenario-porta-aberta/`: as peças 1 e 2 completam a ordem de ir abri-las. A já aberta não gasta a ação: na vista, a
+/// peça 1 não agiu, e a peça 2, que correu antes, guarda a Defesa da corrida. É como nos Ticks.
+fn door_already_open() -> BTreeMap<String, String> {
+    let map = Map::from_json(CORNER).unwrap_or_else(|e| bad(&format!("{e}")));
+    let map_json = map.to_json();
+    let play = |opened: bool| {
+        let mut s = Scene::new(&map_json);
+        let reply = wire::new_combat(&map_json, "pgr");
+        s.record(
+            "novo-combate",
+            format!(
+                r#"{{"chamada":"novo_combate","mapa":"mapa-canto.json","sistema":"pgr","resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        for (id, y, name) in [(1, 450, "por-a-peca-1"), (2, 550, "por-a-peca-2")] {
+            let put = Intent::Place {
+                piece: id,
+                body: piece(300, y, Owner::Player(7)),
+            };
+            s.intent(name, "mestre", &put, None);
+        }
+        let rolls = vec![(1, 12, 6), (2, 12, 5)];
+        s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+        let free = |s: &Scene| {
+            let b = Board::decode(&s.now()).unwrap_or_else(|e| bad(&format!("{e}")));
+            [1, 2].map(|id| b.clock().phase(id)) == [Some(TimingPhase::Idle); 2]
+        };
+        while !free(&s) {
+            s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+        }
+        let run = Intent::Declare {
+            piece: 2,
+            action: Action {
+                timing: Timing::new(1, 1, 1).unwrap_or_else(|_| bad("régua")),
+                kind: ActionKind::Run,
+            },
+        };
+        s.intent("a-peca-2-corre", "mestre", &run, None);
+        let complete = |piece| Intent::Complete { piece };
+        s.intent("completar-a-corrida", "mestre", &complete(2), None);
+        for (wall, name) in [
+            (2, "o-mestre-abre-a-porta-2"),
+            (5, "o-mestre-abre-a-porta-5"),
+        ] {
+            let door = Intent::Door {
+                piece: None,
+                wall,
+                action: DoorAction::Open,
+            };
+            if opened {
+                s.intent(name, "mestre", &door, None);
+            }
+        }
+        for (id, wall, path, name) in [
+            (1, 2, [p(300, 150), p(270, 140)], "a-peca-1-vai-abrir"),
+            (2, 5, [p(300, 850), p(270, 860)], "a-peca-2-vai-abrir"),
+        ] {
+            let order = Order::Use {
+                wall,
+                what: DoorUse::Open,
+                path: path.to_vec(),
+                speed: 100,
+            };
+            s.intent(name, "mestre", &Intent::Order { piece: id, order }, None);
+        }
+        let view = |s: &mut Scene, name: &str| {
+            let reply = wire::view(&s.now(), &map_json, "jogadores", "", KEY);
+            s.record(
+                name,
+                format!(
+                    r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+                ),
+                &reply,
+            );
+            json(&reply)["vista"].clone()
+        };
+        let before = view(&mut s, "vista-antes");
+        for (id, name) in [(1, "completar-a-peca-1"), (2, "completar-a-peca-2")] {
+            let done = s.intent(name, "mestre", &complete(id), None);
+            assert_eq!(done["eventos"][0].get("portas").is_none(), opened);
+        }
+        let after = view(&mut s, "vista-depois");
+        (s, before, after)
+    };
+    let (closed, open) = (play(false), play(true));
+    assert_eq!(text(&closed.1), text(&open.1));
+    let time = |v: &Value| {
+        let of = |k: usize| {
+            let v = text(&v["pecas"][k]);
+            let ran = v.contains(r#""defesa_ate_agir":-4"#);
+            (v.contains(r#""agiu":true"#), ran)
+        };
+        // na vista, a ordem das peças não é a dos números do Mestre
+        let mut both = [of(0), of(1)];
+        both.sort_unstable();
+        both
+    };
+    assert_eq!(time(&closed.2), [(true, false); 2]);
+    assert_eq!(time(&open.2), [(false, false), (true, true)]);
+    let same = |v: &Value| {
+        text(v)
+            .replace(r#""agiu":true"#, r#""agiu":false"#)
+            .replace(r#""defesa_ate_agir":-4"#, r#""defesa_ate_agir":0"#)
+    };
+    assert_eq!(same(&closed.2), same(&open.2));
+    let mut files = BTreeMap::from([("mapa-canto.json".to_string(), map_json.clone())]);
+    for (s, to) in [
+        (closed.0, "cenario-porta-fechada/"),
+        (open.0, "cenario-porta-aberta/"),
+    ] {
+        let named = s.files.into_iter();
+        files.extend(named.map(|(name, f)| (name.replacen("cenario/", to, 1), f)));
+    }
     files
 }
 

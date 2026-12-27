@@ -126,11 +126,15 @@ impl Table {
                 (piece == who && c + 1 == i).then_some(None)
             }
             // o Tick: a peça pode nem ter tido ordem nele, e o esbarrou logo depois pode ser de outra intenção
-            (k @ EventKind::Bumped { .. }, EventKind::TickClosed { .. }) => {
-                (self.tick_bumps(c, cause.seq)?.kinds.get(i - c - 1) == Some(k)).then_some(None)
-            }
+            (
+                k @ EventKind::Bumped { .. },
+                EventKind::TickClosed { .. } | EventKind::Completed { .. },
+            ) => (self.tick_bumps(c, cause.seq)?.kinds.get(i - c - 1) == Some(k)).then_some(None),
             // a conta dos que não couberam: fecha a lista dos `esbarrou` do Tick
-            (EventKind::BumpsOmitted { .. }, EventKind::TickClosed { .. }) => {
+            (
+                EventKind::BumpsOmitted { .. },
+                EventKind::TickClosed { .. } | EventKind::Completed { .. },
+            ) => {
                 let list = self.log.get(c + 1..i)?;
                 let bumps = |e: &Event| matches!(e.kind, EventKind::Bumped { .. });
                 list.iter().all(bumps).then_some(None)
@@ -146,7 +150,7 @@ impl Table {
         })
     }
 
-    /// Os `esbarrou` do fechamento de número `tick`, no índice `c` do histórico. O último fica guardado: a prévia do
+    /// Os `esbarrou` do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. O último fica guardado: a prévia do
     /// Desfazer pergunta a cada gesto.
     fn tick_bumps(&self, c: usize, tick: u64) -> Option<Ref<'_, TickBumps>> {
         if self
@@ -156,7 +160,11 @@ impl Table {
             .is_none_or(|b| b.tick != tick)
         {
             let before = self.before(c)?;
-            let events = validate(&before, &self.map, Role::Master, &Intent::CloseTick).ok()?;
+            let intent = match self.log.get(c)?.kind {
+                EventKind::Completed { piece, .. } => Intent::Complete { piece },
+                _ => Intent::CloseTick,
+            };
+            let events = validate(&before, &self.map, Role::Master, &intent).ok()?;
             let pieces = before.pieces().iter();
             *self.tick_bumps.borrow_mut() = Some(TickBumps {
                 tick,
@@ -413,7 +421,7 @@ fn lower(t: &str) -> String {
 #[cfg(test)]
 mod tests {
     use centelha_grid::Point;
-    use centelha_grid::board::{Bump, Intent};
+    use centelha_grid::board::{Bump, Intent, Piece};
 
     use super::super::tests::{log_through, map, uid};
     use super::super::*;
@@ -596,6 +604,105 @@ mod tests {
             &unally_intent(3),
             p(550, 50),
         );
+    }
+
+    /// O completar: a frase, o esbarrou que veio com ele, e o Desfazer, que leva os dois num pedido só. O que ele não daria
+    /// não é dele.
+    #[test]
+    fn completing_undoes_in_one_go() {
+        let at = |x, y| Point::new(x, y).unwrap();
+        for hidden in [false, true] {
+            let mut t = Table::open(&map(), Mode::Pgr, &log_through(47)).unwrap();
+            let ask = |t: &mut Table, i: &Intent| {
+                let events = t.preview(i).unwrap();
+                t.take(&events).unwrap();
+                events
+            };
+            ask(&mut t, &reposition_intent(1, at(300, 100)));
+            if hidden {
+                let body = *t.board().pieces().get(3).unwrap();
+                let body = Piece {
+                    pos: at(300, 190),
+                    ..body
+                };
+                ask(&mut t, &Intent::PlaceHidden { piece: 20, body });
+            }
+            let order = Order::GoTo {
+                dest: at(300, 200),
+                speed: 100,
+                jump: false,
+            };
+            ask(&mut t, &Intent::Order { piece: 1, order });
+            let (seq, before) = (t.seq(), t.board().clone());
+            let done = ask(&mut t, &Intent::Complete { piece: 1 });
+            assert_eq!(done.len(), 1 + usize::from(hidden), "{done:?}");
+            let end = t.board().pieces().get(1).unwrap().pos;
+            let line = format!(
+                "Peça 1 completou já o que fazia, e terminou em ({}, {}).",
+                end.x(),
+                end.y()
+            );
+            assert_eq!(event_line(&done[0].kind), line);
+            assert!(!doors_changed(&done[0].kind));
+            let last = t.seq();
+            if hidden {
+                let link = Link {
+                    cause: seq + 1,
+                    target: None,
+                };
+                assert_eq!(t.link(last), Some(link));
+                assert!(t.rows(&done)[1].because);
+                let undo = Intent::Undo {
+                    seq: seq + 1,
+                    until: Some(last),
+                };
+                assert_eq!(t.undo_next(), Some(undo));
+                let line = line.trim_end_matches('.');
+                let text = format!("Desfaz o evento {}: {line}, com o esbarrão dele.", seq + 1);
+                assert_eq!(t.undo_preview(), (text, true));
+            } else {
+                assert_eq!(end, at(300, 200));
+                assert_eq!(t.undo_next(), Some(undo_intent(last)));
+                // um esbarrou de outra intenção, logo depois
+                let mut other = t.clone();
+                let kind = EventKind::Bumped {
+                    piece: 1,
+                    into: Bump::Piece(2),
+                    pos: end,
+                };
+                let v = kind.version();
+                let seq = last + 1;
+                other.take(&[Event { v, seq, kind }]).unwrap();
+                assert_eq!(other.link(seq), None);
+                assert!(other.undo_preview().0.ends_with("que veio depois."));
+            }
+            let (undo, after) = (t.undo_next().unwrap(), t.board().clone());
+            ask(&mut t, &undo);
+            assert_eq!(t.board().pieces(), before.pieces());
+            assert_eq!(t.board().orders(), before.orders());
+            assert_eq!(t.last_valid(), Some(seq));
+            // o Refazer devolve os dois num gesto só, também numa linha só no registro
+            let with = if hidden {
+                ", com o esbarrão dele."
+            } else {
+                "."
+            };
+            let told = line.trim_end_matches('.');
+            let text = format!("Refaz o evento {}: {told}{with}", seq + 1);
+            assert_eq!(t.redo_preview(), (text, true));
+            let again = t.redo_next().unwrap();
+            let back = ask(&mut t, &again);
+            assert_eq!(back.len(), done.len());
+            let rows = t.rows(&back);
+            assert_eq!(rows.len(), 1, "{rows:?}");
+            if hidden {
+                let text = format!("Refeito o evento {}, com o esbarrão dele.", seq + 1);
+                assert_eq!(rows[0].text, text);
+            }
+            assert_eq!(t.board().pieces(), after.pieces());
+            assert_eq!(t.board().orders(), after.orders());
+            assert_eq!(t.last_valid(), Some(last));
+        }
     }
 
     /// O esbarrou logo depois de um Tick em que a peça não tinha ordem não veio dele.

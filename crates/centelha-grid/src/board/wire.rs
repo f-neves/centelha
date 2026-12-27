@@ -492,6 +492,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Entered { .. } => "entrada",
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
+        EventKind::Completed { .. } => "completada",
         EventKind::Reverted { .. } => "desfeito",
         EventKind::Restored { .. } => "restaurado",
         EventKind::Hidden { .. } => "escondida",
@@ -663,17 +664,26 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
                 o.open().key("peca").int(i64::from(*id));
                 o.key("motivo").word(move_refusal_word(*r)).close();
             }
-            o.end().key("saltos").list();
-            for (id, d) in drops {
-                o.open().key("peca").int(i64::from(*id));
-                o.key("trecho").int(i64::from(d.segment));
-                o.key("beira").point(d.edge).key("pouso").point(d.land);
-                o.key("altura").int(i64::from(d.height)).close();
-            }
             o.end();
+            write_drops(o, drops);
             if with_positions {
                 write_more(o, more);
             }
+        }
+        EventKind::Completed {
+            piece,
+            to,
+            drops,
+            more,
+        } => {
+            o.key("peca").int(i64::from(*piece));
+            if let Some(to) = to {
+                o.key("destino").point(*to);
+            }
+            if !drops.is_empty() {
+                write_drops(o, drops);
+            }
+            write_more(o, more);
         }
         EventKind::Reverted { seq } | EventKind::Restored { seq } => {
             o.key("evento").big(*seq);
@@ -681,7 +691,18 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
     }
 }
 
-/// O que o `tick` só traz quando tem o que dizer.
+fn write_drops(o: &mut Out, drops: &[(u32, JumpDown)]) {
+    o.key("saltos").list();
+    for (id, d) in drops {
+        o.open().key("peca").int(i64::from(*id));
+        o.key("trecho").int(i64::from(d.segment));
+        o.key("beira").point(d.edge).key("pouso").point(d.land);
+        o.key("altura").int(i64::from(d.height)).close();
+    }
+    o.end();
+}
+
+/// O que o `tick` e o `completada` só trazem quando têm o que dizer.
 fn write_more(o: &mut Out, more: &TickMore) {
     if !more.going.is_empty() {
         o.key("seguem").list();
@@ -765,6 +786,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::CloseTick => "fechar_tick",
         Intent::Undo { .. } => "desfazer",
         Intent::Restore { .. } => "restaurar",
+        Intent::Complete { .. } => "completar",
         Intent::Hide { .. } => "esconder",
         Intent::Show { .. } => "mostrar",
         Intent::PlaceHidden { .. } => "por_escondida",
@@ -788,6 +810,7 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         }
         Intent::Remove { piece }
         | Intent::Show { piece }
+        | Intent::Complete { piece }
         | Intent::Unally { piece }
         | Intent::GiveUp { piece }
         | Intent::Dropped { piece }
@@ -1249,7 +1272,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 18] = [
+const EVENT_NAMES: [&str; 19] = [
     "colocada",
     "retirada",
     "movida",
@@ -1260,6 +1283,7 @@ const EVENT_NAMES: [&str; 18] = [
     "entrada",
     "ordem",
     "tick",
+    "completada",
     "desfeito",
     "restaurado",
     "escondida",
@@ -1358,6 +1382,9 @@ fn kind_from(
             "no_vao", "caminhos",
         ],
         "tick" => &["tick", "recusas", "saltos"],
+        "completada" => &[
+            "peca", "destino", "saltos", "seguem", "portas", "barulho", "no_vao", "caminhos",
+        ],
         "desfeito" | "restaurado" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" => &["peca"],
@@ -1426,6 +1453,7 @@ fn kind_from(
                 order: read_order(f.get("ordem")?)?,
             },
             "tick" => read_tick(&f, with_positions)?,
+            "completada" => read_completed(&f)?,
             "escondida" => EventKind::Hidden {
                 piece: f.u32("peca")?,
                 mark: f.flag("marca")?,
@@ -1484,23 +1512,7 @@ fn wall(f: &Fields<'_>) -> Result<usize, WireError> {
     usize::try_from(f.u32("muro")?).map_err(|_| WireError::OutOfRange("muro"))
 }
 
-fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireError> {
-    let mut positions = Vec::new();
-    let listed: &[Json] = if with_positions {
-        f.list("posicoes")?
-    } else {
-        &[]
-    };
-    for e in listed {
-        let g = Fields::of(e, "posicao", &["peca", "pos"], &[])?;
-        positions.push((g.u32("peca")?, g.point("pos")?));
-    }
-    let mut refused = Vec::new();
-    for e in f.list("recusas")? {
-        let g = Fields::of(e, "recusa", &["peca", "motivo"], &[])?;
-        let r = MOVE_REFUSAL_LIST[g.word("motivo", &MOVE_REFUSALS)?];
-        refused.push((g.u32("peca")?, r));
-    }
+fn read_drops(f: &Fields<'_>) -> Result<Vec<(u32, JumpDown)>, WireError> {
     let mut drops = Vec::new();
     for e in f.list("saltos")? {
         let g = Fields::of(
@@ -1519,6 +1531,27 @@ fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireErro
             },
         ));
     }
+    Ok(drops)
+}
+
+fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireError> {
+    let mut positions = Vec::new();
+    let listed: &[Json] = if with_positions {
+        f.list("posicoes")?
+    } else {
+        &[]
+    };
+    for e in listed {
+        let g = Fields::of(e, "posicao", &["peca", "pos"], &[])?;
+        positions.push((g.u32("peca")?, g.point("pos")?));
+    }
+    let mut refused = Vec::new();
+    for e in f.list("recusas")? {
+        let g = Fields::of(e, "recusa", &["peca", "motivo"], &[])?;
+        let r = MOVE_REFUSAL_LIST[g.word("motivo", &MOVE_REFUSALS)?];
+        refused.push((g.u32("peca")?, r));
+    }
+    let drops = read_drops(f)?;
     // a narração não traz nada disto: lá, são campos desconhecidos
     let more = read_more(f, &positions, &drops)?;
     Ok(EventKind::TickClosed {
@@ -1527,6 +1560,27 @@ fn read_tick(f: &Fields<'_>, with_positions: bool) -> Result<EventKind, WireErro
         refused,
         drops,
         more,
+    })
+}
+
+/// O `completada`: o `destino` falta em quem não saiu do lugar, e cada lista, quando vazia.
+fn read_completed(f: &Fields<'_>) -> Result<EventKind, WireError> {
+    let piece = f.u32("peca")?;
+    let to = f.has("destino").then(|| f.point("destino")).transpose()?;
+    let drops = if f.has("saltos") {
+        read_drops(f)?
+    } else {
+        Vec::new()
+    };
+    if f.has("saltos") && drops.len() != 1 {
+        return Err(WireError::BadValue("saltos"));
+    }
+    let ends: Vec<(u32, Point)> = to.map(|at| (piece, at)).into_iter().collect();
+    Ok(EventKind::Completed {
+        piece,
+        to,
+        more: read_more(f, &ends, &drops)?,
+        drops,
     })
 }
 
@@ -1725,7 +1779,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 24] = [
+const INTENT_NAMES: [&str; 25] = [
     "por",
     "tirar",
     "mover",
@@ -1745,6 +1799,7 @@ const INTENT_NAMES: [&str; 24] = [
     "fechar_tick",
     "desfazer",
     "restaurar",
+    "completar",
     "esconder",
     "mostrar",
     "por_escondida",
@@ -1869,6 +1924,9 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             mark: f.flag("marca")?,
         },
         "mostrar" => Intent::Show {
+            piece: f.u32("peca")?,
+        },
+        "completar" => Intent::Complete {
             piece: f.u32("peca")?,
         },
         "restaurar" => Intent::Restore {
@@ -2616,6 +2674,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::UndoUndo => "desfazer_desfeito",
         Refusal::TooManyToUndo => "desfazer_demais",
         Refusal::NothingToRedo => "nada_a_refazer",
+        Refusal::NothingToComplete => "nada_a_completar",
         Refusal::NotLastUndone => "nao_e_o_ultimo_desfeito",
         Refusal::AlreadyHidden => "ja_escondida",
         Refusal::NotHidden => "nao_escondida",
@@ -2855,7 +2914,8 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::Initiative { .. }
         | Intent::CloseTick
         | Intent::Undo { .. }
-        | Intent::Restore { .. } => Ok(()),
+        | Intent::Restore { .. }
+        | Intent::Complete { .. } => Ok(()),
         Intent::Declare { .. }
         | Intent::GiveUp { .. }
         | Intent::OffBeat { .. }
