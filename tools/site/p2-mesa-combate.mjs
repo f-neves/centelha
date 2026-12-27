@@ -1067,7 +1067,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const fight = await mestre.enterFight(page);
     is('entrar na luta', last(fight)?.rolagens.map((l) => l.peca), [1, 4, 5, 6]);
     // uma ordem com ponto de passagem, os Ticks e o desfazer
-    for (let i = 0; i < 6 && (await mestre.state(page)).pecas.some((p) => !p.naLuta && p.id === 4); i += 1) await mestre.closeTick(page);
+    // a peça 4 entrou com o Tick 2, e antes dele o motor não aceita ordem dela
+    await mestre.closeTick(page);
     // a peça do Mestre vai atrás de outra, e volta a ser a escolhida
     const chased = await mestre.follow(page, 4, 1);
     is('seguir', [last(chased)?.peca, last(chased)?.ordem.tipo, last(chased)?.ordem.alvo, chased?.after.escolhida], [4, 'seguir', 1, 4]);
