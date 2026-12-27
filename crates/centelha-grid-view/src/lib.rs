@@ -112,11 +112,9 @@ pub mod ids {
         pub const TICK_N: &str = "jogador-tick-n";
         /// A fita do tempo das peças que o grupo acompanha.
         pub const FITA: &str = "jogador-fita";
-        /// Os gestos: virar (arma o próximo clique no chão), soltar a peça, e os dois com outra peça como alvo.
+        /// Os gestos: virar (arma o próximo clique no chão) e soltar a peça.
         pub const TURN: &str = "jogador-virar";
         pub const RELEASE: &str = "jogador-soltar";
-        pub const FOLLOW: &str = "jogador-seguir";
-        pub const APPROACH: &str = "jogador-encontro";
         /// O que a mesa respondeu ao último gesto.
         pub const SAID: &str = "jogador-fala";
     }
@@ -176,10 +174,6 @@ pub mod ids {
         /// O modo livre: o botão que o liga, e o selo por cima do tabuleiro.
         pub const FREE_MODE: &str = "mesa-livre";
         pub const FREE_NOTE: &str = "mesa-livre-selo";
-        /// A peça de antes e a que se acabou de clicar: seguir, ou ir ao encontro.
-        pub const CHASE: &str = "mesa-perseguir";
-        pub const FOLLOW: &str = "mesa-seguir";
-        pub const APPROACH: &str = "mesa-encontro";
         pub const REVEAL: &str = "mesa-revelar";
         pub const HIDE: &str = "mesa-esconder";
         pub const MARK: &str = "mesa-marca";
@@ -267,6 +261,11 @@ pub mod ids {
         /// O completar: o botão, e o que ele faz com a peça escolhida.
         pub const ACT_COMPLETE: &str = "mesa-acao-completar";
         pub const ACT_COMPLETE_TEXT: &str = "mesa-acao-completar-previa";
+        /// O desfazer e o refazer só da peça escolhida: os botões, e o que cada um faz.
+        pub const PIECE_UNDO: &str = "mesa-peca-desfazer";
+        pub const PIECE_UNDO_TEXT: &str = "mesa-peca-desfazer-previa";
+        pub const PIECE_REDO: &str = "mesa-peca-refazer";
+        pub const PIECE_REDO_TEXT: &str = "mesa-peca-refazer-previa";
     }
 }
 

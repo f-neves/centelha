@@ -59,9 +59,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                     <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
                     <span class="grid-tick-n" id=ids::SEAT role="status"></span>
                     <button type="button" class="btn" id=ids::TURN aria-pressed="false" title="Depois, clique no ponto para onde a peça vai olhar" hidden>"Virar"</button>
-                    <button type="button" class="btn" id=ids::FOLLOW title="Vai para onde o alvo está e para ao encostar" hidden>"Seguir"</button>
-                    <button type="button" class="btn" id=ids::APPROACH title="Vai até a distância de combate do alvo" hidden>"Ir ao encontro"</button>
-                    <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar"</button>
+                    <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, ou clique fora do tabuleiro" hidden>"Soltar"</button>
                 </div>
             </div>
             <p class="muted mesa-fala" id=ids::SAID role="status"></p>
@@ -85,13 +83,13 @@ pub fn PlayerPage(base: String) -> impl IntoView {
         </section>
         <ul class="muted">
             <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. Fora da luta, a peça precisa alcançar a porta."</li>
-            <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho."</li>
+            <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho."</li>
             <li>"Fora da luta, a peça anda na hora. Na luta, o clique dá a ordem, e ela anda quando o Mestre fecha o Tick. Se não chegou, segue no Tick seguinte. Uma ordem nova troca a anterior. O caminho dela fica tracejado no tabuleiro, e o botão Parar, na peça escolhida ou sob o ponteiro, a cancela."</li>
             <li>"Para escolher por onde a peça passa, Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
-            <li>"Na luta, clique noutra peça para segui-la ou ir ao encontro dela."</li>
+            <li>"Clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que a sua peça pode fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Na luta, o clique comum na peça de outro também abre o menu, para segui-la ou ir ao encontro dela."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
             <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai."</li>
-            <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem."</li>
+            <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da sua peça; nele, as setas andam, Enter escolhe e Esc fecha."</li>
         </ul>
         <script type="module" inner_html=script></script>
     }

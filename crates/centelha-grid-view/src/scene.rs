@@ -13,6 +13,7 @@ use centelha_grid::sight::lying_height;
 
 use crate::doors::{Doors, Look};
 use crate::math::{Vec3, clamp, cos, sin, sqrt};
+use crate::pick::Hit;
 
 /// O tamanho do mapa, em metros.
 pub const MAP_W: f32 = 30.0;
@@ -255,6 +256,9 @@ pub struct Scene {
     pub doors: Option<Doors>,
 }
 
+/// A que distância da porta o ponto do teclado está nela, em metros.
+const NEAR_DOOR_M: f32 = 0.4;
+
 impl Scene {
     /// O muro `i` da cena como o desenho e o clique o veem: a porta aberta é a folha girada na dobradiça (a ponta
     /// `a`), do comprimento do vão, para o lado de `-normal`; o resto é o próprio muro.
@@ -277,6 +281,30 @@ impl Scene {
     /// O que o desenho mostra do muro `i`.
     pub fn look(&self, i: usize) -> Look {
         self.doors.as_ref().map_or(Look::Stone, |d| d.look(i))
+    }
+
+    /// A peça ou a porta em cima do ponto `cm` do chão, para quem aponta sem ponteiro.
+    pub fn near(&self, cm: (i32, i32)) -> Option<Hit> {
+        let far = |x: f32, z: f32| {
+            let (dx, dz) = (cm.0 as f32 / 100.0 - x, cm.1 as f32 / 100.0 - z);
+            sqrt(dx * dx + dz * dz)
+        };
+        let on = |p: &Piece| far(p.pos.x, p.pos.z) <= p.width * 0.5;
+        if let Some(i) = self.pieces.iter().position(on) {
+            return Some(Hit::Piece(i));
+        }
+        (0..self.walls.len())
+            .filter(|&i| self.look(i) != Look::Stone)
+            .find(|&i| {
+                self.drawn_wall(i).is_some_and(|w| {
+                    let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
+                    let (px, pz) = (cm.0 as f32 / 100.0 - w.a.0, cm.1 as f32 / 100.0 - w.a.1);
+                    let long = (dx * dx + dz * dz).max(1e-6);
+                    let t = clamp((px * dx + pz * dz) / long, 0.0, 1.0);
+                    far(w.a.0 + dx * t, w.a.1 + dz * t) <= NEAR_DOOR_M
+                })
+            })
+            .map(Hit::Wall)
     }
 
     /// Os muros com moldura, como desenhados. O muro comum não a leva, nem a porta secreta que quem joga não conhece:

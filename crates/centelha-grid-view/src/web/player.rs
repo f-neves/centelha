@@ -19,16 +19,19 @@ use web_sys::{
     Element, HtmlCanvasElement, HtmlElement, PointerEvent, ResizeObserver, WheelEvent, Window,
 };
 
+use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
 use crate::num::fixed;
-use crate::orders::{shift_hint, to_shut, use_door};
+use crate::orders::{shift_hint, use_door};
 use crate::pick::Hit;
-use crate::player::{Aim, Draw, STOPPED, Seat, Trip};
+use crate::player::{Draw, STOPPED, Seat, Trip};
 use crate::way;
+
+mod menu;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
@@ -48,8 +51,8 @@ struct Player {
     said_el: Option<Element>,
     /// Virar está armado: o próximo clique no chão diz para onde.
     turning: bool,
-    /// A outra peça clicada com uma peça na luta escolhida: os botões de seguir e ir de encontro valem para ela.
-    target: Option<u32>,
+    /// O menu do que está sob o ponteiro ([`menu`]).
+    menu: Option<MenuBox>,
     /// O Mestre encerrou o combate: nenhum gesto vale.
     closed: bool,
     /// Um gesto está com a mesa.
@@ -123,7 +126,6 @@ pub fn open(seat: Seat, play: Play) {
         orders: Orders::new(&stage, |act| {
             with(|a| match act {
                 Act::Stop(id) => a.stop(id),
-                Act::Shut(wall, hurry) => a.use_door(wall, hurry),
                 Act::Left(to) => a.stage.left_button(to),
                 Act::Focus => a.stage.request(),
             });
@@ -138,7 +140,9 @@ pub fn open(seat: Seat, play: Play) {
         seat_el: by_id(&doc, ids::SEAT),
         said_el: by_id(&doc, ids::SAID),
         turning: false,
-        target: None,
+        menu: MenuBox::mount(&canvas, |act| {
+            with(|a| a.menu_act(act));
+        }),
         closed: false,
         waiting: false,
         walk: None,
@@ -225,7 +229,7 @@ pub fn closed(closed: bool) {
         }
         a.closed = closed;
         a.turning = false;
-        a.target = None;
+        a.close_menu();
         if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
             let _ = e.toggle_attribute_with_force("hidden", !closed);
         }
@@ -255,14 +259,21 @@ pub fn net_note(text: Option<&str>) {
     }
 }
 
+fn client(e: &PointerEvent) -> (f64, f64) {
+    (f64::from(e.client_x()), f64::from(e.client_y()))
+}
+
 fn wire(canvas: &HtmlCanvasElement) {
     let target: &web_sys::EventTarget = canvas.as_ref();
     listen(target, "pointerdown", true, |e: PointerEvent| {
         with(|a| a.stage.pointer_down(&e));
+        long_press(&e, |id, at| {
+            with(|a| a.long_press(id, at));
+        });
     });
     listen(target, "pointermove", true, |e: PointerEvent| {
         with(|a| {
-            if !a.stage.drag_to(&e) {
+            if !a.stage.drag_to(&e) && !a.menu_open() {
                 let at = (&e).into();
                 let hit = a.under(at);
                 a.stage.point_at(at, hit);
@@ -276,7 +287,11 @@ fn wire(canvas: &HtmlCanvasElement) {
         with(|a| a.stage.drop_drag());
     });
     listen(target, "pointerleave", true, |e: PointerEvent| {
-        with(|a| a.stage.pointer_left(&e));
+        with(|a| {
+            if !a.menu_open() {
+                a.stage.pointer_left(&e);
+            }
+        });
     });
     listen(target, "wheel", false, |e: WheelEvent| {
         e.prevent_default();
@@ -320,8 +335,6 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
         a.stage.way().clear();
         a.cancel();
     });
-    click(ids::FOLLOW, |a| a.aim(Aim::Follow));
-    click(ids::APPROACH, |a| a.aim(Aim::Approach));
     listen(
         win.as_ref(),
         "keydown",
@@ -417,7 +430,9 @@ impl Player {
             self.stage.wall = None;
         }
         self.seat = draw.seat;
-        self.target = self.target.filter(|n| ids.contains(n));
+        if let Some(m) = &mut self.menu {
+            m.outdate();
+        }
         self.turning &= scene.selected.is_some();
         self.stage.route_dirty = true;
         self.stage.replace(scene, ids, walks, walls);
@@ -466,24 +481,29 @@ impl Player {
         self.stage.request();
     }
 
-    /// Solta o que está armado, o alvo, o último ponto de passagem, ou a peça, nesta ordem. Diz se havia o que soltar.
+    /// Fecha o menu, ou solta o que está armado, o último ponto de passagem, ou a peça, nesta ordem. Diz se havia o que soltar.
     fn cancel(&mut self) -> bool {
+        if self.close_menu() {
+            return true;
+        }
         let mut had = true;
         if self.turning {
             self.turning = false;
-        } else if self.target.take().is_none() && !self.stage.way().back() {
+        } else if !self.stage.way().back() {
             had = self.stage.scene.selected.take().is_some();
         }
         self.changed();
         had
     }
 
-    /// O clique: na peça, no chão ou numa porta. O da direita e o de fora do tabuleiro soltam.
+    /// O clique: na peça, no chão ou numa porta. O da direita abre o menu; onde não há, ele solta, como o de fora do tabuleiro.
     fn pointer_up(&mut self, e: &PointerEvent) {
         match self.stage.clicked(e) {
             Some(0) => {}
             Some(2) => {
-                self.cancel();
+                if !self.menu_at(client(e)) {
+                    self.cancel();
+                }
                 return;
             }
             _ => return,
@@ -493,7 +513,7 @@ impl Player {
                 self.cancel();
             }
             Some(Hit::Piece(i)) => {
-                self.pick(i);
+                self.pick(i, client(e));
                 // no toque não há Shift
                 if e.pointer_type() != "touch" {
                     self.tell_how();
@@ -577,13 +597,16 @@ impl Player {
 
     /// A tecla com o foco no tabuleiro.
     fn key(&mut self, e: &web_sys::KeyboardEvent) {
+        if asks_menu(e) {
+            e.prevent_default();
+            return self.menu_by_key();
+        }
         match self.stage.key(e) {
             Some(Key::Click(at)) => self.floor_click(at, e.shift_key()),
             Some(Key::Next(on)) => {
                 let seat = &self.seat;
                 if let Some(i) = self.stage.next_piece(on, |id| seat.is_mine(id)) {
                     self.stage.scene.selected = Some(i);
-                    self.target = None;
                     self.tell_how();
                     self.changed();
                 }
@@ -599,7 +622,7 @@ impl Player {
         }
     }
 
-    /// O clique na porta do muro `wall`, ou num botão de fechar dela.
+    /// O clique na porta do muro `wall`.
     fn use_door(&mut self, wall: usize, hurry: bool) {
         let intent = self.mine().and_then(|id| self.door(id, wall, hurry));
         if let Some(i) = intent
@@ -629,19 +652,17 @@ impl Player {
         order().or_else(|| self.seat.door(id, wall))
     }
 
-    /// O clique na peça `i` da cena: com uma peça de quem olha na luta, a outra vira alvo; senão, a escolhe ou solta.
-    fn pick(&mut self, i: usize) {
+    /// O clique na peça `i` da cena, em `at` da janela: com uma peça de quem olha na luta, a de outro abre o menu; senão, a
+    /// escolhe ou solta.
+    fn pick(&mut self, i: usize, at: (f64, f64)) {
         let clicked = self.stage.ids.get(i).copied();
         let chosen = self.stage.selected_id();
-        self.target = match (self.mine().filter(|&id| self.seat.fights(id)), clicked) {
-            (Some(_), Some(other)) if chosen != clicked && !self.seat.is_mine(other) => {
-                (self.target != Some(other)).then_some(other)
-            }
-            _ => {
-                self.stage.scene.selected = (chosen != clicked).then_some(i);
-                None
-            }
-        };
+        let fighting = self.mine().is_some_and(|id| self.seat.fights(id));
+        let other = clicked.is_some_and(|id| !self.seat.is_mine(id));
+        if fighting && other && chosen != clicked && self.menu_at(at) {
+            return;
+        }
+        self.stage.scene.selected = (chosen != clicked).then_some(i);
         self.changed();
     }
 
@@ -656,17 +677,6 @@ impl Player {
         };
         self.say(Some(why));
         true
-    }
-
-    fn aim(&mut self, how: Aim) {
-        if self.busy() {
-            return;
-        }
-        let intent = self
-            .mine()
-            .zip(self.target.take())
-            .and_then(|(id, target)| self.seat.aim(id, target, how));
-        self.send(intent);
     }
 
     /// O botão de parar da peça `id`.
@@ -793,10 +803,6 @@ impl Player {
             .show(crate::orders::known(all, seat.board(), seat.map(), &|id| {
                 seat.is_mine(id)
             }));
-        let doors = self
-            .mine()
-            .map(|id| to_shut(self.seat.board(), self.seat.map(), id));
-        self.orders.show_doors(&doors.unwrap_or_default());
         let write = |el: &Option<Element>, text: &str| {
             if let Some(e) = el {
                 e.set_text_content(Some(text));
@@ -817,14 +823,7 @@ impl Player {
             &self.selected_el,
             &chosen.map_or_else(
                 || "Nenhuma peça escolhida.".to_owned(),
-                |id| match self.target {
-                    Some(t) => format!(
-                        "Escolhida: {}. Alvo: {}.",
-                        self.seat.label(id),
-                        self.seat.label(t)
-                    ),
-                    None => format!("Escolhida: {}.{way}", self.seat.label(id)),
-                },
+                |id| format!("Escolhida: {}.{way}", self.seat.label(id)),
             ),
         );
         self.refresh_buttons();
@@ -855,8 +854,6 @@ impl Player {
         };
         hide(ids::TURN, self.mine().is_none());
         hide(ids::RELEASE, self.stage.scene.selected.is_none());
-        hide(ids::FOLLOW, self.target.is_none());
-        hide(ids::APPROACH, self.target.is_none());
         if let Some(e) = by_id(&doc, ids::TURN) {
             let _ = e.set_attribute("aria-pressed", if self.turning { "true" } else { "false" });
         }
@@ -903,7 +900,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"alvo\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"destaque\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"destaque\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -924,8 +921,6 @@ impl Player {
             self.stage.goal.is_some(),
             self.stage
                 .wall
-                .map_or_else(|| "null".to_owned(), |v| v.to_string()),
-            self.target
                 .map_or_else(|| "null".to_owned(), |v| v.to_string()),
             self.orders.pieces(),
             self.stage.preview.as_ref().map_or_else(
