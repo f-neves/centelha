@@ -682,6 +682,30 @@ O endereço do `.js` e do `.wasm` das duas páginas leva `?v=` com o resumo do c
 
 **Prova:** `player` abre as 48 vistas da partida das fixtures; a P2 (`tools/site/p2-mesa-jogador.mjs`) tem 12 entradas, com o canal e o banco de mentira, e o canário na página, no console e no armazenamento do navegador.
 
+## O banco do site: limites da criação e admins (supabase/)
+
+As duas migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/site.sh`, que o `rodar.sh` chama.
+
+**Os limites da criação** (`migracoes/mesa-limites.sql`, com volta e confere): a coluna `mesas.limites_criacao`, `jsonb`. Nula ou `{}` é sem limite; senão, um objeto com `atributo`, `habilidade` e `centelha`, todos opcionais, inteiros de 0 a 12. A chave que falta é sem limite, e 0 é limite.
+
+- O banco recusa o resto (`null` dentro do objeto, `"4"`, `4.0`, chave desconhecida): 400 `23514`, com `mesas_limites_criacao_check` na mensagem.
+- Lê e grava quem já lê e grava o `xp_inicial`: lê quem é da mesa, grava o Mestre. O `update` de quem não é Mestre não dá erro, e muda zero linhas: peça a linha de volta e trate a lista vazia como recusa.
+- O banco não confere a ficha contra o limite: quem avisa é a tela.
+- Antes da migração, ler a coluna pelo nome dá 400 `42703`, e gravar, 400 `PGRST204`.
+
+**Promover e tirar admin** (`migracoes/admin-promover.sql`, com volta e confere): `rpc/admin_definir_admin` com `{"p_uid", "p_admin"}`. Devolve `true` se mudou e `false` se já era assim. A tabela `admins` segue sem política de escrita: só esta função a muda, e o SQL do dono do banco.
+
+| `message` | `code` | HTTP | quando |
+|---|---|---|---|
+| `sem_permissao` | `42501` | 403 | quem pede não é admin, ou deixou de ser enquanto esperava. Sem sessão é 401, com a mensagem do Postgres |
+| `ultimo_admin` | `PT409` | 409 | tirar o único admin, que só pode ser quem pede |
+| `a_si_mesmo` | `PT409` | 409 | tirar-se, havendo outros |
+| `conta_inexistente` | `PT404` | 404 | não há conta com esse id |
+| `pedido_invalido` | `22023` | 400 | um dos dois é nulo. Se a chave falta, é 404 `PGRST202`, como antes da migração |
+
+- Uma mudança por vez, com trava em `admins`: dois admins que se tiram ao mesmo tempo não zeram a lista.
+- O histórico é a tabela `admin_mudancas` (`id`, `feito_por`, `conta`, `virou_admin`, `em`), que só admin lê e ninguém escreve. Só guarda mudança de verdade, e a linha fica quando a conta se apaga.
+
 ## O banco da mesa (supabase/)
 
 **Faz:** as tabelas, as funções e as políticas do Postgres para o combate do Grid (ADR 0017), em `supabase/migracoes/grid-mesa.sql` (com `grid-mesa-volta.sql` e `grid-mesa-confere.sql`). Só acréscimos: nenhuma tabela, coluna, política, função ou concessão do site atual é alterada; o arquivo só lê `mesas`, `mesa_membros` e `personagens`. Idempotente, numa transação.
