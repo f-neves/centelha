@@ -2646,6 +2646,17 @@ fn through_the_window(map_json: &str) -> BTreeMap<String, String> {
     let complete = Intent::Complete { piece: 1 };
     let done = s.intent("completar", "mestre", &complete, None);
     assert_eq!(windows(&done), r#"[[1,4,"passou"]]"#);
+    // o que o grupo vê, com a peça livre ao lado da janela aberta: a prova da página do jogador abre daqui
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+    assert_eq!(json(&reply)["vista"]["pecas"][0]["fase"], "livre");
+    s.record(
+        "vista-do-grupo",
+        format!(
+            r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
     set_apart(s, "cenario-janela/")
 }
 

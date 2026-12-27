@@ -6,7 +6,7 @@
 //! `mesa-intencao`, e os eventos de outras telas pelo canal do combate, com o pulso de 30 s se o canal não abre.
 //! O pacote de prova abre também os combates de teste, com o servidor de mentira.
 
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
 use centelha_grid::clock::Mode;
@@ -14,9 +14,10 @@ use centelha_grid_view::mesa::{Batch, Fed, Table, is_uuid};
 use centelha_grid_view::unread::Unread;
 use centelha_grid_view::web::mesa as screen;
 use centelha_mesa_rede::browser::{
-    BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Wire, meta, now_ms,
+    BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Told, Wire, meta, now_ms,
 };
-use centelha_mesa_rede::channel::Input;
+use centelha_mesa_rede::channel::{Check, Input};
+use centelha_mesa_rede::session::NO_CONNECTION;
 use centelha_supabase::FetchTransport;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -79,6 +80,7 @@ async fn start_real() {
         remote: Rc::new(remote),
         catcher: Catcher::new(),
         offline: Cell::new(false),
+        told: OnceCell::new(),
     });
     let unsure = {
         let host = Rc::clone(&host);
@@ -138,6 +140,8 @@ struct Master {
     catcher: Catcher,
     /// A última conferência não chegou ao servidor (o registro diz uma vez só).
     offline: Cell<bool>,
+    /// O canal, que quer saber como cada conferência acabou.
+    told: OnceCell<Told>,
 }
 
 impl Host for Master {
@@ -148,8 +152,17 @@ impl Host for Master {
     /// Confere a tela com o servidor (os eventos depois do último que a tela conhece).
     fn catch_up(self: Rc<Self>) {
         spawn_local(async move {
+            // a que se junta à que corre não sabe como ela acaba: quem conta é a primeira
+            let joined = self.catcher.running();
             let out = self.catcher.run(&*self.remote, &ScreenSink).await;
+            if joined {
+                return;
+            }
             screen::closed(self.remote.closed());
+            let how = match &out {
+                Outcome::Offline(why) if why == NO_CONNECTION => Check::Lost,
+                _ => Check::Answered,
+            };
             match out {
                 Outcome::Offline(why) => {
                     if !self.offline.replace(true) {
@@ -167,7 +180,18 @@ impl Host for Master {
                 // o aviso da página antiga já está na tela
                 Outcome::Busy | Outcome::Old => {}
             }
+            if let Some(told) = self.told.get() {
+                told(how);
+            }
         });
+    }
+
+    fn checking(&self) -> bool {
+        self.catcher.running()
+    }
+
+    fn on_checked(&self, told: Told) {
+        let _ = self.told.set(told);
     }
 
     /// O encerrar e o reabrir: o canal avisa, e quem diz é o banco.

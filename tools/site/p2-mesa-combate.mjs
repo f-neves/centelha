@@ -51,6 +51,7 @@
 //   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
 //   gaveta          a da tela cheia, com os painéis da página: ver a `checkDrawer` do `p2-tela-cheia.mjs`;
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
+//   janela          o `p2-passar-pela-janela.mjs`, no mesmo nível: um clique no menu, e a ordem de passar;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
 //                   recusado; Esc larga a peça onde estava; e, desligado, arrastar volta a girar a câmera.
@@ -160,6 +161,7 @@ import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
+import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
 
 //
@@ -182,7 +184,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -1044,6 +1046,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openStep(30);
     if (!page) return '';
     return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, clicked: async () => JSON.parse((await ev(page, STATE)).intencoes.at(-1) ?? 'null')?.muro, problem });
+  }
+
+  if (viewer === 'janela') {
+    const page = await openStep(14);
+    if (!page) return '';
+    for (const i of [{ v: 1, tipo: 'porta', peca: null, muro: 4, acao: 'abrir' }, { v: 1, tipo: 'reposicionar', peca: 1, destino: [450, 850] }]) {
+      await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(i))})`);
+      await settle(page);
+    }
+    const sent = async () => (await ev(page, STATE)).intencoes.map((t) => JSON.parse(t));
+    return checkWindow({ page, kit: masterGestures({ problem }), me: 1, wall: 4, sent, how: 'nível', name: 'mestre', problem });
   }
 
   if (viewer === 'menu') {
@@ -2090,12 +2103,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, STATE)).armado !== 'porta') problem('o botão "Porta pelo Mestre" não armou o clique');
     await away(page);
     h = await hover(page, door);
-    if (h.previa?.texto !== 'Clique para abrir a janela: deixa ver, não deixa passar') problem(`a janela pelo Mestre: ${JSON.stringify(h.previa)}`);
+    if (h.previa?.texto !== 'Clique para abrir a janela: deixa ver e, pelo menu, passar') problem(`a janela pelo Mestre: ${JSON.stringify(h.previa)}`);
     await tap(page, door);
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).peca !== null || !s.portas.find((d) => d.muro === 4)?.aberta || s.armado !== null || s.escolhida !== 1) problem(`a janela aberta pelo Mestre: ${s.intencoes.at(-1)}, ${JSON.stringify(s.portas)}, armado ${s.armado}, escolhida ${s.escolhida}`);
-    if (s.registro.at(-1) !== 'Janela aberta: deixa ver, não deixa passar.') problem(`a janela no registro: ${s.registro.at(-1)}`);
+    if (s.registro.at(-1) !== 'Janela aberta: deixa ver e, pelo menu, passar.') problem(`a janela no registro: ${s.registro.at(-1)}`);
     // a ordem dada aparece na peça, e o botão dela a cancela
     r = await ruler(1, -120);
     if (!r) return '';

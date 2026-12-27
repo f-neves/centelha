@@ -10,8 +10,8 @@ use centelha_grid::board::wire::{
     batch_to_json, event_from_json, event_to_json, intent_from_json, refusal_code, view_to_json,
 };
 use centelha_grid::board::{
-    ApplyError, Board, Bump, Event, EventKind, Intent, Owner, Piece, Role, Through, TickMore,
-    apply, undo, validate,
+    ApplyError, Board, Bump, Event, EventKind, Intent, Landing, Owner, Piece, Role, Through,
+    TickMore, apply, preview, reaches_door, reaches_window, undo, validate, window_ahead,
 };
 use centelha_grid::clock::Mode;
 use centelha_grid::door::{DoorAction, DoorUse};
@@ -910,4 +910,68 @@ proptest! {
             }
         }
     }
+}
+
+/// O que há do outro lado: o nível, a queda com a altura, ou por que não se passa. Para quem joga, só o chão que um olho do
+/// grupo vê agora: se é o da peça que passa ou o de outra, não importa.
+#[test]
+fn what_lies_beyond() {
+    let at = p(450, 450);
+    let ahead = |map: &Map, more: &[(u32, Piece)], from: Point, wall: usize| {
+        let bodies = [&[(1, piece(450, 450, ME))], more].concat();
+        let s = Scene::new(map.clone(), &bodies);
+        let view = project(&s.w.board, map, Audience::Players, None);
+        let players = map.for_players();
+        let code = |r: Result<Landing, _>| r.map_err(|why| refusal_code(&why).to_string());
+        (
+            code(window_ahead(&s.w.board, map, (1, from), wall)),
+            code(preview::window_ahead(&view, &players, (1, from), wall)),
+        )
+    };
+    let (level, fall) = (Ok(Landing::Level), Ok(Landing::Falls(300)));
+    let same = |r: Result<Landing, String>| (r.clone(), r);
+    let no = |code: &str| same(Err(code.to_string()));
+    assert_eq!(ahead(&plain(), &[], at, OPEN), same(level.clone()));
+    // a fechada também: a conta não lê o estado dela
+    assert_eq!(ahead(&plain(), &[], p(450, 650), SHUT).0, level);
+    let deep = map_with(&beyond(-300), "", "");
+    assert_eq!(
+        ahead(&deep, &[], at, OPEN),
+        (fall.clone(), Ok(Landing::Unseen))
+    );
+    let friend = [(2, piece(700, 450, Owner::Player(8)))];
+    assert_eq!(ahead(&deep, &friend, at, OPEN), same(fall.clone()));
+    // a do Mestre que está lá embaixo não é olho do grupo
+    let foe = [(2, piece(700, 450, Owner::Master))];
+    assert_eq!(ahead(&deep, &foe, at, OPEN).1, Ok(Landing::Unseen));
+    // a subida que o grupo não vê também não se diz
+    let high = map_with(&beyond(150), "", "");
+    let (master, player) = ahead(&high, &[], at, OPEN);
+    assert_eq!(master, Err("subida".to_owned()));
+    assert!([Err("subida".to_owned()), Ok(Landing::Unseen)].contains(&player));
+    // o que o lado de cá e os muros dizem vem antes, com queda ou sem
+    let sill = map_with(&beyond(-300), r#", "base": 120"#, "");
+    assert_eq!(ahead(&sill, &[], at, OPEN), no("porta_alta_demais"));
+    assert_eq!(ahead(&deep, &[], p(300, 450), OPEN), no("nao_alcanca"));
+    assert_eq!(ahead(&deep, &[], at, 0), no("porta_nao_e_abertura"));
+}
+
+/// A porta e a janela têm cada uma a sua pergunta de alcance.
+#[test]
+fn the_reach_of_the_window() {
+    let map = plain();
+    let s = Scene::new(map.clone(), &[(1, piece(450, 450, ME))]);
+    let b = &s.w.board;
+    let window = |at, wall| reaches_window(b, &map, (1, at), wall);
+    assert!(window(p(450, 450), OPEN) && window(p(450, 650), SHUT));
+    assert!(!window(p(350, 450), OPEN) && !window(p(450, 450), 0) && !window(p(450, 450), 99));
+    assert!(!reaches_window(b, &map, (9, p(450, 450)), OPEN));
+    assert!(!reaches_door(b, &map, (1, p(450, 450)), OPEN));
+    // a porta ao lado se alcança como porta, e não como janela
+    let door = r#", {"de": [420, 540], "ate": [480, 540], "espessura": 10, "tipo": "porta", "estado": "aberta", "secreta": false, "quem_abre": "todos"}"#;
+    let map = map_with("", "", door);
+    let s = Scene::new(map.clone(), &[(1, piece(450, 450, ME))]);
+    let b = &s.w.board;
+    assert!(reaches_door(b, &map, (1, p(450, 450)), 5));
+    assert!(!reaches_window(b, &map, (1, p(450, 450)), 5));
 }
