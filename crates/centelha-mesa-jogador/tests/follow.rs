@@ -185,6 +185,28 @@ fn what_the_channel_says_during_the_request_makes_the_answer_old() {
     assert_eq!(hash(&f), hash_of("45"));
 }
 
+/// A mesa confirma o gesto com uma pergunta no ar: a resposta dela pode ser de antes dele, e não diz que a peça parou.
+#[test]
+fn a_check_that_left_before_the_gesture_was_confirmed_does_not_answer_it() {
+    let (f, s) = follow("44");
+    let f = Rc::new(f);
+    f.gesture(false);
+    answer(&s, &[ok(&page(&[]))]);
+    let host = Rc::clone(&f);
+    *s.meanwhile.borrow_mut() = Some(Box::new(move || host.gesture(true)));
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(!f.answers_gesture());
+    // a que sai depois responde
+    answer(&s, &[ok(&page(&[batch("45", 13)]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(f.answers_gesture());
+    // sem gesto confirmado, nenhuma responde
+    f.gesture(false);
+    answer(&s, &[ok(&page(&[]))]);
+    assert_eq!(catch_up(&f), Outcome::Fine);
+    assert!(!f.answers_gesture());
+}
+
 /// A rede cai com a conferência no ar, e no meio dela o canal pediu outra: a tela pergunta de novo, sem esperar o pulso.
 #[test]
 fn a_request_in_the_middle_of_a_failed_check_is_answered() {

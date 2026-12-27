@@ -358,7 +358,9 @@ impl Mesa {
         if let Some(b) = &n.open_btn {
             write(
                 Some(b),
-                if chosen.is_some() && !saved.is_empty() {
+                if chosen.is_some() && text != saved {
+                    "Nome e anotação (por gravar)"
+                } else if chosen.is_some() && !saved.is_empty() {
                     "Nome e anotação (tem)"
                 } else {
                     "Nome e anotação"
