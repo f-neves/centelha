@@ -191,6 +191,8 @@ struct Mesa {
     lines: Vec<Line>,
     /// Quantas linhas já estão na página.
     drawn: usize,
+    /// As portas em destaque são as do botão sob o ponteiro, e saem com ele.
+    hinted: bool,
     notes: Notes,
     acts: Acts,
     places: Places,
@@ -207,6 +209,9 @@ struct Mesa {
     /// O hash da última resposta não bateu com o estado da tela.
     out_of_step: bool,
 }
+
+/// O que um botão mandaria agora.
+type Next = fn(&Table) -> Option<Intent>;
 
 /// A peça que anda na tela assim que a intenção sai: o índice, de onde sai e aonde chega (em cm).
 type Walked = (usize, (i32, i32), (i32, i32));
@@ -404,6 +409,7 @@ fn open(
         requests: Vec::new(),
         lines: Vec::new(),
         drawn: 0,
+        hinted: false,
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
         places: Places::default(),
@@ -559,6 +565,29 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::TICK, |a| {
         a.send(close_tick_intent(), None);
     });
+    // o que o botão vai desfazer ou refazer fala de uma porta: ela se destaca enquanto o ponteiro ou o foco está nele
+    let buttons: [(&str, Next); 2] = [(ids::UNDO, Table::undo_next), (ids::REDO, Table::redo_next)];
+    for (id, next) in buttons {
+        for (event, on) in [
+            ("pointerenter", true),
+            ("focus", true),
+            ("pointerleave", false),
+            ("blur", false),
+        ] {
+            if let Some(b) = by_id(doc, id) {
+                listen(b.as_ref(), event, true, move |_: web_sys::Event| {
+                    with(|a| {
+                        if on || a.hinted {
+                            let ask = next(&a.table).filter(|_| on);
+                            let doors = ask.map(|i| a.table.doors_of(&i));
+                            a.show_doors_told(doors.unwrap_or_default());
+                            a.hinted = on;
+                        }
+                    });
+                });
+            }
+        }
+    }
     click(doc, ids::UNDO, |a| {
         if let Some(i) = a.table.undo_next() {
             a.send(i, None);
@@ -727,7 +756,8 @@ impl Mesa {
             (Some(Armed::Place), Some(g)) => self.trial(g),
             (Some(Armed::Reposition), Some(g)) => {
                 self.stage.selected_id().zip(snap(g)).map(|(id, to)| {
-                    m::preview_text(&self.table.preview(&reposition_intent(id, to)))
+                    self.table
+                        .preview_text(&self.table.preview(&reposition_intent(id, to)))
                 })
             }
             _ => match (&self.stage.route, self.stage.selected_id()) {
@@ -781,6 +811,7 @@ impl Mesa {
             text: text.clone(),
         });
         self.mark(Vec::new());
+        self.show_doors_told(Vec::new());
         // a peça só vai ao destino com a intenção já saída: barrada aqui, ela fica onde o motor a tem
         if let Some((i, _, to)) = moved {
             self.stage.put(i, to);
@@ -910,17 +941,32 @@ impl Mesa {
                     self.notice(n, &mut marks);
                 }
                 // depois das consequências: o "por causa disso" delas fala do Tick
+                let mut doors = Vec::new();
                 for e in &fresh {
-                    let going = m::going_lines(&e.kind);
+                    let going = self.table.going_lines(&e.kind);
                     self.lines.extend(going.into_iter().map(Line::from));
-                    let doors = m::door_lines(&e.kind);
-                    self.lines.extend(doors.into_iter().map(Line::from));
-                    for (text, piece) in m::door_notices(&e.kind) {
+                    let lines = self.table.door_lines(&e.kind);
+                    self.lines.extend(lines.into_iter().map(Line::from));
+                    for text in self.table.held_lines(e.seq) {
+                        self.lines.push(Line::new(text, LineKind::Notice));
+                    }
+                    // a porta que o próprio clique abriu ou fechou já estava destacada sob o ponteiro
+                    if hash.is_none() || !matches!(e.kind, EventKind::Door { .. }) {
+                        doors.extend(self.table.doors_told(e.seq));
+                    }
+                    for (text, piece) in self.table.door_notices(&e.kind) {
                         self.lines.push(Line::new(text, LineKind::Notice));
                         if !marks.contains(&piece) {
                             marks.push(piece);
                         }
                     }
+                }
+                // o golpe é do Tick que começou agora
+                let closed = |e: &Event| matches!(e.kind, EventKind::TickClosed { .. });
+                if fresh.iter().any(closed)
+                    && let Some(text) = self.table.strike_line()
+                {
+                    self.lines.push(Line::new(text, LineKind::Notice));
                 }
                 if self.out_of_step {
                     self.stick(APART);
@@ -931,6 +977,9 @@ impl Mesa {
                 );
                 if !marks.is_empty() {
                     self.mark(marks);
+                }
+                if !doors.is_empty() {
+                    self.show_doors_told(doors);
                 }
                 Some(fresh.len())
             }
@@ -943,6 +992,15 @@ impl Mesa {
         }
     }
 
+    /// Destaca no mapa as portas de que o registro ou o botão fala, no lugar das de antes.
+    fn show_doors_told(&mut self, doors: Vec<usize>) {
+        self.hinted = false;
+        if self.stage.told != doors {
+            self.stage.told = doors;
+            self.stage.request();
+        }
+    }
+
     /// As linhas dos eventos novos, cada uma com os avisos dela logo depois.
     fn log_rows(&mut self, fresh: &[Event], notices: &mut Vec<m::Notice>, marks: &mut Vec<u32>) {
         for row in self.table.rows(fresh) {
@@ -950,7 +1008,7 @@ impl Mesa {
             let mut text = row.text + note.unwrap_or_default();
             let e = fresh.iter().find(|e| row.seqs.first() == Some(&e.seq));
             let sent = self.acts.sent.as_ref();
-            if let Some(said) = e.and_then(|e| m::declared_line(e, sent?)) {
+            if let Some(said) = e.and_then(|e| m::declared_line(&self.table, e, sent?)) {
                 text = said;
                 self.acts.sent = None;
             }
@@ -1131,6 +1189,7 @@ impl Mesa {
             let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
         }
         let (text, ok) = self.table.redo_preview();
+        let ok = ok && !self.closed;
         if let Some(el) = &self.redo_el {
             el.set_text_content(Some(&text));
         }
@@ -1455,6 +1514,7 @@ impl Mesa {
             self.stage.request();
         } else {
             self.mark(Vec::new());
+            self.show_doors_told(Vec::new());
             self.select(None);
         }
     }
@@ -1516,7 +1576,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1557,6 +1617,7 @@ impl Mesa {
             opt(self.stage.carried().map(|id| id.to_string())),
             opt(self.stage.wall.map(|w| w.to_string())),
             self.stage.lit_json(),
+            list(self.stage.told.iter().map(usize::to_string).collect()),
         )
     }
 }

@@ -17,10 +17,12 @@ use crate::unread::Unread;
 mod act;
 mod keep;
 mod look;
+mod since;
 mod trail;
 
 pub use act::Aim;
 pub use keep::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
+pub use since::STOPPED;
 pub use trail::Trail;
 
 /// O nome de uma peça que o Mestre não nomeou.
@@ -162,6 +164,20 @@ impl Seat {
             .find(|(n, _)| *n == id)
             .map(|(_, n)| combat::shown_name(n))
             .filter(|n| !n.is_empty())
+    }
+
+    /// A peça no meio de uma frase: o nome, com `bare` antes, ou o que ela é para quem olha, com `article` antes ("a sua peça",
+    /// "da sua peça").
+    fn called(&self, id: u32, article: &str, bare: &str) -> String {
+        if let Some(name) = self.name(id) {
+            return format!("{bare}{name}");
+        }
+        match self.piece(id) {
+            Some(p) if self.is_mine(p.piece) => format!("{article}sua peça"),
+            Some(p) if Self::owner(p).is_some() => format!("{bare}uma peça do grupo"),
+            Some(p) if p.ally => format!("{bare}uma peça aliada"),
+            _ => format!("{bare}uma peça sem nome"),
+        }
     }
 
     /// O rótulo da peça ou da marca.

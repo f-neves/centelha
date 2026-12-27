@@ -19,15 +19,13 @@ use std::cell::RefCell;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Going, Intent, Owner, Piece, Refusal, Role, history, replay,
-    restore, starts_after, undo, validate,
+    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, history, replay, restore,
+    starts_after, undo, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
 use centelha_grid::ground::Support;
-use centelha_grid::map::DoorState;
 use centelha_grid::map::Map;
-use centelha_grid::tick::Order;
 use centelha_grid::{Dir, Point};
 
 use crate::combat::{self, capital, comma, ids_of, shown_name};
@@ -43,6 +41,7 @@ mod own;
 mod people;
 pub mod place;
 mod repeat;
+mod say;
 mod tell;
 mod undo;
 
@@ -60,6 +59,7 @@ pub use notes::{
 };
 pub use own::{ALLY_TELLS, Attack, Numbers, OwnPiece, Reach, Source, read_own, roll_initiative};
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
+pub use say::doors_changed;
 
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
 pub const SNAP_CM: i32 = 10;
@@ -98,8 +98,10 @@ pub struct Table {
     people: People,
     /// As peças postas pelo painel ([`own`]): também só para a tela.
     own: Vec<OwnPiece>,
-    /// Os esbarrões do último Tick de que se perguntou ([`links`]).
-    tick_bumps: RefCell<Option<links::TickBumps>>,
+    /// As linhas que saíram de `own` com o pôr desfeito: o nome delas ainda diz o que se desfez e o que se refaz.
+    gone: Vec<OwnPiece>,
+    /// O que se deduz do último Tick de que se perguntou ([`links`]).
+    tick_facts: RefCell<Option<links::TickFacts>>,
 }
 
 impl Table {
@@ -118,7 +120,8 @@ impl Table {
             log,
             people: People::default(),
             own: Vec::new(),
-            tick_bumps: RefCell::new(None),
+            gone: Vec::new(),
+            tick_facts: RefCell::new(None),
         })
     }
 
@@ -274,10 +277,12 @@ impl Table {
             if let EventKind::Placed { piece, .. } = e.kind {
                 self.people.forget(piece);
                 self.forget_own(piece);
+                self.gone.retain(|p| p.piece != piece);
             }
             // o servidor apaga a linha da peça cujo pôr se desfez, e a devolve no refazer: a que a tela tem com o número
             // pode ser de outra, até a lista ser lida de novo
             if let Some(piece) = self.placing_turned(&e.kind) {
+                self.keep_gone(piece);
                 self.forget_own(piece);
             }
         }
@@ -331,12 +336,6 @@ impl Table {
             }
             _ => undo_intent(seq),
         }
-    }
-
-    /// O evento `seq` é um `completada`: os `esbarrou` que vêm com ele são dele, como os do Tick.
-    fn completes(&self, seq: u64) -> bool {
-        self.at(seq)
-            .is_some_and(|(_, e)| matches!(e.kind, EventKind::Completed { .. }))
     }
 
     /// Os eventos que ainda valem, em ordem.
@@ -799,35 +798,6 @@ pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> O
     combat::floor_intent(&table.board, piece, route, jump)
 }
 
-/// A régua do Mestre: o que o motor responderia ao gesto (o `validate`), em texto, e se passa.
-pub fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
-    match r {
-        Err(why) => (capital(&why.to_string()), false),
-        Ok(events) => {
-            let text = events
-                .iter()
-                .enumerate()
-                .map(|(i, e)| match &e.kind {
-                    EventKind::Moved { cost, .. } => {
-                        format!(
-                            "anda {} m de passo",
-                            comma(i64::try_from(*cost).unwrap_or(i64::MAX), 100_000, 2)
-                        )
-                    }
-                    // a ordem que não é o primeiro evento é a de quem perdeu o alvo de vista
-                    EventKind::Ordered { piece, .. } if i > 0 => {
-                        format!("A peça {piece} perde o alvo de vista e vai até a marca.")
-                    }
-                    EventKind::Ordered { .. } => "clique para dar a ordem".to_owned(),
-                    other => event_line(other),
-                })
-                .collect::<Vec<_>>()
-                .join(" ");
-            (capital(&text), true)
-        }
-    }
-}
-
 /// A cena do combate do Mestre: o mapa inteiro, com o rótulo provisório de cada peça.
 pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
     combat::scene_of(table.board(), table.map(), &|id| table.full_label(id), arts)
@@ -852,221 +822,37 @@ pub fn label(id: u32, who: &str, hidden: bool, ally: Option<bool>) -> String {
     t
 }
 
-fn door_word(s: DoorState) -> &'static str {
-    match s {
-        DoorState::Open => "aberta",
-        DoorState::Closed => "fechada",
-    }
-}
-
-/// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
-/// vista. Sem ordem que siga, nenhuma. Do completar, só quem perdeu o alvo.
-pub fn going_lines(k: &EventKind) -> Vec<String> {
-    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
-        return Vec::new();
-    };
-    let mut lines = Vec::new();
-    // no completar, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
-    let tick = matches!(k, EventKind::TickClosed { .. });
-    let ids: Vec<String> = more
-        .going
-        .iter()
-        .filter(|_| tick)
-        .map(|g| g.piece().to_string())
-        .collect();
-    match &ids[..] {
-        [] => {}
-        [one] => lines.push(format!("Segue com a ordem: peça {one}.")),
-        [rest @ .., last] if ids.len() <= GOING_NAMED => lines.push(format!(
-            "Seguem com a ordem: peças {} e {last}.",
-            rest.join(", ")
-        )),
-        _ => lines.push(format!("Seguem com a ordem: {} peças.", ids.len())),
-    }
-    for g in &more.going {
-        if let Going::ToMark { piece, mark } = g {
-            lines.push(format!(
-                "A peça {piece} perdeu o alvo de vista e vai até onde o viu, em ({}, {}).",
-                mark.x(),
-                mark.y()
-            ));
-        }
-    }
-    lines
-}
-
-/// A mudança de uma porta, no registro.
-fn door_line(wall: usize, state: DoorState, revealed: bool) -> String {
-    let shown = if revealed {
-        ", revelada aos jogadores"
-    } else {
-        ""
-    };
-    format!("Porta do muro {wall} {}{shown}.", door_word(state))
-}
-
-/// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, e as que
-/// mudaram.
-pub fn door_lines(k: &EventKind) -> Vec<String> {
-    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
-        return Vec::new();
-    };
-    let users = more
-        .users
-        .iter()
-        .map(|id| format!("A peça {id} chegou à porta: a ação começa no Tick seguinte."));
-    let doors = more
-        .doors
-        .iter()
-        .map(|&(wall, state, revealed)| door_line(wall, state, revealed));
-    users.chain(doors).collect()
-}
-
-/// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
-/// porta depressa, e a peça sobre a qual uma porta se fechou. O que vem depois, quem mestra decide.
-pub fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
-    let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
-        return Vec::new();
-    };
-    let noise = more.noise.iter().map(|&(wall, id)| {
-        let text = format!(
-            "Aviso: a peça {id} fechou depressa a porta do muro {wall}, com barulho. Os jogadores não recebem nada: decida quem ouviu."
-        );
-        (text, id)
-    });
-    let in_gap = more.in_gap.iter().map(|&(wall, id)| {
-        let text = format!(
-            "Aviso: a porta do muro {wall} se fechou com a peça {id} no vão. Os jogadores não recebem nada: decida o que acontece."
-        );
-        (text, id)
-    });
-    noise.chain(in_gap).collect()
-}
-
-/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
-pub fn doors_changed(k: &EventKind) -> bool {
-    match k {
-        EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::Restored { .. } => true,
-        EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
-            !more.doors.is_empty()
-        }
-        _ => false,
-    }
-}
-
-/// Até quantas peças a linha das ordens que seguem diz uma a uma.
-const GOING_NAMED: usize = 12;
-
-/// A linha do registro de um evento.
-pub fn event_line(k: &EventKind) -> String {
-    match k {
-        EventKind::Placed { piece, .. } => format!("Peça {piece} posta."),
-        EventKind::Removed { piece } => format!("Peça {piece} tirada."),
-        EventKind::Moved { piece, cost, .. } => format!(
-            "Peça {piece} andou ({} m de passo).",
-            comma(i64::try_from(*cost).unwrap_or(i64::MAX), 100_000, 2)
-        ),
-        EventKind::Repositioned { piece, to } => {
-            format!("Peça {piece} reposicionada em ({}, {}).", to.x(), to.y())
-        }
-        EventKind::Faced { piece, .. } => format!("Peça {piece} virou."),
-        EventKind::Clock(e) => act::clock_line(e),
-        EventKind::Door {
-            wall,
-            state,
-            revealed,
-        } => door_line(*wall, *state, *revealed),
-        EventKind::Entered { entries } => {
-            let list = entries
-                .iter()
-                .map(|e| format!("peça {} no Tick {}", e.piece, e.entry.tick))
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("Na luta: {list}.")
-        }
-        EventKind::Ordered {
-            piece,
-            order: Order::GoAlong { path, .. },
-        } if path.is_empty() => format!("Peça {piece} parada: não tem mais ordem."),
-        EventKind::Ordered { piece, .. } => format!("Peça {piece} com ordem."),
-        EventKind::TickClosed {
-            tick,
-            positions,
-            refused,
-            ..
-        } => {
-            // só quem saiu do lugar está em `positions`: quem tinha ordem e não andou não aparece aqui
-            let mut t = if positions.is_empty() {
-                format!("Tick {tick} fechado: nenhuma peça andou")
-            } else {
-                format!("Tick {tick} fechado: {} peça(s) andaram", positions.len())
-            };
-            if !refused.is_empty() {
-                t.push_str(&format!(", {} ordem(ns) recusada(s)", refused.len()));
-            }
-            t.push('.');
-            t
-        }
-        EventKind::Completed {
-            piece, to, drops, ..
-        } => {
-            let mut t = match to {
-                Some(at) => format!(
-                    "Peça {piece} completou já o que fazia, e terminou em ({}, {})",
-                    at.x(),
-                    at.y()
-                ),
-                None => format!("Peça {piece} completou já o que fazia"),
-            };
-            for (_, d) in drops {
-                t.push_str(&format!(", com uma queda de {} cm", d.height));
-            }
-            t.push('.');
-            t
-        }
-        EventKind::Reverted { seq } => format!("Desfeito o evento {seq}."),
-        EventKind::Restored { seq } => format!("Refeito o evento {seq}."),
-        EventKind::Hidden { piece, mark } => {
-            if *mark {
-                format!("Peça {piece} escondida, com a marca.")
-            } else {
-                format!("Peça {piece} escondida, sem marca.")
-            }
-        }
-        EventKind::Shown { piece } => format!("Peça {piece} mostrada."),
-        EventKind::Allied {
-            piece,
-            shows_intents,
-        } => {
-            if *shows_intents {
-                format!("Peça {piece} aliada, com as intenções à vista do grupo.")
-            } else {
-                format!("Peça {piece} aliada, sem as intenções.")
-            }
-        }
-        EventKind::Unallied { piece } => format!("Peça {piece} deixou de ser aliada."),
-        EventKind::Bumped { piece, into, pos } => {
-            let (x, y) = (pos.x(), pos.y());
-            match into {
-                Bump::Piece(other) => {
-                    format!("A peça {piece} esbarrou na peça {other} e parou em ({x}, {y}).")
-                }
-                Bump::Wall(wall) => {
-                    format!(
-                        "A peça {piece} esbarrou na porta do muro {wall} e parou em ({x}, {y})."
-                    )
-                }
-            }
-        }
-        EventKind::BumpsOmitted { count } => {
-            format!("Esbarrões deste Tick fora da lista: {count}.")
-        }
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
+    use centelha_grid::board::Bump;
+    use centelha_grid::tick::Order;
+
     use super::*;
+
+    /// As frases sem nome nenhum: a mesa sem peças.
+    fn blank() -> Table {
+        Table::open(&map(), Mode::Pgr, "[]").unwrap()
+    }
+
+    pub(crate) fn event_line(k: &EventKind) -> String {
+        capital(&blank().event_line(k))
+    }
+
+    pub(crate) fn going_lines(k: &EventKind) -> Vec<String> {
+        blank().going_lines(k)
+    }
+
+    pub(crate) fn door_lines(k: &EventKind) -> Vec<String> {
+        blank().door_lines(k)
+    }
+
+    pub(crate) fn door_notices(k: &EventKind) -> Vec<(String, u32)> {
+        blank().door_notices(k)
+    }
+
+    pub(crate) fn preview_text(r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
+        blank().preview_text(r)
+    }
 
     const DIR: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -1443,7 +1229,7 @@ pub(crate) mod tests {
         t.take(&events).unwrap();
         let last = t.last_valid().unwrap();
         assert_eq!(t.undo_next(), Some(undo_intent(last)));
-        let line = |did: &str| format!("{did} o evento {last} e o de antes: a peça 9 ");
+        let line = |did: &str| format!("{did}: a peça 9 ");
         assert_eq!(t.undo_preview(), (line("Desfaz") + "sai do mapa.", true));
         let undone = t.preview(&undo_intent(last)).unwrap();
         t.take(&undone).unwrap();
@@ -1466,7 +1252,7 @@ pub(crate) mod tests {
         // só o esconder desfeito, num histórico de antes desta regra, é a linha de sempre
         assert_eq!(
             t.rows(&undone[..1])[0].text,
-            format!("Desfeito o evento {last}.")
+            "Desfeito: a peça 9 se escondeu, sem marca."
         );
     }
 
@@ -1651,12 +1437,12 @@ pub(crate) mod tests {
         assert_eq!(cols[0].cells.len(), 3);
         assert!(cols[0].cells.iter().all(Option::is_some));
         let all: Vec<String> = t.log().iter().map(|e| event_line(&e.kind)).collect();
-        assert_eq!(all[0], "Porta do muro 2 aberta.");
-        assert_eq!(all[1], "Peça 1 posta.");
-        assert_eq!(all[4], "Peça 1 andou (2,87 m de passo).");
+        assert_eq!(all[0], "Porta aberta.");
+        assert_eq!(all[1], "A peça 1 entrou no mapa.");
+        assert_eq!(all[4], "A peça 1 andou (2,87 m de passo).");
         assert_eq!(
             all[6],
-            "Na luta: peça 1 no Tick 1, peça 2 no Tick 2, peça 3 no Tick 1."
+            "Na luta: a peça 1 no Tick 1, a peça 2 no Tick 2, a peça 3 no Tick 1."
         );
         let ordered = |path: Vec<Point>| {
             event_line(&EventKind::Ordered {
@@ -1668,10 +1454,10 @@ pub(crate) mod tests {
                 },
             })
         };
-        assert_eq!(ordered(vec![]), "Peça 3 parada: não tem mais ordem.");
+        assert_eq!(ordered(vec![]), "A peça 3 parou: não tem mais ordem.");
         assert_eq!(
             ordered(vec![Point::new(300, 200).unwrap()]),
-            "Peça 3 com ordem."
+            "A peça 3 vai andar."
         );
         assert_eq!(
             refusal_line("a peça já está escondida"),
@@ -1690,9 +1476,12 @@ pub(crate) mod tests {
             .filter_map(|n| Table::open(&map(), Mode::Pgr, &log_through(n)).ok())
             .filter_map(|t| t.log().last().map(|e| event_line(&e.kind)))
             .collect();
-        assert!(lines.contains(&"Peça 4 aliada, com as intenções à vista do grupo.".to_owned()));
-        assert!(lines.contains(&"Peça 4 aliada, sem as intenções.".to_owned()));
-        assert!(lines.contains(&"Peça 4 deixou de ser aliada.".to_owned()));
+        assert!(
+            lines
+                .contains(&"A peça 4 se aliou ao grupo, com as intenções à vista dele.".to_owned())
+        );
+        assert!(lines.contains(&"A peça 4 se aliou ao grupo, sem as intenções.".to_owned()));
+        assert!(lines.contains(&"A peça 4 deixou a aliança com o grupo.".to_owned()));
     }
 
     /// O id do pedido que não é UUID volta como a função o devolve (`pedido_invalido`), sem rodar a intenção.
@@ -1855,7 +1644,7 @@ pub(crate) mod tests {
         let what = event_line(&t.log().iter().find(|e| e.seq == seq).unwrap().kind);
         assert_eq!(
             t.undo_preview(),
-            (format!("Desfaz o evento {seq}: {what}"), true)
+            (format!("Desfaz: {}", what.replacen('A', "a", 1)), true)
         );
         // o que foi refeito por fora volta a ser o último que vale, e a tela lê os eventos
         let mut t = Table::open(&map(), Mode::Pgr, &log_through(77)).unwrap();
@@ -1863,8 +1652,8 @@ pub(crate) mod tests {
         t.take(&t.preview(&undo_intent(seq)).unwrap()).unwrap();
         let back = t.preview(&Intent::Restore { seq: seq - 1 }).unwrap();
         assert_eq!(
-            event_line(&back[0].kind),
-            format!("Refeito o evento {}.", seq - 1)
+            capital(&t.event_line(&back[0].kind)),
+            "Refeito: a peça 9 entrou no mapa."
         );
         t.take(&back).unwrap();
         assert_eq!((t.last_valid(), t.board().pieces()), (Some(seq), &hash));
@@ -1875,10 +1664,7 @@ pub(crate) mod tests {
         let seq = t.last_valid().unwrap();
         assert_eq!(
             t.undo_preview(),
-            (
-                format!("Desfaz o evento {seq} e o de antes: a peça 9 sai do mapa."),
-                true
-            )
+            ("Desfaz: a peça 9 sai do mapa.".to_owned(), true)
         );
         let ask = t.undo_ask(seq);
         assert_eq!(ask, undo_intent(seq));
@@ -1915,19 +1701,13 @@ pub(crate) mod tests {
             into: Bump::Piece(5),
             pos: Point::new(310, 450).unwrap(),
         };
-        assert_eq!(
-            event_line(&k),
-            "A peça 2 esbarrou na peça 5 e parou em (310, 450)."
-        );
+        assert_eq!(event_line(&k), "A peça 2 esbarrou na peça 5 e parou.");
         let w = EventKind::Bumped {
             piece: 2,
             into: Bump::Wall(6),
             pos: Point::new(230, 55).unwrap(),
         };
-        assert_eq!(
-            event_line(&w),
-            "A peça 2 esbarrou na porta do muro 6 e parou em (230, 55)."
-        );
+        assert_eq!(event_line(&w), "A peça 2 esbarrou na porta e parou.");
         assert_eq!(
             event_line(&EventKind::BumpsOmitted { count: 237 }),
             "Esbarrões deste Tick fora da lista: 237."

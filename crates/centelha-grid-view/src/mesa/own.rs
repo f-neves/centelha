@@ -199,6 +199,19 @@ impl Table {
         self.own.retain(|p| p.piece != piece);
     }
 
+    /// O pôr da peça se desfez, e a linha dela vai sair: as frases ainda precisam do nome.
+    pub(super) fn keep_gone(&mut self, piece: u32) {
+        if let Some(p) = self.own(piece).cloned() {
+            self.gone.retain(|g| g.piece != piece);
+            self.gone.push(p);
+        }
+    }
+
+    /// A linha da peça cujo pôr se desfez, enquanto o número não é de outra.
+    pub(super) fn gone(&self, piece: u32) -> Option<&OwnPiece> {
+        self.gone.iter().find(|p| p.piece == piece)
+    }
+
     /// A lista do banco chegou, e vale no lugar da que havia.
     pub fn read_own(&mut self, list: Vec<OwnPiece>) {
         self.own = list;

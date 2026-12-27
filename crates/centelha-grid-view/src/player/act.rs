@@ -95,7 +95,7 @@ impl Seat {
             Intent::Order { order, .. } => match order {
                 Order::Follow { target, .. } => format!("Seguir: {}", self.label(*target)),
                 Order::Approach { target, .. } => {
-                    format!("Ir de encontro: {}", self.label(*target))
+                    format!("Ir ao encontro: {}", self.label(*target))
                 }
                 Order::Use { what, path, .. } => {
                     crate::orders::use_text(*what, path, &events).to_owned()

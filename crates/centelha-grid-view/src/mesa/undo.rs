@@ -89,19 +89,9 @@ impl Table {
         let (b, _) = self.undo_block()?;
         if let Some(piece) = b.put {
             let with = with_bumps(b, self);
-            return Some(format!(
-                "Desfaz {}{}: a peça {piece} sai do mapa.",
-                self.block_name(b),
-                with.trim_end_matches('.')
-            ));
+            return Some(format!("Desfaz: {} sai do mapa{with}", self.who(piece)));
         }
-        let what = if self.tick_number(b.cause).is_some() {
-            self.block_name(b)
-        } else {
-            let (text, _) = self.line(b.cause);
-            format!("{}: {}", self.block_name(b), text.trim_end_matches('.'))
-        };
-        Some(format!("Desfaz {what}{}", with_bumps(b, self)))
+        Some(self.block_line("Desfaz", b))
     }
 
     /// A linha do registro do bloco que os `desfeito` do começo de `events` contam, e quantos são. A peça posta escondida
@@ -117,16 +107,17 @@ impl Table {
         let (text, many) = if let Some(piece) = self.put_hidden(first)
             && undone().nth(1) == first.checked_sub(1)
         {
-            let text =
-                format!("Desfeito o evento {first} e o de antes: a peça {piece} saiu do mapa.");
-            (text, 2)
+            (format!("Desfeito: {} saiu do mapa.", self.who(piece)), 2)
         } else {
             let b = self.block(undone())?;
-            let mut text = format!("Desfeito {}{}", self.block_name(b), with_bumps(b, self));
-            if let Some(piece) = b.put {
-                text.truncate(text.trim_end_matches('.').len());
-                text.push_str(&format!(": a peça {piece} saiu do mapa."));
-            }
+            let text = match b.put {
+                Some(piece) => format!(
+                    "Desfeito: {} saiu do mapa{}",
+                    self.who(piece),
+                    with_bumps(b, self)
+                ),
+                None => self.block_line("Desfeito", b),
+            };
             (text, undone().take_while(|&s| s != b.first).count() + 1)
         };
         let row = Row {
@@ -161,18 +152,7 @@ impl Table {
         let Some((b, _)) = self.back_block(&back) else {
             return ("Nada a refazer.".to_owned(), false);
         };
-        let text = if b.put.is_some() || (b.bumps > 0 && self.tick_number(b.cause).is_some()) {
-            self.back_line("Refaz", "volta", b)
-        } else {
-            let what = self.told(b.cause, self.link(b.cause));
-            let what = what.trim_end_matches('.');
-            format!(
-                "Refaz {}: {what}{}",
-                self.block_name(b),
-                with_bumps(b, self)
-            )
-        };
-        (text, true)
+        (self.back_line("Refaz", "volta", b), true)
     }
 
     /// A linha do registro do gesto que os `restaurado` do começo de `events` contam, e quantos são. Nada, se é um só.
@@ -223,14 +203,12 @@ impl Table {
     }
 
     fn back_line(&self, did: &str, comes: &str, b: Block) -> String {
-        let name = self.block_name(b);
-        let with = with_bumps(b, self);
         match b.put {
-            Some(piece) => format!(
-                "{did} {name}{}: a peça {piece} {comes} ao mapa.",
-                with.trim_end_matches('.')
-            ),
-            None => format!("{did} {name}{with}"),
+            Some(piece) => {
+                let with = with_bumps(b, self);
+                format!("{did}: {} {comes} ao mapa{with}", self.who(piece))
+            }
+            None => self.block_line(did, b),
         }
     }
 
@@ -242,18 +220,25 @@ impl Table {
         }
     }
 
-    fn block_name(&self, b: Block) -> String {
-        self.tick_number(b.cause).map_or_else(
+    /// "Desfeito o Tick 2", ou "Desfeito: Lobo virou", sem o ponto.
+    pub(super) fn turned(&self, did: &str, seq: u64) -> String {
+        self.tick_number(seq).map_or_else(
             || {
-                let pair = if b.first == b.cause {
-                    ""
-                } else {
-                    " e o de antes"
-                };
-                format!("o evento {}{pair}", b.cause)
+                let what = self.told(seq, self.link(seq));
+                format!("{did}: {}", what.trim_end_matches('.'))
             },
-            |t| format!("o Tick {t}"),
+            |t| format!("{did} o Tick {t}"),
         )
+    }
+
+    fn block_line(&self, did: &str, b: Block) -> String {
+        let pair = if b.first == b.cause {
+            ""
+        } else {
+            ", com a ordem de parar que veio junto"
+        };
+        let what = self.turned(did, b.cause);
+        format!("{what}{pair}{}", with_bumps(b, self))
     }
 }
 
@@ -266,14 +251,16 @@ fn restored(events: &[Event]) -> Vec<u64> {
     events.iter().map_while(seq).collect()
 }
 
-/// ", com os 5 esbarrões dele." Só são "dele" os do próprio Tick, ou do próprio completar. Sem nenhum, só o ponto.
+/// ", com os 5 esbarrões dele." Só são "dele" os do próprio Tick, e só vêm "junto" os do completar. Sem nenhum, só o ponto.
 fn with_bumps(b: Block, t: &Table) -> String {
-    let own = b.own && (t.tick_number(b.cause).is_some() || t.completes(b.cause));
-    match (b.bumps, own) {
-        (0, _) => ".".to_owned(),
-        (1, true) => ", com o esbarrão dele.".to_owned(),
-        (1, false) => ", com o esbarrão que veio depois.".to_owned(),
-        (n, true) => format!(", com os {n} esbarrões dele."),
-        (n, false) => format!(", com os {n} esbarrões que vieram depois."),
+    let (one, many) = match (b.own, t.tick_number(b.cause)) {
+        (true, Some(_)) => ("dele", "dele"),
+        (true, None) => ("que veio junto", "que vieram junto"),
+        (false, _) => ("que veio depois", "que vieram depois"),
+    };
+    match b.bumps {
+        0 => ".".to_owned(),
+        1 => format!(", com o esbarrão {one}."),
+        n => format!(", com os {n} esbarrões {many}."),
     }
 }

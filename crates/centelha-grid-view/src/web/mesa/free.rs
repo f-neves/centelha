@@ -5,7 +5,7 @@
 use web_sys::PointerEvent;
 
 use super::{Mesa, by_id, ids};
-use crate::mesa::{free_move, preview_text};
+use crate::mesa::free_move;
 use crate::pick::Hit;
 use centelha_grid::Point;
 
@@ -83,7 +83,7 @@ impl Mesa {
     pub(super) fn free_trial(&mut self, id: u32, at: Point) -> Option<(String, bool)> {
         let radius = self.table.piece(id)?.radius;
         let i = free_move(&self.table, id, at)?;
-        let said = preview_text(&self.table.preview(&i));
+        let said = self.table.preview_text(&self.table.preview(&i));
         self.stage.base = crate::mesa::snap(at).map(|to| (to, radius, said.1));
         Some(said)
     }
