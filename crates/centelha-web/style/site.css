@@ -3680,6 +3680,15 @@ article.wide:has(.grid-jogo) { max-width: none; }
 .grid-rotulo { position: absolute; left: 0; top: 0; padding: .1rem .45rem; border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .9rem; white-space: nowrap; translate: -50% -100%; will-change: transform; }
 .grid-rotulo::after { content: attr(data-nome); }
 .grid-rotulo[hidden], .grid-erro[hidden] { display: none; }
+/* O nome em cima de cada peça sem ilustração. A escolhida tem a borda dourada; a escondida, só na tela do Mestre, a
+   tracejada e o círculo cortado. O risco liga à peça o nome que subiu para caber. */
+.grid-nome { border: 1px solid transparent; font-size: .82rem; }
+.grid-escolhida { border-color: var(--gold); }
+.grid-nome[data-oculta] { border: 1px dashed #d9b8ff; }
+.grid-escolhida[data-oculta] { border-color: var(--gold); }
+.grid-nome[data-oculta]::before { content: ""; display: inline-block; width: .75em; height: .75em; margin-right: .35em; vertical-align: -.05em; border: 1.5px solid currentColor; border-radius: 50%; background: linear-gradient(45deg, transparent 43%, currentColor 43% 57%, transparent 57%); }
+.grid-riscos { position: absolute; inset: 0; width: 100%; height: 100%; }
+.grid-riscos path { fill: none; stroke: #f3ead4; stroke-width: 1; }
 /* A régua fica abaixo do ponto de chegada (ou do pé da peça apontada); em vermelho quando não vira ordem. */
 /* A faixa de voo (G011) fica acima do nome, menor e em âmbar. */
 .grid-faixa { translate: -50% -210%; font-size: .78rem; border: 1px solid rgba(240, 190, 90, .7); }

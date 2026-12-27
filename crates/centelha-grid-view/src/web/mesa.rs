@@ -43,6 +43,7 @@ use crate::mesa::{
     door_intent, floor_intent, hide_intent, intent_text, remove_intent, reposition_intent,
     show_intent, snap, unally_intent,
 };
+use crate::names::Tags;
 use crate::num::fixed;
 use crate::orders::{Aim, shift_hint, to_shut, use_door};
 use crate::pick::Hit;
@@ -166,6 +167,8 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
 
 struct Mesa {
     stage: Stage,
+    /// O número das peças de nome igual.
+    tags: Tags,
     orders: Orders,
     log_el: Option<Element>,
     fita_el: Option<Element>,
@@ -376,7 +379,8 @@ fn open(
     };
     let (arts, weapons) = page_data(doc);
     let arts_list: Vec<Art> = arts.iter().map(|a| a.art.clone()).collect();
-    let (scene, piece_ids) = m::scene_of(&table, &arts_list);
+    let mut tags = Tags::default();
+    let (scene, piece_ids) = m::scene_of(&table, &arts_list, &mut tags);
     let stage = Stage::new(
         win,
         canvas.clone(),
@@ -398,6 +402,7 @@ fn open(
             });
         }),
         stage,
+        tags,
         log_el: by_id(doc, ids::LOG),
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
@@ -1195,7 +1200,7 @@ impl Mesa {
     fn rebuild(&mut self, before: &[(u32, (i32, i32))], kinds: &[EventKind]) {
         let chosen = self.stage.selected_id();
         let list: Vec<Art> = self.stage.arts.iter().map(|a| a.art.clone()).collect();
-        let (mut scene, ids) = m::scene_of(&self.table, &list);
+        let (mut scene, ids) = m::scene_of(&self.table, &list, &mut self.tags);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
         let doors_changed = kinds.iter().any(m::doors_changed);
         // as peças que andam começam de onde estavam

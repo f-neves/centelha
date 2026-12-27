@@ -272,6 +272,8 @@ pub mod ids {
 #[cfg(feature = "mesa")]
 pub mod combat;
 #[cfg(feature = "mesa")]
+pub mod names;
+#[cfg(feature = "mesa")]
 pub mod orders;
 #[cfg(feature = "mesa")]
 pub mod unread;

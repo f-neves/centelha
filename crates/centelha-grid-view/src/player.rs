@@ -11,6 +11,7 @@ use centelha_grid::board::{Board, Owner, wire};
 use centelha_grid::map::Map;
 
 use crate::combat;
+use crate::names::Tags;
 use crate::scene::{Art, Scene};
 use crate::unread::Unread;
 
@@ -49,6 +50,8 @@ pub struct Seat {
     me: Option<u32>,
     /// O nome que o Mestre deu às peças dele, pelo número da vista.
     names: Vec<(u32, String)>,
+    /// O número que separa as de nome igual, entre as que esta tela já mostrou.
+    tags: Tags,
 }
 
 /// As aberturas do mapa e as portas da vista são as mesmas, uma a uma: o número do muro e as pontas.
@@ -82,13 +85,61 @@ impl Seat {
         if !doors_match(&view, &map) {
             return Err(Broken::Doors);
         }
-        Ok(Self {
+        let mut seat = Self {
             board: board_of(&view, &map),
             view,
             map,
             me,
             names,
+            tags: Tags::default(),
+        };
+        seat.meet();
+        Ok(seat)
+    }
+
+    /// Continua a tela que mostrava `before`: o número de cada peça é o que ela já tinha ali.
+    pub fn follow(&mut self, before: &Self) {
+        self.tags.clone_from(&before.tags);
+        self.meet();
+    }
+
+    /// Dá número às de nome igual que chegaram. Só as peças e as marcas da vista contam: um nome de quem não está nela não
+    /// muda número nenhum.
+    fn meet(&mut self) {
+        let pieces = self.view.pieces.iter().map(|p| p.piece);
+        let marks = self.view.marks.iter().map(|m| m.piece);
+        let mut ids: Vec<u32> = pieces.chain(marks).collect();
+        ids.sort_unstable();
+        let seen: Vec<_> = ids
+            .into_iter()
+            .filter_map(|id| Some((id, self.counted(id)?)))
+            .collect();
+        self.tags.meet(&seen);
+    }
+
+    /// O nome curto que ganha número quando outra tem o mesmo. A peça sem nome que não é de jogador não ganha.
+    fn counted(&self, id: u32) -> Option<String> {
+        self.name(id)
+            .map(|n| combat::short_name(&n))
+            .or_else(|| self.of_the_group(id).map(str::to_owned))
+    }
+
+    /// O que a peça de jogador é para quem olha.
+    fn of_the_group(&self, id: u32) -> Option<&'static str> {
+        Self::owner(self.piece(id)?)?;
+        Some(if self.is_mine(id) {
+            "Sua peça"
+        } else {
+            "Do grupo"
         })
+    }
+
+    /// O nome curto que fica em cima da peça.
+    pub fn tag(&self, id: u32) -> String {
+        match self.counted(id) {
+            Some(name) => name + &self.tags.suffix(id),
+            None => self.label(id),
+        }
     }
 
     /// Troca a vista e o mapa por outros que casam.
@@ -96,6 +147,7 @@ impl Seat {
         self.board = board_of(&view, &map);
         self.view = view;
         self.map = map;
+        self.meet();
     }
 
     pub fn board(&self) -> &Board {
@@ -142,21 +194,6 @@ impl Seat {
         self.view.pieces.iter().any(|p| self.is_mine(p.piece))
     }
 
-    /// Entre as peças da mesma sorte, em ordem de número: qual é esta, se há mais de uma.
-    fn nth(&self, id: u32, same: &dyn Fn(&SeenPiece) -> bool) -> String {
-        let all: Vec<u32> = self
-            .view
-            .pieces
-            .iter()
-            .filter(|p| same(p))
-            .map(|p| p.piece)
-            .collect();
-        match all.iter().position(|&n| n == id) {
-            Some(i) if all.len() > 1 => format!(" {}", i + 1),
-            _ => String::new(),
-        }
-    }
-
     /// O nome que o Mestre deu à peça, pronto para mostrar. Nada, se não deu ou se não sobra letra que se veja.
     fn name(&self, id: u32) -> Option<String> {
         self.names
@@ -182,21 +219,17 @@ impl Seat {
 
     /// O rótulo da peça ou da marca.
     pub fn label(&self, id: u32) -> String {
-        // a conta só entra em quem não tem nome: "Sua peça 2" ao lado de "Corvo (você)" não diria nada
-        let mine = |p: &SeenPiece| self.is_mine(p.piece) && self.name(p.piece).is_none();
-        let group = |p: &SeenPiece| {
-            Self::owner(p).is_some() && !self.is_mine(p.piece) && self.name(p.piece).is_none()
-        };
-        let name = self.name(id);
+        // o número é o mesmo do nome curto, em cima da peça
+        let number = self.tags.suffix(id);
+        let name = self.name(id).map(|n| n + &number);
+        if let (None, Some(what)) = (&name, self.of_the_group(id)) {
+            return format!("{what}{number}");
+        }
         match self.piece(id) {
-            Some(p) if self.is_mine(p.piece) => name.map_or_else(
-                || format!("Sua peça{}", self.nth(id, &mine)),
-                |n| format!("{n} (você)"),
-            ),
-            Some(p) if Self::owner(p).is_some() => {
-                name.unwrap_or_else(|| format!("Do grupo{}", self.nth(id, &group)))
+            Some(p) if self.is_mine(p.piece) => {
+                name.map_or_else(String::new, |n| format!("{n} (você)"))
             }
-            Some(p) if p.ally => {
+            Some(p) if p.ally && Self::owner(p).is_none() => {
                 name.map_or_else(|| "Aliado".to_owned(), |n| format!("{n} · aliado"))
             }
             _ => name.unwrap_or_else(|| UNKNOWN.to_owned()),
@@ -236,7 +269,11 @@ impl Seat {
 
     /// A cena, com as peças da vista, e o número de cada uma.
     pub fn scene(&self, arts: &[Art]) -> (Scene, Vec<u32>) {
-        combat::scene_of(&self.board, &self.map, &|id| self.label(id), arts)
+        let (mut scene, ids) = combat::scene_of(&self.board, &self.map, &|id| self.label(id), arts);
+        for (p, &id) in scene.pieces.iter_mut().zip(&ids) {
+            p.tag = self.tag(id);
+        }
+        (scene, ids)
     }
 }
 
@@ -444,6 +481,72 @@ pub(super) mod tests {
         assert_eq!(ally(&[(id, "\u{200f}")]).1, "Aliado");
         let s = seat("44", Some(7), &[(foe, "\u{200f}\u{202e}")]);
         assert_eq!(s.label(foe), UNKNOWN);
+    }
+
+    /// Os nomes em cima das peças: num mundo há outros dois Capangas escondidos, no outro não, e a tela do jogador é a mesma.
+    #[test]
+    fn the_short_names_do_not_tell_of_a_piece_out_of_sight() {
+        let foe = {
+            let s = seat("44", Some(7), &[]);
+            s.ids().into_iter().find(|&i| s.label(i) == UNKNOWN)
+        }
+        .unwrap();
+        let shown = |s: &Seat| -> Vec<(String, String, bool)> {
+            let pieces = s.scene(&[]).0.pieces.into_iter();
+            pieces.map(|p| (p.name, p.tag, p.hidden)).collect()
+        };
+        let mut alone = seat("44", Some(7), &[(foe, "Capanga")]);
+        // os nomes vêm a mais, de um lado e do outro na ordem dos números
+        let names = [(1, "Capanga"), (foe, "Capanga"), (u32::MAX, "Capanga")];
+        let mut crowd = seat("44", Some(7), &names);
+        assert_eq!(shown(&alone), shown(&crowd));
+        assert_eq!(crowd.tag(foe), "Capanga");
+        assert!(shown(&crowd).iter().all(|p| !p.2));
+
+        // um deles aparece, com número menor na vista: o que já estava fica com o 1, nos dois mundos
+        let twin = foe ^ 1;
+        for s in [&mut alone, &mut crowd] {
+            s.names.retain(|(n, _)| *n != twin);
+            s.names.push((twin, "Capanga".to_owned()));
+            let mut view = s.view.clone();
+            let mut other = s.piece(foe).unwrap().clone();
+            other.piece = twin;
+            view.pieces.push(other);
+            view.pieces.sort_by_key(|p| p.piece);
+            s.see(view, s.map.clone());
+            assert_eq!(
+                (s.tag(foe), s.tag(twin)),
+                ("Capanga 1".into(), "Capanga 2".into())
+            );
+            assert_eq!(s.label(twin), "Capanga 2");
+        }
+        assert_eq!(shown(&alone), shown(&crowd));
+
+        // o primeiro sai da vista: o outro não vira 1. A tela que abre agora nunca viu o primeiro, e não fala dele
+        let mut view = crowd.view.clone();
+        view.pieces.retain(|p| p.piece != foe);
+        crowd.see(view, crowd.map.clone());
+        assert_eq!(crowd.tag(twin), "Capanga 2");
+        let mut fresh = crowd.clone();
+        fresh.tags = Tags::default();
+        fresh.meet();
+        assert_eq!(fresh.tag(twin), "Capanga");
+        // e a que relê tudo sem fechar continua a de antes
+        fresh.follow(&crowd);
+        assert_eq!(fresh.tag(twin), "Capanga 2");
+    }
+
+    #[test]
+    fn the_short_name_says_whose_and_is_cut() {
+        let s = seat("44", Some(7), &[]);
+        let tags: Vec<String> = s.ids().into_iter().map(|i| s.tag(i)).collect();
+        for t in ["Sua peça 1", "Sua peça 2", "Do grupo", UNKNOWN] {
+            assert!(tags.iter().any(|n| n == t), "{t}: {tags:?}");
+        }
+        let own = s.ids().into_iter().find(|&i| s.is_mine(i)).unwrap();
+        let s = seat("44", Some(7), &[(own, "Corvo da Torre Alta")]);
+        assert_eq!(s.tag(own), "Corvo da Torre…");
+        assert_eq!(s.label(own), "Corvo da Torre Alta (você)");
     }
 
     /// A marca diz onde e quando, com o nome que se conhecia; a fita leva só quem o grupo acompanha.

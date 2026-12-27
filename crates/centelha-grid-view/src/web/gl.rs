@@ -543,6 +543,11 @@ impl Renderer {
         self.rings.count = (rings.len() / 32) as i32;
     }
 
+    /// A ilustração da camada já aparece nos cartões.
+    pub(crate) fn has_art(&self, layer: u32) -> bool {
+        self.art_ready.get(layer as usize).copied().unwrap_or(false)
+    }
+
     pub(crate) fn map_ready(&self) -> bool {
         self.map_ready
     }

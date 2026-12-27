@@ -42,6 +42,16 @@ impl Table {
         }
     }
 
+    /// O nome que fica em cima da peça, sem o número das de nome igual.
+    pub(super) fn tag(&self, id: u32) -> String {
+        let name = crate::combat::short_name(&self.short_name(id));
+        if name.is_empty() {
+            format!("Peça {id}")
+        } else {
+            name
+        }
+    }
+
     /// A peça e se ela tem nome: "Lobo", ou "peça 3". Com outra do mesmo nome no mapa, vai também o número.
     fn named(&self, id: u32) -> (String, bool) {
         let name = self.short_name(id);

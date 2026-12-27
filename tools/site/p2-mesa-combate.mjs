@@ -409,6 +409,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (label !== 'Peça 4 · escondida') problem(`o rótulo da peça 4 escolhida é ${JSON.stringify(label)}`);
     }
     await away(page);
+    // sem o ponteiro, cada peça fica com o nome curto, a escondida com o sinal, e nenhum nome cobre outro
+    const NAMES = "[...document.querySelectorAll('.grid-nome')].filter((e) => !e.hidden).map((e) => { const r = e.getBoundingClientRect(); return { nome: e.dataset.nome, oculta: e.hasAttribute('data-oculta'), dourada: e.classList.contains('grid-escolhida'), r: [r.left, r.top, r.right, r.bottom] }; }).sort((a, b) => a.nome.localeCompare(b.nome))";
+    const short = (list) => list.map((n) => `${n.nome}${n.oculta ? ' (escondida)' : ''}${n.dourada ? ' (escolhida)' : ''}`).join(', ');
+    const wanted = 'Peça 1, Peça 2, Peça 3, Peça 4 (escondida) (escolhida)';
+    await until(page, `(${short})(${NAMES}) === ${JSON.stringify(wanted)}`, 3000);
+    const names = await ev(page, NAMES);
+    if (short(names) !== wanted) problem(`os nomes em cima das peças: ${short(names)}`);
+    const over = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1;
+    for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) if (over(a.r, b.r)) problem(`o nome ${a.nome} cobre o de ${b.nome}`);
     return `hash ${s.hash}, ${s.pecas.length} peças`;
   }
 
@@ -1898,7 +1907,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
     // o rótulo no tabuleiro também muda, sem esperar outro evento
-    if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Peça 3 · Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
+    if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
     await typeName(page, 'é'.repeat(81));
     await nameIs(page, 'o nome longo demais', { gravar: false });
     // o rascunho não passa para outra peça

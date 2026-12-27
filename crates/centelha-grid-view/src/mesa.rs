@@ -30,7 +30,8 @@ use centelha_grid::map::Map;
 use centelha_grid::{Dir, Point};
 
 use crate::combat::{self, capital, comma, ids_of, shown_name};
-use crate::scene::{Art, Scene};
+use crate::names::Tags;
+use crate::scene::{self, Art, Scene};
 use crate::unread::Unread;
 
 mod act;
@@ -817,9 +818,23 @@ pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> O
     combat::floor_intent(&table.board, piece, route, jump)
 }
 
-/// A cena do combate do Mestre: o mapa inteiro, com o rótulo provisório de cada peça.
-pub fn scene_of(table: &Table, arts: &[Art]) -> (Scene, Vec<u32>) {
-    combat::scene_of(table.board(), table.map(), &|id| table.full_label(id), arts)
+/// A cena do combate do Mestre: o mapa inteiro, com o rótulo e o nome curto de cada peça. `tags` é a conta dos nomes iguais
+/// desta tela.
+pub fn scene_of(table: &Table, arts: &[Art], tags: &mut Tags) -> (Scene, Vec<u32>) {
+    let (mut scene, ids) = combat::scene_of(table.board(), table.map(), &|_| String::new(), arts);
+    name_pieces(table, tags, &ids, &mut scene.pieces);
+    (scene, ids)
+}
+
+/// Os nomes de agora nas peças da cena, e quais delas o Mestre escondeu.
+pub fn name_pieces(table: &Table, tags: &mut Tags, ids: &[u32], pieces: &mut [scene::Piece]) {
+    let seen: Vec<_> = ids.iter().map(|&id| (id, table.tag(id))).collect();
+    tags.meet(&seen);
+    for (p, (id, tag)) in pieces.iter_mut().zip(seen) {
+        p.name = table.full_label(id);
+        p.hidden = table.hidden(id);
+        p.tag = tag + &tags.suffix(id);
+    }
 }
 
 /// O rótulo da peça: o número do motor, quem ela é (`who`, já pronto para mostrar: o nome que os jogadores veem, o jogador
@@ -1390,11 +1405,14 @@ pub(crate) mod tests {
     #[test]
     fn the_scene_has_the_pieces_and_doors_of_the_board() {
         let t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
-        let (s, ids) = scene_of(&t, &[]);
+        let (s, ids) = scene_of(&t, &[], &mut Tags::default());
         assert_eq!(ids, vec![1, 2, 3, 4]);
         assert_eq!(s.pieces.len(), 4);
         assert_eq!(s.pieces[0].cm, (440, 300));
         assert_eq!(s.pieces[3].name, "Peça 4 · escondida");
+        let drawn = |p: &scene::Piece| (p.tag.clone(), p.hidden);
+        assert_eq!(drawn(&s.pieces[0]), ("Peça 1".to_owned(), false));
+        assert_eq!(drawn(&s.pieces[3]), ("Peça 4".to_owned(), true));
         assert_eq!(s.pieces[3].side, 1);
         let d = s.doors.as_ref().unwrap();
         assert!(d.at(1).unwrap().is_open());
