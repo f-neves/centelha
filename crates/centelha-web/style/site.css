@@ -3832,7 +3832,10 @@ article > .grid-jogo:has(:is(.grid-menu, .grid-pedir):not([hidden])) { content-v
 @media (max-width: 900px), (pointer: coarse) { :is(.grid-pedir, .pedido) .btn, .pedido input { min-height: 44px; } }
 /* o ponto que o pedido aponta: a etiqueta fica acima dele, com o bico no lugar */
 .grid-pedido { translate: -50% calc(-100% - 9px); border: 1px solid var(--gold); font-size: .8rem; }
-.grid-pedido::before { content: ""; position: absolute; left: 50%; bottom: -8px; translate: -50% 0; border: 7px solid transparent; border-top-color: #f0be5a; border-bottom: 0; }
+/* o bico: um risco que desce o que a marca subiu, e a ponta */
+.grid-pedido::before { content: ""; position: absolute; left: 50%; top: 100%; translate: -50% 0; width: 14px; height: calc(8px + var(--sobe, 0px)); background: #f0be5a; clip-path: polygon(calc(50% - 1px) 0, calc(50% + 1px) 0, calc(50% + 1px) calc(100% - 7px), 100% calc(100% - 7px), 50% 100%, 0 calc(100% - 7px), calc(50% - 1px) calc(100% - 7px)); }
+.grid-pedido[data-curto] { background: none; border-color: transparent; }
+.grid-pedido[data-curto]::after { visibility: hidden; }
 /* A tela cheia: o bloco do tabuleiro cobre a janela, com os botões e as falas dele. A do navegador, onde existe, entra por
    cima; no iPhone, que só a tem para vídeo, é este CSS que a faz. O botão de entrar é o de sair, e fica à vista. */
 .grid-cheia { position: absolute; top: .5rem; right: .5rem; z-index: 3; background: var(--panel); }

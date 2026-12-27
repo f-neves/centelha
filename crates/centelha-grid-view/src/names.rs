@@ -123,6 +123,12 @@ pub fn stack(wants: &[Want], first: usize, stage: (f64, f64)) -> Vec<Option<Area
     spots
 }
 
+/// O lugar da marca que sobe do ponto dela até não cobrir nenhum dos `placed`. Nada, se sai da tela antes.
+#[cfg(feature = "mestre")]
+pub fn rise(mark: Area, placed: &[Area]) -> Option<Area> {
+    slide(mark, placed, f64::INFINITY, true)
+}
+
 /// Sobe ou desce o nome até não cobrir nenhum outro. Nada, se sai da tela antes.
 fn slide(mut a: Area, placed: &[Area], bottom: f64, up: bool) -> Option<Area> {
     let tall = a.y1 - a.y0;
@@ -224,6 +230,24 @@ mod tests {
         assert_eq!((y1(&s[0]), y1(&s[1])), (Some(42.0), Some(20.0)));
         let s = stack(&[want(-1.0, 50.0), want(50.0, 501.0)], 0, STAGE);
         assert!(s.iter().all(Option::is_none));
+    }
+
+    #[cfg(feature = "mestre")]
+    #[test]
+    fn a_mark_goes_up_until_it_covers_no_name() {
+        let area = |x0, y1| Area {
+            x0,
+            y0: y1 - 20.0,
+            x1: x0 + 70.0,
+            y1,
+        };
+        let names = [area(100.0, 200.0), area(120.0, 178.0)];
+        let up = |a| rise(a, &names).map(|a| a.y1);
+        assert_eq!(up(area(300.0, 200.0)), Some(200.0));
+        assert_eq!(up(area(110.0, 205.0)), Some(156.0));
+        // sem lugar em cima, ela fica sem texto
+        let high = [area(100.0, 30.0)];
+        assert_eq!(rise(area(100.0, 30.0), &high), None);
     }
 
     #[test]

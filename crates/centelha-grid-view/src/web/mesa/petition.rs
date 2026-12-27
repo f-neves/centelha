@@ -272,10 +272,10 @@ impl Mesa {
     }
 
     /// Leva a marca de cada pedido ao ponto dele.
-    pub(super) fn place_petitions(&self) {
+    pub(super) fn place_petitions(&mut self) {
         for r in &self.asks.rows {
             if let (Some(e), Some(p)) = (&r.mark, &r.shown) {
-                self.stage.place_on_floor(e, p.at);
+                self.stage.place_mark(e, p.at);
             }
         }
     }

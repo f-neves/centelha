@@ -169,7 +169,7 @@ fn HowToUse() -> impl IntoView {
     }
 }
 
-/// Os pedidos de "Outra coisa…". Fica no fim da página: o pedido que chega não empurra o que o Mestre está usando.
+/// Os pedidos de "Outra coisa…". Fica logo depois da ação: quem pediu está à espera.
 #[component]
 fn PetitionPanel() -> impl IntoView {
     view! {
@@ -394,6 +394,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
         </dialog>
         <OwnPanel/>
         <ActionPanel actions=actions/>
+        <PetitionPanel/>
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
             <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
@@ -408,7 +409,6 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
             <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
         </section>
-        <PetitionPanel/>
         <script type="application/json" id=ids::DATA inner_html=data></script>
         <script type="module" inner_html=script></script>
     }

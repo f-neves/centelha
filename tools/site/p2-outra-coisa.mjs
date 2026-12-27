@@ -234,9 +234,15 @@ export async function checkMasterAsks({ page, kit, c, points, sent, problem }) {
   await frame(page);
   for (const [i, [x, y]] of points.entries()) {
     const at = await kit.point(page, `tela(${x}, ${y})`);
-    const mark = await ev(page, `(() => { const e = document.querySelectorAll('.grid-pedido')[${i}]; if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.bottom, e.dataset.nome]; })()`);
-    if (!at || !mark || Math.abs(mark[0] - at.x) > 3 || Math.abs(mark[1] + 9 - at.y) > 4 || !mark[2].startsWith('Pedido de ')) problem(`a marca do pedido ${i + 1}: ${JSON.stringify([mark, at])}`);
+    const mark = await ev(page, `(() => { const e = document.querySelectorAll('.grid-pedido')[${i}]; if (!e || e.hidden) return null; const r = e.getBoundingClientRect(); const up = parseFloat(e.style.getPropertyValue('--sobe')) || 0; return [r.x + r.width / 2, r.bottom + up, e.dataset.nome, e.hasAttribute('data-curto')]; })()`);
+    if (!at || !mark || Math.abs(mark[0] - at.x) > 3 || Math.abs(mark[1] + 9 - at.y) > 4 || !mark[2].startsWith('Pedido de ') || mark[3]) problem(`a marca do pedido ${i + 1}: ${JSON.stringify([mark, at])}`);
   }
+  const covered = await ev(page, `(() => {
+    const of = (q) => [...document.querySelectorAll(q)].filter((e) => !e.hidden).map((e) => [e.dataset.nome, e.getBoundingClientRect()]);
+    const marks = of('.grid-pedido'), all = [...marks, ...of('.grid-rotulo:not(.grid-pedido)')];
+    return marks.flatMap(([m, a], i) => all.slice(i + 1).filter(([, b]) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(([n]) => m + ' / ' + n));
+  })()`);
+  if (covered.length) problem(`a marca do pedido cobre outro texto: ${covered.join(', ')}`);
   await shot('tabuleiro');
   await click("document.getElementById('mesa-pedidos-ir')");
   if (!(await ev(page, "document.activeElement?.id === 'mesa-pedidos-titulo'"))) problem('o botão dos pedidos não levou à lista');

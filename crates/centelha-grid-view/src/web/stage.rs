@@ -1111,6 +1111,37 @@ impl Stage {
         }
     }
 
+    /// Leva a marca ao ponto do chão, acima dos nomes que ela cobriria: o bico cresce até o ponto. Sem lugar, só o bico
+    /// fica à vista. Os botões das peças desviam dela como desviam dos nomes.
+    #[cfg(feature = "mestre")]
+    pub(super) fn place_mark(&mut self, el: &HtmlElement, cm: (i32, i32)) {
+        /// Do ponto ao lado de baixo da marca, como no CSS.
+        const TAIL: f64 = 9.0;
+        let at = self.floor(cm);
+        el.set_hidden(at.is_none());
+        let Some((x, y)) = at else { return };
+        let (wide, tall) = (f64::from(el.offset_width()), f64::from(el.offset_height()));
+        let low = y - TAIL;
+        let free = crate::names::rise(
+            Area {
+                x0: x - wide * 0.5,
+                y0: low - tall,
+                x1: x + wide * 0.5,
+                y1: low,
+            },
+            &self.named,
+        );
+        let up = free.map_or(0.0, |a| low - a.y1);
+        let _ = el.toggle_attribute_with_force("data-curto", free.is_none());
+        let style = el.style();
+        let _ = style.set_property("--sobe", &format!("{}px", fixed(up, 0)));
+        let _ = style.set_property(
+            "transform",
+            &format!("translate({}px, {}px)", fixed(x, 0), fixed(y - up, 0)),
+        );
+        self.named.extend(free);
+    }
+
     /// Os pontos de passagem em JSON, para a P2.
     pub(super) fn way_json(&self) -> String {
         let of: Vec<String> = self
