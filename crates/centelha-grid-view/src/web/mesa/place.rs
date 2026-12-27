@@ -16,7 +16,7 @@ use crate::mesa::place::{
     Creature, MEDIUM_CM, Origin, Placed, Placing, REACH_MISSING, Sheet, next_name, read_creatures,
     read_sheets, search,
 };
-use crate::mesa::{Aside, preview_text, snap};
+use crate::mesa::{Aside, snap};
 
 /// De onde a peça vem, na ordem dos `id` da página.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -519,7 +519,7 @@ impl Mesa {
         let placing = self.places.ready.as_ref()?;
         let at = snap(at)?;
         let trial = placing.trial(self.table.next_number(), at)?;
-        let said = preview_text(&self.table.preview(&trial));
+        let said = self.table.preview_text(&self.table.preview(&trial));
         self.stage.base = Some((at, placing.radius, said.1));
         Some(said)
     }

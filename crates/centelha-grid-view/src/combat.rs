@@ -3,9 +3,10 @@
 //! Mestre está no módulo `mesa`, da feature `mestre`, que o pacote do jogador não liga.
 
 use centelha_grid::Point;
-use centelha_grid::board::{Board, Intent, Refusal, wire};
-use centelha_grid::clock::{ById, Clock, ClockRefusal, MoveRefusal, step};
-use centelha_grid::map::Map;
+use centelha_grid::board::{Board, Intent, Piece, Refusal, wire};
+use centelha_grid::clock::{ActionKind, ById, Clock, ClockRefusal, MoveRefusal, step};
+use centelha_grid::map::{DoorState, Map};
+use centelha_grid::path::check_path;
 use centelha_grid::tick::{Field, Order};
 use centelha_grid::timing::TimingPhase;
 
@@ -102,6 +103,94 @@ pub fn comma(v: i64, scale: i64, places: u32) -> String {
         s.push_str(&f);
     }
     s
+}
+
+/// Uma porta que alguém ia acabar de fechar e ficou aberta, com as peças sobre a linha dela.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    pub wall: usize,
+    pub gap: Vec<u32>,
+}
+
+/// As portas de `closing` que estavam abertas em `before` e continuam em `after`. O motor segura a porta com alguém no vão e
+/// não diz nada no evento: a tela deduz, pelos dois estados que ela tem.
+pub fn held(before: &Board, after: &Board, map: &Map, mut closing: Vec<usize>) -> Vec<Held> {
+    closing.sort_unstable();
+    closing.dedup();
+    let open = |b: &Board, w| b.doors().get(w).is_some_and(|d| d.state == DoorState::Open);
+    closing
+        .into_iter()
+        .filter(|&w| open(before, w) && open(after, w))
+        .filter_map(|wall| {
+            let line = *map.walls().get(wall)?;
+            // como o motor conta quem está no vão: o enxame, com 1 cm
+            let over = |p: &Piece| {
+                let radius = p.swarm.map_or(p.radius, |_| 1);
+                check_path(radius, &[p.pos, p.pos], &[line], &[], &[]).is_err()
+            };
+            let gap = after.pieces().iter().filter(|(_, p)| over(p));
+            Some(Held {
+                wall,
+                gap: gap.map(|(&id, _)| id).collect(),
+            })
+        })
+        .collect()
+}
+
+/// As portas que alguém acaba de fechar neste Tick: as de quem está no Tick da Ação.
+pub fn closing(board: &Board) -> Vec<usize> {
+    let clock = board.clock();
+    let wall = |id| match (clock.phase(id)?, clock.action(id)?.kind) {
+        (TimingPhase::Blow(_), ActionKind::Door { wall, what }) => {
+            (what.state() == DoorState::Closed).then_some(wall)
+        }
+        _ => None,
+    };
+    let pieces = board.pieces().iter();
+    pieces.filter_map(|(&id, _)| wall(id)).collect()
+}
+
+/// "A porta não fechou: Lobo está no vão." `who` diz o nome ("Lobo", "a peça 3").
+pub fn held_line(h: &Held, who: &dyn Fn(u32) -> String) -> String {
+    let names: Vec<String> = h.gap.iter().map(|&id| who(id)).collect();
+    let is = match names.len() {
+        0 => return "A porta não fechou.".to_owned(),
+        1 => "está",
+        _ => "estão",
+    };
+    format!("A porta não fechou: {} {is} no vão.", listed(&names))
+}
+
+/// As peças no Golpe de um ataque neste Tick.
+pub fn on_blow(board: &Board) -> Vec<u32> {
+    let clock = board.clock();
+    let strikes = |id| {
+        matches!(clock.phase(id), Some(TimingPhase::Blow(_)))
+            && clock
+                .action(id)
+                .is_some_and(|a| matches!(a.kind, ActionKind::Strike { .. }))
+    };
+    let ids = board.pieces().iter().map(|(&id, _)| id);
+    ids.filter(|&id| strikes(id)).collect()
+}
+
+/// "Golpe de Lobo neste Tick: hora de rolar." `of` diz de quem ("de Lobo", "da peça 3").
+pub fn strike_line(ids: &[u32], of: &dyn Fn(u32) -> String) -> Option<String> {
+    let who = listed(&ids.iter().map(|&id| of(id)).collect::<Vec<_>>());
+    let blow = match ids.len() {
+        0 => return None,
+        1 => "Golpe",
+        _ => "Golpes",
+    };
+    Some(format!("{blow} {who} neste Tick: hora de rolar."))
+}
+
+/// "7", "7 e 8", "7, 8 e 9".
+pub fn listed(l: &[String]) -> String {
+    match l {
+        [rest @ .., last] if !rest.is_empty() => format!("{} e {last}", rest.join(", ")),
+        _ => l.concat(),
+    }
 }
 
 /// O Tick em que a peça entra na luta, se ela ainda não entrou.

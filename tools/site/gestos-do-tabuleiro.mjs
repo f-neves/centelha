@@ -481,7 +481,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     const open = `!${byId('mesa-anotacao')}.hidden`;
     if (!(await until(page, `${open} || !${byId('mesa-anotar')}.disabled`, ms))) { problem(`anotar a peça ${id}: o botão está apagado`); return null; }
     if (!(await ev(page, open))) await press(page, 'mesa-anotar');
-    if (!(await until(page, `${byId('mesa-anotacao-titulo')}.textContent.startsWith('Anotação da peça ${id} ')`, ms))) { problem(`anotar a peça ${id}: o painel não abriu`); return null; }
+    if (!(await until(page, `${byId('mesa-anotacao-titulo')}.textContent.startsWith('Anotação d')`, ms))) { problem(`anotar a peça ${id}: o painel não abriu`); return null; }
     await setField(page, 'mesa-anotacao-texto', words);
     if (!(await until(page, `!${byId('mesa-anotacao-gravar')}.disabled`, 3000))) { problem(`anotar a peça ${id}: não há o que gravar, ou o texto não cabe`); return null; }
     const was = await text(page, 'mesa-anotacao-estado');

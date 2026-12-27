@@ -12,12 +12,17 @@
 
 use centelha_grid::Point;
 use centelha_grid::board::{
-    Board, Bump, Event, EventKind, Intent, Owner, Role, placed_hidden, replay, validate,
+    Board, Bump, Event, EventKind, Intent, Owner, Role, apply, placed_hidden, reaches_door, replay,
+    validate,
 };
+use centelha_grid::clock::ActionKind;
+use centelha_grid::door::DoorUse;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use std::cell::Ref;
 
-use super::{Table, event_line};
+use super::Table;
+use crate::combat::{Held, capital, closing, held, listed, on_blow};
 
 /// De que evento uma consequência veio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,12 +48,23 @@ pub struct Row {
     pub joins: Vec<u64>,
 }
 
-/// Os `esbarrou` que o motor dá ao fechar um Tick.
+/// O que o evento de um Tick fechado, ou do completar, não diz, e sai do estado de antes e do de depois.
+#[derive(Debug, Clone, Default)]
+pub(super) struct TickFacts {
+    /// As peças que estavam no Golpe.
+    struck: Vec<u32>,
+    /// As portas a que alguém chegou.
+    pub(super) reached: Vec<usize>,
+    /// As portas que alguém ia acabar de fechar e ficaram abertas.
+    pub(super) held: Vec<Held>,
+}
+
+/// Os `esbarrou` do fechamento de um Tick, ou do completar.
 #[derive(Debug, Clone)]
 pub(super) struct TickBumps {
     /// O evento do fechamento.
     tick: u64,
-    /// Na ordem do motor, logo depois do fechamento.
+    /// Os `esbarrou` que o motor dá, na ordem dele, logo depois do fechamento.
     kinds: Vec<EventKind>,
     /// As peças de jogador no tabuleiro de antes: a peça pode ter saído depois.
     players: Vec<u32>,
@@ -90,6 +106,44 @@ fn converted(before: &Board, piece: u32, now: &Order) -> Option<u32> {
     let player = matches!(before.pieces().get(piece)?.owner, Owner::Player(_));
     let mark = before.pieces().get(target)?.pos;
     (player && was == (*speed, *jump) && mark == *dest).then_some(target)
+}
+
+/// O que se deduz do evento `k`, o fechamento de um Tick ou o completar, que leva de `before` a `after`. Nada, se é outro.
+pub(super) fn facts(map: &Map, before: &Board, after: &Board, k: &EventKind) -> Option<TickFacts> {
+    let (struck, doors, more) = match k {
+        EventKind::TickClosed { more, .. } => (on_blow(before), closing(before), more),
+        EventKind::Completed { piece, more, .. } => {
+            (Vec::new(), closed_by(*piece, before, after, map), more)
+        }
+        _ => return None,
+    };
+    let to = |&id: &u32| match before.orders().get(id)? {
+        Order::Use { wall, .. } => Some(*wall),
+        _ => None,
+    };
+    Some(TickFacts {
+        struck,
+        reached: more.users.iter().filter_map(to).collect(),
+        held: held(before, after, map, doors),
+    })
+}
+
+/// As portas que a peça `id` fecharia ao completar o que faz: a da ação em curso, e a da ordem, se ela chegou lá.
+fn closed_by(id: u32, before: &Board, after: &Board, map: &Map) -> Vec<usize> {
+    let shuts = |what: DoorUse| what.state() == DoorState::Closed;
+    let now = match before.clock().action(id).map(|a| a.kind) {
+        Some(ActionKind::Door { wall, what }) if shuts(what) => Some(wall),
+        _ => None,
+    };
+    let then = match before.orders().get(id) {
+        Some(Order::Use { wall, what, .. }) if shuts(*what) => {
+            let at = after.pieces().get(id).map(|p| p.pos);
+            at.filter(|&at| reaches_door(before, map, (id, at), *wall))
+                .map(|_| *wall)
+        }
+        _ => None,
+    };
+    now.into_iter().chain(then).collect()
 }
 
 impl Table {
@@ -150,8 +204,32 @@ impl Table {
         })
     }
 
-    /// Os `esbarrou` do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. O último fica guardado: a prévia do
-    /// Desfazer pergunta a cada gesto.
+    /// O que se deduz do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. Vazio, se ele é outro
+    /// evento. O que chegou com a tela aberta já veio deduzido ([`Table::take`]).
+    pub(super) fn tick_facts(&self, c: usize, tick: u64) -> TickFacts {
+        if let Some(f) = self.tick_facts.borrow().get(&tick) {
+            return f.clone();
+        }
+        let find = || {
+            let e = self.log.get(c)?;
+            if !matches!(
+                e.kind,
+                EventKind::TickClosed { .. } | EventKind::Completed { .. }
+            ) {
+                return None;
+            }
+            let before = self.before(c)?;
+            let mut after = before.clone();
+            apply(&mut after, &self.map, e).ok()?;
+            facts(&self.map, &before, &after, &e.kind)
+        };
+        let found = find().unwrap_or_default();
+        self.tick_facts.borrow_mut().insert(tick, found.clone());
+        found
+    }
+
+    /// Os `esbarrou` do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. O último fica guardado: a
+    /// prévia do Desfazer pergunta a cada gesto.
     fn tick_bumps(&self, c: usize, tick: u64) -> Option<Ref<'_, TickBumps>> {
         if self
             .tick_bumps
@@ -159,11 +237,14 @@ impl Table {
             .as_ref()
             .is_none_or(|b| b.tick != tick)
         {
-            let before = self.before(c)?;
-            let intent = match self.log.get(c)?.kind {
-                EventKind::Completed { piece, .. } => Intent::Complete { piece },
-                _ => Intent::CloseTick,
+            let e = self.log.get(c)?;
+            let who = match e.kind {
+                EventKind::Completed { piece, .. } => Some(piece),
+                EventKind::TickClosed { .. } => None,
+                _ => return None,
             };
+            let before = self.before(c)?;
+            let intent = who.map_or(Intent::CloseTick, |piece| Intent::Complete { piece });
             let events = validate(&before, &self.map, Role::Master, &intent).ok()?;
             let pieces = before.pieces().iter();
             *self.tick_bumps.borrow_mut() = Some(TickBumps {
@@ -263,35 +344,24 @@ impl Table {
 
     /// A linha dos esbarrões de uma peça de jogador num Tick: todos param no mesmo ponto, o do fim dele.
     fn piece_row(&self, bumps: &[(u64, u32, Bump, Point)]) -> Option<Row> {
-        let (piece, pos) = bumps.first().map(|b| (b.1, b.3))?;
+        let piece = bumps.first()?.1;
         let mut pieces = Vec::new();
         let mut walls = Vec::new();
         for (_, _, into, _) in bumps {
             match into {
-                Bump::Piece(p) => pieces.push(p.to_string()),
-                Bump::Wall(w) => walls.push(w.to_string()),
+                Bump::Piece(p) => pieces.push(self.on(*p)),
+                Bump::Wall(_) => walls.push("na porta".to_owned()),
             }
         }
         let long = bumps.len() > BUMPS_SHOWN;
-        let told = |list: &[String], one: &str, many: &str, count: &str| match list {
-            [] => None,
-            [a] => Some(format!("{one} {a}")),
-            l if long => Some(format!("em {} {count}", l.len())),
-            l => Some(format!("{many} {}", listed(l))),
-        };
-        let into: Vec<String> = [
-            told(&pieces, "na peça", "nas peças", "peças"),
-            told(&walls, "na porta do muro", "nas portas dos muros", "portas"),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        let text = format!(
-            "a peça {piece} esbarrou {} e parou em ({}, {}).",
-            into.join(" e "),
-            pos.x(),
-            pos.y()
-        );
+        if long && pieces.len() > 1 {
+            pieces = vec![format!("em {} peças", pieces.len())];
+        }
+        if walls.len() > 1 {
+            walls = vec![format!("em {} portas", walls.len())];
+        }
+        pieces.append(&mut walls);
+        let text = format!("{} esbarrou {} e parou.", self.who(piece), listed(&pieces));
         Some(self.folded(BUMPS_SHOWN, bumps, &text))
     }
 
@@ -301,7 +371,10 @@ impl Table {
             return self.row(*seq);
         }
         let more = if bumps.len() > shown {
-            bumps.iter().map(|b| self.told(b.0, None)).collect()
+            bumps
+                .iter()
+                .map(|b| capital(&self.told(b.0, None)))
+                .collect()
         } else {
             Vec::new()
         };
@@ -314,24 +387,38 @@ impl Table {
         }
     }
 
-    /// O que o evento `seq` fez, em frase: a da consequência diz também por que a peça mudou de ordem.
+    /// O que o evento `seq` fez, como no meio da frase: a da consequência diz também por que a peça mudou de ordem, e a do
+    /// Tick, de quem foi o golpe.
     pub(super) fn told(&self, seq: u64, link: Option<Link>) -> String {
-        let Some((_, e)) = self.at(seq) else {
+        let Some((c, e)) = self.at(seq) else {
             return String::new();
         };
         match (&e.kind, link.and_then(|l| l.target)) {
             (
+                EventKind::TickClosed {
+                    tick,
+                    positions,
+                    refused,
+                    ..
+                },
+                _,
+            ) => {
+                let struck = self.tick_facts(c, seq).struck;
+                let moved = positions.iter().map(|p| p.0);
+                self.tick_line(*tick, moved, refused.len(), &struck)
+            }
+            (
                 EventKind::Ordered {
                     piece,
-                    order: Order::GoTo { dest, .. },
+                    order: Order::GoTo { .. },
                 },
                 Some(target),
             ) => format!(
-                "A peça {piece} perdeu a peça {target} de vista e vai até onde a viu, em ({}, {}).",
-                dest.x(),
-                dest.y()
+                "{} perdeu {} de vista e vai até onde o alvo estava.",
+                self.who(*piece),
+                self.who(target)
             ),
-            (k, _) => event_line(k),
+            (k, _) => self.event_line(k),
         }
     }
 
@@ -340,9 +427,9 @@ impl Table {
         let link = self.link(seq);
         let text = self.told(seq, link);
         if link.is_some() {
-            (format!("Por causa disso: {}", lower(&text)), true)
+            (format!("Por causa disso: {text}"), true)
         } else {
-            (text, false)
+            (capital(&text), false)
         }
     }
 
@@ -359,15 +446,12 @@ impl Table {
     /// O que o Desfazer do evento `seq` faz, em frase.
     pub(super) fn undo_line(&self, seq: u64) -> String {
         if let Some(piece) = self.put_hidden(seq) {
-            return format!("Desfaz o evento {seq} e o de antes: a peça {piece} sai do mapa.");
+            return format!("Desfaz: {} sai do mapa.", self.who(piece));
         }
-        let link = self.link(seq);
-        let mut t = format!("Desfaz o evento {seq}: {}", self.told(seq, link));
-        if let Some(l) = link {
-            t.push_str(&format!(
-                " Ele veio por causa do evento {}, que se desfaz depois.",
-                l.cause
-            ));
+        let mut t = format!("{}.", self.turned("Desfaz", seq));
+        if let Some(l) = self.link(seq) {
+            let cause = self.told(l.cause, None);
+            t.push_str(&format!(" Veio disto, que se desfaz depois: {cause}"));
         }
         t
     }
@@ -389,10 +473,10 @@ impl Table {
             .take(CHAIN_SHOWN)
             .map(|&s| {
                 let text = self.told(s, self.link(s));
-                format!("o evento {s} ({})", lower(text.trim_end_matches('.')))
+                format!("“{}”", capital(text.trim_end_matches('.')))
             })
             .collect();
-        let mut t = format!("Recusado: desfaça antes: {}", shown.join(", depois "));
+        let mut t = format!("Recusado: desfaça antes {}", shown.join(", depois "));
         if let Some(more) = after.len().checked_sub(CHAIN_SHOWN).filter(|&n| n > 0) {
             t.push_str(&format!(", e mais {more}"));
         }
@@ -401,29 +485,12 @@ impl Table {
     }
 }
 
-/// "7", "7 e 8", "7, 8 e 9".
-fn listed(l: &[String]) -> String {
-    match l {
-        [rest @ .., last] if !rest.is_empty() => format!("{} e {last}", rest.join(", ")),
-        _ => l.concat(),
-    }
-}
-
-/// A frase com a primeira letra minúscula (as do registro começam sem acento).
-fn lower(t: &str) -> String {
-    let mut t = t.to_owned();
-    if let Some(f) = t.get_mut(..1) {
-        f.make_ascii_lowercase();
-    }
-    t
-}
-
 #[cfg(test)]
 mod tests {
     use centelha_grid::Point;
     use centelha_grid::board::{Bump, Intent, Piece};
 
-    use super::super::tests::{log_through, map, uid};
+    use super::super::tests::{event_line, going_lines, log_through, map, preview_text, uid};
     use super::super::*;
     use super::*;
 
@@ -479,12 +546,12 @@ mod tests {
         );
         assert_eq!(
             t.line(28),
-            ("Peça 7 escondida, com a marca.".to_owned(), false)
+            ("A peça 7 se escondeu, com a marca.".to_owned(), false)
         );
         assert_eq!(
             t.line(29),
             (
-                "Por causa disso: a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300)."
+                "Por causa disso: a peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava."
                     .to_owned(),
                 true
             )
@@ -492,7 +559,7 @@ mod tests {
         assert_eq!(
             t.line(31),
             (
-                "Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).".to_owned(),
+                "Por causa disso: a peça 1 esbarrou na peça 7 e parou.".to_owned(),
                 true
             )
         );
@@ -519,7 +586,7 @@ mod tests {
             };
             let seq = go(&mut t, &f, &again)[0];
             assert_eq!(t.link(seq), None, "{dest:?} {speed}");
-            assert_eq!(t.line(seq), ("Peça 1 com ordem.".to_owned(), false));
+            assert_eq!(t.line(seq), ("A peça 1 vai andar.".to_owned(), false));
         }
         // a ordem de ir aonde o alvo está, depois de um evento que não tira ninguém da vista: foi dada por alguém
         let (mut t, f) = at(45);
@@ -559,7 +626,7 @@ mod tests {
     fn the_target_lost_by_a_move_a_door_or_an_ally_also_links() {
         let p = |x, y| Point::new(x, y).unwrap();
         // a peça 7 no ponto dado, com os gestos de antes, e a peça 1 atrás dela; depois o gesto que a tira da vista
-        let lost = |setup: &[Intent], gesture: &Intent, mark: Point| {
+        let lost = |setup: &[Intent], gesture: &Intent| {
             let (mut t, f) = at(44);
             for i in setup {
                 go(&mut t, &f, i);
@@ -588,21 +655,19 @@ mod tests {
             assert!(
                 t.line(order)
                     .0
-                    .ends_with(&format!("em ({}, {}).", mark.x(), mark.y())),
+                    .ends_with("perdeu a peça 7 de vista e vai até onde o alvo estava."),
                 "{}",
                 t.line(order).0
             );
         };
-        lost(&[], &reposition_intent(7, p(550, 50)), p(300, 300));
+        lost(&[], &reposition_intent(7, p(550, 50)));
         lost(
             &[reposition_intent(7, p(900, 450))],
             &door_intent(None, 1, Some(true), false),
-            p(900, 450),
         );
         lost(
             &[reposition_intent(7, p(550, 50)), ally_intent(3, false)],
             &unally_intent(3),
-            p(550, 50),
         );
     }
 
@@ -637,11 +702,7 @@ mod tests {
             let done = ask(&mut t, &Intent::Complete { piece: 1 });
             assert_eq!(done.len(), 1 + usize::from(hidden), "{done:?}");
             let end = t.board().pieces().get(1).unwrap().pos;
-            let line = format!(
-                "Peça 1 completou já o que fazia, e terminou em ({}, {}).",
-                end.x(),
-                end.y()
-            );
+            let line = "A peça 1 completou já o que fazia.";
             assert_eq!(event_line(&done[0].kind), line);
             assert!(!doors_changed(&done[0].kind));
             let last = t.seq();
@@ -657,8 +718,9 @@ mod tests {
                     until: Some(last),
                 };
                 assert_eq!(t.undo_next(), Some(undo));
-                let line = line.trim_end_matches('.');
-                let text = format!("Desfaz o evento {}: {line}, com o esbarrão dele.", seq + 1);
+                let text =
+                    "Desfaz: a peça 1 completou já o que fazia, com o esbarrão que veio junto."
+                        .to_owned();
                 assert_eq!(t.undo_preview(), (text, true));
             } else {
                 assert_eq!(end, at(300, 200));
@@ -683,22 +745,18 @@ mod tests {
             assert_eq!(t.last_valid(), Some(seq));
             // o Refazer devolve os dois num gesto só, também numa linha só no registro
             let with = if hidden {
-                ", com o esbarrão dele."
+                ", com o esbarrão que veio junto."
             } else {
                 "."
             };
-            let told = line.trim_end_matches('.');
-            let text = format!("Refaz o evento {}: {told}{with}", seq + 1);
-            assert_eq!(t.redo_preview(), (text, true));
+            let line = |did: &str| format!("{did}: a peça 1 completou já o que fazia{with}");
+            assert_eq!(t.redo_preview(), (line("Refaz"), true));
             let again = t.redo_next().unwrap();
             let back = ask(&mut t, &again);
             assert_eq!(back.len(), done.len());
             let rows = t.rows(&back);
             assert_eq!(rows.len(), 1, "{rows:?}");
-            if hidden {
-                let text = format!("Refeito o evento {}, com o esbarrão dele.", seq + 1);
-                assert_eq!(rows[0].text, text);
-            }
+            assert_eq!(rows[0].text, line("Refeito"));
             assert_eq!(t.board().pieces(), after.pieces());
             assert_eq!(t.board().orders(), after.orders());
             assert_eq!(t.last_valid(), Some(last));
@@ -775,16 +833,10 @@ mod tests {
             ("Desfaz o Tick 2, com o esbarrão dele.".to_owned(), true)
         );
         go(&mut t, &f, &undo_intent(31));
-        assert_eq!(
-            t.undo_preview(),
-            (
-                "Desfaz o evento 30: Tick 2 fechado: 2 peça(s) andaram.".to_owned(),
-                true
-            )
-        );
+        assert_eq!(t.undo_preview(), ("Desfaz o Tick 2.".to_owned(), true));
         go(&mut t, &f, &undo_intent(30));
         assert!(t.undo_preview().0.starts_with(
-            "Desfaz o evento 29: A peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300). Ele veio por causa do evento 28,"
+            "Desfaz: a peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava. Veio disto, que se desfaz depois: a peça 7 se escondeu, com a marca."
         ));
         go(&mut t, &f, &undo_intent(29));
         go(&mut t, &f, &undo_intent(28));
@@ -825,7 +877,7 @@ mod tests {
         );
         assert_eq!(
             t.not_last_line(30),
-            "Recusado: desfaça antes: o evento 32 (esbarrões deste Tick fora da lista: 36), depois o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300))."
+            "Recusado: desfaça antes “Esbarrões deste Tick fora da lista: 36”, depois “A peça 1 esbarrou na peça 7 e parou”."
         );
         assert_eq!(
             t.undo_preview().0,
@@ -891,7 +943,10 @@ mod tests {
         let one = t.undo_next().unwrap();
         assert_eq!(one, undo_intent(29));
         go(&mut t, &f, &one);
-        assert_eq!(t.rows(&t.log()[n..])[1].text, "Desfeito o evento 29.");
+        assert_eq!(
+            t.rows(&t.log()[n..])[1].text,
+            "Desfeito: a peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava."
+        );
     }
 
     /// O esbarrão solto, que não é do Tick, não é "dele"; e o bloco que o motor recusa vira o desfazer de um só.
@@ -920,7 +975,7 @@ mod tests {
         t.take(&many).unwrap();
         assert_eq!(t.undo_next(), Some(undo_intent(288)));
         let (said, ok) = t.undo_preview();
-        assert!(ok && said.starts_with("Desfaz o evento 288: "), "{said}");
+        assert!(ok && said.starts_with("Desfaz: "), "{said}");
         // sem nada que valha
         let t = Table::open(&map(), Mode::Pgr, "[]").unwrap();
         assert_eq!(t.undo_next(), None);
@@ -973,8 +1028,7 @@ mod tests {
                 assert_eq!(
                     t.redo_preview(),
                     (
-                        "Refaz o evento 31: A peça 1 esbarrou na peça 7 e parou em (352, 300)."
-                            .to_owned(),
+                        "Refaz: a peça 1 esbarrou na peça 7 e parou.".to_owned(),
                         true
                     )
                 );
@@ -1008,13 +1062,15 @@ mod tests {
         go(&mut t, &f, &undo_intent(29));
         let next = t.redo_next().unwrap();
         assert_eq!(next, Intent::Restore { seq: 29 });
-        assert!(t.redo_preview().0.starts_with(
-            "Refaz o evento 29: A peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300)."
-        ));
+        assert!(
+            t.redo_preview().0.starts_with(
+                "Refaz: a peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava."
+            )
+        );
         go(&mut t, &f, &next);
         assert_eq!(
             t.rows(&t.log()[t.log().len() - 1..])[0].text,
-            "Refeito o evento 29."
+            "Refeito: a peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava."
         );
         assert_eq!(t.redo_next(), Some(Intent::Restore { seq: 30 }));
         // os dois gestos na mesma leva de eventos: uma linha de cada
@@ -1024,7 +1080,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                "Refeito o evento 29.",
+                "Refeito: a peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava.",
                 "Refeito o Tick 2, com o esbarrão dele."
             ]
         );
@@ -1061,28 +1117,19 @@ mod tests {
         };
         assert_eq!(t.undo_next(), Some(whole));
         let (said, ok) = t.undo_preview();
-        let name = format!("o evento {} e o de antes", last - 1);
-        assert!(
-            ok && said.starts_with(&format!("Desfaz {name}: ")),
-            "{said}"
-        );
-        assert!(
-            said.ends_with(", com o esbarrão que veio depois."),
-            "{said}"
-        );
-        let line = format!("Desfeito {name}, com o esbarrão que veio depois.");
-        assert_eq!(press_undo(&mut t), (3, line));
+        let line = |did: &str| {
+            format!(
+                "{did}: a peça 1 começou a fechar a porta, com a ordem de parar que veio junto, com o esbarrão que veio depois."
+            )
+        };
+        assert_eq!((said, ok), (line("Desfaz"), true));
+        assert_eq!(press_undo(&mut t), (3, line("Desfeito")));
         assert_eq!(t.board().orders(), &orders);
         assert_eq!(t.board().clock(), &clock);
         // e volta inteira
         let (said, ok) = t.redo_preview();
-        assert!(ok && said.starts_with(&format!("Refaz {name}: ")), "{said}");
-        assert!(
-            said.ends_with(", com o esbarrão que veio depois."),
-            "{said}"
-        );
-        let line = format!("Refeito {name}, com o esbarrão que veio depois.");
-        assert_eq!(press_redo(&mut t), (3, line));
+        assert_eq!((said, ok), (line("Refaz"), true));
+        assert_eq!(press_redo(&mut t), (3, line("Refeito")));
         assert_ne!(t.board().orders(), &orders);
         // sem o esbarrão, o par também é um gesto só
         t.take(&t.preview(&undo_intent(last)).unwrap()).unwrap();
@@ -1114,10 +1161,7 @@ mod tests {
         };
         assert_eq!(t.undo_next(), Some(whole));
         let line = |did: &str, leaves: &str| {
-            format!(
-                "{did} o evento {} e o de antes, com o esbarrão que veio depois: a peça 9 {leaves} do mapa.",
-                last - 1
-            )
+            format!("{did}: a peça 9 {leaves} do mapa, com o esbarrão que veio depois.")
         };
         assert_eq!(t.undo_preview(), (line("Desfaz", "sai"), true));
         assert_eq!(press_undo(&mut t), (3, line("Desfeito", "saiu")));
@@ -1142,11 +1186,11 @@ mod tests {
         );
         assert_eq!(
             t.not_last_line(30),
-            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300))."
+            "Recusado: desfaça antes “A peça 1 esbarrou na peça 7 e parou”."
         );
         assert_eq!(
             t.not_last_line(28),
-            "Recusado: desfaça antes: o evento 31 (a peça 1 esbarrou na peça 7 e parou em (352, 300)), depois o evento 30 (tick 2 fechado: 2 peça(s) andaram), depois o evento 29 (a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300))."
+            "Recusado: desfaça antes “A peça 1 esbarrou na peça 7 e parou”, depois “Tick 2 fechado: a peça 1 e a peça 3 andaram”, depois “A peça 1 perdeu a peça 7 de vista e vai até onde o alvo estava”."
         );
         assert!(
             t.not_last_line(26).ends_with(", e mais 2."),
@@ -1172,7 +1216,7 @@ mod tests {
         assert_eq!(
             preview_text(&t.preview(&hide_intent(7, true))),
             (
-                "Peça 7 escondida, com a marca. A peça 1 perde o alvo de vista e vai até a marca."
+                "A peça 7 se escondeu, com a marca. A peça 1 perde o alvo de vista e vai até a marca."
                     .to_owned(),
                 true
             )
@@ -1285,23 +1329,18 @@ mod tests {
         assert_eq!(
             texts(&rows)[1..],
             [
-                "Por causa disso: a peça 1 esbarrou na peça 4 e parou em (352, 300).",
-                "Por causa disso: a peça 2 esbarrou nas peças 3 e 7 e parou em (300, 550).",
+                "Por causa disso: a peça 1 esbarrou na peça 4 e parou.",
+                "Por causa disso: a peça 2 esbarrou na peça 3 e na peça 7 e parou.",
                 "Por causa disso: peças do Mestre esbarraram 2 vezes no que o grupo não via.",
             ]
         );
         let seqs: Vec<u64> = rows.iter().flat_map(|r| r.seqs.clone()).collect();
         assert_eq!(seqs, fresh.iter().map(|e| e.seq).collect::<Vec<_>>());
-        // onde cada uma parou é conta do motor
-        let stop = |id| {
-            let at = t.piece(id).unwrap().pos;
-            format!("{}, {}", at.x(), at.y())
-        };
         assert_eq!(
             rows[3].more,
             [
-                format!("A peça 3 esbarrou na peça 7 e parou em ({}).", stop(3)),
-                format!("A peça 4 esbarrou na peça 7 e parou em ({}).", stop(4)),
+                "A peça 3 esbarrou na peça 7 e parou.",
+                "A peça 4 esbarrou na peça 7 e parou.",
             ]
         );
         assert!(rows[..3].iter().all(|r| r.more.is_empty()));
@@ -1342,11 +1381,7 @@ mod tests {
             assert_eq!(t.undo_preview().0, format!("Desfaz o Tick 5, com {said}"));
             go(&mut t, &f, &undo_intent(seq));
         }
-        assert!(
-            t.undo_preview()
-                .0
-                .starts_with(&format!("Desfaz o evento {first}: Tick 5 fechado"))
-        );
+        assert!(t.undo_preview().0.starts_with("Desfaz o Tick 5."));
     }
 
     /// O dono é o do tabuleiro de antes: a peça de jogador que saiu no mesmo lote continua com a linha dela, e o que
@@ -1364,7 +1399,7 @@ mod tests {
         assert_eq!(rows.len(), 5);
         assert!(rows[2].text.contains("a peça 2 esbarrou na peça 12 e"));
         assert_eq!(rows[3].seqs.len(), 2);
-        assert_eq!(rows[4].text, "Peça 2 tirada.");
+        assert_eq!(rows[4].text, "A peça 2 saiu do mapa.");
     }
 
     /// Dois Ticks com esbarrões: cada um com os seus, em qualquer ordem de pergunta.
@@ -1448,22 +1483,22 @@ mod tests {
             p.chain(w).map(|b| (31, 1, b, pos)).collect()
         };
         for (pieces, walls, said, more) in [
-            (3, 0, "nas peças 1, 2 e 3", 0),
-            (1, 1, "na peça 1 e na porta do muro 1", 0),
-            (0, 2, "nas portas dos muros 1 e 2", 0),
+            (3, 0, "na peça 1, na peça 2 e na peça 3", 0),
+            (1, 1, "na peça 1 e na porta", 0),
+            (0, 2, "em 2 portas", 0),
             (
                 4,
                 2,
-                "nas peças 1, 2, 3 e 4 e nas portas dos muros 1 e 2",
+                "na peça 1, na peça 2, na peça 3, na peça 4 e em 2 portas",
                 0,
             ),
-            (6, 1, "em 6 peças e na porta do muro 1", 7),
+            (6, 1, "em 6 peças e na porta", 7),
             (5, 2, "em 5 peças e em 2 portas", 7),
         ] {
             let row = t.piece_row(&list(pieces, walls)).unwrap();
             assert_eq!(
                 row.text,
-                format!("Por causa disso: a peça 1 esbarrou {said} e parou em (1, 2).")
+                format!("Por causa disso: a peça 1 esbarrou {said} e parou.")
             );
             assert_eq!((row.more.len(), row.because), (more, true));
         }
@@ -1478,7 +1513,7 @@ mod tests {
         assert!(old.iter().all(|r| r.joins.is_empty()));
         assert_eq!(
             going_lines(&fresh[0].kind),
-            ["Seguem com a ordem: peças 1, 2, 8 e 9."]
+            ["Seguem com a ordem: a peça 1, a peça 2, a peça 8 e a peça 9."]
         );
         let push = |t: &mut Table, f: &FakeServer| {
             for (piece, y) in [(1, 450), (2, 600), (8, 750), (9, 900)] {
@@ -1620,7 +1655,7 @@ mod tests {
         assert_eq!(
             texts(&rows)[1..],
             [
-                "Por causa disso: a peça 1 esbarrou na peça 4 e parou em (352, 300).",
+                "Por causa disso: a peça 1 esbarrou na peça 4 e parou.",
                 "Por causa disso: peças do Mestre esbarraram 2 vezes no que o grupo não via.",
                 "Por causa disso: esbarrões deste Tick fora da lista: 36.",
             ]
