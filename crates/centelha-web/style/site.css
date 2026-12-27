@@ -3786,7 +3786,7 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-livre-selo { position: absolute; bottom: .5rem; left: 50%; transform: translateX(-50%); z-index: 1; box-sizing: border-box; width: max-content; max-width: calc(100% - 1rem); margin: 0; padding: .2rem .7rem; border: 1px solid rgba(240, 190, 90, .85); border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .85rem; pointer-events: none; }
 .mesa-livre-selo:empty { opacity: 0; }
 /* O menu do tabuleiro: por cima dele, ao lado do que se apontou. É escuro nos três temas, como o tabuleiro. */
-article > .grid-jogo:has(.grid-menu:not([hidden])) { content-visibility: visible; }
+article > .grid-jogo:has(:is(.grid-menu, .grid-pedir):not([hidden])) { content-visibility: visible; }
 .grid-menu { position: fixed; z-index: 120; box-sizing: border-box; width: 335px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: .35rem 0; border: 1px solid rgba(240, 190, 90, .85); border-radius: 6px; background: rgba(20, 18, 15, .97); color: #f3ead4; font-size: .95rem; line-height: 1.35; box-shadow: 0 10px 28px rgba(0, 0, 0, .55); user-select: none; -webkit-touch-callout: none; }
 .grid-menu[hidden] { display: none; }
 /* a régua do ponteiro ficaria cortada embaixo dele, e as linhas já dizem o preço */
@@ -3829,7 +3829,7 @@ article > .grid-jogo:has(.grid-menu:not([hidden])) { content-visibility: visible
 @media (max-width: 900px), (pointer: coarse) { :is(.grid-pedir, .pedido) .btn, .pedido input { min-height: 44px; } }
 /* o ponto que o pedido aponta: a etiqueta fica acima dele, com o bico no lugar */
 .grid-pedido { translate: -50% calc(-100% - 9px); border: 1px solid var(--gold); font-size: .8rem; }
-.grid-pedido::after { content: ""; position: absolute; left: 50%; bottom: -8px; translate: -50% 0; border: 7px solid transparent; border-top-color: #f0be5a; border-bottom: 0; }
+.grid-pedido::before { content: ""; position: absolute; left: 50%; bottom: -8px; translate: -50% 0; border: 7px solid transparent; border-top-color: #f0be5a; border-bottom: 0; }
 /* A tela cheia: o bloco do tabuleiro cobre a janela, com os botões e as falas dele. A do navegador, onde existe, entra por
    cima; no iPhone, que só a tem para vídeo, é este CSS que a faz. O botão de entrar é o de sair, e fica à vista. */
 .grid-cheia { position: absolute; top: .5rem; right: .5rem; z-index: 3; background: var(--panel); }

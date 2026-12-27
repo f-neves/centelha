@@ -196,6 +196,7 @@ impl Mesa {
         }
         self.asks.desk.keep_open();
         self.refresh_petitions();
+        self.refresh_panels();
     }
 
     /// O pedido saiu da lista: como ele acabou fica no registro.
@@ -349,6 +350,7 @@ impl Mesa {
         if !said.is_empty() || self.asks.desk.has_open() {
             self.asks.say(&said);
         }
+        self.refresh_panels();
         self.read_petitions();
     }
 }

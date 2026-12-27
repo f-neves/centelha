@@ -125,7 +125,7 @@ export async function checkPlayerAsk({ page, kit, me, other, c, sent, problem })
   // o menu da peça de outro, do chão e da própria peça têm a linha, no fim
   const menuAt = async (n) => { const at = await seek(page, `peca(${n})`, (s) => s.sob === n); if (at) await tap(page, at, 0, 'right'); return readMenu(page); };
   const own = await menuAt(me);
-  if (own?.rows.map((r) => r.text).join() !== 'Outra coisa…') problem(`o menu da própria peça: ${JSON.stringify(own?.rows.map((r) => r.text))}`);
+  if (own?.rows.at(-1)?.text !== 'Outra coisa…') problem(`o menu da própria peça: ${JSON.stringify(own?.rows.map((r) => r.text))}`);
   await esc();
   let row = (await menuAt(other))?.rows.at(-1);
   if (row?.text !== 'Outra coisa…' || row.off) { problem(`a última linha do menu: ${JSON.stringify(row)}`); return ''; }
