@@ -10,8 +10,12 @@
 
 use std::path::{Path, PathBuf};
 
-use centelha_engine::sheet::{Catalog, SheetTables, courtship, derived_terms, sheet_fall};
-use centelha_web::derived_calc::{courtship_row, derived_rows, fall_html, landing_text};
+use centelha_engine::sheet::{
+    Catalog, CraftChoice, SheetTables, courtship, craft_rows, derived_terms, sheet_fall,
+};
+use centelha_web::derived_calc::{
+    courtship_row, craft_html, derived_rows, fall_html, landing_text,
+};
 use leptos::serde_json::{self, Value, json};
 
 fn repo() -> PathBuf {
@@ -95,4 +99,26 @@ fn the_fall_and_the_courtship_say_the_sum() {
     let empty = json!({});
     assert!(!fall_html(&sheet_fall(&t, &empty)).contains("Centelha"));
     assert!(courtship(&t, &empty).is_none());
+}
+
+#[test]
+fn the_crafting_rows_say_the_time_and_why_a_piece_is_out_of_reach() {
+    let d = centelha_data::craft::load_craft(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content"),
+    )
+    .unwrap();
+    let smith = json!({ "attrs": { "destreza": 3 }, "skills2": { "ferreiro": 3 } });
+    let html =
+        |sheet: &Value| craft_html(&craft_rows(&tables(), &d, sheet, &CraftChoice::default()));
+    let (done, out) = html(&smith);
+    for row in [
+        "<tr><td>Ferradura, corrente, grampo</td><td>1</td><td>4</td><td>9</td><td>1 h</td></tr>",
+        "<tr><td>Espada, machado de guerra, arma marcial</td><td>3</td><td>7</td><td>9</td><td>11 dias</td></tr>",
+        "<tr><td>Cota de malha</td><td>2</td><td>8</td><td>9</td><td>14 semanas</td></tr>",
+    ] {
+        assert!(done.contains(row), "{row}");
+    }
+    assert!(out.contains("<li>Placa de munição: Requisito 4, e conta 3</li>"));
+    assert!(out.contains("<li>Lamelar: a média 9 não passa da Dificuldade 9</li>"));
+    assert_eq!(html(&json!({})), (String::new(), String::new()));
 }

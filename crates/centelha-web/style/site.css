@@ -1346,6 +1346,10 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .queda summary { cursor: pointer; padding: .2rem 0; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--accent-strong); text-transform: uppercase; }
   .queda table { width: 100%; border-collapse: collapse; font-size: var(--fs-aux); }
   .queda th, .queda td { padding: .12rem .4rem; text-align: left; border-bottom: 1px dotted var(--rule); }
+  .queda[hidden], .queda [hidden] { display: none; }
+  .queda ul { margin: .2rem 0; padding-left: 1.1rem; font-size: var(--fs-aux); }
+  .oficio-escolhas { display: grid; gap: .3rem; margin: .2rem 0 .5rem; font-size: var(--fs-aux); }
+  .oficio-escolhas label { display: grid; grid-template-columns: 6rem minmax(0, 1fr); align-items: center; gap: .4rem; }
   .queda p { margin: .3rem 0 0; font-size: var(--fs-micro); }
   @media print { h2.barh .deriv-toggle { display: none !important; } #derived.collapsed .derv-extra { display: flex !important; } }
 
