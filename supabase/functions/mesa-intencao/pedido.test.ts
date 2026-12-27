@@ -285,17 +285,26 @@ Deno.test("o confirmar no meio do fechamento do Tick: recarrega e declara no est
     const id = await c.proposto();
     const real = c.deps.nucleo.banco;
     const contas: boolean[] = [];
-    let fechar = 1;
+    // Os dois leem o mesmo estado, o Mestre fecha o Tick, e só então os dois seguem.
+    let leram = 0;
+    let soltar = () => {};
+    const fechado = new Promise<void>((r) => soltar = r);
     const no = (troca: Partial<Banco>) => c.deps.nucleo = { ...c.deps.nucleo, banco: { ...real, ...troca } };
     no({
       carregarConfirmar: async (a, b, i, n, conta) => {
         contas.push(conta);
         const carga = await real.carregarConfirmar(a, b, i, n, conta);
-        // O Mestre fecha o Tick depois de o confirmar ler o estado.
-        if (fechar-- > 0) await c.faz(FECHAR);
+        if (++leram === 2) {
+          await c.faz(FECHAR);
+          soltar();
+        }
+        await fechado;
         return carga;
       },
     });
+    // O prazo do conflito conta o fechamento do Tick: numa máquina lenta, os 300 ms não bastam.
+    const config = c.deps.nucleo.config;
+    c.deps.nucleo.config = { ...config, prazoConflitoMs: 20_000 };
     const { seq } = await estado(c.combate);
     // O mesmo pedido duas vezes ao mesmo tempo, como na repetição da rede.
     const rs = await Promise.all([c.confirmar("j7", id, 1), c.confirmar("j7", id, 1)]);
@@ -304,15 +313,15 @@ Deno.test("o confirmar no meio do fechamento do Tick: recarrega e declara no est
     const tipos = await sql(`select evento->>'tipo' as t, evento->>'evento' as e from public.grid_evento
       where combate_id = '${c.combate}' and seq > ${seq} and evento->>'tipo' in ('tick', 'relogio') order by seq`) as any[];
     assertEquals(tipos.map((x) => x.e ?? x.t).sort(), ["declarar", "tick"], "um Tick, uma declaração");
-    fechar = 0;
     const depois = await estado(c.combate);
     assertEquals((await c.confirmar("j7", id, 1)).corpo, rs[0].corpo);
     assertEquals(await estado(c.combate), depois);
-    // O que se grava é o que o motor lê: o estado refeito pelos eventos é o guardado.
+    // O motor lê o estado que ficou.
     await c.faz(FECHAR);
 
     // O conflito que não passa: 409, e o pedido segue proposto.
     const outro = await c.proposto("j8", 2);
+    c.deps.nucleo.config = config;
     no({ anexarDoPedido: (a) => real.anexarDoPedido({ ...a, esperado: a.esperado - 1 }) });
     const r = await c.confirmar("j8", outro, 1);
     assertEquals([r.status, r.corpo], [409, { erro: "fila_ocupada" }]);

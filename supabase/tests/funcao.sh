@@ -125,6 +125,12 @@ P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+# O PostgREST relê o esquema depois do aviso, e leva um instante: sem esperar pela última função, o primeiro
+# teste a chama antes de ele a conhecer (`PGRST202`).
+for _ in $(seq 1 60); do
+  curl -s -X POST "$POSTGREST_URL/rpc/grid_pedidos" -H 'Content-Type: application/json' -d '{"p_combate":null}' | grep -q PGRST202 || break
+  sleep 0.5
+done
 # Duas imagens de um combate que não existe, uma delas de hoje: a varredura (`varredura.test.ts`) só leva a antiga.
 P -c "insert into storage.objects (bucket_id, name, created_at)
   select 'grid-pecas', 'dddddddd-9999-0000-0000-000000000001/eeeeeeee-9999-0000-0000-00000000000' || n || '.webp',
