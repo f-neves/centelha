@@ -152,6 +152,8 @@ pub fn open(seat: Seat, play: Play) {
     });
     wire(&canvas);
     wire_buttons(&win, &doc);
+    super::keep_pinch(&canvas);
+    super::full::mount(&doc, ids::STAGE);
     expose(&win);
     with(|a| {
         a.stage.read_size();
@@ -288,9 +290,11 @@ fn wire(canvas: &HtmlCanvasElement) {
     });
     let resized = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
         with(|a| {
-            a.stage.read_size();
-            a.stage.request();
+            a.stage.refit();
         });
+    });
+    super::on_fonts(canvas, || {
+        with(|a| a.stage.refit());
     });
     if let Ok(obs) = ResizeObserver::new(resized.as_ref().unchecked_ref()) {
         obs.observe(canvas);
@@ -323,8 +327,8 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
         "keydown",
         true,
         |e: web_sys::KeyboardEvent| {
-            if e.key() == "Escape" && !super::typing(&e) {
-                with(Player::cancel);
+            if e.key() == "Escape" && !super::typing(&e) && with(Player::cancel) == Some(false) {
+                super::full::escape();
             }
         },
     );
@@ -391,7 +395,8 @@ const WAIT: &str = "Espere a peça parar e faça de novo.";
 
 impl Player {
     /// Troca o combate à mostra, mantendo a escolha e a câmera.
-    fn replace(&mut self, draw: Draw) {
+    fn replace(&mut self, mut draw: Draw) {
+        draw.seat.follow(&self.seat);
         let chosen = self.stage.selected_id();
         let (mut scene, ids) = draw.seat.scene(&[]);
         scene.selected = chosen.and_then(|id| ids.iter().position(|&n| n == id));
@@ -461,25 +466,32 @@ impl Player {
         self.stage.request();
     }
 
-    /// Solta o que está armado, o alvo, o último ponto de passagem, ou a peça, nesta ordem.
-    fn cancel(&mut self) {
+    /// Solta o que está armado, o alvo, o último ponto de passagem, ou a peça, nesta ordem. Diz se havia o que soltar.
+    fn cancel(&mut self) -> bool {
+        let mut had = true;
         if self.turning {
             self.turning = false;
         } else if self.target.take().is_none() && !self.stage.way().back() {
-            self.stage.scene.selected = None;
+            had = self.stage.scene.selected.take().is_some();
         }
         self.changed();
+        had
     }
 
     /// O clique: na peça, no chão ou numa porta. O da direita e o de fora do tabuleiro soltam.
     fn pointer_up(&mut self, e: &PointerEvent) {
         match self.stage.clicked(e) {
             Some(0) => {}
-            Some(2) => return self.cancel(),
+            Some(2) => {
+                self.cancel();
+                return;
+            }
             _ => return,
         }
         match self.under(e.into()) {
-            None => self.cancel(),
+            None => {
+                self.cancel();
+            }
             Some(Hit::Piece(i)) => {
                 self.pick(i);
                 // no toque não há Shift

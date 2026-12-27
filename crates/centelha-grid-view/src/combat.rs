@@ -280,9 +280,18 @@ const NAME_SHOWN: usize = 40;
 /// direita para a esquerda. O que se grava continua como foi escrito; isto é só para mostrar. Vazio quando não sobra nada
 /// que se veja: quem monta o rótulo trata a peça como sem nome.
 pub fn shown_name(name: &str) -> String {
+    cut_name(name, NAME_SHOWN)
+}
+
+/// O nome que fica em cima da peça.
+pub fn short_name(name: &str) -> String {
+    cut_name(name, crate::names::TAG_LETTERS)
+}
+
+fn cut_name(name: &str, most: usize) -> String {
     let plain = |c: &char| !matches!(c, '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
     let mut letters = name.chars().filter(plain);
-    let mut t: String = letters.by_ref().take(NAME_SHOWN).collect();
+    let mut t: String = letters.by_ref().take(most).collect();
     // os que não se veem sozinhos: os espaços, os de largura zero, os de preencher do coreano e as variações de desenho
     let unseen = |c: char| {
         c.is_whitespace()

@@ -19,6 +19,7 @@ use super::{Config, Drag, MAX_PIXELS, bitmap, by_id, config, context, fetch_blob
 use crate::board::{self, Board, Route};
 use crate::camera::Camera;
 use crate::math::Vec3;
+use crate::names::{Want, stack};
 use crate::num::fixed;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 use crate::orders::Area;
@@ -102,11 +103,97 @@ pub(super) struct StageIds {
     pub(super) error: &'static str,
 }
 
+/// O ponto da câmera em pixels de um canvas do tamanho `css`.
+fn on_canvas(css: (f64, f64), x: f32, y: f32) -> (f64, f64) {
+    (
+        ((f64::from(x) * 0.5 + 0.5) * css.0).round(),
+        ((0.5 - f64::from(y) * 0.5) * css.1).round(),
+    )
+}
+
+/// Um nome por cima do canvas. O que já está escrito nele não se escreve de novo.
+struct Label {
+    el: HtmlElement,
+    text: String,
+    hidden: bool,
+    /// O tamanho do texto, em pixels; zero até a página o medir.
+    size: (f64, f64),
+    at: Option<(f64, f64)>,
+}
+
+impl Label {
+    /// Começa escondido.
+    fn new(el: HtmlElement) -> Self {
+        el.set_hidden(true);
+        Self {
+            el,
+            text: String::new(),
+            hidden: false,
+            size: (0.0, 0.0),
+            at: None,
+        }
+    }
+
+    /// O texto e o sinal da escondida. O tamanho se mede depois, com todos escritos, para a página se arrumar uma vez só.
+    fn write(&mut self, text: &str, hidden: bool) {
+        if self.text == text && self.hidden == hidden {
+            return;
+        }
+        text.clone_into(&mut self.text);
+        self.hidden = hidden;
+        self.size = (0.0, 0.0);
+        let _ = self.el.set_attribute("data-nome", text);
+        let _ = self.el.toggle_attribute_with_force("data-oculta", hidden);
+        // sem lugar na página não há o que medir
+        self.el.set_hidden(false);
+        self.at = Some((f64::NAN, f64::NAN));
+    }
+
+    /// O que está escrito se escreve e se mede de novo: a letra ou a largura do palco mudou.
+    fn forget(&mut self) {
+        self.text.clear();
+    }
+
+    fn measure(&mut self) {
+        if self.size.0 <= 0.0 {
+            self.size = (
+                f64::from(self.el.offset_width()),
+                f64::from(self.el.offset_height()),
+            );
+        }
+    }
+
+    /// Leva o meio do lado de baixo ao ponto, ou esconde.
+    fn put(&mut self, at: Option<(f64, f64)>) {
+        if self.at == at {
+            return;
+        }
+        if let Some((x, y)) = at {
+            let _ = self.el.style().set_property(
+                "transform",
+                &format!("translate({}px, {}px)", fixed(x, 0), fixed(y, 0)),
+            );
+        }
+        if self.at.is_some() != at.is_some() {
+            self.el.set_hidden(at.is_none());
+        }
+        self.at = at;
+    }
+}
+
 pub(super) struct Stage {
     pub(super) cfg: Config,
     pub(super) win: Window,
     canvas: HtmlCanvasElement,
-    labels: Vec<HtmlElement>,
+    /// O nome da peça escolhida e o da que está sob o ponteiro.
+    labels: Vec<Label>,
+    /// O nome curto de cada peça da cena, na ordem dela.
+    tags: Vec<Label>,
+    /// Os riscos que ligam à peça o nome que saiu de cima dela, e o que está desenhado neles.
+    threads: Option<Element>,
+    thread: String,
+    /// O que os nomes à vista ocupam, em pixels do canvas.
+    named: Vec<Area>,
     ruler_el: Option<HtmlElement>,
     error_el: Option<HtmlElement>,
     pub(super) scene: Scene,
@@ -225,7 +312,16 @@ impl Stage {
             cfg,
             win: win.clone(),
             canvas,
-            labels: at.labels.iter().filter_map(|id| el(id)).collect(),
+            labels: at
+                .labels
+                .iter()
+                .filter_map(|id| el(id))
+                .map(Label::new)
+                .collect(),
+            tags: Vec::new(),
+            threads: None,
+            thread: String::new(),
+            named: Vec::new(),
             ruler_el: el(at.ruler),
             error_el,
             cam: Camera::new(scene.width, scene.height, 1.6),
@@ -432,17 +528,16 @@ impl Stage {
     }
 
     pub(super) fn pointer_down(&mut self, e: &PointerEvent) {
-        if self.drag.is_some() {
+        if let Some(d) = self.drag.as_mut() {
+            if d.join(e) {
+                // o segundo dedo é da câmera: a peça que o primeiro levava fica onde estava
+                self.taken = None;
+                self.set_goal(None);
+            }
             return;
         }
         let _ = self.canvas.set_pointer_capture(e.pointer_id());
-        self.drag = Some(Drag {
-            id: e.pointer_id(),
-            x: f64::from(e.client_x()),
-            y: f64::from(e.client_y()),
-            moved: false,
-            pan: e.button() == 2 || e.shift_key(),
-        });
+        self.drag = Some(Drag::start(e));
     }
 
     /// O ponteiro solto passou por cima de `hit`.
@@ -473,6 +568,12 @@ impl Stage {
 
     /// O movimento do ponteiro que arrasta a câmera. Diz se é ele.
     pub(super) fn drag_to(&mut self, e: &PointerEvent) -> bool {
+        if let Some(d) = self.drag.as_mut()
+            && d.pinch(e, &mut self.cam, self.css.1 as f32)
+        {
+            self.request();
+            return true;
+        }
         let Some(mut d) = self.drag.filter(|d| d.id == e.pointer_id()) else {
             return false;
         };
@@ -547,7 +648,7 @@ impl Stage {
 
     /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
     pub(super) fn clicked(&mut self, e: &PointerEvent) -> Option<i16> {
-        let d = self.drag.filter(|d| d.id == e.pointer_id())?;
+        let d = self.drag.filter(|d| d.has(e.pointer_id()))?;
         // quem arrastou parou noutro lugar
         self.last = Some(e.into());
         self.drag = None;
@@ -909,15 +1010,12 @@ impl Stage {
     }
 
     fn px(&self, x: f32, y: f32) -> (f64, f64) {
-        (
-            ((f64::from(x) * 0.5 + 0.5) * self.css.0).round(),
-            ((0.5 - f64::from(y) * 0.5) * self.css.1).round(),
-        )
+        on_canvas(self.css, x, y)
     }
 
     /// Onde ficam os rótulos, por cima do canvas.
     pub(super) fn labels_layer(&self) -> Option<Element> {
-        self.labels.first()?.parent_element()
+        self.labels.first()?.el.parent_element()
     }
 
     /// Um rótulo novo por cima do canvas.
@@ -1051,22 +1149,18 @@ impl Stage {
         all
     }
 
+    /// O palco mudou de tamanho, ou uma fonte acabou de chegar: os nomes se medem de novo.
+    pub(super) fn refit(&mut self) {
+        self.read_size();
+        for l in self.labels.iter_mut().chain(&mut self.tags) {
+            l.forget();
+        }
+        self.request();
+    }
+
     /// O que os nomes à vista ocupam, em pixels do canvas.
-    pub(super) fn names(&self) -> Vec<Area> {
-        let at = self.canvas.get_bounding_client_rect();
-        self.labels
-            .iter()
-            .filter(|el| !el.hidden())
-            .map(|el| {
-                let r = el.get_bounding_client_rect();
-                Area {
-                    x0: r.left() - at.left(),
-                    y0: r.top() - at.top(),
-                    x1: r.right() - at.left(),
-                    y1: r.bottom() - at.top(),
-                }
-            })
-            .collect()
+    pub(super) fn names(&self) -> &[Area] {
+        &self.named
     }
 
     /// O canvas do tabuleiro.
@@ -1121,30 +1215,104 @@ impl Stage {
         Some(self.px(x, y))
     }
 
-    fn place_labels(&self) {
-        let mut shown = [self.scene.selected, None];
-        if self.scene.hovered != self.scene.selected {
-            shown[1] = self.scene.hovered;
+    /// Os nomes: o da escolhida, o da peça sob o ponteiro, inteiro, e o curto de cada uma das outras sem ilustração.
+    fn place_labels(&mut self) {
+        let count = self.scene.pieces.len();
+        for l in self.tags.drain(count.min(self.tags.len())..) {
+            l.el.remove();
         }
-        for (el, piece) in self.labels.iter().zip(shown) {
-            let at = piece.and_then(|i| self.scene.pieces.get(i)).and_then(|p| {
-                let top = p.pos + Vec3::new(0.0, p.height + 0.12, 0.0);
-                self.cam.project(top).map(|s| (s, p.name.as_str()))
-            });
-            let Some(((x, y), name)) = at else {
-                el.set_hidden(true);
-                continue;
-            };
-            let (px, py) = self.px(x, y);
-            if el.get_attribute("data-nome").as_deref() != Some(name) {
-                let _ = el.set_attribute("data-nome", name);
+        for _ in self.tags.len()..count {
+            let label = self.new_label("grid-rotulo grid-nome", "");
+            self.tags.extend(label.map(Label::new));
+        }
+        let (selected, hovered) = (self.scene.selected, self.scene.hovered);
+        let r = self.r.as_ref();
+        let pieces = &self.scene.pieces;
+        // quem tem nome à vista, na ordem de quem escolhe o lugar primeiro
+        let mut shown: Vec<(usize, &mut Label)> = Vec::with_capacity(count + 1);
+        let own = [selected, hovered.filter(|_| hovered != selected)];
+        for (label, piece) in self.labels.iter_mut().zip(own) {
+            match piece {
+                Some(i) => shown.push((i, label)),
+                None => label.put(None),
             }
-            let _ = el.style().set_property(
-                "transform",
-                &format!("translate({}px, {}px)", fixed(px, 0), fixed(py, 0)),
-            );
-            el.set_hidden(false);
         }
+        let first = shown.len();
+        for (i, label) in self.tags.iter_mut().enumerate() {
+            let drawn = pieces
+                .get(i)
+                .is_none_or(|p| r.is_some_and(|r| r.has_art(p.layer)));
+            if drawn || own.contains(&Some(i)) {
+                label.put(None);
+            } else {
+                shown.push((i, label));
+            }
+        }
+        for (i, label) in &mut shown {
+            if let Some(p) = pieces.get(*i) {
+                let whole = hovered == Some(*i) || p.tag.is_empty();
+                label.write(if whole { &p.name } else { &p.tag }, p.hidden);
+            }
+        }
+        let (cam, css) = (&self.cam, self.css);
+        let px = |p: Vec3| cam.project(p).map(|(x, y)| on_canvas(css, x, y));
+        let wants: Vec<Want> = shown
+            .iter_mut()
+            .map(|(i, label)| {
+                label.measure();
+                let ends = pieces.get(*i).and_then(|p| {
+                    let top = px(p.pos + Vec3::new(0.0, p.height + 0.12, 0.0))?;
+                    Some((top, px(p.pos)?.1))
+                });
+                // atrás da câmera: fora da tela
+                let (at, foot) = ends.unwrap_or(((f64::NEG_INFINITY, 0.0), 0.0));
+                Want {
+                    at,
+                    foot,
+                    size: label.size,
+                }
+            })
+            .collect();
+        let spots = stack(&wants, first, css);
+        let mut thread = String::new();
+        for (((_, label), want), spot) in shown.into_iter().zip(&wants).zip(&spots) {
+            label.put(spot.map(|a| ((a.x0 + a.x1) * 0.5, a.y1)));
+            if let Some(a) = spot {
+                let end = if a.y1 < want.at.1 { a.y1 } else { a.y0 };
+                if a.y1 < want.at.1 || a.y0 > want.at.1 {
+                    let (x, end, top) = (fixed(want.at.0, 0), fixed(end, 0), fixed(want.at.1, 0));
+                    thread.push_str(&format!("M{x} {end}V{top}"));
+                }
+            }
+        }
+        self.named.clear();
+        self.named.extend(spots.into_iter().flatten());
+        self.draw_thread(thread);
+    }
+
+    /// Os riscos, por baixo dos nomes.
+    fn draw_thread(&mut self, thread: String) {
+        if self.thread == thread {
+            return;
+        }
+        if self.threads.is_none() {
+            self.threads = self.thread_layer();
+        }
+        if let Some(path) = &self.threads {
+            let _ = path.set_attribute("d", &thread);
+        }
+        self.thread = thread;
+    }
+
+    fn thread_layer(&self) -> Option<Element> {
+        const SVG: &str = "http://www.w3.org/2000/svg";
+        let doc = self.win.document()?;
+        let svg = doc.create_element_ns(Some(SVG), "svg").ok()?;
+        let _ = svg.set_attribute("class", "grid-riscos");
+        let path = doc.create_element_ns(Some(SVG), "path").ok()?;
+        svg.append_child(&path).ok()?;
+        self.labels_layer()?.prepend_with_node_1(&svg).ok()?;
+        Some(path)
     }
 
     /// A régua: o caminho desenhado e, no ponto de chegada, a prévia do motor.

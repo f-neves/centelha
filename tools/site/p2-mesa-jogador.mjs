@@ -32,6 +32,7 @@
 //                   último; a dica cabe numa linha e não move o tabuleiro; e o mesmo pelo teclado, só com a peça própria;
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: andar, abrir a
 //                   porta, virar, a ordem com pontos de passagem, seguir, ir de encontro, parar e fechar depressa;
+//   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
 //   porta destacada
 //                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique, e a porta
 //                   secreta que quem joga não conhece nunca a leva;
@@ -50,11 +51,12 @@ import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p
 import { playerGestures } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
+import { checkFullScreen } from './p2-tela-cheia.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'encerrado', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -266,6 +268,11 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (s.tick !== view.tick || (await page.eval("document.getElementById('jogador-tick-n').textContent")) !== String(view.tick)) problem(`o Tick da tela é ${s.tick}`);
     const rows = await page.eval("[...document.querySelectorAll('#jogador-fita tbody th')].map((e) => e.textContent)");
     if ([...rows].sort().join(', ') !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`a fita tem ${JSON.stringify(rows)}`);
+    // os nomes curtos ficam à vista em cima das peças, sem o sinal da escondida, que é só do Mestre
+    const NAMES = "[...document.querySelectorAll('.grid-nome')].filter((e) => !e.hidden).map((e) => `${e.dataset.nome}${e.hasAttribute('data-oculta') ? ' (escondida)' : ''}`).sort().join(', ')";
+    let above = '';
+    for (let i = 0; i < 60 && above !== 'Do grupo, Sua peça 1, Sua peça 2'; i += 1) { await frame(page); above = await page.eval(NAMES); }
+    if (above !== 'Do grupo, Sua peça 1, Sua peça 2') problem(`os nomes em cima das peças: ${above}`);
     // a vista inicial mostra as peças do grupo: o ponteiro no meio de cada uma a acha, sem girar a câmera
     await page.eval("document.getElementById('jogador-tela').scrollIntoView({ block: 'center', behavior: 'instant' })");
     await frame(page);
@@ -911,6 +918,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     await gestures.choose(page, view.pecas.find((p) => p.dono === 7).peca);
     return checkLitDoors({ page, kit: gestures, canvas: 'jogador-tela', a: 1, b: 2, problem });
+  }
+
+  if (viewer === 'tela cheia') {
+    const { page } = await table(0, 43);
+    if (!page) return '';
+    const piece = (await state(page)).pecas.find((p) => p.minha).id;
+    return checkFullScreen({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', piece, need: ['#jogador-fala', '#jogador-soltar'], name: 'jogador', problem });
   }
 
   if (viewer === 'gestos') {

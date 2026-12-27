@@ -150,6 +150,14 @@ fn state(scene: &Scene, i: usize) -> f32 {
     }
 }
 
+/// O que a peça escondida soma ao estado do cartão e ao do anel.
+const HIDDEN_CARD: f32 = 4.0;
+const HIDDEN_RING: f32 = 64.0;
+
+fn veil(p: &crate::scene::Piece, plus: f32) -> f32 {
+    if p.hidden { plus } else { 0.0 }
+}
+
 /// As instâncias dos cartões. `ready(camada)` diz se a ilustração já subiu.
 pub fn cards(scene: &Scene, ready: &dyn Fn(u32) -> bool) -> Bytes {
     let mut b = Bytes::with_capacity(scene.pieces.len() * 32);
@@ -158,7 +166,7 @@ pub fn cards(scene: &Scene, ready: &dyn Fn(u32) -> bool) -> Bytes {
             .f(p.width)
             .f(p.height)
             .f(p.layer as f32)
-            .f(state(scene, i))
+            .f(state(scene, i) + veil(p, HIDDEN_CARD))
             .f(if ready(p.layer) { 1.0 } else { 0.0 });
     }
     b
@@ -202,7 +210,10 @@ pub fn rings(scene: &Scene, mark: Option<(usize, u8)>, bands: &[u8]) -> Bytes {
         b.v3(p.pos)
             .f(fx)
             .f(fz)
-            .f(state(scene, i) + marked + 16.0 * f32::from(bands.get(i).copied().unwrap_or(0)))
+            .f(state(scene, i)
+                + marked
+                + 16.0 * f32::from(bands.get(i).copied().unwrap_or(0))
+                + veil(p, HIDDEN_RING))
             .f(sx)
             .f(sz);
     }

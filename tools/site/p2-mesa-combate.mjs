@@ -48,6 +48,7 @@
 //                   andar com pontos de passagem, o modo livre, as portas, a Iniciativa, o Tick, desfazer e declarar;
 //   porta destacada
 //                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique;
+//   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
@@ -156,6 +157,7 @@ import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrop
 import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
+import { checkFullScreen } from './p2-tela-cheia.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -175,7 +177,7 @@ import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -417,6 +419,24 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (label !== 'Peça 4 · escondida') problem(`o rótulo da peça 4 escolhida é ${JSON.stringify(label)}`);
     }
     await away(page);
+    // sem o ponteiro, cada peça fica com o nome curto, a escondida com o sinal, e nenhum nome cobre outro
+    const NAMES = "[...document.querySelectorAll('.grid-nome')].filter((e) => !e.hidden).map((e) => { const r = e.getBoundingClientRect(); return { nome: e.dataset.nome, oculta: e.hasAttribute('data-oculta'), dourada: e.classList.contains('grid-escolhida'), r: [r.left, r.top, r.right, r.bottom] }; }).sort((a, b) => a.nome.localeCompare(b.nome))";
+    const short = (list) => list.map((n) => `${n.nome}${n.oculta ? ' (escondida)' : ''}${n.dourada ? ' (escolhida)' : ''}`).join(', ');
+    const wanted = 'Ana, Beto, Peça 3 (escondida), Peça 4 (escondida) (escolhida)';
+    await until(page, `(${short})(${NAMES}) === ${JSON.stringify(wanted)}`, 3000);
+    const names = await ev(page, NAMES);
+    if (short(names) !== wanted) problem(`os nomes em cima das peças: ${short(names)}`);
+    const over = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1;
+    for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) if (over(a.r, b.r)) problem(`o nome ${a.nome} cobre o de ${b.nome}`);
+    // na janela estreita, nenhum passa do lado do tabuleiro
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });
+    await page.eval('new Promise((ok) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))), 300))');
+    const side = await ev(page, "(() => { const r = document.getElementById('mesa-palco').getBoundingClientRect(); return [r.left, r.right]; })()");
+    const narrow = await ev(page, NAMES);
+    if (!narrow.length) problem('na janela estreita, nenhum nome à vista');
+    for (const n of narrow) if (n.r[0] < side[0] || n.r[2] > side[1]) problem(`na janela estreita, o nome ${n.nome} passa do tabuleiro: ${JSON.stringify([n.r, side])}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.eval('new Promise((ok) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))), 300))');
     return `hash ${s.hash}, ${s.pecas.length} peças`;
   }
 
@@ -1015,6 +1035,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return checkLitDoors({ page, kit: masterGestures({ problem, proof: true }), canvas: 'mesa-tela', a: 1, b: 2, clicked: async () => JSON.parse((await ev(page, STATE)).intencoes.at(-1) ?? 'null')?.muro, problem });
   }
 
+  if (viewer === 'tela cheia') {
+    const page = await openStep(16);
+    if (!page) return '';
+    const piece = (await ev(page, STATE)).pecas[0].id;
+    return checkFullScreen({ page, kit: masterGestures({ problem }), canvas: 'mesa-tela', piece, need: ['#mesa-tick', '#mesa-desfazer', '#mesa-refazer'], name: 'mestre', problem });
+  }
   if (viewer === 'gestos') {
     const page = await openStep(4);
     if (!page) return '';
@@ -1907,7 +1933,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
     // o rótulo no tabuleiro também muda, sem esperar outro evento
-    if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Peça 3 · Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
+    if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
     await typeName(page, 'é'.repeat(81));
     await nameIs(page, 'o nome longo demais', { gravar: false });
     // o rascunho não passa para outra peça

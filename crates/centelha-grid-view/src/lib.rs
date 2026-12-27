@@ -28,6 +28,8 @@ pub mod web;
 pub mod ids {
     /// O palco: o canvas e os rótulos por cima.
     pub const STAGE: &str = "grid-palco";
+    /// O que diz o botão da tela cheia, nas três páginas, fora dela.
+    pub const FULL_ENTER: &str = "Tela cheia";
     pub const CANVAS: &str = "grid-tela";
     /// Os dois rótulos: o da peça escolhida e o da peça sob o ponteiro.
     pub const LABELS: [&str; 2] = ["grid-rotulo-0", "grid-rotulo-1"];
@@ -273,6 +275,8 @@ pub mod ids {
 pub mod combat;
 #[cfg(feature = "mesa")]
 pub mod menu;
+#[cfg(feature = "mesa")]
+pub mod names;
 #[cfg(feature = "mesa")]
 pub mod orders;
 #[cfg(feature = "mesa")]

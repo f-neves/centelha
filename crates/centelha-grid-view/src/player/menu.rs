@@ -76,6 +76,7 @@ mod tests {
             map,
             me: Some(7),
             names: Vec::new(),
+            tags: Default::default(),
         }
     }
 

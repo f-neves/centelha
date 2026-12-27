@@ -133,6 +133,10 @@ pub struct Piece {
     pub width: f32,
     pub height: f32,
     pub name: String,
+    /// O nome curto, sempre à vista em cima da peça sem ilustração. Vazio nas cenas sem combate.
+    pub tag: String,
+    /// Escondida dos jogadores: só a tela do Mestre a tem, e a desenha esmaecida, com o anel tracejado.
+    pub hidden: bool,
     /// O lado no Tick (CB5): 0 as peças do jogador, 1 as do mestre. Peças do mesmo lado são aliadas.
     pub side: u32,
     /// De pé; caída não barra nem é barrada (CB5).
@@ -653,6 +657,8 @@ pub(crate) fn piece(
         width: w + 2.0 * FRAME,
         height: h + 2.0 * FRAME,
         name: art.name.clone(),
+        tag: String::new(),
+        hidden: false,
         side: 0,
         standing: true,
         lift: 0,
