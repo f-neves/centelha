@@ -708,6 +708,12 @@ As migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/sit
 
 **O último admin não se apaga** (`migracoes/admin-ultimo.sql`, com volta e confere): com um admin só, a `excluir_minha_conta` dele e a `admin_excluir_conta` nele mesmo dão 409 `PT409` `ultimo_admin`, e a conta fica inteira. Para apagá-la, promova outra antes. Vale também para dois admins que se apagam ao mesmo tempo, e para o painel do Supabase.
 
+**A conta dona** (`migracoes/admin-dona.sql`, com volta e confere): um admin, no máximo um, que nenhum outro tira, apaga nem troca a senha. A marca (`admins.dona`) só muda por SQL. A migração marca o único admin que houver; com mais de um e nenhuma dona, dá erro e nada muda. Por isso ela entra antes de alguém ser promovido.
+
+- Tirar o admin dela ou apagar a conta dela, também por ela mesma, dá 409 `PT409` `conta_dona`. Se ela tenta tirar o próprio admin, a recusa é `a_si_mesmo` ou `ultimo_admin`, que vêm antes.
+- `rpc/admin_conta_dona`, sem corpo, devolve o `id` dela a um admin, e nulo aos outros. A `admin_listar_contas` não muda. Antes da migração, 404 `PGRST202`.
+- `admin_definir_senha` só passa para a dona. Os outros admins recebem 400 `P0001`, com a frase pronta. Quem a chama é o site em Astro.
+
 ## O banco da mesa (supabase/)
 
 **Faz:** as tabelas, as funções e as políticas do Postgres para o combate do Grid (ADR 0017), em `supabase/migracoes/grid-mesa.sql` (com `grid-mesa-volta.sql` e `grid-mesa-confere.sql`). Só acréscimos: nenhuma tabela, coluna, política, função ou concessão do site atual é alterada; o arquivo só lê `mesas`, `mesa_membros` e `personagens`. Idempotente, numa transação.

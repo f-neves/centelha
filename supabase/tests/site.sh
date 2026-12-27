@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# A prova das migrações que tocam no SITE, e não no Grid (mesa-limites.sql, admin-promover.sql e admin-ultimo.sql), num banco próprio,
+# A prova das migrações que tocam no SITE, e não no Grid (mesa-limites.sql, admin-promover.sql, admin-ultimo.sql e admin-dona.sql), num banco próprio,
 # `grid_site`, que este script recria: a do Grid (rodar.sh) prova que o site não muda, e estas o mudam de propósito.
 #   1. o molde (apoio.sql e site_apoio.sql) e o resumo do catálogo;
 #   2. as migrações, duas vezes, e o que mudou no catálogo: só os objetos delas;
 #   3. a conferência de cada uma, e que ela pega o que se estraga de propósito;
 #   4. as provas (limites.sql, admin.sql e fila_admin.sh);
-#   5. o desfazer: o catálogo volta a ser o mesmo; e as migrações entram de novo.
+#   5. a conta dona (admin-dona.sql), do mesmo jeito, com dona.sql, e as provas de admin de novo por cima dela;
+#   6. o desfazer: o catálogo volta a ser o mesmo; e as migrações entram de novo.
 set -euo pipefail
 aqui="$(cd "$(dirname "$0")" && pwd)"
 mig="$aqui/../migracoes"
@@ -69,7 +70,41 @@ P -f "$aqui/limites.sql" > /dev/null; echo "limites.sql: todas as provas passara
 P -f "$aqui/admin.sql" > /dev/null; echo "admin.sql: todas as provas passaram"
 bash "$aqui/fila_admin.sh"
 
+echo "== site: a conta dona"
+# Com dois admins, ou sem nenhum, e nenhuma dona: erro, e nada muda.
+P -c "insert into auth.users (id) values (t.u(8)); insert into public.admins values (t.u(8))"
+P -f "$mig/admin-dona.sql" 2>/dev/null && falhou "a dona entrou com dois admins"
+P -c "delete from auth.users where id = t.u(8); alter table public.admins disable trigger admins_ultimo; delete from public.admins"
+P -f "$mig/admin-dona.sql" 2>/dev/null && falhou "a dona entrou sem admin nenhum"
+P -c "insert into public.admins values (t.u(9)); alter table public.admins enable trigger admins_ultimo"
+[ "$(resumo)" = "$depois" ] || falhou "a dona recusada mudou o catálogo"
+P -f "$mig/admin-dona.sql"; com_dona=$(resumo)
+# De novo, já com outro admin: a marca fica onde está.
+P -c "insert into auth.users (id) values (t.u(8)); insert into public.admins values (t.u(8))"
+P -f "$mig/admin-dona.sql"
+[ "$(resumo)$(P -At -c "select string_agg(right(user_id::text, 1), '') from public.admins where dona" | tr -d '\r')" = "${com_dona}9" ] || falhou "a dona, de novo, mudou alguma coisa"
+P -c "delete from auth.users where id = t.u(8)"
+# Do que havia, só a função da senha muda.
+saiu=$(comm -23 <(LC_ALL=C sort <<< "$depois") <(LC_ALL=C sort <<< "$com_dona") | grep -v 'função admin_definir_senha' || true)
+fora=$(comm -13 <(LC_ALL=C sort <<< "$depois") <(LC_ALL=C sort <<< "$com_dona") | grep -v 'admin_definir_senha\|admins_dona\|admins_uma_dona\|admin_conta_dona\|admins.dona' || true)
+[ -z "$saiu$fora" ] || falhou "a dona mexeu noutra coisa: $saiu $fora"
+r="$(confere admin-promover 19)$(confere admin-ultimo 5)$(confere admin-dona 13)"; [ -z "$r" ] || falhou "$r"
+pega admin-dona "update public.admins set dona = false"
+pega admin-dona "drop index public.admins_uma_dona"
+pega admin-dona "alter table public.admins disable trigger admins_dona"
+pega admin-dona "alter function public.admin_definir_senha(uuid, text) reset search_path"
+pega admin-dona "grant execute on function public.admin_conta_dona() to anon"
+pega admin-promover "create function public.outra() returns bigint language sql as 'select count(*) from public.admins'"
+P -f "$aqui/dona.sql" > /dev/null; echo "dona.sql: todas as provas passaram"
+# As de admin mexem na conta 9: sem a marca, e com as funções de agora.
+P -c "update public.admins set dona = false"
+P -f "$aqui/admin.sql" > /dev/null
+bash "$aqui/fila_admin.sh"
+P -c "update public.admins set dona = true"
+
 echo "== site: o desfazer"
+P -f "$mig/admin-dona-volta.sql"
+[ "$(resumo)" = "$depois" ] || falhou "o desfazer da dona não devolve o catálogo"
 P -f "$mig/admin-ultimo-volta.sql"; P -f "$mig/admin-promover-volta.sql"; P -f "$mig/mesa-limites-volta.sql"
 [ "$(resumo)" = "$antes" ] || falhou "o desfazer das migrações do site não devolve o catálogo"
 aplica

@@ -27,6 +27,17 @@ begin
   if not public.eh_admin() then raise exception 'nao permitido'; end if;
   delete from auth.users where id = p_uid;
 end; $$;
+alter table auth.users add column encrypted_password text, add column updated_at timestamptz;
+create function public.admin_definir_senha(p_uid uuid, p_senha text) returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not public.eh_admin() then raise exception 'nao permitido'; end if;
+  if length(coalesce(p_senha, '')) < 6 then raise exception 'senha curta (min. 6)'; end if;
+  update auth.users
+     set encrypted_password = crypt(p_senha, gen_salt('bf', 10)),
+         updated_at = now()
+   where id = p_uid;
+  if not found then raise exception 'conta nao encontrada'; end if;
+end; $$;
 create function public.excluir_minha_conta() returns void language plpgsql security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'nao autenticado'; end if;
