@@ -18,7 +18,6 @@ impl Seat {
         };
         match under {
             Under::Piece(id) => {
-                self.piece(id)?;
                 let me = chosen.map(|(_, me)| me);
                 let mut lines = Vec::new();
                 if self.is_mine(id) && me != Some(id) {
@@ -210,7 +209,16 @@ mod tests {
             said(menu(&s, Some(1), Under::Piece(1))),
             ["Sua peça", "Parar"]
         );
-        assert!(!said(menu(&s, Some(1), Under::Piece(2))).contains(&"Parar".to_owned()));
+        assert!(s.board().orders().get(2).is_some());
+        assert_eq!(
+            said(menu(&s, Some(1), Under::Piece(2))),
+            ["Do grupo", "Seguir", "Ir ao encontro"]
+        );
+        // a peça de outro jogador ao lado da porta também não a usa por quem olha
+        for (piece, to) in [(1, p(200, 900)), (2, p(440, 450))] {
+            act(&mut t, &Intent::Reposition { piece, to });
+        }
+        assert_eq!(menu(&seat(&t), Some(2), Under::Wall(1)), None);
     }
 
     /// Toda linha do jogador é um pedido que o servidor aceita dele.

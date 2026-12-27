@@ -54,6 +54,8 @@ struct Player {
     closed: bool,
     /// Um gesto está com a mesa.
     waiting: bool,
+    /// O que o último Tick deixou dito, até o próximo ou até o gesto seguinte de quem olha.
+    news: String,
     /// Como se escolhe o caminho já foi dito.
     told: bool,
     /// Manda a jogada: o id do pedido e a intenção.
@@ -137,6 +139,7 @@ pub fn open(seat: Seat, play: Play) {
         target: None,
         closed: false,
         waiting: false,
+        news: String::new(),
         told: false,
         play,
     };
@@ -167,6 +170,7 @@ pub fn open(seat: Seat, play: Play) {
 /// Mostra o que mudou no combate.
 pub fn show(draw: Draw) {
     with(|a| {
+        a.tell(draw.said.as_deref());
         if a.stage.moving() {
             a.next = Some(draw.seat);
         } else {
@@ -413,6 +417,7 @@ impl Player {
             self.replace(Draw {
                 seat,
                 trails: Vec::new(),
+                said: None,
             });
         }
         self.look_under();
@@ -646,6 +651,7 @@ impl Player {
             return self.changed();
         };
         self.waiting = true;
+        self.news.clear();
         self.say(Some("Esperando a mesa…"));
         self.changed();
         let (play, id) = (Rc::clone(&self.play), request_id(&self.stage.win));
@@ -653,9 +659,21 @@ impl Player {
         spawn_local(async move { play(id, text) });
     }
 
+    /// Diz `text`. Sem ele, volta o que o último Tick deixou dito.
     fn say(&self, text: Option<&str>) {
         if let Some(e) = &self.said_el {
-            e.set_text_content(text);
+            e.set_text_content(text.or(Some(&self.news)));
+        }
+    }
+
+    /// O que o Tick fez toma o lugar do que se dizia. Sem nada a dizer, só sai a fala do Tick de antes.
+    fn tell(&mut self, news: Option<&str>) {
+        let Some(news) = news else { return };
+        let was = std::mem::replace(&mut self.news, news.to_owned());
+        if self.news.is_empty() {
+            self.unsay(&was);
+        } else {
+            self.say(None);
         }
     }
 

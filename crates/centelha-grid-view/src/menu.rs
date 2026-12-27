@@ -99,7 +99,6 @@ impl Line {
 
     pub(crate) fn by_master(self) -> Self {
         Self {
-            price: None,
             master: true,
             ..self
         }

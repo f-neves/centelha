@@ -251,8 +251,14 @@ pub fn notice_line(t: &Table, n: &Notice) -> Option<(String, [u32; 2])> {
     })?;
     Some((
         format!(
-            "Aviso: a peça {who} esbarrou em {}: {}",
-            t.label(n.piece),
+            "Aviso: {} esbarrou {}{}: {}",
+            t.who(who),
+            t.on(n.piece),
+            if t.hidden(n.piece) {
+                " (peça escondida)"
+            } else {
+                ""
+            },
             n.text
         ),
         [who, n.piece],
@@ -490,7 +496,7 @@ mod tests {
         assert_eq!(
             notice_line(&t, &notices[0]),
             Some((
-                "Aviso: a peça 1 esbarrou em Peça 8 · escondida: a oito".to_owned(),
+                "Aviso: a peça 1 esbarrou na peça 8 (peça escondida): a oito".to_owned(),
                 [1, 8]
             ))
         );

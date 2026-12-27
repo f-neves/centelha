@@ -6,8 +6,8 @@ use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, apply, wire
 use centelha_grid::door::DoorAction;
 use centelha_grid::tick::Order;
 
-use super::{Table, going_lines, preview_text, refusal_line};
-use crate::combat::{self, order_text};
+use super::{Table, refusal_line};
+use crate::combat::{self, capital, order_text};
 use crate::orders::use_text;
 
 impl Table {
@@ -25,7 +25,8 @@ impl Table {
             .then(|| self.enters_at(*piece))
             .flatten()
             .map(|t| {
-                format!("a peça {piece} só entra na luta no Tick {t}. Feche o Tick até chegar lá")
+                let who = self.who(*piece);
+                format!("{who} só entra na luta no Tick {t}. Feche o Tick até chegar lá")
             })
     }
 
@@ -46,7 +47,7 @@ impl Table {
         match (&got, intent) {
             (Err(why), _) => {
                 if let Some(t) = self.too_early(intent, why) {
-                    return (super::capital(&t), false);
+                    return (capital(&t), false);
                 }
             }
             // a que já alcança a porta começa a ação, em vez de ficar com a ordem
@@ -81,7 +82,7 @@ impl Table {
             }
             _ => {}
         }
-        preview_text(&got)
+        self.preview_text(&got)
     }
 }
 
@@ -92,14 +93,13 @@ impl Table {
             EventKind::Completed { to, .. } => to,
             _ => None,
         });
-        let mut text = match end {
-            Some(at) => format!(
-                "A peça {id} completa já o que faz, e termina em ({}, {})",
-                at.x(),
-                at.y()
-            ),
-            None => format!("A peça {id} completa já o que faz, sem sair do lugar"),
+        let how = if end.is_some() {
+            "e muda de lugar"
+        } else {
+            "sem sair do lugar"
         };
+        let who = capital(&self.who(id));
+        let mut text = format!("{who} completa já o que faz, {how}");
         if self.chases_unseen(id) {
             text.push_str(": vai só o passo deste Tick, porque o alvo está fora da vista do grupo");
         }
@@ -119,16 +119,13 @@ impl Table {
                 ..
             } = &e.kind
             {
-                let what = if *redo { "Refaz" } else { "Desfaz" };
-                let end = match state {
-                    Some(s) => format!("fica em ({}, {})", s.body.pos.x(), s.body.pos.y()),
-                    None => "sai do mapa".to_owned(),
-                };
-                text.push_str(&format!(
-                    "{what} só na peça {piece} o evento {seq}: ela {end}."
-                ));
+                let did = if *redo { "refaz" } else { "desfaz" };
+                text.push_str(&capital(&self.only_on(*piece, did, *seq)));
+                if state.is_none() && !redo {
+                    text.push_str(&format!(" {} sai do mapa.", capital(&self.who(*piece))));
+                }
             }
-            for line in going_lines(&e.kind) {
+            for line in self.going_lines(&e.kind) {
                 text.push(' ');
                 text.push_str(&line);
             }
@@ -137,14 +134,12 @@ impl Table {
         }
         let now = seen(self.board(), self.map(), Audience::Players);
         let then = seen(&after, self.map(), Audience::Players);
-        let new: Vec<String> = then.difference(&now).map(u32::to_string).collect();
-        match &new[..] {
-            [] => {}
-            [one] => text.push_str(&format!(" Atenção: o grupo passa a ver a peça {one}.")),
-            many => text.push_str(&format!(
-                " Atenção: o grupo passa a ver as peças {}.",
-                many.join(", ")
-            )),
+        let new: Vec<u32> = then.difference(&now).copied().collect();
+        if !new.is_empty() {
+            text.push_str(&format!(
+                " Atenção: o grupo passa a ver {}.",
+                self.all(&new)
+            ));
         }
         text
     }
@@ -173,12 +168,15 @@ fn ordered(events: &[Event]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{log_through, map, uid};
+    use super::super::tests::{
+        door_lines, door_notices, event_line, going_lines, log_through, map, uid,
+    };
     use super::super::*;
     use super::*;
-    use centelha_grid::board::TickMore;
+    use centelha_grid::board::{Going, TickMore};
     use centelha_grid::clock::MoveRefusal;
     use centelha_grid::door::DoorUse;
+    use centelha_grid::map::DoorState;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
     fn fight() -> Table {
@@ -218,7 +216,6 @@ mod tests {
         }
     }
 
-    /// A prévia do completar diz onde a peça termina, e por que a que persegue a escondida anda só o passo do Tick.
     /// A prévia de desfazer e refazer uma peça só diz o que ela fica, e avisa de toda peça que o grupo passa a ver: a
     /// escondida que se mostra, e a que volta a um lugar à vista.
     #[test]
@@ -232,18 +229,18 @@ mod tests {
         let warns = "Atenção: o grupo passa a ver a peça 3.";
         go(&mut t, &hide_intent(3, false));
         let (text, ok) = t.tell(&undo(3), None);
-        assert!(ok && text.starts_with("Desfaz só na peça 3 o evento "));
+        assert!(ok && text.starts_with("Só na peça 3, desfaz: a peça 3 se escondeu, sem marca."));
         assert!(text.ends_with(warns), "{text}");
         go(&mut t, &undo(3));
         let (text, ok) = t.tell(&Intent::RedoPiece { piece: 3 }, None);
-        assert!(ok && text.starts_with("Refaz só na peça 3 o evento "));
+        assert!(ok && text.starts_with("Só na peça 3, refaz: a peça 3 se escondeu, sem marca."));
         assert!(!text.contains("Atenção"), "{text}");
         // tirada, e de volta à vista
         go(&mut t, &Intent::Remove { piece: 3 });
         assert!(t.tell(&undo(3), None).0.ends_with(warns));
         go(&mut t, &undo(3));
         let (text, _) = t.tell(&Intent::RedoPiece { piece: 3 }, None);
-        assert!(text.ends_with("ela sai do mapa."), "{text}");
+        assert_eq!(text, "Só na peça 3, refaz: a peça 3 saiu do mapa.");
         // a que já se via não avisa, e a que não existe recusa
         let face = Intent::Face {
             piece: 1,
@@ -256,9 +253,28 @@ mod tests {
         // o registro
         go(&mut t, &undo(1));
         let e = t.log().last().unwrap();
-        assert!(event_line(&e.kind).starts_with("Peça 1: desfeito só nela o evento "));
+        assert_eq!(
+            capital(&t.event_line(&e.kind)),
+            "Só na peça 1, desfeito: a peça 1 virou."
+        );
+        // o Tick, que é de todas: só a peça volta
+        let was = t.piece(3).unwrap().pos;
+        let order = Order::GoAlong {
+            path: vec![Point::new(was.x() + 60, was.y()).unwrap()],
+            speed: 250,
+            jump: false,
+        };
+        go(&mut t, &Intent::Order { piece: 3, order });
+        go(&mut t, &close_tick_intent());
+        assert_ne!(t.piece(3).unwrap().pos, was);
+        let tick = t.board().clock().tick() - 1;
+        let (text, _) = t.tell(&undo(3), None);
+        assert_eq!(text, format!("Só na peça 3, desfaz o Tick {tick}."));
+        go(&mut t, &undo(3));
+        assert_eq!(t.piece(3).unwrap().pos, was);
     }
 
+    /// A prévia do completar diz onde a peça termina, e por que a que persegue a escondida anda só o passo do Tick.
     #[test]
     fn completing_tells_where_it_ends_and_why_so_near() {
         let done = |orders: &[Intent]| {
@@ -275,7 +291,7 @@ mod tests {
         };
         let why = "vai só o passo deste Tick, porque o alvo está fora da vista do grupo";
         let (text, ok) = done(&[follow(3)]);
-        assert!(ok && text.starts_with("A peça 1 completa já o que faz, e termina em ("));
+        assert!(ok && text.starts_with("A peça 1 completa já o que faz, e muda de lugar"));
         assert!(!text.contains(why), "{text}");
         let (text, ok) = done(&[hide_intent(3, false), follow(3)]);
         assert!(ok && text.ends_with(why), "{text}");
@@ -369,11 +385,11 @@ mod tests {
         );
         assert_eq!(
             closed(vec![], no()),
-            "Tick 3 fechado: nenhuma peça andou, 1 ordem(ns) recusada(s)."
+            "Tick 3 fechado: nenhuma peça andou; 1 ordem foi recusada."
         );
         assert_eq!(
             closed(vec![(2, at)], no()),
-            "Tick 3 fechado: 1 peça(s) andaram, 1 ordem(ns) recusada(s)."
+            "Tick 3 fechado: a peça 2 andou; 1 ordem foi recusada."
         );
     }
 
@@ -395,22 +411,28 @@ mod tests {
         };
         let same = |piece| Going::Same { piece, passed: 0 };
         assert_eq!(lines(vec![]), [""; 0]);
-        assert_eq!(lines(vec![same(1)]), ["Segue com a ordem: peça 1."]);
+        assert_eq!(lines(vec![same(1)]), ["Segue com a ordem: a peça 1."]);
         assert_eq!(
             lines(vec![same(1), same(3)]),
-            ["Seguem com a ordem: peças 1 e 3."]
+            ["Seguem com a ordem: a peça 1 e a peça 3."]
         );
         let mark = Point::new(300, 310).unwrap();
         assert_eq!(
             lines(vec![same(1), Going::ToMark { piece: 3, mark }, same(5)]),
             [
-                "Seguem com a ordem: peças 1, 3 e 5.",
-                "A peça 3 perdeu o alvo de vista e vai até onde o viu, em (300, 310)."
+                "Seguem com a ordem: a peça 1, a peça 3 e a peça 5.",
+                "A peça 3 perdeu o alvo de vista e vai até onde ele estava."
             ]
         );
         assert_eq!(
             lines((1..=12).map(same).collect()),
-            ["Seguem com a ordem: peças 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 e 12."]
+            [format!(
+                "Seguem com a ordem: {} e a peça 12.",
+                (1..12)
+                    .map(|n| format!("a peça {n}"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )]
         );
         assert_eq!(
             lines((1..=13).map(same).collect()),
@@ -444,19 +466,19 @@ mod tests {
             [
                 "A peça 1 chegou à porta: a ação começa no Tick seguinte.",
                 "A peça 5 chegou à porta: a ação começa no Tick seguinte.",
-                "Porta do muro 1 fechada.",
-                "Porta do muro 2 aberta, revelada aos jogadores."
+                "Porta fechada.",
+                "Porta aberta, revelada aos jogadores."
             ]
         );
         assert_eq!(
             door_notices(&full),
             [
                 (
-                    "Aviso: a peça 4 fechou depressa a porta do muro 1, com barulho. Os jogadores não recebem nada: decida quem ouviu.".to_owned(),
+                    "Aviso: a peça 4 fechou a porta depressa, com barulho. Os jogadores não recebem nada: decida quem ouviu.".to_owned(),
                     4
                 ),
                 (
-                    "Aviso: a porta do muro 1 se fechou com a peça 9 no vão. Os jogadores não recebem nada: decida o que acontece.".to_owned(),
+                    "Aviso: a porta se fechou com a peça 9 no vão. Os jogadores não recebem nada: decida o que acontece.".to_owned(),
                     9
                 )
             ]
@@ -475,12 +497,12 @@ mod tests {
                 ..TickMore::default()
             },
         };
-        assert_eq!(event_line(&done), "Peça 4 completou já o que fazia.");
-        assert_eq!(door_lines(&done), ["Porta do muro 1 fechada."]);
+        assert_eq!(event_line(&done), "A peça 4 completou já o que fazia.");
+        assert_eq!(door_lines(&done), ["Porta fechada."]);
         assert_eq!(door_notices(&done).len(), 1);
         assert_eq!(
             going_lines(&done),
-            ["A peça 3 perdeu o alvo de vista e vai até onde o viu, em (300, 310)."]
+            ["A peça 3 perdeu o alvo de vista e vai até onde ele estava."]
         );
         assert!(doors_changed(&done));
         let users = tick(TickMore {

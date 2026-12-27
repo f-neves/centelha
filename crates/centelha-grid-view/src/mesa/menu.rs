@@ -11,6 +11,7 @@ use super::{
     Table, ally_intent, door_intent, floor_intent, free_move, give_up_intent, hide_intent,
     show_intent, unally_intent,
 };
+use crate::combat::capital;
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
 
 impl Table {
@@ -135,7 +136,11 @@ impl Table {
                 self.by_master("Aliar", ally_intent(id, false))
             });
         }
-        Menu::new(self.label(id), lines)
+        let mut title = capital(&self.who(id));
+        if self.hidden(id) {
+            title.push_str(" · escondida");
+        }
+        Menu::new(title, lines)
     }
 }
 
@@ -254,7 +259,7 @@ mod tests {
     fn the_piece_has_what_the_chosen_one_does_and_what_the_master_does() {
         let mut t = at(14);
         let on = |t: &Table, me, id| said(menu(t, me, Under::Piece(id)));
-        assert_eq!(on(&t, None, 1), ["Peça 1", "Escolher"]);
+        assert_eq!(on(&t, None, 1), ["A peça 1", "Escolher"]);
         assert_eq!(on(&t, Some(1), 1), [""; 0]);
         assert_eq!(on(&t, None, 99), [""; 0]);
         let hides = [
@@ -264,7 +269,7 @@ mod tests {
         assert_eq!(
             on(&t, Some(1), 3),
             [
-                "Peça 3",
+                "A peça 3",
                 "Escolher",
                 "Seguir",
                 "Ir ao encontro",
@@ -273,9 +278,16 @@ mod tests {
                 "*Aliar"
             ]
         );
-        assert_eq!(on(&t, Some(3), 3), ["Peça 3", hides[0], hides[1], "*Aliar"]);
+        assert_eq!(
+            on(&t, Some(3), 3),
+            ["A peça 3", hides[0], hides[1], "*Aliar"]
+        );
+        // com nome, o título é ele
+        let mut named = t.clone();
+        named.people_mut().named(3, "Lobo");
+        assert_eq!(on(&named, None, 3)[0], "Lobo");
         // fora da luta não há ordem com alvo
-        assert_eq!(on(&at(12), Some(1), 2), ["Peça 2", "Escolher"]);
+        assert_eq!(on(&at(12), Some(1), 2), ["A peça 2", "Escolher"]);
         // seguir dá a ordem, que se para e se completa
         let follow = ask(menu(&t, Some(1), Under::Piece(3)), "Seguir");
         let Intent::Order { piece: 1, order } = &follow else {
@@ -302,7 +314,10 @@ mod tests {
             }
         );
         act(&mut t, &follow);
-        assert_eq!(on(&t, Some(1), 1), ["Peça 1", "Parar", "*Completar a ação"]);
+        assert_eq!(
+            on(&t, Some(1), 1),
+            ["A peça 1", "Parar", "*Completar a ação"]
+        );
         let stop = ask(menu(&t, None, Under::Piece(1)), "Parar");
         act(&mut t, &stop);
         assert_eq!(on(&t, Some(1), 1), [""; 0]);
@@ -311,7 +326,7 @@ mod tests {
         act(&mut t, &shut);
         assert_eq!(
             on(&t, Some(1), 1),
-            ["Peça 1", "Desistir da ação", "*Completar a ação"]
+            ["A peça 1", "Desistir da ação", "*Completar a ação"]
         );
         let done = ask(menu(&t, None, Under::Piece(1)), "Completar a ação");
         assert_eq!(done, Intent::Complete { piece: 1 });
@@ -330,14 +345,14 @@ mod tests {
         act(&mut t, &hide_intent(3, false));
         assert_eq!(
             on(&t, None, 3),
-            ["Peça 3 · escondida", "Escolher", "*Mostrar", "*Aliar"]
+            ["A peça 3 · escondida", "Escolher", "*Mostrar", "*Aliar"]
         );
         // fora da vista do grupo, não há marca a deixar
         act(&mut t, &show_intent(3));
         act(&mut t, &door_intent(None, 1, Some(true), false));
         act(&mut t, &door_intent(None, 2, Some(true), false));
         let gone = on(&t, None, 3);
-        assert_eq!(gone, ["Peça 3", "Escolher", hides[1], "*Aliar"]);
+        assert_eq!(gone, ["A peça 3", "Escolher", hides[1], "*Aliar"]);
     }
 
     #[test]

@@ -225,6 +225,9 @@ export const isProofFile = (path) => /^pkg\/centelha_mesa_(combate|jogador)(_bg\
 // perdido de vista. O desfazer é um gesto só: os desfeitos que vêm juntos dão uma linha
 const linesOf = (events) => events.reduce((n, e, i) => n + (e.tipo === 'desfeito' && events[i - 1]?.tipo === 'desfeito' ? 0 : 1) + (e.seguem ? 1 + e.seguem.filter((g) => g.length === 3).length : 0), 0);
 
+// quantas linhas o registro ganhou por evento: o golpe e a porta que não fechou se deduzem do Tick, e vêm a mais
+const grew = (before, after) => after.registro.slice(before.registro.length).filter((l) => !/^(Golpes? |A porta não fechou)/.test(l)).length;
+
 export async function checkCombatPart(env, rel, ctx, viewer) {
   try {
     return await runCombatPart(env, rel, ctx, viewer);
@@ -345,7 +348,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
       if (reply.hash !== fix.resposta.hash || s.hash !== fix.resposta.hash) say(`o hash da resposta ${reply.hash} e o da tela ${s.hash}, e a fixture tem ${fix.resposta.hash}`);
       if (s.foraDePasso) say('a tela diz que saiu do passo do servidor');
       if (s.hashRefeito !== s.hash) say(`o replay do histórico da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-      if (s.registro.length !== before.registro.length + linesOf(fix.resposta.eventos)) say(`o registro ganhou ${s.registro.length - before.registro.length} linhas para ${fix.resposta.eventos.length} eventos`);
+      if (grew(before, s) !== linesOf(fix.resposta.eventos)) say(`o registro ganhou ${grew(before, s)} linhas para ${fix.resposta.eventos.length} eventos`);
     } else {
       if (reply.recusa !== fix.resposta.recusa || reply.frase !== fix.resposta.frase) say(`a recusa ${JSON.stringify(reply)} não é a da fixture ${JSON.stringify(fix.resposta)}`);
       const want = `Recusado: ${fix.resposta.frase}.`;
@@ -520,7 +523,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const flags = { investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false };
     const same = async (want, why) => { const got = (await sent()).at(-1); if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`); };
     await same({ v: 1, tipo: 'declarar', peca: 1, acao: { regua: [2, 1, 3], tipo: 'ataque', ...flags } }, 'a declaração da arma');
-    if ((await last()) !== 'Peça 1 declarou um ataque com Espada Longa: Preparo 2, Golpe 1, Recuperação 3.') problem(`a linha da declaração: ${await last()}`);
+    if ((await last()) !== 'Ana declarou um ataque com Espada Longa: Preparo 2, Golpe 1, Recuperação 3.') problem(`a linha da declaração: ${await last()}`);
     if ((await planned()).length || !(await hidden('mesa-acao-declarar')) || (await hidden('mesa-acao-desistir'))) problem('depois de declarar, o painel não mudou');
     if (!(await text('mesa-acao-peca')).endsWith(' está no Preparo de um ataque: golpe no Tick 3, livre no Tick 7.')) problem(`a peça em Preparo: ${await text('mesa-acao-peca')}`);
 
@@ -550,12 +553,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await enter('mesa-acao-desistir');
     if ((await active()) !== 'mesa-acao-qual') problem(`depois de desistir, o foco está em ${await active()}`);
     await same({ v: 1, tipo: 'desistir', peca: 1 }, 'desistir');
-    if ((await last()) !== 'Peça 1 desistiu da ação.') problem(`a linha de desistir: ${await last()}`);
+    if ((await last()) !== 'Ana desistiu da ação.') problem(`a linha de desistir: ${await last()}`);
     if ((await ev(page, "document.getElementById('mesa-acao-qual').value")) !== sword) problem('a peça perdeu a arma do formulário');
     await spoken('Quem desistiu não ataca no mesmo Tick.', 'o ataque depois de desistir');
     await set('mesa-acao-qual', 'corrida');
     await go('mesa-acao-mandar');
-    if ((await sent()).at(-1).acao?.tipo !== 'corrida' || (await last()) !== 'Peça 1 declarou a Corrida.') problem(`a Corrida: ${await last()}`);
+    if ((await sent()).at(-1).acao?.tipo !== 'corrida' || (await last()) !== 'Ana declarou a Corrida.') problem(`a Corrida: ${await last()}`);
     // desfazer a devolve livre, e o Tick se fecha com gente livre
     await go('mesa-desfazer');
     if ((await free()).join() !== '1,2') problem(`livres depois de desfazer: ${await free()}`);
@@ -636,7 +639,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, "document.getElementById('mesa-tick-n').textContent")) !== '2') problem('o número do Tick na barra não mudou');
     if (after.desfazivel !== 10) problem(`o Desfazer desfaria o ${after.desfazivel}, e não o 10`);
     const undoText = await ev(page, "document.getElementById('mesa-desfazer-previa').textContent");
-    if (undoText !== after.previaDesfazer || !undoText.startsWith('Desfaz o evento 10: Tick 1 fechado')) problem(`a prévia do Desfazer antes do passo 18: ${JSON.stringify(undoText)}`);
+    if (undoText !== after.previaDesfazer || undoText !== 'Desfaz o Tick 1.') problem(`a prévia do Desfazer antes do passo 18: ${JSON.stringify(undoText)}`);
     await step(page, 18, () => press(page, 'mesa-desfazer'));
     const undone = await ev(page, STATE);
     if (undone.tick !== 1) problem(`depois de desfazer, o relógio está no Tick ${undone.tick}`);
@@ -673,12 +676,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await step(page, 77, () => ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(STEPS[77].intencao))})`));
     const placed = await ev(page, STATE);
     if (!placed.pecas.find((p) => p.id === 9)?.escondida) problem('passo 77: a peça 9 não aparece escondida');
-    const want = `Desfaz o evento ${placed.seq} e o de antes: a peça 9 sai do mapa.`;
+    const want = 'Desfaz: a peça 9 sai do mapa.';
     if (placed.previaDesfazer !== want) problem(`a prévia do Desfazer depois do passo 77: ${JSON.stringify(placed.previaDesfazer)}`);
     await step(page, 78, () => press(page, 'mesa-desfazer'));
     const s = await ev(page, STATE);
     if (s.pecas.some((p) => p.id === 9)) problem('passo 78: a peça 9 ainda está no mapa');
-    if (s.registro.at(-1) !== `Desfeito o evento ${placed.seq} e o de antes: a peça 9 saiu do mapa.`) problem(`passo 78: o registro diz ${JSON.stringify(s.registro.slice(-2))}`);
+    if (s.registro.at(-1) !== 'Desfeito: a peça 9 saiu do mapa.') problem(`passo 78: o registro diz ${JSON.stringify(s.registro.slice(-2))}`);
     if (s.desfazivel !== before.desfazivel) problem(`passo 78: o Desfazer desfaria o ${s.desfazivel}, e não o ${before.desfazivel}`);
     return `hash ${s.hash}`;
   }
@@ -759,7 +762,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.hash !== reply.hash || s.hashRefeito !== reply.hash || s.foraDePasso) problem(`depois do reposicionar: o hash da tela ${s.hash}, o do replay ${s.hashRefeito}, o da resposta ${reply.hash}`);
     const p3 = s.pecas.find((p) => p.id === 3);
     if (JSON.stringify(p3?.pos) !== '[700,300]' || Math.abs(p3.tela[0] - 700) > 1 || Math.abs(p3.tela[1] - 300) > 1) problem(`a peça 3 reposicionada está em ${p3?.pos} (desenhada em ${p3?.tela})`);
-    if (s.registro.at(-1) !== 'Peça 3 reposicionada em (700, 300).') problem(`o registro depois do reposicionar: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'A peça 3 mudou de lugar.') problem(`o registro depois do reposicionar: ${JSON.stringify(s.registro.at(-1))}`);
     if (s.armado !== null) problem('o Reposicionar segue armado depois do clique');
     // o lugar da peça 1: o motor recusa, e nada muda
     const one = s.pecas.find((p) => p.id === 1).pos;
@@ -783,9 +786,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(reply.eventos) !== `[{"v":1,"seq":${before.seq + 1},"tipo":"retirada","peca":3}]`) problem(`a resposta do tirar: ${JSON.stringify(reply)}`);
     if (s.hash !== reply.hash || s.hashRefeito !== reply.hash || s.foraDePasso) problem(`depois do tirar: o hash da tela ${s.hash}, o do replay ${s.hashRefeito}, o da resposta ${reply.hash}`);
     if (s.pecas.some((p) => p.id === 3) || s.pecas.length !== before.pecas.length - 1) problem(`a peça 3 tirada segue na cena: ${JSON.stringify(s.pecas.map((p) => p.id))}`);
-    if (s.registro.at(-1) !== 'Peça 3 tirada.') problem(`o registro depois do tirar: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== 'A peça 3 saiu do mapa.') problem(`o registro depois do tirar: ${JSON.stringify(s.registro.at(-1))}`);
     const undo = await ev(page, "document.getElementById('mesa-desfazer-previa').textContent");
-    if (undo !== `Desfaz o evento ${before.seq + 1}: Peça 3 tirada.` || undo !== s.previaDesfazer) problem(`a prévia do Desfazer depois do tirar: ${JSON.stringify(undo)}`);
+    if (undo !== 'Desfaz: a peça 3 saiu do mapa.' || undo !== s.previaDesfazer) problem(`a prévia do Desfazer depois do tirar: ${JSON.stringify(undo)}`);
     await away(page);
     return `hash ${s.hash}`;
   }
@@ -981,7 +984,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // a peça posta escondida volta com o esconder, e o quadro dela também
     const wolf = await mestre.place(page, { from: 'criatura', search: 'lobo', hidden: true }, [300, 700]);
     if (!wolf) return '';
-    await again('a peça posta', new RegExp(`a peça ${wolf.id} volta ao mapa`));
+    // o quadro dela: o nome, a origem e os números voltam com ela, e saem com o Desfazer
+    const card = () => ev(page, "(() => { const e = document.getElementById('mesa-peca'); return e && !e.hidden ? e.innerText : ''; })()");
+    const shown = async () => ((await choose(page, wolf.id)) ? card() : '');
+    const first = await shown();
+    if (!first.includes('Mordida')) problem(`o quadro da peça posta: ${JSON.stringify(first)}`);
+    await again('a peça posta', /^Refaz: .*Lobo.* volta ao mapa\.$/);
+    const now = await shown();
+    if (now !== first) problem(`o quadro da peça refeita é ${JSON.stringify(now)}, e era ${JSON.stringify(first)}`);
     if (!(await ev(page, STATE)).pecas.find((p) => p.id === wolf.id)?.escondida) problem('a peça refeita não voltou escondida');
     // um acontecimento novo acaba com o que havia por refazer
     await mestre.undo(page);
@@ -1022,8 +1032,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const sheet = await mestre.place(page, { from: 'ficha', sheet: 'Tomás · Ana · rascunho' }, [900, 700]);
     is('pôr pela ficha', [sheet?.id, sheet?.after.pecas.find((p) => p.id === sheet.id)?.escondida, sheet?.after.pecas.find((p) => p.id === sheet.id)?.lado], [6, false, 0]);
     // a anotação, e a de texto igual, que não tem o que gravar
-    is('anotar', await mestre.note(page, 5, 'canário da anotação'), { saved: true, status: 'Peça 5: anotação gravada.' });
-    is('apagar a anotação', await mestre.note(page, 5, ''), { saved: true, status: 'Peça 5: anotação apagada.' });
+    is('anotar', await mestre.note(page, 5, 'canário da anotação'), { saved: true, status: 'Vigia: anotação gravada.' });
+    is('apagar a anotação', await mestre.note(page, 5, ''), { saved: true, status: 'Vigia: anotação apagada.' });
     await mestre.note(page, 5, 'canário da anotação');
     // andar com dois pontos de passagem
     const walk = await mestre.move(page, 3, [600, 420], { stops: [[850, 200], [850, 420]] });
@@ -1069,7 +1079,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     let bite = null;
     const quiet = masterGestures({ problem: () => {} });
     for (let i = 0; i < 6 && !bite; i += 1) { bite = await quiet.declare(page, 4, { attack: 'Mordida' }); if (!bite) await mestre.closeTick(page); }
-    is('declarar', [last(bite)?.tipo, last(bite)?.peca, bite?.lines.at(-1)], ['declarar', 4, 'Peça 4 declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.']);
+    is('declarar', [last(bite)?.tipo, last(bite)?.peca, bite?.lines.at(-1)], ['declarar', 4, 'Lobo declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.']);
     // o problema não conta o que é só do Mestre
     const said = [];
     const loud = masterGestures({ problem: (m) => said.push(m) });
@@ -1271,12 +1281,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await ev(page, "(() => { document.activeElement?.blur(); document.getElementById('mesa-tela').scrollIntoView({ block: 'center', behavior: 'instant' }); return true; })()");
     await frame(page);
   };
+  // como o registro chama as peças: na mesa de mentira, as de jogador têm o nome dele (Ana tem duas: vai também o número), e a
+  // posta pelo painel, o dela
+  const called = (n) => (viewer.startsWith('rede') ? null : { 1: 'Ana (peça 1)', 2: 'Beto', 8: PLACED_NAME }[n]) ?? `a peça ${n}`;
   const marked = async (page, why, want) => {
     await frame(page);
     const s = await ev(page, STATE);
     const labels = await ev(page, "[...document.querySelectorAll('.mesa-alvo')].filter((e) => !e.hidden).map((e) => e.dataset.nome)");
     if (JSON.stringify([...s.destacadas].sort()) !== JSON.stringify(want)) problem(`${why}: as peças em destaque são ${JSON.stringify(s.destacadas)}, e não ${JSON.stringify(want)}`);
-    if (JSON.stringify(labels.sort()) !== JSON.stringify(want.map((n) => `Aviso: peça ${n}`))) problem(`${why}: os rótulos do destaque são ${JSON.stringify(labels)}`);
+    if (JSON.stringify(labels.sort()) !== JSON.stringify(want.map((n) => `Aviso: ${called(n)}`).sort())) problem(`${why}: os rótulos do destaque são ${JSON.stringify(labels)}`);
   };
 
   if (viewer === 'esbarrões') {
@@ -1297,7 +1310,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-anotar');
     await typeNote(page, 'ataca');
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'a da 10', { estado: 'Peça 10: anotação gravada.' });
+    await noteIs(page, 'a da 10', { estado: 'A peça 10: anotação gravada.' });
     const before = await ev(page, STATE);
     const drawn = (await logRows(page)).length;
     await press(page, 'mesa-tick');
@@ -1306,16 +1319,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.seq !== before.seq + 5 || s.hashRefeito !== s.hash) problem(`o Tick deu ${s.seq - before.seq} eventos, e não 5`);
     const rows = (await logRows(page)).slice(drawn);
     const because = (t) => ({ t: `Por causa disso: ${t}`, porCausa: true, aviso: false });
-    // onde cada uma parou, pelo estado: a conta é do motor
-    const stop = (id) => s.pecas.find((p) => p.id === id).pos.join(', ');
-    const inside = [[8, 13], [9, 14]].map(([a, b]) => `A peça ${a} esbarrou na peça ${b} e parou em (${stop(a)}).`);
+    const inside = [[8, 13], [9, 14]].map(([a, b]) => `A peça ${a} esbarrou na peça ${b} e parou.`);
     const want = [
-      { t: 'Tick 5 fechado: 4 peça(s) andaram.', porCausa: false, aviso: false },
-      because(`a peça 1 esbarrou na peça 10 e parou em (${stop(1)}).`),
-      { t: 'Aviso: a peça 1 esbarrou em Peça 10 · escondida: ataca', porCausa: false, aviso: true },
-      because(`a peça 2 esbarrou na peça 12 e parou em (${stop(2)}).`),
+      { t: 'Tick 5 fechado: Ana (peça 1), Beto, a peça 8 e a peça 9 andaram.', porCausa: false, aviso: false },
+      because('Ana (peça 1) esbarrou na peça 10 e parou.'),
+      { t: 'Aviso: Ana (peça 1) esbarrou na peça 10 (peça escondida): ataca', porCausa: false, aviso: true },
+      because('Beto esbarrou na peça 12 e parou.'),
       because(`peças do Mestre esbarraram 2 vezes no que o grupo não via.${inside.join('')}`),
-      { t: 'Seguem com a ordem: peças 1, 2, 8 e 9.', porCausa: false, aviso: false },
+      { t: 'Seguem com a ordem: Ana (peça 1), Beto, a peça 8 e a peça 9.', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`o registro do Tick: ${JSON.stringify(rows)}`);
     // a linha das peças do Mestre começa fechada, e abre no clique e no teclado
@@ -1348,7 +1359,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-tick');
     await settle(page);
     const two = await logRows(page);
-    const again = (r) => ({ ...r, t: r.t.replace(/(\)|via)\./, '$1, pelo 2º Tick seguido.') });
+    const again = (r) => ({ ...r, t: r.t.replace(/(parou|via)\./, '$1, pelo 2º Tick seguido.') });
     const last = [{ t: 'Tick 6 fechado: nenhuma peça andou.', porCausa: false, aviso: false }, ...want.filter((r) => r.porCausa).map(again)];
     if (JSON.stringify(two.slice(-4)) !== JSON.stringify(last)) problem(`o Tick repetido: ${JSON.stringify(two.slice(-4))}`);
     // entraram quatro linhas e saíram as três iguais, com a aberta ainda aberta
@@ -1369,11 +1380,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'ataca quem encostar');
     await noteIs(page, 'o texto escrito', { texto: 'ataca quem encostar', letras: '19 de 2000 letras', gravar: true, apagar: false });
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'gravada', { estado: 'Peça 7: anotação gravada.', botao: 'Nome e anotação (tem)', gravar: false, apagar: true });
+    await noteIs(page, 'gravada', { estado: 'A peça 7: anotação gravada.', botao: 'Nome e anotação (tem)', gravar: false, apagar: true });
     // a recusa do servidor: a frase dele, e o texto continua no campo
     await ev(page, "(() => { const t = document.getElementById('mesa-anotacao-texto'); t.value = 'a\\u0001b'; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'a recusa', { estado: 'Peça 7: a mesa não gravou: a anotação não leva caractere de controle.', texto: 'a\u0001b', gravar: true });
+    await noteIs(page, 'a recusa', { estado: 'A peça 7: a mesa não gravou: a anotação não leva caractere de controle.', texto: 'a\u0001b', gravar: true });
     // o texto longo demais não sai daqui
     await typeNote(page, 'é'.repeat(2001));
     await noteIs(page, 'longa demais', { letras: '2001 de 2000 letras', cabe: '0', gravar: false });
@@ -1381,7 +1392,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const seven = 'ataca <b>quem</b> encostar <img src=x onerror="window.__injetado=1">';
     await typeNote(page, seven);
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'trocada', { estado: 'Peça 7: anotação gravada.', texto: seven, gravar: false });
+    await noteIs(page, 'trocada', { estado: 'A peça 7: anotação gravada.', texto: seven, gravar: false });
     // o rascunho é de cada peça
     await typeNote(page, 'rascunho da 7');
     await back(page);
@@ -1389,12 +1400,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'a peça 3', { titulo: 'Anotação da peça 3 (só você lê)', texto: '', botao: 'Nome e anotação', apagar: false });
     await typeNote(page, 'da 3');
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'a da 3', { estado: 'Peça 3: anotação gravada.', apagar: true });
+    await noteIs(page, 'a da 3', { estado: 'A peça 3: anotação gravada.', apagar: true });
     // apagar leva também o que estava escrito e não gravado
     await typeNote(page, 'da 3, sem gravar');
     await noteIs(page, 'o rascunho da 3', { texto: 'da 3, sem gravar', gravar: true });
     await press(page, 'mesa-anotacao-apagar');
-    await noteIs(page, 'apagada', { estado: 'Peça 3: anotação apagada.', texto: '', botao: 'Nome e anotação', apagar: false });
+    await noteIs(page, 'apagada', { estado: 'A peça 3: anotação apagada.', texto: '', botao: 'Nome e anotação', apagar: false });
     await back(page);
     if (!(await choose(page, 7))) return '';
     await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (tem)', gravar: true });
@@ -1406,7 +1417,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // esconder o alvo: a ordem convertida debaixo do esconder
     await step(page, 46, async () => { await ev(page, "document.getElementById('mesa-marca').checked = true"); await press(page, 'mesa-esconder'); });
     let rows = await logRows(page);
-    const want46 = [{ t: 'Peça 7 escondida, com a marca.', porCausa: false, aviso: false }, { t: 'Por causa disso: a peça 1 perdeu a peça 7 de vista e vai até onde a viu, em (300, 300).', porCausa: true, aviso: false }];
+    const want46 = [{ t: 'A peça 7 se escondeu, com a marca.', porCausa: false, aviso: false }, { t: 'Por causa disso: Ana (peça 1) perdeu a peça 7 de vista e vai até onde o alvo estava.', porCausa: true, aviso: false }];
     if (JSON.stringify(rows) !== JSON.stringify(want46)) problem(`o registro do passo 46: ${JSON.stringify(rows)}`);
     // a peça 8, também escondida, rente ao caminho da peça 1 antes da 7: o Tick para a peça 1 na 8 (a folga de 1 cm)
     // e dá um esbarrão só, nela; a anotação da 8 leva também o texto que tentaria virar HTML
@@ -1418,11 +1429,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await ev(page, STATE)).pecas.some((p) => p.id === 8 && p.pos[0] === 350 && p.pos[1] === 260)) { problem('a peça 8 não entrou em (350, 260)'); return ''; }
     if (!(await choose(page, 8))) return '';
     await press(page, 'mesa-anotar');
-    await noteIs(page, 'a peça 8', { aberto: true, texto: '', titulo: 'Anotação da peça 8 (só você lê)' });
+    await noteIs(page, 'a peça 8', { aberto: true, texto: '', titulo: `Anotação de ${PLACED_NAME} (só você lê)` });
     const eight = `a oito ${seven}\nem duas linhas`;
     await typeNote(page, eight);
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'a da 8', { estado: 'Peça 8: anotação gravada.' });
+    await noteIs(page, 'a da 8', { estado: `${PLACED_NAME}: anotação gravada.` });
     await press(page, 'mesa-tick');
     await settle(page);
     let s = await ev(page, STATE);
@@ -1430,10 +1441,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(reply.avisos) !== JSON.stringify([{ seq: 33, peca: 8, texto: eight }])) problem(`os avisos da resposta: ${JSON.stringify(reply.avisos)}`);
     rows = (await logRows(page)).slice(-4);
     const wantTick = [
-      { t: 'Tick 2 fechado: 2 peça(s) andaram.', porCausa: false, aviso: false },
-      { t: 'Por causa disso: a peça 1 esbarrou na peça 8 e parou em (380, 300).', porCausa: true, aviso: false },
-      { t: `Aviso: a peça 1 esbarrou em Peça 8 · ${PLACED_NAME} · escondida: ${eight}`, porCausa: false, aviso: true },
-      { t: 'Segue com a ordem: peça 1.', porCausa: false, aviso: false },
+      { t: 'Tick 2 fechado: Ana (peça 1) e a peça 3 andaram.', porCausa: false, aviso: false },
+      { t: `Por causa disso: Ana (peça 1) esbarrou em ${PLACED_NAME} e parou.`, porCausa: true, aviso: false },
+      { t: `Aviso: Ana (peça 1) esbarrou em ${PLACED_NAME} (peça escondida): ${eight}`, porCausa: false, aviso: true },
+      { t: 'Segue com a ordem: Ana (peça 1).', porCausa: false, aviso: false },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(wantTick)) problem(`o registro do Tick com o esbarrão: ${JSON.stringify(rows)}`);
     if (await ev(page, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem('a anotação virou HTML no registro');
@@ -1447,12 +1458,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.respostas.at(-1)).recusa !== 'nao_e_o_ultimo') problem(`a recusa da prova não é a do último evento: ${s.respostas.at(-1)}`);
-    if (s.registro.at(-1) !== 'Recusado: desfaça antes: o evento 33 (a peça 1 esbarrou na peça 8 e parou em (380, 300)).' || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== `Recusado: desfaça antes “Ana (peça 1) esbarrou em ${PLACED_NAME} e parou”.` || s.hash !== hash) problem(`desfazer a causa antes: ${JSON.stringify(s.registro.at(-1))}`);
     await marked(page, 'depois de outra ação', []);
     await press(page, 'mesa-desfazer');
     await settle(page);
     s = await ev(page, STATE);
-    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"desfazer","evento":32,"ate":33}' || s.registro.at(-1) !== 'Desfeito o Tick 2, com o esbarrão dele.' || !s.previaDesfazer.startsWith('Desfaz o evento 31 e o de antes: a peça 8 sai do mapa.') || s.hashRefeito !== s.hash) problem(`desfazer o Tick com o esbarrão: ${JSON.stringify([s.intencoes.at(-1), s.registro.at(-1), s.previaDesfazer])}`);
+    if (s.intencoes.at(-1) !== '{"v":1,"tipo":"desfazer","evento":32,"ate":33}' || s.registro.at(-1) !== 'Desfeito o Tick 2, com o esbarrão dele.' || !s.previaDesfazer.startsWith(`Desfaz: ${PLACED_NAME} sai do mapa.`) || s.hashRefeito !== s.hash) problem(`desfazer o Tick com o esbarrão: ${JSON.stringify([s.intencoes.at(-1), s.registro.at(-1), s.previaDesfazer])}`);
     // fechar de novo, e o Esc tira o destaque
     await press(page, 'mesa-tick');
     await settle(page);
@@ -1700,7 +1711,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await press(page, 'mesa-acao-mandar');
     await settle(page);
     s = await ev(page, STATE);
-    if (s.registro.at(-1) !== `Peça ${wolf} declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.`) problem(`a declaração: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== `Lobo declarou um ataque com Mordida: Preparo 2, Golpe 1, Recuperação 3.`) problem(`a declaração: ${JSON.stringify(s.registro.at(-1))}`);
     // a peça que não veio do painel só tem as armas do livro
     await away(page);
     if (!(await choose(page, 1))) return '';
@@ -1843,7 +1854,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, "document.querySelector('label[for=mesa-nome]').textContent")) !== 'Nome que o grupo inteiro vê') problem('o campo do nome não diz que o grupo inteiro o vê');
     await typeName(page, 'Corvo');
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome da peça do jogador', { nome: 'Corvo', gravar: false, estado: 'Peça 1: os jogadores veem Corvo.' });
+    await nameIs(page, 'o nome da peça do jogador', { nome: 'Corvo', gravar: false, estado: 'Corvo: os jogadores veem Corvo.' });
     if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Corvo (Ana).') problem(`o rótulo da peça da Ana com nome: ${JSON.stringify(await labelOf(page))}`);
     await back(page);
     if (!(await choose(page, 3))) return '';
@@ -1851,7 +1862,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeName(page, '  Capitão  ');
     await nameIs(page, 'o nome escrito', { gravar: true });
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Peça 3: nome guardado. Os jogadores veem Capitão quando a peça está à vista deles.' });
+    await nameIs(page, 'o nome gravado', { nome: 'Capitão', gravar: false, estado: 'Capitão: nome guardado. Os jogadores veem Capitão quando a peça está à vista deles.' });
     if ((await labelOf(page)) !== 'Escolhida: Peça 3 · Capitão.') problem(`o rótulo com o nome: ${JSON.stringify(await labelOf(page))}`);
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
     // o rótulo no tabuleiro também muda, sem esperar outro evento
@@ -1864,7 +1875,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'de volta à peça 3', { nome: 'Capitão', gravar: false });
     await typeName(page, '');
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome oculto', { nome: '', estado: 'Peça 3: os jogadores não veem nome.' });
+    await nameIs(page, 'o nome oculto', { nome: '', estado: 'A peça 3: os jogadores não veem nome.' });
     s = await ev(page, STATE);
     if (s.intencoes.length !== 1) problem(`o nome virou intenção: ${s.intencoes.length}`);
     // o link: o navegador da prova pode não deixar copiar, e aí o registro o mostra
@@ -1925,12 +1936,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (JSON.stringify(rows) !== JSON.stringify([['Peça 1 · Ana', false], ['Peça 2 · Beto', false], ['Peça 3', false]])) problem(`os nomes na fita: ${JSON.stringify(rows)}`);
     let r = await ruler(2, -100);
     if (!r) return '';
-    const early = 'peça 2 só entra na luta no Tick 2. Feche o Tick até chegar lá';
-    if (r.previa?.ok !== false || r.previa.texto !== `A ${early}`) problem(`a régua de quem não entrou: ${JSON.stringify(r.previa)}`);
+    const early = 'Beto só entra na luta no Tick 2. Feche o Tick até chegar lá';
+    if (r.previa?.ok !== false || r.previa.texto !== early) problem(`a régua de quem não entrou: ${JSON.stringify(r.previa)}`);
     await tap(page, r.at);
     await settle(page);
     let s = await ev(page, STATE);
-    if (s.registro.at(-1) !== `Recusado: a ${early}.`) problem(`a recusa de quem não entrou: ${JSON.stringify(s.registro.at(-1))}`);
+    if (s.registro.at(-1) !== `Recusado: ${early}.`) problem(`a recusa de quem não entrou: ${JSON.stringify(s.registro.at(-1))}`);
     // soltar a peça, dos cinco jeitos; o primeiro com o foco numa caixa de marcar da barra
     const box = await ev(page, "(() => { const e = document.getElementById('mesa-marca'); e.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()");
     for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: box.x, y: box.y, button: 'left', clickCount: 1, buttons: type === 'mousePressed' ? 1 : 0 });
@@ -2014,7 +2025,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await tap(page, (await stopAt()) ?? stop);
     await settle(page);
     s = await ev(page, STATE);
-    if (JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0 || s.ordens.length || s.registro.at(-1) !== 'Peça 1 parada: não tem mais ordem.' || s.escolhida !== 1) problem(`parar a peça: ${JSON.stringify([s.intencoes.at(-1), s.ordens, s.registro.at(-1), s.escolhida])}`);
+    if (JSON.parse(s.intencoes.at(-1)).ordem?.pontos?.length !== 0 || s.ordens.length || s.registro.at(-1) !== 'Ana parou: não tem mais ordem.' || s.escolhida !== 1) problem(`parar a peça: ${JSON.stringify([s.intencoes.at(-1), s.ordens, s.registro.at(-1), s.escolhida])}`);
     // parar pelo teclado leva o foco ao tabuleiro, sem rolar a página
     r = await ruler(1, -120);
     if (!r) return '';
@@ -2187,7 +2198,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const s = await ev(page, STATE);
     if (!ok) { problem(`${why}: a tela não chegou ao hash ${hashAt(n)} (está em ${s.hash}, evento ${s.seq})`); return s; }
     if (s.hashRefeito !== s.hash) problem(`${why}: o replay da tela dá ${s.hashRefeito}, e a tela tem ${s.hash}`);
-    if (lines && s.registro.length !== before.registro.length + events) problem(`${why}: o registro ganhou ${s.registro.length - before.registro.length} linhas, e eram ${events}`);
+    if (lines && grew(before, s) !== events) problem(`${why}: o registro ganhou ${grew(before, s)} linhas, e eram ${events}`);
     if (s.seq !== mock.seq) problem(`${why}: a tela está no evento ${s.seq}, e o banco no ${mock.seq}`);
     if (s.foraDePasso) problem(`${why}: a tela diz que saiu do passo do servidor`);
     return s;
@@ -2343,10 +2354,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o servidor recusa; depois a rede cai uma vez, e o mesmo texto vai de novo
     mock.failNote('demais');
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'a recusa do servidor', { estado: 'Peça 7: a mesa não gravou: o combate já tem anotações demais, apague uma antes.', texto: text, gravar: true });
+    await noteIs(page, 'a recusa do servidor', { estado: 'A peça 7: a mesa não gravou: o combate já tem anotações demais, apague uma antes.', texto: text, gravar: true });
     mock.failNote('network');
     await press(page, 'mesa-anotacao-gravar');
-    await noteIs(page, 'gravada na segunda tentativa', { estado: 'Peça 7: anotação gravada.', apagar: true });
+    await noteIs(page, 'gravada na segunda tentativa', { estado: 'A peça 7: anotação gravada.', apagar: true });
     const calls = mock.noteCalls;
     if (calls.length !== 3 || calls.some((c) => c.piece !== 7 || c.body !== text || c.token !== master)) problem(`as chamadas da anotação: ${JSON.stringify(calls.map((c) => [c.piece, c.body, c.fault, c.token === master]))}`);
     if (mock.calls.length || mock.frames.length) problem(`a anotação virou intenção ou mensagem: ${mock.calls.length} e ${mock.frames.length}`);
@@ -2363,7 +2374,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.registro.length !== lines + 3 || s.hash !== hashAt(47)) problem(`os eventos da resposta com avisos: null: ${JSON.stringify(s.registro.slice(lines))}, hash ${s.hash}`);
     await noteIs(page, 'o aviso de que os avisos não se leram', { avisos: true });
     await marked(page, 'sem o aviso lido', []);
-    const line = `Aviso: a peça 1 esbarrou em Peça 7 · escondida: ${text}`;
+    const line = `Aviso: a peça 1 esbarrou na peça 7 (peça escondida): ${text}`;
     mock.emitOther('lote');
     if (!(await until(page, `${STATE}.registro.includes(${JSON.stringify(line)})`, 8000))) problem(`o aviso não veio na conferência: ${JSON.stringify((await ev(page, STATE)).registro.slice(lines))}`);
     await noteIs(page, 'os avisos lidos', { avisos: false });
@@ -2383,7 +2394,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!two) return '';
     mock.noteElsewhere(7, text);
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
-    if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou em (352, 300).', line, 'Segue com a ordem: peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
+    if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou.', line, 'Segue com a ordem: a peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
     if (mock.frames.length !== 1 || mock.frames.some((f) => f.includes(CANARY))) problem(`as mensagens do canal: ${JSON.stringify(mock.frames)}`);
@@ -2423,14 +2434,14 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await nameIs(page, 'o nome de outra tela', { linha: true, nome: 'Loba' });
     await typeName(page, HTML);
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `Peça 3: nome guardado. Os jogadores veem ${SHOWN} quando a peça está à vista deles.` });
+    await nameIs(page, 'o nome gravado', { nome: HTML, estado: `${SHOWN}: nome guardado. Os jogadores veem ${SHOWN} quando a peça está à vista deles.` });
     if (JSON.stringify(mock.looks.get(3)) !== JSON.stringify({ nome: { modo: 'proprio', texto: HTML }, arte: { modo: 'outra', ref: 'x.webp' } })) problem(`o que a função recebeu: ${JSON.stringify(mock.looks.get(3))}`);
     if (await ev(page, '!!window.__injetado')) problem('o nome da peça virou HTML');
     // a peça de que o banco recusa o nome: a frase dele
     await typeName(page, 'a\u0001b');
     await ev(page, "(() => { const t = document.getElementById('mesa-nome'); t.value = 'a\\u0001b'; t.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
     await press(page, 'mesa-nome-gravar');
-    await nameIs(page, 'a recusa', { estado: 'Peça 3: a mesa não gravou: o nome não leva caractere de controle.' });
+    await nameIs(page, 'a recusa', { estado: `${SHOWN}: a mesa não gravou: o nome não leva caractere de controle.` });
     // quem entrou na mesa agora aparece ao abrir a lista
     mock.people.push(['Duda', true]);
     await press(page, 'mesa-por');
@@ -2619,7 +2630,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await until(page, `${STATE}.registro.length === ${before + 4}`, 10000))) problem('as três declarações não chegaram ao registro');
     // a primeira linha é a da resposta que chegou com buraco: a tela busca o que falta
     const lines = (await ev(page, STATE)).registro.slice(before + 1);
-    const want = [51, 52, 53].map((n) => `Peça ${STEPS[n].intencao.peca} declarou um ataque${n === 53 ? ' com Espada Longa' : ''}: Preparo 1, Golpe 1, Recuperação 2.`);
+    const want = [51, 52, 53].map((n) => `A peça ${STEPS[n].intencao.peca} declarou um ataque${n === 53 ? ' com Espada Longa' : ''}: Preparo 1, Golpe 1, Recuperação 2.`);
     if (JSON.stringify(lines) !== JSON.stringify(want)) problem(`o registro das declarações: ${JSON.stringify(lines)}`);
     if ((await ev(page, STATE)).hash !== hashAt(53)) problem('a tela não chegou ao passo 53');
     // outra tela fecha o Tick: o Desistir some com o foco nele, e o foco vai para a situação da peça
@@ -2648,13 +2659,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${mock.endCalls.length} pedidos`;
   }
   if (viewer === 'rede encerrado') {
-    const page = await openNet(4, { still: true });
+    // o passo 18 desfaz o Tick: há o que refazer
+    const page = await openNet(18, { still: true });
     if (!page) return '';
     const notice = () => ev(page, "!document.getElementById('mesa-encerrado').hidden");
     const becomes = (on) => until(page, `document.getElementById('mesa-encerrado').hidden === ${!on}`, 10000);
     const last = async () => (await ev(page, STATE)).registro.at(-1);
     const CLOSED = 'O combate está encerrado: nada se grava nele até reabrir.';
+    const redo = () => ev(page, "document.getElementById('mesa-refazer').getAttribute('aria-disabled')");
     if (await notice()) problem('o combate aberto aparece encerrado');
+    if ((await redo()) !== 'false') problem('com o Tick desfeito, o Refazer está apagado');
     const board = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); })()");
     const at = await board();
     mock.close(true);
@@ -2662,11 +2676,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await frame(page);
     if ((await board()) !== at) problem(`o aviso do encerramento tirou o tabuleiro do lugar: ${at} virou ${await board()}`);
     if ((await last()) !== CLOSED) problem(`o registro do encerramento: ${JSON.stringify(await last())}`);
+    // o Refazer apaga com o encerramento, mesmo com o que refazer, e volta com ele
+    if ((await redo()) !== 'true') problem('com o combate encerrado, o Refazer continua aceso');
+    await press(page, 'mesa-refazer');
     await press(page, 'mesa-tick');
     await settle(page);
     if (mock.calls.length) problem('com o combate encerrado, o gesto saiu');
     mock.close(false);
     if (!(await becomes(false))) problem('o combate reaberto segue encerrado na tela');
+    if ((await redo()) !== 'false') problem('com o combate reaberto, o Refazer continua apagado');
     if ((await last()) !== 'O combate foi reaberto.') problem(`o registro de reabrir: ${JSON.stringify(await last())}`);
     // encerrado sem que o aviso chegue: o servidor recusa, e a conferência conta
     mock.close(true, { quiet: true });

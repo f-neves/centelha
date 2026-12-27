@@ -4,7 +4,7 @@
 use centelha_grid::board::Owner;
 
 use super::{Notice, Table};
-use crate::combat::shown_name;
+use crate::combat::{capital, shown_name};
 
 /// Quantas letras o nome de uma peça leva (o teto do servidor).
 pub const NAME_MAX: usize = 80;
@@ -86,21 +86,22 @@ impl Table {
     /// quando alguém do grupo as vê, e isso esta tela não calcula.
     pub fn name_kept(&self, piece: u32) -> String {
         let name = shown_name(self.people.name(piece));
+        let who = capital(&self.who(piece));
         let party = self
             .piece(piece)
             .is_some_and(|p| matches!(p.owner, Owner::Player(_)))
             || self.ally(piece).is_some();
         if name.is_empty() {
-            format!("Peça {piece}: os jogadores não veem nome.")
+            format!("{who}: os jogadores não veem nome.")
         } else if self.hidden(piece) {
             format!(
-                "Peça {piece}: nome guardado. Ela está escondida: os jogadores só verão {name} quando você a mostrar e ela estiver à vista deles."
+                "{who}: nome guardado. A peça está escondida: os jogadores só verão {name} quando você a mostrar e ela estiver à vista deles."
             )
         } else if party {
-            format!("Peça {piece}: os jogadores veem {name}.")
+            format!("{who}: os jogadores veem {name}.")
         } else {
             format!(
-                "Peça {piece}: nome guardado. Os jogadores veem {name} quando a peça está à vista deles."
+                "{who}: nome guardado. Os jogadores veem {name} quando a peça está à vista deles."
             )
         }
     }
@@ -220,17 +221,17 @@ mod tests {
         for id in [1, 4] {
             t.people_mut().named(id, "Lobo");
         }
-        assert_eq!(t.name_kept(1), "Peça 1: os jogadores veem Lobo.");
+        assert_eq!(t.name_kept(1), "Lobo (peça 1): os jogadores veem Lobo.");
         assert_eq!(
             before.name_kept(3),
-            "Peça 3: nome guardado. Os jogadores veem Lobo quando a peça está à vista deles."
+            "Lobo: nome guardado. Os jogadores veem Lobo quando a peça está à vista deles."
         );
         assert_eq!(
             t.name_kept(4),
-            "Peça 4: nome guardado. Ela está escondida: os jogadores só verão Lobo quando você a mostrar e ela estiver à vista deles."
+            "Lobo (peça 4): nome guardado. A peça está escondida: os jogadores só verão Lobo quando você a mostrar e ela estiver à vista deles."
         );
         t.people_mut().named(4, "");
-        assert_eq!(t.name_kept(4), "Peça 4: os jogadores não veem nome.");
+        assert_eq!(t.name_kept(4), "A peça 4: os jogadores não veem nome.");
     }
 
     /// Em cada passo da partida, contra a vista que o motor projeta para o grupo: quem a frase diz que os jogadores veem está
