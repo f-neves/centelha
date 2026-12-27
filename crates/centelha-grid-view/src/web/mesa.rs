@@ -725,6 +725,13 @@ impl Mesa {
         self.table.chase(self.chaser.filter(|_| free)?, target, how)
     }
 
+    /// O gesto seguinte não é o de perseguir: os botões saem.
+    fn drop_chase(&mut self) {
+        if self.chaser.take().is_some() {
+            self.refresh_chase();
+        }
+    }
+
     /// Os dois botões por cima do tabuleiro.
     fn refresh_chase(&self) {
         let Some(doc) = self.stage.win.document() else {
@@ -777,6 +784,7 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
+        self.chaser = None;
         self.stage.free_aim = what == Some(Armed::Place);
         self.stage.way().clear();
         self.show_places();
@@ -995,6 +1003,11 @@ impl Mesa {
         let last = events.last().map(|e| e.seq);
         match self.table.take_fresh(events.clone()) {
             Ok(fresh) => {
+                // o Tick também fecha em outra tela
+                let tick = |e: &Event| matches!(e.kind, EventKind::TickClosed { .. });
+                if fresh.iter().any(tick) {
+                    self.chaser = None;
+                }
                 self.notes.book.happened(&fresh);
                 if self.table.own_changed(&fresh) {
                     self.ask(Aside::Own);
@@ -1474,6 +1487,7 @@ impl Mesa {
 
     /// O clique no chão. Com `shift`, um ponto de passagem do caminho da peça escolhida.
     fn floor_click(&mut self, g: Point, shift: bool) {
+        self.drop_chase();
         match self.armed {
             Some(Armed::Place) => {
                 if self.stage.ids.len() >= super::gl::MAX_PIECES {
@@ -1539,6 +1553,7 @@ impl Mesa {
     }
 
     fn wall_click(&mut self, wall: usize, hurry: bool) {
+        self.drop_chase();
         let intent = self.door(wall, hurry);
         if matches!(self.armed, Some(Armed::Reveal | Armed::Door)) {
             self.arm(None);

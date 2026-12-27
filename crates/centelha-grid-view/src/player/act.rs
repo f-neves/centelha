@@ -1,5 +1,5 @@
 //! Agir (tarefa 145, fatia 4): os gestos do jogador em intenções, com os números da vista, e a prévia do motor para cada
-//! um. A prévia só sabe o que o grupo vê: o servidor pode parar a peça antes, e a tela não comenta por quê.
+//! um. A prévia só sabe o que o grupo vê: o servidor pode parar a peça antes, e a tela diz só que ela parou, nunca por quê.
 
 use centelha_grid::board::preview::preview;
 use centelha_grid::board::{EventKind, Intent, Refusal, Role};

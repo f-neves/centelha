@@ -214,6 +214,9 @@ impl Host for Player {
             if matches!(out, Outcome::Old | Outcome::Fine) {
                 screen::old_page(out == Outcome::Old);
             }
+            if out == Outcome::Fine {
+                screen::in_step();
+            }
             let trouble = match out {
                 Outcome::Busy => return,
                 Outcome::Fine | Outcome::Old => None,

@@ -5,10 +5,10 @@
 //! mesma frase, e a da parada é sempre a mesma, seja qual for o motivo: uma diferente contaria que há alguém escondido.
 
 use centelha_grid::Point;
-use centelha_grid::board::EventKind;
 use centelha_grid::board::batch::ViewBatch;
 use centelha_grid::board::preview::board_of;
 use centelha_grid::board::view::View;
+use centelha_grid::board::{EventKind, Intent};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::TimingPhase;
@@ -18,6 +18,53 @@ use crate::combat::{self, Held};
 
 /// A parada, para o dono da peça.
 pub const STOPPED: &str = "Sua peça parou antes do fim do caminho.";
+
+/// A caminhada fora da luta que saiu da tela e ainda não se sabe onde acabou.
+///
+/// O servidor corta a rota em quem o grupo não vê, e nem ele nem a tela dizem por quê: só se compara onde a peça está com
+/// o fim que se pediu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Trip {
+    piece: u32,
+    route: Vec<Point>,
+}
+
+impl Trip {
+    /// A de um gesto, se ele é de andar.
+    pub fn of(intent: &Intent) -> Option<Self> {
+        let Intent::Move { piece, route, .. } = intent else {
+            return None;
+        };
+        Some(Self {
+            piece: *piece,
+            route: route.clone(),
+        })
+    }
+
+    /// A peça parou na rota, antes do fim. Nada, se ela ainda está de onde saiu. A que não está na rota foi posta em outro
+    /// lugar, e não parou.
+    pub fn stopped(&self, seat: &Seat) -> Option<bool> {
+        let (&start, &end) = self.route.first().zip(self.route.last())?;
+        let Some(p) = seat.piece(self.piece) else {
+            return Some(false);
+        };
+        if p.pos == start {
+            return None;
+        }
+        let on = |w: &[Point]| near_line(p.pos, w[0], w[1]);
+        Some(!same_place(p.pos, end) && self.route.windows(2).any(on))
+    }
+}
+
+/// O ponto está sobre o trecho de `a` a `b`, a menos do arredondamento ao centímetro.
+fn near_line(p: Point, a: Point, b: Point) -> bool {
+    let to = |q: Point| (f64::from(q.x() - a.x()), f64::from(q.y() - a.y()));
+    let ((px, py), (bx, by)) = (to(p), to(b));
+    let len = bx.hypot(by);
+    let (along, across) = (px * bx + py * by, px * by - py * bx);
+    // as duas contas vêm multiplicadas pelo comprimento do trecho
+    across.abs() <= 1.5 * len && along >= -1.5 * len && along <= (len + 1.5) * len
+}
 
 /// O que há para dizer desde o último desenho.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -135,7 +182,7 @@ mod tests {
     use centelha_grid::Dir;
     use centelha_grid::board::batch::filter;
     use centelha_grid::board::view::{Audience, project};
-    use centelha_grid::board::{Board, Intent, Owner, Piece, Role, apply, validate, wire};
+    use centelha_grid::board::{Board, Owner, Piece, Role, apply, validate, wire};
     use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
     use centelha_grid::door::{DoorAction, DoorUse};
     use centelha_grid::ground::Support;
@@ -190,11 +237,15 @@ mod tests {
 
     impl World {
         fn new(others: &[(u32, Point, bool)]) -> Self {
+            Self::open(p(100, 300), others, true)
+        }
+
+        fn open(start: Point, others: &[(u32, Point, bool)], fight: bool) -> Self {
             let map = Map::from_json(ROOM).unwrap();
             let mut board = Board::new(&map, Mode::Pgr);
             let mut put = vec![Intent::Place {
                 piece: 1,
-                body: body(p(100, 300), Owner::Player(7)),
+                body: body(start, Owner::Player(7)),
             }];
             put.extend(others.iter().map(|&(piece, at, hidden)| {
                 let body = body(at, Owner::Master);
@@ -205,9 +256,11 @@ mod tests {
                 }
             }));
             let ids = std::iter::once(1).chain(others.iter().map(|o| o.0));
-            put.push(Intent::Initiative {
-                rolls: ids.map(|id| (id, 12, 0)).collect(),
-            });
+            if fight {
+                put.push(Intent::Initiative {
+                    rolls: ids.map(|id| (id, 12, 0)).collect(),
+                });
+            }
             for i in &put {
                 for e in validate(&board, &map, Role::Master, i).unwrap() {
                     apply(&mut board, &map, &e).unwrap();
@@ -246,7 +299,11 @@ mod tests {
 
         /// O gesto entra, e o lote dele chega à tela antes de ela desenhar.
         fn push(&mut self, i: &Intent) {
-            let events = validate(&self.board, &self.map, Role::Master, i).unwrap();
+            self.push_as(Role::Master, i);
+        }
+
+        fn push_as(&mut self, role: Role, i: &Intent) {
+            let events = validate(&self.board, &self.map, role, i).unwrap();
             for e in &events {
                 apply(&mut self.board, &self.map, e).unwrap();
             }
@@ -311,6 +368,52 @@ mod tests {
         assert_eq!(with.0.iter().filter(|s| *s == STOPPED).count(), 1);
         assert!(with.0.iter().all(|s| s.is_empty() || s == STOPPED));
         assert!(with.1.x() < 350, "{:?}", with.1);
+    }
+
+    /// Fora da luta, os dois mundos: quem barra está escondido, ou à vista de quem dobra a porta. A peça para no mesmo lugar, e
+    /// a frase é a mesma. Quem o grupo já vê antes de sair não corta nada: o servidor recusa a rota inteira.
+    #[test]
+    fn the_walk_cut_outside_the_fight_says_the_same() {
+        let me = Role::Player(7);
+        let go = |route: &[Point]| Intent::Move {
+            piece: 1,
+            expect: route[0],
+            route: route.to_vec(),
+        };
+        let turn = [p(900, 300), p(1100, 300), p(1100, 900)];
+        let walk = Trip::of(&go(&turn)).unwrap();
+        let cut = |hidden| {
+            let mut w = World::open(turn[0], &[(3, p(1100, 700), hidden)], false);
+            assert!(w.keeper.seat().piece(3).is_none(), "{hidden}");
+            assert_eq!(walk.stopped(w.keeper.seat()), None);
+            w.push_as(me, &go(&turn));
+            let draw = w.keeper.take().unwrap();
+            assert_eq!(draw.said, None);
+            assert_eq!(draw.seat.piece(3).is_some(), !hidden);
+            (walk.stopped(&draw.seat), w.at())
+        };
+        assert_eq!(cut(true), cut(false));
+        assert_eq!(cut(true).0, Some(true));
+
+        // a rota inteira, e a peça que o Mestre pôs em outro lugar
+        let mut w = World::open(turn[0], &[], false);
+        w.push_as(me, &go(&turn));
+        assert_eq!(walk.stopped(w.keeper.seat()), Some(false));
+        w.push(&Intent::Reposition {
+            piece: 1,
+            to: p(300, 700),
+        });
+        assert_eq!(walk.stopped(w.keeper.seat()), Some(false));
+
+        let ahead = go(&[p(100, 300), p(700, 300)]);
+        let w = World::open(p(100, 300), &[(3, p(350, 300), false)], false);
+        assert!(validate(&w.board, &w.map, me, &ahead).is_err());
+
+        // com quem barra encostado, a peça nem sai: não vem lote, e não há o que concluir da vista
+        let mut w = World::open(p(100, 300), &[(3, p(151, 300), true)], false);
+        w.push_as(me, &ahead);
+        assert_eq!((w.number, w.at()), (0, p(100, 300)));
+        assert_eq!(Trip::of(&ahead).unwrap().stopped(w.keeper.seat()), None);
     }
 
     /// Dois e três lotes antes de a tela desenhar: vale o que ainda é verdade no último.

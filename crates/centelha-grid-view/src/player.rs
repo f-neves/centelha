@@ -22,7 +22,7 @@ mod trail;
 
 pub use crate::orders::Aim;
 pub use keep::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
-pub use since::STOPPED;
+pub use since::{STOPPED, Trip};
 pub use trail::Trail;
 
 /// O nome de uma peça que o Mestre não nomeou.

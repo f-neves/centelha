@@ -1073,7 +1073,19 @@ async function runCombatPart(env, rel, ctx, viewer) {
     is('seguir', [last(chased)?.peca, last(chased)?.ordem.tipo, last(chased)?.ordem.alvo, chased?.after.escolhida], [4, 'seguir', 1, 4]);
     const met = await mestre.approach(page, 4, 1);
     is('ir ao encontro', [last(met)?.peca, last(met)?.ordem.tipo, last(met)?.ordem.alvo, met?.after.escolhida], [4, 'encontro', 1, 4]);
-    if (!(await ev(page, "document.getElementById('mesa-perseguir').hidden"))) problem('os botões de perseguir ficaram depois da ordem');
+    const chasing = () => ev(page, "!document.getElementById('mesa-perseguir').hidden");
+    if (await chasing()) problem('os botões de perseguir ficaram depois da ordem');
+    // eles saem com o clique em outro lugar e com o modo livre, e não vêm quando a de antes é de jogador
+    const both = async (from, to) => (await mestre.choose(page, from)) && (await mestre.pick(page, to));
+    if (!(await both(4, 1)) || !(await chasing())) problem('os botões de perseguir não vieram');
+    await mestre.freeMode(page, true);
+    if (await chasing()) problem('os botões de perseguir ficaram no modo livre');
+    await mestre.freeMode(page, false);
+    if (await chasing()) problem('os botões de perseguir voltaram com o fim do modo livre');
+    if (!(await both(4, 1)) || !(await chasing())) problem('os botões de perseguir não voltaram');
+    await escape(page);
+    if (await chasing()) problem('os botões de perseguir ficaram com a peça solta');
+    if (!(await both(1, 4)) || (await chasing())) problem('a peça de jogador trouxe os botões de perseguir');
     // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
     await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     const tick = await mestre.closeTick(page);
