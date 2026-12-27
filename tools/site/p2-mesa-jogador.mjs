@@ -387,8 +387,10 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const tapAt = JSON.parse(await page.eval(`window.centelhaJogador.peca(${walker.peca})`));
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: corner[0] + tapAt[0], y: corner[1] + tapAt[1], button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1, buttons: type === 'mousePressed' ? 1 : 0 });
     await frame(page);
-    // cada quadro com alguma peça andando: onde cada uma das que interessam está na tela
-    const watch = (tab, ids) => tab.eval(`(() => { window.__p2 = { andou: 0, em: ${JSON.stringify(ids)}.map(() => []) }; const go = () => { if (JSON.parse(window.centelhaJogador.estado()).andando) { window.__p2.andou += 1; ${JSON.stringify(ids)}.forEach((n, i) => { const t = window.centelhaJogador.peca(n); if (!window.__p2.em[i].includes(t)) window.__p2.em[i].push(t); }); } requestAnimationFrame(go); }; go(); })()`);
+    // cada quadro com alguma peça andando: onde cada uma das que interessam está na tela. A animação anda pela hora que o
+    // quadro traz: aqui ela avança no máximo 40 ms de um quadro ao outro. Sem isso, a máquina que para no meio do andar
+    // leva a peça do começo ao fim num quadro só, e não há caminho para ver
+    const watch = (tab, ids) => tab.eval(`(() => { const raf = window.requestAnimationFrame.bind(window); let at = performance.now(), last = at; window.requestAnimationFrame = (f) => raf((ts) => { if (ts > last) { at += Math.min(ts - last, 40); last = ts; } f(at); }); window.__p2 = { andou: 0, em: ${JSON.stringify(ids)}.map(() => []) }; const go = () => { if (JSON.parse(window.centelhaJogador.estado()).andando) { window.__p2.andou += 1; ${JSON.stringify(ids)}.forEach((n, i) => { const t = window.centelhaJogador.peca(n); if (!window.__p2.em[i].includes(t)) window.__p2.em[i].push(t); }); } requestAnimationFrame(go); }; go(); })()`);
     await watch(page, [walker.peca]);
     c.push(43);
     // o lote seguinte chega com a peça ainda andando: espera ela parar, e entra
