@@ -193,6 +193,8 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
   await size(SMALL);
   await ev(page, 'window.scrollTo({ top: 0, behavior: "instant" })');
   await steady(page);
+  // ao estreitar a janela, a barra lateral do site ainda passa por cima do tabuleiro enquanto sai
+  await until(page, `(() => { const r = ${BUTTON}.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === ${BUTTON}; })()`, 3000);
   await shot('celular-página');
   const first = await middle('.grid-cheia');
   if (!first.hit || first.y + first.h / 2 > SMALL.height) problem(`celular pequeno: o botão não está à vista sem rolar: ${JSON.stringify(first)}`);
