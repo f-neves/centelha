@@ -442,6 +442,20 @@ fn shield_body(reference: String) -> impl IntoView {
     }
 }
 
+/// Os limites da criação, que só o Mestre vê (a tela os mostra).
+fn creation_limits_box() -> impl IntoView {
+    view! {
+        <div class="painel xp-caixa" id="limites-caixa" hidden>
+            <label>"Atributo até "<input type="number" id="limite-atributo" min="0" max="12" step="1"/></label>
+            <label>"Habilidade até "<input type="number" id="limite-habilidade" min="0" max="12" step="1"/></label>
+            <label>"Centelha até "<input type="number" id="limite-centelha" min="0" max="12" step="1"/></label>
+            <button class="btn mini" id="limites-salvar" type="button">"Salvar"</button>
+            <span class="salvo" id="limites-salvo" role="status"></span>
+            <p class="muted nota-mini">"Vazio: sem limite."</p>
+        </div>
+    }
+}
+
 /// O corpo do Grupo (`grupo.astro`): as caixas nascem vazias e a tela as escreve; os botões de vaga e os três
 /// diálogos e o XP inicial e a gravação dos vereditos.
 fn group_body() -> impl IntoView {
@@ -490,14 +504,7 @@ fn group_body() -> impl IntoView {
                 <span class="salvo" id="xp-salvo"></span>
                 <p class="muted nota-mini">"Orçamento com que os jogadores montam a ficha nesta mesa. Vale para quem ainda não tem XP próprio; definido o XP de um personagem na página dele, o individual manda."</p>
             </div>
-            <div class="painel xp-caixa" id="limites-caixa" hidden>
-                <label>"Atributo até "<input type="number" id="limite-atributo" min="0" max="12" step="1"/></label>
-                <label>"Habilidade até "<input type="number" id="limite-habilidade" min="0" max="12" step="1"/></label>
-                <label>"Centelha até "<input type="number" id="limite-centelha" min="0" max="12" step="1"/></label>
-                <button class="btn mini" id="limites-salvar" type="button">"Salvar"</button>
-                <span class="salvo" id="limites-salvo" role="status"></span>
-                <p class="muted nota-mini">"Vazio: sem limite."</p>
-            </div>
+            {creation_limits_box()}
         </section>
 
         <section class="bloco" id="sec-gravar" hidden>
