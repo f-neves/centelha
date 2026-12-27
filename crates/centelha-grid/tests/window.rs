@@ -7,13 +7,14 @@ use centelha_grid::Point;
 use centelha_grid::board::number::renumber_kind;
 use centelha_grid::board::view::{Audience, project};
 use centelha_grid::board::wire::{
-    batch_to_json, event_from_json, event_to_json, intent_from_json, refusal_code, view_to_json,
+    batch_to_json, event_from_json, event_to_json, hash_text, intent_from_json, refusal_code,
+    view_to_json,
 };
 use centelha_grid::board::{
     ApplyError, Board, Bump, Event, EventKind, Intent, Landing, Owner, Piece, Role, Through,
     TickMore, apply, preview, reaches_door, reaches_window, undo, validate, window_ahead,
 };
-use centelha_grid::clock::Mode;
+use centelha_grid::clock::{Action, ActionKind, ClockEvent, Mode};
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::path::check_path;
@@ -30,7 +31,20 @@ const SHUT: usize = 3;
 /// A parede em x = 500, com a janela aberta em y de 400 a 500 e a fechada de 600 a 700. `extra` são muros a mais, `base`, a do
 /// peitoril da aberta, e `regions`, os níveis.
 fn map_with(regions: &str, base: &str, extra: &str) -> Map {
-    let text = format!(
+    map_of(&map_text(regions, base, extra))
+}
+
+fn map_of(text: &str) -> Map {
+    Map::from_json(text).unwrap_or_else(|e| bad(&e.to_string()))
+}
+
+/// A sala com a janela aberta que qualquer um fecha.
+fn everyones() -> Map {
+    map_of(&map_text("", "", "").replace("mestre", "todos"))
+}
+
+fn map_text(regions: &str, base: &str, extra: &str) -> String {
+    format!(
         r#"{{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
     "regioes": [{{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}}{regions}], "beiras": [], "muros": [
     {{"de": [500, 0], "ate": [500, 400], "espessura": 20, "tapa": true}},
@@ -38,8 +52,7 @@ fn map_with(regions: &str, base: &str, extra: &str) -> Map {
     {{"de": [500, 500], "ate": [500, 600], "espessura": 20, "tapa": true}},
     {{"de": [500, 600], "ate": [500, 700], "espessura": 20, "tipo": "janela", "estado": "fechada", "secreta": false, "quem_abre": "todos"}},
     {{"de": [500, 700], "ate": [500, 1000], "espessura": 20, "tapa": true}}{extra}]}}"#
-    );
-    Map::from_json(&text).unwrap_or_else(|e| bad(&e.to_string()))
+    )
 }
 
 fn plain() -> Map {
@@ -593,6 +606,7 @@ enum Step {
     Fall(u32),
     Complete(u32),
     Window(bool),
+    Use(u32, DoorUse),
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -605,19 +619,24 @@ fn step() -> impl Strategy<Value = Step> {
         1 => prop::sample::select(vec![1, 9]).prop_map(Step::Fall),
         1 => prop::sample::select(vec![1, 3, 9]).prop_map(Step::Complete),
         1 => any::<bool>().prop_map(Step::Window),
+        3 => (
+            prop::sample::select(vec![1, 2, 3, 9]),
+            prop::sample::select(vec![DoorUse::Open, DoorUse::Close, DoorUse::Slam]),
+        )
+            .prop_map(|(id, what)| Step::Use(id, what)),
     ]
 }
 
 proptest! {
     /// Dois mundos: no segundo há a mais a 9, escondida, que passa pela janela, disputa o lugar, cruza com as outras ou fica
-    /// na frente. Enquanto ela não muda o que acontece com as peças que o grupo vê, ele recebe exatamente o mesmo; e quando
+    /// na frente, e também a abre, a fecha ou fica no vão dela. Enquanto ela não muda o que acontece com as peças que o grupo vê, ele recebe exatamente o mesmo; e quando
     /// muda, o Mestre recebe o `esbarrou`. O pedido do jogador tem a mesma resposta nos dois.
     #[test]
     fn the_window_in_two_worlds(
         steps in prop::collection::vec(step(), 1..14),
         start in prop::sample::select(vec![(536, 450), (545, 380), (430, 380), (440, 510), (560, 510), (300, 300)]),
     ) {
-        let map = plain();
+        let map = everyones();
         let bodies = [
             (1, piece(450, 430, ME)),
             (2, piece(380, 470, ME)),
@@ -644,14 +663,15 @@ proptest! {
                     wall: OPEN,
                     action: if open { DoorAction::Open } else { DoorAction::Close },
                 },
+                Step::Use(id, what) => using(id, OPEN, what, &[]),
             };
-            let mine = matches!(step, Step::Pass(1 | 2) | Step::Walk(1 | 2, ..));
+            let mine = matches!(step, Step::Pass(1 | 2) | Step::Walk(1 | 2, ..) | Step::Use(1 | 2, _));
             let role = if mine { Role::Player(7) } else { Role::Master };
             if mine {
                 let (x, y) = (a.code(role, &ask), b.code(role, &ask));
                 prop_assert_eq!(x, y, "{:?}", step);
             }
-            let only = matches!(step, Step::Pass(9) | Step::Walk(9, ..) | Step::Put(..) | Step::Fall(9) | Step::Complete(9));
+            let only = matches!(step, Step::Pass(9) | Step::Use(9, _) | Step::Walk(9, ..) | Step::Put(..) | Step::Fall(9) | Step::Complete(9));
             let from = b.w.log.len();
             let gave = b.w.act(&b.map, role, &ask, only);
             if !only {
@@ -664,6 +684,14 @@ proptest! {
                 let bumped = b.w.log[from..].iter().any(|e| matches!(e.kind, EventKind::Bumped { .. }));
                 let passing = told(&b.w.log[from..]).0.iter().any(|w| w.0 != 9 && w.2 == Through::NoRoom);
                 prop_assert!(bumped || !passing, "{:?}", step);
+                return Ok(());
+            }
+            // a janela que a escondida mexeu, ou que ela segurou para uma do Mestre, o grupo a vê mudar: só essas a mudam
+            let window = |w: &World| w.board.doors().get(OPEN).map(|d| d.state);
+            if window(&a.w) != window(&b.w) {
+                let users = b.w.log.iter().any(|e| matches!(e.kind,
+                    EventKind::Clock(ClockEvent::Declare { piece: 3 | 9, action: Action { kind: ActionKind::Door { .. }, .. } })));
+                prop_assert!(users, "{:?}", step);
                 return Ok(());
             }
             prop_assert_eq!(&a.w.lots, &b.w.lots, "{:?}", step);
@@ -966,7 +994,8 @@ fn the_reach_of_the_window() {
     assert!(window(p(450, 450), OPEN) && window(p(450, 650), SHUT));
     assert!(!window(p(350, 450), OPEN) && !window(p(450, 450), 0) && !window(p(450, 450), 99));
     assert!(!reaches_window(b, &map, (9, p(450, 450)), OPEN));
-    assert!(!reaches_door(b, &map, (1, p(450, 450)), OPEN));
+    // e as duas valem na janela: também se abre e se fecha
+    assert!(reaches_door(b, &map, (1, p(450, 450)), OPEN));
     // a porta ao lado se alcança como porta, e não como janela
     let door = r#", {"de": [420, 540], "ate": [480, 540], "espessura": 10, "tipo": "porta", "estado": "aberta", "secreta": false, "quem_abre": "todos"}"#;
     let map = map_with("", "", door);
@@ -974,4 +1003,155 @@ fn the_reach_of_the_window() {
     let b = &s.w.board;
     assert!(reaches_door(b, &map, (1, p(450, 450)), 5));
     assert!(!reaches_window(b, &map, (1, p(450, 450)), 5));
+}
+
+fn gesture(piece: u32, wall: usize, action: DoorAction) -> Intent {
+    Intent::Door {
+        piece: Some(piece),
+        wall,
+        action,
+    }
+}
+
+fn using(piece: u32, wall: usize, what: DoorUse, path: &[(i32, i32)]) -> Intent {
+    let mut intent = from_afar(piece, wall, path);
+    if let Intent::Order {
+        order: Order::Use { what: w, .. },
+        ..
+    } = &mut intent
+    {
+        *w = what;
+    }
+    intent
+}
+
+/// O que o fechamento do Tick diz das aberturas e do barulho.
+type Turned = (Vec<(usize, DoorState)>, Vec<(usize, u32)>);
+
+fn turned(s: &mut Scene) -> Turned {
+    let events = s.act(&Intent::CloseTick);
+    let more = events.into_iter().find_map(|e| match e.kind {
+        EventKind::TickClosed { more, .. } => Some(more),
+        _ => None,
+    });
+    let more = more.unwrap_or_else(|| bad("tick"));
+    let doors = more.doors.iter().map(|d| (d.0, d.1)).collect();
+    (doors, more.noise)
+}
+
+/// Na luta, abrir e fechar a janela custam o mesmo que a porta: 2 Ticks, ou 1 ao fechar depressa, com barulho. O gesto simples,
+/// o da tela antiga, começa a mesma ação.
+#[test]
+fn the_window_costs_what_the_door_costs() {
+    let at = |wall| {
+        if wall == OPEN {
+            p(450, 450)
+        } else {
+            p(450, 650)
+        }
+    };
+    let none = (Vec::new(), Vec::new());
+    for (wall, what, action, state) in [
+        (SHUT, DoorUse::Open, DoorAction::Open, DoorState::Open),
+        (OPEN, DoorUse::Close, DoorAction::Close, DoorState::Closed),
+    ] {
+        let body = piece(at(wall).x(), at(wall).y(), Owner::Master);
+        for ask in [gesture(1, wall, action), using(1, wall, what, &[])] {
+            let mut s = Scene::new(plain(), &[(1, body)]);
+            s.act(&ask);
+            assert_eq!(s.w.board.clock().guard(1), Some(-2));
+            assert_eq!(turned(&mut s), none);
+            assert_eq!(s.w.board.clock().guard(1), Some(-4));
+            assert_eq!(turned(&mut s), (vec![(wall, state)], Vec::new()));
+            assert!(s.free(1));
+        }
+    }
+    let mut s = Scene::new(plain(), &[(1, piece(450, 450, Owner::Master))]);
+    s.act(&using(1, OPEN, DoorUse::Slam, &[]));
+    assert_eq!(
+        turned(&mut s),
+        (vec![(OPEN, DoorState::Closed)], vec![(OPEN, 1)])
+    );
+    assert!(s.free(1));
+}
+
+/// O que não gasta Ticks: a peça fora da luta, e o Mestre pelo controle dele. A que só o Mestre abre recusa a peça de jogador,
+/// e o gesto simples de longe recusa, como na porta.
+#[test]
+fn who_pays_nothing_and_who_may_not() {
+    let bodies = [(1, piece(450, 650, ME)), (2, piece(450, 450, ME))];
+    let mut calm = Scene::calm(plain(), &bodies);
+    calm.act(&gesture(1, SHUT, DoorAction::Open));
+    let open = |s: &Scene, wall| s.w.board.doors().get(wall).map(|d| d.state);
+    assert_eq!(open(&calm, SHUT), Some(DoorState::Open));
+    let mut s = Scene::new(plain(), &bodies);
+    s.shut(OPEN);
+    assert_eq!(open(&s, OPEN), Some(DoorState::Closed));
+    assert!(s.free(1) && s.free(2));
+    let s = Scene::new(plain(), &bodies);
+    let close = gesture(2, OPEN, DoorAction::Close);
+    for ask in [close, using(2, OPEN, DoorUse::Close, &[])] {
+        assert_eq!(
+            s.code(Role::Player(7), &ask).as_deref(),
+            Some("porta_so_o_mestre_abre")
+        );
+    }
+    let far = gesture(2, SHUT, DoorAction::Open);
+    assert_eq!(
+        s.code(Role::Player(7), &far).as_deref(),
+        Some("nao_alcanca")
+    );
+}
+
+/// Quem fecha e quem passa no mesmo Tick da Ação: a passagem vale, e a janela se fecha atrás dela. Quem fecha depressa um Tick
+/// antes a impede.
+#[test]
+fn closing_against_who_passes() {
+    let bodies = [
+        (1, piece(450, 450, ME)),
+        (2, piece(550, 540, Owner::Master)),
+    ];
+    let mut s = Scene::new(plain(), &bodies);
+    s.pass(1);
+    s.act(&using(2, OPEN, DoorUse::Close, &[]));
+    s.tick();
+    let more = s.act(&Intent::CloseTick);
+    assert_eq!(told(&more).0, vec![(1, OPEN, Through::Passed)]);
+    assert_eq!(
+        s.w.board.doors().get(OPEN).map(|d| d.state),
+        Some(DoorState::Closed)
+    );
+    assert!(s.at(1).x() > 500);
+    let mut s = Scene::new(plain(), &bodies);
+    s.pass(1);
+    s.act(&using(2, OPEN, DoorUse::Slam, &[]));
+    s.tick();
+    assert_eq!(s.tick().0, vec![(1, OPEN, Through::Shut)]);
+    assert!(s.at(1).x() < 500);
+}
+
+/// O combate gravado quando a janela mudava na hora também na luta se refaz igual: o evento `porta` de antes ainda vale, e não
+/// mexe no tempo de ninguém. O hash é o do motor de antes da regra.
+#[test]
+fn the_old_log_is_replayed_the_same() {
+    let bodies = [
+        (1, piece(450, 650, ME)),
+        (2, piece(550, 450, Owner::Master)),
+    ];
+    let mut s = Scene::new(plain(), &bodies);
+    let mut old = |state, wall| {
+        let kind = EventKind::Door {
+            wall,
+            state,
+            revealed: false,
+        };
+        let seq = s.w.board.seq() + 1;
+        let event = Event { v: 1, seq, kind };
+        assert_eq!(apply(&mut s.w.board, &s.map, &event), Ok(()));
+    };
+    old(DoorState::Open, SHUT);
+    old(DoorState::Closed, OPEN);
+    old(DoorState::Closed, SHUT);
+    assert!(s.free(1) && s.free(2));
+    assert_eq!(hash_text(&s.w.board), "7f67495e4c8bcbd8");
 }
