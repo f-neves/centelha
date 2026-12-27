@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use centelha_supabase::{FichaApi, FilesApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
+use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::spawn_local;
@@ -18,8 +19,8 @@ use crate::ui_dialog::{self, Dialog, Field};
 
 use super::{
     Editing, Page, Question, SHEET_BUDGET, SHEET_CHANGED, SHEET_DEBOUNCE_MS, SHEET_EDIT,
-    SHEET_EVENT, TEXT_DEBOUNCE_MS, TEXT_FIELDS, ids, load, run_action, save_sheet, save_text,
-    save_xp, text_field,
+    SHEET_EVENT, SHEET_LIMITS, TEXT_DEBOUNCE_MS, TEXT_FIELDS, ids, load, run_action, save_sheet,
+    save_text, save_xp, text_field,
 };
 
 struct DomPage {
@@ -127,7 +128,7 @@ impl Page for DomPage {
         nav.set_inner_html(html);
     }
 
-    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool) {
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool, limits: Option<&Value>) {
         let script = match self.el(ids::SHEET_DATA) {
             Some(e) => e,
             None => {
@@ -157,6 +158,14 @@ impl Page for DomPage {
             let _ = script.set_attribute(SHEET_EDIT, "");
         } else {
             let _ = script.remove_attribute(SHEET_EDIT);
+        }
+        match limits {
+            Some(v) => {
+                let _ = script.set_attribute(SHEET_LIMITS, &v.to_string());
+            }
+            None => {
+                let _ = script.remove_attribute(SHEET_LIMITS);
+            }
         }
         // pelo `textContent`: o texto nunca é lido como HTML, nem com um "</script>" dentro
         script.set_text_content(Some(json));

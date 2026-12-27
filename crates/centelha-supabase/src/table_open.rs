@@ -184,12 +184,20 @@ pub struct OpenTableRow {
     /// O XP inicial das fichas (migração 8; o Grupo o mostra ao mestre).
     #[serde(rename = "xp_inicial", default)]
     pub starting_xp: Value,
+    /// Os limites da criação, postos pelo Mestre. Sem a coluna, `None`; nula, `Some(Null)`.
+    #[serde(rename = "limites_criacao", default, deserialize_with = "present")]
+    pub creation_limits: Option<Value>,
     /// Gravar os vereditos (migração 30; sem a coluna fica desligado).
     #[serde(rename = "gravar_lances", default)]
     pub record_strikes: Value,
     /// O que os jogadores veem (migração 14; o Escudo o resume e o painel o grava). Sem a coluna, fica nulo.
     #[serde(rename = "revelar", default)]
     pub reveal: Value,
+}
+
+/// A coluna veio, ainda que nula.
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Value>, D::Error> {
+    Value::deserialize(d).map(Some)
 }
 
 /// A linha de `mesa_membros` do papel (`select('papel')`).
@@ -330,6 +338,8 @@ pub struct OpenedTable {
     pub owner_id: Value,
     /// `mesa.xp_inicial`, cru (o Grupo escreve `String(xp_inicial ?? 0)`).
     pub starting_xp: Value,
+    /// `mesa.limites_criacao`; `None` no banco sem a coluna.
+    pub creation_limits: Option<Value>,
     /// `mesa.gravar_lances === true`.
     pub record_strikes: bool,
     /// `mesa.revelar`, cru (o Escudo lê com o `revelarDaMesa`).
@@ -460,6 +470,7 @@ pub fn opened_table(id: &str, row: &OpenTableRow, is_master: bool, tab: &str) ->
         user_id: String::new(),
         owner_id: row.game_master_id.clone(),
         starting_xp: row.starting_xp.clone(),
+        creation_limits: row.creation_limits.clone(),
         record_strikes: row.record_strikes == Value::Bool(true),
         reveal: row.reveal.clone(),
     }
@@ -687,6 +698,7 @@ mod tests {
             game_master_id: json!(master),
             invite_code: json!("ABC123"),
             starting_xp: Value::Null,
+            creation_limits: None,
             record_strikes: Value::Null,
             reveal: Value::Null,
         }

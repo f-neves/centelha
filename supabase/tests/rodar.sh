@@ -17,7 +17,8 @@
 #      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh, fila_refazer.sh, fila_pedido.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
-#      de novo.
+#      de novo;
+#   7. as migrações que tocam no site, num banco próprio (site.sh).
 set -euo pipefail
 
 aqui="$(cd "$(dirname "$0")" && pwd)"
@@ -351,4 +352,6 @@ P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
 P -f "$mig/grid-pedido.sql"
+# As que tocam no site, num banco à parte.
+bash "$aqui/site.sh"
 echo "rodar.sh: tudo passou"
