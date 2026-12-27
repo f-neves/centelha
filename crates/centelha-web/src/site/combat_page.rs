@@ -159,7 +159,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez. O Tick sai inteiro, com os esbarrões dele."</li>
                 <li><b>"Refazer: "</b>"traz de volta o que você acabou de desfazer, um gesto por vez. Depois de um acontecimento novo, não há mais o que refazer."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
-                <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar."</li>
+                <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai."</li>
                 <li><b>"Pelo teclado, com o foco no tabuleiro: "</b>"N escolhe a próxima peça, e Shift e N, a anterior. As setas levam o ponto de chegada pelo chão, e com Shift ele anda mais. Enter fecha o caminho, e Shift e Enter põe um ponto de passagem."</li>
             </ul>
             <p class="mesa-legenda"><span class="mesa-cor-porta">"porta fechada"</span><span class="mesa-cor-aberta">"porta aberta (a folha fica virada)"</span><span class="mesa-cor-janela">"janela"</span><span class="mesa-cor-secreta">"porta secreta, que os jogadores não veem"</span></p>
