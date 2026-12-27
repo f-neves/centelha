@@ -139,3 +139,32 @@ fn a_wrong_type_in_a_field_the_sheet_reads_is_still_an_error_with_the_path() {
     assert!(parse_sheet_rules(&v.to_string()).is_err());
     assert!(parse_rules(&v.to_string()).is_err());
 }
+
+#[test]
+fn the_strain_numbers_are_the_ones_of_the_chapter() {
+    let rules = parse_rules(&text()).unwrap().strain;
+    let chapter = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/chapters/acoes-resistir.md"),
+    )
+    .unwrap();
+    assert!(chapter.contains(&format!(
+        "<b>Desgaste</b>: cada degrau é <b>−{}d6</b> em todas as jogadas",
+        rules.dice_per_step
+    )));
+    // a tabela: a última coluna é o teto
+    let row = |start: &str| -> Vec<String> {
+        let line = chapter.lines().find(|l| l.starts_with(start)).unwrap();
+        line.trim_matches('|')
+            .split('|')
+            .map(|c| c.trim().to_owned())
+            .collect()
+    };
+    assert_eq!(row("| Desgaste | 1").last(), Some(&rules.cap.to_string()));
+    assert_eq!(
+        row("| **Penalidade** | −").last(),
+        Some(&format!(
+            "−{}d6, e é o teto",
+            rules.cap * rules.dice_per_step
+        ))
+    );
+}

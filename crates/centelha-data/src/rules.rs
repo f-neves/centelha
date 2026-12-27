@@ -101,6 +101,17 @@ pub struct Rules {
     pub spark_scale: Vec<ScaleStep>,
     /// `escalaVontade`: os degraus da Força de Vontade.
     pub willpower_scale: Vec<ScaleStep>,
+    /// `acoes.desgaste`: o teto e o que cada degrau tira.
+    pub strain: StrainRules,
+}
+
+/// `acoes.desgaste`: até onde os degraus somam e quantos dados cada um tira das jogadas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct StrainRules {
+    #[serde(rename = "teto")]
+    pub cap: u32,
+    #[serde(rename = "dadosPorDegrau")]
+    pub dice_per_step: u32,
 }
 
 impl std::ops::Deref for Rules {
@@ -132,6 +143,14 @@ struct RulesExtra {
     spark_scale: Vec<ScaleStep>,
     #[serde(rename = "escalaVontade", default)]
     willpower_scale: Vec<ScaleStep>,
+    #[serde(rename = "acoes")]
+    actions: ExtraActions,
+}
+
+#[derive(Deserialize)]
+struct ExtraActions {
+    #[serde(rename = "desgaste")]
+    strain: StrainRules,
 }
 
 #[derive(Deserialize)]
@@ -1116,6 +1135,7 @@ pub fn parse_rules(json: &str) -> Result<Rules, DataError> {
         arcane_full: extra.arcane,
         spark_scale: extra.spark_scale,
         willpower_scale: extra.willpower_scale,
+        strain: extra.actions.strain,
     };
     check_sheet_rules(&rules.sheet)?;
     let check = check_fn;

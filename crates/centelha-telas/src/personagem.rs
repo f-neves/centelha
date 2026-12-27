@@ -32,6 +32,7 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
 pub mod files;
+pub mod strain;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
 

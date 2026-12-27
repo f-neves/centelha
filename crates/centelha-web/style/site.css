@@ -1337,6 +1337,11 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   h2.barh .deriv-toggle { float: right; font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: none; letter-spacing: 0; padding: .12rem .55rem; background: var(--accent-strong); color: var(--on-accent-strong); border: none; border-radius: var(--r-sm); cursor: pointer; }
   h2.barh .deriv-toggle:hover { filter: brightness(1.1); }
   #derived.collapsed .derv-extra { display: none; }
+  .desgaste { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; margin-bottom: .6rem; }
+  .desgaste[hidden] { display: none; }
+  .desgaste label { display: inline-flex; align-items: center; gap: .25rem; cursor: pointer; }
+  .desgaste:disabled label { cursor: default; }
+  .desgaste p { flex-basis: 100%; margin: 0; font-size: var(--fs-micro); }
   #cortejo:empty { display: none; }
   .queda summary { cursor: pointer; padding: .2rem 0; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--accent-strong); text-transform: uppercase; }
   .queda table { width: 100%; border-collapse: collapse; font-size: var(--fs-aux); }

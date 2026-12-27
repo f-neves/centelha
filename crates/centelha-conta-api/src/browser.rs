@@ -428,6 +428,17 @@ impl FilesApi for BrowserApi {
 }
 
 /// O [`SaveApi`] da ficha salva (tarefa 087): a mesma sessão e o mesmo `fetch`.
+/// O Desgaste de `personagem/` (G024).
+impl centelha_supabase::StrainApi for BrowserApi {
+    async fn read_strain(&self, character_id: &str) -> Option<u32> {
+        self.session_api().read_strain(character_id).await
+    }
+
+    async fn save_strain(&self, character_id: &str, degree: u32) -> Remote<Result<u32, String>> {
+        self.session_api().save_strain(character_id, degree).await
+    }
+}
+
 impl SaveApi for BrowserApi {
     async fn save_text(&self, character_id: &str, field: TextField, value: &str) -> Remote<()> {
         self.session_api()

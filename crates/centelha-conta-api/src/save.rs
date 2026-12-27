@@ -53,3 +53,26 @@ impl<T: Transport, S: SessionStorage> SaveApi for SessionApi<'_, T, S> {
         .await
     }
 }
+
+impl<T: Transport, S: SessionStorage> centelha_supabase::StrainApi for SessionApi<'_, T, S> {
+    async fn read_strain(&self, character_id: &str) -> Option<u32> {
+        let read = with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            self.client().strain(&s, character_id).await.ok()
+        })
+        .await;
+        match read {
+            Remote::Ready(degree) => degree,
+            Remote::NoSession | Remote::Unreachable => None,
+        }
+    }
+
+    async fn save_strain(&self, character_id: &str, degree: u32) -> Remote<Result<u32, String>> {
+        with_session(self.auth(), self.client(), self.now(), async |s, _| {
+            self.client()
+                .set_strain(&s, character_id, degree)
+                .await
+                .map_err(|e| centelha_supabase::strain_error_text(&e))
+        })
+        .await
+    }
+}

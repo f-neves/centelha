@@ -38,6 +38,7 @@ mod browser {
     mod marks;
     mod photo;
     mod saved;
+    mod strain;
     mod strength;
     mod tabs;
     mod trait_modal;
@@ -2027,6 +2028,7 @@ mod browser {
             });
             return;
         }
+        strain::start(&document);
         run(&document, load(), false, None, false);
     }
 
@@ -2573,6 +2575,7 @@ mod browser {
                         .unwrap_or_default();
                     match serde_json::from_str::<Value>(&text) {
                         Ok(v) if v.is_object() => {
+                            strain::clear(&e2.document);
                             let raised = e2.open(Some(v));
                             e2.render_all();
                             if !raised.is_empty() {
@@ -2618,6 +2621,7 @@ mod browser {
                             }
                             let _ = w.location().set_hash("");
                         }
+                        strain::clear(&e2.document);
                         e2.open(None);
                         e2.render_all();
                     },

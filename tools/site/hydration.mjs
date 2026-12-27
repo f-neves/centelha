@@ -54,7 +54,7 @@ import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
-import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
+import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, expectedPersonagemFailure, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO, traitReference } from './sheet-trait-modal.mjs';
 
@@ -809,6 +809,7 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (prefsFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
     if (portraitFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    if (expectedPersonagemFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -2328,12 +2329,19 @@ async function checkSheetDots(page, read) {
   const c0 = await collapsed();
   await click(page, '#deriv-toggle');
   if ((await collapsed()) === c0) problems.push('ficha, o botão dos Derivados não contraiu nem expandiu');
+  // O Desgaste fica no navegador, fora da ficha guardada (a que se exporta).
+  const degree = () => page.eval("document.querySelector('#desgaste input:checked')?.value ?? null");
+  if ((await degree()) !== '0') problems.push(`ficha, o Desgaste ao abrir: ${await degree()}`);
+  await page.eval("document.querySelector('#desgaste input[value=\"2\"]').click()");
+  const keptSheet = await page.eval("localStorage.getItem('centelha:ficha') ?? ''");
+  if (/desgaste/i.test(keptSheet)) problems.push('ficha, o Desgaste entrou na ficha guardada');
   // Recarregar volta igual.
   const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: 6, collapsed: true, dodge: await derived('Defesa (Esquiva)') };
   await reloadAndWait(page);
   await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
   const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: await val('centelha'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  if ((await degree()) !== '2') problems.push(`ficha, o Desgaste ao recarregar: ${await degree()}`);
   // A troca de Raça redesenha as réguas; de volta à Raça de antes, como
   // antes. Com a Centelha em 6, todo Atributo vai a 9.
   const race = await page.eval("document.getElementById('raca-sel').value");

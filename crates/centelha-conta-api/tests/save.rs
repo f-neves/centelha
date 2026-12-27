@@ -58,6 +58,8 @@ fn route(r: &Request) -> &'static str {
         "token"
     } else if m == "PATCH" && u.contains("/rest/v1/personagens?") {
         "atualiza"
+    } else if u.contains("/rest/v1/personagem_desgaste?") {
+        if m == "GET" { "desgaste" } else { "desgasteup" }
     } else if m == "POST" && u.contains("/rest/v1/personagem_xp") {
         "xpup"
     } else if m == "POST" && u.contains("/rest/v1/rpc/") {
@@ -251,4 +253,46 @@ fn a_text_is_saved_for_the_character_asked() {
         requests[0].body.as_deref(),
         Some(r#"{"descricao":"Alto."}"#)
     );
+}
+
+#[test]
+fn the_strain_is_read_and_saved_apart_from_the_sheet() {
+    use centelha_supabase::{STRAIN_REFUSED_TEXT, StrainApi};
+    let refused = json!({"status": 403, "json": {"code": "42501", "message": "new row violates row-level security policy"}});
+    let missing =
+        json!({"status": 404, "json": {"code": "PGRST205", "message": "Could not find the table"}});
+    let a = auth(Some(&valid()));
+    let read = |reply: Value| {
+        let script = Script::new(vec![("desgaste", reply)]);
+        let c = Client::new(config(), &script);
+        block_on(api(&a, &c).read_strain("p1"))
+    };
+    assert_eq!(
+        read(json!({"status": 200, "json": [{"degrau": 2}]})),
+        Some(2)
+    );
+    // sem linha vale 0; sem a tabela, nada
+    assert_eq!(read(json!({"status": 200, "json": []})), Some(0));
+    assert_eq!(read(missing), None);
+
+    let script = Script::new(vec![
+        (
+            "desgasteup",
+            json!({"status": 201, "json": [{"degrau": 3}]}),
+        ),
+        ("desgasteup", refused),
+    ]);
+    let c = Client::new(config(), &script);
+    let api = api(&a, &c);
+    assert_eq!(block_on(api.save_strain("p1", 3)), Remote::Ready(Ok(3)));
+    assert_eq!(
+        block_on(api.save_strain("p1", 1)),
+        Remote::Ready(Err(STRAIN_REFUSED_TEXT.to_owned()))
+    );
+    let requests = script.requests.borrow();
+    assert!(requests[0].url.contains("on_conflict=personagem_id"));
+    assert!(requests[0].url.contains("select=degrau"));
+    let body: Value = serde_json::from_str(requests[0].body.as_deref().unwrap()).unwrap();
+    let row = body.as_array().map_or(&body, |rows| &rows[0]);
+    assert_eq!(*row, json!({"personagem_id": "p1", "degrau": 3}));
 }

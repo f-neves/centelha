@@ -15,6 +15,8 @@ use std::path::Path;
 
 use leptos::prelude::*;
 
+use centelha_data::StrainRules;
+
 use super::SiteError;
 use super::nav;
 use super::refs::{IslandPiece, IslandText};
@@ -407,16 +409,38 @@ fn section_title(sec: &'static str, id: &'static str, children: impl IntoView) -
     }
 }
 
+/// O marcador do Desgaste (G024), com o teto e os dados de `acoes.desgaste`. Em `personagem/` (`hidden`) nasce
+/// escondido, até o pacote da conta ler o degrau. Só marca: nenhuma jogada da ficha muda.
+fn strain_box(rules: StrainRules, hidden: bool) -> impl IntoView {
+    let degrees = (0..=rules.cap)
+        .map(|n| {
+            view! { <label><input type="radio" name="desgaste" value=n.to_string() checked={n == 0} autocomplete="off"/>{n.to_string()}</label> }
+        })
+        .collect_view();
+    let text = format!(
+        "−{}d6 por degrau em todas as jogadas, menos a Iniciativa.",
+        rules.dice_per_step
+    );
+    view! {
+        <fieldset class="panel desgaste no-gloss" id="desgaste" data-pagefind-ignore="" hidden=hidden>
+            <legend>"Desgaste"</legend>
+            {degrees}
+            <p class="muted">{text}</p>
+        </fieldset>
+    }
+}
+
 /// `ficha/`.
 #[component]
 pub fn SheetPage(
     base: String,
     data: Vec<(&'static str, String)>,
     techniques: String,
+    strain: StrainRules,
 ) -> impl IntoView {
     view! {
         <h1>"Ficha de Personagem"</h1>
-        <SheetSkeleton base data techniques/>
+        <SheetSkeleton base data techniques strain/>
     }
 }
 
@@ -436,6 +460,7 @@ pub fn SheetSkeleton(
     base: String,
     data: Vec<(&'static str, String)>,
     techniques: String,
+    strain: StrainRules,
     #[prop(optional)] saved: bool,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
@@ -513,6 +538,7 @@ pub fn SheetSkeleton(
                         "Derivados " <small>"(calculados)"</small>
                         <button class="deriv-toggle" id="deriv-toggle" type="button">"Expandir"</button>
                     </h2>
+                    {strain_box(strain, saved)}
                     <div class="panel no-gloss" id="derived"></div>
                     <div class="panel no-gloss">
                         <div class="derv" id="cortejo"></div>
