@@ -3797,7 +3797,7 @@ article > .grid-jogo[data-cheia] { content-visibility: visible; flex-flow: colum
 .grid-jogo[data-cheia] .grid-tela { touch-action: none; }
 /* na tela pequena, ou no toque: os botões numa faixa só, que corre para o lado, com o Tick, o Desfazer e o Refazer na frente */
 @media (max-width: 900px), (max-height: 500px), (pointer: coarse) {
-  .grid-jogo[data-cheia] :is(h1, .mesa-ajuda, #mesa-encerrar, #mesa-desfazer-previa, #mesa-refazer-previa, .grid-barra) { display: none; }
+  .grid-jogo[data-cheia] :is(h1, .grid-aviso, .mesa-ajuda, #mesa-encerrar, #mesa-desfazer-previa, #mesa-refazer-previa, .grid-barra) { display: none; }
   .grid-jogo[data-cheia] .grid-topo { gap: .2rem .6rem; }
   .grid-jogo[data-cheia] .mesa-fala { font-size: .95rem; margin: 0; }
   .grid-jogo[data-cheia] .grid-ordens { flex: 1 0 100%; width: 100%; min-height: 44px; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior: contain; white-space: nowrap; order: -1; }
@@ -3805,12 +3805,12 @@ article > .grid-jogo[data-cheia] { content-visibility: visible; flex-flow: colum
   .grid-jogo[data-cheia] :is(.grid-ordens, .grid-topo > *, .mesa-perseguir) .btn, .grid-jogo[data-cheia] .grid-topo > .btn { min-height: 44px; }
   .grid-jogo[data-cheia] .grid-ordens label { display: inline-flex; align-items: center; min-height: 44px; }
   .grid-jogo[data-cheia] .grid-ordens > :is(.grid-tick, .grid-tick-n, #mesa-desfazer, #mesa-refazer, .mesa-quem) { order: -1; }
-  /* o registro embaixo do tabuleiro, fora da faixa que corre */
-  article > .grid-jogo[data-cheia]:has(.grid-registro) { padding-bottom: calc(3.1rem + env(safe-area-inset-bottom)); }
-  .grid-jogo[data-cheia] .grid-ordens .grid-registro { position: absolute; left: max(.5rem, env(safe-area-inset-left)); right: max(.5rem, env(safe-area-inset-right)); bottom: max(.3rem, env(safe-area-inset-bottom)); height: 2.6em; resize: none; white-space: normal; }
+  /* o registro por cima do pé do tabuleiro, do tamanho do texto; vazio, não aparece, e o leitor de tela segue ouvindo */
+  .grid-jogo[data-cheia] .grid-ordens .grid-registro { position: absolute; z-index: 2; left: calc(1rem + env(safe-area-inset-left)); bottom: calc(.8rem + env(safe-area-inset-bottom)); box-sizing: border-box; width: fit-content; max-width: calc(100% - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)); height: auto; min-height: 0; max-height: 2.6rem; padding: .1rem .5rem; border-radius: var(--r-sm); background: var(--panel); resize: none; white-space: normal; }
+  .grid-jogo[data-cheia] .grid-ordens .grid-registro:empty { opacity: 0; pointer-events: none; }
   /* o modo livre no canto do tabuleiro, e o que fica embaixo dele sobe */
   .grid-jogo[data-cheia] .grid-topo > .mesa-livre { position: absolute; z-index: 2; left: calc(1rem + env(safe-area-inset-left)); bottom: calc(3.6rem + env(safe-area-inset-bottom)); }
-  .mesa-combate[data-cheia] :is(.mesa-livre-selo, .mesa-perseguir) { bottom: calc(1rem + 44px); }
+  .mesa-combate[data-cheia] :is(.mesa-livre-selo, .mesa-perseguir) { bottom: calc(3.7rem + 44px); }
 }
 .mesa-ajuda { font-size: .9rem; }
 /* a resposta da mesa ao gesto do jogador: a linha existe sempre, para o tabuleiro não pular */

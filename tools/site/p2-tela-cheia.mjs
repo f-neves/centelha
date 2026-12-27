@@ -16,7 +16,8 @@ const DESKTOP = { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false 
 const PHONE = { width: 390, height: 844, deviceScaleFactor: 2, mobile: true };
 /** Um celular com as barras do navegador à mostra. */
 const SMALL = { width: 390, height: 664, deviceScaleFactor: 2, mobile: true };
-const LYING = { width: 844, height: 390, deviceScaleFactor: 2, mobile: true };
+/** Deitado, com as barras do navegador à mostra. */
+const LYING = { width: 844, height: 330, deviceScaleFactor: 2, mobile: true };
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 /** Quantos controles fora do bloco ainda se alcançam, e quantas partes da página estão desligadas. */
 const LOOSE = "[...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((e) => !e.closest('.grid-jogo, [inert], dialog') && e.checkVisibility()).length";
@@ -127,7 +128,8 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
     if (block !== '0,0,0,0') problem(`${what}: o tabuleiro não cobre a janela: ${block}`);
     if (await ev(page, "(() => { const t = document.querySelector('.grid-topo'); return t.scrollHeight > t.clientHeight + 1; })()")) problem(`${what}: a barra de cima está cortada`);
     const [, , , h] = JSON.parse(await box());
-    if (h < s.height * 0.45) problem(`${what}: o tabuleiro ficou com ${h} de ${s.height}`);
+    const least = s.width > s.height && s.mobile ? 2 / 3 : 0.45;
+    if (h < s.height * least) problem(`${what}: o tabuleiro ficou com ${h} de ${s.height}`);
     for (const id of ['.grid-cheia', ...need]) {
       const m = await middle(id);
       if (!m.hit) problem(`${what}: ${id} não está à mão`);
@@ -236,9 +238,12 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
     const at = await kit.point(page, `peca(${piece})`);
     const was = await orders();
     const one = [at.x, at.y];
+    // o segundo dedo, num ponto que é do tabuleiro, e não de um botão por cima dele
+    const two = await ev(page, `(() => { const c = document.getElementById(${JSON.stringify(canvas)}); for (const [dx, dy] of [[0, 60], [-60, 0], [0, -60], [-60, 60], [-60, -60], [0, 120], [0, -120]]) { const x = ${at.x} + dx, y = ${at.y} + dy; if (x > 10 && document.elementFromPoint(x, y) === c) return [x, y]; } return null; })()`);
+    if (!two) return problem('modo livre: não há lugar no tabuleiro para o segundo dedo');
     await fingers('touchStart', [one]);
-    await fingers('touchStart', [one, [at.x, at.y + 60]]);
-    await go([one, [at.x, at.y + 60]], [[at.x, at.y - 40], [at.x, at.y + 100]]);
+    await fingers('touchStart', [one, two]);
+    await go([one, two], [[at.x, at.y - 40], [two[0], two[1] + 40]]);
     if ((await state(page)).levando) problem('modo livre: com o segundo dedo, a peça ainda vai com o primeiro');
     await fingers('touchEnd', []);
     await frame(page);
@@ -284,6 +289,15 @@ export async function checkGridFullScreen(page, say, STATE) {
   await click();
   if (!(await isFull())) say('tela cheia: o botão não entrou');
   if (await ev(LOOSE)) say('tela cheia: o que ficou coberto ainda se alcança');
+  // no celular, o tabuleiro fica com a altura: o aviso sai, e o registro vazio não guarda lugar
+  for (const s of [SMALL, LYING]) {
+    await page.send('Emulation.setDeviceMetricsOverride', s);
+    await frame();
+    const tall = await ev("document.querySelector('.grid-palco').getBoundingClientRect().height");
+    if (tall < (s.height * 2) / 3) say(`tela cheia: em ${s.width} × ${s.height}, o tabuleiro ficou com ${Math.round(tall)}`);
+  }
+  await page.send('Emulation.setDeviceMetricsOverride', DESKTOP);
+  await frame();
   // a peça: o clique no cartão de uma que esteja à vista
   for (let k = 0, n = (await ev(STATE)).pecas; k < n && (await held()).piece === null; k += 1) {
     const at = await ev(`(() => { const p = JSON.parse(centelhaGrid.peca(${k})); const c = document.getElementById('grid-tela'), r = c.getBoundingClientRect(); return p && document.elementFromPoint(r.x + p[0], r.y + p[1]) === c ? { x: r.x + p[0], y: r.y + p[1] } : null; })()`);
