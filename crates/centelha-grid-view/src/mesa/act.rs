@@ -337,8 +337,12 @@ pub(super) fn clock_line(e: &ClockEvent) -> String {
         }
         ClockEvent::Dropped { piece } => format!("Peça {piece} perdeu a ação no Preparo."),
         ClockEvent::NoTarget { piece } => format!("Peça {piece} ficou sem alvo no Golpe."),
+        ClockEvent::Fall { piece, rest: 0 } => {
+            format!("Peça {piece} caiu, sem Recuperação por essa queda.")
+        }
+        // os Ticks que valem, que podem ser os que faltavam de outra queda
         ClockEvent::Fall { piece, rest } => {
-            format!("Peça {piece} caiu, com {} de Recuperação.", many(*rest))
+            format!("Peça {piece} caiu, e fica {} em Recuperação.", many(*rest))
         }
     }
 }
@@ -709,7 +713,11 @@ mod tests {
             ),
             (
                 ClockEvent::Fall { piece: 2, rest: 2 },
-                "Peça 2 caiu, com 2 Ticks de Recuperação.",
+                "Peça 2 caiu, e fica 2 Ticks em Recuperação.",
+            ),
+            (
+                ClockEvent::Fall { piece: 2, rest: 0 },
+                "Peça 2 caiu, sem Recuperação por essa queda.",
             ),
         ] {
             assert_eq!(event_line(&EventKind::Clock(e)), want);
