@@ -174,7 +174,7 @@ async function checkLimits({ open, problem, calls, rel, ev }) {
     if (sorted(JSON.parse(await ev(page, marks))) !== sorted(want)) problem('limites: acima do limite, a marca não voltou');
     if ((await ev(page, "document.querySelectorAll('.limite-aviso').length")) !== 1) problem('limites: o motivo se repetiu');
     for (const end = Date.now() + 6000; saves().length === before && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 50));
-    if (JSON.parse(saves().at(-1)?.body ?? '{}').ficha?.attrs?.forca !== 6) problem(`limites: a ficha acima do limite não foi gravada: ${saves().at(-1)?.body}`);
+    if (JSON.parse(saves().at(-1)?.body ?? '{}').ficha?.atributos?.forca !== 6) problem(`limites: a ficha acima do limite não foi gravada: ${saves().at(-1)?.body}`);
   }
   return `${Object.keys(LIMIT_CASES).length} casos, ilhas em ${ms} ms`;
 }
