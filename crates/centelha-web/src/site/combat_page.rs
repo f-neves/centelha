@@ -142,9 +142,10 @@ fn HowToUse() -> impl IntoView {
         <details class="mesa-ajuda">
             <summary>"Como usar"</summary>
             <ul>
-                <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique com o botão da direita, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
+                <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
+                <li><b>"O menu: "</b>"clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que dá para fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Em verde-água fica o que o Mestre faz na hora, sem gastar Tick."</li>
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
-                <li><b>"Perseguir: "</b>"na luta, com uma peça sua escolhida, clique em outra. Ela passa a ser a escolhida, e dois botões sobre o tabuleiro mandam a de antes segui-la ou ir ao encontro dela."</li>
+                <li><b>"Perseguir: "</b>"na luta, com uma peça escolhida, abra o menu da outra peça e escolha “Seguir” ou “Ir ao encontro”."</li>
                 <li><b>"Escolher por onde a peça passa: "</b>"Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
                 <li><b>"A ordem continua: "</b>"se a peça não chegou, ela segue no Tick seguinte, até chegar, parar ou receber outra ordem. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
@@ -152,7 +153,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Desfazer só desta peça: "</b>"no painel “Ação”, a peça escolhida volta a como estava antes da última mudança dela. As outras peças e as portas ficam como estão. O “Refazer só desta peça” devolve a mudança, enquanto nada novo mexer nela."</li>
                 <li><b>"Os nomes: "</b>"cada peça tem o nome em cima, e as de nome igual ganham um número. Com muita gente junta, parte dos nomes só aparece ao apontar a peça. O nome da escolhida tem a borda dourada. A peça que os jogadores não veem fica esmaecida, com o anel e o nome tracejados. O ponteiro sobre a peça mostra o rótulo inteiro."</li>
                 <li><b>"Completar já: "</b>"no painel “Ação”, faz a peça escolhida terminar agora a ação e o caminho dela, sem fechar o Tick. As outras peças não andam. A linha ao lado do botão diz o que ela completa."</li>
-                <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
+                <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
                 <li><b>"Pôr uma peça: "</b>"escolha a criatura, a ficha ou os três números da improvisada, e clique no tabuleiro. Pelo teclado, as setas levam o ponto e Enter põe. A criatura e a improvisada entram escondidas, a não ser que você desmarque."</li>
                 <li><b>"Reposicionar, Revelar uma porta e Porta pelo Mestre "</b>"armam o próximo clique no tabuleiro."</li>
                 <li><b>"Modo livre: "</b>"ligado, arraste uma peça para pô-la noutro lugar, ou clique no chão com ela escolhida, e clique nas portas de onde quiser. Nada disso gasta Tick. Ele fica ligado até você desligar. A peça continua sem caber em cima de outra ou dentro de um muro."</li>
@@ -160,7 +161,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Refazer: "</b>"traz de volta o que você acabou de desfazer, um gesto por vez. Depois de um acontecimento novo, não há mais o que refazer."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
                 <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai."</li>
-                <li><b>"Pelo teclado, com o foco no tabuleiro: "</b>"N escolhe a próxima peça, e Shift e N, a anterior. As setas levam o ponto de chegada pelo chão, e com Shift ele anda mais. Enter fecha o caminho, e Shift e Enter põe um ponto de passagem."</li>
+                <li><b>"Pelo teclado, com o foco no tabuleiro: "</b>"N escolhe a próxima peça, e Shift e N, a anterior. As setas levam o ponto de chegada pelo chão, e com Shift ele anda mais. Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da peça escolhida; nele, as setas andam, Enter escolhe e Esc fecha."</li>
             </ul>
             <p class="mesa-legenda"><span class="mesa-cor-porta">"porta fechada"</span><span class="mesa-cor-aberta">"porta aberta (a folha fica virada)"</span><span class="mesa-cor-janela">"janela"</span><span class="mesa-cor-secreta">"porta secreta, que os jogadores não veem"</span></p>
         </details>
@@ -291,10 +292,6 @@ fn Board() -> impl IntoView {
         <div class="grid-palco" id=ids::STAGE>
             <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
             <p class="mesa-livre-selo" id=ids::FREE_NOTE role="status"></p>
-            <div class="mesa-perseguir" id=ids::CHASE role="group" aria-label="A peça de antes e a escolhida" hidden>
-                <button type="button" class="btn" id=ids::FOLLOW title="Vai para onde o alvo está e para ao encostar" hidden></button>
-                <button type="button" class="btn" id=ids::APPROACH title="Vai até a distância de combate do alvo" hidden></button>
-            </div>
             <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
             <div class="grid-rotulos" aria-hidden="true">
                 <span class="grid-rotulo grid-nome grid-escolhida" id=ids::LABELS[0] hidden></span>
@@ -348,7 +345,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     <span class="grid-tick-n" id=ids::REDO_PREVIEW></span>
                     <span class="mesa-quem">
                         <span class="grid-tick-n" id=ids::SELECTED role="status"></span>
-                        <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, clique com o botão da direita, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
+                        <button type="button" class="btn" id=ids::RELEASE title="Ou aperte Esc, ou clique fora do tabuleiro" hidden>"Soltar a peça"</button>
                     </span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>

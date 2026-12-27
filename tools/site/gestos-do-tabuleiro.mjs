@@ -41,6 +41,19 @@ const near = (p, to, far = 12) => !!p && Math.hypot(p[0] - to[0], p[1] - to[1]) 
 /** As linhas novas: uma antiga pode ter mudado no lugar (a que conta os Ticks seguidos), e vem junto. */
 const fresh = (was, now) => { let i = 0; while (i < was.length && was[i] === now[i]) i += 1; return now.slice(i); };
 
+/** O menu do tabuleiro aberto: `{ title, who, rows: [{ text, price, off, master, focus, x, y, hand }] }`; `null` se não há um. */
+export const readMenu = (page) => page.eval(`(() => {
+  const m = document.querySelector('.grid-menu:not([hidden])');
+  if (!m) return null;
+  const say = (e, s) => e.querySelector(s)?.textContent ?? null;
+  const rows = [...m.querySelectorAll('[data-linha]')].map((e) => {
+    const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    return { text: say(e, '.grid-menu-texto'), price: say(e, '.grid-menu-preco'), off: e.getAttribute('aria-disabled') === 'true', master: e.hasAttribute('data-mestre'), focus: document.activeElement === e, x, y, h: r.height, hand: e.contains(document.elementFromPoint(x, y)) };
+  });
+  const b = m.getBoundingClientRect();
+  return { title: say(m, '.grid-menu-nome'), who: say(m, '.grid-menu-quem'), rows, box: [b.left, b.top, b.right, b.bottom], window: [innerWidth, innerHeight] };
+})()`);
+
 /** O que as duas telas têm em comum. */
 function board({ problem, proof, canvas, api, read }) {
   const byId = (id) => `document.getElementById(${q(id)})`;
@@ -160,7 +173,22 @@ function board({ problem, proof, canvas, api, read }) {
     problem(`${what} não está à mão`);
     return false;
   };
-  /** Solta tudo: o clique armado, o caminho começado, o alvo e a peça. O Esc de quem escreve num campo é do campo. */
+  /** Clica na linha `text` do menu aberto. Diz se ela estava lá e à mão. */
+  const pickLine = async (page, text) => {
+    const menu = await readMenu(page);
+    const row = menu?.rows.find((l) => l.text === text);
+    if (row?.hand && !row.off) { await tap(page, { x: row.x, y: row.y }); return true; }
+    problem(`a linha ${text} do menu: ${!menu ? 'nenhum menu abriu' : !row ? 'ela não está nele' : row.off ? `apagada (${row.price})` : 'ela não está à mão'}`);
+    if (menu) await escape(page);
+    return false;
+  };
+  /** Abre o menu em `at`, com o botão da direita, e clica na linha `text`. */
+  const fromMenu = async (page, at, text) => {
+    if (!at) return false;
+    await tap(page, at, 0, 'right');
+    return pickLine(page, text);
+  };
+  /** Solta tudo: o menu, o clique armado, o caminho começado e a peça. O Esc de quem escreve num campo é do campo. */
   const release = async (page) => {
     await ev(page, "document.activeElement?.matches('input, textarea, select') && document.activeElement.blur()");
     for (let i = 0; i < 100; i += 1) {
@@ -184,13 +212,13 @@ function board({ problem, proof, canvas, api, read }) {
     problem(`o ponto de passagem em ${to} não entrou`);
     return false;
   };
-  return { api, ev, state, until, frame, text, press, box, point, steady, show, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, release, wayPoint, byId };
+  return { api, ev, state, until, frame, text, press, box, point, steady, show, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, pickLine, fromMenu, release, wayPoint, byId };
 }
 
 /** Os gestos do Mestre, em `mesa/combate/`. */
 export function masterGestures({ problem = raise, proof = false } = {}) {
   const b = board({ problem, proof, canvas: 'mesa-tela', api: 'centelhaMesa', read: MASTER_STATE });
-  const { ev, state, until, frame, text, press, point, show, mouse, hover, tap, away, escape, turn, seek, setField, setWhere, tapHandle, release, wayPoint, byId } = b;
+  const { ev, state, until, frame, text, press, point, show, mouse, hover, tap, away, escape, turn, seek, setField, setWhere, tapHandle, fromMenu, release, wayPoint, byId } = b;
   const settle = (page, ms = 10000) => until(page, `(() => { const s = ${MASTER_STATE}; return !!s && !s.esperando && !s.animando; })()`, ms);
 
   // o que o tabuleiro recebeu do ponteiro e onde ele estava, quadro a quadro. Só sai se o clique falhar
@@ -322,8 +350,8 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     if (!(await release(page))) return null;
     return tapDoor(page, `revelar a porta ${wall}`, wall, ['mesa-revelar', 'revelar'], 0, ms);
   };
-  /** O botão "Fechar depressa" da peça ao lado da porta aberta. */
-  const shutFast = async (page, wall, { piece, ms } = {}) => ((await choose(page, piece)) ? act(page, `fechar depressa a porta ${wall}`, () => tapHandle(page, `.mesa-fechar:not([hidden]) [data-fechar="${wall}"][data-depressa]`, `o botão de fechar depressa a porta ${wall}`), ms) : null);
+  /** "Fechar depressa", no menu da porta aberta, com a peça `piece`. */
+  const shutFast = async (page, wall, { piece, ms } = {}) => ((await choose(page, piece)) ? act(page, `fechar depressa a porta ${wall}`, async () => fromMenu(page, await seek(page, `muro(${wall})`, overDoor(wall)), 'Fechar depressa'), ms) : null);
   /** O botão que para a peça com ordem. Ele só aparece com a peça escolhida. */
   const stop = async (page, id, { ms } = {}) => ((await choose(page, id)) ? act(page, `parar a peça ${id}`, () => tapHandle(page, `[data-parar="${id}"]`, `o botão de parar a peça ${id}`), ms) : null);
 
@@ -502,14 +530,10 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     return Boolean(at) && (await state(page)).escolhida === id;
   };
 
-  /** A peça do Mestre `id` segue a `target`, ou vai ao encontro dela: o clique na outra traz os botões. Só na luta. */
-  const chase = async (page, what, id, target, ms) => {
-    if (!(await choose(page, id))) return null;
-    if (!(await pick(page, target)) || !(await until(page, `!${byId(what)}.hidden && !${byId('mesa-perseguir')}.hidden`, 3000))) { problem(`${what}: a peça ${target} não virou alvo da ${id}`); return null; }
-    return button(page, what, `${what} a peça ${target} com a ${id}`, ms);
-  };
-  const follow = (page, id, target, { ms } = {}) => chase(page, 'mesa-seguir', id, target, ms);
-  const approach = (page, id, target, { ms } = {}) => chase(page, 'mesa-encontro', id, target, ms);
+  /** A peça `id` segue a `target`, ou vai ao encontro dela, pelo menu da outra. Só na luta. */
+  const chase = async (page, line, id, target, ms) => ((await choose(page, id)) ? act(page, `${line} a peça ${target} com a ${id}`, async () => fromMenu(page, await reachPiece(page, target), line), ms) : null);
+  const follow = (page, id, target, { ms } = {}) => chase(page, 'Seguir', id, target, ms);
+  const approach = (page, id, target, { ms } = {}) => chase(page, 'Ir ao encontro', id, target, ms);
 
   /** Grava a anotação da peça; o texto vazio a apaga. Devolve `{ saved, status }`, com a frase do painel; `null` se não chegou a gravar. */
   const note = async (page, id, words, { ms = 10000 } = {}) => {
@@ -565,7 +589,7 @@ export function playerGestures({ problem = raise, proof = false } = {}) {
   /** Escolhe a peça `id` pelo clique nela. */
   const choose = async (page, id) => {
     const was = await state(page);
-    if (was.escolhida === id && was.alvo === null && !was.virando && !was.passagens.length) return true;
+    if (was.escolhida === id && !was.virando && !was.passagens.length) return true;
     await show(page);
     if (!(await release(page))) return false;
     const at = await seekPiece(page, id);
@@ -628,8 +652,8 @@ export function playerGestures({ problem = raise, proof = false } = {}) {
       return true;
     }, ms);
   };
-  /** O botão "Fechar depressa" da peça ao lado da porta aberta. */
-  const shutFast = async (page, wall, { piece, ms } = {}) => ((await choose(page, piece)) ? act(page, `fechar depressa a porta ${wall}`, () => tapHandle(page, `.mesa-fechar:not([hidden]) [data-fechar="${wall}"][data-depressa]`, `o botão de fechar depressa a porta ${wall}`), ms) : null);
+  /** "Fechar depressa", no menu da porta aberta. */
+  const shutFast = async (page, wall, { piece, ms } = {}) => ((await choose(page, piece)) ? act(page, `fechar depressa a porta ${wall}`, async () => b.fromMenu(page, await seek(page, `muro(${wall})`, (s) => s.muro === wall), 'Fechar depressa'), ms) : null);
   /** O botão que para a peça com ordem. Ele só aparece com a peça escolhida. */
   const stop = async (page, id, { ms } = {}) => ((await choose(page, id)) ? act(page, `parar a peça ${id}`, () => tapHandle(page, `[data-parar="${id}"]`, `o botão de parar a peça ${id}`), ms) : null);
   /** Vira a peça para `to`. */
@@ -640,20 +664,16 @@ export function playerGestures({ problem = raise, proof = false } = {}) {
       return tapFloor(page, to)();
     }, ms);
   };
-  const chase = async (page, what, id, target, ms) => {
-    if (!(await choose(page, id))) return null;
-    return act(page, `${what} a peça ${target} com a ${id}`, async () => {
-      const at = await seekPiece(page, target);
-      if (!at) return false;
-      if ((await state(page)).alvo !== target) await tap(page, at);
-      if ((await state(page)).alvo !== target || (await b.ev(page, `document.getElementById('jogador-${what}').hidden`))) { problem(`a peça ${target} não virou alvo da ${id}`); return false; }
-      await press(page, what);
-      return true;
-    }, ms);
-  };
+  // na luta, o clique comum na peça de outro abre o menu
+  const chase = async (page, line, id, target, ms) => ((await choose(page, id)) ? act(page, `${line} a peça ${target} com a ${id}`, async () => {
+    const at = await seekPiece(page, target);
+    if (!at) return false;
+    await tap(page, at);
+    return b.pickLine(page, line);
+  }, ms) : null);
   /** A ordem de seguir a peça `target`, e a de ir ao encontro dela. Só na luta. */
-  const follow = (page, id, target, { ms } = {}) => chase(page, 'seguir', id, target, ms);
-  const approach = (page, id, target, { ms } = {}) => chase(page, 'encontro', id, target, ms);
+  const follow = (page, id, target, { ms } = {}) => chase(page, 'Seguir', id, target, ms);
+  const approach = (page, id, target, { ms } = {}) => chase(page, 'Ir ao encontro', id, target, ms);
 
   return { ...b, settle, press, said, seekPiece, seekGoal, choose, move, door, shutFast, stop, face: face_, follow, approach };
 }
