@@ -7,7 +7,7 @@
 //  * a descida pelos bases, as recusas, a repetição da rede, e o mapa dos jogadores, que não muda.
 
 import { assert, assertEquals, bases, chamar, estado, jwtUsuario, lerFixture, MAPA_TEXTO, MESA_URL, motor, rpcComo, sql, U } from "./teste_apoio.ts";
-import { cena, desfazer, marcas, PECA_1, porta, restaurar, virar } from "./teste_cena.ts";
+import { cena, CHAVE, desfazer, marcas, PECA_1, porta, restaurar, virar } from "./teste_cena.ts";
 
 const dentro = { ignore: !!MESA_URL }; // os que trocam a configuração ou contam as chamadas do motor
 const FICHAS = new URL("../../../crates/centelha-fichas-wasm/tests/fixtures/por-peca-fichas.json", import.meta.url);
@@ -23,27 +23,46 @@ function semRastro(lido: unknown) {
   assert(texto.includes('"pecas"'), "leu a vista");
 }
 
-Deno.test("a cena das fixtures: os eventos e o hash são os do motor, e o jogador só vê a peça mudar", async () => {
+Deno.test("a cena das fixtures: os eventos e o hash são os do motor, e cada volta chega à vista do jogador", async () => {
   const c = await cena();
   try {
     const dir = new URL("../../../crates/centelha-grid/tests/fixtures/mesa/cenario-uma-peca/", import.meta.url);
     const nomes = [...Deno.readDirSync(dir)].map((e) => e.name).filter((n) => n.endsWith(".json")).sort();
-    let voltas = 0;
+    // Onde o jogador vê a peça depois de cada volta. A 3 está escondida: dela não chega nada, nem um lote.
+    const voltas: Record<string, [number, number[] | null]> = {
+      "07-desfazer-so-a-1.json": [1, [300, 550]],
+      "08-refazer-so-a-1.json": [1, [300, 625]],
+      "12-desfazer-so-a-3.json": [3, null],
+      "13-agora-a-1-volta.json": [1, [300, 625]],
+    };
+    const conferidas: string[] = [];
+    const naVista = async (peca: number) => {
+      const j = await c.jogador();
+      const numero = JSON.parse(motor.numero(CHAVE, "jogadores", peca)).numero;
+      const dela = JSON.parse(j.abriu.vista).pecas.find((p: any) => p.peca === numero);
+      return { pos: dela?.pos ?? null, lotes: j.lotes.lotes.length, mensagens: j.canal.filter((m: any) => m.evento === "lote").length };
+    };
     for (const nome of nomes.slice(1)) {
       const d = lerFixture(`cenario-uma-peca/${nome}`);
       const antes = await estado(c.combate);
+      const volta = voltas[nome];
+      const via = volta && await naVista(volta[0]);
       const r = await c.tenta(d.intencao);
       if (d.resposta.recusa) {
         assertEquals([r, await estado(c.combate)], [d.resposta, antes], nome);
         continue;
       }
       assertEquals([r.eventos, r.hash], [d.resposta.eventos, d.resposta.hash], nome);
-      voltas += r.eventos.filter((e: any) => e.tipo === "peca_devolvida").length;
+      if (r.eventos.some((e: any) => e.tipo === "peca_devolvida")) conferidas.push(nome);
+      if (!volta) continue;
+      const [peca, pos] = volta;
+      const ve = await naVista(peca);
+      const novo = pos === null ? 0 : 1;
+      assertEquals(ve, { pos, lotes: via!.lotes + novo, mensagens: via!.mensagens + novo }, nome);
+      if (pos !== null) assert(JSON.stringify(via!.pos) !== JSON.stringify(pos), `${nome}: a peça mudou de lugar`);
     }
-    assertEquals(voltas, 4);
-    const j = await c.jogador();
-    assert(j.lotes.lotes.length > 0, "o jogador recebeu lotes");
-    semRastro(j);
+    assertEquals(conferidas, Object.keys(voltas));
+    semRastro(await c.jogador());
   } finally {
     await c.parar();
   }
