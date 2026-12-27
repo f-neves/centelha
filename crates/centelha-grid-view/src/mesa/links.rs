@@ -57,6 +57,8 @@ pub(super) struct TickFacts {
     pub(super) reached: Vec<usize>,
     /// As portas que alguém ia acabar de fechar e ficaram abertas.
     pub(super) held: Vec<Held>,
+    /// As peças cuja ordem de passar por uma janela acabou no Tick com ela fechada.
+    pub(super) shut_out: Vec<u32>,
 }
 
 /// Os `esbarrou` do fechamento de um Tick, ou do completar.
@@ -125,7 +127,29 @@ pub(super) fn facts(map: &Map, before: &Board, after: &Board, k: &EventKind) -> 
         struck,
         reached: more.users.iter().filter_map(to).collect(),
         held: held(before, after, map, doors),
+        shut_out: shut_out(before, after, k),
     })
+}
+
+/// As peças que iam passar por uma janela, e a ordem acabou neste Tick com ela fechada, sem gastar a ação. O evento não o diz.
+fn shut_out(before: &Board, after: &Board, k: &EventKind) -> Vec<u32> {
+    if !matches!(k, EventKind::TickClosed { .. }) {
+        return Vec::new();
+    }
+    // a que chega e começa a passar achou a janela aberta
+    let ended = |(&id, o): (&u32, &Order)| match o {
+        Order::Use {
+            wall,
+            what: DoorUse::Pass,
+            ..
+        } => {
+            let shut = after.doors().get(*wall)?.state == DoorState::Closed;
+            let gone = after.orders().get(id).is_none();
+            (shut && gone).then_some(id)
+        }
+        _ => None,
+    };
+    before.orders().iter().filter_map(ended).collect()
 }
 
 /// As portas que a peça `id` fecharia ao completar o que faz: a da ação em curso, e a da ordem, se ela chegou lá.

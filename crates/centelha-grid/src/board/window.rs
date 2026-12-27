@@ -4,7 +4,7 @@
 //! O caminho comum continua barrado pela janela: só esta ação a atravessa. O destino é um ponto só, em frente ao vão, o mais
 //! perto de onde a peça está ([`way`]).
 //!
-//! Três leituras que o autor ainda pode mudar, cada uma num lugar só: a altura do peitoril ([`sill_max_cm`]), a queda no
+//! Três leituras que o autor ainda pode mudar, cada uma num lugar só: a altura do peitoril ([`window_sill_cm`]), a queda no
 //! Tick da Ação ([`DoorUse::ends_with_a_fall`]), e a descida grande do outro lado, que vira queda ([`falls`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::intent::{blockers, minus_wall, on_top, walls_for};
 use super::{Board, Piece, Refusal};
 use crate::door::{DoorRefusal, DoorUse};
-use crate::elevation::high_ground_cm;
+use crate::elevation::window_sill_cm;
 use crate::geometry::Point;
 use crate::ground::{ClimbRefusal, Ground, JumpDown, is_drop};
 use crate::map::{DoorState, Map};
@@ -45,11 +45,6 @@ pub(super) struct Crossing {
     pub(super) way: Option<Way>,
     /// A peça que barrou.
     pub(super) by: Option<u32>,
-}
-
-/// Até que altura do chão o peitoril se passa sem Escalar, para a peça de altura `height`: 1 m para quem tem 1,70 m.
-fn sill_max_cm(height: i32) -> i32 {
-    high_ground_cm(height)
 }
 
 /// A descida que a peça não faz andando, do outro lado da janela, vira queda, como no salto para baixo. A subida grande e o
@@ -86,7 +81,7 @@ pub(super) fn way(
         return Err(Refusal::Door(DoorRefusal::TooNarrow));
     }
     let floor = ground.surface_ceil(near);
-    if w.base > i32::MIN && w.base.saturating_sub(floor) > sill_max_cm(p.height) {
+    if w.base > i32::MIN && w.base.saturating_sub(floor) > window_sill_cm(p.height) {
         return Err(Refusal::Door(DoorRefusal::TooHigh));
     }
     let steps = p.body().steps();

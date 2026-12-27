@@ -794,3 +794,120 @@ fn renumbered_in_order() {
     let want = vec![(8, OPEN, Through::NoRoom), (9, OPEN, Through::Passed)];
     assert_eq!(more.windows, want);
 }
+
+/// Sai de uma área, no Tick da Ação, andando 120 cm sem sair do lugar: dá esse passo pago neste Tick.
+fn dodge(s: &Scene, piece: u32) -> Intent {
+    let here = s.at(piece);
+    let there = p(here.x(), here.y() + 30);
+    Intent::OffBeatMove {
+        piece,
+        route: vec![here, there, here, there, here],
+        expect: here,
+        area: true,
+    }
+}
+
+/// Com a ação numa janela e a ordem de passar por outra, o completar passa por uma só: a da ordem, que vem depois.
+#[test]
+fn completing_two_windows_passes_through_one() {
+    for path in [vec![], vec![(450, 640)]] {
+        let mut s = Scene::new(plain(), &[(1, piece(450, 550, ME))]);
+        s.act(&Intent::Door {
+            piece: None,
+            wall: SHUT,
+            action: DoorAction::Open,
+        });
+        s.pass(1);
+        s.tick();
+        let step = dodge(&s, 1);
+        s.act(&step);
+        s.act(&from_afar(1, SHUT, &path));
+        let events = s.act(&Intent::Complete { piece: 1 });
+        assert_eq!(told(&events).0, vec![(1, SHUT, Through::Passed)]);
+        assert_eq!(s.at(1).x(), 536);
+        assert!(s.at(1).y() > 600, "{path:?}");
+    }
+    // a que só anda a tira do lugar, e a passagem se perde
+    let mut s = Scene::new(plain(), &[(1, piece(450, 420, ME))]);
+    s.pass(1);
+    s.tick();
+    let step = dodge(&s, 1);
+    s.act(&step);
+    let order = Order::GoTo {
+        dest: p(450, 470),
+        speed: 120,
+        jump: false,
+    };
+    s.act(&Intent::Order { piece: 1, order });
+    let events = s.act(&Intent::Complete { piece: 1 });
+    assert_eq!((told(&events).0, s.at(1)), (vec![], p(450, 470)));
+    // a ordem que não chega a lugar nenhum não tira a passagem em curso
+    let mut s = Scene::new(plain(), &[(1, piece(450, 420, ME))]);
+    s.act(&Intent::Door {
+        piece: None,
+        wall: SHUT,
+        action: DoorAction::Open,
+    });
+    s.pass(1);
+    s.tick();
+    let step = dodge(&s, 1);
+    s.act(&step);
+    s.act(&from_afar(1, SHUT, &[]));
+    let events = s.act(&Intent::Complete { piece: 1 });
+    assert_eq!(told(&events).0, vec![(1, OPEN, Through::Passed)]);
+}
+
+proptest! {
+    /// Quem age pode andar com o passo pago para sair de uma área, e as outras param em cima dela: o assentamento a põe ao
+    /// lado, no alto de um degrau por onde se cai. Ainda assim, a queda dela é só a da janela, e termina onde ela terminou.
+    #[test]
+    fn pushed_and_through_the_window(
+        steps in prop::option::of((-60..60_i32, -60..60_i32, any::<bool>())),
+        goes in prop::collection::vec((380..470_i32, 380..520_i32, any::<bool>()), 3),
+        lift in 0..20_u32,
+        waits in 0..2_u8,
+    ) {
+        let low = r#", {"tipo": "piso", "altura": -300, "pontos": [[0, 0], [400, 0], [400, 1000], [0, 1000]]}"#;
+        let map = map_with(&format!("{}{low}", beyond(-300)), "", "");
+        let me = Piece { overhead_lift: lift, ..piece(440, 450, ME) };
+        let bodies = [
+            (1, me),
+            (2, piece(440, 300, ME)),
+            (3, piece(440, 600, ME)),
+            (4, piece(440, 700, Owner::Master)),
+        ];
+        let mut s = Scene::new(map, &bodies);
+        s.pass(1);
+        for _ in 0..waits {
+            s.tick();
+        }
+        if let Some((x, y, jump)) = steps {
+            let step = dodge(&s, 1);
+            if s.w.act(&s.map, Role::Master, &step, false) {
+                let from = s.at(1);
+                let dest = p(from.x() + x, from.y() + y);
+                let order = Order::GoTo { dest, speed: 120, jump };
+                // a com salto recusa: escrita à mão, está lá como se fosse de antes
+                let kind = EventKind::Ordered { piece: 1, order };
+                let event = Event { v: 1, seq: s.w.board.seq() + 1, kind };
+                prop_assert_eq!(apply(&mut s.w.board, &s.map, &event), Ok(()));
+                s.w.log.push(event);
+            }
+        }
+        for (piece, &(x, y, jump)) in (2..).zip(&goes) {
+            let order = Order::GoTo { dest: p(x, y), speed: 250, jump };
+            s.w.act(&s.map, Role::Master, &Intent::Order { piece, order }, false);
+        }
+        for _ in waits..2 {
+            for e in s.act(&Intent::CloseTick) {
+                let EventKind::TickClosed { drops, more, .. } = &e.kind else { continue };
+                let passed = more.windows.iter().any(|w| w.2 == Through::Passed);
+                let mine: Vec<_> = drops.iter().filter(|d| d.0 == 1).collect();
+                prop_assert_eq!(mine.len(), usize::from(passed));
+                for d in mine {
+                    prop_assert_eq!((d.1.land, d.1.height), (s.at(1), 300));
+                }
+            }
+        }
+    }
+}
