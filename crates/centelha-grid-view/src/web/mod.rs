@@ -448,7 +448,7 @@ fn listen<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
 }
 
 /// O segundo dedo no tabuleiro é da pinça: sem isto, no celular, o navegador o tomaria para rolar a página, que é o que faz
-/// um dedo só.
+/// um dedo só. É pelo Safari, e lá não foi provado: o Chrome já deixa os dois dedos com a página.
 fn keep_pinch(canvas: &HtmlCanvasElement) {
     for name in ["touchstart", "touchmove"] {
         listen(canvas.as_ref(), name, false, |e: web_sys::Event| {
