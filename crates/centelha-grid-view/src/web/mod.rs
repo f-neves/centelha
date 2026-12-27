@@ -461,6 +461,21 @@ fn listen<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
     cb.forget();
 }
 
+/// O segundo dedo no tabuleiro é da pinça: sem isto, no celular, o navegador o tomaria para rolar a página, que é o que faz
+/// um dedo só. É pelo Safari, e lá não foi provado: o Chrome já deixa os dois dedos com a página.
+fn keep_pinch(canvas: &HtmlCanvasElement) {
+    for name in ["touchstart", "touchmove"] {
+        listen(canvas.as_ref(), name, false, |e: web_sys::Event| {
+            let two = Reflect::get(&e, &"touches".into())
+                .and_then(|t| Reflect::get(&t, &"length".into()))
+                .is_ok_and(|n| n.as_f64() > Some(1.0));
+            if two && e.cancelable() {
+                e.prevent_default();
+            }
+        });
+    }
+}
+
 /// Liga o desenho na página `grid/`. Sem WebGL2, mostra o aviso e para.
 pub fn start() {
     let Some(win) = web_sys::window() else { return };
@@ -689,6 +704,7 @@ pub fn start() {
         a.request();
     });
     wire(&doc, &canvas);
+    keep_pinch(&canvas);
     full::mount(&doc, ids::STAGE);
     measure::observe_long_frames();
     expose(&win);
@@ -901,15 +917,18 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
             }
             match e.key().as_str() {
                 "Escape" => {
-                    with(|a| {
+                    let had = with(|a| {
+                        let had = a.tool.is_some() || a.scene.selected.is_some();
                         if a.tool.is_some() {
                             a.set_tool(None);
-                        } else if a.scene.selected.is_some() {
-                            a.select(None);
                         } else {
-                            full::leave();
+                            a.select(None);
                         }
+                        had
                     });
+                    if had == Some(false) {
+                        full::escape();
+                    }
                 }
                 "Delete" | "Backspace" => {
                     with(App::drop_order);

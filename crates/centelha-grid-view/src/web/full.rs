@@ -1,6 +1,6 @@
 //! O tabuleiro em tela cheia, nas três páginas: o bloco inteiro (`.grid-jogo`, o palco com os botões e as falas) cobre a
 //! janela pelo CSS (`data-cheia`), e a tela cheia do navegador entra por cima quando ele a tem. No iPhone ela só existe para
-//! vídeo, e o CSS faz tudo. O botão nasce aqui: sem este módulo ligado, ele não aparece.
+//! vídeo, e o CSS faz tudo. O botão vem desligado no HTML, e é este módulo que o liga.
 
 use std::cell::Cell;
 
@@ -10,10 +10,14 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Document, Element, FocusOptions, HtmlElement};
 
 use super::{by_id, listen};
+use crate::ids;
 
 /// O bloco em tela cheia.
 const FULL: &str = "data-cheia";
-const ENTER: &str = "Tela cheia";
+/// O que ele cobre e que se desligou por isso.
+const COVERED: &str = "data-cheia-coberto";
+/// O que nunca se desliga.
+const LEFT: &str = "dialog, script, style, template";
 const EXIT: &str = "Sair da tela cheia";
 
 thread_local! {
@@ -21,42 +25,52 @@ thread_local! {
     static SCROLL: Cell<f64> = const { Cell::new(0.0) };
 }
 
-/// Põe o botão no canto do palco `stage`.
+/// Liga o botão que vem desligado no palco `stage` da página.
 pub(super) fn mount(doc: &Document, stage: &str) {
-    let Some(stage) = by_id(doc, stage) else {
+    let Some(button) =
+        by_id(doc, stage).and_then(|s| s.query_selector(".grid-cheia").ok().flatten())
+    else {
         return;
     };
-    let Ok(button) = doc.create_element("button") else {
-        return;
-    };
-    let _ = button.set_attribute("type", "button");
-    button.set_class_name("btn grid-cheia");
-    button.set_text_content(Some(ENTER));
-    let _ = stage.append_child(&button);
+    let _ = button.remove_attribute("disabled");
     listen(button.as_ref(), "click", true, |_: web_sys::Event| {
-        if let Some((doc, block)) = block() {
+        if let Some((_, block)) = block() {
             if block.has_attribute(FULL) {
                 leave();
             } else {
-                enter(&doc, &block);
+                enter(&block);
             }
         }
     });
-    // o navegador saiu por conta própria: o Esc, o gesto de voltar, a troca de aba
     listen(
         doc.as_ref(),
         "fullscreenchange",
         true,
         |_: web_sys::Event| {
-            if block().is_some_and(|(doc, _)| native(&doc).is_none()) {
+            let Some((doc, block)) = block() else { return };
+            if native(&doc).is_none() {
+                // o navegador saiu, pedido daqui ou por conta própria: o Esc, o gesto de voltar, a troca de aba
                 close();
+            } else if block.has_attribute(FULL) {
+                // o Esc chega à página, que solta a peça antes de sair; segurar o Esc sai sempre
+                keyboard(&doc, "lock", &Array::of1(&Array::of1(&"Escape".into())));
+            } else {
+                // quem clicou duas vezes já saiu
+                call(&doc, "exitFullscreen", &Array::new());
             }
         },
     );
 }
 
-/// Sai da tela cheia, se ela está ligada.
-pub(super) fn leave() {
+/// O Esc sem nada para soltar. Com um diálogo aberto, a tecla é dele.
+pub(super) fn escape() {
+    let dialog = block().and_then(|(doc, _)| doc.query_selector("dialog[open]").ok().flatten());
+    if dialog.is_none() {
+        leave();
+    }
+}
+
+fn leave() {
     if let Some((doc, _)) = block()
         && native(&doc).is_some()
     {
@@ -66,36 +80,63 @@ pub(super) fn leave() {
     close();
 }
 
-fn enter(doc: &Document, block: &Element) {
+fn enter(block: &Element) {
     if let Some(win) = web_sys::window() {
         SCROLL.set(win.scroll_y().unwrap_or(0.0));
     }
     let _ = block.set_attribute(FULL, "");
     label(block, EXIT);
+    cover(block);
     let options = Object::new();
     let _ = Reflect::set(&options, &"navigationUI".into(), &"hide".into());
     call(block, "requestFullscreen", &Array::of1(&options));
-    // com ela, o Esc chega à página, que solta a peça antes de sair; segurar o Esc sai sempre
-    if let Some(keyboard) = doc
-        .default_view()
-        .and_then(|w| Reflect::get(&w.navigator(), &"keyboard".into()).ok())
-    {
-        call(
-            &keyboard,
-            "lock",
-            &Array::of1(&Array::of1(&"Escape".into())),
-        );
+}
+
+/// O que o bloco cobre sai do Tab e do leitor de tela. Os diálogos ficam: eles abrem por cima.
+fn cover(block: &Element) {
+    let mut inner = block.clone();
+    while let Some(parent) = inner.parent_element() {
+        let mut next = parent.first_element_child();
+        while let Some(e) = next {
+            if e != inner && !e.has_attribute("inert") && !e.matches(LEFT).unwrap_or(true) {
+                let _ = e.set_attribute("inert", "");
+                let _ = e.set_attribute(COVERED, "");
+            }
+            next = e.next_element_sibling();
+        }
+        if parent.tag_name() == "BODY" {
+            break;
+        }
+        inner = parent;
+    }
+}
+
+fn uncover(doc: &Document) {
+    while let Ok(Some(e)) = doc.query_selector(&format!("[{COVERED}]")) {
+        let _ = e.remove_attribute("inert");
+        let _ = e.remove_attribute(COVERED);
+    }
+}
+
+fn keyboard(doc: &Document, name: &str, args: &Array) {
+    let nav = doc.default_view().map(|w| w.navigator());
+    if let Some(k) = nav.and_then(|n| Reflect::get(&n, &"keyboard".into()).ok()) {
+        call(&k, name, args);
     }
 }
 
 /// A página como estava: o bloco no lugar, a rolagem e o foco no botão.
 fn close() {
-    let Some((_, block)) = block() else { return };
+    let Some((doc, block)) = block() else {
+        return;
+    };
     if !block.has_attribute(FULL) {
         return;
     }
     let _ = block.remove_attribute(FULL);
-    if let Some(button) = label(&block, ENTER) {
+    uncover(&doc);
+    keyboard(&doc, "unlock", &Array::new());
+    if let Some(button) = label(&block, ids::FULL_ENTER) {
         let still = FocusOptions::new();
         still.set_prevent_scroll(true);
         let _ = button.focus_with_options(&still);

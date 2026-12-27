@@ -441,6 +441,7 @@ fn open(
         with(|a| a.frame(ts));
     });
     wire(doc, &canvas);
+    super::keep_pinch(&canvas);
     super::full::mount(doc, ids::STAGE);
     expose(win);
     if let Some((cfg, arts)) = with(|a| (a.stage.cfg, a.stage.arts.clone())) {
@@ -517,7 +518,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
             if e.key() == "Escape" && !typing(&e) && with(|a| a.cancel()) == Some(false) {
-                super::full::leave();
+                super::full::escape();
             }
         });
         for (name, on) in [("keydown", true), ("keyup", false)] {

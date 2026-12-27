@@ -156,8 +156,8 @@ import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { HOW, MASTER_STATE as STATE, masterGestures } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors } from './p2-porta-destacada.mjs';
-import { checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
+import { checkFullScreen } from './p2-tela-cheia.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:

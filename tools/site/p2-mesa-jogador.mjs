@@ -50,8 +50,8 @@ import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { playerGestures } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
-import { checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
+import { checkFullScreen } from './p2-tela-cheia.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
 const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];

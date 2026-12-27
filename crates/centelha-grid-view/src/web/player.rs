@@ -152,6 +152,7 @@ pub fn open(seat: Seat, play: Play) {
     });
     wire(&canvas);
     wire_buttons(&win, &doc);
+    super::keep_pinch(&canvas);
     super::full::mount(&doc, ids::STAGE);
     expose(&win);
     with(|a| {
@@ -327,7 +328,7 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
         true,
         |e: web_sys::KeyboardEvent| {
             if e.key() == "Escape" && !super::typing(&e) && with(Player::cancel) == Some(false) {
-                super::full::leave();
+                super::full::escape();
             }
         },
     );

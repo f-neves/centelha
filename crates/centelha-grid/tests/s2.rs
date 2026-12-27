@@ -100,6 +100,7 @@ fn answer_byte(answer: Result<(), ClockRefusal>) -> u8 {
             ClockRefusal::ChargeNeedsMelee => 17,
             ClockRefusal::NotEntered => 18,
             ClockRefusal::DoorByOrder => 19,
+            ClockRefusal::OneActionTick => 20,
         },
     }
 }
