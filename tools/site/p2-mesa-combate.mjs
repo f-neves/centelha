@@ -425,7 +425,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // sem o ponteiro, cada peça fica com o nome curto, a escondida com o sinal, e nenhum nome cobre outro
     const NAMES = "[...document.querySelectorAll('.grid-nome')].filter((e) => !e.hidden).map((e) => { const r = e.getBoundingClientRect(); return { nome: e.dataset.nome, oculta: e.hasAttribute('data-oculta'), dourada: e.classList.contains('grid-escolhida'), r: [r.left, r.top, r.right, r.bottom] }; }).sort((a, b) => a.nome.localeCompare(b.nome))";
     const short = (list) => list.map((n) => `${n.nome}${n.oculta ? ' (escondida)' : ''}${n.dourada ? ' (escolhida)' : ''}`).join(', ');
-    const wanted = 'Peça 1, Peça 2, Peça 3, Peça 4 (escondida) (escolhida)';
+    const wanted = 'Ana, Beto, Peça 3 (escondida), Peça 4 (escondida) (escolhida)';
     await until(page, `(${short})(${NAMES}) === ${JSON.stringify(wanted)}`, 3000);
     const names = await ev(page, NAMES);
     if (short(names) !== wanted) problem(`os nomes em cima das peças: ${short(names)}`);
