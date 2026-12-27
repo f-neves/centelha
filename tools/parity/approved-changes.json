@@ -560,7 +560,8 @@
         "questions": [
           "R77",
           178,
-          "L9"
+          "L9",
+          "Duas quedas (26/12/2026)"
         ],
         "before": [
           {
@@ -1311,6 +1312,11 @@
             "k": "p",
             "c": "",
             "t": "Nos Ticks de Recuperação da queda, não se declara ação nova; cabem a ação fora de hora e o desvio de área. Esses Ticks não abrem a guarda: a Defesa só cai pelas condições (Caído, por exemplo). A contagem começa depois do pouso: o primeiro Tick de Recuperação é o seguinte ao Tick em que a peça toca o chão. A dívida soma: a que a peça já devia e a das ações fora de hora feitas nesses Ticks se pagam depois deles."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Cair de novo\u0001 · quem cai, para no meio do caminho e cai outra vez sofre \u0001duas quedas diferentes\u0001: as alturas não somam, e cada uma tem o próprio dano. Cair 3 m até uma saliência e mais 2 m até o chão é uma queda de 3 m e outra de 2 m, e não uma de 5 m. As Recuperações também não somam: vale a que terminar mais tarde. Quem cai 25 m e pousa no Tick 10 se recupera até o 13; se cai mais 6 m e pousa no Tick 12, essa Recuperação também acaba no 13, e a pessoa age no 14."
           },
           {
             "k": "p",
