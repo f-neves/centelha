@@ -197,10 +197,12 @@ Deno.test("completar a ação que revela a secreta, desfazer e refazer: o mapa t
       const a = await abrir(c.combate);
       assertEquals(a.mapa.t, await doMotor(c.combate), nome);
       conferirPortas(a, nome);
-      const novas = (await canal(c.combate)).slice(mensagens).map((x) => x.evento);
+      const vieram = (await canal(c.combate)).slice(mensagens);
+      const novas = vieram.map((x) => x.evento);
       if (a.mapa.t !== antes.t) {
         trocas.push(d.resposta.eventos[0].tipo);
         assertEquals([a.mapa.m, a.mapa.a, novas], [antes.m + 1, a.aseq, ["mapa", "lote"]], nome);
+        assertEquals(vieram.map((x) => x.payload.a), [a.aseq, a.aseq], `${nome}: as duas mensagens são do mesmo lote`);
         assertEquals(a.mapa.t, trocas.length === 2 ? MAPA_FECHADO : MAPA_REVELADO, nome);
       } else {
         assertEquals([a.mapa, novas.includes("mapa")], [antes, false], nome);
@@ -208,11 +210,9 @@ Deno.test("completar a ação que revela a secreta, desfazer e refazer: o mapa t
       antes = a.mapa;
     }
     assertEquals(trocas, ["completada", "desfeito", "restaurado"]);
-    const lido = JSON.stringify([
-      await abrir(c.combate),
-      (await rpcComo(U.jogador, "grid_lotes_do_jogador", { p_combate: c.combate, p_aseq: 0 })).corpo,
-      await canal(c.combate),
-    ]);
+    const lotes = await rpcComo(U.jogador, "grid_lotes_do_jogador", { p_combate: c.combate, p_aseq: 0 });
+    assert(lotes.status === 200 && lotes.corpo.lotes.length > 0, `o jogador lê os lotes: ${JSON.stringify(lotes)}`);
+    const lido = JSON.stringify([await abrir(c.combate), lotes.corpo, await canal(c.combate)]);
     for (const x of ["completada", "restaurado", "caminhos"]) assert(!lido.includes(x), `o jogador leu ${x}`);
   } finally {
     await c.parar();
