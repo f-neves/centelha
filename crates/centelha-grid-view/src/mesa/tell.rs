@@ -2,12 +2,12 @@
 //! motor; aqui só se escolhem as palavras.
 
 use centelha_grid::board::view::{Audience, seen};
-use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, wire};
+use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, apply, wire};
 use centelha_grid::door::DoorAction;
 use centelha_grid::tick::Order;
 
 use super::{Table, refusal_line};
-use crate::combat::{self, order_text};
+use crate::combat::{self, capital, order_text};
 use crate::orders::use_text;
 
 impl Table {
@@ -47,7 +47,7 @@ impl Table {
         match (&got, intent) {
             (Err(why), _) => {
                 if let Some(t) = self.too_early(intent, why) {
-                    return (super::capital(&t), false);
+                    return (capital(&t), false);
                 }
             }
             // a que já alcança a porta começa a ação, em vez de ficar com a ordem
@@ -65,6 +65,9 @@ impl Table {
                 if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
                     return (order_text(way, *speed), true);
                 }
+            }
+            (Ok(events), Intent::UndoPiece { .. } | Intent::RedoPiece { .. }) => {
+                return (self.giving_back(events), true);
             }
             (Ok(events), Intent::Complete { piece }) => {
                 return (self.completing(*piece, events), true);
@@ -95,10 +98,48 @@ impl Table {
         } else {
             "sem sair do lugar"
         };
-        let who = super::capital(&self.who(id));
+        let who = capital(&self.who(id));
         let mut text = format!("{who} completa já o que faz, {how}");
         if self.chases_unseen(id) {
             text.push_str(": vai só o passo deste Tick, porque o alvo está fora da vista do grupo");
+        }
+        text
+    }
+
+    /// A prévia do desfazer e do refazer de uma peça: como ela fica, e quem o grupo passa a ver com isso, sem ver agora.
+    fn giving_back(&self, events: &[Event]) -> String {
+        let mut after = self.board().clone();
+        let mut text = String::new();
+        for e in events {
+            if let EventKind::PieceBack {
+                piece,
+                seq,
+                redo,
+                state,
+                ..
+            } = &e.kind
+            {
+                let did = if *redo { "refaz" } else { "desfaz" };
+                text.push_str(&capital(&self.only_on(*piece, did, *seq)));
+                if state.is_none() && !redo {
+                    text.push_str(&format!(" {} sai do mapa.", capital(&self.who(*piece))));
+                }
+            }
+            for line in self.going_lines(&e.kind) {
+                text.push(' ');
+                text.push_str(&line);
+            }
+            // o motor acabou de o dar neste estado
+            let _ = apply(&mut after, self.map(), e);
+        }
+        let now = seen(self.board(), self.map(), Audience::Players);
+        let then = seen(&after, self.map(), Audience::Players);
+        let new: Vec<u32> = then.difference(&now).copied().collect();
+        if !new.is_empty() {
+            text.push_str(&format!(
+                " Atenção: o grupo passa a ver {}.",
+                self.all(&new)
+            ));
         }
         text
     }
@@ -173,6 +214,64 @@ mod tests {
             let ask = Intent::Order { piece, order };
             assert_eq!(t.tell(&ask, None), (text.to_owned(), true));
         }
+    }
+
+    /// A prévia de desfazer e refazer uma peça só diz o que ela fica, e avisa de toda peça que o grupo passa a ver: a
+    /// escondida que se mostra, e a que volta a um lugar à vista.
+    #[test]
+    fn one_piece_back_tells_who_the_group_starts_to_see() {
+        let mut t = fight();
+        let go = |t: &mut Table, it: &Intent| {
+            let events = t.preview(it).unwrap();
+            t.take(&events).unwrap();
+        };
+        let undo = |piece| Intent::UndoPiece { piece };
+        let warns = "Atenção: o grupo passa a ver a peça 3.";
+        go(&mut t, &hide_intent(3, false));
+        let (text, ok) = t.tell(&undo(3), None);
+        assert!(ok && text.starts_with("Só na peça 3, desfaz: a peça 3 se escondeu, sem marca."));
+        assert!(text.ends_with(warns), "{text}");
+        go(&mut t, &undo(3));
+        let (text, ok) = t.tell(&Intent::RedoPiece { piece: 3 }, None);
+        assert!(ok && text.starts_with("Só na peça 3, refaz: a peça 3 se escondeu, sem marca."));
+        assert!(!text.contains("Atenção"), "{text}");
+        // tirada, e de volta à vista
+        go(&mut t, &Intent::Remove { piece: 3 });
+        assert!(t.tell(&undo(3), None).0.ends_with(warns));
+        go(&mut t, &undo(3));
+        let (text, _) = t.tell(&Intent::RedoPiece { piece: 3 }, None);
+        assert_eq!(text, "Só na peça 3, refaz: a peça 3 saiu do mapa.");
+        // a que já se via não avisa, e a que não existe recusa
+        let face = Intent::Face {
+            piece: 1,
+            facing: Dir::new(0, -1).unwrap(),
+        };
+        go(&mut t, &face);
+        let (text, ok) = t.tell(&undo(1), None);
+        assert!(ok && !text.contains("Atenção"), "{text}");
+        assert!(!t.tell(&undo(99), None).1);
+        // o registro
+        go(&mut t, &undo(1));
+        let e = t.log().last().unwrap();
+        assert_eq!(
+            capital(&t.event_line(&e.kind)),
+            "Só na peça 1, desfeito: a peça 1 virou."
+        );
+        // o Tick, que é de todas: só a peça volta
+        let was = t.piece(3).unwrap().pos;
+        let order = Order::GoAlong {
+            path: vec![Point::new(was.x() + 60, was.y()).unwrap()],
+            speed: 250,
+            jump: false,
+        };
+        go(&mut t, &Intent::Order { piece: 3, order });
+        go(&mut t, &close_tick_intent());
+        assert_ne!(t.piece(3).unwrap().pos, was);
+        let tick = t.board().clock().tick() - 1;
+        let (text, _) = t.tell(&undo(3), None);
+        assert_eq!(text, format!("Só na peça 3, desfaz o Tick {tick}."));
+        go(&mut t, &undo(3));
+        assert_eq!(t.piece(3).unwrap().pos, was);
     }
 
     /// A prévia do completar diz onde a peça termina, e por que a que persegue a escondida anda só o passo do Tick.

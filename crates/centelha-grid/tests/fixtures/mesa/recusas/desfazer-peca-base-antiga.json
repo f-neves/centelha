@@ -1,0 +1,1 @@
+{"chamada":"desfazer","papel":"mestre","base_passo":14,"ate_passo":17,"intencao_texto":"{\"v\":1,\"tipo\":\"desfazer_peca\",\"peca\":99}","resposta":{"recusa":"base_antiga","frase":"o evento a desfazer está antes do instantâneo: refaça de um mais antigo"}}

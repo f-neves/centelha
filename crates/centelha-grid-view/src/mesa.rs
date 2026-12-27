@@ -20,8 +20,8 @@ use std::collections::BTreeMap;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
-    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, history, replay, restore,
-    starts_after, undo, validate,
+    Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, history, redo_piece, replay,
+    restore, starts_after, undo, undo_piece, validate,
 };
 use centelha_grid::clock::{DeclareKey, Mode, Pace};
 use centelha_grid::door::DoorAction;
@@ -367,6 +367,12 @@ impl Table {
             }
             Intent::Restore { seq } => {
                 restore(&self.base, &self.map, Role::Master, &self.log, *seq).map(|(e, _)| e)
+            }
+            Intent::UndoPiece { piece } => {
+                undo_piece(&self.base, &self.map, Role::Master, &self.log, *piece).map(|(e, _)| e)
+            }
+            Intent::RedoPiece { piece } => {
+                redo_piece(&self.base, &self.map, Role::Master, &self.log, *piece).map(|(e, _)| e)
             }
             _ => validate(&self.board, &self.map, Role::Master, intent),
         }
