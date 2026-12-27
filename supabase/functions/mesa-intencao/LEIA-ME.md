@@ -1,6 +1,6 @@
 # mesa-intencao
 
-A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe a intenção do Mestre ou de um jogador, roda o motor em WebAssembly (`centelha-mesa-wasm`, ADR 0017), projeta o que os jogadores veem (ADR 0018) e grava tudo pelo banco (`supabase/migracoes/`). O jogador entra por uma ação própria, `jogada`, que só existe com `MESA_JOGADOR=1` no projeto (abaixo, "A jogada"); a vista ele lê pelas funções do banco.
+A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe a intenção do Mestre ou de um jogador, roda o motor em WebAssembly (`centelha-mesa-wasm`, ADR 0017), projeta o que os jogadores veem (ADR 0018) e grava tudo pelo banco (`supabase/migracoes/`). O jogador entra por ações próprias, `jogada`, `pedir` e `confirmar`, que só existem com `MESA_JOGADOR=1` no projeto (abaixo, "A jogada" e "Outra coisa…"); a vista ele lê pelas funções do banco.
 
 ## A chamada
 
@@ -12,6 +12,8 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 | o nome e a arte de uma peça | `?acao=aparencia&combate=<uuid>&peca=<número do motor>` | `{"nome":{"modo":"oculto"\|"bestiario"\|"proprio","texto"},"arte":{"modo":"oculta"\|"bestiario"\|"outra","ref"}}` (até 8 KiB) | 200 `{"ok":true,"mudou"}`, 400 `aparencia_invalida` com a frase, 404 |
 | a anotação numa peça | `?acao=anotacao&combate=<uuid>&peca=<número do motor>` | o texto, até 2.000 letras (até 8 KiB); vazio apaga | 200 `{"ok":true}`, 400 `anotacao_invalida` com a frase, 404 |
 | a jogada de um jogador | `?acao=jogada&combate=<uuid>&id=<uuid>` | o JSON da intenção, nos números de peça da vista dele (até 8 KiB) | 200 `{"ok":true}` ou 200 `{"recusa","frase"}` |
+| pedir outra coisa (jogador) | `?acao=pedir&combate=<uuid>&id=<uuid>` | `{"peca","ponto":[x,y],"texto"}` (até 8 KiB) | 200 `{"ok":true,"pedido"}` ou 200 `{"recusa","frase"}`; 400 `pedido_invalido` com a frase |
+| confirmar o preço do pedido (jogador) | `?acao=confirmar&combate=<uuid>&id=<uuid do pedido>&proposta=<número>` | vazio | 200 `{"ok":true,"pedido"}`, 200 `{"ok":false,"pedido"}` (o pedido mudou, nada se declarou) ou 200 `{"recusa","frase"}` |
 | pôr uma peça pela ficha, pela criatura ou improvisada | `?acao=por_peca&combate=<uuid>&id=<uuid>` | `{"peca","nome","pos","direcao","lado","dono","escondida","origem","alcance"}` (até 8 KiB) | 200 `{"eventos","hash","seq","peca"}` ou 200 `{"recusa","frase"}`; 400 `por_peca_invalida` com a frase |
 | uma intenção do Mestre | `?acao=intencao&combate=<uuid>&id=<uuid>` | o JSON da intenção (até 256 KiB) | 200 `{"eventos":[...],"hash","seq"}` (com `avisos`, se houver), ou 200 `{"recusa","frase"}` |
 
@@ -52,6 +54,17 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 - **Erros:** 400 (`pedido_invalido`, `utf8_invalido`), 401, 404 `combate_inexistente`, 409 `fila_ocupada` (mande de novo com o mesmo `id`) ou `combate_encerrado`, 413 `intencao_grande`, 429 `muitos_pedidos` e 500 `erro_do_servidor`. Este vale para toda falha do servidor, sem dizer qual: o tamanho do estado ou do mapa já diria algo do que está escondido. O motivo fica no log, só com o código.
 - **`MESA_JOGADOR`:** sem o valor `1`, a ação responde `acao_desconhecida`, como qualquer outra que não existe. É a chave de abrir e de fechar a mesa aos jogadores sem implantar de novo.
 
+## Outra coisa…
+
+O jogador escreve o que a peça dele quer tentar, e o Mestre recusa, deixa de graça ou põe um preço em Ticks (`pedido.ts`, `supabase/migracoes/grid-pedido.sql`). A forma de cada chamada e de cada recusa está no CONTRACTS, "O pedido de outra coisa".
+
+- **O que é daqui e o que é do banco:** a função só entra onde o motor entra. `pedir` leva o número da vista ao de verdade; `confirmar` declara a ação. Ler, desistir e responder são funções do banco, que a tela chama direto.
+- **O preço que se paga é o que se leu:** o `confirmar` leva o número da proposta. Se o Mestre trocou ou retirou o preço, nada se gasta, e volta o pedido de agora. O gesto do Mestre leva o mesmo número: o que a rede entrega atrasado não muda nada.
+- **A declaração é a do Mestre** (`outra`, com a régua do pedido), montada aqui com a peça e a régua que o banco guardou. Do jogador só vêm o `id` e a proposta. O banco confere, sob a trava, que a peça ainda é dele, e grava a ação e o aceite numa transação. Repetir o `confirmar` devolve o mesmo, sem declarar de novo.
+- **O que o motor recusa:** passam ao jogador só `relogio_ocupada`, `relogio_nao_entrou` e `relogio_fora_do_relogio`, que falam da peça dele. O resto é `agora_nao`, uma frase só. O pedido segue proposto.
+- **Quem lê:** só quem pediu e o Mestre. Nada do pedido vai ao canal, a um evento, à vista ou ao log. O grupo vê a ação declarada, como vê as outras.
+- **Quem entra, o limite e os erros** são os da jogada. A mais: 404 `pedido_inexistente` e 413 `pedido_grande`.
+
 ## A varredura das imagens órfãs
 
 Com `MESA_VARREDURA=1`, depois de responder a um `novo_combate`, a função apaga até 100 imagens do balde `grid-pecas` cujo combate não existe mais (`varredura.ts`; o banco decide quais, em `grid-orfas.sql`). A resposta não espera, e a falha só vai para o log. Sem o valor `1`, nada se apaga. Em produção está ligada desde 26/12/2026. Noutro projeto, só ligue depois da migração, e com o aval de quem responde pela mesa: o que sai não volta.
@@ -59,7 +72,7 @@ Com `MESA_VARREDURA=1`, depois de responder a um `novo_combate`, a função apag
 ## Os arquivos
 
 - `index.ts`: liga a função ao ambiente (só existe montado: importa as colas e os WebAssembly embutidos, o das fichas só quando alguém o pede).
-- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `por_peca.ts`: a peça pela ficha, pela criatura ou improvisada. `banco.ts`: o PostgREST. `varredura.ts`: as imagens órfãs. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
+- `http.ts`: método, CORS, tamanho do corpo, JWT e a escolha da chamada. `nucleo.ts`: a lógica, com o banco e o motor por parâmetro. `jogada.ts`: a intenção de um jogador. `pedido.ts`: o pedido de outra coisa. `por_peca.ts`: a peça pela ficha, pela criatura ou improvisada. `banco.ts`: o PostgREST. `varredura.ts`: as imagens órfãs. `projecao.ts`: o `filtrar`, o mapa dos jogadores, a primeira vista e a separação do texto do motor. `jwt.ts`: o `sub` do JWT (local, pelo JWKS do projeto; o segredo antigo, HS256, pergunta ao serviço de contas). `motor.ts`, `tipos.ts`.
 - `*.test.ts`, `teste_*.ts`: os testes. Não vão para o pacote.
 
 ## Montar e provar
@@ -77,13 +90,15 @@ O `jogada.test.ts` passa as fixtures `jogador/` do motor pela ação do jogador,
 
 O `por_peca.test.ts` passa os pedidos gravados que a tela usa pela função e compara cada resposta. Prova também que a ficha que muda no meio recusa sem gravar, e que o jogador recebe exatamente o mesmo, venha a peça do Mestre de uma ficha, de uma criatura ou improvisada, quando o raio, a altura e o apoio são iguais.
 
-Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele. O `grid-refazer-peca.sql` vem antes da função que aceita `restaurar`; a de antes também segue funcionando com ele.
+O `pedido.test.ts` leva o pedido do texto à ação declarada, com o motor de verdade. Prova que o grupo lê o mesmo, byte a byte, antes, durante e depois de um pedido que não se confirma, e que quem pediu lê o mesmo com e sem peças escondidas no ponto. Prova também a peça que muda de dono no meio e o `confirmar` que chega com o Tick fechando.
+
+Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `grid-vista.sql`, `grid-aparencia.sql`, `grid-anotacao.sql`, `grid-jogador.sql`, `grid-jogador-abrir.sql`, `grid-combates.sql`, `grid-encerrar.sql`, e só então a função nova (ela chama as funções das migrações e grava eventos de versão 2). Logo depois da função, `grid-dono.sql`: com ela antes da função, a peça de quem não é da mesa volta 500 em vez da frase, até a função entrar. O `grid-nome-jogador.sql` vem em qualquer hora depois de `grid-aparencia.sql`; antes dele, a consulta do cabeçalho dele. O `grid-peca-origem.sql` vem antes da função que tem o `por_peca`; a de antes segue funcionando com ele. O `grid-refazer-peca.sql` vem antes da função que aceita `restaurar`; a de antes também segue funcionando com ele. O `grid-pedido.sql` vem por último, antes da função que tem o `pedir` e o `confirmar`; a de antes segue funcionando com ele.
 
 ## Refazer e a volta
 
 Desfazer o pôr guarda a linha da peça, o `restaurado` a devolve, e um evento comum a descarta (`grid-refazer-peca.sql`). O `refazer.test.ts` prova o caminho inteiro, e o `custo.test.ts`, o tempo nos piores históricos: 40 fechamentos do Tick desfeitos e 10.000 gestos desde o base, com 1.024 peças.
 
-O desfazer de uma peça só não mexe na linha dela, nem na aparência, nem na anotação: ficam enquanto a peça está fora, como na retirada (`uma_peca.test.ts`). Por isso um número de peça não se repete no mesmo combate. Se o Mestre puser à mão outra peça com o número de uma que saiu e desfizer as duas coisas, a primeira volta com o nome e os números da segunda. A tela nunca repete número.
+O desfazer de uma peça só não mexe na linha dela, nem na aparência, nem na anotação: ficam enquanto a peça está fora, como na retirada (`uma_peca.test.ts`). Por isso um número de peça não se repete no mesmo combate. Se o Mestre puser à mão outra peça com o número de uma que saiu e desfizer as duas coisas, a primeira volta com o nome e os números da segunda. A tela nunca repete número. No mesmo caso, com o mesmo dono nas duas peças, o pedido de outra coisa feito pela segunda, se ainda aberto, passa à primeira.
 
 **Depois do primeiro `restaurado` gravado, não se volta para uma função de antes do refazer.** O motor antigo não lê o combate que tem esse evento: o desfazer dele e a leitura do histórico falham. A página antiga também não o abre. Daí em diante, a correção é para a frente: uma função nova, com o motor que conhece o evento.
 
@@ -107,6 +122,8 @@ select count(*) as outras from public.grid_evento
 ```
 
 A página de antes não lê a `outra` na vista: a que a lê sai primeiro, e a função, depois.
+
+Para voltar o banco também, primeiro a função e só depois o `grid-pedido-volta.sql`: a função que tem o `pedir` responde 500 nele sem a tabela. A volta apaga os pedidos; as ações já declaradas ficam.
 
 ## Antes de implantar: `MESA_ORIGENS`
 
