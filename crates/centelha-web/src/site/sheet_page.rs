@@ -434,7 +434,7 @@ fn strain_box(rules: StrainRules, hidden: bool) -> impl IntoView {
 
 /// O bloco "Peças do ofício": as escolhas, com os nomes do `oficio.json`. Nasce escondido; a ilha o mostra a quem tem
 /// algum ofício e escreve as peças. Nenhuma escolha vai para a ficha.
-fn craft_box(d: &CraftData) -> impl IntoView + use<> {
+fn craft_box(d: &CraftData) -> AnyView {
     let option = |value: String, on: bool, text: String| {
         view! { <option value=value selected=on>{text}</option> }
     };
@@ -473,6 +473,7 @@ fn craft_box(d: &CraftData) -> impl IntoView + use<> {
             <p class="muted">"Tempo de quem trabalha sozinho. O material precisa alcançar a qualidade pretendida."</p>
         </details>
     }
+    .into_any()
 }
 
 /// `ficha/`.
