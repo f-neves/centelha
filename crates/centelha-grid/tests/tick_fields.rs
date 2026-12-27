@@ -10,7 +10,7 @@ use centelha_grid::board::wire::{
 };
 use centelha_grid::board::{
     Board, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END, TICK_PATH_POINTS_MAX,
-    TICK_PATHS_MAX, TickMore, apply, replay, undo, validate,
+    TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{Mode, MoveRefusal, Pace};
 use centelha_grid::ground::{JumpDown, Support};
@@ -171,7 +171,7 @@ fn the_largest_fits() {
     });
     // cada porta que muda tem quem age nela, e quem age não anda nem salta
     let walls = |n: usize| (0..n).map(|k| 99_999 - 200 + k);
-    let kind = |leapt: u32, doors: usize| EventKind::TickClosed {
+    let kind = |leapt: u32, doors: usize, windows: u32| EventKind::TickClosed {
         tick: u32::MAX,
         positions: ids(1024).map(|k| (k, far)).collect(),
         refused: ids(1024 - leapt).map(|k| (k, word)).collect(),
@@ -189,17 +189,28 @@ fn the_largest_fits() {
                 .collect(),
             noise: walls(doors).zip(ids(1024)).collect(),
             in_gap: walls(doors).zip(ids(1024)).collect(),
+            windows: ids(windows).map(|k| (k, 99_999, Through::Passed)).collect(),
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))
                 .collect(),
         },
     };
     let mut sizes = Vec::new();
-    for (leapt, doors) in [(1024, 0), (824, 200), (512, 0), (1, 0), (0, 0)] {
+    // as aberturas do mapa são no máximo 200, e por uma janela comum passa uma peça de cada vez: a última é a de 200 passando
+    // por janelas, com todas caindo
+    let cases = [
+        (1024, 0, 0),
+        (824, 200, 0),
+        (512, 0, 0),
+        (1, 0, 0),
+        (0, 0, 0),
+        (1024, 0, 200),
+    ];
+    for (leapt, doors, windows) in cases {
         let event = Event {
             v: 1,
             seq: 9_007_199_254_740_991,
-            kind: kind(leapt, doors),
+            kind: kind(leapt, doors, windows),
         };
         let json = spaced(&text(&event));
         assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
@@ -208,8 +219,8 @@ fn the_largest_fits() {
         sizes.push(json.len());
     }
     println!("{sizes:?} de {MAX_JSON_BYTES} B");
-    // o maior é o de 200 portas que se fecham com barulho sobre alguém, e todas as outras peças saltando
-    assert_eq!(sizes.iter().max(), sizes.get(1), "{sizes:?}");
+    // o maior é um dos dois das 200 aberturas em uso, com todas as peças que podem caindo
+    assert_eq!(sizes.iter().max(), sizes[1..].iter().max(), "{sizes:?}");
 }
 
 /// Com 256 peças no tabuleiro o `tick` traz os caminhos; com 257, nenhum, e não os de uma parte delas.

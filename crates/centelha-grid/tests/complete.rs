@@ -6,8 +6,8 @@ use centelha_grid::board::batch::filter;
 use centelha_grid::board::number::renumber_kind;
 use centelha_grid::board::view::{Audience, View};
 use centelha_grid::board::{
-    Bump, Event, EventKind, Going, Intent, Refusal, Role, TickMore, apply, history, replay,
-    restore, undo, validate, wire,
+    Bump, Event, EventKind, Going, Intent, Refusal, Role, Through, TickMore, apply, history,
+    replay, restore, undo, validate, wire,
 };
 use centelha_grid::clock::{ActionKind, Mode};
 use centelha_grid::door::{DoorAction, DoorUse};
@@ -865,6 +865,7 @@ fn the_wire_is_strict() {
             doors: vec![(1, DoorState::Closed, false)],
             noise: vec![(1, 1)],
             in_gap: vec![(1, 3)],
+            windows: vec![(1, 4, Through::Passed)],
             paths: vec![(1, vec![(p(3, 4), 0), (p(7, 8), 1000)])],
             users: vec![],
         },
@@ -879,6 +880,7 @@ fn the_wire_is_strict() {
         (more.going[0].piece(), more.noise[0], more.in_gap[0]),
         (12, (1, 11), (1, 13))
     );
+    assert_eq!(more.windows, vec![(11, 4, Through::Passed)]);
     for (from, to) in [
         (r#""peca":1,"destino""#, r#""destino""#),
         (r#""destino":[7,8]"#, r#""destino":[7,9]"#),

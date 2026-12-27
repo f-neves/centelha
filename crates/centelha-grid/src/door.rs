@@ -57,6 +57,8 @@ pub enum DoorAction {
     Close,
     /// Revelar a porta secreta aos jogadores (só o Mestre).
     Reveal,
+    /// Passar pela janela aberta. Não muda a abertura: quem anda é a peça, e o [`Doors::apply`] a recusa.
+    Pass,
 }
 
 /// Por que a mesa recusou a ação na porta. A recusa não muda nada.
@@ -77,6 +79,12 @@ pub enum DoorRefusal {
     NotSecret,
     /// Já foi revelada.
     AlreadyRevealed,
+    /// Está fechada, e não dá para passar.
+    Shut,
+    /// O peitoril é alto: passar por ali é Escalar.
+    TooHigh,
+    /// A peça não cabe no vão.
+    TooNarrow,
 }
 
 impl DoorRefusal {
@@ -90,12 +98,16 @@ impl DoorRefusal {
             Self::MasterReveals => "só o Mestre revela",
             Self::NotSecret => "esta não é secreta",
             Self::AlreadyRevealed => "já foi revelada",
+            Self::Shut => "está fechada",
+            Self::TooHigh => "é alta demais: passar por ela é Escalar",
+            Self::TooNarrow => "a peça não cabe nela",
         }
     }
 }
 
 /// O que uma peça faz com uma porta na luta, gastando Ticks (regra do autor, 24/12/2026): abrir e fechar levam um Tick de
-/// Preparo, que se interrompe, e o Tick da Ação; fechar depressa é só o Tick da Ação, e faz barulho.
+/// Preparo, que se interrompe, e o Tick da Ação; fechar depressa é só o Tick da Ação, e faz barulho. Passar pela janela
+/// aberta leva o tempo de abrir (27/12/2026).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DoorUse {
     /// Abrir.
@@ -104,21 +116,35 @@ pub enum DoorUse {
     Close,
     /// Fechar depressa.
     Slam,
+    /// Passar pela janela aberta ([`crate::board`]): a porta não muda, quem anda é a peça.
+    Pass,
 }
 
 impl DoorUse {
-    /// O estado a que leva a porta.
-    pub fn state(self) -> DoorState {
+    /// O estado a que leva a porta. `None` em quem passa, que não a muda.
+    pub fn state(self) -> Option<DoorState> {
         match self {
-            Self::Open => DoorState::Open,
-            Self::Close | Self::Slam => DoorState::Closed,
+            Self::Open => Some(DoorState::Open),
+            Self::Close | Self::Slam => Some(DoorState::Closed),
+            Self::Pass => None,
         }
+    }
+
+    /// O estado em que não há o que fazer: a porta já como a peça a queria, e a janela fechada para quem quer passar.
+    pub(crate) fn moot_when(self) -> DoorState {
+        self.state().unwrap_or(DoorState::Closed)
+    }
+
+    /// A queda com Recuperação no Tick da Ação ainda a interrompe: a porta muda com a peça caída, mas quem passa pela janela é
+    /// o corpo, e ele fica do lado em que estava (leitura, à espera do autor).
+    pub(crate) fn ends_with_a_fall(self) -> bool {
+        self == Self::Pass
     }
 
     /// A régua: `[1, 1, 0]`, ou `[0, 1, 0]` ao fechar depressa. Não há Recuperação.
     pub fn timing(self) -> Timing {
         match self {
-            Self::Open | Self::Close => DOOR_TIMING,
+            Self::Open | Self::Close | Self::Pass => DOOR_TIMING,
             Self::Slam => DOOR_SLAM_TIMING,
         }
     }
@@ -129,11 +155,12 @@ impl DoorUse {
             Self::Open => 0,
             Self::Close => 1,
             Self::Slam => 2,
+            Self::Pass => 3,
         }
     }
 
     pub(crate) fn from_byte(b: u8) -> Option<Self> {
-        [Self::Open, Self::Close, Self::Slam]
+        [Self::Open, Self::Close, Self::Slam, Self::Pass]
             .get(usize::from(b))
             .copied()
     }
@@ -256,6 +283,7 @@ impl Doors {
                 next.revealed |= seen;
                 seen
             }
+            DoorAction::Pass => return Err(DoorRefusal::NotAnOpening),
             DoorAction::Close => {
                 if now.state == DoorState::Closed {
                     return Err(DoorRefusal::AlreadyClosed);

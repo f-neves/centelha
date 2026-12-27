@@ -164,7 +164,7 @@ fn price(intent: &Intent, cost: Option<u64>) -> Option<String> {
             let there = if path.is_empty() { "" } else { " ao chegar" };
             let noise = match what {
                 DoorUse::Slam => ", faz barulho",
-                DoorUse::Open | DoorUse::Close => "",
+                DoorUse::Open | DoorUse::Close | DoorUse::Pass => "",
             };
             Some(format!("{ticks}{there}{noise}"))
         }
@@ -185,11 +185,14 @@ pub(crate) fn door_text(intent: &Intent) -> Option<&'static str> {
             (DoorUse::Close, false) => "Ir até lá e fechar",
             (DoorUse::Slam, true) => "Fechar depressa",
             (DoorUse::Slam, false) => "Ir até lá e fechar depressa",
+            (DoorUse::Pass, true) => "Passar pela janela",
+            (DoorUse::Pass, false) => "Ir até lá e passar pela janela",
         },
         Intent::Door { action, .. } => match action {
             DoorAction::Open => "Abrir",
             DoorAction::Close => "Fechar",
             DoorAction::Reveal => "Revelar aos jogadores",
+            DoorAction::Pass => "Passar pela janela",
         },
         _ => return None,
     })

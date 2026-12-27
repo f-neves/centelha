@@ -84,6 +84,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | abertura (porta ou janela, no Grid) | `Opening` (`OpeningKind::Door`, `Window`) | | `mapa.json` versão 4: um muro com `tipo`, `estado`, `secreta` e `quem_abre` (CB12) |
 | porta | `Door` / `"tipo": "porta"` | | fechada barra o caminho e tapa a visão; aberta não barra nada |
 | janela | `Window` / `"tipo": "janela"` | | barra o caminho e deixa passar a visão, aberta ou fechada |
+| passar pela janela | `DoorUse::Pass`, `DoorAction::Pass` / `"passar"` | | 2 Ticks, só com ela aberta; o que houve com cada peça é o `Through` (`"janelas"` do `tick`, só do Mestre) |
 | porta secreta | `Opening::secret` / `"secreta"` | | começa fechada; na versão dos jogadores (`Map::for_players`) chega como muro comum |
 | estado da porta (aberta, fechada) | `DoorState` (`Open`, `Closed`) / `"estado"` | | o inicial vem do mapa, os da partida vêm da mesa |
 | quem abre (o Mestre, todos) | `Opener` (`Master`, `Everyone`) / `"quem_abre"` | | `"mestre"` ou `"todos"` |

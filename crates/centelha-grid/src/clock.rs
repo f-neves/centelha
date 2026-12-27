@@ -64,7 +64,7 @@ pub enum ActionKind {
     /// O Salto (combate.md, "Salto"): não se interrompe, não muda a Defesa, e o passo é o do salto (a ordem com
     /// `jump`, PR 412).
     Jump,
-    /// Abrir ou fechar uma porta. A régua é sempre a do [`DoorUse::timing`]. Ela só começa quando a peça chega à porta com a
+    /// Abrir ou fechar uma porta, ou passar por uma janela. A régua é sempre a do [`DoorUse::timing`]. Ela só começa quando a peça chega à porta com a
     /// ordem de usar ([`Order::Use`]); a declaração a recusa.
     Door {
         /// O muro da porta: no número do mapa do Mestre, e na vista, no do mapa dos jogadores.
@@ -1186,7 +1186,7 @@ impl Clock {
                 }
                 if rest > 0 {
                     // no Tick da Ação a porta já não se interrompe: ela muda no fim dele, com a peça caída
-                    let door = |r: &Running| matches!(r.action.kind, ActionKind::Door { .. });
+                    let door = |r: &Running| matches!(r.action.kind, ActionKind::Door { what, .. } if !what.ends_with_a_fall());
                     if !(matches!(phase, TimingPhase::Blow(_))
                         && p.running.as_ref().is_some_and(door))
                     {
@@ -1356,7 +1356,7 @@ impl Clock {
     /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto, 4 outra), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
     ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
-    ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa), e o muro (`u32`)
+    ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa, 3 passar), e o muro (`u32`)
     ///   vem no fim;
     /// - a dívida (`u32`), as travas num `u8` (ação fora de hora usada 1, já agiu 2), os Ticks correndo
     ///   (`u32`), a Defesa até a próxima ação (`i32`), o Tick da desistência (`u8` 0, ou 1 e o `u32`), os

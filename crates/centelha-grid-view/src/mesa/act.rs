@@ -228,12 +228,14 @@ impl Table {
                     Some(ActionKind::Door { what, .. }) if p == TimingPhase::Windup => match what {
                         DoorUse::Open => "abrindo a porta, no Preparo",
                         DoorUse::Close | DoorUse::Slam => "fechando a porta, no Preparo",
+                        DoorUse::Pass => "passando pela janela, no Preparo",
                     },
                     Some(ActionKind::Door { what, .. }) if matches!(p, TimingPhase::Blow(_)) => {
                         match what {
                             DoorUse::Open => "abrindo a porta, no Tick da Ação",
                             DoorUse::Close => "fechando a porta, no Tick da Ação",
                             DoorUse::Slam => "fechando a porta depressa, no Tick da Ação",
+                            DoorUse::Pass => "passando pela janela, no Tick da Ação",
                         }
                     }
                     Some(ActionKind::Run) => "na Corrida",
@@ -315,6 +317,7 @@ fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
                 DoorUse::Open => "abrir a porta",
                 DoorUse::Close => "fechar a porta",
                 DoorUse::Slam => "fechar a porta depressa",
+                DoorUse::Pass => "passar pela janela",
             };
             format!("{who} começou a {what}.")
         }

@@ -73,6 +73,7 @@ pub(crate) fn order_words(
             DoorUse::Open => "vai abrir a porta",
             DoorUse::Close => "vai fechar a porta",
             DoorUse::Slam => "vai fechar a porta depressa",
+            DoorUse::Pass => "vai passar pela janela",
         }
         .to_owned(),
         Order::Follow { target, .. } => format!("vai seguir {}", who(*target)),
@@ -231,6 +232,9 @@ pub fn use_text<'a>(
         (DoorUse::Slam, true) if now => "Clique para fechar a porta depressa, neste Tick",
         (DoorUse::Slam, true) => "Clique para fechar a porta depressa quando a peça ficar livre",
         (DoorUse::Slam, false) => "Clique para ir até a porta e fechar depressa",
+        (DoorUse::Pass, true) if now => "Clique para passar pela janela em 2 Ticks",
+        (DoorUse::Pass, true) => "Clique para passar pela janela quando a peça ficar livre",
+        (DoorUse::Pass, false) => "Clique para ir até a janela e passar",
     }
 }
 

@@ -407,12 +407,12 @@ pub(super) fn apply_back(
             if let Some(shows) = s.ally {
                 b.allies.insert(id, shows);
             }
-            let door = b.clock.at_doors().find(|d| d.0 == id).map(|d| d.1);
+            let door = b.clock.at_doors().find(|d| d.0 == id);
             let fits = (!new || b.pieces.len() <= MAX_PIECES)
                 && s.body.is_valid()
                 && s.time.as_ref().is_none_or(PieceClock::is_valid)
                 && s.order.as_ref().is_none_or(|o| use_fits(&b, map, id, o))
-                && door.is_none_or(|w| may_use(&b, map, id, w));
+                && door.is_none_or(|(_, wall, what)| may_use(&b, map, id, (wall, what)));
             if !fits {
                 return false;
             }

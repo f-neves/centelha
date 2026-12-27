@@ -130,7 +130,7 @@ pub(super) fn facts(map: &Map, before: &Board, after: &Board, k: &EventKind) -> 
 
 /// As portas que a peça `id` fecharia ao completar o que faz: a da ação em curso, e a da ordem, se ela chegou lá.
 fn closed_by(id: u32, before: &Board, after: &Board, map: &Map) -> Vec<usize> {
-    let shuts = |what: DoorUse| what.state() == DoorState::Closed;
+    let shuts = |what: DoorUse| what.state() == Some(DoorState::Closed);
     let now = match before.clock().action(id).map(|a| a.kind) {
         Some(ActionKind::Door { wall, what }) if shuts(what) => Some(wall),
         _ => None,
