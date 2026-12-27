@@ -921,7 +921,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const { c, page, view } = await table(1, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } });
     if (!page) return '';
     const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
-    return checkMenu({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me, other: view.pecas.find((p) => !('dono' in p)).peca, wall: 1, master: false, sent: async () => c.plays.length, name: 'jogador', problem });
+    return checkMenu({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me, other: view.pecas.find((p) => p.dono !== 7).peca, wall: 1, master: false, sent: async () => c.plays.length, name: 'jogador', problem });
   }
 
   if (viewer === 'tela cheia') {

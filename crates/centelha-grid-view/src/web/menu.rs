@@ -387,6 +387,8 @@ fn close_outside(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)
                 .is_some_and(|t| t.dyn_ref::<HtmlCanvasElement>().is_some());
             if main && on_board {
                 e.stop_propagation();
+                // o toque levaria o foco da linha para o tabuleiro
+                e.prevent_default();
             }
         });
         let _ =

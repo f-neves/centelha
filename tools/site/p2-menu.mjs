@@ -78,8 +78,10 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   if ((await state(page)).passagens.length) problem('o Esc não tirou o ponto que o menu pôs');
   // a tecla de menu, com o foco no tabuleiro
   await ev(page, `document.getElementById(${JSON.stringify(canvas)}).focus({ preventScroll: true })`);
+  for (let i = 0; i < 4; i += 1) await key('ArrowUp', 'ArrowUp', 0, 38);
   await key('F10', 'F10', 8, 121);
-  if (!(await readMenu(page))) problem('Shift e F10 não abriram o menu');
+  m = await readMenu(page);
+  if (!['Chão', 'Porta aberta'].includes(m?.title)) problem(`Shift e F10 com o ponto ao lado da peça: ${JSON.stringify(m?.title)}`);
   await escape(page);
   // a porta, com o preço de cada jeito
   m = await right(await seek(page, `muro(${wall})`, (s) => s.muro === wall));
