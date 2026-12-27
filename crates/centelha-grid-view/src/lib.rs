@@ -122,6 +122,10 @@ pub mod ids {
         pub const RELEASE: &str = "jogador-soltar";
         /// O que a mesa respondeu ao último gesto.
         pub const SAID: &str = "jogador-fala";
+        /// Os pedidos de "Outra coisa…": a seção, a lista e o que se diz dela.
+        pub const ASKS: &str = "jogador-pedidos";
+        pub const ASKS_LIST: &str = "jogador-pedidos-lista";
+        pub const ASKS_SAID: &str = "jogador-pedidos-fala";
     }
 
     /// Os `id` da página `mesa/combate/`, a mesa de verdade do Mestre (tarefa 135): o gerador os escreve, e a tela
@@ -271,6 +275,12 @@ pub mod ids {
         pub const PIECE_UNDO_TEXT: &str = "mesa-peca-desfazer-previa";
         pub const PIECE_REDO: &str = "mesa-peca-refazer";
         pub const PIECE_REDO_TEXT: &str = "mesa-peca-refazer-previa";
+        /// Os pedidos dos jogadores: o botão que leva a eles, com a conta, o título, a lista e o que se diz dela.
+        pub const ASKS_GO: &str = "mesa-pedidos-ir";
+        pub const ASKS_COUNT: &str = "mesa-pedidos-n";
+        pub const ASKS_TITLE: &str = "mesa-pedidos-titulo";
+        pub const ASKS_LIST: &str = "mesa-pedidos-lista";
+        pub const ASKS_SAID: &str = "mesa-pedidos-fala";
     }
 }
 
@@ -283,6 +293,8 @@ pub mod menu;
 pub mod names;
 #[cfg(feature = "mesa")]
 pub mod orders;
+#[cfg(feature = "mesa")]
+pub mod petition;
 #[cfg(feature = "mesa")]
 pub mod unread;
 #[cfg(feature = "mesa")]

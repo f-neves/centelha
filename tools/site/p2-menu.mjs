@@ -71,7 +71,8 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   // o chão, e o ponto de passagem pelo teclado
   m = await right(floor);
   whole('no chão', m);
-  if (texts(m) !== 'Andar até aqui | Pôr ponto de passagem | Virar para cá') problem(`as linhas do chão: ${texts(m)}`);
+  const more = master ? '' : ' | Outra coisa…';
+  if (texts(m) !== `Andar até aqui | Pôr ponto de passagem | Virar para cá${more}`) problem(`as linhas do chão: ${texts(m)}`);
   await shot('chao');
   await key('ArrowDown');
   await key('ArrowDown');
@@ -92,7 +93,7 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   m = await right(await seek(page, `muro(${wall})`, (s) => s.muro === wall));
   whole('na porta', m);
   const prices = m?.rows.filter((l) => !l.master).map((l) => [l.text, l.price, l.off]);
-  if (JSON.stringify(prices) !== JSON.stringify([['Fechar', '2 Ticks', false], ['Fechar depressa', '1 Tick, faz barulho', false]])) problem(`as linhas da porta: ${JSON.stringify(prices)}`);
+  if (JSON.stringify(prices) !== JSON.stringify([['Fechar', '2 Ticks', false], ['Fechar depressa', '1 Tick, faz barulho', false], ...(master ? [] : [['Outra coisa…', null, false]])])) problem(`as linhas da porta: ${JSON.stringify(prices)}`);
   await shot('porta');
   await escape(page);
   if (master) {

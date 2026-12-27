@@ -85,6 +85,27 @@ fn open(doc: &Document) {
     focus(drawer.query_selector(".gaveta-fecha").ok().flatten());
 }
 
+/// Na tela cheia, abre a gaveta no título `id`. Falso fora dela, onde os painéis são os da página.
+#[cfg(feature = "mestre")]
+pub(super) fn show(doc: &Document, id: &str) -> bool {
+    if block(doc).is_none() {
+        return false;
+    }
+    open(doc);
+    go(doc, id);
+    true
+}
+
+/// Onde estão os painéis agora, para quem não os vê.
+#[cfg(feature = "jogador")]
+pub(super) fn place(doc: &Document) -> &'static str {
+    if block(doc).is_some() {
+        "no painel do botão “Fita”"
+    } else {
+        "embaixo do tabuleiro"
+    }
+}
+
 /// Fecha, e o foco volta ao botão que abre. Diz se ela estava aberta.
 fn shut(doc: &Document) -> bool {
     if !is_open(doc) {

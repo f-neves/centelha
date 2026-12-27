@@ -119,6 +119,9 @@ impl Mesa {
             }
             Does::Ask(intent) => self.send_from_menu(intent),
             Does::Choose(id) => self.select(self.stage.index_of(id)),
+            // esta linha é só de quem joga
+            #[cfg(feature = "jogador")]
+            Does::Other { .. } => {}
             Does::WayPoint(at) => {
                 if let Err(why) = self.stage.add_way_point(at) {
                     self.say(why.to_owned());

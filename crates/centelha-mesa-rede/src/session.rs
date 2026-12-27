@@ -25,7 +25,7 @@ pub const READ_MS: f64 = 30_000.0;
 pub const GESTURE_MS: f64 = 10_000.0;
 
 /// A frase de quando a sessão não vale mais.
-pub const SESSION_OVER: &str = "a sessão acabou ou não vale mais, entre de novo";
+pub use centelha_grid_view::petition::SESSION_OVER;
 /// A frase de quando o pedido nem chegou ao servidor.
 pub const NO_CONNECTION: &str = "sem conexão com a mesa";
 
