@@ -376,6 +376,20 @@ fn tell_reload(doc: &Document, id: &str, text: &str) -> bool {
     true
 }
 
+/// Chama `f` cada vez que a página termina de carregar fontes.
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+fn on_fonts(canvas: &HtmlCanvasElement, f: fn()) {
+    if let Some(doc) = canvas.owner_document() {
+        let fonts = doc.fonts();
+        listen(
+            fonts.as_ref(),
+            "loadingdone",
+            true,
+            move |_: web_sys::Event| f(),
+        );
+    }
+}
+
 fn listen<E: wasm_bindgen::convert::FromWasmAbi + 'static>(
     target: &web_sys::EventTarget,
     name: &str,

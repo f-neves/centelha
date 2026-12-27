@@ -544,6 +544,7 @@ impl Renderer {
     }
 
     /// A ilustração da camada já aparece nos cartões.
+    #[cfg(any(feature = "mestre", feature = "jogador"))]
     pub(crate) fn has_art(&self, layer: u32) -> bool {
         self.art_ready.get(layer as usize).copied().unwrap_or(false)
     }
