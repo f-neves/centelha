@@ -325,6 +325,10 @@ fn wire(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
     listen(el.as_ref(), "contextmenu", false, |e: web_sys::Event| {
         e.prevent_default();
     });
+    // o dedo que sobe, ou o clique no cabeçalho, tiraria o foco da linha
+    listen(el.as_ref(), "mousedown", false, |e: web_sys::Event| {
+        e.prevent_default();
+    });
     let of = el.clone();
     listen(el.as_ref(), "keydown", false, move |e: KeyboardEvent| {
         match e.key().as_str() {
@@ -387,6 +391,8 @@ fn close_outside(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)
                 .is_some_and(|t| t.dyn_ref::<HtmlCanvasElement>().is_some());
             if main && on_board {
                 e.stop_propagation();
+                // o toque levaria o foco da linha para o tabuleiro
+                e.prevent_default();
             }
         });
         let _ =

@@ -698,11 +698,15 @@ impl Stage {
     pub(super) fn aimed(&self) -> Option<(Hit, (f64, f64))> {
         let hit = match self.goal {
             None => Hit::Piece(self.scene.selected?),
-            Some(g) => self.scene.near((g.x(), g.y())).unwrap_or(Hit::Floor {
-                x_cm: g.x(),
-                z_cm: g.y(),
-                y: 0.0,
-            }),
+            // sobre a própria peça escolhida, o ponto é do chão: o menu dela é o de sem ponto
+            Some(g) => match self.scene.near((g.x(), g.y())) {
+                Some(hit) if self.scene.selected.map(Hit::Piece) != Some(hit) => hit,
+                _ => Hit::Floor {
+                    x_cm: g.x(),
+                    z_cm: g.y(),
+                    y: 0.0,
+                },
+            },
         };
         let at = match (hit, self.goal) {
             (Hit::Piece(i), _) => {
