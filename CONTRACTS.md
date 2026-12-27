@@ -689,7 +689,7 @@ O endereço do `.js` e do `.wasm` das duas páginas leva `?v=` com o resumo do c
 
 **Prova:** `player` abre as 48 vistas da partida das fixtures; a P2 (`tools/site/p2-mesa-jogador.mjs`) tem 12 entradas, com o canal e o banco de mentira, e o canário na página, no console e no armazenamento do navegador.
 
-## O banco do site: limites da criação e admins (supabase/)
+## O banco do site: limites da criação, admins e Desgaste (supabase/)
 
 As migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/site.sh`, que o `rodar.sh` chama.
 
@@ -714,6 +714,12 @@ As migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/sit
 - O histórico é a tabela `admin_mudancas` (`id`, `feito_por`, `conta`, `virou_admin`, `em`), que só admin lê e ninguém escreve. Só guarda mudança de verdade, e a linha fica quando a conta se apaga.
 
 **O último admin não se apaga** (`migracoes/admin-ultimo.sql`, com volta e confere): com um admin só, a `excluir_minha_conta` dele e a `admin_excluir_conta` nele mesmo dão 409 `PT409` `ultimo_admin`, e a conta fica inteira. Para apagá-la, promova outra antes. Vale também para dois admins que se apagam ao mesmo tempo, e para o painel do Supabase.
+
+**O Desgaste do personagem** (`migracoes/personagem-desgaste.sql`, com volta e confere): a tabela `personagem_desgaste`, uma linha por personagem, com `personagem_id` (a chave) e `degrau`, inteiro de 0 a 4. Sem linha vale 0. O `definido_por` e o `atualizado_em` são do banco: mandá-los é 403 `42501`.
+
+- Grava, por upsert (`on_conflict=personagem_id`), o dono do personagem, em qualquer estado da ficha e também sem mesa, e o Mestre da mesa em que ele está. Os outros, e o personagem que não existe: 403 `42501`. Ninguém do site apaga a linha: ela sai com o personagem.
+- Lê quem lê a ficha: a política pergunta à de `personagens`. Quem não lê recebe a lista vazia, igual a não haver linha.
+- Sem sessão, ler e gravar dão 401 `42501`. Fora de 0 a 4 é 400 `23514`; nulo, 400 `23502`; `2.5`, 400 `22P02`. Antes da migração, ler e gravar dão 404 `PGRST205`.
 
 ## O banco da mesa (supabase/)
 
