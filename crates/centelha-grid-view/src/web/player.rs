@@ -158,6 +158,7 @@ pub fn open(seat: Seat, play: Play) {
     wire_buttons(&win, &doc);
     super::keep_pinch(&canvas);
     super::full::mount(&doc, ids::STAGE);
+    super::drawer::mount(&doc);
     expose(&win);
     with(|a| {
         a.stage.read_size();

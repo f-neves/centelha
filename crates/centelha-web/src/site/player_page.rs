@@ -8,6 +8,7 @@
 use centelha_grid_view::ids::player as ids;
 use leptos::prelude::*;
 
+use super::drawer::{Drawer, DrawerButton};
 use super::{MESA_JOGADOR_PKG_NAME, PKG_VERSION_MARK};
 
 /// O caminho da página.
@@ -73,14 +74,17 @@ pub fn PlayerPage(base: String) -> impl IntoView {
                 </div>
                 <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
                 <button type="button" class="btn grid-cheia" disabled>{centelha_grid_view::ids::FULL_ENTER}</button>
+                <DrawerButton label="Fita"/>
             </div>
         </div>
-        <section class="grid-fita" aria-labelledby="jogador-fita-titulo">
-            <h2 id="jogador-fita-titulo">"A fita do tempo"</h2>
-            <p class="muted">"As peças do grupo. Os Ticks depois do de agora mostram o que acontece se ninguém agir de novo. Quem declara o ataque é o Mestre: diga a ele o que a sua peça faz."</p>
-            <super::grid_page::FitaLetters/>
-            <div class="fita-rolagem" id=ids::FITA></div>
-        </section>
+        <Drawer name="A fita do tempo" goes=Vec::new()>
+            <section class="grid-fita" aria-labelledby="jogador-fita-titulo">
+                <h2 id="jogador-fita-titulo">"A fita do tempo"</h2>
+                <p class="muted">"As peças do grupo. Os Ticks depois do de agora mostram o que acontece se ninguém agir de novo. Quem declara o ataque é o Mestre: diga a ele o que a sua peça faz."</p>
+                <super::grid_page::FitaLetters/>
+                <div class="fita-rolagem" id=ids::FITA></div>
+            </section>
+        </Drawer>
         <ul class="muted">
             <li>"Clique na sua peça para escolhê-la. Depois, clique no chão para andar, ou numa porta para abrir ou fechar. Fora da luta, a peça precisa alcançar a porta."</li>
             <li>"Na luta, a peça vai até a porta e gasta 2 Ticks para abrir ou fechar. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo menu da porta, gasta 1 Tick e faz barulho."</li>
@@ -88,7 +92,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
             <li>"Para escolher por onde a peça passa, Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
             <li>"Clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que a sua peça pode fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Na luta, o clique comum na peça de outro também abre o menu, para segui-la ou ir ao encontro dela."</li>
             <li>"A régua conta só o que o grupo vê: a peça pode parar antes."</li>
-            <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai."</li>
+            <li>"Arraste para girar o tabuleiro, com a tecla Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai. Nela, o botão Fita mostra a fita do tempo."</li>
             <li>"Pelo teclado, com o foco no tabuleiro: N escolhe a sua peça, as setas levam o ponto de chegada pelo chão (com Shift, ele anda mais), Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da sua peça; nele, as setas andam, Enter escolhe e Esc fecha."</li>
         </ul>
         <script type="module" inner_html=script></script>

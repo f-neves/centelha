@@ -15,6 +15,7 @@ pub mod bestiary;
 mod cell_spacing;
 pub mod combat_page;
 pub mod creature_files;
+pub mod drawer;
 pub mod editor_data;
 pub mod editor_page;
 pub mod entrar_page;
