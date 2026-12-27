@@ -425,7 +425,24 @@ impl Table {
     /// A linha do registro do evento `seq`, e se ele é consequência do de antes.
     pub fn line(&self, seq: u64) -> (String, bool) {
         let link = self.link(seq);
-        let text = self.told(seq, link);
+        let mut text = self.told(seq, link);
+        // só na linha do registro: a do desfazer repete a abertura, e não explica de novo
+        if let Some((
+            _,
+            Event {
+                kind:
+                    EventKind::Door {
+                        wall,
+                        state: DoorState::Open,
+                        ..
+                    },
+                ..
+            },
+        )) = self.at(seq)
+        {
+            let more = crate::menu::no_way_through(self.map(), *wall);
+            text = format!("{}{more}.", text.trim_end_matches('.'));
+        }
         if link.is_some() {
             (format!("Por causa disso: {text}"), true)
         } else {

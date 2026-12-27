@@ -10,6 +10,7 @@ use centelha_grid::timing::TimingPhase;
 
 use super::{Table, refusal_line};
 use crate::combat::{self, capital, order_text};
+use crate::menu::{name_opening, no_way_through, opening_noun};
 use crate::orders::use_text;
 
 impl Table {
@@ -34,12 +35,16 @@ impl Table {
 
     /// A linha do registro da recusa que o servidor deu à intenção `text`: a frase dele, ou uma que diz mais.
     pub fn refused(&self, text: &str, phrase: &str) -> String {
-        let better = wire::intent_from_json(text).ok().and_then(|i| {
-            let why = self.preview(&i).err()?;
-            // só troca a frase se a tela chegou à mesma recusa que o servidor
-            (why.to_string() == phrase).then(|| self.too_early(&i, &why))?
-        });
-        refusal_line(better.as_deref().unwrap_or(phrase))
+        let Ok(i) = wire::intent_from_json(text) else {
+            return refusal_line(phrase);
+        };
+        // só diz mais se a tela chegou à mesma recusa que o servidor
+        let better = self
+            .preview(&i)
+            .err()
+            .filter(|why| why.to_string() == phrase)
+            .and_then(|why| self.too_early(&i, &why));
+        refusal_line(&better.unwrap_or_else(|| name_opening(self.map(), &i, phrase)))
     }
 
     /// A prévia do gesto sob o ponteiro, em texto, e se ele passa. `way` é o custo do caminho até lá, em milésimos de
@@ -50,6 +55,10 @@ impl Table {
             (Err(why), _) => {
                 if let Some(t) = self.too_early(intent, why) {
                     return (capital(&t), false);
+                }
+                if matches!(intent, Intent::Door { .. }) {
+                    let why = name_opening(self.map(), intent, &why.to_string());
+                    return (capital(&why), false);
                 }
             }
             // a que já alcança a porta começa a ação, em vez de ficar com a ordem
@@ -74,13 +83,14 @@ impl Table {
             (Ok(events), Intent::Complete { piece }) => {
                 return (self.completing(*piece, events), true);
             }
-            (Ok(_), Intent::Door { action, .. }) => {
-                let what = match action {
-                    DoorAction::Open => "Clique para abrir a porta",
-                    DoorAction::Close => "Clique para fechar a porta",
-                    DoorAction::Reveal => "Clique para revelar a porta aos jogadores",
+            (Ok(_), Intent::Door { wall, action, .. }) => {
+                let what = opening_noun(self.map(), *wall);
+                let text = match action {
+                    DoorAction::Open => format!("Clique para abrir a {what}"),
+                    DoorAction::Close => format!("Clique para fechar a {what}"),
+                    DoorAction::Reveal => format!("Clique para revelar a {what} aos jogadores"),
                 };
-                return (what.to_owned(), true);
+                return (text + no_way_through(self.map(), *wall), true);
             }
             _ => {}
         }
@@ -671,6 +681,26 @@ mod tests {
         assert_eq!(
             t.tell(&door_intent(None, 2, Some(true), true), None),
             ("Clique para revelar a porta aos jogadores".to_owned(), true)
+        );
+        // a janela, que o Mestre abre e fecha do mesmo jeito
+        let window = |open| t.tell(&door_intent(None, 4, Some(open), false), None).0;
+        assert_eq!(
+            [window(false), window(true)],
+            [
+                "Clique para abrir a janela: deixa ver, não deixa passar",
+                "Já está fechada"
+            ]
+        );
+        let ask = door_intent(Some(1), 4, Some(false), false);
+        assert_eq!(
+            t.tell(&ask, None),
+            ("A peça não alcança a janela".to_owned(), false)
+        );
+        let why = Refusal::Reach.to_string();
+        let sent = intent_text(&ask).unwrap();
+        assert_eq!(
+            t.refused(&sent, &why),
+            "Recusado: a peça não alcança a janela."
         );
         // a peça longe: a frase do motor
         let (far, ok) = t.tell(&door_intent(Some(1), 1, Some(false), false), None);

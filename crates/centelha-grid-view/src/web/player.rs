@@ -11,6 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use centelha_grid::board::wire;
 use js_sys::{Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -25,6 +26,7 @@ use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
+use crate::menu::name_opening;
 use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
 use crate::pick::Hit;
@@ -243,9 +245,12 @@ pub fn say(text: &str) {
     with(|a| a.say(Some(text)));
 }
 
-/// A linha da recusa do motor.
-pub fn refusal(phrase: &str) -> String {
-    refusal_line(phrase)
+/// A linha da recusa que o servidor deu à intenção `text`.
+pub fn refusal(text: &str, phrase: &str) -> String {
+    let named = wire::intent_from_json(text)
+        .ok()
+        .and_then(|i| with(|a| name_opening(a.seat.map(), &i, phrase)));
+    refusal_line(named.as_deref().unwrap_or(phrase))
 }
 
 /// O aviso discreto da rede: o texto, ou nada para tirá-lo.
