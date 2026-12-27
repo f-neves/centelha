@@ -839,27 +839,29 @@ fn undoing_the_second_fall_brings_the_first_back() {
         ] {
             assert!(w.act(&m, Role::Master, &it, false), "{it:?}");
         }
-        let left = |b: &Board| {
+        // caída em cada um dos `rest` Ticks, e livre no seguinte
+        let rests = |b: &Board, rest: u32| {
             let mut b = b.clone();
-            let mut n = 0;
-            while b.clock().phase(1) == Some(TimingPhase::FallRest) {
+            for n in 0..rest {
+                let phase = b.clock().phase(1);
+                assert_eq!(phase, Some(TimingPhase::FallRest), "{first} {second} {n}");
                 let events = validate(&b, &m, Role::Master, &Intent::CloseTick);
                 for e in &events.unwrap_or_else(|why| bad(&format!("{why}"))) {
                     apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
                 }
-                n += 1;
             }
-            n
+            let phase = b.clock().phase(1);
+            assert_eq!(phase, Some(TimingPhase::Idle), "{first} {second}");
         };
         let one = w.board.clone();
-        assert_eq!(left(&one), first);
+        rests(&one, first);
         let fall = Intent::Fall {
             piece: 1,
             rest: second,
         };
         assert!(w.act(&m, Role::Master, &fall, false));
         let two = w.board.clone();
-        assert_eq!(left(&two), all, "{first} {second}");
+        rests(&two, all);
         assert_eq!(w.turn(&m, true), Some(false));
         assert_eq!(w.board.clock(), one.clock());
         assert_eq!(w.turn(&m, false), Some(false));

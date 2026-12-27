@@ -321,8 +321,13 @@ fn two_falls_keep_the_later_end() {
         let mut seen = phases(&mut c, between);
         fall(&mut c, second);
         seen.extend(phases(&mut c, 8));
-        let last = seen.iter().rposition(|&f| f == FallRest);
-        assert_eq!(last, Some(all - 1), "{first} {between} {second}");
+        // caída do primeiro ao último Tick; livre depois, e antes da segunda queda se a primeira já acabou
+        let mut want = vec![FallRest; all];
+        for f in want.iter_mut().take(between).skip(first as usize) {
+            *f = Idle;
+        }
+        want.resize(between + 8, Idle);
+        assert_eq!(seen, want, "{first} {between} {second}");
     }
 }
 
