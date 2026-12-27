@@ -30,8 +30,11 @@ const FIELDS: [&str; 8] = [
     ids::ACT_CHARGE,
 ];
 
-/// Os botões que só aparecem quando o motor aceita o gesto da peça escolhida: o botão, o que ele faz e o gesto.
-const OFFERS: [(&str, &str, fn(u32) -> Intent); 3] = [
+/// O botão, o que ele faz e o gesto.
+type Offer = (&'static str, &'static str, fn(u32) -> Intent);
+
+/// Os botões que só aparecem quando o motor aceita o gesto da peça escolhida.
+const OFFERS: [Offer; 3] = [
     (ids::ACT_COMPLETE, ids::ACT_COMPLETE_TEXT, complete_intent),
     (ids::PIECE_UNDO, ids::PIECE_UNDO_TEXT, undo_one_intent),
     (ids::PIECE_REDO, ids::PIECE_REDO_TEXT, redo_one_intent),
