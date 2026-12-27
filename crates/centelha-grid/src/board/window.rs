@@ -4,7 +4,7 @@
 //! O caminho comum continua barrado pela janela: só esta ação a atravessa. O destino é um ponto só, em frente ao vão, o mais
 //! perto de onde a peça está ([`way`]).
 //!
-//! Três leituras que o autor ainda pode mudar, cada uma num lugar só: a altura do peitoril ([`window_sill_cm`]), a queda no
+//! Três regras do autor (27/12/2026), cada uma num lugar só: a altura do peitoril ([`window_sill_cm`]), a queda no
 //! Tick da Ação ([`DoorUse::ends_with_a_fall`]), e a descida grande do outro lado, que vira queda ([`falls`]).
 
 use std::collections::{BTreeMap, BTreeSet};
