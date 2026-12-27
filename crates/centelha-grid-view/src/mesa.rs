@@ -662,6 +662,15 @@ pub enum Aside {
     Sheets,
     /// As peças postas pelo painel, com o nome que só o Mestre vê e os números ([`read_own`]).
     Own,
+    /// Os pedidos de "Outra coisa…" ([`crate::petition::read_list`]).
+    Petitions,
+    /// Responde ao pedido `id`, com a proposta que a tela mostrava e o que o Mestre escreveu.
+    Verdict {
+        id: String,
+        offer: u64,
+        verdict: crate::petition::Verdict,
+        text: Option<String>,
+    },
     /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
     End(bool),
 }

@@ -16,6 +16,7 @@
 // As falhas que a prova manda (`failNext`): `503` (o banco não respondeu), `401` (a sessão não vale), `network` (o
 // pedido nem chega) e `lost` (o servidor grava, e a resposta se perde). O canal segue um plano de entradas
 // (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`; `ok-late` aceita 9 s depois do pedido.
+import { installFakePetitions } from './p2-outra-coisa.mjs';
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -168,6 +169,8 @@ const NEWER = (seq) => ({ v: 2, seq, tipo: 'tipo_que_ainda_nao_existe', quantos:
 
 export function installFakeMesa(fakeAuth) {
   if (installed.has(fakeAuth)) return installed.get(fakeAuth);
+  // as duas telas leem os pedidos ao abrir
+  installFakePetitions(fakeAuth);
   const states = new Map();
   const topicOf = (id) => `realtime:combate:${id}:jogadores`;
 

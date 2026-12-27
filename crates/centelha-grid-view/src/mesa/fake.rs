@@ -380,6 +380,9 @@ impl Transport for FakeServer {
                 Ok(Value::Array(own.iter().map(|(_, row)| row.clone()).collect()).to_string())
             }
             Aside::End(_) => Ok(String::new()),
+            // os combates de teste não têm quem peça
+            Aside::Petitions => Ok("[]".to_owned()),
+            Aside::Verdict { .. } => Err("o servidor de teste não tem pedidos".to_owned()),
             Aside::Note(piece, text) => self.note(piece, &text).map(|()| String::new()),
             Aside::Name(piece, text) => self.name(piece, text).map(|()| String::new()),
         };

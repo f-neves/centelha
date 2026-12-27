@@ -4,6 +4,7 @@
 
 use centelha_grid_view::combat::shown_name;
 use centelha_grid_view::mesa::{Notice, is_uuid, read_notices};
+use centelha_grid_view::petition::Verdict;
 use centelha_mesa_rede::endpoint::{Endpoint, JSON, rpc};
 use centelha_mesa_rede::session::{Answer, SESSION_OVER};
 use centelha_supabase::{Method, Request, Response};
@@ -95,6 +96,51 @@ pub fn own_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
         "grid_pecas_do_mestre",
         &json!({ "p_combate": combat }),
     )
+}
+
+/// Os pedidos de "Outra coisa…" do combate (`grid_pedidos`).
+#[must_use]
+pub fn petitions_request(ep: &Endpoint, token: &str, combat: &str) -> Request {
+    rpc(ep, token, "grid_pedidos", &json!({ "p_combate": combat }))
+}
+
+/// Responde ao pedido `id` (`grid_responder_pedido`), sobre a proposta `offer`, que a tela mostrava.
+#[must_use]
+pub fn verdict_request(
+    ep: &Endpoint,
+    token: &str,
+    combat: &str,
+    (id, offer): (&str, u64),
+    verdict: Verdict,
+    text: Option<&str>,
+) -> Request {
+    rpc(
+        ep,
+        token,
+        "grid_responder_pedido",
+        &json!({
+            "p_combate": combat,
+            "p_id": id,
+            "p_gesto": verdict.name(),
+            "p_proposta": offer,
+            "p_regua": verdict.ruler(),
+            "p_resposta": text,
+        }),
+    )
+}
+
+/// O que o banco respondeu ao gesto do Mestre num pedido. Repetir o gesto não o faz duas vezes.
+#[must_use]
+pub fn read_verdict(r: &Response) -> Answer {
+    let body = serde_json::from_str::<Value>(&r.body).unwrap_or(Value::Null);
+    match (r.status, body["message"].as_str().unwrap_or_default()) {
+        (200, _) => Answer::Body(r.body.clone()),
+        (_, "pedido_inexistente") => Answer::fail("este pedido não existe mais", false, false),
+        (_, "regua_invalida") => Answer::fail("o preço não vale", false, false),
+        (_, "resposta_invalida") => Answer::fail("o texto não vale", false, false),
+        (502..=504, _) => Answer::fail(&read_error(r), true, false),
+        _ => Answer::fail(&read_error(r), false, false),
+    }
 }
 
 /// Os nomes e as artes que o Mestre escolheu (`grid_aparencias_do_mestre`).

@@ -5,6 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use centelha_grid_view::combat::is_uuid;
+use centelha_grid_view::petition::Gesture;
 use centelha_grid_view::web::player as screen;
 use centelha_mesa_rede::browser::{
     BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Wire, after, meta, now_ms,
@@ -19,6 +20,7 @@ use web_sys::UrlSearchParams;
 
 use crate::follow::{Follower, Outcome};
 use crate::open::{Closed, NOT_STARTED, open};
+use crate::petition::petition;
 use crate::play::{Played, play};
 
 /// De quanto em quanto tempo se pergunta de novo pelo combate que ainda não começou, em milissegundos.
@@ -71,10 +73,11 @@ async fn start(session: BrowserSession) {
                 checks: Cell::new(0),
             });
             if let Some(draw) = host.follower.take() {
-                let player = Rc::clone(&host);
+                let (player, asker) = (Rc::clone(&host), Rc::clone(&host));
                 screen::open(
                     draw.seat,
                     Rc::new(move |id, intent| Rc::clone(&player).play(id, intent)),
+                    Rc::new(move |gesture| Box::pin(Rc::clone(&asker).petition(gesture))),
                 );
                 screen::closed(host.follower.closed());
             }
@@ -188,6 +191,15 @@ impl Player {
                 }
             }
         });
+    }
+
+    /// Leva ao servidor um gesto de "Outra coisa…". O que o Confirmar declara chega pelo canal, como para todo o grupo.
+    async fn petition(self: Rc<Self>, gesture: Gesture) -> Result<String, String> {
+        // a página velha mostra números que já podem ser de outra peça
+        if let Some(why) = self.follower.held().filter(|_| gesture != Gesture::Read) {
+            return Err(why.trim_end_matches('.').to_owned());
+        }
+        petition(self.follower.session(), &gesture).await
     }
 
     fn tell(&self) {
