@@ -129,6 +129,7 @@ impl Player {
         // a mudança pode chegar pelo canal antes da resposta
         self.expecting.set(None);
         self.pending.set(Some(n));
+        self.follower.gesture(false);
         let host = Rc::clone(&self);
         after(GIVE_UP_MS, move || {
             if host.pending.get() == Some(n) {
@@ -152,6 +153,7 @@ impl Player {
                 return;
             }
             self.pending.set(None);
+            self.follower.gesture(played == Played::Done);
             match played {
                 Played::Dropped => screen::settle(self.follower.held()),
                 Played::Done if self.follower.at() != before => screen::settle(None),
@@ -214,7 +216,7 @@ impl Host for Player {
             if matches!(out, Outcome::Old | Outcome::Fine) {
                 screen::old_page(out == Outcome::Old);
             }
-            if out == Outcome::Fine {
+            if out == Outcome::Fine && self.follower.answers_gesture() {
                 screen::in_step();
             }
             let trouble = match out {

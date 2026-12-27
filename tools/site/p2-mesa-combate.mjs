@@ -1432,7 +1432,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await back(page);
     if (!(await choose(page, 7))) return '';
     await press(page, 'mesa-anotar');
-    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (tem)', gravar: true });
+    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (por gravar)', gravar: true });
     await typeNote(page, seven);
     await noteIs(page, 'o texto gravado de novo no campo', { gravar: false });
     const quiet = await ev(page, STATE);

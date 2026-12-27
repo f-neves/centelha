@@ -30,11 +30,16 @@ pub struct Trip {
 }
 
 impl Trip {
-    /// A de um gesto, se ele é de andar.
+    /// A de um gesto, se ele é de andar. A que acaba onde começa não conta: do lugar da peça não dá para saber se ela deu a
+    /// volta ou nem saiu.
     pub fn of(intent: &Intent) -> Option<Self> {
         let Intent::Move { piece, route, .. } = intent else {
             return None;
         };
+        let (&start, &end) = route.first().zip(route.last())?;
+        if same_place(start, end) {
+            return None;
+        }
         Some(Self {
             piece: *piece,
             route: route.clone(),
@@ -408,6 +413,9 @@ mod tests {
         let ahead = go(&[p(100, 300), p(700, 300)]);
         let w = World::open(p(100, 300), &[(3, p(350, 300), false)], false);
         assert!(validate(&w.board, &w.map, me, &ahead).is_err());
+
+        // a volta inteira acaba onde começou
+        assert!(Trip::of(&go(&[turn[0], turn[1], turn[0]])).is_none());
 
         // com quem barra encostado, a peça nem sai: não vem lote, e não há o que concluir da vista
         let mut w = World::open(p(100, 300), &[(3, p(151, 300), true)], false);

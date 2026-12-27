@@ -760,7 +760,10 @@ impl Mesa {
             return;
         };
         let back = self.chaser;
-        self.send(ask, None);
+        // com outro gesto no ar, nada sai e os botões ficam para a pessoa tentar de novo
+        if !self.send(ask, None) {
+            return;
+        }
         self.select(back.and_then(|id| self.stage.ids.iter().position(|&n| n == id)));
         // o botão sumiu com o foco nele: o teclado continua no tabuleiro
         let canvas = self
@@ -868,7 +871,6 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
-        self.chaser = None;
         self.launch(text, moved, false)
     }
 
@@ -881,6 +883,7 @@ impl Mesa {
             self.refresh_panels();
             return false;
         }
+        self.chaser = None;
         let id = request_id(&self.stage.win);
         self.requests.push(id.clone());
         self.sent.push(text.clone());
