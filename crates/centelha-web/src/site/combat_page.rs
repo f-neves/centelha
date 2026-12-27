@@ -149,6 +149,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"A ordem continua: "</b>"se a peça não chegou, ela segue no Tick seguinte, até chegar, parar ou receber outra ordem. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. Os ataques da ficha ou do bestiário vêm primeiro na lista. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
+                <li><b>"Desfazer só desta peça: "</b>"no painel “Ação”, a peça escolhida volta a como estava antes da última mudança dela. As outras peças e as portas ficam como estão. O “Refazer só desta peça” devolve a mudança, enquanto nada novo mexer nela."</li>
                 <li><b>"Os nomes: "</b>"cada peça tem o nome em cima, e as de nome igual ganham um número. Com muita gente junta, parte dos nomes só aparece ao apontar a peça. O nome da escolhida tem a borda dourada. A peça que os jogadores não veem fica esmaecida, com o anel e o nome tracejados. O ponteiro sobre a peça mostra o rótulo inteiro."</li>
                 <li><b>"Completar já: "</b>"no painel “Ação”, faz a peça escolhida terminar agora a ação e o caminho dela, sem fechar o Tick. As outras peças não andam. A linha ao lado do botão diz o que ela completa."</li>
                 <li><b>"Portas: "</b>"clique na porta para abrir ou fechar. Com uma peça escolhida, quem abre é ela. Na luta, ela vai até a porta e gasta 2 Ticks. Fechar depressa, com Shift e clique (sem caminho começado) ou pelo botão ao lado da porta, gasta 1 Tick e faz barulho. Fora da luta ela age na hora, e precisa alcançar a porta. O botão “Porta pelo Mestre” abre ou fecha de qualquer lugar, na hora."</li>
@@ -208,6 +209,10 @@ fn ActionPanel(actions: Vec<String>) -> impl IntoView {
             <button type="button" class="btn" id=ids::ACT_GIVE_UP hidden>"Desistir da ação"</button>
             <button type="button" class="btn" id=ids::ACT_COMPLETE aria-describedby=ids::ACT_COMPLETE_TEXT hidden>"Completar já"</button>
             <p class="grid-fita-aviso" id=ids::ACT_COMPLETE_TEXT></p>
+            <button type="button" class="btn" id=ids::PIECE_UNDO aria-describedby=ids::PIECE_UNDO_TEXT hidden>"Desfazer só desta peça"</button>
+            <p class="grid-fita-aviso" id=ids::PIECE_UNDO_TEXT></p>
+            <button type="button" class="btn" id=ids::PIECE_REDO aria-describedby=ids::PIECE_REDO_TEXT hidden>"Refazer só desta peça"</button>
+            <p class="grid-fita-aviso" id=ids::PIECE_REDO_TEXT></p>
             <p class="muted">"O tabuleiro cuida só do tempo: em quem é o golpe, o acerto e o dano se resolvem na mesa. O grupo não vê a ação das suas peças, a não ser a do aliado com as intenções à mostra."</p>
         </section>
     }

@@ -547,7 +547,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await planned()).length !== 6) problem('a peça 1 perdeu a ação do formulário');
     if ((await sent()).length) problem('mexer no formulário mandou intenção');
     await enter('mesa-acao-mandar');
-    if ((await active()) !== 'mesa-acao-desistir') problem(`depois de declarar, o foco está em ${await active()}`);
+    if ((await active()) !== 'mesa-acao-peca') problem(`depois de declarar, o foco está em ${await active()}`);
+    // um segundo Enter não desfaz o que se acabou de declarar
+    const declared = (await sent()).length;
+    for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r' } : {}) });
+    await settle(page);
+    if ((await sent()).length !== declared) problem(`um Enter depois de declarar mandou ${JSON.stringify((await sent()).slice(declared))}`);
     const flags = { investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false };
     const same = async (want, why) => { const got = (await sent()).at(-1); if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`); };
     await same({ v: 1, tipo: 'declarar', peca: 1, acao: { regua: [2, 1, 3], tipo: 'ataque', ...flags } }, 'a declaração da arma');
@@ -1127,7 +1132,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!done?.preview.startsWith('Lobo completa já a ida até ')) problem(`a prévia do completar: ${JSON.stringify(done?.preview)}`);
     if (JSON.stringify(posOf(done, 4)) === JSON.stringify(done?.before.pecas.find((p) => p.id === 4).pos)) problem('a peça completada não saiu do lugar');
     if (!(await ev(page, "document.getElementById('mesa-acao-completar').hidden && !document.getElementById('mesa-acao-completar-previa').textContent"))) problem('depois de completar, a tela ainda oferece o botão');
-    await mestre.undo(page);
+    // a volta de uma peça só: a 4 volta ao lugar de antes do completar, e o refazer a devolve
+    const place4 = posOf(done, 4);
+    const start4 = done?.before.pecas.find((p) => p.id === 4).pos;
+    const lone = await mestre.undoPiece(page, 4);
+    is('desfazer só a peça', [last(lone)?.tipo, last(lone)?.peca, posOf(lone, 4), posOf(lone, 1)], ['desfazer_peca', 4, start4, posOf(done, 1)]);
+    if (!lone?.preview.startsWith('Só em Lobo, desfaz: ')) problem(`a prévia do desfazer de uma peça: ${JSON.stringify(lone?.preview)}`);
+    const again = await mestre.redoPiece(page, 4);
+    is('refazer só a peça', [last(again)?.tipo, posOf(again, 4)], ['refazer_peca', place4]);
+    if (!again?.preview.startsWith('Só em Lobo, refaz: ')) problem(`a prévia do refazer de uma peça: ${JSON.stringify(again?.preview)}`);
+    await mestre.undoPiece(page, 4);
     // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
     await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     const tick = await mestre.closeTick(page);
