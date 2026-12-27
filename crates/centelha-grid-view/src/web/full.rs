@@ -1,6 +1,6 @@
 //! O tabuleiro em tela cheia, nas três páginas: o bloco inteiro (`.grid-jogo`, o palco com os botões e as falas) cobre a
 //! janela pelo CSS (`data-cheia`), e a tela cheia do navegador entra por cima quando ele a tem. No iPhone ela só existe para
-//! vídeo, e o CSS faz tudo. O botão nasce aqui: sem este módulo ligado, ele não aparece.
+//! vídeo, e o CSS faz tudo. O botão vem desligado no HTML, e é este módulo que o liga.
 
 use std::cell::Cell;
 
@@ -10,10 +10,10 @@ use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{Document, Element, FocusOptions, HtmlElement};
 
 use super::{by_id, listen};
+use crate::ids;
 
 /// O bloco em tela cheia.
 const FULL: &str = "data-cheia";
-const ENTER: &str = "Tela cheia";
 const EXIT: &str = "Sair da tela cheia";
 
 thread_local! {
@@ -21,18 +21,14 @@ thread_local! {
     static SCROLL: Cell<f64> = const { Cell::new(0.0) };
 }
 
-/// Põe o botão no canto do palco `stage`.
+/// Liga o botão que vem desligado no palco `stage` da página.
 pub(super) fn mount(doc: &Document, stage: &str) {
-    let Some(stage) = by_id(doc, stage) else {
+    let Some(button) =
+        by_id(doc, stage).and_then(|s| s.query_selector(".grid-cheia").ok().flatten())
+    else {
         return;
     };
-    let Ok(button) = doc.create_element("button") else {
-        return;
-    };
-    let _ = button.set_attribute("type", "button");
-    button.set_class_name("btn grid-cheia");
-    button.set_text_content(Some(ENTER));
-    let _ = stage.append_child(&button);
+    let _ = button.remove_attribute("disabled");
     listen(button.as_ref(), "click", true, |_: web_sys::Event| {
         if let Some((doc, block)) = block() {
             if block.has_attribute(FULL) {
@@ -95,7 +91,7 @@ fn close() {
         return;
     }
     let _ = block.remove_attribute(FULL);
-    if let Some(button) = label(&block, ENTER) {
+    if let Some(button) = label(&block, ids::FULL_ENTER) {
         let still = FocusOptions::new();
         still.set_prevent_scroll(true);
         let _ = button.focus_with_options(&still);
