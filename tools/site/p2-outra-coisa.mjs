@@ -247,6 +247,8 @@ export async function checkMasterAsks({ page, kit, c, points, sent, problem }) {
   await click("document.getElementById('mesa-pedidos-ir')");
   if (!(await ev(page, "document.activeElement?.id === 'mesa-pedidos-titulo'"))) problem('o botão dos pedidos não levou à lista');
   await must('o título dos pedidos à vista', "(() => { const r = document.getElementById('mesa-pedidos-titulo').getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight / 2; })()");
+  // a página rola macio: no meio do caminho, o botão da tela cheia foge do clique
+  for (let y = null, k = 0; k < 40; k += 1) { const now = await ev(page, 'scrollY'); if (now === y) break; y = now; await sleep(120); }
   await shot('lista');
   // na tela cheia, o mesmo botão abre a gaveta na lista
   const enter = "document.querySelector('.grid-cheia')", full = "document.querySelector('.grid-jogo').hasAttribute('data-cheia')";
