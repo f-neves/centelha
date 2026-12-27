@@ -87,8 +87,11 @@ function wsRead(buf, onText, onClose, onPing) {
 /** Guarda os sockets que a página abre, para a prova os derrubar do lado de cá. */
 export const KEEP_SOCKETS = '(() => { window.p2Sockets = []; const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.p2Sockets.push(this); } }; })();';
 
-/** O erro que o navegador anota de cada pedido feito sem rede. */
-export const OFFLINE_ERROR = /ERR_INTERNET_DISCONNECTED/;
+/**
+ * O que o navegador anota nas quedas: o erro de cada pedido feito sem rede e o aviso do socket que ainda abria quando a rede
+ * voltou, que o canal larga de propósito para tentar de novo na hora.
+ */
+export const OFFLINE_ERROR = /ERR_INTERNET_DISCONNECTED|WebSocket is closed before the connection is established/;
 
 /**
  * As quedas de rede do ensaio em produção, medidas no navegador sem rede: 2 s e 10 s com o socket derrubado, e 10 s com ele

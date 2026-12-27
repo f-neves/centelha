@@ -556,6 +556,43 @@ fn the_chase_of_the_unseen_takes_one_step() {
     }
 }
 
+/// Esse passo é o da fase: na Recuperação de uma queda, nenhum, esteja a escondida onde estiver; e na dívida, na mesma.
+#[test]
+fn the_chase_of_the_unseen_keeps_to_the_phase() {
+    let ends = |x: i32, y: i32, fallen: bool| {
+        let mut f = Fight::new(&[(1, mine(100, 300)), (2, foe(x, y)), (3, mine(300, 300))]);
+        f.go(&Intent::Hide {
+            piece: 2,
+            mark: false,
+        });
+        f.order(1, follow(2));
+        if fallen {
+            f.go(&Intent::Fall { piece: 1, rest: 3 });
+        } else {
+            f.go(&Intent::Declare {
+                piece: 1,
+                action: action(1, 1, 1, ActionKind::Run),
+            });
+        }
+        let mut later = f.clone();
+        let before = f.view();
+        let events = f.go(&Intent::Complete { piece: 1 });
+        let tick = later.go(&Intent::CloseTick);
+        // nem esbarra em quem está encostado nela
+        assert_eq!(events.len(), tick.len());
+        assert_eq!(f.at(1), later.at(1));
+        assert!(!f.board.orders().contains(1));
+        (f.at(1), lot(&f, &before, &events), f.view())
+    };
+    let (a, b) = (ends(100, 700, true), ends(700, 300, true));
+    assert_eq!(a.0, p(100, 300));
+    assert_eq!(a, b);
+    for near in [350, 351, 352] {
+        assert_eq!(ends(100, near, true), a, "{near}");
+    }
+    assert_ne!(ends(100, 700, false).0, p(100, 300));
+}
+
 /// Quem não anda (o passo 0, da ordem ou da peça) fica, e a ordem acaba.
 #[test]
 fn the_still_piece_stays() {
@@ -723,6 +760,58 @@ fn the_debt_goes_and_the_fall_stays() {
     f.complete(1);
     assert_eq!(f.at(1), p(100, 500));
     assert_eq!(f.board.clock().phase(1), Some(TimingPhase::FallRest));
+}
+
+/// A peça `piece`, que já está ao alcance da porta `wall`, com a ordem de abri-la e só a dívida de um ataque que acabou.
+fn owing(f: &mut Fight, piece: u32, wall: usize) {
+    f.go(&Intent::Declare {
+        piece,
+        action: strike(),
+    });
+    // livre, ela começaria já a ação na porta: com o ataque em curso, a ordem espera
+    f.order(piece, using(wall, DoorUse::Open, &[]));
+    f.go(&Intent::CloseTick);
+    f.go(&Intent::CloseTick);
+    f.go(&Intent::OffBeat { piece, ticks: 4 });
+    while f.board.clock().phase(piece) != Some(TimingPhase::Debt) {
+        f.go(&Intent::CloseTick);
+    }
+    assert!(f.board.orders().contains(piece));
+    assert!(f.board.clock().action(piece).is_none());
+}
+
+/// A porta que muda pela ordem de usar não apaga a dívida de uma ação anterior, nem a comum nem a secreta. E, nos dois
+/// mundos em que a secreta desconhecida já estava ou não aberta, o tempo da peça e a vista são os mesmos.
+#[test]
+fn the_door_does_not_pay_an_old_debt() {
+    for wall in [1, 2] {
+        let play = |opened: bool| {
+            let y = if wall == 1 { 450 } else { 550 };
+            let mut f = Fight::new(&[(1, mine(100, 60)), (3, foe(560, y))]);
+            owing(&mut f, 3, wall);
+            if opened {
+                f.go(&Intent::Door {
+                    piece: None,
+                    wall,
+                    action: DoorAction::Open,
+                });
+            }
+            let (before, owed) = (f.view(), f.board.clock().debt(3));
+            assert!(owed > Some(0));
+            let events = f.go(&Intent::Complete { piece: 3 });
+            assert_eq!(completed(&events[0].kind).3.doors.is_empty(), opened);
+            assert_eq!(f.door(wall), Some(DoorState::Open));
+            assert_eq!(f.board.clock().debt(3), owed, "muro {wall}");
+            assert_eq!(f.board.clock().phase(3), Some(TimingPhase::Debt));
+            let time = f.board.clock().guard(3);
+            (lot(&f, &before, &events), f.view(), owed, time)
+        };
+        let (a, b) = (play(false), play(true));
+        if wall == 2 {
+            assert_eq!(a.0, None);
+            assert_eq!(a, b);
+        }
+    }
 }
 
 /// A ordem e a ação juntas, como na Investida: as duas acabam.
@@ -1313,9 +1402,16 @@ proptest! {
         fast.order(1, quick);
         let mut tick: Vec<EventKind> = fast.go(&Intent::CloseTick).into_iter().map(|e| e.kind).collect();
         let (a, b) = (now.at(1), fast.at(1));
-        // os mesmos esbarrões, no lugar em que ela parou
+        // cada esbarrão é no lugar em que ela parou na própria execução; e, tirado o lugar, os dois contam os mesmos
         kinds.remove(0);
         tick.remove(0);
+        for (all, end) in [(&kinds, a), (&tick, b)] {
+            for k in all {
+                if let EventKind::Bumped { piece, pos, .. } = k {
+                    prop_assert_eq!((*piece, *pos), (1, end));
+                }
+            }
+        }
         for k in kinds.iter_mut().chain(&mut tick) {
             if let EventKind::Bumped { pos, .. } = k {
                 *pos = a;
@@ -1340,11 +1436,40 @@ proptest! {
 const NEAR: i32 = 1;
 
 /// A porta que no segundo mundo já estava aberta, porque o Mestre a abriu fora da vista: a peça chega a ela e não gasta a
-/// ação. Só isso muda no que o grupo vê, e os Ticks contam o mesmo.
+/// ação. No que o grupo vê só muda o que o começo de uma ação muda no tempo da peça (o `agiu`, a Defesa de quem correu antes e
+/// a ação fora de hora usada), e os Ticks contam o mesmo.
 #[test]
 fn the_door_already_open_tells_the_same_as_the_ticks() {
-    let arrive = |opened: bool, ticks: bool| {
+    let fields = |v: &str| {
+        let time = v.find(r#""agiu":"#).unwrap_or_else(|| bad("agiu"));
+        let flag = |name: &str| v.contains(&format!(r#""{name}":true"#));
+        let guard = v[time..].contains(r#""defesa_ate_agir":-4"#);
+        (flag("agiu"), guard, flag("fora_de_hora_usada"))
+    };
+    let arrive = |opened: bool, ticks: bool, past: u8| {
         let mut f = Fight::new(&[(1, mine(300, 450))]);
+        if past > 0 {
+            let kind = if past == 1 {
+                ActionKind::Run
+            } else {
+                strike().kind
+            };
+            f.go(&Intent::Declare {
+                piece: 1,
+                action: action(1, 1, 2, kind),
+            });
+        }
+        if past == 1 {
+            f.complete(1);
+        }
+        if past == 2 {
+            f.go(&Intent::CloseTick);
+            f.go(&Intent::CloseTick);
+            f.go(&Intent::OffBeat { piece: 1, ticks: 1 });
+            while !f.free(1) {
+                f.go(&Intent::CloseTick);
+            }
+        }
         if opened {
             let (piece, wall, action) = (None, 6, DoorAction::Open);
             f.go(&Intent::Door {
@@ -1367,14 +1492,26 @@ fn the_door_already_open_tells_the_same_as_the_ticks() {
         }
         assert_eq!(f.door(6), Some(DoorState::Open));
         let after = wire::view_to_json(&f.view()).unwrap_or_else(|e| bad(&format!("{e}")));
-        let acted = after.contains(r#""agiu":true"#);
-        let rest = after.replace(r#""agiu":true"#, r#""agiu":false"#);
-        (before, acted, rest)
+        let rest = after
+            .replace(r#""agiu":true"#, r#""agiu":false"#)
+            .replace(r#""defesa_ate_agir":-4"#, r#""defesa_ate_agir":0"#)
+            .replace(
+                r#""fora_de_hora_usada":true"#,
+                r#""fora_de_hora_usada":false"#,
+            );
+        (before, fields(&after), rest)
     };
+    let still = [
+        (false, false, false),
+        (true, true, false),
+        (true, false, true),
+    ];
     for ticks in [false, true] {
-        let (a, b) = (arrive(false, ticks), arrive(true, ticks));
-        assert_eq!((a.1, b.1), (true, false), "{ticks}");
-        assert_eq!((&a.0, &a.2), (&b.0, &b.2), "{ticks}");
+        for (past, still) in (0..).zip(still) {
+            let (a, b) = (arrive(false, ticks, past), arrive(true, ticks, past));
+            assert_eq!((a.1, b.1), ((true, false, false), still), "{ticks} {past}");
+            assert_eq!((&a.0, &a.2), (&b.0, &b.2), "{ticks} {past}");
+        }
     }
 }
 
@@ -1429,9 +1566,53 @@ proptest! {
     #[test]
     fn completing_in_two_worlds(
         steps in prop::collection::vec((arb_pick(), arb_pick(), 0..12_u8, 1..4_usize), 1..16),
+        owed in prop::option::of((0..3_usize, any::<bool>())),
     ) {
         let m = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
         let (mut a, mut b) = worlds(&m);
+        // uma peça começa ao lado de uma porta, com a ordem de abri-la e só a dívida de um ataque que acabou
+        if let Some((k, again)) = owed {
+            let (id, x, y, wall) = [(1, 460, 450, 1), (4, 540, 550, 2), (4, 540, 450, 1)][k];
+            for w in [&mut a, &mut b] {
+                let order = using(wall, DoorUse::Open, &[]);
+                let first = [
+                    Intent::Reposition { piece: id, to: p(x, y) },
+                    Intent::Declare { piece: id, action: strike() },
+                    Intent::Order { piece: id, order },
+                    Intent::CloseTick,
+                    Intent::CloseTick,
+                    Intent::OffBeat { piece: id, ticks: 4 },
+                ];
+                while w.board.clock().phase(id) != Some(TimingPhase::Idle) {
+                    prop_assert!(w.act(&m, Role::Master, &Intent::CloseTick, false));
+                }
+                for it in &first {
+                    prop_assert!(w.act(&m, Role::Master, it, false), "{it:?}");
+                }
+                while w.board.clock().phase(id) != Some(TimingPhase::Debt) {
+                    prop_assert!(w.act(&m, Role::Master, &Intent::CloseTick, false));
+                }
+                let debt = w.board.clock().debt(id);
+                prop_assert!(debt > Some(0) && w.board.orders().contains(id));
+            }
+            prop_assert_eq!(&a.lots, &b.lots);
+            prop_assert_eq!(&a.view, &b.view);
+            let (mut x, mut y) = (a.clone(), b.clone());
+            for w in [&mut x, &mut y] {
+                let debt = w.board.clock().debt(id);
+                let done = w.act(&m, Role::Master, &Intent::Complete { piece: id }, false);
+                prop_assert!(done);
+                prop_assert_eq!(w.board.clock().debt(id), debt);
+            }
+            // a porta que se abriu pode dar vista a quem só o segundo mundo tem, como no contrato
+            if !y.view.pieces.iter().any(|q| q.piece > 10) {
+                prop_assert_eq!(&x.lots, &y.lots);
+                prop_assert_eq!(&x.view, &y.view);
+                if again {
+                    (a, b) = (x, y);
+                }
+            }
+        }
         for (shared, only, what, turns) in &steps {
             if what % 2 == 0 {
                 let mut only = *only;

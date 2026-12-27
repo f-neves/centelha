@@ -92,10 +92,40 @@ fn wall_box(b: &mut Bytes, w: &Wall, look: f32) {
     quad([b0, b1, b1 + up, b0 + up], side(ux, uz));
 }
 
+/// O código do material da moldura, depois dos de [`crate::doors::Look::code`].
+const LOOK_FRAME: f32 = 5.0;
+/// A grossura da moldura, em metros: a mesma do contorno da peça.
+const FRAME_M: f32 = 0.07;
+
+/// A moldura em volta da porta destacada: dois postes e duas travessas, mais grossos que ela, para aparecerem dos
+/// dois lados e de cima.
+fn frame(w: &Wall) -> [Wall; 4] {
+    let (dx, dz) = (w.b.0 - w.a.0, w.b.1 - w.a.1);
+    let len = crate::math::sqrt(dx * dx + dz * dz).max(1e-6);
+    let along = |at: f32| (w.a.0 + dx / len * at, w.a.1 + dz / len * at);
+    let part = |from: f32, to: f32, up: f32, height: f32| Wall {
+        a: along(from),
+        b: along(to),
+        base: w.base + up,
+        height,
+        thickness: w.thickness + 2.0 * FRAME_M,
+        ..*w
+    };
+    [
+        part(-FRAME_M, 0.0, 0.0, w.height + FRAME_M),
+        part(len, len + FRAME_M, 0.0, w.height + FRAME_M),
+        part(0.0, len, w.height, FRAME_M),
+        part(0.0, len, 0.0, FRAME_M),
+    ]
+}
+
 /// Os muros e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada. A porta, a janela e a
 /// porta secreta (no modo Mestre) levam o material próprio, e a porta aberta é a folha girada (G015).
+/// A porta destacada leva a moldura, 4 caixas a mais.
 pub fn walls(scene: &Scene) -> (Bytes, i32) {
-    let count = scene.walls.len() + scene.sides.len();
+    let frame = scene.framed().map(|w| frame(&w));
+    let frame = frame.iter().flatten();
+    let count = scene.walls.len() + scene.sides.len() + frame.clone().count();
     let mut b = Bytes::with_capacity(count * 30 * 16);
     for i in 0..scene.walls.len() {
         if let Some(w) = scene.drawn_wall(i) {
@@ -104,6 +134,9 @@ pub fn walls(scene: &Scene) -> (Bytes, i32) {
     }
     for w in &scene.sides {
         wall_box(&mut b, w, 0.0);
+    }
+    for w in frame {
+        wall_box(&mut b, w, LOOK_FRAME);
     }
     (b, (count * 30) as i32)
 }

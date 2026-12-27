@@ -2413,8 +2413,8 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
 /// Completa já o que a peça tem por fazer (só o Mestre). As outras ficam paradas, e o Tick não muda.
 ///
 /// - A ordem de movimento anda inteira de uma vez ([`resolve_whole`]), com os muros, as portas, o chão e as peças de
-///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo de um Tick,
-///   e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
+///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo que a
+///   fase dela tem neste Tick, e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
 /// - A ação em curso conta como feita, e a peça fica livre no Tick de agora (`Clock::finish`).
 /// - A porta, a da ação ou a da ordem de usar, muda já ([`used`]).
 ///
@@ -2442,6 +2442,7 @@ fn complete(
             let order = paced(board, piece, o);
             let unseen = |t| is_player(board, piece) && before(&BTreeSet::from([t])).is_empty();
             if target(o).is_some_and(unseen) {
+                let order = in_phase(board, piece, &order);
                 resolve_tick_full(&bodies, &BTreeMap::from([(piece, order)]), field)
             } else {
                 resolve_whole(&bodies, (piece, &order), field).ok_or(Refusal::TooLong)?
@@ -2535,8 +2536,9 @@ fn apply_completed(
     let (true, Some(marks), Some(doors)) = (fits, marks, doors) else {
         return false;
     };
-    board.clock.finish(piece);
-    // a ação na porta da ordem de usar começa e acaba já, e deixa no tempo da peça o que deixaria nos Ticks dela
+    board.clock.finish(piece, true);
+    // a ação na porta da ordem de usar começa e acaba já, e deixa no tempo da peça o que deixaria nos Ticks dela. A dívida
+    // que ainda há é de uma ação que já tinha acabado, e fica
     if let Some(&Order::Use { wall, what, .. }) = order
         && used.iter().any(|u| u.1 == wall)
         && !is_done(&board.doors, wall, what)
@@ -2547,7 +2549,7 @@ fn apply_completed(
         };
         let silent = board.doors.unknown(map, wall);
         board.clock.start(piece, action, silent);
-        board.clock.finish(piece);
+        board.clock.finish(piece, false);
     }
     if order.is_some() {
         board.orders.remove(piece);

@@ -364,6 +364,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         path: Vec::new(),
         selected,
         hovered: None,
+        lit: None,
         ground: Some(ground),
         doors: Some(Doors::new(map)),
     };
@@ -1352,6 +1353,56 @@ mod tests {
         }
         // a grade cruza os muros: a conta não é só de pares livres
         assert!(blocked > 1000, "{blocked}");
+    }
+
+    #[test]
+    fn the_frame_goes_around_the_lit_door_and_never_around_a_plain_wall() {
+        const BOX: usize = 30 * 16;
+        let mut s = scene(&arts(16)).expect("a sala abre");
+        let plain = crate::mesh::walls(&s).0.0;
+        let framed = |s: &mut Scene, lit: Option<usize>| {
+            s.lit = lit;
+            let (b, n) = crate::mesh::walls(s);
+            assert_eq!(b.len(), n as usize * 16);
+            b.0
+        };
+        // a moldura cresce para todos os lados da porta, também na folha aberta; o resto do desenho não muda
+        assert_eq!(s.look(DOOR), Look::DoorOpen);
+        for i in [DOOR, SECRET] {
+            let with = framed(&mut s, Some(i));
+            assert_eq!(with.len(), plain.len() + 4 * BOX, "o muro {i}");
+            assert_eq!(with[..plain.len()], plain[..]);
+            let at: Vec<[f32; 4]> = with[plain.len()..]
+                .as_chunks::<16>()
+                .0
+                .iter()
+                .map(|v| {
+                    std::array::from_fn(|k| {
+                        f32::from_le_bytes(v[k * 4..k * 4 + 4].try_into().expect("quatro bytes"))
+                    })
+                })
+                .collect();
+            assert!(at.iter().all(|v| v[3] >= 10.0 && v[3] < 12.0), "o material");
+            let w = s.drawn_wall(i).expect("o muro");
+            let span = |k: usize| {
+                at.iter()
+                    .fold((f32::MAX, f32::MIN), |m, v| (m.0.min(v[k]), m.1.max(v[k])))
+            };
+            let near = |a: f32, b: f32| (a - b).abs() < 1e-3;
+            for (k, a, b) in [(0, w.a.0, w.b.0), (2, w.a.1, w.b.1)] {
+                let (lo, hi) = span(k);
+                assert!(lo < a.min(b) - 0.06 && hi > a.max(b) + 0.06, "o lado {k}");
+            }
+            let (lo, hi) = span(1);
+            assert!(near(lo, w.base) && near(hi, w.base + w.height + 0.07));
+        }
+        // o muro comum, o que não existe e, para quem joga, a porta secreta escondida: nada
+        assert_eq!(framed(&mut s, Some(0)), plain);
+        assert_eq!(framed(&mut s, Some(999)), plain);
+        doors(&mut s).set_as_player(true);
+        let shown = framed(&mut s, None);
+        assert_eq!(framed(&mut s, Some(SECRET)), shown);
+        assert_ne!(framed(&mut s, Some(DOOR)), shown);
     }
 
     #[test]
