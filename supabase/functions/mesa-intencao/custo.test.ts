@@ -149,6 +149,10 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
     anexarPeca: () => Promise.reject(new Error("não")),
     carregarJogador: () => Promise.reject(new Error("não")),
     anexarDoJogador: () => Promise.reject(new Error("não")),
+    carregarPedir: () => Promise.reject(new Error("não")),
+    gravarPedido: () => Promise.reject(new Error("não")),
+    carregarConfirmar: () => Promise.reject(new Error("não")),
+    anexarDoPedido: () => Promise.reject(new Error("não")),
     historico: (_combate, desde) => {
       const base = p.bases?.find((b) => desde === null || b.seq === desde);
       if (base) return Promise.resolve({ base, eventos: p.depois.eventos.filter((e) => e.seq > base.seq), bases: p.bases!.map((b) => b.seq) });
