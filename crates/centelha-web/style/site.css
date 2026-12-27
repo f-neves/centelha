@@ -1337,6 +1337,11 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   h2.barh .deriv-toggle { float: right; font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: none; letter-spacing: 0; padding: .12rem .55rem; background: var(--accent-strong); color: var(--on-accent-strong); border: none; border-radius: var(--r-sm); cursor: pointer; }
   h2.barh .deriv-toggle:hover { filter: brightness(1.1); }
   #derived.collapsed .derv-extra { display: none; }
+  #cortejo:empty { display: none; }
+  .queda summary { cursor: pointer; padding: .2rem 0; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--accent-strong); text-transform: uppercase; }
+  .queda table { width: 100%; border-collapse: collapse; font-size: var(--fs-aux); }
+  .queda th, .queda td { padding: .12rem .4rem; text-align: left; border-bottom: 1px dotted var(--rule); }
+  .queda p { margin: .3rem 0 0; font-size: var(--fs-micro); }
   @media print { h2.barh .deriv-toggle { display: none !important; } #derived.collapsed .derv-extra { display: flex !important; } }
 
   /* Efeitos Especiais das Artes: lista abaixo das Artes, só o que o personagem alcança */

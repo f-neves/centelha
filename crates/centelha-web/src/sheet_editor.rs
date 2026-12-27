@@ -1343,6 +1343,29 @@ mod browser {
             if let Some(e) = self.el("derived") {
                 e.set_inner_html(&html);
             }
+            self.render_actions();
+        }
+
+        /// O bloco da queda e a linha do cortejo, embaixo dos Derivados. Sem a longevidade da Raça, não há linha.
+        fn render_actions(&self) {
+            let (t, sheet) = (self.tables.sheet_tables(), self.lit());
+            if let Some(e) = self.el("queda-corpo") {
+                e.set_inner_html(&crate::derived_calc::fall_html(
+                    &centelha_engine::sheet::sheet_fall(t, &sheet),
+                ));
+            }
+            let row = centelha_engine::sheet::courtship(t, &sheet).map_or_else(
+                String::new,
+                |c| {
+                    let (label, value, calc) = crate::derived_calc::courtship_row(&c);
+                    format!(
+                        "<span class=\"dl\">{label}</span><span class=\"dv\" data-calc=\"{calc}\">{value}</span>"
+                    )
+                },
+            );
+            if let Some(e) = self.el("cortejo") {
+                e.set_inner_html(&row);
+            }
         }
 
         /// `applyDerivCol`: os Derivados contraídos (`derivCol`, guardado na

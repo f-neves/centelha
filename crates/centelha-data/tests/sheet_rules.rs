@@ -66,6 +66,7 @@ fn the_lean_json_has_only_what_the_sheet_type_reads() {
     assert_eq!(
         top,
         [
+            "acoes",
             "aparencia",
             "arcano",
             "combate",
@@ -89,6 +90,8 @@ fn the_lean_json_has_only_what_the_sheet_type_reads() {
     arcane.sort();
     assert_eq!(arcane, ["fonteElemental", "improviso", "tetoNivelArte"]);
     assert_eq!(keys(&lean["arcano"]["improviso"]), ["custoPorNivel"]);
+    // das ações, o cortejo sem a nota nem os exemplos
+    assert_eq!(keys(&lean["acoes"]), ["longevidadeFirula"]);
     // nenhum `null` de campo que falta
     fn no_null(v: &Value) {
         match v {

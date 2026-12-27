@@ -52,6 +52,32 @@ pub struct SheetRules {
     /// o resto fica no [`ArcaneFull`] do [`Rules`].
     #[serde(rename = "arcano", default)]
     pub arcane: Option<ArcaneRules>,
+    /// `acoes`: só o que a ficha lê (o intervalo do cortejo).
+    #[serde(rename = "acoes", default)]
+    pub actions: Option<ActionRules>,
+}
+
+/// O que a ficha lê de `acoes`.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct ActionRules {
+    #[serde(rename = "longevidadeFirula")]
+    pub courtship: CourtshipRules,
+}
+
+/// `acoes.longevidadeFirula`: o intervalo do cortejo pela longevidade da Raça.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct CourtshipRules {
+    #[serde(rename = "intervaloBaseDias")]
+    pub base_days: f64,
+    #[serde(rename = "porFaixa")]
+    pub by_band: BTreeMap<String, CourtshipBand>,
+}
+
+/// Uma faixa de longevidade.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct CourtshipBand {
+    #[serde(rename = "multiplicador")]
+    pub multiplier: f64,
 }
 
 /// O subconjunto de `regras.json` lido hoje: o [`SheetRules`] (por `Deref`, de
@@ -1231,6 +1257,7 @@ impl From<SummaryRules> for SheetRules {
             strength: StrengthRules::default(),
             feat_scales: None,
             arcane: None,
+            actions: None,
         }
     }
 }

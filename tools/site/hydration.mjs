@@ -437,7 +437,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', ''], ['#grid-fita-grade', ''], ['#grid-fita-peca', ''], ['#grid-fita-ordem', '']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#cortejo', ''], ['#queda-corpo', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', ''], ['#grid-fita-grade', ''], ['#grid-fita-peca', ''], ['#grid-fita-ordem', '']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -2318,6 +2318,9 @@ async function checkSheetDots(page, read) {
   if ((await untilTrue(async () => (await val('centelha')) === 6)) === null) problems.push(late('ficha, o clique na última bolinha não levou a Centelha a 6'));
   await key(spark, 'ArrowRight', 39);
   if ((await val('centelha')) !== 6) problems.push(`ficha, Centelha no teto: ${await val('centelha')}`);
+  // A queda e o cortejo: o dado do Aterrissar, as sete alturas, e os dias que acompanham a Raça.
+  const actions = await page.eval("[document.querySelector('#queda-corpo .dv')?.textContent ?? '', document.querySelectorAll('#queda-corpo tbody tr').length, document.querySelector('#queda-corpo tbody tr:nth-child(3)')?.cells[1].textContent ?? '', document.querySelector('#queda-corpo p')?.textContent.includes('A Centelha tira 12 do dano.')]");
+  if (!/^\d+d6( [+−] \d+)?$/.test(actions[0]) || actions[1] !== 7 || actions[2] !== '10' || actions[3] !== true) problems.push(`ficha, a queda: ${JSON.stringify(actions)}`);
   // Os Derivados contraem e expandem. Como no site atual, isso não vai para
   // a ficha gravada (o `fichaParaGravar` tira o `derivCol`): ao abrir de
   // novo, voltam contraídos.
@@ -2335,6 +2338,11 @@ async function checkSheetDots(page, read) {
   // antes. Com a Centelha em 6, todo Atributo vai a 9.
   const race = await page.eval("document.getElementById('raca-sel').value");
   const setRace = (id) => page.eval(`(() => { const s = document.getElementById('raca-sel'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); return s.value; })()`);
+  await setRace('humano');
+  const court = () => page.eval("document.querySelector('#cortejo .dv')?.textContent ?? ''");
+  if ((await court()) !== '8 dias') problems.push(`ficha, o cortejo do humano: ${await court()}`);
+  await setRace('elfo');
+  if ((await court()) !== '32 dias') problems.push(`ficha, o cortejo do elfo: ${await court()}`);
   await setRace('humano');
   problems.push(...(await sheetAttrDots(page, 'trocada para humano')));
   await setRace(race);
