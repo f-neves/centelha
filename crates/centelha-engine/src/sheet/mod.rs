@@ -24,6 +24,7 @@ mod editor;
 mod equip;
 mod format;
 mod hands;
+mod limits;
 mod migrate;
 mod near_miss;
 mod normalize;
@@ -82,6 +83,7 @@ pub use hands::{
     DualAttack, DualAttackHand, dual_attack, dual_attack_from, dual_damage_text, piece_for,
     pool_text,
 };
+pub use limits::MasterLimits;
 pub use migrate::{WEAPON_RENAMES, migrate_weapon_refs};
 pub use near_miss::{
     ArmorNearMiss, AttackOutcome, Graze, NearMissAttacker, NearMissOutcome, NearMissTarget,

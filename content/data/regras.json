@@ -1003,7 +1003,7 @@
     "perfuracaoSoakNota": "A Absorção de Perfuração da armadura é baixa (arredonda p/ baixo): ao penetrar (gate aberto), a perfuração encontra pouca proteção. O Nível (R.Perf) é que mede a dificuldade de furar."
   },
   "combateTatico": {
-    "nota": "Modificadores situacionais aplicados ao valor PASSIVO da Defesa do alvo (+ = mais difícil de acertar, − = mais fácil). Cada ±1 ≈ ∓6% de chance perto do baseline (~42%).",
+    "nota": "Modificadores situacionais aplicados ao valor PASSIVO da Defesa do alvo (+ = mais difícil de acertar, − = mais fácil).",
     "bonusCap": 6,
     "penalidadeCap": null,
     "pisoDefesa": 0,

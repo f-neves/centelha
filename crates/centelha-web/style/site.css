@@ -1230,6 +1230,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .trow { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .12rem 0; }
   .trow .nm { font-size: var(--fs-aux); cursor: help; } .trow .nm:hover { text-decoration: underline dotted var(--accent-soft); }
   .trow .nm small { color: var(--ink-soft); font-size: var(--fs-micro); }
+  /* O que passa do limite que o Mestre pôs na criação: a linha marcada, e o motivo embaixo dela. */
+  .trow.passa-limite { flex-wrap: wrap; row-gap: 0; border-left: 3px solid var(--perigo); padding-left: .4rem; }
+  .limite-aviso { flex: 0 0 100%; color: var(--perigo); font-size: var(--fs-micro); line-height: 1.3; }
   /* Secundárias livres: o nome é digitado, então a linha vira campo. Sublinhado pontilhado
      em repouso para dizer "escreva aqui" sem pesar; o hover de .nm não vale, é campo e não
      traço. Ocupa a largura que sobra da linha, para nome longo não estourar as bolinhas. */
@@ -2042,6 +2045,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
     body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow {
       min-height: 1.5rem; height: 1.5rem; line-height: 1.5rem; padding: 0; }
     body.ficha-abas #power .trow:has(.dots[data-kind="centelha"]) { height: auto; }
+    body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow.passa-limite { height: auto; padding-left: .4rem; }
     body.ficha-abas :is(#attrs, #skills, #secondary) .hgrid { row-gap: 0; }
     body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow .specbtn {
       min-width: 24px; min-height: 24px; }        /* mínimo de alvo da WCAG 2.5.8 */
@@ -2584,10 +2588,12 @@ body.page-ficha #erro.erro { color: var(--perigo); }
   font-size: 4.6rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f);
   text-shadow: 0 1px 0 #fff, 0 2px 4px rgba(90, 60, 20, .25); user-select: none;
 }
+/* Os losangos têm o seu fundo, como o selo da Centelha: o dourado sozinho some na aquarela clara. As duas cores são
+   fixas nos três temas, porque a imagem embaixo é sempre clara. */
 .besta .arte-ameaca {
-  position: absolute; left: .55rem; bottom: .45rem; z-index: 2;
-  color: var(--gold); letter-spacing: .08em; font-size: var(--fs-h3);
-  text-shadow: 0 1px 2px rgba(0,0,0,.55); filter: drop-shadow(0 0 1px rgba(0,0,0,.4));
+  position: absolute; left: .5rem; bottom: .45rem; z-index: 2;
+  padding: .08rem .6rem; border-radius: 999px; letter-spacing: .08em; font-size: var(--fs-h3); line-height: 1.3;
+  color: #f0cf7a; background: #1a120a; box-shadow: 0 2px 5px rgba(0,0,0,.4);
 }
 .besta .arte-cent {
   position: absolute; left: .5rem; top: .5rem; z-index: 2;
@@ -3237,6 +3243,9 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .area-mesa .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); padding: .8rem .9rem; }
 .xp-caixa { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .xp-caixa input { width: 7rem; font: inherit; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; }
+.area-mesa .xp-caixa + .xp-caixa { margin-top: .6rem; }
+.xp-caixa label { font-size: var(--fs-rotulo); }
+.xp-caixa label input { width: 4.5rem; margin-left: .2rem; }
 .xp-caixa .nota-mini { flex-basis: 100%; margin: .2rem 0 0; }
 .area-mesa input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
@@ -3313,8 +3322,8 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
   border-bottom: 1px solid var(--panel-border); overflow: hidden; }
 .card-modal .arte img { width: 100%; height: 100%; object-fit: contain; padding: .5rem .6rem .2rem; mix-blend-mode: multiply; }
 .card-modal .capitular { font-size: 4.6rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); }
-.card-modal .arte-ameaca { position: absolute; left: .55rem; bottom: .45rem; color: var(--gold);
-  letter-spacing: .08em; font-size: var(--fs-h3); text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+.card-modal .arte-ameaca { position: absolute; left: .5rem; bottom: .45rem; padding: .08rem .6rem; border-radius: 999px;
+  letter-spacing: .08em; font-size: var(--fs-h3); line-height: 1.3; color: #f0cf7a; background: #1a120a; }
 .card-modal .arte-cent { position: absolute; left: .5rem; top: .5rem; font-family: 'Cinzel';
   font-size: var(--fs-aux); font-weight: 600; padding: .18rem .68rem; border-radius: 999px;
   color: #fff; background: color-mix(in srgb, var(--accent-strong) 90%, #000); }
@@ -3435,7 +3444,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .card-modal .arte { cursor: auto; }
 .card-modal .arte::after { content: none; }
 .card-modal .arte img { filter: none; transition: none; }
-.card-modal .arte-ameaca { z-index: auto; filter: none; }
+.card-modal .arte-ameaca { z-index: auto; box-shadow: none; }
 .card-modal .arte-cent { z-index: auto; letter-spacing: normal; box-shadow: none; }
 .card-modal .atr-nm { min-width: auto; }
 .card-modal .besta-elem { flex-direction: row; }

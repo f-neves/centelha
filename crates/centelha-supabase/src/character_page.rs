@@ -103,6 +103,9 @@ pub struct PageTable {
     /// O XP que o mestre deu a quem entra (`xp_inicial integer not null`).
     #[serde(rename = "xp_inicial", default)]
     pub starting_xp: Option<i64>,
+    /// Os limites que o Mestre pôs na criação. Nulo na mesa sem limite e no banco sem a coluna.
+    #[serde(rename = "limites_criacao", default)]
+    pub creation_limits: Value,
 }
 
 /// A linha de `personagem_xp` (`select('xp')`).
@@ -249,6 +252,8 @@ pub struct CharacterView {
     /// O XP que a ficha usa (`budgetValor`), ou nada fora de mesa. Com ele o XP vem do mestre e não se escolhe
     /// (`budgetLocked`, veja [`CharacterView::budget_locked`]).
     pub budget_value: Option<i64>,
+    /// Os limites que o Mestre pôs na criação, só quando há algum.
+    pub creation_limits: Option<Value>,
     pub texts: Texts,
     /// A ficha a carregar no painel (`null` quando está vazia).
     pub sheet: Option<Value>,
@@ -461,6 +466,10 @@ pub fn character_view(
         can_edit,
         xp_note,
         budget_value,
+        creation_limits: table
+            .map(|t| &t.creation_limits)
+            .filter(|v| v.as_object().is_some_and(|m| !m.is_empty()))
+            .cloned(),
         texts: Texts {
             description: text_or_empty(character.description.as_ref()),
             history: text_or_empty(character.history.as_ref()),

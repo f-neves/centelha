@@ -532,6 +532,16 @@ impl GroupPage for DomPage {
         self.set_record_strikes(record_strikes);
     }
 
+    fn show_limits(&self, values: &[String; 3]) {
+        use group::ids as g;
+        set_hidden(&self.doc, g::LIMITS_BOX, false);
+        for (id, text) in g::LIMIT_INPUTS.iter().zip(values) {
+            if let Some(i) = by_id::<HtmlInputElement>(&self.doc, id) {
+                i.set_value(text);
+            }
+        }
+    }
+
     fn set_record_strikes(&self, on: bool) {
         if let Some(i) = by_id::<HtmlInputElement>(&self.doc, group::ids::STRIKES_BOX) {
             i.set_checked(on);
@@ -761,6 +771,20 @@ fn wire_group<A: GroupApi + 'static>(
             .map(|i| i.value())
             .unwrap_or_default();
         r(group::GroupClick::SaveXp { raw });
+    });
+    let (r, d) = (run.clone(), doc.clone());
+    click(doc, group::ids::LIMITS_SAVE, move |_| {
+        // o campo numérico com texto que não é número entrega vazio: sem isto, ele apagaria o limite
+        let raw = group::ids::LIMIT_INPUTS.map(|id| {
+            by_id::<HtmlInputElement>(&d, id).map_or_else(String::new, |i| {
+                if i.validity().bad_input() {
+                    "?".to_owned()
+                } else {
+                    i.value()
+                }
+            })
+        });
+        r(group::GroupClick::SaveLimits { raw });
     });
     if let Some(boxed) = by_id::<HtmlInputElement>(doc, group::ids::STRIKES_BOX) {
         let b = boxed.clone();

@@ -31,7 +31,8 @@ use crate::config::Session;
 use crate::flow::SheetAction;
 use crate::group::{
     claim_sheet_mutation, create_slot_mutation, regenerate_slot_code_mutation,
-    release_sheet_mutation, set_record_strikes_mutation, set_starting_xp_mutation,
+    release_sheet_mutation, set_creation_limits_mutation, set_record_strikes_mutation,
+    set_starting_xp_mutation,
 };
 use crate::group_text::message;
 use crate::http::Transport;
@@ -56,6 +57,8 @@ pub struct GroupContext {
     pub record_strikes: bool,
     /// `ctx.mesa.xp_inicial`, do jeito que veio (o corte (c)).
     pub starting_xp: Value,
+    /// Os limites da criação; `None` no banco sem a coluna.
+    pub creation_limits: Option<Value>,
     /// O caminho base do site (`BASE_URL`), para o `u()` dos retratos que são do próprio site.
     pub base: String,
 }
@@ -1050,6 +1053,8 @@ pub enum GroupChange {
     /// `update mesas set xp_inicial where id` (o corte (c)): o valor já como a tela o calculou
     /// (`Math.max(0, +texto || 0)`).
     SetStartingXp { xp: f64 },
+    /// `update mesas set limites_criacao where id`: o objeto do banco, ou nulo.
+    SetCreationLimits { limits: Value },
     /// `update mesas set gravar_lances where id` (o corte (c)).
     SetRecordStrikes { on: bool },
 }
@@ -1061,6 +1066,8 @@ pub enum ChangeError {
     Db(String),
     /// O `delete` da ficha voltou zero linhas: a RLS não alcançou (antes da migração 13).
     DeleteRefused,
+    /// Os limites da criação voltaram zero linhas: quem pediu não é o Mestre.
+    LimitsRefused,
 }
 
 impl<T: Transport> Client<T> {
@@ -1122,6 +1129,20 @@ impl<T: Transport> Client<T> {
                 .await
                 .map(|_| ())
                 .map_err(db),
+            GroupChange::SetCreationLimits { limits } => {
+                let w = self
+                    .write(
+                        session,
+                        &set_creation_limits_mutation(&ctx.table_id, limits),
+                    )
+                    .await
+                    .map_err(db)?;
+                if w.data.as_array().is_some_and(|rows| !rows.is_empty()) {
+                    Ok(())
+                } else {
+                    Err(ChangeError::LimitsRefused)
+                }
+            }
             GroupChange::SetRecordStrikes { on } => self
                 .write(session, &set_record_strikes_mutation(&ctx.table_id, *on))
                 .await
@@ -1310,6 +1331,7 @@ mod tests {
             owner_id: json!("eu"),
             record_strikes: false,
             starting_xp: Value::Null,
+            creation_limits: None,
             base: "/".into(),
         };
         let cards = group_cards(&read, &HashMap::new(), &ctx);

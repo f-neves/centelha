@@ -44,6 +44,8 @@ export const MESA_ENTRIES = MESA_RELS.flatMap((rel) => [
 export const isMesaEntry = (rel, viewer) => MESA_RELS.includes(rel) && MESA_ENTRIES.some((e) => e.viewer === viewer);
 
 const MASTER_TABLE = 'p2-mesa-1';
+/** `mesas.limites_criacao`: `undefined` é o banco sem a coluna. */
+const LIMITS = { value: undefined, refuse: false };
 const PLAYER_TABLE = 'p2-mesa-2';
 
 /** As mesas da pessoa de mentira: uma em que ela é mestre, uma em que é jogadora. */
@@ -165,10 +167,15 @@ function addRoutes(fakeAuth) {
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && [MASTER_TABLE, PLAYER_TABLE].includes(eq(q?.id)), ({ entry, session }) => {
     if (!session) return denied;
     const t = tables(session.user)[eq(entry.query.id)];
-    return { json: t ? [t] : [] };
+    return { json: t ? [{ ...t, ...(LIMITS.value === undefined ? {} : { limites_criacao: LIMITS.value }) }] : [] };
   });
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/regenerar_codigo', ({ session }) => (session ? { json: 'NOVO42' } : denied));
-  fakeAuth.route('PATCH', (p) => p === '/rest/v1/mesas', ({ session }) => (session ? { status: 204 } : denied));
+  // os limites da criação pedem a linha de volta; com `LIMITS.refuse`, quem pede não é o Mestre: zero linhas, sem erro
+  fakeAuth.route('PATCH', (p) => p === '/rest/v1/mesas', ({ entry, session }) => {
+    if (!session) return denied;
+    if (!('limites_criacao' in JSON.parse(entry.body))) return { status: 204 };
+    return { json: LIMITS.refuse ? [] : [{ id: eq(entry.query.id) }] };
+  });
   fakeAuth.route('DELETE', (p) => p === '/rest/v1/mesa_membros', ({ session }) => (session ? { status: 204 } : denied));
   // os nomes dos jogadores (o `nomesDe`)
   fakeAuth.route('GET', (p) => p === '/rest/v1/profiles', ({ entry, session }) => {
@@ -578,6 +585,36 @@ export async function checkMesaPart(env, rel, ctx, viewer) {
     await ev(page, "document.getElementById('xp-inicial').value = '50'; document.getElementById('xp-salvar').click()");
     await page.waitFor("document.getElementById('xp-salvo').textContent === 'Salvo'", 8000).catch(() => problem('"Salvar" do XP não piscou "Salvo"'));
     if (JSON.stringify(tablePatches().slice(before2)) !== JSON.stringify([JSON.stringify({ xp_inicial: 50 })])) problem(`o XP inicial: ${JSON.stringify(tablePatches())}`);
+
+    // os limites da criação: sem a coluna, nada aparece; com ela, só o que está preenchido vai, em inteiros
+    if (!(await ev(page, "document.getElementById('limites-caixa').hidden"))) problem('sem a coluna no banco, os limites apareceram');
+    LIMITS.value = { atributo: 5 };
+    try {
+      await ev(page, 'location.reload()');
+      const fields = "['limite-atributo', 'limite-habilidade', 'limite-centelha'].map((id) => document.getElementById(id))";
+      await page.waitFor(`document.getElementById('limites-caixa')?.hidden === false && JSON.stringify(${fields}.map((i) => i.value)) === '["5","",""]'`, 15000).catch(() => problem('os limites da mesa não apareceram'));
+      const saveLimits = async (values, refuse = false) => {
+        LIMITS.refuse = refuse;
+        const from = tablePatches().length;
+        await ev(page, `(() => { document.getElementById('limites-salvo').textContent = ''; const v = ${JSON.stringify(values)}; ${fields}.forEach((i, k) => { i.value = v[k]; }); document.getElementById('limites-salvar').click(); })()`);
+        return () => tablePatches().slice(from);
+      };
+      for (const [values, want] of [[['4', '', '0'], { atributo: 4, centelha: 0 }], [['', '', ''], null]]) {
+        const sent = await saveLimits(values);
+        await page.waitFor("document.getElementById('limites-salvo').textContent === 'Salvo'", 8000).catch(() => problem('"Salvar" dos limites não piscou "Salvo"'));
+        if (JSON.stringify(sent()) !== JSON.stringify([JSON.stringify({ limites_criacao: want })])) problem(`os limites ${JSON.stringify(values)}: ${JSON.stringify(sent())}`);
+      }
+      for (const [values, refuse, text, writes] of [[['13', '', ''], false, 'de 0 a 12', 0], [['4', '', ''], true, 'só o Mestre desta mesa', 1]]) {
+        const sent = await saveLimits(values, refuse);
+        if (!(await dialogOpen(page))) problem(`os limites ${JSON.stringify(values)} não disseram nada`);
+        const why = await ev(page, "document.querySelector('dialog.ui-dlg[open] .ui-dlg-msg')?.textContent ?? ''");
+        if (!why.includes(text) || sent().length !== writes || (await ev(page, "document.getElementById('limites-salvo').textContent"))) problem(`os limites recusados: ${JSON.stringify([why, sent()])}`);
+        await press(page, 'dialog.ui-dlg[open] .ui-dlg-ok');
+      }
+    } finally {
+      LIMITS.value = undefined;
+      LIMITS.refuse = false;
+    }
 
     // a ordem das fichas: a do pacote da conta contra a fórmula do site rodando neste navegador (grupo.astro:286)
     ORDER.on = true;
