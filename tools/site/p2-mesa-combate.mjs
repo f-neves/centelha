@@ -1068,6 +1068,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     is('entrar na luta', last(fight)?.rolagens.map((l) => l.peca), [1, 4, 5, 6]);
     // uma ordem com ponto de passagem, os Ticks e o desfazer
     for (let i = 0; i < 6 && (await mestre.state(page)).pecas.some((p) => !p.naLuta && p.id === 4); i += 1) await mestre.closeTick(page);
+    // a peça do Mestre vai atrás de outra, e volta a ser a escolhida
+    const chased = await mestre.follow(page, 4, 1);
+    is('seguir', [last(chased)?.peca, last(chased)?.ordem.tipo, last(chased)?.ordem.alvo, chased?.after.escolhida], [4, 'seguir', 1, 4]);
+    const met = await mestre.approach(page, 4, 1);
+    is('ir ao encontro', [last(met)?.peca, last(met)?.ordem.tipo, last(met)?.ordem.alvo, met?.after.escolhida], [4, 'encontro', 1, 4]);
+    if (!(await ev(page, "document.getElementById('mesa-perseguir').hidden"))) problem('os botões de perseguir ficaram depois da ordem');
     // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
     await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     const tick = await mestre.closeTick(page);
@@ -1396,6 +1402,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'rascunho da 7');
     await back(page);
     if (!(await choose(page, 3))) return '';
+    await noteIs(page, 'outra peça, com o painel fechado e sem o recado da 7', { aberto: false, expandido: 'false', estado: '' });
+    await press(page, 'mesa-anotar');
     await noteIs(page, 'a peça 3', { titulo: 'Anotação da peça 3 (só você lê)', texto: '', botao: 'Nome e anotação', apagar: false });
     await typeNote(page, 'da 3');
     await press(page, 'mesa-anotacao-gravar');
@@ -1407,6 +1415,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'apagada', { estado: 'A peça 3: anotação apagada.', texto: '', botao: 'Nome e anotação', apagar: false });
     await back(page);
     if (!(await choose(page, 7))) return '';
+    await press(page, 'mesa-anotar');
     await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (tem)', gravar: true });
     await typeNote(page, seven);
     await noteIs(page, 'o texto gravado de novo no campo', { gravar: false });
@@ -1857,6 +1866,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Corvo (Ana).') problem(`o rótulo da peça da Ana com nome: ${JSON.stringify(await labelOf(page))}`);
     await back(page);
     if (!(await choose(page, 3))) return '';
+    await press(page, 'mesa-anotar');
     await nameIs(page, 'a peça do Mestre', { linha: true, nome: '', gravar: false });
     await typeName(page, '  Capitão  ');
     await nameIs(page, 'o nome escrito', { gravar: true });
@@ -1871,6 +1881,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o rascunho não passa para outra peça
     await back(page);
     if (!(await choose(page, 1)) || !(await choose(page, 3))) return '';
+    await press(page, 'mesa-anotar');
     await nameIs(page, 'de volta à peça 3', { nome: 'Capitão', gravar: false });
     await typeName(page, '');
     await press(page, 'mesa-nome-gravar');
@@ -2346,6 +2357,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Nome e anotação (tem)' });
     await back(page);
     if (!(await choose(page, 7))) return '';
+    await press(page, 'mesa-anotar');
     // o texto tem marcação de propósito: no pacote publicado ele também entra como texto, nunca como HTML
     const text = `${CANARY}: ataca <b>"quem"</b> encostar <img src=x onerror="window.__injetado=1">\nação`;
     const noHtml = async (tab, why) => { if (await ev(tab, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem(`${why}: a anotação virou HTML`); };

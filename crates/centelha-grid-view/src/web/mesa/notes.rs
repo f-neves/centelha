@@ -95,6 +95,12 @@ impl Notes {
         }
     }
 
+    /// Outra peça vai ser a escolhida: o painel fecha, e o recado da de antes não fica para ela.
+    pub(super) fn leave(&mut self) {
+        self.open = false;
+        self.status.clear();
+    }
+
     /// O encerramento mudou: a frase que dizia que nada se grava já não vale, ou ainda não foi dita.
     pub(super) fn reopened(&mut self) {
         if self.status == super::CLOSED {
@@ -212,8 +218,19 @@ impl Mesa {
     }
 
     fn answered(&mut self, what: Aside, got: Result<String, String>, turn: u32) {
+        let about = match what {
+            Aside::Note(piece, _) | Aside::Name(piece, _) => Some(piece),
+            _ => None,
+        };
         // a leitura que saiu antes de uma gravação pode trazer o texto velho
         let old = self.notes.turn != turn || self.notes.saving;
+        // com o painel já em outra peça, a recusa vai ao registro
+        if let (Some(id), Err(why)) = (about, &got)
+            && self.stage.selected_id() != Some(id)
+        {
+            let text = self.not_written(id, why);
+            self.say(text);
+        }
         match what {
             Aside::Note(piece, text) => self.wrote(piece, &text, got.err()),
             Aside::End(end) => self.ended(end, got.err()),
@@ -261,6 +278,10 @@ impl Mesa {
                     self.notes.book.read(list);
                 }
             }
+        }
+        if about.is_some_and(|id| self.stage.selected_id() != Some(id)) {
+            self.notes.status.clear();
+            self.refresh_log();
         }
         self.refresh_note();
     }

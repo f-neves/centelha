@@ -475,6 +475,18 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     return r && { ...r, preview };
   };
 
+  /** A peça do Mestre `id` segue a `target`, ou vai ao encontro dela: o clique na outra traz os botões. Só na luta. */
+  const chase = async (page, what, id, target, ms) => {
+    if (!(await choose(page, id))) return null;
+    const at = await reachPiece(page, target);
+    if (!at) return null;
+    await tap(page, at);
+    if ((await state(page)).escolhida !== target || !(await until(page, `!${byId(what)}.hidden && !${byId('mesa-perseguir')}.hidden`, 3000))) { problem(`${what}: a peça ${target} não virou alvo da ${id}`); return null; }
+    return button(page, what, `${what} a peça ${target} com a ${id}`, ms);
+  };
+  const follow = (page, id, target, { ms } = {}) => chase(page, 'mesa-seguir', id, target, ms);
+  const approach = (page, id, target, { ms } = {}) => chase(page, 'mesa-encontro', id, target, ms);
+
   /** Grava a anotação da peça; o texto vazio a apaga. Devolve `{ saved, status }`, com a frase do painel; `null` se não chegou a gravar. */
   const note = async (page, id, words, { ms = 10000 } = {}) => {
     if (!(await choose(page, id))) return null;
@@ -512,7 +524,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
   const end = (page, { ms } = {}) => closing(page, true, ms);
   const reopen = (page, { ms } = {}) => closing(page, false, ms);
 
-  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, note, end, reopen };
+  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, follow, approach, note, end, reopen };
 }
 
 /** Os gestos de quem joga, em `mesa/jogador/`. */

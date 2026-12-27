@@ -181,6 +181,27 @@ fn GridFita(actions: Vec<String>) -> impl IntoView {
     }
 }
 
+/// O que cada letra da fita quer dizer, nas duas telas do combate.
+#[component]
+pub(super) fn FitaLetters() -> impl IntoView {
+    view! {
+        <p class="muted fita-letras">
+            <span><span class="fita-chip fita-preparo">"P"</span>" Preparo"</span>
+            <span><span class="fita-chip fita-golpe">"G"</span>" Golpe"</span>
+            <span><span class="fita-chip fita-golpe">"T"</span>" Tick da Ação, na porta"</span>
+            <span><span class="fita-chip fita-recuperacao">"R"</span>" Recuperação"</span>
+            <span><span class="fita-chip fita-divida">"D"</span>" Dívida"</span>
+            <span><span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda"</span>
+            <span><span class="fita-chip fita-arranque">"A"</span>" Arranque"</span>
+            <span><span class="fita-chip fita-corrida">"C"</span>" Corrida"</span>
+            <span><span class="fita-chip fita-salto">"S"</span>" Salto"</span>
+            <span><span class="fita-chip fita-entrada">"F"</span>" fora da luta"</span>
+            <span>"vazia: livre"</span>
+            <span>"−1, −2: o contrapé do Tick, em dados"</span>
+        </p>
+    }
+}
+
 /// A legenda da fita, abaixo da tabela.
 #[component]
 fn FitaLegenda() -> impl IntoView {

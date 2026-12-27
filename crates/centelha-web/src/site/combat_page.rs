@@ -144,6 +144,7 @@ fn HowToUse() -> impl IntoView {
             <ul>
                 <li><b>"Escolher uma peça: "</b>"clique nela. Para soltar, aperte Esc, clique com o botão da direita, clique fora do tabuleiro ou use o botão “Soltar a peça”."</li>
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
+                <li><b>"Perseguir: "</b>"na luta, com uma peça sua escolhida, clique em outra. Ela passa a ser a escolhida, e dois botões sobre o tabuleiro mandam a de antes segui-la ou ir ao encontro dela."</li>
                 <li><b>"Escolher por onde a peça passa: "</b>"Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
                 <li><b>"A ordem continua: "</b>"se a peça não chegou, ela segue no Tick seguinte, até chegar, parar ou receber outra ordem. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
@@ -340,6 +341,10 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
             <div class="grid-palco" id=ids::STAGE>
                 <canvas id=ids::CANVAS class="grid-tela" tabindex="0" role="application" aria-label="O tabuleiro do combate, desenhado em 3D"></canvas>
                 <p class="mesa-livre-selo" id=ids::FREE_NOTE role="status"></p>
+                <div class="mesa-perseguir" id=ids::CHASE role="group" aria-label="A peça de antes e a escolhida" hidden>
+                    <button type="button" class="btn" id=ids::FOLLOW title="Vai para onde o alvo está e para ao encostar" hidden></button>
+                    <button type="button" class="btn" id=ids::APPROACH title="Vai até a distância de combate do alvo" hidden></button>
+                </div>
                 <p class="mesa-aviso" id=ids::CLOSED role="status" hidden>"Este combate está encerrado. Dá para olhar, mas nada se grava nele."</p>
                 <div class="grid-rotulos" aria-hidden="true">
                     <span class="grid-rotulo" id=ids::LABELS[0] hidden></span>
@@ -362,6 +367,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
         <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
             <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
             <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
+            <FitaLetters/>
             <div class="fita-rolagem" id=ids::FITA></div>
             <h3>"Iniciativa"</h3>
             <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande. O botão de rolar soma o dado aos números da ficha ou do bestiário, só em quem está em branco."</p>

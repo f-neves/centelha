@@ -20,7 +20,7 @@ mod look;
 mod since;
 mod trail;
 
-pub use act::Aim;
+pub use crate::orders::Aim;
 pub use keep::{Ask, BatchText, Draw, Keeper, MapText, Need, News, Page};
 pub use since::STOPPED;
 pub use trail::Trail;
