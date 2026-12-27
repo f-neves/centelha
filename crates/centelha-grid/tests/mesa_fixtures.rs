@@ -24,7 +24,7 @@ use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::{Timing, TimingPhase};
+use centelha_grid::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use serde_json::Value;
 
@@ -2163,78 +2163,48 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
-/// O pedido "Outra coisa…" no estado do passo 4, pela chamada `pedido_jogador`: o que vale, e as recusas. O `aceite` é a
-/// ação que o Mestre declara quando aceita, pela chamada `intencao`, no passo 14, com a peça na luta.
-fn requests(s: &Scene) -> BTreeMap<String, String> {
-    let base = &s.snapshots[4];
-    let number = |id| json(&wire::audience_number(KEY, "jogadores", id))["numero"].to_string();
-    let ask =
-        |piece: &str, at: &str| format!(r#"{{"v":1,"tipo":"pedido","peca":{piece},"ponto":{at}}}"#);
-    let (mine, hidden) = (number(1), number(999));
-    let good = ask(&mine, "[200,300]");
-    let long = format!(
-        "{good}{}",
-        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES + 1 - good.len())
-    );
-    let mut files = BTreeMap::new();
-    for (case, role, text, code) in [
-        ("vale", "jogador:7", good.clone(), None),
-        ("na-borda", "jogador:7", ask(&mine, "[0,0]"), None),
-        (
-            "peca-nenhuma",
-            "jogador:7",
-            ask(&hidden, "[200,300]"),
-            Some("nao_e_sua"),
-        ),
-        (
-            "peca-de-outro",
-            "jogador:8",
-            good.clone(),
-            Some("nao_e_sua"),
-        ),
-        (
-            "fora-do-mapa",
-            "jogador:7",
-            ask(&mine, "[200,-1]"),
-            Some("fora_do_mapa"),
-        ),
-        (
-            "campo-a-mais",
-            "jogador:7",
-            good.replace(r#""ponto""#, r#""alvo":3,"ponto""#),
-            Some("json_invalido"),
-        ),
-        ("acima-do-teto", "jogador:7", long, Some("intencao_grande")),
-        ("papel-do-mestre", "mestre", good, Some("nao_e_jogador")),
-    ] {
-        let reply = wire::player_request(base, &s.map_json, role, &text, KEY);
-        assert_eq!(json(&reply)["recusa"].as_str(), code, "{case}: {reply}");
-        let text = serde_json::to_string(&text).unwrap_or_else(|e| bad(&format!("{e}")));
-        files.insert(
-            format!("pedido/{case}.json"),
-            format!(
-                r#"{{"chamada":"pedido_jogador","instantaneo_passo":4,"papel":"{role}","chave":"{KEY}","pedido_texto":{text},"resposta":{reply}}}"#
-            ),
-        );
-    }
+/// O Mestre declara a outra ação da peça 1, pela chamada `intencao`: a que vale, e as recusas da régua (com dois Ticks de Ação,
+/// sem Preparo, comprida demais) e do momento (a peça fora da luta e a que não existe).
+fn others(s: &Scene) -> BTreeMap<String, String> {
     let flags = r#""investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false"#;
-    for (case, ruler, code) in [
-        ("aceite", "[2,1,1]", None),
+    let ask = |piece: u32, ruler: &str| {
+        format!(
+            r#"{{"v":1,"tipo":"declarar","peca":{piece},"acao":{{"regua":{ruler},"tipo":"outra",{flags}}}}}"#
+        )
+    };
+    let bad_ruler = Some("json_invalido");
+    let longest = format!("[1,1,{}]", MAX_CYCLE_TICKS - 2);
+    let longer = format!("[1,1,{}]", MAX_CYCLE_TICKS - 1);
+    let mut files = BTreeMap::new();
+    for (case, step, piece, ruler, code) in [
+        ("vale", 14, 1, "[2,1,1]", None),
+        ("a-mais-curta", 14, 1, "[1,1,0]", None),
+        ("a-mais-longa", 14, 1, longest.as_str(), None),
+        ("longa-demais", 14, 1, longer.as_str(), bad_ruler),
+        ("sem-preparo", 14, 1, "[0,1,1]", bad_ruler),
+        ("dois-ticks-de-acao", 14, 1, "[2,2,1]", bad_ruler),
         (
-            "aceite-com-dois-ticks-de-acao",
-            "[2,2,1]",
-            Some("json_invalido"),
+            "fora-da-luta",
+            4,
+            1,
+            "[2,1,1]",
+            Some("relogio_fora_do_relogio"),
+        ),
+        (
+            "peca-que-nao-existe",
+            14,
+            999,
+            "[2,1,1]",
+            Some("peca_desconhecida"),
         ),
     ] {
-        let intent = format!(
-            r#"{{"v":1,"tipo":"declarar","peca":1,"acao":{{"regua":{ruler},"tipo":"outra",{flags}}}}}"#
-        );
-        let reply = wire::intent(&s.snapshots[14], &s.map_json, "mestre", &intent);
+        let intent = ask(piece, ruler);
+        let reply = wire::intent(&s.snapshots[step], &s.map_json, "mestre", &intent);
         assert_eq!(json(&reply)["recusa"].as_str(), code, "{case}: {reply}");
         files.insert(
-            format!("pedido/{case}.json"),
+            format!("outra/{case}.json"),
             format!(
-                r#"{{"chamada":"intencao","instantaneo_passo":14,"papel":"mestre","intencao":{intent},"resposta":{reply}}}"#
+                r#"{{"chamada":"intencao","instantaneo_passo":{step},"papel":"mestre","intencao":{intent},"resposta":{reply}}}"#
             ),
         );
     }
@@ -2459,7 +2429,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(numbers(&s));
     files.extend(previews(&s));
     files.extend(players(&s));
-    files.extend(requests(&s));
+    files.extend(others(&s));
     files.extend(players_maps(&s));
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));
