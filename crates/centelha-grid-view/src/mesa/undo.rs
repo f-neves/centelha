@@ -266,9 +266,9 @@ fn restored(events: &[Event]) -> Vec<u64> {
     events.iter().map_while(seq).collect()
 }
 
-/// ", com os 5 esbarrões dele." Só são "dele" os do próprio Tick. Sem nenhum, só o ponto.
+/// ", com os 5 esbarrões dele." Só são "dele" os do próprio Tick, ou do próprio completar. Sem nenhum, só o ponto.
 fn with_bumps(b: Block, t: &Table) -> String {
-    let own = b.own && t.tick_number(b.cause).is_some();
+    let own = b.own && (t.tick_number(b.cause).is_some() || t.completes(b.cause));
     match (b.bumps, own) {
         (0, _) => ".".to_owned(),
         (1, true) => ", com o esbarrão dele.".to_owned(),

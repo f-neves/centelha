@@ -511,6 +511,7 @@ fn the_refusal_codes() {
         Refusal::UndoUndo,
         Refusal::NothingToRedo,
         Refusal::NotLastUndone,
+        Refusal::NothingToComplete,
     ];
     for ph in phases {
         all.extend(
