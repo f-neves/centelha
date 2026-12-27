@@ -106,12 +106,12 @@ pub use reward::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use reward::{load_income, load_reward_params};
-#[cfg(not(target_arch = "wasm32"))]
-pub use rules::load_rules;
 pub use rules::{
     Rules, SheetRules, StrainRules, SummaryDerived, SummaryRules, parse_rules, parse_sheet_rules,
     parse_summary_rules,
 };
+#[cfg(not(target_arch = "wasm32"))]
+pub use rules::{load_rules, load_strain};
 #[cfg(not(target_arch = "wasm32"))]
 pub use rules::{sheet_rules_json, summary_rules_json};
 #[cfg(not(target_arch = "wasm32"))]

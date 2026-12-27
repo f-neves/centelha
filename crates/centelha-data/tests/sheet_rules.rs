@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use centelha_data::{load_rules, parse_rules, parse_sheet_rules, sheet_rules_json};
+use centelha_data::{load_rules, load_strain, parse_rules, parse_sheet_rules, sheet_rules_json};
 use serde_json::{Value, json};
 
 fn text() -> String {
@@ -142,7 +142,7 @@ fn a_wrong_type_in_a_field_the_sheet_reads_is_still_an_error_with_the_path() {
 
 #[test]
 fn the_strain_numbers_are_the_ones_of_the_chapter() {
-    let rules = parse_rules(&text()).unwrap().strain;
+    let rules = load_strain(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")).unwrap();
     let chapter = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/chapters/acoes-resistir.md"),
     )

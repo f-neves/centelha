@@ -101,11 +101,10 @@ pub struct Rules {
     pub spark_scale: Vec<ScaleStep>,
     /// `escalaVontade`: os degraus da Força de Vontade.
     pub willpower_scale: Vec<ScaleStep>,
-    /// `acoes.desgaste`: o teto e o que cada degrau tira.
-    pub strain: StrainRules,
 }
 
-/// `acoes.desgaste`: até onde os degraus somam e quantos dados cada um tira das jogadas.
+/// `acoes.desgaste`: até onde os degraus somam e quantos dados cada um tira das jogadas. Só o gerador do site o lê
+/// ([`load_strain`]): fica fora do [`Rules`], que o editor de criaturas abre do JSON enxuto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub struct StrainRules {
     #[serde(rename = "teto")]
@@ -143,14 +142,6 @@ struct RulesExtra {
     spark_scale: Vec<ScaleStep>,
     #[serde(rename = "escalaVontade", default)]
     willpower_scale: Vec<ScaleStep>,
-    #[serde(rename = "acoes")]
-    actions: ExtraActions,
-}
-
-#[derive(Deserialize)]
-struct ExtraActions {
-    #[serde(rename = "desgaste")]
-    strain: StrainRules,
 }
 
 #[derive(Deserialize)]
@@ -1135,7 +1126,6 @@ pub fn parse_rules(json: &str) -> Result<Rules, DataError> {
         arcane_full: extra.arcane,
         spark_scale: extra.spark_scale,
         willpower_scale: extra.willpower_scale,
-        strain: extra.actions.strain,
     };
     check_sheet_rules(&rules.sheet)?;
     let check = check_fn;
@@ -1328,6 +1318,24 @@ pub fn summary_rules_json(sheet: &SheetRules) -> Result<String, serde_json::Erro
     let mut v = serde_json::to_value(SummaryRules::from(sheet))?;
     strip(&mut v);
     Ok(v.to_string())
+}
+
+/// Lê `acoes.desgaste` de `<content_dir>/data/regras.json`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_strain(content_dir: &std::path::Path) -> Result<StrainRules, DataError> {
+    #[derive(Deserialize)]
+    struct File {
+        #[serde(rename = "acoes")]
+        actions: Actions,
+    }
+    #[derive(Deserialize)]
+    struct Actions {
+        #[serde(rename = "desgaste")]
+        strain: StrainRules,
+    }
+    let (name, text) = crate::json::read_data_file(content_dir, "regras.json")?;
+    let file: File = crate::json::parse(&text).map_err(|e| e.in_file(name))?;
+    Ok(file.actions.strain)
 }
 
 /// Lê `<content_dir>/data/regras.json` (só no nativo).

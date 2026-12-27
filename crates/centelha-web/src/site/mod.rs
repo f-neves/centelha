@@ -397,7 +397,7 @@ impl Site {
             techniques: techniques::load(content_dir, &rules)?,
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
-            strain: rules.strain,
+            strain: centelha_data::load_strain(content_dir)?,
             paths,
             bestiary,
             armorium,
