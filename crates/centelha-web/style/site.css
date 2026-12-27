@@ -2588,10 +2588,12 @@ body.page-ficha #erro.erro { color: var(--perigo); }
   font-size: 4.6rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f);
   text-shadow: 0 1px 0 #fff, 0 2px 4px rgba(90, 60, 20, .25); user-select: none;
 }
+/* Os losangos têm o seu fundo, como o selo da Centelha: o dourado sozinho some na aquarela clara. As duas cores são
+   fixas nos três temas, porque a imagem embaixo é sempre clara. */
 .besta .arte-ameaca {
-  position: absolute; left: .55rem; bottom: .45rem; z-index: 2;
-  color: var(--gold); letter-spacing: .08em; font-size: var(--fs-h3);
-  text-shadow: 0 1px 2px rgba(0,0,0,.55); filter: drop-shadow(0 0 1px rgba(0,0,0,.4));
+  position: absolute; left: .5rem; bottom: .45rem; z-index: 2;
+  padding: .08rem .6rem; border-radius: 999px; letter-spacing: .08em; font-size: var(--fs-h3); line-height: 1.3;
+  color: #f0cf7a; background: #1a120a; box-shadow: 0 2px 5px rgba(0,0,0,.4);
 }
 .besta .arte-cent {
   position: absolute; left: .5rem; top: .5rem; z-index: 2;
@@ -3320,8 +3322,8 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
   border-bottom: 1px solid var(--panel-border); overflow: hidden; }
 .card-modal .arte img { width: 100%; height: 100%; object-fit: contain; padding: .5rem .6rem .2rem; mix-blend-mode: multiply; }
 .card-modal .capitular { font-size: 4.6rem; line-height: 1; color: color-mix(in srgb, var(--accent) 62%, #8a6a2f); }
-.card-modal .arte-ameaca { position: absolute; left: .55rem; bottom: .45rem; color: var(--gold);
-  letter-spacing: .08em; font-size: var(--fs-h3); text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+.card-modal .arte-ameaca { position: absolute; left: .5rem; bottom: .45rem; padding: .08rem .6rem; border-radius: 999px;
+  letter-spacing: .08em; font-size: var(--fs-h3); line-height: 1.3; color: #f0cf7a; background: #1a120a; }
 .card-modal .arte-cent { position: absolute; left: .5rem; top: .5rem; font-family: 'Cinzel';
   font-size: var(--fs-aux); font-weight: 600; padding: .18rem .68rem; border-radius: 999px;
   color: #fff; background: color-mix(in srgb, var(--accent-strong) 90%, #000); }
@@ -3442,7 +3444,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .card-modal .arte { cursor: auto; }
 .card-modal .arte::after { content: none; }
 .card-modal .arte img { filter: none; transition: none; }
-.card-modal .arte-ameaca { z-index: auto; filter: none; }
+.card-modal .arte-ameaca { z-index: auto; box-shadow: none; }
 .card-modal .arte-cent { z-index: auto; letter-spacing: normal; box-shadow: none; }
 .card-modal .atr-nm { min-width: auto; }
 .card-modal .besta-elem { flex-direction: row; }
