@@ -4912,7 +4912,7 @@ proptest! {
     /// A prévia do jogador contra o servidor no relógio (fatia c7): no mundo B dos testes de dois mundos, uma
     /// sequência sorteada de passos. As peças do grupo (a 1 e a 20, do jogador 7, e a 2, do 8) mandam as intenções do
     /// relógio (declarar um ataque, uma
-    /// investida, uma recarga, a Corrida ou o Salto, com a régua sorteada; desistir; a ação fora de hora; andar fora
+    /// investida, uma recarga, a Corrida, o Salto ou a outra ação, com a régua sorteada; desistir; a ação fora de hora; andar fora
     /// de hora, ou sair da área) e a ordem; o Mestre fecha o Tick, atrasa pelo espelho, derruba pelo limiar e dá a
     /// queda, para a peça passar por todas as fases. A 20 entra na luta com atraso, de até 4 Ticks, e tenta agir
     /// antes; e os jogadores também pedem por peça que não é deles, a do outro e a 3, do Mestre. A prévia, pela vista
@@ -4930,7 +4930,7 @@ proptest! {
             (
                 prop_oneof![3 => Just(0_u8), 2 => Just(1), 2 => Just(2), 2 => Just(3), 1 => Just(4), 5 => Just(5), 1 => Just(6), 1 => Just(7), 1 => Just(8)],
                 (1..4_u32, 1..3_u32, 0..4_u32),
-                0..5_u8,
+                0..6_u8,
                 prop_oneof![
                     4 => Just((7, 1)), 4 => Just((8, 2)), 4 => Just((7, 20)),
                     1 => Just((7, 2)), 1 => Just((8, 1)), 1 => Just((8, 20)), 1 => Just((7, 3)), 1 => Just((8, 3))
@@ -4965,7 +4965,8 @@ proptest! {
                             1 => strike(true, false),
                             2 => strike(false, true),
                             3 => ActionKind::Run,
-                            _ => ActionKind::Jump,
+                            4 => ActionKind::Jump,
+                            _ => ActionKind::Other,
                         },
                     },
                 },
@@ -5521,6 +5522,31 @@ proptest! {
         }
     }
 
+    /// A ação que o Mestre aceita com um preço (`ActionKind::Other`), em dois mundos: a vista do grupo é a mesma em cada Tick.
+    #[test]
+    fn the_other_action_in_two_worlds(
+        extra in prop::sample::subsequence(EXTRA.to_vec(), 0..=EXTRA.len()),
+        open in any::<bool>(),
+        ally in 0..4_u8,
+        shut in any::<bool>(),
+        ruler in (1..4_u32, 0..4_u32),
+    ) {
+        let (m, mut a, mut b) = two_worlds(&extra, open, ally, shut);
+        let timing = Timing::new(ruler.0, 1, ruler.1).unwrap_or_else(|_| bad("régua"));
+        let action = Action { timing, kind: ActionKind::Other };
+        for board in [&mut a, &mut b] {
+            master(board, &m, &Intent::Declare { piece: 1, action });
+            let bytes = board.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+            prop_assert_eq!(Board::decode(&bytes), Ok(board.clone()));
+        }
+        for _ in 0..8 {
+            prop_assert_eq!(seen(&a, &m, Audience::Players), seen(&b, &m, Audience::Players));
+            for board in [&mut a, &mut b] {
+                master(board, &m, &Intent::CloseTick);
+            }
+        }
+    }
+
     /// O vazamento: o Mestre anda cada peça fora da vista para outro lugar fora da vista, troca as chaves, o
     /// alcance e os passos das peças vistas, e abre a secreta longe da vista. A vista dos jogadores não muda um
     /// byte, nem o hash.
@@ -5645,7 +5671,8 @@ fn no_refusal_carries_a_piece_number() {
             | ClockRefusal::NoTicks
             | ClockRefusal::TooLong
             | ClockRefusal::ChargeNeedsMelee
-            | ClockRefusal::DoorByOrder => "nada",
+            | ClockRefusal::DoorByOrder
+            | ClockRefusal::OneActionTick => "nada",
         }
     }
     fn door(r: DoorRefusal) -> &'static str {

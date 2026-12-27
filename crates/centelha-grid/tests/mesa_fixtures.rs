@@ -24,7 +24,7 @@ use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::{Timing, TimingPhase};
+use centelha_grid::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use serde_json::Value;
 
@@ -2163,6 +2163,54 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// O Mestre declara a outra ação da peça 1, pela chamada `intencao`: a que vale, e as recusas da régua (com dois Ticks de Ação,
+/// sem Preparo, comprida demais) e do momento (a peça fora da luta e a que não existe).
+fn others(s: &Scene) -> BTreeMap<String, String> {
+    let flags = r#""investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false"#;
+    let ask = |piece: u32, ruler: &str| {
+        format!(
+            r#"{{"v":1,"tipo":"declarar","peca":{piece},"acao":{{"regua":{ruler},"tipo":"outra",{flags}}}}}"#
+        )
+    };
+    let bad_ruler = Some("json_invalido");
+    let longest = format!("[1,1,{}]", MAX_CYCLE_TICKS - 2);
+    let longer = format!("[1,1,{}]", MAX_CYCLE_TICKS - 1);
+    let mut files = BTreeMap::new();
+    for (case, step, piece, ruler, code) in [
+        ("vale", 14, 1, "[2,1,1]", None),
+        ("a-mais-curta", 14, 1, "[1,1,0]", None),
+        ("a-mais-longa", 14, 1, longest.as_str(), None),
+        ("longa-demais", 14, 1, longer.as_str(), bad_ruler),
+        ("sem-preparo", 14, 1, "[0,1,1]", bad_ruler),
+        ("dois-ticks-de-acao", 14, 1, "[2,2,1]", bad_ruler),
+        (
+            "fora-da-luta",
+            4,
+            1,
+            "[2,1,1]",
+            Some("relogio_fora_do_relogio"),
+        ),
+        (
+            "peca-que-nao-existe",
+            14,
+            999,
+            "[2,1,1]",
+            Some("peca_desconhecida"),
+        ),
+    ] {
+        let intent = ask(piece, ruler);
+        let reply = wire::intent(&s.snapshots[step], &s.map_json, "mestre", &intent);
+        assert_eq!(json(&reply)["recusa"].as_str(), code, "{case}: {reply}");
+        files.insert(
+            format!("outra/{case}.json"),
+            format!(
+                r#"{{"chamada":"intencao","instantaneo_passo":{step},"papel":"mestre","intencao":{intent},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
 /// O mapa dos jogadores pela chamada do servidor (ADR 0018, item 12). Até o passo 47 não há secreta revelada, e ele é
 /// byte a byte o `mapa-jogadores.json` que a prévia usa. No 48, o Mestre revelou a secreta, e ela já é porta comum. O
 /// `revelada.json` é o mesmo a partir do passo 4, com a revelação em `antes`. E as duas falhas: o instantâneo de outro
@@ -2381,6 +2429,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(numbers(&s));
     files.extend(previews(&s));
     files.extend(players(&s));
+    files.extend(others(&s));
     files.extend(players_maps(&s));
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));

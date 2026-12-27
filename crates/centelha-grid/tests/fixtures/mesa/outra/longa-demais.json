@@ -1,0 +1,1 @@
+{"chamada":"intencao","instantaneo_passo":14,"papel":"mestre","intencao":{"v":1,"tipo":"declarar","peca":1,"acao":{"regua":[1,1,999],"tipo":"outra","investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false}},"resposta":{"recusa":"json_invalido","frase":"valor desconhecido em regua"}}

@@ -188,7 +188,7 @@ pub(super) fn FitaLetters() -> impl IntoView {
         <p class="muted fita-letras">
             <span><span class="fita-chip fita-preparo">"P"</span>" Preparo"</span>
             <span><span class="fita-chip fita-golpe">"G"</span>" Golpe"</span>
-            <span><span class="fita-chip fita-golpe">"T"</span>" Tick da Ação, na porta"</span>
+            <span><span class="fita-chip fita-golpe">"T"</span>" Tick da Ação"</span>
             <span><span class="fita-chip fita-recuperacao">"R"</span>" Recuperação"</span>
             <span><span class="fita-chip fita-divida">"D"</span>" Dívida"</span>
             <span><span class="fita-chip fita-queda">"Q"</span>" Recuperação da queda"</span>
