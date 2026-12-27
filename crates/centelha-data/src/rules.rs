@@ -52,6 +52,32 @@ pub struct SheetRules {
     /// o resto fica no [`ArcaneFull`] do [`Rules`].
     #[serde(rename = "arcano", default)]
     pub arcane: Option<ArcaneRules>,
+    /// `acoes`: só o que a ficha lê (o intervalo do cortejo).
+    #[serde(rename = "acoes", default)]
+    pub actions: Option<ActionRules>,
+}
+
+/// O que a ficha lê de `acoes`.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct ActionRules {
+    #[serde(rename = "longevidadeFirula")]
+    pub courtship: CourtshipRules,
+}
+
+/// `acoes.longevidadeFirula`: o intervalo do cortejo pela longevidade da Raça.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct CourtshipRules {
+    #[serde(rename = "intervaloBaseDias")]
+    pub base_days: f64,
+    #[serde(rename = "porFaixa")]
+    pub by_band: BTreeMap<String, CourtshipBand>,
+}
+
+/// Uma faixa de longevidade.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct CourtshipBand {
+    #[serde(rename = "multiplicador")]
+    pub multiplier: f64,
 }
 
 /// O subconjunto de `regras.json` lido hoje: o [`SheetRules`] (por `Deref`, de
@@ -75,6 +101,16 @@ pub struct Rules {
     pub spark_scale: Vec<ScaleStep>,
     /// `escalaVontade`: os degraus da Força de Vontade.
     pub willpower_scale: Vec<ScaleStep>,
+}
+
+/// `acoes.desgaste`: até onde os degraus somam e quantos dados cada um tira das jogadas. Só o gerador do site o lê
+/// ([`load_strain`]): fica fora do [`Rules`], que o editor de criaturas abre do JSON enxuto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub struct StrainRules {
+    #[serde(rename = "teto")]
+    pub cap: u32,
+    #[serde(rename = "dadosPorDegrau")]
+    pub dice_per_step: u32,
 }
 
 impl std::ops::Deref for Rules {
@@ -1231,6 +1267,7 @@ impl From<SummaryRules> for SheetRules {
             strength: StrengthRules::default(),
             feat_scales: None,
             arcane: None,
+            actions: None,
         }
     }
 }
@@ -1281,6 +1318,24 @@ pub fn summary_rules_json(sheet: &SheetRules) -> Result<String, serde_json::Erro
     let mut v = serde_json::to_value(SummaryRules::from(sheet))?;
     strip(&mut v);
     Ok(v.to_string())
+}
+
+/// Lê `acoes.desgaste` de `<content_dir>/data/regras.json`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load_strain(content_dir: &std::path::Path) -> Result<StrainRules, DataError> {
+    #[derive(Deserialize)]
+    struct File {
+        #[serde(rename = "acoes")]
+        actions: Actions,
+    }
+    #[derive(Deserialize)]
+    struct Actions {
+        #[serde(rename = "desgaste")]
+        strain: StrainRules,
+    }
+    let (name, text) = crate::json::read_data_file(content_dir, "regras.json")?;
+    let file: File = crate::json::parse(&text).map_err(|e| e.in_file(name))?;
+    Ok(file.actions.strain)
 }
 
 /// Lê `<content_dir>/data/regras.json` (só no nativo).

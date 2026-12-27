@@ -16,6 +16,7 @@
 //!
 //! Quem confere é o teste de paridade contra `tests/parity/sheets.json`.
 
+mod actions;
 mod armor_bags;
 mod arsenal;
 mod arts;
@@ -42,6 +43,7 @@ use std::collections::HashMap;
 use centelha_data::{Ancestry, SheetRules};
 use serde_json::Value;
 
+pub use actions::{Courtship, FallRow, LandingRoll, SheetFall, courtship, sheet_fall};
 pub use armor_bags::{
     AbsorptionPanel, ArmorPieceNumbers, absorption_panel, add_armor, add_bag_row, armor_piece,
     armor_piece_numbers, penalty_text, piece_by_key, remove_armor, remove_bag_row, rename_armor,

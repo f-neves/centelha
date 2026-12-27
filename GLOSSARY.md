@@ -754,6 +754,7 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | criar vaga, gerar código novo da vaga | `create_slot`, `regenerate_slot_code` (aqui `slot` é a vaga do banco, não a mão da ficha) | atribuir ficha | `assign_sheet` |
 | gravar lances, XP inicial, revelar | `set_record_strikes`, `set_starting_xp`, `set_reveal` | papel do membro, tirar membro | `set_member_role` (`MemberRole::as_str`), `remove_member` |
 | apagar ficha | `delete_character` | limites da criação (postos pelo Mestre) | `creation_limits` (banco e tela), `MasterLimits` (motor) |
+| intervalo do cortejo | `courtship` | Aterrissar (o teste somado, na ficha) | `LandingRoll` |
 
 ## Ficha, fatia 6 (acréscimo de 06/12, tarefa 028)
 

@@ -3,8 +3,8 @@
 //! Os campos que os números da ficha do jogador leem (o Tamanho, a faixa de
 //! massa, a fração do deslocamento, os bônus condicionais e os Atributos
 //! raciais), mais o id, o nome e a prosa que a ficha mostra na linha da Raça (a
-//! descrição e os traços). Os outros campos do arquivo (`aparenciaUniversal`,
-//! `longevidade`) ainda são ignorados.
+//! descrição e os traços) e a faixa de longevidade. O `aparenciaUniversal` ainda
+//! é ignorado.
 
 use std::fmt;
 
@@ -42,6 +42,9 @@ pub struct Ancestry {
     /// A faixa de massa da Raça, em kg (a massa padrão é o meio dela).
     #[serde(rename = "massaKg", default)]
     pub mass_kg: Option<[f64; 2]>,
+    /// A faixa de vida, que dá o intervalo do cortejo (`acoes.longevidadeFirula.porFaixa`).
+    #[serde(rename = "longevidade", default)]
+    pub longevity: Option<String>,
     /// A fração do deslocamento (a baixa estatura anda dois terços).
     #[serde(rename = "deslocamentoFrac", default)]
     pub movement_fraction: Option<f64>,

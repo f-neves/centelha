@@ -71,6 +71,7 @@ mod rows;
 mod session;
 mod shield_page;
 mod storage;
+mod strain;
 mod table_combats;
 mod table_creatures;
 mod table_files_page;
@@ -90,6 +91,9 @@ pub use shield_page::{
     SessionsVisible, ShieldApi, ShieldCharacter, ShieldContext, ShieldGroupRead, VisibleFlag,
     hooks_query, last_session_query, note_excerpt, quick_notes_query, released_queries,
     reveal_default, shield_characters_query,
+};
+pub use strain::{
+    STRAIN_REFUSED_TEXT, StrainApi, StrainRow, set_strain_mutation, strain_error_text, strain_query,
 };
 
 pub use account_page::{

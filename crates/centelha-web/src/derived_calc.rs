@@ -10,8 +10,9 @@
 
 use std::fmt::Write as _;
 
+use centelha_engine::fall::Damage;
 use centelha_engine::js::number_to_string as num;
-use centelha_engine::sheet::{DerivedTerms, SparkTerm, one_decimal};
+use centelha_engine::sheet::{Courtship, DerivedTerms, SheetFall, SparkTerm, one_decimal};
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
 /// outras levam `derv-extra`.
@@ -317,4 +318,98 @@ fn movement_rows(terms: &DerivedTerms) -> Vec<Row> {
             ),
         ),
     ]
+}
+
+/// A linha do cortejo, no molde das dos Derivados (o site atual não a tem).
+#[must_use]
+pub fn courtship_row(c: &Courtship) -> Row {
+    (
+        "Intervalo do cortejo",
+        format!("{} dias", num(c.days)),
+        format!(
+            "{} dias × {} (longevidade da Raça) = {}",
+            num(c.base_days),
+            one_decimal(c.multiplier),
+            num(c.days)
+        ),
+    )
+}
+
+/// O teste do Aterrissar: o que se rola (`4d6 + 10`) e a frase da conta.
+#[must_use]
+pub fn landing_text(f: &SheetFall) -> (String, String) {
+    let r = &f.roll;
+    let flat = r.flat();
+    let sign = if flat < 0.0 { '−' } else { '+' };
+    let dice = if truthy(flat) {
+        format!("{}d6 {sign} {}", num(r.pool.dice), num(flat.abs()))
+    } else {
+        format!("{}d6", num(r.pool.dice))
+    };
+    let odd = if truthy(r.pool.bonus) {
+        " + 2 (soma ímpar)"
+    } else {
+        ""
+    };
+    let (top, low) = if r.gymnastics > r.athletics {
+        ("Ginástica", "Atletismo")
+    } else {
+        ("Atletismo", "Ginástica")
+    };
+    let lower = if truthy(r.lower_skill) {
+        format!(" + {low} {}", num(r.lower_skill))
+    } else {
+        String::new()
+    };
+    let spark = if truthy(r.spark) {
+        format!(" + Centelha {}", num(r.spark))
+    } else {
+        String::new()
+    };
+    let shield = if truthy(r.shield_penalty) {
+        format!(" − {} (Escudo)", num(r.shield_penalty))
+    } else {
+        String::new()
+    };
+    let calc = format!(
+        "({} {} + {top} {})÷2 = {}d6{odd}{lower}{spark}{}{shield}",
+        if r.stamina_leads { "Vigor" } else { "Destreza" },
+        num(r.attribute),
+        num(r.athletics.max(r.gymnastics)),
+        num(r.pool.dice),
+        armor_note(r.armor_penalty)
+    );
+    (dice, calc)
+}
+
+fn damage_text(d: Damage) -> String {
+    if d.dice > 0 {
+        format!("{}d6", d.dice)
+    } else {
+        d.flat.to_string()
+    }
+}
+
+/// O corpo do bloco "Queda" da ficha: o teste, a escada curta e o que a Centelha tira.
+#[must_use]
+pub fn fall_html(f: &SheetFall) -> String {
+    let (dice, calc) = landing_text(f);
+    let mut out = format!(
+        "<div class=\"derv\"><span class=\"dl\">Aterrissar</span><span class=\"dv\" data-calc=\"{calc}\">{dice}</span></div><table><thead><tr><th>Altura</th><th>Dificuldade</th><th>Dano</th></tr></thead><tbody>"
+    );
+    for r in &f.rows {
+        let _ = write!(
+            out,
+            "<tr><td>{} m</td><td>{}</td><td>{}</td></tr>",
+            r.height_cm / 100,
+            r.difficulty,
+            damage_text(r.damage)
+        );
+    }
+    out.push_str("</tbody></table><p class=\"muted\">Alcançou a Dificuldade: de pé, e cada 6 acima tira 1d6. Ficou abaixo: o dano inteiro e Caído.");
+    if f.absorbed > 0 {
+        let _ = write!(out, " A Centelha tira {} do dano.", f.absorbed);
+    }
+    out.push_str("</p>");
+    out
 }

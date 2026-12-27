@@ -10,9 +10,9 @@
 
 use std::path::{Path, PathBuf};
 
-use centelha_engine::sheet::{Catalog, SheetTables, derived_terms};
-use centelha_web::derived_calc::derived_rows;
-use leptos::serde_json::{self, Value};
+use centelha_engine::sheet::{Catalog, SheetTables, courtship, derived_terms, sheet_fall};
+use centelha_web::derived_calc::{courtship_row, derived_rows, fall_html, landing_text};
+use leptos::serde_json::{self, Value, json};
 
 fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -59,4 +59,40 @@ fn every_row_writes_the_phrase_and_the_value_of_the_source() {
             );
         }
     }
+}
+
+#[test]
+fn the_fall_and_the_courtship_say_the_sum() {
+    let t = tables();
+    let sheet = json!({
+        "raca": "meio-orc", "centelha": 3,
+        "attrs": { "destreza": 2, "vigor": 5 },
+        "skills": { "atletismo": 2 }, "skills2": { "ginastica": 4 },
+        "equip": { "armaduras": [{ "base": "gambeson", "vestida": true }] },
+    });
+    let f = sheet_fall(&t, &sheet);
+    assert_eq!(
+        landing_text(&f),
+        (
+            "4d6 + 9".to_owned(),
+            "(Vigor 5 + Ginástica 4)÷2 = 4d6 + 2 (soma ímpar) + Atletismo 2 + Centelha 6 − 1 (Armadura)"
+                .to_owned()
+        )
+    );
+    let html = fall_html(&f);
+    assert!(html.contains("<tr><td>7 m</td><td>10</td><td>3d6</td></tr>"));
+    assert!(html.contains("A Centelha tira 6 do dano."));
+    let (label, value, calc) = courtship_row(&courtship(&t, &sheet).unwrap());
+    assert_eq!(
+        (label, value.as_str(), calc.as_str()),
+        (
+            "Intervalo do cortejo",
+            "4 dias",
+            "8 dias × 0,5 (longevidade da Raça) = 4"
+        )
+    );
+    // ficha vazia: nada de Centelha nem de cortejo
+    let empty = json!({});
+    assert!(!fall_html(&sheet_fall(&t, &empty)).contains("Centelha"));
+    assert!(courtship(&t, &empty).is_none());
 }
