@@ -137,6 +137,7 @@ impl DoorUse {
 
     /// A queda com Recuperação no Tick da Ação ainda a interrompe: a porta muda com a peça caída, mas quem passa pela janela é
     /// o corpo, e ele fica do lado em que estava (leitura, à espera do autor).
+    /// O `apply` também a segue: em `doors_after` (`board/intent.rs`), quem age só cai se passou (`passed`).
     pub(crate) fn ends_with_a_fall(self) -> bool {
         self == Self::Pass
     }

@@ -2251,6 +2251,7 @@ fn doors_after(
     acting: &[(u32, usize, DoorUse)],
 ) -> Option<Doors> {
     let mut doors = board.doors.clone();
+    // só cai quem já passou: a queda antes disso acaba com a passagem ([`DoorUse::ends_with_a_fall`])
     let passed = |id: u32| {
         more.windows
             .iter()
@@ -2644,7 +2645,7 @@ fn complete(
         let at = out.positions.get(&piece).copied();
         at.filter(|&at| at != me.pos)
     };
-    let used = used(board, map, (piece, ends(&out)));
+    let used = used(board, map, (piece, ends(&out)), None);
     let crossed = crossings(board, (map, ground), &out.positions, used.iter().copied());
     cross(board, &mut out, &crossed);
     let to = ends(&out);
@@ -2675,8 +2676,15 @@ fn complete(
 }
 
 /// As portas que a peça usa ao completar o que faz: a da ação em curso, e a da ordem de usar, se ela a alcança de onde
-/// terminou. Se são a mesma, vale a ordem, que vem depois.
-fn used(board: &Board, map: &Map, (piece, to): (u32, Option<Point>)) -> Vec<(u32, usize, DoorUse)> {
+/// terminou. Se são a mesma, vale a ordem, que vem depois. Só se passa por uma janela: a da ação em curso perde para outra
+/// ordem de usar e para o passo que tirou a peça do lugar. `passed` é a janela por onde ela passou, no evento já escrito: de
+/// onde terminou, ela já não a alcança como antes.
+fn used(
+    board: &Board,
+    map: &Map,
+    (piece, to): (u32, Option<Point>),
+    passed: Option<usize>,
+) -> Vec<(u32, usize, DoorUse)> {
     let Some(me) = board.pieces.get(piece) else {
         return Vec::new();
     };
@@ -2685,14 +2693,21 @@ fn used(board: &Board, map: &Map, (piece, to): (u32, Option<Point>)) -> Vec<(u32
         ..*me
     };
     let ordered = match board.orders.get(piece) {
-        Some(&Order::Use { wall, what, .. }) if touches(board, map, piece, &there, wall) => {
+        Some(&Order::Use { wall, what, .. })
+            if passed.map_or_else(
+                || touches(board, map, piece, &there, wall),
+                |w| (w, DoorUse::Pass) == (wall, what),
+            ) =>
+        {
             Some((piece, wall, what))
         }
         _ => None,
     };
     let mut at_doors = board.clock.at_doors();
     let running = at_doors.find(|a| a.0 == piece);
-    let running = running.filter(|a| ordered.is_none_or(|o| o.1 != a.1));
+    let stays = |wall| ordered.is_none() && passed.map_or(to.is_none(), |w| w == wall);
+    let running = running
+        .filter(|a| ordered.is_none_or(|o| o.1 != a.1) && (a.2 != DoorUse::Pass || stays(a.1)));
     running.into_iter().chain(ordered).collect()
 }
 
@@ -2727,15 +2742,8 @@ fn apply_completed(
             .map(|o| (g.piece(), o))
     });
     let marks: Option<Vec<(u32, Order)>> = marks.collect();
-    // quem passou pela janela da ordem já não está onde a alcançou
-    let used = match (order, more.windows.last()) {
-        (Some(&Order::Use { wall, what, .. }), Some(&(id, w, Through::Passed)))
-            if (id, w, DoorUse::Pass) == (piece, wall, what) =>
-        {
-            vec![(piece, wall, what)]
-        }
-        _ => used(board, map, (piece, to)),
-    };
+    let passed = more.windows.iter().find(|w| w.2 == Through::Passed);
+    let used = used(board, map, (piece, to), passed.map(|w| w.1));
     let doors = doors_after(board, map, drops, more, &used)
         .filter(|_| windows_fit(board, more, |_| to.is_some(), &used));
     let (true, Some(marks), Some(doors)) = (fits, marks, doors) else {
@@ -2825,6 +2833,8 @@ fn cross(board: &Board, tick: &mut TickOutcome, crossed: &[Crossing]) {
         let (Some(p), Some(&end)) = (board.pieces.get(c.piece), route.last()) else {
             continue;
         };
+        // o salto vem da ordem, e o de quem age não vale: não há queda de antes para perder
+        debug_assert!(!tick.drops.contains_key(&c.piece));
         tick.positions.insert(c.piece, end);
         if let Some(d) = drop {
             tick.drops.insert(c.piece, *d);

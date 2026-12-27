@@ -10,7 +10,7 @@ use centelha_grid::map::DoorState;
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
-use crate::combat::{Held, capital, held_line, listed, on_blow, shown_name, strike_line};
+use crate::combat::{capital, held_line, listed, on_blow, shown_name, strike_line};
 use crate::menu::opening_noun;
 use crate::orders::order_words;
 
@@ -340,17 +340,21 @@ impl Table {
     }
 
     /// As portas que alguém quis fechar no evento `seq` (o Tick ou o completar) e ficaram abertas, com quem está no vão. O
-    /// motor não o diz: sai do estado de antes e do de depois.
+    /// motor não o diz: sai do estado de antes e do de depois. E quem ia passar por uma janela e a achou fechada.
     pub fn held_lines(&self, seq: u64) -> Vec<String> {
-        self.held_doors(seq)
-            .iter()
-            .map(|h| held_line(h, &|id| self.who(id)))
-            .collect()
-    }
-
-    fn held_doors(&self, seq: u64) -> Vec<Held> {
-        let known = self.at(seq).map(|(c, _)| self.tick_facts(c, seq));
-        known.map(|k| k.held).unwrap_or_default()
+        let Some((c, _)) = self.at(seq) else {
+            return Vec::new();
+        };
+        let facts = self.tick_facts(c, seq);
+        let doors = facts.held.iter();
+        let doors = doors.map(|h| held_line(h, &|id| self.who(id)));
+        let shut_out = facts.shut_out.iter().map(|&id| {
+            format!(
+                "{} parou: a janela por onde ia passar está fechada.",
+                capital(&self.who(id))
+            )
+        });
+        doors.chain(shut_out).collect()
     }
 
     /// De quem é o golpe no Tick de agora. Nada, se não é de ninguém.
@@ -633,6 +637,7 @@ mod tests {
                 t.door_lines(&e[0].kind),
                 ["Corvo chegou à janela: a ação começa no Tick seguinte."]
             );
+            assert!(t.held_lines(e[0].seq).is_empty());
             let now = t.acting(1).text;
             assert!(now.contains("passando pela janela, no Preparo"), "{now}");
             let columns = crate::combat::fita_columns(t.board().clock(), &[1], 3);
@@ -651,6 +656,23 @@ mod tests {
             let e = go(&mut t, &close_tick_intent());
             assert_eq!(t.door_lines(&e[0].kind), [want]);
         }
+        // fechada antes de ela chegar: a ordem acaba, e só o Mestre lê
+        let mut t = fight();
+        go(&mut t, &window(DoorAction::Open));
+        go(&mut t, &reposition_intent(1, at(50, 850)));
+        go(&mut t, &pass(vec![at(460, 850)]));
+        go(&mut t, &window(DoorAction::Close));
+        let e = go(&mut t, &close_tick_intent());
+        assert!(t.board().orders().get(1).is_some());
+        assert!(t.held_lines(e[0].seq).is_empty());
+        let e = go(&mut t, &close_tick_intent());
+        assert!(t.door_lines(&e[0].kind).is_empty());
+        assert_eq!(
+            t.held_lines(e[0].seq),
+            ["Corvo parou: a janela por onde ia passar está fechada."]
+        );
+        let e = go(&mut t, &close_tick_intent());
+        assert!(t.held_lines(e[0].seq).is_empty());
         // ao lado, começa na hora
         let mut t = fight();
         go(&mut t, &window(DoorAction::Open));
