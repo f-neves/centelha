@@ -17,7 +17,7 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_conta_api::tables::SessionApi;
 use centelha_supabase::{
-    AccountApi, AccountRead, AdminApi, AdminRead, Auth, Client, Config, Deleted, Error,
+    AccountApi, AccountRead, AdminApi, AdminRead, AdminSet, Auth, Client, Config, Deleted, Error,
     MemoryStorage, Request, Response, SessionStorage, Transport, storage_key,
 };
 use serde_json::{Value, json};
@@ -322,6 +322,61 @@ fn admin_list_refused_and_delete_refused() {
     assert!(last.url.ends_with("/rest/v1/rpc/admin_excluir_conta"));
     let body: Value = serde_json::from_str(last.body.as_deref().unwrap()).unwrap();
     assert_eq!(body, json!({"p_uid": "u2"}));
+}
+
+#[test]
+fn setting_an_admin_goes_with_both_fields_and_the_refusals_are_in_words() {
+    let s = storage(true);
+    let script = Script::new(&[("admin_definir_admin", ok(json!(false)))]);
+    // `false`: a conta já era assim, e não é erro
+    assert_eq!(
+        with_api(&script, &s, async |a| a.set_admin(USER, "u2", true).await),
+        AdminSet::Done
+    );
+    let body: Value = serde_json::from_str(
+        script
+            .requests
+            .borrow()
+            .last()
+            .unwrap()
+            .body
+            .as_deref()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(body, json!({ "p_uid": "u2", "p_admin": true }));
+    for (code, want) in [
+        ("sem_permissao", "Só um admin pode fazer isso."),
+        (
+            "ultimo_admin",
+            "Esta é a única conta de admin: promova outra antes.",
+        ),
+        (
+            "a_si_mesmo",
+            "Você não pode tirar o próprio admin: peça a outro admin.",
+        ),
+        ("conta_inexistente", "Essa conta não existe mais."),
+        ("pedido_invalido", "Erro: pedido_invalido"),
+        (
+            "Could not find the function public.admin_definir_admin(p_admin, p_uid) in the schema cache",
+            "O banco ainda não deixa mudar quem é admin.",
+        ),
+    ] {
+        let script = Script::new(&[("admin_definir_admin", refused(code))]);
+        assert_eq!(
+            with_api(&script, &s, async |a| a.set_admin(USER, "u2", false).await),
+            AdminSet::Failed(want.to_owned())
+        );
+    }
+    // a lista era de outra conta: nada é pedido
+    let script = Script::new(&[]);
+    assert_eq!(
+        with_api(&script, &s, async |a| a
+            .set_admin("u-outra", "u2", true)
+            .await),
+        AdminSet::OtherAccount
+    );
+    assert!(script.routes().is_empty());
 }
 
 #[test]

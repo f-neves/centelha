@@ -52,6 +52,12 @@
 //   admin duas exclusões
 //                      com a releitura lenta, todos os "Excluir" ficam desligados até ela terminar: o clique noutra
 //                      linha não abre pergunta, e a linha excluída não volta (tarefa 125).
+//   admin define admin os botões de cada linha: o da própria apagado, com o motivo; a pergunta traz o nome e o e-mail, com
+//                      o foco no "Cancelar"; o "Cancelar" não pede nada; o duplo clique pede uma vez; a lista é relida e
+//                      o botão vira "Tirar admin"; a recusa do banco sai em palavras; e a lista de uma conta com a
+//                      sessão já trocada noutra aba não pede nada (G024).
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { HYDRATED } from './cdp.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
@@ -75,6 +81,7 @@ export const CONTA_ADMIN_ENTRIES = [
   { rel: ADMIN_REL, part: null, viewer: 'admin relê sem rede' },
   { rel: ADMIN_REL, part: null, viewer: 'admin troca de conta' },
   { rel: ADMIN_REL, part: null, viewer: 'admin duas exclusões' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin define admin' },
 ];
 
 /** A entrada é de `conta/` ou de `admin/`? */
@@ -93,6 +100,7 @@ const JU = person('Ju', '010'); // admin cuja sessão vence sem rede durante a e
 const LEO = person('Leo', '011'); // admin com a releitura lenta
 const MAX = person('Max', '012'); // admin com a tabela aberta quando outra aba troca de conta
 const NINA = person('Nina', '013'); // admin com o `eh_admin` lento (a releitura que fica velha)
+const RUI = person('Rui', '014'); // admin que torna e tira outros
 const UNREACHABLE = 'Não deu para falar com o servidor. Confira a conexão e tente de novo.';
 const OTHER_ACCOUNT = 'A sessão agora é de outra conta (entrou noutra aba). Nada foi excluído: a página vai abrir de novo.';
 
@@ -103,6 +111,7 @@ export function expectedFailure(viewer, url, text, fakeUrl) {
   if (!url?.startsWith(fakeUrl)) return false;
   if (/eh_admin falha$/.test(viewer)) return url.startsWith(`${fakeUrl}/rest/v1/rpc/eh_admin`) && /status of 500/.test(text);
   if (viewer === 'conta excluir') return url.startsWith(`${fakeUrl}/rest/v1/rpc/excluir_minha_conta`) && /status of 400/.test(text);
+  if (viewer === 'admin define admin') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_definir_admin`) && /status of 404/.test(text);
   if (viewer === 'admin relê sem rede' && url.startsWith(`${fakeUrl}/auth/v1/token`)) return true;
   if (viewer === 'com sessão' || viewer === 'admin com o banco recusando') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_excluir_conta`) && /status of 400/.test(text);
   return false;
@@ -143,6 +152,7 @@ function addRoutes(fakeAuth) {
     [LEO.id]: [row(LEO, true), other('p2-leo-a'), other('p2-leo-b')],
     [MAX.id]: [row(MAX, true), other('p2-max-a')],
     [NINA.id]: [row(NINA, true), other('p2-nina-a')],
+    [RUI.id]: [row(RUI, true), { ...other('p2-rui-a'), nome: 'Zé <b>' }, other('p2-rui-some')],
   };
   const gone = new Map();
   const goneOf = (id) => { if (!gone.has(id)) gone.set(id, new Set()); return gone.get(id); };
@@ -173,6 +183,16 @@ function addRoutes(fakeAuth) {
     if (!(session.user.id in lists) || uid === 'p2-conta-recusa') return BAD('nao permitido');
     goneOf(session.user.id).add(uid);
     return { status: 204, raw: Buffer.alloc(0), type: 'application/json' };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/admin_definir_admin', async ({ entry, session }) => {
+    if (!session) return denied;
+    await new Promise((ok) => setTimeout(ok, 400));
+    const { p_uid, p_admin } = JSON.parse(entry.body || '{}');
+    const c = (lists[session.user.id] ?? []).find((x) => x.id === p_uid);
+    if (!c || p_uid === 'p2-rui-some') return { status: 404, json: { code: 'PT404', details: null, hint: null, message: 'conta_inexistente' } };
+    const changed = c.is_admin !== p_admin;
+    c.is_admin = p_admin;
+    return { json: changed };
   });
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/excluir_minha_conta', async ({ session }) => {
     if (!session) return denied;
@@ -449,6 +469,55 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     return `ilhas em ${hydrateMs} ms`;
   }
 
+  if (viewer === 'admin define admin') {
+    login(RUI);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    const btn = (uid) => `#contas-tab tr[data-uid="${uid}"] [data-act=admin]`;
+    const look = (uid) => ev(page, `((b) => b && [b.textContent, b.disabled, document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? ''])(document.querySelector(${JSON.stringify(btn(uid))}))`);
+    const is = async (uid, want, why) => { const got = await look(uid); if (JSON.stringify(got) !== JSON.stringify(want)) problem(`${why}: ${JSON.stringify(got)}`); };
+    const sent = () => rpc('admin_definir_admin').map((c) => c.body);
+    await is(RUI.id, ['Tirar admin', true, 'Esta é a única conta de admin: promova outra antes.'], 'a única conta de admin');
+    await is('p2-rui-a', ['Tornar admin', false, ''], 'quem não é admin');
+    // a pergunta: quem é, e o foco no "Cancelar"
+    await pressOn(page, btn('p2-rui-a'));
+    const ask = await dialog(page);
+    if (!ask?.text.includes('Zé <b> (p2-rui-a@exemplo.invalid)') || ask.ok !== 'Tornar admin') problem(`a pergunta: ${JSON.stringify(ask)}`);
+    if (!(await ev(page, "document.activeElement?.classList.contains('ui-dlg-cancelar')"))) problem('o foco da pergunta não está no "Cancelar"');
+    await answer(page, '.ui-dlg-cancelar');
+    await sleep(200);
+    if (sent().length) problem('o "Cancelar" mudou o admin');
+    // confirmar, com um segundo clique enquanto o pedido corre
+    const lists = rpc('admin_listar_contas').length;
+    await pressOn(page, btn('p2-rui-a'));
+    await dialog(page);
+    await answer(page, '.ui-dlg-ok');
+    await page.waitFor(`document.querySelector(${JSON.stringify(btn('p2-rui-a'))}).disabled`, 300).catch(() => problem('o botão não se apagou enquanto o pedido corre'));
+    await press(page, btn('p2-rui-a'));
+    await page.waitFor(`document.querySelector(${JSON.stringify(btn('p2-rui-a'))})?.textContent === 'Tirar admin'`, 8000).catch(() => problem('a lista relida não mostra o admin novo'));
+    if (JSON.stringify(sent()) !== JSON.stringify([JSON.stringify({ p_uid: 'p2-rui-a', p_admin: true })])) problem(`o pedido: ${JSON.stringify(sent())}`);
+    if (rpc('admin_listar_contas').length !== lists + 1) problem('a lista não foi relida uma vez');
+    await is(RUI.id, ['Tirar admin', true, 'Você não pode tirar o próprio admin: peça a outro admin.'], 'com outro admin, a própria linha');
+    // tirar
+    await pressOn(page, btn('p2-rui-a'));
+    if (!(await dialog(page))?.text.includes('Tirar o admin de Zé <b> (p2-rui-a@exemplo.invalid)?')) problem('a pergunta de tirar');
+    await answer(page, '.ui-dlg-ok');
+    await page.waitFor(`document.querySelector(${JSON.stringify(btn('p2-rui-a'))})?.textContent === 'Tornar admin'`, 8000).catch(() => problem('o admin tirado continua na lista'));
+    // a recusa do banco, em palavras, e a lista de novo
+    await pressOn(page, btn('p2-rui-some'));
+    await dialog(page);
+    await answer(page, '.ui-dlg-ok');
+    const no = await dialog(page);
+    if (!no?.text.includes('Essa conta não existe mais.')) problem(`a recusa: ${JSON.stringify(no)}`);
+    const before = rpc('admin_listar_contas').length;
+    await answer(page, '.ui-dlg-ok');
+    if (!(await waitUntil(() => rpc('admin_listar_contas').length === before + 1, 8000))) problem('a recusa não releu a lista');
+    if (sent().length !== 3) problem(`os pedidos: ${JSON.stringify(sent())}`);
+    if (await ev(page, "!!document.querySelector('#contas-tab b')")) problem('o HTML do nome virou elemento');
+    if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, 'admin.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
   if (viewer === 'admin não admin' || viewer === 'admin eh_admin falha') {
     login(viewer === 'admin não admin' ? BIA : CAIO);
     const { page, hydrateMs } = await open(rel);
@@ -479,10 +548,10 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     const ROWS = `[...document.querySelectorAll('#contas-tab tbody tr')].map((r) => ({ uid: r.dataset.uid, label: r.dataset.label, cells: [...r.cells].map((c) => c.textContent), html: r.cells[0].innerHTML }))`;
     const rows = await ev(page, ROWS);
     const want = [
-      { uid: ANA.id, label: ANA.email, cells: ['Ana', `${ANA.email} (você)`, '02/01/2026', '★', 'Excluir'], html: 'Ana' },
-      { uid: 'p2-conta-xss', label: 'ze"<i>@exemplo.invalid', cells: ['<b>Zé</b>', 'ze"<i>@exemplo.invalid', '', '', 'Excluir'], html: '&lt;b&gt;Zé&lt;/b&gt;' },
-      { uid: 'p2-conta-sem-nome', label: 'sem@exemplo.invalid', cells: ['', 'sem@exemplo.invalid', '04/03/2026', '', 'Excluir'], html: '' },
-      { uid: 'p2-conta-recusa', label: 'recusa@exemplo.invalid', cells: ['Recusa', 'recusa@exemplo.invalid', '06/05/2026', '', 'Excluir'], html: 'Recusa' },
+      { uid: ANA.id, label: ANA.email, cells: ['Ana', `${ANA.email} (você)`, '02/01/2026', '★', 'Tirar admin Esta é a única conta de admin: promova outra antes. Excluir'], html: 'Ana' },
+      { uid: 'p2-conta-xss', label: 'ze"<i>@exemplo.invalid', cells: ['<b>Zé</b>', 'ze"<i>@exemplo.invalid', '', '', 'Tornar admin Excluir'], html: '&lt;b&gt;Zé&lt;/b&gt;' },
+      { uid: 'p2-conta-sem-nome', label: 'sem@exemplo.invalid', cells: ['', 'sem@exemplo.invalid', '04/03/2026', '', 'Tornar admin Excluir'], html: '' },
+      { uid: 'p2-conta-recusa', label: 'recusa@exemplo.invalid', cells: ['Recusa', 'recusa@exemplo.invalid', '06/05/2026', '', 'Tornar admin Excluir'], html: 'Recusa' },
     ];
     if (JSON.stringify(rows) !== JSON.stringify(want)) problem(`a tabela: ${JSON.stringify(rows)}`);
     if (await ev(page, "!!document.querySelector('#contas-tab b, #contas-tab i')")) problem('o HTML do nome ou do e-mail virou elemento');

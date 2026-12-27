@@ -551,6 +551,15 @@ impl AdminApi for BrowserApi {
     async fn delete_account(&self, user_id: &str) -> Deleted {
         self.session_api().delete_account(user_id).await
     }
+
+    async fn set_admin(
+        &self,
+        actor: &str,
+        user_id: &str,
+        admin: bool,
+    ) -> centelha_supabase::AdminSet {
+        self.session_api().set_admin(actor, user_id, admin).await
+    }
 }
 
 /// O [`PreferencesApi`] de `configuracoes/` (tarefa 105): a mesma sessão e o mesmo `fetch`.

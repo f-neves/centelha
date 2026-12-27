@@ -6,7 +6,11 @@
 //! A página só abre quando o `eh_admin` responde `true`; qualquer falha dele é "Acesso restrito." (R22). É um
 //! portão de interface: o banco confere de novo dentro de `admin_listar_contas` e de `admin_excluir_conta`.
 //!
-//! Diferenças de propósito: sem o "Definir senha" (R41) e sem promover admin (R40).
+//! Diferença de propósito: sem o "Definir senha" (R41).
+//!
+//! "Tornar admin" e "Tirar admin" (G024, pedido do autor de 27/12/2026) não existem no site atual: a tela pergunta com o
+//! nome e o e-mail, quem decide é o banco (`admin_definir_admin`), e a lista é relida depois de cada resposta. Na linha
+//! de quem está o botão fica apagado, com o motivo.
 //!
 //! Defeitos do site atual que não vêm junto (regra 9):
 //! - a data que não se lê (`criado_em` vazio ou torto) aparecia como "Invalid Date": aqui fica vazia;
@@ -37,8 +41,9 @@ use std::fmt::Write as _;
 use std::future::Future;
 
 use centelha_supabase::{
-    Account, AccountApi, AdminApi, AdminRead, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE, Deleted,
-    delete_account_text,
+    Account, AccountApi, AdminApi, AdminRead, AdminSet, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE,
+    Deleted, LAST_ADMIN_TEXT, MAKE_ADMIN, OTHER_ADMIN_TEXT, OWN_ADMIN_TEXT, REMOVE_ADMIN,
+    delete_account_text, set_admin_text,
 };
 
 use crate::{UNREACHABLE_TEXT, escape, login_url};
@@ -61,7 +66,7 @@ pub trait Page {
     fn loading_failed(&self, text: &str);
     /// O HTML de dentro da tabela das contas.
     fn set_table(&self, html: &str);
-    /// Liga ou desliga todos os "Excluir" da tabela.
+    /// Liga ou desliga todos os botões da tabela, menos o da própria linha, que fica apagado.
     fn set_busy(&self, busy: bool);
     /// O `uiConfirmar` com `perigo`.
     fn confirm(&self, title: &str, text: &str, ok: &str) -> impl Future<Output = bool>;
@@ -73,6 +78,37 @@ pub trait Page {
     fn replace(&self, url: &str);
     /// O caminho desta página com a consulta.
     fn here(&self) -> String;
+}
+
+/// O nome e o e-mail da conta, na pergunta do admin; sem um deles, o outro; sem os dois, o id.
+fn who(c: &Account) -> String {
+    match (c.name.is_empty(), c.email.is_empty()) {
+        (false, false) => format!("{} ({})", c.name, c.email),
+        (false, true) => c.name.clone(),
+        (true, false) => c.email.clone(),
+        (true, true) => c.id.clone(),
+    }
+}
+
+/// O "Tornar admin" ou o "Tirar admin" de uma linha. Na de quem está (`me`), apagado e com o motivo.
+fn admin_button(c: &Account, me: &str, admins: usize) -> String {
+    let text = if c.is_admin { REMOVE_ADMIN } else { MAKE_ADMIN };
+    if c.id == me && c.is_admin {
+        let why = if admins > 1 {
+            OWN_ADMIN_TEXT
+        } else {
+            LAST_ADMIN_TEXT
+        };
+        return format!(
+            "<button type=\"button\" class=\"btn mini\" data-act=\"admin\" data-preso aria-describedby=\"admin-porque\" disabled>{text}</button> <small id=\"admin-porque\" class=\"muted\">{why}</small> "
+        );
+    }
+    format!(
+        "<button type=\"button\" class=\"btn mini\" data-act=\"admin\" data-admin=\"{}\" data-eu=\"{}\" data-quem=\"{}\">{text}</button> ",
+        !c.is_admin,
+        escape(me),
+        escape(&who(c)),
+    )
 }
 
 /// O HTML de dentro de `#contas-tab`: o cabeçalho e uma linha por conta, ou a recusa do banco numa célula.
@@ -88,6 +124,7 @@ pub fn table_html(
     let mut out = String::from(
         "<thead><tr><th>Nome</th><th>E-mail</th><th>Criada</th><th>Admin</th><th>Ações</th></tr></thead><tbody>",
     );
+    let admins = rows.iter().filter(|c| c.is_admin).count();
     for c in rows {
         let you = if c.id == me {
             " <span class=\"muted\">(você)</span>"
@@ -96,7 +133,7 @@ pub fn table_html(
         };
         let _ = write!(
             out,
-            "<tr data-uid=\"{id}\" data-label=\"{label}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\"><button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>",
+            "<tr data-uid=\"{id}\" data-label=\"{label}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\">{set_admin}<button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>",
             label = escape(
                 [&c.email, &c.name]
                     .into_iter()
@@ -107,6 +144,7 @@ pub fn table_html(
             email = escape(&c.email),
             name = escape(&c.name),
             created = escape(&date(&c.created_at)),
+            set_admin = admin_button(c, me, admins),
             admin = if c.is_admin { "★" } else { "" },
         );
     }
@@ -194,7 +232,53 @@ pub async fn delete<P: Page, A: AdminApi + AccountApi>(
     }
 }
 
-/// A releitura depois de excluir. A tabela nova traz os botões ligados; o "Acesso restrito." esconde a lista; sem
+/// Uma mudança de admin, como a linha a mostrava.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AdminChange {
+    /// Quem a lista mostrava como "você".
+    pub actor: String,
+    pub user_id: String,
+    /// O nome e o e-mail, para a pergunta.
+    pub who: String,
+    /// Tornar (`true`) ou tirar.
+    pub admin: bool,
+}
+
+/// "Tornar admin" ou "Tirar admin": pergunta, pede e relê a lista, tenha o banco aceitado ou não. Os botões ficam
+/// desligados do clique ao fim da releitura, como em [`delete`]. Devolve se a lista foi relida.
+pub async fn set_admin<P: Page, A: AdminApi>(
+    page: &P,
+    api: &A,
+    base: &str,
+    c: &AdminChange,
+) -> bool {
+    page.set_busy(true);
+    let title = if c.admin { MAKE_ADMIN } else { REMOVE_ADMIN };
+    if !page
+        .confirm(title, &set_admin_text(&c.who, c.admin), title)
+        .await
+    {
+        page.set_busy(false);
+        return false;
+    }
+    match api.set_admin(&c.actor, &c.user_id, c.admin).await {
+        AdminSet::Done => {}
+        AdminSet::Failed(text) => page.error(&text).await,
+        AdminSet::OtherAccount => page.error(OTHER_ADMIN_TEXT).await,
+        AdminSet::NoSession => {
+            page.replace(&login_url(base, &page.here()));
+            return false;
+        }
+        AdminSet::Unreachable => {
+            page.set_busy(false);
+            page.error(UNREACHABLE_TEXT).await;
+            return false;
+        }
+    }
+    reload(page, api, base).await
+}
+
+/// A releitura depois de excluir ou de mudar um admin. A tabela nova traz os botões ligados; o "Acesso restrito." esconde a lista; sem
 /// rede, a tabela velha volta a ter os botões e o aviso vai pelo diálogo (o "Carregando…" já está escondido).
 async fn reload<P: Page, A: AdminApi>(page: &P, api: &A, base: &str) -> bool {
     match api.read_admin().await {

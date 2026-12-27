@@ -13,6 +13,7 @@
 //! | `excluir_minha_conta` (`migracao-3.sql:29`) | nenhum | nada | quem tem sessão; apaga a própria conta | `nao autenticado` |
 //! | `admin_listar_contas` (`migracao-3.sql:39`) | nenhum | as contas (`id`, `nome`, `email`, `is_admin`, `criado_em`) | só quem `eh_admin()` (para os outros a lista vem vazia) | nenhuma |
 //! | `admin_excluir_conta` (`migracao-3.sql:54`) | `p_uid` | nada | só quem `eh_admin()` | `nao permitido` |
+//! | `admin_definir_admin` (G025) | `p_uid`, `p_admin` | `true` se mudou, `false` se já era assim | só quem `eh_admin()` | `sem_permissao`, `ultimo_admin`, `a_si_mesmo`, `conta_inexistente`, `pedido_invalido` |
 //!
 //! `admin_definir_senha` não está aqui: no Rust não há senha (R41).
 
@@ -56,6 +57,14 @@ pub fn list_accounts_mutation() -> Mutation {
 /// `rpc('admin_excluir_conta', { p_uid })`.
 pub fn delete_account_mutation(user_id: &str) -> Mutation {
     Mutation::rpc("admin_excluir_conta", Some(json!({ "p_uid": user_id })))
+}
+
+/// `rpc('admin_definir_admin', { p_uid, p_admin })`.
+pub(crate) fn set_admin_mutation(user_id: &str, admin: bool) -> Mutation {
+    Mutation::rpc(
+        "admin_definir_admin",
+        Some(json!({ "p_uid": user_id, "p_admin": admin })),
+    )
 }
 
 fn decode<V: serde::de::DeserializeOwned>(data: Value) -> Result<V, Error> {
@@ -108,6 +117,18 @@ impl<T: Transport> Client<T> {
             return Ok(Vec::new());
         }
         decode(w.data)
+    }
+
+    /// Torna a conta admin, ou tira o admin dela (só o admin; o banco confere). Repetir o que já é não é erro.
+    pub async fn set_admin(
+        &self,
+        session: &Session,
+        user_id: &str,
+        admin: bool,
+    ) -> Result<(), Error> {
+        self.write(session, &set_admin_mutation(user_id, admin))
+            .await
+            .map(|_| ())
     }
 
     /// Exclui uma conta (só o admin; o banco confere).

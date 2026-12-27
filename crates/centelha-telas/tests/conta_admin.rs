@@ -12,8 +12,8 @@ use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
-    Account, AccountApi, AccountRead, AdminApi, AdminRead, DELETE_MY_AGAIN_TITLE, DELETE_MY_TITLE,
-    Deleted, OTHER_ACCOUNT_TEXT,
+    Account, AccountApi, AccountRead, AdminApi, AdminRead, AdminSet, DELETE_MY_AGAIN_TITLE,
+    DELETE_MY_TITLE, Deleted, OTHER_ACCOUNT_TEXT, OTHER_ADMIN_TEXT,
 };
 use centelha_telas::{UNREACHABLE_TEXT, admin, conta, login_url};
 
@@ -130,6 +130,8 @@ struct FakeApi {
     deleted: Deleted,
     deletes: RefCell<Vec<String>>,
     signed_out: Cell<bool>,
+    set: RefCell<Vec<AdminSet>>,
+    sets: RefCell<Vec<(String, String, bool)>>,
 }
 
 impl FakeApi {
@@ -140,6 +142,8 @@ impl FakeApi {
             deleted,
             deletes: RefCell::new(Vec::new()),
             signed_out: Cell::new(false),
+            set: RefCell::new(Vec::new()),
+            sets: RefCell::new(Vec::new()),
         }
     }
     fn admin(reads: Vec<AdminRead>, deleted: Deleted) -> Self {
@@ -170,6 +174,12 @@ impl AdminApi for FakeApi {
     async fn delete_account(&self, user_id: &str) -> Deleted {
         self.deletes.borrow_mut().push(user_id.to_owned());
         self.deleted.clone()
+    }
+    async fn set_admin(&self, actor: &str, user_id: &str, admin: bool) -> AdminSet {
+        self.sets
+            .borrow_mut()
+            .push((actor.to_owned(), user_id.to_owned(), admin));
+        self.set.borrow_mut().pop().expect("um pedido a mais")
     }
 }
 
@@ -324,8 +334,8 @@ fn the_table_has_one_row_per_account_with_you_and_the_star() {
     assert_eq!(
         html,
         "<thead><tr><th>Nome</th><th>E-mail</th><th>Criada</th><th>Admin</th><th>Ações</th></tr></thead><tbody>\
-<tr data-uid=\"u1\" data-label=\"ana@exemplo.com\"><td>Ana</td><td>ana@exemplo.com <span class=\"muted\">(você)</span></td><td class=\"muted\">2026-12-01</td><td>★</td><td class=\"acoes\"><button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>\
-<tr data-uid=\"u2&quot;x\" data-label=\"bia@exemplo.com\"><td>&lt;b&gt;Bia&lt;/b&gt;</td><td>bia@exemplo.com</td><td class=\"muted\">2026-12-01</td><td></td><td class=\"acoes\"><button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr></tbody>"
+<tr data-uid=\"u1\" data-label=\"ana@exemplo.com\"><td>Ana</td><td>ana@exemplo.com <span class=\"muted\">(você)</span></td><td class=\"muted\">2026-12-01</td><td>★</td><td class=\"acoes\"><button type=\"button\" class=\"btn mini\" data-act=\"admin\" data-preso aria-describedby=\"admin-porque\" disabled>Tirar admin</button> <small id=\"admin-porque\" class=\"muted\">Esta é a única conta de admin: promova outra antes.</small> <button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>\
+<tr data-uid=\"u2&quot;x\" data-label=\"bia@exemplo.com\"><td>&lt;b&gt;Bia&lt;/b&gt;</td><td>bia@exemplo.com</td><td class=\"muted\">2026-12-01</td><td></td><td class=\"acoes\"><button type=\"button\" class=\"btn mini\" data-act=\"admin\" data-admin=\"true\" data-eu=\"u1\" data-quem=\"&lt;b&gt;Bia&lt;/b&gt; (bia@exemplo.com)\">Tornar admin</button> <button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr></tbody>"
     );
     // sem "Definir senha" (R41)
     assert!(!html.contains("senha"));
@@ -434,6 +444,101 @@ fn admin_cancelling_or_the_bank_refusing() {
             "erro Erro: nao permitido",
         ]
     );
+}
+
+// ------------------------------------------------------------ tornar e tirar admin (G024)
+
+fn change(admin: bool) -> admin::AdminChange {
+    admin::AdminChange {
+        actor: "u1".to_owned(),
+        user_id: "u2".to_owned(),
+        who: "Bia (bia@exemplo.com)".to_owned(),
+        admin,
+    }
+}
+
+#[test]
+fn the_own_row_has_the_button_off_and_says_why() {
+    let own = |others: bool| {
+        let rows = Ok(vec![
+            account("u1", "Ana", "ana@exemplo.com", true),
+            account("u2", "Bia", "bia@exemplo.com", others),
+        ]);
+        admin::table_html(&rows, "u1", str::to_owned)
+    };
+    let two = own(true);
+    assert!(two.contains("Você não pode tirar o próprio admin: peça a outro admin."));
+    assert!(two.contains(
+        "data-admin=\"false\" data-eu=\"u1\" data-quem=\"Bia (bia@exemplo.com)\">Tirar admin"
+    ));
+    assert_eq!(two.matches(" disabled>").count(), 1);
+    let one = own(false);
+    assert!(one.contains("Esta é a única conta de admin: promova outra antes."));
+    assert!(one.contains(">Tornar admin</button>"));
+}
+
+#[test]
+fn setting_an_admin_asks_with_the_name_and_reads_the_list_again() {
+    for (set, said) in [
+        (AdminSet::Done, None),
+        (
+            AdminSet::Failed("Essa conta não existe mais.".to_owned()),
+            Some("erro Essa conta não existe mais.".to_owned()),
+        ),
+        (
+            AdminSet::OtherAccount,
+            Some(format!("erro {OTHER_ADMIN_TEXT}")),
+        ),
+    ] {
+        let page = FakePage::answering(&[true]);
+        let after = AdminRead::Ready {
+            user_id: "u1".to_owned(),
+            accounts: Ok(Vec::new()),
+        };
+        let api = FakeApi::admin(vec![after], Deleted::NoSession);
+        api.set.borrow_mut().push(set);
+        assert!(run(admin::set_admin(&page, &api, BASE, &change(true))));
+        assert_eq!(
+            *api.sets.borrow(),
+            [("u1".to_owned(), "u2".to_owned(), true)]
+        );
+        let log = page.log();
+        assert_eq!(log[0], "excluir ocupados=true");
+        assert!(
+            log[1].starts_with(
+                "confirma Tornar admin | Tornar Bia (bia@exemplo.com) admin do site? "
+            )
+        );
+        // os botões só voltam com a tabela nova
+        assert!(!log.contains(&"excluir ocupados=false".to_owned()));
+        let rest: Vec<_> = said.into_iter().chain(["lista".to_owned()]).collect();
+        assert_eq!(log[2..log.len() - 1], rest[..]);
+    }
+}
+
+#[test]
+fn cancelling_or_losing_the_session_changes_nothing() {
+    let page = FakePage::answering(&[false]);
+    let api = FakeApi::admin(Vec::new(), Deleted::NoSession);
+    assert!(!run(admin::set_admin(&page, &api, BASE, &change(false))));
+    assert!(api.sets.borrow().is_empty());
+    let log = page.log();
+    assert!(log[1].starts_with("confirma Tirar admin | Tirar o admin de Bia (bia@exemplo.com)? "));
+    assert_eq!(log[2..], ["excluir ocupados=false"]);
+
+    for (set, last) in [
+        (
+            AdminSet::NoSession,
+            format!("troca {}", login_url(BASE, "/centelha/admin/")),
+        ),
+        (AdminSet::Unreachable, format!("erro {UNREACHABLE_TEXT}")),
+    ] {
+        let page = FakePage::answering(&[true]);
+        let api = FakeApi::admin(Vec::new(), Deleted::NoSession);
+        api.set.borrow_mut().push(set);
+        assert!(!run(admin::set_admin(&page, &api, BASE, &change(true))));
+        assert_eq!(page.log().last(), Some(&last));
+    }
 }
 
 // ------------------------------------------------------------ tarefa 125
