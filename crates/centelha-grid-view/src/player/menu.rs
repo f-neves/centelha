@@ -40,13 +40,12 @@ impl Seat {
                 let line = |i: Intent| Some(ask(door_text(&i)?, i, None));
                 Menu::new(title, uses.into_iter().filter_map(line).collect())
             }
-            Under::Floor { at, route, cost } => {
+            Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
                 let mut lines = Vec::new();
-                if let Some(i) = self.go(me, route) {
-                    lines.push(ask("Andar até aqui", i, cost));
-                    lines.push(Line::here("Pôr ponto de passagem", Does::WayPoint(at)));
-                }
+                let walk = stop.and_then(|r| Some((self.go(me, &r.points)?, r.cost)));
+                lines.extend(walk.map(|(i, cost)| ask("Andar até aqui", i, cost)));
+                lines.extend(Line::way_point(at, pass));
                 let face = self.face(me, at);
                 lines.extend(face.map(|i| ask("Virar para cá", i, None)));
                 Menu::new("Chão".to_owned(), lines)
@@ -113,15 +112,16 @@ mod tests {
         what: Under,
     ) -> Option<Menu> {
         let me = me.and_then(|id| Some((ids.iter().position(|&n| n == id)?, id)));
-        let route = match (what, me) {
-            (Under::Floor { at, .. }, Some((i, _))) => tiles.route_with(scene, i, at, false),
+        let way = |stop| match (what, me) {
+            (Under::Floor { at, .. }, Some((i, _))) => tiles.route_on(scene, i, &[], at, stop),
             _ => None,
         };
-        let what = match (what, &route) {
-            (Under::Floor { at, .. }, Some(r)) => Under::Floor {
+        let (stop, pass) = (way(true), way(false));
+        let what = match what {
+            Under::Floor { at, .. } => Under::Floor {
                 at,
-                route: &r.points,
-                cost: r.cost,
+                stop: stop.as_ref(),
+                pass: pass.as_ref(),
             },
             _ => what,
         };
@@ -131,8 +131,8 @@ mod tests {
     fn floor(at: Point) -> Under<'static> {
         Under::Floor {
             at,
-            route: &[],
-            cost: None,
+            stop: None,
+            pass: None,
         }
     }
 
@@ -175,10 +175,23 @@ mod tests {
         let walk = [
             "Chão",
             "Andar até aqui | 2,05 m",
-            "Pôr ponto de passagem",
+            "Pôr ponto de passagem | 2,05 m",
             "Virar para cá",
         ];
         assert_eq!(see(Some(1), floor(p(300, 300))), walk);
+        // o muro no meio: a ordem de andar sai e para antes, e o ponto de passagem diz por que não entra
+        let barred = [
+            "Chão".to_owned(),
+            "Andar até aqui".to_owned(),
+            format!("Pôr ponto de passagem x {}", crate::way::NO_WAY),
+            "Virar para cá".to_owned(),
+        ];
+        let mut shut = t.clone();
+        act(&mut shut, &door_intent(None, 1, Some(true), false));
+        assert_eq!(
+            said(menu(&seat(&shut), Some(1), floor(p(700, 200)))),
+            barred
+        );
         // sem nada a fazer não há menu: o muro, a própria peça parada, a dos outros sem peça escolhida, e a que não se vê
         for (me, what) in [
             (Some(1), Under::Wall(0)),
@@ -221,43 +234,57 @@ mod tests {
         assert_eq!(menu(&seat(&t), Some(2), Under::Wall(1)), None);
     }
 
-    /// Toda linha do jogador é um pedido que o servidor aceita dele.
+    /// Nenhuma linha do jogador é das que só o Mestre pede: a chamada do servidor, com o estado e o mapa de verdade e os
+    /// números da vista.
     #[test]
     fn every_line_is_one_the_player_may_ask() {
+        use centelha_grid::board::wire;
         const KEY: &str = "000102030405060708090a0b0c0d0e0f";
-        let mut asked = 0;
+        let read = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap();
+        let mut taken = 0;
         for step in [12, 14] {
             let t = Table::open(&map(), Mode::Pgr, &log_through(step)).unwrap();
-            let s = seat(&t);
-            for (_, m) in everything(&s) {
+            let snap = t.board().encode().unwrap();
+            let seen = read(&wire::view(&snap, &map(), "jogadores", "", KEY));
+            let view = wire::view_from_json(&seen["vista"].to_string()).unwrap();
+            let mut s = seat(&t);
+            s.board = centelha_grid::board::preview::board_of(&view, &s.map);
+            s.view = view;
+            let me = s.ids().into_iter().find(|&id| s.is_mine(id)).unwrap();
+            let asks = |i: &Intent| {
+                let text = crate::combat::intent_text(i).unwrap();
+                let r = read(&wire::player_intent(&snap, &map(), "jogador:7", &text, KEY));
+                r["recusa"].as_str().map(str::to_owned)
+            };
+            for (what, m) in everything(&s, me) {
                 for l in m.into_iter().flat_map(|m| m.lines) {
                     let Does::Ask(i) = l.does else { continue };
-                    let text = crate::combat::intent_text(&i).unwrap();
-                    let r = centelha_grid::board::wire::player_intent(
-                        b"",
-                        "{}",
-                        "jogador:7",
-                        &text,
-                        KEY,
-                    );
-                    let r: serde_json::Value = serde_json::from_str(&r).unwrap();
-                    assert_eq!(r["recusa"], "mapa_invalido", "{text}");
-                    asked += 1;
+                    let said = asks(&i);
+                    // a acesa passa, que nesta cena não há nada escondido
+                    assert_eq!(said.is_none(), l.refused.is_none(), "{what} {i:?} {said:?}");
+                    let code = said.unwrap_or_default();
+                    assert!(!["so_mestre", "mestre_declara"].contains(&code.as_str()));
+                    taken += usize::from(code.is_empty());
                 }
             }
+            // a prova vê a diferença
+            let done = asks(&Intent::Complete { piece: me });
+            assert_eq!(done.as_deref(), Some("so_mestre"));
+            let give_up = asks(&Intent::GiveUp { piece: me });
+            assert_eq!(give_up.as_deref(), Some("mestre_declara"));
         }
-        assert!(asked > 50, "{asked}");
+        assert!(taken > 30, "{taken}");
     }
 
-    /// O menu de cada peça, muro e lugar do chão, com e sem a peça 1 escolhida.
-    fn everything(s: &Seat) -> Vec<(String, Option<Menu>)> {
+    /// O menu de cada peça, muro e lugar do chão, com e sem a peça `mine` escolhida.
+    fn everything(s: &Seat, mine: u32) -> Vec<(String, Option<Menu>)> {
         let mut out = Vec::new();
         let (scene, ids) = s.scene(&[]);
         let ground = (&crate::board::Board::new(&scene), &scene);
-        for me in [None, Some(1)] {
+        for me in [None, Some(mine)] {
             let walls = (0..8).map(Under::Wall);
-            let pieces = (0..25).map(Under::Piece);
-            let places = (0..16).map(|n| floor(p(50 + 300 * (n % 4), 50 + 300 * (n / 4))));
+            let pieces = (0..25).chain(s.ids()).map(Under::Piece);
+            let places = (0..9).map(|n| floor(p(100 + 400 * (n % 3), 100 + 400 * (n / 3))));
             for what in walls.chain(pieces).chain(places) {
                 let m = menu_on(s, ground, &ids, me, what);
                 out.push((format!("{me:?} {what:?}"), m));
@@ -324,14 +351,18 @@ mod tests {
                 if let Ok(events) = b.preview(&put) {
                     b.take(&events).unwrap();
                     if *goes {
-                        act(&mut b, &Intent::Initiative { rolls: vec![(n, 9, 1)] });
+                        act(&mut b, &Intent::Initiative { rolls: vec![(n, 12, 1)] });
+                        let way = [body.pos, p(*x + 20, *y)];
+                        let go = crate::mesa::floor_intent(&b, n, &way, false).unwrap();
+                        act(&mut b, &go);
+                        prop_assert!(b.board().orders().get(n).is_some());
                     }
                 }
             }
             let (a, b) = (seat(&a), seat(&b));
             prop_assert_eq!(&a.view, &b.view);
             prop_assert_eq!(&a.map, &b.map);
-            prop_assert_eq!(everything(&a), everything(&b));
+            prop_assert_eq!(everything(&a, 1), everything(&b, 1));
             let at = floor(p(target.0, target.1));
             prop_assert_eq!(menu(&a, Some(1), at), menu(&b, Some(1), at));
         }

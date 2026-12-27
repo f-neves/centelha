@@ -10,8 +10,10 @@ use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::map::{Map, OpeningKind};
 use centelha_grid::tick::Order;
 
+use crate::board::Route;
 use crate::combat::meters;
 use crate::scene::Scene;
+use crate::way;
 
 /// O que está sob o ponteiro.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,11 +22,12 @@ pub enum Under<'a> {
     Piece(u32),
     /// O muro, que pode ter uma porta ou uma janela.
     Wall(usize),
-    /// O chão, com o caminho que a régua achou da peça escolhida até lá e o custo dele, em milésimos de centímetro.
+    /// O chão, com os dois caminhos da peça escolhida até lá, pelos pontos de passagem já postos: o de quem para ali, que é
+    /// o do clique, e o de quem só passa, que é o do Shift e clique.
     Floor {
         at: Point,
-        route: &'a [Point],
-        cost: Option<u64>,
+        stop: Option<&'a Route>,
+        pass: Option<&'a Route>,
     },
 }
 
@@ -97,12 +100,27 @@ impl Line {
         }
     }
 
+    /// A linha do ponto de passagem no fim de `pass`, com a resposta do Shift e clique. Nada no lugar da própria peça.
+    pub(crate) fn way_point(at: Point, pass: Option<&Route>) -> Option<Self> {
+        let route = pass.filter(|r| r.points.len() > 1)?;
+        let (told, fits) = way::tell(route);
+        Some(Self {
+            price: route.cost.filter(|_| fits).map(length),
+            refused: (!fits).then_some(told),
+            ..Self::here("Pôr ponto de passagem", Does::WayPoint(at))
+        })
+    }
+
     pub(crate) fn by_master(self) -> Self {
         Self {
             master: true,
             ..self
         }
     }
+}
+
+fn length(cost: u64) -> String {
+    format!("{} m", meters(cost))
 }
 
 /// O que a intenção gasta, pela régua do motor.
@@ -124,7 +142,7 @@ fn price(intent: &Intent, cost: Option<u64>) -> Option<String> {
             };
             Some(format!("{ticks}{there}{noise}"))
         }
-        _ => cost.map(|c| format!("{} m", meters(c))),
+        _ => cost.map(length),
     }
 }
 
@@ -160,13 +178,19 @@ pub(crate) fn door_uses(
     wall: usize,
     plain: Option<Intent>,
 ) -> Vec<Intent> {
-    let used = |hurry| crate::orders::use_door(state, ground, who, wall, hurry);
-    let Some(first) = used(false) else {
+    let Some(first) = crate::orders::use_door(state, ground, who, wall, false) else {
         return plain.into_iter().collect();
     };
-    // a porta fechada abre igual, com pressa ou sem
-    let fast = used(true).filter(|i| *i != first);
-    std::iter::once(first).chain(fast).collect()
+    // a de fechar depressa vai pelo mesmo caminho; a porta fechada abre de um jeito só
+    let mut fast = first.clone();
+    match &mut fast {
+        Intent::Order {
+            order: Order::Use { what, .. },
+            ..
+        } if *what == DoorUse::Close => *what = DoorUse::Slam,
+        _ => return vec![first],
+    }
+    vec![first, fast]
 }
 
 /// O nome da abertura do muro `wall`, com o estado dela. Nada, se ali só há muro.

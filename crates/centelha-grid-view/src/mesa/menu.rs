@@ -21,13 +21,13 @@ impl Table {
         match under {
             Under::Piece(id) => self.piece_menu(chosen.map(|(_, me)| me), id),
             Under::Wall(wall) => self.wall_menu(ground, chosen, wall),
-            Under::Floor { at, route, cost } => {
+            Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
                 let mut lines = Vec::new();
-                if let Some(i) = floor_intent(self, me, route, false) {
-                    lines.push(self.menu_line("Andar até aqui", i, cost));
-                    lines.push(Line::here("Pôr ponto de passagem", Does::WayPoint(at)));
-                }
+                let walk =
+                    stop.and_then(|r| Some((floor_intent(self, me, &r.points, false)?, r.cost)));
+                lines.extend(walk.map(|(i, cost)| self.menu_line("Andar até aqui", i, cost)));
+                lines.extend(Line::way_point(at, pass));
                 let from = self.piece(me)?.pos;
                 let face = Dir::between(from, at).ok();
                 let face = face.map(|facing| Intent::Face { piece: me, facing });
@@ -212,6 +212,14 @@ mod tests {
                 "*Fechar agora"
             ]
         );
+        // depressa é o mesmo gesto do Shift, pelo mesmo caminho
+        let (scene, ids) = crate::mesa::scene_of(&t, &[]);
+        let tiles = crate::board::Board::new(&scene);
+        let who = (ids.iter().position(|&n| n == 3).unwrap(), 3);
+        let state = (t.board(), t.map());
+        let shift = crate::orders::use_door(state, (&tiles, &scene), who, 1, true).unwrap();
+        let fast = menu(&t, Some(3), Under::Wall(1));
+        assert_eq!(ask(fast, "Ir até lá e fechar depressa"), shift);
         // a secreta: a peça de jogador não a usa, a do Mestre sim
         assert_eq!(
             door(Some(1), 2),
@@ -361,21 +369,25 @@ mod tests {
         let p = |x, y| centelha_grid::Point::new(x, y).unwrap();
         let from = t.piece(1).unwrap().pos;
         let to = p(from.x() - 100, from.y());
-        let route = [from, to];
-        let floor = |at, route, cost| Under::Floor { at, route, cost };
-        let m = menu(&t, Some(1), floor(to, &route, Some(100_000)));
+        let (scene, ids) = crate::mesa::scene_of(&t, &[]);
+        let tiles = crate::board::Board::new(&scene);
+        let me = ids.iter().position(|&n| n == 1).unwrap();
+        let way = |at, stop| tiles.route_on(&scene, me, &[], at, stop).unwrap();
+        let floor = |at, stop, pass| Under::Floor { at, stop, pass };
+        let (there, by) = (way(to, true), way(to, false));
+        let m = menu(&t, Some(1), floor(to, Some(&there), Some(&by)));
         assert_eq!(
             said(m.clone()),
             [
                 "Chão",
                 "Andar até aqui | 1,00 m",
-                "Pôr ponto de passagem",
+                "Pôr ponto de passagem | 1,00 m",
                 "Virar para cá",
                 "*Pôr aqui, sem andar"
             ]
         );
         assert_eq!(m.as_ref().unwrap().lines[1].does, Does::WayPoint(to));
-        let walk = floor_intent(&t, 1, &route, false).unwrap();
+        let walk = floor_intent(&t, 1, &there.points, false).unwrap();
         assert_eq!(ask(m.clone(), "Andar até aqui"), walk);
         let facing = Dir::new(-1, 0).unwrap();
         assert_eq!(
@@ -387,11 +399,22 @@ mod tests {
             super::super::reposition_intent(1, to)
         );
         // sem peça, nada; no lugar dela, também
-        assert_eq!(menu(&t, None, floor(to, &[], None)), None);
-        assert_eq!(menu(&t, Some(1), floor(from, &route[..1], None)), None);
+        assert_eq!(menu(&t, None, floor(to, None, None)), None);
+        let mut still = there.clone();
+        still.points.truncate(1);
+        assert_eq!(
+            menu(&t, Some(1), floor(from, Some(&still), Some(&still))),
+            None
+        );
+        // o caminho com pontos demais
+        let mut long = by.clone();
+        long.points = vec![to; centelha_grid::board::ROUTE_MAX + 1];
+        let long = said(menu(&t, Some(1), floor(to, None, Some(&long))));
+        let why = format!("Pôr ponto de passagem x {}", crate::way::TOO_LONG);
+        assert_eq!(long[1], why);
         // em cima de outra peça, o motor diz por que não dá
         let on = t.piece(2).unwrap().pos;
-        let put = said(menu(&t, Some(1), floor(on, &[], None)));
+        let put = said(menu(&t, Some(1), floor(on, None, None)));
         assert_eq!(put.len(), 3);
         assert!(put[2].starts_with("*Pôr aqui, sem andar x "), "{put:?}");
     }
