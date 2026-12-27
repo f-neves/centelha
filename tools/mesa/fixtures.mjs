@@ -132,6 +132,8 @@ function play(dir) {
 const { snapshots, events, log } = play('cenario');
 // a partida curta em que completar revela a secreta
 play('cenario-completar');
+// a do desfazer e do refazer de uma peça só, com uma recusa no meio
+play('cenario-uma-peca');
 // as duas que só diferem numa porta que o grupo não vê
 play('cenario-porta-fechada');
 play('cenario-porta-aberta');

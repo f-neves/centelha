@@ -213,14 +213,18 @@ fn pairs_mut<T>(list: &mut [(u32, T)], f: &dyn Fn(u32) -> u32) {
     order_by(list, |x| u64::from(x.0));
 }
 
-fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
-    pairs_mut(&mut more.paths, f);
-    for g in &mut more.going {
+fn going_mut(going: &mut [Going], f: &dyn Fn(u32) -> u32) {
+    for g in going.iter_mut() {
         match g {
             Going::Same { piece, .. } | Going::ToMark { piece, .. } => *piece = f(*piece),
         }
     }
-    order_by(&mut more.going, |g| u64::from(g.piece()));
+    order_by(going, |g| u64::from(g.piece()));
+}
+
+fn more_mut(more: &mut TickMore, f: &dyn Fn(u32) -> u32) {
+    pairs_mut(&mut more.paths, f);
+    going_mut(&mut more.going, f);
     for piece in &mut more.users {
         *piece = f(*piece);
     }
@@ -276,6 +280,18 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
             *piece = f(*piece);
             pairs_mut(drops, f);
             more_mut(more, f);
+        }
+        EventKind::PieceBack {
+            piece,
+            state,
+            going,
+            ..
+        } => {
+            *piece = f(*piece);
+            if let Some(order) = state.as_mut().and_then(|s| s.order.as_mut()) {
+                order_mut(order, f);
+            }
+            going_mut(going, f);
         }
         EventKind::Door { .. }
         | EventKind::Reverted { .. }
@@ -346,6 +362,8 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
         | Intent::Hide { piece, .. }
         | Intent::Show { piece }
         | Intent::Complete { piece }
+        | Intent::UndoPiece { piece }
+        | Intent::RedoPiece { piece }
         | Intent::PlaceHidden { piece, .. }
         | Intent::Ally { piece, .. }
         | Intent::Unally { piece } => *piece = f(*piece),
