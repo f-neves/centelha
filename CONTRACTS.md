@@ -795,7 +795,7 @@ O pedido, como volta em toda chamada:
 
 - `estado`: `esperando`, `proposto`, `aceito`, `recusado` ou `cancelado`. Os dois primeiros são os abertos, um por peça.
 - `peca`: para o jogador, o número da vista dele; para o Mestre, o do motor. O Mestre lê a mais `n` (o jogador) e `seq` (o do evento da ação, nulo sem ação).
-- `resposta`: o que o Mestre escreveu, o teste também, ou nulo. `regua`: `[preparação, ação, recuperação]` no pedido com preço, ou nula. `proposta`: quantas vezes o Mestre pôs preço.
+- `resposta`: o que o Mestre escreveu, o teste também, ou nulo. `regua`: `[preparação, ação, recuperação]` no pedido com preço, ou nula. `proposta`: anda 1 cada vez que o Mestre põe, troca ou retira o preço.
 - `aceito` com `regua` nula foi de graça; com `regua`, a ação foi declarada. Se o Mestre a desfaz, o pedido segue `aceito`.
 - `peca_fora`: num aberto, a peça já não está no mapa como dele. Se ela volta (o Mestre desfez a retirada), volta a falso.
 
@@ -804,18 +804,19 @@ O pedido, como volta em toda chamada:
 | jogador | `POST ?acao=pedir&combate=&id=` | `{"peca", "ponto": [x, y], "texto"}`: o número da vista, inteiros em centímetros, de 1 a 300 letras com quebra de linha | `{"ok": true, "pedido"}` ou `{"recusa", "frase"}`: `sem_a_peca`, `pedido_aberto` |
 | jogador | `POST ?acao=confirmar&combate=&id=&proposta=` | vazio | `{"ok": true, "pedido"}` (declarada); `{"ok": false, "pedido"}` (já não está proposto, ou o preço é outro: nada se declarou); `{"recusa", "frase"}`: `sem_a_peca`, `relogio_ocupada`, `relogio_nao_entrou`, `relogio_fora_do_relogio`, `agora_nao` (o pedido segue proposto) |
 | jogador | `rpc/grid_cancelar_pedido` | `{"p_combate", "p_id"}` | o pedido de agora |
-| Mestre | `rpc/grid_responder_pedido` | `{"p_combate", "p_id", "p_gesto", "p_regua", "p_resposta"}` | o pedido de agora |
+| Mestre | `rpc/grid_responder_pedido` | `{"p_combate", "p_id", "p_gesto", "p_proposta", "p_regua", "p_resposta"}` | o pedido de agora |
 | os dois | `rpc/grid_pedidos` | `{"p_combate"}` | a lista: os abertos, do mais velho ao mais novo, e os fechados, do último ao primeiro. Ao Mestre, todos os abertos e os 10 últimos fechados; ao jogador, os abertos dele e o último fechado dele |
 
+- **`p_proposta`:** em todo gesto, a `proposta` do pedido que a tela mostrava. Se já é outra, o gesto é atrasado ou repetido, e o pedido volta como está, sem erro: o preço que o Mestre retirou não reaparece. Quem quer insistir manda de novo com a que acabou de ler.
 - **`p_gesto`:** `recusar` e `de_graca` (no `esperando`, com `p_resposta` ou sem), `preco` (no `esperando` e no `proposto`, com `p_regua`, com `p_resposta` ou sem) e `retirar` (no `proposto`, que volta a `esperando`, sem `p_resposta`). O gesto que não cabe no estado não dá erro: o pedido volta como está, e a tela se acerta por ele. Para recusar um proposto, primeiro `retirar`.
 - **A régua:** Preparação de 1 em diante, Ação 1, Recuperação de 0 em diante, até 60 no total. A tela sugere `[2, 1, 1]`.
-- **Repetir** qualquer chamada é seguro: o mesmo `id` no `pedir` devolve o pedido de agora, o `confirmar` já aceito devolve `ok` sem declarar de novo, e o mesmo preço com a mesma resposta não muda a `proposta`.
+- **Repetir** qualquer chamada é seguro: o mesmo `id` no `pedir` devolve o pedido de agora, o `confirmar` já aceito devolve `ok` sem declarar de novo, e o gesto do Mestre já feito devolve o pedido. A exceção é o `pedir` cujo pedido o teto de 200 já tirou: o mesmo `id` cria outro.
 - **Os erros da função:** 400 `pedido_invalido` (com `frase`, se é do corpo) e `utf8_invalido`; 401; 404 `combate_inexistente` (também ao Mestre) e, no `confirmar`, `pedido_inexistente`; 409 `combate_encerrado` no `pedir` e `fila_ocupada` no `confirmar` (mande de novo); 413 `pedido_grande`; 429 `muitos_pedidos`, no limite da jogada; 500 `erro_do_servidor` para toda falha do servidor.
-- **Os erros das `rpc`:** `P0002` `combate_inexistente` (quem não pode, igual ao que não existe) e `pedido_inexistente`; `22023` `gesto_desconhecido`, `regua_invalida` e `resposta_invalida`.
+- **Os erros das `rpc`:** `P0002` `combate_inexistente` (quem não pode, igual ao que não existe) e `pedido_inexistente`; `22023` `gesto_desconhecido`, `proposta_invalida` (nula), `regua_invalida` e `resposta_invalida`.
 - **De quanto em quanto se lê:** nada avisa pelo canal. O Mestre lê a cada 10 s com a aba à vista; quem pediu, ao abrir, depois de cada gesto dele e, só com um pedido aberto, a cada 5 s.
 - **O que se cancela sozinho:** os abertos, ao encerrar o combate (reabrir não os traz), e o aberto da peça cujo número o Mestre deu a outra. Tirar a peça não cancela.
 - **O sigilo:** o grupo não recebe nada do pedido, nem que ele existe; vê a ação confirmada, com a régua, como vê as outras. Quem pediu lê o estado e o que o Mestre escreveu: a recusa não leva código nem motivo. Um sinal fraco fica: o pedido que vira `cancelado` sem gesto de ninguém diz que o Mestre pôs à mão outra peça com aquele número, mesmo escondida.
-- **Guarda** até 200 por combate: saem os fechados mais velhos.
+- **Guarda** até 200 por combate: saem os fechados mais velhos de quem pede e, sem nenhum dele, os mais velhos de todos. Um aberto não sai.
 
 **Pré-condição da implantação:** o segredo `MESA_ORIGENS` do projeto com a origem do site (esquema e domínio, sem caminho e sem barra; várias com vírgula). Sem ele a função não manda os cabeçalhos de CORS e o navegador barra toda chamada, embora os scripts, que não passam pelo CORS, funcionem. O comando e a conferência estão no `LEIA-ME.md` da função.
 

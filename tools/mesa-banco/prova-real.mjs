@@ -25,6 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { criarBalde, limparBalde, provarBalde } from "./balde.mjs";
 import { abrirCanal, esperar } from "./canal.mjs";
+import { provarPedido } from "./pedido.mjs";
 import { anotador, limparFichas, provarPorPeca } from "./por-peca.mjs";
 import { comDono, CORPO_DO_MESTRE, CORPO_ESCONDIDO, declaracoes, INICIATIVA_DO_JOGADOR, lerPasso, mapaComQuarto, mexerNaSecreta, NA_PORTA_DO_CANTO, PASSOS_DO_MESTRE, PONTAS_DA_LONGE, PONTAS_DA_SECRETA, porPecaDoJogador, REVELAR, textoDesfazer, textoOrdemAPorta, textoVirar } from "./passos.mjs";
 import { criarRelogio, relatorio } from "./relogio.mjs";
@@ -234,6 +235,8 @@ let mesa2 = null;
 let combate2 = null;
 /** A imagem que fica no balde até depois de a mesa ser apagada. */
 let sobra = null;
+/** A função aceita a jogada (`MESA_JOGADOR=1` no projeto)? */
+let abertaAosJogadores = false;
 /** As fichas que a prova cria: saem antes da mesa, que ao ser apagada só lhes tira o vínculo. */
 const fichas = [];
 const anotar = anotador(resolve(aqui, "../.."));
@@ -637,6 +640,7 @@ try {
     if (j1.status === 400 && j1.corpo.erro === "acao_desconhecida") {
       avisos.push("a mesa está fechada aos jogadores (sem MESA_JOGADOR=1 no projeto): a jogada não foi provada");
     } else {
+      abertaAosJogadores = true;
       conferir(j1.status === 200 && JSON.stringify(j1.corpo) === '{"ok":true}', `a jogada entra, e a resposta é só o ok (${j1.status})`);
       const chegou = await esperar(() => canalJ.canal.mensagens.some((m) => m.payload?.a > abriu.corpo.aseq), 5000);
       await aplicarDoCanal(jog, canalJ.canal, combate);
@@ -785,6 +789,28 @@ try {
   {
     const escolher = (arte) => funcao("mestre", { acao: "aparencia", combate, peca: "70" }, JSON.stringify({ nome: { modo: "proprio", texto: "SEGREDO da escondida" }, arte }));
     sobra = await provarBalde(balde, { conferir, escolher, mesa, combate, combate2, idDoJogador, contas: ["jogador", ...(T.admin ? ["admin"] : [])] });
+  }
+
+  // ---- o pedido de "Outra coisa…" (grid-pedido.sql)
+  if (!abertaAosJogadores) avisos.push("a mesa está fechada aos jogadores: o pedido de outra coisa não foi provado");
+  else {
+    const { eu } = (await rpc("jogador", "grid_abrir_do_jogador", { p_combate: combate })).corpo;
+    const pecas = JSON.parse(jog.vista).pecas;
+    await provarPedido({
+      conferir, funcao, rpc, combate, eu, peca: 60,
+      numero: pecas.find((p) => p.dono === eu && JSON.stringify(p.pos) === JSON.stringify(NA_PORTA_DO_CANTO))?.peca,
+      alheio: pecas.find((p) => typeof p.dono !== "number")?.peca,
+      outros: T.admin ? ["admin"] : [],
+      canal: async () => {
+        const chegaram = canalJ.canal.mensagens.map((m) => JSON.stringify(m.payload ?? null));
+        const problemas = await aplicarDoCanal(jog, canalJ.canal, combate);
+        if (problemas.length) conferir(false, `o jogador acompanha o pedido: ${problemas.join("; ")}`);
+        return chegaram;
+      },
+    });
+    const agora = (await rpc("jogador", "grid_visao_jogador", { p_combate: combate })).corpo;
+    const { problemas } = await alcancar(jog, canalJ.canal, combate, agora.aseq);
+    conferir(problemas.length === 0 && jog.hash === agora.hash_visao, `a ação confirmada chega ao grupo pelo lote, como as outras${problemas.length ? `: ${problemas.join("; ")}` : ""}`);
   }
 
   // ---- o fim do canal

@@ -59,7 +59,7 @@ A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o 
 O jogador escreve o que a peça dele quer tentar, e o Mestre recusa, deixa de graça ou põe um preço em Ticks (`pedido.ts`, `supabase/migracoes/grid-pedido.sql`). A forma de cada chamada e de cada recusa está no CONTRACTS, "O pedido de outra coisa".
 
 - **O que é daqui e o que é do banco:** a função só entra onde o motor entra. `pedir` leva o número da vista ao de verdade; `confirmar` declara a ação. Ler, desistir e responder são funções do banco, que a tela chama direto.
-- **O preço que se paga é o que se leu:** o `confirmar` leva o número da proposta. Se o Mestre trocou o preço, nada se gasta, e volta o pedido de agora.
+- **O preço que se paga é o que se leu:** o `confirmar` leva o número da proposta. Se o Mestre trocou ou retirou o preço, nada se gasta, e volta o pedido de agora. O gesto do Mestre leva o mesmo número: o que a rede entrega atrasado não muda nada.
 - **A declaração é a do Mestre** (`outra`, com a régua do pedido), montada aqui com a peça e a régua que o banco guardou. Do jogador só vêm o `id` e a proposta. O banco confere, sob a trava, que a peça ainda é dele, e grava a ação e o aceite numa transação. Repetir o `confirmar` devolve o mesmo, sem declarar de novo.
 - **O que o motor recusa:** passam ao jogador só `relogio_ocupada`, `relogio_nao_entrou` e `relogio_fora_do_relogio`, que falam da peça dele. O resto é `agora_nao`, uma frase só. O pedido segue proposto.
 - **Quem lê:** só quem pediu e o Mestre. Nada do pedido vai ao canal, a um evento, à vista ou ao log. O grupo vê a ação declarada, como vê as outras.

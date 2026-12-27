@@ -12,7 +12,7 @@ drop trigger if exists grid_combate_cancela_pedidos on public.grid_combate;
 drop trigger if exists grid_evento_cancela_pedido on public.grid_evento;
 drop function if exists public.grid_pedidos(uuid);
 drop function if exists public.grid_cancelar_pedido(uuid, uuid);
-drop function if exists public.grid_responder_pedido(uuid, uuid, text, integer[], text);
+drop function if exists public.grid_responder_pedido(uuid, uuid, text, integer, integer[], text);
 drop function if exists public.grid_carregar_pedir(uuid, uuid, uuid, bigint);
 drop function if exists public.grid_gravar_pedido(uuid, uuid, uuid, bigint, bigint, integer, integer, text);
 drop function if exists public.grid_carregar_confirmar(uuid, uuid, uuid, integer, boolean);
@@ -30,6 +30,7 @@ drop function if exists public.grid_peca_do_jogador(jsonb, bigint, bigint);
 drop table if exists public.grid_pedido;
 drop function if exists public.grid_regua_do_pedido(integer[]);
 drop function if exists public.grid_texto_do_pedido(text);
+drop function if exists public.grid_texto_diz_algo(text);
 
 notify pgrst, 'reload schema';
 

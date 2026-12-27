@@ -11,7 +11,7 @@
 //    escondido.
 
 import { ErroBanco } from "./banco.ts";
-import { AGORA_NAO, declaracao, PEDIDO_ABERTO, SEM_A_PECA } from "./pedido.ts";
+import { AGORA_NAO, declaracao, lerPedido, PEDIDO_ABERTO, SEM_A_PECA } from "./pedido.ts";
 import type { Banco, Motor } from "./tipos.ts";
 import { cena, CHAVE, desfazer, PECA_1 } from "./teste_cena.ts";
 import { assert, assertEquals, chamar, criarDeps, estado, jwtUsuario, lerFixture, MESA_URL, motor, novaMesa, rpcComo, servir, sql, U } from "./teste_apoio.ts";
@@ -48,15 +48,18 @@ async function comPecas(luta = true) {
     encher,
     pedir: (quem: keyof typeof jwt, corpo: unknown, id = crypto.randomUUID() as string) => manda(quem, { acao: "pedir", id }, corpo),
     confirmar: (quem: keyof typeof jwt, id: string, proposta: number | string) => manda(quem, { acao: "confirmar", id, proposta: String(proposta) }),
-    responder: (id: string, gesto: string, regua: number[] | null = null, resposta: string | null = null) =>
-      rpc(U.mestre, "grid_responder_pedido", { p_id: id, p_gesto: gesto, p_regua: regua, p_resposta: resposta }),
+    /** O gesto do Mestre no pedido como ele o lê agora. */
+    responder: async (id: string, gesto: string, regua: number[] | null = null, resposta: string | null = null) => {
+      const { proposta } = (await rpc(U.mestre, "grid_pedidos")).find((x: any) => x.id === id);
+      return await rpc(U.mestre, "grid_responder_pedido", { p_id: id, p_gesto: gesto, p_proposta: proposta, p_regua: regua, p_resposta: resposta });
+    },
     le: (sub: string): Promise<any[]> => rpc(sub, "grid_pedidos"),
     /** Um pedido do jogador já com preço: o `id` dele. */
     proposto: async (quem: keyof typeof jwt = "j7", peca = 1, regua = [2, 1, 1]) => {
       const id = crypto.randomUUID() as string;
       const r = await manda(quem, { acao: "pedir", id }, pedido(peca));
       assertEquals(r.corpo.ok, true, r.texto);
-      await rpc(U.mestre, "grid_responder_pedido", { p_id: id, p_gesto: "preco", p_regua: regua, p_resposta: null });
+      await rpc(U.mestre, "grid_responder_pedido", { p_id: id, p_gesto: "preco", p_proposta: 0, p_regua: regua, p_resposta: null });
       return id;
     },
     /** O último evento gravado, sem `v` e `seq`, e quem jogou. */
@@ -89,6 +92,29 @@ Deno.test("a declaração é a do motor, byte a byte", () => {
   assertEquals(declaracao(f.intencao.peca, f.intencao.acao.regua), JSON.stringify(f.intencao));
 });
 
+Deno.test("o texto que a função aceita é o que a tabela aceita, letra por letra", async () => {
+  // Cada caractere sozinho: é onde a conta do espaço decide. O que não é do primeiro plano não é espaço nem controle.
+  const recusados = (await sql(`select array_agg(i order by i) as r from generate_series(1, 65535) i
+    where i not between 55296 and 57343 and not public.grid_texto_do_pedido(chr(i))`) as any[])[0].r;
+  const daqui = [];
+  for (let i = 1; i < 65536; i++) {
+    if (i >= 0xd800 && i <= 0xdfff) continue;
+    if (typeof lerPedido(JSON.stringify({ peca: 1, ponto: [0, 0], texto: String.fromCharCode(i) })) === "string") daqui.push(i);
+  }
+  assertEquals(daqui, recusados);
+  assert(daqui.includes(0xfeff) && !daqui.includes(0x180e), "os dois em que as contas divergiam");
+  // E um deles pelo caminho inteiro.
+  const c = await comPecas();
+  try {
+    const r = await c.pedir("j7", pedido(1, "\u180e"));
+    assertEquals([r.status, r.corpo.pedido?.texto], [200, "\u180e"], r.texto);
+    const so = await c.pedir("j7", pedido(1, "\ufeff\u00a0"));
+    assertEquals([so.status, so.corpo.erro], [400, "pedido_invalido"]);
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("do pedido à ação: o Mestre põe o preço, o jogador confirma o que leu, e a ação entra como qualquer outra", async () => {
   const c = await comPecas();
   try {
@@ -110,14 +136,20 @@ Deno.test("do pedido à ação: o Mestre põe o preço, o jogador confirma o que
     const velho = await c.confirmar("j7", id, 1);
     assertEquals([velho.corpo.ok, velho.corpo.pedido.regua, velho.corpo.pedido.proposta, velho.corpo.pedido.resposta],
       [false, [3, 1, 2], 2, "Destreza, dificuldade 7"]);
+    // O Mestre retira o preço, e a rede entrega de novo o primeiro: ele não volta, e o jogador não o confirma.
+    assertEquals([(await c.responder(id, "retirar")).estado, (await c.le(U.jogador))[0].proposta], ["esperando", 3]);
+    const atrasado = await rpcComo(U.mestre, "grid_responder_pedido", { p_combate: c.combate, p_id: id, p_gesto: "preco", p_proposta: 0, p_regua: [2, 1, 1] });
+    assertEquals([atrasado.status, atrasado.corpo.estado, atrasado.corpo.regua], [200, "esperando", null]);
+    for (const n of [1, 2, 3]) assertEquals((await c.confirmar("j7", id, n)).corpo.ok, false);
+    await c.responder(id, "preco", [3, 1, 2], "Destreza, dificuldade 7");
     assertEquals(await estado(c.combate), antes, "até aqui, nem um evento");
 
-    const feito = await c.confirmar("j7", id, 2);
+    const feito = await c.confirmar("j7", id, 4);
     assertEquals([feito.status, feito.corpo.ok, feito.corpo.pedido.estado, "seq" in feito.corpo.pedido], [200, true, "aceito", false]);
     assertEquals(await c.ultimo(), { evento: declarou(1, [3, 1, 2]), n: 7 });
     const depois = await estado(c.combate);
     assertEquals(depois.seq, antes.seq + 1);
-    assertEquals((await c.confirmar("j7", id, 2)).corpo, feito.corpo, "repetir devolve o mesmo");
+    assertEquals((await c.confirmar("j7", id, 4)).corpo, feito.corpo, "repetir devolve o mesmo");
     assertEquals(await estado(c.combate), depois, "sem declarar de novo");
 
     // Com a peça ocupada, o preço seguinte espera; livre, confirma. O Tick fecha com o pedido aberto.

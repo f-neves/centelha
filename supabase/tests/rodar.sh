@@ -233,13 +233,13 @@ total=$(wc -l < "$aqui/../../target/confere-pedido.txt")
 ruins=$(grep -c '|f$' "$aqui/../../target/confere-pedido.txt" || true)
 grep '|f$' "$aqui/../../target/confere-pedido.txt" || true
 echo "conferência do pedido: $total itens, $ruins ruins"
-[ "$total" = 51 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do pedido"; exit 1; }
+[ "$total" = 54 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do pedido"; exit 1; }
 for errado in \
   "grant select (texto) on public.grid_pedido to authenticated;" \
   "alter table public.grid_pedido drop constraint grid_pedido_coerente;" \
   "drop index public.grid_pedido_um_aberto;" \
   "alter table public.grid_evento disable trigger grid_evento_cancela_pedido;" \
-  "grant execute on function public.grid_responder_pedido(uuid, uuid, text, integer[], text) to anon;" \
+  "grant execute on function public.grid_responder_pedido(uuid, uuid, text, integer, integer[], text) to anon;" \
   "grant execute on function public.grid_pecas_da_vista(uuid) to public;" \
   "$(troca grid_anexar_do_pedido "if not public.grid_peca_do_jogador(pecas, p.numero, meu)" "if false")"; do
   ruins=$(P -At -F '|' -c "begin" -c "$errado" -f "$mig/grid-pedido-confere.sql" -c "rollback" | grep -c '|f$' || true)

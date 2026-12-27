@@ -73,9 +73,11 @@ create or replace function t.pede(p_quem text, p_id int, p_peca int, p_texto tex
   select t.servidor(format('public.grid_gravar_pedido(%L, %L, %L, %s, %s, 300, -20, %L)',
     t.c(), t.quem(p_quem), t.uid(p_id), p_peca, 100 + p_peca, p_texto))
 $$;
-create or replace function t.responde(p_id int, p_gesto text, p_regua text default null, p_resposta text default null, p_quem text default 'm')
-returns jsonb language sql as $$
-  select t.de(p_quem, format('public.grid_responder_pedido(%L, %L, %L, %L, %L)', t.c(), t.uid(p_id), p_gesto, p_regua, p_resposta))
+-- Sem `p_viu`, o Mestre responde ao pedido como ele está agora.
+create or replace function t.responde(p_id int, p_gesto text, p_regua text default null, p_resposta text default null, p_quem text default 'm',
+  p_viu int default null) returns jsonb language sql as $$
+  select t.de(p_quem, format('public.grid_responder_pedido(%L, %L, %L, %L, %L, %L)', t.c(), t.uid(p_id), p_gesto,
+    coalesce(p_viu, (select proposta from public.grid_pedido where combate_id = t.c() and id = t.uid(p_id)), 0), p_regua, p_resposta))
 $$;
 create or replace function t.cancela(p_quem text, p_id int) returns jsonb language sql as $$
   select t.de(p_quem, format('public.grid_cancelar_pedido(%L, %L)', t.c(), t.uid(p_id)))
@@ -114,12 +116,12 @@ begin
   execute format('set local role %I', p_papel);
   foreach cmd in array array['select * from public.grid_pedido', 'select texto from public.grid_pedido', 'delete from public.grid_pedido',
     'update public.grid_pedido set estado = ''aceito''', 'insert into public.grid_pedido (id) values (gen_random_uuid())',
-    'select public.grid_regua_do_pedido(null)', 'select public.grid_texto_do_pedido(null)', 'select public.grid_pecas_da_vista(null)',
+    'select public.grid_regua_do_pedido(null)', 'select public.grid_texto_diz_algo(null)', 'select public.grid_texto_do_pedido(null)', 'select public.grid_pecas_da_vista(null)',
     'select public.grid_peca_do_jogador(null, 1, 1)', 'select public.grid_pedido_lido(null, true, null)'] loop
     perform t.erro(cmd, '42501');
   end loop;
   foreach cmd in array array['select public.grid_pedidos(null)', 'select public.grid_cancelar_pedido(null, null)',
-    'select public.grid_responder_pedido(null, null, null)'] loop
+    'select public.grid_responder_pedido(null, null, null, null)'] loop
     perform t.erro(cmd, case when p_navegador then 'P0002' else '42501' end);
   end loop;
   foreach cmd in array array['select public.grid_carregar_pedir(null, null, null, null)',
@@ -157,7 +159,7 @@ select t.erro(format('insert into public.grid_pedido (combate_id, id, usuario, n
   values (%L, gen_random_uuid(), %L, 7, 1, 101, 0, 0, %L)', t.c(), t.quem('ja'), 'x'), '23505');
 -- O texto e a régua, na tabela.
 select t.erro(format('update public.grid_pedido set texto = %L where id = t.uid(1)', x), '23514')
-  from unnest(array['', '   ', E' \n\t', repeat('x', 301), E'a\u0007', E'a\u0085']) x;
+  from unnest(array['', '   ', E' \n\t', E'\u00a0\u3000\ufeff', repeat('x', 301), E'a\u0007', E'a\u0085']) x;
 select t.ok(public.grid_texto_do_pedido(repeat('ç', 300)), '300 letras, não bytes');
 select t.ok((select string_agg(case when public.grid_regua_do_pedido(r::integer[]) then 't' else 'f' end, '' order by o) from unnest(array[
     '{2,1,1}', '{1,1,0}', '{58,1,1}', '{59,1,0}',
@@ -186,16 +188,22 @@ select t.ok(t.responde(1, g, r, d)::text like '"22023: ' || e || '%', format('a 
   ('aceitar', null, null, 'gesto'), (null, null, null, 'gesto'), ('preco', null, null, 'regua'), ('preco', '{0,1,1}', null, 'regua'),
   ('preco', '{60,1,1}', null, 'regua'), ('recusar', '{2,1,1}', null, 'regua'), ('retirar', '{2,9,1}', null, 'regua'),
   ('recusar', null, repeat('x', 301), 'resposta'), ('retirar', null, 'x', 'resposta'), ('preco', '{2,1,1}', E'a\u0007', 'resposta')) v(g, r, d, e);
+select t.ok(t.de('m', format('public.grid_responder_pedido(%L, %L, %L, null)', :c, t.uid(1), 'recusar')) = '"22023: proposta_invalida"', 'sem a proposta que leu');
 select t.ok(t.estado(1) = 'esperando - 0 - -', 'a resposta torta não muda nada');
 select t.ok(t.responde(1, 'retirar')->>'estado' = 'esperando', 'retirar o que não tem preço não muda nada');
 select t.ok(t.responde(1, 'preco', '{2,1,1}', 'Destreza 7')->>'estado' = 'proposto' and t.estado(1) = 'proposto {2,1,1} 1 - Destreza 7',
   'o preço, com o teste');
-select t.ok(t.responde(1, 'preco', '{2,1,1}', 'Destreza 7')->'proposta' = '1', 'o mesmo preço, de novo, é a repetição da rede');
+select t.ok(t.responde(1, 'preco', '{2,1,1}', 'Destreza 7')->'proposta' = '1', 'o mesmo preço, de novo, não muda a proposta');
 select t.ok(t.responde(1, 'preco', '{2,1,1}', 'Destreza 9')->'proposta' = '2' and t.responde(1, 'preco', '{6,1,3}')->'proposta' = '3'
   and t.estado(1) = 'proposto {6,1,3} 3 - -', 'outro teste ou outro preço é outra proposta');
 select t.ok(t.responde(1, g)->>'estado' = 'proposto', g || ' não cabe no proposto') from unnest(array['recusar', 'de_graca']) g;
-select t.ok(t.responde(1, 'retirar')->>'estado' = 'esperando' and t.estado(1) = 'esperando - 3 - -', 'retirar volta a esperando, e a conta não volta');
-select t.ok(t.responde(1, 'preco', '{2,1,1}')->'proposta' = '4', 'a proposta seguinte tem outro número');
+select t.ok(t.responde(1, 'retirar')->>'estado' = 'esperando' and t.estado(1) = 'esperando - 4 - -', 'retirar volta a esperando, e a conta anda');
+-- O gesto atrasado: a rede entrega agora, ou de novo, o que o Mestre mandou lendo uma proposta de antes.
+select t.ok(t.responde(1, g, r, null, 'm', viu)->>'estado' = 'esperando' and t.estado(1) = 'esperando - 4 - -', format('atrasado: %s lendo a %s', g, viu))
+  from (values ('preco', '{2,1,1}'), ('recusar', null), ('de_graca', null), ('retirar', null)) x(g, r), generate_series(0, 5) viu where viu <> 4;
+select t.ok(t.responde(1, 'preco', '{2,1,1}')->'proposta' = '5', 'a proposta seguinte tem outro número');
+select t.ok(t.responde(1, g, r, null, 'm', 4)->'proposta' = '5' and t.estado(1) = 'proposto {2,1,1} 5 - -', format('no proposto, atrasado: %s', g))
+  from (values ('preco', '{6,1,3}'), ('recusar', null), ('de_graca', null), ('retirar', null)) x(g, r);
 select t.ok(t.cancela('ja', 1)->>'estado' = 'cancelado' and t.cancela('ja', 1)->>'estado' = 'cancelado', 'quem pediu desiste');
 select t.ok(t.responde(1, g, case when g = 'preco' then '{2,1,1}' end)->>'estado' = 'cancelado', 'o fechado não muda: ' || g)
   from unnest(array['recusar', 'de_graca', 'preco', 'retirar']) g;
@@ -290,6 +298,21 @@ select t.ok(jsonb_array_length(t.le('m')) = 4 + 10 and t.le('m')->3->>'estado' =
 select t.poe_vista('{"1": 7, "2": 8}'), t.pede('ja', 20, 1);
 select t.ok((select count(*) from public.grid_pedido where combate_id = :c) = 200 and t.estado(1001) is not null and t.estado(1003) is not null
   and t.estado(1004) is null and t.estado(1005) is not null and t.estado(20) is not null, 'o teto de 200: sai o fechado mais velho, e o aberto nunca');
+-- A rajada de quem pede e desiste leva os dele, e não os do outro, ainda que mais velhos.
+update public.grid_pedido set mudou_em = '2019-01-01' where combate_id = :c and usuario = :jb and estado not in ('esperando', 'proposto');
+select count(*) as do_outro from public.grid_pedido where combate_id = :c and usuario = :jb \gset
+select t.cancela('ja', 20), t.pede('ja', 2000 + i, 1), t.cancela('ja', 2000 + i) from generate_series(1, 30) i;
+select t.ok((select count(*) from public.grid_pedido where combate_id = :c and usuario = :jb) = :do_outro and t.estado(1005) is null
+  and (select count(*) from public.grid_pedido where combate_id = :c) = 200, 'a rajada de um jogador não apaga os fechados do outro');
+select t.pede('ja', 1005, 1);
+select t.ok(t.estado(1005) = 'esperando - 0 - -', 'o id que o teto já tirou vale como um pedido novo');
+-- Sem fechado de quem pede, sai o mais velho dos outros.
+update public.grid_pedido set usuario = :jb, n = 8 where combate_id = :c and usuario = :ja and estado not in ('esperando', 'proposto');
+select id as mais_velho from public.grid_pedido where combate_id = :c and estado not in ('esperando', 'proposto') order by mudou_em, id limit 1 \gset
+update public.grid_pedido set peca = 900, numero = 1000 where combate_id = :c and id = t.uid(1005);
+select t.pede('ja', 3000, 1);
+select t.ok(t.estado(3000) like 'esperando%' and (select count(*) from public.grid_pedido where combate_id = :c) = 200
+  and not exists (select 1 from public.grid_pedido where combate_id = :c and id = :'mais_velho'), 'e sem nenhum dele, o mais velho de todos');
 
 -- ------------------------------------------------------------------- o limite
 create or replace function t.pedidos_seguidos() returns text language plpgsql as $$
@@ -298,13 +321,13 @@ begin
   update public.grid_jogador set fichas = 3;
   for i in 1..5 loop
     update public.grid_jogador set fichas_em = clock_timestamp() + interval '1 hour';
-    r := r || case when i % 2 = 0 then coalesce((public.grid_carregar_confirmar(t.c(), t.quem('ja'), t.uid(20), 1, true)->'limite')::text, 'passa')
+    r := r || case when i % 2 = 0 then coalesce((public.grid_carregar_confirmar(t.c(), t.quem('ja'), t.uid(3000), 1, true)->'limite')::text, 'passa')
       else coalesce((public.grid_carregar_pedir(t.c(), t.quem('ja'), t.uid(30), 101)->'limite')::text, 'passa') end || ' ';
   end loop;
   return r;
 end $$;
 select t.ok(t.pedidos_seguidos() = 'passa passa passa true true ', 'pedir e confirmar gastam do limite da jogada');
-select t.ok(public.grid_carregar_confirmar(:c, :ja, t.uid(20), 1, false) ? 'mudou', 'a volta do conflito não conta');
+select t.ok(public.grid_carregar_confirmar(:c, :ja, t.uid(3000), 1, false) ? 'mudou', 'a volta do conflito não conta');
 
 -- ------------------------------------------------------------------- o sigilo
 -- O que o outro jogador lê, o canal, os eventos e o combate. Nada disto pode mudar com um pedido que não se confirma.
@@ -314,10 +337,10 @@ create or replace function t.do_grupo() returns text language sql as $$
     || (select seq || ' ' || hash from public.grid_combate where id = t.c())
     || (select v::text from public.grid_vista v where v.combate_id = t.c()) || (select count(*) from public.grid_intencao)::text
 $$;
-select t.cancela('ja', 20);
+select t.cancela('ja', 3000);
 select t.do_grupo() as antes \gset
 select t.pede('ja', 40, 1, 'CANARIO');
-select t.ok(t.do_grupo() = :'antes', 'pedido: o grupo lê o mesmo');
+select t.ok(t.do_grupo() = :'antes' and t.estado(40) like 'esperando%', 'pedido: o grupo lê o mesmo');
 select t.responde(40, 'preco', '{2,1,1}', 'CANARIO'), t.responde(40, 'retirar');
 select t.ok(t.do_grupo() = :'antes', 'proposto e retirado: o mesmo');
 select t.responde(40, 'recusar', null, 'CANARIO'), t.pede('ja', 41, 1, 'CANARIO'), t.responde(41, 'de_graca'),

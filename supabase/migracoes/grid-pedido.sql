@@ -18,8 +18,9 @@
 
 begin;
 
--- Pôr gatilho em `grid_evento` e em `grid_combate` espera quem grava, e quem chega depois fica na fila
--- atrás desta. Em 5 s dá erro e nada é aplicado: rode de novo.
+-- Pôr gatilho em `grid_evento` e em `grid_combate` espera quem grava, e quem grava depois fica na fila atrás
+-- desta; quem só lê não espera. Por isso os gatilhos entram por `create or replace`: o `drop trigger`, até com
+-- `if exists` e sem gatilho nenhum, pararia também as leituras. Em 5 s dá erro e nada é aplicado: rode de novo.
 set local lock_timeout = '5s';
 
 -- ---------------------------------------------------------------- a tabela
@@ -33,11 +34,18 @@ returns boolean language sql immutable security definer set search_path = '' as 
     and p_regua[1]::bigint + p_regua[2] + p_regua[3] <= 60, false);
 $$;
 
+-- Tem algo além de espaço? Os espaços são os do `\s` do JavaScript, um por um: o `[:space:]` daqui muda com o
+-- servidor, e a função aceitaria um texto que a tabela recusa.
+create or replace function public.grid_texto_diz_algo(p_texto text)
+returns boolean language sql immutable security definer set search_path = '' as $$
+  select coalesce(p_texto ~ '[^\u0009-\u000d\u0020\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]', false);
+$$;
+
 -- De 1 a 300 letras, com quebra de linha e tabulação, sem outro caractere de controle e não só espaço.
 create or replace function public.grid_texto_do_pedido(p_texto text)
 returns boolean language sql immutable security definer set search_path = '' as $$
   select coalesce(char_length(p_texto) between 1 and 300
-    and p_texto !~ '[\u0001-\u0008\u000b-\u001f\u007f-\u009f]' and p_texto ~ '[^[:space:]]', false);
+    and p_texto !~ '[\u0001-\u0008\u000b-\u001f\u007f-\u009f]' and public.grid_texto_diz_algo(p_texto), false);
 $$;
 
 create table if not exists public.grid_pedido (
@@ -59,7 +67,8 @@ create table if not exists public.grid_pedido (
   -- O que o Mestre escreve a quem pediu, o teste também.
   resposta   text    check (resposta is null or public.grid_texto_do_pedido(resposta)),
   regua      integer[] check (regua is null or public.grid_regua_do_pedido(regua)),
-  -- Quantas vezes o Mestre pôs preço: o jogador confirma o que ele leu.
+  -- Anda 1 cada vez que o Mestre põe, troca ou retira o preço. O jogador confirma a que ele leu, e o Mestre
+  -- responde à que ele leu: o gesto atrasado, de antes da última troca, não vale.
   proposta   integer not null default 0 check (proposta >= 0),
   -- Com que a declaração se grava. É do banco, e nunca sai daqui: com o `id` do navegador, o jogador
   -- poderia repetir o de uma jogada dele, e nada se declararia.
@@ -120,8 +129,7 @@ begin
   return null;
 end;
 $$;
-drop trigger if exists grid_combate_cancela_pedidos on public.grid_combate;
-create trigger grid_combate_cancela_pedidos
+create or replace trigger grid_combate_cancela_pedidos
   after update of encerrado_em on public.grid_combate
   for each row when (old.encerrado_em is null and new.encerrado_em is not null)
   execute function public.grid_pedido_ao_encerrar();
@@ -139,14 +147,14 @@ begin
   return null;
 end;
 $$;
-drop trigger if exists grid_evento_cancela_pedido on public.grid_evento;
-create trigger grid_evento_cancela_pedido
+create or replace trigger grid_evento_cancela_pedido
   after insert on public.grid_evento
   for each row when (new.evento->>'tipo' = 'colocada')
   execute function public.grid_pedido_ao_por();
 
 revoke execute on function
   public.grid_regua_do_pedido(integer[]),
+  public.grid_texto_diz_algo(text),
   public.grid_texto_do_pedido(text),
   public.grid_pecas_da_vista(uuid),
   public.grid_peca_do_jogador(jsonb, bigint, bigint),
@@ -197,7 +205,8 @@ $$;
 
 -- Grava o pedido. Sob a trava do combate confere tudo de novo. `{"pedido"}`, `{"sem_a_peca"}` ou, se a peça
 -- já tem um aberto de quem pede, `{"aberto": true}`. O aberto que um dono de antes deixou se cancela aqui.
--- Guarda até 200 por combate: saem os fechados mais velhos, nunca um aberto.
+-- Guarda até 200 por combate: saem primeiro os fechados mais velhos de quem pede, para uma rajada dele não
+-- apagar os dos outros, e só depois os mais velhos de todos. Um aberto nunca sai.
 create or replace function public.grid_gravar_pedido(
   p_combate uuid, p_usuario uuid, p_id uuid, p_peca bigint, p_numero bigint, p_x integer, p_y integer, p_texto text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -238,7 +247,7 @@ begin
     delete from public.grid_pedido where combate_id = p_combate and id in (
       select v.id from public.grid_pedido v
        where v.combate_id = p_combate and v.estado not in ('esperando', 'proposto')
-       order by v.mudou_em, v.id limit quantos - 199);
+       order by v.usuario <> p_usuario, v.mudou_em, v.id limit quantos - 199);
   end if;
   insert into public.grid_pedido (combate_id, id, usuario, n, peca, numero, x, y, texto)
   values (p_combate, p_id, p_usuario, meu, p_peca, p_numero, p_x, p_y, p_texto) returning * into p;
@@ -400,23 +409,27 @@ begin
 end;
 $$;
 
--- A resposta do Mestre do combate. `p_gesto`:
+-- A resposta do Mestre do combate. `p_proposta` é a do pedido que a tela mostrava: se já é outra, o gesto é
+-- atrasado ou repetido, e nada muda. `p_gesto`:
 --   recusar    esperando vira recusado;
 --   de_graca   esperando vira aceito, sem evento;
 --   preco      esperando ou proposto vira proposto, com `p_regua`, e `proposta` anda 1. O mesmo preço com a
---              mesma resposta, de novo, não muda nada: é a repetição da rede;
---   retirar    proposto volta a esperando.
+--              mesma resposta, de novo, não muda nada: o que o jogador leu segue valendo;
+--   retirar    proposto volta a esperando, e `proposta` anda 1.
 -- O gesto que não cabe no estado não dá erro: a linha volta como está, e a tela se acerta por ela.
 create or replace function public.grid_responder_pedido(
-  p_combate uuid, p_id uuid, p_gesto text, p_regua integer[] default null, p_resposta text default null)
+  p_combate uuid, p_id uuid, p_gesto text, p_proposta integer, p_regua integer[] default null, p_resposta text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare p public.grid_pedido; dita text := case when p_resposta ~ '[^[:space:]]' then p_resposta end;
+declare p public.grid_pedido; dita text := case when public.grid_texto_diz_algo(p_resposta) then p_resposta end;
 begin
   if not public.grid_mestre_do_combate(p_combate) then
     raise exception 'combate_inexistente' using errcode = 'P0002';
   end if;
   if p_gesto is null or p_gesto not in ('recusar', 'de_graca', 'preco', 'retirar') then
     raise exception 'gesto_desconhecido' using errcode = '22023';
+  end if;
+  if p_proposta is null then
+    raise exception 'proposta_invalida' using errcode = '22023';
   end if;
   if (p_gesto = 'preco') <> public.grid_regua_do_pedido(p_regua) or (p_gesto <> 'preco' and p_regua is not null) then
     raise exception 'regua_invalida' using errcode = '22023';
@@ -429,7 +442,9 @@ begin
     raise exception 'pedido_inexistente' using errcode = 'P0002';
   end if;
 
-  if p_gesto in ('recusar', 'de_graca') and p.estado = 'esperando' then
+  if p.proposta <> p_proposta then
+    null;
+  elsif p_gesto in ('recusar', 'de_graca') and p.estado = 'esperando' then
     update public.grid_pedido set resposta = dita, mudou_em = now(),
            estado = case p_gesto when 'recusar' then 'recusado' else 'aceito' end
      where combate_id = p_combate and id = p_id returning * into p;
@@ -439,7 +454,8 @@ begin
            proposta = proposta + 1, mudou_em = now()
      where combate_id = p_combate and id = p_id returning * into p;
   elsif p_gesto = 'retirar' and p.estado = 'proposto' then
-    update public.grid_pedido set estado = 'esperando', regua = null, resposta = null, mudou_em = now()
+    update public.grid_pedido set estado = 'esperando', regua = null, resposta = null,
+           proposta = proposta + 1, mudou_em = now()
      where combate_id = p_combate and id = p_id returning * into p;
   end if;
   return public.grid_pedido_lido(p, true, public.grid_pecas_da_vista(p_combate));
@@ -449,12 +465,12 @@ $$;
 revoke execute on function
   public.grid_pedidos(uuid),
   public.grid_cancelar_pedido(uuid, uuid),
-  public.grid_responder_pedido(uuid, uuid, text, integer[], text)
+  public.grid_responder_pedido(uuid, uuid, text, integer, integer[], text)
   from public, anon, service_role;
 grant execute on function
   public.grid_pedidos(uuid),
   public.grid_cancelar_pedido(uuid, uuid),
-  public.grid_responder_pedido(uuid, uuid, text, integer[], text)
+  public.grid_responder_pedido(uuid, uuid, text, integer, integer[], text)
   to authenticated;
 
 notify pgrst, 'reload schema';

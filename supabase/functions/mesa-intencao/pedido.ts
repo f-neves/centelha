@@ -46,12 +46,13 @@ export function lerPedido(corpo: string): { peca: number; x: number; y: number; 
     return "o ponto são dois inteiros, em centímetros";
   }
   if (typeof j.texto !== "string") return "falta o texto";
+  // As contas são as de `grid_texto_do_pedido`: o texto que passa aqui a tabela não pode recusar.
   const letras = Array.from(j.texto as string).length;
   if (letras < 1 || letras > 300 || !/\S/.test(j.texto)) return "o texto tem de ter de 1 a 300 letras";
   // Quebra de linha e tabulação valem. A metade solta de um par o banco não guarda.
   // deno-lint-ignore no-control-regex
   if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(j.texto) || !(j.texto as string).isWellFormed()) {
-    return "o texto não leva caractere de controle";
+    return "o texto tem um caractere que não dá para gravar";
   }
   return { peca: j.peca, x: j.ponto[0], y: j.ponto[1], texto: j.texto };
 }
