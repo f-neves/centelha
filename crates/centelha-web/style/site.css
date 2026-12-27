@@ -1230,6 +1230,9 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .trow { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .12rem 0; }
   .trow .nm { font-size: var(--fs-aux); cursor: help; } .trow .nm:hover { text-decoration: underline dotted var(--accent-soft); }
   .trow .nm small { color: var(--ink-soft); font-size: var(--fs-micro); }
+  /* O que passa do limite que o Mestre pôs na criação: a linha marcada, e o motivo embaixo dela. */
+  .trow.passa-limite { flex-wrap: wrap; row-gap: 0; border-left: 3px solid var(--perigo); padding-left: .4rem; }
+  .limite-aviso { flex: 0 0 100%; color: var(--perigo); font-size: var(--fs-micro); line-height: 1.3; }
   /* Secundárias livres: o nome é digitado, então a linha vira campo. Sublinhado pontilhado
      em repouso para dizer "escreva aqui" sem pesar; o hover de .nm não vale, é campo e não
      traço. Ocupa a largura que sobra da linha, para nome longo não estourar as bolinhas. */
@@ -2042,6 +2045,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
     body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow {
       min-height: 1.5rem; height: 1.5rem; line-height: 1.5rem; padding: 0; }
     body.ficha-abas #power .trow:has(.dots[data-kind="centelha"]) { height: auto; }
+    body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow.passa-limite { height: auto; padding-left: .4rem; }
     body.ficha-abas :is(#attrs, #skills, #secondary) .hgrid { row-gap: 0; }
     body.ficha-abas :is(#attrs, #skills, #secondary, #power) .trow .specbtn {
       min-width: 24px; min-height: 24px; }        /* mínimo de alvo da WCAG 2.5.8 */
@@ -3237,6 +3241,9 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .area-mesa .painel { border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--panel); padding: .8rem .9rem; }
 .xp-caixa { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .xp-caixa input { width: 7rem; font: inherit; font-size: var(--fs-aux); color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-md); padding: .32rem .5rem; }
+.area-mesa .xp-caixa + .xp-caixa { margin-top: .6rem; }
+.xp-caixa label { font-size: var(--fs-rotulo); }
+.xp-caixa label input { width: 4.5rem; margin-left: .2rem; }
 .xp-caixa .nota-mini { flex-basis: 100%; margin: .2rem 0 0; }
 .area-mesa input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 

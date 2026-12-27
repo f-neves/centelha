@@ -26,8 +26,12 @@
 //                           grava), devolver pede o recado num diálogo do site (fechar não grava; o recado vai no
 //                           `devolver_ficha` e a página recarrega), o "Salvar XP" grava e recarrega; nunca um
 //                           `alert`, `confirm` ou `prompt` do navegador.
+//   com sessão, limites     os limites da criação (`LIMIT_CASES`): sem mesa, mesa sem limite, um só, os três, a Raça que
+//                           soma, e o Mestre abrindo a ficha; o que passa ganha o motivo, e nada trava.
 //
 // O retrato e os arquivos (F4d) têm entradas próprias, em `p2-personagem-retrato.mjs`.
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { PORTRAIT_VIEWERS, addFileRoutes, checkPortraitPart, portraitOf } from './p2-personagem-retrato.mjs';
 import { NO_CONFIG_HEADER, fakeUser } from './p2-sessao.mjs';
 
@@ -39,6 +43,7 @@ export const PERSONAGEM_ENTRIES = [
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, ilha depois' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, só ler' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, mestre' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, limites' },
   ...PORTRAIT_VIEWERS.map((viewer) => ({ rel: PERSONAGEM_REL, part: null, viewer })),
 ];
 
@@ -72,6 +77,22 @@ function data(user) {
   };
 }
 
+// os limites da criação: o Anão dá um ponto de Vigor. `want`: o motivo de cada trilha marcada
+const LIMIT_SHEET = { raca: 'anao', centelha: 2, attrs: { forca: 6, vigor: 6 }, skills: { briga: 5 }, skills2: { natacao: 5 } };
+const LIMIT_CASES = {
+  avulso: { alone: true, want: {} },
+  nulo: { limits: null, want: {} },
+  um: { limits: { atributo: 5 }, want: { forca: 'O Mestre pôs Atributo até 5' } },
+  tres: {
+    limits: { atributo: 4, habilidade: 4, centelha: 1 }, master: true,
+    want: {
+      forca: 'O Mestre pôs Atributo até 4', vigor: 'O Mestre pôs Atributo até 4, e a Raça soma 1', briga: 'O Mestre pôs Habilidade até 4',
+      natacao: 'O Mestre pôs Habilidade até 4', centelha: 'O Mestre pôs Centelha até 1',
+    },
+  },
+};
+const limitCase = (id) => LIMIT_CASES[id.split('-lim-')[1]];
+
 // o personagem `-lento` demora a chegar (a ordem "ilha antes"); pelo id, porque as entradas correm juntas
 const SLOW_MS = 2500;
 // o XP que o mestre deu à ficha da mesa 2
@@ -90,6 +111,8 @@ function addRoutes(fakeAuth) {
     if (id.endsWith('-lento')) await new Promise((ok) => setTimeout(ok, SLOW_MS));
     const master = id.includes('-mestre') ? { dono_id: 'outra-pessoa', mesa_id: 'p2-pmesa-2', revisao_nota: '' } : {};
     const c = { ...data(session.user).character, id, ...(id.includes('-enviado') ? { status: 'enviado' } : {}), ...master, ...portraitOf(id) };
+    const lim = limitCase(id);
+    if (lim) Object.assign(c, { ficha: { id: { nome: 'Bruni' }, ...LIMIT_SHEET }, mesa_id: lim.alone ? null : `p2-pmesa-lim-${id.split('-lim-')[1]}`, revisao_nota: '' }, lim.master ? { dono_id: 'outra-pessoa' } : {});
     return { json: id.startsWith('p2-pers-1') ? [c] : [] };
   });
   // a mesa 2 é da própria pessoa (ela é a mestre), com pouco XP para a ficha: o que sobra fica negativo
@@ -97,6 +120,8 @@ function addRoutes(fakeAuth) {
   fakeAuth.route('GET', (p, q) => p === '/rest/v1/mesas' && (q?.id ?? '').startsWith('eq.p2-pmesa-'), ({ session, entry }) => {
     if (!session) return denied;
     if (eq(entry.query, 'id') === 'p2-pmesa-2') return { json: [{ id: 'p2-pmesa-2', nome: 'Mesa do Sul', mestre_id: session.user.id, xp_inicial: 10 }] };
+    const lim = limitCase(eq(entry.query, 'id'));
+    if (lim) return { json: [{ ...data(session.user).table, id: eq(entry.query, 'id'), limites_criacao: lim.limits, ...(lim.master ? { mestre_id: session.user.id } : {}) }] };
     return { json: [data(session.user).table] };
   });
   fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_xp', ({ session, entry }) => {
@@ -119,6 +144,40 @@ const ORDER_PROBE = `window.__p2ordem = {};
     if (document.querySelector('#raca-sel option')) mark('painel');
   }).observe(document, { subtree: true, childList: true, attributes: true });
 })();`;
+
+/** Os limites da criação: cada caso de `LIMIT_CASES`, numa aba. */
+async function checkLimits({ open, problem, calls, rel, ev }) {
+  const marks = `JSON.stringify(Object.fromEntries([...document.querySelectorAll('.passa-limite')].map((r) => [r.querySelector('.dots').dataset.key, r.querySelector('.limite-aviso')?.textContent ?? ''])))`;
+  const dot = (d) => `document.querySelector('.dots[data-kind="attr"][data-key="forca"] .dot[data-d="${d}"]')`;
+  let ms = 0;
+  for (const [name, { want }] of Object.entries(LIMIT_CASES)) {
+    const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1-lim-${name}`);
+    ms = hydrateMs;
+    await page.waitFor("document.querySelector('.idrow .txt[data-id=nome]')?.value === 'Bruni' && document.querySelector('.dots[data-kind=\"attr\"]')", 20000).catch(() => problem(`limites ${name}: a ficha não apareceu`));
+    const sorted = (o) => JSON.stringify(Object.entries(o).sort());
+    const got = JSON.parse(await ev(page, marks));
+    if (sorted(got) !== sorted(want)) problem(`limites ${name}: ${JSON.stringify(got)}`);
+    const some = Object.keys(want).length > 0;
+    const page0 = await ev(page, `({ attr: document.getElementById('ficha-salva').hasAttribute('data-limites'), texto: document.getElementById('pg').textContent.includes('O Mestre pôs'), estouro: document.documentElement.scrollWidth - innerWidth })`);
+    if (page0.attr !== some || page0.texto !== some || page0.estouro > 0) problem(`limites ${name}, a página: ${JSON.stringify(page0)}`);
+    if (process.env.FOTOS) {
+      await ev(page, "document.getElementById('attrs').scrollIntoView({ block: 'center', behavior: 'instant' })");
+      writeFileSync(join(process.env.FOTOS, `limites-${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    }
+    if (name !== 'um') continue;
+    // descer tira a marca, subir a traz de volta: a bolinha não trava, e a ficha com o que passa é gravada
+    const saves = () => calls.filter((c) => c.method === 'PATCH' && c.path === '/rest/v1/personagens');
+    await ev(page, `${dot(6)}.click()`);
+    if ((await ev(page, marks)) !== '{}') problem(`limites: no limite, a marca ficou: ${await ev(page, marks)}`);
+    const before = saves().length;
+    await ev(page, `${dot(6)}.click()`);
+    if (sorted(JSON.parse(await ev(page, marks))) !== sorted(want)) problem('limites: acima do limite, a marca não voltou');
+    if ((await ev(page, "document.querySelectorAll('.limite-aviso').length")) !== 1) problem('limites: o motivo se repetiu');
+    for (const end = Date.now() + 6000; saves().length === before && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 50));
+    if (JSON.parse(saves().at(-1)?.body ?? '{}').ficha?.attrs?.forca !== 6) problem(`limites: a ficha acima do limite não foi gravada: ${saves().at(-1)?.body}`);
+  }
+  return `${Object.keys(LIMIT_CASES).length} casos, ilhas em ${ms} ms`;
+}
 
 /**
  * Roda a entrada `viewer`. `env`: `{ server, base, fakeAuth, openWithIslands, newTab, contextId }`.
@@ -182,6 +241,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1-mestre-enviado`);
     return checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs });
   }
+  if (viewer === 'com sessão, limites') return checkLimits({ open, problem, calls, rel, ev });
   const after = viewer === 'com sessão, ilha depois';
   const readOnly = viewer === 'com sessão, só ler';
   const { page, hydrateMs } = await open(`${rel}?id=${after ? 'p2-pers-1' : readOnly ? 'p2-pers-1-lento-enviado' : 'p2-pers-1-lento'}`, { slowSheet: after ? 3000 : 0 });

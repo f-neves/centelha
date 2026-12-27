@@ -17,7 +17,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_engine::sheet::{SheetTables, db_summary, lit_sheet, sheet_summary_read};
+use centelha_engine::sheet::{
+    MasterLimits, SheetTables, db_summary, lit_sheet, sheet_summary_read,
+};
 use leptos::serde_json::{self, Value, json};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
@@ -32,6 +34,8 @@ pub(super) const EVENT: &str = "centelha:ficha-salva";
 const BUDGET: &str = "data-orcamento";
 /// O atributo do elemento que diz que quem abriu pode editar a ficha (`canEdit` do site atual).
 const EDIT: &str = "data-editar";
+/// O atributo do elemento com os limites que o Mestre pôs na criação (o JSON de `mesas.limites_criacao`).
+const LIMITS: &str = "data-limites";
 /// O evento com a ficha mudada: o `detail` é o texto JSON `{ ficha, resumo }`.
 pub(super) const CHANGED: &str = "centelha:ficha-mudou";
 /// A marca da página da ficha salva.
@@ -104,6 +108,15 @@ pub(super) fn budget(doc: &Document) -> Option<i64> {
         .get_attribute(BUDGET)?
         .parse()
         .ok()
+}
+
+/// Os limites do Mestre, se o elemento os traz.
+pub(super) fn limits(doc: &Document) -> MasterLimits {
+    doc.get_element_by_id(DATA_ID)
+        .and_then(|e| e.get_attribute(LIMITS))
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .map(|v| MasterLimits::from_json(&v))
+        .unwrap_or_default()
 }
 
 /// Chama `f` com a ficha: já, se o elemento existe; senão, no primeiro `centelha:ficha-salva`.

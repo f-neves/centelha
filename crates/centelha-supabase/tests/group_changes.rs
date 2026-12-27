@@ -169,6 +169,7 @@ fn the_changes_ask_what_the_site_does_for_every_click() {
             owner_id: mesa["mestre_id"].clone(),
             record_strikes: mesa["gravar_lances"] == json!(true),
             starting_xp: mesa["xp_inicial"].clone(),
+            creation_limits: None,
             base: "/centelha/".to_owned(),
         };
         for (route_name, recorded) in c["out"]["requests"].as_object().unwrap() {

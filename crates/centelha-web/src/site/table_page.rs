@@ -490,6 +490,14 @@ fn group_body() -> impl IntoView {
                 <span class="salvo" id="xp-salvo"></span>
                 <p class="muted nota-mini">"Orçamento com que os jogadores montam a ficha nesta mesa. Vale para quem ainda não tem XP próprio; definido o XP de um personagem na página dele, o individual manda."</p>
             </div>
+            <div class="painel xp-caixa" id="limites-caixa" hidden>
+                <label>"Atributo até "<input type="number" id="limite-atributo" min="0" max="12" step="1"/></label>
+                <label>"Habilidade até "<input type="number" id="limite-habilidade" min="0" max="12" step="1"/></label>
+                <label>"Centelha até "<input type="number" id="limite-centelha" min="0" max="12" step="1"/></label>
+                <button class="btn mini" id="limites-salvar" type="button">"Salvar"</button>
+                <span class="salvo" id="limites-salvo" role="status"></span>
+                <p class="muted nota-mini">"Vazio: sem limite."</p>
+            </div>
         </section>
 
         <section class="bloco" id="sec-gravar" hidden>

@@ -198,7 +198,7 @@ impl Page for Recorded {
     fn link(&self, _: &str, _: &str, _: &str) {}
     fn field(&self, _: &str, _: &str, _: bool) {}
     fn crumbs(&self, _: &str) {}
-    fn sheet(&self, _: &str, _: Option<i64>, _: bool) {}
+    fn sheet(&self, _: &str, _: Option<i64>, _: bool, _: Option<&Value>) {}
     fn last_crumb(&self, label: &str) {
         *self.last_crumb.borrow_mut() = Some(label.to_owned());
     }

@@ -267,6 +267,7 @@ fn the_group_writes_what_the_site_does() {
             owner_id: mesa.get("mestre_id").cloned().unwrap_or(Value::Null),
             record_strikes: mesa.get("gravar_lances") == Some(&json!(true)),
             starting_xp: mesa.get("xp_inicial").cloned().unwrap_or(Value::Null),
+            creation_limits: None,
             base: "/centelha/".to_owned(),
         };
         let mut names = NameCache::default();
@@ -603,6 +604,7 @@ impl GroupPage for ClickPage {
         None
     }
     fn close_code(&self) {}
+    fn show_limits(&self, _: &[String; 3]) {}
     fn show_master_settings(&self, xp: &str, record_strikes: bool) {
         *self.settings.borrow_mut() = true;
         *self.xp.borrow_mut() = xp.to_owned();
@@ -687,6 +689,7 @@ fn the_clicks_do_what_the_site_does() {
             owner_id: mesa.get("mestre_id").cloned().unwrap_or(Value::Null),
             record_strikes: mesa.get("gravar_lances") == Some(&json!(true)),
             starting_xp: mesa.get("xp_inicial").cloned().unwrap_or(Value::Null),
+            creation_limits: None,
             base: "/centelha/".to_owned(),
         };
         let page = ClickPage {
