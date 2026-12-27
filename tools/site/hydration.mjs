@@ -48,6 +48,7 @@ import { ACCOUNT_ENTRIES, checkAccountPart, isAccountViewer } from './p2-conta.m
 import { CONTA_ADMIN_ENTRIES, CONTA_ADMIN_RELS, checkContaAdminPart, expectedFailure as contaAdminFailure, isContaAdminEntry } from './p2-conta-admin.mjs';
 import { MESA_ENTRIES, MESA_RELS, checkMesaPart, isMesaEntry } from './p2-mesa.mjs';
 import { COMBAT_ENTRIES, COMBAT_REL, checkCombatPart, isCombatEntry, isProofFile } from './p2-mesa-combate.mjs';
+import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
@@ -5337,6 +5338,7 @@ async function checkGridPage(contextId, ctx, page, url) {
     if (s.restaurado_ms > 5000) say(`a volta da perda de contexto levou ${s.restaurado_ms} ms`);
     if (s.desenhos < 4 || s.desenhos > 7) say(`depois da volta, o quadro teve ${s.desenhos} chamadas de desenho`);
   }
+  await checkPhoneBoard({ page, stage: 'grid-palco', near: ['grid-tick'], far: 'grid-medir', notices: [], problem: say });
   problems.push(...(await checkGridCard(contextId, ctx, url)));
   problems.push(...(await checkGridBroken(contextId, ctx, url)));
   problems.push(...(await checkGridNoGl(contextId, ctx, url)));
