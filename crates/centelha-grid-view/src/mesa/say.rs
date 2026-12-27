@@ -1,0 +1,684 @@
+//! As frases do registro e das prévias do Mestre: o que cada evento fez, com o nome que ele deu às peças. Sem coordenada,
+//! sem o número do muro (a porta fica destacada no mapa) e sem o do evento. As frases não dependem do gênero do nome.
+//!
+//! Aqui elas saem como no meio da frase ("a peça 3 virou", "Lobo virou"); quem as põe no começo passa pelo `capital`.
+
+use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal};
+use centelha_grid::clock::{ActionKind, ClockEvent};
+use centelha_grid::map::DoorState;
+use centelha_grid::tick::Order;
+
+use super::{Table, comma};
+use crate::combat::{Held, capital, held_line, listed, on_blow, shown_name, strike_line};
+use crate::orders::order_words;
+
+/// Até quantas peças uma linha diz uma a uma.
+const NAMED: usize = 12;
+/// Até quantas a linha do Tick fechado diz.
+const WALKED_NAMED: usize = 4;
+
+impl Table {
+    /// O nome da peça nas frases: o que só o Mestre vê, o que os jogadores veem, ou o do jogador dono dela. Vazio sem nenhum.
+    fn short_name(&self, id: u32) -> String {
+        let own = self.own(id).or_else(|| self.gone(id));
+        let own = own.map(|p| shown_name(&p.name)).unwrap_or_default();
+        if !own.is_empty() {
+            return own;
+        }
+        let seen = shown_name(self.people().name(id));
+        if !seen.is_empty() {
+            return seen;
+        }
+        // a peça que já saiu do mapa: o dono é o de quando ela entrou
+        let placed = || {
+            self.log().iter().rev().find_map(|e| match &e.kind {
+                EventKind::Placed { piece, body } if *piece == id => Some(body.owner),
+                _ => None,
+            })
+        };
+        match self.piece(id).map(|p| p.owner).or_else(placed) {
+            Some(Owner::Player(n)) => shown_name(self.people().player(n).unwrap_or_default()),
+            _ => String::new(),
+        }
+    }
+
+    /// A peça e se ela tem nome: "Lobo", ou "peça 3". Com outra do mesmo nome no mapa, vai também o número.
+    fn named(&self, id: u32) -> (String, bool) {
+        let name = self.short_name(id);
+        if name.is_empty() {
+            return (format!("peça {id}"), false);
+        }
+        let twin = |&n: &u32| n != id && self.short_name(n) == name;
+        if self.ids().iter().any(twin) {
+            return (format!("{name} (peça {id})"), true);
+        }
+        (name, true)
+    }
+
+    fn with_article(&self, id: u32, article: &str, bare: &str) -> String {
+        match self.named(id) {
+            (t, true) => format!("{bare}{t}"),
+            (t, false) => format!("{article} {t}"),
+        }
+    }
+
+    /// "Lobo", ou "a peça 3".
+    pub fn who(&self, id: u32) -> String {
+        self.with_article(id, "a", "")
+    }
+
+    /// "de Lobo", ou "da peça 3".
+    pub fn of(&self, id: u32) -> String {
+        self.with_article(id, "da", "de ")
+    }
+
+    /// "em Lobo", ou "na peça 3".
+    pub(super) fn on(&self, id: u32) -> String {
+        self.with_article(id, "na", "em ")
+    }
+
+    /// "a peça 1, Corvo e Lobo".
+    pub(super) fn all(&self, ids: &[u32]) -> String {
+        listed(&ids.iter().map(|&id| self.who(id)).collect::<Vec<_>>())
+    }
+
+    /// A régua do Mestre: o que o motor responderia ao gesto (o `validate`), em texto, e se passa.
+    pub fn preview_text(&self, r: &Result<Vec<Event>, Refusal>) -> (String, bool) {
+        let events = match r {
+            Err(why) => return (capital(&why.to_string()), false),
+            Ok(events) => events,
+        };
+        let one = |(i, e): (usize, &Event)| match &e.kind {
+            EventKind::Moved { cost, .. } => format!("Anda {} m de passo", walked(*cost)),
+            // a ordem que não é o primeiro evento é a de quem perdeu o alvo de vista
+            EventKind::Ordered { piece, .. } if i > 0 => {
+                format!(
+                    "{} perde o alvo de vista e vai até a marca.",
+                    capital(&self.who(*piece))
+                )
+            }
+            EventKind::Ordered { .. } => "Clique para dar a ordem".to_owned(),
+            other => capital(&self.event_line(other)),
+        };
+        let text: Vec<String> = events.iter().enumerate().map(one).collect();
+        (text.join(" "), true)
+    }
+
+    /// O que o evento fez.
+    pub fn event_line(&self, k: &EventKind) -> String {
+        match k {
+            EventKind::Placed { piece, .. } => format!("{} entrou no mapa.", self.who(*piece)),
+            EventKind::Removed { piece } => format!("{} saiu do mapa.", self.who(*piece)),
+            EventKind::Moved { piece, cost, .. } => {
+                format!("{} andou ({} m de passo).", self.who(*piece), walked(*cost))
+            }
+            EventKind::Repositioned { piece, .. } => {
+                format!("{} mudou de lugar.", self.who(*piece))
+            }
+            EventKind::Faced { piece, .. } => format!("{} virou.", self.who(*piece)),
+            EventKind::Clock(e) => self.clock_line(e),
+            EventKind::Door {
+                state, revealed, ..
+            } => door_line(*state, *revealed),
+            EventKind::Entered { entries } => {
+                let list: Vec<String> = entries
+                    .iter()
+                    .map(|e| format!("{} no Tick {}", self.who(e.piece), e.entry.tick))
+                    .collect();
+                format!("na luta: {}.", list.join(", "))
+            }
+            EventKind::Ordered { piece, order } => {
+                let who = self.who(*piece);
+                match order_words(order, &|id| self.who(id), &|id| self.of(id)) {
+                    Some(does) => format!("{who} {does}."),
+                    None => format!("{who} parou: não tem mais ordem."),
+                }
+            }
+            EventKind::TickClosed {
+                tick,
+                positions,
+                refused,
+                ..
+            } => self.tick_line(*tick, positions.iter().map(|p| p.0), refused.len(), &[]),
+            EventKind::Completed { piece, drops, .. } => {
+                let mut t = format!("{} completou já o que fazia", self.who(*piece));
+                for (_, d) in drops {
+                    t.push_str(&format!(", com uma queda de {} cm", d.height));
+                }
+                t.push('.');
+                t
+            }
+            EventKind::PieceBack {
+                piece,
+                seq,
+                redo,
+                state,
+                ..
+            } => {
+                let did = if *redo { "refeito" } else { "desfeito" };
+                let mut t = self.only_on(*piece, did, *seq);
+                if state.is_none() && !redo {
+                    t.push_str(&format!(" {} saiu do mapa.", capital(&self.who(*piece))));
+                }
+                t
+            }
+            EventKind::Reverted { seq } => format!("{}.", self.turned("Desfeito", *seq)),
+            EventKind::Restored { seq } => format!("{}.", self.turned("Refeito", *seq)),
+            EventKind::Hidden { piece, mark } => {
+                let with = if *mark { "com a marca" } else { "sem marca" };
+                format!("{} se escondeu, {with}.", self.who(*piece))
+            }
+            EventKind::Shown { piece } => format!("{} deixou de se esconder.", self.who(*piece)),
+            EventKind::Allied {
+                piece,
+                shows_intents,
+            } => {
+                let with = if *shows_intents {
+                    "com as intenções à vista dele"
+                } else {
+                    "sem as intenções"
+                };
+                format!("{} se aliou ao grupo, {with}.", self.who(*piece))
+            }
+            EventKind::Unallied { piece } => {
+                format!("{} deixou a aliança com o grupo.", self.who(*piece))
+            }
+            EventKind::Bumped { piece, into, .. } => {
+                let into = match into {
+                    Bump::Piece(other) => self.on(*other),
+                    Bump::Wall(_) => "na porta".to_owned(),
+                };
+                format!("{} esbarrou {into} e parou.", self.who(*piece))
+            }
+            EventKind::BumpsOmitted { count } => {
+                format!("esbarrões deste Tick fora da lista: {count}.")
+            }
+        }
+    }
+
+    /// O desfazer e o refazer de uma peça só: "só em Lobo, desfeito o Tick 2."
+    pub(super) fn only_on(&self, piece: u32, did: &str, seq: u64) -> String {
+        format!("só {}, {}.", self.on(piece), self.turned(did, seq))
+    }
+
+    /// O Tick fechado: só quem saiu do lugar está em `moved`, e quem tinha ordem e não andou não aparece. `struck` são as
+    /// peças que estavam no Golpe.
+    pub(super) fn tick_line(
+        &self,
+        tick: u32,
+        moved: impl Iterator<Item = u32>,
+        refused: usize,
+        struck: &[u32],
+    ) -> String {
+        let mut t = format!("Tick {tick} fechado");
+        match struck {
+            [] => {}
+            [one] => t.push_str(&format!(", com o golpe {}", self.of(*one))),
+            all => t.push_str(&format!(", com os golpes {}", self.of_all(all))),
+        }
+        let moved: Vec<u32> = moved.collect();
+        t.push_str(&match &moved[..] {
+            [] => ": nenhuma peça andou".to_owned(),
+            [one] => format!(": {} andou", self.who(*one)),
+            all if all.len() <= WALKED_NAMED => format!(": {} andaram", self.all(all)),
+            all => format!(": {} peças andaram", all.len()),
+        });
+        match refused {
+            0 => {}
+            1 => t.push_str("; 1 ordem foi recusada"),
+            n => t.push_str(&format!("; {n} ordens foram recusadas")),
+        }
+        t.push('.');
+        t
+    }
+
+    fn of_all(&self, ids: &[u32]) -> String {
+        listed(&ids.iter().map(|&id| self.of(id)).collect::<Vec<_>>())
+    }
+
+    /// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
+    /// vista. Sem ordem que siga, nenhuma. Do completar e da peça que volta, só quem perdeu o alvo.
+    pub fn going_lines(&self, k: &EventKind) -> Vec<String> {
+        let going = match k {
+            EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.going,
+            EventKind::PieceBack { going, .. } => going,
+            _ => return Vec::new(),
+        };
+        let mut lines = Vec::new();
+        // no completar e na peça que volta, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
+        let tick = matches!(k, EventKind::TickClosed { .. });
+        let ids: Vec<u32> = going.iter().filter(|_| tick).map(|g| g.piece()).collect();
+        match &ids[..] {
+            [] => {}
+            [one] => lines.push(format!("Segue com a ordem: {}.", self.who(*one))),
+            all if all.len() <= NAMED => {
+                lines.push(format!("Seguem com a ordem: {}.", self.all(all)));
+            }
+            all => lines.push(format!("Seguem com a ordem: {} peças.", all.len())),
+        }
+        for g in going {
+            if let Going::ToMark { piece, .. } = g {
+                lines.push(format!(
+                    "{} perdeu o alvo de vista e vai até onde ele estava.",
+                    capital(&self.who(*piece))
+                ));
+            }
+        }
+        lines
+    }
+
+    /// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, e as que
+    /// mudaram.
+    pub fn door_lines(&self, k: &EventKind) -> Vec<String> {
+        let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
+            return Vec::new();
+        };
+        let users = more.users.iter().map(|&id| {
+            format!(
+                "{} chegou à porta: a ação começa no Tick seguinte.",
+                capital(&self.who(id))
+            )
+        });
+        let doors = more.doors.iter();
+        let doors = doors.map(|&(_, state, revealed)| capital(&door_line(state, revealed)));
+        users.chain(doors).collect()
+    }
+
+    /// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
+    /// porta depressa, e a peça sobre a qual uma porta se fechou. O que vem depois, quem mestra decide.
+    pub fn door_notices(&self, k: &EventKind) -> Vec<(String, u32)> {
+        let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
+            return Vec::new();
+        };
+        let noise = more.noise.iter().map(|&(_, id)| {
+            let text = format!(
+                "Aviso: {} fechou a porta depressa, com barulho. Os jogadores não recebem nada: decida quem ouviu.",
+                self.who(id)
+            );
+            (text, id)
+        });
+        let in_gap = more.in_gap.iter().map(|&(_, id)| {
+            let text = format!(
+                "Aviso: a porta se fechou com {} no vão. Os jogadores não recebem nada: decida o que acontece.",
+                self.who(id)
+            );
+            (text, id)
+        });
+        noise.chain(in_gap).collect()
+    }
+
+    /// As portas que alguém quis fechar no evento `seq` (o Tick ou o completar) e ficaram abertas, com quem está no vão. O
+    /// motor não o diz: sai do estado de antes e do de depois.
+    pub fn held_lines(&self, seq: u64) -> Vec<String> {
+        self.held_doors(seq)
+            .iter()
+            .map(|h| held_line(h, &|id| self.who(id)))
+            .collect()
+    }
+
+    fn held_doors(&self, seq: u64) -> Vec<Held> {
+        let known = self.at(seq).map(|(c, _)| self.tick_facts(c, seq));
+        known.map(|k| k.held).unwrap_or_default()
+    }
+
+    /// De quem é o golpe no Tick de agora. Nada, se não é de ninguém.
+    pub fn strike_line(&self) -> Option<String> {
+        strike_line(&on_blow(self.board()), &|id| self.of(id))
+    }
+
+    /// As portas de que a prévia do desfazer ou do refazer `intent` fala.
+    pub fn doors_of(&self, intent: &Intent) -> Vec<usize> {
+        let events = self.preview(intent).unwrap_or_default();
+        let turned = events.iter().filter_map(|e| match e.kind {
+            EventKind::Reverted { seq } | EventKind::Restored { seq } => Some(seq),
+            EventKind::PieceBack { seq, .. } => Some(seq).filter(|&s| self.names_door(s)),
+            _ => None,
+        });
+        let mut doors: Vec<usize> = turned.flat_map(|s| self.doors_told(s)).collect();
+        doors.sort_unstable();
+        doors.dedup();
+        doors
+    }
+
+    /// As portas de que as linhas do evento `seq` falam: a tela as destaca. O desfazer e o refazer falam das do evento deles.
+    pub fn doors_told(&self, seq: u64) -> Vec<usize> {
+        let Some((c, e)) = self.at(seq) else {
+            return Vec::new();
+        };
+        match &e.kind {
+            EventKind::Door { wall, .. } => vec![*wall],
+            EventKind::Bumped {
+                into: Bump::Wall(wall),
+                ..
+            } => vec![*wall],
+            EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
+                let changed = more.doors.iter().map(|d| d.0);
+                let facts = self.tick_facts(c, seq);
+                let held = facts.held.iter().map(|h| h.wall);
+                let mut doors: Vec<usize> = changed.chain(facts.reached).chain(held).collect();
+                doors.sort_unstable();
+                doors.dedup();
+                doors
+            }
+            EventKind::Ordered {
+                order: Order::Use { wall, .. },
+                ..
+            } => vec![*wall],
+            EventKind::Clock(ClockEvent::Declare { action, .. }) => match action.kind {
+                ActionKind::Door { wall, .. } => vec![wall],
+                _ => Vec::new(),
+            },
+            EventKind::Reverted { seq } | EventKind::Restored { seq } => self.doors_told(*seq),
+            EventKind::PieceBack { seq, .. } if self.names_door(*seq) => self.doors_told(*seq),
+            _ => Vec::new(),
+        }
+    }
+
+    /// A frase de uma peça só fala da porta do evento `seq`. No Tick, não: as portas dele ficam como estavam.
+    fn names_door(&self, seq: u64) -> bool {
+        self.tick_number(seq).is_none()
+    }
+}
+
+/// O passo gasto, em metros.
+fn walked(cost: u64) -> String {
+    comma(i64::try_from(cost).unwrap_or(i64::MAX), 100_000, 2)
+}
+
+/// A mudança de uma porta.
+fn door_line(state: DoorState, revealed: bool) -> String {
+    let state = match state {
+        DoorState::Open => "aberta",
+        DoorState::Closed => "fechada",
+    };
+    let shown = if revealed {
+        ", revelada aos jogadores"
+    } else {
+        ""
+    };
+    format!("porta {state}{shown}.")
+}
+
+/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
+pub fn doors_changed(k: &EventKind) -> bool {
+    match k {
+        EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::Restored { .. } => true,
+        EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
+            !more.doors.is_empty()
+        }
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use centelha_grid::Point;
+    use centelha_grid::clock::{Action, Mode};
+    use centelha_grid::door::DoorUse;
+    use centelha_grid::timing::Timing;
+
+    use super::super::act::declare_intent;
+    use super::super::tests::{log_through, map};
+    use super::super::{
+        Player, close_tick_intent, door_intent, reposition_intent, show_intent, undo_intent,
+    };
+    use super::*;
+
+    /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, a 2, no Tick 2, e a porta 1 está aberta ao lado da 1.
+    fn fight() -> Table {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        t.meet(vec![Player {
+            number: 7,
+            name: "Ana".to_owned(),
+            here: true,
+        }]);
+        t.people_mut().named(1, "Corvo");
+        t.people_mut().named(3, "Lobo");
+        t
+    }
+
+    fn go(t: &mut Table, i: &Intent) -> Vec<Event> {
+        let events = t.preview(i).unwrap();
+        t.take_fresh(events).unwrap()
+    }
+
+    fn last(t: &Table) -> String {
+        t.line(t.seq()).0
+    }
+
+    fn close(wall: usize) -> Intent {
+        let order = Order::Use {
+            wall,
+            what: DoorUse::Close,
+            path: Vec::new(),
+            speed: 250,
+        };
+        Intent::Order { piece: 1, order }
+    }
+
+    fn strike(windup: u32) -> Action {
+        Action {
+            timing: Timing::new(windup, 1, 1).unwrap(),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: false,
+                ranged: false,
+                reload: false,
+            },
+        }
+    }
+
+    /// O nome nas frases: sem ele, o número com o artigo; com outro igual no mapa, os dois.
+    #[test]
+    fn the_sentences_say_the_name() {
+        let mut t = fight();
+        assert_eq!(
+            (t.who(3), t.of(3), t.on(3)),
+            ("Lobo".into(), "de Lobo".into(), "em Lobo".into())
+        );
+        t.people_mut().named(3, "");
+        assert_eq!(
+            (t.who(3), t.of(3), t.on(3)),
+            ("a peça 3".into(), "da peça 3".into(), "na peça 3".into())
+        );
+        t.people_mut().named(3, "Corvo");
+        assert_eq!(
+            (t.who(3), t.who(1)),
+            ("Corvo (peça 3)".into(), "Corvo (peça 1)".into())
+        );
+        // a peça de jogador sem nome é o jogador, também depois de sair
+        t.people_mut().named(1, "");
+        assert_eq!(t.who(1), "Ana");
+        go(&mut t, &super::super::remove_intent(1));
+        assert_eq!(last(&t), "Ana saiu do mapa.");
+        assert_eq!(t.undo_preview().0, "Desfaz: Ana saiu do mapa.");
+    }
+
+    /// Nenhuma frase da partida das fixtures traz coordenada, número de muro ou de evento, nem plural de formulário.
+    #[test]
+    fn no_sentence_has_a_number_of_the_inside() {
+        let t = Table::open(&map(), Mode::Pgr, &log_through(60)).unwrap();
+        let mut all: Vec<String> = t.rows(t.log()).into_iter().map(|r| r.text).collect();
+        for n in 1..=60 {
+            let t = Table::open(&map(), Mode::Pgr, &log_through(n)).unwrap();
+            all.extend([t.undo_preview().0, t.redo_preview().0]);
+            for e in t.log() {
+                all.extend(t.going_lines(&e.kind));
+                all.extend(t.door_lines(&e.kind));
+                all.extend(t.door_notices(&e.kind).into_iter().map(|n| n.0));
+            }
+        }
+        assert!(all.len() > 200);
+        for text in &all {
+            for bad in [
+                "(s)",
+                "(ns)",
+                "muro",
+                "evento",
+                "em (",
+                "com ordem",
+                "de encontro",
+            ] {
+                assert!(!text.contains(bad), "{text}");
+            }
+            assert!(text.starts_with(|c: char| c.is_uppercase()), "{text}");
+        }
+    }
+
+    /// Alguém no vão segura a porta: o Mestre lê quem é, e a porta fica destacada. Com o vão livre, ela fecha, e só.
+    #[test]
+    fn the_door_that_did_not_close_says_who_is_in_the_gap() {
+        for held in [true, false] {
+            let mut t = fight();
+            go(&mut t, &close(1));
+            assert_eq!(last(&t), "Corvo começou a fechar a porta.");
+            assert_eq!(t.doors_told(t.seq()), [1]);
+            if held {
+                go(&mut t, &reposition_intent(3, Point::new(500, 450).unwrap()));
+            }
+            go(&mut t, &close_tick_intent());
+            let tick = go(&mut t, &close_tick_intent());
+            let seq = tick[0].seq;
+            assert_eq!(t.doors_told(seq), [1]);
+            if held {
+                assert_eq!(t.held_lines(seq), ["A porta não fechou: Lobo está no vão."]);
+                assert!(t.door_lines(&tick[0].kind).is_empty());
+            } else {
+                assert!(t.held_lines(seq).is_empty());
+                assert_eq!(t.door_lines(&tick[0].kind), ["Porta fechada."]);
+            }
+            // a prévia do Desfazer fala da mesma porta, e a linha do desfeito também
+            let undo = t.undo_next().unwrap();
+            assert_eq!(t.doors_of(&undo), [1]);
+            go(&mut t, &undo_intent(seq));
+            assert_eq!(t.doors_told(t.seq()), [1]);
+        }
+    }
+
+    /// Quem vai a uma porta e quem chega a ela dizem qual é, e o Refazer da parada que veio com a ação também.
+    #[test]
+    fn the_door_someone_goes_to_is_told() {
+        let mut t = fight();
+        let far = Order::Use {
+            wall: 1,
+            what: DoorUse::Close,
+            path: vec![Point::new(300, 450).unwrap(), Point::new(420, 450).unwrap()],
+            speed: 250,
+        };
+        go(&mut t, &reposition_intent(1, Point::new(100, 450).unwrap()));
+        go(
+            &mut t,
+            &Intent::Order {
+                piece: 1,
+                order: far,
+            },
+        );
+        assert_eq!(
+            (last(&t), t.doors_told(t.seq())),
+            ("Corvo vai fechar a porta.".into(), vec![1])
+        );
+        let reached = (0..4).any(|_| {
+            let e = go(&mut t, &close_tick_intent());
+            let lines = t.door_lines(&e[0].kind);
+            let here = lines == ["Corvo chegou à porta: a ação começa no Tick seguinte."];
+            assert!(!here || t.doors_told(e[0].seq) == [1]);
+            here
+        });
+        assert!(reached);
+
+        let mut t = fight();
+        let walk = Order::GoAlong {
+            path: vec![Point::new(300, 450).unwrap()],
+            speed: 100,
+            jump: false,
+        };
+        go(
+            &mut t,
+            &Intent::Order {
+                piece: 1,
+                order: walk,
+            },
+        );
+        assert_eq!(
+            go(&mut t, &door_intent(Some(1), 1, Some(true), false)).len(),
+            2
+        );
+        let undo = t.undo_next().unwrap();
+        go(&mut t, &undo);
+        assert_eq!(t.doors_of(&t.redo_next().unwrap()), [1]);
+    }
+
+    /// O que a tela deduz na chegada é o que se deduz do histórico inteiro.
+    #[test]
+    fn the_facts_that_came_with_the_events_are_those_of_the_log() {
+        let mut live = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let whole = Table::open(&map(), Mode::Pgr, &log_through(76)).unwrap();
+        for e in whole.log().get(live.log().len()..).unwrap() {
+            live.take(std::slice::from_ref(e)).unwrap();
+        }
+        for e in whole.log() {
+            assert_eq!(live.held_lines(e.seq), whole.held_lines(e.seq));
+            assert_eq!(live.doors_told(e.seq), whole.doors_told(e.seq));
+            assert_eq!(live.line(e.seq), whole.line(e.seq));
+        }
+    }
+
+    /// Completar a ação com alguém no vão também deixa a porta aberta, e diz.
+    #[test]
+    fn completing_does_not_close_the_door_either() {
+        let mut t = fight();
+        go(&mut t, &close(1));
+        go(&mut t, &reposition_intent(3, Point::new(500, 450).unwrap()));
+        let done = go(&mut t, &Intent::Complete { piece: 1 });
+        assert_eq!(
+            t.held_lines(done[0].seq),
+            ["A porta não fechou: Lobo está no vão."]
+        );
+        assert_eq!(last(&t), "Corvo completou já o que fazia.");
+    }
+
+    /// O golpe se diz no Tick em que ele é, e a linha do Tick fechado diz de quem foi.
+    #[test]
+    fn the_strike_is_told_when_it_is_time_to_roll() {
+        let mut t = fight();
+        for id in [1, 3] {
+            go(&mut t, &declare_intent(id, strike(1)));
+        }
+        assert_eq!(t.strike_line(), None);
+        go(&mut t, &close_tick_intent());
+        assert_eq!(
+            t.strike_line().unwrap(),
+            "Golpes de Corvo e de Lobo neste Tick: hora de rolar."
+        );
+        assert!(last(&t).ends_with(" fechado: nenhuma peça andou."));
+        go(&mut t, &close_tick_intent());
+        assert_eq!(t.strike_line(), None);
+        assert!(
+            last(&t).ends_with(" fechado, com os golpes de Corvo e de Lobo: nenhuma peça andou."),
+            "{}",
+            last(&t)
+        );
+        // a porta não é golpe
+        let mut t = fight();
+        go(&mut t, &close(1));
+        go(&mut t, &close_tick_intent());
+        assert_eq!(t.strike_line(), None);
+    }
+
+    /// A porta que o Mestre abre se destaca, e o que não é de porta não destaca nenhuma.
+    #[test]
+    fn only_the_doors_of_the_line_are_told() {
+        let mut t = fight();
+        go(&mut t, &door_intent(None, 4, Some(false), false));
+        assert_eq!(
+            (last(&t), t.doors_told(t.seq())),
+            ("Porta aberta.".into(), vec![4])
+        );
+        go(&mut t, &super::super::hide_intent(3, true));
+        go(&mut t, &show_intent(3));
+        assert_eq!(last(&t), "Lobo deixou de se esconder.");
+        assert!(t.doors_told(t.seq()).is_empty() && t.doors_told(999).is_empty());
+    }
+}

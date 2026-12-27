@@ -121,11 +121,10 @@ fn frame(w: &Wall) -> [Wall; 4] {
 
 /// Os muros e as faces das plataformas: caixas sem a tampa de baixo, 10 triângulos cada. A porta, a janela e a
 /// porta secreta (no modo Mestre) levam o material próprio, e a porta aberta é a folha girada (G015).
-/// A porta destacada leva a moldura, 4 caixas a mais.
+/// Cada porta destacada leva a moldura, 4 caixas a mais.
 pub fn walls(scene: &Scene) -> (Bytes, i32) {
-    let frame = scene.framed().map(|w| frame(&w));
-    let frame = frame.iter().flatten();
-    let count = scene.walls.len() + scene.sides.len() + frame.clone().count();
+    let frames: Vec<_> = scene.framed().flat_map(|w| frame(&w)).collect();
+    let count = scene.walls.len() + scene.sides.len() + frames.len();
     let mut b = Bytes::with_capacity(count * 30 * 16);
     for i in 0..scene.walls.len() {
         if let Some(w) = scene.drawn_wall(i) {
@@ -135,7 +134,7 @@ pub fn walls(scene: &Scene) -> (Bytes, i32) {
     for w in &scene.sides {
         wall_box(&mut b, w, 0.0);
     }
-    for w in frame {
+    for w in &frames {
         wall_box(&mut b, w, LOOK_FRAME);
     }
     (b, (count * 30) as i32)

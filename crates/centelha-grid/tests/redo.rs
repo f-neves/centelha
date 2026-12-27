@@ -6,12 +6,12 @@ use centelha_grid::board::{
     ApplyError, Board, Bump, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, history,
     replay, restore, undo, validate, wire,
 };
-use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
+use centelha_grid::clock::{Action, ActionKind, ClockEvent, Mode, Pace};
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
-use centelha_grid::timing::Timing;
+use centelha_grid::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -775,6 +775,98 @@ fn hides_the_new(w: &World, it: &Intent) -> bool {
         .pop();
     let put = w.log.iter().find(|e| Some(e.seq) == last).map(|e| &e.kind);
     matches!((put, it), (Some(EventKind::Placed { piece, .. }), Intent::Hide { piece: who, mark: false }) if piece == who)
+}
+
+/// O evento da segunda queda já diz os Ticks que valem, contados do Tick dele. E o histórico de antes desta regra, em que a
+/// segunda encurtava a primeira, se refaz igual, até o hash.
+#[test]
+fn the_fall_event_says_what_holds_and_old_logs_stay() {
+    let m = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
+    let mut w = World::new(Board::new(&m, Mode::Pgr), &m);
+    let body = piece(300, 450, Owner::Player(7));
+    let rolls = vec![(1, 12, 6)];
+    let fall = |rest| Intent::Fall { piece: 1, rest };
+    for it in [
+        Intent::Place { piece: 1, body },
+        Intent::Initiative { rolls },
+        fall(4),
+        Intent::CloseTick,
+    ] {
+        assert!(w.act(&m, Role::Master, &it, false), "{it:?}");
+    }
+    for (asked, said) in [(1, 3), (3, 3), (5, 5), (0, 0)] {
+        let events = validate(&w.board, &m, Role::Master, &fall(asked));
+        let events = events.unwrap_or_else(|why| bad(&format!("{why}")));
+        let kind = EventKind::Clock(ClockEvent::Fall {
+            piece: 1,
+            rest: said,
+        });
+        assert_eq!(events.iter().map(|e| &e.kind).collect::<Vec<_>>(), [&kind]);
+    }
+    // o teto do pedido segue o de sempre
+    let most = fall(MAX_CYCLE_TICKS);
+    assert!(validate(&w.board, &m, Role::Master, &most).is_ok());
+    let over = fall(MAX_CYCLE_TICKS + 1);
+    assert!(validate(&w.board, &m, Role::Master, &over).is_err());
+
+    // o evento antigo, com os Ticks da segunda queda
+    let kind = EventKind::Clock(ClockEvent::Fall { piece: 1, rest: 1 });
+    let old = Event {
+        v: kind.version(),
+        seq: w.board.seq() + 1,
+        kind,
+    };
+    w.log.push(old);
+    let again = replay(&w.base, &m, &w.log).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert_eq!(wire::hash_text(&again), "97953418afd72fd9");
+}
+
+/// Desfazer a segunda queda devolve a Recuperação da primeira, e o refazer traz a segunda de volta.
+#[test]
+fn undoing_the_second_fall_brings_the_first_back() {
+    let m = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
+    for (first, second, all) in [(3, 1, 3), (1, 3, 3), (3, 0, 3)] {
+        let mut w = World::new(Board::new(&m, Mode::Pgr), &m);
+        let body = piece(300, 450, Owner::Player(7));
+        let rolls = vec![(1, 12, 6)];
+        for it in [
+            Intent::Place { piece: 1, body },
+            Intent::Initiative { rolls },
+            Intent::Fall {
+                piece: 1,
+                rest: first,
+            },
+        ] {
+            assert!(w.act(&m, Role::Master, &it, false), "{it:?}");
+        }
+        // caída em cada um dos `rest` Ticks, e livre no seguinte
+        let rests = |b: &Board, rest: u32| {
+            let mut b = b.clone();
+            for n in 0..rest {
+                let phase = b.clock().phase(1);
+                assert_eq!(phase, Some(TimingPhase::FallRest), "{first} {second} {n}");
+                let events = validate(&b, &m, Role::Master, &Intent::CloseTick);
+                for e in &events.unwrap_or_else(|why| bad(&format!("{why}"))) {
+                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+            }
+            let phase = b.clock().phase(1);
+            assert_eq!(phase, Some(TimingPhase::Idle), "{first} {second}");
+        };
+        let one = w.board.clone();
+        rests(&one, first);
+        let fall = Intent::Fall {
+            piece: 1,
+            rest: second,
+        };
+        assert!(w.act(&m, Role::Master, &fall, false));
+        let two = w.board.clone();
+        rests(&two, all);
+        assert_eq!(w.turn(&m, true), Some(false));
+        assert_eq!(w.board.clock(), one.clock());
+        assert_eq!(w.turn(&m, false), Some(false));
+        assert_eq!(w.board.clock(), two.clock());
+    }
 }
 
 proptest! {

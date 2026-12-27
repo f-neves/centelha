@@ -273,6 +273,8 @@ Até 5 m, a queda é a continuação da ação que vinha (se havia uma). A Recup
 
 Nos Ticks de Recuperação da queda, não se declara ação nova; cabem a ação fora de hora e o desvio de área. Esses Ticks não abrem a guarda: a Defesa só cai pelas condições (Caído, por exemplo). A contagem começa depois do pouso: o primeiro Tick de Recuperação é o seguinte ao Tick em que a peça toca o chão. A dívida soma: a que a peça já devia e a das ações fora de hora feitas nesses Ticks se pagam depois deles.
 
+**Cair de novo** · quem cai, para no meio do caminho e cai outra vez sofre **duas quedas diferentes**: as alturas não somam, e cada uma tem o próprio dano. Cair 3 m até uma saliência e mais 2 m até o chão é uma queda de 3 m e outra de 2 m, e não uma de 5 m. As Recuperações também não somam: vale a que terminar mais tarde. Quem cai 25 m e pousa no Tick 10 se recupera até o 13; se cai mais 6 m e pousa no Tick 12, essa Recuperação também acaba no 13, e a pessoa age no 14.
+
 **O Tamanho no tempo** · os Ticks no ar são os mesmos para todos. Na Recuperação e na ação interrompida, Médio e menores usam os metros da tabela. Do Grande para cima, os limites de 5 m e 8 m viram **3 e 5 vezes a altura do corpo**: um Grande de 3 m continua a ação até 9 m e tem 1 Tick de Recuperação de 9 m a 15 m; acima, vale a tabela. O Minúsculo nunca entra em Recuperação.
 
 ### O que se faz no ar

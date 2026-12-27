@@ -13,6 +13,7 @@ use centelha_grid::map::{DoorState, Map, Opener, Opening, OpeningKind};
 use centelha_grid::path::Wall;
 use centelha_grid::tick::Order;
 
+use crate::combat::capital;
 use crate::scene::{Scene, TOKEN_R_CM};
 
 /// Uma ordem, pronta para mostrar.
@@ -32,6 +33,27 @@ pub struct Shown {
     pub stops: bool,
 }
 
+/// O que a ordem faz: "vai andar", "vai seguir Corvo", "vai ao encontro de Corvo". Nada na de parar. `who` diz o alvo, e `of`,
+/// o alvo com "de".
+pub(crate) fn order_words(
+    order: &Order,
+    who: &dyn Fn(u32) -> String,
+    of: &dyn Fn(u32) -> String,
+) -> Option<String> {
+    Some(match order {
+        Order::GoAlong { path, .. } if path.is_empty() => return None,
+        Order::GoAlong { .. } | Order::GoTo { .. } => "vai andar".to_owned(),
+        Order::Use { what, .. } => match what {
+            DoorUse::Open => "vai abrir a porta",
+            DoorUse::Close => "vai fechar a porta",
+            DoorUse::Slam => "vai fechar a porta depressa",
+        }
+        .to_owned(),
+        Order::Follow { target, .. } => format!("vai seguir {}", who(*target)),
+        Order::Approach { target, .. } => format!("vai ao encontro {}", of(*target)),
+    })
+}
+
 /// As ordens do tabuleiro, em ordem de peça. A de caminho vazio é a de parar, e não aparece.
 pub fn shown(
     board: &Board,
@@ -39,33 +61,18 @@ pub fn shown(
     stops: &dyn Fn(u32) -> bool,
 ) -> Vec<Shown> {
     let one = |(&piece, order): (&u32, &Order)| {
-        let (text, way, target) = match order {
-            Order::GoAlong { path, .. } if path.is_empty() => return None,
-            Order::GoAlong { path, .. } => ("Vai andar".to_owned(), path.clone(), None),
-            Order::GoTo { dest, .. } => ("Vai andar".to_owned(), vec![*dest], None),
-            Order::Use { what, path, .. } => {
-                let text = match what {
-                    DoorUse::Open => "Vai abrir a porta",
-                    DoorUse::Close => "Vai fechar a porta",
-                    DoorUse::Slam => "Vai fechar a porta depressa",
-                };
-                (text.to_owned(), path.clone(), None)
+        let text = order_words(order, label, &|id| format!("de {}", label(id)))?;
+        let (way, target) = match order {
+            Order::GoAlong { path, .. } | Order::Use { path, .. } => (path.clone(), None),
+            Order::GoTo { dest, .. } => (vec![*dest], None),
+            Order::Follow { target, .. } | Order::Approach { target, .. } => {
+                (Vec::new(), Some(*target))
             }
-            Order::Follow { target, .. } => (
-                format!("Vai seguir {}", label(*target)),
-                Vec::new(),
-                Some(*target),
-            ),
-            Order::Approach { target, .. } => (
-                format!("Vai de encontro a {}", label(*target)),
-                Vec::new(),
-                Some(*target),
-            ),
         };
         Some(Shown {
             piece,
             name: label(piece),
-            text,
+            text: capital(&text),
             way,
             target,
             stops: stops(piece),
@@ -808,7 +815,7 @@ mod tests {
                     jump: false,
                 },
                 (
-                    format!("Vai de encontro a Peça {other}"),
+                    format!("Vai ao encontro de Peça {other}"),
                     vec![],
                     Some(other),
                 ),

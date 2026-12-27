@@ -280,21 +280,21 @@ pub fn give_up_intent(piece: u32) -> Intent {
 }
 
 /// A linha da declaração. `weapon` é o nome da arma, que só a tela que declarou sabe.
-fn declared(piece: u32, action: &Action, weapon: Option<&str>) -> String {
+fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
     let t = action.timing;
     match action.kind {
-        ActionKind::Run => format!("Peça {piece} declarou a Corrida."),
-        ActionKind::Jump => format!("Peça {piece} declarou o Salto."),
-        ActionKind::Door { wall, what } => {
+        ActionKind::Run => format!("{who} declarou a Corrida."),
+        ActionKind::Jump => format!("{who} declarou o Salto."),
+        ActionKind::Door { what, .. } => {
             let what = match what {
-                DoorUse::Open => "abrir a porta do muro",
-                DoorUse::Close => "fechar a porta do muro",
-                DoorUse::Slam => "fechar depressa a porta do muro",
+                DoorUse::Open => "abrir a porta",
+                DoorUse::Close => "fechar a porta",
+                DoorUse::Slam => "fechar a porta depressa",
             };
-            format!("Peça {piece} começou a {what} {wall}.")
+            format!("{who} começou a {what}.")
         }
         ActionKind::Strike { charge, .. } => format!(
-            "Peça {piece} declarou {}{}: Preparo {}, Golpe {}, Recuperação {}.",
+            "{who} declarou {}{}: Preparo {}, Golpe {}, Recuperação {}.",
             weapon.map_or_else(|| "um ataque".to_owned(), |w| format!("um ataque com {w}")),
             if charge { ", em Investida" } else { "" },
             t.windup(),
@@ -304,41 +304,52 @@ fn declared(piece: u32, action: &Action, weapon: Option<&str>) -> String {
     }
 }
 
-/// A linha do registro de um evento do relógio.
-pub(super) fn clock_line(e: &ClockEvent) -> String {
-    let many = |n: u32| {
-        if n == 1 {
-            "1 Tick".to_owned()
-        } else {
-            format!("{n} Ticks")
-        }
-    };
-    let meters = |cm: i32| comma(i64::from(cm), 100, 2);
-    match e {
-        ClockEvent::Declare { piece, action } => declared(*piece, action, None),
-        ClockEvent::GiveUp { piece } => format!("Peça {piece} desistiu da ação."),
-        ClockEvent::OffBeat { piece, what } => match what {
-            OffBeat::Move { cm } => format!("Peça {piece} andou {} m fora de hora.", meters(*cm)),
-            OffBeat::AreaDodge { cm } => {
-                format!(
-                    "Peça {piece} saiu de uma área fora de hora, andando {} m.",
-                    meters(*cm)
-                )
+impl Table {
+    /// O que um evento do relógio fez, em frase.
+    pub(super) fn clock_line(&self, e: &ClockEvent) -> String {
+        let many = |n: u32| {
+            if n == 1 {
+                "1 Tick".to_owned()
+            } else {
+                format!("{n} Ticks")
             }
-            OffBeat::Other { ticks } => {
-                format!(
-                    "Peça {piece} pagou {} por uma ação fora de hora.",
-                    many(*ticks)
-                )
+        };
+        let meters = |cm: i32| comma(i64::from(cm), 100, 2);
+        let (ClockEvent::Declare { piece, .. }
+        | ClockEvent::GiveUp { piece }
+        | ClockEvent::OffBeat { piece, .. }
+        | ClockEvent::Delay { piece, .. }
+        | ClockEvent::Dropped { piece }
+        | ClockEvent::NoTarget { piece }
+        | ClockEvent::Fall { piece, .. }) = e;
+        let who = self.who(*piece);
+        match e {
+            ClockEvent::Declare { action, .. } => declared(&who, action, None),
+            ClockEvent::GiveUp { .. } => format!("{who} desistiu da ação."),
+            ClockEvent::OffBeat { what, .. } => match what {
+                OffBeat::Move { cm } => format!("{who} andou {} m fora de hora.", meters(*cm)),
+                OffBeat::AreaDodge { cm } => {
+                    format!(
+                        "{who} saiu de uma área fora de hora, andando {} m.",
+                        meters(*cm)
+                    )
+                }
+                OffBeat::Other { ticks } => {
+                    format!("{who} pagou {} por uma ação fora de hora.", many(*ticks))
+                }
+            },
+            ClockEvent::Delay { ticks, .. } => {
+                format!("a ação {} atrasou {}.", self.of(*piece), many(*ticks))
             }
-        },
-        ClockEvent::Delay { piece, ticks } => {
-            format!("A ação da peça {piece} atrasou {}.", many(*ticks))
-        }
-        ClockEvent::Dropped { piece } => format!("Peça {piece} perdeu a ação no Preparo."),
-        ClockEvent::NoTarget { piece } => format!("Peça {piece} ficou sem alvo no Golpe."),
-        ClockEvent::Fall { piece, rest } => {
-            format!("Peça {piece} caiu, com {} de Recuperação.", many(*rest))
+            ClockEvent::Dropped { .. } => format!("{who} perdeu a ação no Preparo."),
+            ClockEvent::NoTarget { .. } => format!("{who} ficou sem alvo no Golpe."),
+            ClockEvent::Fall { rest: 0, .. } => {
+                format!("{who} caiu, sem Recuperação por essa queda.")
+            }
+            // os Ticks que valem, que podem ser os que faltavam de outra queda
+            ClockEvent::Fall { rest, .. } => {
+                format!("{who} caiu, e fica {} em Recuperação.", many(*rest))
+            }
         }
     }
 }
@@ -353,12 +364,13 @@ pub struct Sent {
 
 /// A linha da declaração que esta tela mandou, com o nome da arma. Nada para os outros eventos, e nem para a declaração de
 /// outra peça ou de outra ação, que outra tela pode ter feito antes.
-pub fn declared_line(e: &Event, sent: &Sent) -> Option<String> {
+pub fn declared_line(t: &Table, e: &Event, sent: &Sent) -> Option<String> {
     match &e.kind {
         EventKind::Clock(ClockEvent::Declare { piece, action })
             if *piece == sent.piece && *action == sent.action =>
         {
-            Some(declared(*piece, action, Some(&sent.weapon)))
+            let who = capital(&t.who(*piece));
+            Some(declared(&who, action, Some(&sent.weapon)))
         }
         _ => None,
     }
@@ -366,7 +378,7 @@ pub fn declared_line(e: &Event, sent: &Sent) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{log_through, map, uid};
+    use super::super::tests::{event_line, log_through, map, uid};
     use super::super::*;
     use super::*;
     use centelha_grid::timing::Timing;
@@ -648,7 +660,7 @@ mod tests {
         let e = send(&mut t, &declare_intent(1, plan(&f).unwrap())).remove(0);
         assert_eq!(
             t.line(e.seq).0,
-            "Peça 1 declarou um ataque, em Investida: Preparo 2, Golpe 1, Recuperação 1."
+            "A peça 1 declarou um ataque, em Investida: Preparo 2, Golpe 1, Recuperação 1."
         );
         let sent = Sent {
             piece: 1,
@@ -660,40 +672,40 @@ mod tests {
             piece: 3,
             ..sent.clone()
         };
-        assert_eq!(declared_line(&e, &other), None);
+        assert_eq!(declared_line(&t, &e, &other), None);
         let run = Sent {
             action: plan(&with(Choice::Run)).unwrap(),
             ..sent.clone()
         };
-        assert_eq!(declared_line(&e, &run), None);
+        assert_eq!(declared_line(&t, &e, &run), None);
         assert_eq!(
-            declared_line(&e, &sent).unwrap(),
-            "Peça 1 declarou um ataque com Adaga, em Investida: Preparo 2, Golpe 1, Recuperação 1."
+            declared_line(&t, &e, &sent).unwrap(),
+            "A peça 1 declarou um ataque com Adaga, em Investida: Preparo 2, Golpe 1, Recuperação 1."
         );
         let e = send(&mut t, &give_up_intent(1)).remove(0);
-        assert_eq!(declared_line(&e, &sent), None);
-        assert_eq!(t.line(e.seq).0, "Peça 1 desistiu da ação.");
+        assert_eq!(declared_line(&t, &e, &sent), None);
+        assert_eq!(t.line(e.seq).0, "A peça 1 desistiu da ação.");
         for (e, want) in [
             (
                 ClockEvent::OffBeat {
                     piece: 2,
                     what: OffBeat::Move { cm: 150 },
                 },
-                "Peça 2 andou 1,50 m fora de hora.",
+                "A peça 2 andou 1,50 m fora de hora.",
             ),
             (
                 ClockEvent::OffBeat {
                     piece: 2,
                     what: OffBeat::AreaDodge { cm: 90 },
                 },
-                "Peça 2 saiu de uma área fora de hora, andando 0,90 m.",
+                "A peça 2 saiu de uma área fora de hora, andando 0,90 m.",
             ),
             (
                 ClockEvent::OffBeat {
                     piece: 2,
                     what: OffBeat::Other { ticks: 1 },
                 },
-                "Peça 2 pagou 1 Tick por uma ação fora de hora.",
+                "A peça 2 pagou 1 Tick por uma ação fora de hora.",
             ),
             (
                 ClockEvent::Delay { piece: 2, ticks: 3 },
@@ -701,15 +713,19 @@ mod tests {
             ),
             (
                 ClockEvent::Dropped { piece: 2 },
-                "Peça 2 perdeu a ação no Preparo.",
+                "A peça 2 perdeu a ação no Preparo.",
             ),
             (
                 ClockEvent::NoTarget { piece: 2 },
-                "Peça 2 ficou sem alvo no Golpe.",
+                "A peça 2 ficou sem alvo no Golpe.",
             ),
             (
                 ClockEvent::Fall { piece: 2, rest: 2 },
-                "Peça 2 caiu, com 2 Ticks de Recuperação.",
+                "A peça 2 caiu, e fica 2 Ticks em Recuperação.",
+            ),
+            (
+                ClockEvent::Fall { piece: 2, rest: 0 },
+                "A peça 2 caiu, sem Recuperação por essa queda.",
             ),
         ] {
             assert_eq!(event_line(&EventKind::Clock(e)), want);
