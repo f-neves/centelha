@@ -951,7 +951,7 @@ impl Mesa {
         let last = events.last().map(|e| e.seq);
         match self.table.take_fresh(events.clone()) {
             Ok(fresh) => {
-                if let Some(m) = &mut self.menu {
+                if let Some(m) = self.menu.as_mut().filter(|_| !fresh.is_empty()) {
                     m.outdate();
                 }
                 self.notes.book.happened(&fresh);
