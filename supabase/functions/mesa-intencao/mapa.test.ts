@@ -9,6 +9,8 @@
 //    e o `mseq` só anda quando o texto muda;
 //  * o Mestre revela, desfaz e revela: a mensagem do mapa sai antes do lote, com o
 //    `aseq` dele, e as portas da vista são as aberturas do mapa;
+//  * o Mestre completa a ação que abre a secreta à vista, desfaz e refaz: o mapa troca nos
+//    três, e o jogador não fica sabendo que foi completada;
 //  * a secreta que ninguém revelou não aparece em nada do que o jogador lê, nem aberta;
 //  * a falha do motor não grava nada; o combate de antes ganha o mapa na primeira
 //    intenção, do Mestre ou de um jogador.
@@ -180,6 +182,43 @@ Deno.test("a partida das fixtures inteira: o mapa guardado é o do motor a cada 
   }
 });
 
+Deno.test("completar a ação que revela a secreta, desfazer e refazer: o mapa troca nos três, com o aseq do lote", async () => {
+  const c = await cena();
+  try {
+    const dir = new URL("../../../crates/centelha-grid/tests/fixtures/mesa/cenario-completar/", import.meta.url);
+    const nomes = [...Deno.readDirSync(dir)].map((e) => e.name).filter((n) => n.endsWith(".json")).sort();
+    const trocas: string[] = [];
+    let antes = (await abrir(c.combate)).mapa;
+    for (const nome of nomes.slice(1)) {
+      const d = lerFixture(`cenario-completar/${nome}`);
+      const mensagens = (await canal(c.combate)).length;
+      const r = await c.mestre(d.intencao);
+      assertEquals([r.eventos, r.hash], [d.resposta.eventos, d.resposta.hash], nome);
+      const a = await abrir(c.combate);
+      assertEquals(a.mapa.t, await doMotor(c.combate), nome);
+      conferirPortas(a, nome);
+      const novas = (await canal(c.combate)).slice(mensagens).map((x) => x.evento);
+      if (a.mapa.t !== antes.t) {
+        trocas.push(d.resposta.eventos[0].tipo);
+        assertEquals([a.mapa.m, a.mapa.a, novas], [antes.m + 1, a.aseq, ["mapa", "lote"]], nome);
+        assertEquals(a.mapa.t, trocas.length === 2 ? MAPA_FECHADO : MAPA_REVELADO, nome);
+      } else {
+        assertEquals([a.mapa, novas.includes("mapa")], [antes, false], nome);
+      }
+      antes = a.mapa;
+    }
+    assertEquals(trocas, ["completada", "desfeito", "restaurado"]);
+    const lido = JSON.stringify([
+      await abrir(c.combate),
+      (await rpcComo(U.jogador, "grid_lotes_do_jogador", { p_combate: c.combate, p_aseq: 0 })).corpo,
+      await canal(c.combate),
+    ]);
+    for (const x of ["completada", "restaurado", "caminhos"]) assert(!lido.includes(x), `o jogador leu ${x}`);
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("a secreta não revelada, aberta ou fechada, não aparece em nada do que o jogador lê", async () => {
   const c = await cena();
   const nomeSecreto = ["[500,500],[500,600]", '"ate":[500,600]', '"secreta":true'];
@@ -308,6 +347,9 @@ Deno.test("a primeira vista não depende da chave, e o texto do mapa sai sem ree
   const tick = (portas: unknown) => mexeNoMapa([e({ tipo: "tick", portas })]);
   assert(tick([[1, "fechada", false], [2, "aberta", true]]));
   assert(!tick([[1, "fechada", false]]) && !tick([]) && !tick(undefined));
+  // e na ação que o Mestre completa
+  assert(mexeNoMapa([e({ tipo: "completada", peca: 3, portas: [[2, "aberta", true]] })]));
+  assert(!mexeNoMapa([e({ tipo: "completada", peca: 3, portas: [[1, "fechada", false]] }), e({ tipo: "completada", peca: 3 })]));
   assert(!mexeNoMapa([e({ tipo: "movida", portas: [[2, "aberta", true]] })]));
   assert(!mexeNoMapa([e({ tipo: "porta", revelou: false }), e({ tipo: "movida", revelou: true })]) && !mexeNoMapa([]));
 });
