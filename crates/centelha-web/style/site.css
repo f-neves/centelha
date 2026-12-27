@@ -3650,7 +3650,6 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 article.wide:has(.grid-jogo) { max-width: none; }
 .content:has(.grid-jogo) .crumbs { margin-bottom: .4rem; }
 .grid-jogo { display: flex; flex-direction: column; gap: .4rem; height: calc(100dvh - 2.9rem); min-height: 24rem; margin-bottom: 1rem; }
-@media (max-width: 900px) { .grid-jogo { height: calc(100dvh - 6.6rem); } }
 .grid-topo { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; }
 .grid-topo h1 { margin: 0; font-size: 1.3rem; }
 .grid-topo .grid-aviso { margin: 0; padding: .2rem .6rem; font-size: .9rem; }
@@ -3667,13 +3666,30 @@ article.wide:has(.grid-jogo) { max-width: none; }
 /* No celular (pedido de 16/12): o palco não toma a janela toda, e o arrasto vertical de um dedo rola a página
    (o horizontal ainda gira a câmera); o navegador avisa com pointercancel, que solta o arrasto. */
 @media (pointer: coarse) {
-  .grid-jogo { height: calc(100dvh - 9rem); }
   .grid-jogo .grid-tela { touch-action: pan-y; }
   /* no modo livre, o dedo leva a peça para qualquer lado */
   .grid-jogo [data-livre] .grid-tela { touch-action: none; }
 }
 .grid-topo .grid-barra .btn { padding-block: .2rem; }
 .grid-jogo .grid-palco { flex: 1 1 auto; height: auto; min-height: 14rem; margin: 0; }
+/* No celular e no toque, os botões ocupam mais que a janela: o bloco cresce com eles, em vez de cortar o que sobra, e o tabuleiro
+   vem primeiro, com o que se usa a cada Tick logo abaixo. A faixa do topo se desfaz (`contents`) para cada controle ter a sua
+   ordem; no HTML, e para o leitor de tela, ela continua a de sempre. */
+@media (max-width: 900px), (pointer: coarse) {
+  article > .grid-jogo { content-visibility: visible; flex-flow: row wrap; align-items: center; gap: .4rem .8rem; height: auto; min-height: 0; }
+  .grid-jogo > .grid-topo, .grid-jogo .grid-ordens { display: contents; }
+  .grid-jogo h1, .grid-jogo > .grid-topo > .mesa-aviso { order: -4; }
+  .grid-jogo .grid-palco { order: -3; flex: none; height: min(60dvh, 46rem); min-height: 0; }
+  .grid-jogo .mesa-fala { order: -2; flex: 1 0 100%; }
+  #grid-tick, #grid-tick-n, #mesa-tick, .grid-ordens > :has(> #mesa-tick-n), #mesa-desfazer, #mesa-refazer, #mesa-desfazer-previa, #mesa-refazer-previa, .mesa-quem, .mesa-jogador .grid-ordens > * { order: -1; }
+  /* a queda da rede aparece no pé da janela, por cima do que estiver ali, e não tira o tabuleiro do lugar */
+  .grid-jogo .mesa-rede { order: -2; flex: 1 0 100%; position: sticky; bottom: 0; z-index: 3; padding: .3rem .6rem; background: var(--panel); border: 1px solid var(--gold); border-radius: var(--r-sm); }
+}
+/* o celular deitado: o título desce para baixo do tabuleiro, que fica com a altura que sobra */
+@media (max-width: 900px) and (max-height: 450px), (pointer: coarse) and (max-height: 450px) {
+  .grid-jogo h1 { order: -1; flex: 1 0 100%; }
+  .grid-jogo .grid-palco { height: min(60dvh, 100dvh - 8.5rem); }
+}
 .grid-tela { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 .grid-tela:active { cursor: grabbing; }
 .grid-rotulos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
