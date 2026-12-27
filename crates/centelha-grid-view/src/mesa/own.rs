@@ -199,6 +199,19 @@ impl Table {
         self.own.retain(|p| p.piece != piece);
     }
 
+    /// O pôr da peça se desfez, e a linha dela vai sair: as frases ainda precisam do nome.
+    pub(super) fn keep_gone(&mut self, piece: u32) {
+        if let Some(p) = self.own(piece).cloned() {
+            self.gone.retain(|g| g.piece != piece);
+            self.gone.push(p);
+        }
+    }
+
+    /// A linha da peça cujo pôr se desfez, enquanto o número não é de outra.
+    pub(super) fn gone(&self, piece: u32) -> Option<&OwnPiece> {
+        self.gone.iter().find(|p| p.piece == piece)
+    }
+
     /// A lista do banco chegou, e vale no lugar da que havia.
     pub fn read_own(&mut self, list: Vec<OwnPiece>) {
         self.own = list;
@@ -219,13 +232,18 @@ impl Table {
         })
     }
 
-    /// A peça cujo pôr este evento desfez ou refez.
+    /// A peça cujo pôr este evento desfez ou refez, em todas ou só nela. O evento desfeito pode ser, ele mesmo, a volta de
+    /// uma peça.
     pub(super) fn placing_turned(&self, k: &EventKind) -> Option<u32> {
-        let (EventKind::Reverted { seq } | EventKind::Restored { seq }) = *k else {
+        let (EventKind::Reverted { seq }
+        | EventKind::Restored { seq }
+        | EventKind::PieceBack { seq, .. }) = *k
+        else {
             return None;
         };
-        match self.at(seq)?.1.kind {
-            EventKind::Placed { piece, .. } => Some(piece),
+        match &self.at(seq)?.1.kind {
+            EventKind::Placed { piece, .. } => Some(*piece),
+            back @ EventKind::PieceBack { .. } => self.placing_turned(back),
             _ => None,
         }
     }
@@ -527,6 +545,48 @@ mod tests {
         }
         assert!(t.piece(piece).is_some());
         assert_eq!(t.label(piece), "Peça 2");
+    }
+
+    /// O pôr que se desfaz só na peça: ela sai com o nome na frase, e a linha dela se lê de novo. Também quando se desfaz esse
+    /// desfazer. A volta de outra mudança não mexe na linha.
+    #[test]
+    fn the_piece_that_leaves_alone_keeps_its_name_in_the_words() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let go = |t: &mut Table, i: &Intent| {
+            let events = t.preview(i).unwrap();
+            let fresh = t.take_fresh(events).unwrap();
+            let last = capital(&t.event_line(&fresh[0].kind));
+            (t.own_changed(&fresh), last)
+        };
+        let piece = t.next_number();
+        let new = NewPiece {
+            at: Point::new(300, 380).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        go(&mut t, &place_intent(piece, &new).unwrap());
+        let mut row = recorded().remove(2);
+        row.piece = piece;
+        t.read_own(vec![row.clone()]);
+        let undo = Intent::UndoPiece { piece };
+        let redo = Intent::RedoPiece { piece };
+        let out = "Só em Lobo cinzento, desfeito: Lobo cinzento entrou no mapa. Lobo cinzento saiu do mapa.";
+        assert_eq!(go(&mut t, &undo), (true, out.to_owned()));
+        assert!(t.own(piece).is_none() && t.piece(piece).is_none());
+        let back = "Só em Lobo cinzento, refeito: Lobo cinzento entrou no mapa.";
+        assert_eq!(go(&mut t, &redo), (true, back.to_owned()));
+        t.read_own(vec![row]);
+        // o desfazer de todos sobre a volta dela
+        let all = undo_intent(t.last_valid().unwrap());
+        assert!(go(&mut t, &all).0);
+        assert!(t.piece(piece).is_none() && t.own(piece).is_none());
+        let all = undo_intent(t.last_valid().unwrap());
+        assert!(go(&mut t, &all).0);
+        assert!(t.piece(piece).is_some());
+        // a escondida que se mostra
+        go(&mut t, &hide_intent(piece, false));
+        assert!(!go(&mut t, &undo).0);
     }
 
     /// O nome do Mestre vem antes; o que o grupo vê fica ao lado, no rótulo inteiro, só quando é outro.

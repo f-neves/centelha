@@ -10,6 +10,7 @@ use web_sys::{
 };
 
 use super::{Line, LineKind, Mesa, by_id, click, ids, listen, with};
+use crate::combat::capital;
 use crate::mesa::{self as m, Aside, Notebook, Notice};
 use crate::num::fixed;
 
@@ -219,7 +220,7 @@ impl Mesa {
             Aside::Name(piece, name) => {
                 self.notes.saving = false;
                 self.notes.status = match got {
-                    Err(why) => format!("Peça {piece}: a mesa não gravou: {why}."),
+                    Err(why) => self.not_written(piece, &why),
                     Ok(_) => {
                         self.table.people_mut().named(piece, &name);
                         // o que foi gravado fica no campo sem os espaços das pontas
@@ -301,11 +302,16 @@ impl Mesa {
         }
     }
 
+    fn not_written(&self, piece: u32, why: &str) -> String {
+        let who = capital(&self.table.who(piece));
+        format!("{who}: a mesa não gravou: {why}.")
+    }
+
     /// O servidor respondeu à gravação: `why` é a recusa.
     fn wrote(&mut self, piece: u32, text: &str, why: Option<String>) {
         self.notes.saving = false;
         self.notes.status = if let Some(why) = why {
-            format!("Peça {piece}: a mesa não gravou: {why}.")
+            self.not_written(piece, &why)
         } else {
             // o que o Mestre apagou sai também do campo
             if text.is_empty() {
@@ -317,7 +323,7 @@ impl Mesa {
             } else {
                 "gravada"
             };
-            format!("Peça {piece}: anotação {done}.")
+            format!("{}: anotação {done}.", capital(&self.table.who(piece)))
         };
     }
 
@@ -348,7 +354,7 @@ impl Mesa {
         show(n.panel.as_ref(), n.open && chosen.is_some());
         write(
             n.title.as_ref(),
-            &format!("Anotação da peça {id} (só você lê)"),
+            &format!("Anotação {} (só você lê)", self.table.of(id)),
         );
         // o nome vale para toda peça, também a de um jogador: só o Mestre o dá
         show(n.name_row.as_ref(), true);
@@ -435,7 +441,7 @@ impl Mesa {
                     continue;
                 };
                 let _ = el.set_attribute("class", "grid-rotulo grid-faixa mesa-alvo");
-                let _ = el.set_attribute("data-nome", &format!("Aviso: peça {id}"));
+                let _ = el.set_attribute("data-nome", &format!("Aviso: {}", self.table.who(*id)));
                 let _ = layer.append_child(&el);
                 self.notes.labels.push(el);
             }

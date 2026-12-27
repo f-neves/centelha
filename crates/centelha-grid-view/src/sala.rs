@@ -365,6 +365,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         selected,
         hovered: None,
         lit: None,
+        told: Vec::new(),
         ground: Some(ground),
         doors: Some(Doors::new(map)),
     };

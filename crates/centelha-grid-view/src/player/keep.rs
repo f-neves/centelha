@@ -11,6 +11,7 @@ use centelha_grid::board::view::View;
 use centelha_grid::board::wire;
 use centelha_grid::map::Map;
 
+use super::since::Since;
 use super::trail::{Trail, trails};
 use super::{Broken, Seat, doors_match};
 use crate::unread::Unread;
@@ -99,6 +100,8 @@ pub struct Draw {
     pub seat: Seat,
     /// Por onde andou cada peça que se sabe por onde andou. As outras aparecem no lugar novo.
     pub trails: Vec<Trail>,
+    /// O que dizer do que aconteceu, vazio se não há o quê. Nada, se o que se dizia ainda vale.
+    pub said: Option<String>,
 }
 
 /// O combate do jogador em dia.
@@ -116,6 +119,9 @@ pub struct Keeper {
     changed: bool,
     batches: u32,
     trails: Vec<Trail>,
+    /// O que os lotes desde o último desenho deixaram por dizer, e se algum mudou isso.
+    since: Since,
+    news: bool,
     /// O que se sabe do encerramento: vale o de versão maior, e só depois do último lote antes dele.
     closing: Option<Closing>,
 }
@@ -139,6 +145,8 @@ impl Keeper {
             changed: true,
             batches: 0,
             trails: Vec::new(),
+            since: Since::default(),
+            news: false,
             closing: None,
         }
     }
@@ -307,9 +315,12 @@ impl Keeper {
         }
         let trails = std::mem::take(&mut self.trails);
         let one = std::mem::take(&mut self.batches) == 1;
+        let since = std::mem::take(&mut self.since);
+        let news = std::mem::take(&mut self.news);
         Some(Draw {
             seat: self.seat.clone(),
             trails: if one { trails } else { Vec::new() },
+            said: news.then(|| since.text(&self.seat)),
         })
     }
 
@@ -342,6 +353,8 @@ impl Keeper {
             return Need::Reopen;
         }
         self.trails = trails(&self.view, &batch, &view);
+        let both = (&self.view, &view);
+        self.news |= self.since.add(both, &batch, &self.map, self.seat.me);
         self.batches += 1;
         self.view = view;
         self.at.batch = b.number;

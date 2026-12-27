@@ -137,6 +137,8 @@ pub(super) struct Stage {
     held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
     pub(super) wall: Option<usize>,
+    /// As portas de que o registro ou o botão sob o ponteiro fala: a moldura delas fica até o gesto seguinte.
+    pub(super) told: Vec<usize>,
     pub(super) route: Option<Route>,
     pub(super) route_dirty: bool,
     /// A prévia do motor para o gesto sob o ponteiro: o texto e se passa.
@@ -247,6 +249,7 @@ impl Stage {
             last: None,
             held: Cell::new(None),
             wall: None,
+            told: Vec::new(),
             route: None,
             route_dirty: false,
             preview: None,
@@ -762,6 +765,7 @@ impl Stage {
         // sem subir os muros de novo, a moldura desenhada é a de antes
         if !doors_changed {
             scene.lit = self.scene.lit;
+            scene.told.clone_from(&self.scene.told);
         }
         self.scene = scene;
         self.ids = ids;
@@ -885,8 +889,9 @@ impl Stage {
     pub(super) fn draw(&mut self, bands: &[u8]) {
         let lit = self.lit();
         let Some(r) = self.r.as_mut() else { return };
-        if self.scene.lit != lit {
+        if self.scene.lit != lit || self.scene.told != self.told {
             self.scene.lit = lit;
+            self.scene.told.clone_from(&self.told);
             r.set_walls(&self.scene);
         }
         if self.dirty_inst {
