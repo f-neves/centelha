@@ -7,7 +7,7 @@
 //! 2. a peça livre só aparece na lista ([`Table::free`]) e não impede de fechar o Tick (o botão do Tick não a consulta);
 //! 3. o golpe não tem alvo na mesa: quem o diz é a frase do painel, na página.
 
-use centelha_grid::board::{Event, EventKind, Intent, Owner};
+use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::clock::{Action, ActionKind, Clock, ClockEvent, OffBeat};
 use centelha_grid::door::DoorUse;
 use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
@@ -15,7 +15,6 @@ use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
 use super::{Table, fita_columns};
 use crate::combat::{self, capital, comma};
 use crate::fita::{self, Declaration, Weapon};
-use crate::orders::{Aim, aim};
 
 /// Até quantos Ticks adiante a prévia procura o fim da ação.
 const HORIZON: u32 = 60;
@@ -331,19 +330,6 @@ fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
 }
 
 impl Table {
-    /// A ordem de uma peça do Mestre com outra como alvo, e o que o botão dela diz. Nada, se a peça não é do Mestre, não está
-    /// na luta, ou se o motor não a aceita agora.
-    pub fn chase(&self, piece: u32, target: u32, how: Aim) -> Option<(Intent, String)> {
-        self.piece(piece).filter(|p| p.owner == Owner::Master)?;
-        let ask = aim(self.board(), piece, target, how)?;
-        self.preview(&ask).ok()?;
-        let does = match how {
-            Aim::Follow => format!("seguir {}", self.who(target)),
-            Aim::Approach => format!("ir ao encontro {}", self.of(target)),
-        };
-        Some((ask, format!("{}: {does}", capital(&self.who(piece)))))
-    }
-
     /// O que um evento do relógio fez, em frase.
     pub(super) fn clock_line(&self, e: &ClockEvent) -> String {
         let many = |n: u32| {

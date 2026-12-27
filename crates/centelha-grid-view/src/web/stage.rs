@@ -639,6 +639,56 @@ impl Stage {
         true
     }
 
+    /// O dedo `id` ainda está parado onde desceu, sozinho.
+    pub(super) fn held_still(&self, id: i32) -> bool {
+        self.drag
+            .is_some_and(|d| d.id == id && !d.moved && d.second.is_none())
+    }
+
+    /// O ponto `(x, y)` da janela no canvas, sem Shift.
+    pub(super) fn inside(&self, (x, y): (f64, f64)) -> At {
+        let r = self.canvas.get_bounding_client_rect();
+        At {
+            x: x - r.left(),
+            y: y - r.top(),
+            shift: false,
+        }
+    }
+
+    /// Os dois caminhos da peça escolhida até `at`: o de quem para ali e o de quem só passa.
+    pub(super) fn both_ways(&mut self, at: Point) -> (Option<Route>, Option<Route>) {
+        let Some(i) = self.scene.selected else {
+            return (None, None);
+        };
+        (
+            self.route_by_way(i, at, true),
+            self.route_by_way(i, at, false),
+        )
+    }
+
+    /// O que o teclado aponta, e onde isso está na janela: a peça ou a porta em cima do ponto dele, o chão ali, ou, sem ponto,
+    /// a peça escolhida.
+    pub(super) fn aimed(&self) -> Option<(Hit, (f64, f64))> {
+        let hit = match self.goal {
+            None => Hit::Piece(self.scene.selected?),
+            Some(g) => self.scene.near((g.x(), g.y())).unwrap_or(Hit::Floor {
+                x_cm: g.x(),
+                z_cm: g.y(),
+                y: 0.0,
+            }),
+        };
+        let at = match (hit, self.goal) {
+            (Hit::Piece(i), _) => {
+                let c = self.card_at(i)?;
+                (f64::midpoint(c.x0, c.x1), f64::midpoint(c.y0, c.y1))
+            }
+            (_, Some(g)) => self.floor((g.x(), g.y()))?,
+            _ => return None,
+        };
+        let r = self.canvas.get_bounding_client_rect();
+        Some((hit, (r.left() + at.0, r.top() + at.1)))
+    }
+
     pub(super) fn drop_drag(&mut self) {
         self.drop_piece();
         self.drag = None;
@@ -760,6 +810,8 @@ impl Stage {
             "ArrowLeft" => (-far, 0.0),
             "ArrowUp" => (0.0, far),
             "ArrowDown" => (0.0, -far),
+            // a tecla segurada na linha do menu continua aqui
+            "Enter" if e.repeat() => return None,
             "Enter" => return self.goal.map(Key::Click),
             "n" | "N" => return Some(Key::Next(!e.shift_key())),
             _ => return None,
@@ -1102,20 +1154,6 @@ impl Stage {
             .collect()
     }
 
-    /// O que todas as peças ocupam na tela.
-    pub(super) fn cards(&self) -> Vec<Area> {
-        (0..self.scene.pieces.len())
-            .filter_map(|i| self.card_at(i))
-            .collect()
-    }
-
-    /// O que a porta do muro `wall` ocupa na tela, como está desenhada: a aberta é a folha virada.
-    pub(super) fn door_area(&self, wall: usize) -> Option<Area> {
-        let w = self.scene.drawn_wall(wall)?;
-        let at = |(x, z)| Vec3::new(x, w.base, z);
-        self.upright([at(w.a), at(w.b)], w.height)
-    }
-
     fn card_at(&self, i: usize) -> Option<Area> {
         let p = self.scene.pieces.get(i)?;
         let side = self.cam.right() * (p.width * 0.5);
@@ -1188,6 +1226,11 @@ impl Stage {
         if !super::orders::holds(e.related_target()) {
             self.hover(None);
         }
+        self.point_nowhere();
+    }
+
+    /// O ponteiro já não aponta nada no tabuleiro.
+    pub(super) fn point_nowhere(&mut self) {
         self.last = None;
         self.set_goal(None);
         // de cima do chão ou de um muro, o caminho se refaz até o último ponto de passagem

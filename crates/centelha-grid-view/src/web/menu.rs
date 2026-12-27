@@ -3,10 +3,14 @@
 //!
 //! A caixa é uma só e fica na página, escondida: os ouvintes dela se põem uma vez.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
-    Document, Element, FocusOptions, HtmlCanvasElement, HtmlElement, KeyboardEvent, PointerEvent,
+    Document, Element, FocusOptions, HtmlCanvasElement, HtmlElement, KeyboardEvent, NodeList,
+    PointerEvent,
 };
 
 use super::listen;
@@ -18,6 +22,10 @@ const LONG_PRESS_MS: i32 = 500;
 /// A distância da caixa ao ponto, e a menor distância dela à beira da janela, em pixels.
 const ASIDE: f64 = 12.0;
 const EDGE: f64 = 8.0;
+/// O segundo toque rápido no lugar do que abriu a caixa ainda é dele, e não de uma linha que nasceu ali: por quanto tempo, em
+/// milissegundos, e até que distância, em pixels.
+const AGAIN_MS: f64 = 500.0;
+const AGAIN_PX: f64 = 24.0;
 /// O número da linha no elemento dela.
 const ROW: &str = "data-linha";
 /// O ponteiro desceu dentro da caixa: o clique que vem é dela. Sem isto, soltar o dedo do toque longo escolheria a linha que
@@ -32,13 +40,51 @@ pub(super) enum Act {
     Close,
 }
 
+/// Onde e quando a caixa abriu, ou o dedo que a abriu subiu.
+#[derive(Clone, Copy)]
+struct Tap {
+    at: (f64, f64),
+    ms: f64,
+}
+
+impl Tap {
+    fn of(e: &PointerEvent) -> Self {
+        Self {
+            at: (f64::from(e.client_x()), f64::from(e.client_y())),
+            ms: e.time_stamp(),
+        }
+    }
+
+    /// `self` repete `first`: logo depois dele, e no mesmo lugar.
+    fn repeats(self, first: Self) -> bool {
+        self.ms - first.ms < AGAIN_MS
+            && (self.at.0 - first.at.0).abs() < AGAIN_PX
+            && (self.at.1 - first.at.1).abs() < AGAIN_PX
+    }
+}
+
+type Opened = Rc<Cell<Option<Tap>>>;
+
 /// A caixa, e o que cada linha dela faz.
 pub(super) struct MenuBox {
     el: HtmlElement,
     /// O tabuleiro, que recebe o foco quando ela fecha.
     canvas: HtmlCanvasElement,
     does: Vec<Option<Does>>,
+    opened: Opened,
+    /// A mesa mudou com a caixa aberta: os preços e as recusas são os de antes.
+    stale: bool,
 }
+
+/// O que a escolha de uma linha deu.
+pub(super) enum Picked {
+    Does(Does),
+    /// A mesa mudou com a caixa aberta.
+    Stale,
+}
+
+/// O que se diz da linha escolhida depois que a mesa mudou.
+pub(super) const STALE: &str = "A mesa mudou com o menu aberto: abra de novo e escolha.";
 
 impl MenuBox {
     /// Põe a caixa no bloco do tabuleiro, que é o que a tela cheia mostra.
@@ -48,16 +94,15 @@ impl MenuBox {
         el.set_class_name("grid-menu");
         let _ = el.set_attribute("role", "menu");
         el.set_hidden(true);
-        canvas
-            .closest(".grid-jogo")
-            .ok()??
-            .append_child(&el)
-            .ok()?;
-        wire(&doc, &el, act);
+        canvas.closest(".grid-jogo").ok()??.append_child(&el).ok()?;
+        let opened = Opened::default();
+        wire(&doc, &el, &opened, act);
         Some(Self {
             el,
             canvas: canvas.clone(),
             does: Vec::new(),
+            opened,
+            stale: false,
         })
     }
 
@@ -70,6 +115,9 @@ impl MenuBox {
         let Some(doc) = self.el.owner_document() else {
             return;
         };
+        self.stale = false;
+        let ms = web_sys::window().and_then(|w| Some(w.performance()?.now()));
+        self.opened.set(ms.map(|ms| Tap { at, ms }));
         self.el.set_text_content(None);
         let _ = self.el.remove_attribute(PRESSED);
         let _ = self.el.set_attribute("aria-label", &menu.title);
@@ -124,21 +172,26 @@ impl MenuBox {
         true
     }
 
-    /// Fecha a caixa e dá o que a linha `row` faz. A apagada não faz nada, e a caixa fica.
-    pub(super) fn pick(&mut self, row: usize) -> Option<Does> {
-        let does = self.does.get_mut(row)?.take()?;
-        self.close();
-        Some(does)
+    /// A cena é outra. A caixa fica: fechá-la sozinha entregaria ao tabuleiro o toque que já vinha para uma linha.
+    pub(super) fn outdate(&mut self) {
+        self.stale = true;
     }
 
-    /// As linhas à vista, para a prova.
-    pub(super) fn json(&self) -> String {
-        if self.is_open() {
-            crate::combat::json_quoted(&self.el.inner_text())
+    /// Fecha a caixa e dá o que a linha `row` faz. A apagada não faz nada, e a caixa fica.
+    pub(super) fn pick(&mut self, row: usize) -> Option<Picked> {
+        let does = self.does.get_mut(row)?.take()?;
+        self.close();
+        Some(if self.stale {
+            Picked::Stale
         } else {
-            "null".to_owned()
-        }
+            Picked::Does(does)
+        })
     }
+}
+
+/// A tecla que abre o menu: a de menu, ou Shift e F10.
+pub(super) fn asks_menu(e: &KeyboardEvent) -> bool {
+    e.key() == "ContextMenu" || (e.shift_key() && e.key() == "F10")
 }
 
 /// O dedo desceu no tabuleiro: se ele ainda estiver parado daqui a pouco, `f` recebe o número dele e o ponto na janela.
@@ -146,7 +199,10 @@ pub(super) fn long_press(e: &PointerEvent, f: fn(i32, (f64, f64))) {
     if e.pointer_type() != "touch" {
         return;
     }
-    let (id, at) = (e.pointer_id(), (f64::from(e.client_x()), f64::from(e.client_y())));
+    let (id, at) = (
+        e.pointer_id(),
+        (f64::from(e.client_x()), f64::from(e.client_y())),
+    );
     let late = Closure::once_into_js(move || f(id, at));
     if let Some(win) = web_sys::window() {
         let _ = win.set_timeout_with_callback_and_timeout_and_arguments_0(
@@ -175,7 +231,12 @@ fn fill(doc: &Document, el: &Element, menu: &Menu, who: &str) -> Option<()> {
     for (i, line) in menu.lines.iter().enumerate() {
         if line.master && !master {
             master = true;
-            child(doc, el, "grid-menu-mestre", "Pelo Mestre · na hora, sem Ticks")?;
+            child(
+                doc,
+                el,
+                "grid-menu-mestre",
+                "Pelo Mestre · na hora, sem Ticks",
+            )?;
         }
         row(doc, el, i, line)?;
     }
@@ -208,9 +269,8 @@ enum Step {
 }
 
 fn step(el: &Element, to: Step) {
-    let Ok(rows) = el.query_selector_all(&format!("[{ROW}]")) else {
-        return;
-    };
+    let rows: Result<NodeList, _> = el.query_selector_all(&format!("[{ROW}]"));
+    let Ok(rows) = rows else { return };
     let Some(last) = rows.length().checked_sub(1) else {
         return;
     };
@@ -223,7 +283,10 @@ fn step(el: &Element, to: Step) {
         (Step::Next, Some(n)) => n + 1,
         (Step::Before, Some(n)) => n - 1,
     };
-    if let Some(r) = rows.get(next).and_then(|r| r.dyn_into::<HtmlElement>().ok()) {
+    if let Some(r) = rows
+        .get(next)
+        .and_then(|r| r.dyn_into::<HtmlElement>().ok())
+    {
         let _ = r.focus();
     }
 }
@@ -234,10 +297,11 @@ fn row_of(target: Option<web_sys::EventTarget>) -> Option<usize> {
     row.get_attribute(ROW)?.parse().ok()
 }
 
-fn wire(doc: &Document, el: &HtmlElement, act: fn(Act)) {
-    let of = el.clone();
-    listen(el.as_ref(), "pointerdown", true, move |_: PointerEvent| {
-        let _ = of.set_attribute(PRESSED, "");
+fn wire(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
+    let (of, first) = (el.clone(), Rc::clone(opened));
+    listen(el.as_ref(), "pointerdown", true, move |e: PointerEvent| {
+        let again = first.get().is_some_and(|t| Tap::of(&e).repeats(t));
+        let _ = of.toggle_attribute_with_force(PRESSED, !again);
     });
     let of = el.clone();
     listen(el.as_ref(), "click", true, move |e: web_sys::MouseEvent| {
@@ -281,6 +345,15 @@ fn wire(doc: &Document, el: &HtmlElement, act: fn(Act)) {
         e.stop_propagation();
     });
     close_outside(doc, el, act);
+    // o dedo que abriu a caixa sobe com ela aberta: o segundo toque se conta daí
+    let (of, last) = (el.clone(), Rc::clone(opened));
+    if let Some(win) = doc.default_view() {
+        listen(win.as_ref(), "pointerup", true, move |e: PointerEvent| {
+            if !of.hidden() && !of.has_attribute(PRESSED) {
+                last.set(Some(Tap::of(&e)));
+            }
+        });
+    }
 }
 
 /// O que se faz fora da caixa a fecha. O clique que a fecha não chega ao tabuleiro: ele não manda a peça andar.
@@ -291,8 +364,11 @@ fn close_outside(doc: &Document, el: &HtmlElement, act: fn(Act)) {
     for name in ["pointerdown", "wheel", "resize", "scroll"] {
         let of = el.clone();
         let cb = Closure::<dyn FnMut(web_sys::Event)>::new(move |e: web_sys::Event| {
-            let inside = e.target().and_then(|t| t.dyn_into::<Element>().ok());
-            if of.hidden() || inside.is_some_and(|t| of.contains(Some(&t))) {
+            let at = e.target().and_then(|t| t.dyn_into::<Element>().ok());
+            let inside = at.as_ref().is_some_and(|t| of.contains(Some(t)));
+            // a rolagem de um painel não tira o tabuleiro do lugar; a do registro vem sozinha, com cada linha nova
+            let apart = e.type_() == "scroll" && at.is_some_and(|t| !t.contains(Some(&of)));
+            if of.hidden() || inside || apart {
                 return;
             }
             act(Act::Close);
@@ -304,11 +380,8 @@ fn close_outside(doc: &Document, el: &HtmlElement, act: fn(Act)) {
                 e.stop_propagation();
             }
         });
-        let _ = win.add_event_listener_with_callback_and_bool(
-            name,
-            cb.as_ref().unchecked_ref(),
-            true,
-        );
+        let _ =
+            win.add_event_listener_with_callback_and_bool(name, cb.as_ref().unchecked_ref(), true);
         cb.forget();
     }
 }

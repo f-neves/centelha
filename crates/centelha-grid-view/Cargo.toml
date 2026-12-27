@@ -66,6 +66,7 @@ web-sys = { workspace = true, optional = true, features = [
     "Location",
     "MediaQueryList",
     "Navigator",
+    "NodeList",
     "Performance",
     "PerformanceEntry",
     "PerformanceObserver",
