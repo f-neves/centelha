@@ -27,7 +27,7 @@
 //                   que se perde: a tela fica no desenho de antes, sem aceitar gesto, até o banco trazer o mapa;
 //   joga            os gestos com o ponteiro, no pacote publicado: andar, abrir a porta, virar, a ordem do Tick, seguir e ir de
 //                   encontro, e parar pelo botão da peça escolhida; a prévia de cada um; a intenção byte a byte, um pedido por gesto, com id próprio; a peça só anda
-//                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, sem comentário; e nenhum gesto com a peça dos outros nem para quem só assiste;
+//                   quando a mudança chega; a rota que o servidor corta em algo que o grupo não vê, com a frase da parada e sem o motivo; e nenhum gesto com a peça dos outros nem para quem só assiste;
 //   caminho         na luta, Shift e clique põe os pontos de passagem e o clique comum manda uma ordem só, por todos; Esc tira o
 //                   último; a dica cabe numa linha e não move o tabuleiro; e o mesmo pelo teclado, só com a peça própria;
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: andar, abrir a
@@ -763,7 +763,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (byShift?.ordem?.acao !== 'fechar_depressa' || byShift.ordem.muro !== 1 || now.passagens.length) problem(`Shift na porta: ${JSON.stringify([byShift, now.passagens])}`);
     await page.send('Page.navigate', { url: 'about:blank' });
 
-    // a rota que o servidor corta em algo que o grupo não vê: a prévia passa, a peça para antes, e a tela não comenta
+    // a rota que o servidor corta em algo que o grupo não vê: a prévia passa, a peça para antes, e a tela só diz que ela parou, nunca por quê
     ({ c, page, view } = await table(3, 42));
     if (!page) return '';
     const cut = wants('43-rota-que-esbarra');
@@ -780,10 +780,11 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const stopped = (await state(page)).pecas.find((p) => p.id === cut.peca).pos;
     if (JSON.stringify(stopped) === JSON.stringify(goal)) problem('a fixture não corta mais a rota: a prova não prova nada');
     s = await hover(page, end);
+    const CUT = 'Sua peça parou antes do fim do caminho.';
     const spoken = await page.eval('window.__falas');
-    if (JSON.stringify(spoken) !== JSON.stringify(['Esperando a mesa…', ''])) problem(`a tela comentou a parada: ${JSON.stringify(spoken)}`);
+    if (JSON.stringify(spoken) !== JSON.stringify(['Esperando a mesa…', CUT])) problem(`a fala da parada: ${JSON.stringify(spoken)}`);
     if (!s.previa?.ok || !s.previa.texto.endsWith(', pelo que você vê')) problem(`depois da parada, a prévia dali ao mesmo destino: ${JSON.stringify(s.previa)}`);
-    if (/parou|esbarr|barrad|bloque|escondid/i.test(await page.eval("document.querySelector('.mesa-jogador').textContent"))) problem('a página fala da parada');
+    if (/parou|esbarr|barrad|bloque|escondid/i.test((await page.eval("document.querySelector('.mesa-jogador').textContent")).replace(CUT, ''))) problem('a página conta o motivo da parada');
     await page.send('Page.navigate', { url: 'about:blank' });
 
     // quem só assiste: as mesmas peças, e nenhum gesto

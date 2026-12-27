@@ -27,7 +27,7 @@ use crate::ids::player as ids;
 use crate::num::fixed;
 use crate::orders::{shift_hint, to_shut, use_door};
 use crate::pick::Hit;
-use crate::player::{Aim, Draw, Seat};
+use crate::player::{Aim, Draw, STOPPED, Seat, Trip};
 use crate::way;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
@@ -56,6 +56,8 @@ struct Player {
     waiting: bool,
     /// O que o último Tick deixou dito, até o próximo ou até o gesto seguinte de quem olha.
     news: String,
+    /// A caminhada fora da luta que ainda não se sabe onde acabou.
+    walk: Option<Trip>,
     /// Como se escolhe o caminho já foi dito.
     told: bool,
     /// Manda a jogada: o id do pedido e a intenção.
@@ -139,6 +141,7 @@ pub fn open(seat: Seat, play: Play) {
         target: None,
         closed: false,
         waiting: false,
+        walk: None,
         news: String::new(),
         told: false,
         play,
@@ -171,6 +174,9 @@ pub fn open(seat: Seat, play: Play) {
 pub fn show(draw: Draw) {
     with(|a| {
         a.tell(draw.said.as_deref());
+        if let Some(stopped) = a.walk.as_ref().and_then(|w| w.stopped(&draw.seat)) {
+            a.walked(stopped);
+        }
         if a.stage.moving() {
             a.next = Some(draw.seat);
         } else {
@@ -183,10 +189,23 @@ pub fn show(draw: Draw) {
 pub fn settle(said: Option<&str>) {
     with(|a| {
         a.waiting = false;
+        // o gesto que não valeu, ou não se sabe
+        if said.is_some() {
+            a.walk = None;
+        }
         a.say(said);
         a.stage.route_dirty = true;
         a.refresh_panels();
         a.stage.request();
+    });
+}
+
+/// A tela está em dia com o banco: a peça que saiu para andar e não mudou de lugar parou onde estava.
+pub fn in_step() {
+    with(|a| {
+        if !a.waiting && a.walk.is_some() {
+            a.walked(true);
+        }
     });
 }
 
@@ -651,6 +670,7 @@ impl Player {
             return self.changed();
         };
         self.waiting = true;
+        self.walk = intent.as_ref().and_then(Trip::of);
         self.news.clear();
         self.say(Some("Esperando a mesa…"));
         self.changed();
@@ -674,6 +694,18 @@ impl Player {
             self.unsay(&was);
         } else {
             self.say(None);
+        }
+    }
+
+    /// A caminhada acabou. A frase da parada é uma só, seja qual for o motivo. Com o gesto ainda na mesa, quem a mostra é a
+    /// resposta dele.
+    fn walked(&mut self, stopped: bool) {
+        self.walk = None;
+        if stopped {
+            STOPPED.clone_into(&mut self.news);
+            if !self.waiting {
+                self.say(None);
+            }
         }
     }
 

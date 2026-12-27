@@ -1067,7 +1067,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const fight = await mestre.enterFight(page);
     is('entrar na luta', last(fight)?.rolagens.map((l) => l.peca), [1, 4, 5, 6]);
     // uma ordem com ponto de passagem, os Ticks e o desfazer
-    for (let i = 0; i < 6 && (await mestre.state(page)).pecas.some((p) => !p.naLuta && p.id === 4); i += 1) await mestre.closeTick(page);
+    // a peça 4 entrou com o Tick 2, e antes dele o motor não aceita ordem dela
+    await mestre.closeTick(page);
+    // a peça do Mestre vai atrás de outra, e volta a ser a escolhida
+    const chased = await mestre.follow(page, 4, 1);
+    is('seguir', [last(chased)?.peca, last(chased)?.ordem.tipo, last(chased)?.ordem.alvo, chased?.after.escolhida], [4, 'seguir', 1, 4]);
+    const met = await mestre.approach(page, 4, 1);
+    is('ir ao encontro', [last(met)?.peca, last(met)?.ordem.tipo, last(met)?.ordem.alvo, met?.after.escolhida], [4, 'encontro', 1, 4]);
+    const chasing = (tab = page) => ev(tab, "!document.getElementById('mesa-perseguir').hidden");
+    if (await chasing()) problem('os botões de perseguir ficaram depois da ordem');
+    // eles saem com o clique em outro lugar e com o modo livre, e não vêm quando a de antes é de jogador
+    const both = async (from, to) => (await mestre.choose(page, from)) && (await mestre.pick(page, to));
+    if (!(await both(4, 1)) || !(await chasing())) problem('os botões de perseguir não vieram');
+    await mestre.freeMode(page, true);
+    if (await chasing()) problem('os botões de perseguir ficaram no modo livre');
+    await mestre.freeMode(page, false);
+    if (await chasing()) problem('os botões de perseguir voltaram com o fim do modo livre');
+    if (!(await both(4, 1)) || !(await chasing())) problem('os botões de perseguir não voltaram');
+    await escape(page);
+    if (await chasing()) problem('os botões de perseguir ficaram com a peça solta');
+    if (!(await both(1, 4)) || (await chasing())) problem('a peça de jogador trouxe os botões de perseguir');
     // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
     await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     const tick = await mestre.closeTick(page);
@@ -1090,6 +1109,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // na luta: a ordem, o botão que a para, a porta que a peça abre e o botão de fechar depressa
     const other = await openStep(14);
     if (!other) return '';
+    // o ponto de passagem também tira os botões de perseguir
+    if (!(await mestre.choose(other, 3)) || !(await mestre.pick(other, 1)) || !(await chasing(other))) problem('os botões de perseguir não vieram no passo 14');
+    if (!(await mestre.wayPoint(other, [300, 420])) || (await chasing(other))) problem('os botões de perseguir ficaram com o ponto de passagem');
     const ordered = await mestre.move(other, 1, [300, 420]);
     is('a ordem', [last(ordered)?.tipo, ordered?.after.ordens], ['ordem', [1]]);
     const halted = await mestre.stop(other, 1);
@@ -1397,6 +1419,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await typeNote(page, 'rascunho da 7');
     await back(page);
     if (!(await choose(page, 3))) return '';
+    await noteIs(page, 'outra peça, com o painel fechado e sem o recado da 7', { aberto: false, expandido: 'false', estado: '' });
+    await press(page, 'mesa-anotar');
     await noteIs(page, 'a peça 3', { titulo: 'Anotação da peça 3 (só você lê)', texto: '', botao: 'Nome e anotação', apagar: false });
     await typeNote(page, 'da 3');
     await press(page, 'mesa-anotacao-gravar');
@@ -1408,7 +1432,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'apagada', { estado: 'A peça 3: anotação apagada.', texto: '', botao: 'Nome e anotação', apagar: false });
     await back(page);
     if (!(await choose(page, 7))) return '';
-    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (tem)', gravar: true });
+    await press(page, 'mesa-anotar');
+    await noteIs(page, 'de volta à 7', { texto: 'rascunho da 7', botao: 'Nome e anotação (por gravar)', gravar: true });
     await typeNote(page, seven);
     await noteIs(page, 'o texto gravado de novo no campo', { gravar: false });
     const quiet = await ev(page, STATE);
@@ -1858,6 +1883,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await labelOf(page)) !== 'Escolhida: Peça 1 · Corvo (Ana).') problem(`o rótulo da peça da Ana com nome: ${JSON.stringify(await labelOf(page))}`);
     await back(page);
     if (!(await choose(page, 3))) return '';
+    await press(page, 'mesa-anotar');
     await nameIs(page, 'a peça do Mestre', { linha: true, nome: '', gravar: false });
     await typeName(page, '  Capitão  ');
     await nameIs(page, 'o nome escrito', { gravar: true });
@@ -1872,6 +1898,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // o rascunho não passa para outra peça
     await back(page);
     if (!(await choose(page, 1)) || !(await choose(page, 3))) return '';
+    await press(page, 'mesa-anotar');
     await nameIs(page, 'de volta à peça 3', { nome: 'Capitão', gravar: false });
     await typeName(page, '');
     await press(page, 'mesa-nome-gravar');
@@ -2347,6 +2374,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await noteIs(page, 'a anotação de outra tela', { aberto: true, texto: other, botao: 'Nome e anotação (tem)' });
     await back(page);
     if (!(await choose(page, 7))) return '';
+    await press(page, 'mesa-anotar');
     // o texto tem marcação de propósito: no pacote publicado ele também entra como texto, nunca como HTML
     const text = `${CANARY}: ataca <b>"quem"</b> encostar <img src=x onerror="window.__injetado=1">\nação`;
     const noHtml = async (tab, why) => { if (await ev(tab, "!!window.__injetado || !!document.querySelector('#mesa-registro b, #mesa-registro img')")) problem(`${why}: a anotação virou HTML`); };
@@ -2393,7 +2421,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const two = await openNet(46);
     if (!two) return '';
     mock.noteElsewhere(7, text);
+    // os botões de perseguir saem com o Tick que outra tela fechou
+    const chasing = () => ev(two, "!document.getElementById('mesa-perseguir').hidden");
+    if (!(await choose(two, 3)) || !(await gestures.pick(two, 1)) || !(await chasing())) problem('os botões de perseguir não vieram');
     s = await arrives(two, 47, 'o esbarrão de outra tela (passo 47)', 10000, { lines: false });
+    if (await chasing()) problem('os botões de perseguir ficaram com o Tick de outra tela');
     if (JSON.stringify(s.registro.slice(-3)) !== JSON.stringify(['Por causa disso: a peça 1 esbarrou na peça 7 e parou.', line, 'Segue com a ordem: a peça 1.'])) problem(`o registro do esbarrão de outra tela: ${JSON.stringify(s.registro)}`);
     await marked(two, 'o destaque do esbarrão de outra tela', [1, 7]);
     await noHtml(two, 'o aviso do esbarrão de outra tela');
