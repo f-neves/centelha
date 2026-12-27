@@ -24,6 +24,9 @@ use crate::sight::Viewer;
 /// O desnível do terreno alto na referência (CB10), em cm.
 pub const HIGH_GROUND_REF_CM: i32 = 100;
 
+/// O peitoril mais alto por onde se passa por uma janela sem Escalar, na referência, em cm: leitura à espera do autor.
+pub const WINDOW_SILL_REF_CM: i32 = 100;
+
 /// O topo do Rente na referência (CB10, A3), em cm.
 pub const LOW_BAND_REF_CM: i32 = 200;
 
@@ -50,6 +53,11 @@ fn scaled(reference: i32, height: i32, up: bool) -> i32 {
 /// cm.
 pub fn high_ground_cm(height: i32) -> i32 {
     scaled(HIGH_GROUND_REF_CM, height, true)
+}
+
+/// Até que altura do chão a peça de altura `height` passa pelo peitoril de uma janela sem Escalar, em cm.
+pub fn window_sill_cm(height: i32) -> i32 {
+    scaled(WINDOW_SILL_REF_CM, height, true)
 }
 
 /// CB10 (A3): o topo do Rente da peça de altura `height`, em cm acima do chão: o escalado, e nunca menos que

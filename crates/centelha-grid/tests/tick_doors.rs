@@ -1445,7 +1445,7 @@ proptest! {
                 Step::Close => {
                     // no Tick da Ação, a porta muda sem o grupo ver
                     let used = a.board.clock().action(3).and_then(|x| match x.kind {
-                        ActionKind::Door { what, .. } => Some(what.state()),
+                        ActionKind::Door { what, .. } => what.state(),
                         _ => None,
                     });
                     let state = used.unwrap_or(DoorState::Open);

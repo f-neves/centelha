@@ -18,6 +18,7 @@ union all select 'o histórico: ' || p || ' não escreve', exists (select 1 from
 union all select 'o histórico: leitura de ' || p, exists (select 1 from t where has_table_privilege(p, oid, 'select')) = (p = 'authenticated') from papeis
 union all select 'admins: políticas ligadas', (select relrowsecurity from pg_class where oid = 'public.admins'::regclass)
 union all select 'admins: só a política de leitura', (select count(*) = 1 and bool_and(polcmd = 'r') from pg_policy where polrelid = 'public.admins'::regclass)
-union all select 'só estas funções citam admins', (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ '\madmins\M')
+union all select 'só estas funções citam admins', (select array_agg(proname::text order by proname) from pg_proc where pronamespace = 'public'::regnamespace and prosrc ~ '\madmins\M'
+      and proname <> 'admins_ultimo') -- a de `admin-ultimo.sql`, que só recusa
     is not distinct from array['admin_definir_admin', 'admin_listar_contas', 'eh_admin']
 order by 1;

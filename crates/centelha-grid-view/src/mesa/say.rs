@@ -3,13 +3,14 @@
 //!
 //! Aqui elas saem como no meio da frase ("a peça 3 virou", "Lobo virou"); quem as põe no começo passa pelo `capital`.
 
-use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal};
+use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
 use centelha_grid::clock::{ActionKind, ClockEvent};
+use centelha_grid::door::DoorUse;
 use centelha_grid::map::DoorState;
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
-use crate::combat::{Held, capital, held_line, listed, on_blow, shown_name, strike_line};
+use crate::combat::{capital, held_line, listed, on_blow, shown_name, strike_line};
 use crate::menu::opening_noun;
 use crate::orders::order_words;
 
@@ -280,15 +281,23 @@ impl Table {
         lines
     }
 
-    /// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, e as que
-    /// mudaram.
+    /// As linhas do registro com o que as portas fizeram no Tick fechado: quem chegou a uma e começa a agir, as que
+    /// mudaram, e quem passou, ou não, por uma janela.
     pub fn door_lines(&self, k: &EventKind) -> Vec<String> {
         let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
             return Vec::new();
         };
         let users = more.users.iter().map(|&id| {
+            let window = matches!(
+                self.board().clock().action(id).map(|a| a.kind),
+                Some(ActionKind::Door {
+                    what: DoorUse::Pass,
+                    ..
+                })
+            );
+            let what = if window { "janela" } else { "porta" };
             format!(
-                "{} chegou à porta: a ação começa no Tick seguinte.",
+                "{} chegou à {what}: a ação começa no Tick seguinte.",
                 capital(&self.who(id))
             )
         });
@@ -296,7 +305,15 @@ impl Table {
         let doors = doors.map(|&(wall, state, revealed)| {
             capital(&door_line(opening_noun(self.map(), wall), state, revealed))
         });
-        users.chain(doors).collect()
+        let windows = more.windows.iter().map(|&(id, _, how)| {
+            let what = match how {
+                Through::Passed => "passou pela janela",
+                Through::Shut => "não passou: a janela estava fechada",
+                Through::NoRoom => "não passou pela janela: não havia lugar",
+            };
+            format!("{} {what}.", capital(&self.who(id)))
+        });
+        users.chain(doors).chain(windows).collect()
     }
 
     /// Os avisos do Tick fechado, que só o Mestre recebe, com a peça de cada um para o destaque: o barulho de quem fechou a
@@ -323,17 +340,21 @@ impl Table {
     }
 
     /// As portas que alguém quis fechar no evento `seq` (o Tick ou o completar) e ficaram abertas, com quem está no vão. O
-    /// motor não o diz: sai do estado de antes e do de depois.
+    /// motor não o diz: sai do estado de antes e do de depois. E quem ia passar por uma janela e a achou fechada.
     pub fn held_lines(&self, seq: u64) -> Vec<String> {
-        self.held_doors(seq)
-            .iter()
-            .map(|h| held_line(h, &|id| self.who(id)))
-            .collect()
-    }
-
-    fn held_doors(&self, seq: u64) -> Vec<Held> {
-        let known = self.at(seq).map(|(c, _)| self.tick_facts(c, seq));
-        known.map(|k| k.held).unwrap_or_default()
+        let Some((c, _)) = self.at(seq) else {
+            return Vec::new();
+        };
+        let facts = self.tick_facts(c, seq);
+        let doors = facts.held.iter();
+        let doors = doors.map(|h| held_line(h, &|id| self.who(id)));
+        let shut_out = facts.shut_out.iter().map(|&id| {
+            format!(
+                "{} parou: a janela por onde ia passar está fechada.",
+                capital(&self.who(id))
+            )
+        });
+        doors.chain(shut_out).collect()
     }
 
     /// De quem é o golpe no Tick de agora. Nada, se não é de ninguém.
@@ -430,7 +451,7 @@ mod tests {
     use centelha_grid::Point;
     use centelha_grid::board::Piece;
     use centelha_grid::clock::{Action, Mode};
-    use centelha_grid::door::DoorUse;
+    use centelha_grid::door::DoorAction;
     use centelha_grid::timing::Timing;
 
     use super::super::act::declare_intent;
@@ -572,6 +593,96 @@ mod tests {
             go(&mut t, &undo_intent(seq));
             assert_eq!(t.doors_told(t.seq()), [1]);
         }
+    }
+
+    /// Quem passa pela janela: a ordem, o painel, a fita e o registro do Mestre dizem o que faz e no que deu.
+    #[test]
+    fn the_window_is_told() {
+        let window = |action| Intent::Door {
+            piece: None,
+            wall: 4,
+            action,
+        };
+        let pass = |path: Vec<Point>| Intent::Order {
+            piece: 1,
+            order: Order::Use {
+                wall: 4,
+                what: DoorUse::Pass,
+                path,
+                speed: 250,
+            },
+        };
+        let at = |x, y| Point::new(x, y).unwrap();
+        let lobo = |x, y| reposition_intent(3, at(x, y));
+        for (then, want) in [
+            (None, "Corvo passou pela janela."),
+            (
+                Some(window(DoorAction::Close)),
+                "Corvo não passou: a janela estava fechada.",
+            ),
+            (
+                Some(lobo(536, 850)),
+                "Corvo não passou pela janela: não havia lugar.",
+            ),
+        ] {
+            let mut t = fight();
+            go(&mut t, &window(DoorAction::Open));
+            go(&mut t, &reposition_intent(1, at(300, 850)));
+            let far = pass(vec![at(460, 850)]);
+            assert_eq!(t.tell(&far, None).0, "Clique para ir até a janela e passar");
+            go(&mut t, &far);
+            assert_eq!(last(&t), "Corvo vai passar pela janela.");
+            let e = go(&mut t, &close_tick_intent());
+            assert_eq!(
+                t.door_lines(&e[0].kind),
+                ["Corvo chegou à janela: a ação começa no Tick seguinte."]
+            );
+            assert!(t.held_lines(e[0].seq).is_empty());
+            let now = t.acting(1).text;
+            assert!(now.contains("passando pela janela, no Preparo"), "{now}");
+            let columns = crate::combat::fita_columns(t.board().clock(), &[1], 3);
+            let names: Vec<_> = columns.iter().map(|c| c.cells[0].unwrap().name()).collect();
+            let cells = ["Preparo, na janela", "Tick da Ação, na janela", "livre"];
+            assert_eq!(names, cells);
+            go(&mut t, &close_tick_intent());
+            let now = t.acting(1).text;
+            assert!(
+                now.contains("passando pela janela, no Tick da Ação"),
+                "{now}"
+            );
+            if let Some(it) = then {
+                go(&mut t, &it);
+            }
+            let e = go(&mut t, &close_tick_intent());
+            assert_eq!(t.door_lines(&e[0].kind), [want]);
+        }
+        // fechada antes de ela chegar: a ordem acaba, e só o Mestre lê
+        let mut t = fight();
+        go(&mut t, &window(DoorAction::Open));
+        go(&mut t, &reposition_intent(1, at(50, 850)));
+        go(&mut t, &pass(vec![at(460, 850)]));
+        go(&mut t, &window(DoorAction::Close));
+        let e = go(&mut t, &close_tick_intent());
+        assert!(t.board().orders().get(1).is_some());
+        assert!(t.held_lines(e[0].seq).is_empty());
+        let e = go(&mut t, &close_tick_intent());
+        assert!(t.door_lines(&e[0].kind).is_empty());
+        assert_eq!(
+            t.held_lines(e[0].seq),
+            ["Corvo parou: a janela por onde ia passar está fechada."]
+        );
+        let e = go(&mut t, &close_tick_intent());
+        assert!(t.held_lines(e[0].seq).is_empty());
+        // ao lado, começa na hora
+        let mut t = fight();
+        go(&mut t, &window(DoorAction::Open));
+        go(&mut t, &reposition_intent(1, at(450, 850)));
+        assert_eq!(
+            t.tell(&pass(Vec::new()), None).0,
+            "Clique para passar pela janela em 2 Ticks"
+        );
+        go(&mut t, &pass(Vec::new()));
+        assert_eq!(last(&t), "Corvo começou a passar pela janela.");
     }
 
     /// Quem vai a uma porta e quem chega a ela dizem qual é, e o Refazer da parada que veio com a ação também.

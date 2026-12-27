@@ -10,7 +10,7 @@ use centelha_grid::board::wire::{
 };
 use centelha_grid::board::{
     Board, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END, TICK_PATH_POINTS_MAX,
-    TICK_PATHS_MAX, TickMore, apply, replay, undo, validate,
+    TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{Mode, MoveRefusal, Pace};
 use centelha_grid::ground::{JumpDown, Support};
@@ -171,7 +171,7 @@ fn the_largest_fits() {
     });
     // cada porta que muda tem quem age nela, e quem age não anda nem salta
     let walls = |n: usize| (0..n).map(|k| 99_999 - 200 + k);
-    let kind = |leapt: u32, doors: usize| EventKind::TickClosed {
+    let kind = |leapt: u32, doors: usize, windows: u32| EventKind::TickClosed {
         tick: u32::MAX,
         positions: ids(1024).map(|k| (k, far)).collect(),
         refused: ids(1024 - leapt).map(|k| (k, word)).collect(),
@@ -189,17 +189,25 @@ fn the_largest_fits() {
                 .collect(),
             noise: walls(doors).zip(ids(1024)).collect(),
             in_gap: walls(doors).zip(ids(1024)).collect(),
+            windows: ids(windows).map(|k| (k, 99_999, Through::Passed)).collect(),
             paths: ids(u32::try_from(TICK_PATHS_MAX).unwrap_or(0))
                 .map(|k| (k, path.clone().collect()))
                 .collect(),
         },
     };
     let mut sizes = Vec::new();
-    for (leapt, doors) in [(1024, 0), (824, 200), (512, 0), (1, 0), (0, 0)] {
+    let cases = [
+        (1024, 0, 0),
+        (824, 200, 0),
+        (512, 0, 0),
+        (1, 0, 0),
+        (0, 0, 0),
+    ];
+    for (leapt, doors, windows) in cases {
         let event = Event {
             v: 1,
             seq: 9_007_199_254_740_991,
-            kind: kind(leapt, doors),
+            kind: kind(leapt, doors, windows),
         };
         let json = spaced(&text(&event));
         assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
@@ -210,6 +218,53 @@ fn the_largest_fits() {
     println!("{sizes:?} de {MAX_JSON_BYTES} B");
     // o maior é o de 200 portas que se fecham com barulho sobre alguém, e todas as outras peças saltando
     assert_eq!(sizes.iter().max(), sizes.get(1), "{sizes:?}");
+}
+
+/// Um tabuleiro cheio com todas as peças passando por janelas e caindo do outro lado, no mesmo Tick, também cabe, com as
+/// coordenadas, as quedas e os muros mais largos de um mapa, e com o número da peça que a página dá ou o maior que se lê.
+#[test]
+fn everyone_through_the_windows_fits() {
+    let far = p(32_767, 32_767);
+    let near = p(32_767, 32_766);
+    let path = (0..TICK_PATH_POINTS_MAX).map(|k| match k {
+        0 => (far, 0),
+        k if k % 2 == 0 => (far, TICK_END),
+        _ => (near, TICK_END),
+    });
+    let drop = JumpDown {
+        segment: 1,
+        edge: far,
+        land: far,
+        height: 65_534,
+    };
+    for first in [9_000, u32::MAX - 1024] {
+        let ids = || (0..1024).map(|k| first + k);
+        let event = Event {
+            v: 1,
+            seq: 9_007_199_254_740_991,
+            kind: EventKind::TickClosed {
+                tick: u32::MAX,
+                positions: ids().map(|k| (k, far)).collect(),
+                refused: Vec::new(),
+                drops: ids().map(|k| (k, drop)).collect(),
+                more: TickMore {
+                    windows: ids().map(|k| (k, 9_999, Through::Passed)).collect(),
+                    paths: ids()
+                        .take(TICK_PATHS_MAX)
+                        .map(|k| (k, path.clone().collect()))
+                        .collect(),
+                    ..TickMore::default()
+                },
+            },
+        };
+        let json = spaced(&text(&event));
+        println!(
+            "a partir da peça {first}: {} de {MAX_JSON_BYTES} B",
+            json.len()
+        );
+        assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
+        assert_eq!(event_from_json(&json).as_ref(), Ok(&event));
+    }
 }
 
 /// Com 256 peças no tabuleiro o `tick` traz os caminhos; com 257, nenhum, e não os de uma parte delas.

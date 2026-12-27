@@ -27,6 +27,11 @@ begin
   if not public.eh_admin() then raise exception 'nao permitido'; end if;
   delete from auth.users where id = p_uid;
 end; $$;
+create function public.excluir_minha_conta() returns void language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'nao autenticado'; end if;
+  delete from auth.users where id = auth.uid();
+end; $$;
 
 create schema t;
 create function t.ok(p boolean, p_o_que text) returns void language plpgsql as $$

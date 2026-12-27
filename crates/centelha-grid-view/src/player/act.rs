@@ -86,6 +86,7 @@ impl Seat {
             },
             Intent::Door { wall, action, .. } => {
                 let does = match action {
+                    DoorAction::Pass => return ("Clique para passar pela janela".to_owned(), true),
                     DoorAction::Close => "fechar",
                     _ => "abrir",
                 };
