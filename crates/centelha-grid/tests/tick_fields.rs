@@ -196,15 +196,12 @@ fn the_largest_fits() {
         },
     };
     let mut sizes = Vec::new();
-    // as aberturas do mapa são no máximo 200, e por uma janela comum passa uma peça de cada vez: a última é a de 200 passando
-    // por janelas, com todas caindo
     let cases = [
         (1024, 0, 0),
         (824, 200, 0),
         (512, 0, 0),
         (1, 0, 0),
         (0, 0, 0),
-        (1024, 0, 200),
     ];
     for (leapt, doors, windows) in cases {
         let event = Event {
@@ -219,8 +216,55 @@ fn the_largest_fits() {
         sizes.push(json.len());
     }
     println!("{sizes:?} de {MAX_JSON_BYTES} B");
-    // o maior é um dos dois das 200 aberturas em uso, com todas as peças que podem caindo
-    assert_eq!(sizes.iter().max(), sizes[1..].iter().max(), "{sizes:?}");
+    // o maior é o de 200 portas que se fecham com barulho sobre alguém, e todas as outras peças saltando
+    assert_eq!(sizes.iter().max(), sizes.get(1), "{sizes:?}");
+}
+
+/// Um tabuleiro cheio com todas as peças passando por janelas e caindo do outro lado, no mesmo Tick, também cabe, com as
+/// coordenadas, as quedas e os muros mais largos de um mapa, e com o número da peça que a página dá ou o maior que se lê.
+#[test]
+fn everyone_through_the_windows_fits() {
+    let far = p(32_767, 32_767);
+    let near = p(32_767, 32_766);
+    let path = (0..TICK_PATH_POINTS_MAX).map(|k| match k {
+        0 => (far, 0),
+        k if k % 2 == 0 => (far, TICK_END),
+        _ => (near, TICK_END),
+    });
+    let drop = JumpDown {
+        segment: 1,
+        edge: far,
+        land: far,
+        height: 65_534,
+    };
+    for first in [9_000, u32::MAX - 1024] {
+        let ids = || (0..1024).map(|k| first + k);
+        let event = Event {
+            v: 1,
+            seq: 9_007_199_254_740_991,
+            kind: EventKind::TickClosed {
+                tick: u32::MAX,
+                positions: ids().map(|k| (k, far)).collect(),
+                refused: Vec::new(),
+                drops: ids().map(|k| (k, drop)).collect(),
+                more: TickMore {
+                    windows: ids().map(|k| (k, 9_999, Through::Passed)).collect(),
+                    paths: ids()
+                        .take(TICK_PATHS_MAX)
+                        .map(|k| (k, path.clone().collect()))
+                        .collect(),
+                    ..TickMore::default()
+                },
+            },
+        };
+        let json = spaced(&text(&event));
+        println!(
+            "a partir da peça {first}: {} de {MAX_JSON_BYTES} B",
+            json.len()
+        );
+        assert!(json.len() <= MAX_JSON_BYTES, "{}", json.len());
+        assert_eq!(event_from_json(&json).as_ref(), Ok(&event));
+    }
 }
 
 /// Com 256 peças no tabuleiro o `tick` traz os caminhos; com 257, nenhum, e não os de uma parte delas.

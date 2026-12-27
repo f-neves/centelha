@@ -48,7 +48,8 @@ use crate::tick::Order;
 use crate::timing::TimingPhase;
 
 /// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças, todas
-/// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`.
+/// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`. O que passar
+/// disso, a intenção recusa antes de mudar o estado (`evento_grande`): gravado, não se leria mais.
 pub const MAX_JSON_BYTES: usize = 256 * 1024;
 
 /// O máximo de eventos na lista do histórico do desfazer e do refazer.
@@ -559,6 +560,39 @@ fn write_event(o: &mut Out, e: &Event) {
     o.open().key("v").int(i64::from(e.v)).key("seq").big(e.seq);
     write_kind(o, &e.kind, true);
     o.close();
+}
+
+/// O texto do evento, se a leitura o aceita depois: com mais de `cap` bytes no `jsonb`, que põe um espaço depois de cada
+/// vírgula e de cada dois-pontos, ele se gravaria, e o histórico com ele não se leria mais.
+fn write_kept(o: &mut Out, e: &Event, cap: usize) -> Result<(), Fail> {
+    let from = o.s.len();
+    write_event(o, e);
+    let text = o.s.get(from..).unwrap_or_default();
+    let text = text.strip_prefix(',').unwrap_or(text);
+    // os espaços não chegam a dobrar o texto: quase todo evento passa sem contar
+    if text.len() > cap / 2 && stored_len(text) > cap {
+        return Err(Fail::new(
+            "evento_grande",
+            "isto mexe em coisas demais de uma vez, e o registro não caberia: nada mudou na mesa. Faça por partes, com menos \
+             peças agindo no mesmo Tick",
+        ));
+    }
+    Ok(())
+}
+
+/// O tamanho do texto compacto `json` como o `jsonb` o devolve. Dentro de um texto entre aspas não entra espaço.
+fn stored_len(json: &str) -> usize {
+    let (mut quoted, mut escaped, mut spaces) = (false, false, 0);
+    for b in json.bytes() {
+        match b {
+            _ if escaped => escaped = false,
+            b'\\' if quoted => escaped = true,
+            b'"' => quoted = !quoted,
+            b',' | b':' if !quoted => spaces += 1,
+            _ => {}
+        }
+    }
+    json.len() + spaces
 }
 
 /// O `tipo` e os campos do evento, no objeto aberto. Sem `positions`, o `tick` sai sem as `posicoes` (a
@@ -2979,7 +3013,19 @@ pub fn new_combat(map_json: &str, system: &str) -> String {
 /// A intenção de quem pede (`role`, [`role_from_text`]) no estado do instantâneo: valida, aplica e devolve
 /// `{"eventos":[...],"hash","instantaneo"}`, com os eventos novos e o estado depois deles, ou
 /// `{"recusa","frase"}`. A intenção `desfazer` vai por [`undo`].
+///
+/// O evento que a leitura recusaria pelo tamanho ([`MAX_JSON_BYTES`]) dá `evento_grande`, sem estado novo.
 pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) -> String {
+    intent_within(snapshot, map_json, role, intent_json, MAX_JSON_BYTES)
+}
+
+fn intent_within(
+    snapshot: &[u8],
+    map_json: &str,
+    role: &str,
+    intent_json: &str,
+    cap: usize,
+) -> String {
     let run = || -> Result<String, Fail> {
         let role = read_role(role)?;
         let map = read_map(map_json)?;
@@ -2989,7 +3035,7 @@ pub fn intent(snapshot: &[u8], map_json: &str, role: &str, intent_json: &str) ->
         let mut o = Out::default();
         o.open().key("eventos").list();
         for e in &events {
-            write_event(&mut o, e);
+            write_kept(&mut o, e, cap)?;
             super::apply(&mut board, &map, e)?;
         }
         o.end();
@@ -3093,12 +3139,23 @@ fn reply_both(server: &Fail, player: &Fail) -> String {
 /// `intencao_grande`, o que só o Mestre declara, com `mestre_declara`, e as regras do [`super::validate`]), e `erro_do_servidor` no `jogador` quando a falha é do
 /// servidor (`papel_invalido`, `nao_e_jogador` para o papel `mestre`, `chave_invalida`, o mapa, o instantâneo).
 /// Nenhuma recusa carrega número de peça, e a peça que não existe e a que o jogador não vê dão a mesma.
+///
+/// O evento que não caberia (`evento_grande`, como no [`intent`]) é falha do servidor para o jogador, que não ouve o motivo.
 pub fn player_intent(
     snapshot: &[u8],
     map_json: &str,
     role: &str,
     intent_json: &str,
     key_hex: &str,
+) -> String {
+    let call = (snapshot, map_json, role, intent_json);
+    player_intent_within(call, key_hex, MAX_JSON_BYTES)
+}
+
+fn player_intent_within(
+    (snapshot, map_json, role, intent_json): (&[u8], &str, &str, &str),
+    key_hex: &str,
+    cap: usize,
 ) -> String {
     let fault = Fail::new(SERVER_FAULT.0, SERVER_FAULT.1);
     let server = |f: Fail| reply_both(&f, &fault);
@@ -3148,7 +3205,9 @@ pub fn player_intent(
     let mut o = Out::default();
     o.open().key("eventos").list();
     for e in &events {
-        write_event(&mut o, e);
+        if let Err(f) = write_kept(&mut o, e, cap) {
+            return server(f);
+        }
         if let Err(err) = super::apply(&mut board, &map, e) {
             return server(err.into());
         }
@@ -3268,7 +3327,7 @@ fn undo_reply(
     let mut o = Out::default();
     o.open().key("eventos").list();
     for event in &events {
-        write_event(&mut o, event);
+        write_kept(&mut o, event, MAX_JSON_BYTES)?;
     }
     o.end();
     write_state(&mut o, &board)?;
@@ -3486,6 +3545,143 @@ pub fn apply_batch(view_json: &str, batch_json: &str) -> String {
         finish(o)
     };
     run().unwrap_or_else(|f| f.json("erro"))
+}
+
+#[cfg(test)]
+mod kept_tests {
+    use super::*;
+
+    const MAP: &str = r#"{"version": 4, "nome": "m", "fonte": "Centelha", "licenca": "x", "largura": 1000, "altura": 1000,
+        "regioes": [{"tipo": "piso", "pontos": [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]}], "muros": [], "beiras": []}"#;
+    const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+    const CLOSE: &str = r#"{"v":1,"tipo":"fechar_tick"}"#;
+
+    fn unbase64(text: &str) -> Vec<u8> {
+        let digit = |c: u8| match c {
+            b'A'..=b'Z' => u32::from(c - b'A'),
+            b'a'..=b'z' => u32::from(c - b'a') + 26,
+            b'0'..=b'9' => u32::from(c - b'0') + 52,
+            b'+' => 62,
+            _ => 63,
+        };
+        let digits: Vec<u32> = text.bytes().filter(|&c| c != b'=').map(digit).collect();
+        let mut out = Vec::new();
+        for four in digits.chunks(4) {
+            let n = four.iter().fold(0, |n, d| n << 6 | d) << (6 * (4 - four.len()));
+            out.extend(n.to_be_bytes().iter().skip(1).take(four.len() - 1));
+        }
+        out
+    }
+
+    /// O campo `key`, um texto, da resposta.
+    fn field<'a>(reply: &'a str, key: &str) -> &'a str {
+        let (_, rest) = reply
+            .split_once(&format!("\"{key}\":\""))
+            .unwrap_or_default();
+        rest.split('"').next().unwrap_or_default()
+    }
+
+    /// Os `eventos` da resposta, no texto compacto e no do `jsonb`.
+    fn events(reply: &str) -> (String, String) {
+        let (list, _) = reply.split_once(",\"hash\"").unwrap_or_default();
+        let list = list.trim_start_matches("{\"eventos\":").to_owned();
+        let spaced = list.replace(',', ", ").replace(':', ": ");
+        (list, spaced)
+    }
+
+    /// A peça 1 do jogador e a 2 do Mestre, na luta, a 1 com a ordem de andar.
+    fn fight() -> Vec<u8> {
+        let mut now = unbase64(field(&new_combat(MAP, "pgr"), "instantaneo"));
+        let body = |x: i32, owner: &str| {
+            format!(
+                r#"{{"pos":[{x},500],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":{owner},"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":null}}"#
+            )
+        };
+        for it in [
+            format!(r#"{{"v":1,"tipo":"por","peca":1,"corpo":{}}}"#, body(200, "7")),
+            format!(r#"{{"v":1,"tipo":"por","peca":2,"corpo":{}}}"#, body(600, "\"mestre\"")),
+            r#"{"v":1,"tipo":"iniciativa","rolagens":[{"peca":1,"iniciativa":12,"d6":6},{"peca":2,"iniciativa":12,"d6":6}]}"#.to_owned(),
+            r#"{"v":1,"tipo":"ordem","peca":1,"ordem":{"tipo":"ir","destino":[400,500],"passo":200,"salto":false}}"#
+                .to_owned(),
+        ] {
+            let reply = intent(&now, MAP, "mestre", &it);
+            assert!(reply.starts_with("{\"eventos\""), "{it}: {reply}");
+            now = unbase64(field(&reply, "instantaneo"));
+        }
+        now
+    }
+
+    /// No limite exato do texto do `jsonb`, o Tick fecha, se relê e se desfaz. Um byte a menos, recusa, sem evento nem
+    /// estado: quem chama fica com o que tinha.
+    #[test]
+    fn at_the_cap_it_reads_back_and_past_it_nothing_changes() {
+        let now = fight();
+        let whole = intent(&now, MAP, "mestre", CLOSE);
+        let (compact, spaced) = events(&whole);
+        // o evento, sem os colchetes da lista
+        let size = spaced.len() - 2;
+        assert!(compact.len() < spaced.len());
+        assert_eq!(intent_within(&now, MAP, "mestre", CLOSE, size), whole);
+        let event = &spaced[1..=size];
+        assert!(event_from_json(event).is_ok(), "{event}");
+        let seq = event_from_json(event).map_or(0, |e| e.seq);
+        let back = undo(&now, MAP, "mestre", &spaced, seq);
+        assert!(!field(&back, "instantaneo").is_empty(), "{back}");
+        let after = replay(&now, MAP, &spaced);
+        assert_eq!(field(&after, "hash"), field(&whole, "hash"));
+
+        let refused = intent_within(&now, MAP, "mestre", CLOSE, size - 1);
+        assert_eq!(field(&refused, "recusa"), "evento_grande");
+        assert!(refused.contains("nada mudou na mesa"));
+        assert!(!refused.contains("instantaneo") && !refused.contains("eventos"));
+        assert_eq!(intent(&now, MAP, "mestre", CLOSE), whole);
+    }
+
+    /// O jogador não ouve o motivo: é a mesma resposta de qualquer falha do servidor.
+    #[test]
+    fn the_player_does_not_hear_why() {
+        let now = fight();
+        let number = audience_number(KEY, "jogadores", 1);
+        let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+        let turn = format!(r#"{{"v":1,"tipo":"virar","peca":{digits},"direcao":[0,1]}}"#);
+        let ask = |role, cap| player_intent_within((&now, MAP, role, &turn), KEY, cap);
+        assert!(ask("jogador:7", MAX_JSON_BYTES).contains(r#""jogador":{"ok":true}"#));
+        let big = ask("jogador:7", 10);
+        assert_eq!(field(&big, "recusa"), "evento_grande");
+        let told = |reply: &str| reply.split_once("\"jogador\":").map(|r| r.1.to_owned());
+        assert_eq!(told(&big), told(&ask("papel torto", 10)));
+        assert!(told(&big).is_some_and(|t| t.contains(SERVER_FAULT.0)));
+    }
+
+    /// O segundo evento da mesma resposta conta sozinho: nem o primeiro, nem a vírgula entre os dois.
+    #[test]
+    fn each_event_counts_alone() {
+        let event = Event {
+            v: 1,
+            seq: 5,
+            kind: EventKind::Removed { piece: 3 },
+        };
+        let size = event_to_json(&event).map_or(0, |t| stored_len(&t));
+        let two = |cap| {
+            let mut o = Out::default();
+            o.open().key("eventos").list();
+            write_kept(&mut o, &event, cap).and_then(|()| write_kept(&mut o, &event, cap))
+        };
+        assert!(two(size).is_ok());
+        assert!(two(size - 1).is_err());
+    }
+
+    #[test]
+    fn the_spaces_of_the_jsonb() {
+        for (json, len) in [
+            ("{}", 2),
+            (r#"{"a":[1,2]}"#, 13),
+            (r#"{"a":"x,y:z"}"#, 14),
+            (r#"{"a":"x\",,:","b":1}"#, 23),
+        ] {
+            assert_eq!(stored_len(json), len, "{json}");
+        }
+    }
 }
 
 #[cfg(test)]
