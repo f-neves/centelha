@@ -1,7 +1,6 @@
 //! O que passa do limite que o Mestre pôs na criação (`data-limites`, só na ficha de uma mesa com limite): a linha
 //! marcada, com o motivo. A ficha avisa e não trava. Sem limite, nada aqui mexe na página.
 
-use centelha_engine::sheet::MasterLimits;
 use web_sys::Element;
 
 use super::{Editor, kind_of};
@@ -46,18 +45,17 @@ impl Editor {
             }
             return;
         };
-        let note = match old {
-            Some(e) => e,
-            None => {
-                let Ok(e) = self.document.create_element("small") else {
-                    return;
-                };
-                e.set_id(id);
-                e.set_class_name(NOTE);
-                let _ = row.append_child(&e);
-                let _ = dots.set_attribute("aria-describedby", id);
-                e
-            }
+        let note = if let Some(e) = old {
+            e
+        } else {
+            let Ok(e) = self.document.create_element("small") else {
+                return;
+            };
+            e.set_id(id);
+            e.set_class_name(NOTE);
+            let _ = row.append_child(&e);
+            let _ = dots.set_attribute("aria-describedby", id);
+            e
         };
         if note.text_content().as_deref() != Some(why) {
             note.set_text_content(Some(why));

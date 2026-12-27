@@ -115,8 +115,7 @@ pub(super) fn limits(doc: &Document) -> MasterLimits {
     doc.get_element_by_id(DATA_ID)
         .and_then(|e| e.get_attribute(LIMITS))
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .map(|v| MasterLimits::from_json(&v))
-        .unwrap_or_default()
+        .map_or_else(MasterLimits::default, |v| MasterLimits::from_json(&v))
 }
 
 /// Chama `f` com a ficha: já, se o elemento existe; senão, no primeiro `centelha:ficha-salva`.
