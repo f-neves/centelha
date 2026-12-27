@@ -30,6 +30,11 @@ pub mod ids {
     pub const STAGE: &str = "grid-palco";
     /// O que diz o botão da tela cheia, nas três páginas, fora dela.
     pub const FULL_ENTER: &str = "Tela cheia";
+    /// A gaveta da tela cheia, nas duas páginas do combate: o bloco que envolve os painéis, e o botão que a abre.
+    pub const DRAWER: &str = "grid-gaveta";
+    pub const DRAWER_OPEN: &str = "grid-gaveta-abrir";
+    /// O que diz o botão na página do Mestre, antes de contar quem está livre.
+    pub const DRAWER_LABEL: &str = "Painel";
     pub const CANVAS: &str = "grid-tela";
     /// Os dois rótulos: o da peça escolhida e o da peça sob o ponteiro.
     pub const LABELS: [&str; 2] = ["grid-rotulo-0", "grid-rotulo-1"];

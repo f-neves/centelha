@@ -15,6 +15,7 @@ use centelha_grid_view::mesa::{ALLY_TELLS, step_log};
 use leptos::prelude::*;
 use leptos::serde_json::json;
 
+use super::drawer::{Drawer, DrawerButton};
 use super::grid_page::{self, GridData};
 use super::{MESA_COMBATE_PKG_NAME, PKG_VERSION_MARK, SiteError};
 
@@ -160,7 +161,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"Desfazer: "</b>"desfaz o último acontecimento, um por vez. O Tick sai inteiro, com os esbarrões dele."</li>
                 <li><b>"Refazer: "</b>"traz de volta o que você acabou de desfazer, um gesto por vez. Depois de um acontecimento novo, não há mais o que refazer."</li>
                 <li><b>"Nome e anotação: "</b>"o nome é o que os jogadores veem. A anotação só você lê: se a peça de um jogador esbarrar nesta, o texto volta no registro e as duas ficam em destaque."</li>
-                <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai."</li>
+                <li><b>"Câmera: "</b>"arraste para girar, com Shift para mover, e use a roda do mouse para aproximar. No toque, dois dedos movem e aproximam. O botão Tela cheia, no canto do tabuleiro, faz ele ocupar a tela toda, e o mesmo botão sai. Nela, o botão Painel abre a Ação, a fita do tempo e a Iniciativa ao lado do tabuleiro."</li>
                 <li><b>"Pelo teclado, com o foco no tabuleiro: "</b>"N escolhe a próxima peça, e Shift e N, a anterior. As setas levam o ponto de chegada pelo chão, e com Shift ele anda mais. Enter fecha o caminho, e Shift e Enter põe um ponto de passagem. A tecla de menu, ou Shift e F10, abre o menu do que o ponto alcançou, ou da peça escolhida; nele, as setas andam, Enter escolhe e Esc fecha."</li>
             </ul>
             <p class="mesa-legenda"><span class="mesa-cor-porta">"porta fechada"</span><span class="mesa-cor-aberta">"porta aberta (a folha fica virada)"</span><span class="mesa-cor-janela">"janela"</span><span class="mesa-cor-secreta">"porta secreta, que os jogadores não veem"</span></p>
@@ -300,6 +301,7 @@ fn Board() -> impl IntoView {
             </div>
             <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
             <button type="button" class="btn grid-cheia" disabled>{centelha_grid_view::ids::FULL_ENTER}</button>
+            <DrawerButton label=centelha_grid_view::ids::DRAWER_LABEL/>
         </div>
     }
 }
@@ -377,22 +379,24 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                 <button type="button" class="btn perigo" id=ids::END_YES>"Encerrar"</button>
             </div>
         </dialog>
-        <OwnPanel/>
-        <ActionPanel actions=actions/>
-        <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
-            <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
-            <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
-            <grid_page::FitaLetters/>
-            <div class="fita-rolagem" id=ids::FITA></div>
-            <h3>"Iniciativa"</h3>
-            <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande. O botão de rolar soma o dado aos números da ficha ou do bestiário, só em quem está em branco."</p>
-            <div id=ids::INITIATIVE_LIST></div>
-            <button type="button" class="btn" id=ids::INITIATIVE_ROLL hidden>"Rolar quem falta"</button>
-            <button type="button" class="btn" id=ids::INITIATIVE>"Entrar na luta"</button>
-            <h3>"Jogadores"</h3>
-            <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
-            <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
-        </section>
+        <Drawer name="Painéis do Mestre" goes=vec![("mesa-acao-titulo", "Ação"), ("mesa-fita-titulo", "Fita"), ("mesa-iniciativa-titulo", "Iniciativa")]>
+            <OwnPanel/>
+            <ActionPanel actions=actions/>
+            <section class="grid-fita" aria-labelledby="mesa-fita-titulo">
+                <h2 id="mesa-fita-titulo">"A fita do tempo"</h2>
+                <p class="muted">"Os Ticks depois do de agora mostram o que acontece se ninguém der ordem nova. A borda tracejada é a ação que você está escolhendo e ainda não declarou."</p>
+                <grid_page::FitaLetters/>
+                <div class="fita-rolagem" id=ids::FITA></div>
+                <h3 id="mesa-iniciativa-titulo">"Iniciativa"</h3>
+                <p class="muted">"As peças fora da luta. Digite a Iniciativa rolada de cada uma que entra (e o 1d6 do desempate, se houver) e mande. O botão de rolar soma o dado aos números da ficha ou do bestiário, só em quem está em branco."</p>
+                <div id=ids::INITIATIVE_LIST></div>
+                <button type="button" class="btn" id=ids::INITIATIVE_ROLL hidden>"Rolar quem falta"</button>
+                <button type="button" class="btn" id=ids::INITIATIVE>"Entrar na luta"</button>
+                <h3>"Jogadores"</h3>
+                <p class="muted">"Cada jogador vê o combate pelo link dele: é o mesmo para todos, e pede a conta de quem está na mesa."</p>
+                <button type="button" class="btn" id=ids::PLAYER_LINK>"Copiar o link do jogador"</button>
+            </section>
+        </Drawer>
         <script type="application/json" id=ids::DATA inner_html=data></script>
         <script type="module" inner_html=script></script>
     }
