@@ -133,7 +133,7 @@ pub fn window_ahead(
 }
 
 /// As portas que o grupo vê agora, nos números dos muros do mapa dos jogadores, para a tela destacar. A janela não
-/// entra: não se abre. A secreta escondida é muro nesse mapa, e não aparece.
+/// entra. A secreta escondida é muro nesse mapa, e não aparece.
 pub fn doors_in_sight(view: &View, players: &Map) -> BTreeSet<usize> {
     let seen = seen_now(&board_of(view, players), players, Audience::Players).doors;
     let doors = players.openings().iter();
