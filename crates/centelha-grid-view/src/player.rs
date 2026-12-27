@@ -17,6 +17,7 @@ use crate::unread::Unread;
 mod act;
 mod keep;
 mod look;
+mod menu;
 mod since;
 mod trail;
 
