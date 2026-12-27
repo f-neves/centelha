@@ -645,7 +645,7 @@ impl Player {
     }
 
     /// O que o clique na porta pede. Na luta, a peça vai até ela, e com `hurry` a fecha depressa.
-    fn door(&self, id: u32, wall: usize, hurry: bool) -> Option<centelha_grid::board::Intent> {
+    fn door(&self, id: u32, wall: usize, hurry: bool) -> Option<Intent> {
         let order = || {
             let i = self.stage.scene.selected?;
             let (board, map) = (self.seat.board(), self.seat.map());
