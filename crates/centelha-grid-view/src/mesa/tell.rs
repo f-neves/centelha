@@ -95,6 +95,7 @@ impl Table {
             ActionKind::Run => "a Corrida",
             ActionKind::Jump => "o Salto",
             ActionKind::Strike { .. } => "o ataque",
+            ActionKind::Other => "a outra ação",
             ActionKind::Door { what, .. } => match what {
                 DoorUse::Open => "o abrir da porta",
                 DoorUse::Close | DoorUse::Slam => "o fechar da porta",
@@ -390,6 +391,11 @@ mod tests {
         assert_eq!(
             act(ActionKind::Run),
             "A peça 1 completa já a Corrida, sem sair do lugar."
+        );
+        // a outra ação não é golpe: ninguém manda rolar
+        assert_eq!(
+            act(ActionKind::Other),
+            "A peça 1 completa já a outra ação, sem sair do lugar."
         );
         // a cada fase, o que ainda se rola: `ticks` fechados depois de declarar 2 Ticks de Preparo e `blows` golpes
         let after = |ticks: usize, blows| {

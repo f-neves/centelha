@@ -441,6 +441,8 @@ fn open(
         with(|a| a.frame(ts));
     });
     wire(doc, &canvas);
+    super::keep_pinch(&canvas);
+    super::full::mount(doc, ids::STAGE);
     expose(win);
     if let Some((cfg, arts)) = with(|a| (a.stage.cfg, a.stage.arts.clone())) {
         load_arts(cfg, arts, |i, res| {
@@ -515,8 +517,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     if let Some(win) = web_sys::window() {
         let t: &web_sys::EventTarget = win.as_ref();
         listen(t, "keydown", true, |e: web_sys::KeyboardEvent| {
-            if e.key() == "Escape" && !typing(&e) {
-                with(|a| a.cancel());
+            if e.key() == "Escape" && !typing(&e) && with(|a| a.cancel()) == Some(false) {
+                super::full::escape();
             }
         });
         for (name, on) in [("keydown", true), ("keyup", false)] {
@@ -1489,7 +1491,9 @@ impl Mesa {
             }
             Some(Hit::Wall(w)) => self.wall_click(w, e.shift_key()),
             // fora do tabuleiro
-            None => self.cancel(),
+            None => {
+                self.cancel();
+            }
             Some(Hit::Piece(_)) => {}
         }
         self.stage.request();
@@ -1608,7 +1612,8 @@ impl Mesa {
     }
 
     /// Desfaz o que está armado, tira o último ponto de passagem, ou solta a peça escolhida, nesta ordem (o Esc, o botão da direita, o clique fora do tabuleiro).
-    fn cancel(&mut self) {
+    /// Diz se havia o que soltar.
+    fn cancel(&mut self) -> bool {
         if self.stage.drop_piece() {
             // só a peça que ele levava: ela fica onde estava
         } else if self.armed == Some(Armed::Place) {
@@ -1620,10 +1625,13 @@ impl Mesa {
             self.refresh_panels();
             self.stage.request();
         } else {
+            let had = self.stage.scene.selected.is_some();
             self.mark(Vec::new());
             self.show_doors_told(Vec::new());
             self.select(None);
+            return had;
         }
+        true
     }
 
     /// Onde a câmera deste combate fica guardada enquanto a aba vive.

@@ -256,24 +256,26 @@ pub struct Cell {
     pub movement: Option<Movement>,
     /// A ação em curso é abrir ou fechar uma porta.
     pub door: bool,
+    /// A ação em curso é a que o Mestre aceitou com um preço (`ActionKind::Other`).
+    pub other: bool,
     pub off_balance: u32,
     pub action_off_balance: Option<u32>,
 }
 
 impl Cell {
-    /// O Tick em que a porta muda.
-    fn turns_door(self) -> bool {
-        self.door && matches!(self.phase, TimingPhase::Blow(_))
+    /// O Tick da Ação de quem não ataca: na porta e na outra ação.
+    fn acts(self) -> bool {
+        (self.door || self.other) && matches!(self.phase, TimingPhase::Blow(_))
     }
 
     /// A letra da célula: a da fase, ou A (Arranque), C (Corrida) e S (Salto) na ação de movimento, e T (Tick da Ação)
-    /// na porta.
+    /// na porta e na outra ação.
     pub fn letter(self) -> &'static str {
         match (self.movement, self.stride) {
             (Some(Movement::Run), Some(Stride::Dash)) => "A",
             (Some(Movement::Run), _) => "C",
             (Some(Movement::Jump), _) => "S",
-            _ if self.turns_door() => "T",
+            _ if self.acts() => "T",
             _ => phase_letter(self.phase),
         }
     }
@@ -286,7 +288,8 @@ impl Cell {
             (Some(Movement::Jump), _) => "Salto",
             (None, Some(Stride::Dash)) => "Preparo correndo, no Arranque",
             (None, Some(Stride::Run)) => "Preparo correndo, na Corrida",
-            (None, None) if self.turns_door() => "Tick da Ação, na porta",
+            (None, None) if self.acts() && self.door => "Tick da Ação, na porta",
+            (None, None) if self.acts() => "Tick da Ação",
             (None, None) if self.door && self.phase == TimingPhase::Windup => "Preparo, na porta",
             (None, None) => phase_name(self.phase),
         }
@@ -455,6 +458,7 @@ impl Fita {
                     movement,
                     // a página `grid/` abre a porta na hora, fora do relógio
                     door: false,
+                    other: false,
                     off_balance: clock.off_balance(id, now)?,
                     action_off_balance,
                 })
