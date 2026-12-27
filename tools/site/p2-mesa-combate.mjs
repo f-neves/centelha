@@ -1200,6 +1200,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await frame(page);
     if (JSON.stringify(await seal()) !== JSON.stringify(['true', true, 'Modo livre: arraste as peças e clique nas portas. Nada disto gasta Tick.', true])) problem(`o modo livre ligado: ${JSON.stringify(await seal())}`);
     if ((await box()) !== place) problem('ligar o modo livre tirou o tabuleiro do lugar');
+    // no menu, só o que vale na hora: as linhas da peça diriam um preço que o selo nega
+    if (!(await gestures.choose(page, 1))) return '';
+    for (const [what, spot, want] of [['da porta', () => gestures.seek(page, 'muro(1)', (q) => q.muro === 1), 'Fechar agora'], ['do chão', () => at(300, 420), 'Pôr aqui, sem andar']]) {
+      const spotted = await spot();
+      if (spotted) await tap(page, spotted, 0, 'right');
+      const rows = (await readMenu(page))?.rows.map((l) => [l.text, l.price, l.master]);
+      if (JSON.stringify(rows) !== JSON.stringify([[want, null, true]])) problem(`no modo livre, o menu ${what}: ${JSON.stringify(rows)}`);
+      await escape(page);
+    }
+    await gestures.release(page);
     // duas mudanças seguidas, com a mesma câmera
     const corner = JSON.stringify(await at(700, 300));
     for (const [x, y] of [[700, 300], [850, 420]]) {

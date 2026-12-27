@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { readMenu } from './gestos-do-tabuleiro.mjs';
 
 const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-const HTML = '<img src=x onerror="window.__injetado=1"><b>já</b>';
+// nas imagens (`FOTOS`), o texto vai limpo
+const HTML = process.env.FOTOS ? '' : '<img src=x onerror="window.__injetado=1"><b>já</b>';
 const NO_HTML = "!window.__injetado && !document.querySelector('.pedido img, .pedido-texto span *, .pedido-resposta span *, #mesa-registro b, #mesa-registro img')";
 const PHONE = { width: 390, height: 664, deviceScaleFactor: 1, mobile: true };
 const DESKTOP = { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false };
@@ -163,12 +164,12 @@ export async function checkPlayerAsk({ page, kit, me, other, c, sent, problem })
   await esc();
   // o preço chega sozinho: nada muda de lugar, o foco fica onde estava, e o clique que já vinha não confirma
   await ev(page, `${button(0, 'desistir')}.focus()`);
-  const where = `(() => { const r = ${button(0, 'desistir')}.getBoundingClientRect(); return [r.x, r.y].join(); })()`;
+  const where = `(() => { const r = ${button(0, 'desistir')}.getBoundingClientRect(); return [r.x, r.y + scrollY].map(Math.round).join(); })()`;
   const was = await ev(page, where);
   await ev(page, `new MutationObserver((_, o) => { o.disconnect(); const b = ${button(0, 'confirmar')}; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); setTimeout(() => b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))); }).observe(document.querySelector('.pedido-estado'), { childList: true, characterData: true, subtree: true })`);
   Object.assign(c.list[0], { estado: 'proposto', regua: [2, 1, 1], proposta: 1, resposta: `Teste de Acrobacia ${HTML}` });
   if (!(await must('o preço não chegou', `${state(0)} === 'O Mestre pôs um preço: 4 Ticks (2 de Preparo, 1 de Ação e 1 de Recuperação).'`))) return '';
-  if ((await ev(page, where)) !== was) problem('o preço que chegou mudou o botão de lugar');
+  if ((await ev(page, where)) !== was) problem(`o preço que chegou levou o botão de ${was} a ${await ev(page, where)}`);
   if (!(await ev(page, `document.activeElement === ${button(0, 'desistir')}`))) problem('o preço que chegou mexeu no foco');
   await must('o clique que já vinha', "document.getElementById('jogador-pedidos-fala').textContent.includes('acabou de mudar')");
   if (c.calls.some((k) => k[0] === 'confirmar')) problem('o clique que já vinha confirmou um preço que ninguém leu');

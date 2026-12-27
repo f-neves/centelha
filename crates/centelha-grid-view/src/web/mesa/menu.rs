@@ -5,7 +5,7 @@ use centelha_grid::board::Intent;
 
 use super::Mesa;
 use crate::board;
-use crate::menu::{Does, Under, who_line};
+use crate::menu::{Does, Menu, Under, who_line};
 use crate::pick::Hit;
 use crate::way;
 use crate::web::menu::{Act, MenuBox, Picked, STALE};
@@ -37,7 +37,7 @@ impl Mesa {
         let Some(hit) = self.stage.pick_at(on, false) else {
             return false;
         };
-        let open = self.open_menu(hit, at);
+        let open = self.open_menu(hit, at, false);
         if open {
             self.stage.point_at(on, Some(hit));
         }
@@ -47,20 +47,20 @@ impl Mesa {
     /// O menu do que o teclado aponta.
     pub(super) fn menu_by_key(&mut self) {
         if let Some((hit, at)) = self.stage.aimed() {
-            self.open_menu(hit, at);
+            self.open_menu(hit, at, true);
         }
     }
 
-    fn open_menu(&mut self, hit: Hit, at: (f64, f64)) -> bool {
+    /// `by_key`: quem abriu foi o teclado.
+    fn open_menu(&mut self, hit: Hit, at: (f64, f64), by_key: bool) -> bool {
         if self.closed || self.stuck.is_some() || self.armed.is_some() {
             return false;
         }
         let chosen = self.stage.scene.selected.zip(self.stage.selected_id());
-        // no modo livre não há caminho a escolher
         let ways = match hit {
             Hit::Floor { x_cm, z_cm, .. } => board::point((x_cm, z_cm)).map(|to| {
                 let (stop, pass) = self.stage.both_ways(to);
-                (to, stop, pass.filter(|_| !self.free))
+                (to, stop, pass)
             }),
             _ => None,
         };
@@ -74,7 +74,13 @@ impl Mesa {
             }),
         };
         let ground = (&self.stage.board, &self.stage.scene);
-        let Some(menu) = under.and_then(|u| self.table.menu(ground, chosen, u)) else {
+        let menu = under.and_then(|u| self.table.menu(ground, chosen, u));
+        let menu = if self.free {
+            menu.and_then(Menu::at_once)
+        } else {
+            menu
+        };
+        let Some(menu) = menu else {
             return false;
         };
         let who = chosen.map_or_else(String::new, |(i, id)| {
@@ -84,7 +90,7 @@ impl Mesa {
         let Some(shown) = &mut self.menu else {
             return false;
         };
-        shown.show(&menu, &who, at);
+        shown.show(&menu, &who, at, by_key);
         true
     }
 

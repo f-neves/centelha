@@ -442,8 +442,10 @@ impl Player {
             // os números dos muros mudaram: o que estava sob o ponteiro era o de antes
             self.stage.wall = None;
         }
+        // só o nome que mudou, ou a mesma vista aberta de novo, não envelhece o menu
+        let same = self.seat.same_board(&draw.seat);
         self.seat = draw.seat;
-        if let Some(m) = &mut self.menu {
+        if let Some(m) = self.menu.as_mut().filter(|_| !same) {
             m.outdate();
         }
         self.turning &= scene.selected.is_some();

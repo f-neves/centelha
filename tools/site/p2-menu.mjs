@@ -25,14 +25,14 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   const piece = () => seek(page, `peca(${other})`, (s) => s.sob === other);
   const right = async (at) => { if (at) await tap(page, at, 0, 'right'); return readMenu(page); };
   const texts = (m) => m?.rows.filter((l) => !l.master).map((l) => l.text).join(' | ');
-  /** O menu está inteiro na janela, com as linhas à mão e a primeira em foco. */
-  const whole = (why, m, tall = 0) => {
+  /** O menu está inteiro na janela, com as linhas à mão. Só pelo teclado a primeira abre em foco. */
+  const whole = (why, m, tall = 0, focus = -1) => {
     if (!m) { problem(`${why}: o menu não abriu`); return false; }
     const [l, t, r, b] = m.box;
     if (l < 0 || t < 0 || r > m.window[0] || b > m.window[1]) problem(`${why}: o menu sai da janela: ${JSON.stringify([m.box, m.window])}`);
     if (!m.title || !m.who) problem(`${why}: o cabeçalho do menu: ${JSON.stringify([m.title, m.who])}`);
     if (m.rows.some((l2) => !l2.hand || l2.h < tall)) problem(`${why}: uma linha não está à mão: ${JSON.stringify(m.rows)}`);
-    if (m.rows.findIndex((l2) => l2.focus) !== 0) problem(`${why}: a primeira linha não abriu em foco`);
+    if (m.rows.findIndex((l2) => l2.focus) !== focus) problem(`${why}: o foco abriu na linha ${m.rows.findIndex((l2) => l2.focus)}, e não na ${focus}`);
     return true;
   };
   const still = async (why, n, chosen = me) => {
@@ -49,9 +49,12 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   await shot('peca');
   // as setas andam e dão a volta; Tab não sai para a página
   const at = async () => (await readMenu(page))?.rows.findIndex((l) => l.focus);
+  await key('Enter', 'Enter', 0, 13);
+  await still('o Enter sem linha em foco', start);
+  await key('ArrowDown'); const first = await at();
   await key('ArrowDown'); const down = await at();
   await key('ArrowUp'); await key('ArrowUp'); const up = await at();
-  if (down !== 1 || up !== m.rows.length - 1) problem(`as setas no menu: ${JSON.stringify([down, up, m.rows.length])}`);
+  if (first !== 0 || down !== 1 || up !== m.rows.length - 1) problem(`as setas no menu: ${JSON.stringify([first, down, up, m.rows.length])}`);
   await escape(page);
   if (await readMenu(page)) problem('o Esc não fechou o menu');
   if (!(await ev(page, `document.activeElement?.id === ${JSON.stringify(canvas)}`))) problem('fechado o menu, o foco não voltou ao tabuleiro');
@@ -72,6 +75,7 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   if (texts(m) !== `Andar até aqui | Pôr ponto de passagem | Virar para cá${more}`) problem(`as linhas do chão: ${texts(m)}`);
   await shot('chao');
   await key('ArrowDown');
+  await key('ArrowDown');
   await key('Enter', 'Enter', 0, 13);
   if ((await state(page)).passagens.length !== 1) problem('a linha do ponto de passagem não o pôs');
   await still('o ponto de passagem', start);
@@ -83,6 +87,7 @@ export async function checkMenu({ page, kit, canvas, me, other, wall, master, se
   await key('F10', 'F10', 8, 121);
   m = await readMenu(page);
   if (!['Chão', 'Porta aberta'].includes(m?.title)) problem(`Shift e F10 com o ponto ao lado da peça: ${JSON.stringify(m?.title)}`);
+  else if (m.rows.findIndex((l) => l.focus) !== 0) problem('pela tecla, a primeira linha não abriu em foco');
   await escape(page);
   // a porta, com o preço de cada jeito
   m = await right(await seek(page, `muro(${wall})`, (s) => s.muro === wall));

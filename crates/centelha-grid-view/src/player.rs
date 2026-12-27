@@ -65,6 +65,11 @@ pub fn doors_match(view: &View, map: &Map) -> bool {
 }
 
 impl Seat {
+    /// A vista e o mapa são os mesmos: o que se podia fazer antes ainda se pode, pelo mesmo preço.
+    pub fn same_board(&self, other: &Self) -> bool {
+        self.view == other.view && self.map == other.map
+    }
+
     /// O combate pela vista e pelo mapa, como o servidor os mandou, com o hash da vista conferido.
     ///
     /// # Errors

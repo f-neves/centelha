@@ -95,6 +95,7 @@ impl MenuBox {
         let el: HtmlElement = doc.create_element("div").ok()?.dyn_into().ok()?;
         el.set_class_name("grid-menu");
         let _ = el.set_attribute("role", "menu");
+        let _ = el.set_attribute("tabindex", "-1");
         el.set_hidden(true);
         canvas.closest(".grid-jogo").ok()??.append_child(&el).ok()?;
         let opened = Opened::default();
@@ -113,8 +114,9 @@ impl MenuBox {
         !self.el.hidden()
     }
 
-    /// Abre `menu` ao lado de `at`, em pixels da janela, com `who` embaixo do título.
-    pub(super) fn show(&mut self, menu: &Menu, who: &str, at: (f64, f64)) {
+    /// Abre `menu` ao lado de `at`, em pixels da janela, com `who` embaixo do título. Só o teclado (`by_key`) põe o foco na
+    /// primeira linha, que pode gastar; com o ponteiro ele fica na caixa, e a seta desce à primeira.
+    pub(super) fn show(&mut self, menu: &Menu, who: &str, at: (f64, f64), by_key: bool) {
         let Some(doc) = self.el.owner_document() else {
             return;
         };
@@ -135,7 +137,11 @@ impl MenuBox {
         self.el.set_hidden(false);
         self.spot = at;
         beside(&self.el, at);
-        step(&self.el, Step::First);
+        if by_key {
+            step(&self.el, Step::First);
+        } else {
+            let _ = self.el.focus_with_options(&stay_still());
+        }
     }
 
     /// Fecha a caixa e devolve o foco ao tabuleiro. Diz se ela estava aberta.
@@ -146,9 +152,7 @@ impl MenuBox {
         self.el.set_hidden(true);
         self.el.set_text_content(None);
         self.does.clear();
-        let still = FocusOptions::new();
-        still.set_prevent_scroll(true);
-        let _ = self.canvas.focus_with_options(&still);
+        let _ = self.canvas.focus_with_options(&stay_still());
         true
     }
 
@@ -189,6 +193,13 @@ pub(super) fn beside(el: &HtmlElement, (x, y): (f64, f64)) {
     ] {
         let _ = style.set_property(name, &format!("{}px", fixed(v, 0)));
     }
+}
+
+/// O foco que não rola a página.
+pub(super) fn stay_still() -> FocusOptions {
+    let still = FocusOptions::new();
+    still.set_prevent_scroll(true);
+    still
 }
 
 /// A tecla que abre o menu: a de menu, ou Shift e F10.
@@ -319,9 +330,7 @@ fn wire(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
         let row = e.target().and_then(|t| t.dyn_into::<Element>().ok());
         let row = row.and_then(|t| t.closest(&format!("[{ROW}]")).ok()?);
         if let Some(r) = row.and_then(|r| r.dyn_into::<HtmlElement>().ok()) {
-            let still = FocusOptions::new();
-            still.set_prevent_scroll(true);
-            let _ = r.focus_with_options(&still);
+            let _ = r.focus_with_options(&stay_still());
         }
     });
     listen(el.as_ref(), "contextmenu", false, |e: web_sys::Event| {

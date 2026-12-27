@@ -35,7 +35,7 @@ impl Player {
         let Some(hit) = self.stage.pick_at(on, false) else {
             return false;
         };
-        let open = self.open_menu(hit, at);
+        let open = self.open_menu(hit, at, false);
         if open {
             self.stage.point_at(on, Some(hit));
         }
@@ -45,11 +45,12 @@ impl Player {
     /// O menu do que o teclado aponta.
     pub(super) fn menu_by_key(&mut self) {
         if let Some((hit, at)) = self.stage.aimed() {
-            self.open_menu(hit, at);
+            self.open_menu(hit, at, true);
         }
     }
 
-    fn open_menu(&mut self, hit: Hit, at: (f64, f64)) -> bool {
+    /// `by_key`: quem abriu foi o teclado.
+    fn open_menu(&mut self, hit: Hit, at: (f64, f64), by_key: bool) -> bool {
         if self.closed || self.turning {
             return false;
         }
@@ -96,7 +97,7 @@ impl Player {
         let Some(shown) = &mut self.menu else {
             return false;
         };
-        shown.show(&menu, &who, at);
+        shown.show(&menu, &who, at, by_key);
         true
     }
 

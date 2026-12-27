@@ -8,8 +8,9 @@ use std::rc::Rc;
 
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-use web_sys::{Document, Element, FocusOptions, HtmlElement, MouseEvent, PointerEvent};
+use web_sys::{Document, Element, HtmlElement, MouseEvent, PointerEvent};
 
+use super::menu::stay_still;
 use super::{by_id, listen};
 use crate::petition::too_early;
 
@@ -74,13 +75,6 @@ pub(super) fn button(
     b.set_text_content(Some(text));
     let _ = b.set_attribute(DOES, does);
     Some(b)
-}
-
-/// O foco que não rola a página.
-pub(super) fn stay_still() -> FocusOptions {
-    let still = FocusOptions::new();
-    still.set_prevent_scroll(true);
-    still
 }
 
 /// Leva o foco a `el`, que não faz nada: quem o tinha saiu da tela.

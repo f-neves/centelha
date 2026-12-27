@@ -74,6 +74,13 @@ impl Menu {
     pub(crate) fn new(title: String, lines: Vec<Line>) -> Option<Self> {
         (!lines.is_empty()).then_some(Self { title, lines })
     }
+
+    /// Só a parte do Mestre, que vale na hora: o modo livre diz que nada gasta Tick, e as linhas da peça gastam.
+    #[cfg(feature = "mestre")]
+    pub(crate) fn at_once(self) -> Option<Self> {
+        let lines = self.lines.into_iter().filter(|l| l.master).collect();
+        Self::new(self.title, lines)
+    }
 }
 
 impl Line {
