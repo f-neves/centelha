@@ -16,6 +16,7 @@ use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::one::{PieceState, apply_back};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
@@ -249,6 +250,17 @@ pub enum Intent {
         /// O evento.
         seq: u64,
     },
+    /// Desfazer a última mudança de uma peça só (só o Mestre). Pede o histórico: vai pelo [`super::undo_piece`], não pelo
+    /// [`validate`].
+    UndoPiece {
+        /// A peça.
+        piece: u32,
+    },
+    /// Refazer a última mudança desfeita de uma peça só (só o Mestre). Vai pelo [`super::redo_piece`].
+    RedoPiece {
+        /// A peça.
+        piece: u32,
+    },
     /// Esconder a peça dos jogadores (só o Mestre, só peça do Mestre). Com `mark`, a peça que o grupo está vendo
     /// deixa a marca "visto por último"; sem, some sem rastro. Versão 2.
     Hide {
@@ -426,6 +438,21 @@ pub enum EventKind {
         /// O evento.
         seq: u64,
     },
+    /// `peca_devolvida`: uma peça só voltou a como estava, pelo desfazer ou pelo refazer dela. O estado inteiro vai no
+    /// evento, com o tempo já acertado para o Tick de agora. É do Mestre: o jogador só recebe a vista nova.
+    PieceBack {
+        /// A peça.
+        piece: u32,
+        /// A mudança que se desfez ou se refez, pelo primeiro evento dela.
+        seq: u64,
+        /// Refez, em vez de desfazer.
+        redo: bool,
+        /// A peça depois do gesto. `None` se ela sai do tabuleiro.
+        state: Option<Box<PieceState>>,
+        /// As ordens das outras que viram a ida à marca, porque esta saiu da vista ou não dá mais vista ao alvo. Só
+        /// [`Going::ToMark`].
+        going: Vec<Going>,
+    },
     /// `escondida`: a peça sai da vista dos jogadores; com `mark`, a que o grupo via deixa a marca. Versão 2.
     Hidden {
         /// A peça.
@@ -558,6 +585,13 @@ pub enum Refusal {
     NothingToRedo,
     /// Só o último evento desfeito se refaz.
     NotLastUndone,
+    /// O histórico é longo demais para procurar nele a mudança de uma peça ([`super::PIECE_LOG_BYTES_MAX`]).
+    LongHistory,
+    /// Outra peça está no lugar para onde a peça voltaria.
+    TakenBy {
+        /// Quem está lá.
+        piece: u32,
+    },
     /// A peça não tem ordem de andar nem ação em curso.
     NothingToComplete,
     /// A peça já está escondida.
@@ -580,6 +614,9 @@ impl fmt::Display for Refusal {
             Self::Clock(r) => r.fmt(f),
             Self::Door(r) => f.write_str(r.text()),
             Self::Move(r) => r.fmt(f),
+            Self::TakenBy { piece } => {
+                write!(f, "a peça {piece} está no lugar para onde ela voltaria")
+            }
             other => f.write_str(match other {
                 Self::MapMismatch => "o mapa não é o do combate",
                 Self::MasterOnly => "só o Mestre faz isso",
@@ -615,6 +652,9 @@ impl fmt::Display for Refusal {
                 }
                 Self::NothingToRedo => "não há o que refazer",
                 Self::NotLastUndone => "só o último evento desfeito se refaz",
+                Self::LongHistory => {
+                    "faz tempo demais que nada mexe nesta peça: desfaça por todos, ou acerte-a no modo livre"
+                }
                 Self::NothingToComplete => "a peça não tem ordem nem ação para completar",
                 Self::AlreadyHidden => "a peça já está escondida",
                 Self::NotHidden => "a peça não está escondida",
@@ -859,7 +899,7 @@ type Numbered = (u32, Shape);
 
 /// As outras peças que barram a peça `p`, de número `id`, com o número, como círculos (a caída não barra, CB5, nem o
 /// enxame, que também não é barrado).
-fn blockers(board: &Board, id: Option<u32>, p: &Piece) -> Vec<Numbered> {
+pub(super) fn blockers(board: &Board, id: Option<u32>, p: &Piece) -> Vec<Numbered> {
     board
         .pieces
         .iter()
@@ -1250,8 +1290,14 @@ fn walked(
     }
     Ok(out)
 }
+
 /// O lugar `at` está livre de muro e de peça que barra para a peça `p` (de número `id`, se já está no tabuleiro).
-fn free(board: &Board, map: &Map, (id, p): (Option<u32>, &Piece), at: Point) -> bool {
+pub(super) fn fits_place(
+    board: &Board,
+    map: &Map,
+    (id, p): (Option<u32>, &Piece),
+    at: Point,
+) -> bool {
     let others: Vec<Shape> = blockers(board, id, p).iter().map(|&(_, s)| s).collect();
     check_path(
         p.pass_radius(),
@@ -1468,7 +1514,7 @@ fn place(board: &Board, map: &Map, piece: u32, body: &Piece) -> Result<EventKind
     if !body.is_valid() {
         return Err(Refusal::BadPiece);
     }
-    if !free(board, map, (None, body), body.pos) {
+    if !fits_place(board, map, (None, body), body.pos) {
         return Err(Refusal::Occupied);
     }
     Ok(EventKind::Placed { piece, body: *body })
@@ -1634,7 +1680,7 @@ pub(crate) fn validate_with(
         Intent::Reposition { piece, to } => {
             master(role)?;
             let p = own(board, role, *piece)?;
-            if !free(board, map, (Some(*piece), p), *to) {
+            if !fits_place(board, map, (Some(*piece), p), *to) {
                 return Err(Refusal::Occupied);
             }
             vec![EventKind::Repositioned {
@@ -1819,7 +1865,10 @@ pub(crate) fn validate_with(
             master(role)?;
             complete(board, map, &ground, *piece, before)?
         }
-        Intent::Undo { .. } | Intent::Restore { .. } => {
+        Intent::Undo { .. }
+        | Intent::Restore { .. }
+        | Intent::UndoPiece { .. }
+        | Intent::RedoPiece { .. } => {
             master(role)?;
             return Err(Refusal::NeedsHistory);
         }
@@ -1864,7 +1913,7 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
 }
 
 /// Aplica o que o evento traz, sem olhar o número. Devolve `false` (e nada muda) se não casa com o estado.
-fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
+pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
     match kind {
         EventKind::Placed { piece, body } => {
             let fits = !board.pieces.contains(*piece)
@@ -2001,6 +2050,12 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
             drops,
             more,
         } => apply_completed(board, map, (*piece, *to), drops, more),
+        EventKind::PieceBack {
+            piece,
+            state,
+            going,
+            ..
+        } => apply_back(board, map, *piece, state.as_deref(), going),
         EventKind::Reverted { .. } | EventKind::Restored { .. } => false,
         EventKind::Hidden { piece, mark } => {
             let fits = board
@@ -2039,7 +2094,7 @@ fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
 }
 
 /// O alvo da ordem, se ela mira uma peça.
-fn target(o: &Order) -> Option<u32> {
+pub(super) fn target(o: &Order) -> Option<u32> {
     match o {
         Order::Approach { target, .. } | Order::Follow { target, .. } => Some(*target),
         Order::GoTo { .. } | Order::GoAlong { .. } | Order::Use { .. } => None,
@@ -2047,7 +2102,7 @@ fn target(o: &Order) -> Option<u32> {
 }
 
 /// A ordem de usar serve ao mapa e à peça ([`may_use`]). As outras ordens servem sempre.
-fn use_fits(board: &Board, map: &Map, piece: u32, order: &Order) -> bool {
+pub(super) fn use_fits(board: &Board, map: &Map, piece: u32, order: &Order) -> bool {
     match order {
         Order::Use { wall, .. } => may_use(board, map, piece, *wall),
         _ => true,
@@ -2184,7 +2239,7 @@ fn halts(o: &Order) -> bool {
 
 /// A ordem com que a peça de `going` começa o Tick seguinte, se ele casa com a que ela tem em `board`, o estado do começo
 /// do Tick que fechou.
-fn still_going(board: &Board, going: Going) -> Option<Order> {
+pub(super) fn still_going(board: &Board, going: Going) -> Option<Order> {
     let order = board.orders.get(going.piece())?;
     match (going, order) {
         (Going::Same { passed, .. }, Order::GoAlong { path, speed, jump }) => {
@@ -2223,7 +2278,7 @@ fn still_going(board: &Board, going: Going) -> Option<Order> {
 
 /// Se o grupo via, no começo do Tick, o alvo de cada ordem que vira a ida à marca. A marca de um alvo que ele não via
 /// contaria, na vista, o lugar de uma peça escondida.
-fn marks_were_seen(board: &Board, map: &Map, going: &[Going]) -> bool {
+pub(super) fn marks_were_seen(board: &Board, map: &Map, going: &[Going]) -> bool {
     let targets: BTreeSet<u32> = going
         .iter()
         .filter(|g| matches!(g, Going::ToMark { .. }))
@@ -3018,7 +3073,7 @@ fn lost_targets(
 
 /// As peças de jogador cuja ordem, depois de `kinds`, mira uma peça fora da vista do grupo: com a marca, onde o alvo
 /// estava, se o grupo o via antes, e sem ela, se já não o via.
-fn lost_after(
+pub(super) fn lost_after(
     board: &Board,
     map: &Map,
     kinds: &[EventKind],
@@ -3070,8 +3125,8 @@ fn lost_after(
 /// O evento pode tirar uma peça da vista do grupo: muda o lugar de uma peça, uma porta, um olho do grupo ou a
 /// escondida. Virar, o relógio e as ordens não mudam a vista; pôr, mostrar e aliar só a aumentam. O fechamento
 /// do Tick muda o lugar das peças, e quem confere é ele mesmo ([`close`]), porque a marca vai
-/// no `seguem`. O completar também ([`complete`]).
-fn may_hide(kind: &EventKind) -> bool {
+/// no `seguem`. O completar também ([`complete`]), e a peça que volta ([`super::one`]).
+pub(super) fn may_hide(kind: &EventKind) -> bool {
     match kind {
         EventKind::Removed { .. }
         | EventKind::Moved { .. }
@@ -3086,6 +3141,7 @@ fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Ordered { .. }
         | EventKind::TickClosed { .. }
         | EventKind::Completed { .. }
+        | EventKind::PieceBack { .. }
         | EventKind::Reverted { .. }
         | EventKind::Restored { .. }
         | EventKind::Shown { .. }
@@ -3096,7 +3152,7 @@ fn may_hide(kind: &EventKind) -> bool {
 }
 
 /// A ordem de ir até `dest` e parar, com o passo da ordem `o` (e o salto, se ela declarava).
-fn to_mark(o: &Order, dest: Point) -> Order {
+pub(super) fn to_mark(o: &Order, dest: Point) -> Order {
     let (speed, jump) = match o {
         Order::GoTo { speed, jump, .. }
         | Order::GoAlong { speed, jump, .. }
@@ -3278,7 +3334,7 @@ pub(super) fn is_turn(kind: &EventKind) -> bool {
     )
 }
 
-fn bad_history(e: ApplyError) -> Refusal {
+pub(super) fn bad_history(e: ApplyError) -> Refusal {
     match e {
         ApplyError::OlderBase => Refusal::OlderBase,
         _ => Refusal::BadHistory,

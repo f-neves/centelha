@@ -32,8 +32,8 @@ use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audi
 use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
 use super::{
     ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent,
-    MAX_PIECES, Owner, Piece, ROUTE_MAX, Refusal, Role, TICK_END, TICK_PATH_POINTS_MAX,
-    TICK_PATHS_MAX, TickMore,
+    MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Role, TICK_END,
+    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, TickMore,
 };
 use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
@@ -493,6 +493,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
         EventKind::Completed { .. } => "completada",
+        EventKind::PieceBack { .. } => "peca_devolvida",
         EventKind::Reverted { .. } => "desfeito",
         EventKind::Restored { .. } => "restaurado",
         EventKind::Hidden { .. } => "escondida",
@@ -685,6 +686,24 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             }
             write_more(o, more);
         }
+        EventKind::PieceBack {
+            piece,
+            seq,
+            redo,
+            state,
+            going,
+        } => {
+            o.key("peca").int(i64::from(*piece));
+            o.key("evento").big(*seq);
+            if *redo {
+                o.key("refaz").flag(true);
+            }
+            if let Some(s) = state {
+                o.key("estado");
+                write_whole(o, s);
+            }
+            write_going(o, going);
+        }
         EventKind::Reverted { seq } | EventKind::Restored { seq } => {
             o.key("evento").big(*seq);
         }
@@ -702,20 +721,65 @@ fn write_drops(o: &mut Out, drops: &[(u32, JumpDown)]) {
     o.end();
 }
 
-/// O que o `tick` e o `completada` só trazem quando têm o que dizer.
-fn write_more(o: &mut Out, more: &TickMore) {
-    if !more.going.is_empty() {
-        o.key("seguem").list();
-        for g in &more.going {
-            o.list().int(i64::from(g.piece()));
-            match g {
-                Going::Same { passed, .. } => o.int(i64::from(*passed)),
-                Going::ToMark { mark, .. } => o.int(0).point(*mark),
-            };
-            o.end();
-        }
+fn write_going(o: &mut Out, going: &[Going]) {
+    if going.is_empty() {
+        return;
+    }
+    o.key("seguem").list();
+    for g in going {
+        o.list().int(i64::from(g.piece()));
+        match g {
+            Going::Same { passed, .. } => o.int(i64::from(*passed)),
+            Going::ToMark { mark, .. } => o.int(0).point(*mark),
+        };
         o.end();
     }
+    o.end();
+}
+
+/// A peça inteira do `peca_devolvida`: o `corpo`, e o `tempo`, a `ordem`, a `escondida` (a marca) e a `aliada` (as
+/// intenções) só se ela os tem.
+fn write_whole(o: &mut Out, s: &PieceState) {
+    o.open().key("corpo");
+    write_piece(o, &s.body);
+    if let Some(t) = &s.time {
+        o.key("tempo");
+        write_time(o, t);
+    }
+    if let Some(order) = &s.order {
+        o.key("ordem");
+        write_order(o, order);
+    }
+    for (key, on) in [("escondida", s.hidden), ("aliada", s.ally)] {
+        if let Some(on) = on {
+            o.key(key).flag(on);
+        }
+    }
+    o.close();
+}
+
+fn read_whole(v: &Json) -> Result<PieceState, WireError> {
+    let more = &["tempo", "ordem", "escondida", "aliada"];
+    let f = Fields::of(v, "estado", &["corpo"], more)?;
+    let flag = |key| f.has(key).then(|| f.flag(key)).transpose();
+    Ok(PieceState {
+        body: read_piece(f.get("corpo")?)?,
+        time: f
+            .has("tempo")
+            .then(|| read_time(f.get("tempo")?))
+            .transpose()?,
+        order: f
+            .has("ordem")
+            .then(|| read_order(f.get("ordem")?))
+            .transpose()?,
+        hidden: flag("escondida")?,
+        ally: flag("aliada")?,
+    })
+}
+
+/// O que o `tick` e o `completada` só trazem quando têm o que dizer.
+fn write_more(o: &mut Out, more: &TickMore) {
+    write_going(o, &more.going);
     if !more.users.is_empty() {
         o.key("usam").list();
         for id in &more.users {
@@ -787,6 +851,8 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::Undo { .. } => "desfazer",
         Intent::Restore { .. } => "restaurar",
         Intent::Complete { .. } => "completar",
+        Intent::UndoPiece { .. } => "desfazer_peca",
+        Intent::RedoPiece { .. } => "refazer_peca",
         Intent::Hide { .. } => "esconder",
         Intent::Show { .. } => "mostrar",
         Intent::PlaceHidden { .. } => "por_escondida",
@@ -811,6 +877,8 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
         Intent::Remove { piece }
         | Intent::Show { piece }
         | Intent::Complete { piece }
+        | Intent::UndoPiece { piece }
+        | Intent::RedoPiece { piece }
         | Intent::Unally { piece }
         | Intent::GiveUp { piece }
         | Intent::Dropped { piece }
@@ -1272,7 +1340,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 19] = [
+const EVENT_NAMES: [&str; 20] = [
     "colocada",
     "retirada",
     "movida",
@@ -1284,6 +1352,7 @@ const EVENT_NAMES: [&str; 19] = [
     "ordem",
     "tick",
     "completada",
+    "peca_devolvida",
     "desfeito",
     "restaurado",
     "escondida",
@@ -1385,6 +1454,7 @@ fn kind_from(
         "completada" => &[
             "peca", "destino", "saltos", "seguem", "portas", "barulho", "no_vao", "caminhos",
         ],
+        "peca_devolvida" => &["peca", "evento", "refaz", "estado", "seguem"],
         "desfeito" | "restaurado" => &["evento"],
         "escondida" => &["peca", "marca"],
         "mostrada" | "sem_aliado" => &["peca"],
@@ -1454,6 +1524,20 @@ fn kind_from(
             },
             "tick" => read_tick(&f, with_positions)?,
             "completada" => read_completed(&f)?,
+            "peca_devolvida" => EventKind::PieceBack {
+                piece: f.u32("peca")?,
+                seq: f.big("evento")?,
+                // só vem quando é verdadeiro
+                redo: match f.has("refaz").then(|| f.flag("refaz")).transpose()? {
+                    Some(false) => return Err(WireError::BadValue("refaz")),
+                    redo => redo.is_some(),
+                },
+                state: f
+                    .has("estado")
+                    .then(|| read_whole(f.get("estado")?).map(Box::new))
+                    .transpose()?,
+                going: read_going(&f, &[])?,
+            },
             "escondida" => EventKind::Hidden {
                 piece: f.u32("peca")?,
                 mark: f.flag("marca")?,
@@ -1779,7 +1863,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 25] = [
+const INTENT_NAMES: [&str; 27] = [
     "por",
     "tirar",
     "mover",
@@ -1800,6 +1884,8 @@ const INTENT_NAMES: [&str; 25] = [
     "desfazer",
     "restaurar",
     "completar",
+    "desfazer_peca",
+    "refazer_peca",
     "esconder",
     "mostrar",
     "por_escondida",
@@ -1927,6 +2013,12 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
             piece: f.u32("peca")?,
         },
         "completar" => Intent::Complete {
+            piece: f.u32("peca")?,
+        },
+        "desfazer_peca" => Intent::UndoPiece {
+            piece: f.u32("peca")?,
+        },
+        "refazer_peca" => Intent::RedoPiece {
             piece: f.u32("peca")?,
         },
         "restaurar" => Intent::Restore {
@@ -2674,6 +2766,8 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::UndoUndo => "desfazer_desfeito",
         Refusal::TooManyToUndo => "desfazer_demais",
         Refusal::NothingToRedo => "nada_a_refazer",
+        Refusal::LongHistory => "historia_longa",
+        Refusal::TakenBy { .. } => "lugar_de_outra",
         Refusal::NothingToComplete => "nada_a_completar",
         Refusal::NotLastUndone => "nao_e_o_ultimo_desfeito",
         Refusal::AlreadyHidden => "ja_escondida",
@@ -2915,6 +3009,8 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::CloseTick
         | Intent::Undo { .. }
         | Intent::Restore { .. }
+        | Intent::UndoPiece { .. }
+        | Intent::RedoPiece { .. }
         | Intent::Complete { .. } => Ok(()),
         Intent::Declare { .. }
         | Intent::GiveUp { .. }
@@ -3084,7 +3180,13 @@ pub fn undo_by_intent(
 ) -> String {
     let run = || -> Result<String, Fail> {
         let intent = intent_from_json(intent_json)?;
-        if !matches!(intent, Intent::Undo { .. } | Intent::Restore { .. }) {
+        if !matches!(
+            intent,
+            Intent::Undo { .. }
+                | Intent::Restore { .. }
+                | Intent::UndoPiece { .. }
+                | Intent::RedoPiece { .. }
+        ) {
             return Err(Fail::new(
                 "nao_e_desfazer",
                 "a chamada desfazer pede a intenção desfazer ou restaurar",
@@ -3108,10 +3210,18 @@ fn undo_reply(
 ) -> Result<String, Fail> {
     let map = read_map(map_json)?;
     let base = Board::read(base, &map)?;
+    // antes de ler o histórico: é a leitura que custa
+    if matches!(intent, Intent::UndoPiece { .. } | Intent::RedoPiece { .. })
+        && log_json.len() > PIECE_LOG_BYTES_MAX
+    {
+        return Err(Refusal::LongHistory.into());
+    }
     let log = log_from_json(log_json)?;
     let (events, board) = match *intent {
         Intent::Undo { seq, until } => super::undo(&base, &map, role, &log, seq, until)?,
         Intent::Restore { seq } => super::restore(&base, &map, role, &log, seq)?,
+        Intent::UndoPiece { piece } => super::undo_piece(&base, &map, role, &log, piece)?,
+        Intent::RedoPiece { piece } => super::redo_piece(&base, &map, role, &log, piece)?,
         _ => return Err(Refusal::NeedsHistory.into()),
     };
     let mut o = Out::default();
