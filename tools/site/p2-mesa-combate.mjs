@@ -2103,12 +2103,12 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, STATE)).armado !== 'porta') problem('o botão "Porta pelo Mestre" não armou o clique');
     await away(page);
     h = await hover(page, door);
-    if (h.previa?.texto !== 'Clique para abrir a janela: deixa ver, não deixa passar') problem(`a janela pelo Mestre: ${JSON.stringify(h.previa)}`);
+    if (h.previa?.texto !== 'Clique para abrir a janela: deixa ver e, pelo menu, passar') problem(`a janela pelo Mestre: ${JSON.stringify(h.previa)}`);
     await tap(page, door);
     await settle(page);
     s = await ev(page, STATE);
     if (JSON.parse(s.intencoes.at(-1)).peca !== null || !s.portas.find((d) => d.muro === 4)?.aberta || s.armado !== null || s.escolhida !== 1) problem(`a janela aberta pelo Mestre: ${s.intencoes.at(-1)}, ${JSON.stringify(s.portas)}, armado ${s.armado}, escolhida ${s.escolhida}`);
-    if (s.registro.at(-1) !== 'Janela aberta: deixa ver, não deixa passar.') problem(`a janela no registro: ${s.registro.at(-1)}`);
+    if (s.registro.at(-1) !== 'Janela aberta: deixa ver e, pelo menu, passar.') problem(`a janela no registro: ${s.registro.at(-1)}`);
     // a ordem dada aparece na peça, e o botão dela a cancela
     r = await ruler(1, -120);
     if (!r) return '';
