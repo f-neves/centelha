@@ -5,7 +5,6 @@ use centelha_grid::Dir;
 use centelha_grid::board::view::{Audience, seen};
 use centelha_grid::board::{Intent, Owner};
 use centelha_grid::map::DoorState;
-use centelha_grid::tick::Order;
 
 use super::{
     Table, ally_intent, door_intent, floor_intent, free_move, give_up_intent, hide_intent,
@@ -13,6 +12,7 @@ use super::{
 };
 use crate::combat::capital;
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
+use crate::orders::{Aim, aim, stop_intent};
 
 impl Table {
     /// O menu do que está sob o ponteiro. `chosen` é a peça escolhida: o lugar dela na cena e o número. Nada, se não há o
@@ -80,24 +80,6 @@ impl Table {
         Menu::new(title, lines)
     }
 
-    /// A ordem de `me` com a peça `target` como alvo, no passo de Batalha. Só na luta.
-    fn aim(&self, me: u32, target: u32, follow: bool) -> Option<Intent> {
-        if me == target || !self.in_clock(me) {
-            return None;
-        }
-        let speed = self.piece(me)?.pace.movement_cm;
-        let order = if follow {
-            Order::Follow { target, speed }
-        } else {
-            Order::Approach {
-                target,
-                speed,
-                jump: false,
-            }
-        };
-        Some(Intent::Order { piece: me, order })
-    }
-
     fn piece_menu(&self, me: Option<u32>, id: u32) -> Option<Menu> {
         let body = self.piece(id)?;
         let board = self.board();
@@ -105,11 +87,11 @@ impl Table {
         if me != Some(id) {
             lines.push(Line::here("Escolher", Does::Choose(id)));
         }
-        for (text, follow) in [("Seguir", true), ("Ir ao encontro", false)] {
-            let order = me.and_then(|me| self.aim(me, id, follow));
+        for (text, how) in [("Seguir", Aim::Follow), ("Ir ao encontro", Aim::Approach)] {
+            let order = me.and_then(|me| aim(board, me, id, how));
             lines.extend(order.map(|i| self.menu_line(text, i, None)));
         }
-        let stop = crate::orders::stop_intent(board, id);
+        let stop = stop_intent(board, id);
         let (ordered, acting) = (stop.is_some(), board.clock().action(id).is_some());
         lines.extend(stop.map(|i| self.menu_line("Parar", i, None)));
         if acting {
@@ -147,6 +129,7 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use centelha_grid::clock::Mode;
+    use centelha_grid::tick::Order;
 
     use super::super::tests::{log_through, map};
     use super::*;
