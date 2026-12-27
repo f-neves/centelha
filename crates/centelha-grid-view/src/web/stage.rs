@@ -77,6 +77,24 @@ pub(super) enum Key {
     Next(bool),
 }
 
+/// Onde o ponteiro está no canvas, em pixels, e se o Shift está apertado.
+#[derive(Clone, Copy)]
+pub(super) struct At {
+    x: f64,
+    y: f64,
+    pub(super) shift: bool,
+}
+
+impl From<&PointerEvent> for At {
+    fn from(e: &PointerEvent) -> Self {
+        Self {
+            x: f64::from(e.offset_x()),
+            y: f64::from(e.offset_y()),
+            shift: e.shift_key(),
+        }
+    }
+}
+
 /// Os `id` do palco na página: os dois rótulos, a régua e o erro do desenho.
 pub(super) struct StageIds {
     pub(super) labels: &'static [&'static str; 2],
@@ -103,6 +121,8 @@ pub(super) struct Stage {
     chained: bool,
     pub(super) dirty_inst: bool,
     drag: Option<Drag>,
+    /// A peça que o ponteiro pegou, no modo livre do Mestre: ele a leva, e não a câmera.
+    taken: Option<u32>,
     css: (f64, f64),
     size: (i32, i32),
     resize: bool,
@@ -111,6 +131,8 @@ pub(super) struct Stage {
     pub(super) goal: Option<Point>,
     /// O Shift está apertado: o clique no chão poria um ponto de passagem, e o da porta a fecharia depressa.
     pub(super) shift: bool,
+    /// Onde o ponteiro parou, enquanto o alvo é o dele, e não o do teclado.
+    last: Option<At>,
     /// A peça sob o ponteiro e o botão dela: ver [`Stage::hold`].
     held: Cell<Option<Area>>,
     /// O muro sob o ponteiro.
@@ -122,6 +144,11 @@ pub(super) struct Stage {
     anim: Option<Anim>,
     /// O caminho que a pessoa está escolhendo, com os pontos de passagem, e os rótulos deles.
     way: Way,
+    /// A base da peça que está para entrar: onde, o raio e se ela cabe ali.
+    #[cfg(feature = "mestre")]
+    pub(super) base: Option<(Point, i32, bool)>,
+    /// Sem peça escolhida, as setas levam o ponto a partir do meio da vista.
+    pub(super) free_aim: bool,
     way_els: Vec<HtmlElement>,
 }
 
@@ -211,11 +238,13 @@ impl Stage {
             chained: false,
             dirty_inst: true,
             drag: None,
+            taken: None,
             css: (0.0, 0.0),
             size: (0, 0),
             resize: true,
             goal: None,
             shift: false,
+            last: None,
             held: Cell::new(None),
             wall: None,
             route: None,
@@ -223,6 +252,9 @@ impl Stage {
             preview: None,
             anim: None,
             way: Way::default(),
+            #[cfg(feature = "mestre")]
+            base: None,
+            free_aim: false,
             way_els: Vec::new(),
         }
     }
@@ -319,11 +351,20 @@ impl Stage {
         self.scene.selected.and_then(|i| self.ids.get(i).copied())
     }
 
+    /// O chão sob o ponteiro. O ponteiro capturado sai do tabuleiro, e o raio dele ainda acharia um chão que não se vê.
+    pub(super) fn floor_at(&self, at: At) -> Option<Point> {
+        let inside = (0.0..=self.css.0).contains(&at.x) && (0.0..=self.css.1).contains(&at.y);
+        match self.pick_at(at, true).filter(|_| inside)? {
+            Hit::Floor { x_cm, z_cm, .. } => board::point((x_cm, z_cm)),
+            _ => None,
+        }
+    }
+
     /// O que está sob o ponteiro. Com `floor_only`, só o chão: o cartão de uma peça na frente não tapa o lugar.
-    pub(super) fn pick_at(&self, e: &PointerEvent, floor_only: bool) -> Option<Hit> {
+    pub(super) fn pick_at(&self, at: At, floor_only: bool) -> Option<Hit> {
         let (w, h) = (self.css.0.max(1.0), self.css.1.max(1.0));
-        let x = (2.0 * f64::from(e.offset_x()) / w - 1.0) as f32;
-        let y = (1.0 - 2.0 * f64::from(e.offset_y()) / h) as f32;
+        let x = (2.0 * at.x / w - 1.0) as f32;
+        let y = (1.0 - 2.0 * at.y / h) as f32;
         let ray = self.cam.ray(x, y)?;
         if floor_only {
             let t = self
@@ -370,6 +411,18 @@ impl Stage {
         }
     }
 
+    /// O ponteiro parado, com o Shift como está agora, para achar de novo o que há embaixo dele.
+    pub(super) fn resting(&self, shift: bool) -> Option<At> {
+        let at = self.last.filter(|_| self.drag.is_none())?;
+        Some(At { shift, ..at })
+    }
+
+    /// O ponteiro parado, no quadro que se vai desenhar: a câmera ou a cena podem ter mudado embaixo dele. Com as peças
+    /// andando, fica o que estava.
+    pub(super) fn at_rest(&self) -> Option<At> {
+        self.resting(self.shift).filter(|_| !self.moving())
+    }
+
     pub(super) fn zoom(&mut self, e: &WheelEvent) {
         self.cam.zoom(libm::expf(e.delta_y() as f32 * 0.001));
         self.request();
@@ -390,9 +443,9 @@ impl Stage {
     }
 
     /// O ponteiro solto passou por cima de `hit`.
-    pub(super) fn point_at(&mut self, e: &PointerEvent, hit: Option<Hit>) {
-        let (x, y) = (f64::from(e.offset_x()), f64::from(e.offset_y()));
-        let held = self.held.get().is_some_and(|a| a.has(x, y));
+    pub(super) fn point_at(&mut self, at: At, hit: Option<Hit>) {
+        self.last = Some(at);
+        let held = self.held.get().is_some_and(|a| a.has(at.x, at.y));
         self.hover(match hit {
             Some(Hit::Piece(i)) => Some(i),
             _ if held => self.scene.hovered,
@@ -407,7 +460,7 @@ impl Stage {
             Some(Hit::Wall(w)) => Some(w),
             _ => None,
         };
-        self.set_shift(e.shift_key());
+        self.set_shift(at.shift);
         if self.wall != wall {
             self.wall = wall;
             self.route_dirty = true;
@@ -426,6 +479,14 @@ impl Stage {
             return true;
         }
         d.moved = true;
+        self.last = Some(e.into());
+        if self.taken.is_some() {
+            self.drag = Some(d);
+            let floor = self.floor_at(e.into());
+            self.wall = None;
+            self.set_goal(floor);
+            return true;
+        }
         d.x = x;
         d.y = y;
         if d.pan {
@@ -438,15 +499,57 @@ impl Stage {
         true
     }
 
-    /// O ponteiro que arrastava saiu.
-    pub(super) fn drop_drag(&mut self) {
+    /// O ponteiro que acabou de descer leva a peça `id`, e não a câmera.
+    #[cfg(feature = "mestre")]
+    pub(super) fn take_piece(&mut self, e: &PointerEvent, id: u32) {
+        if self.drag.is_some_and(|d| d.id == e.pointer_id()) {
+            self.taken = Some(id);
+        }
+    }
+
+    /// A peça que o ponteiro está levando: a que ele pegou e já saiu do lugar.
+    pub(super) fn carried(&self) -> Option<u32> {
+        self.taken.filter(|_| self.drag.is_some_and(|d| d.moved))
+    }
+
+    /// O ponteiro soltou a peça que levava.
+    #[cfg(feature = "mestre")]
+    pub(super) fn dropped(&mut self, e: &PointerEvent) -> Option<u32> {
+        let id = self.carried()?;
+        self.drag.filter(|d| d.id == e.pointer_id())?;
+        self.last = Some(e.into());
         self.drag = None;
+        self.taken = None;
+        Some(id)
+    }
+
+    /// Larga a peça que o ponteiro pegou, mesmo sem a ter movido, sem a pôr em lugar nenhum. Soltar o botão depois não é
+    /// clique. Diz se havia uma.
+    pub(super) fn drop_piece(&mut self) -> bool {
+        if self.taken.is_none() {
+            return false;
+        }
+        self.drag = None;
+        self.taken = None;
+        self.set_goal(None);
+        true
+    }
+
+    pub(super) fn drop_drag(&mut self) {
+        self.drop_piece();
+        self.drag = None;
+        self.taken = None;
+        self.request();
     }
 
     /// O ponteiro soltou sem arrastar: o botão do clique (0, o principal; 2, o da direita).
     pub(super) fn clicked(&mut self, e: &PointerEvent) -> Option<i16> {
         let d = self.drag.filter(|d| d.id == e.pointer_id())?;
+        // quem arrastou parou noutro lugar
+        self.last = Some(e.into());
         self.drag = None;
+        self.taken = None;
+        self.request();
         (!d.moved).then(|| e.button())
     }
 
@@ -492,11 +595,11 @@ impl Stage {
     }
 
     /// O muro que o Shift pode apontar: só sem caminho começado. Com um ponto posto, o Shift põe outro, também sobre a porta.
-    pub(super) fn shifted_wall(&mut self, e: &PointerEvent) -> Option<Hit> {
+    pub(super) fn shifted_wall(&mut self, at: At) -> Option<Hit> {
         self.way()
             .path()
             .is_empty()
-            .then(|| self.pick_at(e, false))?
+            .then(|| self.pick_at(at, false))?
     }
 
     /// O caminho da peça até `goal`, por todos os pontos de passagem. Com `stop`, ela para ali; sem, é mais um ponto.
@@ -526,6 +629,16 @@ impl Stage {
         self.way.add(of, route)
     }
 
+    /// O meio da vista no chão, em cm, quando o ponto do teclado não depende de peça.
+    fn view_middle(&self) -> Option<(i32, i32)> {
+        let on = |v: f32, size: f32| to_cm(v.max(0.0).min(size));
+        self.free_aim.then_some(())?;
+        Some((
+            on(self.cam.target.x, self.scene.width)?,
+            on(self.cam.target.z, self.scene.height)?,
+        ))
+    }
+
     /// A tecla no tabuleiro. As setas levam o ponto pelo chão, no rumo da câmera, a partir do último ponto ou da peça.
     pub(super) fn key(&mut self, e: &KeyboardEvent) -> Option<Key> {
         // o Shift pode ter subido com o foco fora da página
@@ -550,7 +663,8 @@ impl Stage {
         let from = self.goal.or_else(|| self.way().path().last().copied());
         let from = from
             .map(|p| (p.x(), p.y()))
-            .or(self.chosen().map(|c| c.1))?;
+            .or(self.chosen().map(|c| c.1))
+            .or(self.view_middle())?;
         e.prevent_default();
         let (r, f) = (self.cam.right(), self.cam.forward());
         let on = |from: i32, r: f32, f: f32, size: f32| {
@@ -566,6 +680,7 @@ impl Stage {
             on(from.1, r.z, f.z, self.scene.height)?,
         );
         self.wall = None;
+        self.last = None;
         self.set_goal(board::point(to));
         Some(Key::Aim)
     }
@@ -581,11 +696,28 @@ impl Stage {
             .map(|k| (at + if on { k } else { n - k }) % n)
             .find(|&i| self.ids.get(i).is_some_and(|&id| fits(id)))?;
         self.goal = None;
+        self.last = None;
         Some(i)
     }
 
-    /// Desenha o caminho achado no chão.
+    /// Desenha o caminho achado no chão, ou a base da peça que está para entrar.
     pub(super) fn show_route(&mut self) {
+        #[cfg(feature = "mestre")]
+        if let Some((at, radius, fits)) = self.base {
+            let line = self.scene.ring((at.x(), at.y()), radius);
+            let kind = if fits {
+                crate::mesh::KIND_NORMAL
+            } else {
+                crate::mesh::KIND_REFUSED
+            };
+            let kinds = vec![kind; line.len()];
+            self.scene.path.clear();
+            let (bytes, n) = crate::mesh::path(&line, &kinds, 0.04);
+            if let Some(r) = self.r.as_mut() {
+                r.set_path(&bytes.0, n);
+            }
+            return;
+        }
         let (line, kinds) = self
             .route
             .as_ref()
@@ -626,6 +758,10 @@ impl Stage {
                     p.pos = p.lifted(foot);
                 }
             }
+        }
+        // sem subir os muros de novo, a moldura desenhada é a de antes
+        if !doors_changed {
+            scene.lit = self.scene.lit;
         }
         self.scene = scene;
         self.ids = ids;
@@ -731,9 +867,28 @@ impl Stage {
         true
     }
 
+    /// A porta que recebe o clique: a que está sob o ponteiro, enquanto a prévia fala dela.
+    fn lit(&self) -> Option<usize> {
+        self.wall
+            .filter(|_| self.preview.is_some() && self.anim.is_none())
+            .filter(|&w| self.scene.look(w) != crate::doors::Look::Stone)
+    }
+
+    /// A porta com a moldura, para a prova.
+    pub(super) fn lit_json(&self) -> String {
+        self.scene
+            .lit
+            .map_or_else(|| "null".to_owned(), |w| w.to_string())
+    }
+
     /// Desenha a cena, com a faixa do anel de cada peça, e põe os rótulos e a régua.
     pub(super) fn draw(&mut self, bands: &[u8]) {
+        let lit = self.lit();
         let Some(r) = self.r.as_mut() else { return };
+        if self.scene.lit != lit {
+            self.scene.lit = lit;
+            r.set_walls(&self.scene);
+        }
         if self.dirty_inst {
             r.update_instances(&self.scene, None, bands);
             self.dirty_inst = false;
@@ -934,6 +1089,7 @@ impl Stage {
         if !super::orders::holds(e.related_target()) {
             self.hover(None);
         }
+        self.last = None;
         self.set_goal(None);
         // de cima do chão ou de um muro, o caminho se refaz até o último ponto de passagem
         if self.wall.take().is_some() {

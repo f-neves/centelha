@@ -1165,3 +1165,36 @@ O `Act::Show` mostra o **combate** inteiro na lista da aba Grupo, por um pedido 
 |---|---|---|---|
 | o caminho que a pessoa está escolhendo | `Way` (`way.rs`) | ponto de passagem | `Way::stops`, `add_way_point` (`"passagens"` no `estado()` da P2) |
 | um trecho do caminho | `Board::leg` | o caminho por todos os pontos | `Board::route_on` |
+
+## Pôr uma peça (acréscimo de 24/12, F7d)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a peça preparada no painel, sem lugar ainda | `Placing` | de onde ela vem | `Origin` (`Sheet`, `Creature`, `Improvised`) |
+| a peça que o servidor pôs | `Placed` | a vaga da ficha | `opening` |
+| o painel de pôr | `Places` (`web/mesa/place.rs`) | a volta da base no chão | `Scene::ring` |
+| pôr várias seguidas | `PLACE_MANY` | o ponto do teclado a partir do meio da vista | `free_aim` |
+
+## O modo livre do Mestre (acréscimo de 25/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| modo livre | `free` (`FREE_MODE`) | o que pôr a peça manda nele | `free_move` |
+| a peça que o ponteiro leva | `carried` (`"levando"`) | largar a peça | `drop_piece` |
+
+## Desfazer em bloco (acréscimo de 25/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| bloco (do Desfazer) | `Block` | o que o Desfazer manda agora | `undo_next` |
+| os esbarrões dele | `own` | a linha do bloco desfeito | `undone_row` |
+
+## As peças do painel (acréscimo de 25/12)
+
+| Português | Inglês | Português | Inglês |
+|---|---|---|---|
+| a peça como o banco a guarda para o Mestre | `OwnPiece` (`Table::own`) | os números dela | `Numbers` |
+| de onde ela veio | `Source` | até onde o ataque chega | `Reach` |
+| as linhas do quadro | `sheet_lines` | os eventos que mudam as linhas do banco | `own_changed` |
+| um ataque da peça | `Attack`, `Choice::Own` | os ataques dela na lista de ações | `own_weapons` |
+| o que se soma ao dado da Iniciativa | `initiative_bonus` | rolar quem falta | `roll_the_rest` |

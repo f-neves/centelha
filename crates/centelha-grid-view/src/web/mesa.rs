@@ -24,24 +24,24 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{
-    Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
-    PointerEvent, ResizeObserver, WheelEvent, Window,
+    Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, PointerEvent,
+    ResizeObserver, WheelEvent, Window,
 };
 
-use centelha_grid::board::{Event, EventKind, Intent, Owner};
+use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
 use super::orders::{Act, Orders};
-use super::stage::{ArtSrc, Key, Stage, StageIds, Walk, load_arts, on_frame};
+use super::stage::{ArtSrc, At, Key, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
 use crate::board;
 use crate::fita::Weapon;
 use crate::ids::mesa as ids;
 use crate::math::Vec3;
 use crate::mesa::{
-    self as m, Aside, Batch, CLOSED, Fed, NewPiece, Reply, Table, Transport, ally_intent,
-    close_tick_intent, door_intent, floor_intent, hide_intent, initiative_intent, intent_text,
-    place_intent, remove_intent, reposition_intent, show_intent, snap, unally_intent,
+    self as m, Aside, Batch, CLOSED, Fed, Reply, Table, Transport, ally_intent, close_tick_intent,
+    door_intent, floor_intent, hide_intent, intent_text, remove_intent, reposition_intent,
+    show_intent, snap, unally_intent,
 };
 use crate::num::fixed;
 use crate::orders::{shift_hint, to_shut, use_door};
@@ -52,12 +52,17 @@ use crate::way;
 
 mod act;
 mod end;
+mod free;
+mod initiative;
 mod notes;
+mod own;
+mod place;
 #[cfg(feature = "prova")]
 pub mod proof;
 
 use act::Acts;
 use notes::Notes;
+use place::Places;
 
 pub use end::closed;
 
@@ -92,6 +97,8 @@ struct Sent {
     moved: Option<(usize, (i32, i32))>,
     /// O evento que ela pede para desfazer.
     undo: Option<u64>,
+    /// O pedido põe uma peça.
+    placing: bool,
     text: String,
 }
 
@@ -165,6 +172,8 @@ struct Mesa {
     selected_el: Option<Element>,
     tick_el: Option<Element>,
     undo_el: Option<Element>,
+    redo: Option<Element>,
+    redo_el: Option<Element>,
     init_el: Option<Element>,
     table: Table,
     transport: Rc<dyn Transport>,
@@ -184,8 +193,13 @@ struct Mesa {
     drawn: usize,
     notes: Notes,
     acts: Acts,
+    places: Places,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
+    /// O modo livre está ligado ([`free`]).
+    free: bool,
+    /// A leitura das peças postas pelo painel ([`own`]).
+    own: own::Reading,
     /// Como se escolhe o caminho já foi dito.
     told: bool,
     /// O que só recarregar resolve já foi dito: nenhum gesto sai mais daqui.
@@ -376,6 +390,8 @@ fn open(
         selected_el: by_id(doc, ids::SELECTED),
         tick_el: by_id(doc, ids::TICK_N),
         undo_el: by_id(doc, ids::UNDO_PREVIEW),
+        redo: by_id(doc, ids::REDO),
+        redo_el: by_id(doc, ids::REDO_PREVIEW),
         init_el: by_id(doc, ids::INITIATIVE_LIST),
         table,
         transport,
@@ -390,7 +406,10 @@ fn open(
         drawn: 0,
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
+        places: Places::default(),
         ending: false,
+        free: false,
+        own: own::Reading::default(),
         told: false,
         stuck: None,
         out_of_step: false,
@@ -411,6 +430,7 @@ fn open(
         a.refresh_panels();
         a.read_notes();
         a.ask(Aside::Players);
+        a.ask(Aside::Own);
         if let Some(saved) = a.camera_box().and_then(|(b, k)| b.get_item(&k).ok()?) {
             a.stage.look_from(&saved);
         }
@@ -443,7 +463,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         {
             let _ = f.blur();
         }
-        with(|a| a.stage.pointer_down(&e));
+        with(|a| a.pointer_down(&e));
     });
     listen(target, "pointermove", true, |e: PointerEvent| {
         with(|a| a.pointer_move(&e));
@@ -480,7 +500,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         for (name, on) in [("keydown", true), ("keyup", false)] {
             listen(t, name, true, move |e: web_sys::KeyboardEvent| {
                 if e.key() == "Shift" {
-                    with(|a| a.stage.set_shift(on));
+                    with(|a| a.turn_shift(on));
                 }
             });
         }
@@ -495,7 +515,8 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         obs.observe(canvas);
     }
     ro.forget();
-    click(doc, ids::PLACE, |a| a.toggle_arm(Armed::Place));
+    place::wire(doc);
+    click(doc, ids::FREE_MODE, Mesa::toggle_free);
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
@@ -531,6 +552,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         }
     });
     notes::wire(doc);
+    own::wire(doc);
     act::wire(doc);
     end::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
@@ -538,16 +560,16 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
         a.send(close_tick_intent(), None);
     });
     click(doc, ids::UNDO, |a| {
-        if let Some(seq) = a.table.last_valid() {
-            a.send(a.table.undo_ask(seq), None);
-        }
-    });
-    click(doc, ids::INITIATIVE, |a| {
-        let rolls = a.rolls();
-        if let Some(i) = initiative_intent(&rolls) {
+        if let Some(i) = a.table.undo_next() {
             a.send(i, None);
         }
     });
+    click(doc, ids::REDO, |a| {
+        if let Some(i) = a.table.redo_next() {
+            a.send(i, None);
+        }
+    });
+    initiative::wire(doc);
 }
 
 /// `window.centelhaMesa`.
@@ -630,11 +652,16 @@ impl Mesa {
             self.stage.scene.selected = piece;
             self.stage.dirty_inst = true;
             self.stage.route_dirty = true;
-            if piece.is_some() && !self.closed && !std::mem::replace(&mut self.told, true) {
+            if piece.is_some()
+                && !self.closed
+                && !self.free
+                && !std::mem::replace(&mut self.told, true)
+            {
                 self.say(way::HOW.to_owned());
             }
             self.refresh_panels();
             self.read_open_note();
+            self.read_own_again();
             self.stage.request();
         }
     }
@@ -650,12 +677,13 @@ impl Mesa {
 
     fn arm(&mut self, what: Option<Armed>) {
         self.armed = what;
+        self.stage.free_aim = what == Some(Armed::Place);
         self.stage.way().clear();
+        self.show_places();
         // os botões da porta só são da peça sem ferramenta armada, e o painel conta os pontos
         self.refresh_panels();
         if let Some(doc) = self.stage.win.document() {
             for (id, a) in [
-                (ids::PLACE, Armed::Place),
                 (ids::REPOSITION, Armed::Reposition),
                 (ids::REVEAL, Armed::Reveal),
                 (ids::MASTER_DOOR, Armed::Door),
@@ -674,6 +702,7 @@ impl Mesa {
         if !self.stage.begin(ts) {
             return;
         }
+        self.look_under();
         self.refresh_route();
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
@@ -687,14 +716,15 @@ impl Mesa {
             return;
         }
         self.stage.route_dirty = false;
-        let piece = self.stage.scene.selected.filter(|_| self.armed.is_none());
+        let walks = self.armed.is_none() && !self.free;
+        let piece = self.stage.scene.selected.filter(|_| walks);
         self.stage.find_route(piece);
+        self.stage.base = None;
+        let loose = self.free_piece().zip(self.stage.goal);
         let fresh = self.stage.way().path().is_empty();
         self.stage.preview = match (self.armed, self.stage.goal) {
-            (Some(Armed::Place), Some(g)) => self
-                .new_piece(g)
-                .and_then(|p| place_intent(self.table.next_number(), &p))
-                .map(|i| m::preview_text(&self.table.preview(&i))),
+            _ if let Some((id, at)) = loose => self.free_trial(id, at),
+            (Some(Armed::Place), Some(g)) => self.trial(g),
             (Some(Armed::Reposition), Some(g)) => {
                 self.stage.selected_id().zip(snap(g)).map(|(id, to)| {
                     m::preview_text(&self.table.preview(&reposition_intent(id, to)))
@@ -722,56 +752,6 @@ impl Mesa {
         self.stage.show_route();
     }
 
-    /// A peça nova do botão Pôr no ponto: o lado e o dono dos campos ao lado do botão.
-    fn new_piece(&self, at: Point) -> Option<NewPiece> {
-        let doc = self.stage.win.document()?;
-        let side = by_id(&doc, ids::PLACE_SIDE)
-            .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-            .map_or(1, |s| s.value().parse().unwrap_or(1));
-        let owner_text = by_id(&doc, ids::PLACE_OWNER)
-            .and_then(|e| e.dyn_into::<HtmlSelectElement>().ok())
-            .map(|s| s.value())
-            .unwrap_or_default();
-        let owner = match owner_text.trim().parse::<u32>() {
-            Ok(n) => Owner::Player(n),
-            Err(_) => Owner::Master,
-        };
-        Some(NewPiece {
-            at: snap(at)?,
-            side,
-            owner,
-            hidden: self.checked(ids::PLACE_HIDDEN),
-        })
-    }
-
-    /// As rolagens da lista da iniciativa: cada peça fora da luta com o campo da iniciativa preenchido.
-    fn rolls(&self) -> Vec<(u32, i32, u8)> {
-        let Some(list) = &self.init_el else {
-            return Vec::new();
-        };
-        let mut out = Vec::new();
-        for &id in self
-            .stage
-            .ids
-            .iter()
-            .filter(|&&id| !self.table.in_clock(id))
-        {
-            let val = |k: &str| {
-                list.query_selector(&format!("[data-peca=\"{id}\"] [data-k=\"{k}\"]"))
-                    .ok()
-                    .flatten()
-                    .and_then(|e| e.dyn_into::<HtmlInputElement>().ok())
-                    .map(|i| i.value())
-                    .unwrap_or_default()
-            };
-            if let Ok(init) = val("iniciativa").trim().parse::<i32>() {
-                let d6 = val("d6").trim().parse::<u8>().unwrap_or(0);
-                out.push((id, init, d6));
-            }
-        }
-        out
-    }
-
     /// Manda a intenção. `moved`: a peça que vai ao destino na tela assim que a intenção sai (e volta se vier a
     /// recusa). Diz se saiu.
     fn send(&mut self, intent: Intent, moved: Option<Walked>) -> bool {
@@ -779,6 +759,11 @@ impl Mesa {
     }
 
     fn send_text(&mut self, text: String, moved: Option<Walked>) -> bool {
+        self.launch(text, moved, false)
+    }
+
+    /// Manda o texto: a intenção, ou, com `placing`, o pedido de pôr uma peça.
+    fn launch(&mut self, text: String, moved: Option<Walked>, placing: bool) -> bool {
         // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
         let busy = self.waiting.is_some() || self.stage.moving();
         if let Some(why) = m::held(self.stuck, self.closed, busy) {
@@ -792,6 +777,7 @@ impl Mesa {
         self.waiting = Some(Sent {
             moved: moved.map(|(i, from, _)| (i, from)),
             undo: m::undo_target(&text),
+            placing,
             text: text.clone(),
         });
         self.mark(Vec::new());
@@ -800,7 +786,11 @@ impl Mesa {
             self.stage.put(i, to);
         }
         self.refresh_panels();
-        let pending = self.transport.send(text, id);
+        let pending = if placing {
+            self.transport.place(text, id)
+        } else {
+            self.transport.send(text, id)
+        };
         spawn_local(async move {
             let res = pending.await;
             with(|a| a.on_reply(res));
@@ -812,7 +802,10 @@ impl Mesa {
         let Some(sent) = self.waiting.take() else {
             return;
         };
+        let mut placed = None;
+        let mut failed = sent.placing.then(String::new);
         let reply = res.map_err(Unread::Why).and_then(|t| {
+            placed = sent.placing.then(|| m::place::read_placed(&t)).flatten();
             self.replies.push(t.clone());
             m::read_reply(&t)
         });
@@ -828,8 +821,14 @@ impl Mesa {
                 {
                     on_gap();
                 }
+                if failed.take().is_some() {
+                    self.placed(placed);
+                }
             }
             Ok(Reply::Refused { code, phrase }) => {
+                if let Some(why) = &mut failed {
+                    why.clone_from(&code);
+                }
                 self.acts.sent = None;
                 // a peça volta para onde estava
                 if let Some((i, from)) = sent.moved {
@@ -866,6 +865,9 @@ impl Mesa {
                 }
             }
         }
+        if let Some(code) = failed {
+            self.not_placed(&code);
+        }
         self.stage.route_dirty = true;
         self.refresh_panels();
         self.stage.request();
@@ -891,6 +893,9 @@ impl Mesa {
         match self.table.take_fresh(events.clone()) {
             Ok(fresh) => {
                 self.notes.book.happened(&fresh);
+                if self.table.own_changed(&fresh) {
+                    self.ask(Aside::Own);
+                }
                 let mut notices = self.notes.book.notices(&events, notices);
                 let mut marks = Vec::new();
                 // o hash da resposta vale para o estado dela: só se compara quando a tela está nele
@@ -941,7 +946,8 @@ impl Mesa {
     /// As linhas dos eventos novos, cada uma com os avisos dela logo depois.
     fn log_rows(&mut self, fresh: &[Event], notices: &mut Vec<m::Notice>, marks: &mut Vec<u32>) {
         for row in self.table.rows(fresh) {
-            let mut text = row.text;
+            let note = m::omitted_note(&self.table, &self.notes.book, &row);
+            let mut text = row.text + note.unwrap_or_default();
             let e = fresh.iter().find(|e| row.seqs.first() == Some(&e.seq));
             let sent = self.acts.sent.as_ref();
             if let Some(said) = e.and_then(|e| m::declared_line(e, sent?)) {
@@ -1102,7 +1108,10 @@ impl Mesa {
             .stage
             .selected_id()
             .filter(|_| !self.closed && self.armed.is_none());
-        let doors = one.map(|id| to_shut(self.table.board(), self.table.map(), id));
+        // no modo livre a porta fecha na hora: o preço em Ticks dos botões não valeria
+        let doors = one
+            .filter(|_| !self.free)
+            .map(|id| to_shut(self.table.board(), self.table.map(), id));
         self.orders.show_doors(&doors.unwrap_or_default());
         let chosen = self.stage.selected_id();
         let way = self.stage.way().label();
@@ -1121,35 +1130,21 @@ impl Mesa {
             el.set_text_content(Some(&text));
             let _ = el.set_attribute("data-ok", if ok { "1" } else { "0" });
         }
+        let (text, ok) = self.table.redo_preview();
+        if let Some(el) = &self.redo_el {
+            el.set_text_content(Some(&text));
+        }
+        if let Some(el) = &self.redo {
+            // `disabled` tiraria o foco de quem o aperta pelo teclado
+            let _ = el.set_attribute("aria-disabled", if ok { "false" } else { "true" });
+        }
         self.refresh_fita();
         if let Some(doc) = self.stage.win.document() {
             self.refresh_action(&doc);
         }
-        if let Some(el) = &self.init_el {
-            let out: Vec<u32> = self
-                .stage
-                .ids
-                .iter()
-                .copied()
-                .filter(|&id| !self.table.in_clock(id))
-                .collect();
-            let have = el.get_attribute("data-pecas").unwrap_or_default();
-            let want = out.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-            if have != want {
-                let mut html = String::new();
-                for id in &out {
-                    html.push_str(&format!(
-                        "<p class=\"mesa-ini\" data-peca=\"{id}\"><span>Peça {id}</span> <label>Iniciativa <input type=\"number\" inputmode=\"numeric\" data-k=\"iniciativa\"></label> <label>1d6 <input type=\"number\" inputmode=\"numeric\" min=\"0\" max=\"6\" data-k=\"d6\" value=\"0\"></label></p>"
-                    ));
-                }
-                if out.is_empty() {
-                    html.push_str("<p class=\"muted\">Todas as peças já estão na luta.</p>");
-                }
-                el.set_inner_html(&html);
-                let _ = el.set_attribute("data-pecas", &want);
-            }
-        }
+        self.refresh_initiative();
         self.refresh_log();
+        self.refresh_own();
         self.refresh_note();
     }
 
@@ -1235,18 +1230,38 @@ impl Mesa {
     }
 
     /// O que está sob o ponteiro, para o gesto de agora. Com Pôr ou Reposicionar armado, só o chão: o cartão de uma peça na
-    /// frente não tapa o lugar. Com Shift e uma peça escolhida, o chão do ponto de passagem, ou a porta.
-    fn under(&mut self, e: &PointerEvent) -> Option<Hit> {
-        if self.armed.is_none() && e.shift_key() && self.stage.scene.selected.is_some() {
-            if let Some(Hit::Wall(w)) = self.stage.shifted_wall(e)
+    /// frente não tapa o lugar. Com Shift e uma peça escolhida, o chão do ponto de passagem, ou a porta; no modo
+    /// livre não há caminho, e o Shift não muda nada.
+    fn under(&mut self, at: At) -> Option<Hit> {
+        let walks = self.armed.is_none() && !self.free;
+        if walks && at.shift && self.stage.scene.selected.is_some() {
+            if let Some(Hit::Wall(w)) = self.stage.shifted_wall(at)
                 && self.table.preview(&self.door(w, true)).is_ok()
             {
                 return Some(Hit::Wall(w));
             }
-            return self.stage.pick_at(e, true);
+            return self.stage.pick_at(at, true);
         }
         let floor = matches!(self.armed, Some(Armed::Place | Armed::Reposition));
-        self.stage.pick_at(e, floor)
+        self.stage.pick_at(at, floor)
+    }
+
+    /// O que está sob o ponteiro parado se procura de novo a cada quadro: a roda, a câmera e os eventos o mudam sem que ele
+    /// se mexa, e a moldura, a régua e a prévia têm de falar do que o clique acharia.
+    fn look_under(&mut self) {
+        if let Some(at) = self.stage.at_rest() {
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
+        }
+    }
+
+    /// O Shift desceu ou subiu: com o ponteiro parado no tabuleiro, o que está embaixo dele muda.
+    fn turn_shift(&mut self, on: bool) {
+        let Some(at) = self.stage.resting(on) else {
+            return self.stage.set_shift(on);
+        };
+        let hit = self.under(at);
+        self.stage.point_at(at, hit);
     }
 
     /// A tecla com o foco no tabuleiro.
@@ -1272,14 +1287,18 @@ impl Mesa {
 
     fn pointer_move(&mut self, e: &PointerEvent) {
         if !self.stage.drag_to(e) {
-            let hit = self.under(e);
-            self.stage.point_at(e, hit);
+            let at = e.into();
+            let hit = self.under(at);
+            self.stage.point_at(at, hit);
         }
     }
 
     /// O clique: na peça, escolhe (ou solta); no chão, o gesto armado (pôr, reposicionar) ou o da peça escolhida
     /// (andar fora da luta, a ordem na luta); no muro, a porta (ou revelar, armado).
     fn pointer_up(&mut self, e: &PointerEvent) {
+        if self.drop_at(e) {
+            return;
+        }
         let button = self.stage.clicked(e);
         self.keep_camera();
         match button {
@@ -1290,7 +1309,7 @@ impl Mesa {
             }
             _ => return,
         }
-        match self.under(e) {
+        match self.under(e.into()) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
                 let next = if self.stage.scene.selected == Some(i) {
                     None
@@ -1324,11 +1343,7 @@ impl Mesa {
                     self.refresh_panels();
                     return;
                 }
-                let number = self.table.next_number();
-                if let Some(i) = self.new_piece(g).and_then(|p| place_intent(number, &p)) {
-                    self.arm(None);
-                    self.send(i, None);
-                }
+                self.place_at(g);
             }
             Some(Armed::Reposition) => {
                 if let (Some(id), Some(to)) = (self.stage.selected_id(), snap(g)) {
@@ -1344,6 +1359,9 @@ impl Mesa {
                 let Some(id) = self.stage.ids.get(i).copied() else {
                     return;
                 };
+                if self.free {
+                    return self.put_free(id, g);
+                }
                 if shift {
                     if let Err(why) = self.stage.add_way_point(g) {
                         self.say(why.to_owned());
@@ -1404,7 +1422,7 @@ impl Mesa {
         let who = self
             .stage
             .selected_id()
-            .filter(|_| self.armed != Some(Armed::Door));
+            .filter(|_| self.armed != Some(Armed::Door) && !self.free);
         // na luta, a peça vai até a porta
         if self.armed != Some(Armed::Reveal)
             && let Some(i) = self.stage.scene.selected.zip(who).and_then(|who| {
@@ -1425,7 +1443,11 @@ impl Mesa {
 
     /// Desfaz o que está armado, tira o último ponto de passagem, ou solta a peça escolhida, nesta ordem (o Esc, o botão da direita, o clique fora do tabuleiro).
     fn cancel(&mut self) {
-        if self.armed.is_some() {
+        if self.stage.drop_piece() {
+            // só a peça que ele levava: ela fica onde estava
+        } else if self.armed == Some(Armed::Place) {
+            self.stop_placing();
+        } else if self.armed.is_some() {
             self.arm(None);
         } else if self.stage.way().back() {
             self.stage.route_dirty = true;
@@ -1494,7 +1516,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1523,6 +1545,7 @@ impl Mesa {
             opt(self.table.last_valid().map(|v| v.to_string())),
             opt(self.table.replayed_hash().map(|h| q(&h))),
             q(&self.table.undo_preview().0),
+            q(&self.table.redo_preview().0),
             list(self.sent.iter().map(|t| q(t)).collect()),
             list(self.replies.iter().map(|t| q(t)).collect()),
             list(self.requests.iter().map(|t| q(t)).collect()),
@@ -1530,6 +1553,10 @@ impl Mesa {
             list(self.notes.marked.iter().map(u32::to_string).collect()),
             self.orders.pieces(),
             self.stage.way_json(),
+            self.free,
+            opt(self.stage.carried().map(|id| id.to_string())),
+            opt(self.stage.wall.map(|w| w.to_string())),
+            self.stage.lit_json(),
         )
     }
 }

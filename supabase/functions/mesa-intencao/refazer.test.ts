@@ -3,7 +3,7 @@
 //  * desfazer e refazer: os eventos, a linha da peça, os bases, o lote e o mapa dos jogadores;
 //  * a peça posta escondida e o fechamento do Tick voltam inteiros, e o que o grupo não via não manda nada;
 //  * um gesto no meio, do Mestre ou de um jogador, e não há o que refazer;
-//  * a descida pelos bases, os tetos, as recusas, a repetição da rede e a corrida.
+//  * a descida pelos bases, os tetos, as recusas, a repetição da rede e a corrida, também do mesmo pedido.
 
 import type { Config } from "./nucleo.ts";
 import {
@@ -266,6 +266,45 @@ Deno.test("as recusas, os tetos, a repetição da rede e a corrida", dentro, asy
     const dois = await Promise.all([c.pede(restaurar(3)), c.pede(restaurar(3))]);
     assertEquals(dois.map((x) => x.corpo.eventos ? "entrou" : x.corpo.recusa ?? x.corpo.erro).sort(), ["entrou", "nada_a_refazer"]);
     assertEquals(await c.seq(), 7);
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("o mesmo pedido duas vezes ao mesmo tempo: as duas respostas trazem o evento, e ele entra uma vez", dentro, async () => {
+  const c = await cena();
+  try {
+    await c.faz(PECA_1);
+    await c.faz(virar(1, [0, 1]));
+    const { banco } = c.deps.nucleo;
+    let seq = 2;
+    for (const [pedido, tipo] of [[desfazer(2), "desfeito"], [restaurar(2), "restaurado"]] as const) {
+      const id = crypto.randomUUID();
+      // A primeira chamada já carregou o combate quando a segunda entra e grava; só então ela lê o histórico.
+      let segunda: Promise<any> | null = null;
+      c.deps.nucleo.banco = {
+        ...banco,
+        historico: async (combate, base) => {
+          if (segunda === null) await (segunda = c.pede(pedido, id));
+          return await banco.historico(combate, base);
+        },
+      };
+      const primeira = await c.pede(pedido, id);
+      c.deps.nucleo.banco = banco;
+      seq += 1;
+      assertEquals(marcas(primeira.corpo.eventos ?? [primeira.corpo]), [[seq, tipo, 2]]);
+      assertEquals((await segunda!).corpo, primeira.corpo);
+      assertEquals(await c.seq(), seq);
+      // E sem ninguém segurar nenhuma das duas.
+      const outro = crypto.randomUUID();
+      const inverso = tipo === "desfeito" ? restaurar(2) : desfazer(2);
+      const [x, y] = await Promise.all([c.pede(inverso, outro), c.pede(inverso, outro)]);
+      seq += 1;
+      assertEquals(marcas(x.corpo.eventos ?? [x.corpo]), [[seq, tipo === "desfeito" ? "restaurado" : "desfeito", 2]]);
+      assertEquals(y.corpo, x.corpo);
+      assertEquals(await c.seq(), seq);
+      if (tipo === "desfeito") seq += (await c.faz(desfazer(2))).length;
+    }
   } finally {
     await c.parar();
   }

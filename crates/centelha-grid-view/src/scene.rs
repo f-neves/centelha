@@ -239,6 +239,8 @@ pub struct Scene {
     pub path: Vec<Vec3>,
     pub selected: Option<usize>,
     pub hovered: Option<usize>,
+    /// A porta destacada: a que recebe o clique. O desenho põe uma moldura em volta dela ([`Scene::framed`]).
+    pub lit: Option<usize>,
     /// O chão do motor (CB10), quando a cena vem de um mapa com altura. Sem ele (a cena de carga), o chão do
     /// motor é plano, e a altura das regiões é só desenho.
     pub ground: Option<Ground>,
@@ -271,6 +273,13 @@ impl Scene {
         self.doors.as_ref().map_or(Look::Stone, |d| d.look(i))
     }
 
+    /// O muro da moldura, como desenhado. O muro comum não a leva, nem a porta secreta que quem joga não conhece:
+    /// para a cena dele, ela é um muro comum.
+    pub fn framed(&self) -> Option<Wall> {
+        let i = self.lit.filter(|&i| self.look(i) != Look::Stone)?;
+        self.drawn_wall(i)
+    }
+
     /// O pé no chão, em metros, do ponto em centímetros: a altura pelo chão do motor (`floor_at`), se houver;
     /// senão, pela região mais alta do desenho.
     pub fn foot(&self, cm: (i32, i32)) -> Vec3 {
@@ -282,6 +291,24 @@ impl Scene {
             ),
             _ => foot(&self.regions, cm),
         }
+    }
+
+    /// A volta da base de raio `radius` em torno do ponto (em cm), pelo chão, fechada.
+    #[cfg(feature = "mestre")]
+    pub fn ring(&self, at: (i32, i32), radius: i32) -> Vec<Vec3> {
+        const SIDES: u16 = 32;
+        let r = radius as f32 / 100.0;
+        (0..=SIDES)
+            .map(|i| {
+                let a = f32::from(i % SIDES) * (std::f32::consts::TAU / f32::from(SIDES));
+                let (x, z) = (libm::cosf(a) * r, libm::sinf(a) * r);
+                let ground = self.foot((
+                    at.0.saturating_add(libm::roundf(x * 100.0) as i32),
+                    at.1.saturating_add(libm::roundf(z * 100.0) as i32),
+                ));
+                Vec3::new(at.0 as f32 / 100.0 + x, ground.y, at.1 as f32 / 100.0 + z)
+            })
+            .collect()
     }
 }
 
@@ -703,6 +730,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         path: Vec::new(),
         selected: (count > 0).then_some(0),
         hovered: None,
+        lit: None,
         ground: None,
         doors: None,
     }
@@ -725,6 +753,7 @@ pub fn single_card(art: &Art) -> Scene {
         path: Vec::new(),
         selected: None,
         hovered: None,
+        lit: None,
         ground: None,
         doors: None,
     }

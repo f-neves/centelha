@@ -4,7 +4,7 @@
 #      não espera por ele, e a peça volta sem o vínculo;
 #   2. o refazer na frente: o apagar espera, e a peça fica sem o vínculo;
 #   3. o Mestre está mudando o nome da peça: o desfazer espera, e guarda o nome novo;
-#   4. uma rajada de desfazer e refazer contra quem apaga as fichas: nenhum impasse;
+#   4. uma rajada de pôr, desfazer e refazer contra quem apaga a ficha de cada peça no meio: nenhum impasse;
 #   5. a migração e a volta com uma leitura aberta em `grid_evento`: em 5 s desistem, e nada muda.
 # Rode pelo rodar.sh (que recria o banco de teste e só roda em servidor local).
 set -euo pipefail
@@ -120,22 +120,48 @@ SQL -c "$(marca restaurado "$n")" > "$pasta/r"; entrou "$pasta/r" "o refazer"
 [ "$(linha 3)" = "Nome novo|$(F 3)|{\"raio\": 23}" ] || falhou "o nome novo se perdeu: $(linha 3)"
 
 # -------------------------------------------------------------- 4. a rajada
+# Uma sessão põe, desfaz e refaz uma peça por ficha. A outra apaga cada ficha assim que o pôr dela entra, assim que ele se
+# desfaz ou assim que se refaz, uma de cada jeito, com pausas de até 20 ms na primeira: a disputa é pela ficha da peça que está sendo mexida.
+inicio=$(SQL -c "select seq from public.grid_combate where id = '$C'")
+ULTIMO="select max(e.seq) from public.grid_evento e where e.combate_id = '$C' and e.evento->>'tipo' = 'colocada'"
 for i in $(seq 4 $((VEZES + 3))); do
-  printf '%s;\n' "$(poe "$i" "$(F "$i")")"
+  printf '%s;\n' "$(poe "$i" "$(F "$i")")" "select pg_sleep(random() * 0.02)"
   # O `seq` do pôr, lido na hora.
   for tipo in desfeito restaurado; do
     printf '%s;\n' "select public.grid_anexar_com_mapa('$C', s.seq, '$M', gen_random_uuid(), jsonb_build_array(jsonb_build_object('v', 1,
-      'seq', s.seq + 1, 'tipo', '$tipo', 'evento', (select max(e.seq) from public.grid_evento e where e.combate_id = s.id and e.evento->>'tipo' = 'colocada'))),
+      'seq', s.seq + 1, 'tipo', '$tipo', 'evento', ($ULTIMO))),
       'BAUG', '1111111111111111', false, null, null, null, null) from public.grid_combate s where s.id = '$C'"
+    printf '%s;\n' "select pg_sleep(random() * 0.02)"
   done
 done > "$pasta/refaz.sql"
-for i in $(seq 4 $((VEZES + 3))); do echo "delete from public.personagens where id = '$(F "$i")';"; done > "$pasta/apaga.sql"
+for i in $(seq 4 $((VEZES + 3))); do
+  k=$((i % 3))
+  # O pôr da peça i é o evento de número (o de antes da rajada) + 3 * (i - 4) + 1.
+  printf '%s;\n' "do \$\$ begin
+      for n in 1..20000 loop
+        exit when (select seq from public.grid_combate where id = '$C') >= $inicio + 3 * ($i - 4) + 1 + $k;
+        perform pg_sleep(0.0005);
+      end loop;
+    end \$\$" "delete from public.personagens where id = '$(F "$i")'" "select 'apagou', $i, clock_timestamp()"
+done > "$pasta/apaga.sql"
 psql -X -q -At -f "$pasta/refaz.sql" > "$pasta/refaz.txt" 2>&1 & um=$!
 psql -X -q -At -f "$pasta/apaga.sql" > "$pasta/apaga.txt" 2>&1 & dois=$!
 wait "$um" || true; wait "$dois" || true
-if grep -hE "ERR" "$pasta/refaz.txt" "$pasta/apaga.txt" | grep -v ficha_desconhecida | grep .; then falhou "erro na rajada"; fi
+if grep -hE "ERR" "$pasta/refaz.txt" "$pasta/apaga.txt" | grep .; then falhou "erro na rajada"; fi
 [ "$(SQL -c "select count(*) = 0 from public.grid_peca p where p.combate_id = '$C' and p.ficha_id is not null and p.peca > 3")" = t ] \
   || falhou "uma peça ficou com o vínculo da ficha apagada"
+# A disputa aconteceu: toda peça foi posta, desfeita e refeita, e há ficha apagada entre o pôr e o fim do refazer dela.
+voltas=$(SQL -c "select count(*) from public.grid_evento p
+  join public.grid_evento d on d.combate_id = p.combate_id and d.evento->>'tipo' = 'desfeito' and (d.evento->>'evento')::bigint = p.seq
+  join public.grid_evento r on r.combate_id = p.combate_id and r.evento->>'tipo' = 'restaurado' and (r.evento->>'evento')::bigint = p.seq
+ where p.combate_id = '$C' and p.evento->>'tipo' = 'colocada' and (p.evento->>'peca')::int > 3")
+[ "$voltas" = "$VEZES" ] || falhou "só $voltas de $VEZES peças foram postas, desfeitas e refeitas na rajada"
+no_meio=$(SQL -c "select count(*) from (values $(sed -n "s/^apagou|\([0-9]*\)|\(.*\)$/(\1, '\2'::timestamptz)/p" "$pasta/apaga.txt" | paste -sd,)) a (peca, hora)
+  join public.grid_evento p on p.combate_id = '$C' and p.evento->>'tipo' = 'colocada' and (p.evento->>'peca')::int = a.peca
+  join public.grid_evento r on r.combate_id = '$C' and r.evento->>'tipo' = 'restaurado' and (r.evento->>'evento')::bigint = p.seq
+ where a.hora between p.criado_em and r.criado_em")
+[ "$no_meio" -gt 0 ] || falhou "nenhuma ficha se apagou entre o pôr e o refazer da peça dela: não houve disputa"
+echo "rajada: $voltas peças postas, desfeitas e refeitas; $no_meio fichas apagadas entre o pôr e o refazer"
 
 # --------------------------------------- 5. a migração com uma leitura aberta
 OBJETOS="select string_agg(md5(prosrc), ',' order by proname) || (select count(*) from pg_trigger where tgrelid = 'public.grid_evento'::regclass)

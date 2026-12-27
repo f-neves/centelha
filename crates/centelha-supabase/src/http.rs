@@ -110,6 +110,31 @@ fn find_header<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a st
         .map(|(_, v)| v.as_str())
 }
 
+/// A vez de quem pediu [`Transport::lock`]: solta ao sair de cena.
+#[derive(Default)]
+pub struct Lock(Option<Box<dyn FnOnce()>>);
+
+impl Lock {
+    /// A vez que se solta com `release`.
+    pub fn new(release: impl FnOnce() + 'static) -> Self {
+        Lock(Some(Box::new(release)))
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        if let Some(release) = self.0.take() {
+            release();
+        }
+    }
+}
+
+impl fmt::Debug for Lock {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Lock").finish_non_exhaustive()
+    }
+}
+
 /// Quem envia o pedido e devolve a resposta.
 pub trait Transport {
     fn send(&self, request: Request) -> impl Future<Output = Result<Response, Error>>;
@@ -120,6 +145,13 @@ pub trait Transport {
     fn sleep(&self, ms: f64) -> impl Future<Output = ()> {
         let _ = ms;
         async {}
+    }
+
+    /// Espera a vez em `name`, uma por vez entre as abas do site. Abandonar a espera desiste da vez. O padrão, e o
+    /// navegador sem `navigator.locks`, não esperam ninguém.
+    fn lock(&self, name: &str) -> impl Future<Output = Lock> {
+        let _ = name;
+        async { Lock::default() }
     }
 }
 

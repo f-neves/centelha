@@ -688,13 +688,13 @@ Deno.test("os tetos do estado: instantâneo, mapa e lista do histórico acima do
 
 Deno.test("o teto do histórico conta bytes, não letras (o desfazer e o refazer)", dentro, async () => {
   const real = criarDeps().nucleo.banco;
-  // Um evento a mais, com 100 letras de 2 bytes: a lista ganha 100 bytes a mais do que letras.
-  const NOTA = { v: 1, seq: 999999, tipo: "nota", nota: "é".repeat(100) };
+  // Um evento a mais, na frente (o último diz até onde o histórico vai), com 100 letras de 2 bytes: a lista ganha 100 bytes a mais do que letras.
+  const NOTA = { v: 1, seq: 1, tipo: "nota", nota: "é".repeat(100) };
   const banco: Banco = {
     ...real,
     historico: async (c, b) => {
       const h = await real.historico(c, b);
-      return h && { ...h, eventos: [...h.eventos, NOTA] };
+      return h && { ...h, eventos: [NOTA, ...h.eventos] };
     },
   };
   /** O tamanho em letras da lista que o banco acima entrega para o base mais novo. */

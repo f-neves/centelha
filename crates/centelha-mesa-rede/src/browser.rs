@@ -12,10 +12,10 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{CloseEvent, Event, MessageEvent, WebSocket, Window};
 
 use crate::channel::{
-    Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output, heartbeat_frame,
-    join_frame, read_frame, token_frame,
+    BEAT_WAIT_MS, Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output,
+    PROBE_WAIT_MS, State, heartbeat_frame, join_frame, read_frame, token_frame,
 };
-use crate::session::Session;
+use crate::session::{SESSION_OVER, Session};
 
 // ------------------------------------------------------------ a sessão e o endereço
 
@@ -107,7 +107,8 @@ fn interval(ms: u32, f: Closure<dyn FnMut()>) -> Option<i32> {
             i32::try_from(ms).unwrap_or(i32::MAX),
         )
         .ok();
-    f.forget();
+    // o relógio parado larga a closure
+    drop(f.into_js_value());
     id
 }
 
@@ -129,6 +130,8 @@ pub trait Host: 'static {
     fn heard(self: Rc<Self>, _event: &str, _payload: &serde_json::Value) -> bool {
         false
     }
+    /// O combate está encerrado, pelo que a página sabe.
+    fn closed(&self) -> bool;
     /// O aviso discreto do canal: o texto, ou nada para tirá-lo.
     fn note(&self, text: Option<&'static str>);
     /// Uma linha no registro.
@@ -140,8 +143,8 @@ struct Sock {
     epoch: u32,
     ws: WebSocket,
     phase: Cell<Phase>,
-    /// O sinal de vida mandado e ainda sem resposta.
-    beat_pending: Cell<bool>,
+    /// O número do sinal de vida mandado e ainda sem resposta.
+    beat: Cell<Option<u32>>,
     /// O token que o canal tem agora.
     token: RefCell<String>,
     heartbeat: Cell<Option<i32>>,
@@ -150,6 +153,8 @@ struct Sock {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Joining,
+    /// O servidor aceitou a entrada, e corre a janela em que ainda pode recusá-la.
+    Accepted,
     Joined,
     Dead,
 }
@@ -177,7 +182,7 @@ impl<H: Host> Wire<H> {
     pub fn new(host: Rc<H>) -> Self {
         Self {
             host,
-            link: RefCell::new(Link::new()),
+            link: RefCell::new(Link::new(js_sys::Math::random)),
             sock: RefCell::new(None),
             epoch: Cell::new(0),
             refs: Cell::new(0),
@@ -193,18 +198,58 @@ impl<H: Host> Wire<H> {
 
     /// Entrega o que aconteceu à regra e faz o que ela manda.
     pub fn dispatch(self: &Rc<Self>, input: Input) {
-        let outs = self.link.borrow_mut().step(input);
+        match input {
+            Input::Start => self.watch(),
+            Input::Online => self.host.session().network_back(),
+            _ => {}
+        }
+        let back = matches!(input, Input::Online | Input::Joined);
+        let closed = self.host.closed();
+        let outs = {
+            let mut link = self.link.borrow_mut();
+            link.set_closed(closed);
+            link.step(input)
+        };
         for out in outs {
             self.run(out);
         }
+        // a conferência pedida acima já está na fila: a que estava no ar, se havia, acaba depois de saber dela, e pergunta de novo
+        if back {
+            self.host.session().drop_reads();
+        }
+    }
+
+    /// Ouve a rede que volta e a aba que reaparece, pelo resto da vida da página.
+    fn watch(self: &Rc<Self>) {
+        let Some(w) = win() else { return };
+        let net = Rc::clone(self);
+        let online = Closure::<dyn FnMut()>::new(move || net.dispatch(Input::Online));
+        let _ = w.add_event_listener_with_callback("online", online.as_ref().unchecked_ref());
+        online.forget();
+        let Some(doc) = w.document() else { return };
+        let (net, page) = (Rc::clone(self), doc.clone());
+        let seen = Closure::<dyn FnMut()>::new(move || {
+            if !page.hidden() {
+                net.dispatch(Input::Seen);
+            }
+        });
+        let _ =
+            doc.add_event_listener_with_callback("visibilitychange", seen.as_ref().unchecked_ref());
+        seen.forget();
     }
 
     fn run(self: &Rc<Self>, out: Output) {
         match out {
             Output::Connect => self.connect(),
-            Output::RetryIn(ms) => {
+            Output::RetryIn { ms, n } => {
                 let net = Rc::clone(self);
-                after(ms, move || net.dispatch(Input::RetryDue));
+                after(ms, move || net.dispatch(Input::RetryDue(n)));
+            }
+            Output::Probe => {
+                let sock = self.sock.borrow().clone();
+                if let Some(s) = sock.filter(|s| s.phase.get() == Phase::Joined) {
+                    self.heartbeat(&s, PROBE_WAIT_MS);
+                }
             }
             Output::StartPulse(ms) => {
                 if self.pulse.get().is_none() {
@@ -227,6 +272,11 @@ impl<H: Host> Wire<H> {
             if let Some(id) = s.heartbeat.take() {
                 clear(id);
             }
+            // sem elas no socket, o navegador larga as closures, e elas largam o socket
+            s.ws.set_onopen(None);
+            s.ws.set_onmessage(None);
+            s.ws.set_onclose(None);
+            s.ws.set_onerror(None);
             let _ = s.ws.close();
         }
     }
@@ -234,6 +284,14 @@ impl<H: Host> Wire<H> {
     fn connect(self: &Rc<Self>) {
         self.close_socket();
         let epoch = self.epoch.get();
+        // a renovação do token também passa pela rede, e pode não voltar
+        let net = Rc::clone(self);
+        after(JOIN_TIMEOUT_MS, move || {
+            if net.epoch.get() == epoch && net.sock.borrow().is_none() {
+                net.close_socket();
+                net.dispatch(Input::Lost);
+            }
+        });
         let net = Rc::clone(self);
         spawn_local(async move {
             let token = net.host.session().token().await;
@@ -242,26 +300,41 @@ impl<H: Host> Wire<H> {
             }
             match token {
                 Ok(token) => net.open_socket(epoch, token),
-                Err(_) => net.dispatch(Input::Failed(String::new())),
+                Err(why) => {
+                    net.close_socket();
+                    net.dispatch(if why == SESSION_OVER {
+                        Input::Refused(why)
+                    } else {
+                        Input::Lost
+                    });
+                }
             }
         });
     }
 
     fn open_socket(self: &Rc<Self>, epoch: u32, token: String) {
         let Ok(ws) = WebSocket::new(&self.host.session().endpoint().socket_url()) else {
-            self.dispatch(Input::Failed(String::new()));
+            self.close_socket();
+            self.dispatch(Input::Lost);
             return;
         };
         let sock = Rc::new(Sock {
             epoch,
             ws: ws.clone(),
             phase: Cell::new(Phase::Joining),
-            beat_pending: Cell::new(false),
+            beat: Cell::new(None),
             token: RefCell::new(token),
             heartbeat: Cell::new(None),
         });
         *self.sock.borrow_mut() = Some(Rc::clone(&sock));
         let join_ref = self.next_ref();
+        // o prazo conta desde já: o socket que não abre também passa dele
+        let (net, late) = (Rc::clone(self), Rc::clone(&sock));
+        after(JOIN_TIMEOUT_MS, move || {
+            if late.phase.get() == Phase::Joining {
+                net.lost(&late);
+            }
+        });
 
         let on_open = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
@@ -269,14 +342,11 @@ impl<H: Host> Wire<H> {
                 let frame = join_frame(net.host.session().combat(), &sock.token.borrow(), join_ref);
                 let _ = sock.ws.send_with_str(&frame);
                 let (n2, s2) = (Rc::clone(&net), Rc::clone(&sock));
-                after(JOIN_TIMEOUT_MS, move || n2.join_failed(&s2, String::new()));
-                let (n3, s3) = (Rc::clone(&net), Rc::clone(&sock));
-                let beat = every(HEARTBEAT_MS, move || n3.heartbeat(&s3));
+                let beat = every(HEARTBEAT_MS, move || n2.heartbeat(&s2, BEAT_WAIT_MS));
                 sock.heartbeat.set(beat);
             })
         };
-        ws.set_onopen(Some(on_open.as_ref().unchecked_ref()));
-        on_open.forget();
+        ws.set_onopen(Some(on_open.into_js_value().unchecked_ref()));
 
         let on_message = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
@@ -286,22 +356,19 @@ impl<H: Host> Wire<H> {
                 }
             })
         };
-        ws.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
-        on_message.forget();
+        ws.set_onmessage(Some(on_message.into_js_value().unchecked_ref()));
 
         let on_close = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
             Closure::<dyn FnMut(CloseEvent)>::new(move |_| net.lost(&sock))
         };
-        ws.set_onclose(Some(on_close.as_ref().unchecked_ref()));
-        on_close.forget();
+        ws.set_onclose(Some(on_close.into_js_value().unchecked_ref()));
 
         let on_error = {
             let (net, sock) = (Rc::clone(self), Rc::clone(&sock));
             Closure::<dyn FnMut(Event)>::new(move |_| net.lost(&sock))
         };
-        ws.set_onerror(Some(on_error.as_ref().unchecked_ref()));
-        on_error.forget();
+        ws.set_onerror(Some(on_error.into_js_value().unchecked_ref()));
     }
 
     /// Esta entrada ainda é a de agora e ainda não acabou?
@@ -314,11 +381,16 @@ impl<H: Host> Wire<H> {
             return;
         }
         match read_frame(text, self.host.session().combat()) {
-            Frame::Reply { ok: true, r, .. } if r.as_deref() == Some(&*join_ref.to_string()) => {
+            Frame::Reply { ok: true, r, .. }
+                if sock.phase.get() == Phase::Joining
+                    && r.as_deref() == Some(&*join_ref.to_string()) =>
+            {
+                // o prazo da entrada acaba aqui
+                sock.phase.set(Phase::Accepted);
                 // a plataforma pode recusar logo depois do `ok` (a política, a partição): espera a janela
                 let (net, sock) = (Rc::clone(self), Rc::clone(sock));
                 after(JOIN_GRACE_MS, move || {
-                    if net.alive(&sock) && sock.phase.get() == Phase::Joining {
+                    if net.alive(&sock) && sock.phase.get() == Phase::Accepted {
                         sock.phase.set(Phase::Joined);
                         net.dispatch(Input::Joined);
                     }
@@ -326,62 +398,58 @@ impl<H: Host> Wire<H> {
             }
             Frame::Reply {
                 ok: false, reason, ..
-            } => self.join_failed(sock, reason),
+            } => self.refused(sock, reason),
             Frame::Reply { .. } | Frame::Other => {}
-            Frame::Beat => sock.beat_pending.set(false),
+            Frame::Beat => {
+                sock.beat.set(None);
+                self.dispatch(Input::Beat);
+            }
             Frame::Broadcast { event, payload } => {
                 if !Rc::clone(&self.host).heard(&event, &payload) && event == "lote" {
                     self.dispatch(Input::Lote);
                 }
             }
-            Frame::SystemError(why) => {
-                if sock.phase.get() == Phase::Joined {
-                    self.lost(sock);
-                } else {
-                    self.join_failed(sock, why);
-                }
-            }
+            Frame::SystemError(why) => self.refused(sock, why),
             Frame::Closed => self.lost(sock),
         }
     }
 
-    /// A entrada não deu certo (a plataforma recusou, o tempo acabou): a regra decide se tenta de novo.
-    fn join_failed(self: &Rc<Self>, sock: &Rc<Sock>, why: String) {
-        if self.alive(sock) && sock.phase.get() == Phase::Joining {
-            sock.phase.set(Phase::Dead);
-            let _ = sock.ws.close();
-            self.dispatch(Input::Failed(why));
-        }
+    /// O servidor recusou a entrada, ou derrubou a que estava de pé: a regra decide se tenta de novo.
+    fn refused(self: &Rc<Self>, sock: &Rc<Sock>, why: String) {
+        self.end(sock, Input::Refused(why));
     }
 
-    /// O canal caiu: com a entrada de pé, a regra reconecta; sem ela, é uma entrada que falhou.
+    /// A rede: o socket não abriu, passou do prazo ou caiu.
     fn lost(self: &Rc<Self>, sock: &Rc<Sock>) {
-        if !self.alive(sock) {
-            return;
-        }
-        let was = sock.phase.get();
-        sock.phase.set(Phase::Dead);
-        if let Some(id) = sock.heartbeat.take() {
-            clear(id);
-        }
-        let _ = sock.ws.close();
-        self.dispatch(if was == Phase::Joined {
-            Input::Lost
-        } else {
-            Input::Failed(String::new())
-        });
+        self.end(sock, Input::Lost);
     }
 
-    /// O sinal de vida: sem resposta ao anterior, o canal caiu; com o token renovado, o canal o recebe.
-    fn heartbeat(self: &Rc<Self>, sock: &Rc<Sock>) {
+    /// Esta entrada acabou, uma vez só, e a regra sabe por quê.
+    fn end(self: &Rc<Self>, sock: &Rc<Sock>, why: Input) {
+        if self.alive(sock) {
+            self.close_socket();
+            self.dispatch(why);
+        }
+    }
+
+    /// O sinal de vida: sem resposta em `wait` milissegundos, a regra decide se o canal caiu; com o token renovado, o canal o recebe.
+    fn heartbeat(self: &Rc<Self>, sock: &Rc<Sock>, wait: u32) {
         if !self.alive(sock) {
             return;
         }
-        if sock.beat_pending.replace(true) {
-            self.lost(sock);
-            return;
-        }
-        let _ = sock.ws.send_with_str(&heartbeat_frame(self.next_ref()));
+        let n = self.next_ref();
+        sock.beat.set(Some(n));
+        let _ = sock.ws.send_with_str(&heartbeat_frame(n));
+        let (net, late, sent) = (Rc::clone(self), Rc::clone(sock), now_ms());
+        after(wait, move || {
+            if late.beat.get() == Some(n) && net.alive(&late) {
+                let waited = u32::try_from(now_ms() - sent).unwrap_or(u32::MAX);
+                net.dispatch(Input::Mute { wait, waited });
+                if net.link.borrow().state() != State::Live {
+                    net.close_socket();
+                }
+            }
+        });
         let (net, sock) = (Rc::clone(self), Rc::clone(sock));
         spawn_local(async move {
             if let Ok(token) = net.host.session().token().await

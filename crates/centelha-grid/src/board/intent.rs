@@ -404,7 +404,7 @@ pub enum EventKind {
         more: TickMore,
     },
     /// `completada`: a peça fez já, sem o Tick andar, o que tinha por fazer. A ordem dela acaba, e a ação em curso conta
-    /// como feita ([`Clock::finish`]). Vêm depois os `esbarrou`. É do Mestre: o jogador só recebe a vista nova.
+    /// como feita (`Clock::finish`). Vêm depois os `esbarrou`. É do Mestre: o jogador só recebe a vista nova.
     Completed {
         /// A peça.
         piece: u32,
@@ -2413,9 +2413,9 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
 /// Completa já o que a peça tem por fazer (só o Mestre). As outras ficam paradas, e o Tick não muda.
 ///
 /// - A ordem de movimento anda inteira de uma vez ([`resolve_whole`]), com os muros, as portas, o chão e as peças de
-///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo de um Tick,
-///   e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
-/// - A ação em curso conta como feita, e a peça fica livre no Tick de agora ([`Clock::finish`]).
+///   agora. A que mira uma peça vai até ela uma vez; a de jogador que mira quem o grupo não vê dá só o passo que a
+///   fase dela tem neste Tick, e acaba, como no fechamento: ir até lá contaria onde a escondida está. Quem não anda (o passo 0) fica onde está. A ordem acaba.
+/// - A ação em curso conta como feita, e a peça fica livre no Tick de agora (`Clock::finish`).
 /// - A porta, a da ação ou a da ordem de usar, muda já ([`used`]).
 ///
 /// A ordem de parar não é o que completar, e fica: ela acaba com o Tick, como sempre.
@@ -2442,6 +2442,7 @@ fn complete(
             let order = paced(board, piece, o);
             let unseen = |t| is_player(board, piece) && before(&BTreeSet::from([t])).is_empty();
             if target(o).is_some_and(unseen) {
+                let order = in_phase(board, piece, &order);
                 resolve_tick_full(&bodies, &BTreeMap::from([(piece, order)]), field)
             } else {
                 resolve_whole(&bodies, (piece, &order), field).ok_or(Refusal::TooLong)?
@@ -2535,8 +2536,9 @@ fn apply_completed(
     let (true, Some(marks), Some(doors)) = (fits, marks, doors) else {
         return false;
     };
-    board.clock.finish(piece);
-    // a ação na porta da ordem de usar começa e acaba já, e deixa no tempo da peça o que deixaria nos Ticks dela
+    board.clock.finish(piece, true);
+    // a ação na porta da ordem de usar começa e acaba já, e deixa no tempo da peça o que deixaria nos Ticks dela. A dívida
+    // que ainda há é de uma ação que já tinha acabado, e fica
     if let Some(&Order::Use { wall, what, .. }) = order
         && used.iter().any(|u| u.1 == wall)
         && !is_done(&board.doors, wall, what)
@@ -2547,7 +2549,7 @@ fn apply_completed(
         };
         let silent = board.doors.unknown(map, wall);
         board.clock.start(piece, action, silent);
-        board.clock.finish(piece);
+        board.clock.finish(piece, false);
     }
     if order.is_some() {
         board.orders.remove(piece);
@@ -3176,7 +3178,7 @@ pub fn replay(base: &Board, map: &Map, log: &[Event]) -> Result<Board, ApplyErro
     Ok(b)
 }
 
-/// Quantos eventos um desfazer tira de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
+/// Quantos eventos um desfazer tira, ou um refazer devolve, de uma vez, no máximo: um fechamento do Tick inteiro sempre cabe.
 const UNDO_EVENTS_MAX: usize = CLOSE_EVENTS_MAX;
 
 /// `next` é o começo da ação na porta que vem com a ordem de parar `stop`, da mesma peça, na mesma intenção.
@@ -3306,8 +3308,9 @@ fn extend(
 
 /// O Mestre refaz o evento `seq`, que tem de ser o último desfeito, enquanto nada novo aconteceu depois. `base` e `log` são
 /// os do [`undo`]. Volta também, dos desfeitos que vêm em seguida, o que é da mesma intenção: os `esbarrou` do fechamento do
-/// Tick, a ação da porta que a ordem de parar começou, e o esconder da peça posta já escondida. Devolve um `restaurado` por evento, do mais velho ao mais novo, e o
-/// estado refeito. Puro.
+/// Tick, a ação da porta que a ordem de parar começou, e o esconder da peça posta já escondida. Os `esbarrou` que passam do
+/// teto de um pedido voltam no seguinte. Devolve um `restaurado` por evento, do mais velho ao mais novo, e o estado refeito.
+/// Puro.
 ///
 /// Se o que se podia refazer pode estar no `base` ou antes, dá [`Refusal::OlderBase`]; com um evento comum depois dele, não há
 /// o que procurar mais atrás.
@@ -3340,7 +3343,7 @@ pub fn restore(
     let first = at(seq).ok_or(Refusal::BadHistory)?;
     let rest = undone.iter().rev().skip(1);
     let rest = rest.take_while(|&&n| at(n).is_some_and(|e| goes_with(first, e)));
-    let back = std::iter::once(&seq).chain(rest);
+    let back = std::iter::once(&seq).chain(rest).take(UNDO_EVENTS_MAX);
     let kinds = back.map(|&seq| EventKind::Restored { seq });
     extend(base, map, log, kinds)
 }

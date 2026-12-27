@@ -3141,6 +3141,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .area-mesa .btn.ok { border-color: var(--ok); color: var(--ok); }
 .area-mesa .btn.ok:hover { background: var(--ok); color: #fff; }
 .area-mesa .btn[disabled] { opacity: .45; pointer-events: none; }
+#mesa-refazer[aria-disabled="true"] { opacity: .45; cursor: default; }
 .area-mesa .btn-fant { background: none; border: none; color: var(--ink-soft); cursor: pointer; padding: .1rem .3rem; font-size: var(--fs-micro); opacity: .6; transition: opacity .15s, color .15s; }
 .area-mesa .btn-fant:hover { opacity: 1; color: var(--ink); }
 .area-mesa .btn-fant.perigo:hover { color: var(--perigo); }
@@ -3668,6 +3669,8 @@ article.wide:has(.grid-jogo) { max-width: none; }
 @media (pointer: coarse) {
   .grid-jogo { height: calc(100dvh - 9rem); }
   .grid-jogo .grid-tela { touch-action: pan-y; }
+  /* no modo livre, o dedo leva a peça para qualquer lado */
+  .grid-jogo [data-livre] .grid-tela { touch-action: none; }
 }
 .grid-topo .grid-barra .btn { padding-block: .2rem; }
 .grid-jogo .grid-palco { flex: 1 1 auto; height: auto; min-height: 14rem; margin: 0; }
@@ -3733,8 +3736,28 @@ details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-anotacao-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
 .mesa-anotacao-pe .btn { padding-block: .2rem; }
 #mesa-anotacao-letras[data-ok="0"] { color: var(--perigo); font-weight: 600; }
+/* o painel de pôr uma peça, e a linha que fica no lugar dele com o clique armado */
+.mesa-por { flex: 1 0 100%; display: grid; gap: .5rem; max-width: 46rem; padding: .5rem .7rem; font-size: .85rem; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.mesa-por[hidden], .mesa-por [hidden], .mesa-por-linha[hidden] { display: none; }
+.mesa-por-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; }
+.mesa-por-lista { display: grid; gap: .3rem; }
+.mesa-por :is(input:not([type=checkbox], [type=radio]), select) { max-width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: .2rem .4rem; }
+.mesa-por input[type=number] { width: 4.5rem; }
+#mesa-por-alcance { width: 7rem; }
+#mesa-por-achadas { width: 100%; }
+.mesa-peca[hidden] { display: none; }
+.mesa-peca dl { display: grid; grid-template-columns: max-content 1fr; gap: .2rem .9rem; margin: 0 0 .6rem; font-size: .9rem; }
+.mesa-peca dt { font-weight: 600; }
+.mesa-peca dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.mesa-por-linha { flex: 1 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin: 0; font-size: .85rem; overflow-wrap: anywhere; }
 /* A mesa está respondendo (tarefa 146), a ajuda e a legenda das cores do desenho (as do shader dos muros). */
 .grid-palco[data-esperando] .grid-tela { cursor: progress; }
+/* O modo livre do Mestre: o botão, a borda do tabuleiro e o selo por cima dele, que não o tira do lugar. O selo vazio fica
+   na página, para o leitor de tela dizer quando ele se enche. */
+.mesa-livre[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.grid-palco[data-livre] { outline: 3px solid var(--gold); }
+.mesa-livre-selo { position: absolute; bottom: .5rem; left: 50%; transform: translateX(-50%); z-index: 1; box-sizing: border-box; width: max-content; max-width: calc(100% - 1rem); margin: 0; padding: .2rem .7rem; border: 1px solid rgba(240, 190, 90, .85); border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .85rem; pointer-events: none; }
+.mesa-livre-selo:empty { opacity: 0; }
 .mesa-ajuda { font-size: .9rem; }
 /* a resposta da mesa ao gesto do jogador: a linha existe sempre, para o tabuleiro não pular */
 /* A altura de uma linha e a da barra com botões ficam reservadas: a fala e os botões aparecem sem empurrar o tabuleiro. */

@@ -133,15 +133,47 @@ pub mod ids {
         pub const ERROR: &str = "mesa-erro";
         /// A peça escolhida, em texto.
         pub const SELECTED: &str = "mesa-escolhida";
-        /// Os botões do Mestre: pôr (com o lado, o dono e "já escondida"), tirar, reposicionar, revelar a porta,
+        /// Os botões do Mestre: pôr (que abre o painel), tirar, reposicionar, revelar a porta,
         /// esconder (com a marca) e mostrar, aliar e desaliar, a iniciativa (com a lista das peças fora da luta), fechar o Tick e
         /// desfazer.
         pub const PLACE: &str = "mesa-por";
         pub const PLACE_SIDE: &str = "mesa-por-lado";
         pub const PLACE_OWNER: &str = "mesa-por-dono";
         pub const PLACE_HIDDEN: &str = "mesa-por-escondida";
+        /// O painel de pôr uma peça: de onde ela vem, na ordem da criatura, da ficha e da improvisada (a escolha e os campos
+        /// de cada uma), o nome que só o Mestre vê, o alcance que só aparece quando o servidor o pede, pôr várias, o botão que
+        /// arma o clique e o recado. Com o clique armado o painel se recolhe na linha, com o botão de desistir.
+        pub const PLACE_PANEL: &str = "mesa-por-painel";
+        pub const PLACE_FROM: [&str; 3] = [
+            "mesa-por-de-criatura",
+            "mesa-por-de-ficha",
+            "mesa-por-de-improvisada",
+        ];
+        pub const PLACE_PART: [&str; 3] = [
+            "mesa-por-criatura",
+            "mesa-por-ficha",
+            "mesa-por-improvisada",
+        ];
+        pub const PLACE_SEARCH: &str = "mesa-por-procurar";
+        pub const PLACE_FOUND: &str = "mesa-por-achadas";
+        pub const PLACE_SHEET: &str = "mesa-por-fichas";
+        pub const PLACE_WITS: &str = "mesa-por-raciocinio";
+        pub const PLACE_ALERTNESS: &str = "mesa-por-prontidao";
+        pub const PLACE_DEXTERITY: &str = "mesa-por-destreza";
+        pub const PLACE_NAME: &str = "mesa-por-nome";
+        pub const PLACE_REACH_ROW: &str = "mesa-por-alcance-linha";
+        pub const PLACE_REACH: &str = "mesa-por-alcance";
+        pub const PLACE_MANY: &str = "mesa-por-varias";
+        pub const PLACE_ARM: &str = "mesa-por-armar";
+        pub const PLACE_SAID: &str = "mesa-por-recado";
+        pub const PLACE_LINE: &str = "mesa-por-linha";
+        pub const PLACE_LINE_TEXT: &str = "mesa-por-linha-texto";
+        pub const PLACE_STOP: &str = "mesa-por-desistir";
         pub const REMOVE: &str = "mesa-tirar";
         pub const REPOSITION: &str = "mesa-reposicionar";
+        /// O modo livre: o botão que o liga, e o selo por cima do tabuleiro.
+        pub const FREE_MODE: &str = "mesa-livre";
+        pub const FREE_NOTE: &str = "mesa-livre-selo";
         pub const REVEAL: &str = "mesa-revelar";
         pub const HIDE: &str = "mesa-esconder";
         pub const MARK: &str = "mesa-marca";
@@ -149,14 +181,25 @@ pub mod ids {
         /// Aliar o NPC (com as intenções à vista do grupo ou não) e desaliar.
         pub const ALLY: &str = "mesa-aliar";
         pub const ALLY_INTENTS: &str = "mesa-aliar-intencoes";
+        /// O que o grupo passa a saber da aliada com as intenções à mostra.
+        pub const ALLY_TELLS: &str = "mesa-aliar-aviso";
         pub const UNALLY: &str = "mesa-desaliar";
+        /// O quadro da peça escolhida, debaixo do tabuleiro: ele, as linhas dele, e o aviso de que não se leu.
+        pub const OWN_PANEL: &str = "mesa-peca";
+        pub const OWN_LIST: &str = "mesa-peca-linhas";
+        pub const OWN_FAILED: &str = "mesa-peca-falhou";
         pub const INITIATIVE: &str = "mesa-iniciativa";
+        /// Rola pelas fichas quem ainda está em branco.
+        pub const INITIATIVE_ROLL: &str = "mesa-iniciativa-rolar";
         pub const INITIATIVE_LIST: &str = "mesa-iniciativa-lista";
         pub const TICK: &str = "mesa-tick";
         pub const TICK_N: &str = "mesa-tick-n";
         pub const UNDO: &str = "mesa-desfazer";
         /// O que o Desfazer faria agora: o evento que ele desfaz, ou a recusa.
         pub const UNDO_PREVIEW: &str = "mesa-desfazer-previa";
+        pub const REDO: &str = "mesa-refazer";
+        /// O que o Refazer traria de volta agora, ou a recusa.
+        pub const REDO_PREVIEW: &str = "mesa-refazer-previa";
         /// O registro: os eventos e as recusas, a mais nova no fim.
         pub const LOG: &str = "mesa-registro";
         /// A fita do tempo, do relógio do `Board`.
@@ -200,6 +243,8 @@ pub mod ids {
         pub const ACT_STATE: &str = "mesa-acao-peca";
         pub const ACT_FORM: &str = "mesa-acao-declarar";
         pub const ACT_WHAT: &str = "mesa-acao-qual";
+        /// Os ataques da peça escolhida, na lista de ações.
+        pub const ACT_OWN: &str = "mesa-acao-propria";
         pub const ACT_TYPED: &str = "mesa-acao-digitada";
         pub const ACT_WINDUP: &str = "mesa-acao-preparo";
         pub const ACT_BLOWS: &str = "mesa-acao-golpes";

@@ -90,7 +90,9 @@ Antes de publicar uma função de antes, conte (só leitura). Tem de dar zero:
 select count(*) as restaurados from public.grid_evento where evento->>'tipo' = 'restaurado'
 ```
 
-A ordem para ligar: a migração, a página que lê o `restaurado`, a função e, por último, o botão. Enquanto o botão não existe, a volta segue aberta.
+A ordem para ligar: a migração, a página que lê o `restaurado`, a função e, por último, o botão. Sem o botão, quem é Mestre ainda pode mandar o pedido à mão: publicada a função, a volta não está garantida.
+
+Para voltar a uma função de antes, conte os `restaurado` logo antes e logo depois da troca. Se a segunda contagem não der zero, alguém refez no meio: republique a nova.
 
 ## Antes de implantar: `MESA_ORIGENS`
 

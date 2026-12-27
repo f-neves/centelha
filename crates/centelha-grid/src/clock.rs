@@ -1190,15 +1190,18 @@ impl Clock {
         }
     }
 
-    /// A ação da peça acaba já, como feita, e a peça fica livre: a dívida some com ela, e a Defesa que ela deixaria no fim
-    /// ([`Clock::advance`]) vale até a próxima ação. A Recuperação de uma queda fica. Sem ação em curso, nada muda.
-    pub(crate) fn finish(&mut self, piece: u32) {
+    /// A ação da peça acaba já, como feita: a Defesa que ela deixaria no fim ([`Clock::advance`]) vale até a próxima ação.
+    /// Com `clears`, a dívida some com ela; sem, fica, porque é de uma ação anterior. A Recuperação de uma queda fica. Sem
+    /// ação em curso, nada muda.
+    pub(crate) fn finish(&mut self, piece: u32, clears: bool) {
         let mode = self.mode;
         if let Some(p) = self.pieces.get_mut(piece)
             && let Some(r) = p.running.take()
         {
             p.guard_carry = guard_after(r.action, mode, p.guard_carry);
-            p.debt = 0;
+            if clears {
+                p.debt = 0;
+            }
         }
     }
 

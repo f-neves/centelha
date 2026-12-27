@@ -39,9 +39,12 @@ mod act;
 mod fake;
 mod links;
 mod notes;
+mod own;
 mod people;
+pub mod place;
 mod repeat;
 mod tell;
+mod undo;
 
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
@@ -52,8 +55,10 @@ pub use act::{
 pub use fake::{FakeServer, fixture_name};
 pub use links::{Link, Row};
 pub use notes::{
-    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, read_notes, read_notices,
+    Batch, NOTE_MAX, Notebook, Notice, count_text, notice_line, omitted_note, read_notes,
+    read_notices,
 };
+pub use own::{ALLY_TELLS, Attack, Numbers, OwnPiece, Reach, Source, read_own, roll_initiative};
 pub use people::{NAME_MAX, People, Player, clean_name, player_link};
 
 /// O passo da grade em que a peça nova cai, em cm: o clique do Mestre vira um ponto redondo.
@@ -91,6 +96,8 @@ pub struct Table {
     log: Vec<Event>,
     /// Os jogadores e os nomes das peças: só para os rótulos, fora do estado.
     people: People,
+    /// As peças postas pelo painel ([`own`]): também só para a tela.
+    own: Vec<OwnPiece>,
     /// Os esbarrões do último Tick de que se perguntou ([`links`]).
     tick_bumps: RefCell<Option<links::TickBumps>>,
 }
@@ -110,6 +117,7 @@ impl Table {
             board,
             log,
             people: People::default(),
+            own: Vec::new(),
             tick_bumps: RefCell::new(None),
         })
     }
@@ -154,9 +162,14 @@ impl Table {
         self.board.allies().get(id).copied()
     }
 
-    /// O rótulo provisório da peça, com o que o Mestre precisa saber dela.
+    /// O rótulo da peça, com o que o Mestre precisa saber dela: o nome que só ele vê ou, sem ele, o que os jogadores veem.
     pub fn label(&self, id: u32) -> String {
-        let name = shown_name(self.people.name(id));
+        let own = self.own_name(id);
+        let name = if own.is_empty() {
+            shown_name(self.people.name(id))
+        } else {
+            own
+        };
         let player = match self.piece(id).map(|p| p.owner) {
             Some(Owner::Player(n)) => shown_name(self.people.player(n).unwrap_or_default()),
             _ => String::new(),
@@ -170,10 +183,14 @@ impl Table {
         label(id, &who, self.hidden(id), self.ally(id))
     }
 
-    /// O mesmo rótulo, com o Tick em que a peça entra na luta, se ela ainda não entrou. A fita usa o outro: ela já
+    /// O mesmo rótulo, com o nome que o grupo vê, se é outro, e o Tick em que a peça entra na luta, se ela ainda não entrou. A fita usa o outro: ela já
     /// mostra a entrada, e a coluna do nome é estreita.
     pub fn full_label(&self, id: u32) -> String {
         let mut t = self.label(id);
+        let (own, seen) = (self.own_name(id), shown_name(self.people.name(id)));
+        if !own.is_empty() && !seen.is_empty() && own != seen {
+            t.push_str(&format!(" · o grupo vê {seen}"));
+        }
         if let Some(tick) = self.enters_at(id) {
             t.push_str(&format!(" · entra no Tick {tick}"));
         }
@@ -200,9 +217,15 @@ impl Table {
         self.board.clock().piece(id).is_some()
     }
 
-    /// O número da peça nova: um depois do maior.
+    /// O número da peça nova: um depois do maior que o combate já teve. O da peça tirada não volta: o banco apagaria o nome,
+    /// a anotação e a aparência dela, e o desfazer a traria sem nada disso.
     pub fn next_number(&self) -> u32 {
-        self.ids().last().map_or(1, |&n| n.saturating_add(1))
+        let placed = self.log.iter().filter_map(|e| match e.kind {
+            EventKind::Placed { piece, .. } => Some(piece),
+            _ => None,
+        });
+        let last = placed.chain(self.ids().last().copied()).max();
+        last.map_or(1, |n| n.saturating_add(1))
     }
 
     /// Os eventos chegaram: entram no histórico e no estado. O `desfeito` e o `restaurado` refazem o estado pelo histórico
@@ -250,6 +273,12 @@ impl Table {
             // a peça nova começa sem nome, como no servidor
             if let EventKind::Placed { piece, .. } = e.kind {
                 self.people.forget(piece);
+                self.forget_own(piece);
+            }
+            // o servidor apaga a linha da peça cujo pôr se desfez, e a devolve no refazer: a que a tela tem com o número
+            // pode ser de outra, até a lista ser lida de novo
+            if let Some(piece) = self.placing_turned(&e.kind) {
+                self.forget_own(piece);
             }
         }
         Ok(fresh)
@@ -268,6 +297,9 @@ impl Table {
         let Some(seq) = self.last_valid() else {
             return ("Nada a desfazer.".to_owned(), false);
         };
+        if let Some(text) = self.undo_block_line() {
+            return (text, true);
+        }
         match self.preview(&self.undo_ask(seq)) {
             Err(why) => (capital(&why.to_string()), false),
             Ok(_) => (self.undo_line(seq), true),
@@ -297,17 +329,11 @@ impl Table {
                     until: Some(seq),
                 }
             }
-            _ => match self.link(seq).map(|l| l.cause) {
-                Some(done) if self.completes(done) => Intent::Undo {
-                    seq: done,
-                    until: Some(seq),
-                },
-                _ => undo_intent(seq),
-            },
+            _ => undo_intent(seq),
         }
     }
 
-    /// O evento `seq` é um `completada`: o Desfazer dele leva junto os `esbarrou` que vieram com ele.
+    /// O evento `seq` é um `completada`: os `esbarrou` que vêm com ele são dele, como os do Tick.
     fn completes(&self, seq: u64) -> bool {
         self.at(seq)
             .is_some_and(|(_, e)| matches!(e.kind, EventKind::Completed { .. }))
@@ -592,6 +618,9 @@ pub fn held(stuck: Option<&'static str>, closed: bool, busy: bool) -> Option<&'s
 /// transporte de verdade fala com a função `mesa-intencao`.
 pub trait Transport {
     fn send(&self, intent: String, id: String) -> Pending;
+    /// Pede a peça nova ([`place::Placing::request`]), com o identificador do cliente. A resposta traz os eventos, como a
+    /// de um gesto, e a peça ([`place::read_placed`]).
+    fn place(&self, request: String, id: String) -> Pending;
     /// O que o Mestre pede fora do combate. A recusa volta em frase, sem ponto final.
     fn aside(&self, what: Aside) -> Pending;
 }
@@ -609,6 +638,10 @@ pub enum Aside {
     Name(u32, String),
     /// Os jogadores da mesa ([`read_players`]: o número, o nome, e o `seq` 1 em quem ainda está nela).
     Players,
+    /// As fichas da mesa ([`place::read_sheets`]).
+    Sheets,
+    /// As peças postas pelo painel, com o nome que só o Mestre vê e os números ([`read_own`]).
+    Own,
     /// Encerra o combate (`true`), ou o reabre. Só quem o abriu, e é sempre quem está nesta tela.
     End(bool),
 }
@@ -633,7 +666,7 @@ pub fn snap(p: Point) -> Option<Point> {
     Point::new(r(p.x()), r(p.y())).ok()
 }
 
-/// A peça nova do botão Pôr: onde (o clique, na grade), o lado e o dono, e se entra escondida.
+/// A peça de teste: onde (na grade), o lado e o dono, e se entra escondida.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NewPiece {
     pub at: Point,
@@ -685,6 +718,13 @@ pub fn reposition_intent(piece: u32, to: Point) -> Intent {
     Intent::Reposition { piece, to }
 }
 
+/// O que pôr a peça em `at` manda no modo livre do Mestre: o reposicionar, na grade. Nada se ela já está ali.
+pub fn free_move(table: &Table, piece: u32, at: Point) -> Option<Intent> {
+    let to = snap(at)?;
+    let moves = table.piece(piece)?.pos != to;
+    moves.then(|| reposition_intent(piece, to))
+}
+
 pub fn close_tick_intent() -> Intent {
     Intent::CloseTick
 }
@@ -698,10 +738,10 @@ pub const OWNER_GONE: &str = "dono_invalido";
 /// O código da recusa de desfazer um evento que não é o último que vale.
 pub const NOT_LAST: &str = "nao_e_o_ultimo";
 
-/// O evento que a intenção pede para desfazer, se ela é o desfazer.
+/// O último evento que a intenção pede para desfazer, se ela é o desfazer.
 pub fn undo_target(intent: &str) -> Option<u64> {
     match wire::intent_from_json(intent) {
-        Ok(Intent::Undo { seq, .. }) => Some(seq),
+        Ok(Intent::Undo { seq, until }) => Some(until.unwrap_or(seq)),
         _ => None,
     }
 }
@@ -1374,6 +1414,7 @@ pub(crate) mod tests {
             until: Some(last),
         };
         assert_eq!(t.undo_ask(last), both);
+        assert_eq!(t.undo_next(), Some(both.clone()));
         assert!(t.undo_preview().1);
         assert_eq!(ask(&mut t, &both), 2);
         assert_eq!(t.board().orders().len(), 1);
@@ -1384,6 +1425,49 @@ pub(crate) mod tests {
         assert_eq!(ask(&mut t, &door_intent(Some(1), 1, Some(true), false)), 1);
         let last = t.last_valid().unwrap();
         assert_eq!(t.undo_ask(last), undo_intent(last));
+    }
+
+    /// A peça posta escondida é um gesto só: um pedido, uma prévia e uma linha. O Tick com esbarrão depois dela é outro.
+    #[test]
+    fn the_piece_put_hidden_leaves_in_one_gesture() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(76)).unwrap();
+        let pieces = t.ids();
+        let piece = NewPiece {
+            at: Point::new(250, 200).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: true,
+        };
+        let events = t.preview(&place_intent(9, &piece).unwrap()).unwrap();
+        assert_eq!(events.len(), 2);
+        t.take(&events).unwrap();
+        let last = t.last_valid().unwrap();
+        assert_eq!(t.undo_next(), Some(undo_intent(last)));
+        let line = |did: &str| format!("{did} o evento {last} e o de antes: a peça 9 ");
+        assert_eq!(t.undo_preview(), (line("Desfaz") + "sai do mapa.", true));
+        let undone = t.preview(&undo_intent(last)).unwrap();
+        t.take(&undone).unwrap();
+        assert_eq!(t.ids(), pieces);
+        let rows = t.rows(&undone);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, line("Desfeito") + "saiu do mapa.");
+        assert_eq!(rows[0].seqs.len(), 2);
+        let mut again = t.clone();
+        assert_eq!(
+            again.redo_preview(),
+            (line("Refaz") + "volta ao mapa.", true)
+        );
+        let back = again.preview(&again.redo_next().unwrap()).unwrap();
+        again.take(&back).unwrap();
+        let rows = again.rows(&back);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, line("Refeito") + "voltou ao mapa.");
+        assert!(again.hidden(9));
+        // só o esconder desfeito, num histórico de antes desta regra, é a linha de sempre
+        assert_eq!(
+            t.rows(&undone[..1])[0].text,
+            format!("Desfeito o evento {last}.")
+        );
     }
 
     #[test]
@@ -1623,6 +1707,42 @@ pub(crate) mod tests {
         assert!(fake.answer(&hide, &uid(7)).contains("\"escondida\""));
     }
 
+    /// O modo livre na luta: uma mudança atrás da outra, com o relógio e as outras peças como estavam. O lugar ocupado
+    /// segue recusado, e pôr a peça onde ela já está não manda nada.
+    #[test]
+    fn the_free_mode_moves_pieces_and_doors_without_the_clock() {
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let f = FakeServer::new(&map(), Mode::Pgr, &log_through(14)).unwrap();
+        let p = |x, y| Point::new(x, y).unwrap();
+        let clock = format!("{:?}", t.board().clock());
+        let others = |t: &Table| (t.piece(1).unwrap().pos, t.piece(2).unwrap().pos);
+        let still = others(&t);
+        let moves = [
+            free_move(&t, 3, p(702, 297)).unwrap(),
+            door_intent(None, 4, Some(false), false),
+            free_move(&t, 3, p(850, 420)).unwrap(),
+        ];
+        for (n, i) in moves.iter().enumerate() {
+            let raw = f.answer(&intent_text(i).unwrap(), &uid(n + 1));
+            let Ok(Reply::Events { events, hash, .. }) = read_reply(&raw) else {
+                panic!("{raw}");
+            };
+            t.take(&events).unwrap();
+            assert_eq!(t.hash_text(), hash);
+            assert_eq!(format!("{:?}", t.board().clock()), clock);
+            if n == 0 {
+                // na grade
+                assert_eq!(t.piece(3).unwrap().pos, p(700, 300));
+                assert_eq!(free_move(&t, 3, p(698, 304)), None);
+            }
+        }
+        assert_eq!(t.piece(3).unwrap().pos, p(850, 420));
+        assert_eq!(others(&t), still);
+        let onto = free_move(&t, 3, still.0).unwrap();
+        assert!(t.preview(&onto).is_err());
+        assert_eq!(free_move(&t, 99, p(100, 100)), None);
+    }
+
     /// Tirar e Reposicionar: o texto do wire (os das fixtures de intenção), e o servidor de mentira responde com o
     /// `wire::intent` do motor: o evento, o hash igual ao do `replay` e a recusa do lugar ocupado.
     #[test]
@@ -1671,7 +1791,42 @@ pub(crate) mod tests {
         t.take(&events).unwrap();
         assert_eq!(t.replayed_hash(), Some(hash));
         assert!(t.piece(3).is_none());
-        assert_eq!(t.next_number(), 3);
+        // o número da peça tirada não se repete
+        assert_eq!(t.next_number(), 4);
+    }
+
+    /// Pôr a 4 e tirar: a próxima é a 5. Desfeitos os gestos, a 4 volta, e a próxima continua sem repetir.
+    #[test]
+    fn the_number_of_a_removed_piece_is_not_given_again() {
+        let log = log_through(4);
+        let mut t = Table::open(&map(), Mode::Pgr, &log).unwrap();
+        let go = |t: &mut Table, i: &Intent| {
+            let events = t.preview(i).unwrap();
+            t.take(&events).unwrap();
+        };
+        let piece = |x| NewPiece {
+            at: Point::new(x, 650).unwrap(),
+            side: 1,
+            owner: Owner::Master,
+            hidden: false,
+        };
+        assert_eq!(t.next_number(), 4);
+        go(&mut t, &place_intent(4, &piece(700)).unwrap());
+        let put = t.last_valid().unwrap();
+        go(&mut t, &remove_intent(4));
+        let off = t.last_valid().unwrap();
+        assert!(t.piece(4).is_none());
+        assert_eq!(t.next_number(), 5);
+        go(&mut t, &place_intent(5, &piece(900)).unwrap());
+        let five = t.last_valid().unwrap();
+        go(&mut t, &undo_intent(five));
+        assert_eq!(t.next_number(), 6);
+        go(&mut t, &undo_intent(off));
+        assert!(t.piece(4).is_some() && t.piece(5).is_none());
+        assert_eq!(t.next_number(), 6);
+        go(&mut t, &undo_intent(put));
+        assert!(t.piece(4).is_none());
+        assert_eq!(t.next_number(), 6);
     }
 
     /// A peça nova do combate vazio é a 1, e a do combate com peças, a seguinte à maior.

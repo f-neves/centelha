@@ -1,6 +1,6 @@
 // O servidor de mentira da rede da mesa do Mestre (tarefa 136), para a Prova 2 de `mesa/combate/?id=` sem
 // `&fixture=`: a função `mesa-intencao` (as intenções e a anotação do Mestre), as leituras do banco (`grid_visao_atual`,
-// `grid_eventos_com_avisos`, `grid_anotacoes_do_mestre` e o mapa em `grid_mapa`) e o canal de tempo real (o WebSocket do Realtime, protocolo Phoenix), tudo em `http://127.0.0.1`, nas
+// `grid_eventos_com_avisos`, `grid_anotacoes_do_mestre`, `grid_pecas_do_mestre` e o mapa em `grid_mapa`) e o canal de tempo real (o WebSocket do Realtime, protocolo Phoenix), tudo em `http://127.0.0.1`, nas
 // rotas do servidor de contas falso (`startFakeAuth`). Nada sai da máquina e nenhuma conta é de verdade.
 //
 // O servidor não tem o motor: responde pelo roteiro das fixtures da mesa do motor (`cenario/NN-*.json`). Cada
@@ -15,7 +15,7 @@
 //
 // As falhas que a prova manda (`failNext`): `503` (o banco não respondeu), `401` (a sessão não vale), `network` (o
 // pedido nem chega) e `lost` (o servidor grava, e a resposta se perde). O canal segue um plano de entradas
-// (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`.
+// (`planJoins`): `ok`, `partition` (a plataforma sem a partição do dia) ou `unauthorized`; `ok-late` aceita 9 s depois do pedido.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
@@ -84,6 +84,70 @@ function wsRead(buf, onText, onClose, onPing) {
   }
 }
 
+/** Guarda os sockets que a página abre, para a prova os derrubar do lado de cá. */
+export const KEEP_SOCKETS = '(() => { window.p2Sockets = []; const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.p2Sockets.push(this); } }; })();';
+
+/**
+ * O que o navegador anota nas quedas: o erro de cada pedido feito sem rede e o aviso do socket que ainda abria quando a rede
+ * voltou, que o canal larga de propósito para tentar de novo na hora.
+ */
+export const OFFLINE_ERROR = /ERR_INTERNET_DISCONNECTED|WebSocket is closed before the connection is established/;
+
+/**
+ * As quedas de rede do ensaio em produção, medidas no navegador sem rede: 2 s e 10 s com o socket derrubado, e 10 s com ele
+ * de pé. Em cada uma a mesa muda no meio; com a rede de volta, o canal volta logo, sem recarregar, e a tela fica em dia.
+ * `channel`: o canal do servidor de mentira. `change(n)`: muda a mesa e devolve a conferência da tela, com o aviso apagado.
+ */
+export async function rehearseDrops({ page, channel, change, problem }) {
+  const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const wait = async (cond, ms) => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await cond()) return true; return false; };
+  const offline = (on) => page.send('Network.emulateNetworkConditions', { offline: on, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
+  const opened = () => page.eval('window.p2Sockets.length');
+  await page.eval('window.p2Same = true');
+  const told = [];
+  for (const [n, seconds, down] of [[0, 2, true], [1, 10, true], [2, 10, false]]) {
+    const name = `queda de ${seconds} s com o socket ${down ? 'derrubado' : 'de pé'}`;
+    const [joins, sockets] = [channel.joins.length, await opened()];
+    await offline(true);
+    const end = Date.now() + seconds * 1000;
+    if (down) {
+      await page.eval('window.p2Sockets.forEach((s) => s.close())');
+      if (!(await wait(() => channel.liveSockets === 0, 1500))) problem(`${name}: o canal não caiu`);
+    }
+    await sleep(500);
+    const fine = change(n);
+    await sleep(Math.max(0, end - Date.now()));
+    const tries = (await opened()) - sockets;
+    await offline(false);
+    const back = Date.now();
+    if (!(await wait(() => channel.liveSockets === 1, 6000))) problem(`${name}: o canal não voltou em 6 s depois da rede`);
+    const took = Date.now() - back;
+    if (!(await wait(fine, 5000))) problem(`${name}: a tela não ficou em dia`);
+    if (down ? channel.joins.length !== joins + 1 : channel.joins.length !== joins || tries !== 0) problem(`${name}: ${channel.joins.length - joins} entradas no canal, ${tries} tentativas sem rede`);
+    told.push(`${seconds} s ${down ? `sem socket: ${tries} tentativas, de volta em ${took} ms` : 'com socket: seguiu'}`);
+    // o canal precisa ficar de pé um pouco para a próxima queda contar do começo
+    await sleep(2500);
+  }
+  if (!(await page.eval('window.p2Same === true'))) problem('a página recarregou');
+  return told.join('; ');
+}
+
+/** Quantos `WebSocket` a página ainda segura, depois de o navegador recolher o que ninguém usa. */
+export async function heldSockets(page) {
+  const { result } = await page.send('Runtime.evaluate', { expression: 'WebSocket.prototype' });
+  let held = Infinity;
+  // a closure que se solta larga o socket, que só sai na passada seguinte
+  for (let i = 0; i < 6 && held > 1; i += 1) {
+    await page.send('HeapProfiler.collectGarbage');
+    await new Promise((ok) => setTimeout(ok, 200));
+    const { objects } = await page.send('Runtime.queryObjects', { prototypeObjectId: result.objectId });
+    const n = await page.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: 'function () { return this.length; }', returnByValue: true });
+    await page.send('Runtime.releaseObject', { objectId: objects.objectId });
+    held = n.result.value;
+  }
+  return held;
+}
+
 const installed = new WeakMap();
 // As rotas daqui respondem antes das gerais de outras provas (a da página `personagem/` responde 204 a qualquer função do
 // banco): o servidor de contas falso é um só para todas as abas.
@@ -94,6 +158,11 @@ const FIRST = { first: true };
  * o seu estado (as entradas da P2 rodam em abas ao mesmo tempo): `fakeMesa.combat(id)` devolve o controle do
  * combate `id`, que `reset` põe no passo `upto` do roteiro.
  */
+/** O pedido de pôr uma peça que dá a intenção `por` ou `por_escondida` das fixtures. Nada, nas outras. O evento que volta tem o corpo das fixtures, e não o que o servidor dá a estes números: aqui se prova o pedido, e o corpo, no pacote de prova. */
+const placingOf = (intent, nome) => (['por', 'por_escondida'].includes(intent.tipo)
+  ? { peca: intent.peca, nome, pos: intent.corpo.pos, direcao: intent.corpo.direcao, lado: intent.corpo.lado, dono: intent.corpo.dono, escondida: intent.tipo === 'por_escondida', origem: { tipo: 'improvisada', raciocinio: 3, prontidao: 2, destreza: 4 } }
+  : null);
+
 /** Um evento de um tipo que o motor da página não conhece. */
 const NEWER = (seq) => ({ v: 2, seq, tipo: 'tipo_que_ainda_nao_existe', quantos: 3 });
 
@@ -113,8 +182,13 @@ export function installFakeMesa(fakeAuth) {
     plan: [],
     sockets: new Set(),
     calls: [],
+    /** Os pedidos de pôr uma peça. */
+    placeCalls: [],
     reads: [],
     joins: [],
+    // a rede cortada: o canal cai, e nenhuma entrada chega. `tries`: quantas não chegaram
+    cut: false,
+    tries: 0,
     beats: 0,
     mute: false,
     quiet: false,
@@ -124,12 +198,22 @@ export function installFakeMesa(fakeAuth) {
     looks: new Map(),
     /** Quantas gravações do nome chegaram. */
     nameCalls: 0,
+    /** Quantas leituras das fichas chegaram, e se elas falham. */
+    sheetReads: 0,
+    sheetsDown: false,
+    /** Os nomes das contas esperam esta promessa. */
+    names: null,
     /** Os pedidos de encerrar (`true`) e reabrir, e as falhas dos próximos. */
     endCalls: [],
     endFaults: [],
     people: [],
     noteCalls: [],
     noteReads: 0,
+    /** As linhas das peças postas pelo painel, com o evento que pôs cada uma, quantas vezes se leram, e as próximas falhas. */
+    own: [],
+    ownReads: 0,
+    ownFaults: 0,
+    looksDown: false,
     noteFaults: [],
     noticesDown: false,
     frames: [],
@@ -208,6 +292,46 @@ export function installFakeMesa(fakeAuth) {
     return { status: 200, json: { ...out, avisos: down ? null : notices } };
   }, FIRST);
 
+  // pôr uma peça: a improvisada de 3, 2 e 4, no lugar de um passo do roteiro
+  fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'por_peca', ({ entry, session }) => {
+    const { m, out: bad } = find(session, entry.query.combate);
+    if (bad) return notFound(bad);
+    const { id } = entry.query;
+    const fault = m.faults.shift() ?? null;
+    m.placeCalls.push({ id, body: entry.body, token: entry.token, fault });
+    // o servidor de antes desta ação
+    if (fault === 'antiga') return { status: 400, json: { erro: 'acao_desconhecida' } };
+    if (fault === 'dono') return { status: 200, json: { recusa: 'dono_invalido', frase: 'O dono da peça não é um jogador desta mesa.' } };
+    if (m.closed) return { status: 409, json: { erro: 'combate_encerrado' } };
+    let out = m.answered.get(id);
+    if (!out) {
+      const ask = JSON.parse(entry.body);
+      const at = STEPS.findIndex((st, i) => i >= m.cursor && st.intencao && JSON.stringify(placingOf(st.intencao, ask.nome)) === entry.body);
+      if (at < 0) {
+        m.problems.push(`peça fora do roteiro: ${entry.body}`);
+        return { status: 400, json: { erro: 'por_peca_invalida', frase: 'p2: peça fora do roteiro' } };
+      }
+      m.cursor = at + 1;
+      out = { ...reply(STEPS[at]), peca: { peca: ask.peca, nome: ask.nome, origem: 'improvisada', ficha: null, criatura: null, numeros: { altura: 170, avisos: [{ codigo: 'altura_padrao' }] } } };
+      m.answered.set(id, out);
+      if (out.eventos) m.own.push({ row: out.peca, seq: out.eventos[0].seq });
+      if (apply(m, STEPS[at]) && !m.quiet) emit(m);
+    }
+    if (fault === 'lost') return { truncated: true };
+    return { status: 200, json: out };
+  }, FIRST);
+
+  // as fichas da mesa, com a Raça tirada da ficha: a de cada jogador, e uma vaga
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/personagens' && q?.select === 'id,nome,dono_id,status,vaga,raca:ficha->>raca', ({ entry, session }) => {
+    const m = session && ownedBy(session);
+    if (!m || entry.query.mesa_id !== `eq.${MESA_ID}`) return { status: 200, json: [] };
+    m.sheetReads += 1;
+    // o que não é uma lista não abre, e o navegador não escreve um erro de rede no console
+    if (m.sheetsDown) return { status: 200, json: { message: 'p2: sem as fichas' } };
+    const sheet = (i, nome, dono, vaga) => ({ id: `00000000-0000-4000-9000-${String(i).padStart(12, '0')}`, nome, dono_id: dono, status: 'aprovado', vaga, raca: 'humano' });
+    return { status: 200, json: [...m.people.map(([nome], i) => sheet(i, `Ficha de ${nome}`, account(m, i), null)), sheet(99, '', '00000000-0000-4000-8000-0000000000ff', 'Arqueiro')] };
+  }, FIRST);
+
   // a anotação do Mestre: não é intenção, não entra no histórico nem no canal
   fakeAuth.route('POST', (p, q) => p === '/functions/v1/mesa-intencao' && q?.acao === 'anotacao', ({ entry, session }) => {
     const { m, out: bad } = find(session, entry.query.combate);
@@ -258,6 +382,7 @@ export function installFakeMesa(fakeAuth) {
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_aparencias_do_mestre', ({ entry, session }) => {
     const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
     if (bad) return bad;
+    if (m.looksDown) return { status: 200, json: { message: 'p2: sem os nomes' } };
     return { status: 200, raw: pgJson([...m.looks].map(([peca, v]) => ({ peca, ...v }))), type: 'application/json' };
   }, FIRST);
   const ownedBy = (session) => [...states.values()].filter((m) => m.master && fakeAuth.sessionOf(m.master) === session).at(-1);
@@ -267,9 +392,10 @@ export function installFakeMesa(fakeAuth) {
     if (!m || JSON.parse(entry.body).p_mesa !== MESA_ID) return { status: 500, json: { code: 'P0002', message: 'mesa_inexistente' } };
     return { status: 200, json: m.people.map(([, here], i) => ({ n: i + 1, usuario: account(m, i), na_mesa: here })) };
   }, FIRST);
-  fakeAuth.route('GET', (p, q) => p === '/rest/v1/profiles' && q?.select === 'id,nome', ({ entry, session }) => {
+  fakeAuth.route('GET', (p, q) => p === '/rest/v1/profiles' && q?.select === 'id,nome', async ({ entry, session }) => {
     const m = session && ownedBy(session);
     if (!m) return { next: true };
+    if (m.names) await m.names;
     return { status: 200, json: m.people.map(([nome], i) => ({ id: account(m, i), nome })).filter((r) => entry.query.id.includes(r.id)) };
   }, FIRST);
 
@@ -278,6 +404,17 @@ export function installFakeMesa(fakeAuth) {
     if (bad) return bad;
     m.noteReads += 1;
     return { status: 200, raw: pgJson([...m.notes].map(([peca, n]) => ({ peca, texto: n.text }))), type: 'application/json' };
+  }, FIRST);
+
+  // as peças do painel; o desfazer do pôr apaga a linha
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_pecas_do_mestre', ({ entry, session }) => {
+    const { m, out: bad } = find(session, JSON.parse(entry.body).p_combate);
+    if (bad) return bad;
+    m.ownReads += 1;
+    // não é uma lista: a tela a recusa como a falha, sem o navegador escrever um erro de carregamento no console
+    if (m.ownFaults > 0) { m.ownFaults -= 1; return { status: 200, json: { message: 'p2' } }; }
+    const undone = new Set(m.log.map((t) => JSON.parse(t)).filter((e) => e.tipo === 'desfeito').map((e) => e.evento));
+    return { status: 200, raw: pgJson(m.own.filter((o) => !undone.has(o.seq)).map((o) => o.row)), type: 'application/json' };
   }, FIRST);
 
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/grid_visao_atual', ({ entry, session }) => {
@@ -318,6 +455,7 @@ export function installFakeMesa(fakeAuth) {
       if (f.event !== 'phx_join') return;
       const answer = (status, response) => wsSend(socket, JSON.stringify({ topic: f.topic, event: 'phx_reply', payload: { status, response }, ref: f.ref, join_ref: f.join_ref }));
       if (!m) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
+      if (m.cut) { m.tries += 1; socket.destroy(); return; }
       const plan = m.plan.shift() ?? 'ok';
       const token = f.payload?.access_token;
       m.joins.push({ topic: f.topic, token, plan, private: f.payload?.config?.private === true });
@@ -335,14 +473,20 @@ export function installFakeMesa(fakeAuth) {
       if (plan === 'unauthorized' || !fakeAuth.sessionOf(token)) return answer('error', { reason: `Unauthorized: You do not have permissions to read from this Channel topic: ${f.topic}` });
       mine = m;
       m.sockets.add(socket);
-      socket.joined = true;
-      answer('ok', { postgres_changes: [] });
+      const accept = () => { if (socket.destroyed) return; socket.joined = true; answer('ok', { postgres_changes: [] }); };
+      if (plan === 'ok-late') setTimeout(accept, 9000);
+      else accept();
     };
     socket.on('data', (d) => { buf = wsRead(Buffer.concat([buf, d]), text, () => socket.end(), (p) => socket.write(Buffer.concat([Buffer.from([0x8a, p.length]), p]))); });
     const gone2 = () => { if (mine) mine.sockets.delete(socket); };
     socket.on('close', gone2);
     socket.on('error', gone2);
   });
+
+  const cut = (m, on) => {
+    m.cut = on;
+    if (on) { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); }
+  };
 
   const control = {
     /** Só o canal do combate `id`, para a página do jogador (as respostas do banco são de quem chama). */
@@ -353,6 +497,8 @@ export function installFakeMesa(fakeAuth) {
         get joins() { return m.joins; },
         get liveSockets() { return [...m.sockets].filter((x) => x.joined).length; },
         planJoins: (...kinds) => m.plan.push(...kinds),
+        cut: (on) => cut(m, on),
+        get tries() { return m.tries; },
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         send: (event, payload) => { const frame = JSON.stringify({ topic: topicOf(id), event: 'broadcast', payload: { type: 'broadcast', event, payload }, ref: null }); for (const sock of m.sockets) if (sock.joined) wsSend(sock, frame); },
       };
@@ -372,6 +518,18 @@ export function installFakeMesa(fakeAuth) {
         get seq() { return m.log.length; },
         get hash() { return m.hash; },
         get calls() { return m.calls; },
+        get placeCalls() { return m.placeCalls; },
+        get ownReads() { return m.ownReads; },
+        /** As próximas `n` leituras das peças falham. */
+        failOwn: (n) => { m.ownFaults = n; },
+        /** A leitura dos nomes que o grupo vê falha, até desligar. */
+        looksDown: (on) => { m.looksDown = on; },
+        get sheetReads() { return m.sheetReads; },
+        /** A leitura das fichas falha, até desligar. */
+        sheetsDown: (on) => { m.sheetsDown = on; },
+        /** Segura os nomes das contas, e com eles a lista de jogadores da tela; as fichas vêm. */
+        holdNames: () => { m.names = new Promise((ok) => { m.giveNames = ok; }); },
+        releaseNames: () => { m.giveNames?.(); m.names = null; },
         get reads() { return m.reads; },
         get joins() { return m.joins; },
         get beats() { return m.beats; },
@@ -409,6 +567,9 @@ export function installFakeMesa(fakeAuth) {
         close: (closed, { quiet = false } = {}) => { m.closed = closed; if (quiet) m.closings = (m.closings ?? 0) + 1; else sayClosed(m); },
         /** Com `on`, o que entra no histórico não avisa o canal (o que o Mestre faz longe da vista dos jogadores). */
         quiet: (on) => { m.quiet = on; },
+        /** Corta a rede do canal, ou a devolve. */
+        cut: (on) => cut(m, on),
+        get tries() { return m.tries; },
         /** O servidor derruba os sockets do canal. */
         dropSockets: () => { for (const sock of m.sockets) sock.destroy(); m.sockets.clear(); },
         /** O roteiro segue do passo `n`. */
