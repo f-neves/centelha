@@ -37,6 +37,7 @@ mod act;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
 mod links;
+mod menu;
 mod notes;
 mod own;
 mod people;
