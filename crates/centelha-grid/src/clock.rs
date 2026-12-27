@@ -427,6 +427,7 @@ pub enum ClockEvent {
     /// L9: a peça caiu, e a mesa dá os Ticks de Recuperação da queda (`fall::recovery_ticks`). Com
     /// Recuperação, a ação em curso é interrompida (a mesma altura que dá Recuperação interrompe, `fall::interrupts`)
     /// e a Recuperação da queda começa no Tick de agora, o seguinte ao pouso. Sem Recuperação, nada muda.
+    /// Duas quedas não somam: vale a Recuperação que acaba mais tarde (regra do autor, 26/12/2026).
     Fall {
         /// A peça.
         piece: u32,
@@ -1139,7 +1140,8 @@ impl Clock {
                     {
                         p.running = None;
                     }
-                    p.fall_until = Some(tick.saturating_add(rest));
+                    // `None` é menor que qualquer Tick
+                    p.fall_until = p.fall_until.max(Some(tick.saturating_add(rest)));
                 }
                 Ok(())
             }

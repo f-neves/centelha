@@ -292,6 +292,46 @@ fn before_the_first_action_only_the_area_dodge() {
     assert_eq!(phases(&mut f, 4), vec![FallRest, FallRest, Debt, Idle]);
 }
 
+/// Duas quedas não somam: vale a Recuperação que acaba mais tarde, seja qual for a primeira, no mesmo Tick ou com a segunda
+/// ainda na Recuperação da primeira. A sem Recuperação não apaga a que há.
+#[test]
+fn two_falls_keep_the_later_end() {
+    // os Ticks de cada queda, quantos passam entre as duas, e quantos a peça fica ao todo
+    for (first, between, second, all) in [
+        (3, 0, 1, 3),
+        (1, 0, 3, 3),
+        (3, 0, 3, 3),
+        (3, 0, 0, 3),
+        (3, 2, 3, 5),
+        (3, 2, 1, 3),
+        (4, 1, 1, 4),
+        (3, 2, 0, 3),
+        // a primeira já acabou
+        (1, 2, 2, 4),
+    ] {
+        let mut c = Clock::new(Mode::Pgr);
+        c.join(1);
+        ok(
+            &mut c,
+            ClockEvent::Fall {
+                piece: 1,
+                rest: first,
+            },
+        );
+        let mut seen = phases(&mut c, between);
+        ok(
+            &mut c,
+            ClockEvent::Fall {
+                piece: 1,
+                rest: second,
+            },
+        );
+        seen.extend(phases(&mut c, 8));
+        let last = seen.iter().rposition(|&f| f == FallRest);
+        assert_eq!(last, Some(all - 1), "{first} {between} {second}");
+    }
+}
+
 /// Na dívida e na Recuperação, a ordem de andar só anda os centímetros pagos naquele Tick.
 #[test]
 fn the_paid_move_walks() {

@@ -11,7 +11,7 @@ use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::ground::Support;
 use centelha_grid::map::Map;
 use centelha_grid::tick::Order;
-use centelha_grid::timing::Timing;
+use centelha_grid::timing::{Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
 use proptest::prelude::*;
 
@@ -775,6 +775,52 @@ fn hides_the_new(w: &World, it: &Intent) -> bool {
         .pop();
     let put = w.log.iter().find(|e| Some(e.seq) == last).map(|e| &e.kind);
     matches!((put, it), (Some(EventKind::Placed { piece, .. }), Intent::Hide { piece: who, mark: false }) if piece == who)
+}
+
+/// Desfazer a segunda queda devolve a Recuperação da primeira, e o refazer traz a segunda de volta.
+#[test]
+fn undoing_the_second_fall_brings_the_first_back() {
+    let m = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
+    for (first, second, all) in [(3, 1, 3), (1, 3, 3), (3, 0, 3)] {
+        let mut w = World::new(Board::new(&m, Mode::Pgr), &m);
+        let body = piece(300, 450, Owner::Player(7));
+        let rolls = vec![(1, 12, 6)];
+        for it in [
+            Intent::Place { piece: 1, body },
+            Intent::Initiative { rolls },
+            Intent::Fall {
+                piece: 1,
+                rest: first,
+            },
+        ] {
+            assert!(w.act(&m, Role::Master, &it, false), "{it:?}");
+        }
+        let left = |b: &Board| {
+            let mut b = b.clone();
+            let mut n = 0;
+            while b.clock().phase(1) == Some(TimingPhase::FallRest) {
+                let events = validate(&b, &m, Role::Master, &Intent::CloseTick);
+                for e in &events.unwrap_or_else(|why| bad(&format!("{why}"))) {
+                    apply(&mut b, &m, e).unwrap_or_else(|why| bad(&format!("{why}")));
+                }
+                n += 1;
+            }
+            n
+        };
+        let one = w.board.clone();
+        assert_eq!(left(&one), first);
+        let fall = Intent::Fall {
+            piece: 1,
+            rest: second,
+        };
+        assert!(w.act(&m, Role::Master, &fall, false));
+        let two = w.board.clone();
+        assert_eq!(left(&two), all, "{first} {second}");
+        assert_eq!(w.turn(&m, true), Some(false));
+        assert_eq!(w.board.clock(), one.clock());
+        assert_eq!(w.turn(&m, false), Some(false));
+        assert_eq!(w.board.clock(), two.clock());
+    }
 }
 
 proptest! {
