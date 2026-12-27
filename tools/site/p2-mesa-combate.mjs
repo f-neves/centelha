@@ -49,6 +49,7 @@
 //   porta destacada
 //                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique;
 //   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
+//   gaveta          a da tela cheia, com os painéis da página: ver a `checkDrawer` do `p2-tela-cheia.mjs`;
 //   rede gestos     os de encerrar e reabrir, no pacote publicado: encerrado, o gesto não sai, e o retorno diz isso;
 //   modo livre      na luta, do passo 14: ligado, arrastar a peça a põe noutro lugar, uma vez atrás da outra, sem girar a
 //                   câmera e sem mexer no Tick; a porta abre pelo Mestre com a peça escolhida longe; o lugar ocupado é
@@ -157,7 +158,7 @@ import { KEEP_SOCKETS, OFFLINE_ERROR, heldSockets, installFakeMesa, rehearseDrop
 import { HOW, MASTER_STATE as STATE, masterGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
-import { checkFullScreen } from './p2-tela-cheia.mjs';
+import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, installFakePetitions } from './p2-outra-coisa.mjs';
 
@@ -181,7 +182,7 @@ import { MASTER_PETITIONS, checkMasterAsks, installFakePetitions } from './p2-ou
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'menu', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -1055,6 +1056,19 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const piece = (await ev(page, STATE)).pecas[0].id;
     return checkFullScreen({ page, kit: masterGestures({ problem }), canvas: 'mesa-tela', piece, need: ['#mesa-tick', '#mesa-desfazer', '#mesa-refazer'], name: 'mestre', problem });
+  }
+  if (viewer === 'gaveta') {
+    const page = await openStep(16);
+    if (!page) return '';
+    const piece = (await ev(page, STATE)).pecas[0].id;
+    // o formulário meio preenchido: abrir e fechar não o mexe
+    const fill = async (read) => {
+      if (!read) await ev(page, "(() => { for (const [id, v] of [['mesa-acao-qual', 'outra'], ['mesa-acao-preparo', '3'], ['mesa-acao-golpes', '2']]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); } })()");
+      // a prévia chega um pouco depois da última tecla, e muda a altura do painel
+      if (!(await until(page, "document.getElementById('mesa-acao-previa').textContent !== ''", 5000))) problem('a prévia da ação não chegou');
+      return ev(page, "['mesa-acao-qual', 'mesa-acao-preparo', 'mesa-acao-golpes', 'mesa-acao-recuperacao'].map((id) => document.getElementById(id).value)");
+    };
+    return checkDrawer({ page, kit: masterGestures({ problem }), canvas: 'mesa-tela', piece, name: 'mestre', problem, label: 'Painel · 2 livres', reach: ['#mesa-livres button', '#mesa-acao-qual'], fill });
   }
   if (viewer === 'gestos') {
     const page = await openStep(4);

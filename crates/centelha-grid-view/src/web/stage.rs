@@ -14,6 +14,7 @@ use web_sys::{
 
 use centelha_grid::Point;
 
+use super::drawer;
 use super::gl::Renderer;
 use super::{Config, Drag, MAX_PIXELS, bitmap, by_id, config, context, fetch_blob, show_error};
 use crate::board::{self, Board, Route};
@@ -200,6 +201,8 @@ pub(super) struct Stage {
     /// O número da peça de cada índice da cena.
     pub(super) ids: Vec<u32>,
     cam: Camera,
+    /// Com a gaveta aberta, a câmera de antes e a que trouxe a peça escolhida para o que sobrou do tabuleiro.
+    lent: Option<(Camera, Camera)>,
     pub(super) arts: Vec<ArtSrc>,
     r: Option<Renderer>,
     art_bmp: Vec<Option<ImageBitmap>>,
@@ -337,6 +340,7 @@ impl Stage {
             dirty_inst: true,
             drag: None,
             taken: None,
+            lent: None,
             css: (0.0, 0.0),
             size: (0, 0),
             resize: true,
@@ -430,6 +434,29 @@ impl Stage {
         }
         self.cam.aspect = w as f32 / h as f32;
         self.resize = false;
+        self.lend();
+    }
+
+    /// A gaveta abriu ou fechou, ou a janela mudou com ela aberta. Se a peça escolhida ficou fora do tabuleiro menor, a câmera
+    /// anda até ela aparecer, e volta quando a gaveta fecha, a não ser que a pessoa a tenha mexido.
+    fn lend(&mut self) {
+        let aspect = self.cam.aspect;
+        if let Some((before, after)) = self.lent.take()
+            && self.cam == (Camera { aspect, ..after })
+        {
+            self.cam = Camera { aspect, ..before };
+        }
+        let open = self.win.document().is_some_and(|d| drawer::is_open(&d));
+        let piece = self.selected_id().and_then(|id| self.index_of(id));
+        if let Some(p) = piece
+            .filter(|_| open)
+            .and_then(|i| self.scene.pieces.get(i))
+        {
+            let before = self.cam;
+            if self.cam.bring(p.pos + Vec3::new(0.0, p.height * 0.5, 0.0)) {
+                self.lent = Some((before, self.cam));
+            }
+        }
     }
 
     /// Põe a peça `i` da cena no ponto, no chão.

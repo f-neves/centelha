@@ -12,6 +12,8 @@
 //! `contexto`, 2 ou 4), `aniso` (1 a 16), `escala` (a resolução interna, de 0,25 a 1), `mapa` (`inteiro` ou
 //! `ladrilhos`). E `teste=cartao`, a cena do teste de imagem da P2 (um cartão só, de frente).
 
+#[cfg(feature = "mesa")]
+mod drawer;
 mod fita;
 mod full;
 mod gl;

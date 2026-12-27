@@ -248,6 +248,17 @@ export async function checkMasterAsks({ page, kit, c, points, sent, problem }) {
   if (!(await ev(page, "document.activeElement?.id === 'mesa-pedidos-titulo'"))) problem('o botão dos pedidos não levou à lista');
   await must('o título dos pedidos à vista', "(() => { const r = document.getElementById('mesa-pedidos-titulo').getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight / 2; })()");
   await shot('lista');
+  // na tela cheia, o mesmo botão abre a gaveta na lista
+  const enter = "document.querySelector('.grid-cheia')", full = "document.querySelector('.grid-jogo').hasAttribute('data-cheia')";
+  await click(enter);
+  if (await must('a tela cheia', full)) {
+    await click("document.getElementById('mesa-pedidos-ir')");
+    await must('a gaveta na lista dos pedidos', "(() => { const r = (q) => document.querySelector(q).getBoundingClientRect(); const d = r('#mesa-pedidos-titulo').top - r('.gaveta-topo').bottom; return document.querySelector('.grid-jogo').hasAttribute('data-gaveta') && d > -2 && d < innerHeight / 2 && document.activeElement?.id === 'mesa-pedidos-titulo'; })()");
+    await shot('gaveta');
+    await click("document.querySelector('.gaveta-fecha')");
+    await click(enter);
+    await must('a saída da tela cheia', `!(${full})`);
+  }
   // o que se digita fica, mesmo com um pedido novo chegando
   const answer = "document.querySelectorAll('.pedido')[0].querySelector('.pedido-campo input')";
   await ev(page, `${answer}.focus()`);

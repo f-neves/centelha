@@ -13,6 +13,7 @@ use super::{AskMaster, Player, ids, with};
 use crate::combat::refusal_line;
 use crate::menu::who_line;
 use crate::petition::{Desk, Gesture, MOVED, Petition, Reply, State, count_letters};
+use crate::web::drawer;
 use crate::web::menu::{beside, stay_still};
 use crate::web::petition::{Click, Panel, button, child, keep_reading, put, rest_on, words};
 use crate::web::{by_id, listen, request_id};
@@ -246,10 +247,16 @@ impl Player {
         self.asks.say("");
         self.refresh_petitions();
         if answered && !first && !self.waiting {
-            self.say(Some(
-                "O Mestre respondeu ao seu pedido: a resposta está embaixo do tabuleiro.",
-            ));
+            let at = self.panels_at();
+            self.say(Some(&format!(
+                "O Mestre respondeu ao seu pedido: a resposta está {at}."
+            )));
         }
+    }
+
+    fn panels_at(&self) -> &'static str {
+        let doc = self.stage.win.document();
+        doc.map_or("embaixo do tabuleiro", |d| drawer::place(&d))
     }
 
     /// As linhas como a lista está agora.
@@ -380,9 +387,10 @@ impl Player {
                 p.text.set_value("");
             }
             self.close_paper();
-            self.say(Some(
-                "O pedido foi ao Mestre. A resposta aparece embaixo do tabuleiro.",
-            ));
+            let at = self.panels_at();
+            self.say(Some(&format!(
+                "O pedido foi ao Mestre. A resposta aparece {at}."
+            )));
         } else if let Some(p) = &self.asks.paper {
             put(&p.said, why.as_deref().unwrap_or_default());
         }

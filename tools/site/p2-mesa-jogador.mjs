@@ -52,14 +52,14 @@ import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p
 import { playerGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
-import { checkFullScreen } from './p2-tela-cheia.mjs';
+import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'menu', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'encerrado', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -938,6 +938,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const piece = (await state(page)).pecas.find((p) => p.minha).id;
     return checkFullScreen({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', piece, need: ['#jogador-fala', '#jogador-soltar'], name: 'jogador', problem });
+  }
+
+  if (viewer === 'gaveta') {
+    const { page } = await table(0, 43);
+    if (!page) return '';
+    const piece = (await state(page)).pecas.find((p) => p.minha).id;
+    return checkDrawer({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', piece, name: 'jogador', problem, label: 'Fita', reach: [] });
   }
 
   if (viewer === 'gestos') {

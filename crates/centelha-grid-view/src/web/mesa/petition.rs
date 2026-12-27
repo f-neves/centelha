@@ -10,6 +10,7 @@ use crate::petition::{
     Desk, LETTERS, MOVED, Petition, Reply, SUGGESTED, State, Verdict, read_list, read_reply,
     typed_ruler,
 };
+use crate::web::drawer;
 use crate::web::petition::{Click, Panel, button, child, keep_reading, put, rest_on, words};
 
 /// De quanto em quanto tempo se lê.
@@ -72,16 +73,12 @@ pub(super) fn wire(doc: &Document) {
         let Some(doc) = a.stage.win.document() else {
             return;
         };
-        // a lista fica fora da tela cheia
-        if let Ok(Some(b)) = doc.query_selector(".grid-jogo[data-cheia] .grid-cheia")
-            && let Some(b) = b.dyn_ref::<HtmlElement>()
-        {
-            b.click();
-        }
         if let Some(t) = by_id(&doc, ids::ASKS_TITLE).and_then(|t| t.dyn_into().ok()) {
             let t: HtmlElement = t;
+            if !drawer::show(&doc, ids::ASKS_TITLE) {
+                t.scroll_into_view();
+            }
             rest_on(&t);
-            t.scroll_into_view();
         }
     });
 }

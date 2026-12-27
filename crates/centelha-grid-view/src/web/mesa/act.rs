@@ -386,6 +386,13 @@ impl Mesa {
             .collect();
         let fighting = self.stage.ids.iter().any(|&id| self.table.in_clock(id));
         show(doc, ids::FREE, fighting && !self.closed);
+        // o botão da gaveta conta quem falta
+        let count = match free.len() {
+            n if n == 0 || !fighting || self.closed => crate::ids::DRAWER_LABEL.to_owned(),
+            1 => format!("{} · 1 livre", crate::ids::DRAWER_LABEL),
+            n => format!("{} · {n} livres", crate::ids::DRAWER_LABEL),
+        };
+        write(doc, crate::ids::DRAWER_OPEN, &count);
         let Some(list) = by_id(doc, ids::FREE) else {
             return;
         };
