@@ -7,14 +7,14 @@
 #   3. as migrações (grid-mesa.sql, grid-evento-v2.sql, grid-vista.sql, grid-aparencia.sql,
 #      grid-anotacao.sql, grid-mapa-jogadores.sql, grid-jogador.sql, grid-jogador-abrir.sql,
 #      grid-combates.sql, grid-encerrar.sql, grid-dono.sql, grid-nome-jogador.sql e
-#      grid-aviso-encerrar.sql, grid-balde.sql, grid-orfas.sql, grid-peca-origem.sql, grid-eventos-teto.sql
-#      e grid-refazer-peca.sql), e o resumo DEPOIS: igual (só acrescenta);
+#      grid-aviso-encerrar.sql, grid-balde.sql, grid-orfas.sql, grid-peca-origem.sql, grid-eventos-teto.sql,
+#      grid-refazer-peca.sql e grid-pedido.sql), e o resumo DEPOIS: igual (só acrescenta);
 #   4. as migrações de novo (idempotentes) e a conferência de cada uma;
 #   5. as provas (banco.sql, vista.sql, aparencia.sql, nome_jogador.sql, anotacao.sql, mapa_jogadores.sql,
 #      jogador.sql, abrir_jogador.sql, combates.sql, encerrar.sql, aviso_encerrar.sql, dono.sql, balde.sql, orfas.sql,
-#      por_peca.sql, eventos_teto.sql, refazer.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
+#      por_peca.sql, eventos_teto.sql, refazer.sql, pedido.sql), cada uma sobre a definição final de toda função, e a fila com sessões de
 #      verdade (fila.sh, fila_vista.sh, fila_jogador.sh, fila_abrir.sh, fila_teto.sh,
-#      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh, fila_refazer.sh);
+#      fila_encerrar.sh, fila_nome.sh, fila_por_peca.sh, fila_refazer.sh, fila_pedido.sh);
 #   6. o desfazer (os `*-volta.sql`, na ordem inversa): nada do Grid
 #      sobra e o catálogo do site volta a ser o mesmo; e as migrações entram
 #      de novo.
@@ -73,6 +73,7 @@ o_anexar() { P -At -c "select md5(pg_get_functiondef(p.oid)), p.proacl from pg_p
 anexar=$(o_anexar)
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
+P -f "$mig/grid-pedido.sql"
 resumo > "$depois"
 diff "$antes" "$depois" && echo "o catálogo do site é o mesmo antes e depois ($(wc -l < "$antes") itens)"
 
@@ -95,6 +96,7 @@ P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
+P -f "$mig/grid-pedido.sql"
 resumo > "$depois"
 diff "$antes" "$depois"
 
@@ -226,6 +228,24 @@ for errado in \
   [ "$ruins" = 1 ] || { echo "FALHOU: a conferência do refazer deu $ruins itens ruins com: $errado"; exit 1; }
 done
 echo "conferência do refazer: pega os três estados errados"
+P -At -F '|' -f "$mig/grid-pedido-confere.sql" > "$aqui/../../target/confere-pedido.txt"
+total=$(wc -l < "$aqui/../../target/confere-pedido.txt")
+ruins=$(grep -c '|f$' "$aqui/../../target/confere-pedido.txt" || true)
+grep '|f$' "$aqui/../../target/confere-pedido.txt" || true
+echo "conferência do pedido: $total itens, $ruins ruins"
+[ "$total" = 54 ] && [ "$ruins" = "0" ] || { echo "FALHOU: a conferência do pedido"; exit 1; }
+for errado in \
+  "grant select (texto) on public.grid_pedido to authenticated;" \
+  "alter table public.grid_pedido drop constraint grid_pedido_coerente;" \
+  "drop index public.grid_pedido_um_aberto;" \
+  "alter table public.grid_evento disable trigger grid_evento_cancela_pedido;" \
+  "grant execute on function public.grid_responder_pedido(uuid, uuid, text, integer, integer[], text) to anon;" \
+  "grant execute on function public.grid_pecas_da_vista(uuid) to public;" \
+  "$(troca grid_anexar_do_pedido "if not public.grid_peca_do_jogador(pecas, p.numero, meu)" "if false")"; do
+  ruins=$(P -At -F '|' -c "begin" -c "$errado" -f "$mig/grid-pedido-confere.sql" -c "rollback" | grep -c '|f$' || true)
+  [ "$ruins" = 1 ] || { echo "FALHOU: a conferência do pedido deu $ruins itens ruins com: $errado"; exit 1; }
+done
+echo "conferência do pedido: pega os sete estados errados"
 v2=$(P -At -F '|' -f "$mig/grid-evento-v2-confere.sql")
 echo "conferência do evento v2: $v2"
 [ "$(echo "$v2" | grep -c '|t$')" = "1" ] || { echo "FALHOU: a conferência do evento v2"; exit 1; }
@@ -240,7 +260,7 @@ cat "$mig/grid-aparencia.sql" "$mig/grid-jogador-abrir.sql" "$mig/grid-encerrar.
 definicoes() {
   P -At -c "select p.oid::regprocedure, md5(pg_get_functiondef(p.oid)),
       (select string_agg(a::text, ',' order by a::text) from unnest(p.proacl) a)
-    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'grid\\_%' order by 1::text" \
+    from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'grid\\_%' order by p.oid::regprocedure::text" \
     -c "select md5(pg_get_triggerdef(t.oid)), t.tgname, t.tgenabled from pg_trigger t
     where t.tgname like 'grid\\_%' and not t.tgisinternal order by 2, 1"
 }
@@ -270,6 +290,7 @@ bateria -v orfas_sql="$mig/grid-orfas.sql" -v volta_sql="$mig/grid-orfas-volta.s
 bateria -v origem_sql="$mig/grid-peca-origem.sql" -v volta_sql="$mig/grid-peca-origem-volta.sql" -f "$aqui/por_peca.sql"
 bateria -v teto_sql="$mig/grid-eventos-teto.sql" -v volta_sql="$mig/grid-eventos-teto-volta.sql" -f "$aqui/eventos_teto.sql"
 bateria -v refazer_sql="$mig/grid-refazer-peca.sql" -v volta_sql="$mig/grid-refazer-peca-volta.sql" -f "$aqui/refazer.sql"
+bateria -v pedido_sql="$mig/grid-pedido.sql" -v volta_sql="$mig/grid-pedido-volta.sql" -f "$aqui/pedido.sql"
 P -f "$finais"
 bash "$aqui/fila.sh"
 bash "$aqui/fila_vista.sh"
@@ -280,8 +301,10 @@ bash "$aqui/fila_encerrar.sh"
 bash "$aqui/fila_nome.sh"
 bash "$aqui/fila_por_peca.sh"
 bash "$aqui/fila_refazer.sh"
+bash "$aqui/fila_pedido.sh"
 
 echo "== o desfazer"
+P -f "$mig/grid-pedido-volta.sql"
 P -f "$mig/grid-refazer-peca-volta.sql"
 P -f "$mig/grid-eventos-teto-volta.sql"
 [ -n "$anexar" ] && [ "$(o_anexar)" = "$anexar" ] || { echo "FALHOU: a volta do teto de eventos não devolve a função de antes"; exit 1; }
@@ -327,4 +350,5 @@ P -f "$mig/grid-orfas.sql"
 P -f "$mig/grid-peca-origem.sql"
 P -f "$mig/grid-eventos-teto.sql"
 P -f "$mig/grid-refazer-peca.sql"
+P -f "$mig/grid-pedido.sql"
 echo "rodar.sh: tudo passou"

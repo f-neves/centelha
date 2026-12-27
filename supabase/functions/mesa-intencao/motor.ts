@@ -18,6 +18,7 @@ export interface Cola {
   aplicar_lote: Motor["aplicar_lote"];
   vista: Motor["vista"];
   numero: Motor["numero"];
+  peca_do_numero: Motor["peca_do_numero"];
   mapa_jogadores: Motor["mapa_jogadores"];
 }
 
@@ -35,6 +36,7 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
     aplicar_lote: cola.aplicar_lote,
     vista: cola.vista,
     numero: cola.numero,
+    peca_do_numero: cola.peca_do_numero,
     mapa_jogadores: cola.mapa_jogadores,
   };
 }

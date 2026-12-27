@@ -6,11 +6,15 @@ import type {
   Aviso,
   Banco,
   Carga,
+  CargaConfirmar,
   CargaJogador,
   CargaParaPor,
+  CargaPedir,
   Gravacao,
   Historico,
   PecaDoMestre,
+  PedidoLido,
+  PedidoSemCarga,
   ResultadoAnexo,
 } from "./tipos.ts";
 
@@ -171,6 +175,40 @@ export function criarBanco(opcoes: OpcoesBanco): Banco {
         p_combate: a.combate,
         p_usuario: a.usuario,
         p_intencao: a.intencao,
+        ...daGravacao(a),
+      }),
+    carregarPedir: (combate, usuario, id, numero) =>
+      rpc<CargaPedir | null>("grid_carregar_pedir", {
+        p_combate: combate,
+        p_usuario: usuario,
+        p_id: id,
+        p_numero: numero,
+      }),
+    gravarPedido: (a) =>
+      rpc<{ pedido: PedidoLido } | { sem_a_peca: true } | { aberto: true }>("grid_gravar_pedido", {
+        p_combate: a.combate,
+        p_usuario: a.usuario,
+        p_id: a.id,
+        p_peca: a.peca,
+        p_numero: a.numero,
+        p_x: a.x,
+        p_y: a.y,
+        p_texto: a.texto,
+      }),
+    carregarConfirmar: (combate, usuario, id, proposta, conta) =>
+      rpc<CargaConfirmar | null>("grid_carregar_confirmar", {
+        p_combate: combate,
+        p_usuario: usuario,
+        p_id: id,
+        p_proposta: proposta,
+        p_conta: conta,
+      }),
+    anexarDoPedido: (a) =>
+      rpc<PedidoSemCarga | { conflito: true }>("grid_anexar_do_pedido", {
+        p_combate: a.combate,
+        p_usuario: a.usuario,
+        p_id: a.id,
+        p_proposta: a.proposta,
         ...daGravacao(a),
       }),
   };
