@@ -1,7 +1,9 @@
--- A prova de `admin-promover.sql`. A conta 1 é admin; as outras, comuns.
+-- A prova de `admin-promover.sql` e de `admin-ultimo.sql`. A conta 1 é admin; as outras, comuns. A 9, do `site.sh`, é o
+-- admin que fica entre uma prova e outra, porque o último não sai.
 \set ON_ERROR_STOP on
 insert into auth.users (id) select t.u(n) from generate_series(1, 5) n on conflict do nothing;
 insert into public.admins values (t.u(1));
+delete from public.admins where user_id = t.u(9);
 create function t.define(n int, p_conta int, p_admin boolean) returns text language sql as $$
   select t.de(n, format('select public.admin_definir_admin(%L, %L)::text', t.u(p_conta), p_admin)) $$;
 create function t.admins() returns text language sql as $$
@@ -55,6 +57,28 @@ select t.ok(t.admins() = '2', 'e admins é o mesmo');
 select t.ok(t.define(2, 4, true) = 'true', 'promove a 4');
 delete from auth.users where id = t.u(4);
 select t.ok(t.admins() = '2' and t.historico() like '% 2+4' and t.define(2, 4, true) = 'PT404: conta_inexistente', 'a conta apagada');
+
+-- O único não apaga a própria conta, por nenhum caminho; com outro, apaga.
+select t.ok(t.de(2, q) = 'PT409: ultimo_admin', q) from unnest(array['select public.excluir_minha_conta()', format('select public.admin_excluir_conta(%L)', t.u(2))]) q;
+do $$ begin
+  delete from public.admins;
+  raise exception 'FALHOU: nem o SQL apaga o último';
+exception when sqlstate 'PT409' then null; end $$;
+do $$ begin
+  delete from auth.users where id = t.u(2);
+  raise exception 'FALHOU: nem apagar a conta por fora';
+exception when sqlstate 'PT409' then null; end $$;
+select t.ok(t.admins() = '2' and exists (select 1 from auth.users where id = t.u(2)), 'e ele continua lá, com a conta');
+select t.ok(t.de(3, 'select public.excluir_minha_conta()') = '', 'a conta comum se apaga como antes');
+select t.ok(not exists (select 1 from auth.users where id = t.u(3)), 'e sai');
+select t.ok(t.define(2, 5, true) = 'true' and t.de(2, 'select public.excluir_minha_conta()') = '' and t.admins() = '5', 'com outro admin, ele se apaga');
+insert into auth.users (id) values (t.u(2)); insert into public.admins values (t.u(2));
+select t.ok(t.de(2, format('select public.admin_excluir_conta(%L)', t.u(5))) = '' and t.admins() = '2', 'e um admin apaga a conta de outro');
+do $$ begin
+  insert into public.admins values (t.u(1)); delete from public.admins;
+  raise exception 'FALHOU: todos de uma vez';
+exception when sqlstate 'PT409' then null; end $$;
+insert into public.admins values (t.u(9));
 delete from public.admin_mudancas;
 delete from auth.users where id in (select t.u(n) from generate_series(1, 5) n);
 drop function t.define(int, int, boolean), t.admins(), t.historico();
