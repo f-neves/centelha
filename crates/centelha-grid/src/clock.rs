@@ -456,6 +456,8 @@ pub enum ClockEvent {
     /// L9: a peça caiu, e a mesa dá os Ticks de Recuperação da queda (`fall::recovery_ticks`). Com
     /// Recuperação, a ação em curso é interrompida (a mesma altura que dá Recuperação interrompe, `fall::interrupts`)
     /// e a Recuperação da queda começa no Tick de agora, o seguinte ao pouso. Sem Recuperação, nada muda.
+    /// O `rest` é o que vale a partir de agora: quem cai de novo ainda na Recuperação de outra queda leva o do
+    /// [`Clock::fall_rest`].
     Fall {
         /// A peça.
         piece: u32,
@@ -1181,6 +1183,15 @@ impl Clock {
                 Ok(())
             }
         }
+    }
+
+    /// Os Ticks de Recuperação que valem numa queda de `rest` agora: duas quedas não somam, e vale a Recuperação que acaba mais
+    /// tarde (regra do autor, 26/12/2026). Quem aceita a queda põe o número no evento, e o [`Clock::apply`] só o segue. A
+    /// queda sem Recuperação fica sem, e não mexe na que há.
+    pub fn fall_rest(&self, piece: u32, rest: u32) -> u32 {
+        let until = self.pieces.get(piece).and_then(|p| p.fall_until);
+        let left = until.map_or(0, |t| t.saturating_sub(self.tick));
+        if rest == 0 { 0 } else { rest.max(left) }
     }
 
     /// Começa a ação `action`, a da porta, da peça livre (quem chama confere). Com `silent`, o resto do tempo dela fica como

@@ -7,7 +7,7 @@
 //! 2. a peça livre só aparece na lista ([`Table::free`]) e não impede de fechar o Tick (o botão do Tick não a consulta);
 //! 3. o golpe não tem alvo na mesa: quem o diz é a frase do painel, na página.
 
-use centelha_grid::board::{Event, EventKind, Intent};
+use centelha_grid::board::{Event, EventKind, Intent, Owner};
 use centelha_grid::clock::{Action, ActionKind, Clock, ClockEvent, OffBeat};
 use centelha_grid::door::DoorUse;
 use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
@@ -15,6 +15,7 @@ use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
 use super::{Table, fita_columns};
 use crate::combat::{self, capital, comma};
 use crate::fita::{self, Declaration, Weapon};
+use crate::orders::{Aim, aim};
 
 /// Até quantos Ticks adiante a prévia procura o fim da ação.
 const HORIZON: u32 = 60;
@@ -305,6 +306,19 @@ fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
 }
 
 impl Table {
+    /// A ordem de uma peça do Mestre com outra como alvo, e o que o botão dela diz. Nada, se a peça não é do Mestre, não está
+    /// na luta, ou se o motor não a aceita agora.
+    pub fn chase(&self, piece: u32, target: u32, how: Aim) -> Option<(Intent, String)> {
+        self.piece(piece).filter(|p| p.owner == Owner::Master)?;
+        let ask = aim(self.board(), piece, target, how)?;
+        self.preview(&ask).ok()?;
+        let does = match how {
+            Aim::Follow => format!("seguir {}", self.who(target)),
+            Aim::Approach => format!("ir ao encontro {}", self.of(target)),
+        };
+        Some((ask, format!("{}: {does}", capital(&self.who(piece)))))
+    }
+
     /// O que um evento do relógio fez, em frase.
     pub(super) fn clock_line(&self, e: &ClockEvent) -> String {
         let many = |n: u32| {
@@ -343,8 +357,12 @@ impl Table {
             }
             ClockEvent::Dropped { .. } => format!("{who} perdeu a ação no Preparo."),
             ClockEvent::NoTarget { .. } => format!("{who} ficou sem alvo no Golpe."),
+            ClockEvent::Fall { rest: 0, .. } => {
+                format!("{who} caiu, sem Recuperação por essa queda.")
+            }
+            // os Ticks que valem, que podem ser os que faltavam de outra queda
             ClockEvent::Fall { rest, .. } => {
-                format!("{who} caiu, com {} de Recuperação.", many(*rest))
+                format!("{who} caiu, e fica {} em Recuperação.", many(*rest))
             }
         }
     }
@@ -717,7 +735,11 @@ mod tests {
             ),
             (
                 ClockEvent::Fall { piece: 2, rest: 2 },
-                "A peça 2 caiu, com 2 Ticks de Recuperação.",
+                "A peça 2 caiu, e fica 2 Ticks em Recuperação.",
+            ),
+            (
+                ClockEvent::Fall { piece: 2, rest: 0 },
+                "A peça 2 caiu, sem Recuperação por essa queda.",
             ),
         ] {
             assert_eq!(event_line(&EventKind::Clock(e)), want);

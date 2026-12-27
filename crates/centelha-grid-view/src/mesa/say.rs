@@ -413,6 +413,7 @@ pub fn doors_changed(k: &EventKind) -> bool {
 #[cfg(test)]
 mod tests {
     use centelha_grid::Point;
+    use centelha_grid::board::Piece;
     use centelha_grid::clock::{Action, Mode};
     use centelha_grid::door::DoorUse;
     use centelha_grid::timing::Timing;
@@ -423,6 +424,7 @@ mod tests {
         Player, close_tick_intent, door_intent, reposition_intent, show_intent, undo_intent,
     };
     use super::*;
+    use crate::orders::Aim;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, a 2, no Tick 2, e a porta 1 está aberta ao lado da 1.
     fn fight() -> Table {
@@ -665,6 +667,42 @@ mod tests {
         go(&mut t, &close(1));
         go(&mut t, &close_tick_intent());
         assert_eq!(t.strike_line(), None);
+    }
+
+    /// A peça do Mestre persegue outra, à vista ou escondida, pelo mesmo motor que recebe a ordem de quem joga. A de jogador
+    /// não tem os botões, nem quem ainda não entrou na luta.
+    #[test]
+    fn the_piece_of_the_master_chases_another() {
+        let mut t = fight();
+        let body = *t.piece(3).unwrap();
+        let pos = Point::new(300, 700).unwrap();
+        go(
+            &mut t,
+            &Intent::PlaceHidden {
+                piece: 9,
+                body: Piece { pos, ..body },
+            },
+        );
+        assert!(t.chase(3, 9, Aim::Approach).is_some());
+        let (ask, says) = t.chase(3, 1, Aim::Follow).unwrap();
+        assert_eq!(says, "Lobo: seguir Corvo");
+        go(&mut t, &ask);
+        assert_eq!(last(&t), "Lobo vai seguir Corvo.");
+        let (ask, says) = t.chase(3, 1, Aim::Approach).unwrap();
+        assert_eq!(says, "Lobo: ir ao encontro de Corvo");
+        go(&mut t, &ask);
+        assert_eq!(last(&t), "Lobo vai ao encontro de Corvo.");
+        let was = t.piece(3).unwrap().pos;
+        go(&mut t, &close_tick_intent());
+        assert_ne!(t.piece(3).unwrap().pos, was);
+        for (piece, target) in [(1, 3), (3, 3), (3, 99), (99, 1)] {
+            assert!(
+                t.chase(piece, target, Aim::Follow).is_none(),
+                "{piece} {target}"
+            );
+        }
+        let out = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        assert!(out.chase(3, 1, Aim::Follow).is_none());
     }
 
     /// A porta que o Mestre abre se destaca, e o que não é de porta não destaca nenhuma.

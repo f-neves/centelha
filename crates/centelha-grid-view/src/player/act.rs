@@ -1,5 +1,5 @@
 //! Agir (tarefa 145, fatia 4): os gestos do jogador em intenções, com os números da vista, e a prévia do motor para cada
-//! um. A prévia só sabe o que o grupo vê: o servidor pode parar a peça antes, e a tela não comenta por quê.
+//! um. A prévia só sabe o que o grupo vê: o servidor pode parar a peça antes, e a tela diz só que ela parou, nunca por quê.
 
 use centelha_grid::board::preview::preview;
 use centelha_grid::board::{EventKind, Intent, Refusal, Role};
@@ -10,15 +10,7 @@ use centelha_grid::{Dir, Point};
 
 use super::Seat;
 use crate::combat::{self, capital, meters};
-
-/// O que o jogador faz com outra peça como alvo.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Aim {
-    /// Seguir: vai para onde ela está e para ao encostar.
-    Follow,
-    /// Ir de encontro: para na distância de combate.
-    Approach,
-}
+use crate::orders::{Aim, aim};
 
 impl Seat {
     /// A peça é de quem olha e está na luta: só aí valem as ordens com alvo.
@@ -54,19 +46,8 @@ impl Seat {
 
     /// A ordem com alvo: outra peça da vista, no passo de Batalha.
     pub fn aim(&self, piece: u32, target: u32, how: Aim) -> Option<Intent> {
-        if !self.fights(piece) || piece == target || self.piece(target).is_none() {
-            return None;
-        }
-        let speed = self.board.pieces().get(piece)?.pace.movement_cm;
-        let order = match how {
-            Aim::Follow => Order::Follow { target, speed },
-            Aim::Approach => Order::Approach {
-                target,
-                speed,
-                jump: false,
-            },
-        };
-        Some(Intent::Order { piece, order })
+        self.is_mine(piece)
+            .then(|| aim(&self.board, piece, target, how))?
     }
 
     /// O que o servidor responderia, pelo que o grupo vê.

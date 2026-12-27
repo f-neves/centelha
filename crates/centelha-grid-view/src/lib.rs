@@ -174,6 +174,10 @@ pub mod ids {
         /// O modo livre: o botão que o liga, e o selo por cima do tabuleiro.
         pub const FREE_MODE: &str = "mesa-livre";
         pub const FREE_NOTE: &str = "mesa-livre-selo";
+        /// A peça de antes e a que se acabou de clicar: seguir, ou ir ao encontro.
+        pub const CHASE: &str = "mesa-perseguir";
+        pub const FOLLOW: &str = "mesa-seguir";
+        pub const APPROACH: &str = "mesa-encontro";
         pub const REVEAL: &str = "mesa-revelar";
         pub const HIDE: &str = "mesa-esconder";
         pub const MARK: &str = "mesa-marca";
