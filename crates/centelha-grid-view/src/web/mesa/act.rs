@@ -12,7 +12,7 @@ use centelha_grid::clock::{Action, Clock};
 
 use super::{Mesa, by_id, click, ids, listen, with};
 use crate::fita::{Declaration, Weapon, action_label};
-use crate::mesa::{Choice, Declared, Form, declare_intent, give_up_intent};
+use crate::mesa::{Choice, Declared, Form, complete_intent, declare_intent, give_up_intent};
 
 /// Os campos do formulário: qualquer um que mude refaz a prévia.
 const FIELDS: [&str; 8] = [
@@ -194,6 +194,11 @@ pub(super) fn wire(doc: &Document) {
             a.send(give_up_intent(id), None);
         }
     });
+    click(doc, ids::ACT_COMPLETE, |a| {
+        if let Some(id) = a.stage.selected_id() {
+            a.send(complete_intent(id), None);
+        }
+    });
     // os nomes de quem está livre: o clique escolhe a peça
     if let Some(list) = by_id(doc, ids::FREE) {
         let t: &web_sys::EventTarget = list.as_ref();
@@ -258,9 +263,12 @@ impl Mesa {
         }
     }
 
-    /// O painel, com o foco no controle que ficou quando o que o tinha some.
+    /// O painel, com o foco no controle que ficou quando o que o tinha some. "Completar já" não o recebe: um Enter que já vinha
+    /// para o botão de antes completaria a ação.
     pub(super) fn refresh_action(&mut self, doc: &Document) {
-        let had = focused(doc, ids::ACT_FORM).or_else(|| focused(doc, ids::ACT_GIVE_UP));
+        let had = [ids::ACT_FORM, ids::ACT_GIVE_UP, ids::ACT_COMPLETE]
+            .into_iter()
+            .find_map(|id| focused(doc, id));
         self.refresh_free(doc);
         self.refresh_panel(doc);
         let hidden = |e: &Element| e.closest("[hidden]").ok().flatten().is_some();
@@ -309,6 +317,16 @@ impl Mesa {
         let free = !self.closed && acting.as_ref().is_some_and(|a| a.free);
         let give_up = !self.closed && acting.as_ref().is_some_and(|a| a.can_give_up);
         show(doc, ids::ACT_GIVE_UP, give_up);
+        let done = chosen
+            .filter(|_| !self.closed)
+            .map(|id| self.table.tell(&complete_intent(id), None))
+            .filter(|(_, ok)| *ok);
+        show(doc, ids::ACT_COMPLETE, done.is_some());
+        write(
+            doc,
+            ids::ACT_COMPLETE_TEXT,
+            &done.map(|(says, _)| says).unwrap_or_default(),
+        );
         show(doc, ids::ACT_FORM, free);
         let Some(id) = chosen.filter(|_| free) else {
             self.acts.shown = None;

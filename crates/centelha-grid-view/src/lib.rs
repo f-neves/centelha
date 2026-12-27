@@ -262,6 +262,9 @@ pub mod ids {
         pub const ACT_PREVIEW: &str = "mesa-acao-previa";
         pub const ACT_DECLARE: &str = "mesa-acao-mandar";
         pub const ACT_GIVE_UP: &str = "mesa-acao-desistir";
+        /// O completar: o botão, e o que ele faz com a peça escolhida.
+        pub const ACT_COMPLETE: &str = "mesa-acao-completar";
+        pub const ACT_COMPLETE_TEXT: &str = "mesa-acao-completar-previa";
     }
 }
 

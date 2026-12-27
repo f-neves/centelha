@@ -2,9 +2,11 @@
 //! motor; aqui só se escolhem as palavras.
 
 use centelha_grid::board::view::{Audience, seen};
-use centelha_grid::board::{Event, EventKind, Intent, Owner, Refusal, apply, wire};
-use centelha_grid::door::DoorAction;
+use centelha_grid::board::{Bump, Event, EventKind, Intent, Owner, Refusal, apply, wire};
+use centelha_grid::clock::{Action, ActionKind};
+use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::tick::Order;
+use centelha_grid::timing::TimingPhase;
 
 use super::{Table, refusal_line};
 use crate::combat::{self, capital, order_text};
@@ -87,7 +89,31 @@ impl Table {
 }
 
 impl Table {
-    /// A prévia do completar: onde a peça termina, e por que a que persegue quem o grupo não vê dá só um passo.
+    /// O que a peça completaria agora: a ação em curso e a ordem de movimento.
+    fn unfinished(&self, id: u32) -> String {
+        let action = self.board().clock().action(id).map(|a| match a.kind {
+            ActionKind::Run => "a Corrida",
+            ActionKind::Jump => "o Salto",
+            ActionKind::Strike { .. } => "o ataque",
+            ActionKind::Door { what, .. } => match what {
+                DoorUse::Open => "o abrir da porta",
+                DoorUse::Close | DoorUse::Slam => "o fechar da porta",
+            },
+        });
+        let order = self.board().orders().get(id).and_then(|o| match o {
+            Order::GoAlong { path, .. } if path.is_empty() => None,
+            Order::GoAlong { .. } | Order::GoTo { .. } => Some("a caminhada".to_owned()),
+            Order::Use { .. } => Some("a ida até a porta".to_owned()),
+            Order::Follow { target, .. } | Order::Approach { target, .. } => {
+                Some(format!("a ida até {}", self.who(*target)))
+            }
+        });
+        let both: Vec<String> = action.map(str::to_owned).into_iter().chain(order).collect();
+        combat::listed(&both)
+    }
+
+    /// A prévia do completar: o que a peça completa, onde ela termina, em quem esbarra, o que a porta faz, e por que a que
+    /// persegue quem o grupo não vê dá só um passo.
     fn completing(&self, id: u32, events: &[Event]) -> String {
         let end = events.iter().find_map(|e| match e.kind {
             EventKind::Completed { to, .. } => to,
@@ -99,11 +125,55 @@ impl Table {
             "sem sair do lugar"
         };
         let who = capital(&self.who(id));
-        let mut text = format!("{who} completa já o que faz, {how}");
+        let mut text = format!("{who} completa já {}, {how}", self.unfinished(id));
         if self.chases_unseen(id) {
             text.push_str(": vai só o passo deste Tick, porque o alvo está fora da vista do grupo");
         }
+        text.push('.');
+        text.push_str(&self.blows_due(id));
+        for e in events {
+            for line in self.door_lines(&e.kind) {
+                text.push(' ');
+                text.push_str(&line);
+            }
+            if let EventKind::Bumped { into, .. } = &e.kind {
+                let into = match into {
+                    Bump::Piece(other) => self.on(*other),
+                    Bump::Wall(_) => "na porta".to_owned(),
+                };
+                text.push_str(&format!(" Esbarra {into}."));
+            }
+        }
         text
+    }
+
+    /// Os golpes que o completar faz contar agora. O do Tick de agora a tela já anunciou, e não se rola de novo; os que ainda
+    /// não vieram, ninguém mais anuncia.
+    fn blows_due(&self, id: u32) -> String {
+        let clock = self.board().clock();
+        let blows = match clock.action(id) {
+            Some(Action {
+                kind: ActionKind::Strike { .. },
+                timing,
+            }) => timing.blows(),
+            _ => return String::new(),
+        };
+        let (told, left) = match clock.phase(id) {
+            Some(TimingPhase::Windup) => ("", blows),
+            Some(TimingPhase::Blow(n)) => (
+                " O golpe deste Tick já foi anunciado: não role de novo.",
+                blows.saturating_sub(n + 1),
+            ),
+            _ => return String::new(),
+        };
+        let now = match (left, told) {
+            (0, _) => String::new(),
+            (1, "") => " O golpe conta agora: hora de rolar.".to_owned(),
+            (1, _) => " O golpe que falta conta agora: hora de rolar.".to_owned(),
+            (n, "") => format!(" Os {n} golpes contam agora: hora de rolar."),
+            (n, _) => format!(" Os {n} golpes que faltam contam agora: hora de rolar."),
+        };
+        format!("{told}{now}")
     }
 
     /// A prévia do desfazer e do refazer de uma peça: como ela fica, e quem o grupo passa a ver com isso, sem ver agora.
@@ -175,8 +245,8 @@ mod tests {
     use super::*;
     use centelha_grid::board::{Going, TickMore};
     use centelha_grid::clock::MoveRefusal;
-    use centelha_grid::door::DoorUse;
     use centelha_grid::map::DoorState;
+    use centelha_grid::timing::Timing;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
     fn fight() -> Table {
@@ -291,11 +361,62 @@ mod tests {
         };
         let why = "vai só o passo deste Tick, porque o alvo está fora da vista do grupo";
         let (text, ok) = done(&[follow(3)]);
-        assert!(ok && text.starts_with("A peça 1 completa já o que faz, e muda de lugar"));
+        assert_eq!(
+            text,
+            "A peça 1 completa já a ida até a peça 3, e muda de lugar."
+        );
+        assert!(ok);
         assert!(!text.contains(why), "{text}");
         let (text, ok) = done(&[hide_intent(3, false), follow(3)]);
-        assert!(ok && text.ends_with(why), "{text}");
+        assert!(ok && text.contains(why), "{text}");
         assert!(!done(&[]).1);
+        // a ação em curso: o ataque, com o golpe que ainda não veio, e a Corrida
+        let act = |kind| {
+            let timing = Timing::new(2, 1, 3).unwrap();
+            done(&[declare_intent(1, Action { timing, kind })]).0
+        };
+        let strike = ActionKind::Strike {
+            charge: false,
+            jumping: false,
+            off_hand_guard: false,
+            dual: false,
+            ranged: false,
+            reload: false,
+        };
+        assert_eq!(
+            act(strike),
+            "A peça 1 completa já o ataque, sem sair do lugar. O golpe conta agora: hora de rolar."
+        );
+        assert_eq!(
+            act(ActionKind::Run),
+            "A peça 1 completa já a Corrida, sem sair do lugar."
+        );
+        // a cada fase, o que ainda se rola: `ticks` fechados depois de declarar 2 Ticks de Preparo e `blows` golpes
+        let after = |ticks: usize, blows| {
+            let timing = Timing::new(2, blows, 3).unwrap();
+            let kind = strike;
+            let mut orders = vec![declare_intent(1, Action { timing, kind })];
+            orders.extend(std::iter::repeat_n(close_tick_intent(), ticks));
+            let text = done(&orders).0;
+            let start = "A peça 1 completa já o ataque, sem sair do lugar.";
+            text.strip_prefix(start).unwrap().to_owned()
+        };
+        let told = " O golpe deste Tick já foi anunciado: não role de novo.";
+        assert_eq!(after(1, 1), " O golpe conta agora: hora de rolar.");
+        assert_eq!(after(2, 1), told);
+        assert_eq!(after(3, 1), "");
+        // a Rajada: os golpes que ainda não vieram não se perdem
+        assert_eq!(after(0, 3), " Os 3 golpes contam agora: hora de rolar.");
+        assert_eq!(
+            after(2, 3),
+            format!("{told} Os 2 golpes que faltam contam agora: hora de rolar.")
+        );
+        assert_eq!(
+            after(3, 3),
+            format!("{told} O golpe que falta conta agora: hora de rolar.")
+        );
+        assert_eq!(after(4, 3), told);
+        assert_eq!(after(5, 3), "");
     }
 
     fn step(t: &Table, piece: u32, dx: i32) -> Intent {

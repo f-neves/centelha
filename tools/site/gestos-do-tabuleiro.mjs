@@ -475,6 +475,15 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     return r && { ...r, preview };
   };
 
+  /** A peça termina já a ação e a ordem dela, sem o Tick andar. O retorno leva a prévia lida antes do clique. */
+  const complete = async (page, id, { ms } = {}) => {
+    if (!(await choose(page, id))) return null;
+    if (!(await until(page, `!${byId('mesa-acao-completar')}.hidden`, 3000))) { problem(`completar a peça ${id}: ela não tem o que completar`); return null; }
+    const preview = await text(page, 'mesa-acao-completar-previa');
+    const r = await button(page, 'mesa-acao-completar', `completar a peça ${id}`, ms);
+    return r && { ...r, preview };
+  };
+
   /** Clica na peça `id` sem soltar a de antes. Diz se ela ficou a escolhida. */
   const pick = async (page, id) => {
     const at = await reachPiece(page, id);
@@ -528,7 +537,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
   const end = (page, { ms } = {}) => closing(page, true, ms);
   const reopen = (page, { ms } = {}) => closing(page, false, ms);
 
-  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, pick, follow, approach, note, end, reopen };
+  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, complete, pick, follow, approach, note, end, reopen };
 }
 
 /** Os gestos de quem joga, em `mesa/jogador/`. */
