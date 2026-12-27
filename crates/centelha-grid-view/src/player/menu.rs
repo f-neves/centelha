@@ -171,7 +171,7 @@ mod tests {
         );
         assert_eq!(
             see(Some(1), Under::Wall(3)),
-            ["Janela fechada", "Abrir x A peça não alcança a porta"]
+            ["Janela fechada", "Abrir x A peça não alcança a janela"]
         );
         let walk = [
             "Chão",

@@ -11,6 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use centelha_grid::board::Intent;
 use js_sys::{Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -25,6 +26,7 @@ use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
 use super::{by_id, listen, request_id};
 use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
+use crate::menu::name_opening;
 use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
 use crate::petition::{Answering, Gesture};
@@ -41,6 +43,8 @@ const FITA_TICKS: u32 = 12;
 struct Player {
     stage: Stage,
     seat: Seat,
+    /// O último gesto que saiu, para dizer a recusa com o nome do que ele mexe.
+    asked: Option<Intent>,
     /// O que chegou com peças andando na tela: entra quando elas param.
     next: Option<Seat>,
     orders: Orders,
@@ -152,6 +156,7 @@ pub fn open(seat: Seat, play: Play, ask: AskMaster) {
         }),
         closed: false,
         waiting: false,
+        asked: None,
         walk: None,
         news: String::new(),
         told: false,
@@ -257,9 +262,10 @@ pub fn say(text: &str) {
     with(|a| a.say(Some(text)));
 }
 
-/// A linha da recusa do motor.
+/// A linha da recusa que o servidor deu ao último gesto.
 pub fn refusal(phrase: &str) -> String {
-    refusal_line(phrase)
+    let named = with(|a| Some(name_opening(a.seat.map(), a.asked.as_ref()?, phrase))).flatten();
+    refusal_line(named.as_deref().unwrap_or(phrase))
 }
 
 /// O aviso discreto da rede: o texto, ou nada para tirá-lo.
@@ -654,7 +660,7 @@ impl Player {
     }
 
     /// O que o clique na porta pede. Na luta, a peça vai até ela, e com `hurry` a fecha depressa.
-    fn door(&self, id: u32, wall: usize, hurry: bool) -> Option<centelha_grid::board::Intent> {
+    fn door(&self, id: u32, wall: usize, hurry: bool) -> Option<Intent> {
         let order = || {
             let i = self.stage.scene.selected?;
             let (board, map) = (self.seat.board(), self.seat.map());
@@ -704,12 +710,13 @@ impl Player {
     }
 
     /// Manda o gesto. Quem chama já viu que a tela está livre ([`Self::busy`]).
-    fn send(&mut self, intent: Option<centelha_grid::board::Intent>) {
+    fn send(&mut self, intent: Option<Intent>) {
         let Some(text) = intent.as_ref().and_then(intent_text) else {
             return self.changed();
         };
         self.waiting = true;
         self.walk = intent.as_ref().and_then(Trip::of);
+        self.asked = intent;
         self.news.clear();
         self.say(Some("Esperando a mesa…"));
         self.changed();

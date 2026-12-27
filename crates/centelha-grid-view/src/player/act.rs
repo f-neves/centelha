@@ -10,6 +10,7 @@ use centelha_grid::{Dir, Point};
 
 use super::Seat;
 use crate::combat::{self, capital, meters};
+use crate::menu::{name_opening, no_way_through, opening_noun};
 use crate::orders::{Aim, aim};
 
 impl Seat {
@@ -83,10 +84,17 @@ impl Seat {
                 }
                 _ => "Clique para dar a ordem".to_owned(),
             },
-            Intent::Door { action, .. } => match action {
-                DoorAction::Close => "Clique para fechar a porta".to_owned(),
-                _ => "Clique para abrir a porta".to_owned(),
-            },
+            Intent::Door { wall, action, .. } => {
+                let does = match action {
+                    DoorAction::Close => "fechar",
+                    _ => "abrir",
+                };
+                let what = opening_noun(&self.map, *wall);
+                format!(
+                    "Clique para {does} a {what}{}",
+                    no_way_through(&self.map, *wall)
+                )
+            }
             Intent::Face { .. } => "Clique para virar para cá".to_owned(),
             _ => String::new(),
         };
@@ -96,7 +104,7 @@ impl Seat {
     /// A recusa, com o Tick em que a peça entra na luta, se é por isso.
     fn refused(&self, intent: &Intent, why: &Refusal) -> String {
         let (Intent::Order { piece, .. } | Intent::Move { piece, .. }) = intent else {
-            return why.to_string();
+            return name_opening(&self.map, intent, &why.to_string());
         };
         combat::enters_at(&self.board, *piece)
             .filter(|_| combat::not_entered(why))
