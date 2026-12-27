@@ -169,10 +169,10 @@ Deno.test("o desfazer desce do base mais novo ao mais antigo (base_antiga)", asy
   }
 });
 
-/** O texto é a intenção `desfazer` ou a `restaurar` (pelo `tipo`, como a função decide a chamada)? */
+/** O texto é uma das intenções que vão pelo histórico (pelo `tipo`, como a função decide a chamada)? */
 function eDaVolta(texto: string): boolean {
   try {
-    return ["desfazer", "restaurar"].includes(JSON.parse(texto)?.tipo);
+    return ["desfazer", "restaurar", "desfazer_peca", "refazer_peca"].includes(JSON.parse(texto)?.tipo);
   } catch {
     return false;
   }
@@ -185,7 +185,7 @@ async function recusas(a: Ambiente, combate: string, chamada: string, desfazer: 
   for (const e of Deno.readDirSync(dir)) {
     const d = lerFixture(`recusas/${e.name}`);
     if (d.chamada !== chamada || d.intencao_texto === undefined) continue;
-    // A função manda as intenções `desfazer` e `restaurar` para o `desfazer` do motor e as outras para o `intencao`.
+    // A função manda essas quatro para o `desfazer` do motor e as outras para o `intencao`.
     if (eDaVolta(d.intencao_texto) !== desfazer) continue;
     const texto = d.intencao_texto + " ".repeat(d.espacos_no_fim ?? 0);
     let resp: { status: number; corpo: any };
@@ -201,7 +201,12 @@ async function recusas(a: Ambiente, combate: string, chamada: string, desfazer: 
       resp = { status: r.status, corpo: r.corpo };
     }
     assertEquals(resp.status, 200, e.name);
-    assertEquals(resp.corpo, d.resposta, e.name);
+    if (d.resposta.recusa === "base_antiga") {
+      // É a resposta do motor a um base só: a função desce até o 0, onde a peça nunca existiu.
+      assertEquals(resp.corpo.recusa, "peca_desconhecida", e.name);
+    } else {
+      assertEquals(resp.corpo, d.resposta, e.name);
+    }
     n++;
   }
   return n;

@@ -4,7 +4,7 @@
 -- escritos à mão, na forma que o motor grava.
 --
 -- Ordem: a linha que volta igual, a peça escondida, dois pôr com o mesmo número, o descarte, os
--- bases, a ficha que mudou, a peça sem linha, a repetição e o conflito, o `restaurado` torto, quem
+-- bases, a ficha que mudou, a peça sem linha, o desfazer de uma peça só, a repetição e o conflito, o `restaurado` torto, quem
 -- não lê, o combate apagado, e a migração de novo e a volta. Com outra sessão no meio: `fila_refazer.sh`.
 
 \set ON_ERROR_STOP on
@@ -175,6 +175,61 @@ select t.grava(:c1, '[{"tipo":"colocada","peca":20,"corpo":{"dono":"mestre"}}]')
 select t.linhas(:c1) as inteira \gset
 select t.ok(t.entrou(t.grava(:c1, t.marca('desfeito', :n))) and t.guardadas(:c1) = '', 'nada a guardar');
 select t.ok(t.entrou(t.grava(:c1, t.marca('restaurado', :n))) and t.linhas(:c1) = :'inteira', 'nada a devolver');
+
+-- ------------------------------------------------------- o desfazer de uma peça só
+-- O `peca_devolvida` tira a peça do mapa (sem `estado`) ou a põe como estava (com ele). A linha, a aparência e a
+-- anotação ficam nos dois, e o descarte do evento comum não as alcança.
+create or replace function t.devolvida(p_evento bigint, p_no_mapa boolean, p_refaz boolean default false) returns jsonb language sql as $$
+  select jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('tipo', 'peca_devolvida', 'peca', 30, 'evento', p_evento,
+    'refaz', nullif(p_refaz, false), 'estado', case when p_no_mapa then '{"corpo": {"dono": "mestre"}}'::jsonb end)))
+$$;
+create or replace function t.dela(p_c uuid) returns text language sql as $$
+  select concat_ws(E'\n', t.linhas(p_c), (select a::text from public.grid_aparencia a where a.combate_id = p_c and a.peca = 30),
+    (select a::text from public.grid_anotacao a where a.combate_id = p_c and a.peca = 30))
+$$;
+select t.em(:c1) + 1 as n \gset
+select t.traz(:c1, 30, 'Só ela', 'ficha', :kael);
+insert into public.grid_aparencia (combate_id, peca, numero_jogadores, nome_modo, nome_texto) values (:c1, 30, 3030, 'proprio', 'Vulto');
+insert into public.grid_anotacao (combate_id, peca, texto, desde_seq) values (:c1, 30, 'esconde uma faca', :n);
+select t.dela(:c1) as inteira \gset
+select t.ok(:'inteira' like '%Só ela%Vulto%faca%', 'a peça tem linha, nome para o grupo e anotação');
+select t.ok(t.entrou(t.grava(:c1, t.devolvida(:n, false))) and t.dela(:c1) = :'inteira' and t.guardadas(:c1) = '', 'desfazer o pôr só dela deixa tudo, sem guardar');
+select t.ok(t.entrou(t.grava(:c1, '[{"tipo":"movida","peca":1}]')) and t.dela(:c1) = :'inteira', 'outra peça anda, e tudo fica');
+select t.ok(t.entrou(t.grava(:c1, t.devolvida(:n, true, true))) and t.dela(:c1) = :'inteira', 'refazer o pôr a acha igual');
+select t.em(:c1) + 1 as r \gset
+select t.grava(:c1, '[{"tipo":"retirada","peca":30}]');
+select t.ok(t.entrou(t.grava(:c1, t.devolvida(:r, true))) and t.dela(:c1) = :'inteira', 'desfazer o tirar');
+select t.ok(t.entrou(t.grava(:c1, t.devolvida(:r, false, true))) and t.dela(:c1) = :'inteira', 'e refazer o tirar');
+-- O desfazer de todos por cima dela não mexe em linha nenhuma; o do pôr a guarda, como sempre.
+select t.grava(:c1, t.marca('desfeito', :r + 2));
+select t.grava(:c1, t.marca('desfeito', :r + 1));
+select t.grava(:c1, t.marca('restaurado', :r + 1));
+select t.ok(t.dela(:c1) = :'inteira' and t.guardadas(:c1) = '', 'desfazer e refazer por todos o que só a trouxe de volta');
+-- As quatro sequências do pôr: desfeito só dela, e por todos em cima.
+select t.em(:c1) + 1 as n \gset
+select t.linhas(:c1) as sem \gset
+select t.traz(:c1, 32, 'Em sequência');
+select t.linhas(:c1) as com \gset
+select t.grava(:c1, t.devolvida(:n, false));
+select t.grava(:c1, t.marca('desfeito', :n + 1));
+select t.ok(t.linhas(:c1) = :'com' and t.guardadas(:c1) = '', '1: desfazer por todos o que a tirou deixa a linha');
+select t.grava(:c1, t.marca('desfeito', :n));
+select t.ok(t.linhas(:c1) = :'sem' and t.guardadas(:c1) = :n || ':Em sequência', '2: e o do pôr a tira e a guarda');
+select t.grava(:c1, t.marca('restaurado', :n));
+select t.ok(t.linhas(:c1) = :'com' and t.guardadas(:c1) = '', '3: refeito o pôr, volta igual');
+select t.grava(:c1, t.marca('restaurado', :n + 1));
+select t.ok(t.linhas(:c1) = :'com', 'e fica, refeito o que tira a peça do mapa');
+select t.grava(:c1, t.marca('desfeito', :n + 1));
+select t.grava(:c1, t.marca('desfeito', :n));
+select t.grava(:c1, t.devolvida(1, false));
+select t.ok(t.linhas(:c1) = :'sem' and t.guardadas(:c1) = '', '4: com o pôr desfeito por todos, o gesto seguinte, também o de uma peça só, descarta a guardada');
+-- A ficha que some com a peça de fora: a peça fica sem o vínculo, como a que está no mapa.
+select t.em(:c1) + 1 as n \gset
+insert into public.personagens (id, nome, dono_id, mesa_id, ficha) values (t.uid(9930), 'Vai sumir', :ja, :mesa, '{}');
+select t.traz(:c1, 31, 'Sem ficha', 'ficha', t.uid(9930));
+select t.grava(:c1, jsonb_build_array(jsonb_build_object('tipo', 'peca_devolvida', 'peca', 31, 'evento', :n)));
+delete from public.personagens where id = t.uid(9930);
+select t.ok((select ficha_id is null and nome = 'Sem ficha' and origem = 'ficha' from public.grid_peca where combate_id = :c1 and peca = 31), 'a ficha apagada solta a peça que está fora');
 
 -- ------------------------------------------------------ a repetição e o conflito
 select t.em(:c1) + 1 as n \gset

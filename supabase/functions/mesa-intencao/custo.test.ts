@@ -80,6 +80,8 @@ interface Pior {
   depois: { instantaneo: string; seq: number; hash: string; eventos: Evento[] };
   /** Com ele, o base mais novo é o do próprio estado, sem evento depois: a função desce ao `base`. */
   baseNoFim?: boolean;
+  /** Os bases gravados, do mais novo ao mais velho: cada um é lido com os eventos que vieram depois dele. */
+  bases?: { instantaneo: string; seq: number; hash: string }[];
   /** A vista que o servidor guardou para cada um dos dois estados. */
   vista: string;
   vistaDepois: string;
@@ -147,12 +149,15 @@ function bancoDeMentira(p: Pior, estado: { instantaneo: string; seq: number; has
     anexarPeca: () => Promise.reject(new Error("não")),
     carregarJogador: () => Promise.reject(new Error("não")),
     anexarDoJogador: () => Promise.reject(new Error("não")),
-    historico: (_combate, desde) =>
-      Promise.resolve(p.baseNoFim && desde === null ? { base: estado, eventos: [], bases: [estado.seq, p.base.seq] } : {
+    historico: (_combate, desde) => {
+      const base = p.bases?.find((b) => desde === null || b.seq === desde);
+      if (base) return Promise.resolve({ base, eventos: p.depois.eventos.filter((e) => e.seq > base.seq), bases: p.bases!.map((b) => b.seq) });
+      return Promise.resolve(p.baseNoFim && desde === null ? { base: estado, eventos: [], bases: [estado.seq, p.base.seq] } : {
         base: { seq: p.base.seq, hash: p.base.hash, instantaneo: p.base.instantaneo },
         eventos: p.depois.eventos,
         bases: [p.base.seq],
-      }),
+      });
+    },
     anexar: (a) => {
       gravado.push({ lote: a.lote, vista: a.vista });
       return Promise.resolve({
@@ -276,6 +281,36 @@ Deno.test("o refazer do Mestre no pior histórico cabe no teto de 600 ms", async
     assert(m.gravado.at(-1)!.lote !== null, "o grupo vê a mudança: a vista inteira vai");
     assert(m.mediana <= TETO_MS, `a mediana de ${m.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
   }
+});
+
+/**
+ * O desfazer de uma peça só no pior histórico que o motor aceita (2.000.000 de bytes de JSON), com as 1.024 peças: a
+ * mudança dela é a primeira de todas, e a função lê a lista três vezes, do base mais novo ao mais velho. O tempo do
+ * banco e da rede não entra aqui.
+ */
+Deno.test("o desfazer de uma peça só no pior histórico cabe no teto de 600 ms", async () => {
+  const p = pior();
+  const eventos: Evento[] = [{ ...p.depois.eventos[0], seq: p.base.seq + 1, peca: 1023, direcao: [0, 1] }];
+  for (let k = 0, bytes = 200; bytes < 1_999_000; k++) {
+    const e = { ...eventos[0], seq: p.base.seq + 2 + k, peca: k % 512, direcao: (k >> 9) % 2 ? [1, 0] : [0, 1] };
+    bytes += JSON.stringify(e).length + 1;
+    eventos.push(e);
+  }
+  /** O base que ficou gravado depois de `n` eventos. */
+  const em = (n: number) => {
+    const r = JSON.parse(motor.refazer(deBase64(p.base.instantaneo), p.mapa, JSON.stringify(eventos.slice(0, n))));
+    return { instantaneo: r.instantaneo as string, seq: p.base.seq + n, hash: r.hash as string };
+  };
+  const cada = PADRAO.baseACada;
+  const cheios = Math.floor(eventos.length / cada) * cada;
+  const bases = [em(cheios), em(cheios - cada), p.base];
+  const estado = em(eventos.length);
+  const v = JSON.parse(motor.vista(deBase64(estado.instantaneo), p.mapa, "jogadores", "", CHAVE));
+  const m = await medir(`desfazer só uma peça depois de ${eventos.length} gestos`, { ...p, depois: { ...estado, eventos }, bases }, estado,
+    JSON.stringify(v.vista), JSON.stringify({ v: 1, tipo: "desfazer_peca", peca: 1023 }));
+  const [e] = (m.ultima.corpo as { eventos: Evento[] }).eventos;
+  assertEquals([e.tipo, e.evento], ["peca_devolvida", p.base.seq + 1]);
+  assert(m.mediana <= TETO_MS, `a mediana de ${m.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
 });
 
 /**
