@@ -38,6 +38,7 @@ mod browser {
     mod marks;
     mod photo;
     mod saved;
+    mod strain;
     mod strength;
     mod tabs;
     mod trait_modal;
@@ -1343,6 +1344,29 @@ mod browser {
             if let Some(e) = self.el("derived") {
                 e.set_inner_html(&html);
             }
+            self.render_actions();
+        }
+
+        /// O bloco da queda e a linha do cortejo, embaixo dos Derivados. Sem a longevidade da Raça, não há linha.
+        fn render_actions(&self) {
+            let (t, sheet) = (self.tables.sheet_tables(), self.lit());
+            if let Some(e) = self.el("queda-corpo") {
+                e.set_inner_html(&crate::derived_calc::fall_html(
+                    &centelha_engine::sheet::sheet_fall(t, &sheet),
+                ));
+            }
+            let row = centelha_engine::sheet::courtship(t, &sheet).map_or_else(
+                String::new,
+                |c| {
+                    let (label, value, calc) = crate::derived_calc::courtship_row(&c);
+                    format!(
+                        "<span class=\"dl\">{label}</span><span class=\"dv\" data-calc=\"{calc}\">{value}</span>"
+                    )
+                },
+            );
+            if let Some(e) = self.el("cortejo") {
+                e.set_inner_html(&row);
+            }
         }
 
         /// `applyDerivCol`: os Derivados contraídos (`derivCol`, guardado na
@@ -2004,6 +2028,7 @@ mod browser {
             });
             return;
         }
+        strain::start(&document);
         run(&document, load(), false, None, false);
     }
 
@@ -2550,6 +2575,7 @@ mod browser {
                         .unwrap_or_default();
                     match serde_json::from_str::<Value>(&text) {
                         Ok(v) if v.is_object() => {
+                            strain::clear(&e2.document);
                             let raised = e2.open(Some(v));
                             e2.render_all();
                             if !raised.is_empty() {
@@ -2595,6 +2621,7 @@ mod browser {
                             }
                             let _ = w.location().set_hash("");
                         }
+                        strain::clear(&e2.document);
                         e2.open(None);
                         e2.render_all();
                     },

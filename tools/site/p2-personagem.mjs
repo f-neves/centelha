@@ -29,6 +29,10 @@
 //   com sessão, limites     os limites da criação (`LIMIT_CASES`): sem mesa, mesa sem limite, um só, os três, a Raça que
 //                           soma, e o Mestre abrindo a ficha; o que passa ganha o motivo, e nada trava.
 //
+//   com sessão, desgaste    a ficha já enviada, que o jogador só lê: a caixa do Desgaste mostra o degrau do banco, a escolha
+//                           grava só ele (a ficha não se grava), recarregar o traz de volta, e a recusa volta ao que era.
+//                           Com o banco sem a tabela, a página abre sem a caixa.
+//
 // O retrato e os arquivos (F4d) têm entradas próprias, em `p2-personagem-retrato.mjs`.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -44,8 +48,12 @@ export const PERSONAGEM_ENTRIES = [
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, só ler' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, mestre' },
   { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, limites' },
+  { rel: PERSONAGEM_REL, part: null, viewer: 'com sessão, desgaste' },
   ...PORTRAIT_VIEWERS.map((viewer) => ({ rel: PERSONAGEM_REL, part: null, viewer })),
 ];
+
+/** As recusas que a entrada do Desgaste provoca de propósito. */
+export const expectedPersonagemFailure = (viewer, url, text, fakeUrl) => viewer === 'com sessão, desgaste' && !!url?.startsWith(`${fakeUrl}/rest/v1/personagem_desgaste`) && /status of 40[34]/.test(text);
 
 /** A entrada é de `personagem/`? */
 export const isPersonagemEntry = (rel, viewer) => rel === PERSONAGEM_REL && PERSONAGEM_ENTRIES.some((e) => e.viewer === viewer);
@@ -128,6 +136,22 @@ function addRoutes(fakeAuth) {
     if (!session) return denied;
     return { json: [eq(entry.query, 'personagem_id').includes('-mestre') ? { xp: MASTER_XP } : data(session.user).xp] };
   });
+  // o Desgaste: um degrau por personagem; o 4 é recusado, e o personagem `-semtabela` vê o banco de antes da migração
+  const degrees = new Map([['p2-pers-1-enviado-desgaste', 2]]);
+  const noTable = { status: 404, json: { code: 'PGRST205', details: null, hint: null, message: "Could not find the table 'public.personagem_desgaste' in the schema cache" } };
+  fakeAuth.route('GET', (p) => p === '/rest/v1/personagem_desgaste', ({ session, entry }) => {
+    if (!session) return denied;
+    const id = eq(entry.query, 'personagem_id');
+    if (id.endsWith('-semtabela')) return noTable;
+    return { json: degrees.has(id) ? [{ degrau: degrees.get(id) }] : [] };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_desgaste', ({ session, entry }) => {
+    if (!session) return denied;
+    const body = [JSON.parse(entry.body)].flat()[0];
+    if (body.degrau === 4) return { status: 403, json: { code: '42501', details: null, hint: null, message: 'new row violates row-level security policy for table "personagem_desgaste"' } };
+    degrees.set(body.personagem_id, body.degrau);
+    return { status: 201, json: [{ degrau: body.degrau }] };
+  });
   fakeAuth.route('POST', (p) => p === '/rest/v1/personagem_xp', ({ session }) => (session ? { status: 201, raw: '', type: 'text/plain' } : denied));
   fakeAuth.route('POST', (p) => p.startsWith('/rest/v1/rpc/'), ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied), { last: true });
   fakeAuth.route('PATCH', (p) => p === '/rest/v1/personagens', ({ session }) => (session ? { status: 204, raw: '', type: 'text/plain' } : denied));
@@ -177,6 +201,39 @@ async function checkLimits({ open, problem, calls, rel, ev }) {
     if (JSON.parse(saves().at(-1)?.body ?? '{}').ficha?.atributos?.forca !== 6) problem(`limites: a ficha acima do limite não foi gravada: ${saves().at(-1)?.body}`);
   }
   return `${Object.keys(LIMIT_CASES).length} casos, ilhas em ${ms} ms`;
+}
+
+/** A caixa do Desgaste na ficha já enviada, e a página com o banco sem a tabela. */
+async function checkStrain({ open, problem, calls, rel, ev }) {
+  const path = `${rel}?id=p2-pers-1-enviado-desgaste`;
+  const look = "((b) => JSON.stringify([b.hidden, b.disabled, b.querySelector('input:checked')?.value]))(document.getElementById('desgaste'))";
+  const until = (page, want, why) => page.waitFor(`${look} === ${JSON.stringify(JSON.stringify(want))}`, 10000).catch(async () => problem(`desgaste, ${why}: ${await ev(page, look)}`));
+  const pick = (page, n) => ev(page, `document.querySelector('#desgaste input[value="${n}"]').click()`);
+  const saves = () => calls.filter((c) => c.method !== 'GET');
+  const { page, hydrateMs } = await open(path);
+  await until(page, [false, false, '2'], 'o degrau do banco');
+  const text = await ev(page, "document.querySelector('#desgaste p').textContent");
+  if (text !== '−1d6 por degrau em todas as jogadas, menos a Iniciativa.') problem(`desgaste, o texto: ${text}`);
+  if (process.env.FOTOS) {
+    await ev(page, "document.getElementById('desgaste').scrollIntoView({ block: 'center', behavior: 'instant' })");
+    writeFileSync(join(process.env.FOTOS, 'desgaste.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  }
+  await pick(page, 3);
+  for (const end = Date.now() + 5000; !saves().length && Date.now() < end;) await new Promise((ok) => setTimeout(ok, 50));
+  const body = saves()[0] && [JSON.parse(saves()[0].body)].flat()[0];
+  if (JSON.stringify(body) !== JSON.stringify({ personagem_id: 'p2-pers-1-enviado-desgaste', degrau: 3 }) && JSON.stringify(body) !== JSON.stringify({ degrau: 3, personagem_id: 'p2-pers-1-enviado-desgaste' })) problem(`desgaste, o que se gravou: ${JSON.stringify(saves())}`);
+  // a recusa: o aviso, e a escolha volta ao que o banco tem
+  await pick(page, 4);
+  await page.waitFor("document.querySelector('dialog.ui-dlg[open]')?.textContent.includes('mudam o Desgaste')", 10000).catch(() => problem('desgaste: a recusa não avisou'));
+  await until(page, [false, false, '3'], 'depois da recusa');
+  if (saves().length !== 2 || saves().some((c) => c.path !== '/rest/v1/personagem_desgaste')) problem(`desgaste, os pedidos: ${JSON.stringify(saves())}`);
+  const again = await open(path);
+  await until(again.page, [false, false, '3'], 'ao abrir de novo');
+  const old = await open(`${rel}?id=p2-pers-1-semtabela`);
+  await old.page.waitFor("document.querySelector('.dots[data-kind=\"attr\"]')", 20000).catch(() => problem('desgaste: sem a tabela, a ficha não abriu'));
+  await new Promise((ok) => setTimeout(ok, 500));
+  if ((await ev(old.page, "document.getElementById('desgaste').hidden")) !== true) problem('desgaste: sem a tabela, a caixa apareceu');
+  return `ilhas em ${hydrateMs} ms`;
 }
 
 /**
@@ -241,6 +298,7 @@ export async function checkPersonagemPart(env, rel, ctx, viewer) {
     const { page, hydrateMs } = await open(`${rel}?id=p2-pers-1-mestre-enviado`);
     return checkMaster(page, { problem, calls, user, fakeAuth, hydrateMs });
   }
+  if (viewer === 'com sessão, desgaste') return checkStrain({ open, problem, calls, rel, ev });
   if (viewer === 'com sessão, limites') return checkLimits({ open, problem, calls, rel, ev });
   const after = viewer === 'com sessão, ilha depois';
   const readOnly = viewer === 'com sessão, só ler';
