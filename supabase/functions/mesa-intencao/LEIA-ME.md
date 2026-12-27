@@ -18,6 +18,7 @@ A função do servidor da mesa do Grid (Edge Function do Supabase, Deno): recebe
 - O `id` é o identificador do cliente: repetir a mesma intenção com o mesmo `id` devolve os mesmos eventos, sem passar pelo motor de novo.
 - A intenção `desfazer` (`{"v":1,"tipo":"desfazer","evento":N}`, com `"ate":M` para desfazer de uma vez o N e os `esbarrou` que vieram depois dele, até o M, com um `desfeito` por evento) é a do motor: a função desfaz do base mais novo e desce até o mais antigo enquanto o motor responde `base_antiga`. Se a lista dos eventos passa dos tetos (100 mil eventos ou 16 MiB), a recusa é `historico_longo`.
 - A intenção `restaurar` (`{"v":1,"tipo":"restaurar","evento":N}`), que refaz o último desfeito, vai pelo mesmo caminho: a função a entrega à chamada `desfazer` do motor, com a mesma descida pelos bases e os mesmos tetos. A resposta traz um `restaurado` por evento que volta, do mais velho ao mais novo. As recusas são `nada_a_refazer` e `nao_e_o_ultimo_desfeito`. Antes de publicar, ver abaixo "Refazer e a volta".
+- As intenções `desfazer_peca` e `refazer_peca` (`{"v":1,"tipo":"desfazer_peca","peca":N}`) mexem numa peça só, e vão pelo mesmo caminho. A resposta traz um evento, `peca_devolvida`. A função desce até o base 0 quando a peça não mudou desde os dois mais novos. Acima de 2.000.000 de bytes de histórico o motor recusa com `historia_longa`. O pedido não diz qual mudança se desfaz: dois seguidos desfazem duas.
 - Pôr a peça de um jogador que não é da mesa é a recusa `dono_invalido`: quem confere é o banco, na gravação (`grid-dono.sql`).
 - Mais de 1.100 eventos numa intenção só (o motor não chega lá) é a recusa `eventos_demais`, com a frase que diz ao Mestre para tirar ou mover peças: o banco não grava, e repetir dá o mesmo. Vale também ao pôr a peça e na jogada; ao jogador, a frase é outra e não fala de peças.
 - **A projeção para os jogadores** (`projecao.ts`). Depois de cada intenção que o motor aceita, a função chama o `filtrar` do motor sobre o estado novo, com a vista que o BANCO guardou (nunca o pedido) e a chave do combate, e grava o lote e a vista junto com os eventos (`grid_anexar_com_mapa`, uma transação só). O lote e a vista vão ao banco como o motor os escreveu, byte a byte. Lote nulo (nada mudou para os jogadores): nada se grava da vista, o `aseq` não anda e nenhuma mensagem sai. A vista guardada que o motor não lê (`vista_invalida`) se refaz com `""` (vista inteira, sem memória). Qualquer outro erro do `filtrar`, ou resposta torta, recusa a intenção inteira: 500 `projecao`, sem gravar nada (a vista guardada é sempre a do `seq` do combate). A resposta ao Mestre não muda.
@@ -82,6 +83,8 @@ Ordem de aplicação no projeto real: `grid-mesa.sql`, `grid-evento-v2.sql`, `gr
 
 Desfazer o pôr guarda a linha da peça, o `restaurado` a devolve, e um evento comum a descarta (`grid-refazer-peca.sql`). O `refazer.test.ts` prova o caminho inteiro, e o `custo.test.ts`, o tempo nos piores históricos: 40 fechamentos do Tick desfeitos e 10.000 gestos desde o base, com 1.024 peças.
 
+O desfazer de uma peça só não mexe na linha dela, nem na aparência, nem na anotação: ficam enquanto a peça está fora, como na retirada (`uma_peca.test.ts`). Por isso um número de peça não se repete no mesmo combate. Se o Mestre puser à mão outra peça com o número de uma que saiu e desfizer as duas coisas, a primeira volta com o nome e os números da segunda. A tela nunca repete número.
+
 **Depois do primeiro `restaurado` gravado, não se volta para uma função de antes do refazer.** O motor antigo não lê o combate que tem esse evento: o desfazer dele e a leitura do histórico falham. A página antiga também não o abre. Daí em diante, a correção é para a frente: uma função nova, com o motor que conhece o evento.
 
 Antes de publicar uma função de antes, conte (só leitura). Tem de dar zero:
@@ -93,6 +96,8 @@ select count(*) as restaurados from public.grid_evento where evento->>'tipo' = '
 A ordem para ligar: a migração, a página que lê o `restaurado`, a função e, por último, o botão. Sem o botão, quem é Mestre ainda pode mandar o pedido à mão: publicada a função, a volta não está garantida.
 
 Para voltar a uma função de antes, conte os `restaurado` logo antes e logo depois da troca. Se a segunda contagem não der zero, alguém refez no meio: republique a nova.
+
+Vale o mesmo para os outros eventos que uma função de antes não conhece: `completada` (completar a ação) e `peca_devolvida` (desfazer uma peça só). Conte o tipo que a função de antes não lê.
 
 ## Antes de implantar: `MESA_ORIGENS`
 

@@ -142,6 +142,9 @@ pub struct Follower<T: Transport, S: SessionStorage> {
     again: Cell<bool>,
     /// A mesa mandou o que esta página não lê. Só a tela em dia desliga.
     old: Cell<bool>,
+    /// Quantas perguntas já saíram, e quantas eram quando a mesa confirmou o último gesto.
+    asks: Cell<u64>,
+    confirmed: Cell<Option<u64>>,
 }
 
 impl<T: Transport, S: SessionStorage> Follower<T, S> {
@@ -152,7 +155,20 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
             busy: Cell::new(false),
             again: Cell::new(false),
             old: Cell::new(false),
+            asks: Cell::new(0),
+            confirmed: Cell::new(None),
         }
+    }
+
+    /// Um gesto saiu, ou, com `confirmed`, a mesa disse que ele valeu.
+    pub fn gesture(&self, confirmed: bool) {
+        self.confirmed.set(confirmed.then(|| self.asks.get()));
+    }
+
+    /// A última pergunta ao banco saiu depois de a mesa confirmar o gesto: a resposta dela conta com ele. A que saiu antes
+    /// pode voltar sem o lote do gesto.
+    pub fn answers_gesture(&self) -> bool {
+        self.confirmed.get().is_some_and(|n| self.asks.get() > n)
     }
 
     pub fn session(&self) -> &Session<T, S> {
@@ -255,6 +271,7 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
     async fn page(&self) -> Result<(Ask, Page), String> {
         let token = self.session.token().await?;
         let at = self.keeper.borrow().ask();
+        self.asks.set(self.asks.get() + 1);
         let r = self
             .session
             .send(page_request(

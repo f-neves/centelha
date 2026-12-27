@@ -199,7 +199,8 @@ pub enum Intent {
         /// A peça.
         piece: u32,
     },
-    /// A queda ([`ClockEvent::Fall`]), com os Ticks de Recuperação. Só o Mestre.
+    /// A queda ([`ClockEvent::Fall`]), com os Ticks de Recuperação dela. O evento leva os que valem
+    /// ([`Clock::fall_rest`]). Só o Mestre.
     Fall {
         /// A peça.
         piece: u32,
@@ -1784,7 +1785,7 @@ pub(crate) fn validate_with(
                 map,
                 ClockEvent::Fall {
                     piece: *piece,
-                    rest: *rest,
+                    rest: board.clock.fall_rest(*piece, *rest),
                 },
             )?]
         }

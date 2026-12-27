@@ -196,7 +196,7 @@ pub(super) fn FitaLetters() -> impl IntoView {
             <span><span class="fita-chip fita-corrida">"C"</span>" Corrida"</span>
             <span><span class="fita-chip fita-salto">"S"</span>" Salto"</span>
             <span><span class="fita-chip fita-entrada">"F"</span>" fora da luta"</span>
-            <span>"vazia: livre"</span>
+            <span>"vazia: livre, ou ainda sem Iniciativa"</span>
             <span>"−1, −2: o contrapé do Tick, em dados"</span>
         </p>
     }
