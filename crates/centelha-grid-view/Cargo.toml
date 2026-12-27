@@ -95,5 +95,9 @@ web-sys = { workspace = true, optional = true, features = [
     "Window",
 ] }
 
+[dev-dependencies]
+# Só nos testes: o menu do jogador em dois mundos que só diferem no que o grupo não vê.
+proptest = { workspace = true }
+
 [lints]
 workspace = true
