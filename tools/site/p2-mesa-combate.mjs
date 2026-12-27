@@ -1103,6 +1103,13 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await escape(page);
     if (await chasing()) problem('os botões de perseguir ficaram com a peça solta');
     if (!(await both(1, 4)) || (await chasing())) problem('a peça de jogador trouxe os botões de perseguir');
+    // a ordem de ir ao encontro, completada já: a peça anda, o Tick não, e não sobra o que completar
+    const done = await mestre.complete(page, 4);
+    is('completar', [last(done)?.tipo, last(done)?.peca, done && done.after.tick - done.before.tick, done?.after.ordens.includes(4)], ['completar', 4, 0, false]);
+    if (!done?.preview.startsWith('Lobo completa já a ida até ')) problem(`a prévia do completar: ${JSON.stringify(done?.preview)}`);
+    if (JSON.stringify(posOf(done, 4)) === JSON.stringify(done?.before.pecas.find((p) => p.id === 4).pos)) problem('a peça completada não saiu do lugar');
+    if (!(await ev(page, "document.getElementById('mesa-acao-completar').hidden && !document.getElementById('mesa-acao-completar-previa').textContent"))) problem('depois de completar, a tela ainda oferece o botão');
+    await mestre.undo(page);
     // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
     await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     const tick = await mestre.closeTick(page);

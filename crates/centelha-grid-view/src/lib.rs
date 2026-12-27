@@ -264,12 +264,17 @@ pub mod ids {
         pub const ACT_PREVIEW: &str = "mesa-acao-previa";
         pub const ACT_DECLARE: &str = "mesa-acao-mandar";
         pub const ACT_GIVE_UP: &str = "mesa-acao-desistir";
+        /// O completar: o botão, e o que ele faz com a peça escolhida.
+        pub const ACT_COMPLETE: &str = "mesa-acao-completar";
+        pub const ACT_COMPLETE_TEXT: &str = "mesa-acao-completar-previa";
     }
 }
 
 // O combate da mesa (tarefa 145), no fim do arquivo como o `web::mesa`: o que as duas páginas dividem.
 #[cfg(feature = "mesa")]
 pub mod combat;
+#[cfg(feature = "mesa")]
+pub mod menu;
 #[cfg(feature = "mesa")]
 pub mod orders;
 #[cfg(feature = "mesa")]

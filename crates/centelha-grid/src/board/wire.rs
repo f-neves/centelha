@@ -45,7 +45,7 @@ use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
 use crate::map::{DoorState, MAX_OPENINGS, Map};
 use crate::tick::Order;
-use crate::timing::{Timing, TimingPhase};
+use crate::timing::TimingPhase;
 
 /// O maior texto de um evento ou de uma intenção, em bytes. O pior caso do formato é o `tick` com 1.024 peças, todas
 /// andando e saltando, e os `caminhos` de 256 delas, medido no teste `the_largest_fits` com os espaços do `jsonb`.
@@ -145,7 +145,7 @@ impl From<JsonError> for WireError {
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_ACTIONS: [&str; 3] = ["abrir", "fechar", "revelar"];
-const ACTION_KINDS: [&str; 4] = ["ataque", "corrida", "salto", "porta"];
+const ACTION_KINDS: [&str; 5] = ["ataque", "corrida", "salto", "porta", "outra"];
 /// O que uma peça faz com a porta na luta, na ordem do [`DoorUse`].
 const DOOR_USES: [&str; 3] = ["abrir", "fechar", "fechar_depressa"];
 const MOVE_REFUSALS: [&str; 9] = [
@@ -396,6 +396,7 @@ fn write_action(o: &mut Out, a: &Action) {
         ),
         ActionKind::Run => (ACTION_KINDS[1], [false; 6]),
         ActionKind::Jump => (ACTION_KINDS[2], [false; 6]),
+        ActionKind::Other => (ACTION_KINDS[4], [false; 6]),
         ActionKind::Door { wall, what } => {
             o.key("tipo").word(ACTION_KINDS[3]);
             write_use(o, wall, what);
@@ -1274,7 +1275,6 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
         let timing = kind.timing(ruler).ok_or(bad)?;
         return Ok(Action { timing, kind });
     }
-    let timing = Timing::new(ruler.0, ruler.1, ruler.2).map_err(|_| bad)?;
     let mut flags = [false; 6];
     for (slot, k) in flags.iter_mut().zip(STRIKE_FLAGS) {
         *slot = f.flag(k)?;
@@ -1292,8 +1292,10 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
         // fora do ataque, os seis sinais são falsos: outro valor daria outro texto para a mesma ação
         _ if flags.contains(&true) => return Err(WireError::BadValue("acao")),
         1 => ActionKind::Run,
+        4 => ActionKind::Other,
         _ => ActionKind::Jump,
     };
+    let timing = kind.timing(ruler).ok_or(bad)?;
     Ok(Action { timing, kind })
 }
 
@@ -2713,6 +2715,7 @@ fn clock_code(r: ClockRefusal) -> &'static str {
         ClockRefusal::TooLong => "longa_demais",
         ClockRefusal::ChargeNeedsMelee => "investida_corpo_a_corpo",
         ClockRefusal::DoorByOrder => "porta_pela_ordem",
+        ClockRefusal::OneActionTick => "um_tick_de_acao",
     }
 }
 

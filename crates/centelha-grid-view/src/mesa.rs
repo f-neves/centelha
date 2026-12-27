@@ -37,6 +37,7 @@ mod act;
 #[cfg(any(test, feature = "prova"))]
 mod fake;
 mod links;
+mod menu;
 mod notes;
 mod own;
 mod people;
@@ -49,7 +50,8 @@ mod undo;
 pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal_line};
 
 pub use act::{
-    Acting, Choice, Form, Sent as Declared, declare_intent, declared_line, give_up_intent,
+    Acting, Choice, Form, Sent as Declared, complete_intent, declare_intent, declared_line,
+    give_up_intent,
 };
 #[cfg(any(test, feature = "prova"))]
 pub use fake::{FakeServer, fixture_name};
