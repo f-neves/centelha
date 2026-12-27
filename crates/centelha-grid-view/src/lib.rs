@@ -265,6 +265,11 @@ pub mod ids {
         /// O completar: o botão, e o que ele faz com a peça escolhida.
         pub const ACT_COMPLETE: &str = "mesa-acao-completar";
         pub const ACT_COMPLETE_TEXT: &str = "mesa-acao-completar-previa";
+        /// O desfazer e o refazer só da peça escolhida: os botões, e o que cada um faz.
+        pub const PIECE_UNDO: &str = "mesa-peca-desfazer";
+        pub const PIECE_UNDO_TEXT: &str = "mesa-peca-desfazer-previa";
+        pub const PIECE_REDO: &str = "mesa-peca-refazer";
+        pub const PIECE_REDO_TEXT: &str = "mesa-peca-refazer-previa";
     }
 }
 

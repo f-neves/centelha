@@ -258,7 +258,10 @@ impl FakeServer {
             Ok(_)
                 if matches!(
                     wire::intent_from_json(intent),
-                    Ok(Intent::Undo { .. } | Intent::Restore { .. })
+                    Ok(Intent::Undo { .. }
+                        | Intent::Restore { .. }
+                        | Intent::UndoPiece { .. }
+                        | Intent::RedoPiece { .. })
                 ) =>
             {
                 let base = s.table.base.encode().unwrap_or_default();
@@ -283,12 +286,18 @@ impl FakeServer {
                         }
                         // desfazer o pôr guarda a linha, e refazer a devolve; tirar a peça não mexe nela
                         match e.kind {
-                            EventKind::Reverted { seq } => {
+                            EventKind::Reverted { seq }
+                            | EventKind::PieceBack {
+                                seq, redo: false, ..
+                            } => {
                                 let out = s.own.extract_if(.., |(placed, _)| *placed == seq);
                                 let out: Vec<_> = out.collect();
                                 s.kept.extend(out);
                             }
-                            EventKind::Restored { seq } => {
+                            EventKind::Restored { seq }
+                            | EventKind::PieceBack {
+                                seq, redo: true, ..
+                            } => {
                                 let back = s.kept.extract_if(.., |(placed, _)| *placed == seq);
                                 let back: Vec<_> = back.collect();
                                 for (_, row) in &back {

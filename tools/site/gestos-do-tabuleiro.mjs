@@ -484,6 +484,17 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
     return r && { ...r, preview };
   };
 
+  /** Desfaz ou refaz só a última mudança da peça `id`. O retorno leva a prévia lida antes do clique. */
+  const onePiece = async (page, what, id, ms) => {
+    if (!(await choose(page, id))) return null;
+    if (!(await until(page, `!${byId(`mesa-peca-${what}`)}.hidden`, 3000))) { problem(`${what} só a peça ${id}: não há o que ${what}`); return null; }
+    const preview = await text(page, `mesa-peca-${what}-previa`);
+    const r = await button(page, `mesa-peca-${what}`, `${what} só a peça ${id}`, ms);
+    return r && { ...r, preview };
+  };
+  const undoPiece = (page, id, { ms } = {}) => onePiece(page, 'desfazer', id, ms);
+  const redoPiece = (page, id, { ms } = {}) => onePiece(page, 'refazer', id, ms);
+
   /** Clica na peça `id` sem soltar a de antes. Diz se ela ficou a escolhida. */
   const pick = async (page, id) => {
     const at = await reachPiece(page, id);
@@ -537,7 +548,7 @@ export function masterGestures({ problem = raise, proof = false } = {}) {
   const end = (page, { ms } = {}) => closing(page, true, ms);
   const reopen = (page, { ms } = {}) => closing(page, false, ms);
 
-  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, complete, pick, follow, approach, note, end, reopen };
+  return { ...b, settle, watchPointer, choose, move, door, reveal, shutFast, stop, freeMode, lift, drop, carry, fillPlace, armPlace, place, declare, initiative, typeInitiative, rollInitiative, enterFight, closeTick, undo, redo, complete, undoPiece, redoPiece, pick, follow, approach, note, end, reopen };
 }
 
 /** Os gestos de quem joga, em `mesa/jogador/`. */

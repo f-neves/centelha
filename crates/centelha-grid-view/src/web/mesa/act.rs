@@ -8,11 +8,15 @@ use web_sys::{
     Document, Element, HtmlButtonElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
 };
 
+use centelha_grid::board::Intent;
 use centelha_grid::clock::{Action, Clock};
 
 use super::{Mesa, by_id, click, ids, listen, with};
 use crate::fita::{Declaration, Weapon, action_label};
-use crate::mesa::{Choice, Declared, Form, complete_intent, declare_intent, give_up_intent};
+use crate::mesa::{
+    Choice, Declared, Form, complete_intent, declare_intent, give_up_intent, redo_one_intent,
+    undo_one_intent,
+};
 
 /// Os campos do formulário: qualquer um que mude refaz a prévia.
 const FIELDS: [&str; 8] = [
@@ -24,6 +28,13 @@ const FIELDS: [&str; 8] = [
     ids::ACT_FLURRY,
     ids::ACT_AIM,
     ids::ACT_CHARGE,
+];
+
+/// Os botões que só aparecem quando o motor aceita o gesto da peça escolhida: o botão, o que ele faz e o gesto.
+const OFFERS: [(&str, &str, fn(u32) -> Intent); 3] = [
+    (ids::ACT_COMPLETE, ids::ACT_COMPLETE_TEXT, complete_intent),
+    (ids::PIECE_UNDO, ids::PIECE_UNDO_TEXT, undo_one_intent),
+    (ids::PIECE_REDO, ids::PIECE_REDO_TEXT, redo_one_intent),
 ];
 
 pub(super) struct Acts {
@@ -194,11 +205,13 @@ pub(super) fn wire(doc: &Document) {
             a.send(give_up_intent(id), None);
         }
     });
-    click(doc, ids::ACT_COMPLETE, |a| {
-        if let Some(id) = a.stage.selected_id() {
-            a.send(complete_intent(id), None);
-        }
-    });
+    for (button, _, ask) in OFFERS {
+        click(doc, button, move |a| {
+            if let Some(id) = a.stage.selected_id() {
+                a.send(ask(id), None);
+            }
+        });
+    }
     // os nomes de quem está livre: o clique escolhe a peça
     if let Some(list) = by_id(doc, ids::FREE) {
         let t: &web_sys::EventTarget = list.as_ref();
@@ -265,8 +278,9 @@ impl Mesa {
 
     /// O painel, com o foco no controle que ficou quando o que o tinha some.
     pub(super) fn refresh_action(&mut self, doc: &Document) {
-        let had = [ids::ACT_FORM, ids::ACT_GIVE_UP, ids::ACT_COMPLETE]
+        let had = [ids::ACT_FORM, ids::ACT_GIVE_UP]
             .into_iter()
+            .chain(OFFERS.map(|(button, ..)| button))
             .find_map(|id| focused(doc, id));
         self.refresh_free(doc);
         self.refresh_panel(doc);
@@ -276,6 +290,8 @@ impl Mesa {
                 [
                     ids::ACT_GIVE_UP,
                     ids::ACT_COMPLETE,
+                    ids::PIECE_REDO,
+                    ids::PIECE_UNDO,
                     ids::ACT_WHAT,
                     ids::ACT_STATE,
                 ]
@@ -321,16 +337,14 @@ impl Mesa {
         let free = !self.closed && acting.as_ref().is_some_and(|a| a.free);
         let give_up = !self.closed && acting.as_ref().is_some_and(|a| a.can_give_up);
         show(doc, ids::ACT_GIVE_UP, give_up);
-        let done = chosen
-            .filter(|_| !self.closed)
-            .map(|id| self.table.tell(&complete_intent(id), None))
-            .filter(|(_, ok)| *ok);
-        show(doc, ids::ACT_COMPLETE, done.is_some());
-        write(
-            doc,
-            ids::ACT_COMPLETE_TEXT,
-            &done.map(|(says, _)| says).unwrap_or_default(),
-        );
+        for (button, text, ask) in OFFERS {
+            let does = chosen
+                .filter(|_| !self.closed)
+                .map(|id| self.table.tell(&ask(id), None))
+                .filter(|(_, ok)| *ok);
+            show(doc, button, does.is_some());
+            write(doc, text, &does.map(|(says, _)| says).unwrap_or_default());
+        }
         show(doc, ids::ACT_FORM, free);
         let Some(id) = chosen.filter(|_| free) else {
             self.acts.shown = None;

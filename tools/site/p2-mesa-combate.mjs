@@ -1102,7 +1102,16 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!done?.preview.startsWith('Lobo completa já a ida até ')) problem(`a prévia do completar: ${JSON.stringify(done?.preview)}`);
     if (JSON.stringify(posOf(done, 4)) === JSON.stringify(done?.before.pecas.find((p) => p.id === 4).pos)) problem('a peça completada não saiu do lugar');
     if (!(await ev(page, "document.getElementById('mesa-acao-completar').hidden && !document.getElementById('mesa-acao-completar-previa').textContent"))) problem('depois de completar, a tela ainda oferece o botão');
-    await mestre.undo(page);
+    // a volta de uma peça só: a 4 volta ao lugar de antes do completar, e o refazer a devolve
+    const place4 = posOf(done, 4);
+    const start4 = done?.before.pecas.find((p) => p.id === 4).pos;
+    const lone = await mestre.undoPiece(page, 4);
+    is('desfazer só a peça', [last(lone)?.tipo, last(lone)?.peca, posOf(lone, 4), posOf(lone, 1)], ['desfazer_peca', 4, start4, posOf(done, 1)]);
+    if (!lone?.preview.startsWith('Só em Lobo, desfaz: ')) problem(`a prévia do desfazer de uma peça: ${JSON.stringify(lone?.preview)}`);
+    const again = await mestre.redoPiece(page, 4);
+    is('refazer só a peça', [last(again)?.tipo, posOf(again, 4)], ['refazer_peca', place4]);
+    if (!again?.preview.startsWith('Só em Lobo, refaz: ')) problem(`a prévia do refazer de uma peça: ${JSON.stringify(again?.preview)}`);
+    await mestre.undoPiece(page, 4);
     // o primeiro clique se perde, como o que outra janela barra: ele se repete, e o Tick fecha uma vez
     await ev(page, "document.addEventListener('click', (e) => { window.__barrado = e.target.id; e.stopImmediatePropagation(); }, { capture: true, once: true })");
     const tick = await mestre.closeTick(page);

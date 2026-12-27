@@ -51,7 +51,7 @@ pub use crate::combat::{fita_columns, intent_text, is_uuid, json_quoted, refusal
 
 pub use act::{
     Acting, Choice, Form, Sent as Declared, complete_intent, declare_intent, declared_line,
-    give_up_intent,
+    give_up_intent, redo_one_intent, undo_one_intent,
 };
 #[cfg(any(test, feature = "prova"))]
 pub use fake::{FakeServer, fixture_name};

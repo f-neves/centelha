@@ -285,6 +285,16 @@ pub fn complete_intent(piece: u32) -> Intent {
     Intent::Complete { piece }
 }
 
+/// O desfazer só da peça, a última mudança dela.
+pub fn undo_one_intent(piece: u32) -> Intent {
+    Intent::UndoPiece { piece }
+}
+
+/// O refazer só da peça, a última mudança desfeita dela.
+pub fn redo_one_intent(piece: u32) -> Intent {
+    Intent::RedoPiece { piece }
+}
+
 /// A linha da declaração. `weapon` é o nome da arma, que só a tela que declarou sabe.
 fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
     let t = action.timing;
