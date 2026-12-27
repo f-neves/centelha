@@ -246,6 +246,7 @@ export async function checkMasterAsks({ page, kit, c, points, sent, problem }) {
   await shot('tabuleiro');
   await click("document.getElementById('mesa-pedidos-ir')");
   if (!(await ev(page, "document.activeElement?.id === 'mesa-pedidos-titulo'"))) problem('o botão dos pedidos não levou à lista');
+  await must('o título dos pedidos à vista', "(() => { const r = document.getElementById('mesa-pedidos-titulo').getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight / 2; })()");
   await shot('lista');
   // o que se digita fica, mesmo com um pedido novo chegando
   const answer = "document.querySelectorAll('.pedido')[0].querySelector('.pedido-campo input')";
