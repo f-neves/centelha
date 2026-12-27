@@ -149,6 +149,11 @@ impl Label {
         self.at = Some((f64::NAN, f64::NAN));
     }
 
+    /// O que está escrito se escreve e se mede de novo: a letra ou a largura do palco mudou.
+    fn forget(&mut self) {
+        self.text.clear();
+    }
+
     fn measure(&mut self) {
         if self.size.0 <= 0.0 {
             self.size = (
@@ -1139,6 +1144,15 @@ impl Stage {
         all
     }
 
+    /// O palco mudou de tamanho, ou uma fonte acabou de chegar: os nomes se medem de novo.
+    pub(super) fn refit(&mut self) {
+        self.read_size();
+        for l in self.labels.iter_mut().chain(&mut self.tags) {
+            l.forget();
+        }
+        self.request();
+    }
+
     /// O que os nomes à vista ocupam, em pixels do canvas.
     pub(super) fn names(&self) -> &[Area] {
         &self.named
@@ -1246,7 +1260,7 @@ impl Stage {
                     Some((top, px(p.pos)?.1))
                 });
                 // atrás da câmera: fora da tela
-                let (at, foot) = ends.unwrap_or(((-1.0, 0.0), 0.0));
+                let (at, foot) = ends.unwrap_or(((f64::NEG_INFINITY, 0.0), 0.0));
                 Want {
                     at,
                     foot,
@@ -1257,7 +1271,7 @@ impl Stage {
         let spots = stack(&wants, first, css);
         let mut thread = String::new();
         for (((_, label), want), spot) in shown.into_iter().zip(&wants).zip(&spots) {
-            label.put(spot.map(|a| (want.at.0, a.y1)));
+            label.put(spot.map(|a| ((a.x0 + a.x1) * 0.5, a.y1)));
             if let Some(a) = spot {
                 let end = if a.y1 < want.at.1 { a.y1 } else { a.y0 };
                 if a.y1 < want.at.1 || a.y0 > want.at.1 {

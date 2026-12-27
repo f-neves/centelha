@@ -3678,6 +3678,8 @@ article.wide:has(.grid-jogo) { max-width: none; }
 .grid-tela:active { cursor: grabbing; }
 .grid-rotulos { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .grid-rotulo { position: absolute; left: 0; top: 0; padding: .1rem .45rem; border-radius: var(--r-sm); background: rgba(15, 13, 10, .82); color: #f3ead4; font-size: .9rem; white-space: nowrap; translate: -50% -100%; will-change: transform; }
+/* o rótulo mais largo que o palco quebra a linha */
+.grid-rotulo { box-sizing: border-box; width: max-content; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .grid-rotulo::after { content: attr(data-nome); }
 .grid-rotulo[hidden], .grid-erro[hidden] { display: none; }
 /* O nome em cima de cada peça sem ilustração. A escolhida tem a borda dourada; a escondida, só na tela do Mestre, a

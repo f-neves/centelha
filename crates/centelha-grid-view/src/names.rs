@@ -17,16 +17,21 @@ pub struct Tags(Vec<Given>);
 struct Given {
     id: u32,
     name: String,
+    whole: String,
     n: u32,
 }
 
 impl Tags {
-    /// As peças à mostra agora, com o nome curto de cada uma. A que mudou de nome perde o número que tinha.
-    pub fn meet(&mut self, seen: &[(u32, String)]) {
-        self.0
-            .retain(|g| seen.iter().all(|(id, name)| *id != g.id || *name == g.name));
-        for (id, name) in seen {
-            if self.0.iter().any(|g| g.id == *id) {
+    /// As peças à mostra agora: o número do motor, o nome curto e o inteiro. A que mudou de nome curto perde o número que
+    /// tinha.
+    pub fn meet(&mut self, seen: &[(u32, String, String)]) {
+        self.0.retain(|g| {
+            seen.iter()
+                .all(|(id, name, _)| *id != g.id || *name == g.name)
+        });
+        for (id, name, whole) in seen {
+            if let Some(g) = self.0.iter_mut().find(|g| g.id == *id) {
+                whole.clone_into(&mut g.whole);
                 continue;
             }
             let same = self.0.iter().filter(|g| g.name == *name);
@@ -34,15 +39,29 @@ impl Tags {
             // "Capanga 2" pode ser o nome que o Mestre escreveu em outra
             while seen
                 .iter()
-                .any(|(_, other)| *other == format!("{name} {n}"))
+                .any(|(_, other, _)| *other == format!("{name} {n}"))
             {
                 n += 1;
             }
             self.0.push(Given {
                 id: *id,
                 name: name.clone(),
+                whole: whole.clone(),
                 n,
             });
+        }
+    }
+
+    /// O número para o nome inteiro: o mesmo do curto. Dois nomes que só ficaram iguais no corte não o levam.
+    pub fn whole_suffix(&self, id: u32) -> String {
+        let twin = |g: &Given| {
+            let mut others = self.0.iter().filter(|o| o.id != id);
+            g.whole == g.name || others.any(|o| o.whole == g.whole)
+        };
+        if self.0.iter().any(|g| g.id == id && twin(g)) {
+            self.suffix(id)
+        } else {
+            String::new()
         }
     }
 
@@ -70,8 +89,8 @@ pub struct Want {
 }
 
 /// O lugar de cada nome num canvas do tamanho `stage`. Os `first` primeiros escolhem antes; dos outros, escolhe antes quem
-/// está mais embaixo na tela. O nome que cairia sobre outro sobe até caber ou, sem espaço em cima, desce. Fica sem lugar o da
-/// peça fora da tela e o que não cabe.
+/// está mais embaixo na tela. O nome que cairia sobre outro sobe até caber ou, sem espaço em cima, desce; o que passaria do
+/// lado da tela fica encostado nele. Fica sem lugar o da peça fora da tela e o que não cabe.
 pub fn stack(wants: &[Want], first: usize, stage: (f64, f64)) -> Vec<Option<Area>> {
     let mut order: Vec<usize> = (0..wants.len()).collect();
     if let Some(rest) = order.get_mut(first..) {
@@ -85,14 +104,17 @@ pub fn stack(wants: &[Want], first: usize, stage: (f64, f64)) -> Vec<Option<Area
             continue;
         };
         let ((x, y), (wide, tall)) = (w.at, w.size);
-        if x < 0.0 || x > stage.0 || w.foot < 0.0 || y > stage.1 {
+        // a escolhida e a apontada têm nome também com o meio um pouco fora da tela
+        let out = if i < first { wide * 0.5 } else { 0.0 };
+        if x < -out || x > stage.0 + out || w.foot < 0.0 || y > stage.1 {
             continue;
         }
         let y = y.max(tall);
+        let x0 = (x - wide * 0.5).min(stage.0 - wide).max(0.0);
         let a = Area {
-            x0: x - wide * 0.5,
+            x0,
             y0: y - tall,
-            x1: x + wide * 0.5,
+            x1: x0 + wide,
             y1: y,
         };
         *spot = slide(a, &placed, stage.1, true).or_else(|| slide(a, &placed, stage.1, false));
@@ -120,8 +142,12 @@ fn slide(mut a: Area, placed: &[Area], bottom: f64, up: bool) -> Option<Area> {
 mod tests {
     use super::*;
 
-    fn seen(all: &[(u32, &str)]) -> Vec<(u32, String)> {
-        all.iter().map(|&(id, n)| (id, n.to_owned())).collect()
+    fn seen(all: &[(u32, &str)]) -> Vec<(u32, String, String)> {
+        let both = |n: &str| (n.chars().take(8).collect(), n.to_owned());
+        all.iter()
+            .map(|&(id, n)| (id, both(n)))
+            .map(|(id, (short, whole))| (id, short, whole))
+            .collect()
     }
 
     fn said(t: &Tags, ids: &[u32]) -> Vec<String> {
@@ -149,8 +175,25 @@ mod tests {
     #[test]
     fn a_number_does_not_repeat_a_name_the_master_wrote() {
         let mut t = Tags::default();
-        t.meet(&seen(&[(1, "Capanga"), (2, "Capanga 2"), (3, "Capanga")]));
+        t.meet(&seen(&[(1, "Lobo"), (2, "Lobo 2"), (3, "Lobo")]));
         assert_eq!(said(&t, &[1, 2, 3]), [" 1", "", " 3"]);
+    }
+
+    #[test]
+    fn names_that_only_the_cut_makes_equal_have_no_number_when_whole() {
+        let whole = |t: &Tags, ids: [u32; 3]| ids.map(|id| t.whole_suffix(id));
+        let mut t = Tags::default();
+        t.meet(&seen(&[(1, "Sentinela do Norte"), (2, "Sentinela do Sul")]));
+        assert_eq!(said(&t, &[1, 2]), [" 1", " 2"]);
+        assert_eq!(whole(&t, [1, 2, 3]), ["", "", ""]);
+        // o inteiro igual leva o mesmo número do curto
+        t.meet(&seen(&[(3, "Sentinela do Sul")]));
+        assert_eq!(whole(&t, [1, 2, 3]), ["", " 2", " 3"]);
+        // e o de quem mudou só o fim do nome se confere de novo
+        t.meet(&seen(&[(3, "Sentinela do Norte")]));
+        assert_eq!(whole(&t, [1, 2, 3]), [" 1", "", " 3"]);
+        t.meet(&seen(&[(4, "Lobo"), (5, "Lobo")]));
+        assert_eq!(whole(&t, [4, 5, 9]), [" 1", " 2", ""]);
     }
 
     fn want(x: f64, y: f64) -> Want {
@@ -181,6 +224,39 @@ mod tests {
         assert_eq!((y1(&s[0]), y1(&s[1])), (Some(42.0), Some(20.0)));
         let s = stack(&[want(-1.0, 50.0), want(50.0, 501.0)], 0, STAGE);
         assert!(s.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn a_name_stays_whole_at_the_side_of_the_stage() {
+        let across = |a: &Option<Area>| a.map(|a| (a.x0, a.x1));
+        let s = stack(&[want(5.0, 100.0), want(898.0, 100.0)], 0, STAGE);
+        let got: Vec<_> = s.iter().map(across).collect();
+        assert_eq!(got, [Some((0.0, 70.0)), Some((830.0, 900.0))]);
+        // a apontada com o meio fora da tela tem nome; outra, não
+        let edge = [want(-10.0, 100.0), want(-10.0, 200.0)];
+        let got: Vec<_> = stack(&edge, 1, STAGE).iter().map(across).collect();
+        assert_eq!(got, [Some((0.0, 70.0)), None]);
+    }
+
+    /// Numa multidão, a escolhida e a apontada têm sempre o nome.
+    #[test]
+    fn the_chosen_and_the_pointed_always_have_a_name() {
+        let crowd: Vec<Want> = (0..64)
+            .map(|i| {
+                want(
+                    150.0 + f64::from(i % 8) * 4.0,
+                    30.0 + f64::from(i / 8) * 4.0,
+                )
+            })
+            .collect();
+        for i in 0..64 {
+            let mut wants = crowd.clone();
+            wants.rotate_left(i);
+            // o menor tabuleiro: o celular deitado
+            let s = stack(&wants, 2, (328.0, 170.0));
+            assert!(s.iter().take(2).all(Option::is_some));
+            assert!(s.iter().any(Option::is_none));
+        }
     }
 
     /// Os 64 cartões que o desenho aceita, todos num canto só, no giro inteiro da câmera.

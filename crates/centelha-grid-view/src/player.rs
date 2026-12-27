@@ -112,16 +112,19 @@ impl Seat {
         ids.sort_unstable();
         let seen: Vec<_> = ids
             .into_iter()
-            .filter_map(|id| Some((id, self.counted(id)?)))
+            .filter_map(|id| {
+                let (short, whole) = self.counted(id)?;
+                Some((id, short, whole))
+            })
             .collect();
         self.tags.meet(&seen);
     }
 
-    /// O nome curto que ganha número quando outra tem o mesmo. A peça sem nome que não é de jogador não ganha.
-    fn counted(&self, id: u32) -> Option<String> {
-        self.name(id)
-            .map(|n| combat::short_name(&n))
-            .or_else(|| self.of_the_group(id).map(str::to_owned))
+    /// O nome que ganha número quando outra tem o mesmo, o curto e o inteiro. A peça sem nome que não é de jogador não ganha.
+    fn counted(&self, id: u32) -> Option<(String, String)> {
+        let given = self.name(id).map(|n| (combat::short_name(&n), n));
+        let plain = |n: &str| (n.to_owned(), n.to_owned());
+        given.or_else(|| self.of_the_group(id).map(plain))
     }
 
     /// O que a peça de jogador é para quem olha.
@@ -137,7 +140,7 @@ impl Seat {
     /// O nome curto que fica em cima da peça.
     pub fn tag(&self, id: u32) -> String {
         match self.counted(id) {
-            Some(name) => name + &self.tags.suffix(id),
+            Some((short, _)) => short + &self.tags.suffix(id),
             None => self.label(id),
         }
     }
@@ -220,7 +223,7 @@ impl Seat {
     /// O rótulo da peça ou da marca.
     pub fn label(&self, id: u32) -> String {
         // o número é o mesmo do nome curto, em cima da peça
-        let number = self.tags.suffix(id);
+        let number = self.tags.whole_suffix(id);
         let name = self.name(id).map(|n| n + &number);
         if let (None, Some(what)) = (&name, self.of_the_group(id)) {
             return format!("{what}{number}");

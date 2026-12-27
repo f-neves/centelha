@@ -529,9 +529,11 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     }
     let ro = Closure::<dyn FnMut(JsValue)>::new(|_: JsValue| {
         with(|a| {
-            a.stage.read_size();
-            a.stage.request();
+            a.stage.refit();
         });
+    });
+    super::on_fonts(canvas, || {
+        with(|a| a.stage.refit());
     });
     if let Ok(obs) = ResizeObserver::new(ro.as_ref().unchecked_ref()) {
         obs.observe(canvas);

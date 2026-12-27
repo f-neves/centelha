@@ -418,6 +418,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (short(names) !== wanted) problem(`os nomes em cima das peças: ${short(names)}`);
     const over = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1;
     for (const [i, a] of names.entries()) for (const b of names.slice(i + 1)) if (over(a.r, b.r)) problem(`o nome ${a.nome} cobre o de ${b.nome}`);
+    // na janela estreita, nenhum passa do lado do tabuleiro
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 1, mobile: true });
+    await page.eval('new Promise((ok) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))), 300))');
+    const side = await ev(page, "(() => { const r = document.getElementById('mesa-palco').getBoundingClientRect(); return [r.left, r.right]; })()");
+    const narrow = await ev(page, NAMES);
+    if (!narrow.length) problem('na janela estreita, nenhum nome à vista');
+    for (const n of narrow) if (n.r[0] < side[0] || n.r[2] > side[1]) problem(`na janela estreita, o nome ${n.nome} passa do tabuleiro: ${JSON.stringify([n.r, side])}`);
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false });
+    await page.eval('new Promise((ok) => setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))), 300))');
     return `hash ${s.hash}, ${s.pecas.length} peças`;
   }
 

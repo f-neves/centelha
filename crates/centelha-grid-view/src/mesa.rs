@@ -828,9 +828,12 @@ pub fn scene_of(table: &Table, arts: &[Art], tags: &mut Tags) -> (Scene, Vec<u32
 
 /// Os nomes de agora nas peças da cena, e quais delas o Mestre escondeu.
 pub fn name_pieces(table: &Table, tags: &mut Tags, ids: &[u32], pieces: &mut [scene::Piece]) {
-    let seen: Vec<_> = ids.iter().map(|&id| (id, table.tag(id))).collect();
+    let seen: Vec<_> = ids
+        .iter()
+        .map(|&id| (id, table.tag(id), table.tag(id)))
+        .collect();
     tags.meet(&seen);
-    for (p, (id, tag)) in pieces.iter_mut().zip(seen) {
+    for (p, (id, tag, _)) in pieces.iter_mut().zip(seen) {
         p.name = table.full_label(id);
         p.hidden = table.hidden(id);
         p.tag = tag + &tags.suffix(id);
