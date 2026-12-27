@@ -249,6 +249,7 @@ export async function checkCombatPart(env, rel, ctx, viewer) {
     if (viewer === 'com sessão' || viewer === 'rede anotação') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_(visao_atual|anotacoes_do_mestre|pecas_do_mestre|eventos_com_avisos)/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     // o teto e a rede que cai, que a prova de encerrar manda de propósito
     if (viewer === 'rede encerrar') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_encerrar_combate/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
+    if (viewer === 'rede pedidos') for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/rpc\/grid_pedidos/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer === 'rede das quedas do ensaio') for (let i = ctx.messages.length - 1; i >= 0; i--) if (OFFLINE_ERROR.test(ctx.messages[i])) ctx.messages.splice(i, 1);
     if (viewer.startsWith('rede')) for (let i = ctx.messages.length - 1; i >= 0; i--) if (/Failed to load resource: .*\/functions\/v1\/mesa-intencao/.test(ctx.messages[i])) ctx.messages.splice(i, 1);
   }
