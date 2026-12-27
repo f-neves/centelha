@@ -1,6 +1,6 @@
 //! O motor da mesa (ADR 0017) em WebAssembly, para a função do servidor: as chamadas do
 //! `centelha_grid::board::wire` com os nomes em português (`novo_combate`, `intencao`, `desfazer`, `refazer`,
-//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero`, `peca_do_numero`, `intencao_jogador` e
+//! `aplicar`, e `vista`, `filtrar`, `aplicar_lote`, `numero`, `peca_do_numero`, `intencao_jogador`, `pedido_jogador` e
 //! `mapa_jogadores`, do ADR 0018), sem estado de uma chamada para outra. O mapa e os JSON entram em texto, os
 //! instantâneos em bytes
 //! (`Uint8Array`), e cada chamada devolve o texto JSON da resposta, o mesmo do motor nativo, byte a byte: as
@@ -44,6 +44,19 @@ pub mod server {
         key_hex: &str,
     ) -> String {
         wire::player_intent(snapshot, map_json, role, intent_json, key_hex)
+    }
+
+    /// O pedido "Outra coisa…" do jogador, conferido e sem evento: o `wire::player_request`. Ao jogador vai só o campo
+    /// `jogador` da resposta.
+    #[wasm_bindgen(js_name = pedido_jogador)]
+    pub fn player_request(
+        snapshot: &[u8],
+        map_json: &str,
+        role: &str,
+        request_json: &str,
+        key_hex: &str,
+    ) -> String {
+        wire::player_request(snapshot, map_json, role, request_json, key_hex)
     }
 
     /// O Mestre desfaz pela intenção `desfazer`, com o base e o histórico depois dele: o `wire::undo_by_intent`.

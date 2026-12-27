@@ -1229,3 +1229,84 @@ proptest! {
         prop_assert_eq!(c.debt(1), Some(0));
     }
 }
+
+fn other(t: Timing) -> Action {
+    Action {
+        timing: t,
+        kind: ActionKind::Other,
+    }
+}
+
+/// A outra ação só tem um Tick de Ação, e é a do ataque de 2/1/1: −2, −2, −4 e −2, andando só no Preparo.
+#[test]
+fn the_other_action_has_one_action_tick() {
+    for mode in [Mode::Pgr, Mode::Simplified] {
+        let mut c = Clock::new(mode);
+        c.join(1);
+        let two = ClockEvent::Declare {
+            piece: 1,
+            action: other(timing(2, 2, 1)),
+        };
+        assert_eq!(c.apply(two), Err(ClockRefusal::OneActionTick));
+        declare(&mut c, 1, other(timing(2, 1, 1)));
+        let mut seen = Vec::new();
+        let mut bodies = BTreeMap::from([(1, body(0))]);
+        for x in [100, 200, 300, 400] {
+            let orders = BTreeMap::from([(1, go(x, 100))]);
+            let guard = c.guard(1);
+            let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
+            let out = step(&mut c, &bodies, &orders, Field::default(), &paces);
+            let to = out.tick.positions[&1];
+            seen.push((guard, to.x()));
+            if let Some(b) = bodies.get_mut(&1) {
+                b.pos = to;
+            }
+        }
+        let walks = if mode == Mode::Pgr { 200 } else { 100 };
+        let want = [(-2, 100), (-2, walks), (-4, walks), (-2, walks)];
+        assert_eq!(seen, want.map(|(g, x)| (Some(g), x)), "{mode:?}");
+        assert_eq!(c.phase(1), Some(Idle));
+        // na simplificada, a Defesa de quem agiu fica até a próxima ação, como no ataque
+        let left = if mode == Mode::Pgr { 0 } else { -2 };
+        assert_eq!(c.guard(1), Some(left), "{mode:?}");
+    }
+}
+
+proptest! {
+    /// Regra do autor (26/12/2026): a outra ação tem o passo e a Defesa do ataque comum. As duas, com a mesma régua e os
+    /// mesmos eventos da mesa, dão a mesma resposta, a mesma fase e a mesma Defesa em todo Tick.
+    #[test]
+    fn the_other_action_is_timed_like_a_strike(
+        simple in any::<bool>(),
+        (w, r) in (1..6_u32, 0..5_u32),
+        events in prop::collection::vec((0..6_u8, 1..4_u32), 1..14),
+    ) {
+        let mode = if simple { Mode::Simplified } else { Mode::Pgr };
+        let mut both = [strike(timing(w, 1, r)), other(timing(w, 1, r))].map(|a| {
+            let mut c = Clock::new(mode);
+            c.join(1);
+            declare(&mut c, 1, a);
+            c
+        });
+        for (kind, n) in events {
+            let event = match kind {
+                0 => Some(ClockEvent::Delay { piece: 1, ticks: n }),
+                1 => Some(ClockEvent::Dropped { piece: 1 }),
+                2 => Some(ClockEvent::GiveUp { piece: 1 }),
+                3 => Some(ClockEvent::OffBeat { piece: 1, what: OffBeat::Move { cm: 100 } }),
+                4 => Some(ClockEvent::Fall { piece: 1, rest: n }),
+                _ => None,
+            };
+            let [a, b] = both.each_mut().map(|c| {
+                let answer = event.map(|e| c.apply(e));
+                let now = (c.phase(1), c.guard(1), c.debt(1), c.stride(1));
+                let bodies = BTreeMap::from([(1, body(0))]);
+                let orders = BTreeMap::from([(1, go(500, 400))]);
+                let paces: ById<Pace> = [(1, PACE)].into_iter().collect();
+                let out = step(c, &bodies, &orders, Field::default(), &paces);
+                (answer, now, out.tick.positions[&1], c.guard(1))
+            });
+            prop_assert_eq!(a, b);
+        }
+    }
+}

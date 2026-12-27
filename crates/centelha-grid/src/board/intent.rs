@@ -705,7 +705,7 @@ impl std::error::Error for ApplyError {}
 
 /// A peça que quem pede pode usar: o Mestre, qualquer uma que exista; o jogador, só a dele, com a mesma recusa
 /// para a de outro e a que não existe.
-fn own(board: &Board, role: Role, piece: u32) -> Result<&Piece, Refusal> {
+pub(crate) fn own(board: &Board, role: Role, piece: u32) -> Result<&Piece, Refusal> {
     match role {
         Role::Master => board.pieces.get(piece).ok_or(Refusal::UnknownPiece),
         Role::Player(m) => board

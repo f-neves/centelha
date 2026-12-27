@@ -72,17 +72,21 @@ pub enum ActionKind {
         /// O que a peça faz.
         what: DoorUse,
     },
+    /// O que o jogador descreveu e o Mestre aceitou com um preço em Ticks (regra do autor, 26/12/2026): o passo e a Defesa
+    /// são os do ataque comum, com um Tick de Ação só. O motor não sabe o que é: quem muda o tabuleiro é o Mestre.
+    Other,
 }
 
 impl ActionKind {
-    /// A régua `(Preparo, Golpes, Recuperação)`, se ela serve à ação: a da porta é a do [`DoorUse::timing`] e só ela, e a
-    /// das outras é a do [`Timing::new`].
+    /// A régua `(Preparo, Golpes, Recuperação)`, se ela serve à ação: a da porta é a do [`DoorUse::timing`] e só ela, a
+    /// [`Self::Other`] tem um Tick de Ação, e a das outras é a do [`Timing::new`].
     pub(crate) fn timing(self, (windup, blows, recovery): (u32, u32, u32)) -> Option<Timing> {
         match self {
             Self::Door { what, .. } => {
                 let t = what.timing();
                 ((windup, blows, recovery) == (t.windup(), t.blows(), t.recovery())).then_some(t)
             }
+            Self::Other if blows != 1 => None,
             _ => Timing::new(windup, blows, recovery).ok(),
         }
     }
@@ -505,6 +509,8 @@ pub enum ClockRefusal {
     ChargeNeedsMelee,
     /// A ação na porta não se declara: começa quando a peça chega a ela com a ordem de usar.
     DoorByOrder,
+    /// [`ActionKind::Other`] tem um Tick de Ação só.
+    OneActionTick,
 }
 
 impl fmt::Display for ClockRefusal {
@@ -545,6 +551,7 @@ impl fmt::Display for ClockRefusal {
             Self::TooLong => f.write_str("a ação passaria do teto de Ticks"),
             Self::ChargeNeedsMelee => f.write_str("a Investida é só corpo a corpo"),
             Self::DoorByOrder => f.write_str("a porta se abre e se fecha pela ordem de ir até ela"),
+            Self::OneActionTick => f.write_str("esta ação tem um Tick de Ação só"),
         }
     }
 }
@@ -738,6 +745,7 @@ fn action_bytes(kind: ActionKind) -> (u8, u8) {
         ActionKind::Run => (1, 0),
         ActionKind::Jump => (2, 0),
         ActionKind::Door { what, .. } => (3, what.byte()),
+        ActionKind::Other => (4, 0),
     }
 }
 
@@ -759,6 +767,7 @@ fn action_kind(kind: u8, flags: u8) -> Result<ActionKind, BoardError> {
             let what = DoorUse::from_byte(b).ok_or(BoardError::Invalid)?;
             Ok(ActionKind::Door { wall: 0, what })
         }
+        (4, 0) => Ok(ActionKind::Other),
         _ => Err(BoardError::Invalid),
     }
 }
@@ -1019,6 +1028,9 @@ impl Clock {
                 if matches!(action.kind, ActionKind::Door { .. }) || action.timing.windup() == 0 {
                     return Err(ClockRefusal::DoorByOrder);
                 }
+                if action.kind == ActionKind::Other && action.timing.blows() != 1 {
+                    return Err(ClockRefusal::OneActionTick);
+                }
                 if let ActionKind::Strike {
                     charge: true,
                     ranged,
@@ -1261,6 +1273,7 @@ impl Clock {
     /// - Corrida: −4 em todos os Ticks dela;
     /// - Salto: 0;
     /// - porta: −2 no Preparo e −4 no Tick da Ação (regra do autor, 25/12/2026);
+    /// - a outra ação ([`ActionKind::Other`]): a do ataque comum, −2, −4 e −2 (regra do autor, 26/12/2026);
     /// - livre e dívida: o que vale até a próxima ação: o −4 de quem correu e, na simplificada, o −2 por golpe
     ///   do último ataque (combate.md, "Rajada": "−6 até a sua próxima ação" na Rajada de 3);
     /// - Recuperação da queda: 0 (L9: a Defesa só cai pelas condições, como Caído).
@@ -1291,14 +1304,14 @@ impl Clock {
             (
                 phase,
                 Some(Action {
-                    kind: ActionKind::Door { .. },
+                    kind: ActionKind::Door { .. } | ActionKind::Other,
                     ..
                 }),
             ) => {
-                if phase == TimingPhase::Windup {
-                    -2
-                } else {
+                if matches!(phase, TimingPhase::Blow(_)) {
                     -4
+                } else {
+                    -2
                 }
             }
             (
@@ -1327,7 +1340,7 @@ impl Clock {
     /// Escreve o relógio no hash, nesta ordem: o Tick (`u32`), o sistema (`u8`: 0 P/G/R, 1 simplificada), o
     /// número de peças (`u32`) e, peça a peça em ordem de número:
     /// - o número (`u32`);
-    /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto), o Preparo, os Golpes,
+    /// - a ação: `u8` 0 sem ação; ou 1 e então o tipo (`u8`: 0 ataque, 1 Corrida, 2 Salto, 4 outra), o Preparo, os Golpes,
     ///   a Recuperação e o Tick da declaração (`u32`), os sinais do ataque num `u8` (Investida 1, saltando 2,
     ///   guarda da outra mão 4, dupla 8, recarga 16, a distância 32), o número de pausas do espelho (`u32`) e cada uma, início e Ticks (`u32`);
     ///   na ação de porta (tipo 3), os sinais são o que se faz (0 abrir, 1 fechar, 2 fechar depressa), e o muro (`u32`)
@@ -1591,7 +1604,9 @@ impl Clock {
 fn guard_after(action: Action, mode: Mode, carry: i32) -> i32 {
     match (action.kind, mode) {
         (ActionKind::Run, _) => -4,
-        (ActionKind::Strike { .. }, Mode::Simplified) => per_blow(action.timing.blows()),
+        (ActionKind::Strike { .. } | ActionKind::Other, Mode::Simplified) => {
+            per_blow(action.timing.blows())
+        }
         // já ficou como tinha de ficar no começo dela
         (ActionKind::Door { .. }, _) => carry,
         _ => 0,

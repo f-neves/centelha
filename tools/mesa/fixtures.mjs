@@ -264,6 +264,17 @@ for (const name of list('jogador')) {
   check(file, text, mesa.intencao_jogador(snapshots[j.instantaneo_passo], map, j.papel, intent, j.chave));
 }
 
+// O pedido "Outra coisa…" do jogador, e a ação que o Mestre declara quando o aceita.
+for (const name of list('pedido')) {
+  const file = `pedido/${name}`;
+  const text = read('pedido', name);
+  const p = JSON.parse(text);
+  const snap = snapshots[p.instantaneo_passo];
+  if (p.chamada === 'pedido_jogador') check(file, text, mesa.pedido_jogador(snap, map, p.papel, p.pedido_texto, p.chave));
+  else if (p.chamada === 'intencao') check(file, text, mesa.intencao(snap, map, p.papel, JSON.stringify(p.intencao)));
+  else fail(`${file}: chamada desconhecida ${p.chamada}`);
+}
+
 // O mapa dos jogadores no estado de um passo (ou depois da intenção do Mestre em `antes`); sem secreta revelada,
 // é o `mapa-jogadores.json` da prévia, byte a byte.
 const playersMap = read('', 'mapa-jogadores.json');

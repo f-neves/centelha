@@ -94,6 +94,15 @@ A ordem para ligar: a migração, a página que lê o `restaurado`, a função e
 
 Para voltar a uma função de antes, conte os `restaurado` logo antes e logo depois da troca. Se a segunda contagem não der zero, alguém refez no meio: republique a nova.
 
+**O mesmo vale para a outra ação** (o tipo `outra` em `declarar`): o motor de antes não lê o evento nem o instantâneo que a tem. Depois da primeira gravada, a correção é para a frente. Antes de publicar uma função de antes, isto também tem de dar zero:
+
+```sql
+select count(*) as outras from public.grid_evento
+ where evento->>'tipo' = 'relogio' and evento->'acao'->>'tipo' = 'outra'
+```
+
+A página de antes não lê a `outra` na vista: a que a lê sai primeiro, e a função, depois.
+
 ## Antes de implantar: `MESA_ORIGENS`
 
 **Pré-condição.** O projeto tem de ter o segredo `MESA_ORIGENS` com a origem do site: esquema e domínio, sem caminho e sem barra no fim, várias separadas por vírgula. Sem ele o navegador barra toda chamada pelo CORS. Os scripts da prova não passam pelo CORS e funcionam assim mesmo, então a falta só aparece na tela.

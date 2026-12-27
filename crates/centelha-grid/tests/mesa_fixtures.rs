@@ -2163,6 +2163,84 @@ fn players(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// O pedido "Outra coisa…" no estado do passo 4, pela chamada `pedido_jogador`: o que vale, e as recusas. O `aceite` é a
+/// ação que o Mestre declara quando aceita, pela chamada `intencao`, no passo 14, com a peça na luta.
+fn requests(s: &Scene) -> BTreeMap<String, String> {
+    let base = &s.snapshots[4];
+    let number = |id| json(&wire::audience_number(KEY, "jogadores", id))["numero"].to_string();
+    let ask =
+        |piece: &str, at: &str| format!(r#"{{"v":1,"tipo":"pedido","peca":{piece},"ponto":{at}}}"#);
+    let (mine, hidden) = (number(1), number(999));
+    let good = ask(&mine, "[200,300]");
+    let long = format!(
+        "{good}{}",
+        " ".repeat(wire::MAX_PLAYER_INTENT_BYTES + 1 - good.len())
+    );
+    let mut files = BTreeMap::new();
+    for (case, role, text, code) in [
+        ("vale", "jogador:7", good.clone(), None),
+        ("na-borda", "jogador:7", ask(&mine, "[0,0]"), None),
+        (
+            "peca-nenhuma",
+            "jogador:7",
+            ask(&hidden, "[200,300]"),
+            Some("nao_e_sua"),
+        ),
+        (
+            "peca-de-outro",
+            "jogador:8",
+            good.clone(),
+            Some("nao_e_sua"),
+        ),
+        (
+            "fora-do-mapa",
+            "jogador:7",
+            ask(&mine, "[200,-1]"),
+            Some("fora_do_mapa"),
+        ),
+        (
+            "campo-a-mais",
+            "jogador:7",
+            good.replace(r#""ponto""#, r#""alvo":3,"ponto""#),
+            Some("json_invalido"),
+        ),
+        ("acima-do-teto", "jogador:7", long, Some("intencao_grande")),
+        ("papel-do-mestre", "mestre", good, Some("nao_e_jogador")),
+    ] {
+        let reply = wire::player_request(base, &s.map_json, role, &text, KEY);
+        assert_eq!(json(&reply)["recusa"].as_str(), code, "{case}: {reply}");
+        let text = serde_json::to_string(&text).unwrap_or_else(|e| bad(&format!("{e}")));
+        files.insert(
+            format!("pedido/{case}.json"),
+            format!(
+                r#"{{"chamada":"pedido_jogador","instantaneo_passo":4,"papel":"{role}","chave":"{KEY}","pedido_texto":{text},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    let flags = r#""investida":false,"saltando":false,"guarda_outra_mao":false,"dupla":false,"distancia":false,"recarga":false"#;
+    for (case, ruler, code) in [
+        ("aceite", "[2,1,1]", None),
+        (
+            "aceite-com-dois-ticks-de-acao",
+            "[2,2,1]",
+            Some("json_invalido"),
+        ),
+    ] {
+        let intent = format!(
+            r#"{{"v":1,"tipo":"declarar","peca":1,"acao":{{"regua":{ruler},"tipo":"outra",{flags}}}}}"#
+        );
+        let reply = wire::intent(&s.snapshots[14], &s.map_json, "mestre", &intent);
+        assert_eq!(json(&reply)["recusa"].as_str(), code, "{case}: {reply}");
+        files.insert(
+            format!("pedido/{case}.json"),
+            format!(
+                r#"{{"chamada":"intencao","instantaneo_passo":14,"papel":"mestre","intencao":{intent},"resposta":{reply}}}"#
+            ),
+        );
+    }
+    files
+}
+
 /// O mapa dos jogadores pela chamada do servidor (ADR 0018, item 12). Até o passo 47 não há secreta revelada, e ele é
 /// byte a byte o `mapa-jogadores.json` que a prévia usa. No 48, o Mestre revelou a secreta, e ela já é porta comum. O
 /// `revelada.json` é o mesmo a partir do passo 4, com a revelação em `antes`. E as duas falhas: o instantâneo de outro
@@ -2381,6 +2459,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(numbers(&s));
     files.extend(previews(&s));
     files.extend(players(&s));
+    files.extend(requests(&s));
     files.extend(players_maps(&s));
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));

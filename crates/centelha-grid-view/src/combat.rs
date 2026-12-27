@@ -386,6 +386,7 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
                 stride: clock.stride(id),
                 movement,
                 door: acting && matches!(kind, Some(ActionKind::Door { .. })),
+                other: acting && kind == Some(ActionKind::Other),
                 off_balance: clock.off_balance(id, now)?,
                 action_off_balance,
             })

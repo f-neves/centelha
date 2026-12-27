@@ -162,11 +162,11 @@ fn ticks(list: &[u32]) -> String {
     }
 }
 
-/// Os golpes que faltam (ou o Tick da Ação, na porta) e o Tick em que a peça fica livre, com o relógio andando sozinho.
+/// Os golpes que faltam (ou o Tick da Ação, na porta e na outra ação) e o Tick em que a peça fica livre, com o relógio andando sozinho.
 fn course(clock: &Clock, piece: u32) -> String {
     let columns = fita_columns(clock, &[piece], HORIZON);
     let mut blows = Vec::new();
-    let mut door = None;
+    let mut act = None;
     let mut free = None;
     for c in &columns {
         match c
@@ -174,13 +174,13 @@ fn course(clock: &Clock, piece: u32) -> String {
             .first()
             .copied()
             .flatten()
-            .map(|c| (c.phase, c.movement, c.door))
+            .map(|c| (c.phase, c.movement, c.door || c.other))
         {
             Some((TimingPhase::Idle, ..)) => {
                 free = Some(c.tick);
                 break;
             }
-            Some((TimingPhase::Blow(_), _, true)) => door = Some(c.tick),
+            Some((TimingPhase::Blow(_), _, true)) => act = Some(c.tick),
             Some((TimingPhase::Blow(_), None, _)) => blows.push(c.tick),
             _ => {}
         }
@@ -190,7 +190,7 @@ fn course(clock: &Clock, piece: u32) -> String {
         |t| format!("livre no Tick {t}"),
     );
     // no próprio Tick da Ação, a frase já o diz
-    if let Some(t) = door.filter(|&t| t != clock.tick()) {
+    if let Some(t) = act.filter(|&t| t != clock.tick()) {
         return format!("o Tick da Ação é o {t}, {free}");
     }
     match blows.as_slice() {
@@ -238,6 +238,11 @@ impl Table {
                     }
                     Some(ActionKind::Run) => "na Corrida",
                     Some(ActionKind::Jump) => "no Salto",
+                    Some(ActionKind::Other) => match p {
+                        TimingPhase::Windup => "no Preparo de outra ação",
+                        TimingPhase::Blow(_) => "em outra ação, no Tick da Ação",
+                        _ => "na Recuperação de outra ação",
+                    },
                     _ => match p {
                         TimingPhase::Windup => "no Preparo de um ataque",
                         TimingPhase::Blow(_) => "no Golpe",
@@ -285,6 +290,11 @@ fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
     match action.kind {
         ActionKind::Run => format!("{who} declarou a Corrida."),
         ActionKind::Jump => format!("{who} declarou o Salto."),
+        ActionKind::Other => format!(
+            "{who} começou outra ação: Preparo {}, Ação 1, Recuperação {}.",
+            t.windup(),
+            t.recovery()
+        ),
         ActionKind::Door { what, .. } => {
             let what = match what {
                 DoorUse::Open => "abrir a porta",
@@ -560,6 +570,56 @@ mod tests {
                 false
             )
         );
+    }
+
+    /// Quem faz a outra ação: nem o painel nem a fita a chamam de ataque ou de Golpe.
+    #[test]
+    fn the_other_action_is_not_a_strike() {
+        let mut t = fight();
+        let action = Action {
+            timing: Timing::new(2, 1, 1).unwrap(),
+            kind: ActionKind::Other,
+        };
+        let line = t.clock_line(&ClockEvent::Declare { piece: 1, action });
+        assert_eq!(
+            line,
+            "a peça 1 começou outra ação: Preparo 2, Ação 1, Recuperação 1."
+        );
+        send(&mut t, &declare_intent(1, action));
+        let mut said = Vec::new();
+        for _ in 0..4 {
+            let cell = fita_columns(t.board().clock(), &[1], 1)[0].cells[0].unwrap();
+            said.push((t.acting(1).text, cell.letter(), cell.name()));
+            assert!(combat::on_blow(t.board()).is_empty());
+            send(&mut t, &close_tick_intent());
+        }
+        let want = [
+            (
+                "no Preparo de outra ação: o Tick da Ação é o 3, livre no Tick 5",
+                "P",
+                "Preparo",
+            ),
+            (
+                "no Preparo de outra ação: o Tick da Ação é o 3, livre no Tick 5",
+                "P",
+                "Preparo",
+            ),
+            (
+                "em outra ação, no Tick da Ação: livre no Tick 5",
+                "T",
+                "Tick da Ação",
+            ),
+            (
+                "na Recuperação de outra ação: livre no Tick 5",
+                "R",
+                "Recuperação",
+            ),
+        ];
+        assert_eq!(
+            said,
+            want.map(|(w, l, n)| (format!("Peça 1 está {w}."), l, n))
+        );
+        assert!(t.acting(1).free);
     }
 
     /// Quem está na porta: o painel diz o gesto e o Tick da Ação, e a fita não o chama de Golpe. A Defesa é a mesma do

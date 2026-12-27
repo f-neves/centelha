@@ -145,7 +145,7 @@ impl From<JsonError> for WireError {
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
 const DOOR_ACTIONS: [&str; 3] = ["abrir", "fechar", "revelar"];
-const ACTION_KINDS: [&str; 4] = ["ataque", "corrida", "salto", "porta"];
+const ACTION_KINDS: [&str; 5] = ["ataque", "corrida", "salto", "porta", "outra"];
 /// O que uma peça faz com a porta na luta, na ordem do [`DoorUse`].
 const DOOR_USES: [&str; 3] = ["abrir", "fechar", "fechar_depressa"];
 const MOVE_REFUSALS: [&str; 9] = [
@@ -396,6 +396,7 @@ fn write_action(o: &mut Out, a: &Action) {
         ),
         ActionKind::Run => (ACTION_KINDS[1], [false; 6]),
         ActionKind::Jump => (ACTION_KINDS[2], [false; 6]),
+        ActionKind::Other => (ACTION_KINDS[4], [false; 6]),
         ActionKind::Door { wall, what } => {
             o.key("tipo").word(ACTION_KINDS[3]);
             write_use(o, wall, what);
@@ -1292,8 +1293,12 @@ fn read_action(v: &Json) -> Result<Action, WireError> {
         // fora do ataque, os seis sinais são falsos: outro valor daria outro texto para a mesma ação
         _ if flags.contains(&true) => return Err(WireError::BadValue("acao")),
         1 => ActionKind::Run,
+        4 => ActionKind::Other,
         _ => ActionKind::Jump,
     };
+    if kind.timing(ruler).is_none() {
+        return Err(WireError::BadValue("regua"));
+    }
     Ok(Action { timing, kind })
 }
 
@@ -2713,6 +2718,7 @@ fn clock_code(r: ClockRefusal) -> &'static str {
         ClockRefusal::TooLong => "longa_demais",
         ClockRefusal::ChargeNeedsMelee => "investida_corpo_a_corpo",
         ClockRefusal::DoorByOrder => "porta_pela_ordem",
+        ClockRefusal::OneActionTick => "um_tick_de_acao",
     }
 }
 
@@ -3022,6 +3028,27 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
     }
 }
 
+/// Quem chama pelo jogador, com a chave do combate. A falha é do servidor.
+fn player_caller(role: &str, key_hex: &str) -> Result<(Role, Key), Fail> {
+    match read_role(role)? {
+        Role::Master => Err(Fail::new(
+            "nao_e_jogador",
+            "a chamada é a do jogador; o Mestre usa a intencao",
+        )),
+        r @ Role::Player(_) => Ok((r, read_key(key_hex)?)),
+    }
+}
+
+fn fits_player(text: &str) -> Result<(), Fail> {
+    if text.len() > MAX_PLAYER_INTENT_BYTES {
+        return Err(Fail::new(
+            "intencao_grande",
+            format!("a intenção passa de {MAX_PLAYER_INTENT_BYTES} bytes"),
+        ));
+    }
+    Ok(())
+}
+
 /// A resposta da falha: o código e a frase para o servidor e, em `jogador`, o que vai ao jogador.
 fn reply_both(server: &Fail, player: &Fail) -> String {
     let mut o = Out::default();
@@ -3062,25 +3089,12 @@ pub fn player_intent(
     let fault = Fail::new(SERVER_FAULT.0, SERVER_FAULT.1);
     let server = |f: Fail| reply_both(&f, &fault);
     let player = |f: Fail| reply_both(&f, &f);
-    let role = match read_role(role) {
-        Ok(r @ Role::Player(_)) => r,
-        Ok(Role::Master) => {
-            return server(Fail::new(
-                "nao_e_jogador",
-                "a chamada é a do jogador; o Mestre usa a intencao",
-            ));
-        }
+    let (role, key) = match player_caller(role, key_hex) {
+        Ok(c) => c,
         Err(f) => return server(f),
     };
-    let key = match read_key(key_hex) {
-        Ok(k) => k,
-        Err(f) => return server(f),
-    };
-    if intent_json.len() > MAX_PLAYER_INTENT_BYTES {
-        return player(Fail::new(
-            "intencao_grande",
-            format!("a intenção passa de {MAX_PLAYER_INTENT_BYTES} bytes"),
-        ));
+    if let Err(f) = fits_player(intent_json) {
+        return player(f);
     }
     let intent = match intent_from_json(intent_json) {
         Ok(i) => i,
@@ -3119,6 +3133,59 @@ pub fn player_intent(
     o.key("jogador").open().key("ok").flag(true).close();
     o.close();
     finish(o).unwrap_or_else(server)
+}
+
+/// O pedido "Outra coisa…" do jogador, `{"v":1,"tipo":"pedido","peca":n,"ponto":[x,y]}`, com a peça no número da audiência
+/// `jogadores`. Só confere: não há evento nem estado novo, e o texto que ele escreveu não passa pelo motor.
+///
+/// Aceito, devolve `{"peca","ponto","jogador":{"ok":true}}`, com a peça no número do motor, para o servidor gravar. A
+/// recusa tem a forma da [`player_intent`]. A resposta não depende do que há no ponto: quem olha é o Mestre.
+pub fn player_request(
+    snapshot: &[u8],
+    map_json: &str,
+    role: &str,
+    request_json: &str,
+    key_hex: &str,
+) -> String {
+    let fault = Fail::new(SERVER_FAULT.0, SERVER_FAULT.1);
+    let server = |f: Fail| reply_both(&f, &fault);
+    let player = |f: Fail| reply_both(&f, &f);
+    let (role, key) = match player_caller(role, key_hex) {
+        Ok(c) => c,
+        Err(f) => return server(f),
+    };
+    let (seen, at) = match fits_player(request_json).and_then(|()| read_request(request_json)) {
+        Ok(r) => r,
+        Err(f) => return player(f),
+    };
+    let map = match read_map(map_json) {
+        Ok(m) => m,
+        Err(f) => return server(f),
+    };
+    let board = match Board::read(snapshot, &map) {
+        Ok(b) => b,
+        Err(e) => return server(e.into()),
+    };
+    let piece = to_engine(&key, Audience::Players, seen);
+    if let Err(r) = super::intent::own(&board, role, piece) {
+        return player(r.into());
+    }
+    if !(0..=map.width()).contains(&at.x()) || !(0..=map.height()).contains(&at.y()) {
+        return player(Fail::new("fora_do_mapa", "o ponto está fora do mapa"));
+    }
+    let mut o = Out::default();
+    o.open().key("peca").int(i64::from(piece)).key("ponto");
+    o.point(at);
+    o.key("jogador").open().key("ok").flag(true).close();
+    o.close();
+    finish(o).unwrap_or_else(server)
+}
+
+fn read_request(text: &str) -> Result<(u32, Point), Fail> {
+    let v = json::parse_strict(text, MAX_JSON_BYTES).map_err(WireError::from)?;
+    head(&v, "pedido", &["pedido"])?;
+    let f = Fields::of(&v, "pedido", &["v", "tipo", "peca", "ponto"], &[])?;
+    Ok((f.u32("peca")?, f.point("ponto")?))
 }
 
 /// A prévia do jogador (ADR 0018, item 11, fatia c3; [`super::preview`]): a intenção `intent_json` de quem pede
