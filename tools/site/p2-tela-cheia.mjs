@@ -77,6 +77,11 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
     await drag(pair, pair.map(([a, b]) => [a + near / 2, b + near / 2]));
     let after = await look();
     if (!(after.x > before.x + near / 4 && after.y > before.y + near / 4) || Math.abs(after.size / before.size - 1) > 0.2) problem(`${what}: dois dedos juntos levaram ${JSON.stringify(before)} a ${JSON.stringify(after)}`);
+    // os dois para cima, como quem rola a página
+    before = await look();
+    await drag(pair, pair.map(([a, b]) => [a, b - near]));
+    after = await look();
+    if (!(after.y < before.y - near / 2)) problem(`${what}: dois dedos para cima levaram ${JSON.stringify(before)} a ${JSON.stringify(after)}`);
     // um dedo sai e o outro segue: o gesto acabou
     await fingers('touchStart', pair);
     await go(pair, [[x - near - 5, y], [x + near + 5, y]]);
@@ -172,9 +177,9 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
   // a trava do Esc só se pede com a tela cheia do navegador aceita, e se solta ao sair
   const keys = await ev(page, 'JSON.stringify(window.__trava)');
   if (keys !== '["lock true","unlock","lock true","unlock"]') problem(`computador: a trava do Esc: ${keys}`);
-  // dois cliques rápidos: o navegador e a página ficam do mesmo lado
-  const twice = await middle('.grid-cheia');
-  await Promise.all([1, 2].flatMap(() => ['mousePressed', 'mouseReleased'].map((type) => page.send('Input.dispatchMouseEvent', { type, x: twice.x, y: twice.y, button: 'left', clickCount: 1 }))));
+  // dois cliques, o segundo antes da resposta do navegador: ele e a página ficam do mesmo lado
+  await ev(page, `${BUTTON}.addEventListener('click', (e) => e.currentTarget.click(), { once: true }); true`);
+  await click();
   await sleep(600);
   if ((await native()) !== (await isFull())) problem(`dois cliques: a tela cheia do navegador ${await native()}, e a da página ${await isFull()}`);
   if (await isFull()) { await click(); await until(page, '!document.fullscreenElement', 5000); }
