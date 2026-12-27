@@ -285,6 +285,11 @@ pub fn give_up_intent(piece: u32) -> Intent {
     Intent::GiveUp { piece }
 }
 
+/// O completar da peça: ela faz já o que tinha por fazer, sem o Tick andar.
+pub fn complete_intent(piece: u32) -> Intent {
+    Intent::Complete { piece }
+}
+
 /// A linha da declaração. `weapon` é o nome da arma, que só a tela que declarou sabe.
 fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
     let t = action.timing;
