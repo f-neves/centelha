@@ -23,7 +23,7 @@ const MARCAS = [
   // o nome que os jogadores veem, o dono da peça e o link do jogador
   'mesa-nome-gravar', ': os jogadores veem ', 'mesa-por-dono', 'mesa-link-jogador',
   // o desfazer e as consequências
-  'mesa-desfazer', 'mesa-refazer', 'Desfaz', 'desfaça antes', ' andaram', ' voltou ao mapa', 'Por causa disso',
+  'mesa-desfazer', 'mesa-refazer', 'Desfaz', 'desfaça antes', ' andaram', 'Por causa disso',
   // esconder, aliar, revelar, pôr e tirar
   'mesa-esconder', 'mesa-mostrar', 'mesa-aliar', 'mesa-revelar', 'mesa-por-escondida', 'mesa-tirar', ' · escondida', 'aliada, com as intenções',
   // as chamadas
