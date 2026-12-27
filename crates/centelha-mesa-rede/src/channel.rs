@@ -14,6 +14,9 @@ pub const PULSE_MS: u32 = 30_000;
 pub const RETRY_MS: u32 = 2_000;
 /// As esperas depois de cada falha seguida da rede, em milissegundos. A última se repete, sem fim.
 pub const WAITS_MS: [u32; 7] = [1_000, 2_000, 3_000, 5_000, 8_000, 15_000, PULSE_MS];
+/// As esperas antes de repetir a conferência da volta da rede que não chegou ao servidor, em milissegundos: a rede que acaba
+/// de voltar ainda pode falhar. Depois da última, só o pulso confere.
+pub const RECHECK_MS: [u32; 3] = [1_000, 2_000, 2_000];
 /// Quanto da espera a sorte pode tirar, em centésimos: a mesa inteira cai junto, e não deve voltar no mesmo instante.
 const SPREAD: u32 = 30;
 /// De quanto em quanto tempo o socket manda o sinal de vida, em milissegundos.
@@ -189,6 +192,15 @@ pub enum State {
     Live,
 }
 
+/// Como acabou uma conferência da tela com o servidor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Check {
+    /// O servidor respondeu, a favor ou contra: perguntar de novo não muda a resposta.
+    Answered,
+    /// A rede falhou.
+    Lost,
+}
+
 /// O que aconteceu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Input {
@@ -212,6 +224,12 @@ pub enum Input {
     PulseDue,
     /// O navegador diz que a rede voltou.
     Online,
+    /// O navegador diz que a rede caiu.
+    Offline,
+    /// Uma conferência acabou, pedida pela regra ou pela página.
+    Checked(Check),
+    /// Venceu a espera de número tal, pedida por [`Output::RecheckIn`]. `busy`: já há uma conferência correndo.
+    RecheckDue { n: u32, busy: bool },
     /// A aba voltou a ficar à vista.
     Seen,
 }
@@ -223,6 +241,8 @@ pub enum Output {
     Connect,
     /// Chama [`Input::RetryDue`] com o número `n` daqui a `ms` milissegundos.
     RetryIn { ms: u32, n: u32 },
+    /// Chama [`Input::RecheckDue`] com o número `n` daqui a `ms` milissegundos.
+    RecheckIn { ms: u32, n: u32 },
     /// Liga o pulso de tantos em tantos milissegundos, para o resto da vida da página (se já está ligado, nada muda).
     /// Com o canal de pé o pulso é silencioso: só confere. É ele que traz o que o Mestre faz fora da vista dos
     /// jogadores, que não gera mensagem no canal.
@@ -235,6 +255,17 @@ pub enum Output {
     Note(Option<&'static str>),
     /// Uma linha no registro.
     Log(&'static str),
+}
+
+/// A repetição da conferência da volta da rede.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Recheck {
+    /// Nenhuma: a volta já foi conferida, ou as tentativas acabaram.
+    Off,
+    /// Uma conferência corre, e já se repetiu tantas vezes.
+    Asking(usize),
+    /// A próxima tem hora, e já se repetiu tantas vezes.
+    Resting(usize),
 }
 
 /// A regra. A falha da rede tenta de novo sem desistir, com espera crescente; a recusa do servidor tenta uma vez mais e
@@ -261,6 +292,9 @@ pub struct Link {
     /// Um sinal de vida venceu com o relógio atrasado, e outro já saiu.
     doubt: bool,
     closed: bool,
+    recheck: Recheck,
+    /// O número da última espera da conferência: só ela vale.
+    rest: u32,
 }
 
 impl Link {
@@ -278,6 +312,8 @@ impl Link {
             held: false,
             doubt: false,
             closed: false,
+            recheck: Recheck::Off,
+            rest: 0,
         }
     }
 
@@ -294,6 +330,68 @@ impl Link {
 
     /// Entrega o que aconteceu e devolve o que fazer, em ordem.
     pub fn step(&mut self, input: Input) -> Vec<Output> {
+        let (live, back) = (self.state == State::Live, input == Input::Online);
+        let out = match input {
+            Input::Offline => {
+                self.recheck = Recheck::Off;
+                return Vec::new();
+            }
+            Input::Checked(how) => return self.checked(how),
+            Input::RecheckDue { n, busy } => return self.recheck_due(n, busy),
+            other => self.turn(other),
+        };
+        let asks = out.contains(&Output::CatchUp);
+        if back && asks {
+            self.recheck = Recheck::Asking(0);
+        } else if live && self.state == State::Waiting {
+            // o canal caiu de novo, e a volta dele confere
+            self.recheck = Recheck::Off;
+        } else if asks {
+            self.stand_in();
+        }
+        out
+    }
+
+    /// Outra conferência toma o lugar da que esperava a hora, e conta como ela: nunca há duas, nem mais tentativas.
+    fn stand_in(&mut self) {
+        if let Recheck::Resting(done) = self.recheck {
+            self.recheck = Recheck::Asking(done + 1);
+        }
+    }
+
+    /// Uma conferência acabou. Só a da volta da rede se repete, e só quando a rede falhou.
+    fn checked(&mut self, how: Check) -> Vec<Output> {
+        // a que a página pediu e acabou no meio da espera
+        self.stand_in();
+        if let (Recheck::Asking(done), Check::Lost) = (self.recheck, how)
+            && let Some(&ms) = RECHECK_MS.get(done)
+        {
+            self.recheck = Recheck::Resting(done);
+            self.rest += 1;
+            return vec![Output::RecheckIn {
+                ms: spread(ms, (self.luck)()),
+                n: self.rest,
+            }];
+        }
+        self.recheck = Recheck::Off;
+        Vec::new()
+    }
+
+    /// Venceu a espera da conferência: pergunta de novo, se nenhuma outra corre.
+    fn recheck_due(&mut self, n: u32, busy: bool) -> Vec<Output> {
+        if n != self.rest || !matches!(self.recheck, Recheck::Resting(_)) {
+            return Vec::new();
+        }
+        self.stand_in();
+        if busy {
+            Vec::new()
+        } else {
+            vec![Output::CatchUp]
+        }
+    }
+
+    /// O canal: entrar, tentar de novo, cair no pulso.
+    fn turn(&mut self, input: Input) -> Vec<Output> {
         match (self.state, input) {
             (State::Idle, Input::Start) => {
                 self.state = State::Joining;
@@ -324,7 +422,7 @@ impl Link {
                 self.doubt = true;
                 vec![Output::Probe]
             }
-            (State::Live, Input::Mute { .. }) => self.step(Input::Lost),
+            (State::Live, Input::Mute { .. }) => self.turn(Input::Lost),
             (State::Live, Input::Refused(_)) => {
                 // o token pode ter vencido: a entrada nova leva o de agora
                 self.state = State::Refused;
@@ -806,6 +904,161 @@ mod tests {
         assert!(l.step(Input::PulseDue).contains(&Output::Connect));
     }
 
+    /// A espera da conferência que a regra pediu: quanto e o número.
+    fn rest_of(out: &[Output]) -> (u32, u32) {
+        match out {
+            [Output::RecheckIn { ms, n }] => (*ms, *n),
+            other => panic!("uma espera da conferência, e veio {other:?}"),
+        }
+    }
+
+    fn due(n: u32) -> Input {
+        Input::RecheckDue { n, busy: false }
+    }
+
+    const FAILED: Input = Input::Checked(Check::Lost);
+    const ANSWERED: Input = Input::Checked(Check::Answered);
+
+    /// O canal de pé, a rede que voltou e a conferência dela que falhou: o número da espera.
+    fn resting() -> (Link, u32) {
+        let mut l = live();
+        l.step(ANSWERED);
+        l.step(Input::Online);
+        let (_, n) = rest_of(&l.step(FAILED));
+        (l, n)
+    }
+
+    #[test]
+    fn the_check_of_the_network_back_is_repeated_three_times_and_then_left_to_the_pulse() {
+        let mut l = live();
+        l.step(ANSWERED);
+        assert_eq!(l.step(Input::Online), vec![Output::Probe, Output::CatchUp]);
+        let mut waits = Vec::new();
+        for _ in 0..RECHECK_MS.len() {
+            let (ms, n) = rest_of(&l.step(FAILED));
+            waits.push(ms);
+            assert_eq!(l.step(due(n)), vec![Output::CatchUp]);
+            // a espera vale uma vez só
+            assert_eq!(l.step(due(n)), Vec::new());
+        }
+        assert_eq!(waits, [1_000, 2_000, 2_000]);
+        assert_eq!(l.step(FAILED), Vec::new());
+        assert_eq!(l.step(Input::PulseDue), vec![Output::CatchUp]);
+        assert_eq!(l.step(FAILED), Vec::new());
+        assert_eq!(l.state(), State::Live);
+        // a volta seguinte recomeça a conta
+        l.step(Input::Online);
+        assert_eq!(rest_of(&l.step(FAILED)).0, RECHECK_MS[0]);
+    }
+
+    #[test]
+    fn a_check_the_server_answered_is_not_repeated() {
+        let mut l = live();
+        l.step(Input::Online);
+        assert_eq!(l.step(ANSWERED), Vec::new());
+        assert_eq!(l.step(FAILED), Vec::new());
+        // nem depois de uma repetição
+        let (mut l, n) = resting();
+        l.step(due(n));
+        assert_eq!(l.step(ANSWERED), Vec::new());
+        assert_eq!(l.step(FAILED), Vec::new());
+    }
+
+    #[test]
+    fn only_the_check_of_the_network_back_is_repeated() {
+        for ask in [Input::Lote, Input::PulseDue] {
+            let mut l = live();
+            l.step(ANSWERED);
+            assert_eq!(l.step(ask), vec![Output::CatchUp]);
+            assert_eq!(l.step(FAILED), Vec::new());
+        }
+        // a de quando o canal entra também não
+        let mut l = live();
+        assert_eq!(l.step(FAILED), Vec::new());
+    }
+
+    #[test]
+    fn a_new_drop_ends_the_wait_and_what_is_left() {
+        for end in [Input::Offline, Input::Lost] {
+            let (mut l, n) = resting();
+            l.step(end.clone());
+            assert_eq!(l.step(due(n)), Vec::new(), "{end:?}");
+            assert_eq!(l.step(FAILED), Vec::new(), "{end:?}");
+            // com a conferência no ar
+            let mut l = live();
+            l.step(Input::Online);
+            l.step(end);
+            assert_eq!(l.step(FAILED), Vec::new());
+        }
+        // a que a página pediu, e o servidor respondeu
+        let (mut l, n) = resting();
+        assert_eq!(l.step(ANSWERED), Vec::new());
+        assert_eq!(l.step(due(n)), Vec::new());
+        assert_eq!(l.step(FAILED), Vec::new());
+    }
+
+    /// Outra conferência no meio da espera toma o lugar da repetição: a espera velha não pergunta por cima dela, ela conta
+    /// como uma das três, e, se a rede falha de novo, o que resta segue.
+    #[test]
+    fn another_check_stands_in_for_the_one_that_waits() {
+        type Other = fn(&mut Link, u32) -> Vec<Output>;
+        let others: [(Other, bool); 4] = [
+            (|l, _| l.step(Input::Lote), true),
+            (|l, _| l.step(Input::PulseDue), true),
+            // a que a página pediu: ainda corre quando a espera vence, ou já acabou
+            (|l, n| l.step(Input::RecheckDue { n, busy: true }), false),
+            (|_, _| Vec::new(), false),
+        ];
+        for (k, (other, asks)) in others.into_iter().enumerate() {
+            let (mut l, mut n) = resting();
+            for want in &RECHECK_MS[1..] {
+                assert_eq!(other(&mut l, n).contains(&Output::CatchUp), asks, "{k}");
+                if k < 3 {
+                    assert_eq!(l.step(due(n)), Vec::new(), "{k}");
+                }
+                let (ms, new) = rest_of(&l.step(FAILED));
+                assert_eq!(ms, *want, "{k}");
+                assert_eq!(l.step(due(n)), Vec::new(), "{k}");
+                n = new;
+            }
+            other(&mut l, n);
+            assert_eq!(l.step(FAILED), Vec::new(), "{k}: três, e acabou");
+            assert_eq!(l.step(due(n)), Vec::new(), "{k}");
+        }
+    }
+
+    #[test]
+    fn a_second_return_starts_over_and_the_old_wait_is_worth_nothing() {
+        let (mut l, old) = resting();
+        assert_eq!(l.step(Input::Online), vec![Output::Probe, Output::CatchUp]);
+        assert_eq!(l.step(due(old)), Vec::new());
+        let (ms, new) = rest_of(&l.step(FAILED));
+        assert_eq!(ms, RECHECK_MS[0]);
+        assert_ne!(old, new);
+        assert_eq!(l.step(due(old)), Vec::new());
+        assert_eq!(l.step(due(new)), vec![Output::CatchUp]);
+    }
+
+    #[test]
+    fn the_check_is_repeated_also_while_the_channel_does_not_enter() {
+        let mut l = live();
+        l.step(Input::Lost);
+        assert_eq!(
+            l.step(Input::Online),
+            vec![Output::Connect, Output::CatchUp]
+        );
+        let (_, n) = rest_of(&l.step(FAILED));
+        // a entrada que não abriu não é uma queda nova
+        l.step(Input::Lost);
+        assert_eq!(l.step(due(n)), vec![Output::CatchUp]);
+        // e o canal que entra confere por conta própria
+        let (_, n) = rest_of(&l.step(FAILED));
+        l.step(Input::Online);
+        l.step(FAILED);
+        assert!(l.step(Input::Joined).contains(&Output::CatchUp));
+        assert_eq!(l.step(due(n + 1)), Vec::new());
+    }
+
     #[test]
     fn what_comes_out_of_turn_changes_nothing() {
         let mut l = Link::new(|| 0.0);
@@ -815,6 +1068,9 @@ mod tests {
             Input::RetryDue(0),
             Input::Online,
             Input::Seen,
+            Input::Offline,
+            FAILED,
+            due(0),
             refusal("x"),
         ] {
             assert_eq!(l.step(i), Vec::new());

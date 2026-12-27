@@ -1558,6 +1558,9 @@ impl World<'_> {
                         });
                     }
                     Output::RetryIn { n, .. } => queue.push_back(Input::RetryDue(n)),
+                    Output::RecheckIn { n, .. } => {
+                        queue.push_back(Input::RecheckDue { n, busy: false });
+                    }
                     Output::Probe => {}
                     Output::StartPulse(_) => self.pulse = true,
                     Output::CatchUp => {

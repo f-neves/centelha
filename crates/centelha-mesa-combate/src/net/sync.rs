@@ -59,6 +59,12 @@ impl Catcher {
         Self::default()
     }
 
+    /// Há uma conferência correndo.
+    #[must_use]
+    pub fn running(&self) -> bool {
+        self.running.get()
+    }
+
     /// Confere a tela com o servidor.
     pub async fn run<S: Source, K: Sink>(&self, src: &S, sink: &K) -> Outcome {
         if self.running.replace(true) {

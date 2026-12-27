@@ -1,17 +1,17 @@
 //! A cola do navegador (só no alvo wasm32): abre o combate de `mesa/jogador/?id=<uuid>`, entrega-o à tela
 //! (`centelha_grid_view::web::player`) e o mantém em dia pelo canal, com o pulso de 30 s por baixo.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use centelha_grid_view::combat::is_uuid;
 use centelha_grid_view::petition::Gesture;
 use centelha_grid_view::web::player as screen;
 use centelha_mesa_rede::browser::{
-    BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Wire, after, meta, now_ms,
+    BrowserSession, BrowserStorage, Host, META_ANON, META_URL, Told, Wire, after, meta, now_ms,
 };
-use centelha_mesa_rede::channel::Input;
-use centelha_mesa_rede::session::TOO_LATE;
+use centelha_mesa_rede::channel::{Check, Input};
+use centelha_mesa_rede::session::{NO_CONNECTION, TOO_LATE};
 use centelha_supabase::FetchTransport;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
@@ -71,6 +71,7 @@ async fn start(session: BrowserSession) {
                 plays: Cell::new(0),
                 pending: Cell::new(None),
                 checks: Cell::new(0),
+                told: OnceCell::new(),
             });
             if let Some(draw) = host.follower.take() {
                 let (player, asker) = (Rc::clone(&host), Rc::clone(&host));
@@ -108,6 +109,8 @@ struct Player {
     pending: Cell<Option<u32>>,
     /// Quantas conferências acabaram.
     checks: Cell<u32>,
+    /// O canal, que quer saber como cada uma acabou.
+    told: OnceCell<Told>,
 }
 
 impl Player {
@@ -231,6 +234,11 @@ impl Host for Player {
             if out == Outcome::Fine && self.follower.answers_gesture() {
                 screen::in_step();
             }
+            // a frase de abrir de novo traz outra antes da falha da rede
+            let how = match &out {
+                Outcome::Failed(why) if why.ends_with(NO_CONNECTION) => Check::Lost,
+                _ => Check::Answered,
+            };
             let trouble = match out {
                 Outcome::Busy => return,
                 Outcome::Fine | Outcome::Old => None,
@@ -240,7 +248,18 @@ impl Host for Player {
             self.checks.set(self.checks.get().wrapping_add(1));
             *self.trouble.borrow_mut() = trouble;
             self.tell();
+            if let Some(told) = self.told.get() {
+                told(how);
+            }
         });
+    }
+
+    fn checking(&self) -> bool {
+        self.follower.checking()
+    }
+
+    fn on_checked(&self, told: Told) {
+        let _ = self.told.set(told);
     }
 
     fn heard(self: Rc<Self>, event: &str, payload: &Value) -> bool {
