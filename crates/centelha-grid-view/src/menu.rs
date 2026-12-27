@@ -76,7 +76,7 @@ impl Menu {
     }
 
     /// Só a parte do Mestre, que vale na hora: o modo livre diz que nada gasta Tick, e as linhas da peça gastam.
-    #[cfg(feature = "mestre")]
+    #[cfg(all(feature = "mestre", any(feature = "web", test)))]
     pub(crate) fn at_once(self) -> Option<Self> {
         let lines = self.lines.into_iter().filter(|l| l.master).collect();
         Self::new(self.title, lines)
