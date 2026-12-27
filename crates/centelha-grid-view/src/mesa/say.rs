@@ -6,6 +6,7 @@
 use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal};
 use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::map::DoorState;
+use centelha_grid::tick::Order;
 
 use super::{Table, comma};
 use crate::combat::{Held, capital, held_line, listed, on_blow, shown_name, strike_line};
@@ -296,8 +297,8 @@ impl Table {
     }
 
     fn held_doors(&self, seq: u64) -> Vec<Held> {
-        let known = self.at(seq).and_then(|(c, _)| self.tick_facts(c, seq));
-        known.map(|k| k.held.clone()).unwrap_or_default()
+        let known = self.at(seq).map(|(c, _)| self.tick_facts(c, seq));
+        known.map(|k| k.held).unwrap_or_default()
     }
 
     /// De quem é o golpe no Tick de agora. Nada, se não é de ninguém.
@@ -307,12 +308,12 @@ impl Table {
 
     /// As portas de que a prévia do desfazer ou do refazer `intent` fala.
     pub fn doors_of(&self, intent: &Intent) -> Vec<usize> {
-        let (first, last) = match *intent {
-            Intent::Undo { seq, until } => (seq, until.unwrap_or(seq)),
-            Intent::Restore { seq } => (seq, seq),
-            _ => return Vec::new(),
-        };
-        let mut doors: Vec<usize> = (first..=last).flat_map(|s| self.doors_told(s)).collect();
+        let events = self.preview(intent).unwrap_or_default();
+        let turned = events.iter().filter_map(|e| match e.kind {
+            EventKind::Reverted { seq } | EventKind::Restored { seq } => Some(seq),
+            _ => None,
+        });
+        let mut doors: Vec<usize> = turned.flat_map(|s| self.doors_told(s)).collect();
         doors.sort_unstable();
         doors.dedup();
         doors
@@ -320,7 +321,7 @@ impl Table {
 
     /// As portas de que as linhas do evento `seq` falam: a tela as destaca. O desfazer e o refazer falam das do evento deles.
     pub fn doors_told(&self, seq: u64) -> Vec<usize> {
-        let Some((_, e)) = self.at(seq) else {
+        let Some((c, e)) = self.at(seq) else {
             return Vec::new();
         };
         match &e.kind {
@@ -331,10 +332,17 @@ impl Table {
             } => vec![*wall],
             EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
                 let changed = more.doors.iter().map(|d| d.0);
-                changed
-                    .chain(self.held_doors(seq).iter().map(|h| h.wall))
-                    .collect()
+                let facts = self.tick_facts(c, seq);
+                let held = facts.held.iter().map(|h| h.wall);
+                let mut doors: Vec<usize> = changed.chain(facts.reached).chain(held).collect();
+                doors.sort_unstable();
+                doors.dedup();
+                doors
             }
+            EventKind::Ordered {
+                order: Order::Use { wall, .. },
+                ..
+            } => vec![*wall],
             EventKind::Clock(ClockEvent::Declare { action, .. }) => match action.kind {
                 ActionKind::Door { wall, .. } => vec![wall],
                 _ => Vec::new(),
@@ -380,7 +388,6 @@ mod tests {
     use centelha_grid::Point;
     use centelha_grid::clock::{Action, Mode};
     use centelha_grid::door::DoorUse;
-    use centelha_grid::tick::Order;
     use centelha_grid::timing::Timing;
 
     use super::super::act::declare_intent;
@@ -520,6 +527,74 @@ mod tests {
             assert_eq!(t.doors_of(&undo), [1]);
             go(&mut t, &undo_intent(seq));
             assert_eq!(t.doors_told(t.seq()), [1]);
+        }
+    }
+
+    /// Quem vai a uma porta e quem chega a ela dizem qual é, e o Refazer da parada que veio com a ação também.
+    #[test]
+    fn the_door_someone_goes_to_is_told() {
+        let mut t = fight();
+        let far = Order::Use {
+            wall: 1,
+            what: DoorUse::Close,
+            path: vec![Point::new(300, 450).unwrap(), Point::new(420, 450).unwrap()],
+            speed: 250,
+        };
+        go(&mut t, &reposition_intent(1, Point::new(100, 450).unwrap()));
+        go(
+            &mut t,
+            &Intent::Order {
+                piece: 1,
+                order: far,
+            },
+        );
+        assert_eq!(
+            (last(&t), t.doors_told(t.seq())),
+            ("Corvo vai fechar a porta.".into(), vec![1])
+        );
+        let reached = (0..4).any(|_| {
+            let e = go(&mut t, &close_tick_intent());
+            let lines = t.door_lines(&e[0].kind);
+            let here = lines == ["Corvo chegou à porta: a ação começa no Tick seguinte."];
+            assert!(!here || t.doors_told(e[0].seq) == [1]);
+            here
+        });
+        assert!(reached);
+
+        let mut t = fight();
+        let walk = Order::GoAlong {
+            path: vec![Point::new(300, 450).unwrap()],
+            speed: 100,
+            jump: false,
+        };
+        go(
+            &mut t,
+            &Intent::Order {
+                piece: 1,
+                order: walk,
+            },
+        );
+        assert_eq!(
+            go(&mut t, &door_intent(Some(1), 1, Some(true), false)).len(),
+            2
+        );
+        let undo = t.undo_next().unwrap();
+        go(&mut t, &undo);
+        assert_eq!(t.doors_of(&t.redo_next().unwrap()), [1]);
+    }
+
+    /// O que a tela deduz na chegada é o que se deduz do histórico inteiro.
+    #[test]
+    fn the_facts_that_came_with_the_events_are_those_of_the_log() {
+        let mut live = Table::open(&map(), Mode::Pgr, &log_through(4)).unwrap();
+        let whole = Table::open(&map(), Mode::Pgr, &log_through(76)).unwrap();
+        for e in whole.log().get(live.log().len()..).unwrap() {
+            live.take(std::slice::from_ref(e)).unwrap();
+        }
+        for e in whole.log() {
+            assert_eq!(live.held_lines(e.seq), whole.held_lines(e.seq));
+            assert_eq!(live.doors_told(e.seq), whole.doors_told(e.seq));
+            assert_eq!(live.line(e.seq), whole.line(e.seq));
         }
     }
 

@@ -16,6 +16,7 @@ use std::future::Future;
 use std::pin::Pin;
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 
 use centelha_grid::board::wire;
 use centelha_grid::board::{
@@ -100,8 +101,9 @@ pub struct Table {
     own: Vec<OwnPiece>,
     /// As linhas que saíram de `own` com o pôr desfeito: o nome delas ainda diz o que se desfez e o que se refaz.
     gone: Vec<OwnPiece>,
-    /// O que se deduz do último Tick de que se perguntou ([`links`]).
-    tick_facts: RefCell<Option<links::TickFacts>>,
+    /// O que se deduz de cada Tick, pelo número do evento, e os esbarrões do último de que se perguntou ([`links`]).
+    tick_facts: RefCell<BTreeMap<u64, links::TickFacts>>,
+    tick_bumps: RefCell<Option<links::TickBumps>>,
 }
 
 impl Table {
@@ -121,7 +123,8 @@ impl Table {
             people: People::default(),
             own: Vec::new(),
             gone: Vec::new(),
-            tick_facts: RefCell::new(None),
+            tick_facts: RefCell::default(),
+            tick_bumps: RefCell::new(None),
         })
     }
 
@@ -236,6 +239,7 @@ impl Table {
     pub fn take(&mut self, events: &[Event]) -> Result<(), String> {
         let mut log = self.log.clone();
         log.extend(events.iter().cloned());
+        let mut told = Vec::new();
         let board = if events.iter().any(|e| {
             matches!(
                 e.kind,
@@ -246,12 +250,20 @@ impl Table {
         } else {
             let mut b = self.board.clone();
             for e in events {
+                let ends = matches!(
+                    e.kind,
+                    EventKind::TickClosed { .. } | EventKind::Completed { .. }
+                );
+                let before = ends.then(|| b.clone());
                 centelha_grid::board::apply(&mut b, &self.map, e).map_err(|e| e.to_string())?;
+                let facts = before.and_then(|was| links::facts(&self.map, &was, &b, &e.kind));
+                told.extend(facts.map(|f| (e.seq, f)));
             }
             b
         };
         self.log = log;
         self.board = board;
+        self.tick_facts.get_mut().extend(told);
         Ok(())
     }
 

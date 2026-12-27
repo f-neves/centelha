@@ -191,8 +191,11 @@ struct Mesa {
     lines: Vec<Line>,
     /// Quantas linhas já estão na página.
     drawn: usize,
-    /// As portas em destaque são as do botão sob o ponteiro, e saem com ele.
+    /// As portas em destaque são as do botão sob o ponteiro ou com o foco, e saem com ele.
     hinted: bool,
+    /// O botão sob o ponteiro, e o que tem o foco.
+    over: Option<Next>,
+    focus: Option<Next>,
     notes: Notes,
     acts: Acts,
     places: Places,
@@ -410,6 +413,8 @@ fn open(
         lines: Vec::new(),
         drawn: 0,
         hinted: false,
+        over: None,
+        focus: None,
         notes: Notes::new(doc),
         acts: Acts::new(weapons),
         places: Places::default(),
@@ -568,20 +573,19 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     // o que o botão vai desfazer ou refazer fala de uma porta: ela se destaca enquanto o ponteiro ou o foco está nele
     let buttons: [(&str, Next); 2] = [(ids::UNDO, Table::undo_next), (ids::REDO, Table::redo_next)];
     for (id, next) in buttons {
-        for (event, on) in [
-            ("pointerenter", true),
-            ("focus", true),
-            ("pointerleave", false),
-            ("blur", false),
+        for (event, focus, on) in [
+            ("pointerenter", false, true),
+            ("focus", true, true),
+            ("pointerleave", false, false),
+            ("blur", true, false),
         ] {
             if let Some(b) = by_id(doc, id) {
                 listen(b.as_ref(), event, true, move |_: web_sys::Event| {
                     with(|a| {
+                        let place = if focus { &mut a.focus } else { &mut a.over };
+                        *place = on.then_some(next);
                         if on || a.hinted {
-                            let ask = next(&a.table).filter(|_| on);
-                            let doors = ask.map(|i| a.table.doors_of(&i));
-                            a.show_doors_told(doors.unwrap_or_default());
-                            a.hinted = on;
+                            a.hint();
                         }
                     });
                 });
@@ -990,6 +994,15 @@ impl Mesa {
                 None
             }
         }
+    }
+
+    /// Destaca as portas do botão sob o ponteiro ou, sem ele, do que tem o foco. Sem nenhum, o destaque sai.
+    fn hint(&mut self) {
+        let next = self.over.or(self.focus);
+        let ask = next.and_then(|f| f(&self.table));
+        let doors = ask.map(|i| self.table.doors_of(&i));
+        self.show_doors_told(doors.unwrap_or_default());
+        self.hinted = next.is_some();
     }
 
     /// Destaca no mapa as portas de que o registro ou o botão fala, no lugar das de antes.

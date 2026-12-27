@@ -17,7 +17,7 @@ use centelha_grid::board::{
 };
 use centelha_grid::clock::ActionKind;
 use centelha_grid::door::DoorUse;
-use centelha_grid::map::DoorState;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use std::cell::Ref;
 
@@ -48,19 +48,26 @@ pub struct Row {
     pub joins: Vec<u64>,
 }
 
-/// O que o evento de um Tick fechado, ou do completar, não diz, e sai do estado de antes dele.
-#[derive(Debug, Clone)]
+/// O que o evento de um Tick fechado, ou do completar, não diz, e sai do estado de antes e do de depois.
+#[derive(Debug, Clone, Default)]
 pub(super) struct TickFacts {
+    /// As peças que estavam no Golpe.
+    struck: Vec<u32>,
+    /// As portas a que alguém chegou.
+    pub(super) reached: Vec<usize>,
+    /// As portas que alguém ia acabar de fechar e ficaram abertas.
+    pub(super) held: Vec<Held>,
+}
+
+/// Os `esbarrou` do fechamento de um Tick, ou do completar.
+#[derive(Debug, Clone)]
+pub(super) struct TickBumps {
     /// O evento do fechamento.
     tick: u64,
     /// Os `esbarrou` que o motor dá, na ordem dele, logo depois do fechamento.
     kinds: Vec<EventKind>,
     /// As peças de jogador no tabuleiro de antes: a peça pode ter saído depois.
     players: Vec<u32>,
-    /// As peças que estavam no Golpe.
-    struck: Vec<u32>,
-    /// As portas que alguém ia acabar de fechar e ficaram abertas.
-    pub(super) held: Vec<Held>,
 }
 
 /// Quantas coisas em que uma peça de jogador esbarrou a linha dela cita, sem abrir.
@@ -101,6 +108,44 @@ fn converted(before: &Board, piece: u32, now: &Order) -> Option<u32> {
     (player && was == (*speed, *jump) && mark == *dest).then_some(target)
 }
 
+/// O que se deduz do evento `k`, o fechamento de um Tick ou o completar, que leva de `before` a `after`. Nada, se é outro.
+pub(super) fn facts(map: &Map, before: &Board, after: &Board, k: &EventKind) -> Option<TickFacts> {
+    let (struck, doors, more) = match k {
+        EventKind::TickClosed { more, .. } => (on_blow(before), closing(before), more),
+        EventKind::Completed { piece, more, .. } => {
+            (Vec::new(), closed_by(*piece, before, after, map), more)
+        }
+        _ => return None,
+    };
+    let to = |&id: &u32| match before.orders().get(id)? {
+        Order::Use { wall, .. } => Some(*wall),
+        _ => None,
+    };
+    Some(TickFacts {
+        struck,
+        reached: more.users.iter().filter_map(to).collect(),
+        held: held(before, after, map, doors),
+    })
+}
+
+/// As portas que a peça `id` fecharia ao completar o que faz: a da ação em curso, e a da ordem, se ela chegou lá.
+fn closed_by(id: u32, before: &Board, after: &Board, map: &Map) -> Vec<usize> {
+    let shuts = |what: DoorUse| what.state() == DoorState::Closed;
+    let now = match before.clock().action(id).map(|a| a.kind) {
+        Some(ActionKind::Door { wall, what }) if shuts(what) => Some(wall),
+        _ => None,
+    };
+    let then = match before.orders().get(id) {
+        Some(Order::Use { wall, what, .. }) if shuts(*what) => {
+            let at = after.pieces().get(id).map(|p| p.pos);
+            at.filter(|&at| reaches_door(before, map, (id, at), *wall))
+                .map(|_| *wall)
+        }
+        _ => None,
+    };
+    now.into_iter().chain(then).collect()
+}
+
 impl Table {
     /// O estado logo antes do evento de índice `i` do histórico.
     fn before(&self, i: usize) -> Option<Board> {
@@ -138,7 +183,7 @@ impl Table {
             (
                 k @ EventKind::Bumped { .. },
                 EventKind::TickClosed { .. } | EventKind::Completed { .. },
-            ) => (self.tick_facts(c, cause.seq)?.kinds.get(i - c - 1) == Some(k)).then_some(None),
+            ) => (self.tick_bumps(c, cause.seq)?.kinds.get(i - c - 1) == Some(k)).then_some(None),
             // a conta dos que não couberam: fecha a lista dos `esbarrou` do Tick
             (
                 EventKind::BumpsOmitted { .. },
@@ -159,11 +204,35 @@ impl Table {
         })
     }
 
-    /// O que se deduz do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. Nada, se ele é outro
-    /// evento. O último fica guardado: a prévia do Desfazer pergunta a cada gesto.
-    pub(super) fn tick_facts(&self, c: usize, tick: u64) -> Option<Ref<'_, TickFacts>> {
+    /// O que se deduz do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. Vazio, se ele é outro
+    /// evento. O que chegou com a tela aberta já veio deduzido ([`Table::take`]).
+    pub(super) fn tick_facts(&self, c: usize, tick: u64) -> TickFacts {
+        if let Some(f) = self.tick_facts.borrow().get(&tick) {
+            return f.clone();
+        }
+        let find = || {
+            let e = self.log.get(c)?;
+            if !matches!(
+                e.kind,
+                EventKind::TickClosed { .. } | EventKind::Completed { .. }
+            ) {
+                return None;
+            }
+            let before = self.before(c)?;
+            let mut after = before.clone();
+            apply(&mut after, &self.map, e).ok()?;
+            facts(&self.map, &before, &after, &e.kind)
+        };
+        let found = find().unwrap_or_default();
+        self.tick_facts.borrow_mut().insert(tick, found.clone());
+        found
+    }
+
+    /// Os `esbarrou` do fechamento, ou do completar, de número `tick`, no índice `c` do histórico. O último fica guardado: a
+    /// prévia do Desfazer pergunta a cada gesto.
+    fn tick_bumps(&self, c: usize, tick: u64) -> Option<Ref<'_, TickBumps>> {
         if self
-            .tick_facts
+            .tick_bumps
             .borrow()
             .as_ref()
             .is_none_or(|b| b.tick != tick)
@@ -176,15 +245,9 @@ impl Table {
             };
             let before = self.before(c)?;
             let intent = who.map_or(Intent::CloseTick, |piece| Intent::Complete { piece });
-            let mut after = before.clone();
-            apply(&mut after, &self.map, e).ok()?;
-            let doors = who.map_or_else(
-                || closing(&before),
-                |id| self.closed_by(id, &before, &after),
-            );
             let events = validate(&before, &self.map, Role::Master, &intent).ok()?;
             let pieces = before.pieces().iter();
-            *self.tick_facts.borrow_mut() = Some(TickFacts {
+            *self.tick_bumps.borrow_mut() = Some(TickBumps {
                 tick,
                 kinds: events
                     .into_iter()
@@ -195,33 +258,9 @@ impl Table {
                     .filter(|(_, p)| matches!(p.owner, Owner::Player(_)))
                     .map(|(&id, _)| id)
                     .collect(),
-                struck: if who.is_none() {
-                    on_blow(&before)
-                } else {
-                    Vec::new()
-                },
-                held: held(&before, &after, &self.map, doors),
             });
         }
-        Ref::filter_map(self.tick_facts.borrow(), Option::as_ref).ok()
-    }
-
-    /// As portas que a peça `id` fecharia ao completar o que faz: a da ação em curso, e a da ordem, se ela chegou lá.
-    fn closed_by(&self, id: u32, before: &Board, after: &Board) -> Vec<usize> {
-        let shuts = |what: DoorUse| what.state() == DoorState::Closed;
-        let now = match before.clock().action(id).map(|a| a.kind) {
-            Some(ActionKind::Door { wall, what }) if shuts(what) => Some(wall),
-            _ => None,
-        };
-        let then = match before.orders().get(id) {
-            Some(Order::Use { wall, what, .. }) if shuts(*what) => {
-                let at = after.pieces().get(id).map(|p| p.pos);
-                at.filter(|&at| reaches_door(before, &self.map, (id, at), *wall))
-                    .map(|_| *wall)
-            }
-            _ => None,
-        };
-        now.into_iter().chain(then).collect()
+        Ref::filter_map(self.tick_bumps.borrow(), Option::as_ref).ok()
     }
 
     /// As linhas do registro dos eventos `fresh`, que a tela já tem: uma por evento, menos nos esbarrões de um Tick,
@@ -254,7 +293,7 @@ impl Table {
 
     /// As linhas dos esbarrões `bumps`, do Tick de número `tick`; no fim, a conta dos que não couberam nele.
     fn tick_rows(&self, bumps: &[Event], tick: u64) -> Vec<Row> {
-        let known = self.at(tick).and_then(|(c, _)| self.tick_facts(c, tick));
+        let known = self.at(tick).and_then(|(c, _)| self.tick_bumps(c, tick));
         let players = known.map(|k| k.players.clone()).unwrap_or_default();
         let mine: Vec<(u64, u32, Bump, Point)> = bumps
             .iter()
@@ -364,8 +403,7 @@ impl Table {
                 },
                 _,
             ) => {
-                let facts = self.tick_facts(c, seq);
-                let struck = facts.map(|f| f.struck.clone()).unwrap_or_default();
+                let struck = self.tick_facts(c, seq).struck;
                 let moved = positions.iter().map(|p| p.0);
                 self.tick_line(*tick, moved, refused.len(), &struck)
             }
@@ -1264,12 +1302,10 @@ mod tests {
             seq: tick,
             ..t.log()[n].clone()
         };
-        *t.tick_facts.borrow_mut() = Some(TickFacts {
+        *t.tick_bumps.borrow_mut() = Some(TickBumps {
             tick,
             kinds: kinds.clone(),
             players,
-            struck: Vec::new(),
-            held: Vec::new(),
         });
         let mut fresh = vec![close];
         fresh.extend((tick + 1..).zip(kinds).map(|(seq, kind)| Event {
@@ -1426,11 +1462,11 @@ mod tests {
             .iter()
             .find(|e| matches!(e.kind, EventKind::Bumped { piece: 6, .. }))
             .unwrap();
-        *t.tick_facts.borrow_mut() = None;
+        *t.tick_bumps.borrow_mut() = None;
         assert_eq!(t.link(bump.seq).unwrap().cause, fresh[0].seq);
-        let kept = t.tick_facts.borrow().as_ref().unwrap().kinds.clone();
+        let kept = t.tick_bumps.borrow().as_ref().unwrap().kinds.clone();
         assert!(kept.contains(&bump.kind));
-        *t.tick_facts.borrow_mut() = None;
+        *t.tick_bumps.borrow_mut() = None;
         let rows = t.rows(&fresh);
         let row = rows.iter().find(|r| r.seqs == [bump.seq]).unwrap();
         assert!(row.because && row.text.contains("a peça 6 esbarrou na peça 10 e"));

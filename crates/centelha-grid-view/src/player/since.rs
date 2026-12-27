@@ -9,7 +9,7 @@ use centelha_grid::board::EventKind;
 use centelha_grid::board::batch::ViewBatch;
 use centelha_grid::board::preview::board_of;
 use centelha_grid::board::view::View;
-use centelha_grid::map::Map;
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::TimingPhase;
 
@@ -23,7 +23,8 @@ pub const STOPPED: &str = "Sua peça parou antes do fim do caminho.";
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Since {
     tick: bool,
-    stopped: bool,
+    /// As peças de quem olha que pararam, e onde acabava o caminho de cada uma.
+    stopped: Vec<(u32, Point)>,
     held: Vec<Held>,
 }
 
@@ -41,12 +42,13 @@ impl Since {
             *self = Self::default();
             return true;
         };
+        self.forget(after);
         let closed = |k: &EventKind| matches!(k, EventKind::TickClosed { .. });
         if !narration.iter().any(closed) {
             return false;
         }
         self.tick = true;
-        self.stopped |= stopped(before, after, me);
+        self.stopped.extend(stopped(before, after, me));
         // as portas de um mapa não se conferem sobre os muros de outro
         if doors_match(before, map) && doors_match(after, map) {
             let (was, now) = (board_of(before, map), board_of(after, map));
@@ -58,10 +60,21 @@ impl Since {
         true
     }
 
+    /// O que um lote de antes deixou por dizer e já não vale: a porta que não está mais aberta, e a parada de quem ganhou
+    /// outra ordem, chegou ao ponto ou saiu da vista.
+    fn forget(&mut self, now: &View) {
+        let open = |wall| {
+            let mut doors = now.doors.iter();
+            doors.any(|d| d.wall == wall && d.state == DoorState::Open)
+        };
+        self.held.retain(|h| open(h.wall));
+        self.stopped.retain(|&(id, end)| halted(now, id, end));
+    }
+
     /// As frases, com os nomes que `seat` mostra.
     pub(super) fn text(&self, seat: &Seat) -> String {
         let mut said = Vec::new();
-        if self.stopped {
+        if !self.stopped.is_empty() {
             said.push(STOPPED.to_owned());
         }
         let who = |id| seat.called(id, "a ", "");
@@ -78,33 +91,37 @@ impl Since {
     }
 }
 
-/// Uma peça de quem olha tinha um caminho a andar, ficou sem ordem e não está no fim dele.
-fn stopped(before: &View, after: &View, me: Option<u32>) -> bool {
-    before.pieces.iter().any(|was| {
+/// As peças de quem olha que tinham um caminho a andar, ficaram sem ordem e não estão no fim dele, que vem junto.
+fn stopped<'a>(
+    before: &'a View,
+    after: &'a View,
+    me: Option<u32>,
+) -> impl Iterator<Item = (u32, Point)> + 'a {
+    before.pieces.iter().filter_map(move |was| {
         if me.is_none() || Seat::owner(was) != me {
-            return false;
+            return None;
         }
-        let path = match was.own.as_ref().and_then(|o| o.order.as_ref()) {
-            Some(Order::GoAlong { path, .. } | Order::Use { path, .. }) => path.as_slice(),
-            Some(Order::GoTo { dest, .. }) => std::slice::from_ref(dest),
-            _ => return false,
+        let order = was.own.as_ref()?.order.as_ref()?;
+        let path = match order {
+            Order::GoAlong { path, .. } | Order::Use { path, .. } => path.as_slice(),
+            Order::GoTo { dest, .. } => std::slice::from_ref(dest),
+            _ => return None,
         };
         // o caminho que não se mostra a ele vem como o lugar da própria peça: não se sabe onde acaba
-        let Some(&end) = path.last().filter(|_| path.iter().any(|&p| p != was.pos)) else {
-            return false;
-        };
-        let Some(now) = after.pieces.iter().find(|p| p.piece == was.piece) else {
-            return false;
-        };
+        let &end = path.last().filter(|_| path.iter().any(|&p| p != was.pos))?;
         // quem chegou ao alcance da porta começou a ação nela, e não parou antes de nada
-        let uses = matches!(
-            was.own.as_ref().and_then(|o| o.order.as_ref()),
-            Some(Order::Use { .. })
-        );
-        now.own.as_ref().is_some_and(|own| {
-            let at_door = uses && own.phase != Some(TimingPhase::Idle);
-            own.order.is_none() && !at_door && !same_place(now.pos, end)
-        })
+        let uses = matches!(order, Order::Use { .. });
+        let now = after.pieces.iter().find(|p| p.piece == was.piece)?;
+        let at_door = uses && now.own.as_ref()?.phase != Some(TimingPhase::Idle);
+        (!at_door && halted(after, was.piece, end)).then_some((was.piece, end))
+    })
+}
+
+/// A peça está sem ordem e fora do ponto `end`.
+fn halted(now: &View, id: u32, end: Point) -> bool {
+    now.pieces.iter().any(|p| {
+        let idle = p.own.as_ref().is_some_and(|own| own.order.is_none());
+        p.piece == id && idle && !same_place(p.pos, end)
     })
 }
 
@@ -120,9 +137,8 @@ mod tests {
     use centelha_grid::board::view::{Audience, project};
     use centelha_grid::board::{Board, Intent, Owner, Piece, Role, apply, validate, wire};
     use centelha_grid::clock::{Action, ActionKind, Mode, Pace};
-    use centelha_grid::door::DoorUse;
+    use centelha_grid::door::{DoorAction, DoorUse};
     use centelha_grid::ground::Support;
-    use centelha_grid::map::DoorState;
     use centelha_grid::timing::Timing;
 
     use super::super::keep::{Ask, Keeper, Need, News};
@@ -224,6 +240,12 @@ mod tests {
 
         /// O gesto entra, e o lote dele chega à tela. Devolve o que ela diz.
         fn act(&mut self, i: &Intent) -> Option<String> {
+            self.push(i);
+            self.keeper.take()?.said
+        }
+
+        /// O gesto entra, e o lote dele chega à tela antes de ela desenhar.
+        fn push(&mut self, i: &Intent) {
             let events = validate(&self.board, &self.map, Role::Master, i).unwrap();
             for e in &events {
                 apply(&mut self.board, &self.map, e).unwrap();
@@ -232,7 +254,7 @@ mod tests {
             let (batch, now) = filter(was, &self.board, &self.map, Audience::Players, &events);
             self.sent = now;
             // o que não muda a vista não tem lote
-            let batch = batch?;
+            let Some(batch) = batch else { return };
             self.number += 1;
             let news = News::Batch {
                 number: self.number,
@@ -241,7 +263,6 @@ mod tests {
                 text: Some(wire::batch_to_json(&batch).unwrap()),
             };
             assert_eq!(self.keeper.hear(news), Need::Nothing);
-            self.keeper.take()?.said
         }
 
         /// As falas dos Ticks fechados, até `n`.
@@ -290,6 +311,49 @@ mod tests {
         assert_eq!(with.0.iter().filter(|s| *s == STOPPED).count(), 1);
         assert!(with.0.iter().all(|s| s.is_empty() || s == STOPPED));
         assert!(with.1.x() < 350, "{:?}", with.1);
+    }
+
+    /// Dois e três lotes antes de a tela desenhar: vale o que ainda é verdade no último.
+    #[test]
+    fn what_is_no_longer_true_is_not_told() {
+        let set = |to, piece| Intent::Reposition { piece, to };
+        // a porta presa num Tick, e fechada no seguinte
+        let door = |shut: bool| {
+            let mut w = World::new(&[(3, p(1500, 300), false)]);
+            w.act(&set(p(940, 300), 1));
+            w.act(&close());
+            w.act(&set(p(1010, 300), 3));
+            w.ticks(1);
+            w.push(&Intent::CloseTick);
+            if shut {
+                w.push(&set(p(1500, 300), 3));
+                let door = Intent::Door {
+                    piece: None,
+                    wall: 1,
+                    action: DoorAction::Close,
+                };
+                w.push(&door);
+            }
+            w.keeper.take().unwrap().said.unwrap()
+        };
+        assert_eq!(door(false), "A porta não fechou: Lobo está no vão.");
+        assert_eq!(door(true), "");
+
+        // a parada, e depois outra ordem ou a peça posta no ponto
+        let stop = |after: Option<Intent>| {
+            let mut w = World::new(&[(3, p(350, 300), true)]);
+            w.act(&walk(p(700, 300)));
+            for _ in 0..6 {
+                w.push(&Intent::CloseTick);
+            }
+            if let Some(i) = after {
+                w.push(&i);
+            }
+            w.keeper.take().unwrap().said.unwrap()
+        };
+        assert_eq!(stop(None), STOPPED);
+        assert_eq!(stop(Some(walk(p(200, 100)))), "");
+        assert_eq!(stop(Some(set(p(700, 300), 1))), "");
     }
 
     /// Quem chega ao fim do caminho, quem o Mestre para e a peça de outra pessoa não dão a frase.
@@ -382,7 +446,7 @@ mod tests {
     fn the_whole_view_takes_the_words_back() {
         let mut since = Since {
             tick: true,
-            stopped: true,
+            stopped: vec![(1, p(700, 300))],
             held: Vec::new(),
         };
         let w = World::new(&[]);
