@@ -3788,7 +3788,10 @@ details.mesa-linha > div { padding-left: 1.2em; }
   .grid-palco > .mesa-aviso { top: calc(1rem + 44px); }
 }
 html:has(.grid-jogo[data-cheia]) { overflow: hidden; }
-article > .grid-jogo[data-cheia] { content-visibility: visible; position: fixed; inset: 0; z-index: 110; box-sizing: border-box; width: auto; max-width: none; height: 100dvh; min-height: 0; margin: 0; padding: max(.4rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right)) max(.4rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)); overflow: hidden; background: var(--bg); }
+article > .grid-jogo[data-cheia] { content-visibility: visible; flex-flow: column; align-items: stretch; gap: .4rem; position: fixed; inset: 0; z-index: 110; box-sizing: border-box; width: auto; max-width: none; height: 100dvh; min-height: 0; margin: 0; padding: max(.4rem, env(safe-area-inset-top)) max(.5rem, env(safe-area-inset-right)) max(.4rem, env(safe-area-inset-bottom)) max(.5rem, env(safe-area-inset-left)); overflow: hidden; background: var(--bg); }
+/* aqui a faixa do topo volta a ser faixa, com os botões dela em cima do tabuleiro */
+.grid-jogo[data-cheia] :is(.grid-topo, .grid-ordens) { display: flex; }
+.grid-jogo[data-cheia] .mesa-fala { order: 0; flex: none; }
 .grid-jogo[data-cheia] .grid-topo { flex: none; max-height: 50dvh; overflow-y: auto; overscroll-behavior: contain; }
 .grid-jogo[data-cheia] .grid-palco { order: 0; flex: 1 1 0; height: auto; min-height: 9rem; }
 .grid-jogo[data-cheia] .grid-tela { touch-action: none; }
