@@ -34,6 +34,7 @@ mod browser {
     mod armorium;
     mod arsenal;
     mod calc;
+    mod limits;
     mod marks;
     mod photo;
     mod saved;
@@ -49,13 +50,13 @@ mod browser {
     use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
-        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, SheetTables,
-        SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
-        derived_terms, effective_appearance, for_saving, free_secondary_name, fresh_sheet,
-        lit_sheet, normalize_sheet, open_specialties, remove_specialty, rename_specialty,
-        set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
-        specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
-        technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
+        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, MasterLimits,
+        SheetTables, SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot,
+        close_specialties, derived_terms, effective_appearance, for_saving, free_secondary_name,
+        fresh_sheet, lit_sheet, normalize_sheet, open_specialties, remove_specialty,
+        rename_specialty, set_budget, set_free_secondary_name, set_identity_field,
+        set_specialty_level, specialty_cap, specialty_count, specialty_skill_level, spent_xp,
+        step_trait, technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
     };
     use centelha_engine::sheet::{
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
@@ -110,6 +111,8 @@ mod browser {
         /// A ficha salva que se pode editar (`personagem/`, F4b): o salvar não vai para o `localStorage`, vai
         /// para o pacote da conta pelo evento [`saved::CHANGED`].
         saved_page: bool,
+        /// Até onde o Mestre da mesa deixou ir ([`limits`]); vazio fora de mesa e na mesa sem limite.
+        limits: MasterLimits,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -286,6 +289,10 @@ mod browser {
             "anten" => TraitKind::NamedBackground,
             _ => return None,
         })
+    }
+
+    fn to_element(n: &web_sys::Node) -> Option<Element> {
+        n.dyn_ref::<Element>().cloned()
     }
 
     /// `trow`: o nome à esquerda, as bolinhas à direita.
@@ -1362,6 +1369,7 @@ mod browser {
             self.update_vitals();
             self.render_combat();
             self.render_strength();
+            self.mark_limits();
             self.save();
         }
 
@@ -2033,6 +2041,11 @@ mod browser {
             read_only,
             budget_locked: budget.is_some(),
             saved_page,
+            limits: if saved_page {
+                saved::limits(document)
+            } else {
+                MasterLimits::default()
+            },
         });
         let raised = ed.open(loaded);
         if let Some(v) = budget

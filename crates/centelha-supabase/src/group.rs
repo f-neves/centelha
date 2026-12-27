@@ -38,8 +38,8 @@
 //! | [`delete_character_mutation`] | `grupo.astro:423` | `delete personagens where id` e `select id` | o dono ou o mestre da mesa (`pers_delete`, `migracao-26.sql:118`) |
 //!
 //! Um `update` ou `delete` que a policy esconde **não dá erro**: o PostgREST
-//! responde 204 e nada muda. Só o `delete` de ficha pede as linhas de volta
-//! (`.select('id')`), e [`Client::delete_character`] diz se alguma foi apagada.
+//! responde 204 e nada muda. Só o `delete` de ficha e o `update` dos limites da criação
+//! ([`set_creation_limits_mutation`]) pedem as linhas de volta (`.select('id')`), e [`Client::delete_character`] diz se alguma foi apagada.
 //! A coluna `gravar_lances` vem da `migracao-30.sql`, `xp_inicial` da
 //! `migracao-8.sql` e `revelar` da `migracao-14.sql`: num banco anterior o
 //! PostgREST responde `PGRST204` (coluna não encontrada).
@@ -108,6 +108,14 @@ pub fn set_record_strikes_mutation(table_id: &str, record: bool) -> Mutation {
 /// recusa fração.
 pub fn set_starting_xp_mutation(table_id: &str, xp: f64) -> Mutation {
     Mutation::update("mesas", json!({ "xp_inicial": js_number_value(xp) })).eq("id", table_id)
+}
+
+/// `update mesas set limites_criacao where id`, com a linha de volta: para quem não é o Mestre o banco responde sem erro
+/// e sem linha. `limits` é o objeto só com os limites que existem, em inteiros, ou nulo.
+pub fn set_creation_limits_mutation(table_id: &str, limits: &Value) -> Mutation {
+    Mutation::update("mesas", json!({ "limites_criacao": limits }))
+        .eq("id", table_id)
+        .select("id")
 }
 
 /// `from('mesas').update({ revelar }).eq('id', id)`. `reveal` é o objeto como a
