@@ -16,6 +16,32 @@ use centelha_grid::tick::Order;
 use crate::combat::capital;
 use crate::scene::{Scene, TOKEN_R_CM};
 
+/// O que se faz com outra peça como alvo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Aim {
+    /// Seguir: vai para onde ela está e para ao encostar.
+    Follow,
+    /// Ir ao encontro: para na distância de combate.
+    Approach,
+}
+
+/// A ordem de `piece` com outra peça como alvo, no passo de Batalha. Nada, se ela não está na luta ou o alvo é ela mesma.
+pub fn aim(board: &Board, piece: u32, target: u32, how: Aim) -> Option<Intent> {
+    if piece == target || board.clock().piece(piece).is_none() || !board.pieces().contains(target) {
+        return None;
+    }
+    let speed = board.pieces().get(piece)?.pace.movement_cm;
+    let order = match how {
+        Aim::Follow => Order::Follow { target, speed },
+        Aim::Approach => Order::Approach {
+            target,
+            speed,
+            jump: false,
+        },
+    };
+    Some(Intent::Order { piece, order })
+}
+
 /// Uma ordem, pronta para mostrar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {

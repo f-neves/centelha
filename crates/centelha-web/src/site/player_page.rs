@@ -79,6 +79,7 @@ pub fn PlayerPage(base: String) -> impl IntoView {
         <section class="grid-fita" aria-labelledby="jogador-fita-titulo">
             <h2 id="jogador-fita-titulo">"A fita do tempo"</h2>
             <p class="muted">"As peças do grupo. Os Ticks depois do de agora mostram o que acontece se ninguém agir de novo. Quem declara o ataque é o Mestre: diga a ele o que a sua peça faz."</p>
+            <super::grid_page::FitaLetters/>
             <div class="fita-rolagem" id=ids::FITA></div>
         </section>
         <ul class="muted">
