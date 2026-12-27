@@ -49,9 +49,10 @@ import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
 import { playerGestures } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
+import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'porta destacada', 'encerrado', 'respostas', 'canário'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -307,6 +308,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (versions.length !== 2 || versions[0] !== versions[1] || !/^\?v=[0-9a-f]{16}$/.test(versions[0])) problem(`a versão no endereço do pacote: ${JSON.stringify(versions)}`);
     if (JSON.stringify(pkgs) !== JSON.stringify(['centelha_mesa_jogador_bg.wasm', 'centelha_web_bg.wasm'])) problem(`WebAssembly baixado: ${JSON.stringify(pkgs)}`);
     return `${s.pecas.length} peças`;
+  }
+
+  if (viewer === 'celular') {
+    const { page } = await table(0, 43);
+    if (!page) return '';
+    await checkPhoneBoard({ page, stage: 'jogador-palco', near: ['jogador-fala', 'jogador-escolhida'], far: 'jogador-fita-titulo', notices: ['jogador-aviso', 'jogador-rede'], problem });
+    return 'o tabuleiro inteiro na janela do celular';
   }
 
   if (viewer === 'não abre') {
