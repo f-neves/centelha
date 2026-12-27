@@ -78,7 +78,7 @@ impl Table {
     }
 
     /// "a peça 1, Corvo e Lobo".
-    fn all(&self, ids: &[u32]) -> String {
+    pub(super) fn all(&self, ids: &[u32]) -> String {
         listed(&ids.iter().map(|&id| self.who(id)).collect::<Vec<_>>())
     }
 
@@ -148,6 +148,20 @@ impl Table {
                 t.push('.');
                 t
             }
+            EventKind::PieceBack {
+                piece,
+                seq,
+                redo,
+                state,
+                ..
+            } => {
+                let did = if *redo { "refeito" } else { "desfeito" };
+                let mut t = self.only_on(*piece, did, *seq);
+                if state.is_none() && !redo {
+                    t.push_str(&format!(" {} saiu do mapa.", capital(&self.who(*piece))));
+                }
+                t
+            }
             EventKind::Reverted { seq } => format!("{}.", self.turned("Desfeito", *seq)),
             EventKind::Restored { seq } => format!("{}.", self.turned("Refeito", *seq)),
             EventKind::Hidden { piece, mark } => {
@@ -180,6 +194,11 @@ impl Table {
                 format!("esbarrões deste Tick fora da lista: {count}.")
             }
         }
+    }
+
+    /// O desfazer e o refazer de uma peça só: "só em Lobo, desfeito o Tick 2."
+    pub(super) fn only_on(&self, piece: u32, did: &str, seq: u64) -> String {
+        format!("só {}, {}.", self.on(piece), self.turned(did, seq))
     }
 
     /// O Tick fechado: só quem saiu do lugar está em `moved`, e quem tinha ordem e não andou não aparece. `struck` são as
@@ -218,16 +237,17 @@ impl Table {
     }
 
     /// As linhas do registro depois da do Tick fechado: as ordens que seguem no Tick seguinte, e quem perdeu o alvo de
-    /// vista. Sem ordem que siga, nenhuma. Do completar, só quem perdeu o alvo.
+    /// vista. Sem ordem que siga, nenhuma. Do completar e da peça que volta, só quem perdeu o alvo.
     pub fn going_lines(&self, k: &EventKind) -> Vec<String> {
-        let (EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. }) = k else {
-            return Vec::new();
+        let going = match k {
+            EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => &more.going,
+            EventKind::PieceBack { going, .. } => going,
+            _ => return Vec::new(),
         };
         let mut lines = Vec::new();
-        // no completar, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
+        // no completar e na peça que volta, as outras ordens ficam como estavam, e só a que virou a ida à marca vem no evento
         let tick = matches!(k, EventKind::TickClosed { .. });
-        let going = more.going.iter().filter(|_| tick);
-        let ids: Vec<u32> = going.map(|g| g.piece()).collect();
+        let ids: Vec<u32> = going.iter().filter(|_| tick).map(|g| g.piece()).collect();
         match &ids[..] {
             [] => {}
             [one] => lines.push(format!("Segue com a ordem: {}.", self.who(*one))),
@@ -236,7 +256,7 @@ impl Table {
             }
             all => lines.push(format!("Seguem com a ordem: {} peças.", all.len())),
         }
-        for g in &more.going {
+        for g in going {
             if let Going::ToMark { piece, .. } = g {
                 lines.push(format!(
                     "{} perdeu o alvo de vista e vai até onde ele estava.",
@@ -311,6 +331,7 @@ impl Table {
         let events = self.preview(intent).unwrap_or_default();
         let turned = events.iter().filter_map(|e| match e.kind {
             EventKind::Reverted { seq } | EventKind::Restored { seq } => Some(seq),
+            EventKind::PieceBack { seq, .. } => Some(seq).filter(|&s| self.names_door(s)),
             _ => None,
         });
         let mut doors: Vec<usize> = turned.flat_map(|s| self.doors_told(s)).collect();
@@ -348,8 +369,14 @@ impl Table {
                 _ => Vec::new(),
             },
             EventKind::Reverted { seq } | EventKind::Restored { seq } => self.doors_told(*seq),
+            EventKind::PieceBack { seq, .. } if self.names_door(*seq) => self.doors_told(*seq),
             _ => Vec::new(),
         }
+    }
+
+    /// A frase de uma peça só fala da porta do evento `seq`. No Tick, não: as portas dele ficam como estavam.
+    fn names_door(&self, seq: u64) -> bool {
+        self.tick_number(seq).is_none()
     }
 }
 

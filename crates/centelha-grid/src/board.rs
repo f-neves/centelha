@@ -33,6 +33,7 @@ use crate::tick::{Body, Order};
 pub mod batch;
 mod intent;
 pub mod number;
+mod one;
 pub mod preview;
 pub mod view;
 pub mod wire;
@@ -42,6 +43,8 @@ pub use intent::{
     Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, history, placed_hidden, reaches_door,
     replay, restore, starts_after, stretch, undo, validate,
 };
+
+pub use one::{PIECE_LOG_BYTES_MAX, PieceState, redo_piece, undo_piece};
 
 pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 

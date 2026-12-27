@@ -5679,6 +5679,8 @@ fn no_refusal_carries_a_piece_number() {
             Refusal::Clock(c) => clock(*c),
             Refusal::Door(d) => door(*d),
             Refusal::Move(m) => moving(*m),
+            // só o desfazer e o refazer de uma peça a dão, e são do Mestre
+            Refusal::TakenBy { .. } => "a peça que está no lugar, que só o Mestre lê",
             Refusal::MapMismatch
             | Refusal::MasterOnly
             | Refusal::NotYours
@@ -5707,6 +5709,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::UndoUndo
             | Refusal::NothingToRedo
             | Refusal::NothingToComplete
+            | Refusal::LongHistory
             | Refusal::NotLastUndone
             | Refusal::TooManyToUndo
             | Refusal::AlreadyHidden

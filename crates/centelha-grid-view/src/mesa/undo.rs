@@ -213,7 +213,7 @@ impl Table {
     }
 
     /// O número do Tick que o evento `seq` fechou.
-    fn tick_number(&self, seq: u64) -> Option<u32> {
+    pub(super) fn tick_number(&self, seq: u64) -> Option<u32> {
         match self.at(seq)?.1.kind {
             EventKind::TickClosed { tick, .. } => Some(tick),
             _ => None,
