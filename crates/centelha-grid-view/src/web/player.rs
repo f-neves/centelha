@@ -27,11 +27,13 @@ use crate::combat::{fita_columns, intent_text, json_quoted, refusal_line};
 use crate::ids::player as ids;
 use crate::num::fixed;
 use crate::orders::{shift_hint, use_door};
+use crate::petition::{Answering, Gesture};
 use crate::pick::Hit;
 use crate::player::{Draw, STOPPED, Seat, Trip};
 use crate::way;
 
 mod menu;
+mod petition;
 
 /// Quantos Ticks a fita mostra, do de agora em diante.
 const FITA_TICKS: u32 = 12;
@@ -65,10 +67,15 @@ struct Player {
     told: bool,
     /// Manda a jogada: o id do pedido e a intenção.
     play: Play,
+    /// Os pedidos de "Outra coisa…" ([`petition`]).
+    asks: petition::Asks,
 }
 
 /// Quem manda a jogada ao servidor: recebe o id do pedido e o texto da intenção.
 pub type Play = Rc<dyn Fn(String, String)>;
+
+/// Quem leva ao servidor os pedidos de "Outra coisa…".
+pub type AskMaster = Rc<dyn Fn(Gesture) -> Answering>;
 
 thread_local! {
     static PLAYER: RefCell<Option<Player>> = const { RefCell::new(None) };
@@ -103,7 +110,7 @@ pub fn old_page(old: bool) {
 }
 
 /// Abre a tela com o combate que o servidor deu.
-pub fn open(seat: Seat, play: Play) {
+pub fn open(seat: Seat, play: Play, ask: AskMaster) {
     let Some(win) = web_sys::window() else { return };
     let Some(doc) = win.document() else { return };
     let Some(canvas) =
@@ -149,6 +156,7 @@ pub fn open(seat: Seat, play: Play) {
         news: String::new(),
         told: false,
         play,
+        asks: petition::Asks::new(&doc, &canvas, ask),
     };
     PLAYER.with(|a| *a.borrow_mut() = Some(app));
     on_frame(|ts| {
@@ -174,6 +182,7 @@ pub fn open(seat: Seat, play: Play) {
     if let Some(e) = by_id(&doc, ids::STAGE) {
         let _ = e.set_attribute("data-pronto", "");
     }
+    petition::start(&doc);
 }
 
 /// Mostra o que mudou no combate.
@@ -230,6 +239,10 @@ pub fn closed(closed: bool) {
         a.closed = closed;
         a.turning = false;
         a.close_menu();
+        a.close_paper();
+        a.refresh_petitions();
+        // encerrar cancela os abertos
+        a.read_petitions();
         if let Some(e) = a.stage.win.document().and_then(|d| by_id(&d, ids::CLOSED)) {
             let _ = e.toggle_attribute_with_force("hidden", !closed);
         }
@@ -438,6 +451,7 @@ impl Player {
         self.stage.replace(scene, ids, walks, walls);
         self.draw_marks();
         self.refresh_panels();
+        self.refresh_petitions();
         self.stage.request();
     }
 

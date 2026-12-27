@@ -28,16 +28,19 @@ use centelha_grid_view::mesa::{
     close_tick_intent, hide_intent, intent_text, read_events, read_notes, read_players, read_reply,
     show_intent,
 };
+use centelha_grid_view::petition::Verdict;
 use centelha_grid_view::unread::Unread;
 use centelha_mesa_combate::net::live::{RealTransport, Remote};
+use centelha_mesa_combate::net::request::{read_verdict, verdict_request};
 use centelha_mesa_combate::net::sync::{BUSY_TRIES, BUSY_WAIT_MS, Catcher, Outcome, Sink, Source};
 use centelha_mesa_rede::channel::{Input, Link, Output, State};
-use centelha_mesa_rede::session::{NO_CONNECTION, RETRY_WAIT_MS, SESSION_OVER};
+use centelha_mesa_rede::endpoint::Endpoint;
+use centelha_mesa_rede::session::{Answer, NO_CONNECTION, RETRY_WAIT_MS, SESSION_OVER};
 use centelha_supabase::{
     Config, Error, MemoryStorage, RENEW_MS, Request, Response, SessionStorage, Transport,
     storage_key,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const URL: &str = "https://abc.supabase.co";
 const ANON: &str = "chave-publica";
@@ -1686,4 +1689,41 @@ fn the_channel_that_drops_comes_back_asking_for_what_it_missed_without_repeating
     let seq = screen.seq();
     w.feed(Input::Lote);
     assert_eq!(screen.seq(), seq);
+}
+
+#[test]
+fn the_verdict_carries_the_offer_the_screen_showed() {
+    let ep = Endpoint::new(URL, ANON);
+    let id = "00000000-0000-4000-8000-0000000001d1";
+    for (verdict, name, ruler, text) in [
+        (
+            Verdict::Refuse,
+            "recusar",
+            Value::Null,
+            Some("não <b>dá</b>"),
+        ),
+        (Verdict::Free, "de_graca", Value::Null, None),
+        (Verdict::Price([2, 1, 0]), "preco", json!([2, 1, 0]), None),
+        (Verdict::Withdraw, "retirar", Value::Null, None),
+    ] {
+        let r = verdict_request(&ep, "tok", COMBAT, (id, 4), verdict, text);
+        assert_eq!(r.url, format!("{URL}/rest/v1/rpc/grid_responder_pedido"));
+        let sent: Value = serde_json::from_str(r.body.as_deref().unwrap()).unwrap();
+        let want = json!({ "p_combate": COMBAT, "p_id": id, "p_gesto": name, "p_proposta": 4,
+            "p_regua": ruler, "p_resposta": text });
+        assert_eq!(sent, want);
+    }
+    let read = |status, message: &str| {
+        read_verdict(&Response {
+            status,
+            headers: Vec::new(),
+            body: json!({ "code": "x", "message": message }).to_string(),
+        })
+    };
+    let gone = Answer::fail("este pedido não existe mais", false, false);
+    assert_eq!(read(500, "pedido_inexistente"), gone);
+    assert_eq!(
+        read(400, "regua_invalida"),
+        Answer::fail("o preço não vale", false, false)
+    );
 }

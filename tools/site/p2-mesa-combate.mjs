@@ -159,6 +159,7 @@ import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
+import { MASTER_PETITIONS, checkMasterAsks, installFakePetitions } from './p2-outra-coisa.mjs';
 
 //
 // As entradas de pôr uma peça (F7d), com o servidor de mentira que roda o motor e as respostas gravadas da conta do servidor:
@@ -180,7 +181,7 @@ import { checkMenu } from './p2-menu.mjs';
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'menu', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'menu', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -2232,7 +2233,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
 
   // ------------------------------------------------------------ a rede (tarefa 136)
   // cada entrada tem o seu combate no servidor de mentira (as entradas rodam em abas ao mesmo tempo)
-  const NET_ID = { rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
+  const NET_ID = { 'rede pedidos': '00000000-0000-4000-8000-000000000190', rede: '00000000-0000-4000-8000-000000000136', 'rede sem canal': '00000000-0000-4000-8000-000000000137', 'rede desfazer de outra tela': '00000000-0000-4000-8000-000000000177', 'rede canal que cai': '00000000-0000-4000-8000-000000000138', 'rede que volta': '00000000-0000-4000-8000-000000000180', 'rede entrada demorada': '00000000-0000-4000-8000-000000000182', 'rede das quedas do ensaio': '00000000-0000-4000-8000-000000000181', 'rede erro de gesto': '00000000-0000-4000-8000-000000000139', 'rede sem sinal de vida': '00000000-0000-4000-8000-000000000140', 'rede página antiga': '00000000-0000-4000-8000-000000000173', 'rede abre errado': '00000000-0000-4000-8000-000000000141', 'rede entrada recusada depois do ok': '00000000-0000-4000-8000-000000000142', 'rede pulso em silêncio': '00000000-0000-4000-8000-000000000143', 'rede anotação': '00000000-0000-4000-8000-000000000144', 'rede dono e nome': '00000000-0000-4000-8000-000000000146', 'rede encerrado': '00000000-0000-4000-8000-000000000149', 'rede declarar': '00000000-0000-4000-8000-000000000153', 'rede encerrar': '00000000-0000-4000-8000-000000000152', 'rede pôr': '00000000-0000-4000-8000-000000000174', 'rede pôr sem dados': '00000000-0000-4000-8000-000000000178', 'rede gestos': '00000000-0000-4000-8000-000000000179' }[viewer];
   const NO_REALTIME = 'Sem tempo real: a mesa confere a cada 30 s.';
   const fakeMesa = installFakeMesa(fakeAuth);
   let mock = null;
@@ -2404,6 +2405,15 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (mock.problems.length) problem(`o servidor de mentira recebeu o que não esperava: ${JSON.stringify(mock.problems)}`);
     await away(page);
     return `evento ${s.seq}, hash ${s.hash}`;
+  }
+
+  if (viewer === 'rede pedidos') {
+    const c = installFakePetitions(fakeAuth).of(NET_ID);
+    const points = [[300, 300], [500, 300]];
+    c.list = MASTER_PETITIONS.map((p, i) => ({ ...p, ponto: points[i] }));
+    const page = await openNet(13);
+    if (!page) return '';
+    return checkMasterAsks({ page, kit: masterGestures({ problem }), c, points, sent: async () => (await ev(page, STATE)).intencoes.length, problem });
   }
 
   if (viewer === 'rede anotação') {

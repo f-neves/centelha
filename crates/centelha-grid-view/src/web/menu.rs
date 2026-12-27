@@ -72,6 +72,8 @@ pub(super) struct MenuBox {
     canvas: HtmlCanvasElement,
     does: Vec<Option<Does>>,
     opened: Opened,
+    /// Onde ela abriu por último, na janela.
+    pub(super) spot: (f64, f64),
     /// A mesa mudou com a caixa aberta: os preços e as recusas são os de antes.
     stale: bool,
 }
@@ -102,6 +104,7 @@ impl MenuBox {
             canvas: canvas.clone(),
             does: Vec::new(),
             opened,
+            spot: (0.0, 0.0),
             stale: false,
         })
     }
@@ -130,32 +133,9 @@ impl MenuBox {
             return;
         }
         self.el.set_hidden(false);
-        self.put(at);
+        self.spot = at;
+        beside(&self.el, at);
         step(&self.el, Step::First);
-    }
-
-    /// Ao lado do ponto, à direita dele ou, sem espaço, à esquerda; sempre inteira na janela.
-    fn put(&self, (x, y): (f64, f64)) {
-        let Some(win) = web_sys::window() else { return };
-        let side = |v: Result<JsValue, JsValue>| v.ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let (w, h) = (side(win.inner_width()), side(win.inner_height()));
-        let (wide, tall) = (
-            f64::from(self.el.offset_width()),
-            f64::from(self.el.offset_height()),
-        );
-        let left = if x + ASIDE + wide + EDGE <= w {
-            x + ASIDE
-        } else {
-            x - ASIDE - wide
-        };
-        let within = |v: f64, size: f64, all: f64| v.min(all - size - EDGE).max(EDGE);
-        let style = self.el.style();
-        for (name, v) in [
-            ("left", within(left, wide, w)),
-            ("top", within(y - ASIDE, tall, h)),
-        ] {
-            let _ = style.set_property(name, &format!("{}px", fixed(v, 0)));
-        }
     }
 
     /// Fecha a caixa e devolve o foco ao tabuleiro. Diz se ela estava aberta.
@@ -186,6 +166,28 @@ impl MenuBox {
         } else {
             Picked::Does(does)
         })
+    }
+}
+
+/// Põe a caixa `el`, já à mostra, ao lado do ponto da janela: à direita dele ou, sem espaço, à esquerda; sempre inteira na
+/// janela. O lugar das caixas do tabuleiro, no computador e no celular, se decide só aqui.
+pub(super) fn beside(el: &HtmlElement, (x, y): (f64, f64)) {
+    let Some(win) = web_sys::window() else { return };
+    let side = |v: Result<JsValue, JsValue>| v.ok().and_then(|v| v.as_f64()).unwrap_or(0.0);
+    let (w, h) = (side(win.inner_width()), side(win.inner_height()));
+    let (wide, tall) = (f64::from(el.offset_width()), f64::from(el.offset_height()));
+    let left = if x + ASIDE + wide + EDGE <= w {
+        x + ASIDE
+    } else {
+        x - ASIDE - wide
+    };
+    let within = |v: f64, size: f64, all: f64| v.min(all - size - EDGE).max(EDGE);
+    let style = el.style();
+    for (name, v) in [
+        ("left", within(left, wide, w)),
+        ("top", within(y - ASIDE, tall, h)),
+    ] {
+        let _ = style.set_property(name, &format!("{}px", fixed(v, 0)));
     }
 }
 

@@ -2688,6 +2688,8 @@ mod menu;
 pub mod mesa;
 #[cfg(any(feature = "mestre", feature = "jogador"))]
 mod orders;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+mod petition;
 // A tela do jogador e o palco das duas páginas do combate (tarefa 145).
 #[cfg(feature = "jogador")]
 pub mod player;

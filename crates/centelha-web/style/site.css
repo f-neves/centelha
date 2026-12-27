@@ -3803,6 +3803,33 @@ article > .grid-jogo:has(.grid-menu:not([hidden])) { content-visibility: visible
 .grid-menu-mestre { margin-top: .3rem; padding: .45rem .8rem .15rem; border-top: 1px solid rgba(243, 234, 212, .2); color: #7fe0cd; font-size: .74rem; letter-spacing: .04em; text-transform: uppercase; }
 .grid-menu-linha[data-mestre] { color: #7fe0cd; }
 @media (max-width: 900px), (pointer: coarse) { .grid-menu-linha { align-items: center; min-height: 44px; box-sizing: border-box; } }
+/* "Outra coisa…": a caixa de escrever ao Mestre, no lugar do menu, e a lista dos pedidos embaixo do tabuleiro */
+.grid-pedir { position: fixed; z-index: 120; box-sizing: border-box; width: 335px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; padding: .35rem .8rem .7rem; border: 1px solid rgba(240, 190, 90, .85); border-radius: 6px; background: rgba(20, 18, 15, .97); color: #f3ead4; font-size: .92rem; }
+.grid-pedir[hidden], .pedidos[hidden], .pedido [hidden] { display: none; }
+.grid-pedir .grid-menu-topo { padding-inline: 0; }
+.grid-pedir label { display: grid; gap: .35rem; }
+.grid-pedir textarea { box-sizing: border-box; width: 100%; resize: vertical; padding: .4rem .5rem; font: inherit; font-size: 1rem; color: #f3ead4; background: rgba(0, 0, 0, .35); border: 1px solid rgba(243, 234, 212, .35); border-radius: 4px; }
+.grid-pedir-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .7rem; margin-top: .5rem; }
+.grid-pedir .btn { color: #f3ead4; background: transparent; border-color: rgba(243, 234, 212, .45); }
+.grid-pedir .btn[disabled] { opacity: .45; cursor: default; }
+.grid-pedir-fala { margin: .45rem 0 0; font-size: .85rem; }
+.grid-pedir-fala:empty { display: none; }
+.pedidos { margin: 1rem 0; }
+.pedidos-fala { min-height: 1.5em; margin: .3rem 0; }
+.pedidos-lista { display: grid; gap: .6rem; }
+.pedido { display: grid; gap: .4rem; max-width: 46rem; padding: .6rem .8rem; border: 1px solid var(--rule); border-radius: var(--r-sm); }
+.pedido p { margin: 0; overflow-wrap: anywhere; }
+.pedido :is(.pedido-texto, .pedido-resposta) span { white-space: pre-line; }
+.pedido-estado { font-weight: 600; }
+.pedido-pe { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+.pedido-campo { display: grid; gap: .2rem; font-size: .85rem; }
+.pedido-ticks { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; }
+.pedido input { box-sizing: border-box; max-width: 100%; font: inherit; font-size: 1rem; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: .2rem .4rem; }
+.pedido-ticks input { width: 4rem; }
+@media (max-width: 900px), (pointer: coarse) { :is(.grid-pedir, .pedido) .btn, .pedido input { min-height: 44px; } }
+/* o ponto que o pedido aponta: a etiqueta fica acima dele, com o bico no lugar */
+.grid-pedido { translate: -50% calc(-100% - 9px); border: 1px solid var(--gold); font-size: .8rem; }
+.grid-pedido::after { content: ""; position: absolute; left: 50%; bottom: -8px; translate: -50% 0; border: 7px solid transparent; border-top-color: #f0be5a; border-bottom: 0; }
 /* A tela cheia: o bloco do tabuleiro cobre a janela, com os botões e as falas dele. A do navegador, onde existe, entra por
    cima; no iPhone, que só a tem para vídeo, é este CSS que a faz. O botão de entrar é o de sair, e fica à vista. */
 .grid-cheia { position: absolute; top: .5rem; right: .5rem; z-index: 3; background: var(--panel); }

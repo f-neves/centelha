@@ -205,10 +205,10 @@ impl Mesa {
     }
 
     pub(super) fn ask(&mut self, what: Aside) {
-        let turn = if what == Aside::Own {
-            self.own.asked()
-        } else {
-            self.notes.turn
+        let turn = match what {
+            Aside::Own => self.own.asked(),
+            Aside::Petitions => self.asks.desk.turn(),
+            _ => self.notes.turn,
         };
         let pending = self.transport.aside(what.clone());
         spawn_local(async move {
@@ -262,6 +262,8 @@ impl Mesa {
             }
             Aside::Sheets => self.sheets_came(got.ok().as_deref()),
             Aside::Own => self.own_came(got.ok().as_deref(), turn),
+            Aside::Petitions => self.petitions_came(got.ok().as_deref(), turn),
+            Aside::Verdict { offer, verdict, .. } => self.judged(verdict, offer, got),
             Aside::Names => {
                 let list = got.ok().filter(|_| !old).and_then(|t| m::read_notes(&t));
                 self.notes.names_failed = list.is_none();

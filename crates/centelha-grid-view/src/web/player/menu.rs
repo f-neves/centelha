@@ -3,7 +3,7 @@
 
 use super::Player;
 use crate::board;
-use crate::menu::{Does, Under, who_line};
+use crate::menu::{Does, Menu, Under, who_line};
 use crate::pick::Hit;
 use crate::way;
 use crate::web::menu::{Act, MenuBox, Picked, STALE};
@@ -71,7 +71,22 @@ impl Player {
             }),
         };
         let ground = (&self.stage.board, &self.stage.scene);
-        let Some(menu) = under.and_then(|u| self.seat.menu(ground, chosen, u)) else {
+        let mut menu = under.and_then(|u| self.seat.menu(ground, chosen, u));
+        if let Some((i, me)) = chosen {
+            // na própria peça só há a linha de "Outra coisa…"
+            if hit == Hit::Piece(i) {
+                menu = menu.or_else(|| {
+                    Some(Menu {
+                        title: self.seat.label(me),
+                        lines: Vec::new(),
+                    })
+                });
+            }
+            if let (Some(menu), Some(point)) = (&mut menu, self.point_of(hit)) {
+                menu.lines.push(self.asks.desk.line(me, point));
+            }
+        }
+        let Some(menu) = menu.filter(|m| !m.lines.is_empty()) else {
             return false;
         };
         let who = chosen.map_or_else(String::new, |(i, id)| {
@@ -83,6 +98,19 @@ impl Player {
         };
         shown.show(&menu, &who, at);
         true
+    }
+
+    /// O ponto do chão de `hit`, em centímetros: o da peça, ou o meio da porta.
+    fn point_of(&self, hit: Hit) -> Option<(i32, i32)> {
+        match hit {
+            Hit::Piece(i) => self.stage.scene.pieces.get(i).map(|p| p.cm),
+            Hit::Floor { x_cm, z_cm, .. } => Some((x_cm, z_cm)),
+            Hit::Wall(w) => {
+                let w = self.stage.scene.drawn_wall(w)?;
+                let mid = |a: f32, b: f32| ((a + b) * 50.0) as i32;
+                Some((mid(w.a.0, w.b.0), mid(w.a.1, w.b.1)))
+            }
+        }
     }
 
     pub(super) fn menu_act(&mut self, act: Act) {
@@ -115,6 +143,10 @@ impl Player {
                 self.stage.scene.selected = self.stage.index_of(id);
                 self.tell_how();
                 self.changed();
+            }
+            Does::Other { piece, at } => {
+                let spot = self.menu.as_ref().map_or((0.0, 0.0), |m| m.spot);
+                self.open_paper(piece, at, spot);
             }
             Does::WayPoint(at) => {
                 let said = self.stage.add_way_point(at);

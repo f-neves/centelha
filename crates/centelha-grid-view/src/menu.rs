@@ -44,6 +44,9 @@ pub enum Does {
     Choose(u32),
     /// Põe um ponto de passagem no caminho, só na tela.
     WayPoint(Point),
+    /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.
+    #[cfg(feature = "jogador")]
+    Other { piece: u32, at: (i32, i32) },
 }
 
 /// Uma linha do menu.

@@ -59,6 +59,7 @@ mod initiative;
 mod menu;
 mod notes;
 mod own;
+mod petition;
 mod place;
 #[cfg(feature = "prova")]
 pub mod proof;
@@ -212,6 +213,8 @@ struct Mesa {
     free: bool,
     /// A leitura das peças postas pelo painel ([`own`]).
     own: own::Reading,
+    /// Os pedidos dos jogadores ([`petition`]).
+    asks: petition::Asks,
     /// Como se escolhe o caminho já foi dito.
     told: bool,
     /// O que só recarregar resolve já foi dito: nenhum gesto sai mais daqui.
@@ -432,6 +435,7 @@ fn open(
         ending: false,
         free: false,
         own: own::Reading::default(),
+        asks: petition::Asks::new(doc),
         told: false,
         stuck: None,
         out_of_step: false,
@@ -455,6 +459,7 @@ fn open(
         a.read_notes();
         a.ask(Aside::Players);
         a.ask(Aside::Own);
+        a.read_petitions();
         if let Some(saved) = a.camera_box().and_then(|(b, k)| b.get_item(&k).ok()?) {
             a.stage.look_from(&saved);
         }
@@ -586,6 +591,7 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     });
     notes::wire(doc);
     own::wire(doc);
+    petition::wire(doc);
     act::wire(doc);
     end::wire(doc);
     click(doc, ids::PLAYER_LINK, |a| a.copy_player_link());
@@ -688,6 +694,9 @@ impl Mesa {
         self.say(if closed { CLOSED } else { REOPENED }.to_owned());
         self.notes.reopened();
         self.refresh_panels();
+        self.refresh_petitions();
+        // encerrar cancela os abertos
+        self.read_petitions();
         self.stage.request();
     }
 
@@ -764,6 +773,7 @@ impl Mesa {
         let bands = self.notes.bands(&self.stage.ids);
         self.stage.draw(&bands);
         self.place_marks();
+        self.place_petitions();
         self.orders.place(&self.stage);
     }
 

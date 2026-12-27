@@ -33,6 +33,7 @@
 //   gestos          os gestos inteiros do `gestos-do-tabuleiro.mjs`, como os usa quem conduz a página publicada: andar, abrir a
 //                   porta, virar, a ordem com pontos de passagem, seguir, ir de encontro, parar e fechar depressa;
 //   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
+//   outra coisa     o `p2-outra-coisa.mjs`: o pedido ao Mestre, o preço que chega sem mexer em nada, o Confirmar e o Desistir;
 //   porta destacada
 //                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique, e a porta
 //                   secreta que quem joga não conhece nunca a leva;
@@ -53,9 +54,10 @@ import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
+import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'menu', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'menu', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -922,6 +924,13 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
     return checkMenu({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me, other: view.pecas.find((p) => p.dono !== 7).peca, wall: 1, master: false, sent: async () => c.plays.length, name: 'jogador', problem });
+  }
+
+  if (viewer === 'outra coisa') {
+    const { c, page, view } = await table(1, 70, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } });
+    if (!page) return '';
+    const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
+    return checkPlayerAsk({ page, kit: playerGestures({ problem }), me, other: view.pecas.find((p) => p.dono !== 7).peca, c: installFakePetitions(fakeAuth).of(id(1)), sent: async () => c.plays.length, problem });
   }
 
   if (viewer === 'tela cheia') {
