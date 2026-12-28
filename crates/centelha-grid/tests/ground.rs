@@ -657,3 +657,16 @@ proptest! {
         prop_assert_eq!(ramp.descent_checks(&points), plane.descent_checks(&points));
     }
 }
+
+/// A rampa íngreme cortada em pedaços do mesmo plano pede um teste de Equilíbrio só, como a inteira.
+#[test]
+fn the_cut_ramp_asks_one_balance_test() {
+    let whole = Ground::new(vec![ramp_x(0, 400, 480, 0)]);
+    let slope = Slope::Plane(whole.plane_at(p(200, 100)));
+    let pieces = [(0, 100), (100, 275), (275, 400)];
+    let cut = pieces.map(|(x0, x1)| GroundLevel::new(rect(x0, 0, x1, 200), slope));
+    let route = [p(0, 100), p(400, 100)];
+    let checks = whole.descent_checks(&route);
+    assert_eq!(checks.len(), 1);
+    assert_eq!(Ground::new(cut.to_vec()).descent_checks(&route), checks);
+}

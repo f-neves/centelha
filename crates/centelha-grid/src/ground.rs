@@ -1543,7 +1543,9 @@ impl Ground {
                     continue;
                 };
                 match open {
-                    Some((ol, k)) if ol == l => out[k].difficulty = out[k].difficulty.max(d),
+                    Some((ol, k)) if self.same_ramp(ol, l) => {
+                        out[k].difficulty = out[k].difficulty.max(d)
+                    }
                     _ => {
                         out.push(DescentCheck {
                             segment: u32::try_from(i).unwrap_or(u32::MAX),
@@ -1556,6 +1558,15 @@ impl Ground {
             }
         }
         out
+    }
+
+    /// Os dois níveis são a mesma rampa: um só, ou dois pedaços do mesmo plano, como o chão visto a corta.
+    fn same_ramp(&self, a: usize, b: usize) -> bool {
+        let plane = |l: usize| match self.levels[l].slope {
+            Slope::Plane(p) => Some(p),
+            Slope::Flat(_) | Slope::Ramp { .. } => None,
+        };
+        a == b || plane(a).is_some_and(|p| plane(b) == Some(p))
     }
 
     /// O custo da subida ao longo do trecho `a-b` (comprimento maior que zero), cortado também em `extra`: o dos
