@@ -306,6 +306,10 @@ fn wire(canvas: &HtmlCanvasElement) {
     listen(target, "pointercancel", true, |_: PointerEvent| {
         with(|a| a.stage.drop_drag());
     });
+    // o navegador tirou o ponteiro do tabuleiro no meio do arrasto
+    listen(target, "lostpointercapture", true, |_: PointerEvent| {
+        with(|a| a.stage.let_go_stop());
+    });
     listen(target, "pointerleave", true, |e: PointerEvent| {
         with(|a| {
             if !a.menu_open() {
@@ -351,7 +355,11 @@ fn wire_buttons(win: &Window, doc: &web_sys::Document) {
         a.stage.way().clear();
         a.changed();
     });
+    super::trace::wire(doc, ids::WAY, |act| {
+        with(|a| a.trace(act));
+    });
     click(ids::RELEASE, |a| {
+        a.stage.set_tracing(false);
         a.stage.way().clear();
         a.cancel();
     });
@@ -506,13 +514,17 @@ impl Player {
 
     /// Fecha o menu, ou solta o que está armado, o último ponto de passagem, ou a peça, nesta ordem. Diz se havia o que soltar.
     fn cancel(&mut self) -> bool {
-        if self.close_menu() {
+        if self.close_menu() || self.stage.drop_piece() {
             return true;
         }
         let mut had = true;
         if self.turning {
             self.turning = false;
-        } else if !self.stage.way().back() {
+        } else if self.stage.way().back() {
+            // só o último ponto
+        } else if self.stage.tracing() {
+            self.stage.set_tracing(false);
+        } else {
             had = self.stage.scene.selected.take().is_some();
         }
         self.changed();
@@ -521,6 +533,9 @@ impl Player {
 
     /// O clique: na peça, no chão ou numa porta. O da direita abre o menu; onde não há, ele solta, como o de fora do tabuleiro.
     fn pointer_up(&mut self, e: &PointerEvent) {
+        if let Some(done) = self.stage.dropped_stop(e) {
+            return self.stop_said(done);
+        }
         match self.stage.clicked(e) {
             Some(0) => {}
             Some(2) => {
@@ -530,6 +545,11 @@ impl Player {
                 return;
             }
             _ => return,
+        }
+        if self.stage.tracing()
+            && let Some(k) = self.stage.stop_under(e.into(), e.pointer_type() == "touch")
+        {
+            return self.take_stop(k);
         }
         match self.under(e.into()) {
             None => {
@@ -558,7 +578,7 @@ impl Player {
         let Some(id) = self.mine() else {
             return;
         };
-        if shift && !self.turning {
+        if (shift || self.stage.tracing()) && !self.turning {
             let said = self.stage.add_way_point(to);
             self.say(said.err());
             return self.changed();
@@ -575,6 +595,11 @@ impl Player {
         let route = self.stage.scene.selected;
         let route = route.and_then(|i| self.stage.route_by_way(i, to, true));
         let intent = route.and_then(|r| self.seat.go(id, &r.points));
+        self.walk_way(intent);
+    }
+
+    /// Manda a peça pelo caminho posto, que sai do tabuleiro.
+    fn walk_way(&mut self, intent: Option<Intent>) {
         if intent.as_ref().is_some_and(|i| !way::fits(i)) {
             return self.say(Some(way::TOO_LONG));
         }
@@ -587,6 +612,9 @@ impl Player {
     /// O que está sob o ponteiro, para o gesto de agora. Armado para virar, só o chão. Com Shift e a peça própria escolhida, o
     /// chão do ponto de passagem (o cartão de uma peça na frente não tapa o lugar), ou a porta que ela pode usar.
     fn under(&mut self, at: At) -> Option<Hit> {
+        if self.stage.tracing() {
+            return self.stage.traced_at(at);
+        }
         let mine = self.mine().filter(|_| at.shift && !self.turning);
         let Some(id) = mine else {
             return self.stage.pick_at(at, self.turning);
@@ -625,7 +653,10 @@ impl Player {
             return self.menu_by_key();
         }
         match self.stage.key(e) {
-            Some(Key::Click(at)) => self.floor_click(at, e.shift_key()),
+            Some(Key::Click(at)) => match self.stage.stop_at(at) {
+                Some(k) if self.stage.tracing() => self.take_stop(k),
+                _ => self.floor_click(at, e.shift_key()),
+            },
             Some(Key::Next(on)) => {
                 let seat = &self.seat;
                 if let Some(i) = self.stage.next_piece(on, |id| seat.is_mine(id)) {
@@ -715,6 +746,7 @@ impl Player {
             return self.changed();
         };
         self.waiting = true;
+        self.stage.set_tracing(false);
         self.walk = intent.as_ref().and_then(Trip::of);
         self.asked = intent;
         self.news.clear();
@@ -780,8 +812,10 @@ impl Player {
         // com o caminho começado, o Shift é sempre ponto de passagem
         let fresh = self.stage.way().path().is_empty();
         let hurry = fresh && self.stage.shift;
+        let told = self.stage.stop_told.take();
         self.stage.preview = match &self.stage.route {
-            Some(r) if self.stage.shift => Some(way::tell(r)),
+            _ if told.is_some() => told,
+            Some(r) if self.stage.passing() => Some(way::tell(r)),
             route => mine
                 .and_then(|id| match (route, self.stage.goal) {
                     (Some(r), _) => self.seat.go(id, &r.points),
@@ -818,6 +852,8 @@ impl Player {
 
     /// Os painéis fora do canvas: quem olha, a escolhida, o Tick e a fita.
     fn refresh_panels(&mut self) {
+        let walker = self.walker();
+        super::trace::show(&mut self.stage, ids::WAY, walker);
         let way = self.stage.way().label();
         let seat = &self.seat;
         let all = crate::orders::shown(seat.board(), seat.map(), &|id| seat.label(id), &|id| {
@@ -924,7 +960,7 @@ impl Player {
             })
             .collect();
         format!(
-            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"destaque\":{}}}",
+            "{{\"desenho\":{},\"andando\":{},\"tick\":{},\"pecas\":[{}],\"marcas\":[{}],\"portas\":[{}],\"escolhida\":{},\"sob\":{},\"assistindo\":{},\"esperando\":{},\"virando\":{},\"chao\":{},\"muro\":{},\"ordens\":{},\"previa\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"destaque\":{}}}",
             self.stage.drawing(),
             self.stage.moving(),
             self.seat.board().clock().tick(),
@@ -952,7 +988,67 @@ impl Player {
                 |(t, ok)| format!("{{\"texto\":{},\"ok\":{ok}}}", json_quoted(t))
             ),
             self.stage.way_json(),
+            self.stage.tracing(),
+            self.stage.carries_stop(),
             self.stage.lit_json(),
         )
+    }
+}
+
+/// O caminho traçado ponto a ponto.
+impl Player {
+    /// A peça que pode ter um caminho traçado agora.
+    fn walker(&self) -> Option<u32> {
+        self.mine().filter(|_| !self.turning)
+    }
+
+    fn trace(&mut self, act: super::trace::Act) {
+        use super::trace::Act;
+        match act {
+            Act::Toggle => {
+                let on = !self.stage.tracing();
+                self.stage.set_tracing(on);
+            }
+            Act::Go => return self.go_way(),
+            Act::Clear => {
+                self.stage.way().clear();
+                super::trace::focus(&self.stage);
+            }
+        }
+        self.changed();
+    }
+
+    /// Manda a peça pelo caminho posto, até o último ponto. Sem ponto, nada.
+    fn go_way(&mut self) {
+        let Some(id) = self.walker() else {
+            return;
+        };
+        let Some(route) = self.stage.whole_way() else {
+            return;
+        };
+        super::trace::focus(&self.stage);
+        if self.busy() {
+            return;
+        }
+        let intent = match route {
+            Ok(r) => self.seat.go(id, &r.points),
+            Err(why) => return self.say(Some(why)),
+        };
+        self.walk_way(intent);
+    }
+
+    /// O clique ou o Enter em cima do ponto `k`, com o "Traçar caminho" ligado: ele sai.
+    fn take_stop(&mut self, k: usize) {
+        if self.stage.just_put() {
+            return;
+        }
+        let done = self.stage.change_stop(k, None);
+        self.stop_said(done);
+    }
+
+    /// O que se diz do ponto que mudou, ou que ficou onde estava.
+    fn stop_said(&mut self, done: Result<(), &'static str>) {
+        self.say(done.err());
+        self.changed();
     }
 }

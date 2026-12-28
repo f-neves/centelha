@@ -160,6 +160,7 @@ import { HOW, MASTER_STATE as STATE, masterGestures, readMenu } from './gestos-d
 import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
+import { checkTrace } from './p2-tracar-caminho.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
@@ -184,7 +185,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -992,6 +993,22 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return `${sent?.rota.length} pontos na jogada`;
   }
   // ------------------------------------------------------------ os gestos inteiros, como os usa quem conduz a página publicada
+  if (viewer === 'traçar' || viewer === 'traçar na luta') {
+    const fights = viewer === 'traçar na luta';
+    const page = await openStep(fights ? 14 : 4);
+    if (!page) return '';
+    const s = await ev(page, STATE);
+    const piece = fights ? 1 : 3;
+    const card = s.pecas.find((p) => p.id !== piece).id;
+    // outra peça se vira: a mesa muda, e a escolhida fica onde está
+    const disturb = async () => {
+      await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, tipo: 'virar', peca: card, direcao: [0, -1] }))})`);
+      await settle(page);
+      return 1;
+    };
+    const spots = fights ? { stops: [[150, 380], [150, 200], [250, 150]], other: [80, 280] } : { stops: [[850, 200], [850, 420], [600, 420]], other: [930, 320] };
+    return checkTrace({ page, kit: gestures, pre: 'mesa', piece, card, ...spots, wall: [500, 200], sent: async () => (await ev(page, STATE)).intencoes.map((t) => JSON.parse(t)), disturb, told: async () => (await ev(page, STATE)).registro.at(-1), kind: fights ? 'ordem' : 'mover', problem });
+  }
   if (viewer === 'refazer') {
     const page = await openStep(16);
     if (!page) return '';

@@ -507,6 +507,10 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     listen(target, "pointercancel", true, |_: PointerEvent| {
         with(|a| a.stage.drop_drag());
     });
+    // o navegador tirou o ponteiro do tabuleiro no meio do arrasto
+    listen(target, "lostpointercapture", true, |_: PointerEvent| {
+        with(|a| a.stage.let_go_stop());
+    });
     listen(target, "pointerleave", true, |e: PointerEvent| {
         with(|a| {
             if !a.menu_open() {
@@ -559,7 +563,11 @@ fn wire(doc: &Document, canvas: &HtmlCanvasElement) {
     click(doc, ids::REPOSITION, |a| a.toggle_arm(Armed::Reposition));
     click(doc, ids::REVEAL, |a| a.toggle_arm(Armed::Reveal));
     click(doc, ids::MASTER_DOOR, |a| a.toggle_arm(Armed::Door));
+    super::trace::wire(doc, ids::WAY, |act| {
+        with(|a| a.trace(act));
+    });
     click(doc, ids::RELEASE, |a| {
+        a.stage.set_tracing(false);
         a.stage.way().clear();
         a.cancel();
     });
@@ -790,7 +798,9 @@ impl Mesa {
         self.stage.base = None;
         let loose = self.free_piece().zip(self.stage.goal);
         let fresh = self.stage.way().path().is_empty();
+        let told = self.stage.stop_told.take();
         self.stage.preview = match (self.armed, self.stage.goal) {
+            _ if told.is_some() => told,
             _ if let Some((id, at)) = loose => self.free_trial(id, at),
             (Some(Armed::Place), Some(g)) => self.trial(g),
             (Some(Armed::Reposition), Some(g)) => {
@@ -800,7 +810,7 @@ impl Mesa {
                 })
             }
             _ => match (&self.stage.route, self.stage.selected_id()) {
-                (Some(route), Some(_)) if self.stage.shift => Some(way::tell(route)),
+                (Some(route), Some(_)) if self.stage.passing() => Some(way::tell(route)),
                 (Some(route), Some(id)) => floor_intent(&self.table, id, &route.points, false)
                     .map(|i| self.table.tell(&i, route.cost)),
                 // a porta ou a janela sob o ponteiro
@@ -1214,6 +1224,8 @@ impl Mesa {
             &|id| self.table.label(id),
             &|_| !self.closed,
         ));
+        let walker = self.walker();
+        super::trace::show(&mut self.stage, ids::WAY, walker);
         let chosen = self.stage.selected_id();
         let way = self.stage.way().label();
         if let Some(el) = &self.selected_el {
@@ -1335,6 +1347,9 @@ impl Mesa {
     /// frente não tapa o lugar. Com Shift e uma peça escolhida, o chão do ponto de passagem, ou a porta; no modo
     /// livre não há caminho, e o Shift não muda nada.
     fn under(&mut self, at: At) -> Option<Hit> {
+        if self.stage.tracing() {
+            return self.stage.traced_at(at);
+        }
         let walks = self.armed.is_none() && !self.free;
         if walks && at.shift && self.stage.scene.selected.is_some() {
             if let Some(Hit::Wall(w)) = self.stage.shifted_wall(at)
@@ -1373,7 +1388,10 @@ impl Mesa {
             return self.menu_by_key();
         }
         match self.stage.key(e) {
-            Some(Key::Click(at)) => self.floor_click(at, e.shift_key()),
+            Some(Key::Click(at)) => match self.stage.stop_at(at) {
+                Some(k) if self.stage.tracing() => self.take_stop(k),
+                _ => self.floor_click(at, e.shift_key()),
+            },
             Some(Key::Next(on)) => {
                 let next = self.stage.next_piece(on, |_| true);
                 self.select(next);
@@ -1405,6 +1423,9 @@ impl Mesa {
         if self.drop_at(e) {
             return;
         }
+        if let Some(done) = self.stage.dropped_stop(e) {
+            return self.stop_said(done);
+        }
         let button = self.stage.clicked(e);
         self.keep_camera();
         match button {
@@ -1417,6 +1438,11 @@ impl Mesa {
                 return;
             }
             _ => return,
+        }
+        if self.stage.tracing()
+            && let Some(k) = self.stage.stop_under(e.into(), e.pointer_type() == "touch")
+        {
+            return self.take_stop(k);
         }
         match self.under(e.into()) {
             Some(Hit::Piece(i)) if self.armed.is_none() => {
@@ -1473,7 +1499,7 @@ impl Mesa {
                 if self.free {
                     return self.put_free(id, g);
                 }
-                if shift {
+                if shift || self.stage.tracing() {
                     if let Err(why) = self.stage.add_way_point(g) {
                         self.say(why.to_owned());
                     }
@@ -1507,6 +1533,7 @@ impl Mesa {
             _ => None,
         };
         if self.send(intent, moved) {
+            self.stage.set_tracing(false);
             self.stage.way().clear();
         }
         self.refresh_panels();
@@ -1560,7 +1587,7 @@ impl Mesa {
     /// Diz se havia o que soltar.
     fn cancel(&mut self) -> bool {
         if self.close_menu() || self.stage.drop_piece() {
-            // só o menu, ou a peça que ele levava: ela fica onde estava
+            // só o menu, ou a peça ou o ponto que ele levava: fica onde estava
         } else if self.armed == Some(Armed::Place) {
             self.stop_placing();
         } else if self.armed.is_some() {
@@ -1569,6 +1596,9 @@ impl Mesa {
             self.stage.route_dirty = true;
             self.refresh_panels();
             self.stage.request();
+        } else if self.stage.tracing() {
+            self.stage.set_tracing(false);
+            self.refresh_panels();
         } else {
             let had = self.stage.scene.selected.is_some();
             self.mark(Vec::new());
@@ -1636,7 +1666,7 @@ impl Mesa {
         );
         let opt = |v: Option<String>| v.unwrap_or_else(|| "null".to_owned());
         format!(
-            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{}}}",
+            "{{\"sob\":{},\"pronto\":{},\"desenho\":{},\"hash\":{},\"seq\":{},\"tick\":{},\"pecas\":{},\"portas\":{},\"escolhida\":{},\"armado\":{},\"previa\":{},\"rota\":{},\"esperando\":{},\"animando\":{},\"foraDePasso\":{},\"desfazivel\":{},\"hashRefeito\":{},\"previaDesfazer\":{},\"previaRefazer\":{},\"intencoes\":{},\"respostas\":{},\"pedidos\":{},\"registro\":{},\"destacadas\":{},\"ordens\":{},\"passagens\":{},\"tracando\":{},\"arrastando\":{},\"livre\":{},\"levando\":{},\"muro\":{},\"destaque\":{},\"portasDitas\":{}}}",
             opt(self
                 .stage
                 .scene
@@ -1673,11 +1703,82 @@ impl Mesa {
             list(self.notes.marked.iter().map(u32::to_string).collect()),
             self.orders.pieces(),
             self.stage.way_json(),
+            self.stage.tracing(),
+            self.stage.carries_stop(),
             self.free,
             opt(self.stage.carried().map(|id| id.to_string())),
             opt(self.stage.wall.map(|w| w.to_string())),
             self.stage.lit_json(),
             list(self.stage.told.iter().map(usize::to_string).collect()),
         )
+    }
+}
+
+/// O caminho traçado ponto a ponto.
+impl Mesa {
+    /// A peça que pode ter um caminho traçado agora.
+    fn walker(&self) -> Option<u32> {
+        let on = self.armed.is_none() && !self.free && !self.closed;
+        self.stage.selected_id().filter(|_| on)
+    }
+
+    fn trace(&mut self, act: super::trace::Act) {
+        use super::trace::Act;
+        match act {
+            Act::Toggle => {
+                let on = !self.stage.tracing();
+                self.stage.set_tracing(on);
+            }
+            Act::Go => return self.go_way(),
+            Act::Clear => {
+                self.stage.way().clear();
+                super::trace::focus(&self.stage);
+            }
+        }
+        self.stage.route_dirty = true;
+        self.refresh_panels();
+    }
+
+    /// Manda a peça pelo caminho posto, até o último ponto. Sem ponto, nada.
+    fn go_way(&mut self) {
+        let (Some(id), Some(i)) = (self.walker(), self.stage.scene.selected) else {
+            return;
+        };
+        let Some(route) = self.stage.whole_way() else {
+            return;
+        };
+        super::trace::focus(&self.stage);
+        let intent = match route {
+            Ok(r) => floor_intent(&self.table, id, &r.points, false),
+            Err(why) => {
+                self.say(why.to_owned());
+                return self.refresh_panels();
+            }
+        };
+        match intent {
+            Some(intent) if way::fits(&intent) => self.send_walk(i, intent),
+            Some(_) => {
+                self.say(way::TOO_LONG.to_owned());
+                self.refresh_panels();
+            }
+            None => {}
+        }
+    }
+
+    /// O clique ou o Enter em cima do ponto `k`, com o "Traçar caminho" ligado: ele sai.
+    fn take_stop(&mut self, k: usize) {
+        if self.stage.just_put() {
+            return;
+        }
+        let done = self.stage.change_stop(k, None);
+        self.stop_said(done);
+    }
+
+    /// O que se diz do ponto que mudou, ou que ficou onde estava.
+    fn stop_said(&mut self, done: Result<(), &'static str>) {
+        if let Err(why) = done {
+            self.say(why.to_owned());
+        }
+        self.refresh_panels();
     }
 }
