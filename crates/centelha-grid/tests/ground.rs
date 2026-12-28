@@ -658,6 +658,27 @@ proptest! {
     }
 }
 
+/// A grade das alturas é a altura no centro de cada célula: níveis um sobre o outro, um que sai do mapa, a rampa e a beira
+/// no centro da célula.
+#[test]
+fn the_grid_of_heights_is_the_height_at_each_center() {
+    let g = Ground::new(vec![
+        flat(rect(-40, 20, 210, 170), 60),
+        ramp_x(100, 300, 0, 150),
+        flat(rect(125, 25, 185, 95), -200),
+        flat(vec![p(200, 100), p(480, 130), p(260, 390)], 35),
+    ]);
+    for (cell, cols, rows) in [(10, 45, 38), (25, 12, 9), (7, 60, 50)] {
+        let grid = g.floor_grid(cell, cols, rows);
+        let centers = (0..rows).flat_map(|j| (0..cols).map(move |i| (i, j)));
+        let each: Vec<i32> = centers
+            .map(|(i, j)| g.floor_at(p(i * cell + cell / 2, j * cell + cell / 2)))
+            .collect();
+        assert_eq!(grid, each, "{cell}");
+    }
+    assert!(g.floor_grid(0, 3, 3).iter().all(|&z| z == 0));
+}
+
 /// A rampa íngreme cortada em pedaços do mesmo plano pede um teste de Equilíbrio só, como a inteira.
 #[test]
 fn the_cut_ramp_asks_one_balance_test() {

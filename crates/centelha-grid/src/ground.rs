@@ -1132,6 +1132,35 @@ impl Ground {
         self.z_of(self.level_at(&self.near(p, p), p, p, t), p, p, t)
     }
 
+    /// O [`Self::floor_at`] do centro de cada célula de `cell` cm de uma grade de `cols` por `rows`, linha por linha. O centro é
+    /// arredondado para baixo; o que sai do tabuleiro fica em 0. Cada nível só olha as células da caixa dele.
+    pub fn floor_grid(&self, cell: i32, cols: i32, rows: i32) -> Vec<i32> {
+        let size = usize::try_from(i64::from(cols.max(0)) * i64::from(rows.max(0))).unwrap_or(0);
+        let mut out = vec![0; size];
+        if cell <= 0 {
+            return out;
+        }
+        let t = Param { n: 0, d: 1 };
+        for (l, level) in self.levels.iter().enumerate() {
+            let (x0, y0, x1, y1) = level.bbox;
+            for j in (y0 / cell).max(0)..=(y1 / cell).min(rows - 1) {
+                for i in (x0 / cell).max(0)..=(x1 / cell).min(cols - 1) {
+                    let Ok(p) = Point::new(i * cell + cell / 2, j * cell + cell / 2) else {
+                        continue;
+                    };
+                    let k = usize::try_from(j * cols + i).unwrap_or(usize::MAX);
+                    if inside_at(p, p, t, &level.polygon)
+                        && let Some(z) = out.get_mut(k)
+                    {
+                        // o último nível que contém o ponto vale
+                        *z = self.z_of(Some(l), p, p, t);
+                    }
+                }
+            }
+        }
+        out
+    }
+
     /// CB10: confere o caminho da peça de altura `height` contra as divisas do chão. Cada vez que um trecho passa
     /// de um nível a outro, a diferença de altura no ponto da divisa precisa caber no degrau (para cima) e na
     /// descida (para baixo), os [`Steps`] da peça, que saem da altura dela. Devolve a primeira divisa que não cabe.

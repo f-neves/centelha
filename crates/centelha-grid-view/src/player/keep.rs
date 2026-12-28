@@ -469,6 +469,17 @@ mod tests {
             before = fresh;
         }
         assert!(number >= 3);
+        // o mesmo mapa, de novo
+        let again = Page {
+            map: Some(MapText {
+                version: 2,
+                since: 0,
+                text: map,
+            }),
+            ..Page::default()
+        };
+        assert_eq!(reply(&mut k, &again), Need::Nothing);
+        assert!(k.take().is_none());
     }
 
     /// A resposta ao pedido que a tela faria agora.

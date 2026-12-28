@@ -346,12 +346,9 @@ impl Board {
             }
         }
         let ground = scene.ground.clone().filter(|g| !g.is_flat());
-        let floor = match &ground {
-            Some(g) => (0..n)
-                .map(|k| point(center(k, cols)).map_or(0, |p| g.floor_at(p)))
-                .collect(),
-            None => Vec::new(),
-        };
+        let floor = ground
+            .as_ref()
+            .map_or_else(Vec::new, |g| g.floor_grid(CELL_CM, cols, rows));
         Self {
             ground,
             floor,
