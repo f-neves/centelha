@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::one::{PieceState, apply_back};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
+use super::window::{Crossing, Through, Way, barred, crossings, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace,
@@ -34,8 +35,8 @@ use crate::map::{DoorState, Map, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{
-    Body, Field, Order, TickOutcome, passed_points, resolve_tick_full, resolve_whole, split_path,
-    swarm_walk,
+    Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, resolve_tick_full,
+    resolve_whole, split_path, swarm_walk,
 };
 use crate::timing::TimingPhase;
 
@@ -64,6 +65,9 @@ pub struct TickMore {
     /// `no_vao`: as portas que se fecharam sobre uma peça, em ordem de muro, e a peça de menor número em cada uma. É só do
     /// Mestre.
     pub in_gap: Vec<(usize, u32)>,
+    /// `janelas`: o que houve com cada peça no Tick da Ação para passar por uma janela, em ordem de peça. O lugar novo vai nas
+    /// posições, e a queda, nos saltos. É só do Mestre.
+    pub windows: Vec<(u32, usize, Through)>,
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
     pub paths: Vec<(u32, Vec<(Point, u16)>)>,
@@ -756,7 +760,7 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
     {
         let fits = action.timing == what.timing()
             && board.clock.phase(piece) == Some(TimingPhase::Idle)
-            && may_use(board, map, piece, wall)
+            && may_use(board, map, piece, (wall, what))
             && board
                 .pieces
                 .get(piece)
@@ -782,12 +786,19 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
     fits
 }
 
-/// A peça, posta em `at`, alcança a porta do muro `wall`, e pode usá-la: onde ela está, na luta, a ordem de usar não
-/// precisa de caminho. `false` para a janela, o muro e a secreta que o grupo não conhece, se a peça é de jogador. Com o
-/// tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para a tela deles.
+/// A peça, posta em `at`, alcança a porta ou a janela do muro `wall`, e pode abri-la ou fechá-la: onde ela está, na
+/// luta, a ordem de usar não precisa de caminho. `false` para o muro e a secreta que o grupo não conhece, se a peça é de
+/// jogador. Com o tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para
+/// a tela deles.
 pub fn reaches_door(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
     let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
-    may_use(board, map, piece, wall) && board.pieces.get(piece).is_some_and(near)
+    may_use(board, map, piece, (wall, DoorUse::Open)) && board.pieces.get(piece).is_some_and(near)
+}
+
+/// O [`reaches_door`] da janela: a peça, posta em `at`, a alcança e pode passar por ela.
+pub fn reaches_window(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
+    may_use(board, map, piece, (wall, DoorUse::Pass)) && board.pieces.get(piece).is_some_and(near)
 }
 
 /// A peça `p`, onde está, alcança a porta do muro `wall`, como no gesto da porta ([`reaches_opening`]).
@@ -864,7 +875,7 @@ fn measure(
 /// A porta e a janela saem de altura cheia, para barrarem também o enxame, que passa por cima do muro baixo. A secreta
 /// não revelada que barra fica com a altura do mapa, para o Mestre também: é o muro que o jogador vê, e o Tick, que
 /// vale para todos, a toma assim. Se ele a pudesse distinguir do muro, a rota a contaria.
-fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> {
+pub(super) fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> {
     let opening = |wall: usize| map.openings().iter().find(|o| o.wall() == wall);
     let hidden = |d: &DoorNow| !d.revealed && opening(d.wall).is_some_and(|o| o.secret());
     let doors = board.doors.all();
@@ -884,6 +895,15 @@ fn walls_for(board: &Board, map: &Map, hide: bool, open: &[usize]) -> Vec<Wall> 
     map.walls_with_doors(&states, &|wall| {
         doors.iter().any(|d| d.wall == wall && !hidden(d))
     })
+}
+
+/// Os muros `walls` sem o muro `w` do mapa: a janela por onde a peça passa.
+pub(super) fn minus_wall(mut walls: Vec<Wall>, w: &Wall) -> Vec<Wall> {
+    let same = |x: &Wall| (x.a(), x.b(), x.thickness()) == (w.a(), w.b(), w.thickness());
+    if let Some(k) = walls.iter().position(same) {
+        walls.remove(k);
+    }
+    walls
 }
 
 /// Em que a rota do jogador esbarrou (o `em` do `esbarrou`).
@@ -913,14 +933,14 @@ pub(super) fn blockers(board: &Board, id: Option<u32>, p: &Piece) -> Vec<Numbere
 /// agora ([`Seen`]) recusam; a peça que ele não vê, escondida ou não, e a porta fechada que ele não vê cortam a
 /// rota no contato ([`cut`], ADR 0018, item 11). A aliada de pé, do mesmo lado, deixa passar, mas a peça não termina
 /// sobre ela: a que o grupo vê recusa a rota que termina ali, e a que ele não vê a faz parar antes. Devolve a rota
-/// andada e o que ela esbarrou, se esbarrou.
+/// andada e o que ela esbarrou, se esbarrou. Com `window`, a rota é a de quem passa por essa janela, que então não barra.
 fn passes(
     board: &Board,
     map: &Map,
     (ground, group): (&Ground, &dyn Fn() -> Seen),
     role: Role,
     (id, p): (u32, &Piece),
-    route: &[Point],
+    (route, window): (&[Point], Option<&Wall>),
 ) -> Result<(Vec<Point>, Option<Bump>), Refusal> {
     let others = blockers(board, Some(id), p);
     let (refuse, unseen, shut): (Vec<Numbered>, Vec<Numbered>, Vec<usize>) = match role {
@@ -957,7 +977,10 @@ fn passes(
     let (friends, refuse): (Vec<Numbered>, Vec<Numbered>) = refuse.into_iter().partition(ally);
     let (hidden, unseen): (Vec<Numbered>, Vec<Numbered>) = unseen.into_iter().partition(ally);
     let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
-    let walls = walls_for(board, map, role != Role::Master, &shut);
+    let mut walls = walls_for(board, map, role != Role::Master, &shut);
+    if let Some(w) = window {
+        walls = minus_wall(walls, w);
+    }
     let refused = |(leg, e): (usize, PathRefusal)| match e {
         PathRefusal::Blocked { segment, .. } => Refusal::Blocked {
             segment: segment.saturating_add(u32::try_from(leg).unwrap_or(u32::MAX)),
@@ -1007,7 +1030,7 @@ fn passes(
 }
 
 /// As peças de `list` que a de raio `radius` parada em `at` invade.
-fn on_top(radius: i32, at: Point, list: &[Numbered]) -> impl Iterator<Item = u32> + '_ {
+pub(super) fn on_top(radius: i32, at: Point, list: &[Numbered]) -> impl Iterator<Item = u32> + '_ {
     let me = Shape::circle(at, radius).ok();
     list.iter()
         .filter(move |(_, s)| me.is_some_and(|me| me.overlaps(*s)))
@@ -1390,11 +1413,13 @@ fn use_order(
         return Err(Refusal::BadOrder);
     }
     let wall = asked_wall(board, map, role, *wall)?;
-    if !may_use(board, map, piece, wall) {
+    if !may_use(board, map, piece, (wall, what)) {
         return Err(Refusal::Door(DoorRefusal::NotAnOpening));
     }
     let masters = |o: &Opening| o.wall() == wall && o.opener() == Opener::Master;
-    if is_player(board, piece) && map.openings().iter().any(masters) {
+    // passar por ela já aberta não é abrir
+    let opens = what != DoorUse::Pass;
+    if opens && is_player(board, piece) && map.openings().iter().any(masters) {
         return Err(Refusal::Door(DoorRefusal::MasterOpens));
     }
     board
@@ -1402,15 +1427,33 @@ fn use_order(
         .move_cap(piece, Some(&p.pace))
         .map_err(Refusal::Move)?;
     let ordered = |order| EventKind::Ordered { piece, order };
+    if what == DoorUse::Pass {
+        // de longe, só o que é fixo, e de onde o caminho acaba: as peças ainda podem sair de lá
+        let pos = path.last().copied().unwrap_or(p.pos);
+        let end = Piece { pos, ..*p };
+        if touches(board, map, piece, &end, wall) {
+            way(board, (map, &map.ground()), &end, wall)?;
+        }
+    }
     if touches(board, map, piece, p, wall) {
         if is_done(&board.doors, wall, what) {
             return Err(Refusal::Door(match what.state() {
-                DoorState::Open => DoorRefusal::AlreadyOpen,
-                DoorState::Closed => DoorRefusal::AlreadyClosed,
+                Some(DoorState::Open) => DoorRefusal::AlreadyOpen,
+                Some(DoorState::Closed) => DoorRefusal::AlreadyClosed,
+                None => DoorRefusal::Shut,
             }));
         }
+        if what == DoorUse::Pass && phase == TimingPhase::Idle {
+            let way = way(board, (map, &map.ground()), p, wall)?;
+            // o jogador só ouve das peças que o grupo vê
+            let seen = (role != Role::Master).then(|| group().pieces);
+            let known = |id: u32| seen.as_ref().is_none_or(|s| s.contains(&id));
+            if barred(board, piece, &way, known, |_| false).is_some() {
+                return Err(Refusal::Occupied);
+            }
+        }
         if phase == TimingPhase::Idle {
-            if what.state() == DoorState::Closed {
+            if what.state() == Some(DoorState::Closed) {
                 let gap = in_gap(board, map, wall);
                 if holds(board, piece, &gap, || !group().pieces.is_disjoint(&gap)) {
                     return Err(Refusal::InGap);
@@ -1443,9 +1486,44 @@ fn use_order(
     })])
 }
 
-/// A porta do muro `wall` já está como `what` a deixaria.
+/// A porta do muro `wall` já está como `what` a deixaria; para quem quer passar, a janela está fechada.
 fn is_done(doors: &Doors, wall: usize, what: DoorUse) -> bool {
-    doors.get(wall).is_some_and(|d| d.state == what.state())
+    doors.get(wall).is_some_and(|d| d.state == what.moot_when())
+}
+
+/// Passar pela janela fora da luta: a `movida` de sempre, só com aquela janela fora dos muros. A descida que só se faz caindo
+/// recusa, como no caminho a pé: fora da luta não há salto. Barrada por quem o grupo não vê, a peça nem sai do lugar, para não
+/// parar no vão.
+fn pass_now(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    role: Role,
+    (piece, wall): (u32, usize),
+    group: &dyn Fn() -> Seen,
+) -> Result<Vec<EventKind>, Refusal> {
+    let p = own(board, role, piece)?;
+    let wall = asked_wall(board, map, role, wall)?;
+    if !may_use(board, map, piece, (wall, DoorUse::Pass)) {
+        return Err(Refusal::Door(DoorRefusal::NotAnOpening));
+    }
+    if !touches(board, map, piece, p, wall) {
+        return Err(Refusal::Reach);
+    }
+    if is_done(&board.doors, wall, DoorUse::Pass) {
+        return Err(Refusal::Door(DoorRefusal::Shut));
+    }
+    let Way { route, .. } = way(board, (map, ground), p, wall)?;
+    let window = map.walls().get(wall);
+    let (path, into) = passes(
+        board,
+        map,
+        (ground, group),
+        role,
+        (piece, p),
+        (&route, window),
+    )?;
+    let path = if into.is_some() { Vec::new() } else { path };
+    walked((piece, p), (board, map, ground), role, (path, into))
 }
 
 fn door(
@@ -1675,7 +1753,14 @@ pub(crate) fn validate_with(
             }
             route_shape(route, *expect)?;
             measure((board, map, &ground), role, p, route)?;
-            let went = passes(board, map, (&ground, group), role, (*piece, p), route)?;
+            let went = passes(
+                board,
+                map,
+                (&ground, group),
+                role,
+                (*piece, p),
+                (route, None),
+            )?;
             walked((*piece, p), (board, map, &ground), role, went)?
         }
         Intent::Reposition { piece, to } => {
@@ -1750,7 +1835,14 @@ pub(crate) fn validate_with(
                 return Err(Refusal::Moved);
             }
             // o relógio cobra a rota pedida: o corte no esbarrão não muda o preço, que o jogador já sabia
-            let went = passes(board, map, (&ground, group), role, (*piece, p), route)?;
+            let went = passes(
+                board,
+                map,
+                (&ground, group),
+                role,
+                (*piece, p),
+                (route, None),
+            )?;
             let mut out = vec![paid];
             out.extend(walked((*piece, p), (board, map, &ground), role, went)?);
             out
@@ -1797,12 +1889,14 @@ pub(crate) fn validate_with(
             let what = match action {
                 DoorAction::Open => Some(DoorUse::Open),
                 DoorAction::Close => Some(DoorUse::Close),
+                DoorAction::Pass => Some(DoorUse::Pass),
                 DoorAction::Reveal => None,
             };
-            // na luta, a porta gasta Ticks; a janela, e o Mestre pelo controle dele, não
+            let passes = *action == DoorAction::Pass;
+            // na luta, a porta e a janela gastam Ticks; o Mestre pelo controle dele, não
             let fights = |id: &u32| board.clock.phase(*id).is_some();
             match (piece.filter(fights), what) {
-                (Some(id), Some(what)) if !is_window(board, map, role, *wall) => {
+                (Some(id), Some(what)) => {
                     let p = own(board, role, id)?;
                     let order = Order::Use {
                         wall: *wall,
@@ -1816,6 +1910,10 @@ pub(crate) fn validate_with(
                         return Err(Refusal::Reach);
                     }
                     kinds
+                }
+                _ if passes => {
+                    let id = piece.ok_or(Refusal::NeedsPiece)?;
+                    pass_now(board, (map, &ground), role, (id, *wall), group)?
                 }
                 _ => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
             }
@@ -2025,7 +2123,9 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 })
                 && marks_were_seen(board, map, &more.going);
             let acting: Vec<(u32, usize, DoorUse)> = acting(board).collect();
-            let doors = doors_after(board, map, drops, more, &acting);
+            let moved = |id: u32| positions.iter().any(|m| m.0 == id);
+            let doors = doors_after(board, map, drops, more, &acting)
+                .filter(|_| windows_fit(board, more, moved, &acting));
             let clock = clock_after(board, map, (positions, drops), more);
             let (Some(doors), Some(clock)) = (doors, clock) else {
                 return false;
@@ -2105,27 +2205,22 @@ pub(super) fn target(o: &Order) -> Option<u32> {
 /// A ordem de usar serve ao mapa e à peça ([`may_use`]). As outras ordens servem sempre.
 pub(super) fn use_fits(board: &Board, map: &Map, piece: u32, order: &Order) -> bool {
     match order {
-        Order::Use { wall, .. } => may_use(board, map, piece, *wall),
+        Order::Use { wall, what, .. } => may_use(board, map, piece, (*wall, *what)),
         _ => true,
     }
 }
 
-/// O muro é uma porta (a janela não se abre assim), e a peça de jogador não usa a secreta que o grupo não conhece, porque a
-/// ação dela apareceria na vista.
-pub(super) fn may_use(board: &Board, map: &Map, piece: u32, wall: usize) -> bool {
-    is_door(map, wall) && !(is_player(board, piece) && board.doors.unknown(map, wall))
-}
-
-/// O muro que a intenção diz é uma janela, que se abre e se fecha na hora também na luta.
-fn is_window(board: &Board, map: &Map, role: Role, wall: usize) -> bool {
-    let window = |o: &Opening| o.kind() == OpeningKind::Window;
-    asked_wall(board, map, role, wall)
-        .is_ok_and(|w| map.openings().iter().any(|o| o.wall() == w && window(o)))
-}
-
-fn is_door(map: &Map, wall: usize) -> bool {
-    let door = |o: &Opening| o.wall() == wall && o.kind() == OpeningKind::Door;
-    map.openings().iter().any(door)
+/// O muro é uma porta ou uma janela, e só por esta se passa com [`DoorUse::Pass`]; e a peça de jogador não usa a secreta que
+/// o grupo não conhece, porque a ação dela apareceria na vista.
+pub(super) fn may_use(
+    board: &Board,
+    map: &Map,
+    piece: u32,
+    (wall, what): (usize, DoorUse),
+) -> bool {
+    let serves = |o: &Opening| what != DoorUse::Pass || o.kind() == OpeningKind::Window;
+    let fits = |o: &Opening| o.wall() == wall && serves(o);
+    map.openings().iter().any(fits) && !(is_player(board, piece) && board.doors.unknown(map, wall))
 }
 
 /// Os muros em ordem, sem repetição.
@@ -2142,7 +2237,8 @@ fn acting(board: &Board) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
 
 /// As portas depois do `tick`, ou do `completada`, que traz `more`, com quem age em cada uma em `acting`. `None` se ele não casa com o estado: a que não é porta, a que não mudou, a
 /// que ninguém leva àquele estado no Tick da Ação dele, a revelada que não era segredo ou que ficou fechada, e o barulho ou a
-/// peça no vão de uma que não se fechou neste Tick. O barulho é de quem a fecha depressa, e quem age não salta.
+/// peça no vão de uma que não se fechou neste Tick. O barulho é de quem a fecha depressa, e quem age não salta, salvo quem
+/// passou por uma janela e caiu do outro lado.
 fn doors_after(
     board: &Board,
     map: &Map,
@@ -2151,13 +2247,24 @@ fn doors_after(
     acting: &[(u32, usize, DoorUse)],
 ) -> Option<Doors> {
     let mut doors = board.doors.clone();
-    if drops.iter().any(|d| acting.iter().any(|a| a.0 == d.0)) {
+    // só cai quem já passou: a queda antes disso acaba com a passagem ([`DoorUse::ends_with_a_fall`])
+    let passed = |id: u32| {
+        more.windows
+            .iter()
+            .any(|w| (w.0, w.2) == (id, Through::Passed))
+    };
+    if drops
+        .iter()
+        .any(|d| acting.iter().any(|a| a.0 == d.0) && !passed(d.0))
+    {
         return None;
     }
     for &(wall, state, revealed) in &more.doors {
         let changed = doors.get(wall)?.state != state;
         let reveals = state == DoorState::Open && doors.unknown(map, wall);
-        let done = acting.iter().any(|a| a.1 == wall && a.2.state() == state);
+        let done = acting
+            .iter()
+            .any(|a| a.1 == wall && a.2.state() == Some(state));
         if !changed || !done || (revealed && !reveals) {
             return None;
         }
@@ -2175,6 +2282,26 @@ fn doors_after(
             .iter()
             .all(|&(wall, id)| acting.contains(&(id, wall, DoorUse::Slam)));
     fits.then_some(doors)
+}
+
+/// As `janelas` do evento `more` casam com o estado: em ordem de peça, uma para cada peça de `acting` que passa por uma, a
+/// `fechada` só com a janela fechada, e a que passou, só se ela saiu do lugar (`moved`).
+fn windows_fit(
+    board: &Board,
+    more: &TickMore,
+    moved: impl Fn(u32) -> bool,
+    acting: &[(u32, usize, DoorUse)],
+) -> bool {
+    let passing = acting.iter().filter(|a| a.2 == DoorUse::Pass).count();
+    let fits = |&(id, wall, how): &(u32, usize, Through)| {
+        let shut = board.doors.get(wall).map(|d| d.state) == Some(DoorState::Closed);
+        acting.contains(&(id, wall, DoorUse::Pass))
+            && shut == (how == Through::Shut)
+            && (how != Through::Passed || moved(id))
+    };
+    more.windows.len() == passing
+        && more.windows.windows(2).all(|w| w[0].0 < w[1].0)
+        && more.windows.iter().all(fits)
 }
 
 /// Onde as peças terminaram o Tick, e os saltos dele.
@@ -2392,8 +2519,11 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
         difficult: &difficult,
         ground: Some(ground),
     };
-    let out = step(&mut clock, &bodies, &orders, field, &paces);
-    let turned = doors_turned(board, (map, ground), &out.tick);
+    let mut out = step(&mut clock, &bodies, &orders, field, &paces);
+    let crossed = crossings(board, (map, ground), &out.tick.positions, acting(board));
+    cross(board, &mut out.tick, &crossed);
+    let mut turned = doors_turned(board, (map, ground), &out.tick);
+    turned.windows = told(&crossed);
     let mut users = Vec::new();
     let going: Vec<Going> = orders
         .iter()
@@ -2458,7 +2588,8 @@ fn close(board: &Board, map: &Map, ground: &Ground, before: Before<'_>) -> Vec<E
             }
         }
     }
-    let bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
+    let mut bumps = tick_bumps(board, (map, ground), &bodies, &out.tick);
+    bumps.extend(window_bumps(board, map, &out.tick, &crossed));
     let mut all = vec![closed];
     all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
         is_player(board, id)
@@ -2488,7 +2619,7 @@ fn complete(
         return Err(Refusal::NothingToComplete);
     }
     let bodies: BTreeMap<u32, Body> = board.pieces.iter().map(|(&id, p)| (id, p.body())).collect();
-    let out = match order {
+    let mut out = match order {
         Some(o) if o.speed().min(me.pace.movement_cm) > 0 => {
             let field = Field {
                 walls: &walls_for(board, map, true, &[]),
@@ -2506,15 +2637,18 @@ fn complete(
         }
         _ => TickOutcome::default(),
     };
-    let to = out
-        .positions
-        .get(&piece)
-        .copied()
-        .filter(|&at| at != me.pos);
+    let ends = |out: &TickOutcome| {
+        let at = out.positions.get(&piece).copied();
+        at.filter(|&at| at != me.pos)
+    };
+    let used = used(board, map, (piece, ends(&out)), None);
+    let crossed = crossings(board, (map, ground), &out.positions, used.iter().copied());
+    cross(board, &mut out, &crossed);
+    let to = ends(&out);
     let drops: Vec<(u32, JumpDown)> = out.drops.iter().map(|(&id, &d)| (id, d)).collect();
-    let used = used(board, map, (piece, to));
     let mut more = turned(board, (map, ground), &out.positions, used.into_iter());
     more.paths = out.paths.clone().into_iter().collect();
+    more.windows = told(&crossed);
     let mut done = EventKind::Completed {
         piece,
         to,
@@ -2528,7 +2662,8 @@ fn complete(
             .filter_map(|(piece, mark)| Some(Going::ToMark { piece, mark: mark? }))
             .collect();
     }
-    let bumps = tick_bumps(board, (map, ground), &bodies, &out);
+    let mut bumps = tick_bumps(board, (map, ground), &bodies, &out);
+    bumps.extend(window_bumps(board, map, &out, &crossed));
     let mut all = vec![done];
     all.extend(fitted(bumps, CLOSE_EVENTS_MAX - 1, &|id| {
         is_player(board, id)
@@ -2537,8 +2672,15 @@ fn complete(
 }
 
 /// As portas que a peça usa ao completar o que faz: a da ação em curso, e a da ordem de usar, se ela a alcança de onde
-/// terminou. Se são a mesma, vale a ordem, que vem depois.
-fn used(board: &Board, map: &Map, (piece, to): (u32, Option<Point>)) -> Vec<(u32, usize, DoorUse)> {
+/// terminou. Se são a mesma, vale a ordem, que vem depois. Só se passa por uma janela: a da ação em curso perde para outra
+/// ordem de usar e para o passo que tirou a peça do lugar. `passed` é a janela por onde ela passou, no evento já escrito: de
+/// onde terminou, ela já não a alcança como antes.
+fn used(
+    board: &Board,
+    map: &Map,
+    (piece, to): (u32, Option<Point>),
+    passed: Option<usize>,
+) -> Vec<(u32, usize, DoorUse)> {
     let Some(me) = board.pieces.get(piece) else {
         return Vec::new();
     };
@@ -2547,14 +2689,21 @@ fn used(board: &Board, map: &Map, (piece, to): (u32, Option<Point>)) -> Vec<(u32
         ..*me
     };
     let ordered = match board.orders.get(piece) {
-        Some(&Order::Use { wall, what, .. }) if touches(board, map, piece, &there, wall) => {
+        Some(&Order::Use { wall, what, .. })
+            if passed.map_or_else(
+                || touches(board, map, piece, &there, wall),
+                |w| (w, DoorUse::Pass) == (wall, what),
+            ) =>
+        {
             Some((piece, wall, what))
         }
         _ => None,
     };
     let mut at_doors = board.clock.at_doors();
     let running = at_doors.find(|a| a.0 == piece);
-    let running = running.filter(|a| ordered.is_none_or(|o| o.1 != a.1));
+    let stays = |wall| ordered.is_none() && passed.map_or(to.is_none(), |w| w == wall);
+    let running = running
+        .filter(|a| ordered.is_none_or(|o| o.1 != a.1) && (a.2 != DoorUse::Pass || stays(a.1)));
     running.into_iter().chain(ordered).collect()
 }
 
@@ -2572,7 +2721,9 @@ fn apply_completed(
         return false;
     };
     let order = board.orders.get(piece).filter(|o| !halts(o));
-    let fits = (order.is_some() || (board.clock.action(piece).is_some() && to.is_none()))
+    let passed = more.windows.iter().any(|w| w.2 == Through::Passed);
+    let fits = (order.is_some()
+        || (board.clock.action(piece).is_some() && (to.is_none() || passed)))
         && to != Some(me.pos)
         && (drops.is_empty() || (drops.len() == 1 && to.is_some()))
         && drops.iter().all(|d| d.0 == piece)
@@ -2587,8 +2738,10 @@ fn apply_completed(
             .map(|o| (g.piece(), o))
     });
     let marks: Option<Vec<(u32, Order)>> = marks.collect();
-    let used = used(board, map, (piece, to));
-    let doors = doors_after(board, map, drops, more, &used);
+    let passed = more.windows.iter().find(|w| w.2 == Through::Passed);
+    let used = used(board, map, (piece, to), passed.map(|w| w.1));
+    let doors = doors_after(board, map, drops, more, &used)
+        .filter(|_| windows_fit(board, more, |_| to.is_some(), &used));
     let (true, Some(marks), Some(doors)) = (fits, marks, doors) else {
         return false;
     };
@@ -2652,13 +2805,86 @@ fn arrived(
         Some(d) => Some(d.1),
         None => board.doors.get(*wall).map(|d| d.state),
     };
-    if state == Some(what.state()) {
+    let there = Piece { pos, ..*p };
+    let fits = || way(board, (map, &map.ground()), &there, *wall).is_ok();
+    if *what == DoorUse::Pass && !fits() {
+        // dali não passa: se ainda há caminho, segue por ele
+        return Arrival::Not;
+    }
+    if state == Some(what.moot_when()) {
         Arrival::Done
     } else if next.phase(id) == Some(TimingPhase::Idle) {
         Arrival::Starts
     } else {
         Arrival::Waits
     }
+}
+
+/// Põe quem passou por uma janela do outro lado: o lugar, a queda e o caminho desenhado.
+fn cross(board: &Board, tick: &mut TickOutcome, crossed: &[Crossing]) {
+    for c in crossed {
+        let Some(Way { route, drop }) = &c.way else {
+            continue;
+        };
+        let (Some(p), Some(&end)) = (board.pieces.get(c.piece), route.last()) else {
+            continue;
+        };
+        // o salto vem da ordem, e o de quem age não vale: não há queda de antes para perder
+        debug_assert!(!tick.drops.contains_key(&c.piece));
+        tick.positions.insert(c.piece, end);
+        if let Some(d) = drop {
+            tick.drops.insert(c.piece, *d);
+        }
+        // quem age não anda, mas o assentamento pode tê-la tirado do lugar: o resto vem depois do que ela já andou
+        let path = tick
+            .paths
+            .entry(c.piece)
+            .or_insert_with(|| vec![(p.pos, 0)]);
+        for &q in route.iter().skip(1) {
+            let at = if q == end { TICK_END } else { TICK_END / 2 };
+            let at = path.last().map_or(at, |l| l.1.max(at));
+            path.push((q, at));
+        }
+        if path.len() > PATH_POINTS_MAX {
+            tick.paths.remove(&c.piece);
+        }
+    }
+}
+
+/// As `janelas` do evento.
+fn told(crossed: &[Crossing]) -> Vec<(u32, usize, Through)> {
+    crossed.iter().map(|c| (c.piece, c.wall, c.how)).collect()
+}
+
+/// O `esbarrou` de quem não passou pela janela por causa de uma peça que o grupo não via (ADR 0018, item 11).
+fn window_bumps(
+    board: &Board,
+    map: &Map,
+    tick: &TickOutcome,
+    crossed: &[Crossing],
+) -> Vec<EventKind> {
+    let met: Vec<(u32, u32)> = crossed
+        .iter()
+        .filter_map(|c| Some((c.piece, c.by?)))
+        .collect();
+    if met.is_empty() {
+        return Vec::new();
+    }
+    let ids = met.iter().flat_map(|&(a, b)| [a, b]).collect();
+    let seen = seen_among(board, map, Audience::Players, &ids);
+    let unseen = met
+        .into_iter()
+        .filter(|(a, b)| seen.contains(a) && !seen.contains(b));
+    unseen
+        .filter_map(|(piece, q)| {
+            let me = board.pieces.get(piece)?;
+            Some(EventKind::Bumped {
+                piece,
+                into: Bump::Piece(q),
+                pos: tick.positions.get(&piece).copied().unwrap_or(me.pos),
+            })
+        })
+        .collect()
 }
 
 /// As portas que mudam no fechamento do Tick, com o barulho e a peça no vão: as de quem está no Tick da Ação, depois de
@@ -2680,7 +2906,7 @@ fn turned(
     let mut more = TickMore::default();
     let mut acting: BTreeMap<usize, Vec<(u32, DoorUse)>> = BTreeMap::new();
     for (id, wall, what) in users {
-        if !is_done(&board.doors, wall, what) {
+        if what != DoorUse::Pass && !is_done(&board.doors, wall, what) {
             acting.entry(wall).or_default().push((id, what));
         }
     }

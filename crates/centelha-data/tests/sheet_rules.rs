@@ -11,7 +11,7 @@
 
 use std::path::Path;
 
-use centelha_data::{load_rules, parse_rules, parse_sheet_rules, sheet_rules_json};
+use centelha_data::{load_rules, load_strain, parse_rules, parse_sheet_rules, sheet_rules_json};
 use serde_json::{Value, json};
 
 fn text() -> String {
@@ -66,6 +66,7 @@ fn the_lean_json_has_only_what_the_sheet_type_reads() {
     assert_eq!(
         top,
         [
+            "acoes",
             "aparencia",
             "arcano",
             "combate",
@@ -89,6 +90,8 @@ fn the_lean_json_has_only_what_the_sheet_type_reads() {
     arcane.sort();
     assert_eq!(arcane, ["fonteElemental", "improviso", "tetoNivelArte"]);
     assert_eq!(keys(&lean["arcano"]["improviso"]), ["custoPorNivel"]);
+    // das ações, o cortejo sem a nota nem os exemplos
+    assert_eq!(keys(&lean["acoes"]), ["longevidadeFirula"]);
     // nenhum `null` de campo que falta
     fn no_null(v: &Value) {
         match v {
@@ -135,4 +138,33 @@ fn a_wrong_type_in_a_field_the_sheet_reads_is_still_an_error_with_the_path() {
     v["xp"].as_object_mut().unwrap().shift_remove("arte");
     assert!(parse_sheet_rules(&v.to_string()).is_err());
     assert!(parse_rules(&v.to_string()).is_err());
+}
+
+#[test]
+fn the_strain_numbers_are_the_ones_of_the_chapter() {
+    let rules = load_strain(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content")).unwrap();
+    let chapter = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/chapters/acoes-resistir.md"),
+    )
+    .unwrap();
+    assert!(chapter.contains(&format!(
+        "<b>Desgaste</b>: cada degrau é <b>−{}d6</b> em todas as jogadas",
+        rules.dice_per_step
+    )));
+    // a tabela: a última coluna é o teto
+    let row = |start: &str| -> Vec<String> {
+        let line = chapter.lines().find(|l| l.starts_with(start)).unwrap();
+        line.trim_matches('|')
+            .split('|')
+            .map(|c| c.trim().to_owned())
+            .collect()
+    };
+    assert_eq!(row("| Desgaste | 1").last(), Some(&rules.cap.to_string()));
+    assert_eq!(
+        row("| **Penalidade** | −").last(),
+        Some(&format!(
+            "−{}d6, e é o teto",
+            rules.cap * rules.dice_per_step
+        ))
+    );
 }

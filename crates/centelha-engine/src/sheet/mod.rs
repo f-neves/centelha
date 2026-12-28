@@ -16,14 +16,17 @@
 //!
 //! Quem confere é o teste de paridade contra `tests/parity/sheets.json`.
 
+mod actions;
 mod armor_bags;
 mod arsenal;
 mod arts;
+mod craft;
 mod derived_terms;
 mod editor;
 mod equip;
 mod format;
 mod hands;
+mod limits;
 mod migrate;
 mod near_miss;
 mod normalize;
@@ -41,6 +44,7 @@ use std::collections::HashMap;
 use centelha_data::{Ancestry, SheetRules};
 use serde_json::Value;
 
+pub use actions::{Courtship, FallRow, LandingRoll, SheetFall, courtship, sheet_fall};
 pub use armor_bags::{
     AbsorptionPanel, ArmorPieceNumbers, absorption_panel, add_armor, add_bag_row, armor_piece,
     armor_piece_numbers, penalty_text, piece_by_key, remove_armor, remove_bag_row, rename_armor,
@@ -59,6 +63,7 @@ pub use arts::{
     arts_reached, effect_card, effect_groups, effect_popup, effects_body, short_parameters,
     short_parameters_text,
 };
+pub use craft::{CraftChoice, CraftReach, CraftRow, craft_rows, craft_time};
 pub use derived_terms::{
     BattleTerms, BlockTerms, DashTerms, DerivedTerms, DodgeTerms, EnergyTerms, HandDefense,
     HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, NAMELESS_HAND,
@@ -82,6 +87,7 @@ pub use hands::{
     DualAttack, DualAttackHand, dual_attack, dual_attack_from, dual_damage_text, piece_for,
     pool_text,
 };
+pub use limits::MasterLimits;
 pub use migrate::{WEAPON_RENAMES, migrate_weapon_refs};
 pub use near_miss::{
     ArmorNearMiss, AttackOutcome, Graze, NearMissAttacker, NearMissOutcome, NearMissTarget,

@@ -61,6 +61,10 @@ async function tentar(
     if (jogador === undefined || !("recusa" in jogador) || jogador.recusa === "erro_do_servidor") {
       return falha(resposta.recusa);
     }
+    // O banco lê se a jogada já foi feita antes de ler o estado. Se a repetição dela gravou entre as duas leituras,
+    // o motor recusou por causa da própria jogada, que foi aceita.
+    const agora = await banco.carregarJogador(p.combate, usuario, p.id, false);
+    if (agora !== null && "feita" in agora) return FEITO;
     return { status: 200, corpo: { recusa: jogador.recusa, frase: jogador.frase } };
   }
 

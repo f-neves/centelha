@@ -158,7 +158,8 @@ impl Page for Recorded {
     fn crumbs(&self, html: &str) {
         *self.crumbs.borrow_mut() = Some(html.to_owned());
     }
-    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool) {
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool, limits: Option<&Value>) {
+        assert_eq!(limits, None, "a referência não tem limites");
         self.sheets
             .borrow_mut()
             .push((json.to_owned(), budget, editable));

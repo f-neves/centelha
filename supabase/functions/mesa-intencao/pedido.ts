@@ -128,6 +128,11 @@ async function tentar(
   if ("status" in resposta) return falha(String((resposta.corpo as { erro?: unknown }).erro));
   if ("erro" in resposta) return falha(resposta.erro);
   if ("recusa" in resposta) {
+    // O banco lê o pedido antes do estado. Se outro toque deste mesmo confirmar gravou entre as duas leituras, o
+    // motor recusou por causa da própria ação que ele declarou: quem decide é o pedido de agora.
+    const agora = await banco.carregarConfirmar(p.combate, usuario, p.id, p.proposta, false);
+    if (agora === null) return erro(404, "combate_inexistente");
+    if (!("instantaneo" in agora) && !("limite" in agora)) return semDeclarar(agora);
     if (DO_JOGADOR.includes(resposta.recusa)) return ok({ recusa: resposta.recusa, frase: resposta.frase });
     // A frase é do Mestre, e fica fora do log também: basta o código.
     console.error(`mesa-intencao: pedido recusado ${resposta.recusa}`);

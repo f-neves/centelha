@@ -44,6 +44,10 @@ pub enum Does {
     Choose(u32),
     /// Põe um ponto de passagem no caminho, só na tela.
     WayPoint(Point),
+    /// Pergunta antes de mandar a intenção, com o aviso: o segundo menu é o [`crate::window::sure`].
+    Sure(Intent, String),
+    /// Só fecha a caixa.
+    Stay,
     /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.
     #[cfg(feature = "jogador")]
     Other { piece: u32, at: (i32, i32) },
@@ -164,7 +168,7 @@ fn price(intent: &Intent, cost: Option<u64>) -> Option<String> {
             let there = if path.is_empty() { "" } else { " ao chegar" };
             let noise = match what {
                 DoorUse::Slam => ", faz barulho",
-                DoorUse::Open | DoorUse::Close => "",
+                DoorUse::Open | DoorUse::Close | DoorUse::Pass => "",
             };
             Some(format!("{ticks}{there}{noise}"))
         }
@@ -185,11 +189,14 @@ pub(crate) fn door_text(intent: &Intent) -> Option<&'static str> {
             (DoorUse::Close, false) => "Ir até lá e fechar",
             (DoorUse::Slam, true) => "Fechar depressa",
             (DoorUse::Slam, false) => "Ir até lá e fechar depressa",
+            (DoorUse::Pass, true) => "Passar pela janela",
+            (DoorUse::Pass, false) => "Ir até lá e passar pela janela",
         },
         Intent::Door { action, .. } => match action {
             DoorAction::Open => "Abrir",
             DoorAction::Close => "Fechar",
             DoorAction::Reveal => "Revelar aos jogadores",
+            DoorAction::Pass => "Passar pela janela",
         },
         _ => return None,
     })
@@ -228,20 +235,19 @@ pub(crate) fn opening_noun(map: &Map, wall: usize) -> &'static str {
     }
 }
 
-/// O que se diz da abertura do muro `wall` ao apontar ou abrir: a janela deixa ver, aberta ou fechada, e nunca dá passagem.
-/// Vazio na porta.
-pub(crate) fn no_way_through(map: &Map, wall: usize) -> &'static str {
-    if opening_noun(map, wall) == "janela" {
-        ": deixa ver, não deixa passar"
-    } else {
-        ""
-    }
+/// `text`, que fala em "porta", com o nome certo da abertura do muro `wall`.
+pub(crate) fn named(map: &Map, wall: usize, text: &str) -> String {
+    text.replace("porta", opening_noun(map, wall))
 }
 
 /// A recusa de `intent`, que o motor diz sempre com "porta", com o nome certo da abertura.
 pub(crate) fn name_opening(map: &Map, intent: &Intent, why: &str) -> String {
     match intent {
-        Intent::Door { wall, .. } => why.replace("porta", opening_noun(map, *wall)),
+        Intent::Door { wall, .. }
+        | Intent::Order {
+            order: Order::Use { wall, .. },
+            ..
+        } => named(map, *wall, why),
         _ => why.to_owned(),
     }
 }

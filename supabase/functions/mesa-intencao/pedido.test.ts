@@ -5,7 +5,7 @@
 //  * quem entra e o que se recusa antes do banco;
 //  * as recusas do motor: só passam as três que falam da peça dele;
 //  * a peça que troca de dono entre a proposta e o confirmar, e o número reaproveitado, com o motor de verdade;
-//  * o confirmar no meio do fechamento do Tick, com a repetição do mesmo pedido;
+//  * o confirmar no meio do fechamento do Tick, com a repetição do mesmo pedido, e o que grava entre as leituras do outro;
 //  * toda falha do servidor sai igual;
 //  * o sigilo: o que o grupo lê antes, durante e depois, e o que se lê quando o Mestre recusa por causa do que está
 //    escondido.
@@ -357,6 +357,52 @@ Deno.test("o confirmar no meio do fechamento do Tick: recarrega e declara no est
     no({ anexarDoPedido: (a) => real.anexarDoPedido({ ...a, esperado: a.esperado - 1 }) });
     const r = await c.confirmar("j8", outro, 1);
     assertEquals([r.status, r.corpo], [409, { erro: "fila_ocupada" }]);
+    assertEquals((await c.le(U.jogador2)).map((x) => x.estado), ["proposto"]);
+  } finally {
+    await c.parar();
+  }
+});
+
+Deno.test("o outro toque grava entre a leitura do pedido e a do estado: o jogador ouve que foi aceito, e não que a peça está ocupada", dentro, async () => {
+  const c = await comPecas();
+  try {
+    const real = c.deps.nucleo.banco;
+    const no = (troca: Partial<Banco>) => c.deps.nucleo = { ...c.deps.nucleo, banco: { ...real, ...troca } };
+    /** A primeira carga traz o pedido de antes de `noMeio` e o estado de depois, como o banco a devolve nessa ordem. */
+    const forcar = (noMeio: () => Promise<unknown>) => {
+      const contas: boolean[] = [];
+      no({
+        carregarConfirmar: async (a, b, i, n, conta) => {
+          contas.push(conta);
+          const carga = await real.carregarConfirmar(a, b, i, n, conta);
+          if (contas.length > 1) return carga;
+          assert(carga !== null && "pedido_peca" in carga, "o pedido ainda estava proposto");
+          no({});
+          await noMeio();
+          const depois = await real.carregar(a, U.mestre, null);
+          assert(depois !== null && depois.seq > carga.seq, "o estado é o de depois");
+          return { ...depois, pedido_peca: carga.pedido_peca, pedido_regua: carga.pedido_regua };
+        },
+      });
+      return contas;
+    };
+
+    const id = await c.proposto();
+    let primeiro: any;
+    const contas = forcar(async () => primeiro = await c.confirmar("j7", id, 1));
+    const atrasado = await c.confirmar("j7", id, 1);
+    assertEquals([primeiro.status, primeiro.corpo.ok, primeiro.corpo.pedido.estado], [200, true, "aceito"], primeiro.texto);
+    assertEquals([atrasado.status, atrasado.corpo], [200, primeiro.corpo], "os dois toques leem o mesmo");
+    assertEquals(contas, [true, false], "a segunda leitura não conta no limite");
+    const [{ n }] = await sql(`select count(*)::int as n from public.grid_evento
+      where combate_id = '${c.combate}' and evento->>'evento' = 'declarar'`) as any[];
+    assertEquals(n, 1, "uma declaração só");
+
+    // Quem ocupou a peça foi outra ação: a recusa segue, e o pedido também.
+    const outro = await c.proposto("j8", 2);
+    forcar(() => c.faz(JSON.parse(declaracao(2, [1, 1, 1]))));
+    const r = await c.confirmar("j8", outro, 1);
+    assertEquals([r.status, r.corpo.recusa], [200, "relogio_ocupada"], r.texto);
     assertEquals((await c.le(U.jogador2)).map((x) => x.estado), ["proposto"]);
   } finally {
     await c.parar();

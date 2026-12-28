@@ -118,6 +118,13 @@ impl Mesa {
                 self.refresh_panels();
             }
             Does::Ask(intent) => self.send_from_menu(intent),
+            Does::Sure(intent, warning) => {
+                let (menu, what) = crate::window::sure(intent, warning);
+                if let Some(m) = &mut self.menu {
+                    m.ask(&menu, what);
+                }
+            }
+            Does::Stay => {}
             Does::Choose(id) => self.select(self.stage.index_of(id)),
             // esta linha é só de quem joga
             #[cfg(feature = "jogador")]

@@ -3,7 +3,7 @@
 
 use centelha_grid::Dir;
 use centelha_grid::board::view::{Audience, seen};
-use centelha_grid::board::{Intent, Owner};
+use centelha_grid::board::{Intent, Owner, window_ahead};
 use centelha_grid::map::DoorState;
 
 use super::{
@@ -69,6 +69,12 @@ impl Table {
             let plain = door_intent(Some(who.1), wall, Some(open), false);
             for i in door_uses((board, map), ground, who, wall, Some(plain)) {
                 lines.extend(door_text(&i).map(|t| self.menu_line(t, i.clone(), None)));
+            }
+            if let Some((i, from)) = crate::window::pass((board, map), ground, who, wall) {
+                let ahead = window_ahead(board, map, (who.1, from), wall);
+                let told = (self.tell(&i, None), self.preview(&i).err());
+                let line = crate::window::line(board, wall, i, ahead, told);
+                lines.extend(line);
             }
         }
         let now = if open { "Fechar agora" } else { "Abrir agora" };
@@ -217,7 +223,8 @@ mod tests {
             door(Some(1), 4),
             [
                 "Janela fechada",
-                "Abrir x A peça não alcança a janela",
+                "Ir até lá e abrir | 2 Ticks ao chegar",
+                "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada",
                 "*Abrir agora"
             ]
         );

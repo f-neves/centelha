@@ -30,9 +30,11 @@
 use std::collections::BTreeSet;
 
 use super::intent::validate_with;
-use super::view::{Audience, Seen, View, seen_now};
+use super::view::{Audience, Seen, View, seen_now, sees_floor};
+use super::window::{Landing, landing_point};
 use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch};
 use crate::clock::{ById, Clock, Pace, PieceClock};
+use crate::geometry::Point;
 use crate::map::{Map, OpeningKind};
 use crate::tick::Order;
 
@@ -113,8 +115,25 @@ pub fn stretch(view: &View, players: &Map, piece: u32, order: &Order) -> Option<
     super::stretch(&board_of(view, players), players, piece, order)
 }
 
+/// O [`super::window_ahead`] para quem joga: o chão do outro lado só entra se o grupo vê agora o ponto a que a peça chega. Senão
+/// é [`Landing::Unseen`], seja como for o chão de lá, que o mapa dos jogadores traz inteiro.
+pub fn window_ahead(
+    view: &View,
+    players: &Map,
+    who: (u32, Point),
+    wall: usize,
+) -> Result<Landing, Refusal> {
+    let board = board_of(view, players);
+    let far = landing_point(&board, players, who, wall)?;
+    if sees_floor(&board, players, Audience::Players, far) {
+        super::window_ahead(&board, players, who, wall)
+    } else {
+        Ok(Landing::Unseen)
+    }
+}
+
 /// As portas que o grupo vê agora, nos números dos muros do mapa dos jogadores, para a tela destacar. A janela não
-/// entra: não se abre. A secreta escondida é muro nesse mapa, e não aparece.
+/// entra. A secreta escondida é muro nesse mapa, e não aparece.
 pub fn doors_in_sight(view: &View, players: &Map) -> BTreeSet<usize> {
     let seen = seen_now(&board_of(view, players), players, Audience::Players).doors;
     let doors = players.openings().iter();

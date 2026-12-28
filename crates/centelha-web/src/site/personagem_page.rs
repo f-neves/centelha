@@ -83,6 +83,8 @@ pub fn CharacterPage(
     accounts: bool,
     data: Vec<(&'static str, String)>,
     techniques: String,
+    strain: centelha_data::StrainRules,
+    craft: centelha_data::craft::CraftData,
 ) -> impl IntoView {
     let script = mount_script(&base);
     view! {
@@ -145,7 +147,7 @@ pub fn CharacterPage(
             <div id="revisao-box" class="aviso revisao" hidden></div>
 
             <div id="ficha-wrap" hidden>
-                <SheetSkeleton base=base.clone() data techniques saved=true>
+                <SheetSkeleton base=base.clone() data techniques strain craft=craft.clone() saved=true>
                     <div class="ftab" data-ftab="historia">
                         <section class="bloco">
                             <h2 class="barh">"Descrição, História, Background & Anotações"</h2>

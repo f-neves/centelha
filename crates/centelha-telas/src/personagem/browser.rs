@@ -4,7 +4,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use centelha_supabase::{FichaApi, FilesApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi};
+use centelha_supabase::{
+    FichaApi, FilesApi, FlowButton, SAVED_LABEL, SAVED_LABEL_MS, SaveApi, StrainApi,
+};
+use serde_json::Value;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::spawn_local;
@@ -16,10 +19,11 @@ use web_sys::{
 use crate::dom::{Debounce, listen, ms};
 use crate::ui_dialog::{self, Dialog, Field};
 
+use super::strain::{self, StrainPage};
 use super::{
     Editing, Page, Question, SHEET_BUDGET, SHEET_CHANGED, SHEET_DEBOUNCE_MS, SHEET_EDIT,
-    SHEET_EVENT, TEXT_DEBOUNCE_MS, TEXT_FIELDS, ids, load, run_action, save_sheet, save_text,
-    save_xp, text_field,
+    SHEET_EVENT, SHEET_LIMITS, TEXT_DEBOUNCE_MS, TEXT_FIELDS, ids, load, run_action, save_sheet,
+    save_text, save_xp, text_field,
 };
 
 struct DomPage {
@@ -127,7 +131,7 @@ impl Page for DomPage {
         nav.set_inner_html(html);
     }
 
-    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool) {
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool, limits: Option<&Value>) {
         let script = match self.el(ids::SHEET_DATA) {
             Some(e) => e,
             None => {
@@ -157,6 +161,14 @@ impl Page for DomPage {
             let _ = script.set_attribute(SHEET_EDIT, "");
         } else {
             let _ = script.remove_attribute(SHEET_EDIT);
+        }
+        match limits {
+            Some(v) => {
+                let _ = script.set_attribute(SHEET_LIMITS, &v.to_string());
+            }
+            None => {
+                let _ = script.remove_attribute(SHEET_LIMITS);
+            }
         }
         // pelo `textContent`: o texto nunca é lido como HTML, nem com um "</script>" dentro
         script.set_text_content(Some(json));
@@ -282,10 +294,76 @@ impl Page for DomPage {
     }
 }
 
+impl DomPage {
+    fn strain_radio(&self, selector: &str) -> Option<HtmlInputElement> {
+        self.el(strain::BOX_ID)?
+            .query_selector(selector)
+            .ok()??
+            .dyn_into()
+            .ok()
+    }
+}
+
+impl StrainPage for DomPage {
+    fn show(&self, degree: u32, editable: bool) {
+        if let Some(r) = self.strain_radio(&format!("input[value=\"{degree}\"]")) {
+            r.set_checked(true);
+        }
+        if let Some(e) = self.el(strain::BOX_ID) {
+            let _ = e.toggle_attribute_with_force("disabled", !editable);
+        }
+        self.hidden(strain::BOX_ID, false);
+    }
+
+    fn chosen(&self) -> u32 {
+        self.strain_radio("input:checked")
+            .and_then(|r| r.value().parse().ok())
+            .unwrap_or_default()
+    }
+
+    fn error(&self, text: &str) {
+        Page::error(self, text);
+    }
+
+    fn replace(&self, url: &str) {
+        Page::replace(self, url);
+    }
+
+    fn here(&self) -> String {
+        Page::here(self)
+    }
+}
+
+/// A caixa do Desgaste: abre ao lado, sem segurar o resto, e grava cada escolha.
+async fn strain_box<A: StrainApi + 'static>(
+    page: Rc<DomPage>,
+    api: Rc<A>,
+    base: String,
+    id: String,
+    editable: bool,
+) {
+    let Some(marker) = strain::open(&*page, &*api, &id, editable).await else {
+        return;
+    };
+    let Some(el) = page.el(strain::BOX_ID) else {
+        return;
+    };
+    let (marker, base) = (Rc::new(marker), Rc::<str>::from(base));
+    listen(&el, "change", move |_| {
+        let (p, a, b, m) = (
+            Rc::clone(&page),
+            Rc::clone(&api),
+            Rc::clone(&base),
+            Rc::clone(&marker),
+        );
+        spawn_local(async move { strain::changed(&*p, &*a, &b, &m).await });
+    });
+}
+
 /// Monta a tela no documento: pede a ficha, escreve o que veio, liga os botões do fluxo e o XP do mestre e, para
 /// quem pode editar, o salvar dos textos e da ficha. O retrato e os arquivos ([`super::files`]) abrem ao lado, sem
 /// segurar o resto.
-pub async fn montar<A: FichaApi + SaveApi + FilesApi + 'static>(
+pub async fn montar<A: FichaApi + SaveApi + FilesApi + StrainApi + 'static>(
     doc: &Document,
     base: &str,
     api: A,
@@ -346,6 +424,13 @@ pub async fn montar<A: FichaApi + SaveApi + FilesApi + 'static>(
             async move { super::files::browser::montar(&doc, &base, api, character).await },
         );
     }
+    spawn_local(strain_box(
+        Rc::clone(&page),
+        Rc::clone(&api),
+        base.to_owned(),
+        shown.id.clone(),
+        shown.files.owner || shown.is_game_master,
+    ));
     let base: Rc<str> = Rc::from(base);
     let id: Rc<str> = Rc::from(shown.id.as_str());
     // os botões que a página acabou de pôr, na ordem de `shown.buttons`

@@ -140,6 +140,13 @@ impl Player {
                     self.send(Some(intent));
                 }
             }
+            Does::Sure(intent, warning) => {
+                let (menu, what) = crate::window::sure(intent, warning);
+                if let Some(m) = &mut self.menu {
+                    m.ask(&menu, what);
+                }
+            }
+            Does::Stay => {}
             Does::Choose(id) => {
                 self.stage.scene.selected = self.stage.index_of(id);
                 self.tell_how();

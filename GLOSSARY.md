@@ -84,6 +84,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | abertura (porta ou janela, no Grid) | `Opening` (`OpeningKind::Door`, `Window`) | | `mapa.json` versão 4: um muro com `tipo`, `estado`, `secreta` e `quem_abre` (CB12) |
 | porta | `Door` / `"tipo": "porta"` | | fechada barra o caminho e tapa a visão; aberta não barra nada |
 | janela | `Window` / `"tipo": "janela"` | | barra o caminho e deixa passar a visão, aberta ou fechada |
+| passar pela janela | `DoorUse::Pass`, `DoorAction::Pass` / `"passar"` | | 2 Ticks, só com ela aberta; o que houve com cada peça é o `Through` (`"janelas"` do `tick`, só do Mestre) |
 | porta secreta | `Opening::secret` / `"secreta"` | | começa fechada; na versão dos jogadores (`Map::for_players`) chega como muro comum |
 | estado da porta (aberta, fechada) | `DoorState` (`Open`, `Closed`) / `"estado"` | | o inicial vem do mapa, os da partida vêm da mesa |
 | quem abre (o Mestre, todos) | `Opener` (`Master`, `Everyone`) / `"quem_abre"` | | `"mestre"` ou `"todos"` |
@@ -752,7 +753,10 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | reivindicar (a ficha pela vaga) | `claim` (`claim_sheet`) | liberar (devolver a ficha para vaga) | `release` (`release_sheet`) |
 | criar vaga, gerar código novo da vaga | `create_slot`, `regenerate_slot_code` (aqui `slot` é a vaga do banco, não a mão da ficha) | atribuir ficha | `assign_sheet` |
 | gravar lances, XP inicial, revelar | `set_record_strikes`, `set_starting_xp`, `set_reveal` | papel do membro, tirar membro | `set_member_role` (`MemberRole::as_str`), `remove_member` |
-| apagar ficha | `delete_character` | | |
+| apagar ficha | `delete_character` | limites da criação (postos pelo Mestre) | `creation_limits` (banco e tela), `MasterLimits` (motor) |
+| intervalo do cortejo | `courtship` | Aterrissar (o teste somado, na ficha) | `LandingRoll` |
+| peça do ofício (as tabelas do capítulo) | `CraftPiece`, `CraftRow` | Requisito / Dificuldade / Acúmulo (da peça) | `requirement` / `difficulty` / `work` |
+| Montagem / Piso (da peça) | `setup` / `minimum` | grau (de qualidade) | `Grade`, `grade` |
 
 ## Ficha, fatia 6 (acréscimo de 06/12, tarefa 028)
 

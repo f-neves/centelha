@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"mestre","intencao":{"v":1,"tipo":"fechar_tick"},"resposta":{"eventos":[{"v":1,"seq":17,"tipo":"tick","tick":4,"posicoes":[],"recusas":[],"saltos":[],"portas":[[4,"fechada",false]],"barulho":[[4,1]]}],"hash":"1bdfcb0775319d0a","instantaneo":"Q0dCA5e5vTouVXXrEQUAAQEAAAIAAAAAAAEBAAMBAQACAQAEAQABAaYIpA0yAgABAArIAdQCAAEH9AOwCYgOARgGBAgGAAAA"}}

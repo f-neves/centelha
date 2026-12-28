@@ -72,6 +72,8 @@ pub(super) struct MenuBox {
     canvas: HtmlCanvasElement,
     does: Vec<Option<Does>>,
     opened: Opened,
+    /// O último toque dentro dela.
+    pressed: Opened,
     /// Onde ela abriu por último, na janela.
     pub(super) spot: (f64, f64),
     /// A mesa mudou com a caixa aberta: os preços e as recusas são os de antes.
@@ -99,12 +101,14 @@ impl MenuBox {
         el.set_hidden(true);
         canvas.closest(".grid-jogo").ok()??.append_child(&el).ok()?;
         let opened = Opened::default();
-        wire(&doc, &el, &opened, act);
+        let pressed = Opened::default();
+        wire(&doc, &el, (&opened, &pressed), act);
         Some(Self {
             el,
             canvas: canvas.clone(),
             does: Vec::new(),
             opened,
+            pressed,
             spot: (0.0, 0.0),
             stale: false,
         })
@@ -141,6 +145,15 @@ impl MenuBox {
             step(&self.el, Step::First);
         } else {
             let _ = self.el.focus_with_options(&stay_still());
+        }
+    }
+
+    /// Pergunta, no mesmo lugar, antes do que a linha escolhida faz. O foco vai à primeira linha, que não gasta nada, e o segundo
+    /// toque rápido na linha de antes não escolhe a que nasceu ali.
+    pub(super) fn ask(&mut self, menu: &Menu, what: &str) {
+        self.show(menu, what, self.spot, true);
+        if let (Some(now), Some(last)) = (self.opened.get(), self.pressed.get()) {
+            self.opened.set(Some(Tap { at: last.at, ..now }));
         }
     }
 
@@ -310,10 +323,11 @@ fn row_of(target: Option<web_sys::EventTarget>) -> Option<usize> {
     row.get_attribute(ROW)?.parse().ok()
 }
 
-fn wire(doc: &Document, el: &HtmlElement, opened: &Opened, act: fn(Act)) {
-    let (of, first) = (el.clone(), Rc::clone(opened));
+fn wire(doc: &Document, el: &HtmlElement, (opened, pressed): (&Opened, &Opened), act: fn(Act)) {
+    let (of, first, last) = (el.clone(), Rc::clone(opened), Rc::clone(pressed));
     listen(el.as_ref(), "pointerdown", true, move |e: PointerEvent| {
         let again = first.get().is_some_and(|t| Tap::of(&e).repeats(t));
+        last.set(Some(Tap::of(&e)));
         let _ = of.toggle_attribute_with_force(PRESSED, !again);
     });
     let of = el.clone();

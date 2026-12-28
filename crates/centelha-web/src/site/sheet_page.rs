@@ -15,6 +15,9 @@ use std::path::Path;
 
 use leptos::prelude::*;
 
+use centelha_data::StrainRules;
+use centelha_data::craft::{CraftCircumstance, CraftData};
+
 use super::SiteError;
 use super::nav;
 use super::refs::{IslandPiece, IslandText};
@@ -26,7 +29,7 @@ use leptos::serde_json::Value as Json;
 
 /// Os catálogos que a ilha lê: o `id` do `<script>` e o arquivo de
 /// `content/data/`.
-pub const DATA_FILES: [(&str, &str); 14] = [
+pub const DATA_FILES: [(&str, &str); 15] = [
     ("ficha-regras", "regras.json"),
     ("ficha-racas", "racas.json"),
     ("ficha-armas", "armas.json"),
@@ -42,6 +45,7 @@ pub const DATA_FILES: [(&str, &str); 14] = [
     ("ficha-tecnicas", "tecnicas.json"),
     ("ficha-artes", "artes.json"),
     ("ficha-efeitos", "efeitos.json"),
+    ("ficha-oficio", "oficio.json"),
 ];
 
 /// O texto de cada catálogo, pronto para ir dentro de um `<script>` (`</`
@@ -407,16 +411,83 @@ fn section_title(sec: &'static str, id: &'static str, children: impl IntoView) -
     }
 }
 
+/// O marcador do Desgaste (G024), com o teto e os dados de `acoes.desgaste`. Em `personagem/` (`hidden`) nasce
+/// escondido, até o pacote da conta ler o degrau. Só marca: nenhuma jogada da ficha muda.
+fn strain_box(rules: StrainRules, hidden: bool) -> impl IntoView {
+    let degrees = (0..=rules.cap)
+        .map(|n| {
+            view! { <label><input type="radio" name="desgaste" value=n.to_string() checked={n == 0} autocomplete="off"/>{n.to_string()}</label> }
+        })
+        .collect_view();
+    let text = format!(
+        "−{}d6 por degrau em todas as jogadas, menos a Iniciativa.",
+        rules.dice_per_step
+    );
+    view! {
+        <fieldset class="panel desgaste no-gloss" id="desgaste" data-pagefind-ignore="" hidden=hidden>
+            <legend>"Desgaste"</legend>
+            {degrees}
+            <p class="muted">{text}</p>
+        </fieldset>
+    }
+}
+
+/// O bloco "Peças do ofício": as escolhas, com os nomes do `oficio.json`. Nasce escondido; a ilha o mostra a quem tem
+/// algum ofício e escreve as peças. Nenhuma escolha vai para a ficha.
+fn craft_box(d: &CraftData) -> AnyView {
+    let option = |value: String, on: bool, text: String| {
+        view! { <option value=value selected=on>{text}</option> }
+    };
+    let grades = d
+        .grades
+        .iter()
+        .map(|g| option(g.step.to_string(), g.step == 0, g.name.clone()))
+        .collect_view();
+    let circumstances = |list: &[CraftCircumstance]| {
+        list.iter()
+            .map(|c| {
+                let sign = if c.difficulty < 0.0 { '−' } else { '+' };
+                option(
+                    c.difficulty.to_string(),
+                    c.difficulty == 0.0,
+                    format!("{} ({sign}{})", c.name, c.difficulty.abs()),
+                )
+            })
+            .collect_view()
+    };
+    view! {
+        <details class="queda" id="oficio" data-pagefind-ignore="" hidden="">
+            <summary>"Peças do ofício"</summary>
+            <div class="oficio-escolhas" id="oficio-escolhas">
+                <label>"Atributo " <select id="oficio-atributo" autocomplete="off"><option value="destreza" selected="">"Destreza (trabalho de mão)"</option><option value="inteligencia">"Inteligência (projeto e cálculo)"</option></select></label>
+                <label>"Qualidade " <select id="oficio-grau" autocomplete="off">{grades}</select></label>
+                <label>"Unidades " <input type="number" id="oficio-unidades" min="1" max="99" value="1" autocomplete="off"/></label>
+                <label>"Oficina " <select id="oficio-oficina" autocomplete="off">{circumstances(&d.workshop)}</select></label>
+                <label>"Material " <select id="oficio-material" autocomplete="off">{circumstances(&d.material)}</select></label>
+            </div>
+            <div id="oficio-corpo"></div>
+            <details id="oficio-fora" hidden="">
+                <summary>"Fora do alcance"</summary>
+                <ul></ul>
+            </details>
+            <p class="muted">"Tempo de quem trabalha sozinho. O material precisa alcançar a qualidade pretendida."</p>
+        </details>
+    }
+    .into_any()
+}
+
 /// `ficha/`.
 #[component]
 pub fn SheetPage(
     base: String,
     data: Vec<(&'static str, String)>,
     techniques: String,
+    strain: StrainRules,
+    craft: CraftData,
 ) -> impl IntoView {
     view! {
         <h1>"Ficha de Personagem"</h1>
-        <SheetSkeleton base data techniques/>
+        <SheetSkeleton base data techniques strain craft/>
     }
 }
 
@@ -436,6 +507,8 @@ pub fn SheetSkeleton(
     base: String,
     data: Vec<(&'static str, String)>,
     techniques: String,
+    strain: StrainRules,
+    craft: CraftData,
     #[prop(optional)] saved: bool,
     #[prop(optional)] children: Option<Children>,
 ) -> impl IntoView {
@@ -513,7 +586,16 @@ pub fn SheetSkeleton(
                         "Derivados " <small>"(calculados)"</small>
                         <button class="deriv-toggle" id="deriv-toggle" type="button">"Expandir"</button>
                     </h2>
+                    {strain_box(strain, saved)}
                     <div class="panel no-gloss" id="derived"></div>
+                    <div class="panel no-gloss">
+                        <div class="derv" id="cortejo"></div>
+                        <details class="queda">
+                            <summary>"Queda"</summary>
+                            <div id="queda-corpo"></div>
+                        </details>
+                        {craft_box(&craft)}
+                    </div>
                 </div>
             </div>
         </div>
