@@ -20,6 +20,7 @@ export interface Cola {
   numero: Motor["numero"];
   peca_do_numero: Motor["peca_do_numero"];
   mapa_jogadores: Motor["mapa_jogadores"];
+  mapa_jogadores_sem_chao: Motor["mapa_jogadores_sem_chao"];
 }
 
 /** Instancia o WebAssembly uma vez e devolve as chamadas. */
@@ -38,6 +39,7 @@ export function carregarMotor(cola: Cola, bytes: BufferSource): Motor {
     numero: cola.numero,
     peca_do_numero: cola.peca_do_numero,
     mapa_jogadores: cola.mapa_jogadores,
+    mapa_jogadores_sem_chao: cola.mapa_jogadores_sem_chao,
   };
 }
 
