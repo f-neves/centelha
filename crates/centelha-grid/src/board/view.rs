@@ -393,6 +393,8 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         .map(|p| p.doors.iter().map(Some).collect())
         .unwrap_or_default();
     let mut doors = Vec::new();
+    // as abertas que alguém do grupo vê agora
+    let mut open = Vec::new();
     for o in players.openings() {
         let wall = o.wall();
         let Some(w) = players.walls().get(wall) else {
@@ -405,10 +407,12 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             .find(|d| d.is_some_and(|d| d.ends == ends))
             .and_then(Option::take);
         let state = if sees_gap_middle(&players, &states, &party, wall) {
-            states
-                .iter()
-                .find(|&&(i, _)| i == wall)
-                .map_or(o.initial(), |&(_, s)| s)
+            let now = states.iter().find(|&&(i, _)| i == wall);
+            let now = now.map_or(o.initial(), |&(_, s)| s);
+            if now == DoorState::Open {
+                open.push(wall);
+            }
+            now
         } else {
             before.map_or(o.initial(), |d| d.state)
         };
@@ -421,6 +425,8 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
     };
     let floor = before.map(|mut floor| {
         let (eyes, others) = floor_eyes(board, &ground, &pieces, previous);
+        let shown = shown_open(&players, &eyes, open);
+        let sight = players.sight_with(&shown);
         let glance = Glance {
             players: &players,
             ground: &ground,
@@ -441,6 +447,36 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         doors,
         marks,
         floor,
+    }
+}
+
+/// As aberturas como a visão do chão as conta: aberta é só a porta aberta que um dos olhos `eyes` vê agora pelo meio do vão
+/// ([`sees_gap_middle`]), com as outras contadas do mesmo jeito; toda outra é fechada. `open` são as candidatas, as abertas
+/// que o grupo vê.
+///
+/// O estado delas está sempre na vista de agora. Assim o chão atrás de uma porta só chega com ela aberta na vista, e a porta
+/// que se abriu ou se fechou sem ninguém ver não muda o que se aprende.
+fn shown_open(players: &Map, eyes: &[FloorEye], mut open: Vec<usize>) -> Vec<(usize, DoorState)> {
+    let eyes: Vec<Viewer> = eyes.iter().map(|e| e.viewer).collect();
+    let openings = players.openings().iter();
+    let mut states: Vec<(usize, DoorState)> =
+        openings.map(|o| (o.wall(), DoorState::Closed)).collect();
+    // uma porta aberta à vista pode deixar ver outra: repete até nenhuma entrar
+    loop {
+        let before = open.len();
+        open.retain(|&wall| {
+            let seen = sees_gap_middle(players, &states, &eyes, wall);
+            if seen {
+                states
+                    .iter_mut()
+                    .filter(|s| s.0 == wall)
+                    .for_each(|s| s.1 = DoorState::Open);
+            }
+            !seen
+        });
+        if open.len() == before {
+            return states;
+        }
     }
 }
 
