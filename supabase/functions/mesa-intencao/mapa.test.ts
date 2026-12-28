@@ -343,6 +343,8 @@ Deno.test("a primeira vista não depende da chave, e o texto do mapa sai sem ree
   const e = (x: object) => ({ v: 1, seq: 1, ...x }) as Evento;
   assert(mexeNoMapa([e({ tipo: "movida" }), e({ tipo: "porta", revelou: true })]));
   assert(mexeNoMapa([e({ tipo: "desfeito", evento: 1 })]) && mexeNoMapa([e({ tipo: "restaurado", evento: 1 })]));
+  // a secreta que o Mestre quebra à vista do grupo
+  assert(mexeNoMapa([e({ tipo: "porta_ajustada", revelou: true })]) && !mexeNoMapa([e({ tipo: "porta_ajustada", revelou: false })]));
   // a secreta que se revela no fechamento do Tick
   const tick = (portas: unknown) => mexeNoMapa([e({ tipo: "tick", portas })]);
   assert(tick([[1, "fechada", false], [2, "aberta", true]]));

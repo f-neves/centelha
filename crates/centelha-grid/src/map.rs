@@ -1,4 +1,4 @@
-//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 a 4.
+//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 a 5.
 //!
 //! O formato, tudo em centímetros inteiros, com a origem no canto do mapa:
 //!
@@ -41,8 +41,13 @@
 //! nunca é secreta. O mapa sai em duas versões: `Map::for_players` e `Map::players_json` dão a dos jogadores,
 //! em que a porta secreta é um muro comum.
 //!
+//! A **versão 5** (28/12/2026) acrescenta o feitio da abertura, todo opcional: `"material"` (`leve`, `tabuas`,
+//! `reforcada`, `carvalho`, `metal` ou `vidro`), `"absorcao"` e `"vida"` próprias, as duas juntas, `"trancada": bool`,
+//! só na fechada, e `"chave": bool`. Sem eles, a porta é de tábuas e a janela de vidro, destrancadas e sem chave. É do
+//! Mestre: a versão dos jogadores não traz nenhum e não passa da 4.
+//!
 //! A leitura é estrita: campo desconhecido, campo faltando, campo repetido, tipo errado, número com fração ou
-//! expoente, número fora da faixa, versão fora de 1 a 4, texto vazio, muro ou beira de comprimento zero e
+//! expoente, número fora da faixa, versão fora de 1 a 5, texto vazio, muro ou beira de comprimento zero e
 //! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. Os tetos, para nenhum mapa aceito
 //! custar memória ou tempo demais: 4 MiB de texto, 16 níveis de aninhamento, 16 chaves por objeto, 1.024
 //! vértices por região, 100 mil muros mais beiras, e os muros que tapam cobrindo até `sight::MAX_CELL_IDS`
@@ -56,7 +61,9 @@ mod write;
 
 use std::fmt;
 
-pub use opening::{DoorState, Opener, Opening, OpeningKind};
+pub use opening::{
+    DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
+};
 pub use parts::{OpeningPart, Parts, RegionPart, WallPart};
 
 use crate::GridError;
@@ -88,7 +95,7 @@ pub const MAX_SEGMENTS: usize = 100_000;
 pub const MAX_OPENINGS: usize = 200;
 
 /// A versão mais nova do formato. A 1 continua sendo lida.
-pub const VERSION: i64 = 4;
+pub const VERSION: i64 = 5;
 
 /// O que está errado no `mapa.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,7 +121,7 @@ pub enum MapError {
     MissingField(&'static str),
     /// O valor não é do tipo que o campo pede.
     WrongType,
-    /// `version` fora de 1 a 4.
+    /// `version` fora de 1 a 5.
     Version,
     /// Número fora da faixa do campo (ou fora do `i32`), ponto fora do mapa, lista grande demais, ou muros que
     /// tapam cobrindo células demais da grade da visão.
@@ -404,10 +411,20 @@ fn hiding(walls: &[Wall], hides: &[bool]) -> Vec<Wall> {
 fn opening(g: &Fields<'_>, wall: usize) -> Result<Option<Opening>, MapError> {
     let has = |k: &str| g.0.iter().any(|(key, _)| key == k);
     if !has("tipo") {
-        // sem `tipo`, nenhum campo de abertura (a versão 4 é a única que os deixa passar da lista de chaves)
-        return match ["estado", "secreta", "quem_abre"]
-            .into_iter()
-            .find(|k| has(k))
+        // sem `tipo`, nenhum campo de abertura (só da versão 4 em diante eles
+        // passam da lista de chaves)
+        return match [
+            "estado",
+            "secreta",
+            "quem_abre",
+            "material",
+            "absorcao",
+            "vida",
+            "trancada",
+            "chave",
+        ]
+        .into_iter()
+        .find(|k| has(k))
         {
             Some(key) => Err(MapError::OpeningField(key)),
             None => Ok(None),
@@ -438,7 +455,39 @@ fn opening(g: &Fields<'_>, wall: usize) -> Result<Option<Opening>, MapError> {
         initial,
         secret,
         opener,
+        make: make(g, kind, initial)?,
     }))
+}
+
+/// O feitio da abertura (versão 5): o que falta é o de costume.
+fn make(g: &Fields<'_>, kind: OpeningKind, initial: DoorState) -> Result<DoorMake, MapError> {
+    let has = |k: &str| g.0.iter().any(|(key, _)| key == k);
+    let mut make = DoorMake::usual(kind);
+    if has("material") {
+        let i = g.word("material", &Material::WORDS)?;
+        make.material = Material::from_index(i).ok_or(MapError::BadValue("material"))?;
+    }
+    if has("absorcao") || has("vida") {
+        let max = i32::try_from(DOOR_NUMBER_MAX).unwrap_or(i32::MAX);
+        let number = |key, lo| {
+            let n = g.int(key, lo, max)?;
+            u32::try_from(n).map_err(|_| MapError::OutOfRange)
+        };
+        make.own = Some(Toughness {
+            absorption: number("absorcao", 0)?,
+            life: number("vida", 1)?,
+        });
+    }
+    if has("trancada") {
+        make.locked = g.flag("trancada")?;
+    }
+    if has("chave") {
+        make.key = g.flag("chave")?;
+    }
+    if make.locked && initial == DoorState::Open {
+        return Err(MapError::OpeningField("trancada"));
+    }
+    Ok(make)
 }
 
 /// Um muro ou beira: os campos conferidos e as duas pontas, que não podem coincidir.
@@ -577,8 +626,25 @@ impl Map {
             return Err(MapError::OutOfRange);
         }
         let (mut walls, mut hides, mut openings) = (Vec::new(), Vec::new(), Vec::new());
-        // a base e o topo do muro só existem na versão 3, e as aberturas na 4
+        // a base e o topo do muro só existem na versão 3, as aberturas na 4, e o feitio delas na 5
         let wall_keys: &[&str] = match version {
+            5 => &[
+                "de",
+                "ate",
+                "espessura",
+                "tapa",
+                "base",
+                "topo",
+                "tipo",
+                "estado",
+                "secreta",
+                "quem_abre",
+                "material",
+                "absorcao",
+                "vida",
+                "trancada",
+                "chave",
+            ],
             4 => &[
                 "de",
                 "ate",
@@ -657,7 +723,7 @@ impl Map {
         })
     }
 
-    /// A versão do arquivo lido (de 1 a 4).
+    /// A versão do arquivo lido (de 1 a 5).
     pub fn version(&self) -> i64 {
         self.version
     }

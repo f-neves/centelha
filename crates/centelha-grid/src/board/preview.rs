@@ -13,6 +13,8 @@
 //!   fechada, a prévia corta a rota no contato com ela, mesmo que no servidor esteja aberta e a rota passe; se o mapa
 //!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
 //!   vem no número do mapa dos jogadores);
+//! - a porta trancada não vem dita na vista: a prévia a abre, e o servidor recusa fora da luta, ou deixa a peça gastar o
+//!   tempo sem a abrir, na luta;
 //! - a peça do jogador que o Mestre pôs no vão de uma secreta aberta e não revelada está, no mapa dos jogadores, sobre um
 //!   muro comum: a prévia recusa a rota, e o servidor a deixa sair;
 //! - o aliado escondido, olho do grupo que não está na vista, não conta para as portas vistas agora;
@@ -85,7 +87,8 @@ pub fn board_of(view: &View, players: &Map) -> Board {
         b.allies.insert(q.piece, q.own.is_some());
     }
     for d in &view.doors {
-        b.doors.set(d.wall, d.state, false);
+        b.doors.set(players, d.wall, d.state, false);
+        b.doors.wear(players, d.wall, d.wear);
     }
     b
 }

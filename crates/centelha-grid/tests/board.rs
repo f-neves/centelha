@@ -608,10 +608,13 @@ fn zz(v: i64) -> Vec<u8> {
     leb(u64::from_ne_bytes(((v << 1) ^ (v >> 63)).to_ne_bytes()))
 }
 
+/// A versão do combate sem porta fora de como o mapa a fez.
+const PLAIN: u8 = 3;
+
 /// O cabeçalho: a marca, a versão, o mapa e o `seq` 0.
 fn head() -> Vec<u8> {
     let mut out = b"CGB".to_vec();
-    out.push(VERSION);
+    out.push(PLAIN);
     out.extend_from_slice(&[0; 8]);
     out.push(0);
     out
@@ -683,6 +686,8 @@ fn the_broken_files() {
         (b"CG".to_vec(), BoardError::Magic),
         (edit(0, b'X'), BoardError::Magic),
         (edit(3, VERSION + 1), BoardError::Version(VERSION + 1)),
+        // a nova sem a parte dela
+        (edit(3, VERSION), BoardError::Truncated),
         // sem a contagem dos aliados, ou também sem a das escondidas e a das ordens, acaba no meio; sem mais um
         // byte, a peça já não cabe na contagem; cortado antes da contagem do relógio, acaba no meio
         (plain[..plain.len() - 1].to_vec(), BoardError::Truncated),

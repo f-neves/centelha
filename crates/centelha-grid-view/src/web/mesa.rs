@@ -1003,7 +1003,12 @@ impl Mesa {
                         self.lines.push(Line::new(text, LineKind::Notice));
                     }
                     // a porta que o próprio clique abriu ou fechou já estava destacada sob o ponteiro
-                    if hash.is_none() || !matches!(e.kind, EventKind::Door { .. }) {
+                    if hash.is_none()
+                        || !matches!(
+                            e.kind,
+                            EventKind::Door { .. } | EventKind::DoorAdjusted { .. }
+                        )
+                    {
                         doors.extend(self.table.doors_told(e.seq));
                     }
                     for (text, piece) in self.table.door_notices(&e.kind) {

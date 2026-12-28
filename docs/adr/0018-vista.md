@@ -92,7 +92,7 @@ Este ADR registra as escolhas da coordenação (itens 2, 6, 7, 8 e 9) e as respo
      - a `movida`, o `relogio` e a `ordem` de peça do grupo vão inteiros. A `ordem` com alvo só vai se o alvo é do grupo ou está na vista nova;
      - a `entrada` vai só com as peças do grupo, e sem nenhuma não vai;
      - o `tick` vai com o Tick, as recusas (só a da peça cuja ordem a vista de antes mostrava: a recusa diz que há uma ordem) e os saltos das peças do grupo, sem as `posicoes` (a diferença já as dá);
-     - não vão a `colocada`, a `retirada`, a `reposicionada` e a `virada`, que a diferença diz, nem a `porta`, porque o `muro` do evento é o número do Mestre e denunciaria a secreta;
+     - não vão a `colocada`, a `retirada`, a `reposicionada` e a `virada`, que a diferença diz, nem a `porta`, porque o `muro` do evento é o número do Mestre e denunciaria a secreta, nem a `porta_ajustada`, que além do muro traz a Absorção, a Vida, a tranca e a chave: do estrago, a vista só diz `danificada` ou `quebrada`, e só da porta que o grupo vê;
      - nada de peça fora do grupo. A peça vista de fora do grupo que anda sai como `mudou`, sem o caminho. O caminho visível dela, para a animação, é pergunta ao autor para depois.
    - **O que fica na vista** (decisão da coordenação de 20/12/2026): todo efeito duradouro de um evento narrado às peças do grupo está na vista. Assim o desfazer desse evento muda a vista e vai a vista inteira (item 8), sem entrada nova na chamada e sem o servidor saber o que foi narrado. Por isso a peça do grupo leva o `tempo` e a `ordem` (item 4).
 
