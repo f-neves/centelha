@@ -468,7 +468,7 @@ Deno.test("o chão visto soma menos de 100 ms à vista de um grupo de 12 que and
  * Um mapa de 100 m com 900 pisos de alturas diferentes. `forma`: aberto; cem salas, com um vão de 2 m em cada parede;
  * aberto com os pisos em rampa e em losango, que pedem uma conta mais cara do raio;
  * 900 pisos um dentro do outro, a 5 cm; ou um piso só em pente, com 400 lados
- * (ninguém desenha isso à mão, e é o único que passa dos 400 ms no CI).
+ * (os dois últimos ninguém desenha à mão).
  */
 type Forma = "aberto" | "cem salas" | "rampas e losangos" | "encaixados" | "pente";
 function mapaDePisos(forma: Forma): string {
@@ -511,8 +511,40 @@ function mapaDePisos(forma: Forma): string {
   return JSON.stringify({ version: 4, nome: "m", fonte: "Centelha", licenca: "x", largura: L, altura: L, regioes, beiras: [], muros });
 }
 
-/** O teto de uma vista com o chão visto num mapa grande, em ms. */
-const TETO_CHAO: [Forma, number][] = [["aberto", 400], ["cem salas", 400], ["rampas e losangos", 400], ["encaixados", 400], ["pente", 800]];
+/**
+ * O teto de uma vista com o chão visto num mapa grande, em ms. O dos "encaixados" subiu de 400 para 800 em 28/12/2026 (PR 636):
+ * é forma de estresse, e o mesmo motor deu 162 ms de mediana numa rodada do CI e 392 (459 no terceiro maior) numa máquina mais lenta.
+ * Com 800, segue abaixo de 1 s de CPU por instância.
+ */
+const TETO_CHAO: [Forma, number][] = [["aberto", 400], ["cem salas", 400], ["rampas e losangos", 400], ["encaixados", 800], ["pente", 800]];
+
+/**
+ * O tempo de duas contas que nunca mudam, para o log dizer se a máquina do CI estava lenta: uma só de número, e uma que salta por
+ * 16 MB de memória. É o melhor de três de cada uma, em ms. Não é prova: só vai ao lado da medida.
+ */
+const SALTOS = new Uint32Array(1 << 22);
+for (let i = 0; i < SALTOS.length; i++) SALTOS[i] = (Math.imul(i, 1664525) + 1013904223) & (SALTOS.length - 1);
+function referencia(): string {
+  const melhor = (conta: () => number) =>
+    Math.min(...[1, 2, 3].map(() => {
+      const inicio = performance.now();
+      const n = conta();
+      const ms = performance.now() - inicio;
+      assert(Number.isInteger(n));
+      return ms;
+    }));
+  const numero = melhor(() => {
+    let r = 1;
+    for (let i = 0; i < 20_000_000; i++) r = (Math.imul(r, 1103515245) + 12345) | 0;
+    return r;
+  });
+  const memoria = melhor(() => {
+    let at = 0;
+    for (let i = 0; i < 500_000; i++) at = SALTOS[at];
+    return at;
+  });
+  return `referência ${numero.toFixed(1)} e ${memoria.toFixed(1)} ms`;
+}
 
 for (const [forma, teto] of TETO_CHAO) {
   Deno.test(`o chão visto num mapa de 100 m cabe em ${teto} ms: ${forma}`, () => {
@@ -549,7 +581,7 @@ for (const [forma, teto] of TETO_CHAO) {
       tempos.push(ms);
     }
     tempos.sort((a, b) => a - b);
-    console.log(`custo do chão visto, 100 m, ${forma}: primeiro olhar ${primeiro.toFixed(0)} ms; 12 peças, mediana ${tempos[18].toFixed(0)}, terceiro maior ${tempos[33].toFixed(0)}, maior ${tempos[35].toFixed(0)}`);
+    console.log(`custo do chão visto, 100 m, ${forma}: primeiro olhar ${primeiro.toFixed(0)} ms; 12 peças, mediana ${tempos[18].toFixed(0)}, terceiro maior ${tempos[33].toFixed(0)}, maior ${tempos[35].toFixed(0)}; ${referencia()}`);
     assert(primeiro <= teto, `${primeiro.toFixed(0)} ms no primeiro olhar`);
     assert(tempos[33] <= teto, `${tempos[33].toFixed(0)} ms com 12 peças`);
   });

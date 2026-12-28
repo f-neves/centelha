@@ -161,3 +161,42 @@ export async function checkTrace({ page, kit, pre, piece, stops, other, wall, ca
   await kit.release(page);
   return `${route.length} pontos na jogada`;
 }
+
+/**
+ * A mesa que muda no meio do arrasto de um ponto, com o "Traçar caminho" ligado: o arrasto acaba, nada sai e a câmera não se
+ * mexe. `shakes`: `{ why, act, keeps }`, com o que muda a mesa e quantas jogadas de outro gesto isso conta em `sent()`. Os pontos
+ * ficam (`keeps`), ou somem com a peça escolhida que saiu do lugar. `stops`: dois lugares livres; `other`, para onde se arrasta.
+ */
+export async function checkPull({ page, kit, pre, piece, stops, other, sent, shakes, problem }) {
+  const { ev, state, frame, tap, mouse, point } = kit;
+  const at = async ([x, y]) => (await point(page, `tela(${x}, ${y})`)) ?? (problem(`o ponto (${x}, ${y}) está fora da tela`), { x: 2, y: 2 });
+  for (const { why, act, keeps } of shakes) {
+    await kit.settle(page);
+    if (!(await kit.choose(page, piece))) return;
+    await kit.press(page, pre === 'mesa' ? 'mesa-tracar' : 'tracar');
+    for (const p of stops) await tap(page, await at(p));
+    const set = (await state(page)).passagens;
+    if (set.length !== 2 || !set.every((p, i) => near(p, stops[i]))) problem(`${why}: os pontos de antes são ${q(set)}`);
+    const [from, to] = [await at(stops[1]), await at(other)];
+    await mouse(page, 'mousePressed', from, { buttons: 1 });
+    await mouse(page, 'mouseMoved', { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, { buttons: 1 });
+    await mouse(page, 'mouseMoved', to, { buttons: 1 });
+    await frame(page);
+    if (!(await state(page)).arrastando) problem(`${why}: o arrasto não começou`);
+    const n = (await sent()).length;
+    const own = (await act()) ?? 0;
+    await frame(page);
+    if ((await state(page)).arrastando) problem(`${why}: o arrasto não acabou`);
+    await mouse(page, 'mouseReleased', to);
+    await kit.settle(page);
+    await frame(page);
+    const s = await state(page);
+    if (q(s.passagens) !== q(keeps ? set : [])) problem(`${why}: os pontos ficaram ${q(s.passagens)}, e eram ${q(set)}`);
+    if (s.escolhida !== piece) problem(`${why}: a escolhida é ${s.escolhida}`);
+    const out = await sent();
+    if (out.length !== n + own) problem(`${why}: saiu ${q(out.slice(n))}`);
+    if (q(await at(other)) !== q(to)) problem(`${why}: a câmera se mexeu`);
+    await kit.release(page);
+    if (await ev(page, `document.getElementById(${q(`${pre}-tracar`)}).getAttribute('aria-pressed')`) === 'true') problem(`${why}: soltar a peça não desligou o Traçar caminho`);
+  }
+}
