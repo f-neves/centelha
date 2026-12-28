@@ -3,6 +3,7 @@
 //! cortar o gesto, a linha fica acesa, e a resposta vem depois, como no clique.
 
 use centelha_grid::board::Intent;
+use centelha_grid::board::preview::window_ahead;
 
 use super::{Aim, Seat};
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
@@ -38,7 +39,14 @@ impl Seat {
                 let state = (self.board(), self.map());
                 let uses = door_uses(state, ground, (at, me), wall, self.door(me, wall));
                 let line = |i: Intent| Some(ask(door_text(&i)?, i, None));
-                Menu::new(title, uses.into_iter().filter_map(line).collect())
+                let passing = crate::window::pass(state, ground, (at, me), wall);
+                let passing = passing.and_then(|(i, from)| {
+                    let ahead = window_ahead(&self.view, self.map(), (me, from), wall);
+                    let told = (self.tell(&i, None), self.preview(&i).err());
+                    crate::window::line(self.board(), wall, i, ahead, told)
+                });
+                let uses = uses.into_iter().filter_map(line);
+                Menu::new(title, uses.chain(passing).collect())
             }
             Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
@@ -171,7 +179,11 @@ mod tests {
         );
         assert_eq!(
             see(Some(1), Under::Wall(3)),
-            ["Janela fechada", "Abrir x A peça não alcança a janela"]
+            [
+                "Janela fechada",
+                "Abrir x A peça não alcança a janela",
+                "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada"
+            ]
         );
         let walk = [
             "Chão",
@@ -260,6 +272,11 @@ mod tests {
             for (what, m) in everything(&s, me) {
                 for l in m.into_iter().flat_map(|m| m.lines) {
                     let Does::Ask(i) = l.does else { continue };
+                    // de longe, a mesa ainda guardaria a ordem pela janela fechada, e a tela já diz que ela está assim
+                    let shut = l.refused.as_deref() == Some("Está fechada");
+                    if shut && matches!(i, Intent::Order { .. }) {
+                        continue;
+                    }
                     let said = asks(&i);
                     // a acesa passa, que nesta cena não há nada escondido
                     assert_eq!(said.is_none(), l.refused.is_none(), "{what} {i:?} {said:?}");
@@ -366,6 +383,208 @@ mod tests {
             prop_assert_eq!(everything(&a, 1), everything(&b, 1));
             let at = floor(p(target.0, target.1));
             prop_assert_eq!(menu(&a, Some(1), at), menu(&b, Some(1), at));
+        }
+    }
+
+    /// O mapa com a janela 4 aberta, o peitoril em `sill` e o chão do lado de lá em `z`.
+    fn beyond(sill: i32, z: i32) -> String {
+        let was = r#""tipo":"janela","estado":"fechada","#;
+        let m = map().replace(
+            was,
+            &format!(r#""tipo":"janela","estado":"aberta","base":{sill},"#),
+        );
+        let low = format!(
+            r#""regioes":[{{"tipo":"piso","altura":{z},"pontos":[[506,0],[1000,0],[1000,1000],[506,1000]]}},"#
+        );
+        // o último nível é o que vale
+        let m = m.replacen(r#""regioes":["#, r#""regioes":[@"#, 1);
+        let at = m.find("[@").unwrap();
+        let first = m[at + 2..].find("]]},").unwrap() + at + 6;
+        let low = low.trim_start_matches(r#""regioes":["#);
+        format!("{}[{}{low}{}", &m[..at], &m[at + 2..first], &m[first..])
+    }
+
+    /// A luta com a peça 1 em `at`, e a 3 em `foe`.
+    fn by_the_window(map: &str, at: Point, foe: Point) -> Table {
+        let mut t = fresh(map);
+        for (piece, to) in [(3, foe), (2, p(100, 100)), (1, at)] {
+            act(&mut t, &Intent::Reposition { piece, to });
+        }
+        t
+    }
+
+    fn window(t: &Table) -> Line {
+        let m = menu(&seat(t), Some(1), Under::Wall(3)).unwrap();
+        assert_eq!((m.title.as_str(), m.lines.len()), ("Janela aberta", 2));
+        assert_eq!(m.lines[0].text, "Fechar");
+        m.lines[1].clone()
+    }
+
+    const NEAR: (i32, i32) = (450, 850);
+    const FAR: (i32, i32) = (700, 200);
+
+    #[test]
+    fn passing_through_the_window() {
+        let (near, far) = (p(NEAR.0, NEAR.1), p(FAR.0, FAR.1));
+        // sem queda, um clique
+        let flat = by_the_window(&beyond(0, 0), near, far);
+        let l = window(&flat);
+        assert_eq!(
+            (l.text.as_str(), l.price.as_deref(), &l.refused),
+            ("Passar pela janela", Some("2 Ticks"), &None)
+        );
+        let Does::Ask(Intent::Order { piece: 1, order }) = l.does else {
+            panic!("{l:?}")
+        };
+        assert!(
+            matches!(&order, centelha_grid::tick::Order::Use { wall: 3, path, .. } if path.is_empty())
+        );
+        // de longe, vai até lá; e o que há lá é visto de onde a peça vai passar
+        let l = window(&by_the_window(&beyond(0, 0), p(300, 850), far));
+        assert_eq!(l.text, "Ir até lá e passar pela janela");
+        assert!(matches!(l.does, Does::Ask(_)));
+        // alta demais: apagada, também de longe
+        for at in [near, p(300, 850)] {
+            let l = window(&by_the_window(&beyond(120, 0), at, far));
+            assert_eq!(
+                l.refused.as_deref(),
+                Some("É alta demais: passar por ela é Escalar")
+            );
+        }
+        // a queda que um companheiro vê lá embaixo pede confirmação, com a altura
+        let mut low = by_the_window(&beyond(0, -250), near, far);
+        assert_eq!(asked(&low), crate::window::UNSEEN);
+        act(
+            &mut low,
+            &Intent::Reposition {
+                piece: 2,
+                to: p(800, 850),
+            },
+        );
+        assert_eq!(asked(&low), "Do outro lado há uma queda de 2,50 m.");
+        // a peça à vista no lugar de chegada barra, com a frase dela
+        let l = window(&by_the_window(&beyond(0, 0), near, p(560, 850)));
+        assert_eq!(l.refused.as_deref(), Some("O lugar tem muro ou peça"));
+        // fora da luta, de onde alcança, passa na hora; de longe, não
+        let calm = |at| {
+            let mut t = Table::open(&beyond(0, 0), Mode::Pgr, "[]").unwrap();
+            let like = fight(&map());
+            let body = centelha_grid::board::Piece {
+                pos: at,
+                ..*like.piece(1).unwrap()
+            };
+            act(&mut t, &Intent::Place { piece: 1, body });
+            window(&t)
+        };
+        let l = calm(near);
+        assert_eq!((l.price, l.refused), (None, None));
+        assert!(matches!(l.does, Does::Ask(Intent::Door { .. })));
+        assert_eq!(
+            calm(p(300, 850)).refused.as_deref(),
+            Some("A peça não alcança a janela")
+        );
+    }
+
+    /// O aviso da pergunta, que não abre em cima do que gasta e manda a mesma intenção.
+    fn asked(t: &Table) -> String {
+        let l = window(t);
+        assert_eq!((l.price.as_deref(), &l.refused), (Some("2 Ticks"), &None));
+        let Does::Sure(intent, warning) = l.does else {
+            panic!("{l:?}")
+        };
+        let (m, what) = crate::window::sure(intent.clone(), warning);
+        assert_eq!(what, "Passar pela janela");
+        assert_eq!(
+            (m.lines[0].does.clone(), &m.lines[0].price),
+            (Does::Stay, &None)
+        );
+        assert_eq!(m.lines[1].does, Does::Ask(intent));
+        assert_eq!(m.lines[1].price.as_deref(), Some("2 Ticks"));
+        m.title
+    }
+
+    /// De onde a peça 1 passaria, o grupo não vê o chão do outro lado.
+    fn blind(s: &Seat) -> bool {
+        use centelha_grid::board::Landing;
+        let (scene, ids) = s.scene(&[]);
+        let me = ids.iter().position(|&n| n == 1).unwrap();
+        let ground = (&crate::board::Board::new(&scene), &scene);
+        let (_, from) = crate::window::pass((s.board(), s.map()), ground, (me, 1), 3).unwrap();
+        let ahead = window_ahead(&s.view, s.map(), (1, from), 3);
+        !matches!(
+            ahead,
+            Ok(Landing::Level | Landing::Falls(_)) | Err(centelha_grid::board::Refusal::Climb(_))
+        )
+    }
+
+    /// De onde não se vê o chão de lá, a linha é a mesma com ele no nível, embaixo ou no alto demais para subir. A prévia, com o
+    /// mapa inteiro, sabe da subida, e fora da luta, da queda: a tela não o diz.
+    #[test]
+    fn the_floor_out_of_sight_is_not_told() {
+        let world = |z| by_the_window(&beyond(0, z), p(300, 300), p(FAR.0, FAR.1));
+        let (flat, deep, high) = (world(0), world(-250), world(110));
+        for t in [&flat, &deep, &high] {
+            assert!(blind(&seat(t)));
+            assert_eq!(window(t), window(&flat));
+        }
+        let l = window(&flat);
+        assert_eq!(
+            (l.text.as_str(), l.price.as_deref(), &l.refused),
+            (
+                "Ir até lá e passar pela janela",
+                Some("2 Ticks ao chegar"),
+                &None
+            )
+        );
+        let Does::Sure(i, said) = l.does else {
+            panic!("{l:?}")
+        };
+        assert_eq!(said, crate::window::UNSEEN);
+        assert!(seat(&flat).preview(&i).is_ok() && seat(&high).preview(&i).is_err());
+        let calm = |z| {
+            let mut t = by_the_window(&beyond(0, z), p(NEAR.0, NEAR.1), p(FAR.0, FAR.1));
+            let body = *t.piece(1).unwrap();
+            act(&mut t, &Intent::Remove { piece: 1 });
+            act(&mut t, &Intent::Place { piece: 1, body });
+            let l = window(&t);
+            assert_eq!((&l.refused, &l.price), (&None, &None));
+            let Does::Sure(i, _) = &l.does else {
+                panic!("{l:?}")
+            };
+            assert!(seat(&t).preview(i).is_err());
+            l
+        };
+        assert_eq!(calm(-250), calm(-400));
+    }
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(128))]
+
+        /// Dois mundos que só diferem na altura do chão do outro lado da janela, que ninguém do grupo vê: o menu dela é o mesmo,
+        /// com o preço, o aviso e a pergunta, dentro e fora da luta. A mesa, com o mapa inteiro, responde diferente.
+        #[test]
+        fn the_unseen_floor_beyond_the_window(
+            (za, zb) in (-600..120_i32, -600..120_i32),
+            sill in 0..=100_i32,
+            at in (250..445_i32, 200..880_i32),
+            foe in (560..700_i32, 700..950_i32),
+            calm in any::<bool>(),
+        ) {
+            let world = |z| {
+                let mut t = by_the_window(&beyond(sill, z), p(at.0, at.1), p(foe.0, foe.1));
+                if calm {
+                    act(&mut t, &Intent::Remove { piece: 1 });
+                    let body = *fight(&map()).piece(1).unwrap();
+                    let body = centelha_grid::board::Piece { pos: p(at.0, at.1), ..body };
+                    act(&mut t, &Intent::Place { piece: 1, body });
+                }
+                t
+            };
+            let (a, b) = (world(za), world(zb));
+            let (a, b) = (seat(&a), seat(&b));
+            prop_assume!(a.view == b.view);
+            prop_assume!(blind(&a) && blind(&b));
+            prop_assert_eq!(menu(&a, Some(1), Under::Wall(3)), menu(&b, Some(1), Under::Wall(3)));
         }
     }
 

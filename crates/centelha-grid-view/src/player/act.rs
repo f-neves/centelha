@@ -10,7 +10,7 @@ use centelha_grid::{Dir, Point};
 
 use super::Seat;
 use crate::combat::{self, capital, meters};
-use crate::menu::{name_opening, no_way_through, opening_noun};
+use crate::menu::{name_opening, opening_noun};
 use crate::orders::{Aim, aim};
 
 impl Seat {
@@ -93,7 +93,7 @@ impl Seat {
                 let what = opening_noun(&self.map, *wall);
                 format!(
                     "Clique para {does} a {what}{}",
-                    no_way_through(&self.map, *wall)
+                    crate::window::hint(&self.map, *wall, *action == DoorAction::Open)
                 )
             }
             Intent::Face { .. } => "Clique para virar para cá".to_owned(),

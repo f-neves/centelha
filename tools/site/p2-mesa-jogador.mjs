@@ -34,6 +34,7 @@
 //                   porta, virar, a ordem com pontos de passagem, seguir, ir de encontro, parar e fechar depressa;
 //   tela cheia      o `p2-tela-cheia.mjs`: o tabuleiro cobre a janela, com e sem a tela cheia do navegador, e sair devolve a página;
 //   outra coisa     o `p2-outra-coisa.mjs`: o pedido ao Mestre, o preço que chega sem mexer em nada, o Confirmar e o Desistir;
+//   janela          o `p2-passar-pela-janela.mjs`: passar por ela no mesmo nível, com o chão de lá fora da vista, e a alta demais;
 //   porta destacada
 //                   duas portas abertas, uma folha na frente da outra: a moldura fica na que recebe o clique, e a porta
 //                   secreta que quem joga não conhece nunca a leva;
@@ -54,10 +55,11 @@ import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkMenu } from './p2-menu.mjs';
+import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
 const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
@@ -927,6 +929,22 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     if (!page) return '';
     const me = view.pecas.find((p) => p.dono === 7 && p.tempo).peca;
     return checkMenu({ page, kit: playerGestures({ problem }), canvas: 'jogador-tela', me, other: view.pecas.find((p) => p.dono !== 7).peca, wall: 1, master: false, sent: async () => c.plays.length, name: 'jogador', problem });
+  }
+
+  if (viewer === 'janela') {
+    // a peça livre ao lado da janela aberta, a 3 do mapa dela; o chão do outro lado e o peitoril só mudam no mapa
+    const { vista, hash_visao } = read('cenario-janela/14-vista-do-grupo.json').resposta;
+    const low = (m) => { m.regioes.push({ tipo: 'piso', altura: -250, pontos: [[0, 0], [494, 0], [494, 1000], [0, 1000]] }); };
+    const said = [];
+    for (const [n, how, change] of [[1, 'nível', () => {}], [2, 'queda', low], [3, 'alta', (m) => { m.muros[3].base = 120; }]]) {
+      const map = read('mapa-jogadores.json');
+      change(map);
+      const { c, page } = await table(n, 47, { vista: JSON.stringify(vista), hash_visao, mapa: { m: 1, a: 0, t: JSON.stringify(map) } });
+      if (!page) return '';
+      said.push(await checkWindow({ page, kit: playerGestures({ problem }), me: vista.pecas[0].peca, wall: 3, sent: async () => c.plays.map((p) => JSON.parse(p.body)), how, warning: 'Não dá para ver o chão do outro lado.', name: 'jogador', problem }));
+      await page.send('Page.navigate', { url: 'about:blank' });
+    }
+    return said.join(', ');
   }
 
   if (viewer === 'outra coisa') {

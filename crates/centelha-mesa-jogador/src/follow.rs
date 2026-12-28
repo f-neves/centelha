@@ -215,6 +215,11 @@ impl<T: Transport, S: SessionStorage> Follower<T, S> {
         missing && !self.old.get()
     }
 
+    /// Há uma conferência correndo.
+    pub fn checking(&self) -> bool {
+        self.busy.get()
+    }
+
     /// Confere a tela com o servidor. `show` é chamado a cada resposta que entrou.
     pub async fn catch_up(&self, show: &dyn Fn()) -> Outcome {
         if self.busy.replace(true) {

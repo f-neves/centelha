@@ -44,6 +44,10 @@ pub enum Does {
     Choose(u32),
     /// Põe um ponto de passagem no caminho, só na tela.
     WayPoint(Point),
+    /// Pergunta antes de mandar a intenção, com o aviso: o segundo menu é o [`crate::window::sure`].
+    Sure(Intent, String),
+    /// Só fecha a caixa.
+    Stay,
     /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.
     #[cfg(feature = "jogador")]
     Other { piece: u32, at: (i32, i32) },
@@ -228,16 +232,6 @@ pub(crate) fn opening_noun(map: &Map, wall: usize) -> &'static str {
     match map.openings().iter().find(|o| o.wall() == wall) {
         Some(o) if o.kind() == OpeningKind::Window => "janela",
         _ => "porta",
-    }
-}
-
-/// O que se diz da abertura do muro `wall` ao apontar ou abrir: a janela deixa ver, aberta ou fechada, e nunca dá passagem.
-/// Vazio na porta.
-pub(crate) fn no_way_through(map: &Map, wall: usize) -> &'static str {
-    if opening_noun(map, wall) == "janela" {
-        ": deixa ver, não deixa passar"
-    } else {
-        ""
     }
 }
 

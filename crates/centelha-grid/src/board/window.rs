@@ -4,12 +4,12 @@
 //! O caminho comum continua barrado pela janela: só esta ação a atravessa. O destino é um ponto só, em frente ao vão, o mais
 //! perto de onde a peça está ([`way`]).
 //!
-//! Três leituras que o autor ainda pode mudar, cada uma num lugar só: a altura do peitoril ([`window_sill_cm`]), a queda no
+//! Três regras do autor (27/12/2026), cada uma num lugar só: a altura do peitoril ([`window_sill_cm`]), a queda no
 //! Tick da Ação ([`DoorUse::ends_with_a_fall`]), e a descida grande do outro lado, que vira queda ([`falls`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::intent::{blockers, minus_wall, on_top, walls_for};
+use super::intent::{blockers, may_use, minus_wall, on_top, reaches_window, walls_for};
 use super::{Board, Piece, Refusal};
 use crate::door::{DoorRefusal, DoorUse};
 use crate::elevation::window_sill_cm;
@@ -36,6 +36,62 @@ pub(super) struct Way {
     pub(super) drop: Option<JumpDown>,
 }
 
+/// O que há do outro lado da janela, para quem vai passar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Landing {
+    /// O chão a que a peça chega andando.
+    Level,
+    /// A queda, com a altura em centímetros.
+    Falls(i32),
+    /// O grupo não vê o chão de lá agora: se há queda, a resposta não diz. Só a do jogador
+    /// ([`preview::window_ahead`](super::preview::window_ahead)) a dá.
+    Unseen,
+}
+
+/// O que há do outro lado da janela do muro `wall` para a peça posta em `at`, ou por que ela não passa ali. Só lê o que é fixo:
+/// nem se a janela está aberta, nem as outras peças.
+pub fn window_ahead(
+    board: &Board,
+    map: &Map,
+    (piece, at): (u32, Point),
+    wall: usize,
+) -> Result<Landing, Refusal> {
+    let p = placed(board, map, (piece, at), wall)?;
+    let way = way(board, (map, &map.ground()), &p, wall)?;
+    Ok(way
+        .drop
+        .map_or(Landing::Level, |d| Landing::Falls(d.height)))
+}
+
+/// Onde a peça posta em `at` chegaria pela janela do muro `wall`, sem ler o chão de lá. As recusas são as que o lado de cá e os
+/// muros já dizem.
+pub(super) fn landing_point(
+    board: &Board,
+    map: &Map,
+    (piece, at): (u32, Point),
+    wall: usize,
+) -> Result<Point, Refusal> {
+    let p = placed(board, map, (piece, at), wall)?;
+    Ok(sill(board, (map, &map.ground()), &p, wall)?.far)
+}
+
+/// A peça posta em `at`, se ela pode usar a janela e a alcança dali.
+fn placed(
+    board: &Board,
+    map: &Map,
+    (piece, at): (u32, Point),
+    wall: usize,
+) -> Result<Piece, Refusal> {
+    let p = board.pieces.get(piece).ok_or(Refusal::UnknownPiece)?;
+    if !may_use(board, map, piece, (wall, DoorUse::Pass)) {
+        return Err(Refusal::Door(DoorRefusal::NotAnOpening));
+    }
+    if !reaches_window(board, map, (piece, at), wall) {
+        return Err(Refusal::Reach);
+    }
+    Ok(Piece { pos: at, ..*p })
+}
+
 /// A passagem de uma peça no fechamento do Tick.
 pub(super) struct Crossing {
     pub(super) piece: u32,
@@ -53,14 +109,20 @@ fn falls(r: &ClimbRefusal) -> bool {
     is_drop(r)
 }
 
-/// O caminho da peça `p` pela janela do muro `wall`, só com o que é fixo: o vão, os outros muros e o chão. Não olha se ela está
-/// aberta, nem as outras peças. A secreta que o grupo não conhece barra como o muro, seja a peça de quem for, como no Tick.
-pub(super) fn way(
+/// Os dois lados da janela do muro `wall` para a peça `p`, e a altura do chão do lado dela.
+struct Sill {
+    near: Point,
+    far: Point,
+    floor: i32,
+}
+
+/// A parte de [`way`] que não lê o chão do outro lado: o vão, os muros, o peitoril e o chão até ele.
+fn sill(
     board: &Board,
     (map, ground): (&Map, &Ground),
     p: &Piece,
     wall: usize,
-) -> Result<Way, Refusal> {
+) -> Result<Sill, Refusal> {
     let w = map
         .walls()
         .get(wall)
@@ -84,10 +146,22 @@ pub(super) fn way(
     if w.base > i32::MIN && w.base.saturating_sub(floor) > window_sill_cm(p.height) {
         return Err(Refusal::Door(DoorRefusal::TooHigh));
     }
-    let steps = p.body().steps();
     ground
-        .check_climb(steps, &[p.pos, near])
+        .check_climb(p.body().steps(), &[p.pos, near])
         .map_err(Refusal::Climb)?;
+    Ok(Sill { near, far, floor })
+}
+
+/// O caminho da peça `p` pela janela do muro `wall`, só com o que é fixo: o vão, os outros muros e o chão. Não olha se ela está
+/// aberta, nem as outras peças. A secreta que o grupo não conhece barra como o muro, seja a peça de quem for, como no Tick.
+pub(super) fn way(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    p: &Piece,
+    wall: usize,
+) -> Result<Way, Refusal> {
+    let Sill { near, far, floor } = sill(board, (map, ground), p, wall)?;
+    let steps = p.body().steps();
     let mut route = vec![p.pos, near, far];
     route.dedup();
     let segment = u32::try_from(route.len().saturating_sub(2)).unwrap_or(0);

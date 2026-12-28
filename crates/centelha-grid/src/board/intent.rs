@@ -786,12 +786,19 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
     fits
 }
 
-/// A peça, posta em `at`, alcança a porta do muro `wall`, e pode usá-la: onde ela está, na luta, a ordem de usar não
-/// precisa de caminho. `false` para a janela, o muro e a secreta que o grupo não conhece, se a peça é de jogador. Com o
-/// tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para a tela deles.
+/// A peça, posta em `at`, alcança a porta ou a janela do muro `wall`, e pode abri-la ou fechá-la: onde ela está, na
+/// luta, a ordem de usar não precisa de caminho. `false` para o muro e a secreta que o grupo não conhece, se a peça é de
+/// jogador. Com o tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para
+/// a tela deles.
 pub fn reaches_door(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
     let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
     may_use(board, map, piece, (wall, DoorUse::Open)) && board.pieces.get(piece).is_some_and(near)
+}
+
+/// O [`reaches_door`] da janela: a peça, posta em `at`, a alcança e pode passar por ela.
+pub fn reaches_window(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
+    may_use(board, map, piece, (wall, DoorUse::Pass)) && board.pieces.get(piece).is_some_and(near)
 }
 
 /// A peça `p`, onde está, alcança a porta do muro `wall`, como no gesto da porta ([`reaches_opening`]).
@@ -1886,11 +1893,10 @@ pub(crate) fn validate_with(
                 DoorAction::Reveal => None,
             };
             let passes = *action == DoorAction::Pass;
-            // na luta, a porta gasta Ticks, e passar pela janela também; abrir e fechar a janela, e o Mestre pelo controle
-            // dele, não
+            // na luta, a porta e a janela gastam Ticks; o Mestre pelo controle dele, não
             let fights = |id: &u32| board.clock.phase(*id).is_some();
             match (piece.filter(fights), what) {
-                (Some(id), Some(what)) if passes || !is_window(board, map, role, *wall) => {
+                (Some(id), Some(what)) => {
                     let p = own(board, role, id)?;
                     let order = Order::Use {
                         wall: *wall,
@@ -2204,27 +2210,17 @@ pub(super) fn use_fits(board: &Board, map: &Map, piece: u32, order: &Order) -> b
     }
 }
 
-/// O muro é uma porta (a janela não se abre assim), ou uma janela, para passar por ela; e a peça de jogador não usa a
-/// secreta que o grupo não conhece, porque a ação dela apareceria na vista.
+/// O muro é uma porta ou uma janela, e só por esta se passa com [`DoorUse::Pass`]; e a peça de jogador não usa a secreta que
+/// o grupo não conhece, porque a ação dela apareceria na vista.
 pub(super) fn may_use(
     board: &Board,
     map: &Map,
     piece: u32,
     (wall, what): (usize, DoorUse),
 ) -> bool {
-    let kind = match what {
-        DoorUse::Pass => OpeningKind::Window,
-        DoorUse::Open | DoorUse::Close | DoorUse::Slam => OpeningKind::Door,
-    };
-    let fits = |o: &Opening| o.wall() == wall && o.kind() == kind;
+    let serves = |o: &Opening| what != DoorUse::Pass || o.kind() == OpeningKind::Window;
+    let fits = |o: &Opening| o.wall() == wall && serves(o);
     map.openings().iter().any(fits) && !(is_player(board, piece) && board.doors.unknown(map, wall))
-}
-
-/// O muro que a intenção diz é uma janela, que se abre e se fecha na hora também na luta.
-fn is_window(board: &Board, map: &Map, role: Role, wall: usize) -> bool {
-    let window = |o: &Opening| o.kind() == OpeningKind::Window;
-    asked_wall(board, map, role, wall)
-        .is_ok_and(|w| map.openings().iter().any(|o| o.wall() == w && window(o)))
 }
 
 /// Os muros em ordem, sem repetição.

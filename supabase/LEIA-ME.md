@@ -24,11 +24,12 @@ O que o Centelha em Rust põe no projeto do Supabase, só em acréscimo ao site 
 - `migracoes/mesa-limites.sql`: os limites da criação que o Mestre põe na mesa (`mesas.limites_criacao`). Com volta, que apaga os limites, e confere. Não depende de outra.
 - `migracoes/admin-promover.sql`: promover e tirar admin, com histórico. Com volta, que apaga o histórico e deixa admin quem foi promovido, e confere. Não depende de outra.
 - `migracoes/admin-ultimo.sql`: o único admin não apaga a própria conta. Com volta e confere. Não depende de outra.
+- `migracoes/personagem-desgaste.sql`: o Desgaste de cada personagem, de 0 a 4 (`personagem_desgaste`), que o dono e o Mestre marcam. Com volta, que apaga o que foi marcado, e confere. Não depende de outra.
 - `tests/`: a prova. `rodar.sh` roda tudo num Postgres vazio (`PGHOST`, `PGPORT`, `PGUSER` e `PGPASSWORD` no ambiente; recria o banco `grid_teste`). Local: qualquer Postgres 15 ou mais novo. No CI, o job `Banco da mesa`.
   - `apoio.sql`: o molde do site (`mesas`, `mesa_membros`, `personagens`) e do Supabase (`auth.uid()`, os papéis e os privilégios padrão do esquema `public`). Não é o esquema do site: só o que as tabelas novas usam.
   - `catalogo.sql`: o resumo md5 do catálogo do site. Tem de ser o mesmo antes e depois da migração e do desfazer.
   - `banco.sql`, `vista.sql`, `aparencia.sql`, `nome_jogador.sql`, `anotacao.sql`, `mapa_jogadores.sql`, `jogador.sql`, `abrir_jogador.sql`, `combates.sql`, `encerrar.sql`, `aviso_encerrar.sql`, `dono.sql`, `balde.sql`, `por_peca.sql`, `eventos_teto.sql`, `refazer.sql`, `pedido.sql`, `fila.sh`, `fila_vista.sh`, `fila_jogador.sh`, `fila_abrir.sh`, `fila_teto.sh`, `fila_encerrar.sh`, `fila_nome.sh`, `fila_por_peca.sh`, `fila_refazer.sh` e `fila_pedido.sh`: as provas. O `apoio.sql` traz também um `realtime` de mentira (só a lógica das políticas; o servidor do Realtime fica para a prova real) e um `storage` igual: o tamanho, o tipo e o endereço público também ficam para ela.
-  - `site.sh`, com `site_apoio.sql`, `limites.sql`, `admin.sql` e `fila_admin.sh`: a prova das migrações que mudam o site, num banco à parte (`grid_site`). O `rodar.sh` a chama no fim.
+  - `site.sh`, com `site_apoio.sql`, `limites.sql`, `admin.sql`, `desgaste.sql` e `fila_admin.sh`: a prova das migrações que mudam o site, num banco à parte (`grid_site`). O `rodar.sh` a chama no fim.
 
 ## Ao escrever uma migração
 

@@ -10,7 +10,7 @@ use centelha_grid::timing::TimingPhase;
 
 use super::{Table, refusal_line};
 use crate::combat::{self, capital, order_text};
-use crate::menu::{name_opening, no_way_through, opening_noun};
+use crate::menu::{name_opening, opening_noun};
 use crate::orders::use_text;
 
 impl Table {
@@ -93,7 +93,8 @@ impl Table {
                         return (format!("Clique para passar pela {what}"), true);
                     }
                 };
-                return (text + no_way_through(self.map(), *wall), true);
+                let open = *action == DoorAction::Open;
+                return (text + crate::window::hint(self.map(), *wall, open), true);
             }
             _ => {}
         }
@@ -695,7 +696,7 @@ mod tests {
         assert_eq!(
             [window(false), window(true)],
             [
-                "Clique para abrir a janela: deixa ver, não deixa passar",
+                "Clique para abrir a janela: deixa ver e, pelo menu, passar",
                 "Já está fechada"
             ]
         );

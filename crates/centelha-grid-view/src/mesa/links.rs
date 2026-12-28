@@ -464,7 +464,7 @@ impl Table {
             },
         )) = self.at(seq)
         {
-            let more = crate::menu::no_way_through(self.map(), *wall);
+            let more = crate::window::hint(self.map(), *wall, true);
             text = format!("{}{more}.", text.trim_end_matches('.'));
         }
         if link.is_some() {

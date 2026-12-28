@@ -829,7 +829,7 @@ mod tests {
         assert_eq!(
             (last(&t), t.doors_told(t.seq())),
             (
-                "Janela aberta: deixa ver, não deixa passar.".into(),
+                "Janela aberta: deixa ver e, pelo menu, passar.".into(),
                 vec![4]
             )
         );

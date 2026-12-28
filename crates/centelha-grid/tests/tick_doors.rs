@@ -454,7 +454,7 @@ fn who_gives_the_order() {
         order: using(wall, DoorUse::Open, &[(450, 650)]),
     };
     let none = Some("porta_nao_e_abertura");
-    for wall in [WINDOW, 0, 99] {
+    for wall in [0, 99] {
         for (role, piece) in [(Role::Master, 1), (Role::Master, 5), (Role::Player(7), 1)] {
             assert_eq!(code(role, &give(piece, wall)).as_deref(), none, "{wall}");
         }
@@ -467,7 +467,8 @@ fn who_gives_the_order() {
     let kinds = mine.map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>());
     let order = using(DOOR, DoorUse::Open, &[(450, 650)]);
     assert_eq!(kinds, Ok(vec![EventKind::Ordered { piece: 1, order }]));
-    assert_eq!(code(Role::Player(7), &give(1, 3)).as_deref(), none);
+    assert_eq!(code(Role::Player(7), &give(1, 3)), None);
+    assert_eq!(code(Role::Master, &give(5, WINDOW)), None);
     // a de outro, a que não existe, e a medida fora do limite
     for piece in [5, 99] {
         let code = code(Role::Player(7), &give(piece, 1));
@@ -492,17 +493,19 @@ fn who_gives_the_order() {
     }
 }
 
-/// A ordem só serve a uma porta do mapa. A janela não se usa, e a peça de jogador não usa a secreta que o grupo não conhece;
+/// A ordem só serve a uma porta ou a uma janela do mapa, e a peça de jogador não usa a secreta que o grupo não conhece;
 /// revelada, usa.
 #[test]
 fn the_order_fits_a_door() {
     let mut t = Table::new(Mode::Pgr);
     let order = |wall| using(wall, DoorUse::Open, &[(450, 450)]);
     for piece in [1, 3, 5] {
-        for wall in [WINDOW, 0, 99] {
+        for wall in [0, 99] {
             assert_eq!(t.give(piece, order(wall)), Err(ApplyError::Mismatch));
         }
-        assert_eq!(t.give(piece, order(DOOR)), Ok(()));
+        for wall in [DOOR, WINDOW] {
+            assert_eq!(t.give(piece, order(wall)), Ok(()));
+        }
     }
     assert_eq!(t.give(1, order(SECRET)), Err(ApplyError::Mismatch));
     assert_eq!(t.give(3, order(SECRET)), Ok(()));
@@ -836,7 +839,7 @@ fn who_is_at_the_door_starts_now() {
             action: door_action(wall, what),
         })
     };
-    // longe, janela, parede, e o que não existe
+    // longe da porta e da janela, parede, e o que não existe
     for (piece, wall) in [
         (1, DOOR),
         (5, SECRET),
@@ -848,11 +851,10 @@ fn who_is_at_the_door_starts_now() {
         let got = t.put(declare(piece, wall, DoorUse::Open));
         assert_eq!(got, Err(ApplyError::Mismatch), "{piece} {wall}");
     }
-    // junto à janela também não
-    t.stand(5, WINDOW);
-    let got = t.put(declare(5, WINDOW, DoorUse::Open));
-    assert_eq!(got, Err(ApplyError::Mismatch));
-    t.stand(5, DOOR);
+    // junto à janela, sim
+    let mut near = t.clone();
+    near.stand(5, WINDOW);
+    assert_eq!(near.put(declare(5, WINDOW, DoorUse::Open)), Ok(()));
     // a peça de jogador na secreta que o grupo não conhece
     t.stand(1, SECRET);
     let open = declare(1, SECRET, DoorUse::Open);
@@ -906,7 +908,7 @@ fn the_screen_asks_if_the_piece_reaches() {
         assert!(!at(&t, 5, wall), "{wall}");
     }
     t.stand(5, WINDOW);
-    assert!(!at(&t, 5, WINDOW));
+    assert!(at(&t, 5, WINDOW));
     for (piece, y) in [(1, 200), (3, 850)] {
         t.stand(piece, SECRET);
         assert_eq!(at(&t, piece, SECRET), piece == 3);
@@ -1112,7 +1114,7 @@ fn the_snapshot_keeps_the_door() {
                 .map(|k| k + 1),
         ];
         for (bytes, at) in bytes.iter().zip(at) {
-            for (wall, fits) in [(DOOR, true), (SECRET, piece == 5), (WINDOW, false)] {
+            for (wall, fits) in [(DOOR, true), (SECRET, piece == 5), (WINDOW, true)] {
                 let mut other = bytes.clone();
                 other[at.unwrap_or_else(|| bad("muro"))] = u8::try_from(wall).unwrap_or(0);
                 assert!(Board::decode(&other).is_ok());
@@ -1937,7 +1939,7 @@ fn who_is_at_the_door_does_not_jump() {
     assert_eq!(more.doors, [(DOOR, DoorState::Open, false)]);
 }
 
-/// O que não gasta Ticks: o Mestre pelo controle dele, a peça fora da luta, a janela. E o gesto simples de longe recusa,
+/// O que não gasta Ticks: o Mestre pelo controle dele, a peça fora da luta. E o gesto simples de longe recusa,
 /// como fora da luta.
 #[test]
 fn what_costs_no_ticks() {
@@ -1957,8 +1959,9 @@ fn what_costs_no_ticks() {
         body: body(550, 650, ME),
     });
     assert!(changed(&t.act(&gesture(8, DOOR, DoorAction::Close))));
-    t.stand(5, WINDOW);
-    assert!(changed(&t.act(&gesture(5, WINDOW, DoorAction::Open))));
+    t.put_at(8, 550, 850);
+    assert!(changed(&t.act(&gesture(8, WINDOW, DoorAction::Open))));
+    assert!(changed(&t.master(WINDOW, DoorAction::Close)));
     let far = gesture(1, DOOR, DoorAction::Open);
     assert_eq!(t.code(Role::Master, &far).as_deref(), Some("nao_alcanca"));
 }

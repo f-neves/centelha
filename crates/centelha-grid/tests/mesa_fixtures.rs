@@ -2646,6 +2646,48 @@ fn through_the_window(map_json: &str) -> BTreeMap<String, String> {
     let complete = Intent::Complete { piece: 1 };
     let done = s.intent("completar", "mestre", &complete, None);
     assert_eq!(windows(&done), r#"[[1,4,"passou"]]"#);
+    // o que o grupo vê, com a peça livre ao lado da janela aberta: a prova da página do jogador abre daqui
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+    assert_eq!(json(&reply)["vista"]["pecas"][0]["fase"], "livre");
+    s.record(
+        "vista-do-grupo",
+        format!(
+            r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    // e na luta ela a fecha depressa, em 1 Tick e com barulho, e a abre em 2, pelo gesto simples
+    let mut windows = |name: &str, order: &Intent, ticks: usize| {
+        s.intent(name, "jogador:7", order, None);
+        let close = |_| s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+        (0..ticks).map(close).last().unwrap_or_default()
+    };
+    let slam = Intent::Order {
+        piece: 1,
+        order: Order::Use {
+            wall: 3,
+            what: DoorUse::Slam,
+            path: Vec::new(),
+            speed: 250,
+        },
+    };
+    let done = windows("fecha-a-janela-depressa", &slam, 1);
+    assert_eq!(
+        text(&done["eventos"][0]["portas"]),
+        r#"[[4,"fechada",false]]"#
+    );
+    assert_eq!(text(&done["eventos"][0]["barulho"]), "[[4,1]]");
+    let open = Intent::Door {
+        piece: Some(1),
+        wall: 3,
+        action: DoorAction::Open,
+    };
+    let done = windows("abre-a-janela", &open, 2);
+    assert_eq!(
+        text(&done["eventos"][0]["portas"]),
+        r#"[[4,"aberta",false]]"#
+    );
     set_apart(s, "cenario-janela/")
 }
 
