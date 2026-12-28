@@ -423,8 +423,9 @@ const ORACLE = `(table, col, dir) => {
 // comparação fica a mesma.
 // O que a ilha das abas dos Efeitos esconde ou abre depois de montar: desfeito
 // para comparar o texto com o de antes das ilhas, e refeito depois.
-// O limite da diferença média por canal (0 a 255) entre a ilustração no cartão e a original, as duas a 48 px.
-const GRID_CARD_DIFF = 12;
+// O limite da diferença média por canal (0 a 255) entre a ilustração no cartão e a original, as duas a 48 px. A imagem
+// inteira dá 2; com 2% cortados de um lado, mais de 8 (medido com e sem placa de vídeo).
+const GRID_CARD_DIFF = 5;
 
 const UNDO_ISLAND_VIEW = `(() => {
   const saved = [];
@@ -6392,7 +6393,17 @@ async function checkGridCard(contextId, ctx, url) {
       img.src = a.src;
       await img.decode();
       const W = 48, H = Math.max(1, Math.round(48 * r.h / r.w));
-      const read = (draw) => { const c = new OffscreenCanvas(W, H).getContext('2d'); draw(c); return c.getImageData(0, 0, W, H).data; };
+      // cada ponto dos 48 é a média de 8 por 8: a redução do próprio navegador muda com a placa e pula pontos do desenho fino
+      const N = 8;
+      const read = (draw) => {
+        const c = new OffscreenCanvas(W * N, H * N).getContext('2d');
+        c.scale(N, N);
+        draw(c);
+        const d = c.getImageData(0, 0, W * N, H * N).data;
+        const o = new Float64Array(W * H * 4);
+        for (let y = 0; y < H * N; y++) for (let x = 0; x < W * N; x++) for (let j = 0; j < 3; j++) o[(Math.floor(y / N) * W + Math.floor(x / N)) * 4 + j] += d[(y * W * N + x) * 4 + j] / (N * N);
+        return o;
+      };
       const got = read((c) => c.drawImage(cv, r.x * k, r.y * k, r.w * k, r.h * k, 0, 0, W, H));
       const want = read((c) => { c.fillStyle = 'rgb(222, 207, 171)'; c.fillRect(0, 0, W, H); c.drawImage(img, 0, 0, W, H); });
       let sum = 0;

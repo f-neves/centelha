@@ -1275,7 +1275,7 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
   if (got.conta !== '4 de 4 · 1 liberada(s)') say('a contagem');
   const by = (id) => got.cartoes.find((c) => c.id === id);
   const [ab, chefe, cao, sumiu] = ['p2-cr-1', 'p2-cr-2', 'p2-cr-3', 'p2-cr-4'].map(by);
-  if (!ab || ab.notas !== '<n>' || ab.privada || ab.vis !== '👁 liberada' || ab.img !== `${base}bestiario/aboleth_criatura.webp` || !ab.img_ok) say('o aboleth (a imagem, as notas, liberado)');
+  if (!ab || ab.notas !== '<n>' || ab.privada || ab.vis !== '👁 liberada' || ab.img !== `${base}bestiario-galeria/aboleth_01.webp` || !ab.img_ok) say('o aboleth (a imagem, as notas, liberado)');
   if (!chefe || chefe.nome !== 'Chefe <x> (Arconte Trombeta)' || !chefe.privada || !chefe.badges.includes('Def 20 (18)')) say('o apelido escapado e a Defesa com e sem o equipamento');
   if (!cao?.forma) say('o seletor de forma');
   if (!sumiu?.rm || sumiu.edit) say('a criatura fora do bestiário');
@@ -1373,6 +1373,9 @@ async function checkCreatures({ wasmAsked, fakeAuth, base, open, ev, ready, dial
   await page.waitFor("!document.getElementById('card-modal').hidden", 5000).catch(() => problem('a arte não abriu o card'));
   await page.waitFor("document.getElementById('card-modal-body').textContent.includes('Força')", 8000).catch(() => problem('o card não trouxe a criatura inteira'));
   let card = await ev(page, CARD);
+  // a criatura inteira traz a imagem antiga; o card fica com a da galeria
+  const art = await ev(page, "document.querySelector('#card-modal .arte img')?.getAttribute('src')");
+  if (art !== `${base}bestiario-galeria/aboleth_01.webp`) problem(`o card do aboleth com a imagem ${art}`);
   if (!card.aberto || !card.fixo || card.rola !== 'hidden' || card.nome?.startsWith('Aboleth') !== true || !card.descricao || card.arte !== '3 / 2' || card.largura > 520) problem(`o card do aboleth: ${JSON.stringify({ ...card, texto: card.texto.slice(0, 200) })}`);
   if (card.rotulo !== 'Card da criatura' || card.foco !== 'card-modal-x') problem(`o card abriu sem o rótulo ou sem o foco no ✕: ${card.rotulo}, ${card.foco}`);
   await press(page, '#card-modal .card-modal-x');

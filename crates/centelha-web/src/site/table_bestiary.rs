@@ -6,7 +6,8 @@
 //! primeiro ao último ataque (nome, pool, dano, velocidade), os elementos e o conjunto com o equipamento (D-206).
 //! Cada campo sai como está no `monsters-mesa.json` do site atual (o teste confere), com uma conta já feita: os pools
 //! do conjunto vestido (`vestida.pools`, um por ataque, com a Penalidade tirada como o `poolComPenalidade`), para a
-//! conta não precisar do motor. O `raio` da peça é o único campo que o site atual não tem.
+//! conta não precisar do motor. O `raio` da peça é o único campo que o site atual não tem, e as `imagens` são as da
+//! galeria nova, pela mesma regra da página do bestiário (`creature_art`).
 
 use std::path::Path;
 
@@ -15,6 +16,7 @@ use centelha_engine::bestiary_source::js_compact;
 use centelha_engine::body::creature_radius;
 use leptos::serde_json::{self, Map, Value};
 
+use super::creature_art::CreatureArt;
 use super::{SiteError, io_error};
 
 /// O arquivo, dentro do site.
@@ -97,8 +99,13 @@ fn combat(c: &Value) -> Value {
 }
 
 /// Uma criatura (ou a criatura de uma forma) no bestiário magro.
-pub fn slim(m: &Value) -> Value {
+pub fn slim(m: &Value, art: &CreatureArt) -> Value {
     let mut out = pick(m, &CREATURE_KEYS);
+    // a criatura sem `imagens` no JSON pode ter galeria
+    let images = art.paths(m);
+    if !images.is_empty() {
+        out.insert("imagens".to_owned(), Value::Array(images));
+    }
     out.insert(
         "combate".to_owned(),
         combat(m.get("combate").unwrap_or(&Value::Null)),
@@ -109,7 +116,7 @@ pub fn slim(m: &Value) -> Value {
             .map(|f| {
                 let mut o = pick(f, &["id", "nome"]);
                 if let Some(c) = f.get("criatura") {
-                    o.insert("criatura".to_owned(), slim(c));
+                    o.insert("criatura".to_owned(), slim(c, art));
                 }
                 Value::Object(o)
             })
@@ -137,13 +144,14 @@ pub fn table_bestiary_json(content_dir: &Path) -> Result<String, SiteError> {
         })
     })?;
     let list = monsters.as_array().map_or(&[][..], Vec::as_slice);
+    let art = CreatureArt::load(content_dir);
     Ok(js_compact(&Value::Array(
-        list.iter().map(with_radius).collect(),
+        list.iter().map(|m| with_radius(m, &art)).collect(),
     )))
 }
 
-fn with_radius(m: &Value) -> Value {
-    let mut out = slim(m);
+fn with_radius(m: &Value, art: &CreatureArt) -> Value {
+    let mut out = slim(m, art);
     if let (Some(o), Some(r)) = (out.as_object_mut(), radius(m)) {
         o.insert(RADIUS_KEY.to_owned(), r.into());
     }
