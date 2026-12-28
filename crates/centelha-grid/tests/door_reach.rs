@@ -129,22 +129,67 @@ fn the_height_counts_as_in_the_attack() {
     assert!(!reach(&m, over, 49, 1));
 }
 
-/// O chão do vão é o mais baixo ao longo do eixo, contando as pontas; o pé da peça sobe ao chão sob o centro.
+/// O chão do vão é o de quem abre, e o pé da peça sobe a ele.
 #[test]
 fn the_ground_of_the_opening() {
-    // um fosso de −200 sob a peça e um piso de 100 sob o vão, menos na ponta (400, 500)
+    // um fosso de −200 sob a peça e um piso de 100 sob o vão
     let regions = r#", {"tipo": "piso", "altura": -200, "pontos": [[0, 520], [390, 520], [390, 1000], [0, 1000]]},
         {"tipo": "piso", "altura": 100, "pontos": [[405, 0], [1000, 0], [1000, 1000], [405, 1000]]}"#;
     let m = map_with(regions, &door(20, ""));
-    // no fosso, o corpo vai de −200 a −30: 30 abaixo do chão da ponta (0). No plano, o centro está a √4000 da
-    // ponta, e a folga é √4000 − 20, entre 43,2 e 43,3: a distância fica entre 52,6 e 52,7
+    // no fosso só conta o plano: o centro está a √4000 da ponta, e a folga é √4000 − 20, entre 43,2 e 43,3
     let pit = piece(380, 560, 10, -1000, 170);
-    assert!(reach(&m, pit, 53, 1));
-    assert!(!reach(&m, pit, 52, 1));
+    assert!(reach(&m, pit, 44, 1));
+    assert!(!reach(&m, pit, 43, 1));
     // a mesma peça fora do fosso, no chão 0: o pé dado abaixo sobe ao chão
     let up = piece(380, 470, 10, -1000, 170);
     assert!(reach(&m, up, 17, 1));
     assert!(!reach(&m, up, 16, 1));
+    // a base do muro acima do chão da peça vale: de −200 a −30, o corpo fica 130 abaixo de 100
+    let m = map_with(regions, &door(20, r#", "base": 100"#));
+    assert!(!reach(&m, pit, 130, 1));
+    assert!(reach(&m, pit, 138, 1));
+}
+
+/// O chão atrás da porta não muda a resposta em ponto nenhum, seja a porta de altura cheia, a janela com peitoril ou
+/// a com peitoril e topo. Na reta do eixo o chão é o de baixo da peça, e a divisa pode passar por ela: ali só conta
+/// que a peça alcança.
+#[test]
+fn what_is_behind_the_door_is_not_told() {
+    for heights in ["", r#", "base": 90"#, r#", "base": 90, "topo": 210"#] {
+        let map = |behind: Option<i32>| {
+            let region = behind.map_or(String::new(), |z| {
+                format!(
+                    r#", {{"tipo": "piso", "altura": {z}, "pontos": [[0, 500], [1000, 500], [1000, 1000], [0, 1000]]}}"#
+                )
+            });
+            map_with(&region, &door(20, heights))
+        };
+        let plain = map(None);
+        let mut reached = 0;
+        for z in [0, -150, 60, -250, -300, -400, 300] {
+            let m = map(Some(z));
+            for x in (300..=700).step_by(10) {
+                for y in 380..500 {
+                    let v = piece(x, y, 25, 0, 170);
+                    let near = reach(&plain, v, 68, 1);
+                    assert_eq!(reach(&m, v, 68, 1), near, "{heights} {z} em {x}, {y}");
+                    reached += usize::from(near);
+                }
+            }
+            // no vão, com a divisa sob o centro; o peitoril alto demais para quem está embaixo não entra na conta
+            if heights.is_empty() {
+                assert!(reach(&m, piece(500, 500, 25, z, 170), 0, 1), "{z}");
+            }
+            // do lado de lá também: o mesmo que no plano, com o chão de lá
+            if heights.is_empty() {
+                for y in 501..620 {
+                    let there = reach(&m, piece(500, y, 25, z, 170), 68, 1);
+                    assert_eq!(there, reach(&plain, piece(500, y, 25, 0, 170), 68, 1));
+                }
+            }
+        }
+        assert!(reached > 1000, "{heights} {reached}");
+    }
 }
 
 /// Só a abertura conta, e o erro de medida é o do `within`.
