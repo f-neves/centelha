@@ -207,7 +207,7 @@ impl Sight {
         self.clear_at(eye, eye_z, to, z)
             && ground
                 .filter(|g| !g.is_flat())
-                .is_none_or(|g| g.sees_any(eye, eye_z, to, &[z; 7], |_| true))
+                .is_none_or(|g| g.sees(eye, eye_z, to, z))
     }
 
     /// Nenhum muro tapa o raio do olho em `eye`, à altura `ez` (cm absolutos), ao ponto `to` à altura `z`: o muro
