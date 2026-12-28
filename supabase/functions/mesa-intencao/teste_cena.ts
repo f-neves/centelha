@@ -8,13 +8,13 @@ export const CHAVE: string = lerFixture("lotes/00.json").chave;
 export const PECA_1 = lerFixture("cenario/02-por-a-peca-1.json").intencao; // do jogador 7, em (300, 200)
 const SOLTA = { tipo: "improvisada", raciocinio: 2, prontidao: 1, destreza: 3 };
 
-export async function cena(config: Partial<Config> = {}) {
+export async function cena(config: Partial<Config> = {}, mapaTexto?: string) {
   const deps = criarDeps(config);
   const pedidos = { n: 0 }; // as chamadas da `desfazer` do motor, uma por base
   deps.nucleo.motor = { ...real, desfazer: (...a) => (pedidos.n++, real.desfazer(...a)) };
   const s = servir(deps);
   const jwt = await jwtUsuario(U.mestre);
-  const { mesa, mapa } = await novaMesa();
+  const { mesa, mapa } = await novaMesa(mapaTexto);
   const aberto = await chamar(s.url, jwt, { acao: "novo_combate", mesa, mapa, sistema: "pgr" });
   assertEquals(aberto.status, 201, aberto.texto);
   const combate = aberto.corpo.combate as string;

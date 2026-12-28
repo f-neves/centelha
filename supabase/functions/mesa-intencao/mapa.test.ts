@@ -330,15 +330,15 @@ Deno.test("o combate de antes do mapa ganha o dele na primeira intenção, do Me
 
 Deno.test("a primeira vista não depende da chave, e o texto do mapa sai sem reescrever", dentro, () => {
   const novo = JSON.parse(motor.novo_combate(MAPA_TEXTO, "simplificado"));
-  const p = primeiraVista(motor, MAPA_TEXTO, novo.instantaneo);
+  const p = primeiraVista(motor, MAPA_TEXTO, novo.instantaneo, false);
   const bytes = Uint8Array.from(atob(novo.instantaneo), (ch) => ch.charCodeAt(0));
   for (const chave of ["000102030405060708090a0b0c0d0e0f", "f".repeat(32)]) {
     assertEquals(motor.vista(bytes, MAPA_TEXTO, "jogadores", "", chave),
       `{"vista":${p.vista},"hash_visao":"${p.hashVisao}"}`, "com qualquer chave, a mesma vista");
   }
-  assertEquals(`{"mapa":${mapaDosJogadores(motor, MAPA_TEXTO, novo.instantaneo)}}`, motor.mapa_jogadores(bytes, MAPA_TEXTO));
+  assertEquals(`{"mapa":${mapaDosJogadores(motor, MAPA_TEXTO, novo.instantaneo, false)}}`, motor.mapa_jogadores(bytes, MAPA_TEXTO));
   const comEspaco = { ...motor, mapa_jogadores: () => '{"mapa":{ "nome" : "a}\\"b" }}' };
-  assertEquals(mapaDosJogadores(comEspaco, MAPA_TEXTO, novo.instantaneo), '{ "nome" : "a}\\"b" }');
+  assertEquals(mapaDosJogadores(comEspaco, MAPA_TEXTO, novo.instantaneo, false), '{ "nome" : "a}\\"b" }');
 
   const e = (x: object) => ({ v: 1, seq: 1, ...x }) as Evento;
   assert(mexeNoMapa([e({ tipo: "movida" }), e({ tipo: "porta", revelou: true })]));

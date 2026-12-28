@@ -10,7 +10,9 @@
 //   SUPABASE_SECRET_KEYS (ou SUPABASE_SERVICE_ROLE_KEY).
 // O que se define com `supabase secrets set`: MESA_ORIGENS (as origens do
 // navegador, separadas por vírgula; não é segredo) e MESA_JOGADOR (`1` abre a
-// mesa aos jogadores; sem ela, a ação `jogada` não existe) e MESA_VARREDURA (`1`
+// mesa aos jogadores; sem ela, a ação `jogada` não existe), MESA_CHAO (`1` faz o
+// combate NOVO nascer sem mostrar aos jogadores o chão que o grupo não viu; os que já
+// existem seguem como nasceram, com ela ou sem ela) e MESA_VARREDURA (`1`
 // apaga as imagens órfãs das peças a cada combate novo; `varredura.ts`).
 
 import * as cola from "./centelha_mesa.js";
@@ -71,7 +73,7 @@ const handler = criarHandler({
     motor,
     fichas,
     banco,
-    config: PADRAO,
+    config: { ...PADRAO, chao: Deno.env.get("MESA_CHAO") === "1" },
     agora: () => performance.now(),
     dormir: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     acaso: () => Math.random(),

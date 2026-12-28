@@ -9,6 +9,10 @@
 //  * O lote e a vista são guardados como o motor os escreveu, byte a byte
 //    (`separarFiltro` corta o texto da resposta, não a reescreve): o navegador
 //    do jogador passa a cadeia ao `aplicar_lote` sem tocar.
+//  * O chão visto (`chao`): a chave `MESA_CHAO` só decide como o combate NOVO nasce. Daí em
+//    diante quem diz é a vista guardada ANTES da intenção (`chaoDaVista`), e a mesma
+//    resposta vale para a vista e para o mapa: um combate nunca tem um com chão escondido
+//    e o outro com ele inteiro.
 //  * A chave do combate só entra na chamada ao motor. Nenhum erro, log ou
 //    resposta a leva, e o log diz só o código do erro do motor.
 
@@ -82,9 +86,30 @@ export function separarFiltro(texto: string): Projecao {
   };
 }
 
+/** No lugar da vista anterior, pede ao motor uma vista que guarda o chão que o grupo já viu. */
+const COM_CHAO = "chao";
+
+/**
+ * O combate esconde o chão não visto? `perdida` é a vista guardada que nem se reconhece como vista: não dá para saber,
+ * e o combate passa a escondê-lo, na vista e no mapa (`prepararGravacao` grava o mapa sem chão junto).
+ */
+export function chaoDaVista(vista: string | null): "com" | "sem" | "perdida" {
+  if (vista === null) return "sem"; // o combate aberto antes de ele nascer com a vista, que nunca teve lote
+  let j;
+  try {
+    j = JSON.parse(vista);
+  } catch {
+    return "perdida";
+  }
+  if (typeof j !== "object" || j === null || Array.isArray(j)) return "perdida";
+  if (COM_CHAO in j) return "com";
+  return Array.isArray(j.pecas) && Array.isArray(j.portas) && Array.isArray(j.marcas) ? "sem" : "perdida";
+}
+
 /**
  * Projeta os eventos de uma intenção para os jogadores, sobre o instantâneo depois deles (em base64).
- * `vista_invalida` (a vista guardada que o motor não lê): refaz sem memória, com `""` (ADR 0018, item 3).
+ * `vista_invalida` (a vista guardada que o motor não lê): refaz sem memória (ADR 0018, item 3), com `""` só se ela era
+ * de um combate sem o chão visto. Na dúvida, esconde.
  */
 export function projetar(
   motor: Motor,
@@ -101,7 +126,7 @@ export function projetar(
   let texto = chamar(carga.vista ?? "");
   if (texto.startsWith('{"erro":"vista_invalida"')) {
     console.error("mesa-intencao: vista_guardada_refeita");
-    texto = chamar("");
+    texto = chamar(chaoDaVista(carga.vista) === "sem" ? "" : COM_CHAO);
   }
   recusarErro(texto);
   return separarFiltro(texto);
@@ -119,10 +144,12 @@ function recusarErro(texto: string): void {
 
 /**
  * O mapa dos jogadores no estado do instantâneo (em base64), o texto do motor sem reescrever: as secretas não
- * reveladas são muro nele. O mapa do combate nunca vai a um jogador.
+ * reveladas são muro nele. Com `semChao`, vai sem chão, terreno, beira nem altura de muro: o que o grupo viu disso está
+ * na vista. O mapa do combate nunca vai a um jogador.
  */
-export function mapaDosJogadores(motor: Motor, mapa: string, instantaneoBase64: string): string {
-  const texto = motor.mapa_jogadores(deBase64(instantaneoBase64), mapa);
+export function mapaDosJogadores(motor: Motor, mapa: string, instantaneoBase64: string, semChao: boolean): string {
+  const instantaneo = deBase64(instantaneoBase64);
+  const texto = semChao ? motor.mapa_jogadores_sem_chao(instantaneo, mapa) : motor.mapa_jogadores(instantaneo, mapa);
   recusarErro(texto);
   const a = '{"mapa":'.length;
   if (!texto.startsWith('{"mapa":{') || fimDoValor(texto, a) !== texto.length - 1 || !texto.endsWith("}")) {
@@ -145,10 +172,10 @@ export function mexeNoMapa(eventos: Evento[]): boolean {
 /**
  * A vista do combate que acabou de nascer, antes de o banco sortear a chave: sem peça nenhuma, a chave (que só
  * troca os números delas) não entra na conta. Se um dia o combate nascer com peça, isto falha em vez de mostrar o
- * número verdadeiro dela.
+ * número verdadeiro dela. Com `chao`, a vista nasce guardando o chão que o grupo vê, e o combate é assim até o fim.
  */
-export function primeiraVista(motor: Motor, mapa: string, instantaneoBase64: string): { vista: string; hashVisao: string } {
-  const texto = motor.vista(deBase64(instantaneoBase64), mapa, "jogadores", "", "0".repeat(32));
+export function primeiraVista(motor: Motor, mapa: string, instantaneoBase64: string, chao: boolean): { vista: string; hashVisao: string } {
+  const texto = motor.vista(deBase64(instantaneoBase64), mapa, "jogadores", chao ? COM_CHAO : "", "0".repeat(32));
   recusarErro(texto);
   const a = '{"vista":'.length;
   if (!texto.startsWith('{"vista":')) throw new ErroProjecao("resposta_torta");
@@ -158,5 +185,6 @@ export function primeiraVista(motor: Motor, mapa: string, instantaneoBase64: str
   const vista = texto.slice(a, fim);
   const { pecas, marcas } = JSON.parse(vista);
   if (pecas?.length !== 0 || marcas?.length !== 0) throw new ErroProjecao("nasceu_com_peca");
+  if (chaoDaVista(vista) !== (chao ? "com" : "sem")) throw new ErroProjecao("nasceu_sem_a_forma");
   return { vista, hashVisao: m[1] };
 }

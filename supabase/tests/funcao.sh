@@ -148,16 +148,22 @@ if [ "${FUNCAO_MONTADA:-0}" = "1" ]; then
   ( cd "$dir" && "$DENO" check index.ts )
   jwks="$(python3 -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))' 2>/dev/null || python -c 'import json,os; print(json.dumps(json.loads(os.environ["TESTE_CHAVES"])["jwks"]))')"
   servico="$(python3 -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])' 2>/dev/null || python -c 'import json,os; print(json.loads(os.environ["TESTE_CHAVES"])["servico"])')"
-  ( cd "$dir" && SUPABASE_URL="https://teste.supabase.co" SUPABASE_JWKS="$jwks" \
-      SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA=8788 \
-      MESA_ORIGENS="https://site.exemplo" MESA_JOGADOR=1 MESA_VARREDURA=1 \
-      MESA_ARQUIVOS_URL="http://127.0.0.1:8789" exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
-      > "${TMPDIR:-/tmp}/mesa-montada.log" 2>&1 ) &
-  pids+=($!)
-  for _ in $(seq 1 60); do
-    curl -s -o /dev/null "http://127.0.0.1:8788/" && break
-    sleep 0.5
-  done
-  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts
+  # $1: a porta; $2: a chave do chão não visto (vazia: desligada, como sem ela).
+  subir() {
+    ( cd "$dir" && SUPABASE_URL="https://teste.supabase.co" SUPABASE_JWKS="$jwks" \
+        SUPABASE_SERVICE_ROLE_KEY="$servico" MESA_REST_URL="$POSTGREST_URL" MESA_PORTA="$1" MESA_CHAO="$2" \
+        MESA_ORIGENS="https://site.exemplo" MESA_JOGADOR=1 MESA_VARREDURA=1 \
+        MESA_ARQUIVOS_URL="http://127.0.0.1:8789" exec "$DENO" run --allow-env --allow-net --allow-read index.ts \
+        > "${TMPDIR:-/tmp}/mesa-montada-$1.log" 2>&1 ) &
+    pids+=($!)
+    for _ in $(seq 1 60); do
+      curl -s -o /dev/null "http://127.0.0.1:$1/" && break
+      sleep 0.5
+    done
+  }
+  subir 8788 ""
+  MESA_URL="http://127.0.0.1:8788" "$DENO" test --allow-net --allow-read --allow-env funcao.test.ts jogada.test.ts mapa.test.ts declarar.test.ts por_peca.test.ts varredura.test.ts pedido.test.ts chao.test.ts
+  subir 8790 1
+  MESA_URL="http://127.0.0.1:8790" MESA_CHAO=1 "$DENO" test --allow-net --allow-read --allow-env chao.test.ts
 fi
 echo "funcao.sh: tudo passou"
