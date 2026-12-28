@@ -418,27 +418,13 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         };
         doors.push(KnownDoor { wall, ends, state });
     }
-    let before = match memory {
+    // o braço sem o chão fica direto aqui: o navegador só passa por ele, e o pacote dele sai sem a conta do chão
+    let floor = match memory {
         Memory::Nothing => None,
-        Memory::Floor => Some(SeenFloor::new(&players)),
-        Memory::View(v) => v.floor.clone(),
+        Memory::Floor | Memory::View(_) => {
+            floor_now(board, (&players, &ground), (&pieces, &doors, open), memory)
+        }
     };
-    let floor = before.map(|mut floor| {
-        let (eyes, others) = floor_eyes(board, &ground, &pieces, previous);
-        let shown = shown_open(&players, &eyes, open);
-        let sight = players.sight_with(&shown);
-        let glance = Glance {
-            players: &players,
-            ground: &ground,
-            sight: &sight,
-            eyes: &eyes,
-            others: &others,
-            doors: previous.is_none_or(|p| p.doors != doors),
-            tick: previous.is_none_or(|p| p.tick != clock.tick()),
-        };
-        floor.learn(&glance, FLOOR_WORK, (FLOOR_BYTES, FLOOR_BYTES_MAX));
-        floor
-    });
     View {
         audience,
         tick: clock.tick(),
@@ -478,6 +464,33 @@ fn shown_open(players: &Map, eyes: &[FloorEye], mut open: Vec<usize>) -> Vec<(us
             return states;
         }
     }
+}
+
+/// O chão visto de agora: o de antes, com o que as peças à vista ensinam. `None` se a vista anterior não o leva.
+fn floor_now(
+    board: &Board,
+    (players, ground): (&Map, &Ground),
+    (pieces, doors, open): (&[SeenPiece], &[KnownDoor], Vec<usize>),
+    memory: Memory<'_>,
+) -> Option<SeenFloor> {
+    let previous = memory.view();
+    let mut floor = match previous {
+        Some(v) => v.floor.clone()?,
+        None => SeenFloor::new(players),
+    };
+    let (eyes, others) = floor_eyes(board, ground, pieces, previous);
+    let tick = board.clock().tick();
+    let glance = Glance {
+        players,
+        ground,
+        sight: &players.sight_with(&shown_open(players, &eyes, open)),
+        eyes: &eyes,
+        others: &others,
+        doors: previous.is_none_or(|p| p.doors != doors),
+        tick: previous.is_none_or(|p| p.tick != tick),
+    };
+    floor.learn(&glance, FLOOR_WORK, (FLOOR_BYTES, FLOOR_BYTES_MAX));
+    Some(floor)
 }
 
 /// Quem ensina o chão ao grupo: os olhos dele à vista, com quem se mexeu desde a vista anterior, e as outras peças à
