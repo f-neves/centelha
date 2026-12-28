@@ -344,6 +344,11 @@ fn the_grid_page_brings_its_package_and_data_and_no_page_links_to_it() {
             "{src}"
         );
         assert!(!a["nome"].as_str().unwrap().is_empty(), "{src}");
+        // a galeria nova, na miniatura; só quem não tem galeria fica com a antiga
+        assert!(
+            src.ends_with("_01_mini.webp") || src.contains("cao-de-guerra-nessiano"),
+            "{src}"
+        );
     }
     // o Grid leva só ao ensaio da fita (tarefa G006); nenhuma outra página leva ao Grid nem ao ensaio
     assert!(html.contains(&format!(

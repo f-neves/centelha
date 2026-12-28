@@ -472,6 +472,41 @@ fn image_of(m: &Value, choices: &Choices) -> Option<String> {
     Some(js_text(pick))
 }
 
+/// A pasta da galeria nova, em que cada imagem (1200 px de largura) tem a miniatura `<nome>_mini.webp` (384 px).
+const GALLERY: &str = "bestiario-galeria/";
+
+/// A miniatura de uma imagem da galeria; nada fora dela.
+fn mini_of(src: &str) -> Option<String> {
+    let stem = src.strip_prefix(GALLERY)?.strip_suffix(".webp")?;
+    Some(format!("{GALLERY}{stem}_mini.webp"))
+}
+
+/// O `srcset` da arte do cartão da lista: o navegador baixa a miniatura quando ela basta para a largura do cartão.
+fn srcset(base: &str, src: &str) -> String {
+    mini_of(src).map_or_else(String::new, |mini| {
+        format!(
+            " srcset=\"{} 384w, {} 1200w\" sizes=\"(max-width: 34rem) calc(100vw - 2rem), 20rem\"",
+            escape(&format!("{base}{mini}")),
+            escape(&format!("{base}{src}")),
+        )
+    })
+}
+
+/// Põe na criatura inteira (`dados/criatura/<id>.json`, que segue o site atual) as `imagens` do bestiário magro, que
+/// são as da galeria. As formas mostram a mesma criatura, com as mesmas imagens.
+fn with_gallery(whole: &mut Value, slim: &Value) {
+    let Some(images) = slim.get("imagens") else {
+        return;
+    };
+    whole["imagens"] = images.clone();
+    let forms = whole.get_mut("formas").and_then(Value::as_array_mut);
+    for form in forms.into_iter().flatten() {
+        if let Some(c) = form.get_mut("criatura").and_then(Value::as_object_mut) {
+            c.insert("imagens".to_owned(), images.clone());
+        }
+    }
+}
+
 /// O resumo de combate da criatura da linha (`resumoDe` com `baseResumo`, só os campos que a lista mostra).
 #[derive(Debug, Clone, PartialEq)]
 struct Summary {
@@ -705,8 +740,9 @@ fn card_html(row: &RosterRow, v: &View<'_>) -> String {
         .unwrap_or_default();
     let art = match image_of(m, v.choices) {
         Some(src) => format!(
-            "<figure class=\"cri-arte\" data-mon=\"{id}\" data-forma-card=\"{form}\"><img src=\"{}\" alt=\"{}\" loading=\"lazy\" />\n             <span class=\"cri-am\" title=\"Ameaça {threat}/6\">{st}</span>\n             {}</figure>",
+            "<figure class=\"cri-arte\" data-mon=\"{id}\" data-forma-card=\"{form}\"><img src=\"{}\"{} alt=\"{}\" loading=\"lazy\" />\n             <span class=\"cri-am\" title=\"Ameaça {threat}/6\">{st}</span>\n             {}</figure>",
             escape(&format!("{}{src}", v.base)),
+            srcset(v.base, &src),
             escape(&name),
             if variant {
                 "<span class=\"cri-var\">variante</span>"
@@ -1048,11 +1084,8 @@ fn search_html(hits: &[&Value], v: &View<'_>) -> String {
                 .and_then(|l| l.first())
                 .filter(|f| truthy(Some(f)))
                 .map(|first| {
-                    format!(
-                        "{}{}",
-                        v.base,
-                        image_of(m, v.choices).unwrap_or_else(|| js_text(first))
-                    )
+                    let src = image_of(m, v.choices).unwrap_or_else(|| js_text(first));
+                    format!("{}{}", v.base, mini_of(&src).unwrap_or(src))
                 });
             let english = m.get("nomeIngles");
             let en = if truthy(english) && english.map(js_text) != Some(name.clone()) {
@@ -1506,12 +1539,15 @@ impl Creatures {
         if !had {
             let url = format!("{}{CREATURE_DIR}/{}.json", self.base, encode_component(&id));
             // a falha não fica guardada: a próxima abertura tenta de novo (a rede pode ter voltado)
-            if let Some(v) = page
+            if let Some(mut v) = page
                 .fetch_text(&url)
                 .await
                 .and_then(|t| serde_json::from_str::<Value>(&t).ok())
                 .filter(Value::is_object)
             {
+                if let Some(slim) = self.bestiary.get(&id) {
+                    with_gallery(&mut v, slim);
+                }
                 self.full.insert(id.clone(), v);
             }
         }
@@ -1545,7 +1581,7 @@ impl Creatures {
         {
             return false;
         }
-        let now = card::image_number(id, &self.choices(page));
+        let now = card::image_number(id, len, &self.choices(page));
         let next = now % i64::try_from(len).unwrap_or(i64::MAX) + 1;
         self.memory.images.insert(id.to_owned(), next);
         let mut o = stored_object(page, IMAGE_KEY);
