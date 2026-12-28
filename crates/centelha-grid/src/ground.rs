@@ -995,6 +995,11 @@ impl Place {
         if self.d == other.d {
             return self.n.cmp(&other.n);
         }
+        // nos mapas comuns os quatro cabem em 32 bits, e o produto em 64
+        let small = |v: i64| i32::try_from(v).is_ok();
+        if small(self.n) && small(self.d) && small(other.n) && small(other.d) {
+            return (self.n * other.d).cmp(&(other.n * self.d));
+        }
         (i128::from(self.n) * i128::from(other.d)).cmp(&(i128::from(other.n) * i128::from(self.d)))
     }
 
