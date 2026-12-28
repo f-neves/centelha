@@ -29,9 +29,9 @@
     {
       "intervalo": "hora",
       "pecas": [
-        {"nome": "Prego, gancho, dobradiça", "oficios": ["oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 1},
+        {"nome": "Prego, gancho, dobradiça", "oficios": ["ferreiro", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 1},
         {"nome": "Ferradura, corrente, grampo", "oficios": ["ferreiro", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 3, "peca": 2},
-        {"nome": "Flecha rústica (dúzia)", "oficios": ["oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 5},
+        {"nome": "Flecha rústica (dúzia)", "oficios": ["carpintaria", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 5},
         {"nome": "Refeição farta para dez", "oficios": ["gastronomia", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 4},
         {"nome": "Flecha de guerra (dúzia)", "oficios": ["carpintaria"], "requisito": 2, "dificuldade": 7, "montagem": 2, "peca": 6},
         {"nome": "Emplastro, tintura, tinta", "oficios": ["herbologia"], "requisito": 2, "dificuldade": 7, "montagem": 2, "peca": 5},
