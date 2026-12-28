@@ -623,6 +623,10 @@ impl RosterApi for Fixed {
 fn opened(rows: Vec<RosterRow>, master: bool) -> (Fake, Fixed, Creatures) {
     let page = Fake::default();
     *page.bestiary.borrow_mut() = Some(bestiary());
+    opened_on(page, rows, master)
+}
+
+fn opened_on(page: Fake, rows: Vec<RosterRow>, master: bool) -> (Fake, Fixed, Creatures) {
     page.set_value(ids::FILTER_ORDER, "nome");
     let api = Fixed(rows, RefCell::new(Vec::new()));
     let ctx = RosterContext {
@@ -1098,6 +1102,66 @@ fn the_card_swaps_the_worn_defense_and_the_list_follows() {
     // quem não veste nada não troca
     block_on(s.handle(&page, &api, Event::CardWorn("goblin".into())));
     assert_eq!(page.stored(WORN_KEY).as_deref(), Some("{}"));
+}
+
+/// A galeria nova: a lista oferece a miniatura e a grande, a busca usa a miniatura, e o card fica com a galeria
+/// também quando chega a criatura inteira, que traz a imagem antiga.
+#[test]
+fn the_gallery_shows_in_the_list_the_search_and_the_card() {
+    let page = Fake::default();
+    let images = json!([
+        "bestiario-galeria/goblin_01.webp",
+        "bestiario-galeria/goblin_02.webp"
+    ]);
+    *page.bestiary.borrow_mut() = Some(
+        json!([{"id": "goblin", "nome": "Goblin", "ameaca": 2, "imagens": images,
+                "combate": {"pv": 10, "defesa": 12},
+                "formas": [{"id": "lobo", "nome": "Lobo", "criatura": {"id": "goblin", "nome": "Goblin lobo",
+                            "imagens": images, "combate": {"pv": 9}}}]}])
+        .to_string(),
+    );
+    // uma escolha antiga, de número que não existe mais
+    page.store(IMAGE_KEY, "{\"goblin\":7}");
+    let whole = json!({"id": "goblin", "nome": "Goblin", "imagens": ["bestiario/goblin_criatura.webp"],
+                       "descricao": "Inteira.", "combate": {"pv": 10},
+                       "formas": [{"id": "lobo", "nome": "Lobo", "criatura": {"id": "goblin",
+                                   "nome": "Goblin lobo", "descricao": "Inteira, em lobo.",
+                                   "imagens": ["bestiario/goblin_criatura.webp"]}}]});
+    page.files.borrow_mut().insert(
+        "/centelha/dados/criatura/goblin.json".into(),
+        whole.to_string(),
+    );
+    let (page, api, mut s) = opened_on(page, vec![row("c1", "goblin", json!({}))], true);
+    let list = grid(&page);
+    assert!(
+        list.contains(
+            "<img src=\"/centelha/bestiario-galeria/goblin_01.webp\" srcset=\"/centelha/bestiario-galeria/goblin_01_mini.webp 384w, /centelha/bestiario-galeria/goblin_01.webp 1200w\""
+        ),
+        "{list}"
+    );
+    block_on(s.handle(&page, &api, Event::Search("gob".into())));
+    let found = page.html.borrow()[ids::RESULTS].clone();
+    assert!(
+        found.contains("<img src=\"/centelha/bestiario-galeria/goblin_01_mini.webp\""),
+        "{found}"
+    );
+    for (form, text) in [("", "Inteira."), ("lobo", "Inteira, em lobo.")] {
+        let open = Event::OpenCard {
+            id: "goblin".into(),
+            form: form.into(),
+        };
+        block_on(s.handle(&page, &api, open));
+        let html = page.card_html.borrow().clone();
+        assert!(html.contains(text), "{html}");
+        assert!(
+            html.contains("src=\"/centelha/bestiario-galeria/goblin_01.webp\""),
+            "{html}"
+        );
+        assert!(html.contains("<span class=\"arte-selo\">1/2</span>"));
+    }
+    // a troca parte da que está à vista, não do número velho
+    block_on(s.handle(&page, &api, Event::CardImage("goblin".into())));
+    assert_eq!(page.stored(IMAGE_KEY).as_deref(), Some("{\"goblin\":2}"));
 }
 
 #[test]
