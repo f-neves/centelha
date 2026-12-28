@@ -293,6 +293,16 @@ mod tests {
         assert_eq!(see(&t)[2], "Destrancar | 2 Ticks");
         act(&mut t, &set(true, true, false));
         assert_eq!(see(&t)[2], "Trancar | 2 Ticks");
+        // na quebrada não se bate
+        let mut broken = t.clone();
+        let mut hit = set(false, true, false);
+        if let Intent::AdjustDoor { left, .. } = &mut hit {
+            *left = Some(0);
+        }
+        act(&mut broken, &hit);
+        let now = see(&broken);
+        assert_eq!(now[0], "Porta quebrada");
+        assert!(now.iter().all(|l| !l.starts_with("Golpear")));
         // de longe, a chave não aparece
         act(
             &mut t,

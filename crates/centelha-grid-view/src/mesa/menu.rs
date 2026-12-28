@@ -388,6 +388,57 @@ mod tests {
         assert_eq!((now.make.own, now.hurt), (None, None));
     }
 
+    /// O que não cabe na porta não chega à mesa: a trancada se quebra num clique só, e o material novo leva os números dele.
+    #[test]
+    fn the_adjustments_fit_the_door() {
+        let mut shut = at(14);
+        act(&mut shut, &door_intent(None, 1, Some(true), false));
+        let lock = ask(Some(adjusts(&shut)), "Trancar");
+        act(&mut shut, &lock);
+        let write = |t: &Table, n: [&str; 3]| match adjusts(t).lines.pop().unwrap().does {
+            Does::Form(f) => f.intent(&n.map(str::to_owned)),
+            other => panic!("{other:?}"),
+        };
+        for broken in [
+            ask(Some(adjusts(&shut)), "Quebrar"),
+            write(&shut, ["4", "25", "0"]).unwrap(),
+        ] {
+            let mut t = shut.clone();
+            act(&mut t, &broken);
+            assert_eq!(said(menu(&t, None, Under::Wall(1)))[0], "Porta quebrada");
+        }
+        assert!(write(&shut, ["10001", "25", "25"]).is_err());
+        assert!(write(&shut, ["10000", "25", "25"]).is_ok());
+        let made = |t: &Table, text: &str| {
+            let m = adjusts(t).lines.into_iter();
+            let line = m.into_iter().find(|l| l.text == "Mudar o material…");
+            match line.unwrap().does {
+                Does::Menu(m) => ask(Some(*m), text),
+                other => panic!("{other:?}"),
+            }
+        };
+        // 22 de 25 de tábuas não cabe nos 20 da leve: ela fica inteira
+        let mut t = shut.clone();
+        act(&mut t, &write(&shut, ["7", "25", "22"]).unwrap());
+        let light = made(&t, "Madeira leve");
+        act(&mut t, &light);
+        let title = "Porta: madeira leve, Absorção 2, Vida 20";
+        assert_eq!(adjusts(&t).title, title);
+        // da secreta que o grupo não conhece não há o que ele saiba
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 2, Some(true), false));
+        let secret = |t: &Table| {
+            let m = menu(t, None, Under::Wall(2)).unwrap();
+            match m.lines.into_iter().last().unwrap().does {
+                Does::Menu(m) => *m,
+                other => panic!("{other:?}"),
+            }
+        };
+        let lock = ask(Some(secret(&t)), "Trancar");
+        act(&mut t, &lock);
+        assert!(secret(&t).lines.iter().all(|l| !l.text.contains("grupo")));
+    }
+
     /// O golpe se dá no Tick dele, ou fora de hora, com o preço que o Mestre escreve.
     #[test]
     fn the_strike_asks_the_numbers() {
