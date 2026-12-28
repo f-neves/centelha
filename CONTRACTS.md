@@ -722,6 +722,12 @@ As migrações que mudam o site, e não o Grid. A prova é o `supabase/tests/sit
 
 **O último admin não se apaga** (`migracoes/admin-ultimo.sql`, com volta e confere): com um admin só, a `excluir_minha_conta` dele e a `admin_excluir_conta` nele mesmo dão 409 `PT409` `ultimo_admin`, e a conta fica inteira. Para apagá-la, promova outra antes. Vale também para dois admins que se apagam ao mesmo tempo, e para o painel do Supabase.
 
+**A conta dona** (`migracoes/admin-dona.sql`, com volta e confere): um admin, no máximo um, que nenhum outro tira, apaga nem troca a senha. A marca (`admins.dona`) só muda por SQL. A migração marca o único admin que houver; com mais de um e nenhuma dona, dá erro e nada muda. Por isso ela entra antes de alguém ser promovido.
+
+- Tirar o admin dela ou apagar a conta dela, também por ela mesma, dá 409 `PT409` `conta_dona`. Se ela tenta tirar o próprio admin, a recusa é `a_si_mesmo` ou `ultimo_admin`, que vêm antes.
+- `rpc/admin_conta_dona`, sem corpo, devolve o `id` dela a um admin, e nulo aos outros. A `admin_listar_contas` não muda. Antes da migração, 404 `PGRST202`.
+- `admin_definir_senha` só passa para a dona. Os outros admins recebem 400 `P0001`, com a frase pronta. Quem a chama é o site em Astro.
+
 **O Desgaste do personagem** (`migracoes/personagem-desgaste.sql`, com volta e confere): a tabela `personagem_desgaste`, uma linha por personagem, com `personagem_id` (a chave) e `degrau`, inteiro de 0 a 4. Sem linha vale 0. O `definido_por` e o `atualizado_em` são do banco: mandá-los é 403 `42501`.
 
 - Grava, por upsert (`on_conflict=personagem_id`), o dono do personagem, em qualquer estado da ficha e também sem mesa, e o Mestre da mesa em que ele está. Os outros, e o personagem que não existe: 403 `42501`. Ninguém do site apaga a linha: ela sai com o personagem.
