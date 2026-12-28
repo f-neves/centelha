@@ -388,3 +388,87 @@ Deno.test("o custo de CPU da intenção no pior caso cabe no teto de 600 ms (2 s
   assertEquals(JSON.parse(desfazer.gravado.at(-1)!.lote!).tipo, "vista");
   assert(desfazer.mediana <= TETO_MS, `a mediana de ${desfazer.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
 });
+
+/**
+ * O chão visto na vista: o que ele soma ao `filtrar`. O limite de cada passada (`FLOOR_WORK`, no motor) sai desta medida:
+ * no pior caso real, menos de 100 ms a mais.
+ */
+function mapaDeSalas(): string {
+  const muros: string[] = [];
+  const muro = (a: number, b: number, c: number, d: number, topo = "") =>
+    muros.push(`{"de":[${a},${b}],"ate":[${c},${d}],"espessura":10,"tapa":true${topo}}`);
+  for (let i = 1; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      const [k, o] = [i * 500, j * 500];
+      muro(k, o, k, o + 190);
+      muro(k, o + 310, k, o + 500);
+      muro(o, k, o + 190, k);
+      muro(o + 310, k, o + 500, k);
+    }
+  }
+  // muretas de 40 cm fora da sala em que o grupo começa
+  let r = 7;
+  const sorteia = (n: number) => (r = (r * 1103515245 + 12345) % 2147483648, (r >> 8) % n);
+  while (muros.length < 500) {
+    const [x, y, deitada] = [sorteia(3900), sorteia(3900), sorteia(2) === 1];
+    if (x >= 500 || y >= 500) muro(x, y, deitada ? x + 40 : x, deitada ? y : y + 40, ',"topo":120');
+  }
+  const pisos: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    for (let j = 0; j < 8; j++) {
+      if ((i * 5 + j * 3) % 3 !== 0) continue;
+      const [x, y, z] = [i * 500, j * 500, [50, -250, 100, 250][(i + j) % 4]];
+      pisos.push(`{"tipo":"piso","altura":${z},"pontos":[[${x},${y}],[${x + 500},${y}],[${x + 500},${y + 500}],[${x},${y + 500}]]}`);
+    }
+  }
+  return `{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":4000,"altura":4000,"regioes":[${pisos}],"muros":[${muros}],"beiras":[]}`;
+}
+
+Deno.test("o chão visto soma menos de 100 ms à vista de um grupo de 12 que anda sem parar", () => {
+  const mapa = mapaDeSalas();
+  let instantaneo: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+  const lugares = Array.from({ length: 12 }, (_, i): [number, number] => [190 + (i % 3) * 60, 160 + Math.floor(i / 3) * 60]);
+  lugares.forEach((pos, i) => {
+    instantaneo = deBase64(resposta(motor.intencao(instantaneo, mapa, "mestre", por(i, pos))).instantaneo);
+  });
+  const vistas = ["", "chao"].map((v) => JSON.stringify(JSON.parse(motor.vista(instantaneo, mapa, "jogadores", v, CHAVE)).vista));
+  const mais: number[] = [];
+  let r = 5;
+  for (let passo = 0; passo < 30; passo++) {
+    const eventos: Evento[] = [];
+    lugares.forEach((pos, i) => {
+      r = (r * 1103515245 + 12345) % 2147483648;
+      const [dx, dy] = [[250, 0], [-250, 0], [0, 250], [0, -250]][(r >> 8) % 4];
+      const destino: [number, number] = [pos[0] + dx, pos[1] + dy];
+      const t = JSON.parse(motor.intencao(instantaneo, mapa, "mestre", JSON.stringify({ v: 1, tipo: "reposicionar", peca: i, destino })));
+      if (t.eventos === undefined) return;
+      instantaneo = deBase64(t.instantaneo);
+      eventos.push(...t.eventos);
+      lugares[i] = destino;
+    });
+    const tempos = vistas.map((antes, k) => {
+      const inicio = performance.now();
+      const texto = motor.filtrar(antes, instantaneo, mapa, "jogadores", JSON.stringify(eventos), CHAVE);
+      const ms = performance.now() - inicio;
+      const nova = JSON.parse(texto);
+      assert(nova.vista !== undefined, texto.slice(0, 200));
+      assertEquals(nova.vista.chao !== undefined, k === 1);
+      vistas[k] = JSON.stringify(nova.vista);
+      return ms;
+    });
+    mais.push(tempos[1] - tempos[0]);
+  }
+  mais.sort((a, b) => a - b);
+  // o maior pode ser um soluço da máquina do CI: a prova é o terceiro
+  console.log(`custo do chão visto, 12 peças: a mais, mediana ${mais[15].toFixed(0)} ms, terceiro maior ${mais[27].toFixed(0)}, maior ${mais[29].toFixed(0)}; a vista tem ${vistas[1].length} bytes`);
+  assert(mais[27] < 100, `${mais[27].toFixed(0)} ms a mais`);
+});
+
+Deno.test("o fechamento do Tick com 1.024 peças e o chão visto cabe no teto de 600 ms", async () => {
+  const p = pior();
+  const t = tickPior(p);
+  const vista = JSON.stringify(JSON.parse(motor.vista(deBase64(t.instantaneo), p.mapa, "jogadores", "chao", CHAVE)).vista);
+  const r = await medir("fechar o Tick de 1.024 peças com o chão visto", p, t, vista, JSON.stringify({ v: 1, tipo: "fechar_tick" }), 3);
+  assert(r.gravado.at(-1)!.vista!.includes('"chao":'), "o chão segue na vista");
+  assert(r.mediana <= TETO_MS, `a mediana de ${r.mediana.toFixed(0)} ms passa de ${TETO_MS} ms`);
+});

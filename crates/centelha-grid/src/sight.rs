@@ -955,6 +955,13 @@ impl Eye {
         found.is_some()
     }
 
+    /// Um muro de altura cheia tapa o ponto com certeza: o [`Sight::clear_with_height`] do olho até ele dá `false`. Com
+    /// `false`, não se sabe.
+    pub fn hides(&mut self, to: Point) -> bool {
+        let d = (i64::from(to.x()) - self.at.0, i64::from(to.y()) - self.at.1);
+        self.shaded_all(d, &[d])
+    }
+
     /// Do olho, nenhuma das 7 colunas da silhueta de centro `center` e raio `radius` fica à vista: cada uma
     /// está atrás de um muro de altura cheia. Com `true`, a ida deste olho a essa peça no
     /// [`Sight::sees_with_height`] (e no [`Sight::sees`]) dá `false`, com qualquer chão, altura e muro de base

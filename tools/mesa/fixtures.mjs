@@ -7,7 +7,7 @@
 // e passa pelas chamadas cada fixture com resposta de
 // `crates/centelha-grid/tests/fixtures/mesa/`, como o `LEIA-ME.md` de lá
 // descreve: o cenário em ordem (o instantâneo de entrada, o `base_passo` e o
-// histórico), as recusas, as aceitas, as vistas, os lotes, o número, a intenção e o mapa dos jogadores. Cada resposta tem de ser o texto exato da
+// histórico), as recusas, as aceitas, as vistas, os lotes, o número, a intenção, o mapa dos jogadores e o chão visto. Cada resposta tem de ser o texto exato da
 // fixture; e o `JSON.stringify` da `resposta` lida também, que é o que o
 // LEIA-ME promete ao servidor. Para na primeira diferença, com o arquivo e o
 // byte.
@@ -294,6 +294,32 @@ for (const name of list('mapa-jogadores')) {
   if (p.antes === undefined && !revealed) {
     same(`${file} (mapa-jogadores.json)`, JSON.stringify(reply.mapa), playersMap);
     checked += 1;
+  }
+}
+
+// O chão visto: os lotes encadeados desde a palavra `chao`, no mapa dele, e o mapa dos jogadores sem o chão.
+{
+  const floorMap = read('', 'mapa-chao.json');
+  let before = 'chao';
+  for (const name of list('chao')) {
+    const file = `chao/${name}`;
+    const text = read('chao', name);
+    const c = JSON.parse(text);
+    const snap = bytes(c.instantaneo_base64);
+    if (c.chamada === 'mapa_jogadores_sem_chao') {
+      check(file, text, mesa.mapa_jogadores_sem_chao(snap, floorMap));
+      continue;
+    }
+    if (c.chamada !== 'filtrar') fail(`${file}: chamada desconhecida ${c.chamada}`);
+    const evs = JSON.stringify(c.eventos);
+    const reply = check(file, text, mesa.filtrar(before, snap, floorMap, c.audiencia, evs, c.chave));
+    const view = JSON.stringify(reply.vista);
+    if (reply.lote !== null && before !== 'chao') {
+      const applied = JSON.parse(mesa.aplicar_lote(before, JSON.stringify(reply.lote)));
+      same(`${file} (aplicar_lote)`, JSON.stringify(applied.vista), view);
+      checked += 1;
+    }
+    before = view;
   }
 }
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

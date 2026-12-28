@@ -23,7 +23,10 @@
 //!   escondida à vista deixa a marca só se o Mestre escolheu (a `marca` da `escondida`); a escondida longe da vista
 //!   mantém a marca que havia.
 //!
-//! A memória (as marcas e as portas conhecidas) vem só da vista anterior, que o servidor guarda por audiência:
+//! - **o chão** ([`SeenFloor`], `board::floor`), só no combate que nasceu com ele ([`Memory::Floor`]): quem liga é a
+//!   própria vista anterior, e a de um combate de antes segue sem ele até o fim.
+//!
+//! A memória (as marcas, as portas conhecidas e o chão) vem só da vista anterior, que o servidor guarda por audiência:
 //! não entra no `Board` nem no instantâneo. Sem a vista anterior (a primeira vez, ou o servidor a perdeu), a vista
 //! sai sem memória: sem marcas e com as portas que o grupo não vê no estado do mapa dos jogadores. Perde-se o
 //! lembrado, e nunca se mostra o que o grupo não viu.
@@ -37,12 +40,14 @@
 
 use std::collections::BTreeSet;
 
+use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
 use super::{Board, Owner, Piece, intent::viewer, write_order};
 use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
 use crate::door::sees_gap_middle;
 use crate::geometry::{Dir, Point};
-use crate::ground::Support;
+use crate::ground::{Ground, Support};
 use crate::hash::Canonical;
+use crate::known::FloorEye;
 use crate::map::{DoorState, Map, Opening};
 use crate::path::{Wall, check_path};
 use crate::sight::{Eye, Sight, Viewer};
@@ -149,6 +154,35 @@ pub struct View {
     pub doors: Vec<KnownDoor>,
     /// As marcas das peças que saíram da vista.
     pub marks: Vec<LastSeen>,
+    /// O chão visto; `None` no combate de antes dele, em que o mapa dos jogadores traz o chão inteiro.
+    pub floor: Option<SeenFloor>,
+}
+
+/// O que a projeção sabe de antes.
+#[derive(Debug, Clone, Copy)]
+pub enum Memory<'a> {
+    /// Nada, no combate sem o chão na vista.
+    Nothing,
+    /// Nada, no combate com o chão na vista: a primeira vista dele, ou a de quando a guardada se perdeu.
+    Floor,
+    /// A vista anterior, que diz se o chão vai.
+    View(&'a View),
+}
+
+impl<'a> Memory<'a> {
+    /// A vista anterior, se há.
+    pub(super) fn view(self) -> Option<&'a View> {
+        match self {
+            Self::View(v) => Some(v),
+            Self::Nothing | Self::Floor => None,
+        }
+    }
+}
+
+impl<'a> From<Option<&'a View>> for Memory<'a> {
+    fn from(v: Option<&'a View>) -> Self {
+        v.map_or(Self::Nothing, Self::View)
+    }
 }
 
 /// Se a peça é olho do grupo da audiência: as de jogador e os aliados, escondidos ou não.
@@ -205,24 +239,24 @@ fn sighted(
     states: &[(usize, DoorState)],
     audience: Audience,
 ) -> (Vec<SeenPiece>, Vec<Viewer>) {
-    sighted_only(board, players, states, audience, &|_| true)
+    let ground = players.ground();
+    let sight = players.sight_with(states);
+    sighted_with(board, (&ground, &sight), audience, &|_| true)
 }
 
-/// O [`sighted`] que só olha as peças que `only` aceita (os olhos do grupo são todos).
-fn sighted_only(
+/// O [`sighted`] que só olha as peças que `only` aceita (os olhos do grupo são todos), com o chão e a visão do mapa dos
+/// jogadores já montados.
+fn sighted_with(
     board: &Board,
-    players: &Map,
-    states: &[(usize, DoorState)],
+    (ground, sight): (&Ground, &Sight),
     audience: Audience,
     only: &dyn Fn(u32) -> bool,
 ) -> (Vec<SeenPiece>, Vec<Viewer>) {
-    let ground = players.ground();
-    let sight: Sight = players.sight_with(states);
     let party: Vec<Viewer> = board
         .pieces()
         .iter()
         .filter(|&(&id, p)| is_eye(audience, board, id, p))
-        .map(|(_, p)| viewer(&ground, p))
+        .map(|(_, p)| viewer(ground, p))
         .collect();
     // o índice de cada olho do grupo; o de cada peça de fora, só quando a ida já saiu tapada
     let mut eyes: Vec<Eye> = party.iter().map(|w| sight.eye(w.pos)).collect();
@@ -238,7 +272,7 @@ fn sighted_only(
         } else if let Some(&shows_intents) = board.allies().get(id) {
             pieces.push(body(id, p, true, shows_intents.then(|| own(board, id, p))));
         } else {
-            let v = viewer(&ground, p);
+            let v = viewer(ground, p);
             let mut own_eye: Option<Eye> = None;
             let seen = party.iter().zip(eyes.iter_mut()).any(|(&w, eye)| {
                 // os dois sentidos atrás de muros de altura cheia: não se veem, sem a conta dos raios
@@ -246,7 +280,7 @@ fn sighted_only(
                     && own_eye
                         .get_or_insert_with(|| sight.eye(v.pos))
                         .covers(w.pos, w.radius);
-                !hidden && sight.sees_with_height(Some(&ground), w, v)
+                !hidden && sight.sees_with_height(Some(ground), w, v)
             });
             if seen {
                 pieces.push(body(id, p, false, None));
@@ -285,9 +319,16 @@ fn door_numbers(own: &mut Own, clock: &Clock, number: impl Fn(usize) -> Option<u
 /// A vista da audiência no estado `board` (no mapa do Mestre, `map`), com a memória da vista anterior
 /// `previous` (veja o módulo). Sem a vista anterior, a vista sai sem memória.
 pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&View>) -> View {
+    project_with(board, map, audience, previous.into())
+}
+
+/// A [`project`] com o que se sabe de antes, que diz também se o chão vai na vista ([`Memory`]).
+pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory<'_>) -> View {
+    let previous = memory.view();
     let (players, origin) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
-    let (mut pieces, party) = sighted(board, &players, &states, audience);
+    let (ground, sight) = (players.ground(), players.sight_with(&states));
+    let (mut pieces, party) = sighted_with(board, (&ground, &sight), audience, &|_| true);
     let clock = board.clock();
     let seen: BTreeSet<u32> = pieces.iter().map(|q| q.piece).collect();
     // a ordem que mira uma peça que o grupo não vê não vai: nem na narração, nem aqui. Nem a de caminho que cruza um muro
@@ -373,6 +414,25 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         };
         doors.push(KnownDoor { wall, ends, state });
     }
+    let before = match memory {
+        Memory::Nothing => None,
+        Memory::Floor => Some(SeenFloor::new(&players)),
+        Memory::View(v) => v.floor.clone(),
+    };
+    let floor = before.map(|mut floor| {
+        let (eyes, others) = floor_eyes(board, &ground, &pieces, previous);
+        let glance = Glance {
+            players: &players,
+            ground: &ground,
+            sight: &sight,
+            eyes: &eyes,
+            others: &others,
+            doors: previous.is_none_or(|p| p.doors != doors),
+            tick: previous.is_none_or(|p| p.tick != clock.tick()),
+        };
+        floor.learn(&glance, FLOOR_WORK, (FLOOR_BYTES, FLOOR_BYTES_MAX));
+        floor
+    });
     View {
         audience,
         tick: clock.tick(),
@@ -380,7 +440,45 @@ pub fn project(board: &Board, map: &Map, audience: Audience, previous: Option<&V
         pieces,
         doors,
         marks,
+        floor,
     }
+}
+
+/// Quem ensina o chão ao grupo: os olhos dele à vista, com quem se mexeu desde a vista anterior, e as outras peças à
+/// vista, só pelo chão embaixo delas. O aliado escondido não está em nenhuma das duas listas.
+fn floor_eyes(
+    board: &Board,
+    ground: &Ground,
+    pieces: &[SeenPiece],
+    previous: Option<&View>,
+) -> (Vec<FloorEye>, Vec<(Point, i32)>) {
+    let (mut eyes, mut others) = (Vec::new(), Vec::new());
+    for q in pieces {
+        let Some(p) = board.pieces().get(q.piece) else {
+            continue;
+        };
+        if !is_eye(Audience::Players, board, q.piece, p) {
+            others.push((q.pos, q.radius));
+            continue;
+        }
+        let stood = previous.and_then(|v| {
+            let i = v.pieces.binary_search_by_key(&q.piece, |b| b.piece).ok()?;
+            let b = v.pieces.get(i)?;
+            // a peça do Mestre que já estava à vista e virou aliada começa a ver agora
+            let was_eye =
+                b.ally || matches!(&b.own, Some(o) if matches!(o.owner, Owner::Player(_)));
+            Some(was_eye && (b.pos, b.standing, b.height) == (q.pos, q.standing, q.height))
+        });
+        eyes.push(FloorEye {
+            viewer: Viewer {
+                // o corpo inteiro, também no enxame: é o chão debaixo dele que conta
+                radius: p.radius,
+                ..viewer(ground, p)
+            },
+            moved: stood != Some(true),
+        });
+    }
+    (eyes, others)
 }
 
 /// A peça mostra as intenções ao grupo, mas a ordem que ela tem não vai na vista dele: usar uma secreta que ele não conhece,
@@ -449,7 +547,9 @@ pub(crate) fn seen_among(
 ) -> BTreeSet<u32> {
     let (players, _) = board.doors().players_map(map);
     let states = board.doors().players_states(map);
-    let (pieces, _) = sighted_only(board, &players, &states, audience, &|id| ids.contains(&id));
+    let (ground, sight) = (players.ground(), players.sight_with(&states));
+    let only = |id| ids.contains(&id);
+    let (pieces, _) = sighted_with(board, (&ground, &sight), audience, &only);
     pieces.iter().map(|q| q.piece).collect()
 }
 
@@ -516,6 +616,8 @@ impl View {
     ///   ordem, ou 1 e os bytes da ordem no hash do estado).
     /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
+    ///
+    /// Com o chão visto, seguem um `u8` 1 e os bytes dele. Sem ele, nada: a vista de antes tem os bytes de antes.
     pub fn write(&self, c: &mut Canonical) {
         c.u8(VIEW_VERSION);
         c.u8(match self.audience {
@@ -601,6 +703,10 @@ impl View {
             c.u32(m.piece);
             point(c, m.pos);
             c.u32(m.tick);
+        }
+        if let Some(floor) = &self.floor {
+            c.u8(1);
+            floor.write(c);
         }
     }
 

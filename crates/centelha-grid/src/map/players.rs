@@ -239,6 +239,27 @@ impl Map {
     }
 }
 
+impl Map {
+    /// O mapa dos jogadores sem o chão, para o combate em que ele chega pela vista ([`crate::board::floor`]): sem as
+    /// regiões, sem as beiras, que desenham os desníveis, e com todo muro de altura cheia, porque a base e o topo são
+    /// alturas absolutas. Os muros, as aberturas e os números deles são os mesmos.
+    pub fn without_floor(&self) -> Self {
+        let full = |w: &Wall| Wall {
+            base: i32::MIN,
+            top: i32::MAX,
+            ..*w
+        };
+        Self {
+            // a versão do arquivo diria se ele tem altura: fica só a que as aberturas pedem
+            version: if self.openings.is_empty() { 3 } else { 4 },
+            regions: Vec::new(),
+            edges: Vec::new(),
+            walls: self.walls.iter().map(full).collect(),
+            ..self.clone()
+        }
+    }
+}
+
 /// O muro que cobre os pedaços do grupo, que estão todos na mesma reta: vai da ponta mais para trás à mais para
 /// a frente na direção de `lead`, com a espessura e as alturas dele.
 fn merged(walls: &[Wall], group: &[usize], lead: Wall) -> Wall {

@@ -363,6 +363,82 @@ impl GroundLevel {
     }
 }
 
+/// A altura do chão em volta de um ponto, como a conta `(a·x + b·y + c) / d`, na forma reduzida, com `d > 0`. No chão
+/// liso, `a` e `b` são 0 e `d` é 1. A forma é da inclinação, e não da rampa: duas rampas iguais no pedaço à vista dão
+/// o mesmo plano, acabem onde acabarem.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Plane {
+    /// Quanto sobe em x.
+    pub a: i64,
+    /// Quanto sobe em y.
+    pub b: i64,
+    /// A altura na origem do mapa.
+    pub c: i64,
+    /// O divisor dos três.
+    pub d: i64,
+}
+
+impl Plane {
+    /// O plano liso, na altura `z`.
+    pub fn flat(z: i32) -> Self {
+        Self {
+            a: 0,
+            b: 0,
+            c: i64::from(z),
+            d: 1,
+        }
+    }
+
+    /// Se os quatro números estão na forma reduzida.
+    pub(crate) fn is_reduced(self) -> bool {
+        self.d > 0 && gcd(gcd(self.a, self.b), gcd(self.c, self.d)) == 1
+    }
+}
+
+/// O maior divisor comum; 0 só se os dois são 0.
+fn gcd(a: i64, b: i64) -> i64 {
+    let (mut a, mut b) = (a.unsigned_abs(), b.unsigned_abs());
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    i64::try_from(a).unwrap_or(1)
+}
+
+impl GroundLevel {
+    /// O plano do nível no ponto: o da rampa entre as pontas dela, com as duas, e o liso fora delas.
+    fn plane(&self, p: Point) -> Plane {
+        let (from, z_from, to, z_to) = match self.slope {
+            Slope::Flat(z) => return Plane::flat(z),
+            Slope::Ramp {
+                from,
+                z_from,
+                to,
+                z_to,
+            } => (from, z_from, to, z_to),
+        };
+        let wide = i64::from;
+        let (vx, vy) = (wide(to.x()) - wide(from.x()), wide(to.y()) - wide(from.y()));
+        let along = |q: Point| wide(q.x()) * vx + wide(q.y()) * vy;
+        let (at, rr) = (along(p) - along(from), vx * vx + vy * vy);
+        if at < 0 || rr == 0 {
+            return Plane::flat(z_from);
+        }
+        if at > rr {
+            return Plane::flat(z_to);
+        }
+        // os números cabem: as coordenadas e as alturas vão até 2^15, e o maior produto fica abaixo de 2^50
+        let dz = wide(z_to) - wide(z_from);
+        let (a, b, c) = (dz * vx, dz * vy, wide(z_from) * rr - dz * along(from));
+        let g = gcd(gcd(a, b), gcd(c, rr)).max(1);
+        Plane {
+            a: a / g,
+            b: b / g,
+            c: c / g,
+            d: rr / g,
+        }
+    }
+}
+
 /// O chão inteiro: os níveis, em ordem (o último que contém o ponto vale).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Ground {
@@ -988,6 +1064,13 @@ impl Ground {
         self.level_at(&self.near(p, p), p, p, t).map_or(0, |i| {
             self.levels[i].z_rounded(i128::from(p.x()), i128::from(p.y()), 1, true)
         })
+    }
+
+    /// A altura do chão em volta do ponto ([`Plane`]).
+    pub fn plane_at(&self, p: Point) -> Plane {
+        let t = Param { n: 0, d: 1 };
+        let level = self.level_at(&self.near(p, p), p, p, t);
+        level.map_or(Plane::flat(0), |i| self.levels[i].plane(p))
     }
 
     /// O [`Ground::surface_ceil`] procurando o nível só entre os `near` (índices em ordem crescente, como os de

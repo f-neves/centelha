@@ -2400,6 +2400,99 @@ fn numbers(s: &Scene) -> BTreeMap<String, String> {
     files
 }
 
+/// O mapa das fixtures do chão visto: a parede com a porta 1, o fosso do outro lado, com a beira, a rampa e o charco do lado
+/// do grupo, e uma mureta.
+const FLOOR_MAP: &str = r#"{"version":4,"nome":"chao","fonte":"Centelha","licenca":"x","largura":600,"altura":400,
+"regioes":[{"tipo":"piso","pontos":[[400,0],[600,0],[600,400],[400,400]],"altura":-250},
+{"tipo":"piso","pontos":[[50,50],[200,50],[200,150],[50,150]],"rampa":{"de":[50,100,0],"ate":[200,100,60]}},
+{"tipo":"terreno-dificil","pontos":[[50,250],[150,250],[150,350],[50,350]]}],
+"muros":[{"de":[300,0],"ate":[300,150],"espessura":10,"tapa":true},
+{"de":[300,150],"ate":[300,250],"espessura":10,"tipo":"porta","estado":"fechada","secreta":false,"quem_abre":"todos"},
+{"de":[300,250],"ate":[300,400],"espessura":10,"tapa":true},
+{"de":[200,300],"ate":[250,300],"espessura":10,"tapa":true,"base":-10,"topo":90}],
+"beiras":[{"de":[400,0],"ate":[400,400]}]}"#;
+
+/// O chão visto, `chao/`: a vista que nasce com ele, os lotes encadeados até o desfazer, e o mapa dos jogadores sem o chão.
+fn seen_floor() -> BTreeMap<String, String> {
+    let map_json = Map::from_json(FLOOR_MAP)
+        .unwrap_or_else(|e| bad(&format!("{e}")))
+        .to_json();
+    let mut files = BTreeMap::from([("mapa-chao.json".to_string(), map_json.clone())]);
+    let first = json(&wire::new_combat(&map_json, "pgr"));
+    let base = b64_decode(first["instantaneo"].as_str().unwrap_or_default());
+    let place = |id: u32, x: i32, y: i32, owner: Owner| Intent::Place {
+        piece: id,
+        body: piece(x, y, owner),
+    };
+    let to = |piece: u32, x: i32, y: i32| Intent::Reposition { piece, to: p(x, y) };
+    let door = |action: DoorAction| Intent::Door {
+        piece: None,
+        wall: 1,
+        action,
+    };
+    let steps = [
+        Some(place(1, 250, 200, Owner::Player(7))),
+        // longe do grupo: nem lote, nem chão
+        Some(place(2, 550, 350, Owner::Master)),
+        Some(door(DoorAction::Open)),
+        Some(to(1, 360, 200)),
+        Some(door(DoorAction::Close)),
+        // o desfazer da porta: a vista inteira, com tudo o que já se viu
+        None,
+    ];
+    let (mut now, mut log, mut before) = (base.clone(), Vec::<String>::new(), "chao".to_string());
+    for n in 0..=steps.len() {
+        let events = match n.checked_sub(1).and_then(|k| steps.get(k)) {
+            None => Vec::new(),
+            Some(step) => {
+                let all = format!("[{}]", log.join(","));
+                let seq = u64::try_from(log.len()).unwrap_or(0);
+                let reply = match step {
+                    Some(i) => {
+                        let i = intent_to_json(i).unwrap_or_else(|e| bad(&format!("{e}")));
+                        wire::intent(&now, &map_json, "mestre", &i)
+                    }
+                    None => wire::undo(&base, &map_json, "mestre", &all, seq),
+                };
+                let got = json(&reply);
+                now = b64_decode(got["instantaneo"].as_str().unwrap_or_else(|| bad(&reply)));
+                let list = got["eventos"].as_array().cloned().unwrap_or_default();
+                list.iter().map(text).collect()
+            }
+        };
+        let told = format!("[{}]", events.join(","));
+        log.extend(events);
+        let reply = wire::filter(&before, &now, &map_json, "jogadores", &told, KEY);
+        let got = json(&reply);
+        let view = got.get("vista").map_or_else(|| bad(&reply), text);
+        assert_eq!(got["lote"].is_null(), n == 2, "passo {n}: {reply}");
+        if n > 0 && n != 2 {
+            let applied = json(&wire::apply_batch(&before, &text(&got["lote"])));
+            assert_eq!(text(&applied["vista"]), view, "passo {n}");
+        }
+        let snapshot = wire::base64(&now);
+        files.insert(
+            format!("chao/{n:02}.json"),
+            format!(
+                r#"{{"chamada":"filtrar","instantaneo_base64":"{snapshot}","audiencia":"jogadores","chave":"{KEY}","eventos":{told},"resposta":{reply}}}"#
+            ),
+        );
+        before = view;
+    }
+    let reply = wire::players_map_without_floor(&now, &map_json);
+    for height in ["-250", "-10", "90", "altura\":60", "rampa", "terreno"] {
+        assert!(!reply.contains(height), "{height}: {reply}");
+    }
+    files.insert(
+        "chao/mapa.json".to_string(),
+        format!(
+            r#"{{"chamada":"mapa_jogadores_sem_chao","instantaneo_base64":"{}","resposta":{reply}}}"#,
+            wire::base64(&now)
+        ),
+    );
+    files
+}
+
 fn all_files() -> BTreeMap<String, String> {
     let map = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
     let map_json = map.to_json();
@@ -2431,6 +2524,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(players(&s));
     files.extend(others(&s));
     files.extend(players_maps(&s));
+    files.extend(seen_floor());
     files.extend(s.files);
     files.extend(completing_reveals(&map_json));
     files.extend(one_piece_back(&map_json));

@@ -12,7 +12,7 @@
 //! entra nela. As mudanças vão numa ordem canônica, cada grupo em ordem de número: o Tick, as peças que
 //! sumiram, as que apareceram, as que mudaram, as marcas que saíram, as que entraram ou mudaram, e a lista
 //! inteira das portas, quando alguma porta muda (os números dos muros do mapa dos jogadores mudam quando o Mestre
-//! revela uma secreta). Aplicar a diferença à vista anterior ([`apply_batch`]) dá a vista nova, byte a byte.
+//! revela uma secreta), e, no combate com o chão na vista, o que ele ganhou ([`FloorGain`]). Aplicar a diferença à vista anterior ([`apply_batch`]) dá a vista nova, byte a byte.
 //!
 //! A narração ([`narrate`]) vai na ordem dos eventos do motor, sem o `seq` e sem o `v` (o `seq` conta os eventos
 //! escondidos), e nada nela conta os eventos que ficaram de fora:
@@ -31,7 +31,8 @@
 
 use std::fmt;
 
-use super::view::{Audience, KnownDoor, LastSeen, SeenPiece, View, project};
+use super::floor::FloorGain;
+use super::view::{Audience, KnownDoor, LastSeen, Memory, SeenPiece, View, project_with};
 use super::{Board, Event, EventKind, MAX_PIECES, Owner, TickMore, intent::is_turn};
 use crate::clock::{ActionKind, ClockEvent};
 use crate::map::Map;
@@ -54,10 +55,12 @@ pub enum Change {
     Marked(LastSeen),
     /// `portas`: a lista inteira, nova.
     Doors(Vec<KnownDoor>),
+    /// `chao`: o que o chão visto ganhou.
+    Floor(FloorGain),
 }
 
 impl Change {
-    /// O grupo da mudança na ordem canônica (0 o Tick, ... 6 as portas) e o número dentro dele.
+    /// O grupo da mudança na ordem canônica (0 o Tick, ... 6 as portas, 7 o chão) e o número dentro dele.
     pub fn rank(&self) -> (u8, u32) {
         match self {
             Self::Tick(_) => (0, 0),
@@ -67,6 +70,7 @@ impl Change {
             Self::Unmarked(id) => (4, *id),
             Self::Marked(m) => (5, m.piece),
             Self::Doors(_) => (6, 0),
+            Self::Floor(_) => (7, 0),
         }
     }
 }
@@ -102,6 +106,8 @@ pub enum BatchError {
     MarkInView,
     /// A vista que sai teria mais peças que [`MAX_PIECES`].
     TooMany,
+    /// O ganho do chão não casa com o chão da vista, ou ela não tem chão.
+    Floor,
     /// A diferença sem mudança e sem narração: o lote vazio não existe.
     Empty,
 }
@@ -117,6 +123,7 @@ impl fmt::Display for BatchError {
             }
             Self::MarkInView => "o lote deixaria a marca de uma peça que está na vista",
             Self::TooMany => "o lote deixaria a vista com peças demais",
+            Self::Floor => "o chão do lote não casa com o da vista",
             Self::Empty => "o lote está vazio",
         })
     }
@@ -124,7 +131,7 @@ impl fmt::Display for BatchError {
 
 impl std::error::Error for BatchError {}
 
-/// Se as mudanças estão em ordem canônica e sem repetir: o Tick e as portas no máximo uma vez, cada grupo em
+/// Se as mudanças estão em ordem canônica e sem repetir: o Tick, as portas e o chão no máximo uma vez, cada grupo em
 /// ordem estritamente crescente, a mesma peça em no máximo um dos grupos `sumiu`, `apareceu` e `mudou`, e a mesma
 /// marca em no máximo um dos grupos `sem_marca` e `marca`.
 pub fn canonical(changes: &[Change]) -> bool {
@@ -159,7 +166,8 @@ fn mark_at(list: &[LastSeen], id: u32) -> Option<&LastSeen> {
 }
 
 /// As mudanças que levam `a` a `b`, em ordem canônica (veja o módulo). Vazia se as duas são iguais. As duas vistas
-/// têm as peças e as marcas em ordem de número, como a [`project`] e a leitura dão.
+/// têm as peças e as marcas em ordem de número, como a projeção e a leitura dão, e as duas têm o chão visto, ou nenhuma: ele
+/// não começa nem acaba no meio de um combate.
 pub fn diff(a: &View, b: &View) -> Vec<Change> {
     let mut out = Vec::new();
     if a.tick != b.tick {
@@ -192,6 +200,11 @@ pub fn diff(a: &View, b: &View) -> Vec<Change> {
     }
     if a.doors != b.doors {
         out.push(Change::Doors(b.doors.clone()));
+    }
+    if let (Some(old), Some(new)) = (&a.floor, &b.floor)
+        && let Some(gain) = old.gain(new)
+    {
+        out.push(Change::Floor(gain));
     }
     out
 }
@@ -264,6 +277,10 @@ pub fn apply_batch(v: &View, batch: &ViewBatch) -> Result<View, BatchError> {
                     return Err(BatchError::Same);
                 }
                 out.doors.clone_from(list);
+            }
+            Change::Floor(gain) => {
+                let grown = out.floor.as_ref().and_then(|f| f.grown(gain));
+                out.floor = Some(grown.ok_or(BatchError::Floor)?);
             }
         }
     }
@@ -379,7 +396,7 @@ pub fn narrate(audience: Audience, board: &Board, new: &View, events: &[Event]) 
 }
 
 /// O lote e a vista nova da audiência depois dos eventos `events` de uma intenção, no estado `board` de depois
-/// deles: a vista nova é a [`project`] com a memória de `previous`. Sem a vista anterior, o lote é a vista inteira.
+/// deles: a vista nova é a [`project`](super::view::project) com a memória de `previous`. Sem a vista anterior, o lote é a vista inteira.
 /// Com um `desfeito` ou um `restaurado` entre os eventos, também, salvo se a vista nova é igual à anterior: o desfazer de uma ação
 /// longe da vista não deixa lote, como a ação não deixou. Sem mudança e sem narração, não há lote (`None`).
 pub fn filter(
@@ -389,7 +406,19 @@ pub fn filter(
     audience: Audience,
     events: &[Event],
 ) -> (Option<ViewBatch>, View) {
-    let new = project(board, map, audience, previous);
+    filter_with(previous.into(), board, map, audience, events)
+}
+
+/// O [`filter`] com o que se sabe de antes, que diz também se o chão vai na vista ([`Memory`]).
+pub fn filter_with(
+    memory: Memory<'_>,
+    board: &Board,
+    map: &Map,
+    audience: Audience,
+    events: &[Event],
+) -> (Option<ViewBatch>, View) {
+    let previous = memory.view();
+    let new = project_with(board, map, audience, memory);
     let undone = events.iter().any(|e| is_turn(&e.kind));
     let batch = match previous {
         Some(prev) if !undone => {

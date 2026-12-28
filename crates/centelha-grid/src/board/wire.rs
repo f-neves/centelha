@@ -22,14 +22,18 @@
 //! vai a vista (ADR 0018), com o número da peça da audiência pela chave do combate (`super::number`), e só
 //! depois da fatia d inteira.
 
+mod floor;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use super::batch::{
-    Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter as filter_view,
+    Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter_with as filter_view,
 };
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
-use super::view::{Audience, KnownDoor, LastSeen, Own, SeenPiece, VIEW_VERSION, View, project};
+use super::view::{
+    Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, VIEW_VERSION, View, project_with,
+};
 use super::{
     ApplyError, Board, BoardError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, Intent,
     MAX_PIECES, Owner, PIECE_LOG_BYTES_MAX, Piece, PieceState, ROUTE_MAX, Refusal, Role, TICK_END,
@@ -2372,7 +2376,12 @@ fn write_view(o: &mut Out, v: &View) {
         o.key("tick").int(i64::from(m.tick));
         o.close();
     }
-    o.end().close();
+    o.end();
+    if let Some(f) = &v.floor {
+        o.key("chao");
+        floor::write(o, f);
+    }
+    o.close();
 }
 
 /// A vista em texto canônico (veja o módulo).
@@ -2538,7 +2547,7 @@ fn read_view(v: &Json) -> Result<View, WireError> {
             "portas",
             "marcas",
         ],
-        &[],
+        &["chao"],
     )?;
     match f.get("v")? {
         Json::Int(n) if *n == i64::from(VIEW_VERSION) => {}
@@ -2578,6 +2587,11 @@ fn read_view(v: &Json) -> Result<View, WireError> {
         pieces,
         doors,
         marks,
+        floor: if f.has("chao") {
+            Some(floor::read(f.get("chao")?)?)
+        } else {
+            None
+        },
     })
 }
 
@@ -2618,6 +2632,10 @@ fn write_change(o: &mut Out, c: &Change) {
         Change::Doors(list) => {
             o.word("portas").key("portas");
             write_doors(o, list);
+        }
+        Change::Floor(gain) => {
+            o.word("chao").key("chao");
+            floor::write_gain(o, gain);
         }
     }
     o.close();
@@ -2682,6 +2700,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
         "sumiu" | "apareceu" | "mudou" | "sem_marca" => &["peca"],
         "marca" => &["peca", "pos", "tick"],
         "portas" => &["portas"],
+        "chao" => &["chao"],
         _ => return Err(WireError::BadValue("op")),
     };
     let f = Fields::of(v, "mudanca", &["op"], keys)?;
@@ -2696,6 +2715,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
             pos: f.point("pos")?,
             tick: f.u32("tick")?,
         }),
+        "chao" => Change::Floor(floor::read_gain(f.get("chao")?)?),
         _ => Change::Doors(read_doors(f.list("portas")?)?),
     })
 }
@@ -3394,13 +3414,31 @@ fn read_key(text: &str) -> Result<Key, Fail> {
     })
 }
 
-/// A vista anterior guardada, nos números da audiência, de volta aos números do motor.
-fn read_previous(previous_json: &str, key: &Key, audience: Audience) -> Result<Option<View>, Fail> {
-    if previous_json.is_empty() {
-        return Ok(None);
+/// A palavra que, no lugar da vista anterior, pede a vista sem memória e com o chão visto.
+const FLOOR_FROM_NOTHING: &str = "chao";
+
+/// A vista anterior guardada, nos números da audiência, de volta aos números do motor, e se o chão vai na nova.
+fn read_previous(
+    previous_json: &str,
+    key: &Key,
+    audience: Audience,
+) -> Result<(Option<View>, bool), Fail> {
+    if previous_json.is_empty() || previous_json == FLOOR_FROM_NOTHING {
+        return Ok((None, !previous_json.is_empty()));
     }
     let v = view_from_json(previous_json).map_err(|e| Fail::new("vista_invalida", e))?;
-    Ok(Some(renumber_view(&v, &|n| to_engine(key, audience, n))))
+    let v = renumber_view(&v, &|n| to_engine(key, audience, n));
+    let floor = v.floor.is_some();
+    Ok((Some(v), floor))
+}
+
+/// O que a projeção sabe de antes, pelo [`read_previous`].
+fn memory((previous, floor): &(Option<View>, bool)) -> Memory<'_> {
+    match (previous, floor) {
+        (Some(v), _) => Memory::View(v),
+        (None, true) => Memory::Floor,
+        (None, false) => Memory::Nothing,
+    }
 }
 
 /// O mapa dos jogadores no estado do instantâneo (ADR 0018, item 12): as secretas não reveladas viram muro,
@@ -3420,9 +3458,23 @@ pub fn players_map(snapshot: &[u8], map_json: &str) -> String {
     run().unwrap_or_else(|f| f.json("erro"))
 }
 
+/// O [`players_map`] do combate em que o chão vai na vista: o mesmo mapa, sem nada que diga uma altura nem o terreno
+/// ([`Map::without_floor`]).
+pub fn players_map_without_floor(snapshot: &[u8], map_json: &str) -> String {
+    let run = || -> Result<String, Fail> {
+        let map = read_map(map_json)?;
+        let board = Board::read(snapshot, &map)?;
+        let players = board.doors().players_map(&map).0;
+        let text = players.without_floor().players_text();
+        Ok(format!(r#"{{"mapa":{text}}}"#))
+    };
+    run().unwrap_or_else(|f| f.json("erro"))
+}
+
 /// A vista da audiência (`jogadores`) no estado do instantâneo, com a memória da vista anterior
 /// (`previous_json`, a `vista` que esta chamada devolveu da última vez, ou `""` sem ela: a primeira vez, ou
-/// quando o servidor a perdeu, e a vista sai sem memória), nos números da audiência pela chave do combate
+/// quando o servidor a perdeu, e a vista sai sem memória; ou `chao`, também sem memória, no combate em que o chão
+/// vai na vista. Com a vista anterior, é ela que diz se ele vai), nos números da audiência pela chave do combate
 /// (`key_hex`, [`super::number`]). Devolve `{"vista","hash_visao"}`, ou `{"erro","frase"}`: a vista anterior que
 /// não se lê dá `vista_invalida`, e o servidor pode chamar de novo sem ela; a chave fora da grafia dá
 /// `chave_invalida`. A vista anterior é só a que o servidor guardou, nunca texto vindo do cliente (ADR 0018,
@@ -3440,7 +3492,7 @@ pub fn view(
         let map = read_map(map_json)?;
         let board = Board::read(snapshot, &map)?;
         let previous = read_previous(previous_json, &key, audience)?;
-        let v = project(&board, &map, audience, previous.as_ref());
+        let v = project_with(&board, &map, audience, memory(&previous));
         let v = renumber_view(&v, &|id| to_audience(&key, audience, id));
         let mut o = Out::default();
         o.open().key("vista");
@@ -3453,7 +3505,7 @@ pub fn view(
 }
 
 /// O lote da audiência depois dos eventos de uma intenção (ADR 0018, fatia b): `previous_json` é a vista que o
-/// servidor guardou da última vez para a audiência (`""` sem ela), `snapshot` o estado depois da intenção e
+/// servidor guardou da última vez para a audiência (`""` sem ela, ou `chao`, como na [`view`]), `snapshot` o estado depois da intenção e
 /// `events_json` a lista dos eventos dela, como a do histórico. Devolve `{"lote","vista","hash_visao"}`, com o
 /// `lote` `null` quando não há o que mandar (o servidor não grava, e o `aseq` não anda), ou `{"erro","frase"}`.
 /// Os números das peças são os da audiência, pela chave do combate (`key_hex`), como na [`view`]: a conta é
@@ -3473,7 +3525,7 @@ pub fn filter(
         let board = Board::read(snapshot, &map)?;
         let previous = read_previous(previous_json, &key, audience)?;
         let events = log_from_json(events_json).map_err(|e| Fail::new("eventos_invalidos", e))?;
-        let (batch, v) = filter_view(previous.as_ref(), &board, &map, audience, &events);
+        let (batch, v) = filter_view(memory(&previous), &board, &map, audience, &events);
         let forward = |id| to_audience(&key, audience, id);
         let v = renumber_view(&v, &forward);
         let batch = batch.map(|b| renumber_batch(&b, &forward));
@@ -3753,6 +3805,7 @@ mod tests {
             }],
             doors: Vec::new(),
             marks: Vec::new(),
+            floor: None,
         })
     }
 
