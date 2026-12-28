@@ -315,24 +315,53 @@ Esta ação tem **duas faces**, e confundi-las é o erro comum.
 
 | Dif | O que se rompe |
 |:--:|---|
-| **5** | tábua apodrecida, corda fina, gesso, porta já frouxa nas dobradiças |
-| **10** | porta de madeira comum, cadeado barato, corrente leve, tranca de madeira |
-| **15** | porta reforçada com ferragens, grade de ferro fina, corda grossa, cadeado bom |
-| **20** | porta de carvalho com barra, grade grossa, algemas, tranca de ferro, parede de taipa ou de tábuas |
+| **5** | tábua apodrecida, corda fina, gesso |
+| **10** | cadeado barato, corrente leve, tranca de madeira |
+| **15** | grade de ferro fina, corda grossa, cadeado bom |
+| **20** | grade grossa, algemas, tranca de ferro, parede de taipa ou de tábuas |
 | **25** | portão gradeado, parede de tijolo, corrente de âncora |
-| **30** | porta de metal, cantaria, grade de masmorra feita para segurar coisas piores |
+| **30** | cantaria, grade de masmorra feita para segurar coisas piores |
 | **35** | muralha de castelo, portão de cidade, ponte de pedra |
 | **40** | torre de cantaria, portão de cidadela, parede mestra de fortaleza |
+
+Porta e janela não entram nesta tabela: caem por dano (ver *Derrubar porta ou janela*, logo adiante).
 
 Um humano com Força 6, Atletismo 6 e Centelha 0 rola **6d6**. Sem outros bônus, ele supera a **Dificuldade 20** em cerca de 55% das vezes.
 
 De 25 para cima, Proezas, Artes e máquinas de cerco podem fazer o que a força de uma pessoa costuma deixar de pé. O Mestre julga o que o aríete pode romper pelo equipamento e pelo obstáculo. A Técnica Derrubar Torres, de [Quebra-Muralhas](/caminhos/quebra-muralhas), dá +15 em Romper contra muralha ou torre.
 
-**A Margem compra** · silêncio e inteireza. Sem Margem, a coisa cede com estrondo e em pedaços. Com uma Margem, cede limpa, e a porta ainda fecha depois. Com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira.
+**A Margem compra** · silêncio e inteireza. Sem Margem, a coisa cede com estrondo e em pedaços. Com uma Margem, cede limpa. Com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira.
 
 **Falha** · nada cede, e **cada tentativa faz barulho**. Não há progresso a perder porque não há progresso: ou cedeu, ou não.
 
 **Circunstância** · alavanca, pé de cabra ou marreta **−4** · impulso de corrida **−2** · espaço apertado **+2** · tentar sem fazer barulho **+4**.
+
+### Derrubar porta ou janela
+
+Porta e janela têm **Absorção** e **Vida**, e se derrubam com ataque comum, como em [Combate Físico](/regras/combate). A Defesa delas é **0**, a Margem conta como em qualquer golpe, e cada golpe custa a Velocidade da arma. O dano fica de um golpe para o outro. Quando a Vida chega a 0, a porta quebra: a passagem fica livre, e ela não fecha nem tranca mais. **Cada golpe faz barulho.**
+
+| Porta ou janela | Absorção | Vida |
+|---|:--:|:--:|
+| Vidro | 0 | 5 |
+| Porta leve | 2 | 20 |
+| Porta de tábuas | 4 | 25 |
+| Porta reforçada com ferragens | 6 | 35 |
+| Porta de carvalho com barra | 9 | 45 |
+| Porta de metal | 15 | 60 |
+
+São exemplos: o Mestre estima o que ficar entre eles pelo tipo e pelo material. A janela com folha de madeira fechada vale como porta leve.
+
+**A arma conta**, e conta antes da Absorção:
+
+- **Boa contra madeira, dano inteiro** · o Corte do machado (Machadinha, Machado e Machado Pesado) e o Impacto de arma média, de haste ou pesada: a maça, a clava, o martelo, o bordão, o aríete, a Poleaxe e a Alabarda batendo de Impacto, e também o golpe pesado de criatura. Pé de cabra e marreta contam como ferramenta boa.
+- **Ruim, metade do dano, para baixo** · lâmina, ponta, arma leve, punho, chute e ombrada. Arma arremessada com a mão também, até o Machado de Arremesso.
+- **No metal** · o machado também é ruim, no Corte e batendo de chapa.
+- **Projétil rápido** (de arco, besta, funda ou zarabatana) · **1** de dano se o golpe passar da Absorção. Senão, nada.
+- **No vidro** · toda arma é boa, e o projétil e o objeto atirado também dão o dano inteiro.
+
+<div class="callout exemplo"><span class="lbl">Exemplo</span>Um golpe de 14 de dano contra uma porta de tábuas (Absorção 4). Com o machado, passam <b>10</b>. Com a espada, os 14 viram 7, e passam <b>3</b>.</div>
+
+Os bônus das Técnicas de [Quebra-Muralhas](/caminhos/quebra-muralhas) que valem contra porta somam no dano, depois da metade e antes da Absorção: a Pancada Destrutiva, +3, e o Demolidor, +1d6. A Técnica Romper atravessa a porta leve ou de tábuas sem golpe.
 
 ## Levantar Peso
 
