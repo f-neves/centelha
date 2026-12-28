@@ -100,7 +100,7 @@ A leitura é simples: **o estado de alerta é o que apaga a banda morta**. Um gu
 - **Esconder-se.** Sumir de vista e continuar sumido. Isso é diferente de atravessar. Direta, Destreza + Furtividade, secundária Ocultação.
 - **Criar distração.** Uma pedra jogada longe, um barulho na hora certa. Direta, Raciocínio + Manha. O efeito é rebaixar o estado do vigia por um intervalo.
 - **Roubar.** A bolsa no cinto, a chave no gancho. Direta, Destreza + Prestidigitação contra a Percepção Passiva da vítima.
-- **Arrombar fechadura.** Acumulada, Destreza + Prestidigitação, secundária Abrir Mecanismos, intervalo de minuto.
+- **Arrombar fechadura.** Acumulada, Destreza + Prestidigitação, secundária Abrir Mecanismos, um teste a cada **10 Ticks**. Os 10 são Preparo, com **−4** na Defesa em todos eles. Dá para parar quando quiser: perde-se só a tentativa em curso, e o progresso fica. Com a chave já na fechadura, são 2 Ticks e nenhum teste ([Combate](/regras/combate)).
 - **Desarmar armadilha.** Direta, Destreza + Prestidigitação, secundária Abrir Mecanismos. **Achar** a armadilha antes de pisar nela é outra ação, com Ocultação.
 - **Disfarçar-se.** Passiva contra quem olha, Influência + Manha, secundária Disfarce. **Aparência alta atrapalha**: quem é memorável tem mais trabalho para não ser lembrado.
 - **Mentir** é ataque social, e vive em [Relações Sociais](/regras/relacoes-sociais).

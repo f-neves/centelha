@@ -21,7 +21,7 @@
 //! sozinho, do tamanho da porta; o editor deve cortar a parede em trechos regulares, ou deixar a porta secreta
 //! entre pedaços iguais. Um lado sem vizinho compatível não impede a junção do outro lado.
 
-use super::{Map, MapError, Opening, Region, RegionKind};
+use super::{DoorMake, Map, MapError, Opening, Region, RegionKind};
 use crate::board::floor::SeenFloor;
 use crate::geometry::Point;
 use crate::ground::Slope;
@@ -116,8 +116,8 @@ fn root(parent: &mut [usize], mut i: usize) -> usize {
 
 impl Map {
     /// A versão do mapa para os jogadores (CB12): cada porta secreta vira um muro comum, que tapa, junto com
-    /// os vizinhos que continuam a parede (veja o módulo). O resto fica como está. Num mapa sem porta secreta,
-    /// o resultado é igual ao mapa. Os índices dos muros só mudam onde houve junção:
+    /// os vizinhos que continuam a parede (veja o módulo). O resto fica como está. Num mapa sem porta secreta nem
+    /// feitio próprio, o resultado é igual ao mapa. Os índices dos muros só mudam onde houve junção:
     /// `for_players_with_origin` diz como.
     pub fn for_players(&self) -> Self {
         self.for_players_with_origin().0
@@ -128,6 +128,11 @@ impl Map {
     /// Mestre traduz por aqui: uma porta à vista cobre sempre um muro só.
     pub fn for_players_with_origin(&self) -> (Self, Vec<Vec<usize>>) {
         let mut players = self.clone();
+        // o feitio é do Mestre: nem ele nem a versão que o traz chegam aos jogadores
+        players.version = players.version.min(4);
+        for o in &mut players.openings {
+            o.make = DoorMake::usual(o.kind);
+        }
         let secret: Vec<usize> = self
             .openings
             .iter()
@@ -208,6 +213,7 @@ impl Map {
                 {
                     openings.push(Opening {
                         wall: walls.len(),
+                        make: DoorMake::usual(o.kind),
                         ..*o
                     });
                 }

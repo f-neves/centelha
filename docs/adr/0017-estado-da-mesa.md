@@ -74,6 +74,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `grid_ane
    | `virada` | `Faced` | a peça e a direção |
    | `relogio` | `Clock` | o `ClockEvent` aplicado |
    | `porta` | `Door` | o muro, o estado e se revelou |
+   | `porta_ajustada` | `DoorAdjusted` | o muro, o estado, se revelou, o feitio e a Vida, se ferida (versão 2) |
    | `entrada` | `Entered` | a entrada de cada peça (`Entry`), a iniciativa e o 1d6 |
    | `ordem` | `Ordered` | a peça e a ordem de movimento do Tick |
    | `tick` | `TickClosed` | o Tick, as posições que mudaram, as recusas de passo e os saltos para baixo |
@@ -104,6 +105,7 @@ O servidor precisa do formato do evento estável antes das tabelas, do `grid_ane
    - Os limites do formato: até 1024 peças (`MAX_PIECES`), no tabuleiro e no relógio, e até `MAX_OPENINGS` portas, o teto do mapa. Uma mesa maior pede uma versão nova do instantâneo.
    - O instantâneo guarda o `seq` do último evento, e a função só usa o instantâneo se o `seq` dele bater com o último `seq` gravado. Se não bater, o estado se refaz pelos eventos.
    - O que a leitura recusa, ou a versão desconhecida, cai no item 1: o estado se refaz pelos eventos.
+   - A versão 4 (28/12/2026) acrescenta no fim as portas que não estão como o mapa as fez (o feitio, a tranca e a Vida) e a contagem dos golpes dados nelas no Tick, por enquanto sempre 0. Ela só é gravada quando há alguma: o combate sem porta mexida segue na versão 3, com os mesmos bytes e o mesmo hash, e o que volta ao mapa volta à 3. A leitura recusa a 4 sem porta nenhuma, a porta igual à do mapa, a lista repetida ou fora de ordem, a Vida que não é menor que a inteira e a condição que não cabe no estado. **Ponto sem volta:** a partir do primeiro evento `porta_ajustada` gravado, ou do primeiro combate num mapa da versão 5, a função que os lê é a mínima para onde se pode voltar. A marca não é o instantâneo na versão 4: o ajuste que devolve a porta ao mapa volta à 3 e deixa o evento no histórico, que se lê ao desfazer, ao refazer e ao remontar o estado.
    - A fatia 3 pôs as ordens pendentes no fim da versão 1, mudada no lugar porque ainda não havia combate gravado nem fixture publicada. Com o merge da fatia 4, que publica as fixtures, a versão 1 do instantâneo e do evento fica congelada: toda mudança no formato vira a versão 2, com a leitura da 1.
 
 7. **O hash.**

@@ -76,9 +76,11 @@ Nem todo modo é jogado. Dois deles dispensam o dado inteiramente.
 | **Reflexiva** | sim | **não** | uma jogada avulsa, no meio de outra coisa |
 | **Passiva** | **não** | **não** | um valor parado: (Atributo + Habilidade) × 2 + 2 × mín(Centelha, Habilidade) + Especialidade (só quando o escopo dela se aplica, somada no momento do uso) |
 
+**Quem rola é sempre quem faz a ação**: o jogador rola pelo personagem dele, e o Mestre, pelo NPC. Vale para toda jogada deste livro.
+
 ### Direta
 
-Uma jogada contra a Dificuldade. O resultado sai na hora. É o modo padrão e o mais usado. Arrombar a porta, saltar o vão, reconhecer o brasão na bandeira.
+Uma jogada contra a Dificuldade. O resultado sai na hora. É o modo padrão e o mais usado. Romper a corrente, saltar o vão, reconhecer o brasão na bandeira.
 
 ### Acumulada
 
@@ -167,7 +169,7 @@ Na Acumulada, a tarefa declara um terceiro número: **em que ritmo o progresso a
 | Intervalo | Grandeza | O que cabe nele |
 |---|---|---|
 | **Tick** | ~1 segundo | a muralha com a ronda virando a esquina, o corredor sob fogo |
-| **Minuto** | dezenas de segundos | arrombar a fechadura, fazer um curativo completo |
+| **Minuto** | dezenas de segundos | fazer um curativo completo |
 | **Hora** | uma sentada | vasculhar a biblioteca, decifrar a página, costurar o ferimento |
 | **Dia** | uma jornada | marcha forçada, caçar e forragear, rastrear a caravana |
 | **Semana** (8 dias, em Uldun) | uma empreitada | a sela e o arreio, a viagem entre cidades, o treino |

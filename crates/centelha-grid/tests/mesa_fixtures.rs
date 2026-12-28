@@ -20,9 +20,9 @@ use centelha_grid::board::{
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
 };
-use centelha_grid::door::{DoorAction, DoorUse};
+use centelha_grid::door::{Condition, DoorAction, DoorUse, Hurt};
 use centelha_grid::ground::{JumpDown, Support};
-use centelha_grid::map::{DoorState, Map};
+use centelha_grid::map::{DoorMake, DoorState, Map, Material, OpeningKind, Toughness};
 use centelha_grid::tick::Order;
 use centelha_grid::timing::{MAX_CYCLE_TICKS, Timing, TimingPhase};
 use centelha_grid::{Dir, Point};
@@ -109,6 +109,16 @@ fn path() -> Vec<Point> {
 }
 
 /// Um exemplo de cada evento, com o nome do arquivo.
+/// A porta de carvalho, trancada e com a chave na fechadura.
+fn oak() -> DoorMake {
+    DoorMake {
+        material: Material::Oak,
+        own: None,
+        locked: true,
+        key: true,
+    }
+}
+
 fn event_examples() -> Vec<(String, EventKind)> {
     let clock = |what: &str, e: ClockEvent| (format!("relogio-{what}"), EventKind::Clock(e));
     vec![
@@ -331,6 +341,30 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 going: Vec::new(),
             },
         ),
+        (
+            "porta-ajustada".into(),
+            EventKind::DoorAdjusted {
+                wall: 1,
+                state: DoorState::Closed,
+                revealed: false,
+                now: Condition {
+                    make: oak(),
+                    hurt: Some(Hurt { left: 12, max: 45 }),
+                },
+            },
+        ),
+        (
+            "porta-ajustada-quebrada".into(),
+            EventKind::DoorAdjusted {
+                wall: 2,
+                state: DoorState::Open,
+                revealed: true,
+                now: Condition {
+                    make: DoorMake::usual(OpeningKind::Door),
+                    hurt: Some(Hurt { left: 0, max: 25 }),
+                },
+            },
+        ),
     ]
 }
 
@@ -525,6 +559,28 @@ fn intent_examples() -> Vec<(String, Intent)> {
             },
         ),
         ("desaliar".into(), Intent::Unally { piece: 3 }),
+        (
+            "ajustar-porta".into(),
+            Intent::AdjustDoor {
+                wall: 1,
+                make: oak(),
+                left: Some(12),
+            },
+        ),
+        (
+            "ajustar-porta-propria".into(),
+            Intent::AdjustDoor {
+                wall: 1,
+                make: DoorMake {
+                    own: Some(Toughness {
+                        absorption: 0,
+                        life: 30,
+                    }),
+                    ..DoorMake::usual(OpeningKind::Door)
+                },
+                left: None,
+            },
+        ),
     ]
 }
 
@@ -2618,6 +2674,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(one_piece_back(&map_json));
     files.extend(door_already_open());
     files.extend(through_the_window(&map_json));
+    files.extend(door_adjusted(&map_json));
     files
 }
 
@@ -2871,6 +2928,111 @@ fn through_the_window(map_json: &str) -> BTreeMap<String, String> {
         r#"[[4,"aberta",false]]"#
     );
     set_apart(s, "cenario-janela/")
+}
+
+/// Outra partida curta, `cenario-porta-ajustada/`: o Mestre tranca a porta 1, e o jogador gasta os 2 Ticks sem a abrir; o
+/// Mestre a fere, e o grupo a vê danificada; quebra a secreta 2 à vista do grupo, que se revela; desfaz e refaz; e conserta
+/// as duas, e o instantâneo volta à versão 3.
+fn door_adjusted(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(440, 500, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", "mestre", &put, None);
+    let rolls = vec![(1, 12, 6)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let usual = DoorMake::usual(OpeningKind::Door);
+    let adjust = |wall, make, left| Intent::AdjustDoor { wall, make, left };
+    let version = |s: &Scene| s.now().get(3).copied();
+    let view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        text(&json(&reply)["vista"]["portas"])
+    };
+    let base = s.snapshots.len() - 1;
+    assert_eq!(version(&s), Some(3));
+    let locked = DoorMake {
+        locked: true,
+        ..usual
+    };
+    let lock = adjust(1, locked, None);
+    s.intent("trancar", "mestre", &lock, None);
+    assert_eq!(version(&s), Some(4));
+    s.intent(
+        "trancar-de-novo",
+        "mestre",
+        &lock,
+        Some("porta_sem_mudanca"),
+    );
+    let open = Intent::Door {
+        piece: Some(1),
+        wall: 1,
+        action: DoorAction::Open,
+    };
+    s.intent("a-peca-1-tenta-abrir", "jogador:7", &open, None);
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let done = s.intent("nao-abriu", "mestre", &Intent::CloseTick, None);
+    assert!(done["eventos"][0].get("portas").is_none(), "{done}");
+    s.intent("ferir", "mestre", &adjust(1, locked, Some(3)), None);
+    assert!(view(&mut s, "vista-danificada").contains("danificada"));
+    let done = s.intent(
+        "quebrar-a-secreta",
+        "mestre",
+        &adjust(2, usual, Some(0)),
+        None,
+    );
+    assert_eq!(done["eventos"][0]["revelou"], true);
+    assert!(view(&mut s, "vista-quebrada").contains("quebrada"));
+    let seq = seq_of(&done, 0);
+    for (name, intent) in [
+        ("desfazer", Intent::Undo { seq, until: None }),
+        ("refazer", Intent::Restore { seq }),
+    ] {
+        let log = s.log_after(base);
+        let it = intent_to_json(&intent).unwrap_or_else(|e| bad(&format!("{e}")));
+        let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+    }
+    let close = Intent::Door {
+        piece: None,
+        wall: 2,
+        action: DoorAction::Close,
+    };
+    s.intent(
+        "a-quebrada-nao-fecha",
+        "mestre",
+        &close,
+        Some("porta_quebrada"),
+    );
+    s.intent(
+        "consertar-a-secreta",
+        "mestre",
+        &adjust(2, usual, None),
+        None,
+    );
+    s.intent("consertar-a-porta", "mestre", &adjust(1, usual, None), None);
+    assert_eq!(version(&s), Some(3));
+    set_apart(s, "cenario-porta-ajustada/")
 }
 
 /// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.
