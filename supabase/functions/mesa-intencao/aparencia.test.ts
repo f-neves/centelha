@@ -84,6 +84,39 @@ Deno.test("a escolha: o que não vale", () => {
   ruim({ nome: { modo: "bestiario", texto: "Aboleth" }, arte: { modo: "bestiario", ref: "outra/aboleth.webp" } });
 });
 
+Deno.test("a arte do bestiário: a imagem antiga e a da galeria, e só com o nome do bestiário", () => {
+  const le = (ref: string, nome: unknown = { modo: "bestiario", texto: "Aboleth" }, modo = "bestiario") =>
+    lerEscolha(JSON.stringify({ nome, arte: { modo, ref } }), COMBATE);
+  const pasta = (p: string) =>
+    [...Deno.readDirSync(new URL(`../../../content/public/${p}/`, import.meta.url))].map((e) => `${p}/${e.name}`);
+  const galeria = pasta("bestiario-galeria");
+  assert(galeria.some((r) => r.endsWith("_mini.webp")) && galeria.some((r) => /_01\.webp$/.test(r)), "a galeria está na pasta");
+  // Toda imagem que o site publica, das duas pastas, entra como veio; e nenhuma entra sem o nome do bestiário.
+  for (const ref of [...galeria, ...pasta("bestiario").filter((r) => r.endsWith("_criatura.webp"))]) {
+    assertEquals(le(ref), { nomeModo: "bestiario", nomeTexto: "Aboleth", arteModo: "bestiario", arteRef: ref });
+    for (const nome of [{ modo: "oculto" }, { modo: "proprio", texto: "Sombra" }]) {
+      const r = le(ref, nome);
+      assert(typeof r === "string" && r.includes("entrega o nome"), `${ref} com o nome ${nome.modo}`);
+      // Nem disfarçada de outra imagem.
+      assert(typeof le(ref, nome, "outra") === "string", `${ref} como outra, com o nome ${nome.modo}`);
+    }
+  }
+  const G = "bestiario-galeria";
+  for (
+    const ref of [
+      `${G}/aboleth.webp`, `${G}/aboleth_criatura.webp`, `${G}/aboleth_1.webp`, `${G}/aboleth_001.webp`, `${G}/aboleth_0a.webp`,
+      `${G}/aboleth_01_mini_mini.webp`, `${G}/aboleth_01_grande.webp`, `${G}/aboleth_mini.webp`, `${G}/_01.webp`, `${G}/-a_01.webp`,
+      `${G}/Aboleth_01.webp`, `${G}/abolête_01.webp`, `${G}/a_b_01.webp`, `${G}/${"a".repeat(81)}_01.webp`,
+      `${G}/aboleth_01.png`, `${G}/aboleth_01.WEBP`, `${G}/aboleth_01.webp.png`, `${G}/aboleth_01xwebp`, `${G}/aboleth_01.webp\n`,
+      `${G}/aboleth_01.webp?x=1`, `${G}/aboleth_01.webp#x`, `${G}/aboleth%5f01.webp`, ` ${G}/aboleth_01.webp`,
+      `${G}/../bestiario/aboleth_criatura.webp`, `${G}/../${G}/aboleth_01.webp`, `${G}/./aboleth_01.webp`, `${G}/x/aboleth_01.webp`,
+      `${G}//aboleth_01.webp`, `${G}\\aboleth_01.webp`, `/${G}/aboleth_01.webp`, `./${G}/aboleth_01.webp`, `x/${G}/aboleth_01.webp`,
+      `https://exemplo.com/${G}/aboleth_01.webp`, `${G}-2/aboleth_01.webp`, `galeria/aboleth_01.webp`, `bestiario/${G}/aboleth_01.webp`,
+      "bestiario/../x.webp", "bestiario/x/y.webp", "bestiario/x.webp\n",
+    ]
+  ) assertEquals(le(ref), "referência do bestiário torta", JSON.stringify(ref));
+});
+
 // ------------------------------------------------------------------ a função
 
 /** O combate com os passos do Mestre das fixtures até o passo `ate` (no 4: as três peças postas, a 3 atrás da muralha). */
@@ -249,6 +282,51 @@ Deno.test("a escolha sobre peça à vista muda o que o jogador lê e manda o nse
     assertEquals((await chamar(s.url, jwt, p1, JSON.stringify({ nome: { modo: "oculto" }, arte: { modo: "oculta" } }))).corpo, { ok: true, mudou: true });
     const tudo = JSON.stringify([await lidoPor(U.jogador), await lidoPor(U.jogador2), await msgs()]);
     assert(!tudo.includes("CANARIO"), "o nome oculto da peça de jogador vazou");
+  } finally {
+    await s.parar();
+  }
+});
+
+Deno.test("a arte da galeria chega ao jogador só com o nome do bestiário; recusada, nada muda nem vaza", async () => {
+  const s = servir(criarDeps());
+  try {
+    const jwt = await jwtUsuario(U.mestre);
+    const { combate } = await combateAte(s.url, jwt, 4);
+    const n3 = numeroDa(await chaveDe(combate), 3);
+    const p = { acao: "aparencia", combate, peca: "3" };
+    const manda = (nome: unknown, ref: string | null) =>
+      chamar(s.url, jwt, p, JSON.stringify({ nome, arte: ref ? { modo: "bestiario", ref } : { modo: "oculta" } }));
+    const traz = await chamar(s.url, jwt, { acao: "intencao", combate, id: crypto.randomUUID() },
+      JSON.stringify({ v: 1, tipo: "reposicionar", peca: 3, destino: [350, 250] }));
+    assertEquals(traz.status, 200, JSON.stringify(traz.corpo));
+    const lido = async () => [
+      (await rpcComo(U.jogador, "grid_abrir_do_jogador", { p_combate: combate })).corpo,
+      (await rpcComo(U.jogador, "grid_lotes_do_jogador", { p_combate: combate, p_aseq: 0 })).corpo,
+      await restOk("/rpc/teste_canal", { method: "POST", body: JSON.stringify({ p_combate: combate }) }),
+    ];
+    const refs = ["bestiario-galeria/aboleth_01.webp", "bestiario-galeria/aboleth_01_mini.webp"];
+    const recusa = async () => {
+      for (const nome of [{ modo: "oculto" }, { modo: "proprio", texto: "Sombra" }]) {
+        for (const ref of refs) {
+          const r = await manda(nome, ref);
+          assertEquals([r.status, r.corpo.erro], [400, "aparencia_invalida"], `${ref} com o nome ${nome.modo}`);
+        }
+      }
+    };
+    // Com o nome escondido ou trocado: recusada, e o endereço não aparece em nada do que o jogador lê.
+    await recusa();
+    assertEquals(await restOk(`/grid_aparencia?combate_id=eq.${combate}`), []);
+    assert(!JSON.stringify(await lido()).includes("aboleth"), "o nome vazou pelo endereço");
+    // Com o nome do bestiário, o jogador lê o nome e a imagem, como a mandaram; e a recusa seguinte não os muda.
+    for (const ref of refs) {
+      const r = await manda({ modo: "bestiario", texto: "Aboleth" }, ref);
+      assertEquals([r.status, r.corpo], [200, { ok: true, mudou: true }]);
+      await recusa();
+      assertEquals((await lido())[0].aparencias, [{ numero: n3, nome: "Aboleth", arte: ref }]);
+    }
+    // Esconder o nome depois tira também a imagem.
+    assertEquals((await manda({ modo: "oculto" }, null)).corpo, { ok: true, mudou: true });
+    assert(!JSON.stringify((await lido())[0]).includes("aboleth"), "a imagem ficou depois de o nome se esconder");
   } finally {
     await s.parar();
   }

@@ -491,8 +491,10 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     conferir(e2.status === 200 && e2.corpo.mudou === false && canalJ.canal.mensagens.length === 0, "a mesma escolha de novo não muda nada e não manda mensagem");
     // A arte do bestiário entrega o nome pelo endereço: com nome próprio, a função recusa.
-    const e3 = await funcao("mestre", base, JSON.stringify({ nome: { modo: "proprio", texto: "X" }, arte: { modo: "bestiario", ref: "bestiario/aboleth_criatura.webp" } }));
-    conferir(e3.status === 400 && e3.corpo.erro === "aparencia_invalida", `a arte do bestiário com nome próprio é recusada (${e3.status})`);
+    for (const ref of ["bestiario/aboleth_criatura.webp", "bestiario-galeria/aboleth_01.webp"]) {
+      const e3 = await funcao("mestre", base, JSON.stringify({ nome: { modo: "proprio", texto: "X" }, arte: { modo: "bestiario", ref } }));
+      conferir(e3.status === 400 && e3.corpo.erro === "aparencia_invalida" && e3.corpo.frase?.includes("entrega o nome"), `a arte do bestiário com nome próprio é recusada: ${ref} (${e3.status})`);
+    }
     // Só o Mestre do combate escolhe e lê as escolhas.
     for (const quem of ["jogador", ...(T.admin ? ["admin"] : [])]) {
       const x = await funcao(quem, base, escolha("Invasor", null));
