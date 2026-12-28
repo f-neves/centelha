@@ -10,9 +10,12 @@
 
 use std::fmt::Write as _;
 
+use centelha_data::craft::CraftInterval;
 use centelha_engine::fall::Damage;
 use centelha_engine::js::number_to_string as num;
-use centelha_engine::sheet::{Courtship, DerivedTerms, SheetFall, SparkTerm, one_decimal};
+use centelha_engine::sheet::{
+    Courtship, CraftReach, CraftRow, DerivedTerms, SheetFall, SparkTerm, craft_time, one_decimal,
+};
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
 /// outras levam `derv-extra`.
@@ -412,4 +415,58 @@ pub fn fall_html(f: &SheetFall) -> String {
     }
     out.push_str("</p>");
     out
+}
+
+/// O tempo de um lote, como o capítulo o escreve: `1,5 dia`, `9 semanas`, `menos de 1 h`.
+fn craft_time_text(intervals: f64, interval: CraftInterval) -> String {
+    let (one, many) = match interval {
+        CraftInterval::Hour => ("h", "h"),
+        CraftInterval::Day => ("dia", "dias"),
+        CraftInterval::Week => ("semana", "semanas"),
+        CraftInterval::Season => ("estação", "estações"),
+    };
+    craft_time(intervals, interval).map_or_else(
+        || format!("menos de 1 {one}"),
+        |n| format!("{} {}", one_decimal(n), if n < 2.0 { one } else { many }),
+    )
+}
+
+/// As peças do ofício: a tabela do que o personagem faz e a lista do que ainda não alcança (vazia, sem nada fora). Sem peça nenhuma, as duas vazias.
+#[must_use]
+pub fn craft_html(rows: &[CraftRow]) -> (String, String) {
+    let (mut done, mut out) = (String::new(), String::new());
+    for r in rows {
+        let (name, req, dif, avg) = (
+            &r.name,
+            num(r.requirement),
+            num(r.difficulty),
+            num(r.average),
+        );
+        let _ = match r.reach {
+            CraftReach::Done { intervals } => write!(
+                done,
+                "<tr><td>{name}</td><td>{req}</td><td>{dif}</td><td>{avg}</td><td>{}</td></tr>",
+                craft_time_text(intervals, r.interval)
+            ),
+            CraftReach::Requirement { level } => write!(
+                out,
+                "<li>{name}: Requisito {req}, e conta {}</li>",
+                num(level)
+            ),
+            CraftReach::Difficulty => write!(
+                out,
+                "<li>{name}: a média {avg} não passa da Dificuldade {dif}</li>"
+            ),
+        };
+    }
+    let done = if rows.is_empty() {
+        String::new()
+    } else if done.is_empty() {
+        "<p class=\"muted\">Nenhuma peça ao alcance com estas escolhas.</p>".to_owned()
+    } else {
+        format!(
+            "<table><thead><tr><th>Peça</th><th>Req.</th><th>Dif.</th><th>Média</th><th>Tempo</th></tr></thead><tbody>{done}</tbody></table>"
+        )
+    };
+    (done, out)
 }

@@ -820,7 +820,7 @@ impl Player {
     fn refresh_panels(&mut self) {
         let way = self.stage.way().label();
         let seat = &self.seat;
-        let all = crate::orders::shown(seat.board(), &|id| seat.label(id), &|id| {
+        let all = crate::orders::shown(seat.board(), seat.map(), &|id| seat.label(id), &|id| {
             !self.closed && seat.is_mine(id)
         });
         self.orders

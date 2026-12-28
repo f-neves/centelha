@@ -79,9 +79,9 @@ impl Seat {
                 Order::Approach { target, .. } => {
                     format!("Ir ao encontro: {}", self.label(*target))
                 }
-                Order::Use { what, path, .. } => {
-                    crate::orders::use_text(*what, path, &events).to_owned()
-                }
+                Order::Use {
+                    wall, what, path, ..
+                } => crate::orders::use_text((&self.map, *wall), *what, path, &events),
                 _ => "Clique para dar a ordem".to_owned(),
             },
             Intent::Door { wall, action, .. } => {
@@ -110,7 +110,7 @@ impl Seat {
         combat::enters_at(&self.board, *piece)
             .filter(|_| combat::not_entered(why))
             .map_or_else(
-                || why.to_string(),
+                || name_opening(&self.map, intent, &why.to_string()),
                 |t| format!("sua peça só entra na luta no Tick {t}"),
             )
     }

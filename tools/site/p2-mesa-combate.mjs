@@ -2098,7 +2098,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     // a porta 4 (a janela do canto) e a 1: longe para a peça, e o Mestre abre
     const door = await point(page, 'muro(4)');
     let h = await hover(page, door);
-    if (h.previa?.ok !== false || h.previa.texto !== 'A peça não alcança a janela') problem(`a porta longe da peça: ${JSON.stringify(h.previa)}`);
+    if (!h.previa?.ok || h.previa.texto !== 'Clique para ir até a janela e abrir') problem(`a janela longe da peça: ${JSON.stringify(h.previa)}`);
     await press(page, 'mesa-porta-mestre');
     if ((await ev(page, STATE)).armado !== 'porta') problem('o botão "Porta pelo Mestre" não armou o clique');
     await away(page);

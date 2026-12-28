@@ -14,7 +14,7 @@ use centelha_grid::board::{
     ApplyError, Board, Bump, Event, EventKind, Intent, Landing, Owner, Piece, Role, Through,
     TickMore, apply, preview, reaches_door, reaches_window, undo, validate, window_ahead,
 };
-use centelha_grid::clock::{Action, ActionKind, ClockEvent, Mode};
+use centelha_grid::clock::{ActionKind, ClockEvent, Mode};
 use centelha_grid::door::{DoorAction, DoorUse};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::path::check_path;
@@ -627,86 +627,182 @@ fn step() -> impl Strategy<Value = Step> {
     ]
 }
 
+/// A 3 ou a 9, do Mestre, vai abrir ou fechar a janela: ao lado dela, o pedido começa a ação (`declarar`); de longe, ou antes
+/// de entrar na luta, fica guardado como ordem, e a ação começa num `tick`, ou acaba num completar, sem `declarar`.
+fn is_to_use_it(k: &EventKind) -> bool {
+    let (piece, what) = match k {
+        EventKind::Clock(ClockEvent::Declare { piece, action }) => match action.kind {
+            ActionKind::Door { what, .. } => (piece, what),
+            _ => return false,
+        },
+        EventKind::Ordered {
+            piece,
+            order: Order::Use { what, .. },
+        } => (piece, *what),
+        _ => return false,
+    };
+    matches!(piece, 3 | 9) && what != DoorUse::Pass
+}
+
+/// Os dois mundos de [`the_window_in_two_worlds`], com a 9 começando em `start`.
+fn two_worlds(steps: &[Step], start: (i32, i32)) -> Result<(), TestCaseError> {
+    let map = everyones();
+    let bodies = [
+        (1, piece(450, 430, ME)),
+        (2, piece(380, 470, ME)),
+        (3, piece(620, 440, Owner::Master)),
+    ];
+    let mut a = Scene::new(map, &bodies);
+    let mut b = Scene {
+        map: a.map.clone(),
+        w: a.w.clone(),
+    };
+    let hide = Intent::PlaceHidden {
+        piece: 9,
+        body: piece(start.0, start.1, Owner::Master),
+    };
+    b.act(&hide);
+    b.act(&Intent::Initiative {
+        rolls: vec![(9, 12, 0)],
+    });
+    for &step in steps {
+        let ask = match step {
+            Step::Close => Intent::CloseTick,
+            Step::Pass(id) => through(id, OPEN),
+            Step::Walk(id, x, y) => Intent::Order {
+                piece: id,
+                order: Order::GoTo {
+                    dest: p(x, y),
+                    speed: 100,
+                    jump: false,
+                },
+            },
+            Step::Put(x, y) => Intent::Reposition {
+                piece: 9,
+                to: p(x, y),
+            },
+            Step::Fall(piece) => Intent::Fall { piece, rest: 1 },
+            Step::Complete(piece) => Intent::Complete { piece },
+            Step::Window(open) => Intent::Door {
+                piece: None,
+                wall: OPEN,
+                action: if open {
+                    DoorAction::Open
+                } else {
+                    DoorAction::Close
+                },
+            },
+            Step::Use(id, what) => using(id, OPEN, what, &[]),
+        };
+        let mine = matches!(
+            step,
+            Step::Pass(1 | 2) | Step::Walk(1 | 2, ..) | Step::Use(1 | 2, _)
+        );
+        let role = if mine { Role::Player(7) } else { Role::Master };
+        if mine {
+            let (x, y) = (a.code(role, &ask), b.code(role, &ask));
+            prop_assert_eq!(x, y, "{:?}", step);
+        }
+        let only = matches!(
+            step,
+            Step::Pass(9)
+                | Step::Use(9, _)
+                | Step::Walk(9, ..)
+                | Step::Put(..)
+                | Step::Fall(9)
+                | Step::Complete(9)
+        );
+        let from = b.w.log.len();
+        let was = a.w.board.doors().get(OPEN).map(|d| d.state);
+        let gave = b.w.act(&b.map, role, &ask, only);
+        if !only {
+            let same = a.w.act(&a.map, role, &ask, false);
+            // o Mestre ouve da escondida: aí os mundos já são outros
+            if same != gave {
+                return Ok(());
+            }
+        }
+        let seen = |w: &World| [1, 2, 3].map(|id| w.board.pieces().get(id).map(|q| q.pos));
+        if seen(&a.w) != seen(&b.w) {
+            let bumped = b.w.log[from..]
+                .iter()
+                .any(|e| matches!(e.kind, EventKind::Bumped { .. }));
+            let passing = told(&b.w.log[from..])
+                .0
+                .iter()
+                .any(|w| w.0 != 9 && w.2 == Through::NoRoom);
+            prop_assert!(bumped || !passing, "{:?}", step);
+            return Ok(());
+        }
+        // a janela que a escondida mexeu, ou que ela segurou para uma do Mestre, o grupo a vê mudar: só essas a mudam
+        let window = |w: &World| w.board.doors().get(OPEN).map(|d| d.state);
+        if window(&a.w) != window(&b.w) {
+            prop_assert!(b.w.log.iter().any(|e| is_to_use_it(&e.kind)), "{:?}", step);
+            // e o que ele vê é o mesmo que veria se a mão do Mestre a tivesse mexido, sem peça nenhuma
+            if window(&a.w) == was {
+                let hand = Intent::Door {
+                    piece: None,
+                    wall: OPEN,
+                    action: if was == Some(DoorState::Open) {
+                        DoorAction::Close
+                    } else {
+                        DoorAction::Open
+                    },
+                };
+                prop_assert!(a.w.act(&a.map, Role::Master, &hand, false));
+                prop_assert_eq!(&a.w.view, &b.w.view, "{:?}", step);
+            }
+            return Ok(());
+        }
+        prop_assert_eq!(&a.w.lots, &b.w.lots, "{:?}", step);
+        prop_assert_eq!(&a.w.view, &b.w.view);
+        // ninguém termina em cima de ninguém nem num muro
+        let walls = b.map.walls();
+        for (&id, q) in b.w.board.pieces().iter() {
+            prop_assert!(
+                check_path(q.radius, &[q.pos, q.pos], walls, &[], &[]).is_ok(),
+                "{}",
+                id
+            );
+        }
+    }
+    for w in [&a.w, &b.w] {
+        let whole = project(&w.board, &a.map, Audience::Players, Some(&w.view));
+        let text = view_to_json(&whole).unwrap_or_default();
+        prop_assert!(!text.contains("janelas"));
+    }
+    Ok(())
+}
+
 proptest! {
     /// Dois mundos: no segundo há a mais a 9, escondida, que passa pela janela, disputa o lugar, cruza com as outras ou fica
-    /// na frente, e também a abre, a fecha ou fica no vão dela. Enquanto ela não muda o que acontece com as peças que o grupo vê, ele recebe exatamente o mesmo; e quando
-    /// muda, o Mestre recebe o `esbarrou`. O pedido do jogador tem a mesma resposta nos dois.
+    /// na frente, e também a abre, a fecha ou fica no vão dela. Enquanto ela não muda o que acontece com as peças que o
+    /// grupo vê, ele recebe exatamente o mesmo; e quando muda, o Mestre recebe o `esbarrou`. O pedido do jogador tem a mesma resposta nos dois.
     #[test]
     fn the_window_in_two_worlds(
         steps in prop::collection::vec(step(), 1..14),
         start in prop::sample::select(vec![(536, 450), (545, 380), (430, 380), (440, 510), (560, 510), (300, 300)]),
     ) {
-        let map = everyones();
-        let bodies = [
-            (1, piece(450, 430, ME)),
-            (2, piece(380, 470, ME)),
-            (3, piece(620, 440, Owner::Master)),
-        ];
-        let mut a = Scene::new(map, &bodies);
-        let mut b = Scene { map: a.map.clone(), w: a.w.clone() };
-        let hide = Intent::PlaceHidden { piece: 9, body: piece(start.0, start.1, Owner::Master) };
-        b.act(&hide);
-        b.act(&Intent::Initiative { rolls: vec![(9, 12, 0)] });
-        for step in steps {
-            let ask = match step {
-                Step::Close => Intent::CloseTick,
-                Step::Pass(id) => through(id, OPEN),
-                Step::Walk(id, x, y) => Intent::Order {
-                    piece: id,
-                    order: Order::GoTo { dest: p(x, y), speed: 100, jump: false },
-                },
-                Step::Put(x, y) => Intent::Reposition { piece: 9, to: p(x, y) },
-                Step::Fall(piece) => Intent::Fall { piece, rest: 1 },
-                Step::Complete(piece) => Intent::Complete { piece },
-                Step::Window(open) => Intent::Door {
-                    piece: None,
-                    wall: OPEN,
-                    action: if open { DoorAction::Open } else { DoorAction::Close },
-                },
-                Step::Use(id, what) => using(id, OPEN, what, &[]),
-            };
-            let mine = matches!(step, Step::Pass(1 | 2) | Step::Walk(1 | 2, ..) | Step::Use(1 | 2, _));
-            let role = if mine { Role::Player(7) } else { Role::Master };
-            if mine {
-                let (x, y) = (a.code(role, &ask), b.code(role, &ask));
-                prop_assert_eq!(x, y, "{:?}", step);
-            }
-            let only = matches!(step, Step::Pass(9) | Step::Use(9, _) | Step::Walk(9, ..) | Step::Put(..) | Step::Fall(9) | Step::Complete(9));
-            let from = b.w.log.len();
-            let gave = b.w.act(&b.map, role, &ask, only);
-            if !only {
-                let same = a.w.act(&a.map, role, &ask, false);
-                // o Mestre ouve da escondida: aí os mundos já são outros
-                if same != gave { return Ok(()); }
-            }
-            let seen = |w: &World| [1, 2, 3].map(|id| w.board.pieces().get(id).map(|q| q.pos));
-            if seen(&a.w) != seen(&b.w) {
-                let bumped = b.w.log[from..].iter().any(|e| matches!(e.kind, EventKind::Bumped { .. }));
-                let passing = told(&b.w.log[from..]).0.iter().any(|w| w.0 != 9 && w.2 == Through::NoRoom);
-                prop_assert!(bumped || !passing, "{:?}", step);
-                return Ok(());
-            }
-            // a janela que a escondida mexeu, ou que ela segurou para uma do Mestre, o grupo a vê mudar: só essas a mudam
-            let window = |w: &World| w.board.doors().get(OPEN).map(|d| d.state);
-            if window(&a.w) != window(&b.w) {
-                let users = b.w.log.iter().any(|e| matches!(e.kind,
-                    EventKind::Clock(ClockEvent::Declare { piece: 3 | 9, action: Action { kind: ActionKind::Door { .. }, .. } })));
-                prop_assert!(users, "{:?}", step);
-                return Ok(());
-            }
-            prop_assert_eq!(&a.w.lots, &b.w.lots, "{:?}", step);
-            prop_assert_eq!(&a.w.view, &b.w.view);
-            // ninguém termina em cima de ninguém nem num muro
-            let walls = b.map.walls();
-            for (&id, q) in b.w.board.pieces().iter() {
-                prop_assert!(check_path(q.radius, &[q.pos, q.pos], walls, &[], &[]).is_ok(), "{}", id);
-            }
-        }
-        for w in [&a.w, &b.w] {
-            let whole = project(&w.board, &a.map, Audience::Players, Some(&w.view));
-            let text = view_to_json(&whole).unwrap_or_default();
-            prop_assert!(!text.contains("janelas"));
-        }
+        two_worlds(&steps, start)?;
+    }
+}
+
+/// A ordem de fechar guardada, com a 9 longe: posta ao lado da janela, a peça a fecha nos Ticks seguintes ou no completar,
+/// sem `declarar` nenhum. O grupo só vê a janela se fechar. Dois casos que o sorteio achou.
+#[test]
+fn the_kept_order_closes_the_window() {
+    let far = Step::Use(9, DoorUse::Close);
+    let ticks = [
+        far,
+        Step::Put(535, 380),
+        Step::Close,
+        Step::Close,
+        Step::Close,
+    ];
+    let at_once = [far, Step::Put(397, 400), Step::Complete(9)];
+    for steps in [&ticks[..], &at_once] {
+        let got = two_worlds(steps, (300, 300));
+        assert!(got.is_ok(), "{got:?}");
     }
 }
 

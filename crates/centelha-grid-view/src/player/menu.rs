@@ -181,7 +181,7 @@ mod tests {
             see(Some(1), Under::Wall(3)),
             [
                 "Janela fechada",
-                "Abrir x A peça não alcança a janela",
+                "Ir até lá e abrir | 2 Ticks ao chegar",
                 "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada"
             ]
         );
@@ -415,9 +415,16 @@ mod tests {
 
     fn window(t: &Table) -> Line {
         let m = menu(&seat(t), Some(1), Under::Wall(3)).unwrap();
-        assert_eq!((m.title.as_str(), m.lines.len()), ("Janela aberta", 2));
-        assert_eq!(m.lines[0].text, "Fechar");
-        m.lines[1].clone()
+        assert_eq!(m.title, "Janela aberta");
+        // na luta, fecha-se também depressa, como a porta
+        let shuts: Vec<_> = m
+            .lines
+            .iter()
+            .filter(|l| l.text.contains("echar"))
+            .collect();
+        assert_eq!(shuts.len(), 1 + usize::from(seat(t).fights(1)));
+        assert_eq!(m.lines.len(), shuts.len() + 1);
+        m.lines.last().unwrap().clone()
     }
 
     const NEAR: (i32, i32) = (450, 850);

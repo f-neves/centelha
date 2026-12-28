@@ -1210,6 +1210,7 @@ impl Mesa {
         }
         self.orders.show(crate::orders::shown(
             self.table.board(),
+            self.table.map(),
             &|id| self.table.label(id),
             &|_| !self.closed,
         ));

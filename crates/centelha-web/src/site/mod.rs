@@ -276,6 +276,8 @@ pub struct Site {
     sheet_techniques: String,
     /// O teto e os dados do Desgaste (`acoes.desgaste`), na ficha.
     strain: centelha_data::StrainRules,
+    /// As peças do ofício (`oficio.json`), na ficha.
+    craft: centelha_data::craft::CraftData,
     paths: paths_pages::Paths,
     /// O bestiário: o topo de cada card, na ordem da página.
     bestiary: bestiary::Bestiary,
@@ -398,6 +400,7 @@ impl Site {
             sheet_data,
             sheet_techniques: sheet_page::techniques_html(content_dir, &rules)?,
             strain: centelha_data::load_strain(content_dir)?,
+            craft: centelha_data::craft::load_craft(content_dir)?,
             paths,
             bestiary,
             armorium,
@@ -561,7 +564,7 @@ impl Site {
             self.sheet_data.clone(),
             self.sheet_techniques.clone(),
         );
-        let strain = self.strain;
+        let (strain, craft) = (self.strain, self.craft.clone());
         let html = self.document(
             PageInfo {
                 path: "ficha".to_string(),
@@ -579,7 +582,7 @@ impl Site {
                 refs: true,
             },
             Some("Monte um personagem com XP ao vivo: atributos, habilidades, secundárias, Técnicas e Artes: tudo por bolinhas, com os derivados calculados."),
-            move || view! { <sheet_page::SheetPage base data techniques strain/> }.into_any(),
+            move || view! { <sheet_page::SheetPage base data techniques strain craft/> }.into_any(),
         );
         pages.push(Page {
             path: "ficha/index.html".to_string(),
@@ -912,7 +915,7 @@ impl Site {
             self.sheet_data.clone(),
             self.sheet_techniques.clone(),
         );
-        let strain = self.strain;
+        let (strain, craft) = (self.strain, self.craft.clone());
         let html = self.document(
             PageInfo {
                 path: personagem_page::PATH.to_string(),
@@ -923,7 +926,7 @@ impl Site {
             },
             Some(personagem_page::DESCRIPTION),
             move || {
-                view! { <personagem_page::CharacterPage base=base.clone() accounts data=data.clone() techniques=techniques.clone() strain/> }
+                view! { <personagem_page::CharacterPage base=base.clone() accounts data=data.clone() techniques=techniques.clone() strain craft=craft.clone()/> }
                     .into_any()
             },
         );

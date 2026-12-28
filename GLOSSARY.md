@@ -755,6 +755,8 @@ Os nomes seguem as palavras do banco: `sheet` nas funções `*_ficha`, `characte
 | gravar lances, XP inicial, revelar | `set_record_strikes`, `set_starting_xp`, `set_reveal` | papel do membro, tirar membro | `set_member_role` (`MemberRole::as_str`), `remove_member` |
 | apagar ficha | `delete_character` | limites da criação (postos pelo Mestre) | `creation_limits` (banco e tela), `MasterLimits` (motor) |
 | intervalo do cortejo | `courtship` | Aterrissar (o teste somado, na ficha) | `LandingRoll` |
+| peça do ofício (as tabelas do capítulo) | `CraftPiece`, `CraftRow` | Requisito / Dificuldade / Acúmulo (da peça) | `requirement` / `difficulty` / `work` |
+| Montagem / Piso (da peça) | `setup` / `minimum` | grau (de qualidade) | `Grade`, `grade` |
 
 ## Ficha, fatia 6 (acréscimo de 06/12, tarefa 028)
 
