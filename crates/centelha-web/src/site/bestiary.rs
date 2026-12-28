@@ -31,7 +31,6 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use centelha_data::bestiary::HpLine;
-use centelha_data::bestiary_images::{BestiaryImages, DEFAULT_STYLE, MAX_CAROUSEL};
 use centelha_engine::bestiary_card::{
     CardTables, bestiary_card, card_mass, hp_line_in_zone, pool_with_penalty,
 };
@@ -46,6 +45,7 @@ use leptos::serde_json::Value;
 use leptos::tachys::html::attribute::any_attribute;
 
 use super::SiteError;
+use super::creature_art::CreatureArt;
 use super::mesas_page::PACKAGE_FAILED_TEXT;
 use super::pages::Spark;
 use super::pkg_names::CRIATURAS_PKG_NAME;
@@ -345,8 +345,7 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
         centelha_engine::collate::compare(&text(a.get("nome")), &text(b.get("nome")))
             .then_with(|| text(a.get("id")).cmp(&text(b.get("id"))))
     });
-    let images = centelha_data::load_bestiary_images(content_dir);
-    let public = content_dir.join("public");
+    let images = CreatureArt::load(content_dir);
     // A conta do aviso de Fraqueza e Resistência, como a fonte: quem tem uma ou
     // outra, sem contar as imunidades.
     let weak = cards
@@ -371,7 +370,7 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
         .iter()
         .zip(ranks)
         .map(|(c, r)| {
-            let mut top = card_top(c, &tables, &names, &images, &public, base)?;
+            let mut top = card_top(c, &tables, &names, &images, base)?;
             top.attributes = CardRow::from_card(c, !top.no_image).attributes();
             top.attributes.extend(r.attributes());
             Ok(top)
@@ -388,16 +387,10 @@ pub fn load(content_dir: &Path, base: &str) -> Result<Bestiary, SiteError> {
 /// A arte do card: a principal do índice (a `_01`, com a miniatura no
 /// `srcset`) quando o arquivo existe; senão a `imagens[0]` da criatura; senão
 /// nada (o capitular).
-fn art(
-    card: &Value,
-    images: &BestiaryImages,
-    public: &Path,
-    base: &str,
-) -> Result<Option<Art>, SiteError> {
-    let id = text(card.get("id"));
+fn art(card: &Value, images: &CreatureArt, base: &str) -> Result<Option<Art>, SiteError> {
+    let public = images.public();
     let gallery = public.join(GALLERY_DIR);
-    let exists = |f: &str| gallery.join(f).is_file();
-    let found = images.images_of(&id, DEFAULT_STYLE, MAX_CAROUSEL, Some(&exists));
+    let found = images.gallery(&text(card.get("id")));
     if let Some(main) = found.all.first() {
         let (width, height) = image_size(&gallery.join(&main.file))?;
         let folder = format!("{base}{GALLERY_DIR}/");
@@ -669,8 +662,7 @@ fn card_top(
     card: &Value,
     tables: &CardTables,
     names: &foot::Names,
-    images: &BestiaryImages,
-    public: &Path,
+    images: &CreatureArt,
     base: &str,
 ) -> Result<CardTop, SiteError> {
     let name = text(card.get("nome"));
@@ -679,7 +671,7 @@ fn card_top(
         .filter(|v| truthy(Some(v)))
         .map(|v| text(Some(v)))
         .filter(|en| en.to_lowercase() != name.to_lowercase());
-    let art = art(card, images, public, base)?;
+    let art = art(card, images, base)?;
     let ecology = card.get("ecologia");
     let combat = card.get("combate").unwrap_or(&Value::Null);
     let worn = combat.get("vestida").filter(|v| truthy(Some(v))).map(|w| {
