@@ -440,9 +440,9 @@ pub(super) mod tests {
         assert!(s.crosses_unseen(&dark));
     }
 
-    /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele em
-    /// `at`, postas uma a uma.
-    fn seen_from(regions: &str, walls: &str, at: &[(i32, i32)]) -> Seat {
+    /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele
+    /// (1, 2...) postas ou mudadas de lugar na ordem de `at`.
+    fn seen_from(regions: &str, walls: &str, at: &[(u32, i32, i32)]) -> Seat {
         use centelha_grid::board::view::{Audience, Memory, project_with};
         use centelha_grid::board::{Role, apply, validate};
         let text = format!(
@@ -450,23 +450,80 @@ pub(super) mod tests {
         );
         let map = Map::from_json(&text).unwrap();
         let mut board = Board::new(&map, centelha_grid::clock::Mode::Pgr);
-        for (k, &(x, y)) in at.iter().enumerate() {
-            let put = format!(
-                r#"{{"v":1,"tipo":"por","peca":{},"corpo":{{"pos":[{x},{y}],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":null}}}}"#,
-                k + 1
-            );
-            let put = wire::intent_from_json(&put).unwrap();
-            for e in validate(&board, &map, Role::Master, &put).unwrap() {
+        let mut view = project_with(&board, &map, Audience::Players, Memory::Floor);
+        for &(id, x, y) in at {
+            let step = if board.pieces().get(id).is_some() {
+                format!(r#"{{"v":1,"tipo":"reposicionar","peca":{id},"destino":[{x},{y}]}}"#)
+            } else {
+                format!(
+                    r#"{{"v":1,"tipo":"por","peca":{id},"corpo":{{"pos":[{x},{y}],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":null}}}}"#
+                )
+            };
+            let step = wire::intent_from_json(&step).unwrap();
+            for e in validate(&board, &map, Role::Master, &step).unwrap() {
                 apply(&mut board, &map, &e).unwrap();
             }
+            view = project_with(&board, &map, Audience::Players, Memory::View(&view));
         }
-        let view = project_with(&board, &map, Audience::Players, Memory::Floor);
         let players = board.doors().players_map(&map).0.without_floor();
         let (text, hash) = (
             wire::view_to_json(&view).unwrap(),
             wire::view_hash_text(&view),
         );
         Seat::open(&text, &hash, &players.players_text(), Some(7), Vec::new()).unwrap()
+    }
+
+    /// O muro baixo tem a altura cheia, no desenho e no mapa, até o grupo ver o chão encostado nele; daí em diante, a dele.
+    #[test]
+    fn the_low_wall_is_a_full_wall_until_it_is_seen() {
+        let low =
+            r#",{"de":[700,50],"ate":[700,250],"espessura":10,"tapa":true,"base":0,"topo":90}"#;
+        let walls = format!("{WALLS}{low}");
+        let height = |s: &Seat| {
+            let wall = s.scene(&[]).0.walls[2];
+            (wall.height, wall.heights_cm)
+        };
+        let far = seen_from("", &walls, &[(1, 150, 100)]);
+        let near = seen_from("", &walls, &[(1, 150, 100), (1, 580, 420)]);
+        let back = seen_from("", &walls, &[(1, 150, 100), (1, 580, 420), (1, 150, 100)]);
+        let full = far.scene(&[]).0.walls[0].height;
+        assert_eq!(height(&far).0, full);
+        assert_eq!(height(&far).1, None);
+        assert_eq!(height(&near), (0.9, Some((0, 90))));
+        assert_eq!(height(&back), height(&near));
+    }
+
+    /// O fosso no meio, com o chão visto dos dois lados: o caminho passa por chão não visto.
+    #[test]
+    fn a_dark_pit_between_two_seen_sides_is_not_missed() {
+        let pit =
+            r#"{"tipo":"piso","pontos":[[550,200],[850,200],[850,600],[550,600]],"altura":-250}"#;
+        let (scene, _) = seen_from(pit, "", &[(1, 200, 400)]).scene(&[]);
+        let known = scene.known.unwrap();
+        let p = |x, y| Point::new(x, y).unwrap();
+        assert!(known.has_point(p(200, 400)) && known.has_point(p(950, 400)));
+        assert!(known.misses(&[p(200, 400), p(950, 400)]));
+        assert!(!known.misses(&[p(200, 100), p(950, 100), p(950, 400)]));
+    }
+
+    /// O chão do outro lado da janela: não se vê, até alguém do grupo passar por lá; daí em diante a queda se diz, mesmo sem o ver
+    /// agora.
+    #[test]
+    fn the_floor_beyond_the_window_stays_known() {
+        use centelha_grid::board::{Landing, preview::window_ahead};
+        let walls = r#"{"de":[500,0],"ate":[500,350],"espessura":10,"tapa":true},{"de":[500,350],"ate":[500,450],"espessura":10,"tipo":"janela","estado":"aberta","secreta":false,"quem_abre":"todos","base":0,"topo":90},{"de":[500,450],"ate":[500,800],"espessura":10,"tapa":true}"#;
+        let low =
+            r#"{"tipo":"piso","pontos":[[505,0],[1000,0],[1000,800],[505,800]],"altura":-400}"#;
+        let ahead = |at: &[(u32, i32, i32)]| {
+            let s = seen_from(low, walls, at);
+            let from = s.piece(1).unwrap().pos;
+            window_ahead(&s.view, s.map(), (1, from), 1).unwrap()
+        };
+        assert_eq!(ahead(&[(1, 460, 400)]), Landing::Unseen);
+        assert_eq!(
+            ahead(&[(1, 460, 400), (2, 560, 400), (2, 100, 100)]),
+            Landing::Falls(400)
+        );
     }
 
     const WALLS: &str = r#"{"de":[500,0],"ate":[500,300],"espessura":10,"tapa":true},{"de":[500,500],"ate":[500,800],"espessura":10,"tapa":true}"#;
@@ -528,7 +585,13 @@ pub(super) mod tests {
             ];
             let seats: Vec<Seat> = worlds
                 .iter()
-                .map(|w| seen_from(&format!("{here}{w}"), WALLS, &[(150, 300), (150, 500)]))
+                .map(|w| {
+                    seen_from(
+                        &format!("{here}{w}"),
+                        WALLS,
+                        &[(1, 150, 300), (2, 150, 500)],
+                    )
+                })
                 .collect();
             let (first, (dark, plain)) = answers(&seats[0]);
             assert!(plain > 20 && (dark > 5 || !base), "{high}: {dark} {plain}");

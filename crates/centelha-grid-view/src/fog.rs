@@ -79,4 +79,33 @@ mod tests {
         assert_eq!(at(14.1, 9.7), 255);
         assert_eq!(at(3.0, 10.0), 0);
     }
+
+    /// Cada célula pelo centro dela, como na conta de todas as células por todos os polígonos, até na última do polígono e do
+    /// mapa.
+    #[test]
+    fn every_cell_is_marked_by_its_center() {
+        let mut s = crate::scene::fixed(0, &[]);
+        let (w, h) = size(&s);
+        let (mw, mh) = (w as i32 * CELL_CM, h as i32 * CELL_CM);
+        s.difficult = vec![
+            vec![(100, 100), (190, 100), (190, 215), (100, 215)],
+            vec![(mw - 60, mh - 40), (mw, mh - 40), (mw, mh), (mw - 60, mh)],
+            vec![(300, 300), (520, 410), (330, 700)],
+        ];
+        let t = texels(&s, &vec![7; w * h]);
+        for (k, b) in t.chunks(2).enumerate() {
+            let c = crate::board::point((
+                libm::roundf(((k % w) as f32 + 0.5) * 25.0) as i32,
+                libm::roundf(((k / w) as f32 + 0.5) * 25.0) as i32,
+            ));
+            let hard = s.difficult.iter().any(|poly| {
+                let poly: Vec<_> = poly
+                    .iter()
+                    .filter_map(|&q| crate::board::point(q))
+                    .collect();
+                centelha_grid::geometry::point_in_polygon(c.unwrap(), &poly)
+            });
+            assert_eq!(b, [7, if hard { 255 } else { 0 }], "{k}");
+        }
+    }
 }
