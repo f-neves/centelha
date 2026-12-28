@@ -105,7 +105,7 @@ pub fn preview(
         doors: seen_now(&board, players, Audience::Players).doors,
     };
     let before = |ids: &BTreeSet<u32>| ids.intersection(&pieces).copied().collect();
-    validate_with(&board, players, role, intent, (&group, &before))
+    validate_with(&board, players, role, intent, (&group, &before), None)
         .map(|events| events.into_iter().map(|e| e.kind).collect())
 }
 

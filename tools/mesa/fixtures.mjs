@@ -321,5 +321,18 @@ for (const name of list('mapa-jogadores')) {
     }
     before = view;
   }
+  // o pedido do jogador com a vista que o servidor guardou
+  for (const name of list('chao-ordem')) {
+    const file = `chao-ordem/${name}`;
+    const text = read('chao-ordem', name);
+    const o = JSON.parse(text);
+    if (o.chamada !== 'intencao_jogador_vista') fail(`${file}: chamada desconhecida ${o.chamada}`);
+    const call = [bytes(o.instantaneo_base64), floorMap, o.papel, JSON.stringify(o.intencao), o.chave];
+    check(file, text, mesa.intencao_jogador_vista(...call, o.vista_texto));
+    if (o.vista_texto === '') {
+      same(`${file} (intencao_jogador)`, mesa.intencao_jogador(...call), JSON.stringify(o.resposta));
+      checked += 1;
+    }
+  }
 }
 console.log(`${checked} respostas iguais às fixtures da mesa (${runtime()}, ${pkg})`);

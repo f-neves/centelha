@@ -16,6 +16,7 @@ use std::fmt;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::floor::SeenFloor;
 use super::one::{PieceState, apply_back};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
 use super::window::{Crossing, Through, Way, barred, crossings, way};
@@ -28,8 +29,10 @@ use crate::door::{
     DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, reaches_opening, sees_opening,
     touch_reach,
 };
-use crate::geometry::{Dir, Point, REACH_MAX, Shape, dist2_segment_segment};
-use crate::ground::{ClimbRefusal, Ground, JumpDown};
+use crate::geometry::{
+    Dir, Point, REACH_MAX, Shape, dist2_segment_segment, length_millis, lerp, prev_turn,
+};
+use crate::ground::{ClimbRefusal, Ground, JumpDown, walked_limit};
 use crate::low::{fits, over_walls};
 use crate::map::{DoorState, Map, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
@@ -611,6 +614,8 @@ pub enum Refusal {
     NotAlly,
     /// Há uma peça no vão da porta que se quer fechar, e o grupo a vê.
     InGap,
+    /// Com o chão na vista: a peça já está encostada no chão que a barra, e não sai do lugar. Não diz o que é.
+    NoWay,
 }
 
 impl fmt::Display for Refusal {
@@ -667,6 +672,7 @@ impl fmt::Display for Refusal {
                 Self::AlreadyAlly => "a peça já é aliada assim",
                 Self::NotAlly => "a peça não é aliada",
                 Self::InGap => "há alguém no vão da porta",
+                Self::NoWay => "a peça não passa dali",
                 _ => "o combate chegou ao fim da numeração",
             }),
         }
@@ -941,6 +947,7 @@ fn passes(
     role: Role,
     (id, p): (u32, &Piece),
     (route, window): (&[Point], Option<&Wall>),
+    shown: Option<&Map>,
 ) -> Result<(Vec<Point>, Option<Bump>), Refusal> {
     let others = blockers(board, Some(id), p);
     let (refuse, unseen, shut): (Vec<Numbered>, Vec<Numbered>, Vec<usize>) = match role {
@@ -977,9 +984,20 @@ fn passes(
     let (friends, refuse): (Vec<Numbered>, Vec<Numbered>) = refuse.into_iter().partition(ally);
     let (hidden, unseen): (Vec<Numbered>, Vec<Numbered>) = unseen.into_iter().partition(ally);
     let shapes: Vec<Shape> = refuse.iter().map(|&(_, s)| s).collect();
-    let mut walls = walls_for(board, map, role != Role::Master, &shut);
-    if let Some(w) = window {
-        walls = minus_wall(walls, w);
+    let walls_in = |map: &Map| {
+        let walls = walls_for(board, map, role != Role::Master, &shut);
+        match window {
+            Some(w) => minus_wall(walls, w),
+            None => walls,
+        }
+    };
+    let real = ground;
+    let level = shown.map(Map::ground);
+    let ground = level.as_ref().unwrap_or(real);
+    let mut walls = walls_in(shown.unwrap_or(map));
+    if shown.is_some() && p.swarm.is_some() {
+        // o enxame passa por cima do muro baixo: o que o grupo já mediu corta, e o outro barra como o de altura cheia
+        walls.retain(|w| w.heights().is_none());
     }
     let refused = |(leg, e): (usize, PathRefusal)| match e {
         PathRefusal::Blocked { segment, .. } => Refusal::Blocked {
@@ -1016,6 +1034,16 @@ fn passes(
     ground
         .check_climb(p.body().steps(), route)
         .map_err(Refusal::Climb)?;
+    // o chão de verdade não recusa: corta
+    let kept: Vec<Point>;
+    let route = if shown.is_some() {
+        walls = walls_in(map);
+        kept = until_barred(p, (map, real), &walls, route);
+        &kept
+    } else {
+        route
+    };
+    let low = low.map(|_| real);
     let doors: Vec<(usize, Wall)> = shut
         .iter()
         .filter_map(|&w| map.walls().get(w).map(|x| (w, *x)))
@@ -1027,6 +1055,70 @@ fn passes(
         (&unseen, &doors),
         (&friends, &hidden),
     ))
+}
+
+/// A rota da peça `p` até o que a barra no chão: o desnível que ela não sobe nem desce, a beira e, para o enxame, o muro baixo.
+/// Para no último ponto inteiro a que se chega em reta do começo do trecho, como no Tick. Só com um ponto, ela não sai do lugar.
+fn until_barred(
+    p: &Piece,
+    (map, ground): (&Map, &Ground),
+    walls: &[Wall],
+    route: &[Point],
+) -> Vec<Point> {
+    let (radius, steps) = (p.pass_radius(), p.body().steps());
+    let mut out: Vec<Point> = route.first().copied().into_iter().collect();
+    let astride = Astride::new(radius, p.pos, walls);
+    for (leg, w) in route.windows(2).enumerate() {
+        let (a, b) = (w[0], w[1]);
+        let full = length_millis(b.x() - a.x(), b.y() - a.y());
+        let free = |to: u64| prefix_free(radius, a, b, to, full, map.edges());
+        let by_ground = ground
+            .climb_block(steps, a, b)
+            .map(|(t, upto, _)| walked_limit(t, upto, full));
+        let by_edge = (!free(full)).then(|| {
+            let (mut lo, mut hi) = (0, full);
+            while hi - lo > 1 {
+                let mid = lo + (hi - lo) / 2;
+                if free(mid) {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            lo
+        });
+        let by_low = p
+            .swarm
+            .and_then(|_| over_walls(radius, (a, b), walls, Some(ground)).stop);
+        let Some(mut at) = [by_ground, by_edge, by_low].into_iter().flatten().min() else {
+            out.push(b);
+            continue;
+        };
+        // o ponto arredondado pode sair da reta para dentro do que barra, ou de um muro em que ela só encosta
+        let walls = astride.barring(&route[..=leg], walls);
+        let stands = |q: Point| {
+            ground.check_climb(steps, &[a, q]).is_ok()
+                && match p.swarm {
+                    Some(_) => fits(radius, (a, q), &walls, Some(ground)),
+                    None => check_path(radius, &[a, q], &walls, &[], &[]).is_ok(),
+                }
+        };
+        let stop = loop {
+            let q = lerp(a, b, at, full);
+            if q == a || stands(q) {
+                break q;
+            }
+            match prev_turn(a, b, at, full) {
+                Some(before) => at = before,
+                None => break a,
+            }
+        };
+        if stop != a {
+            out.push(stop);
+        }
+        break;
+    }
+    out
 }
 
 /// As peças de `list` que a de raio `radius` parada em `at` invade.
@@ -1291,6 +1383,14 @@ fn cut(
     }
     (path, into)
 }
+/// A peça que o chão não deixa sair do lugar recusa.
+fn stays((path, into): &(Vec<Point>, Option<Bump>)) -> Result<(), Refusal> {
+    if path.len() < 2 && into.is_none() {
+        return Err(Refusal::NoWay);
+    }
+    Ok(())
+}
+
 /// Os eventos da rota andada: a `movida` (se a peça saiu do lugar) e o `esbarrou` (se parou numa peça que o
 /// jogador não vê).
 fn walked(
@@ -1521,6 +1621,7 @@ fn pass_now(
         role,
         (piece, p),
         (&route, window),
+        None,
     )?;
     let path = if into.is_some() { Vec::new() } else { path };
     walked((piece, p), (board, map, ground), role, (path, into))
@@ -1649,26 +1750,57 @@ pub fn validate(
         (&|| seen_now(board, map, Audience::Players), &|ids| {
             seen_among(board, map, Audience::Players, ids)
         }),
+        None,
     )
 }
 
 /// Das peças dadas, as que o grupo via antes da intenção.
 pub(crate) type Before<'a> = &'a dyn Fn(&BTreeSet<u32>) -> BTreeSet<u32>;
 
+/// O [`validate`] da intenção do jogador no combate com o chão na vista: `floor` é o que o grupo já viu dele, na vista que o
+/// servidor guardou, com os muros nos números do mapa dos jogadores.
+///
+/// Nada do chão recusa, nem o já visto, que a tela confere antes de pedir: o desnível, a beira e o muro baixo cortam a rota, e a
+/// peça para antes, como no Tick. A recusa contaria de longe o que há ali. A peça que não sai do lugar dá [`Refusal::NoWay`], seja o que for
+/// que a barra.
+pub fn validate_seen(
+    board: &Board,
+    map: &Map,
+    role: Role,
+    intent: &Intent,
+    floor: &SeenFloor,
+) -> Result<Vec<Event>, Refusal> {
+    if role == Role::Master {
+        return validate(board, map, role, intent);
+    }
+    let (_, origin) = board.doors.players_map(map);
+    let shown = map.without_floor().with_wall_heights(floor, &origin);
+    let group = || seen_now(board, map, Audience::Players);
+    let before = |ids: &BTreeSet<u32>| seen_among(board, map, Audience::Players, ids);
+    validate_with(board, map, role, intent, (&group, &before), Some(&shown))
+}
+
 /// O `validate` com o que o grupo vê dado por `group`, e, das peças dadas, as que ele vê por `before`: o
 /// `validate` calcula os dois pela vista do estado, e a prévia os lê da vista que o navegador tem. O `group` só o
-/// jogador lê (o alvo da ordem e o que recusa a rota); o `before`, a conferência do alvo que sai da vista.
+/// jogador lê (o alvo da ordem e o que recusa a rota); o `before`, a conferência do alvo que sai da vista. Com `shown`, o mapa
+/// sem o chão, só ele recusa, e o chão de verdade corta ([`validate_seen`]).
 pub(crate) fn validate_with(
     board: &Board,
     map: &Map,
     role: Role,
     intent: &Intent,
     (group, before): (&dyn Fn() -> Seen, Before<'_>),
+    shown: Option<&Map>,
 ) -> Result<Vec<Event>, Refusal> {
     if board.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
     let ground = map.ground();
+    let level = shown.map(|m| (m, m.ground()));
+    let asked = match &level {
+        Some((m, g)) => (board, *m, g),
+        None => (board, map, &ground),
+    };
     let mut kinds = match intent {
         Intent::Place { piece, body } => {
             master(role)?;
@@ -1752,7 +1884,7 @@ pub(crate) fn validate_with(
                 return Err(Refusal::Moved);
             }
             route_shape(route, *expect)?;
-            measure((board, map, &ground), role, p, route)?;
+            measure(asked, role, p, route)?;
             let went = passes(
                 board,
                 map,
@@ -1760,7 +1892,9 @@ pub(crate) fn validate_with(
                 role,
                 (*piece, p),
                 (route, None),
+                shown,
             )?;
+            stays(&went)?;
             walked((*piece, p), (board, map, &ground), role, went)?
         }
         Intent::Reposition { piece, to } => {
@@ -1815,7 +1949,7 @@ pub(crate) fn validate_with(
         } => {
             let p = own(board, role, *piece)?;
             route_shape(route, *expect)?;
-            let cost = measure((board, map, &ground), role, p, route)?;
+            let cost = measure(asked, role, p, route)?;
             let cm = cm(cost)?;
             let what = if *area {
                 OffBeat::AreaDodge { cm }
@@ -1842,7 +1976,9 @@ pub(crate) fn validate_with(
                 role,
                 (*piece, p),
                 (route, None),
+                shown,
             )?;
+            stays(&went)?;
             let mut out = vec![paid];
             out.extend(walked((*piece, p), (board, map, &ground), role, went)?);
             out
