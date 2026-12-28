@@ -55,7 +55,7 @@ Ofícios Gerais 4 faz porta, cerca, escudo, flecha e gambeson como se fosse do r
 
 Fora do território, a regra é uma só:
 
-<p class="formula">Sem o ofício específico, a Dificuldade sobe <b>+4</b> · e Ofícios Gerais vale <b>metade</b> ao conferir o Requisito</p>
+<p class="formula">Sem o ofício específico, a Dificuldade sobe <b>+4</b> · e Ofícios Gerais vale <b>metade</b>, arredondada para cima, ao conferir o Requisito</p>
 
 O primeiro é um degrau, e não uma parede: um faz-tudo excepcional bate uma espada simples, e leva cinco dias e meio nela.
 
@@ -184,9 +184,9 @@ Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arred
 
 | Peça | Ofício | Req | Dif | Mont. | Peça | Oficial |
 |---|---|:--:|:--:|:--:|:--:|:--:|
-| Prego, gancho, dobradiça | Gerais | 1 | 4 | 2 | 1 | menos de 1 h |
+| Prego, gancho, dobradiça | Ferreiro, Gerais | 1 | 4 | 2 | 1 | menos de 1 h |
 | Ferradura, corrente, grampo | Ferreiro, Gerais | 1 | 4 | 3 | 2 | 1 h |
-| Flecha rústica (dúzia) | Gerais | 1 | 4 | 2 | 5 | 1,5 h |
+| Flecha rústica (dúzia) | Carpintaria, Gerais | 1 | 4 | 2 | 5 | 1,5 h |
 | Refeição farta para dez | Gastronomia, Gerais | 1 | 4 | 2 | 4 | 1 h |
 | Flecha de guerra (dúzia) | Carpintaria | 2 | 7 | 2 | 6 | 4 h |
 | Emplastro, tintura, tinta | Herbologia | 2 | 7 | 2 | 5 | 3,5 h |
