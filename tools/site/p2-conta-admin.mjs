@@ -56,6 +56,9 @@
 //                      o foco no "Cancelar"; o "Cancelar" não pede nada; o duplo clique pede uma vez; a lista é relida e
 //                      o botão vira "Tirar admin"; a recusa do banco sai em palavras; e a lista de uma conta com a
 //                      sessão já trocada noutra aba não pede nada (G024).
+//   admin com dona     na linha da conta dona do site, "Tirar admin" e "Excluir" apagados, com o motivo; o clique não
+//                      abre pergunta, e eles seguem apagados depois de cancelar a pergunta de outra linha.
+//   (A Ana, da entrada `com sessão`, tem o banco sem a `admin_conta_dona`: a tela segue sem a marca.)
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { HYDRATED } from './cdp.mjs';
@@ -82,6 +85,7 @@ export const CONTA_ADMIN_ENTRIES = [
   { rel: ADMIN_REL, part: null, viewer: 'admin troca de conta' },
   { rel: ADMIN_REL, part: null, viewer: 'admin duas exclusões' },
   { rel: ADMIN_REL, part: null, viewer: 'admin define admin' },
+  { rel: ADMIN_REL, part: null, viewer: 'admin com dona' },
 ];
 
 /** A entrada é de `conta/` ou de `admin/`? */
@@ -101,6 +105,7 @@ const LEO = person('Leo', '011'); // admin com a releitura lenta
 const MAX = person('Max', '012'); // admin com a tabela aberta quando outra aba troca de conta
 const NINA = person('Nina', '013'); // admin com o `eh_admin` lento (a releitura que fica velha)
 const RUI = person('Rui', '014'); // admin que torna e tira outros
+const LIA = person('Lia', '015'); // admin que vê a conta dona
 const UNREACHABLE = 'Não deu para falar com o servidor. Confira a conexão e tente de novo.';
 const OTHER_ACCOUNT = 'A sessão agora é de outra conta (entrou noutra aba). Nada foi excluído: a página vai abrir de novo.';
 
@@ -113,6 +118,7 @@ export function expectedFailure(viewer, url, text, fakeUrl) {
   if (viewer === 'conta excluir') return url.startsWith(`${fakeUrl}/rest/v1/rpc/excluir_minha_conta`) && /status of 400/.test(text);
   if (viewer === 'admin define admin') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_definir_admin`) && /status of 404/.test(text);
   if (viewer === 'admin relê sem rede' && url.startsWith(`${fakeUrl}/auth/v1/token`)) return true;
+  if (viewer === 'com sessão' && url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_conta_dona`)) return /status of 404/.test(text);
   if (viewer === 'com sessão' || viewer === 'admin com o banco recusando') return url.startsWith(`${fakeUrl}/rest/v1/rpc/admin_excluir_conta`) && /status of 400/.test(text);
   return false;
 }
@@ -153,6 +159,7 @@ function addRoutes(fakeAuth) {
     [MAX.id]: [row(MAX, true), other('p2-max-a')],
     [NINA.id]: [row(NINA, true), other('p2-nina-a')],
     [RUI.id]: [row(RUI, true), { ...other('p2-rui-a'), nome: 'Zé <b>' }, other('p2-rui-some')],
+    [LIA.id]: [row(LIA, true), { ...other('p2-lia-dona'), is_admin: true }, other('p2-lia-a')],
   };
   const gone = new Map();
   const goneOf = (id) => { if (!gone.has(id)) gone.set(id, new Set()); return gone.get(id); };
@@ -174,6 +181,11 @@ function addRoutes(fakeAuth) {
     // a releitura do Leo demora: a exclusão seguinte teria tempo de começar
     if (id === LEO.id && ++leoLists > 1) await new Promise((ok) => setTimeout(ok, 1500));
     return { json: id in lists ? lists[id].filter((c) => !goneOf(id).has(c.id)) : [] };
+  });
+  fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/admin_conta_dona', async ({ session }) => {
+    if (!session) return denied;
+    if (session.user.id === ANA.id) return { status: 404, json: { code: 'PGRST202', details: null, hint: null, message: 'Could not find the function public.admin_conta_dona without parameters in the schema cache' } };
+    return { json: session.user.id === LIA.id ? 'p2-lia-dona' : null };
   });
   fakeAuth.route('POST', (p) => p === '/rest/v1/rpc/admin_excluir_conta', async ({ entry, session }) => {
     if (!session) return denied;
@@ -515,6 +527,28 @@ export async function checkContaAdminPart(env, rel, ctx, viewer) {
     if (sent().length !== 3) problem(`os pedidos: ${JSON.stringify(sent())}`);
     if (await ev(page, "!!document.querySelector('#contas-tab b')")) problem('o HTML do nome virou elemento');
     if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, 'admin.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+    return `ilhas em ${hydrateMs} ms`;
+  }
+
+  if (viewer === 'admin com dona') {
+    login(LIA);
+    const { page, hydrateMs } = await open(rel);
+    if (!(await ready(page))) problem('a lista não abriu');
+    const off = (why) => ev(page, `[...document.querySelectorAll('#contas-tab tr[data-uid="p2-lia-dona"] [data-act]')].map((b) => [b.textContent, b.disabled, document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent ?? ''])`).then((got) => {
+      const text = 'Esta é a conta dona do site: ninguém tira o admin dela nem a exclui.';
+      if (JSON.stringify(got) !== JSON.stringify([['Tirar admin', true, text], ['Excluir', true, text]])) problem(`a linha da dona, ${why}: ${JSON.stringify(got)}`);
+    });
+    await off('ao abrir');
+    for (const act of ['admin', 'excluir']) await press(page, `#contas-tab tr[data-uid="p2-lia-dona"] [data-act=${act}]`);
+    await sleep(200);
+    if (await ev(page, "!!document.querySelector('.ui-dlg-cancelar')")) problem('o botão apagado abriu a pergunta');
+    await pressOn(page, '#contas-tab tr[data-uid="p2-lia-a"] [data-act=excluir]');
+    await dialog(page);
+    await answer(page, '.ui-dlg-cancelar');
+    await page.waitFor(`!document.querySelector('#contas-tab tr[data-uid="p2-lia-a"] [data-act=excluir]').disabled`, 3000).catch(() => problem('o "Cancelar" não religou as outras linhas'));
+    await off('depois de cancelar outra');
+    if (rpc('admin_definir_admin').length || rpc('admin_excluir_conta').length) problem('algum pedido saiu');
+    if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, 'admin-dona.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
     return `ilhas em ${hydrateMs} ms`;
   }
 

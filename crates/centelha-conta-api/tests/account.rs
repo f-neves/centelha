@@ -281,20 +281,82 @@ fn admin_opens_only_when_eh_admin_says_true() {
     let script = Script::new(&[
         ("eh_admin", ok(json!(true))),
         ("admin_listar_contas", ok(rows)),
+        ("admin_conta_dona", ok(json!("u-dona"))),
     ]);
-    let AdminRead::Ready { user_id, accounts } =
-        with_api(&script, &storage(true), async |a| a.read_admin().await)
+    let AdminRead::Ready {
+        user_id,
+        owner,
+        accounts,
+    } = with_api(&script, &storage(true), async |a| a.read_admin().await)
     else {
         panic!("admin")
     };
-    assert_eq!(user_id, USER);
+    assert_eq!((user_id.as_str(), owner.as_deref()), (USER, Some("u-dona")));
     let accounts = accounts.unwrap();
     assert_eq!(accounts.len(), 2);
     assert_eq!(
         (accounts[1].email.as_str(), accounts[1].created_at.as_str()),
         ("", "")
     );
-    assert_eq!(script.routes(), ["eh_admin", "admin_listar_contas"]);
+    assert_eq!(
+        script.routes(),
+        ["eh_admin", "admin_listar_contas", "admin_conta_dona"]
+    );
+}
+
+#[test]
+fn without_the_owner_function_the_list_opens_the_same() {
+    // o banco sem a função, o nulo, e a rede que cai só nela
+    for reply in [
+        refused(
+            "Could not find the function public.admin_conta_dona without parameters in the schema cache",
+        ),
+        ok(json!(null)),
+        json!({"network": true}),
+    ] {
+        let script = Script::new(&[
+            ("eh_admin", ok(json!(true))),
+            ("admin_listar_contas", ok(json!([]))),
+            ("admin_conta_dona", reply),
+        ]);
+        assert_eq!(
+            with_api(&script, &storage(true), async |a| a.read_admin().await),
+            AdminRead::Ready {
+                user_id: USER.to_owned(),
+                owner: None,
+                accounts: Ok(Vec::new()),
+            }
+        );
+    }
+}
+
+#[test]
+fn deleting_an_admin_the_bank_keeps_says_why_in_words() {
+    for (code, want) in [
+        (
+            "conta_dona",
+            "Esta é a conta dona do site: ninguém tira o admin dela nem a exclui.",
+        ),
+        (
+            "ultimo_admin",
+            "Esta é a única conta de admin: promova outra antes.",
+        ),
+    ] {
+        let script = Script::new(&[
+            ("admin_excluir_conta", refused(code)),
+            ("excluir_minha_conta", refused(code)),
+        ]);
+        let s = storage(true);
+        let said = Deleted::Failed(want.to_owned());
+        assert_eq!(
+            with_api(&script, &s, async |a| a.delete_account("u2").await),
+            said
+        );
+        assert_eq!(
+            with_api(&script, &s, async |a| a.delete_my_account(USER).await),
+            said
+        );
+    }
 }
 
 #[test]
@@ -310,6 +372,7 @@ fn admin_list_refused_and_delete_refused() {
         read,
         AdminRead::Ready {
             user_id: USER.to_owned(),
+            owner: None,
             accounts: Err("permission denied".to_owned())
         }
     );
@@ -354,6 +417,10 @@ fn setting_an_admin_goes_with_both_fields_and_the_refusals_are_in_words() {
         (
             "a_si_mesmo",
             "Você não pode tirar o próprio admin: peça a outro admin.",
+        ),
+        (
+            "conta_dona",
+            "Esta é a conta dona do site: ninguém tira o admin dela nem a exclui.",
         ),
         ("conta_inexistente", "Essa conta não existe mais."),
         ("pedido_invalido", "Erro: pedido_invalido"),

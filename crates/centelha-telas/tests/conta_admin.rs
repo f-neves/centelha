@@ -13,7 +13,7 @@ use std::task::{Context, Poll, Waker};
 
 use centelha_supabase::{
     Account, AccountApi, AccountRead, AdminApi, AdminRead, AdminSet, DELETE_MY_AGAIN_TITLE,
-    DELETE_MY_TITLE, Deleted, OTHER_ACCOUNT_TEXT, OTHER_ADMIN_TEXT,
+    DELETE_MY_TITLE, Deleted, OTHER_ACCOUNT_TEXT, OTHER_ADMIN_TEXT, OWNER_TEXT,
 };
 use centelha_telas::{UNREACHABLE_TEXT, admin, conta, login_url};
 
@@ -330,7 +330,9 @@ fn the_table_has_one_row_per_account_with_you_and_the_star() {
         account("u1", "Ana", "ana@exemplo.com", true),
         account("u2\"x", "<b>Bia</b>", "bia@exemplo.com", false),
     ]);
-    let html = admin::table_html(&rows, "u1", |d| d.get(..10).unwrap_or_default().to_owned());
+    let html = admin::table_html(&rows, "u1", None, |d| {
+        d.get(..10).unwrap_or_default().to_owned()
+    });
     assert_eq!(
         html,
         "<thead><tr><th>Nome</th><th>E-mail</th><th>Criada</th><th>Admin</th><th>Ações</th></tr></thead><tbody>\
@@ -340,7 +342,7 @@ fn the_table_has_one_row_per_account_with_you_and_the_star() {
     // sem "Definir senha" (R41)
     assert!(!html.contains("senha"));
     assert_eq!(
-        admin::table_html(&Err("permission <denied>".to_owned()), "u1", |_| {
+        admin::table_html(&Err("permission <denied>".to_owned()), "u1", None, |_| {
             String::new()
         }),
         "<tr><td class=\"erro\">permission &lt;denied&gt;</td></tr>"
@@ -351,10 +353,12 @@ fn the_table_has_one_row_per_account_with_you_and_the_star() {
 fn admin_deletes_after_confirming_and_reads_the_list_again() {
     let first = AdminRead::Ready {
         user_id: "u1".to_owned(),
+        owner: None,
         accounts: Ok(vec![account("u2", "Bia", "bia@exemplo.com", false)]),
     };
     let after = AdminRead::Ready {
         user_id: "u1".to_owned(),
+        owner: None,
         accounts: Ok(Vec::new()),
     };
     let page = FakePage::answering(&[true]);
@@ -398,7 +402,7 @@ fn deleting_the_admins_own_row_signs_out_and_goes_home() {
 fn confirmation_uses_the_name_then_the_id_without_an_email() {
     for (name, label) in [("Ana", "Ana"), ("", "u1")] {
         let rows = Ok(vec![account("u1", name, "", false)]);
-        let html = admin::table_html(&rows, "u1", str::to_owned);
+        let html = admin::table_html(&rows, "u1", None, str::to_owned);
         assert!(html.contains(&format!("data-label=\"{label}\"")));
     }
 }
@@ -464,7 +468,7 @@ fn the_own_row_has_the_button_off_and_says_why() {
             account("u1", "Ana", "ana@exemplo.com", true),
             account("u2", "Bia", "bia@exemplo.com", others),
         ]);
-        admin::table_html(&rows, "u1", str::to_owned)
+        admin::table_html(&rows, "u1", None, str::to_owned)
     };
     let two = own(true);
     assert!(two.contains("Você não pode tirar o próprio admin: peça a outro admin."));
@@ -475,6 +479,34 @@ fn the_own_row_has_the_button_off_and_says_why() {
     let one = own(false);
     assert!(one.contains("Esta é a única conta de admin: promova outra antes."));
     assert!(one.contains(">Tornar admin</button>"));
+}
+
+#[test]
+fn the_owner_row_has_both_buttons_off_with_one_reason() {
+    let rows = Ok(vec![
+        account("u1", "Ana", "ana@exemplo.com", true),
+        account("u2", "Bia", "bia@exemplo.com", true),
+        account("u3", "Caio", "caio@exemplo.com", false),
+    ]);
+    let row = |me: &str, owner: Option<&str>, id: &str| {
+        let html = admin::table_html(&rows, me, owner, str::to_owned);
+        let from = html.find(&format!("data-uid=\"{id}\"")).expect("a linha");
+        let row = html[from..].split("</tr>").next().unwrap_or_default();
+        (
+            row.matches(" data-preso ").count(),
+            row.matches(" disabled>").count(),
+            row.matches(OWNER_TEXT).count(),
+            row.matches("aria-describedby=\"dona-porque\"").count(),
+        )
+    };
+    // a dona vista por outro admin e por ela mesma
+    assert_eq!(row("u1", Some("u2"), "u2"), (2, 2, 1, 2));
+    assert_eq!(row("u2", Some("u2"), "u2"), (2, 2, 1, 2));
+    // as outras linhas seguem como eram: a própria com um botão preso, a comum sem nenhum
+    assert_eq!(row("u1", Some("u2"), "u1"), (1, 1, 0, 0));
+    assert_eq!(row("u1", Some("u2"), "u3"), (0, 0, 0, 0));
+    // sem saber quem é a dona, nada muda
+    assert_eq!(row("u1", None, "u2"), (0, 0, 0, 0));
 }
 
 #[test]
@@ -493,6 +525,7 @@ fn setting_an_admin_asks_with_the_name_and_reads_the_list_again() {
         let page = FakePage::answering(&[true]);
         let after = AdminRead::Ready {
             user_id: "u1".to_owned(),
+            owner: None,
             accounts: Ok(Vec::new()),
         };
         let api = FakeApi::admin(vec![after], Deleted::NoSession);
@@ -563,6 +596,7 @@ fn another_account_in_the_session_deletes_nothing_and_reloads() {
 fn the_reread_after_deleting_that_is_denied_or_unreachable() {
     let first = || AdminRead::Ready {
         user_id: "u1".to_owned(),
+        owner: None,
         accounts: Ok(vec![account("u2", "Bia", "bia@exemplo.com", false)]),
     };
     // o `eh_admin` falhou: "Acesso restrito." (que esconde a lista)

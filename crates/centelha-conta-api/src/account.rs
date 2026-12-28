@@ -69,7 +69,12 @@ impl<T: Transport, S: SessionStorage> AdminApi for SessionApi<'_, T, S> {
             .list_accounts(&session)
             .await
             .map_err(|e| accounts_error_text(&e));
-        AdminRead::Ready { user_id, accounts }
+        let owner = self.client().owner_account(&session).await.ok().flatten();
+        AdminRead::Ready {
+            user_id,
+            owner,
+            accounts,
+        }
     }
 
     async fn delete_account(&self, user_id: &str) -> Deleted {

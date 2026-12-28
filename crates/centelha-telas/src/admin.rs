@@ -10,7 +10,8 @@
 //!
 //! "Tornar admin" e "Tirar admin" (G024, pedido do autor de 27/12/2026) não existem no site atual: a tela pergunta com o
 //! nome e o e-mail, quem decide é o banco (`admin_definir_admin`), e a lista é relida depois de cada resposta. Na linha
-//! de quem está o botão fica apagado, com o motivo.
+//! de quem está o botão fica apagado, com o motivo. Na da conta dona do site (`admin_conta_dona`) ficam apagados esse e
+//! o "Excluir"; sem a função no banco, a tela segue sem a marca.
 //!
 //! Defeitos do site atual que não vêm junto (regra 9):
 //! - a data que não se lê (`criado_em` vazio ou torto) aparecia como "Invalid Date": aqui fica vazia;
@@ -42,8 +43,8 @@ use std::future::Future;
 
 use centelha_supabase::{
     Account, AccountApi, AdminApi, AdminRead, AdminSet, DELETE_ACCOUNT_OK, DELETE_ACCOUNT_TITLE,
-    Deleted, LAST_ADMIN_TEXT, MAKE_ADMIN, OTHER_ADMIN_TEXT, OWN_ADMIN_TEXT, REMOVE_ADMIN,
-    delete_account_text, set_admin_text,
+    Deleted, LAST_ADMIN_TEXT, MAKE_ADMIN, OTHER_ADMIN_TEXT, OWN_ADMIN_TEXT, OWNER_TEXT,
+    REMOVE_ADMIN, delete_account_text, set_admin_text,
 };
 
 use crate::{UNREACHABLE_TEXT, escape, login_url};
@@ -66,7 +67,7 @@ pub trait Page {
     fn loading_failed(&self, text: &str);
     /// O HTML de dentro da tabela das contas.
     fn set_table(&self, html: &str);
-    /// Liga ou desliga todos os botões da tabela, menos o da própria linha, que fica apagado.
+    /// Liga ou desliga todos os botões da tabela, menos os que ficam sempre apagados (`data-preso`).
     fn set_busy(&self, busy: bool);
     /// O `uiConfirmar` com `perigo`.
     fn confirm(&self, title: &str, text: &str, ok: &str) -> impl Future<Output = bool>;
@@ -111,10 +112,24 @@ fn admin_button(c: &Account, me: &str, admins: usize) -> String {
     )
 }
 
+/// Os botões de uma linha. Na da conta dona, os dois apagados e o motivo uma vez.
+fn buttons(c: &Account, me: &str, owner: bool, admins: usize) -> String {
+    if owner {
+        return format!(
+            "<button type=\"button\" class=\"btn mini\" data-act=\"admin\" data-preso aria-describedby=\"dona-porque\" disabled>{REMOVE_ADMIN}</button> <small id=\"dona-porque\" class=\"muted\">{OWNER_TEXT}</small> <button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\" data-preso aria-describedby=\"dona-porque\" disabled>{DELETE_ACCOUNT_OK}</button>"
+        );
+    }
+    format!(
+        "{}<button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">{DELETE_ACCOUNT_OK}</button>",
+        admin_button(c, me, admins)
+    )
+}
+
 /// O HTML de dentro de `#contas-tab`: o cabeçalho e uma linha por conta, ou a recusa do banco numa célula.
 pub fn table_html(
     accounts: &Result<Vec<Account>, String>,
     me: &str,
+    owner: Option<&str>,
     date: impl Fn(&str) -> String,
 ) -> String {
     let rows = match accounts {
@@ -133,7 +148,7 @@ pub fn table_html(
         };
         let _ = write!(
             out,
-            "<tr data-uid=\"{id}\" data-label=\"{label}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\">{set_admin}<button type=\"button\" class=\"btn mini perigo\" data-act=\"excluir\">Excluir</button></td></tr>",
+            "<tr data-uid=\"{id}\" data-label=\"{label}\"><td>{name}</td><td>{email}{you}</td><td class=\"muted\">{created}</td><td>{admin}</td><td class=\"acoes\">{buttons}</td></tr>",
             label = escape(
                 [&c.email, &c.name]
                     .into_iter()
@@ -144,7 +159,7 @@ pub fn table_html(
             email = escape(&c.email),
             name = escape(&c.name),
             created = escape(&date(&c.created_at)),
-            set_admin = admin_button(c, me, admins),
+            buttons = buttons(c, me, owner == Some(c.id.as_str()), admins),
             admin = if c.is_admin { "★" } else { "" },
         );
     }
@@ -172,9 +187,15 @@ fn answer<P: Page>(page: &P, base: &str, read: AdminRead) -> Option<String> {
             page.show_denied();
             None
         }
-        AdminRead::Ready { user_id, accounts } => {
+        AdminRead::Ready {
+            user_id,
+            owner,
+            accounts,
+        } => {
             page.show_content();
-            page.set_table(&table_html(&accounts, &user_id, |d| page.date(d)));
+            page.set_table(&table_html(&accounts, &user_id, owner.as_deref(), |d| {
+                page.date(d)
+            }));
             Some(user_id)
         }
     }

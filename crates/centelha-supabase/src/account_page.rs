@@ -62,6 +62,8 @@ pub fn set_admin_text(who: &str, admin: bool) -> String {
 /// Por que o botão da própria linha está apagado.
 pub const OWN_ADMIN_TEXT: &str = "Você não pode tirar o próprio admin: peça a outro admin.";
 pub const LAST_ADMIN_TEXT: &str = "Esta é a única conta de admin: promova outra antes.";
+/// A conta dona do site: por que os botões dela estão apagados, e a recusa `conta_dona` do banco.
+pub const OWNER_TEXT: &str = "Esta é a conta dona do site: ninguém tira o admin dela nem a exclui.";
 /// A sessão passou a ser de outra conta (noutra aba) entre a lista e a confirmação.
 pub const OTHER_ADMIN_TEXT: &str =
     "A sessão agora é de outra conta (entrou noutra aba). Nada mudou: a lista vai abrir de novo.";
@@ -74,6 +76,7 @@ pub fn set_admin_error_text(e: &Error) -> String {
         "sem_permissao" => "Só um admin pode fazer isso.".to_owned(),
         "ultimo_admin" => LAST_ADMIN_TEXT.to_owned(),
         "a_si_mesmo" => OWN_ADMIN_TEXT.to_owned(),
+        "conta_dona" => OWNER_TEXT.to_owned(),
         "conta_inexistente" => "Essa conta não existe mais.".to_owned(),
         // o banco sem a função (`PGRST202`)
         m if m.contains("Could not find the function") => {
@@ -83,10 +86,16 @@ pub fn set_admin_error_text(e: &Error) -> String {
     }
 }
 
-/// `'Erro: ' + error.message`, o texto de toda falha das duas páginas.
+/// `'Erro: ' + error.message`, o texto das falhas das duas páginas. As duas recusas dos gatilhos de `admins`, que
+/// valem também ao excluir a conta, saem em palavras.
 #[must_use]
 pub fn account_error_text(e: &Error) -> String {
-    format!("Erro: {}", message(e))
+    let m = message(e);
+    match m.as_ref() {
+        "conta_dona" => OWNER_TEXT.to_owned(),
+        "ultimo_admin" => LAST_ADMIN_TEXT.to_owned(),
+        m => format!("Erro: {m}"),
+    }
 }
 
 /// A lista das contas quando o banco recusa: só a mensagem (`error.message`, sem o "Erro: "), como o atual a
@@ -121,9 +130,12 @@ pub enum AdminRead {
     Unreachable,
     /// `eh_admin` não respondeu `true` (inclusive quando falhou): "Acesso restrito.".
     NotAdmin,
-    /// Admin: o `id` de quem está (o "(você)") e a lista, ou o texto da recusa.
+    /// Admin: o `id` de quem está (o "(você)"), o da conta dona e a lista, ou o texto da recusa.
     Ready {
         user_id: String,
+        /// `None` quando o banco não diz (a função ainda não existe, ou a leitura falhou): a tela segue sem a marca,
+        /// e o banco recusa do mesmo jeito.
+        owner: Option<String>,
         accounts: Result<Vec<Account>, String>,
     },
 }
