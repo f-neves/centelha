@@ -1205,6 +1205,14 @@ proptest! {
                 {
                     let &(_, k, x, y, n) = shared;
                     let first = intent_of(&a.board, &[1, 2, 3, 4], &(17 + n % 5, k, x, y, n));
+                    // a porta 6, que o grupo não vê, pode estar aberta só no segundo mundo: a ordem do Mestre nela difere com razão
+                    let turned = |wall: usize| {
+                        let state = |w: &World| w.board.doors().get(wall).map(|d| d.state);
+                        state(&a) != state(&b)
+                    };
+                    if matches!(first, Intent::Order { order: Order::Use { wall, .. }, .. } if turned(wall)) {
+                        continue;
+                    }
                     let ok = (a.act(&m, Role::Master, &first, false), b.act(&m, Role::Master, &first, false));
                     prop_assert_eq!(ok.0, ok.1);
                     prop_assert_eq!(&a.lots, &b.lots);

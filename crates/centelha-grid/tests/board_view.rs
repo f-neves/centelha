@@ -5748,7 +5748,8 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::PlayerPiece
             | Refusal::AlreadyAlly
             | Refusal::NotAlly
-            | Refusal::InGap => "nada",
+            | Refusal::InGap
+            | Refusal::NoWay => "nada",
         }
     }
     // o trecho não vai à frase: a de dois trechos diferentes é a mesma

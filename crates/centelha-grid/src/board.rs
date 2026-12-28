@@ -43,7 +43,7 @@ pub mod wire;
 pub use intent::{
     ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent, ROUTE_MAX,
     Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, history, placed_hidden, reaches_door,
-    reaches_window, replay, restore, starts_after, stretch, undo, validate,
+    reaches_window, replay, restore, starts_after, stretch, undo, validate, validate_seen,
 };
 
 pub use window::{Landing, Through, window_ahead};

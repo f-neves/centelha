@@ -2412,6 +2412,91 @@ const FLOOR_MAP: &str = r#"{"version":4,"nome":"chao","fonte":"Centelha","licenc
 {"de":[200,300],"ate":[250,300],"espessura":10,"tapa":true,"base":-10,"topo":90}],
 "beiras":[{"de":[400,0],"ate":[400,400]}]}"#;
 
+/// O pedido do jogador com a vista que o servidor guardou, `chao-ordem/`: a peça à porta aberta, com o fosso de que ela só vê a
+/// beira. A rota para lá é cortada e não recusa; o muro recusa; a encostada na beira não sai do lugar; e a vista sem o chão
+/// (`""`) dá a resposta de sempre, que é a da `intencao_jogador`.
+fn floor_orders(map_json: &str, snapshot: &[u8], view: &str) -> BTreeMap<String, String> {
+    let number = json(&wire::audience_number(KEY, "jogadores", 1))["numero"].to_string();
+    let to_edge = r#"{"recusa":"sem_passagem","frase":"a peça não passa dali"}"#;
+    let go = |from: &str, to: &str| {
+        format!(r#"{{"v":1,"tipo":"mover","peca":{number},"rota":[{from},{to}],"visto":{from}}}"#)
+    };
+    let edge = json(&wire::player_intent_seen(
+        snapshot,
+        map_json,
+        "jogador:7",
+        &go("[360,200]", "[550,200]"),
+        KEY,
+        view,
+    ));
+    let at_edge = b64_decode(edge["instantaneo"].as_str().unwrap_or_default());
+    let stop = &edge["eventos"][0]["caminho"][1];
+    let stop = text(stop);
+    let mut files = BTreeMap::new();
+    for (case, snapshot, intent, view, jogador) in [
+        (
+            "a-beira-corta",
+            snapshot,
+            go("[360,200]", "[550,200]"),
+            view,
+            r#"{"ok":true}"#,
+        ),
+        (
+            "encostada-na-beira",
+            at_edge.as_slice(),
+            go(&stop, "[550,200]"),
+            view,
+            to_edge,
+        ),
+        (
+            "o-muro-recusa",
+            snapshot,
+            go("[360,200]", "[250,350]"),
+            view,
+            "",
+        ),
+        (
+            "sem-o-chao-na-vista",
+            snapshot,
+            go("[360,200]", "[550,200]"),
+            "",
+            "",
+        ),
+        (
+            "vista-invalida",
+            snapshot,
+            go("[360,200]", "[550,200]"),
+            "{}",
+            "",
+        ),
+    ] {
+        let reply = wire::player_intent_seen(snapshot, map_json, "jogador:7", &intent, KEY, view);
+        let told = text(&json(&reply)["jogador"]);
+        if !jogador.is_empty() {
+            assert_eq!(told, jogador, "{case}: {reply}");
+        }
+        assert_eq!(
+            told.contains("erro_do_servidor"),
+            case == "vista-invalida",
+            "{case}: {reply}"
+        );
+        if view.is_empty() {
+            let plain = wire::player_intent(snapshot, map_json, "jogador:7", &intent, KEY);
+            assert_eq!(reply, plain, "{case}");
+            assert!(told.contains("recusa"), "{case}: {reply}");
+        }
+        let view = serde_json::to_string(view).unwrap_or_else(|e| bad(&format!("{e}")));
+        files.insert(
+            format!("chao-ordem/{case}.json"),
+            format!(
+                r#"{{"chamada":"intencao_jogador_vista","instantaneo_base64":"{}","papel":"jogador:7","chave":"{KEY}","intencao":{intent},"vista_texto":{view},"resposta":{reply}}}"#,
+                wire::base64(snapshot)
+            ),
+        );
+    }
+    files
+}
+
 /// O chão visto, `chao/`: a vista que nasce com ele, os lotes encadeados até o desfazer, e o mapa dos jogadores sem o chão.
 fn seen_floor() -> BTreeMap<String, String> {
     let map_json = Map::from_json(FLOOR_MAP)
@@ -2478,6 +2563,9 @@ fn seen_floor() -> BTreeMap<String, String> {
             ),
         );
         before = view;
+        if n == 4 {
+            files.extend(floor_orders(&map_json, &now, &before));
+        }
     }
     let reply = wire::players_map_without_floor(&now, &map_json);
     for height in ["-250", "-10", "90", "altura\":60", "rampa", "terreno"] {
