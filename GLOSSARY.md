@@ -153,6 +153,7 @@ Estado: **aprovado em 25/11/2026; é regra.** Identificador de termo do jogo sai
 | região (piso, terreno difícil) | `Region` (`Floor`, `Difficult`) | | polígono do mapa |
 | chão (com altura) | `Ground` | | no Grid, os níveis do chão; fora deles, altura 0 |
 | nível do chão | `GroundLevel` | | polígono com altura constante ou rampa; não confundir com `level` (o Nível de poder) |
+| chão conhecido (o que o grupo já viu) | `known::KnownFloor`, `FloorEye` | | um bit por célula de 25 cm do mapa dos jogadores; só cresce. Ainda não vai à vista |
 | rampa | `Ramp` (de `Slope`) | | altura linear ao longo de um eixo |
 | degrau | `step_up_cm` | | o que a peça sobe andando (CB10) |
 | descida (andando) | `step_down_cm` | | a maior descida que ainda é andar; acima, é salto (R73) |
