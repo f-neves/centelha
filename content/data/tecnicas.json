@@ -2716,7 +2716,7 @@
     "custo": {},
     "prereq": [],
     "aliases": [],
-    "texto": "+1d6 no pool de Romper (Força + Atletismo): você acha o ponto fraco do que quer quebrar.",
+    "texto": "+1d6 no pool de Romper (Força + Atletismo) e +1d6 no dano contra porta e janela: você acha o ponto fraco do que quer quebrar.",
     "pendente": false,
     "nivel": 1,
     "efeito": "dano"
@@ -2734,7 +2734,7 @@
       "demolidor"
     ],
     "aliases": [],
-    "texto": "Um golpe de Romper com +3 (trilha de Bônus, nível 1) contra porta, fechadura ou corrente.",
+    "texto": "Um golpe com +3 (trilha de Bônus, nível 1): no Romper, contra fechadura ou corrente; no dano, contra porta ou janela.",
     "pendente": false,
     "nivel": 1,
     "efeito": "bonus"
@@ -2752,7 +2752,7 @@
       "demolidor"
     ],
     "aliases": [],
-    "texto": "Atravessa uma barreira de Dificuldade 10 ou menos (porta de madeira comum, tranca de madeira) no meio do deslocamento: o Romper entra no movimento e não custa uma ação à parte.",
+    "texto": "Atravessa uma porta leve ou de tábuas, sem golpe, ou uma barreira de Dificuldade 10 ou menos (tranca de madeira, corrente leve) no meio do deslocamento: o Romper entra no movimento e não custa uma ação à parte.",
     "pendente": false,
     "nivel": 1,
     "efeito": "estado"
