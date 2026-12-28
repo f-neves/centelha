@@ -153,7 +153,10 @@ export async function novoCombate(
 
 const MODOS_NOME = ["oculto", "bestiario", "proprio"] as const;
 const MODOS_ARTE = ["oculta", "bestiario", "outra"] as const;
-const REF_BESTIARIO = /^bestiario\/[a-z0-9][a-z0-9_-]{0,100}\.webp$/;
+// A arte do bestiário: a imagem antiga (`bestiario/<nome>.webp`), que as linhas já gravadas seguem usando, e a da
+// galeria (`bestiario-galeria/<id>_<NN>.webp`, e a miniatura, com `_mini`). O `id` é o da criatura.
+const REF_BESTIARIO =
+  /^(?:bestiario\/[a-z0-9][a-z0-9_-]{0,100}|bestiario-galeria\/[a-z0-9][a-z0-9-]{0,79}_[0-9]{2}(?:_mini)?)\.webp$/;
 const UUID_MIN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 
 interface Escolha {
@@ -205,7 +208,7 @@ export function lerEscolha(corpo: string, combate: string): Escolha | string {
     const r = j.arte.ref;
     if (typeof r !== "string") return "falta a referência da arte";
     if (arteModo === "bestiario") {
-      // O endereço do bestiário traz o nome da criatura: só vale junto com o nome do bestiário.
+      // O endereço do bestiário traz o nome da criatura, nas duas pastas: só vale junto com o nome do bestiário.
       if (nomeModo !== "bestiario") return "a arte do bestiário entrega o nome: use o nome do bestiário, ou copie a imagem (arte outra)";
       if (!REF_BESTIARIO.test(r)) return "referência do bestiário torta";
     } else if (!new RegExp(`^${combate}/${UUID_MIN}\\.webp$`).test(r)) {
