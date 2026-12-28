@@ -204,13 +204,23 @@ fn the_new_part_has_one_writing_only() {
     assert_eq!(bytes(&good), tailed(&f, &[1, 1, 1, 2, 0]));
     // ferida: 3 de 200, seja qual for a tabela de agora
     assert!(read(&[1, 1, 1, 8, 3, 0xc8, 1, 0]).is_ok());
-    let bad_ones: [(&str, &[u8], BoardError); 14] = [
+    let bad_ones: [(&str, &[u8], BoardError); 16] = [
         ("vazia", &[0, 0], BoardError::Invalid),
         ("sem a contagem", &[1, 1, 1, 2], BoardError::Truncated),
         (
             "golpe de quem não está na mesa",
             &[1, 1, 1, 2, 1, 99, 1],
             BoardError::Invalid,
+        ),
+        (
+            "nenhum golpe contado",
+            &[1, 1, 1, 2, 1, 1, 0],
+            BoardError::Invalid,
+        ),
+        (
+            "golpes repetidos",
+            &[1, 1, 1, 2, 2, 1, 1, 1, 1],
+            BoardError::Order,
         ),
         ("sobra", &[1, 1, 1, 2, 0, 0], BoardError::Trailing),
         ("repetida", &[2, 1, 1, 2, 1, 1, 2, 0], BoardError::Order),

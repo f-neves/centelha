@@ -2682,8 +2682,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 .any(|o| o.wall() == *wall && o.secret());
             // o que o grupo já sabia não volta a ser dito, e o que muda cabe na porta que ele conhece
             let known = board.doors.condition(map, *wall).is_some_and(|c| c.told);
-            let hidden = board.doors.unknown(map, *wall) && !revealed;
-            told.is_none_or(|t| t != known && !(t && hidden))
+            told.is_none_or(|t| t != known)
                 && (secret || !revealed)
                 && board.doors.set(map, *wall, *state, *revealed)
                 && told.is_none_or(|t| board.doors.tell(map, *wall, t))

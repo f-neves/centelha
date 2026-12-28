@@ -679,3 +679,166 @@ proptest! {
         }
     }
 }
+
+/// A porta `wall` como o Mestre a deixa: a tranca, e se o grupo a tem por trancada. A chave está nela.
+fn says(wall: usize, locked: bool, told: bool) -> Intent {
+    Intent::AdjustDoor {
+        wall,
+        make: make(locked, true),
+        left: None,
+        told: Some(told),
+    }
+}
+
+/// Fora da luta, o que um NPC faz longe do grupo não apaga nem liga a marca, e à vista dele só conta o que muda.
+#[test]
+fn out_of_the_fight_only_what_was_seen_counts() {
+    for (at, sees) in [(p(420, 450), true), (p(100, 50), false)] {
+        let start = |locked, told| {
+            let mut f = calm(&[(1, mine(at.x(), at.y())), (4, theirs(580, 450))]);
+            f.go(&says(DOOR, locked, told));
+            f
+        };
+        // a notícia velha, e um NPC que a abre
+        let mut f = start(false, true);
+        f.go(&act(4, DOOR, DoorAction::Open));
+        assert_eq!(lock(&f, DOOR), (false, !sees));
+        // a aberta não se tranca
+        let open = Some(Refusal::Door(DoorRefusal::LockNeedsShut));
+        for action in [DoorAction::Lock, DoorAction::Unlock] {
+            assert_eq!(why(&f, Role::Master, &act(4, DOOR, action)), open);
+        }
+        // trancar a que já está trancada não conta nada a ninguém
+        let f = start(true, false);
+        let same = Some(Refusal::Door(DoorRefusal::Unchanged));
+        assert_eq!(why(&f, Role::Master, &act(4, DOOR, DoorAction::Lock)), same);
+        // o Mestre a quebra
+        let mut f = start(true, true);
+        f.go(&Intent::AdjustDoor {
+            wall: DOOR,
+            make: make(false, true),
+            left: Some(0),
+            told: None,
+        });
+        assert_eq!(lock(&f, DOOR), (false, !sees));
+    }
+    // a secreta trancada à vista dele segue sem marca
+    let mut f = calm(&[(1, mine(420, 550)), (4, theirs(580, 550))]);
+    f.go(&adjust(SECRET, make(false, true)));
+    f.go(&act(4, SECRET, DoorAction::Lock));
+    assert_eq!(lock(&f, SECRET), (true, false));
+}
+
+/// O mesmo no Tick: trancar a trancada não conta, e a que se fecha à vista deixa de ser trancada para ele.
+#[test]
+fn in_the_tick_only_what_was_seen_counts() {
+    for (at, sees) in [(p(420, 450), true), (p(100, 50), false)] {
+        let mut f = Fight::new(&[(1, mine(at.x(), at.y())), (4, theirs(580, 450))]);
+        f.go(&says(DOOR, true, false));
+        f.go(&using(4, DOOR, DoorUse::Lock));
+        f.go(&Intent::CloseTick);
+        assert!(more(&f.go(&Intent::CloseTick)).locks.is_empty());
+        f.go(&act_by_hand(DoorAction::Open));
+        f.go(&says(DOOR, false, true));
+        f.go(&using(4, DOOR, DoorUse::Slam));
+        f.go(&Intent::CloseTick);
+        assert_eq!(f.door(DOOR), Some(DoorState::Closed));
+        assert_eq!(lock(&f, DOOR), (false, !sees));
+    }
+}
+
+/// A aberta que ele vê nunca aparece trancada, mesmo com a notícia velha.
+#[test]
+fn an_open_door_never_shows_as_locked() {
+    let mut f = calm(&both());
+    f.go(&act_by_hand(DoorAction::Open));
+    f.go(&says(DOOR, false, true));
+    assert!(!known(&f, 500).locked);
+}
+
+/// O aliado escondido que tenta não conta ao grupo, e o que está à vista, sim.
+#[test]
+fn the_hidden_ally_tells_nothing() {
+    for hides in [true, false] {
+        let mut f = Fight::new(&both());
+        f.go(&says(DOOR, true, false));
+        f.go(&Intent::Ally {
+            piece: 4,
+            shows_intents: true,
+        });
+        if hides {
+            f.go(&Intent::Hide {
+                piece: 4,
+                mark: false,
+            });
+        }
+        f.go(&using(4, DOOR, DoorUse::Open));
+        f.go(&Intent::CloseTick);
+        f.go(&Intent::CloseTick);
+        assert_eq!(lock(&f, DOOR), (true, !hides));
+    }
+}
+
+/// Quem acaba de forçar no Tick em que outro abre a porta não tem o que forçar.
+#[test]
+fn a_door_opened_in_the_last_tick_was_not_forced() {
+    let mut f = Fight::new(&both());
+    f.go(&using(1, DOOR, DoorUse::Force));
+    for _ in 1..9 {
+        f.go(&Intent::CloseTick);
+    }
+    f.go(&using(4, DOOR, DoorUse::Open));
+    f.go(&Intent::CloseTick);
+    let events = f.go(&Intent::CloseTick);
+    assert_eq!(f.door(DOOR), Some(DoorState::Open));
+    assert!(more(&events).forced.is_empty());
+}
+
+/// O `tick` com uma tranca ou uma tentativa que o estado não explica não se aplica.
+#[test]
+fn the_lock_in_the_event_has_to_fit() {
+    let refused = |f: &Fight, change: &dyn Fn(&mut TickMore)| {
+        let mut events = f.ask(&Intent::CloseTick).unwrap_or_default();
+        assert!(apply(&mut f.board.clone(), &f.map, &events[0]).is_ok());
+        if let EventKind::TickClosed { more, .. } = &mut events[0].kind {
+            change(more);
+        }
+        let got = apply(&mut f.board.clone(), &f.map, &events[0]);
+        assert_eq!(got, Err(ApplyError::Mismatch));
+    };
+    // ninguém à porta
+    let mut f = Fight::new(&both());
+    f.go(&says(DOOR, true, false));
+    refused(&f, &|m| m.locks = vec![(DOOR, true, true)]);
+    // quem está à porta a abre, e não a tranca
+    f.go(&says(DOOR, false, false));
+    f.go(&using(1, DOOR, DoorUse::Open));
+    f.go(&Intent::CloseTick);
+    refused(&f, &|m| {
+        m.doors.clear();
+        m.locks = vec![(DOOR, true, true)];
+    });
+    // quem a trancava ficou sem a chave
+    let mut f = Fight::new(&both());
+    f.go(&says(DOOR, false, false));
+    f.go(&using(1, DOOR, DoorUse::Lock));
+    f.go(&Intent::CloseTick);
+    f.go(&adjust(DOOR, make(false, false)));
+    refused(&f, &|m| m.locks = vec![(DOOR, true, true)]);
+    // a aberta não se força
+    let mut f = Fight::new(&both());
+    f.go(&using(1, DOOR, DoorUse::Force));
+    for _ in 1..10 {
+        f.go(&Intent::CloseTick);
+    }
+    f.go(&act_by_hand(DoorAction::Open));
+    refused(&f, &|m| m.forced = vec![(1, DOOR)]);
+    // nem um evento marca a secreta
+    let mut f = Fight::new(&both());
+    let mut events = f.go(&adjust(SECRET, make(true, true)));
+    if let EventKind::DoorAdjusted { now, .. } = &mut events[0].kind {
+        now.told = true;
+    }
+    let mut b = Fight::new(&both()).board;
+    assert_eq!(apply(&mut b, &f.map, &events[0]), Err(ApplyError::Mismatch));
+}

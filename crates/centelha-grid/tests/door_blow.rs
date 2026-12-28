@@ -653,3 +653,69 @@ proptest! {
         prop_assert_eq!(a.board.seq(), b.board.seq());
     }
 }
+
+/// Só o ataque golpeia: a outra ação, no Tick dela, não.
+#[test]
+fn only_an_attack_strikes() {
+    let mut f = Fight::new(&both());
+    f.go(&Intent::Declare {
+        piece: 1,
+        action: Action {
+            timing: Timing::new(1, 1, 1).unwrap_or_else(|_| bad("régua")),
+            kind: ActionKind::Other,
+        },
+    });
+    f.go(&Intent::CloseTick);
+    let one = hit(1, DOOR, 14, Weapon::Axe);
+    assert_eq!(why(&f, PLAYER, &one), door(DoorRefusal::NotTheBlow));
+}
+
+/// O golpe que nada tira também conta, e o estado o guarda mesmo com a porta como o mapa a fez.
+#[test]
+fn a_weak_blow_is_counted_too() {
+    let mut f = Fight::new(&both());
+    f.go(&attack(1, (1, 1, 2), false, false));
+    f.go(&Intent::CloseTick);
+    let one = hit(1, DOOR, 1, Weapon::Axe);
+    f.go(&one);
+    assert_eq!(hurt(&f, DOOR), None);
+    round(&f);
+    assert_eq!(why(&f, PLAYER, &one), door(DoorRefusal::BlowsSpent));
+}
+
+/// A ação declarada no mesmo Tick de outra tem os golpes dela.
+#[test]
+fn a_new_attack_has_its_own_blows() {
+    let mut f = Fight::on(MAP, Mode::Simplified, &both());
+    let one = hit(1, DOOR, 14, Weapon::Axe);
+    f.go(&attack(1, (2, 1, 2), false, false));
+    f.go(&one);
+    f.go(&Intent::Complete { piece: 1 });
+    f.go(&attack(1, (2, 1, 2), false, false));
+    f.go(&one);
+    assert_eq!(left(&f), 5);
+}
+
+/// Quebrada longe do grupo, ele a tem por trancada até a ver; e nela não se bate mais, nem por evento.
+#[test]
+fn a_door_broken_out_of_sight_keeps_the_old_news() {
+    for (at, sees) in [(p(420, 450), true), (p(100, 50), false)] {
+        let mut f = calm(&[(1, mine(at.x(), at.y())), (4, theirs(580, 450))]);
+        f.go(&Intent::AdjustDoor {
+            wall: DOOR,
+            make: usual(),
+            left: None,
+            told: Some(true),
+        });
+        let mut events = f.go(&hit(4, DOOR, 40, Weapon::Axe));
+        let told = f.board.doors().condition(&f.map, DOOR).map(|c| c.told);
+        assert_eq!(told, Some(!sees));
+        round(&f);
+        events[0].seq += 1;
+        if let EventKind::DoorStruck { told, .. } = &mut events[0].kind {
+            *told = None;
+        }
+        let got = apply(&mut f.board.clone(), &f.map, &events[0]);
+        assert_eq!(got, Err(ApplyError::Mismatch));
+    }
+}

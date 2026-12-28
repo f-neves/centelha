@@ -1,7 +1,7 @@
 //! Os `caminhos` do `tick`: a leitura estrita, a ida e volta, o tamanho, e a prova de que nada muda por causa deles, nem
 //! no estado nem no que vai ao jogador. O `seguem` está em `tick_going.rs`, e as portas, em `tick_doors.rs`.
 
-use centelha_grid::board::batch::{ViewBatch, filter};
+use centelha_grid::board::batch::{ViewBatch, filter, narrate};
 use centelha_grid::board::number::renumber_kind;
 use centelha_grid::board::view::{Audience, project};
 use centelha_grid::board::wire::{
@@ -460,12 +460,23 @@ fn a_blow_on_a_door_is_never_narrated() {
         hurt: None,
         told: None,
     };
-    let batch = ViewBatch::Diff {
-        audience: Audience::Players,
-        changes: Vec::new(),
-        narration: vec![struck],
+    let m = field();
+    let mut board = Board::new(&m, Mode::Pgr);
+    let place = Intent::Place {
+        piece: 1,
+        body: body(100, Owner::Player(7)),
     };
-    assert!(batch_to_json(&batch).is_err());
+    let mut events =
+        validate(&board, &m, Role::Master, &place).unwrap_or_else(|w| bad(&w.to_string()));
+    for e in &events {
+        apply(&mut board, &m, e).unwrap_or_else(|w| bad(&w.to_string()));
+    }
+    let view = project(&board, &m, Audience::Players, None);
+    for e in &mut events {
+        e.kind = struck.clone();
+    }
+    assert!(!events.is_empty());
+    assert_eq!(narrate(Audience::Players, &board, &view, &events), []);
     let text = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"porta_golpeada","peca":1,"muro":1,"estado":"fechada","revelou":false,"ferida":null}]}"#;
     assert!(batch_from_json(text).is_err());
 }
