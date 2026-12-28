@@ -50,18 +50,19 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fakeUser } from './p2-sessao.mjs';
 import { KEEP_SOCKETS, OFFLINE_ERROR, installFakeMesa, rehearseDrops } from './p2-mesa-rede.mjs';
-import { playerGestures, readMenu } from './gestos-do-tabuleiro.mjs';
+import { HOW, playerGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
+import { checkTrace } from './p2-tracar-caminho.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
 
 export const PLAYER_REL = 'mesa/jogador/';
-const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'não abre', 'abre na segunda', 'lugares', 'ao vivo', 'em dia', 'queda', 'quedas do ensaio', 'revelar', 'ação', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'outra coisa', 'porta destacada', 'encerrado', 'respostas', 'canário', 'celular'];
 /** As entradas do pacote publicado; as outras usam o de prova. */
-const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário'];
+const PUBLISHED = ['sem sessão', 'com sessão', 'ao vivo', 'joga', 'caminho', 'traçar', 'gestos', 'tela cheia', 'gaveta', 'encerrado', 'canário'];
 export const PLAYER_ENTRIES = VIEWERS.map((viewer) => ({ rel: PLAYER_REL, part: null, viewer }));
 
 /** A entrada é da página do jogador? */
@@ -830,7 +831,7 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const at = await seekPiece(page, me.peca);
     const before = JSON.stringify(await box(page));
     await tap(page, at);
-    if ((await said(page)) !== 'Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.') problem(`a dica do caminho: ${JSON.stringify(await said(page))}`);
+    if ((await said(page)) !== HOW) problem(`a dica do caminho: ${JSON.stringify(await said(page))}`);
     await steady(page);
     if (JSON.stringify(await box(page)) !== before) problem(`a dica moveu o tabuleiro: ${before} virou ${JSON.stringify(await box(page))}`);
     for (const p of ['tela(150, 380)', 'tela(150, 200)', 'tela(250, 150)']) await shift(await seekGoal(page, p));
@@ -906,6 +907,16 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     const typed = (await wait(() => c.plays.length === 2)) ? JSON.parse(c.plays[1].body) : null;
     if (typed?.ordem?.tipo !== 'caminho' || typed.ordem.pontos[0].join() !== s.passagens[0]?.join() || typed.ordem.pontos.length < 2) problem(`fechar pelo teclado mandou ${c.plays[1]?.body}`);
     return `${route.length} pontos na ordem`;
+  }
+
+  if (viewer === 'traçar') {
+    const { c, page, view } = await table(0, 44);
+    if (!page) return '';
+    const me = view.pecas.find((p) => p.dono === 7 && p.tempo);
+    // a peça do Mestre, que o passo 45 deixa onde está
+    const card = view.pecas.find((p) => p.dono === undefined || p.dono === null).peca;
+    const disturb = async () => { c.push(45); await wait(async () => !(await state(page)).arrastando); };
+    return checkTrace({ page, kit: playerGestures({ problem, proof: true }), pre: 'jogador', piece: me.peca, card, stops: [[150, 380], [150, 200], [250, 150]], other: [80, 280], wall: [500, 200], sent: async () => c.plays.map((p) => JSON.parse(p.body)), disturb, told: () => said(page), kind: 'ordem', problem });
   }
 
   if (viewer === 'porta destacada') {

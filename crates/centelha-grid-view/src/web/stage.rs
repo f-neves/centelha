@@ -26,7 +26,7 @@ use crate::num::fixed;
 use crate::orders::Area;
 use crate::pick::{Hit, pick, ray_region, to_cm};
 use crate::scene::{Art, Scene};
-use crate::way::{NO_WAY, Way};
+use crate::way::{self, Changed, NO_WAY, Way};
 
 /// A velocidade das peças andando na tela, em metros por segundo (só o desenho).
 const WALK_M_PER_S: f32 = 4.0;
@@ -242,7 +242,21 @@ pub(super) struct Stage {
     /// Sem peça escolhida, as setas levam o ponto a partir do meio da vista.
     pub(super) free_aim: bool,
     way_els: Vec<HtmlElement>,
+    /// A peça que pode ter um caminho traçado agora, e a que está com o "Traçar caminho" ligado.
+    walker: Option<u32>,
+    tracer: Option<u32>,
+    /// O ponto de passagem que o ponteiro pegou: ele o leva, e não a câmera.
+    grab: Option<usize>,
+    /// O que dizer do ponto de passagem que se arrasta, ou do que está sob o ponteiro.
+    pub(super) stop_told: Option<(String, bool)>,
+    /// Quando entrou o último ponto, em ms: o segundo clique de um clique duplo não o tira.
+    put_at: f64,
 }
+
+/// A que distância do meio de um ponto de passagem ainda é ele, em pixels: com o mouse e com o dedo.
+const STOP_PX: f64 = 14.0;
+const STOP_TOUCH_PX: f64 = 22.0;
+const DOUBLE_CLICK_MS: f64 = 400.0;
 
 /// Baixa as ilustrações: `came` recebe cada uma (o índice e a imagem, ou o erro).
 pub(super) fn load_arts(
@@ -359,6 +373,11 @@ impl Stage {
             base: None,
             free_aim: false,
             way_els: Vec::new(),
+            walker: None,
+            tracer: None,
+            grab: None,
+            stop_told: None,
+            put_at: f64::NEG_INFINITY,
         }
     }
 
@@ -559,12 +578,17 @@ impl Stage {
             if d.join(e) {
                 // o segundo dedo é da câmera: a peça que o primeiro levava fica onde estava
                 self.taken = None;
+                self.grab = None;
+                self.route_dirty = true;
                 self.set_goal(None);
             }
             return;
         }
         let _ = self.canvas.set_pointer_capture(e.pointer_id());
         self.drag = Some(Drag::start(e));
+        self.grab = self
+            .stop_under(e.into(), e.pointer_type() == "touch")
+            .filter(|_| e.button() == 0);
     }
 
     /// O ponteiro solto passou por cima de `hit`.
@@ -586,6 +610,8 @@ impl Stage {
             _ => None,
         };
         self.set_shift(at.shift);
+        let over = self.stop_under(at, false).is_some();
+        let _ = self.canvas.toggle_attribute_with_force("data-ponto", over);
         if self.wall != wall {
             self.wall = wall;
             self.route_dirty = true;
@@ -611,7 +637,7 @@ impl Stage {
         }
         d.moved = true;
         self.last = Some(e.into());
-        if self.taken.is_some() {
+        if self.taken.is_some() || self.grab.is_some() {
             self.drag = Some(d);
             let floor = self.floor_at(e.into());
             self.wall = None;
@@ -654,14 +680,16 @@ impl Stage {
         Some(id)
     }
 
-    /// Larga a peça que o ponteiro pegou, mesmo sem a ter movido, sem a pôr em lugar nenhum. Soltar o botão depois não é
-    /// clique. Diz se havia uma.
+    /// Larga a peça ou o ponto de passagem que o ponteiro pegou, mesmo sem o ter movido: fica onde estava. Soltar o botão
+    /// depois não é clique. Diz se havia um.
     pub(super) fn drop_piece(&mut self) -> bool {
-        if self.taken.is_none() {
+        if self.taken.is_none() && self.grab.is_none() {
             return false;
         }
         self.drag = None;
         self.taken = None;
+        self.grab = None;
+        self.route_dirty = true;
         self.set_goal(None);
         true
     }
@@ -734,6 +762,7 @@ impl Stage {
         self.last = Some(e.into());
         self.drag = None;
         self.taken = None;
+        self.grab = None;
         self.request();
         (!d.moved).then(|| e.button())
     }
@@ -768,7 +797,7 @@ impl Stage {
     }
 
     /// A peça escolhida e onde ela está.
-    fn chosen(&self) -> Option<crate::way::Of> {
+    fn chosen(&self) -> Option<way::Of> {
         let i = self.scene.selected?;
         Some((*self.ids.get(i)?, self.scene.pieces.get(i)?.cm))
     }
@@ -796,9 +825,21 @@ impl Stage {
 
     /// Refaz o caminho até o ponteiro, para a régua; com pontos de passagem e o ponteiro fora do chão, até o último deles.
     pub(super) fn find_route(&mut self, piece: Option<usize>) {
+        self.stop_told = None;
+        if let Some((k, Some(to))) = self.carried_stop() {
+            let changed = self.changed_way(k, Some(to));
+            self.stop_told = Some(way::tell_moved(&changed));
+            self.route = changed.1;
+            return;
+        }
         let last = self.way().path().last().copied();
-        let goal = self.goal.or(last.filter(|_| self.wall.is_none()));
-        let stop = !self.shift;
+        let mut goal = self.goal;
+        if let Some(k) = self.stop_aimed() {
+            self.stop_told = Some((way::over(k), true));
+            goal = None;
+        }
+        let goal = goal.or(last.filter(|_| self.wall.is_none()));
+        let stop = !self.passing();
         self.route = piece
             .zip(goal)
             .and_then(|(i, g)| self.route_by_way(i, g, stop));
@@ -809,9 +850,173 @@ impl Stage {
         let (Some(i), Some(of)) = (self.scene.selected, self.chosen()) else {
             return Ok(());
         };
+        let now = self.now();
         self.route_dirty = true;
         let route = self.route_by_way(i, at, false).ok_or(NO_WAY)?;
-        self.way.add(of, route)
+        let was = self.way.stops().count();
+        self.way.add(of, route)?;
+        if self.way.stops().count() > was {
+            self.put_at = now;
+        } else if !self.just_put() {
+            return Err(way::HERE);
+        }
+        Ok(())
+    }
+
+    fn now(&self) -> f64 {
+        self.win.performance().map_or(0.0, |p| p.now())
+    }
+
+    /// O último ponto acabou de entrar: este clique é o segundo de um clique duplo.
+    pub(super) fn just_put(&self) -> bool {
+        self.now() - self.put_at < DOUBLE_CLICK_MS
+    }
+
+    /// A peça que pode ter um caminho traçado agora. Outra, ou nenhuma, desliga o "Traçar caminho"; e o ponto que se arrastava
+    /// num caminho que já não existe fica solto.
+    pub(super) fn allow_way(&mut self, piece: Option<u32>) {
+        self.walker = piece;
+        if self.tracer.is_some() && self.tracer != piece {
+            self.set_tracing(false);
+        }
+        let n = self.way().stops().count();
+        if piece.is_none() || self.grab.is_some_and(|k| k >= n) {
+            self.let_go_stop();
+        }
+    }
+
+    /// Com o "Traçar caminho" ligado, o clique no chão põe um ponto de passagem, como com o Shift.
+    pub(super) fn tracing(&self) -> bool {
+        self.tracer.is_some()
+    }
+
+    pub(super) fn set_tracing(&mut self, on: bool) {
+        self.tracer = self.walker.filter(|_| on);
+        self.route_dirty = true;
+        self.request();
+    }
+
+    /// O clique no chão poria um ponto de passagem.
+    pub(super) fn passing(&self) -> bool {
+        self.shift || self.tracing()
+    }
+
+    /// O que o clique acha com o "Traçar caminho" ligado: o chão, também atrás de uma peça. Se atrás da peça ou do muro não há
+    /// chão, o lugar dela, para o clique ter resposta.
+    pub(super) fn traced_at(&self, at: At) -> Option<Hit> {
+        self.pick_at(at, true).or_else(|| {
+            let cm = match self.pick_at(at, false)? {
+                Hit::Piece(i) => self.scene.pieces.get(i)?.cm,
+                Hit::Wall(w) => {
+                    let w = self.scene.drawn_wall(w)?;
+                    (to_cm((w.a.0 + w.b.0) * 0.5)?, to_cm((w.a.1 + w.b.1) * 0.5)?)
+                }
+                hit @ Hit::Floor { .. } => return Some(hit),
+            };
+            Some(Hit::Floor {
+                x_cm: cm.0,
+                z_cm: cm.1,
+                y: 0.0,
+            })
+        })
+    }
+
+    /// O ponto de passagem sob o ponteiro: o mais perto do meio dele e, no empate, o último.
+    pub(super) fn stop_under(&mut self, at: At, touch: bool) -> Option<usize> {
+        self.walker?;
+        let near = if touch { STOP_TOUCH_PX } else { STOP_PX };
+        let stops: Vec<Point> = self.way().stops().collect();
+        let mut best: Option<(f64, usize)> = None;
+        for (k, p) in stops.into_iter().enumerate() {
+            let Some((x, y)) = self.floor((p.x(), p.y())) else {
+                continue;
+            };
+            let far = (x - at.x) * (x - at.x) + (y - at.y) * (y - at.y);
+            if far <= best.map_or(near * near, |b| b.0) {
+                best = Some((far, k));
+            }
+        }
+        best.map(|b| b.1)
+    }
+
+    /// O ponto de passagem que o clique ou o Enter de agora tiraria: só com o "Traçar caminho" ligado.
+    fn stop_aimed(&mut self) -> Option<usize> {
+        if !self.tracing() {
+            return None;
+        }
+        match self.last {
+            Some(at) => self.stop_under(at, false),
+            None => self.goal.and_then(|g| self.stop_at(g)),
+        }
+    }
+
+    /// O ponto de passagem que está em `at`.
+    pub(super) fn stop_at(&mut self, at: Point) -> Option<usize> {
+        self.way().stops().position(|p| p == at)
+    }
+
+    /// O ponto de passagem que o ponteiro está levando, e o chão embaixo dele: nada, fora do tabuleiro.
+    fn carried_stop(&self) -> Option<(usize, Option<Point>)> {
+        let k = self.grab.filter(|_| self.drag.is_some_and(|d| d.moved))?;
+        Some((k, self.goal))
+    }
+
+    pub(super) fn carries_stop(&self) -> bool {
+        self.carried_stop().is_some()
+    }
+
+    fn changed_way(&mut self, k: usize, to: Option<Point>) -> Changed {
+        self.way.keep(self.chosen());
+        let Some(i) = self.scene.selected else {
+            return (Err(NO_WAY), None);
+        };
+        self.way.changed(k, to, |so_far, at| {
+            self.board.route_on(&self.scene, i, so_far, at, false)
+        })
+    }
+
+    /// Leva o ponto `k` para `to`, ou o tira. Se o caminho não fecha, nada muda.
+    pub(super) fn change_stop(&mut self, k: usize, to: Option<Point>) -> Result<(), &'static str> {
+        self.route_dirty = true;
+        self.request();
+        self.way = match self.changed_way(k, to).0 {
+            Ok(way) => way,
+            Err(way::TOO_LONG) => return Err(way::TOO_LONG),
+            Err(_) if to.is_some() => return Err(way::KEPT),
+            Err(_) => return Err(way::NEEDED),
+        };
+        Ok(())
+    }
+
+    /// O ponteiro soltou o ponto de passagem que levava, se levava um: o que se diz, se ele não ficou ali.
+    pub(super) fn dropped_stop(&mut self, e: &PointerEvent) -> Option<Result<(), &'static str>> {
+        let (k, _) = self.carried_stop()?;
+        self.drag.filter(|d| d.id == e.pointer_id())?;
+        self.last = Some(e.into());
+        self.let_go_stop();
+        Some(match self.floor_at(e.into()) {
+            Some(to) => self.change_stop(k, Some(to)),
+            None => Err(way::OUTSIDE),
+        })
+    }
+
+    /// O ponto de passagem que o ponteiro pegou volta para onde estava. Soltar o botão depois de arrastar não é clique.
+    pub(super) fn let_go_stop(&mut self) {
+        if self.carries_stop() {
+            self.drag = None;
+            self.set_goal(None);
+        }
+        if self.grab.take().is_some() {
+            self.route_dirty = true;
+            self.request();
+        }
+    }
+
+    /// O caminho até o último ponto de passagem, se a peça escolhida pode parar nele. Sem ponto nenhum, nada.
+    pub(super) fn whole_way(&mut self) -> Option<Result<Route, &'static str>> {
+        let to = self.way().path().last().copied()?;
+        let route = self.route_by_way(self.scene.selected?, to, true);
+        Some(route.filter(Route::confirmable).ok_or(way::NO_STOP))
     }
 
     /// O meio da vista no chão, em cm, quando o ponto do teclado não depende de peça.
@@ -979,6 +1184,8 @@ impl Stage {
                 r.set_path(&[], 0);
             }
         }
+        // a mesa mudou embaixo do arrasto: ele acaba, e nada sai dele
+        self.let_go_stop();
         self.way.keep(self.chosen());
         self.dirty_inst = true;
     }
@@ -1119,7 +1326,12 @@ impl Stage {
 
     /// Os pontos de passagem, numerados, no chão.
     fn place_way(&mut self) {
-        let stops: Vec<Point> = self.way().stops().collect();
+        let mut stops: Vec<Point> = self.way().stops().collect();
+        if let Some((k, Some(to))) = self.carried_stop()
+            && let Some(p) = stops.get_mut(k)
+        {
+            *p = to;
+        }
         for el in self.way_els.drain(stops.len().min(self.way_els.len())..) {
             el.remove();
         }

@@ -544,6 +544,26 @@ pub(super) mod tests {
                 };
                 let (way, takes) = crate::way::tell(&r);
                 out.push(format!("{r:?} {way} {}", board.ruler(&scene, &r)));
+                // o ponto que se arrasta até ali, com outro depois dele, e o que sai
+                let mut traced = crate::way::Way::default();
+                let of = (id, scene.pieces[i].cm);
+                for (x, y) in [(300, 400), (400, 400)] {
+                    let at = Point::new(x, y).unwrap();
+                    let leg = board.route_on(&scene, i, traced.path(), at, false);
+                    traced.add(of, leg.unwrap()).unwrap();
+                }
+                let mut leg = |path: &[Point], at| board.route_on(&scene, i, path, at, false);
+                let moved = traced.changed(0, Some(to), &mut leg);
+                let (told, _) = crate::way::tell_moved(&moved);
+                if moved.0.is_ok() {
+                    let route = moved.1.as_ref().unwrap();
+                    let unseen = known.misses(&route.points);
+                    assert_eq!(told.contains("não dá para ver"), unseen, "{told}");
+                    assert_eq!(told.contains(" m de movimento"), !unseen, "{told}");
+                }
+                out.push(format!("{moved:?} {told}"));
+                let last = traced.changed(1, Some(to), &mut leg);
+                out.push(format!("{last:?} {}", crate::way::tell_moved(&last).0));
                 let unseen = known.misses(&r.points);
                 assert!(!(unseen && matches!(r.outcome, Outcome::Climb(_))), "{r:?}");
                 if !r.confirmable() {

@@ -24,7 +24,7 @@
 // jogador sempre girou, e gira), e o texto do problema traz o que a tela dizia.
 
 /** A dica do caminho, que a tela põe no registro uma vez. */
-export const HOW = 'Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.';
+export const HOW = '“Traçar caminho”, ou Shift e clique, põe pontos de passagem. Esc tira o último ponto.';
 /** O estado da tela do Mestre, sem a dica no registro; `null` antes de a tela abrir. */
 export const MASTER_STATE = `(window.centelhaMesa ? ((s) => ({ ...s, registro: s.registro.filter((l) => l !== ${JSON.stringify(HOW)}) }))(JSON.parse(window.centelhaMesa.estado())) : null)`;
 /** O estado da tela do jogador. */
@@ -130,9 +130,9 @@ function board({ problem, proof, canvas, api, read }) {
   const turn = async (page) => {
     const b = await box(page);
     const spots = [0, 0.25, 0.5, 0.75, 1].flatMap((h) => [[0, 1], [1, -1], [0.5, 1]].map(([w, dir]) => ({ x: b.x + 40 + w * (b.w - 80), y: b.y + b.h - 40 - h * (b.h - 80), way: dir })));
-    let from = proof ? spots[0] : null;
-    for (const s of proof ? [] : spots) {
-      if ((await hover(page, s)).sob === null && await ev(page, `document.elementFromPoint(${s.x}, ${s.y}) === ${byId(canvas)}`)) { from = s; break; }
+    let from = null;
+    for (const s of spots) {
+      if ((proof || (await hover(page, s)).sob === null) && await ev(page, `document.elementFromPoint(${s.x}, ${s.y}) === ${byId(canvas)}`)) { from = s; break; }
     }
     if (!from) { problem('a câmera não girou: nenhum ponto livre no tabuleiro para arrastar'); return false; }
     const { way } = from;
