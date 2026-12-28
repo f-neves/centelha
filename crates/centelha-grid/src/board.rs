@@ -31,6 +31,7 @@ use crate::map::{MAX_BYTES, Map};
 use crate::tick::{Body, Order};
 
 pub mod batch;
+pub mod floor;
 mod intent;
 pub mod number;
 mod one;

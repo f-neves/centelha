@@ -125,6 +125,13 @@ pub mod server {
         wire::players_map(snapshot, map_json)
     }
 
+    /// O `mapa_jogadores` do combate em que o chão vai na vista (`chao` no lugar da primeira vista anterior): o
+    /// `wire::players_map_without_floor`, sem chão, terreno, beira nem altura de muro.
+    #[wasm_bindgen(js_name = mapa_jogadores_sem_chao)]
+    pub fn players_map_without_floor(snapshot: &[u8], map_json: &str) -> String {
+        wire::players_map_without_floor(snapshot, map_json)
+    }
+
     /// O lote aplicado à vista, como o navegador do jogador faz: o `wire::apply_batch`. Fica aqui para as fixtures
     /// conferirem no Node e no Deno o mesmo que o navegador vai fazer.
     #[wasm_bindgen(js_name = aplicar_lote)]

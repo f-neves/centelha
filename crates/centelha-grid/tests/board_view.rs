@@ -2727,6 +2727,7 @@ fn the_lost_target_goes_to_the_mark() {
             assert_eq!(marks, if mark { vec![(3, p(700, 450))] } else { vec![] });
             views.push(View {
                 marks: Vec::new(),
+                floor: None,
                 ..after
             });
         }

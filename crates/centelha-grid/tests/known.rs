@@ -166,6 +166,57 @@ fn the_walking_piece_still_sees_the_far_end() {
     assert!(at(&k, 990, 990) && !at(&k, 990, 400));
 }
 
+/// Num mapa grande, o chão da sala em que a peça está vem na frente da volta, que leva muitas passadas.
+#[test]
+fn the_floor_around_the_piece_goes_first() {
+    let g = Ground::new(vec![]);
+    let mut k = KnownFloor::new(20_000, 20_000);
+    let s = Sight::new(&[]);
+    k.look(&g, &s, &[eye(&g, 15_000, 15_000, true)], false, 60_000);
+    assert!(at(&k, 14_010, 14_010) && at(&k, 15_990, 15_990));
+    assert!(!at(&k, 12_000, 15_000) && !k.is_settled());
+}
+
+/// O chão de perto que entrou conta de novo na volta: com ou sem um muro na frente, a passada para no mesmo ponto.
+#[test]
+fn the_pass_costs_the_same_whatever_it_sees() {
+    let g = Ground::new(vec![]);
+    let from = p(500, 500);
+    let cost = |n: i32| {
+        let (x, y) = (n % 40 * CELL_CM + 12, n / 40 * CELL_CM + 12);
+        let away = (x - from.x()).abs().max((y - from.y()).abs());
+        u64::from(1 + away.unsigned_abs() / 200)
+    };
+    let lap: u64 = (0..1600).map(cost).sum();
+    for walls in [vec![], vec![wall(550, 0, 550, 1000)]] {
+        let mut k = new();
+        let s = Sight::new(&walls);
+        k.look(&g, &s, &[eye(&g, 500, 500, true)], false, lap * 19 / 10);
+        assert!(!k.is_settled());
+    }
+}
+
+/// O olho de longe não entra no chão de perto de outro: a célula que só ele vê espera a volta.
+#[test]
+fn the_far_eye_waits_for_the_lap() {
+    let g = Ground::new(vec![]);
+    let s = Sight::new(&[wall(14_800, 14_900, 14_800, 15_100)]);
+    let eyes = [eye(&g, 15_000, 15_000, true), eye(&g, 16_200, 17_000, true)];
+    let mut k = KnownFloor::new(20_000, 20_000);
+    k.look(&g, &s, &eyes, false, 100_000);
+    assert!(at(&k, 15_200, 15_000) && !at(&k, 14_600, 15_000));
+    while !k.is_settled() {
+        k.look(
+            &g,
+            &s,
+            &eyes.map(|e| FloorEye { moved: false, ..e }),
+            false,
+            FREE,
+        );
+    }
+    assert!(at(&k, 14_600, 15_000));
+}
+
 /// O mapa cujo lado não é múltiplo da célula: a última é cortada, e o centro dela fica dentro do mapa.
 #[test]
 fn the_last_cell_may_be_cut() {

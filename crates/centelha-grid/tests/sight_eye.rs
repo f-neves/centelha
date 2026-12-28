@@ -121,6 +121,26 @@ proptest! {
             }
         }
     }
+
+    /// Um ponto do chão que o índice dá como tapado não se vê, de altura nenhuma.
+    #[test]
+    fn the_eye_never_hides_a_seen_point(
+        walls in prop::collection::vec((0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=1000, 0_i32..=40, any::<bool>()), 0..8),
+        eye in (0_i32..=1000, 0_i32..=1000, 1_i32..=300),
+        points in prop::collection::vec((0_i32..=1000, 0_i32..=1000), 1..20),
+    ) {
+        let ws: Vec<Wall> = walls.iter().filter_map(|&(x0, y0, x1, y1, t, half)| {
+            let w = wall((x0, y0), (x1, y1), t)?;
+            if half { w.with_heights(0, 100).ok() } else { Some(w) }
+        }).collect();
+        let s = Sight::new(&ws);
+        let at = p(eye.0, eye.1);
+        let mut index = s.eye(at);
+        for (x, y) in points {
+            let hidden = index.hides(p(x, y));
+            prop_assert!(!(hidden && s.clear_with_height(None, at, eye.2, p(x, y), 0)));
+        }
+    }
 }
 
 /// O índice resolve sem a conta o caso que ele existe para cortar: a parede inteira, a parede em 64 pedaços

@@ -5,7 +5,7 @@
 #![allow(dead_code)]
 
 use centelha_grid::board::batch::filter;
-use centelha_grid::board::view::{Audience, View, project};
+use centelha_grid::board::view::{Audience, Memory, View, project, project_with};
 use centelha_grid::board::{
     Board, Event, EventKind, Intent, Owner, Piece, Refusal, Role, apply, history, restore, undo,
     validate, wire,
@@ -83,7 +83,8 @@ pub(crate) struct World {
 
 impl World {
     pub(crate) fn new(board: Board, m: &Map) -> Self {
-        let view = project(&board, m, Audience::Players, None);
+        // com o chão na vista: as provas de dois mundos valem para ele também
+        let view = project_with(&board, m, Audience::Players, Memory::Floor);
         Self {
             base: board.clone(),
             log: Vec::new(),
