@@ -207,6 +207,58 @@ fn what_the_map_shows_still_refuses() {
     }
 }
 
+/// Fora de hora, o relógio cobra o que a peça andou: a lama e a rampa depois da parada não entram, nem o que faltou andar.
+#[test]
+fn off_beat_pays_for_the_walk() {
+    let far = [700, 0, 1000, 300];
+    let route = [(450, 450), (550, 450), (550, 200), (900, 200)];
+    let pit = block(-300, far);
+    let mud = r#",{"tipo":"terreno-dificil","pontos":[[750,0],[1000,0],[1000,300],[750,300]]}"#;
+    let bills = [pit.clone(), format!("{pit}{mud}")].map(|regions| {
+        let mut t = Eyes::new(map(&regions, "", ""));
+        assert!(t.put(1, 300, 200, ME));
+        t.fight();
+        t.ask(&dodge(p(300, 200), &route))
+            .unwrap_or_else(|e| bad(&format!("{e}")))
+    });
+    assert_eq!(bills[0], bills[1]);
+    let mut flat = Eyes::new(map("", "", ""));
+    assert!(flat.put(1, 300, 200, ME));
+    flat.fight();
+    let whole = flat.ask(&dodge(p(300, 200), &route)).unwrap_or_default();
+    let (cut, whole) = (paid(&bills[0]), paid(&whole));
+    // 291,5 + 100 + 250 e o trecho até a parada, ou até o fim
+    assert!(cut.is_some_and(|cm| (770..=800).contains(&cm)), "{cut:?}");
+    assert_eq!(whole, Some(992));
+}
+
+/// A lama não vista encarece o que a peça andou, mas o pedido que cabia no limite do relógio pelo que o grupo sabia não vira recusa.
+#[test]
+fn off_beat_never_refuses_by_the_unseen_price() {
+    let mud = r#"{"tipo":"terreno-dificil","pontos":[[620,0],[1000,0],[1000,300],[620,300]]}"#;
+    let route = [(450, 450), (550, 450), (550, 200), (900, 200)];
+    // a peça já deve 988 Ticks dos 1.000, e pede 9,9 m; com a lama são 12,7 m
+    let asked = ["", mud].map(|regions| {
+        let mut t = Eyes::new(map(regions, "", ""));
+        assert!(t.put(1, 300, 200, ME));
+        t.fight();
+        for legs in [246, 246, 2] {
+            let back: Vec<_> = (0..legs)
+                .map(|k| (if k % 2 == 0 { 100 } else { 300 }, 200))
+                .collect();
+            let events = validate(&t.board, &t.map, PLAYER, &dodge(p(300, 200), &back));
+            t.take(&events.unwrap_or_else(|e| bad(&format!("{e}"))));
+        }
+        let plain = validate(&t.board, &t.map, PLAYER, &dodge(p(300, 200), &route));
+        (t.ask(&dodge(p(300, 200), &route)), plain.is_ok())
+    });
+    assert_eq!((asked[0].1, asked[1].1), (true, false), "{asked:?}");
+    // com a lama, paga o que o pedido custava pelo que se sabia
+    for (asked, _) in &asked {
+        assert_eq!(asked.as_ref().ok().and_then(|k| paid(k)), Some(992));
+    }
+}
+
 /// O enxame e os muros baixos: o que o grupo já mediu e ele não sobe corta a rota, o que ele sobe não atrapalha, e o que
 /// ninguém mediu recusa como o de altura cheia, tenha a altura que tiver.
 #[test]
@@ -244,6 +296,30 @@ fn the_swarm_and_the_low_walls() {
     );
     assert_eq!(asked[0], asked[2]);
     assert_eq!(asked[1], asked[2]);
+}
+
+/// A janela: na luta, a ordem não diz o que há do outro lado; fora dela, a peça que não pode passar para em frente.
+#[test]
+fn the_window_does_not_tell_the_other_side() {
+    let far = [505, 600, 595, 900];
+    for z in [-300, 0, 300] {
+        let mut t = Eyes::new(map(&block(z, far), "", ""));
+        assert!(t.put(1, 420, 740, ME));
+        let went = t.ask(&through()).unwrap_or_else(|e| bad(&format!("{e}")));
+        let at = stop(&went).unwrap_or_else(|| bad("não andou"));
+        assert_eq!(at.x() > 500, z == 0, "{z}: {at:?}");
+        if z != 0 {
+            assert_eq!(at, p(469, 740));
+            let near = walk(p(420, 740), &[(469, 740)]);
+            let events = validate(&t.board, &t.map, PLAYER, &near).unwrap_or_default();
+            t.take(&events);
+            assert_eq!(t.ask(&through()), Err(Refusal::NoWay));
+        }
+        let mut t = Eyes::new(map(&block(z, far), "", ""));
+        assert!(t.put(1, 420, 740, ME));
+        t.fight();
+        assert!(t.ask(&through()).is_ok());
+    }
 }
 
 /// O que o grupo não viu num mundo.
@@ -312,14 +388,15 @@ fn world() -> impl Strategy<Value = World> {
         .prop_map(|(blocks, edges, mud)| World { blocks, edges, mud })
 }
 
-/// Um pedido: a rota de sempre (0).
+/// Um pedido: a rota, e se é a de sempre (0), a fora de hora (1) ou a janela (2).
 fn request() -> impl Strategy<Value = (u8, Vec<(i32, i32)>)> {
     let free = (30..970i32, 30..970i32).prop_map(|q| vec![q]);
     let gate = (510..590i32, 30..970i32, 510..970i32, 30..970i32)
         .prop_map(|(x, y, u, v)| vec![(450, 450), (550, 450), (x.clamp(540, 560), y), (u, v)]);
     prop_oneof![
         1 => (Just(0u8), free),
-        4 => (Just(0u8), gate),
+        4 => (0..2u8, gate),
+        1 => Just((2u8, Vec::new())),
     ]
 }
 

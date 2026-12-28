@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::floor::SeenFloor;
 use super::one::{PieceState, apply_back};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
-use super::window::{Crossing, Through, Way, barred, crossings, way};
+use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
     Action, ActionKind, ById, Clock, ClockEvent, ClockRefusal, Entry, MoveRefusal, OffBeat, Pace,
@@ -1493,6 +1493,7 @@ fn use_order(
     role: Role,
     (piece, order): (u32, &Order),
     group: &dyn Fn() -> Seen,
+    shown: bool,
 ) -> Result<Vec<EventKind>, Refusal> {
     let p = own(board, role, piece)?;
     let Order::Use {
@@ -1527,12 +1528,20 @@ fn use_order(
         .move_cap(piece, Some(&p.pace))
         .map_err(Refusal::Move)?;
     let ordered = |order| EventKind::Ordered { piece, order };
+    // com o chão na vista, o que há do outro lado e a altura do peitoril ficam para o Tick da Ação
+    let ahead = |p: &Piece| {
+        if shown {
+            gap(board, map, p, wall)
+        } else {
+            way(board, (map, &map.ground()), p, wall)
+        }
+    };
     if what == DoorUse::Pass {
         // de longe, só o que é fixo, e de onde o caminho acaba: as peças ainda podem sair de lá
         let pos = path.last().copied().unwrap_or(p.pos);
         let end = Piece { pos, ..*p };
         if touches(board, map, piece, &end, wall) {
-            way(board, (map, &map.ground()), &end, wall)?;
+            ahead(&end)?;
         }
     }
     if touches(board, map, piece, p, wall) {
@@ -1544,7 +1553,7 @@ fn use_order(
             }));
         }
         if what == DoorUse::Pass && phase == TimingPhase::Idle {
-            let way = way(board, (map, &map.ground()), p, wall)?;
+            let way = ahead(p)?;
             // o jogador só ouve das peças que o grupo vê
             let seen = (role != Role::Master).then(|| group().pieces);
             let known = |id: u32| seen.as_ref().is_none_or(|s| s.contains(&id));
@@ -1593,13 +1602,14 @@ fn is_done(doors: &Doors, wall: usize, what: DoorUse) -> bool {
 
 /// Passar pela janela fora da luta: a `movida` de sempre, só com aquela janela fora dos muros. A descida que só se faz caindo
 /// recusa, como no caminho a pé: fora da luta não há salto. Barrada por quem o grupo não vê, a peça nem sai do lugar, para não
-/// parar no vão.
+/// parar no vão. Com o chão na vista (`shown`), a que não pode passar para em frente à janela.
 fn pass_now(
     board: &Board,
     (map, ground): (&Map, &Ground),
     role: Role,
     (piece, wall): (u32, usize),
     group: &dyn Fn() -> Seen,
+    shown: Option<&Map>,
 ) -> Result<Vec<EventKind>, Refusal> {
     let p = own(board, role, piece)?;
     let wall = asked_wall(board, map, role, wall)?;
@@ -1612,8 +1622,21 @@ fn pass_now(
     if is_done(&board.doors, wall, DoorUse::Pass) {
         return Err(Refusal::Door(DoorRefusal::Shut));
     }
-    let Way { route, .. } = way(board, (map, ground), p, wall)?;
-    let window = map.walls().get(wall);
+    let mut window = map.walls().get(wall);
+    let route = if shown.is_some() {
+        let mut route = gap(board, map, p, wall)?.route;
+        // a que o chão de lá ou o peitoril não deixa passar andando para em frente à janela
+        if !matches!(
+            way(board, (map, ground), p, wall),
+            Ok(Way { drop: None, .. })
+        ) {
+            route.pop();
+            window = None;
+        }
+        route
+    } else {
+        way(board, (map, ground), p, wall)?.route
+    };
     let (path, into) = passes(
         board,
         map,
@@ -1621,8 +1644,9 @@ fn pass_now(
         role,
         (piece, p),
         (&route, window),
-        None,
+        shown,
     )?;
+    stays(&(path.clone(), into))?;
     let path = if into.is_some() { Vec::new() } else { path };
     walked((piece, p), (board, map, ground), role, (path, into))
 }
@@ -1762,7 +1786,7 @@ pub(crate) type Before<'a> = &'a dyn Fn(&BTreeSet<u32>) -> BTreeSet<u32>;
 ///
 /// Nada do chão recusa, nem o já visto, que a tela confere antes de pedir: o desnível, a beira e o muro baixo cortam a rota, e a
 /// peça para antes, como no Tick. A recusa contaria de longe o que há ali. A peça que não sai do lugar dá [`Refusal::NoWay`], seja o que for
-/// que a barra.
+/// que a barra. O movimento fora de hora cobra o que a peça andou, e não o que pediu, e a janela não diz o que há do outro lado.
 pub fn validate_seen(
     board: &Board,
     map: &Map,
@@ -1949,22 +1973,18 @@ pub(crate) fn validate_with(
         } => {
             let p = own(board, role, *piece)?;
             route_shape(route, *expect)?;
-            let cost = measure(asked, role, p, route)?;
-            let cm = cm(cost)?;
-            let what = if *area {
-                OffBeat::AreaDodge { cm }
-            } else {
-                OffBeat::Move { cm }
-            };
             // a recusa do relógio vem antes da do caminho
-            let paid = clock(
-                board,
-                map,
-                ClockEvent::OffBeat {
-                    piece: *piece,
-                    what,
-                },
-            )?;
+            let pay = |cost: u64| {
+                let cm = cm(cost)?;
+                let what = if *area {
+                    OffBeat::AreaDodge { cm }
+                } else {
+                    OffBeat::Move { cm }
+                };
+                let piece = *piece;
+                clock(board, map, ClockEvent::OffBeat { piece, what })
+            };
+            let mut paid = pay(measure(asked, role, p, route)?)?;
             if p.pos != *expect {
                 return Err(Refusal::Moved);
             }
@@ -1979,6 +1999,11 @@ pub(crate) fn validate_with(
                 shown,
             )?;
             stays(&went)?;
+            if shown.is_some() {
+                // o preço do que não andou contaria o chão adiante; e a recusa por ele, também
+                let walked = measure((board, map, &ground), role, p, &went.0)?;
+                paid = pay(walked.max(1000)).unwrap_or(paid);
+            }
             let mut out = vec![paid];
             out.extend(walked((*piece, p), (board, map, &ground), role, went)?);
             out
@@ -2040,7 +2065,7 @@ pub(crate) fn validate_with(
                         path: Vec::new(),
                         speed: p.pace.movement_cm.clamp(0, REACH_MAX),
                     };
-                    let kinds = use_order(board, map, role, (id, &order), group)?;
+                    let kinds = use_order(board, map, role, (id, &order), group, shown.is_some())?;
                     let wall = asked_wall(board, map, role, *wall)?;
                     if !touches(board, map, id, p, wall) {
                         return Err(Refusal::Reach);
@@ -2049,7 +2074,7 @@ pub(crate) fn validate_with(
                 }
                 _ if passes => {
                     let id = piece.ok_or(Refusal::NeedsPiece)?;
-                    pass_now(board, (map, &ground), role, (id, *wall), group)?
+                    pass_now(board, (map, &ground), role, (id, *wall), group, shown)?
                 }
                 _ => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
             }
@@ -2060,7 +2085,7 @@ pub(crate) fn validate_with(
         }
         Intent::Order { piece, order } => {
             if matches!(order, Order::Use { .. }) {
-                use_order(board, map, role, (*piece, order), group)?
+                use_order(board, map, role, (*piece, order), group, shown.is_some())?
             } else {
                 let p = own(board, role, *piece)?;
                 if board.clock.phase(*piece).is_none() {
