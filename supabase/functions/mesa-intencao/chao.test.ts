@@ -172,6 +172,31 @@ Deno.test("dois mapas que só diferem no que o grupo não viu: com a chave ligad
   assert(!NAO_VISTAS[0].test(b.aberta.replaceAll("\\", "")) && NAO_VISTAS[0].test(a.aberta.replaceAll("\\", "")), "e a altura dele chega");
 });
 
+Deno.test("a jogada que passa por um desnível que o grupo não viu: a recusa é a mesma com qualquer altura", dentro, async () => {
+  const jogar = async (altura: number) => {
+    const m = JSON.parse(MAPA_TEXTO);
+    // Um canto que não se vê de (300, 200), nem com a porta aberta.
+    m.regioes.push({ tipo: "piso", pontos: [[700, 0], [1000, 0], [1000, 150], [700, 150]], altura });
+    m.beiras = [{ de: [700, 0], ate: [700, 150] }, { de: [700, 150], ate: [1000, 150] }];
+    const c = await cena({ chao: true }, JSON.stringify(m));
+    try {
+      await c.faz(PECA_1);
+      await c.faz({ v: 1, tipo: "porta", peca: null, muro: 1, acao: "abrir" });
+      const p = JSON.parse(motor.numero(CHAVE, "jogadores", 1)).numero;
+      const rota = [[300, 200], [450, 450], [600, 450], [600, 100], [800, 100]];
+      const r = await chamar(c.url, await jwtUsuario(U.jogador), { acao: "jogada", combate: c.combate, id: crypto.randomUUID() },
+        JSON.stringify({ v: 1, tipo: "mover", peca: p, rota, visto: [300, 200] }));
+      const { abriu, lotes } = await c.jogador();
+      return [r.status, r.texto, JSON.stringify([abriu, lotes]).replaceAll(c.combate, "este")];
+    } finally {
+      await c.parar();
+    }
+  };
+  const um = await jogar(FUNDO);
+  assertEquals([um[0], JSON.parse(um[1] as string).recusa], [200, "bloqueado"]);
+  for (const altura of [-90, 50]) assertEquals(await jogar(altura), um, `${altura}`);
+});
+
 Deno.test("a vista guardada que se perde: na dúvida, o chão se esconde, e o mapa troca na mesma gravação", dentro, async () => {
   const original = console.error;
   const log: string[] = [];
