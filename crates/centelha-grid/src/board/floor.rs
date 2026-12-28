@@ -489,12 +489,45 @@ impl SeenFloor {
         edges: Vec<[i32; 4]>,
         walls: Vec<WallHeights>,
     ) -> Option<Self> {
-        let cells: Vec<usize> = (0..known.total()).filter(|&c| known.bit(c)).collect();
-        let mut out = Self::blank(known);
-        out.fill(&spread(&cells, planes, runs)?);
-        out.edges = edges;
-        out.walls = walls;
-        (out.planes == planes && out.runs() == runs && out.in_order()).then_some(out)
+        // a ordem canônica se confere nas faixas, sem refazer a conta de cada célula
+        let mut named = 0;
+        for (k, &(n, v)) in runs.iter().enumerate() {
+            let plane = usize::try_from(v / 2).ok()?;
+            let again = k > 0 && runs.get(k - 1).is_some_and(|r| r.1 == v);
+            if n == 0 || again || plane > named {
+                return None;
+            }
+            named += usize::from(plane == named);
+        }
+        let mut once = Planes::default();
+        for &p in planes {
+            once.number(p);
+        }
+        if named != planes.len() || once.list != planes || !planes.iter().all(|p| p.is_reduced()) {
+            return None;
+        }
+        let mut cells = vec![0; known.total()];
+        let mut runs = runs.iter();
+        let (mut left, mut value) = (0, 0);
+        for (c, slot) in cells.iter_mut().enumerate() {
+            if !known.bit(c) {
+                continue;
+            }
+            if left == 0 {
+                let &(n, v) = runs.next()?;
+                (left, value) = (n, v + 1);
+            }
+            left -= 1;
+            *slot = value;
+        }
+        let out = Self {
+            known,
+            planes: planes.to_vec(),
+            cells,
+            edges,
+            walls,
+        };
+        (left == 0 && runs.next().is_none() && out.in_order()).then_some(out)
     }
 
     fn in_order(&self) -> bool {
@@ -632,6 +665,116 @@ mod tests {
         "muros":[{"de":[900,0],"ate":[900,100],"espessura":10,"tapa":true},{"de":[900,200],"ate":[900,300],"espessura":10,"tapa":true},
         {"de":[900,100],"ate":[900,200],"espessura":10,"tipo":"porta","estado":"fechada","secreta":true,"quem_abre":"todos"},
         {"de":[700,300],"ate":[760,300],"espessura":10,"tapa":true,"base":-20,"topo":60}]}"#;
+
+    /// A leitura célula a célula, que refaz a ordem canônica e a compara: a conta de que a [`SeenFloor::from_parts`] é o atalho.
+    fn cell_by_cell(
+        known: KnownFloor,
+        planes: &[Plane],
+        runs: &[(usize, u32)],
+    ) -> Option<SeenFloor> {
+        let cells: Vec<usize> = (0..known.total()).filter(|&c| known.bit(c)).collect();
+        let mut out = SeenFloor::blank(known);
+        out.fill(&spread(&cells, planes, runs)?);
+        (out.planes == planes && out.runs() == runs).then_some(out)
+    }
+
+    proptest::proptest! {
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(4000))]
+        /// Partes canônicas ou não, a leitura aceita as mesmas que a conta célula a célula, e dá o mesmo chão.
+        #[test]
+        fn the_short_reading_is_the_long_one(
+            bits in proptest::collection::vec(0..10_u8, 12),
+            heights in proptest::collection::vec((0..4_i64, 1..3_i64), 0..4),
+            runs in proptest::collection::vec((0..5_usize, 0..8_u32), 0..6),
+            fits in 0..10_u8,
+        ) {
+            let mut known = KnownFloor::new(100, 75);
+            let mut seen = 0;
+            for (c, _) in bits.iter().enumerate().filter(|(_, b)| **b < 7) {
+                known.set(c);
+                seen += 1;
+            }
+            let planes: Vec<Plane> = heights.iter().map(|&(c, d)| Plane { a: 0, b: 0, c, d }).collect();
+            let mut runs = runs;
+            // sem o acerto, quase nenhum sorteio fecharia a conta das células
+            if fits < 7 {
+                let mut left = seen;
+                runs.retain_mut(|r| {
+                    r.0 = r.0.min(left);
+                    left -= r.0;
+                    r.0 > 0
+                });
+                if let Some(last) = runs.last_mut() {
+                    last.0 += left;
+                }
+            }
+            let short = SeenFloor::from_parts(known.clone(), &planes, &runs, Vec::new(), Vec::new());
+            proptest::prop_assert_eq!(short, cell_by_cell(known, &planes, &runs));
+        }
+    }
+
+    /// O motivo, os planos, as faixas, e se a leitura aceita.
+    type Case<'a> = (&'a str, &'a [Plane], &'a [(usize, u32)], bool);
+
+    /// O que o sorteio de cima quase não acerta: cada motivo da recusa, sozinho, ao lado das partes boas.
+    #[test]
+    fn each_part_out_of_order_is_refused() {
+        let flat = |c| Plane {
+            a: 0,
+            b: 0,
+            c,
+            d: 1,
+        };
+        let mut known = KnownFloor::new(100, 75);
+        for c in [0, 1, 2, 5, 6, 11] {
+            known.set(c);
+        }
+        let good: &[(usize, u32)] = &[(2, 0), (1, 1), (2, 2), (1, 0)];
+        let cases: [Case<'_>; 10] = [
+            ("as boas", &[flat(0), flat(9)], good, true),
+            (
+                "faixa vazia",
+                &[flat(0), flat(9)],
+                &[(2, 0), (0, 1), (4, 2)],
+                false,
+            ),
+            ("vizinhas iguais", &[flat(0)], &[(2, 0), (4, 0)], false),
+            (
+                "plano fora de ordem",
+                &[flat(0), flat(9)],
+                &[(3, 2), (3, 0)],
+                false,
+            ),
+            ("plano que não há", &[flat(0)], &[(3, 0), (3, 2)], false),
+            ("plano sem célula", &[flat(0), flat(9)], &[(6, 0)], false),
+            (
+                "plano repetido",
+                &[flat(9), flat(9)],
+                &[(3, 0), (3, 2)],
+                false,
+            ),
+            (
+                "plano não reduzido",
+                &[Plane {
+                    a: 0,
+                    b: 0,
+                    c: 4,
+                    d: 2,
+                }],
+                &[(6, 0)],
+                false,
+            ),
+            ("célula sobrando", &[flat(0)], &[(5, 0)], false),
+            ("faixa sobrando", &[flat(0)], &[(6, 0), (1, 1)], false),
+        ];
+        for (why, planes, runs, reads) in cases {
+            let read = SeenFloor::from_parts(known.clone(), planes, runs, Vec::new(), Vec::new());
+            assert_eq!(read.is_some(), reads, "{why}");
+            assert_eq!(read, cell_by_cell(known.clone(), planes, runs), "{why}");
+        }
+        let long = SeenFloor::from_parts(known, &[flat(0)], &[(7, 0)], Vec::new(), Vec::new());
+        assert_eq!(long, None, "faixa mais longa que o visto");
+    }
 
     /// O chão que não cabe não entra, e a passada não anda; as alturas dos muros seguem os números novos mesmo assim.
     #[test]
