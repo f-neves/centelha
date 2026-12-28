@@ -1804,6 +1804,23 @@ pub fn validate_seen(
     validate_with(board, map, role, intent, (&group, &before), Some(&shown))
 }
 
+/// Se a [`validate_seen`] pode responder outra coisa que o [`validate`] à intenção: só o que anda ou passa por uma janela olha
+/// o chão. Nas outras, quem chama não precisa ler o chão visto.
+pub fn asks_floor(intent: &Intent) -> bool {
+    match intent {
+        Intent::Move { .. } | Intent::OffBeatMove { .. } => true,
+        Intent::Door { action, .. } => *action == DoorAction::Pass,
+        Intent::Order { order, .. } => matches!(
+            order,
+            Order::Use {
+                what: DoorUse::Pass,
+                ..
+            }
+        ),
+        _ => false,
+    }
+}
+
 /// O `validate` com o que o grupo vê dado por `group`, e, das peças dadas, as que ele vê por `before`: o
 /// `validate` calcula os dois pela vista do estado, e a prévia os lê da vista que o navegador tem. O `group` só o
 /// jogador lê (o alvo da ordem e o que recusa a rota); o `before`, a conferência do alvo que sai da vista. Com `shown`, o mapa

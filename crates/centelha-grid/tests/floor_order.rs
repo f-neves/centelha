@@ -6,7 +6,7 @@ mod table;
 
 use centelha_grid::board::view::{Audience, Memory, View, project_with};
 use centelha_grid::board::{
-    Board, Event, EventKind, Intent, Owner, Refusal, Role, apply, validate, validate_seen,
+    Board, Event, EventKind, Intent, Owner, Refusal, Role, apply, validate, validate_seen, wire,
 };
 use centelha_grid::clock::{ClockEvent, Mode, OffBeat};
 use centelha_grid::door::DoorAction;
@@ -153,6 +153,103 @@ fn paid(kinds: &[EventKind]) -> Option<i32> {
         }) => Some(*cm),
         _ => None,
     })
+}
+
+/// Quem não olha o chão não lê a vista: a resposta é a do pedido sem ela, com qualquer texto no lugar, na luta ou fora dela. Quem
+/// olha segue lendo, e a vista estragada é falha do servidor.
+#[test]
+fn only_who_asks_the_floor_reads_the_view() {
+    const KEY: &str = "00112233445566778899aabbccddeeff";
+    let json = |text: &str| -> serde_json::Value {
+        serde_json::from_str(text).unwrap_or_else(|e| bad(&format!("{e}: {text}")))
+    };
+    let map = map(&block(-300, [510, 0, 1000, 1000]), "", "");
+    let map_json = map.players_text();
+    let mut calm = Eyes::new(map);
+    assert!(calm.put(1, 450, 450, ME) && calm.put(2, 450, 750, ME));
+    let mut fight = calm.clone();
+    fight.fight();
+    let number = |n: u32| {
+        let read = json(&wire::audience_number(KEY, "jogadores", n));
+        read["numero"].to_string()
+    };
+    let one = number(1);
+    let asks = |tail: &str| format!(r#"{{"v":1,{tail}}}"#);
+    let order = |what: &str| {
+        asks(&format!(
+            r#""tipo":"ordem","peca":{one},"ordem":{{{what}}}"#
+        ))
+    };
+    let door = |wall: u32, action: &str, who: &str| {
+        asks(&format!(
+            r#""tipo":"porta","peca":{who},"muro":{wall},"acao":"{action}""#
+        ))
+    };
+    let turn = asks(&format!(r#""tipo":"virar","peca":{one},"direcao":[0,-1]"#));
+    let walk = asks(&format!(
+        r#""tipo":"mover","peca":{one},"rota":[[450,450],[550,450]],"visto":[450,450]"#
+    ));
+    let use_it = |what: &str, wall: u32| {
+        order(&format!(
+            r#""tipo":"usar","muro":{wall},"acao":"{what}","pontos":[],"passo":250"#
+        ))
+    };
+    let cases = [
+        (turn, false),
+        (door(1, "abrir", &one), false),
+        (door(1, "fechar", &one), false),
+        (door(3, "passar", &number(2)), true),
+        (use_it("fechar", 1), false),
+        (use_it("fechar_depressa", 1), false),
+        (use_it("passar", 3), true),
+        (
+            order(r#""tipo":"ir","destino":[550,450],"passo":250,"salto":false"#),
+            false,
+        ),
+        (
+            order(r#""tipo":"caminho","pontos":[[550,450]],"passo":250,"salto":false"#),
+            false,
+        ),
+        (walk, true),
+        (asks(r#""tipo":"fechar_tick""#), false),
+    ];
+    let mut accepted = 0;
+    for (eyes, when) in [(&calm, "fora da luta"), (&fight, "na luta")] {
+        let state = eyes.board.encode();
+        let state = state.unwrap_or_else(|e| bad(&format!("{e}")));
+        let view = wire::view(&state, &map_json, "jogadores", "chao", KEY);
+        let view = json(&view)["vista"].to_string();
+        assert!(view.contains(r#""chao":{"#), "{view}");
+        let ask = |intent: &str, view: &str| {
+            wire::player_intent_seen(&state, &map_json, "jogador:7", intent, KEY, view)
+        };
+        for (intent, floor) in &cases {
+            let plain = wire::player_intent(&state, &map_json, "jogador:7", intent, KEY);
+            assert!(
+                !plain.contains("json_invalido"),
+                "{when}: {intent}: {plain}"
+            );
+            let broken = ask(intent, "{}");
+            if *floor {
+                assert!(
+                    broken.starts_with(r#"{"recusa":"vista_invalida""#),
+                    "{when}: {broken}"
+                );
+                continue;
+            }
+            assert_eq!(broken, plain, "{when}: {intent}");
+            // e com o chão lido a resposta do motor seria a mesma
+            let engine = wire::intent_from_json(&intent.replace(&one, "1"));
+            let engine = engine.unwrap_or_else(|e| bad(&format!("{e}: {intent}")));
+            let blind = validate(&eyes.board, &eyes.map, PLAYER, &engine);
+            let blind = blind.map(|es| es.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+            accepted += usize::from(blind.is_ok());
+            assert_eq!(eyes.ask(&engine), blind, "{when}: {intent}");
+            assert_eq!(ask(intent, "chao"), plain, "{when}: {intent}");
+            assert_eq!(ask(intent, &view), plain, "{when}: {intent}");
+        }
+    }
+    assert!(accepted >= 6, "só {accepted} aceitos");
 }
 
 /// O fosso, a torre e a beira atrás da parede não recusam: a peça anda e para antes, onde a rota até ali passa.

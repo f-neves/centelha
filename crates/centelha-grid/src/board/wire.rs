@@ -3175,7 +3175,8 @@ pub fn player_intent(
 
 /// A [`player_intent`] com a vista que o servidor guardou (`view_json`, como a `previous_json` da [`view`]: o texto dela, `""` ou
 /// `chao`). Se o chão vai nela, vale o [`super::validate_seen`]: o que o grupo não viu do chão não recusa nem muda o preço. Sem ele, a
-/// resposta é a da [`player_intent`], byte a byte. A vista que não se lê é falha do servidor (`vista_invalida`).
+/// resposta é a da [`player_intent`], byte a byte. A vista que não se lê é falha do servidor (`vista_invalida`). Só o pedido que
+/// olha o chão ([`super::asks_floor`]) a lê: nos outros, qualquer texto dá a resposta da [`player_intent`].
 pub fn player_intent_seen(
     snapshot: &[u8],
     map_json: &str,
@@ -3233,6 +3234,12 @@ fn player_intent_within(
         Err(e) => return server(e.into()),
     };
     let intent = renumber_intent(&intent, &|n| to_engine(&key, Audience::Players, n));
+    // a leitura da vista com o chão pesa mais que o resto do pedido: só quem olha o chão a paga
+    let view_json = if super::asks_floor(&intent) {
+        view_json
+    } else {
+        ""
+    };
     let floor = match read_previous(view_json, &key, Audience::Players) {
         Ok((Some(v), _)) => v.floor,
         Ok((None, true)) => Some(super::floor::SeenFloor::new(&map)),
