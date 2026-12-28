@@ -506,6 +506,7 @@ impl Renderer {
     }
 
     /// Reescreve o chão (o grupo viu mais dele).
+    #[cfg(feature = "mesa")]
     pub(crate) fn set_floor(&mut self, scene: &Scene) {
         let (bytes, count) = mesh::floor(scene);
         let gl = self.gl.c();
