@@ -55,13 +55,13 @@ Cada ação tem uma **Velocidade**, quantos Ticks ela custa antes de você poder
 
 | Ticks | Tipo de ação | Exemplos |
 |:---:|---|---|
-| 2 | Porta | abrir uma porta, ou fechá-la sem barulho (fechá-la depressa custa 1 Tick, com barulho) |
+| 2 | Porta | abrir uma porta, ou fechá-la sem barulho (fechá-la depressa custa 1 Tick, com barulho); trancar ou destrancar com a chave já na fechadura, ou com o ferrolho |
 | 3 | Muito rápida | correr, saltar, sacar arma, levantar-se |
 | 4 | Utilitária | pegar item, interagir com o cenário (também é a Velocidade da Shuriken, da Mini-faca e da Kunai, armas de ataque) |
 | 5 | Ataque leve | adaga, espada curta, bastão, adaga de arremesso, plumbata |
 | 6 | Ataque médio | espada longa, machado de uma mão, lança, arco curto, azagaia |
 | 7 | Ataque pesado | martelo de guerra, montante, alabarda, arco longo e composto |
-| 9 a 15 | Ação demorada | recarregar uma besta |
+| 9 a 15 | Ação demorada | recarregar uma besta; arrombar uma fechadura sem a chave (10 por teste) |
 | 5 a 7 (esticada: 10 em diante) | Arte | conjurar uma Arte: 5 a 7 Ticks, pela escada de As Artes; esticar a conjuração a leva a duas, três ou quatro vezes essa Velocidade (10, 15 e 20 na Velocidade 5) |
 
 <p class="muted">Armas leves, em geral, agem mais vezes e defendem melhor: acertam mais (a maioria com Acerto +2), guardam melhor (a maioria com +1 no Bloqueio), expõem menos (1 Tick de Preparo) e perdem contra armadura de propósito; as pesadas batem como um trovão, mas deixam você exposto entre os golpes. A arma define o seu estilo. A tabela é uma <strong>lista de exemplos</strong>, não um contrato: o "Tipo de ação" é só orientação de leitura, e a Velocidade real de cada arma está no catálogo de <a href="/centelha-rpg/regras/armas-e-armaduras">Armas &amp; Armaduras</a>.</p>
@@ -114,6 +114,8 @@ Cada fase custa Defesa, pela mesma moeda: estar comprometido com um gesto abre a
 É a régua que aparece mais adiante em *Correndo* (o mesmo −4 do Tick do Golpe), na Investida e na Recarga (o −2 do Preparo) e em *Golpes no mesmo instante* (o −4 no Tick do golpe). Empunhar duas armas e golpear só com uma alivia esse −4 para **−2** no Tick do Golpe: a outra mão continua guardando. Quem tem a Técnica **Ambidestria** tem o mesmo alívio golpeando com as duas.
 
 **Abrir ou fechar uma porta** expõe do mesmo jeito. São 2 Ticks, sem Recuperação: o primeiro é o Preparo, com **−2** na Defesa, e o segundo é o da Ação, com o mesmo **−4** do Golpe, e é nele que a porta se abre ou se fecha. Fechar depressa gasta só o Tick da Ação, com o **−4**, e faz barulho.
+
+**Trancar ou destrancar** com a chave já na fechadura, ou correr o ferrolho, custa os mesmos 2 Ticks, com a mesma Defesa. **Sem a chave**, cada teste de Arrombar fechadura ([Sentidos, Furtividade & Engano](/regras/acoes-sentidos-e-engano)) leva 10 Ticks, todos de Preparo, e a Defesa fica em **−4** em todos eles, em vez do −2. Quem arromba pode parar quando quiser e fica livre no Tick de agora: perde só a tentativa em curso, e o progresso das outras fica. O dano no meio segue *O golpe no Preparo*, mais adiante.
 
 ### Mirar: mais Preparo, mais Acerto
 

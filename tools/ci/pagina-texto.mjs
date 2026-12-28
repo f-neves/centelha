@@ -36,15 +36,17 @@ check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'outra',
 check(comparePage('p', base, page([b('Um', 'h1'), b('Dois textos', 'p', 'outra', [['x', 'a/b#c']])]), { classes: true }).length > 0, 'com --classes, a classe conta');
 check(comparePage('p', base, { erro: 'HTTP 404' }).length === 1, 'a página que não abre reprova');
 
-// os contadores do Rust: fora da comparação com o site atual, e conferidos contra o dado
-const withCounter = (n) => page([b('Técnicas', 'h1'), b(`${n} Técnicas`, 'p')]);
-const dataOf = () => Array.from({ length: 480 });
-check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), withCounter(480), { data: dataOf }).length === 0, 'o contador do Rust igual ao dado passa, sem linha no site atual');
-check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), withCounter(479), { data: dataOf }).length === 1, 'o contador diferente do dado reprova');
-check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), page([b('Técnicas', 'h1')]), { data: dataOf }).length === 1, 'sem contador reprova');
-check(comparePage('tecnicas', page([b('Técnicas', 'h1')]), withCounter(480)).length === 1, 'o contador do Rust sem o dado para conferir reprova');
-
 const ref = JSON.parse(readFileSync(new URL('../site/pagina-texto.json', import.meta.url), 'utf8'));
+// os contadores do Rust: fora da comparação com o site atual, e conferidos contra o dado
+const techniques = ref.paginas.tecnicas;
+const approvedTechniques = applyPurpose('tecnicas', techniques, techniques).want;
+const withCounter = (n) => ({ ...approvedTechniques, blocos: [...approvedTechniques.blocos, b(`${n} Técnicas`, 'p')] });
+const dataOf = () => Array.from({ length: 480 });
+check(comparePage('tecnicas', techniques, withCounter(480), { data: dataOf }).length === 0, 'o contador do Rust igual ao dado passa, sem linha no site atual');
+check(comparePage('tecnicas', techniques, withCounter(479), { data: dataOf }).length === 1, 'o contador diferente do dado reprova');
+check(comparePage('tecnicas', techniques, approvedTechniques, { data: dataOf }).length === 1, 'sem contador reprova');
+check(comparePage('tecnicas', techniques, withCounter(480)).length === 1, 'o contador do Rust sem o dado para conferir reprova');
+
 const approved = JSON.parse(readFileSync(new URL('../parity/approved-changes.json', import.meta.url), 'utf8'));
 for (const [name, entries] of Object.entries(approved.pages)) {
   const original = ref.paginas[name];

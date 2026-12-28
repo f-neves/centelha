@@ -1401,6 +1401,273 @@
         ]
       },
       {
+        "at": 124,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u00015\u0001\u0001 | \u0001tábua apodrecida, corda fina, gesso, porta já frouxa nas dobradiças\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u00015\u0001\u0001 | \u0001tábua apodrecida, corda fina, gesso\u0001"
+          }
+        ]
+      },
+      {
+        "at": 125,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000110\u0001\u0001 | \u0001porta de madeira comum, cadeado barato, corrente leve, tranca de madeira\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000110\u0001\u0001 | \u0001cadeado barato, corrente leve, tranca de madeira\u0001"
+          }
+        ]
+      },
+      {
+        "at": 126,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000115\u0001\u0001 | \u0001porta reforçada com ferragens, grade de ferro fina, corda grossa, cadeado bom\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000115\u0001\u0001 | \u0001grade de ferro fina, corda grossa, cadeado bom\u0001"
+          }
+        ]
+      },
+      {
+        "at": 127,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000120\u0001\u0001 | \u0001porta de carvalho com barra, grade grossa, algemas, tranca de ferro, parede de taipa ou de tábuas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000120\u0001\u0001 | \u0001grade grossa, algemas, tranca de ferro, parede de taipa ou de tábuas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 129,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000130\u0001\u0001 | \u0001porta de metal, cantaria, grade de masmorra feita para segurar coisas piores\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u000130\u0001\u0001 | \u0001cantaria, grade de masmorra feita para segurar coisas piores\u0001"
+          }
+        ]
+      },
+      {
+        "at": 132,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um humano com Força 6, Atletismo 6 e Centelha 0 rola \u00016d6\u0001. Sem outros bônus, ele supera a \u0001Dificuldade 20\u0001 em cerca de 55% das vezes."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Porta e janela não entram nesta tabela: caem por dano (ver \u0001Derrubar porta ou janela\u0001, logo adiante)."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Um humano com Força 6, Atletismo 6 e Centelha 0 rola \u00016d6\u0001. Sem outros bônus, ele supera a \u0001Dificuldade 20\u0001 em cerca de 55% das vezes."
+          }
+        ]
+      },
+      {
+        "at": 134,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001A Margem compra\u0001 · silêncio e inteireza. Sem Margem, a coisa cede com estrondo e em pedaços. Com uma Margem, cede limpa, e a porta ainda fecha depois. Com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001A Margem compra\u0001 · silêncio e inteireza. Sem Margem, a coisa cede com estrondo e em pedaços. Com uma Margem, cede limpa. Com duas, cede em silêncio. Numa fuga, essa diferença é a fuga inteira."
+          }
+        ]
+      },
+      {
+        "at": 136,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 · alavanca, pé de cabra ou marreta \u0001−4\u0001 · impulso de corrida \u0001−2\u0001 · espaço apertado \u0001+2\u0001 · tentar sem fazer barulho \u0001+4\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Circunstância\u0001 · alavanca, pé de cabra ou marreta \u0001−4\u0001 · impulso de corrida \u0001−2\u0001 · espaço apertado \u0001+2\u0001 · tentar sem fazer barulho \u0001+4\u0001."
+          },
+          {
+            "k": "h3",
+            "c": "",
+            "t": "Derrubar porta ou janela"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Porta e janela têm \u0001Absorção\u0001 e \u0001Vida\u0001, e se derrubam com ataque comum, como em \u0001Combate Físico\u0001. A Defesa delas é \u00010\u0001, a Margem conta como em qualquer golpe, e cada golpe custa a Velocidade da arma. O dano fica de um golpe para o outro. Quando a Vida chega a 0, a porta quebra: a passagem fica livre, e ela não fecha nem tranca mais. \u0001Cada golpe faz barulho.\u0001",
+            "l": [
+              [
+                "Combate Físico",
+                "regras/combate"
+              ]
+            ]
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta ou janela\u0001 | \u0001Absorção\u0001 | \u0001Vida\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Vidro\u0001 | \u00010\u0001 | \u00015\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta leve\u0001 | \u00012\u0001 | \u000120\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta de tábuas\u0001 | \u00014\u0001 | \u000125\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta reforçada com ferragens\u0001 | \u00016\u0001 | \u000135\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta de carvalho com barra\u0001 | \u00019\u0001 | \u000145\u0001"
+          },
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta de metal\u0001 | \u000115\u0001 | \u000160\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "São exemplos: o Mestre estima o que ficar entre eles pelo tipo e pelo material. A janela com folha de madeira fechada vale como porta leve."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001A arma conta\u0001, e conta antes da Absorção:"
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Boa contra madeira, dano inteiro\u0001 · o Corte do machado (Machadinha, Machado e Machado Pesado) e o Impacto de arma média, de haste ou pesada: a maça, a clava, o martelo, o bordão, o aríete, a Poleaxe e a Alabarda batendo de Impacto, e também o golpe pesado de criatura. Pé de cabra e marreta contam como ferramenta boa."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Ruim, metade do dano, para baixo\u0001 · lâmina, ponta, arma leve, punho, chute e ombrada. Arma arremessada com a mão também, até o Machado de Arremesso."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001No metal\u0001 · o machado também é ruim, no Corte e batendo de chapa."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Projétil rápido\u0001 (de arco, besta, funda ou zarabatana) · \u00011\u0001 de dano se o golpe passar da Absorção. Senão, nada."
+          },
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001No vidro\u0001 · toda arma é boa, e o projétil e o objeto atirado também dão o dano inteiro."
+          },
+          {
+            "k": "div",
+            "c": "callout.exemplo",
+            "t": "\u0001Exemplo\u0001Um golpe de 14 de dano contra uma porta de tábuas (Absorção 4). Com o machado, passam \u000110\u0001. Com a espada, os 14 viram 7, e passam \u00013\u0001."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "Os bônus das Técnicas de \u0001Quebra-Muralhas\u0001 que valem contra porta somam no dano, depois da metade e antes da Absorção: a Pancada Destrutiva, +3, e o Demolidor, +1d6. A Técnica Romper atravessa a porta leve ou de tábuas sem golpe.",
+            "l": [
+              [
+                "Quebra-Muralhas",
+                "caminhos/quebra-muralhas"
+              ]
+            ]
+          }
+        ]
+      },
+      {
         "at": 158,
         "questions": [
           191
@@ -1575,6 +1842,51 @@
         ]
       },
       {
+        "at": 42,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Passiva\u0001\u0001 | \u0001\u0001não\u0001\u0001 | \u0001\u0001não\u0001\u0001 | \u0001um valor parado: (Atributo + Habilidade) × 2 + 2 × mín(Centelha, Habilidade) + Especialidade (só quando o escopo dela se aplica, somada no momento do uso)\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Passiva\u0001\u0001 | \u0001\u0001não\u0001\u0001 | \u0001\u0001não\u0001\u0001 | \u0001um valor parado: (Atributo + Habilidade) × 2 + 2 × mín(Centelha, Habilidade) + Especialidade (só quando o escopo dela se aplica, somada no momento do uso)\u0001"
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Quem rola é sempre quem faz a ação\u0001: o jogador rola pelo personagem dele, e o Mestre, pelo NPC. Vale para toda jogada deste livro."
+          }
+        ]
+      },
+      {
+        "at": 44,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma jogada contra a Dificuldade. O resultado sai na hora. É o modo padrão e o mais usado. Arrombar a porta, saltar o vão, reconhecer o brasão na bandeira."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma jogada contra a Dificuldade. O resultado sai na hora. É o modo padrão e o mais usado. Romper a corrente, saltar o vão, reconhecer o brasão na bandeira."
+          }
+        ]
+      },
+      {
         "at": 79,
         "questions": [
           "R77"
@@ -1591,6 +1903,26 @@
             "k": "p",
             "c": "",
             "t": "Uma jogada que não consome a ação do lance. Notar o vulto, reagir ao chão que cede, cair de pé numa queda."
+          }
+        ]
+      },
+      {
+        "at": 92,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Minuto\u0001\u0001 | \u0001dezenas de segundos\u0001 | \u0001arrombar a fechadura, fazer um curativo completo\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Minuto\u0001\u0001 | \u0001dezenas de segundos\u0001 | \u0001fazer um curativo completo\u0001"
           }
         ]
       }
@@ -1805,6 +2137,32 @@
             "k": "p",
             "c": "",
             "t": "A leitura é simples: \u0001o estado de alerta é o que apaga a banda morta\u0001. Um guarda que já viu alguém pular o muro detecta quem não supera o Valor Passivo, sem tolerância. O mesmo guarda numa noite entediada deixa passar o que raspou."
+          }
+        ]
+      },
+      {
+        "at": 59,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Arrombar fechadura.\u0001 Acumulada, Destreza + Prestidigitação, secundária Abrir Mecanismos, intervalo de minuto."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Arrombar fechadura.\u0001 Acumulada, Destreza + Prestidigitação, secundária Abrir Mecanismos, um teste a cada \u000110 Ticks\u0001. Os 10 são Preparo, com \u0001−4\u0001 na Defesa em todos eles. Dá para parar quando quiser: perde-se só a tentativa em curso, e o progresso fica. Com a chave já na fechadura, são 2 Ticks e nenhum teste (\u0001Combate\u0001).",
+            "l": [
+              [
+                "Combate",
+                "regras/combate"
+              ]
+            ]
           }
         ]
       }
@@ -2857,7 +3215,8 @@
       {
         "at": 30,
         "questions": [
-          "Porta em 2 Ticks (25/12/2026)"
+          "Porta em 2 Ticks (25/12/2026)",
+          "Porta por dano (28/12/2026)"
         ],
         "before": [
           {
@@ -2870,12 +3229,32 @@
           {
             "k": "tr",
             "c": "",
-            "t": "\u00012\u0001 | \u0001Porta\u0001 | \u0001abrir uma porta, ou fechá-la sem barulho (fechá-la depressa custa 1 Tick, com barulho)\u0001"
+            "t": "\u00012\u0001 | \u0001Porta\u0001 | \u0001abrir uma porta, ou fechá-la sem barulho (fechá-la depressa custa 1 Tick, com barulho); trancar ou destrancar com a chave já na fechadura, ou com o ferrolho\u0001"
           },
           {
             "k": "tr",
             "c": "",
             "t": "\u00013\u0001 | \u0001Muito rápida\u0001 | \u0001correr, saltar, sacar arma, levantar-se\u0001"
+          }
+        ]
+      },
+      {
+        "at": 35,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00019 a 15\u0001 | \u0001Ação demorada\u0001 | \u0001recarregar uma besta\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u00019 a 15\u0001 | \u0001Ação demorada\u0001 | \u0001recarregar uma besta; arrombar uma fechadura sem a chave (10 por teste)\u0001"
           }
         ]
       },
@@ -2932,7 +3311,8 @@
       {
         "at": 68,
         "questions": [
-          "Defesa de quem mexe na porta (25/12/2026)"
+          "Defesa de quem mexe na porta (25/12/2026)",
+          "Porta por dano (28/12/2026)"
         ],
         "before": [
           {
@@ -2951,6 +3331,17 @@
             "k": "p",
             "c": "",
             "t": "\u0001Abrir ou fechar uma porta\u0001 expõe do mesmo jeito. São 2 Ticks, sem Recuperação: o primeiro é o Preparo, com \u0001−2\u0001 na Defesa, e o segundo é o da Ação, com o mesmo \u0001−4\u0001 do Golpe, e é nele que a porta se abre ou se fecha. Fechar depressa gasta só o Tick da Ação, com o \u0001−4\u0001, e faz barulho."
+          },
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Trancar ou destrancar\u0001 com a chave já na fechadura, ou correr o ferrolho, custa os mesmos 2 Ticks, com a mesma Defesa. \u0001Sem a chave\u0001, cada teste de Arrombar fechadura (\u0001Sentidos, Furtividade & Engano\u0001) leva 10 Ticks, todos de Preparo, e a Defesa fica em \u0001−4\u0001 em todos eles, em vez do −2. Quem arromba pode parar quando quiser e fica livre no Tick de agora: perde só a tentativa em curso, e o progresso das outras fica. O dano no meio segue \u0001O golpe no Preparo\u0001, mais adiante.",
+            "l": [
+              [
+                "Sentidos, Furtividade & Engano",
+                "regras/acoes-sentidos-e-engano"
+              ]
+            ]
           }
         ]
       },
@@ -5602,6 +5993,104 @@
           }
         ]
       }
+    ],
+    "tecnicas": [
+      {
+        "at": 94,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "details",
+            "c": "tec-grupo",
+            "t": "\u0001 \u0001Demolidor\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u0001passiva\u0001 \u0001+1d6\u0001 \u0001+1d6 no pool de Romper (Força + Atletismo): você acha o ponto fraco do que quer quebrar.\u0001 \u0001\u0001 \u0001Pancada Destrutiva\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001+3\u0001 \u0001Um golpe de Romper com +3 (trilha de Bônus, nível 1) contra porta, fechadura ou corrente.\u0001 \u0001\u0001 \u0001Romper\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001Atravessa uma barreira de Dificuldade 10 ou menos (porta de madeira comum, tranca de madeira) no meio do deslocamento: o Romper entra no movimento e não custa uma ação à parte.\u0001 \u0001\u0001 \u0001Golpe que Vaza\u0001 \u0001Quebra-Muralhas\u0001 \u0001N2\u0001 \u00012 Energia\u0001 \u00013\u0001 \u0001O baque atravessa a guarda: Penetração 3 (Absorção ignorada), amassa o elmo e racha o escudo de madeira.\u0001 \u0001\u0001 \u0001Estilhaçar\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001Quando você usa o Bloqueio contra um ataque corpo a corpo e o ataque não supera a sua Defesa, a arma ou o escudo que atacou quebra, se for de Qualidade menor que a da sua arma ou do seu escudo (escala do Cap. XIV: Sucata, Tosca, Comum, Boa, Ótima, Excelente).\u0001 \u0001\u0001 \u0001Abrir Brecha\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001+6\u0001 \u0001Um golpe de Romper com +6 (trilha de Bônus, nível 3) contra parede: derruba uma parede fraca (taipa, adobe ou tábuas) num golpe. Substitui a Técnica Pancada Destrutiva: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001 \u0001\u0001 \u0001Esmaga-Pedra\u0001 \u0001Quebra-Muralhas\u0001 \u0001N4\u0001 \u00014 Energia\u0001 \u0001+9\u0001 \u0001Um golpe de Romper com +9 (trilha de Bônus, nível 4) contra pedra e portão reforçado. Substitui as Técnicas Pancada Destrutiva e Abrir Brecha: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001 \u0001\u0001 \u0001Terremoto\u0001 \u0001Quebra-Muralhas\u0001 \u0001N5\u0001 \u00015 Energia · +1 Vontade\u0001 \u0001Bate o chão: todos a sua volta, na área do Efeito Terremoto no grau 5 (a Explosão do grau 5, 6,5 m de diâmetro), ficam Caídos, sem jogada, como no Efeito; aliados também. As fendas são descrição.\u0001 \u0001\u0001 \u0001Derrubar Torres\u0001 \u0001Quebra-Muralhas\u0001 \u0001N6\u0001 \u00016 Energia · +2 Vontade\u0001 \u0001+15\u0001 \u0001Um golpe de Romper com +15 (trilha de Bônus, nível 6) contra muralha ou torre. Substitui as Técnicas Pancada Destrutiva, Abrir Brecha e Esmaga-Pedra: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001 \u0001",
+            "l": [
+              [
+                "\u0001Demolidor\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u0001passiva\u0001 \u0001+1d6\u0001 \u0001+1d6 no pool de Romper (Força + Atletismo): você acha o ponto fraco do que quer quebrar.\u0001",
+                "caminhos/quebra-muralhas#demolidor"
+              ],
+              [
+                "\u0001Pancada Destrutiva\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001+3\u0001 \u0001Um golpe de Romper com +3 (trilha de Bônus, nível 1) contra porta, fechadura ou corrente.\u0001",
+                "caminhos/quebra-muralhas#pancada-destrutiva"
+              ],
+              [
+                "\u0001Romper\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001Atravessa uma barreira de Dificuldade 10 ou menos (porta de madeira comum, tranca de madeira) no meio do deslocamento: o Romper entra no movimento e não custa uma ação à parte.\u0001",
+                "caminhos/quebra-muralhas#romper"
+              ],
+              [
+                "\u0001Golpe que Vaza\u0001 \u0001Quebra-Muralhas\u0001 \u0001N2\u0001 \u00012 Energia\u0001 \u00013\u0001 \u0001O baque atravessa a guarda: Penetração 3 (Absorção ignorada), amassa o elmo e racha o escudo de madeira.\u0001",
+                "caminhos/quebra-muralhas#golpe-que-vaza"
+              ],
+              [
+                "\u0001Estilhaçar\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001Quando você usa o Bloqueio contra um ataque corpo a corpo e o ataque não supera a sua Defesa, a arma ou o escudo que atacou quebra, se for de Qualidade menor que a da sua arma ou do seu escudo (escala do Cap. XIV: Sucata, Tosca, Comum, Boa, Ótima, Excelente).\u0001",
+                "caminhos/quebra-muralhas#estilhacar"
+              ],
+              [
+                "\u0001Abrir Brecha\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001+6\u0001 \u0001Um golpe de Romper com +6 (trilha de Bônus, nível 3) contra parede: derruba uma parede fraca (taipa, adobe ou tábuas) num golpe. Substitui a Técnica Pancada Destrutiva: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
+                "caminhos/quebra-muralhas#abrir-brecha"
+              ],
+              [
+                "\u0001Esmaga-Pedra\u0001 \u0001Quebra-Muralhas\u0001 \u0001N4\u0001 \u00014 Energia\u0001 \u0001+9\u0001 \u0001Um golpe de Romper com +9 (trilha de Bônus, nível 4) contra pedra e portão reforçado. Substitui as Técnicas Pancada Destrutiva e Abrir Brecha: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
+                "caminhos/quebra-muralhas#esmaga-pedra"
+              ],
+              [
+                "\u0001Terremoto\u0001 \u0001Quebra-Muralhas\u0001 \u0001N5\u0001 \u00015 Energia · +1 Vontade\u0001 \u0001Bate o chão: todos a sua volta, na área do Efeito Terremoto no grau 5 (a Explosão do grau 5, 6,5 m de diâmetro), ficam Caídos, sem jogada, como no Efeito; aliados também. As fendas são descrição.\u0001",
+                "caminhos/quebra-muralhas#terremoto"
+              ],
+              [
+                "\u0001Derrubar Torres\u0001 \u0001Quebra-Muralhas\u0001 \u0001N6\u0001 \u00016 Energia · +2 Vontade\u0001 \u0001+15\u0001 \u0001Um golpe de Romper com +15 (trilha de Bônus, nível 6) contra muralha ou torre. Substitui as Técnicas Pancada Destrutiva, Abrir Brecha e Esmaga-Pedra: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
+                "caminhos/quebra-muralhas#quebra-muralhas"
+              ]
+            ]
+          }
+        ],
+        "after": [
+          {
+            "k": "details",
+            "c": "tec-grupo",
+            "t": "\u0001 \u0001Demolidor\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u0001passiva\u0001 \u0001+1d6\u0001 \u0001+1d6 no pool de Romper (Força + Atletismo) e +1d6 no dano contra porta e janela: você acha o ponto fraco do que quer quebrar.\u0001 \u0001\u0001 \u0001Pancada Destrutiva\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001+3\u0001 \u0001Um golpe com +3 (trilha de Bônus, nível 1): no Romper, contra fechadura ou corrente; no dano, contra porta ou janela.\u0001 \u0001\u0001 \u0001Romper\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001Atravessa uma porta leve ou de tábuas, sem golpe, ou uma barreira de Dificuldade 10 ou menos (tranca de madeira, corrente leve) no meio do deslocamento: o Romper entra no movimento e não custa uma ação à parte.\u0001 \u0001\u0001 \u0001Golpe que Vaza\u0001 \u0001Quebra-Muralhas\u0001 \u0001N2\u0001 \u00012 Energia\u0001 \u00013\u0001 \u0001O baque atravessa a guarda: Penetração 3 (Absorção ignorada), amassa o elmo e racha o escudo de madeira.\u0001 \u0001\u0001 \u0001Estilhaçar\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001Quando você usa o Bloqueio contra um ataque corpo a corpo e o ataque não supera a sua Defesa, a arma ou o escudo que atacou quebra, se for de Qualidade menor que a da sua arma ou do seu escudo (escala do Cap. XIV: Sucata, Tosca, Comum, Boa, Ótima, Excelente).\u0001 \u0001\u0001 \u0001Abrir Brecha\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001+6\u0001 \u0001Um golpe de Romper com +6 (trilha de Bônus, nível 3) contra parede: derruba uma parede fraca (taipa, adobe ou tábuas) num golpe. Substitui a Técnica Pancada Destrutiva: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001 \u0001\u0001 \u0001Esmaga-Pedra\u0001 \u0001Quebra-Muralhas\u0001 \u0001N4\u0001 \u00014 Energia\u0001 \u0001+9\u0001 \u0001Um golpe de Romper com +9 (trilha de Bônus, nível 4) contra pedra e portão reforçado. Substitui as Técnicas Pancada Destrutiva e Abrir Brecha: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001 \u0001\u0001 \u0001Terremoto\u0001 \u0001Quebra-Muralhas\u0001 \u0001N5\u0001 \u00015 Energia · +1 Vontade\u0001 \u0001Bate o chão: todos a sua volta, na área do Efeito Terremoto no grau 5 (a Explosão do grau 5, 6,5 m de diâmetro), ficam Caídos, sem jogada, como no Efeito; aliados também. As fendas são descrição.\u0001 \u0001\u0001 \u0001Derrubar Torres\u0001 \u0001Quebra-Muralhas\u0001 \u0001N6\u0001 \u00016 Energia · +2 Vontade\u0001 \u0001+15\u0001 \u0001Um golpe de Romper com +15 (trilha de Bônus, nível 6) contra muralha ou torre. Substitui as Técnicas Pancada Destrutiva, Abrir Brecha e Esmaga-Pedra: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001 \u0001",
+            "l": [
+              [
+                "\u0001Demolidor\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u0001passiva\u0001 \u0001+1d6\u0001 \u0001+1d6 no pool de Romper (Força + Atletismo): você acha o ponto fraco do que quer quebrar.\u0001",
+                "caminhos/quebra-muralhas#demolidor"
+              ],
+              [
+                "\u0001Pancada Destrutiva\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001+3\u0001 \u0001Um golpe de Romper com +3 (trilha de Bônus, nível 1) contra porta, fechadura ou corrente.\u0001",
+                "caminhos/quebra-muralhas#pancada-destrutiva"
+              ],
+              [
+                "\u0001Romper\u0001 \u0001Quebra-Muralhas\u0001 \u0001N1\u0001 \u00011 Energia\u0001 \u0001Atravessa uma barreira de Dificuldade 10 ou menos (porta de madeira comum, tranca de madeira) no meio do deslocamento: o Romper entra no movimento e não custa uma ação à parte.\u0001",
+                "caminhos/quebra-muralhas#romper"
+              ],
+              [
+                "\u0001Golpe que Vaza\u0001 \u0001Quebra-Muralhas\u0001 \u0001N2\u0001 \u00012 Energia\u0001 \u00013\u0001 \u0001O baque atravessa a guarda: Penetração 3 (Absorção ignorada), amassa o elmo e racha o escudo de madeira.\u0001",
+                "caminhos/quebra-muralhas#golpe-que-vaza"
+              ],
+              [
+                "\u0001Estilhaçar\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001Quando você usa o Bloqueio contra um ataque corpo a corpo e o ataque não supera a sua Defesa, a arma ou o escudo que atacou quebra, se for de Qualidade menor que a da sua arma ou do seu escudo (escala do Cap. XIV: Sucata, Tosca, Comum, Boa, Ótima, Excelente).\u0001",
+                "caminhos/quebra-muralhas#estilhacar"
+              ],
+              [
+                "\u0001Abrir Brecha\u0001 \u0001Quebra-Muralhas\u0001 \u0001N3\u0001 \u00013 Energia\u0001 \u0001+6\u0001 \u0001Um golpe de Romper com +6 (trilha de Bônus, nível 3) contra parede: derruba uma parede fraca (taipa, adobe ou tábuas) num golpe. Substitui a Técnica Pancada Destrutiva: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
+                "caminhos/quebra-muralhas#abrir-brecha"
+              ],
+              [
+                "\u0001Esmaga-Pedra\u0001 \u0001Quebra-Muralhas\u0001 \u0001N4\u0001 \u00014 Energia\u0001 \u0001+9\u0001 \u0001Um golpe de Romper com +9 (trilha de Bônus, nível 4) contra pedra e portão reforçado. Substitui as Técnicas Pancada Destrutiva e Abrir Brecha: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
+                "caminhos/quebra-muralhas#esmaga-pedra"
+              ],
+              [
+                "\u0001Terremoto\u0001 \u0001Quebra-Muralhas\u0001 \u0001N5\u0001 \u00015 Energia · +1 Vontade\u0001 \u0001Bate o chão: todos a sua volta, na área do Efeito Terremoto no grau 5 (a Explosão do grau 5, 6,5 m de diâmetro), ficam Caídos, sem jogada, como no Efeito; aliados também. As fendas são descrição.\u0001",
+                "caminhos/quebra-muralhas#terremoto"
+              ],
+              [
+                "\u0001Derrubar Torres\u0001 \u0001Quebra-Muralhas\u0001 \u0001N6\u0001 \u00016 Energia · +2 Vontade\u0001 \u0001+15\u0001 \u0001Um golpe de Romper com +15 (trilha de Bônus, nível 6) contra muralha ou torre. Substitui as Técnicas Pancada Destrutiva, Abrir Brecha e Esmaga-Pedra: só um bônus de Romper entra por golpe; o Demolidor soma por cima.\u0001",
+                "caminhos/quebra-muralhas#quebra-muralhas"
+              ]
+            ]
+          }
+        ]
+      }
     ]
   },
   "shield": {
@@ -5846,6 +6335,14 @@
       "key": "recursos",
       "before": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa.",
       "after": "Recursos cobre sua renda e o seu patrimônio. É o que você compra, veste, monta e mantém sem precisar rolar nem pedir favor. Cobre dinheiro vivo, propriedades, crédito e padrão de vida. Na criação, o Recursos dá um pacote de equipamento de graça (o Diplomata exige Recursos 3) e uma bolsa de 4 semanas de Livre da faixa. Quando o Recursos cobre duas faixas, o Mestre escolhe a faixa pela ocupação do herói."
+    },
+    {
+      "question": "Porta por dano (28/12/2026)",
+      "kind": "attr",
+      "key": "forca",
+      "level": "3",
+      "before": "Forte · O braço de quem trabalha pesado; arromba uma porta comum em algumas ombradas.",
+      "after": "Forte · O braço de quem trabalha pesado; arromba uma porta leve em algumas ombradas."
     }
   ],
   "diagrams": [
