@@ -54,7 +54,7 @@ import { HOW, playerGestures, readMenu } from './gestos-do-tabuleiro.mjs';
 import { checkLitDoors, checkNoLitWall } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
-import { checkTrace } from './p2-tracar-caminho.mjs';
+import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { checkPlayerAsk, installFakePetitions } from './p2-outra-coisa.mjs';
@@ -916,7 +916,20 @@ async function runPlayerPart(env, rel, ctx, viewer) {
     // a peça do Mestre, que o passo 45 deixa onde está
     const card = view.pecas.find((p) => p.dono === undefined || p.dono === null).peca;
     const disturb = async () => { c.push(45); await wait(async () => !(await state(page)).arrastando); };
-    return checkTrace({ page, kit: playerGestures({ problem, proof: true }), pre: 'jogador', piece: me.peca, card, stops: [[150, 380], [150, 200], [250, 150]], other: [80, 280], wall: [500, 200], sent: async () => c.plays.map((p) => JSON.parse(p.body)), disturb, told: () => said(page), kind: 'ordem', problem });
+    const done = await checkTrace({ page, kit: playerGestures({ problem, proof: true }), pre: 'jogador', piece: me.peca, card, stops: [[150, 380], [150, 200], [250, 150]], other: [80, 280], wall: [500, 200], sent: async () => c.plays.map((p) => JSON.parse(p.body)), disturb, told: () => said(page), kind: 'ordem', problem });
+    // no meio do arrasto, a escolhida anda (passo 47) e, noutra mesa, a porta 1 se fecha (passo 73)
+    c.push(46);
+    const pull = (c, page, piece, stops, other, why, step, keeps) => checkPull({
+      page, kit: playerGestures({ problem, proof: true }), pre: 'jogador', piece, stops, other, problem,
+      sent: async () => c.plays, shakes: [{ why, keeps, act: async () => { c.push(step); await wait(async () => !(await state(page)).arrastando); } }],
+    });
+    await pull(c, page, me.peca, [[150, 200], [250, 150]], [80, 280], 'a escolhida que sai do lugar', 47, false);
+    await page.send('Page.navigate', { url: 'about:blank' });
+    const shut = await table(1, 72, { mapa: { m: 1, a: 0, t: JSON.stringify(read('mapa-jogadores/48.json').resposta.mapa) } });
+    if (!shut.page) return '';
+    await pull(shut.c, shut.page, me.peca, [[400, 200], [250, 200]], [150, 150], 'a porta que se fecha', 73, true);
+    if ((await state(shut.page)).portas.find((d) => d.muro === 1)?.aberta !== false) problem('a porta não se fechou, e a prova não vale');
+    return done;
   }
 
   if (viewer === 'porta destacada') {

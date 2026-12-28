@@ -160,7 +160,7 @@ import { HOW, MASTER_STATE as STATE, masterGestures, readMenu } from './gestos-d
 import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
-import { checkTrace } from './p2-tracar-caminho.mjs';
+import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
@@ -1007,7 +1007,18 @@ async function runCombatPart(env, rel, ctx, viewer) {
       return 1;
     };
     const spots = fights ? { stops: [[150, 380], [150, 200], [250, 150]], other: [80, 280] } : { stops: [[850, 200], [850, 420], [600, 420]], other: [930, 320] };
-    return checkTrace({ page, kit: gestures, pre: 'mesa', piece, card, ...spots, wall: [500, 200], sent: async () => (await ev(page, STATE)).intencoes.map((t) => JSON.parse(t)), disturb, told: async () => (await ev(page, STATE)).registro.at(-1), kind: fights ? 'ordem' : 'mover', problem });
+    const done = await checkTrace({ page, kit: gestures, pre: 'mesa', piece, card, ...spots, wall: [500, 200], sent: async () => (await ev(page, STATE)).intencoes.map((t) => JSON.parse(t)), disturb, told: async () => (await ev(page, STATE)).registro.at(-1), kind: fights ? 'ordem' : 'mover', problem });
+    const does = async (i) => { await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify({ v: 1, ...i }))})`); await settle(page); return 1; };
+    const isOpen = async () => (await ev(page, STATE)).portas.find((d) => d.muro === 1).aberta;
+    if (!(await isOpen())) await does({ tipo: 'porta', peca: null, muro: 1, acao: 'abrir' });
+    const shut = async () => { const n = await does({ tipo: 'porta', peca: null, muro: 1, acao: 'fechar' }); if (await isOpen()) problem('a porta não se fechou, e a prova não vale'); return n; };
+    const moves = () => does({ tipo: 'reposicionar', peca: piece, destino: fights ? [80, 480] : [700, 300] });
+    await checkPull({
+      page, kit: gestures, pre: 'mesa', piece, stops: spots.stops.slice(0, 2), other: spots.other, problem,
+      sent: async () => (await ev(page, STATE)).intencoes,
+      shakes: [{ why: 'a porta que se fecha', act: shut, keeps: true }, { why: 'a escolhida que sai do lugar', act: moves, keeps: false }],
+    });
+    return done;
   }
   if (viewer === 'refazer') {
     const page = await openStep(16);

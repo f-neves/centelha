@@ -1810,14 +1810,36 @@ pub fn asks_floor(intent: &Intent) -> bool {
     match intent {
         Intent::Move { .. } | Intent::OffBeatMove { .. } => true,
         Intent::Door { action, .. } => *action == DoorAction::Pass,
-        Intent::Order { order, .. } => matches!(
-            order,
-            Order::Use {
-                what: DoorUse::Pass,
-                ..
-            }
-        ),
-        _ => false,
+        Intent::Order { order, .. } => match order {
+            Order::Use { what, .. } => *what == DoorUse::Pass,
+            Order::GoTo { .. }
+            | Order::GoAlong { .. }
+            | Order::Approach { .. }
+            | Order::Follow { .. } => false,
+        },
+        Intent::Place { .. }
+        | Intent::PlaceHidden { .. }
+        | Intent::Remove { .. }
+        | Intent::Reposition { .. }
+        | Intent::Face { .. }
+        | Intent::Declare { .. }
+        | Intent::GiveUp { .. }
+        | Intent::OffBeat { .. }
+        | Intent::Delay { .. }
+        | Intent::Dropped { .. }
+        | Intent::NoTarget { .. }
+        | Intent::Fall { .. }
+        | Intent::Initiative { .. }
+        | Intent::CloseTick
+        | Intent::Undo { .. }
+        | Intent::Restore { .. }
+        | Intent::UndoPiece { .. }
+        | Intent::RedoPiece { .. }
+        | Intent::Hide { .. }
+        | Intent::Show { .. }
+        | Intent::Ally { .. }
+        | Intent::Unally { .. }
+        | Intent::Complete { .. } => false,
     }
 }
 
