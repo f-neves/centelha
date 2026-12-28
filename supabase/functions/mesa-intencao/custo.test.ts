@@ -464,6 +464,92 @@ Deno.test("o chão visto soma menos de 100 ms à vista de um grupo de 12 que and
   assert(mais[27] < 100, `${mais[27].toFixed(0)} ms a mais`);
 });
 
+/**
+ * Um mapa de 100 m com 900 pisos de alturas diferentes. `forma`: aberto; cem salas, com um vão de 2 m em cada parede;
+ * aberto com os pisos em rampa e em losango, que pedem uma conta mais cara do raio; ou um piso só em pente, com 400 lados
+ * (ninguém desenha isso à mão: é o pior caso conhecido).
+ */
+type Forma = "aberto" | "cem salas" | "rampas e losangos" | "pente";
+function mapaDePisos(forma: Forma): string {
+  const L = 10000, s = L / 30;
+  const regioes: unknown[] = [{ tipo: "piso", pontos: [[0, 0], [L, 0], [L, L], [0, L]] }];
+  for (let y = 0; y < 30 && forma !== "pente"; y++) {
+    for (let x = 0; x < 30; x++) {
+      const [a, b, c, d] = [x * s, y * s, (x + 1) * s, (y + 1) * s].map(Math.round);
+      const [mx, my, z] = [(a + c) >> 1, (b + d) >> 1, 5 * ((x * 5 + y * 3) % 9)];
+      const caixa = [[a, b], [c, b], [c, d], [a, d]];
+      if (forma !== "rampas e losangos") regioes.push({ tipo: "piso", altura: z, pontos: caixa });
+      else if ((x + y) % 2 === 0) regioes.push({ tipo: "piso", rampa: { de: [a, my, z], ate: [c, my, z + 20] }, pontos: caixa });
+      else regioes.push({ tipo: "piso", altura: z, pontos: [[mx, b], [c, my], [mx, d], [a, my]] });
+    }
+  }
+  for (let y = 0; y < 10; y++) {
+    for (let x = 0; x < 10; x++) {
+      const [a, b] = [x * 1000, y * 1000];
+      regioes.push({ tipo: "terreno-dificil", pontos: [[a + 100, b + 100], [a + 850, b + 150], [a + 800, b + 250], [a + 150, b + 200]] });
+    }
+  }
+  if (forma === "pente") {
+    const pontos = [[0, 5200], [L, 5200]];
+    for (let j = 199; j >= 0; j--) pontos.push([j * 50 + 25, j % 2 ? 9000 : 5400], [j * 50, j % 2 ? 9000 : 5400]);
+    regioes.push({ tipo: "piso", altura: 50, pontos });
+  }
+  const muros: unknown[] = [];
+  for (let k = 1; k < 10 && forma === "cem salas"; k++) {
+    for (let q = 0; q < 10; q++) {
+      for (const [de, ate] of [[0, 400], [600, 1000]]) {
+        muros.push({ de: [k * 1000, q * 1000 + de], ate: [k * 1000, q * 1000 + ate], espessura: 10, tapa: true });
+        muros.push({ de: [q * 1000 + de, k * 1000], ate: [q * 1000 + ate, k * 1000], espessura: 10, tapa: true });
+      }
+    }
+  }
+  return JSON.stringify({ version: 4, nome: "m", fonte: "Centelha", licenca: "x", largura: L, altura: L, regioes, beiras: [], muros });
+}
+
+/** O teto de uma vista com o chão visto num mapa grande, em ms. */
+const TETO_CHAO: [Forma, number][] = [["aberto", 400], ["cem salas", 400], ["rampas e losangos", 400], ["pente", 1500]];
+
+for (const [forma, teto] of TETO_CHAO) {
+  Deno.test(`o chão visto num mapa de 100 m cabe em ${teto} ms: ${forma}`, () => {
+    const mapa = mapaDePisos(forma);
+    const vazia: Uint8Array = deBase64(JSON.parse(motor.novo_combate(mapa, "pgr")).instantaneo);
+    const pede = (de: Uint8Array, intencao: string) => deBase64(resposta(motor.intencao(de, mapa, "mestre", intencao)).instantaneo);
+    const olha = (de: Uint8Array, antes: string): [string, number] => {
+      const inicio = performance.now();
+      const texto = motor.vista(de, mapa, "jogadores", antes, CHAVE);
+      const ms = performance.now() - inicio;
+      const { vista } = JSON.parse(texto);
+      assert(vista?.chao !== undefined, texto.slice(0, 200));
+      return [JSON.stringify(vista), ms];
+    };
+    // o primeiro olhar de uma peça só, que confere quase o mapa todo; o melhor de três, sem o soluço da máquina
+    const uma = pede(vazia, por(0, [200, 470]));
+    const primeiro = Math.min(...[1, 2, 3].map(() => olha(uma, "chao")[1]));
+    // doze que atravessam o mapa
+    const lugares = Array.from({ length: 12 }, (_, i): [number, number] =>
+      i < 10 ? [200, 470 + 1000 * i] : [5200, 530 + 1000 * [2, 7][i - 10]]);
+    let agora = vazia;
+    lugares.forEach((pos, i) => agora = pede(agora, por(i, pos)));
+    let [vista] = olha(agora, "chao");
+    const tempos: number[] = [];
+    for (let passo = 0; passo < 36; passo++) {
+      lugares.forEach((de, i) => {
+        const destino: [number, number] = [Math.min(de[0] + 250, 9800), de[1]];
+        if (destino[0] === de[0]) return;
+        agora = pede(agora, JSON.stringify({ v: 1, tipo: "reposicionar", peca: i, destino }));
+        lugares[i] = destino;
+      });
+      const [nova, ms] = olha(agora, vista);
+      vista = nova;
+      tempos.push(ms);
+    }
+    tempos.sort((a, b) => a - b);
+    console.log(`custo do chão visto, 100 m, ${forma}: primeiro olhar ${primeiro.toFixed(0)} ms; 12 peças, mediana ${tempos[18].toFixed(0)}, terceiro maior ${tempos[33].toFixed(0)}, maior ${tempos[35].toFixed(0)}`);
+    assert(primeiro <= teto, `${primeiro.toFixed(0)} ms no primeiro olhar`);
+    assert(tempos[33] <= teto, `${tempos[33].toFixed(0)} ms com 12 peças`);
+  });
+}
+
 Deno.test("o fechamento do Tick com 1.024 peças e o chão visto cabe no teto de 600 ms", async () => {
   const p = pior();
   const t = tickPior(p);
