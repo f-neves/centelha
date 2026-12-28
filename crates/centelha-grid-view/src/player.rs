@@ -45,6 +45,9 @@ pub enum Broken {
 #[derive(Debug, Clone)]
 pub struct Seat {
     view: View,
+    /// O mapa como o servidor o mandou.
+    sent: Map,
+    /// O mapa da tela: o mandado, com o chão que o grupo viu, se ele vem na vista.
     map: Map,
     board: Board,
     /// O número de quem olha na mesa; nada para quem só assiste.
@@ -62,6 +65,14 @@ pub fn doors_match(view: &View, map: &Map) -> bool {
         && map.openings().iter().zip(&view.doors).all(|(o, d)| {
             o.wall() == d.wall && walls.get(d.wall).is_some_and(|w| (w.a(), w.b()) == d.ends)
         })
+}
+
+/// O mapa que a tela usa: o mandado, com o chão que a vista traz.
+fn shown(view: &View, sent: Map) -> Map {
+    match &view.floor {
+        Some(floor) => sent.with_floor(floor),
+        None => sent,
+    }
 }
 
 impl Seat {
@@ -91,9 +102,11 @@ impl Seat {
         if !doors_match(&view, &map) {
             return Err(Broken::Doors);
         }
+        let (sent, map) = (map.clone(), shown(&view, map));
         let mut seat = Self {
             board: board_of(&view, &map),
             view,
+            sent,
             map,
             me,
             names,
@@ -152,9 +165,11 @@ impl Seat {
     }
 
     /// Troca a vista e o mapa por outros que casam.
-    fn see(&mut self, view: View, map: Map) {
+    fn see(&mut self, view: View, sent: Map) {
+        let map = shown(&view, sent.clone());
         self.board = board_of(&view, &map);
         self.view = view;
+        self.sent = sent;
         self.map = map;
         self.meet();
     }
@@ -165,6 +180,11 @@ impl Seat {
 
     pub fn map(&self) -> &Map {
         &self.map
+    }
+
+    /// O mapa que o servidor mandou é outro: os números dos muros podem ter mudado.
+    pub fn renumbered(&self, other: &Self) -> bool {
+        self.sent != other.sent
     }
 
     /// As portas ou os muros de `other` não são os daqui: o desenho deles muda.
@@ -278,7 +298,12 @@ impl Seat {
 
     /// A cena, com as peças da vista, e o número de cada uma.
     pub fn scene(&self, arts: &[Art]) -> (Scene, Vec<u32>) {
-        let (mut scene, ids) = combat::scene_of(&self.board, &self.map, &|id| self.label(id), arts);
+        let (mut scene, ids) = combat::scene_of(
+            &self.board,
+            (&self.map, self.view.floor.as_ref()),
+            &|id| self.label(id),
+            arts,
+        );
         for (p, &id) in scene.pieces.iter_mut().zip(&ids) {
             p.tag = self.tag(id);
         }
@@ -347,6 +372,171 @@ pub(super) mod tests {
                 );
             }
             assert_eq!(s.marks().len(), v["marcas"].as_array().unwrap().len());
+        }
+    }
+
+    /// O combate com o chão na vista, no passo `step` da partida `chao/`.
+    fn with_floor(step: &str) -> Seat {
+        let r = &fixture(&format!("chao/{step}.json"))["resposta"];
+        let map = fixture("chao/mapa.json")["resposta"]["mapa"].to_string();
+        let hash = r["hash_visao"].as_str().unwrap();
+        Seat::open(&r["vista"].to_string(), hash, &map, Some(7), Vec::new()).unwrap()
+    }
+
+    /// O que o grupo não viu fica escuro e no nível 0, com as paredes à vista; o que ele viu tem a altura dele, com a face do
+    /// desnível; e o que já viu continua, com a porta fechada de novo.
+    #[test]
+    fn the_unseen_floor_is_dark_and_flat() {
+        let height = |s: &Scene, x: f32, z: f32| crate::scene::height_at(&s.regions, x, z);
+        let known = |s: &Scene, x: usize, z: usize| {
+            let (w, _) = crate::fog::size(s);
+            s.fog()[z / 25 * w + x / 25] == 255
+        };
+        let face = |s: &Scene| {
+            s.sides
+                .iter()
+                .any(|w| w.a.0 == 4.0 && w.b.0 == 4.0 && w.height > 2.0)
+        };
+        let before = with_floor("01");
+        let (shut, _) = before.scene(&[]);
+        assert!(known(&shut, 250, 200) && !known(&shut, 550, 200));
+        assert!((height(&shut, 1.99, 1.0) - 0.6).abs() < 0.02, "a rampa");
+        assert_eq!(height(&shut, 5.5, 2.0), 0.0);
+        assert!(!face(&shut));
+        assert_eq!(shut.walls.len(), 4);
+        // as regiões cobrem o mapa inteiro, sem uma sobre a outra
+        let area: f32 = shut
+            .regions
+            .iter()
+            .map(|r| (r.x1 - r.x0) * (r.z1 - r.z0))
+            .sum();
+        assert!((area - 24.0).abs() < 0.01, "{area}");
+
+        let after = with_floor("04");
+        let (open, _) = after.scene(&[]);
+        assert!(known(&open, 550, 200) && face(&open));
+        assert!((height(&open, 5.5, 2.0) + 2.5).abs() < 0.01);
+        assert!(after.walls_differ(&before) && !after.renumbered(&before));
+        let (closed, _) = with_floor("05").scene(&[]);
+        assert!(known(&closed, 550, 200));
+        // sem o chão na vista, nada escurece
+        assert!(seat("43", Some(7), &[]).scene(&[]).0.known.is_none());
+    }
+
+    /// O caminho que passa por chão não visto diz isso; o que não passa, não.
+    #[test]
+    fn the_route_over_the_unseen_floor_says_so() {
+        let s = with_floor("01");
+        let me = s.ids()[0];
+        let p = |x, y| Point::new(x, y).unwrap();
+        let from = s.piece(me).unwrap().pos;
+        let told = |to: Point| s.tell(&s.go(me, &[from, to]).unwrap(), None).0;
+        assert!(!told(p(250, 300)).contains("Não dá para ver"));
+        let dark = centelha_grid::board::Intent::Move {
+            piece: me,
+            route: vec![from, p(550, 200)],
+            expect: from,
+        };
+        assert!(s.crosses_unseen(&dark));
+    }
+
+    /// O que o jogador recebe num combate com o chão na vista: o mapa de 10 m por 8 m com `regions` e `walls`, e as peças dele em
+    /// `at`, postas uma a uma.
+    fn seen_from(regions: &str, walls: &str, at: &[(i32, i32)]) -> Seat {
+        use centelha_grid::board::view::{Audience, Memory, project_with};
+        use centelha_grid::board::{Role, apply, validate};
+        let text = format!(
+            r#"{{"version":4,"nome":"m","fonte":"Centelha","licenca":"x","largura":1000,"altura":800,"regioes":[{regions}],"muros":[{walls}],"beiras":[]}}"#
+        );
+        let map = Map::from_json(&text).unwrap();
+        let mut board = Board::new(&map, centelha_grid::clock::Mode::Pgr);
+        for (k, &(x, y)) in at.iter().enumerate() {
+            let put = format!(
+                r#"{{"v":1,"tipo":"por","peca":{},"corpo":{{"pos":[{x},{y}],"raio":25,"direcao":[1,0],"de_pe":true,"lado":0,"fah":10,"alcance":100,"altura":170,"apoio":"bipede","dono":7,"passos":{{"batalha":250,"arranque":600,"corrida":900}},"chaves":null}}}}"#,
+                k + 1
+            );
+            let put = wire::intent_from_json(&put).unwrap();
+            for e in validate(&board, &map, Role::Master, &put).unwrap() {
+                apply(&mut board, &map, &e).unwrap();
+            }
+        }
+        let view = project_with(&board, &map, Audience::Players, Memory::Floor);
+        let players = board.doors().players_map(&map).0.without_floor();
+        let (text, hash) = (
+            wire::view_to_json(&view).unwrap(),
+            wire::view_hash_text(&view),
+        );
+        Seat::open(&text, &hash, &players.players_text(), Some(7), Vec::new()).unwrap()
+    }
+
+    const WALLS: &str = r#"{"de":[500,0],"ate":[500,300],"espessura":10,"tapa":true},{"de":[500,500],"ate":[500,800],"espessura":10,"tapa":true}"#;
+
+    /// Tudo o que a tela diz de ir a cada canto do mapa: a régua, a prévia e o ponto de passagem. A segunda parte conta os
+    /// caminhos que passam por chão não visto e os outros.
+    fn answers(s: &Seat) -> (Vec<String>, (usize, usize)) {
+        use crate::board::Outcome;
+        let (scene, ids) = s.scene(&[]);
+        let board = crate::board::Board::new(&scene);
+        let known = scene.known.as_ref().unwrap();
+        let (mut out, mut dark, mut plain) = (Vec::new(), 0, 0);
+        for (i, &id) in ids.iter().enumerate() {
+            for k in 0..20 * 16 {
+                let to = Point::new(k % 20 * 50 + 26, k / 20 * 50 + 26).unwrap();
+                let Some(r) = board.route_on(&scene, i, &[], to, true) else {
+                    continue;
+                };
+                let (way, takes) = crate::way::tell(&r);
+                out.push(format!("{r:?} {way} {}", board.ruler(&scene, &r)));
+                let unseen = known.misses(&r.points);
+                assert!(!(unseen && matches!(r.outcome, Outcome::Climb(_))), "{r:?}");
+                if !r.confirmable() {
+                    continue;
+                }
+                assert_eq!(unseen, r.outcome == Outcome::Unseen);
+                assert_eq!(unseen, r.cost.is_none());
+                assert!(takes && way.contains("não dá para ver") == unseen, "{way}");
+                if let Some(go) = s.go(id, &r.points) {
+                    let (text, ok) = s.tell(&go, r.cost);
+                    assert_eq!(text == act::UNSEEN_WAY, unseen, "{text}");
+                    assert!(ok || !unseen, "{text}");
+                    out.push(text);
+                    if unseen { dark += 1 } else { plain += 1 }
+                }
+            }
+        }
+        (out, (dark, plain))
+    }
+
+    /// O caminho que passa por chão não visto pode virar ordem, sem preço e sem recusa de subida; o resto, como sempre. E o que
+    /// a tela mostra e diz é igual, seja o que for que há no chão não visto: plano, fosso, torre, rampa ou barro.
+    #[test]
+    fn the_unseen_floor_never_has_a_price() {
+        // o grupo num estrado de 60 cm ou de 3 m, ou no chão; atrás do muro, o canto de cima à direita
+        for (high, base) in [(0, true), (60, true), (300, false)] {
+            let here = format!(
+                r#"{{"tipo":"piso","pontos":[[0,0],[500,0],[500,800],[0,800]],"altura":{high}}}"#
+            );
+            let corner = "[[600,0],[800,0],[800,100],[600,100]]";
+            let worlds = [
+                String::new(),
+                format!(r#",{{"tipo":"piso","pontos":{corner},"altura":-250}}"#),
+                format!(r#",{{"tipo":"piso","pontos":{corner},"altura":400}}"#),
+                format!(
+                    r#",{{"tipo":"piso","pontos":{corner},"rampa":{{"de":[600,50,0],"ate":[800,50,75]}}}}"#
+                ),
+                format!(r#",{{"tipo":"terreno-dificil","pontos":{corner}}}"#),
+            ];
+            let seats: Vec<Seat> = worlds
+                .iter()
+                .map(|w| seen_from(&format!("{here}{w}"), WALLS, &[(150, 300), (150, 500)]))
+                .collect();
+            let (first, (dark, plain)) = answers(&seats[0]);
+            assert!(plain > 20 && (dark > 5 || !base), "{high}: {dark} {plain}");
+            for s in &seats[1..] {
+                assert!(s.same_board(&seats[0]));
+                assert_eq!(s.scene(&[]), seats[0].scene(&[]));
+                assert_eq!(answers(s).0, first);
+            }
         }
     }
 

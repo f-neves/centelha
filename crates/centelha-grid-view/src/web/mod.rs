@@ -2573,6 +2573,7 @@ impl App {
             board::Outcome::OnAlly => "sobre_aliado",
             board::Outcome::NoPath => "sem_caminho",
             board::Outcome::Climb(_) => "subida_recusada",
+            board::Outcome::Unseen => "nao_visto",
             board::Outcome::Jump => "salto",
         };
         o.push('{');

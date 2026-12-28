@@ -21,7 +21,9 @@ use core::f32::consts::PI;
 
 use centelha_data::bestiary::Size;
 use centelha_grid::GridError;
-use centelha_grid::ground::{Slope as GroundSlope, Support};
+use centelha_grid::board::floor::SeenFloor;
+use centelha_grid::ground::{Plane, Slope as GroundSlope, Support};
+use centelha_grid::known::CELL_CM;
 use centelha_grid::map::{Map, RegionKind};
 
 use crate::doors::Doors;
@@ -156,6 +158,10 @@ fn m(v: i32) -> f32 {
 fn ramp_at(slope: GroundSlope, x: f32, y: f32) -> f32 {
     match slope {
         GroundSlope::Flat(z) => m(z),
+        // só no chão visto, que se desenha por `seen_regions`
+        GroundSlope::Plane(p) => {
+            (p.a as f32 * x + p.b as f32 * y + p.c as f32) / p.d as f32 / 100.0
+        }
         GroundSlope::Ramp {
             from,
             z_from,
@@ -254,10 +260,93 @@ fn faces(regions: &[Region], width: f32, height: f32) -> Vec<Wall> {
     out
 }
 
+/// O chão que o grupo viu, no desenho: os retângulos dele, e os do que falta, todos no nível 0. Eles não se cobrem, então
+/// o fosso visto aparece no fundo dele.
+fn seen_regions(floor: &SeenFloor) -> Vec<Region> {
+    let unseen = floor.unseen().into_iter().map(|s| (s, Plane::flat(0)));
+    let seen = floor.patches().into_iter().map(|(s, plane, _)| (s, plane));
+    let region = |([x0, y0, x1, y1], p): ([i32; 4], Plane)| {
+        let d = p.d as f32;
+        let h = (p.a * i64::from(x0) + p.b * i64::from(y0) + p.c) as f32 / d / 100.0;
+        let mut g = Region::flat(m(x0), m(y0), m(x1), m(y1), h);
+        if (p.a, p.b) != (0, 0) {
+            g.slope = Slope::Tilted(p.a as f32 / d, p.b as f32 / d);
+        }
+        g
+    };
+    seen.chain(unseen).map(region).collect()
+}
+
+/// As faces verticais do chão visto: entre duas células vizinhas, as duas vistas, de alturas diferentes. Ao lado do que não se
+/// viu não há face: ela diria que ali há um desnível.
+fn seen_faces(floor: &SeenFloor) -> Vec<Wall> {
+    let known = floor.known();
+    let (columns, rows) = (known.columns(), known.rows());
+    let (width, height) = known.sides();
+    let line = |k: usize, side: i32| m((k as i32 * CELL_CM).min(side));
+    let mut out: Vec<Wall> = Vec::new();
+    // `across`: a divisa entre colunas, que corre ao longo de z; senão, a entre linhas
+    let mut run = |across: bool, k: usize, n: usize| {
+        let mut last: Option<Wall> = None;
+        for at in 0..n {
+            let (one, other) = if across {
+                ((k - 1, at), (k, at))
+            } else {
+                ((at, k - 1), (at, k))
+            };
+            let ends = if across {
+                let x = line(k, width);
+                ((x, line(at, height)), (x, line(at + 1, height)))
+            } else {
+                let z = line(k, height);
+                ((line(at, width), z), (line(at + 1, width), z))
+            };
+            let middle = ((ends.0.0 + ends.1.0) * 50.0, (ends.0.1 + ends.1.1) * 50.0);
+            let z = |(i, j): (usize, usize)| {
+                let (p, _) = floor.cell(i, j)?;
+                let up = p.a as f32 * middle.0 + p.b as f32 * middle.1 + p.c as f32;
+                Some(up / p.d as f32 / 100.0)
+            };
+            let face = z(one).zip(z(other)).and_then(|(a, b)| {
+                let (low, high) = (a.min(b), a.max(b));
+                (high - low > 0.01).then_some(Wall {
+                    a: ends.0,
+                    b: ends.1,
+                    base: low,
+                    height: high - low,
+                    thickness: 0.02,
+                    hides: false,
+                    heights_cm: None,
+                })
+            });
+            match (last.as_mut(), face) {
+                (Some(l), Some(f)) if (l.base, l.height) == (f.base, f.height) => l.b = f.b,
+                _ => {
+                    out.extend(last.take());
+                    last = face;
+                }
+            }
+        }
+        out.extend(last);
+    };
+    for k in 1..columns {
+        run(true, k, rows);
+    }
+    for k in 1..rows {
+        run(false, k, columns);
+    }
+    out
+}
+
 /// A cena do mapa conferido.
 pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
+    from_seen(map, None, arts)
+}
+
+/// A cena do mapa montado com o chão que o grupo viu ([`Map::with_floor`]). Sem ele, a do mapa inteiro.
+pub fn from_seen(map: &Map, floor: Option<&SeenFloor>, arts: &[Art]) -> Scene {
     let (width, height) = (m(map.width()), m(map.height()));
-    let regions = regions(map);
+    let regions = floor.map_or_else(|| regions(map), seen_regions);
     let ground = map.ground();
     let difficult = map
         .regions()
@@ -305,7 +394,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         .map(|e| ((m(e.a().x()), m(e.a().y())), (m(e.b().x()), m(e.b().y()))))
         .collect::<Vec<_>>();
     // as faces entre níveis, e a beira do mapa como um friso baixo no chão, para ver onde barra
-    let mut sides = faces(&regions, width, height);
+    let mut sides = floor.map_or_else(|| faces(&regions, width, height), seen_faces);
     sides.extend(ledges.iter().map(|&(a, b)| Wall {
         a,
         b,
@@ -367,6 +456,7 @@ pub fn from_map(map: &Map, arts: &[Art]) -> Scene {
         lit: None,
         told: Vec::new(),
         ground: Some(ground),
+        known: floor.map(|f| f.known().clone()),
         doors: Some(Doors::new(map)),
     };
     // o pé de cada peça pelo chão do motor

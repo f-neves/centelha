@@ -34,19 +34,29 @@ pub fn texels(scene: &Scene, fog: &[u8]) -> Vec<u8> {
         .iter()
         .map(|p| p.iter().filter_map(|&q| crate::board::point(q)).collect())
         .collect();
-    let (w, _) = size(scene);
+    let (w, h) = size(scene);
     let step = 100.0 / CELLS_PER_M;
-    let mut out = Vec::new();
-    for (k, &fog) in fog.iter().enumerate() {
-        let (i, j) = (k % w, k / w);
-        let c = (
-            libm::roundf((i as f32 + 0.5) * step) as i32,
-            libm::roundf((j as f32 + 0.5) * step) as i32,
-        );
-        let hard = crate::board::point(c)
-            .is_some_and(|p| polys.iter().any(|poly| point_in_polygon(p, poly)));
-        out.push(fog);
-        out.push(if hard { 255 } else { 0 });
+    let mut out: Vec<u8> = fog.iter().flat_map(|&f| [f, 0]).collect();
+    // só as células da caixa de cada polígono: o chão visto pode trazer centenas deles
+    for poly in &polys {
+        let cells = |of: fn(&centelha_grid::Point) -> i32, n: usize| {
+            let cell = |cm: i32| usize::try_from(cm.max(0) / CELL_CM).unwrap_or(0);
+            let (low, high) = (poly.iter().map(of).min(), poly.iter().map(of).max());
+            cell(low.unwrap_or(0))..(cell(high.unwrap_or(-1)) + 1).min(n)
+        };
+        for j in cells(|p| p.y(), h) {
+            for i in cells(|p| p.x(), w) {
+                let c = (
+                    libm::roundf((i as f32 + 0.5) * step) as i32,
+                    libm::roundf((j as f32 + 0.5) * step) as i32,
+                );
+                if crate::board::point(c).is_some_and(|p| point_in_polygon(p, poly))
+                    && let Some(b) = out.get_mut((j * w + i) * 2 + 1)
+                {
+                    *b = 255;
+                }
+            }
+        }
     }
     out
 }

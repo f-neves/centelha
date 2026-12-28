@@ -100,6 +100,8 @@ pub(crate) struct Renderer {
     parallel: bool,
     ubo: WebGlBuffer,
     floor: Mesh,
+    /// A névoa é a do chão que o grupo viu: só o chão escurece.
+    seen_floor: bool,
     walls: Mesh,
     cards: Mesh,
     outline: Mesh,
@@ -350,6 +352,7 @@ impl Renderer {
             parallel,
             ubo,
             floor,
+            seen_floor: scene.known.is_some(),
             walls,
             cards,
             outline,
@@ -500,6 +503,15 @@ impl Renderer {
         // o alinhamento volta a 4 mesmo quando a subida falha
         gl.pixel_storei(G::UNPACK_ALIGNMENT, 4);
         res
+    }
+
+    /// Reescreve o chão (o grupo viu mais dele).
+    pub(crate) fn set_floor(&mut self, scene: &Scene) {
+        let (bytes, count) = mesh::floor(scene);
+        let gl = self.gl.c();
+        gl.bind_buffer(G::ARRAY_BUFFER, Some(&self.floor.buf));
+        gl.buffer_data_with_u8_array(G::ARRAY_BUFFER, &bytes.0, G::STATIC_DRAW);
+        self.floor.count = count;
     }
 
     /// Reescreve os muros (uma porta abriu ou fechou, ou o modo da tela mudou: G015).
@@ -712,7 +724,7 @@ impl Renderer {
         ubo.f(1.0 / self.map_m.0)
             .f(1.0 / self.map_m.1)
             .f(if self.map_ready { 1.0 } else { 0.0 })
-            .f(0.0);
+            .f(if self.seen_floor { 1.0 } else { 0.0 });
         ubo.f(FRAME).f(crate::scene::RING).f(0.0).f(0.0);
         g.c().bind_buffer(G::UNIFORM_BUFFER, Some(&self.ubo));
         g.c()

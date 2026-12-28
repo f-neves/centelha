@@ -144,7 +144,7 @@ impl KnownFloor {
     }
 
     /// Os lados do mapa, em cm.
-    pub(crate) fn sides(&self) -> (i32, i32) {
+    pub fn sides(&self) -> (i32, i32) {
         (self.width, self.height)
     }
 
@@ -187,6 +187,36 @@ impl KnownFloor {
     /// Não sobrou célula para a passada seguinte.
     pub fn is_settled(&self) -> bool {
         self.left == 0
+    }
+
+    /// O caminho por `points` passa por chão que o grupo ainda não viu.
+    pub fn misses(&self, points: &[Point]) -> bool {
+        points.windows(2).any(|w| {
+            let [a, b] = w else { return false };
+            let (dx, dy) = (
+                i64::from(b.x()) - i64::from(a.x()),
+                i64::from(b.y()) - i64::from(a.y()),
+            );
+            // de meia em meia célula
+            let steps = (dx.abs().max(dy.abs()) / 12).max(1);
+            (0..=steps).any(|k| {
+                let on = |from: i32, d: i64| {
+                    i32::try_from(i64::from(from) + d * k / steps).unwrap_or(from)
+                };
+                Point::new(on(a.x(), dx), on(a.y(), dy)).is_ok_and(|p| !self.has_point(p))
+            })
+        })
+    }
+
+    /// Se o grupo já viu a célula do ponto.
+    pub fn has_point(&self, at: Point) -> bool {
+        let cell = |cm: i32| usize::try_from(cm / CELL_CM).unwrap_or(usize::MAX);
+        // o ponto na beira de fora do mapa é da última célula
+        let (i, j) = (cell(at.x()), cell(at.y()));
+        self.has(
+            i.min(self.columns().saturating_sub(1)),
+            j.min(self.rows().saturating_sub(1)),
+        )
     }
 
     /// O ponto da célula que o olho confere.

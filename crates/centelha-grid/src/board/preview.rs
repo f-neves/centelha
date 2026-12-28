@@ -125,7 +125,12 @@ pub fn window_ahead(
 ) -> Result<Landing, Refusal> {
     let board = board_of(view, players);
     let far = landing_point(&board, players, who, wall)?;
-    if sees_floor(&board, players, Audience::Players, far) {
+    // com o chão na vista, o que o grupo já viu dele; sem ela, o que ele vê agora
+    let known = match &view.floor {
+        Some(floor) => floor.known().has_point(far),
+        None => sees_floor(&board, players, Audience::Players, far),
+    };
+    if known {
         super::window_ahead(&board, players, who, wall)
     } else {
         Ok(Landing::Unseen)

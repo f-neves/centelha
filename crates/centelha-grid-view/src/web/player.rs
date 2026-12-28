@@ -445,7 +445,7 @@ impl Player {
             })
             .collect();
         let walls = self.seat.walls_differ(&draw.seat);
-        if self.seat.map() != draw.seat.map() {
+        if self.seat.renumbered(&draw.seat) {
             // os números dos muros mudaram: o que estava sob o ponteiro era o de antes
             self.stage.wall = None;
         }

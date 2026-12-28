@@ -138,7 +138,7 @@ impl Keeper {
     pub fn new(seat: Seat, at: Ask) -> Self {
         Self {
             view: seat.view.clone(),
-            map: seat.map.clone(),
+            map: seat.sent.clone(),
             seat,
             next_map: None,
             at,
@@ -368,7 +368,7 @@ impl Keeper {
         if self.torn() {
             return Need::Ask;
         }
-        if self.seat.view != self.view || self.seat.map != self.map {
+        if self.seat.view != self.view || self.seat.sent != self.map {
             self.seat.see(self.view.clone(), self.map.clone());
             self.changed = true;
         }

@@ -36,13 +36,15 @@ pub const WALLS: usize = 200;
 pub const FIRST: (f32, f32) = (11.7, 6.9);
 
 /// Para onde o chão sobe numa rampa.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Slope {
     Flat,
     /// Sobe de `h0` em `x0` até `h1` em `x1`.
     AlongX,
     /// Sobe de `h0` em `z0` até `h1` em `z1`.
     AlongZ,
+    /// Sobe por metro, em x e em z, a partir de `h0` no canto `x0`, `z0`: o pedaço de rampa que o grupo viu.
+    Tilted(f32, f32),
 }
 
 /// Um pedaço de chão retangular: plano numa altura, ou rampa.
@@ -80,6 +82,7 @@ impl Region {
             Slope::Flat => (0.0, 0.0),
             Slope::AlongX => ((self.h1 - self.h0) / (self.x1 - self.x0), 0.0),
             Slope::AlongZ => (0.0, (self.h1 - self.h0) / (self.z1 - self.z0)),
+            Slope::Tilted(x, z) => (x, z),
         }
     }
 
@@ -251,6 +254,9 @@ pub struct Scene {
     /// O chão do motor (CB10), quando a cena vem de um mapa com altura. Sem ele (a cena de carga), o chão do
     /// motor é plano, e a altura das regiões é só desenho.
     pub ground: Option<Ground>,
+    /// Se o grupo já viu cada célula de 25 cm ([`crate::fog::size`]); sem a lista, tudo se mostra. O chão não visto é
+    /// igual em todo lugar: escuro, no nível 0.
+    pub known: Option<centelha_grid::known::KnownFloor>,
     /// As portas e as janelas do mapa (G015), com o estado de agora e o modo da tela. Sem elas (a cena de
     /// carga), todo muro barra e o `hides` de cada um diz se tapa.
     pub doors: Option<Doors>,
@@ -260,6 +266,19 @@ pub struct Scene {
 const NEAR_DOOR_M: f32 = 0.4;
 
 impl Scene {
+    /// A névoa do combate, um byte por célula: escuro onde o grupo nunca viu o chão, claro no resto.
+    pub fn fog(&self) -> Vec<u8> {
+        let (w, h) = crate::fog::size(self);
+        match &self.known {
+            Some(known) => {
+                let cells = (0..h).flat_map(|j| (0..w).map(move |i| (i, j)));
+                let byte = |(i, j)| if known.has(i, j) { 255 } else { 0 };
+                cells.map(byte).collect()
+            }
+            None => vec![255; w * h],
+        }
+    }
+
     /// O muro `i` da cena como o desenho e o clique o veem: a porta aberta é a folha girada na dobradiça (a ponta
     /// `a`), do comprimento do vão, para o lado de `-normal`; o resto é o próprio muro.
     pub fn drawn_wall(&self, i: usize) -> Option<Wall> {
@@ -622,7 +641,8 @@ pub fn ledges(regions: &[Region]) -> Vec<Ledge> {
                 out.push(((m.x0, m.z0), (m.x0, m.z1)));
                 out.push(((m.x1, m.z0), (m.x1, m.z1)));
             }
-            Slope::Flat => {}
+            // só no chão visto, que não passa por aqui
+            Slope::Flat | Slope::Tilted(..) => {}
         }
     }
     out
@@ -773,6 +793,7 @@ pub fn fixed(count: usize, arts: &[Art]) -> Scene {
         lit: None,
         told: Vec::new(),
         ground: None,
+        known: None,
         doors: None,
     }
 }
@@ -797,6 +818,7 @@ pub fn single_card(art: &Art) -> Scene {
         lit: None,
         told: Vec::new(),
         ground: None,
+        known: None,
         doors: None,
     }
 }

@@ -1,6 +1,7 @@
 //! Agir (tarefa 145, fatia 4): os gestos do jogador em intenções, com os números da vista, e a prévia do motor para cada
 //! um. A prévia só sabe o que o grupo vê: o servidor pode parar a peça antes, e a tela diz só que ela parou, nunca por quê.
 
+use centelha_grid::board::floor::SeenFloor;
 use centelha_grid::board::preview::preview;
 use centelha_grid::board::{EventKind, Intent, Refusal, Role};
 use centelha_grid::door::DoorAction;
@@ -12,6 +13,10 @@ use super::Seat;
 use crate::combat::{self, capital, meters};
 use crate::menu::{name_opening, opening_noun};
 use crate::orders::{Aim, aim};
+
+/// O que se diz do caminho que passa por chão não visto: nem o preço nem a recusa, que contariam a altura de lá.
+pub(super) const UNSEEN_WAY: &str =
+    "Não dá para ver todo o chão do caminho: a peça vai até onde der";
 
 impl Seat {
     /// A peça é de quem olha e está na luta: só aí valem as ordens com alvo.
@@ -60,7 +65,9 @@ impl Seat {
     /// A prévia do gesto, em texto, e se ele passa. `cost` é o custo do caminho até o ponteiro, em milésimos de
     /// centímetro.
     pub fn tell(&self, intent: &Intent, cost: Option<u64>) -> (String, bool) {
+        let dark = self.crosses_unseen(intent);
         let events = match self.preview(intent) {
+            Ok(_) | Err(Refusal::Climb(_)) if dark => return (UNSEEN_WAY.to_owned(), true),
             Ok(e) => e,
             Err(why) => return (capital(&self.refused(intent, &why)), false),
         };
@@ -100,6 +107,24 @@ impl Seat {
             _ => String::new(),
         };
         (text, true)
+    }
+
+    /// O caminho do gesto passa por chão que o grupo ainda não viu: a altura dali não está na conta.
+    pub(super) fn crosses_unseen(&self, intent: &Intent) -> bool {
+        let Some(known) = self.view.floor.as_ref().map(SeenFloor::known) else {
+            return false;
+        };
+        let (piece, path) = match intent {
+            Intent::Move { piece, route, .. } => (piece, route),
+            Intent::Order {
+                piece,
+                order: Order::GoAlong { path, .. } | Order::Use { path, .. },
+            } => (piece, path),
+            _ => return false,
+        };
+        let from = self.piece(*piece).map(|p| p.pos);
+        let points: Vec<Point> = from.into_iter().chain(path.iter().copied()).collect();
+        known.misses(&points)
     }
 
     /// A recusa, com o Tick em que a peça entra na luta, se é por isso.

@@ -215,9 +215,25 @@ impl SeenFloor {
         Some((*plane, v % 2 == 1))
     }
 
-    /// O chão visto em retângulos `[x0, y0, x1, y1]`, em cm, cada um com o plano dele e se o terreno é difícil: de linha em
-    /// linha, o trecho igual que se repete nas linhas de baixo é um só.
+    /// O chão visto em retângulos `[x0, y0, x1, y1]`, em cm, cada um com o plano dele e se o terreno é difícil.
     pub fn patches(&self) -> Vec<([i32; 4], Plane, bool)> {
+        let patch = |(sides, v): ([i32; 4], u32)| {
+            let v = v.checked_sub(1)?;
+            let plane = *self.planes.get(usize::try_from(v / 2).ok()?)?;
+            Some((sides, plane, v % 2 == 1))
+        };
+        self.blocks().into_iter().filter_map(patch).collect()
+    }
+
+    /// O que falta ver, nos mesmos retângulos.
+    pub fn unseen(&self) -> Vec<[i32; 4]> {
+        let blocks = self.blocks().into_iter();
+        blocks.filter(|b| b.1 == 0).map(|b| b.0).collect()
+    }
+
+    /// O mapa inteiro em retângulos de células iguais, com o que há nelas: o trecho de uma linha que se repete nas linhas de
+    /// baixo é um só.
+    fn blocks(&self) -> Vec<([i32; 4], u32)> {
         let (columns, rows) = (self.known.columns(), self.known.rows());
         let (width, height) = self.known.sides();
         let cm = |cells: usize, side: i32| {
@@ -234,7 +250,7 @@ impl SeenFloor {
             for run in line.unwrap_or_default().chunk_by(|a, b| a == b) {
                 let (from, to) = (i, i + run.len());
                 i = to;
-                let Some(v) = run.first().and_then(|v| v.checked_sub(1)) else {
+                let Some(&v) = run.first() else {
                     continue;
                 };
                 let above = open.binary_search_by_key(&from, |(s, _)| s[0]);
@@ -253,12 +269,10 @@ impl SeenFloor {
         }
         done.extend(open);
         done.sort_unstable_by_key(|(s, _)| (s[1], s[0]));
-        let patch = |([i0, j0, i1, j1], v): ([usize; 4], u32)| {
-            let plane = *self.planes.get(usize::try_from(v / 2).ok()?)?;
-            let sides = [cm(i0, width), cm(j0, height), cm(i1, width), cm(j1, height)];
-            Some((sides, plane, v % 2 == 1))
+        let sides = |[i0, j0, i1, j1]: [usize; 4]| {
+            [cm(i0, width), cm(j0, height), cm(i1, width), cm(j1, height)]
         };
-        done.into_iter().filter_map(patch).collect()
+        done.into_iter().map(|(s, v)| (sides(s), v)).collect()
     }
 
     /// Os pedaços vistos das beiras (x e y de cada ponta).
