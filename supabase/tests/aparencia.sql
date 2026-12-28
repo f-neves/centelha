@@ -134,11 +134,18 @@ select t.erro($$insert into public.grid_aparencia (combate_id, peca, numero_joga
   values ('dddddddd-2222-0000-0000-000000000001', -1, 11, 'oculto', null, 'oculta', null)$$, '23514');  -- peça negativa
 select t.erro($$insert into public.grid_aparencia (combate_id, peca, numero_jogadores, nome_modo, nome_texto, arte_modo, arte_ref)
   values ('dddddddd-2222-0000-0000-000000000001', 1, 4294967296, 'oculto', null, 'oculta', null)$$, '23514'); -- passa do u32
+-- A da galeria entrega o nome do mesmo jeito, e a miniatura também.
+select t.erro(format($$insert into public.grid_aparencia (combate_id, peca, numero_jogadores, nome_modo, nome_texto, arte_modo, arte_ref)
+  values ('dddddddd-2222-0000-0000-000000000001', 1, 11, %L, %L, 'bestiario', %L)$$, n.modo, n.texto, r.ref), '23514')
+  from (values ('oculto', null), ('proprio', 'Sombra')) n(modo, texto),
+       (values ('bestiario-galeria/aboleth_01.webp'), ('bestiario-galeria/aboleth_01_mini.webp')) r(ref);
 select t.ok((select count(*) from public.grid_aparencia) = 0, 'nenhuma escolha torta entrou');
 -- Uma nome com 80 letras e acento passa; o bestiário com o nome do bestiário passa.
 insert into public.grid_aparencia (combate_id, peca, numero_jogadores, nome_modo, nome_texto, arte_modo, arte_ref)
   values (:c1, 1, 11, 'proprio', repeat('é', 80), 'oculta', null),
-         (:c1, 2, 12, 'bestiario', 'Aboleth', 'bestiario', 'bestiario/aboleth_criatura.webp');
+         (:c1, 2, 12, 'bestiario', 'Aboleth', 'bestiario', 'bestiario/aboleth_criatura.webp'),
+         (:c1, 3, 13, 'bestiario', 'Aboleth', 'bestiario', 'bestiario-galeria/aboleth_01.webp'),
+         (:c1, 4, 14, 'bestiario', 'Aboleth', 'bestiario', 'bestiario-galeria/aboleth_01_mini.webp');
 select t.erro($$insert into public.grid_aparencia (combate_id, peca, numero_jogadores, nome_modo, nome_texto, arte_modo, arte_ref)
   values ('dddddddd-2222-0000-0000-000000000001', 3, 11, 'proprio', 'outra com o mesmo número', 'oculta', null)$$, '23505'); -- o número da audiência é de uma peça só
 delete from public.grid_aparencia;

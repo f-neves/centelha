@@ -43,11 +43,11 @@ use crate::clock::{
     Action, ActionKind, ClockEvent, ClockRefusal, DeclareKey, Entry, Mode, MoveRefusal, OffBeat,
     Pace, PieceClock, Running,
 };
-use crate::door::{DoorAction, DoorRefusal, DoorUse};
+use crate::door::{Condition, DoorAction, DoorRefusal, DoorUse, Hurt, Wear};
 use crate::geometry::{Dir, Point};
 use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
-use crate::map::{DoorState, MAX_OPENINGS, Map};
+use crate::map::{DoorMake, DoorState, MAX_OPENINGS, Map, Material, Toughness};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
 
@@ -149,6 +149,7 @@ impl From<JsonError> for WireError {
 
 const SUPPORTS: [&str; 3] = ["bipede", "quadrupede", "outro"];
 const DOOR_STATES: [&str; 2] = ["aberta", "fechada"];
+const DOOR_WEAR: [&str; 2] = ["danificada", "quebrada"];
 const DOOR_ACTIONS: [&str; 4] = ["abrir", "fechar", "revelar", "passar"];
 const ACTION_KINDS: [&str; 5] = ["ataque", "corrida", "salto", "porta", "outra"];
 /// O que uma peça faz com a porta na luta, na ordem do [`DoorUse`].
@@ -489,6 +490,53 @@ fn write_order(o: &mut Out, order: &Order) {
     o.close();
 }
 
+/// O feitio da porta. A Absorção e a Vida próprias são `null` na que tem as do material.
+fn write_make(o: &mut Out, make: DoorMake) {
+    o.open().key("material").word(make.material.word());
+    o.key("propria");
+    match make.own {
+        None => {
+            o.null();
+        }
+        Some(t) => {
+            o.open().key("absorcao").int(i64::from(t.absorption));
+            o.key("vida").int(i64::from(t.life)).close();
+        }
+    }
+    o.key("trancada").flag(make.locked);
+    o.key("chave").flag(make.key).close();
+}
+
+fn read_make(v: &Json) -> Result<DoorMake, WireError> {
+    let f = Fields::of(
+        v,
+        "feitio",
+        &["material", "propria", "trancada", "chave"],
+        &[],
+    )?;
+    let own = match f.get("propria")? {
+        Json::Null => None,
+        v => {
+            let g = Fields::of(v, "propria", &["absorcao", "vida"], &[])?;
+            let own = Toughness {
+                absorption: g.u32("absorcao")?,
+                life: g.u32("vida")?,
+            };
+            if !own.is_valid() {
+                return Err(WireError::OutOfRange("propria"));
+            }
+            Some(own)
+        }
+    };
+    let material = Material::from_index(f.word("material", &Material::WORDS)?);
+    Ok(DoorMake {
+        material: material.ok_or(WireError::BadValue("material"))?,
+        own,
+        locked: f.flag("trancada")?,
+        key: f.flag("chave")?,
+    })
+}
+
 /// O nome do evento no formato.
 pub fn event_name(kind: &EventKind) -> &'static str {
     match kind {
@@ -499,6 +547,7 @@ pub fn event_name(kind: &EventKind) -> &'static str {
         EventKind::Faced { .. } => "virada",
         EventKind::Clock(_) => "relogio",
         EventKind::Door { .. } => "porta",
+        EventKind::DoorAdjusted { .. } => "porta_ajustada",
         EventKind::Entered { .. } => "entrada",
         EventKind::Ordered { .. } => "ordem",
         EventKind::TickClosed { .. } => "tick",
@@ -667,6 +716,30 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             };
             o.key("muro").index(*wall).key("estado").word(state);
             o.key("revelou").flag(*revealed);
+        }
+        EventKind::DoorAdjusted {
+            wall,
+            state,
+            revealed,
+            now,
+        } => {
+            let state = match state {
+                DoorState::Open => DOOR_STATES[0],
+                DoorState::Closed => DOOR_STATES[1],
+            };
+            o.key("muro").index(*wall).key("estado").word(state);
+            o.key("revelou").flag(*revealed).key("feitio");
+            write_make(o, now.make);
+            o.key("ferida");
+            match now.hurt {
+                None => {
+                    o.null();
+                }
+                Some(h) => {
+                    o.open().key("resta").int(i64::from(h.left));
+                    o.key("inteira").int(i64::from(h.max)).close();
+                }
+            }
         }
         EventKind::Entered { entries } => {
             o.key("entradas").list();
@@ -900,6 +973,7 @@ pub fn intent_name(i: &Intent) -> &'static str {
         Intent::NoTarget { .. } => "sem_alvo",
         Intent::Fall { .. } => "queda",
         Intent::Door { .. } => "porta",
+        Intent::AdjustDoor { .. } => "ajustar_porta",
         Intent::Initiative { .. } => "iniciativa",
         Intent::Order { .. } => "ordem",
         Intent::CloseTick => "fechar_tick",
@@ -1004,6 +1078,15 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
                 DoorAction::Pass => DOOR_ACTIONS[3],
             };
             o.key("muro").index(*wall).key("acao").word(action);
+        }
+        Intent::AdjustDoor { wall, make, left } => {
+            o.key("muro").index(*wall).key("feitio");
+            write_make(&mut o, *make);
+            o.key("resta");
+            match left {
+                None => o.null(),
+                Some(n) => o.int(i64::from(*n)),
+            };
         }
         Intent::Initiative { rolls } => {
             o.key("rolagens").list();
@@ -1212,7 +1295,8 @@ fn peek<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
 fn name_version(name: &str) -> u8 {
     match name {
         "escondida" | "mostrada" | "aliado" | "sem_aliado" | "esbarrou" | "esbarroes_omitidos"
-        | "esconder" | "mostrar" | "por_escondida" | "aliar" | "desaliar" => 2,
+        | "porta_ajustada" | "ajustar_porta" | "esconder" | "mostrar" | "por_escondida"
+        | "aliar" | "desaliar" => 2,
         _ => EVENT_VERSION,
     }
 }
@@ -1397,7 +1481,7 @@ fn read_order(v: &Json) -> Result<Order, WireError> {
     })
 }
 
-const EVENT_NAMES: [&str; 20] = [
+const EVENT_NAMES: [&str; 21] = [
     "colocada",
     "retirada",
     "movida",
@@ -1405,6 +1489,7 @@ const EVENT_NAMES: [&str; 20] = [
     "virada",
     "relogio",
     "porta",
+    "porta_ajustada",
     "entrada",
     "ordem",
     "tick",
@@ -1501,6 +1586,7 @@ fn kind_from(
         "reposicionada" => &["peca", "destino"],
         "virada" => &["peca", "direcao"],
         "porta" => &["muro", "estado", "revelou"],
+        "porta_ajustada" => &["muro", "estado", "revelou", "feitio", "ferida"],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
         "tick" if with_positions => &[
@@ -1554,6 +1640,28 @@ fn kind_from(
                     DoorState::Closed
                 },
                 revealed: f.flag("revelou")?,
+            },
+            "porta_ajustada" => EventKind::DoorAdjusted {
+                wall: wall(&f)?,
+                state: if f.word("estado", &DOOR_STATES)? == 0 {
+                    DoorState::Open
+                } else {
+                    DoorState::Closed
+                },
+                revealed: f.flag("revelou")?,
+                now: Condition {
+                    make: read_make(f.get("feitio")?)?,
+                    hurt: match f.get("ferida")? {
+                        Json::Null => None,
+                        v => {
+                            let g = Fields::of(v, "ferida", &["resta", "inteira"], &[])?;
+                            Some(Hurt {
+                                left: g.u32("resta")?,
+                                max: g.u32("inteira")?,
+                            })
+                        }
+                    },
+                },
             },
             "entrada" => {
                 let mut entries = Vec::new();
@@ -1937,7 +2045,7 @@ pub fn log_from_json(text: &str) -> Result<Vec<Event>, WireError> {
     Ok(out)
 }
 
-const INTENT_NAMES: [&str; 27] = [
+const INTENT_NAMES: [&str; 28] = [
     "por",
     "tirar",
     "mover",
@@ -1952,6 +2060,7 @@ const INTENT_NAMES: [&str; 27] = [
     "sem_alvo",
     "queda",
     "porta",
+    "ajustar_porta",
     "iniciativa",
     "ordem",
     "fechar_tick",
@@ -1983,6 +2092,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "andar_fora_de_hora" => &["peca", "rota", "visto", "area"],
         "queda" => &["peca", "recuperacao"],
         "porta" => &["peca", "muro", "acao"],
+        "ajustar_porta" => &["muro", "feitio", "resta"],
         "iniciativa" => &["rolagens"],
         "ordem" => &["peca", "ordem"],
         "fechar_tick" => &[],
@@ -2055,6 +2165,11 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
                 2 => DoorAction::Reveal,
                 _ => DoorAction::Pass,
             },
+        },
+        "ajustar_porta" => Intent::AdjustDoor {
+            wall: wall(&f)?,
+            make: read_make(f.get("feitio")?)?,
+            left: read_opt_u32(&f, "resta")?,
         },
         "iniciativa" => {
             let mut rolls = Vec::new();
@@ -2326,6 +2441,15 @@ fn write_doors(o: &mut Out, doors: &[KnownDoor]) {
             DoorState::Open => DOOR_STATES[0],
             DoorState::Closed => DOOR_STATES[1],
         });
+        match d.wear {
+            Wear::Whole => {}
+            Wear::Damaged => {
+                o.key("dano").word(DOOR_WEAR[0]);
+            }
+            Wear::Broken => {
+                o.key("dano").word(DOOR_WEAR[1]);
+            }
+        }
         o.close();
     }
     o.end();
@@ -2335,18 +2459,31 @@ fn write_doors(o: &mut Out, doors: &[KnownDoor]) {
 fn read_doors(list: &[Json]) -> Result<Vec<KnownDoor>, WireError> {
     let mut doors = Vec::new();
     for d in list {
-        let g = Fields::of(d, "porta", &["muro", "pontas", "estado"], &[])?;
+        let worn: &[&str] = if peek(d, "dano").is_some() {
+            &["dano"]
+        } else {
+            &[]
+        };
+        let g = Fields::of(d, "porta", &["muro", "pontas", "estado"], worn)?;
         let ends = match g.points("pontas")?.as_slice() {
             &[a, b] => (a, b),
             _ => return Err(WireError::BadValue("pontas")),
         };
+        let state = match g.word("estado", &DOOR_STATES)? {
+            0 => DoorState::Open,
+            _ => DoorState::Closed,
+        };
+        let wear = match worn {
+            [] => Wear::Whole,
+            _ if g.word("dano", &DOOR_WEAR)? == 0 => Wear::Damaged,
+            _ if state == DoorState::Closed => return Err(WireError::BadValue("dano")),
+            _ => Wear::Broken,
+        };
         doors.push(KnownDoor {
             wall: wall(&g)?,
             ends,
-            state: match g.word("estado", &DOOR_STATES)? {
-                0 => DoorState::Open,
-                _ => DoorState::Closed,
-            },
+            state,
+            wear,
         });
     }
     if !increasing(doors.iter().map(|d| d.wall)) {
@@ -2820,6 +2957,11 @@ fn door_code(r: DoorRefusal) -> &'static str {
         DoorRefusal::Shut => "esta_fechada",
         DoorRefusal::TooHigh => "alta_demais",
         DoorRefusal::TooNarrow => "nao_cabe",
+        DoorRefusal::Locked => "trancada",
+        DoorRefusal::Broken => "quebrada",
+        DoorRefusal::LockNeedsShut => "so_fechada_se_tranca",
+        DoorRefusal::BadNumbers => "numeros",
+        DoorRefusal::Unchanged => "sem_mudanca",
     }
 }
 
@@ -3114,6 +3256,7 @@ fn player_asks(intent: &Intent) -> Result<(), Fail> {
         | Intent::NoTarget { .. }
         | Intent::Fall { .. }
         | Intent::Initiative { .. }
+        | Intent::AdjustDoor { .. }
         | Intent::CloseTick
         | Intent::Undo { .. }
         | Intent::Restore { .. }

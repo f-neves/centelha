@@ -3,8 +3,8 @@
 
 use centelha_grid::ground::Slope;
 use centelha_grid::map::{
-    DoorState, Map, MapError, Opener, OpeningKind, OpeningPart, Parts, RegionKind, RegionPart,
-    WallPart,
+    DoorMake, DoorState, Map, MapError, Opener, OpeningKind, OpeningPart, Parts, RegionKind,
+    RegionPart, WallPart,
 };
 use centelha_grid::path::Wall;
 use centelha_grid::{GridError, Point};
@@ -68,6 +68,7 @@ fn small() -> Parts {
                     initial: DoorState::Closed,
                     secret: false,
                     opener: Opener::Everyone,
+                    make: DoorMake::usual(OpeningKind::Door),
                 }),
             },
         ],
@@ -136,6 +137,7 @@ fn a_map_from_scratch() {
             initial: DoorState::Open,
             secret: false,
             opener: Opener::Master,
+            make: DoorMake::usual(OpeningKind::Window),
         });
     }
     assert_eq!(build(parts).hides(), &[true, false]);
@@ -196,6 +198,7 @@ fn the_refusals_are_the_reader_s() {
                 initial,
                 secret: true,
                 opener: Opener::Master,
+                make: DoorMake::usual(OpeningKind::Window),
             });
         }
         err(parts)
@@ -216,6 +219,7 @@ fn the_refusals_are_the_reader_s() {
             initial: DoorState::Closed,
             secret: true,
             opener: Opener::Master,
+            make: DoorMake::usual(OpeningKind::Door),
         });
     }
     assert_eq!(
@@ -302,9 +306,9 @@ proptest! {
         for &(ax, ay, bx, by, t, hides, kind) in &walls {
             let Ok(wl) = Wall::new(p(ax, ay), p(bx, by), t) else { continue };
             let opening = match kind {
-                0 => Some(OpeningPart { kind: OpeningKind::Door, initial: DoorState::Open, secret: false, opener: Opener::Everyone }),
-                1 => Some(OpeningPart { kind: OpeningKind::Door, initial: DoorState::Closed, secret: true, opener: Opener::Master }),
-                2 => Some(OpeningPart { kind: OpeningKind::Window, initial: DoorState::Closed, secret: false, opener: Opener::Everyone }),
+                0 => Some(OpeningPart { kind: OpeningKind::Door, initial: DoorState::Open, secret: false, opener: Opener::Everyone, make: DoorMake::usual(OpeningKind::Door) }),
+                1 => Some(OpeningPart { kind: OpeningKind::Door, initial: DoorState::Closed, secret: true, opener: Opener::Master, make: DoorMake::usual(OpeningKind::Door) }),
+                2 => Some(OpeningPart { kind: OpeningKind::Window, initial: DoorState::Closed, secret: false, opener: Opener::Everyone, make: DoorMake::usual(OpeningKind::Window) }),
                 _ => None,
             };
             parts.walls.push(WallPart { wall: wl, hides, opening });

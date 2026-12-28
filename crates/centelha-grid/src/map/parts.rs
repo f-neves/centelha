@@ -1,9 +1,9 @@
 //! O mapa montado por partes, para quem desenha (o editor): `Map::from_parts` recebe as regiões, os muros e as
 //! beiras já em inteiros e devolve o mesmo `Map` que o `mapa.json` daria. O formato fica só aqui: por dentro, as
 //! partes são escritas pelo mesmo writer do `to_json` e lidas de volta pelo `from_json`, com todas as
-//! conferências dele. O mapa sai sempre na versão 4.
+//! conferências dele. O mapa sai na versão 4, ou na 5 se alguma abertura tem feitio próprio.
 
-use super::{DoorState, Map, MapError, Opener, Opening, OpeningKind, Region, RegionKind};
+use super::{DoorMake, DoorState, Map, MapError, Opener, Opening, OpeningKind, Region, RegionKind};
 use crate::GridError;
 use crate::Point;
 use crate::ground::Slope;
@@ -25,6 +25,8 @@ pub struct OpeningPart {
     pub initial: DoorState,
     pub secret: bool,
     pub opener: Opener,
+    /// O feitio (versão 5).
+    pub make: DoorMake,
 }
 
 /// Um muro: as pontas, a espessura, a base e o topo vêm do `Wall` (`Wall::new`, `with_heights`).
@@ -52,7 +54,8 @@ pub struct Parts {
 }
 
 impl Map {
-    /// O mapa montado pelas partes, na versão 4, com as mesmas conferências do [`Map::from_json`] (e os mesmos
+    /// O mapa montado pelas partes, na versão 4 (na 5 com feitio próprio), com as mesmas conferências do
+    /// [`Map::from_json`] (e os mesmos
     /// erros). Lê de volta pelo `to_json` o mesmo mapa. A beira com espessura, base ou topo é recusada
     /// ([`MapError::EdgeField`]), porque o `mapa.json` não tem onde guardar isso nela.
     pub fn from_parts(parts: Parts) -> Result<Map, GridError> {
@@ -79,6 +82,7 @@ impl Map {
                         initial: o.initial,
                         secret: o.secret,
                         opener: o.opener,
+                        make: o.make,
                     };
                     // a abertura não escreve `tapa`: a leitura tira do tipo e do estado
                     hides.push(true);
@@ -86,8 +90,10 @@ impl Map {
                 }
             }
         }
+        // a 5 só quando alguma abertura precisa dela: o mapa de sempre sai com os mesmos bytes
+        let made = |o: &Opening| o.make != DoorMake::usual(o.kind);
         let draft = Map {
-            version: 4,
+            version: if openings.iter().any(made) { 5 } else { 4 },
             name: parts.name,
             source: parts.source,
             license: parts.license,
@@ -145,6 +151,7 @@ impl Map {
                             initial: o.initial,
                             secret: o.secret,
                             opener: o.opener,
+                            make: o.make,
                         }),
                 })
                 .collect(),

@@ -368,8 +368,8 @@ fn the_map_version_two_refuses_bad_heights() {
     let one = v2(&format!(r#"{{"tipo": "piso", {tri}, "altura": 10}}"#))
         .replace("\"version\": 2", "\"version\": 1");
     assert_eq!(err(&one), MapError::UnknownField("regiao"));
-    let five = v2("").replace("\"version\": 2", "\"version\": 5");
-    assert_eq!(err(&five), MapError::Version);
+    let six = v2("").replace("\"version\": 2", "\"version\": 6");
+    assert_eq!(err(&six), MapError::Version);
 }
 
 #[test]
