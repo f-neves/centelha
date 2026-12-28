@@ -29,6 +29,7 @@ use centelha_grid::geometry::{
     Dir, Point, Shape, Side, attack_side, length_millis, point_in_polygon,
 };
 use centelha_grid::ground::{ClimbRefusal, Ground, JumpDown, Support};
+use centelha_grid::known::KnownFloor;
 use centelha_grid::path::{Blocker, PathRefusal, Wall, check_path};
 use centelha_grid::sight::Sight;
 
@@ -56,6 +57,8 @@ pub fn point(cm: (i32, i32)) -> Option<Point> {
 /// O que o caminho até o ponteiro deu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
+    /// Passa por chão que o grupo não viu: a peça vai até onde der, e o preço não se sabe.
+    Unseen,
     /// O motor aceita, e o custo cabe no passo.
     Ok,
     /// O motor aceita, mas o custo passa do passo de teste: só um aviso na régua (a ordem vale).
@@ -208,7 +211,10 @@ pub struct Route {
 impl Route {
     /// O caminho pode virar ordem: o motor aceita. Passar do passo de teste é só aviso.
     pub fn confirmable(&self) -> bool {
-        matches!(self.outcome, Outcome::Ok | Outcome::Over | Outcome::Jump)
+        matches!(
+            self.outcome,
+            Outcome::Ok | Outcome::Over | Outcome::Jump | Outcome::Unseen
+        )
     }
 }
 
@@ -230,6 +236,8 @@ pub struct Board {
     /// O chão do motor (CB10), se a cena tem altura, e a altura do chão no centro de cada célula da busca, em cm.
     ground: Option<Ground>,
     floor: Vec<i32>,
+    /// O chão que o grupo viu, na tela de quem joga.
+    known: Option<KnownFloor>,
     /// O que cada lado vê de cada peça (`seen[lado][peça]`), da visão do motor (CB3, `vision`). Sem visão
     /// posta, tudo conta como visto.
     seen: [Vec<bool>; 2],
@@ -338,15 +346,13 @@ impl Board {
             }
         }
         let ground = scene.ground.clone().filter(|g| !g.is_flat());
-        let floor = match &ground {
-            Some(g) => (0..n)
-                .map(|k| point(center(k, cols)).map_or(0, |p| g.floor_at(p)))
-                .collect(),
-            None => Vec::new(),
-        };
+        let floor = ground
+            .as_ref()
+            .map_or_else(Vec::new, |g| g.floor_grid(CELL_CM, cols, rows));
         Self {
             ground,
             floor,
+            known: scene.known.clone(),
             walls,
             scene_walls,
             sight,
@@ -584,6 +590,9 @@ impl Board {
             // de dizer que não há caminho. Se a reta só para no degrau, na descida ou no paredão, a régua diz isso.
             None => match self.check(&[start, goal], &tokens, body) {
                 Ok(_) => vec![start, goal],
+                Err(Refusal::Climb(_)) if self.dark(&[start, goal]) => {
+                    return Some(done(vec![start, goal], None, Outcome::Unseen));
+                }
                 Err(Refusal::Climb(c)) => {
                     return Some(done(vec![start, goal], None, Outcome::Climb(c)));
                 }
@@ -591,6 +600,11 @@ impl Board {
             },
         };
         Some(self.judge(mover, points, &tokens, body))
+    }
+
+    /// O caminho passa por chão que o grupo não viu.
+    fn dark(&self, points: &[Point]) -> bool {
+        self.known.as_ref().is_some_and(|k| k.misses(points))
     }
 
     /// O que o motor diz do caminho inteiro.
@@ -602,6 +616,7 @@ impl Board {
         body: (i32, Support),
     ) -> Route {
         let (cost, outcome) = match self.check(&points, tokens, body) {
+            Ok(_) | Err(Refusal::Climb(_)) if self.dark(&points) => (None, Outcome::Unseen),
             Ok(cost) if cost.0 > u64::from(STEP_CM.unsigned_abs()) * 1000 => {
                 (Some(cost), Outcome::Over)
             }
@@ -920,6 +935,7 @@ impl Board {
             ),
             (Outcome::Refused(by), _) => format!("o caminho bate em {}", what(by)),
             (Outcome::NoRoom(by), _) => format!("não cabe aí: {}", what(by)),
+            (Outcome::Unseen, _) => "não dá para ver todo o chão do caminho".to_owned(),
             (Outcome::OnAlly, _) => "não dá para parar em cima de um aliado".to_owned(),
             (Outcome::Climb(c), _) => climb_text(c),
             (Outcome::Jump, Some(cost)) => {

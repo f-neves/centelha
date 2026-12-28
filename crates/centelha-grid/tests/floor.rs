@@ -9,6 +9,7 @@ use centelha_grid::board::view::{Audience, Memory, View, project_with};
 use centelha_grid::board::{Board, Event, Intent, Owner, Role, apply, undo, validate, wire};
 use centelha_grid::clock::Mode;
 use centelha_grid::door::DoorAction;
+use centelha_grid::geometry::{Point, point_in_polygon};
 use centelha_grid::ground::Plane;
 use centelha_grid::map::Map;
 use proptest::prelude::*;
@@ -605,6 +606,63 @@ fn the_plane_beyond_the_ends_of_the_ramp() {
     assert_eq!(g.plane_at(p(500, 50)), middle);
 }
 
+/// O mapa montado do que se viu tem, no centro de cada célula vista, a altura e o terreno do mapa do Mestre, os muros vistos de
+/// perto com as alturas deles e as mesmas beiras; na não vista, nada.
+fn check_rebuilt(t: &Table) {
+    let players = t.board.doors().players_map(&t.map).0;
+    let bare = players.without_floor();
+    let built = bare.with_floor(t.floor());
+    let (real, seen) = (players.ground(), built.ground());
+    let (hard, hard_seen) = (players.difficult(), built.difficult());
+    let known = t.floor().known();
+    for (i, j) in (0..known.rows()).flat_map(|j| (0..known.columns()).map(move |i| (i, j))) {
+        let Some(at) = known.center(i, j) else {
+            continue;
+        };
+        let inside = |list: &[Vec<Point>]| list.iter().any(|poly| point_in_polygon(at, poly));
+        if known.has(i, j) {
+            assert_eq!(seen.floor_at(at), real.floor_at(at), "{at:?}");
+            assert_eq!(seen.surface_ceil(at), real.surface_ceil(at), "{at:?}");
+            assert_eq!(inside(&hard_seen), inside(&hard), "{at:?}");
+        } else {
+            let covered = built
+                .regions()
+                .iter()
+                .any(|r| point_in_polygon(at, r.points()));
+            assert!(!covered, "{at:?}");
+        }
+    }
+    let heights = t.floor().walls();
+    for (k, (w, whole)) in built.walls().iter().zip(players.walls()).enumerate() {
+        let known = heights.iter().any(|h| h.wall == k);
+        assert_eq!(w.heights(), whole.heights().filter(|_| known), "{k}");
+    }
+    assert_eq!(built.edges().len(), t.floor().edges().len());
+    assert_eq!(built.openings(), players.openings());
+}
+
+/// As células iguais viram poucos retângulos, sem um cobrir o outro.
+#[test]
+fn the_patches_are_few_and_apart() {
+    let mut t = Table::new(map(FLAT, FLAT));
+    t.put(1, 250, 450, ME);
+    t.door(1, DoorAction::Open);
+    t.to(1, 700, 450);
+    check_rebuilt(&t);
+    let patches = t.floor().patches();
+    let area = |s: &[i32; 4]| (s[2] - s[0]) * (s[3] - s[1]);
+    let cells = i32::try_from(t.floor().known().count()).unwrap_or(0);
+    assert_eq!(
+        patches.iter().map(|(s, _, _)| area(s)).sum::<i32>(),
+        cells * 625
+    );
+    assert!(patches.len() < 80, "{}", patches.len());
+    for (k, (a, _, _)) in patches.iter().enumerate() {
+        let apart = |b: &[i32; 4]| a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
+        assert!(patches[k + 1..].iter().all(|(b, _, _)| apart(b)), "{a:?}");
+    }
+}
+
 fn hidden() -> impl Strategy<Value = Hidden> {
     (0..4u8, -900..900i32, any::<bool>()).prop_map(|(kind, z, hard)| Hidden { kind, z, hard })
 }
@@ -676,6 +734,7 @@ proptest! {
         prop_assert_eq!(&a.lots, &b.lots);
         prop_assert_eq!(&a.kept, &b.kept);
         prop_assert_eq!(a.map_text(), b.map_text());
+        check_rebuilt(&a);
     }
 
     /// O mesmo com a sala grande, enquanto a porta fica fechada e o grupo do lado dele.

@@ -13,7 +13,9 @@ layout(std140) uniform Cena {
   vec4 u_card;
 };
 uniform sampler2D u_fog;
+// no combate do jogador (u_map.w), só o chão escurece: as paredes e as portas ficam à vista
 float fogv(vec2 xz) {
+  if (u_map.w > 0.5) return 1.0;
   float n = texture(u_fog, xz * u_map.xy).r;
   float seen = smoothstep(0.20, 0.35, n);
   float now = smoothstep(0.65, 0.85, n);
@@ -50,7 +52,10 @@ void main() {
   float hard = smoothstep(0.45, 0.55, texture(u_fog, v_w.xz * u_map.xy).g);
   float stripe = step(0.5, fract((v_w.x + v_w.z) * 3.0));
   c = mix(c, c * vec3(0.78, 0.62, 0.42), hard * (0.55 + 0.25 * stripe));
-  o = vec4(c * fogv(v_w.xz), 1.0);
+  c *= fogv(v_w.xz);
+  // o chão que o grupo nunca viu: uma cor só, sem mapa, sem altura e sem barro
+  if (u_map.w > 0.5) c = mix(vec3(0.15, 0.145, 0.14), c, smoothstep(0.35, 0.65, texture(u_fog, v_w.xz * u_map.xy).r));
+  o = vec4(c, 1.0);
 }
 ";
 

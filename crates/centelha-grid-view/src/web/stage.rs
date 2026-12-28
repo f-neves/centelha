@@ -287,7 +287,7 @@ impl Stage {
         let r = match context(&canvas, cfg) {
             Some((ctx, _)) => {
                 let layers = arts.len().max(1);
-                let fog = vec![255u8; crate::fog::size(&scene).0 * crate::fog::size(&scene).1];
+                let fog = scene.fog();
                 match Renderer::new(
                     ctx.clone(),
                     &scene,
@@ -956,6 +956,12 @@ impl Stage {
         self.board = Board::new(&self.scene);
         if doors_changed && let Some(r) = self.r.as_mut() {
             r.set_walls(&self.scene);
+            if self.scene.known.is_some() {
+                r.set_floor(&self.scene);
+                if let Err(e) = r.set_fog(&self.scene, &self.scene.fog()) {
+                    show_error(self.error_el.as_ref(), &e);
+                }
+            }
         }
         if !walks.is_empty() {
             let far = walks

@@ -138,7 +138,7 @@ impl Keeper {
     pub fn new(seat: Seat, at: Ask) -> Self {
         Self {
             view: seat.view.clone(),
-            map: seat.map.clone(),
+            map: seat.sent.clone(),
             seat,
             next_map: None,
             at,
@@ -368,7 +368,7 @@ impl Keeper {
         if self.torn() {
             return Need::Ask;
         }
-        if self.seat.view != self.view || self.seat.map != self.map {
+        if self.seat.view != self.view || self.seat.sent != self.map {
             self.seat.see(self.view.clone(), self.map.clone());
             self.changed = true;
         }
@@ -428,6 +428,58 @@ mod tests {
                 map: 1,
             },
         )
+    }
+
+    /// O combate com o chão na vista: os lotes entram um a um, sem pedir o mapa nem o combate de novo, e a tela fica igual à de
+    /// quem abre agora. O mapa que chega igual não muda nada, e o que não muda o chão não refaz o desenho dele.
+    #[test]
+    fn the_floor_grows_batch_by_batch() {
+        let map = fixture("chao/mapa.json")["resposta"]["mapa"].to_string();
+        let step = |n: u32| fixture(&format!("chao/{n:02}.json"))["resposta"].clone();
+        let open = |n: u32| {
+            let r = step(n);
+            let hash = r["hash_visao"].as_str().unwrap();
+            Seat::open(&r["vista"].to_string(), hash, &map, Some(7), Vec::new()).unwrap()
+        };
+        let at = Ask {
+            batch: 0,
+            names: 0,
+            map: 1,
+        };
+        let mut k = Keeper::new(open(1), at);
+        let mut number = 0;
+        let mut before = open(1);
+        for n in 2..=6 {
+            let r = step(n);
+            if r["lote"].is_null() {
+                continue;
+            }
+            number += 1;
+            let lot = BatchText {
+                number,
+                text: r["lote"].to_string(),
+                hash: r["hash_visao"].as_str().unwrap().to_owned(),
+            };
+            assert_eq!(k.hear(news(&lot)), Need::Nothing, "{n}");
+            let draw = k.take().unwrap();
+            let fresh = open(n);
+            assert!(draw.seat.same_board(&fresh), "{n}");
+            assert!(!draw.seat.renumbered(&before), "{n}");
+            assert_eq!(draw.seat.scene(&[]).0.regions, fresh.scene(&[]).0.regions);
+            before = fresh;
+        }
+        assert!(number >= 3);
+        // o mesmo mapa, de novo
+        let again = Page {
+            map: Some(MapText {
+                version: 2,
+                since: 0,
+                text: map,
+            }),
+            ..Page::default()
+        };
+        assert_eq!(reply(&mut k, &again), Need::Nothing);
+        assert!(k.take().is_none());
     }
 
     /// A resposta ao pedido que a tela faria agora.
