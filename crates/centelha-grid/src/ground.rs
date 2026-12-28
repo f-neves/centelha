@@ -214,6 +214,9 @@ pub enum Slope {
         /// A altura no fim.
         z_to: i32,
     },
+    /// O plano, em todo o polígono: o chão que o grupo viu, montado de volta em células ([`crate::map::Map::with_floor`]).
+    /// Nenhum arquivo de mapa o traz.
+    Plane(Plane),
 }
 
 /// Um nível do chão: o polígono e a altura dentro dele.
@@ -272,6 +275,11 @@ impl GroundLevel {
     /// subida do pedaço igual a `dz·(r·v)·(q - p) / |v|²` centímetros. O pedaço não pode cruzar as retas das pontas
     /// do eixo (`axis_params`), e o meio dele diz de que lado ele está.
     fn ramp_on(&self, a: Point, b: Point, p: Param, q: Param) -> Option<(i128, i128)> {
+        if let Slope::Plane(plane) = self.slope {
+            let along = |k: i64, from: i32, to: i32| i128::from(k) * i128::from(to - from);
+            let rise = along(plane.a, a.x(), b.x()) + along(plane.b, a.y(), b.y());
+            return (rise != 0).then_some((rise, i128::from(plane.d)));
+        }
         let Slope::Ramp {
             from,
             z_from,
@@ -321,6 +329,19 @@ impl GroundLevel {
         self.slope
     }
 
+    /// Entre que alturas o nível fica, em cm: a de baixo para baixo, a de cima para cima.
+    pub fn z_range(&self) -> (i32, i32) {
+        match self.slope {
+            Slope::Flat(z) => (z, z),
+            Slope::Ramp { z_from, z_to, .. } => (z_from.min(z_to), z_from.max(z_to)),
+            // o plano tem os extremos nos vértices
+            Slope::Plane(_) => self.polygon.iter().fold((i32::MAX, i32::MIN), |z, p| {
+                let at = |up| self.z_rounded(i128::from(p.x()), i128::from(p.y()), 1, up);
+                (z.0.min(at(false)), z.1.max(at(true)))
+            }),
+        }
+    }
+
     /// A altura no ponto `(px/d, py/d)`, com `d > 0`, arredondada para baixo.
     fn z_scaled(&self, px: i128, py: i128, d: i128) -> i32 {
         self.z_rounded(px, py, d, false)
@@ -330,6 +351,15 @@ impl GroundLevel {
     fn z_rounded(&self, px: i128, py: i128, d: i128, up: bool) -> i32 {
         match self.slope {
             Slope::Flat(z) => z,
+            Slope::Plane(plane) => {
+                let (num, den) = plane.exact(px, py, d);
+                let z = if up {
+                    -(-num).div_euclid(den)
+                } else {
+                    num.div_euclid(den)
+                };
+                i32::try_from(z).unwrap_or(0)
+            }
             Slope::Ramp {
                 from,
                 z_from,
@@ -389,6 +419,12 @@ impl Plane {
         }
     }
 
+    /// A altura exata no ponto `(px/t, py/t)`, como fração, com o divisor positivo.
+    fn exact(self, px: i128, py: i128, t: i128) -> (i128, i128) {
+        let [a, b, c, d] = [self.a, self.b, self.c, self.d].map(i128::from);
+        (a * px + b * py + c * t, d.max(1) * t)
+    }
+
     /// Se os quatro números estão na forma reduzida.
     pub(crate) fn is_reduced(self) -> bool {
         self.d > 0 && gcd(gcd(self.a, self.b), gcd(self.c, self.d)) == 1
@@ -409,6 +445,7 @@ impl GroundLevel {
     fn plane(&self, p: Point) -> Plane {
         let (from, z_from, to, z_to) = match self.slope {
             Slope::Flat(z) => return Plane::flat(z),
+            Slope::Plane(plane) => return plane,
             Slope::Ramp {
                 from,
                 z_from,
@@ -535,10 +572,7 @@ impl Bounds {
             if l.polygon.is_empty() {
                 continue;
             }
-            let (zmin, zmax) = match l.slope {
-                Slope::Flat(z) => (z, z),
-                Slope::Ramp { z_from, z_to, .. } => (z_from.min(z_to), z_from.max(z_to)),
-            };
+            let (zmin, zmax) = l.z_range();
             let n = l.polygon.len();
             // a borda
             for i in 0..n {
@@ -1636,6 +1670,11 @@ impl Ground {
         let slope = level.map_or(Slope::Flat(0), |l| self.levels[l].slope);
         match slope {
             Slope::Flat(z) => (i128::from(z), 1),
+            Slope::Plane(plane) => {
+                let at =
+                    |a: i32, b: i32| i128::from(a) * t.d + (i128::from(b) - i128::from(a)) * t.n;
+                plane.exact(at(a.x(), b.x()), at(a.y(), b.y()), t.d)
+            }
             Slope::Ramp {
                 from,
                 z_from,
@@ -1782,6 +1821,15 @@ impl Ground {
             // a altura do chão no ponto, `g = gn / gd`, e o limiar `(g - ez) · t.d / t.n`, sem o `t.d` da rampa
             let (num, den) = match slope {
                 Slope::Flat(z) => ((i128::from(z) - ez) * t.d, t.n),
+                Slope::Plane(plane) => {
+                    let (px, py) = (
+                        i128::from(eye.x()) * t.d + rx * t.n,
+                        i128::from(eye.y()) * t.d + ry * t.n,
+                    );
+                    // g = gn / gd, com gd = d·t.d: o limiar é (gn - ez·gd) / (d·t.n)
+                    let (gn, gd) = plane.exact(px, py, t.d);
+                    (gn - ez * gd, i128::from(plane.d.max(1)) * t.n)
+                }
                 Slope::Ramp {
                     from,
                     z_from,

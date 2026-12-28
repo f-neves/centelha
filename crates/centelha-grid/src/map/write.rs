@@ -65,6 +65,10 @@ impl Map {
             match r.slope {
                 None => {}
                 Some(Slope::Flat(z)) => out.push_str(&format!(",\"altura\":{z}")),
+                // só no chão montado do que se viu: o texto serve para o hash, e a leitura o recusa
+                Some(Slope::Plane(p)) => {
+                    out.push_str(&format!(",\"plano\":[{},{},{},{}]", p.a, p.b, p.c, p.d));
+                }
                 Some(Slope::Ramp {
                     from,
                     z_from,

@@ -21,8 +21,10 @@
 //! sozinho, do tamanho da porta; o editor deve cortar a parede em trechos regulares, ou deixar a porta secreta
 //! entre pedaços iguais. Um lado sem vizinho compatível não impede a junção do outro lado.
 
-use super::{Map, MapError, Opening};
+use super::{Map, MapError, Opening, Region, RegionKind};
+use crate::board::floor::SeenFloor;
 use crate::geometry::Point;
+use crate::ground::Slope;
 use crate::path::Wall;
 
 /// Se `w` continua `s` a partir da ponta `end` de `s`: encosta nela, na mesma reta, e segue para o lado oposto.
@@ -255,6 +257,57 @@ impl Map {
             regions: Vec::new(),
             edges: Vec::new(),
             walls: self.walls.iter().map(full).collect(),
+            ..self.clone()
+        }
+    }
+}
+
+impl Map {
+    /// Este mapa dos jogadores, que veio sem o chão, com o chão que o grupo viu: as células vistas de volta em regiões, os
+    /// pedaços das beiras e as alturas dos muros. O que não se viu fica no 0, sem região: quem mostra ou prevê algo ali
+    /// pergunta antes ao [`SeenFloor`].
+    ///
+    /// Na divisa de dois níveis, ela corre pela borda das células, até meia célula longe da do servidor.
+    pub fn with_floor(&self, floor: &SeenFloor) -> Self {
+        let mut regions = Vec::new();
+        for (sides, plane, hard) in floor.patches() {
+            let [x0, y0, x1, y1] = sides;
+            let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)];
+            let points: Vec<Point> = corners
+                .iter()
+                .filter_map(|&(x, y)| Point::new(x, y).ok())
+                .collect();
+            let slope = match i32::try_from(plane.c) {
+                Ok(z) if (plane.a, plane.b, plane.d) == (0, 0, 1) => Slope::Flat(z),
+                _ => Slope::Plane(plane),
+            };
+            regions.push(Region {
+                kind: RegionKind::Floor,
+                points: points.clone(),
+                slope: Some(slope),
+            });
+            if hard {
+                regions.push(Region {
+                    kind: RegionKind::Difficult,
+                    points,
+                    slope: None,
+                });
+            }
+        }
+        let mut walls = self.walls.clone();
+        for h in floor.walls() {
+            if let Some(w) = walls.get_mut(h.wall) {
+                w.base = h.base.unwrap_or(i32::MIN);
+                w.top = h.top.unwrap_or(i32::MAX);
+            }
+        }
+        let edge = |&[x0, y0, x1, y1]: &[i32; 4]| {
+            Wall::new(Point::new(x0, y0).ok()?, Point::new(x1, y1).ok()?, 0).ok()
+        };
+        Self {
+            regions,
+            walls,
+            edges: floor.edges().iter().filter_map(edge).collect(),
             ..self.clone()
         }
     }

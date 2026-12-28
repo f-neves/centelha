@@ -608,3 +608,52 @@ fn the_map_caps_the_levels() {
     let over = format!("{wide},{}", tri(899));
     assert_eq!(err(&wide_map(&over)), MapError::OutOfRange);
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+    /// O plano no lugar da rampa dá a mesma resposta em tudo: a altura, a visão, o caminho, o preço e a descida. A
+    /// rampa vai de ponta a ponta do polígono, ao longo de x ou em diagonal, com um degrau do lado.
+    #[test]
+    fn the_plane_answers_like_the_ramp(
+        (z0, z1, step) in (-300_i32..300, -300_i32..300, -250_i32..250),
+        lean in 0_i32..=100,
+        route in prop::collection::vec((0_i32..=500, 0_i32..=200), 2..5),
+        (eye_z, tall) in (0_i32..=600, 5_i32..=300),
+    ) {
+        // com o eixo inclinado, a rampa segue além do polígono dos dois lados, para nunca ficar lisa dentro dele
+        let slope = Slope::Ramp {
+            from: p(0, 0),
+            z_from: z0,
+            to: p(700, 7 * lean),
+            z_to: z1,
+        };
+        let whole = |slope| {
+            let ramp = GroundLevel::new(rect(0, 0, 350, 200), slope);
+            Ground::new(vec![ramp, flat(rect(350, 0, 500, 200), step)])
+        };
+        let ramp = whole(slope);
+        let plane = whole(Slope::Plane(ramp.plane_at(p(100, 50))));
+        let points: Vec<Point> = route.iter().map(|&(x, y)| p(x, y)).collect();
+        for &at in &points {
+            prop_assert_eq!(ramp.floor_at(at), plane.floor_at(at));
+            prop_assert_eq!(ramp.surface_ceil(at), plane.surface_ceil(at));
+            prop_assert_eq!(ramp.plane_at(at), plane.plane_at(at));
+        }
+        for w in points.windows(2) {
+            let eye = ramp.surface_ceil(w[0]) + eye_z;
+            prop_assert_eq!(ramp.shade(w[0], eye, w[1]), plane.shade(w[0], eye, w[1]));
+            let z = ramp.surface_ceil(w[1]);
+            let zs = [z, z + 20, z + 40, z + 60, z + 80, z + 120, z + 170];
+            let sees = |g: &Ground| g.sees_any(w[0], eye, w[1], &zs, |_| true);
+            prop_assert_eq!(sees(&ramp), sees(&plane));
+        }
+        prop_assert_eq!(ramp.check_climb(tall, &points), plane.check_climb(tall, &points));
+        prop_assert_eq!(ramp.check_climb_jump(tall, &points), plane.check_climb_jump(tall, &points));
+        for who in [Support::Biped, Support::Quadruped] {
+            prop_assert_eq!(ramp.climb_cost(who, &points), plane.climb_cost(who, &points));
+        }
+        prop_assert_eq!(ramp.descent_gain(&points), plane.descent_gain(&points));
+        prop_assert_eq!(ramp.descent_checks(&points), plane.descent_checks(&points));
+    }
+}
