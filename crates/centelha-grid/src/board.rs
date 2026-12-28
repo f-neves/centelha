@@ -4,15 +4,19 @@
 //! versão desconhecida, se refaz pelos eventos desde o começo do combate. O instantâneo guarda o `seq` do último
 //! evento aplicado, e quem o usa confere esse `seq` com o último gravado antes de confiar nele.
 //!
-//! O formato (versão 3):
+//! O formato (versões 3 e 4):
 //! - `CGB` em ASCII e a versão num byte;
 //! - o XXH64 do `Map::to_json` do Mestre em `u64` little-endian, o único campo de largura fixa;
 //! - o `seq`, o relógio (na ordem do `Clock::write`), as portas, as peças em ordem de número, as ordens pendentes
 //!   , as peças escondidas (ADR 0018, fatia d2), cada uma com o número e a marca num byte, e os aliados (fatia d3),
-//!   cada um com o número e as intenções num byte.
+//!   cada um com o número e as intenções num byte;
+//! - só na versão 4, as portas que não estão como o mapa as fez (`Doors::encode_changed`) e a contagem dos golpes dados
+//!   nelas no Tick, por enquanto sempre 0.
 //!
-//! O escritor grava só a versão 3. A leitura aceita também a 1, que acaba nas ordens e dá o estado sem escondida e
-//! sem aliado, e a 2, que acaba nas escondidas e dá o estado sem aliado.
+//! O escritor grava a versão 4 só quando alguma porta difere do mapa, e a 3 em todo o resto: o combate sem porta mexida tem
+//! os bytes e o hash de antes, e o que volta ao mapa volta à 3. A leitura recusa a 4 sem porta nenhuma, para cada estado ter
+//! uma escrita só. Ela aceita também a 1, que acaba nas ordens e dá o estado sem escondida e sem aliado, e a 2, que acaba
+//! nas escondidas e dá o estado sem aliado.
 //!
 //! Todo número depois do cabeçalho é LEB128 na escrita mais curta, com zigue-zague nos com sinal, e cada lista
 //! leva a contagem na frente. A leitura é estrita ([`BoardError`]): não reserva memória pela contagem lida (cada
@@ -57,7 +61,10 @@ pub use crate::tick::{PATH_POINTS_MAX as TICK_PATH_POINTS_MAX, TICK_END};
 const MAGIC: &[u8; 3] = b"CGB";
 
 /// A versão do formato que o escritor grava. A leitura aceita também a 1 e a 2.
-pub const VERSION: u8 = 3;
+pub const VERSION: u8 = 4;
+
+/// A versão de quem não tem nada da parte nova da 4: os bytes são os de antes dela.
+const PLAIN_VERSION: u8 = 3;
 
 /// O teto de peças no tabuleiro e no relógio: limita a memória do instantâneo lido (com as pausas do espelho, no
 /// pior caso de um arquivo válido, uns 8 MB).
@@ -703,7 +710,7 @@ impl Board {
     /// 2 em `u8`, a contagem em `u32` e, por escondida em ordem de número, a peça em `u32` e a marca em `u8`; sem
     /// nenhuma, nada segue, e o hash é o mesmo de antes da fatia d2. Com aliado, segue o marcador 3 em `u8`, a
     /// contagem em `u32` e, por aliado em ordem de número, a peça em `u32` e as intenções em `u8`; sem nenhum, nada
-    /// segue. Só para o Mestre, a função e os testes (ADR
+    /// segue. Com porta fora de como o mapa a fez, o marcador 4 em `u8` e a lista delas (`Doors::write_changed`). Só para o Mestre, a função e os testes (ADR
     /// 0017, item 7).
     pub fn write(&self, c: &mut Canonical) {
         c.u64(self.map).u64(self.seq);
@@ -733,6 +740,10 @@ impl Board {
                 c.u32(*id).u8(u8::from(*shows_intents));
             }
         }
+        if self.doors.any_changed() {
+            c.u8(4);
+            self.doors.write_changed(c);
+        }
     }
 
     /// O XXH64 do estado ([`Board::write`]).
@@ -746,7 +757,8 @@ impl Board {
     pub fn encode(&self) -> Result<Vec<u8>, BoardError> {
         let mut w = Writer(Vec::new());
         w.0.extend_from_slice(MAGIC);
-        w.0.push(VERSION);
+        let changed = self.doors.any_changed();
+        w.0.push(if changed { VERSION } else { PLAIN_VERSION });
         w.0.extend_from_slice(&self.map.to_le_bytes());
         w.u(self.seq);
         self.clock.encode(&mut w);
@@ -768,6 +780,11 @@ impl Board {
         w.len(self.allies.len());
         for (id, shows_intents) in self.allies.iter() {
             w.u(u64::from(*id)).byte(u8::from(*shows_intents));
+        }
+        if changed {
+            self.doors.encode_changed(&mut w);
+            // os golpes que cada peça já deu em porta neste Tick, que esta versão ainda não conta
+            w.len(0);
         }
         if w.0.len() > MAX_BYTES {
             return Err(BoardError::TooBig);
@@ -798,7 +815,7 @@ impl Board {
         }
         let seq = r.u()?;
         let clock = Clock::decode(&mut r)?;
-        let doors = Doors::decode(&mut r)?;
+        let mut doors = Doors::decode(&mut r)?;
         let n = len_max(&mut r, PIECE_MIN, MAX_PIECES)?;
         let mut pieces = ById::new();
         let mut last: Option<u32> = None;
@@ -831,6 +848,13 @@ impl Board {
         } else {
             ById::new()
         };
+        if version >= 4 {
+            doors.decode_changed(&mut r)?;
+            // a lista dos golpes do Tick só pode vir vazia nesta versão do motor
+            if r.u()? != 0 {
+                return Err(BoardError::Invalid);
+            }
+        }
         if r.at != bytes.len() {
             return Err(BoardError::Trailing);
         }

@@ -17,7 +17,7 @@ use centelha_grid::board::{
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, Pace, PieceClock,
 };
-use centelha_grid::door::DoorAction;
+use centelha_grid::door::{DoorAction, Wear};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
@@ -1265,6 +1265,7 @@ fn the_batch_json() {
                 wall: 1,
                 ends: (p(500, 400), p(500, 500)),
                 state: DoorState::Open,
+                wear: Wear::Whole,
             }]),
         ],
         narration: Vec::new(),
@@ -1497,6 +1498,7 @@ fn arb_view() -> impl Strategy<Value = View> {
                         } else {
                             DoorState::Closed
                         },
+                        wear: Wear::Whole,
                     });
                 }
             }

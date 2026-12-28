@@ -43,6 +43,7 @@ use std::collections::BTreeSet;
 use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
 use super::{Board, Owner, Piece, intent::viewer, write_order};
 use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
+use crate::door::Wear;
 use crate::door::sees_gap_middle;
 use crate::geometry::{Dir, Point};
 use crate::ground::{Ground, Support};
@@ -126,6 +127,8 @@ pub struct KnownDoor {
     pub ends: (Point, Point),
     /// O estado conhecido.
     pub state: DoorState,
+    /// O estrago conhecido. Diz só que ela está danificada, nunca quanto; a quebrada é sempre aberta.
+    pub wear: Wear,
 }
 
 /// A marca "visto por último": onde e em que Tick o grupo viu a peça pela última vez.
@@ -393,6 +396,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         .map(|p| p.doors.iter().map(Some).collect())
         .unwrap_or_default();
     let mut doors = Vec::new();
+    let worn = board.doors().players_wear(map);
     // as abertas que alguém do grupo vê agora
     let mut open = Vec::new();
     for o in players.openings() {
@@ -406,17 +410,23 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             .iter_mut()
             .find(|d| d.is_some_and(|d| d.ends == ends))
             .and_then(Option::take);
-        let state = if sees_gap_middle(&players, &states, &party, wall) {
+        let (state, wear) = if sees_gap_middle(&players, &states, &party, wall) {
             let now = states.iter().find(|&&(i, _)| i == wall);
             let now = now.map_or(o.initial(), |&(_, s)| s);
             if now == DoorState::Open {
                 open.push(wall);
             }
-            now
+            let worn = worn.iter().find(|w| w.0 == wall);
+            (now, worn.map_or(Wear::Whole, |w| w.1))
         } else {
-            before.map_or(o.initial(), |d| d.state)
+            before.map_or((o.initial(), Wear::Whole), |d| (d.state, d.wear))
         };
-        doors.push(KnownDoor { wall, ends, state });
+        doors.push(KnownDoor {
+            wall,
+            ends,
+            state,
+            wear,
+        });
     }
     let place = (&players, &ground, &states[..]);
     for wall in doors_given_away(board, place, &pieces, &doors) {
@@ -725,7 +735,8 @@ impl View {
     ///   índice do golpe em `u32` logo depois, 3 Recuperação, 4 livre, 5 dívida, 6 Recuperação da queda, 7 fora da
     ///   luta), o tempo (`u8` 0 fora do relógio, ou 1 e os bytes do [`PieceClock::write`]) e a ordem (`u8` 0 sem
     ///   ordem, ou 1 e os bytes da ordem no hash do estado).
-    /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada).
+    /// - A porta: o muro (`u32`), as pontas (x e y de cada uma, `i32`) e o estado (`u8`, 0 aberta, 1 fechada, 2 e 3 as
+    ///   danificadas, 4 quebrada).
     /// - A marca: a peça (`u32`), x e y (`i32`) e o Tick (`u32`).
     ///
     /// Com o chão visto, seguem um `u8` 1 e os bytes dele. Sem ele, nada: a vista de antes tem os bytes de antes.
@@ -804,9 +815,12 @@ impl View {
             c.u32(len32(d.wall));
             point(c, d.ends.0);
             point(c, d.ends.1);
-            c.u8(match d.state {
-                DoorState::Open => 0,
-                DoorState::Closed => 1,
+            c.u8(match (d.wear, d.state) {
+                (Wear::Whole, DoorState::Open) => 0,
+                (Wear::Whole, DoorState::Closed) => 1,
+                (Wear::Damaged, DoorState::Open) => 2,
+                (Wear::Damaged, DoorState::Closed) => 3,
+                (Wear::Broken, _) => 4,
             });
         }
         c.u32(len32(self.marks.len()));

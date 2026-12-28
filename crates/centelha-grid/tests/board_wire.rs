@@ -547,6 +547,11 @@ fn the_refusal_codes() {
             DoorRefusal::MasterReveals,
             DoorRefusal::NotSecret,
             DoorRefusal::AlreadyRevealed,
+            DoorRefusal::Locked,
+            DoorRefusal::Broken,
+            DoorRefusal::LockNeedsShut,
+            DoorRefusal::BadNumbers,
+            DoorRefusal::Unchanged,
         ]
         .map(Refusal::Door),
     );

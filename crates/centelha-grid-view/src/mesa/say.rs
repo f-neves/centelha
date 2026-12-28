@@ -5,7 +5,8 @@
 
 use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
 use centelha_grid::clock::{ActionKind, ClockEvent};
-use centelha_grid::map::DoorState;
+use centelha_grid::door::Condition;
+use centelha_grid::map::{DoorState, Material};
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
@@ -133,6 +134,12 @@ impl Table {
                 state,
                 revealed,
             } => door_line(opening_noun(self.map(), *wall), *state, *revealed),
+            EventKind::DoorAdjusted {
+                wall,
+                revealed,
+                now,
+                ..
+            } => adjusted_line(opening_noun(self.map(), *wall), now, *revealed),
             EventKind::Entered { entries } => {
                 let list: Vec<String> = entries
                     .iter()
@@ -379,7 +386,7 @@ impl Table {
             return Vec::new();
         };
         match &e.kind {
-            EventKind::Door { wall, .. } => vec![*wall],
+            EventKind::Door { wall, .. } | EventKind::DoorAdjusted { wall, .. } => vec![*wall],
             EventKind::Bumped {
                 into: Bump::Wall(wall),
                 ..
@@ -432,10 +439,40 @@ fn door_line(what: &str, state: DoorState, revealed: bool) -> String {
     format!("{what} {state}{shown}.")
 }
 
+/// Como o Mestre deixou a porta ou janela, `what`. Só ele lê: os números não vão ao jogador.
+fn adjusted_line(what: &str, now: &Condition, revealed: bool) -> String {
+    let made = match now.make.material {
+        Material::Light => "madeira leve",
+        Material::Planks => "tábuas",
+        Material::Reinforced => "madeira reforçada",
+        Material::Oak => "carvalho com barra",
+        Material::Metal => "metal",
+        Material::Glass => "vidro",
+    };
+    let full = now.make.toughness();
+    let life = match now.hurt {
+        None => format!("Vida {}", full.life),
+        Some(h) if h.left == 0 => "quebrada".to_owned(),
+        Some(h) => format!("Vida {} de {}", h.left, h.max),
+    };
+    let lock = if now.make.locked { ", trancada" } else { "" };
+    let key = if now.make.key { ", com chave" } else { "" };
+    let shown = if revealed {
+        ", revelada aos jogadores"
+    } else {
+        ""
+    };
+    let absorption = full.absorption;
+    format!("{what} ajustada: {made}, Absorção {absorption}, {life}{lock}{key}{shown}.")
+}
+
 /// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
-        EventKind::Door { .. } | EventKind::Reverted { .. } | EventKind::Restored { .. } => true,
+        EventKind::Door { .. }
+        | EventKind::DoorAdjusted { .. }
+        | EventKind::Reverted { .. }
+        | EventKind::Restored { .. } => true,
         EventKind::TickClosed { more, .. } | EventKind::Completed { more, .. } => {
             !more.doors.is_empty()
         }

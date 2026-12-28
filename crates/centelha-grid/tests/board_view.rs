@@ -5687,7 +5687,12 @@ fn no_refusal_carries_a_piece_number() {
             | DoorRefusal::AlreadyRevealed
             | DoorRefusal::Shut
             | DoorRefusal::TooHigh
-            | DoorRefusal::TooNarrow => "nada",
+            | DoorRefusal::TooNarrow
+            | DoorRefusal::Locked
+            | DoorRefusal::Broken
+            | DoorRefusal::LockNeedsShut
+            | DoorRefusal::BadNumbers
+            | DoorRefusal::Unchanged => "nada",
         }
     }
     fn moving(r: MoveRefusal) -> &'static str {
