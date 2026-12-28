@@ -215,6 +215,8 @@ export interface Motor {
   peca_do_numero(chave: string, audiencia: string, numero: number): string;
   /** O mapa que vai ao navegador do jogador: o do combate com as secretas não reveladas como muro (ADR 0018, item 12). */
   mapa_jogadores(instantaneo: Uint8Array, mapaJson: string): string;
+  /** O mesmo, sem chão, terreno, beira nem altura de muro: o do combate em que o chão visto vai na vista. */
+  mapa_jogadores_sem_chao(instantaneo: Uint8Array, mapaJson: string): string;
 }
 
 /** O banco, pelas funções que só o servidor executa. */

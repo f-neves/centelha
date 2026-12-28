@@ -439,10 +439,10 @@ Deno.test("a vista guardada que o motor não lê se refaz sem memória, e o lote
     }
     const antes = await vistaGuardada(c.combate);
     assert(antes.vista !== null && a !== undefined);
-    // Estraga a vista guardada (o hash segue no formato; o texto não é uma vista).
+    // Estraga a vista guardada (o hash segue no formato; o texto é o de uma versão que o motor não lê, sem o chão).
     await restOk(`/grid_vista?combate_id=eq.${c.combate}&audiencia=eq.jogadores`, {
       method: "PATCH",
-      body: JSON.stringify({ vista: '{"lixo":true}' }),
+      body: JSON.stringify({ vista: '{"v":99,"pecas":[],"portas":[],"marcas":[]}' }),
     });
     const r = await passar(c, b);
     assertEquals(r.status, 200, JSON.stringify(r.corpo));

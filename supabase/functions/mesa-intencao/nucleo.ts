@@ -24,7 +24,7 @@
 // refazer e o que se grava.
 
 import { deBase64 } from "./motor.ts";
-import { ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
+import { chaoDaVista, ErroProjecao, mapaDosJogadores, mexeNoMapa, primeiraVista, projetar } from "./projecao.ts";
 import { ErroBanco } from "./banco.ts";
 import type { Aviso, Banco, Carga, Evento, Fichas, Gravacao, Motor, Resposta, RespostaMotor, ResultadoAnexo } from "./tipos.ts";
 
@@ -49,6 +49,8 @@ export interface Config {
   tetoPorPeca: number;
   /** O corpo de um pedido (300 letras de até 12 bytes, no JSON que escreve tudo em `\u`, cabem). */
   tetoPedido: number;
+  /** O combate novo nasce escondendo dos jogadores o chão que o grupo não viu? Não muda nenhum que já existe. */
+  chao: boolean;
 }
 
 export const PADRAO: Config = {
@@ -64,6 +66,7 @@ export const PADRAO: Config = {
   tetoAnotacao: 8 * 1024,
   tetoPorPeca: 8 * 1024,
   tetoPedido: 8 * 1024,
+  chao: false,
 };
 
 export interface Deps {
@@ -126,8 +129,8 @@ export async function novoCombate(
   let paraJogadores;
   try {
     paraJogadores = {
-      ...primeiraVista(deps.motor, texto, resposta.instantaneo),
-      mapaJogadores: mapaDosJogadores(deps.motor, texto, resposta.instantaneo),
+      ...primeiraVista(deps.motor, texto, resposta.instantaneo, deps.config.chao),
+      mapaJogadores: mapaDosJogadores(deps.motor, texto, resposta.instantaneo, deps.config.chao),
     };
   } catch (e) {
     if (!(e instanceof ErroProjecao)) throw e;
@@ -343,8 +346,11 @@ export function prepararGravacao(
   let mapaJogadores: string | null = null;
   try {
     projecao = projetar(deps.motor, carga, carga.mapa, resposta.instantaneo, eventos);
-    if (!carga.tem_mapa || mexeNoMapa(eventos)) {
-      mapaJogadores = mapaDosJogadores(deps.motor, carga.mapa, resposta.instantaneo);
+    // Quem manda é a vista guardada, e não a chave do ambiente. A que se perdeu recomeça escondendo o chão, e o mapa
+    // que já foi com ele troca na mesma gravação.
+    const chao = chaoDaVista(carga.vista);
+    if (!carga.tem_mapa || chao === "perdida" || mexeNoMapa(eventos)) {
+      mapaJogadores = mapaDosJogadores(deps.motor, carga.mapa, resposta.instantaneo, chao !== "sem");
     }
   } catch (e) {
     if (!(e instanceof ErroProjecao)) throw e;
