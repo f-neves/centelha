@@ -517,8 +517,9 @@ pub fn touch_reach(support: Support, height: i32, reach: i32) -> i32 {
 ///
 /// - `g` é a folga no plano entre o círculo da base e o vão, o eixo do muro engordado pela metade da espessura.
 /// - `v` é a folga entre a faixa do corpo, `[pé, pé + altura]` (o pé subido ao chão sob o centro, a altura com
-///   piso de 1 cm), e a faixa do vão: do chão mais baixo ao longo do eixo (nas pontas e nos oitavos), ou da base
-///   do muro, se for mais alta, até o topo do muro. Sem topo no mapa (o muro de altura cheia, ou só com base), o
+///   piso de 1 cm), e a faixa do vão: do chão sob o centro da peça, ou da base do muro, se for mais alta, até o
+///   topo do muro. O chão do vão e o do outro lado não contam: a porta fechada os esconde, e a recusa os contaria.
+///   A porta no alto de um desnível, que quem está embaixo não deve alcançar, leva a base no mapa. Sem topo no mapa (o muro de altura cheia, ou só com base), o
 ///   vão sobe [`OPENING_HEIGHT_CM`] acima do piso: o que se alcança é o vão, e não o muro.
 ///
 /// A conta é exata, em inteiros. Muro que não é abertura, ou que não existe: `false`. Raio ou alcance fora do
@@ -556,20 +557,10 @@ pub fn reaches_opening(
     let ground = map.ground();
     let g = (!ground.is_flat()).then_some(&ground);
     let surface = |q: Point| i64::from(g.map_or(0, |g| g.surface_ceil(q)));
-    // a faixa do vão
-    let (ax, ay) = (i64::from(w.a().x()), i64::from(w.a().y()));
-    let (dx, dy) = (i64::from(w.b().x()) - ax, i64::from(w.b().y()) - ay);
-    let low_ground = (0..=AXIS_PARTS)
-        .filter_map(|k| {
-            let x = i32::try_from(ax + (dx * k).div_euclid(AXIS_PARTS)).ok()?;
-            let y = i32::try_from(ay + (dy * k).div_euclid(AXIS_PARTS)).ok()?;
-            Point::new(x, y).ok()
-        })
-        .map(surface)
-        .min()
-        .unwrap_or(0);
+    // a faixa do vão, com o piso de quem abre
+    let own_ground = surface(piece.pos);
     let (base, top) = w.heights().unwrap_or((i32::MIN, i32::MAX));
-    let floor = low_ground.max(i64::from(base));
+    let floor = own_ground.max(i64::from(base));
     // o topo do vão: o do muro, quando o mapa o dá; senão, a altura de porta padrão acima do piso
     let top = if top == i32::MAX {
         floor + i64::from(OPENING_HEIGHT_CM)
@@ -577,7 +568,7 @@ pub fn reaches_opening(
         i64::from(top)
     };
     // a faixa do corpo
-    let foot = i64::from(piece.foot).max(surface(piece.pos));
+    let foot = i64::from(piece.foot).max(own_ground);
     let head = foot + i64::from(piece.height.max(1));
     let v = (floor - head).max(foot - top).max(0);
     let r = i128::from(reach);

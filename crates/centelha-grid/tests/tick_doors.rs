@@ -1966,6 +1966,49 @@ fn what_costs_no_ticks() {
     assert_eq!(t.code(Role::Master, &far).as_deref(), Some("nao_alcanca"));
 }
 
+/// O chão atrás da porta fechada não muda nada: a pergunta da tela, o gesto fora da luta e a ordem na luta dão a mesma
+/// resposta em cada ponto, e a mesma que sem desnível.
+#[test]
+fn the_floor_behind_the_door_says_nothing() {
+    let answers = |behind: Option<i32>| {
+        let region = behind.map_or(String::new(), |z| {
+            format!(
+                r#", {{"tipo": "piso", "altura": {z}, "pontos": [[500, 0], [1000, 0], [1000, 1000], [500, 1000]]}}"#
+            )
+        });
+        // no mapa do jogador a porta é a 1
+        let player = Role::Player(7);
+        (380..=465)
+            .map(|x| {
+                let mut t = Table::with(room_with("todos", &region, false), Mode::Pgr);
+                t.put_at(5, 300, 200);
+                t.act(&Intent::Place {
+                    piece: 8,
+                    body: body(x, 650, ME),
+                });
+                // a 8 está fora da luta; a 1, no mesmo lugar, dentro
+                let asked = reaches_door(&t.board, &t.map, (8, p(x, 650)), DOOR);
+                let gesture = t.code(player, &gesture(8, 1, DoorAction::Open));
+                assert_eq!(gesture, (!asked).then(|| "nao_alcanca".to_string()), "{x}");
+                t.act(&Intent::Remove { piece: 8 });
+                t.put_at(1, x, 650);
+                let order = validate(&t.board, &t.map, player, &use_it(1, 1, DoorUse::Open, &[]))
+                    .map(|e| e.into_iter().map(|e| e.kind).collect::<Vec<_>>());
+                let starts = order.as_ref().is_ok_and(|k| {
+                    matches!(k.as_slice(), [EventKind::Clock(ClockEvent::Declare { .. })])
+                });
+                assert_eq!(starts, asked, "{x}: {order:?}");
+                (asked, order)
+            })
+            .collect::<Vec<_>>()
+    };
+    let plain = answers(None);
+    assert_eq!(plain.iter().filter(|a| a.0).count(), 64);
+    for z in [0, -150, 60, -250, -300, -400, 300] {
+        assert_eq!(answers(Some(z)), plain, "{z}");
+    }
+}
+
 /// Quem vem de longe anda, e a ação começa no Tick seguinte ao que chegou. A porta muda no Tick da Ação.
 #[test]
 fn from_afar_it_walks_and_then_starts() {
