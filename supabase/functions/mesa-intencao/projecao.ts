@@ -107,9 +107,17 @@ export function chaoDaVista(vista: string | null): "com" | "sem" | "perdida" {
 }
 
 /**
+ * O que vai ao motor no lugar da vista guardada que ele não leu (`vista_invalida`): refaz sem memória (ADR 0018, item 3),
+ * com `""` só se ela era de um combate sem o chão visto. Na dúvida, esconde.
+ */
+export function vistaRefeita(vista: string | null): string {
+  console.error("mesa-intencao: vista_guardada_refeita");
+  return chaoDaVista(vista) === "sem" ? "" : COM_CHAO;
+}
+
+/**
  * Projeta os eventos de uma intenção para os jogadores, sobre o instantâneo depois deles (em base64).
- * `vista_invalida` (a vista guardada que o motor não lê): refaz sem memória (ADR 0018, item 3), com `""` só se ela era
- * de um combate sem o chão visto. Na dúvida, esconde.
+ * A vista guardada que o motor não lê vai de novo pela [`vistaRefeita`].
  */
 export function projetar(
   motor: Motor,
@@ -124,10 +132,7 @@ export function projetar(
   const chamar = (anterior: string) =>
     motor.filtrar(anterior, instantaneo, mapa, "jogadores", lista, carga.chave as string);
   let texto = chamar(carga.vista ?? "");
-  if (texto.startsWith('{"erro":"vista_invalida"')) {
-    console.error("mesa-intencao: vista_guardada_refeita");
-    texto = chamar(chaoDaVista(carga.vista) === "sem" ? "" : COM_CHAO);
-  }
+  if (texto.startsWith('{"erro":"vista_invalida"')) texto = chamar(vistaRefeita(carga.vista));
   recusarErro(texto);
   return separarFiltro(texto);
 }

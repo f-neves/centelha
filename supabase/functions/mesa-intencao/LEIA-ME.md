@@ -49,7 +49,8 @@ O Mestre diz de onde a peça vem, onde fica e de quem é (`por_peca.ts`); os nú
 A intenção de um jogador (`jogada.ts`, ADR 0018, item 11). O pedido diz só o combate, o `id` e a intenção; quem ele é, o banco diz pela conta do JWT.
 
 - **Quem:** a conta com papel `jogador` em `mesa_membros` da mesa do combate, com o N que o banco deu a ela (`grid_jogador`). Todo o resto recebe 404 `combate_inexistente`: o Mestre do combate, o segundo Mestre da mesa, quem é de fora, quem saiu.
-- **O que volta:** só o bloco `jogador` da `intencao_jogador` do motor. Nunca os eventos, o hash, o `seq` ou o instantâneo. O que mudou para ele chega pelo lote, no canal.
+- **O que volta:** só o bloco `jogador` da `intencao_jogador_vista` do motor. Nunca os eventos, o hash, o `seq` ou o instantâneo. O que mudou para ele chega pelo lote, no canal.
+- **A vista vai junto:** a que o banco guardou, nunca a do pedido. Se ela traz o `chao`, o desnível, a beira e o muro baixo cortam a rota em vez de recusar (CONTRACTS, "O pedido do jogador com o chão na vista"). A que o motor não lê vai de novo como `chao`, ou como `""` se ainda se reconhece como a de um combate que mostra o chão (`vistaRefeita`).
 - **O que ele pede:** mover, ordem, virar e porta. Declarar, desistir e as ações fora de hora voltam com `mestre_declara`, sem olhar o estado; o que é só do Mestre, com `so_mestre`. A lista é do motor (CONTRACTS, `player_intent`).
 - **A ordem:** o tamanho se corta antes do token e do banco; depois o token, os identificadores, a mesa, o limite, a repetição (`id` já gravado por ele: `{"ok":true}` sem motor), o motor e a gravação, que confere a mesa de novo sob a trava do combate.
 - **O limite:** 10 pedidos de uma vez e 2 por segundo, por jogador e mesa. Conta tudo o que chega ao banco, também a recusa e a repetição; a volta do conflito, dentro da função, não conta.
