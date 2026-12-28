@@ -442,6 +442,32 @@ fn the_narration_refuses_them() {
     assert!(plain.is_ok(), "{plain:?}");
     let got = batch_from_json(&batch(r#","caminhos":[[1,[[0,0,0],[1,1,1],[0,0,2]]]]"#));
     assert!(matches!(got, Err(WireError::UnknownField(_))), "{got:?}");
+    // a tranca de verdade e quem forçou a fechadura são do Mestre
+    for rest in [r#","trancas":[[1,true,true]]"#, r#","forcadas":[[1,1]]"#] {
+        let got = batch_from_json(&batch(rest));
+        assert!(matches!(got, Err(WireError::UnknownField(_))), "{got:?}");
+    }
+}
+
+/// O golpe na porta traz o número do muro do Mestre e a Vida: não vai na narração, nem de escrever, nem de ler.
+#[test]
+fn a_blow_on_a_door_is_never_narrated() {
+    let struck = EventKind::DoorStruck {
+        piece: 1,
+        wall: 1,
+        state: DoorState::Closed,
+        revealed: false,
+        hurt: None,
+        told: None,
+    };
+    let batch = ViewBatch::Diff {
+        audience: Audience::Players,
+        changes: Vec::new(),
+        narration: vec![struck],
+    };
+    assert!(batch_to_json(&batch).is_err());
+    let text = r#"{"v":1,"tipo":"diferenca","audiencia":"jogadores","diferenca":[],"narracao":[{"tipo":"porta_golpeada","peca":1,"muro":1,"estado":"fechada","revelou":false,"ferida":null}]}"#;
+    assert!(batch_from_json(text).is_err());
 }
 
 /// O lote não os escreve, mesmo que cheguem à narração.
@@ -464,6 +490,8 @@ fn the_batch_never_writes_them() {
             passed: 0,
         }],
         paths: vec![(1, vec![(p(0, 0), 0), (p(1, 1), 1)])],
+        locks: vec![(1, true, true)],
+        forced: vec![(1, 1)],
         ..TickMore::default()
     };
     let plain = batch_to_json(&batch(TickMore::default()));

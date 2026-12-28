@@ -725,6 +725,51 @@ mod tests {
             event_line(&adjusted(Some(0), true)),
             "Porta ajustada: carvalho com barra, Absorção 9, quebrada, revelada aos jogadores."
         );
+        // a tranca, quem a forçou e o golpe
+        let more = TickMore {
+            locks: vec![(1, true, true), (4, false, true)],
+            forced: vec![(4, 1)],
+            ..TickMore::default()
+        };
+        let turned = tick(more);
+        assert_eq!(
+            door_lines(&turned),
+            [
+                "Porta trancada, e o grupo sabe.",
+                "Janela destrancada, e o grupo ainda a tem por trancada."
+            ]
+        );
+        assert!(doors_changed(&turned));
+        let notices = door_notices(&turned);
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].1, 4);
+        let tried = EventKind::Door {
+            wall: 1,
+            state: shut,
+            revealed: false,
+            told: Some(true),
+        };
+        assert_eq!(
+            event_line(&tried),
+            "Porta trancada: não abriu, e o grupo sabe que ela está trancada."
+        );
+        let struck = |state, hurt| EventKind::DoorStruck {
+            piece: 4,
+            wall: 1,
+            state,
+            revealed: false,
+            hurt,
+            told: None,
+        };
+        let hurt = |left| Some(Hurt { left, max: 25 });
+        for (k, says) in [
+            (struck(shut, None), "não a feriu"),
+            (struck(shut, hurt(9)), "Vida 9 de 25"),
+            (struck(open, hurt(0)), "ela se quebrou e ficou aberta"),
+        ] {
+            assert_eq!(event_line(&k), format!("A peça 4 golpeou a porta: {says}."));
+            assert!(doors_changed(&k));
+        }
     }
 
     #[test]
