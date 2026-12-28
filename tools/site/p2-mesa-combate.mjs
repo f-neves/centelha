@@ -163,6 +163,7 @@ import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
+import { checkStrike } from './p2-golpear-porta.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
 
 //
@@ -185,7 +186,7 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'golpear', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -1087,6 +1088,18 @@ async function runCombatPart(env, rel, ctx, viewer) {
     return checkWindow({ page, kit: masterGestures({ problem }), me: 1, wall: 4, sent, how: 'nível', name: 'mestre', problem });
   }
 
+  if (viewer === 'golpear') {
+    const page = await openStep(14);
+    if (!page) return '';
+    const acao = { regua: [1, 1, 3], tipo: 'ataque', investida: false, saltando: false, guarda_outra_mao: false, dupla: false, distancia: false, recarga: false };
+    for (const i of [{ v: 1, tipo: 'porta', peca: null, muro: 1, acao: 'fechar' }, { v: 1, tipo: 'declarar', peca: 1, acao }, { v: 1, tipo: 'fechar_tick' }]) {
+      await ev(page, `centelhaMesa.mandar(${JSON.stringify(JSON.stringify(i))})`);
+      await settle(page);
+    }
+    const sent = async () => (await ev(page, STATE)).intencoes.map((t) => JSON.parse(t));
+    return checkStrike({ page, kit: masterGestures({ problem }), canvas: 'mesa-tela', me: 1, wall: 1, sent, title: 'Porta fechada', master: true, name: 'mestre', problem });
+  }
+
   if (viewer === 'menu') {
     const page = await openStep(14);
     if (!page) return '';
@@ -1258,11 +1271,11 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await box()) !== place) problem('ligar o modo livre tirou o tabuleiro do lugar');
     // no menu, só o que vale na hora: as linhas da peça diriam um preço que o selo nega
     if (!(await gestures.choose(page, 1))) return '';
-    for (const [what, spot, want] of [['da porta', () => gestures.seek(page, 'muro(1)', (q) => q.muro === 1), 'Fechar agora'], ['do chão', () => at(300, 420), 'Pôr aqui, sem andar']]) {
+    for (const [what, spot, want] of [['da porta', () => gestures.seek(page, 'muro(1)', (q) => q.muro === 1), ['Fechar agora', 'Ajustar…']], ['do chão', () => at(300, 420), ['Pôr aqui, sem andar']]]) {
       const spotted = await spot();
       if (spotted) await tap(page, spotted, 0, 'right');
       const rows = (await readMenu(page))?.rows.map((l) => [l.text, l.price, l.master]);
-      if (JSON.stringify(rows) !== JSON.stringify([[want, null, true]])) problem(`no modo livre, o menu ${what}: ${JSON.stringify(rows)}`);
+      if (JSON.stringify(rows) !== JSON.stringify(want.map((t) => [t, null, true]))) problem(`no modo livre, o menu ${what}: ${JSON.stringify(rows)}`);
       await escape(page);
     }
     await gestures.release(page);
@@ -2221,7 +2234,7 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const leaf = await point(page, 'muro(1)');
     const doorMenu = async () => { await tap(page, leaf, 0, 'right'); return readMenu(page); };
     const pair = await doorMenu();
-    if (JSON.stringify(pair?.rows.map((l) => [l.text, l.price, l.off, l.master])) !== JSON.stringify([['Fechar', '2 Ticks', false, false], ['Fechar depressa', '1 Tick, faz barulho', false, false], ['Fechar agora', null, false, true]])) { problem(`o menu da porta: ${JSON.stringify(pair)}`); return ''; }
+    if (JSON.stringify(pair?.rows.map((l) => [l.text, l.price, l.off, l.master])) !== JSON.stringify([['Fechar', '2 Ticks', false, false], ['Fechar depressa', '1 Tick, faz barulho', false, false], ['Golpear…', 'A peça não está no Tick do golpe', true, false], ['Fechar agora', null, false, true], ['Ajustar…', null, false, true]])) { problem(`o menu da porta: ${JSON.stringify(pair)}`); return ''; }
     await escape(page);
     const asked = async () => { await settle(page); const o = JSON.parse((await ev(page, STATE)).intencoes.at(-1)).ordem; return [o?.tipo, o?.muro, o?.acao, o?.pontos?.length].join(' '); };
     const told = (await hover(page, leaf)).previa?.texto;

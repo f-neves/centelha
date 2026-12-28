@@ -31,6 +31,7 @@ use web_sys::{
 use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
+use super::form::FormBox;
 use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::stage::{ArtSrc, At, Key, Stage, StageIds, Walk, load_arts, on_frame};
@@ -207,6 +208,8 @@ struct Mesa {
     places: Places,
     /// O menu do que está sob o ponteiro ([`menu`]).
     menu: Option<MenuBox>,
+    /// A caixa de números que uma linha do menu abre.
+    form: Option<FormBox>,
     /// O pedido de encerrar ou reabrir está no ar.
     ending: bool,
     /// O modo livre está ligado ([`free`]).
@@ -431,6 +434,9 @@ fn open(
         places: Places::default(),
         menu: MenuBox::mount(&canvas, |act| {
             with(|a| a.menu_act(act));
+        }),
+        form: FormBox::mount(&canvas, |sends| {
+            with(|a| a.form_act(sends));
         }),
         ending: false,
         free: false,
@@ -694,6 +700,9 @@ impl Mesa {
         }
         self.closed = closed;
         self.close_menu();
+        if let Some(f) = &mut self.form {
+            f.close();
+        }
         if let Some(doc) = self.stage.win.document() {
             if let Some(e) = by_id(&doc, ids::CLOSED) {
                 let _ = e.toggle_attribute_with_force("hidden", !closed);

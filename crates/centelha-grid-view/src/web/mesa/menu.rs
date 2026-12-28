@@ -124,6 +124,19 @@ impl Mesa {
                     m.ask(&menu, what);
                 }
             }
+            Does::Menu(menu) => {
+                if let Some(m) = &mut self.menu {
+                    m.ask(&menu, "");
+                }
+            }
+            Does::Form(form) => {
+                let me = self.stage.scene.selected.zip(self.stage.selected_id());
+                let who = me.map_or_else(String::new, |(_, id)| self.table.label(id));
+                let spot = self.menu.as_ref().map_or((0.0, 0.0), |m| m.spot);
+                if let Some(f) = &mut self.form {
+                    f.show(form, &who, spot);
+                }
+            }
             Does::Stay => {}
             Does::Choose(id) => self.select(self.stage.index_of(id)),
             // esta linha é só de quem joga
@@ -135,6 +148,23 @@ impl Mesa {
                 }
                 self.refresh_panels();
             }
+        }
+        self.stage.request();
+    }
+
+    /// A caixa de números: manda o que ela pede, ou volta. O que a mesa recusaria se diz nela.
+    pub(super) fn form_act(&mut self, sends: bool) {
+        let Some(f) = &mut self.form else { return };
+        if sends {
+            let Some(intent) = f.intent() else { return };
+            let (why, fits) = self.table.tell(&intent, None);
+            if !fits {
+                return f.say(&why);
+            }
+            f.close();
+            self.send(intent, None);
+        } else {
+            f.close();
         }
         self.stage.request();
     }

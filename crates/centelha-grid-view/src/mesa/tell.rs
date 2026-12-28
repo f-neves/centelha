@@ -56,7 +56,7 @@ impl Table {
                 if let Some(t) = self.too_early(intent, why) {
                     return (capital(&t), false);
                 }
-                if matches!(intent, Intent::Door { .. }) {
+                if matches!(intent, Intent::Door { .. } | Intent::StrikeDoor { .. }) {
                     let why = name_opening(self.map(), intent, &why.to_string());
                     return (capital(&why), false);
                 }

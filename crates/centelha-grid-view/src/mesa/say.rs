@@ -6,7 +6,7 @@
 use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
 use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::Condition;
-use centelha_grid::map::{DoorState, Material};
+use centelha_grid::map::DoorState;
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
@@ -495,14 +495,7 @@ fn shown_words(revealed: bool) -> &'static str {
 
 /// Como o Mestre deixou a porta ou janela, `what`. Só ele lê: os números não vão ao jogador.
 fn adjusted_line(what: &str, now: &Condition, revealed: bool) -> String {
-    let made = match now.make.material {
-        Material::Light => "madeira leve",
-        Material::Planks => "tábuas",
-        Material::Reinforced => "madeira reforçada",
-        Material::Oak => "carvalho com barra",
-        Material::Metal => "metal",
-        Material::Glass => "vidro",
-    };
+    let made = crate::breach::material_name(now.make.material);
     let full = now.make.toughness();
     let life = match now.hurt {
         None => format!("Vida {}", full.life),

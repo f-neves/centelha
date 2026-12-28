@@ -146,6 +146,18 @@ impl Player {
                     m.ask(&menu, what);
                 }
             }
+            Does::Menu(menu) => {
+                if let Some(m) = &mut self.menu {
+                    m.ask(&menu, "");
+                }
+            }
+            Does::Form(form) => {
+                let who = self.mine().map(|id| self.seat.label(id));
+                let spot = self.menu.as_ref().map_or((0.0, 0.0), |m| m.spot);
+                if let Some(f) = &mut self.form {
+                    f.show(form, &who.unwrap_or_default(), spot);
+                }
+            }
             Does::Stay => {}
             Does::Choose(id) => {
                 self.stage.scene.selected = self.stage.index_of(id);
@@ -162,5 +174,24 @@ impl Player {
                 self.changed();
             }
         }
+    }
+
+    /// A caixa de números: manda o que ela pede, ou volta. O que a mesa recusaria, pelo que o grupo vê, se diz nela.
+    pub(super) fn form_act(&mut self, sends: bool) {
+        if sends && self.busy() {
+            return;
+        }
+        let Some(f) = &mut self.form else { return };
+        if !sends {
+            return f.close();
+        }
+        let Some(intent) = f.intent() else { return };
+        let (why, fits) = self.seat.tell(&intent, None);
+        if !fits {
+            return f.say(&why);
+        }
+        f.close();
+        self.stage.way().clear();
+        self.send(Some(intent));
     }
 }

@@ -1,0 +1,106 @@
+// "Golpear…", no menu das duas telas do combate, e o "Ajustar…" do Mestre: a caixa de números abre no lugar do menu, diz o que
+// falta, volta sem mandar nada, e manda um pedido só.
+
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { readMenu } from './gestos-do-tabuleiro.mjs';
+
+const q = JSON.stringify;
+const BOX = "document.querySelector('.grid-pedir[data-numeros]')";
+
+/**
+ * A peça `me` está no Tick do Golpe, ao lado da porta fechada `wall`. `sent()`: os pedidos já mandados, em ordem. `title`: o do
+ * menu. `master`: a tela é a do Mestre, e a prova segue pelo ajuste. `name`: o nome das imagens.
+ */
+export async function checkStrike({ page, kit, canvas, me, wall, sent, title, master, name, problem }) {
+  const { ev, tap, escape, seek, settle, frame } = kit;
+  if (!(await kit.choose(page, me))) return '';
+  const at = await seek(page, `muro(${wall})`, (s) => s.muro === wall);
+  if (!at) { problem('o ponteiro não achou a porta'); return ''; }
+  const shot = async (what) => {
+    if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, `golpear-${name}-${what}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  };
+  const box = () => ev(page, `(() => {
+    const b = ${BOX}; if (!b || b.hidden) return null;
+    const r = b.getBoundingClientRect(), f = [...b.querySelectorAll('input, select')];
+    return { text: b.textContent, fields: f.map((e) => e.value), on: f.indexOf(document.activeElement), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, said: b.querySelector('[role=status]').textContent };
+  })()`);
+  const press = async (does) => {
+    const b = await ev(page, `(() => { const r = ${BOX}.querySelector('[data-faz=${does}]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    await tap(page, b);
+  };
+  const write = (i, value) => ev(page, `(() => { const e = ${BOX}.querySelectorAll('input, select')[${i}]; if (e.tagName === 'SELECT') e.selectedIndex = ${value}; else e.value = ${q(String(value))}; })()`);
+  const row = async (text) => {
+    const m = await readMenu(page);
+    const r = m?.rows.find((l) => l.text === text);
+    if (!r || r.off || !r.hand) problem(`a linha ${text}: ${q(m)}`);
+    return r;
+  };
+  const start = (await sent()).length;
+  const still = async (why) => { await settle(page); if ((await sent()).length !== start) problem(`${why} mandou um pedido`); };
+  const strike = async () => {
+    await tap(page, at, 0, 'right');
+    const r = await row('Golpear…');
+    if (r) await tap(page, r);
+    await frame(page);
+    return r && box();
+  };
+
+  await tap(page, at, 0, 'right');
+  const menu = await readMenu(page);
+  if (menu?.title !== title) problem(`o título do menu: ${q(menu?.title)}`);
+  await shot('menu');
+  await escape(page);
+
+  let b = await strike();
+  if (!b) { problem('a caixa do golpe não abriu'); return ''; }
+  await shot('caixa');
+  if (q(b.fields) !== q(['', 'Escolha…', '0']) || b.on !== 0 || !b.inside) problem(`a caixa do golpe: ${q(b)}`);
+  if (/absor|vida/i.test(b.text)) problem('a caixa do golpe fala da Absorção ou da Vida');
+  // sem o dano, ela diz o que falta e fica
+  await press('mandar');
+  b = await box();
+  if (!b?.said.startsWith('Dano rolado')) problem(`sem o dano: ${q(b)}`);
+  await write(0, 14);
+  await press('mandar');
+  b = await box();
+  if (b?.said !== 'Com o quê: escolha uma linha.') problem(`sem a arma: ${q(b)}`);
+  await still('a caixa incompleta');
+  // voltar, e o Esc, não mandam nada e devolvem o foco ao tabuleiro
+  for (const [how, back] of [['Voltar', () => press('voltar')], ['o Esc', () => escape(page)]]) {
+    if (!(await box())) await strike();
+    await back();
+    if (await box()) problem(`${how} não fechou a caixa`);
+    if (!(await ev(page, `document.activeElement?.id === ${q(canvas)}`))) problem(`${how} não devolveu o foco ao tabuleiro`);
+  }
+  await still('voltar');
+  await strike();
+  await write(0, 14); await write(1, 2); await write(2, 2);
+  await press('mandar');
+  await settle(page);
+  const all = (await sent()).slice(start);
+  const want = { tipo: 'golpear_porta', peca: me, muro: wall, dano: 14, bonus: 2, arma: 'impacto', preco: null };
+  const got = all[0] && Object.fromEntries(Object.keys(want).map((k) => [k, all[0][k]]));
+  if (all.length !== 1 || q(got) !== q(want)) problem(`o golpe: ${q(all)}`);
+  if (await box()) problem('a caixa ficou aberta depois do golpe');
+  if (!master) return 'um golpe';
+
+  // o segundo menu, e os números da porta
+  await tap(page, at, 0, 'right');
+  await tap(page, await row('Ajustar…'));
+  const adjust = await readMenu(page);
+  if (adjust?.title !== 'Porta: tábuas, Absorção 4, Vida 13 de 25') problem(`o menu do ajuste: ${q(adjust)}`);
+  await shot('ajustar');
+  const lock = await row('Trancar');
+  // o segundo toque rápido da linha de antes não vale: espera ele passar
+  await new Promise((ok) => setTimeout(ok, 600));
+  await tap(page, lock);
+  await settle(page);
+  const last = (await sent()).at(-1);
+  if (last.tipo !== 'ajustar_porta' || last.feitio?.trancada !== true || last.resta !== 13) problem(`trancar pelo ajuste: ${q(last)}`);
+  await tap(page, at, 0, 'right');
+  const now = await readMenu(page);
+  if (now?.title !== 'Porta fechada · trancada · danificada') problem(`a porta trancada: ${q(now?.title)}`);
+  await escape(page);
+  return 'um golpe e o ajuste';
+}

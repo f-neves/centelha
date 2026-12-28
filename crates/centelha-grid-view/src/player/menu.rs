@@ -6,6 +6,7 @@ use centelha_grid::board::Intent;
 use centelha_grid::board::preview::window_ahead;
 
 use super::{Aim, Seat};
+use crate::breach::{lock_uses, probe, strike_line};
 use crate::menu::{Does, Ground, Line, Menu, Under, door_text, door_uses, opening_title};
 
 impl Seat {
@@ -34,10 +35,14 @@ impl Seat {
                 Menu::new(self.label(id), lines)
             }
             Under::Wall(wall) => {
-                let title = opening_title(self.board(), self.map(), wall)?;
-                let (at, me) = chosen?;
                 let state = (self.board(), self.map());
+                let now = state.0.doors().condition(state.1, wall)?;
+                // a tranca de verdade a vista não traz: aqui só há o que o grupo sabe
+                let title = opening_title(state.0, state.1, wall, now.told)?;
+                let (at, me) = chosen?;
                 let uses = door_uses(state, ground, (at, me), wall, self.door(me, wall));
+                let lock = uses.first();
+                let lock = lock.and_then(|i| lock_uses(state, wall, now.told, i));
                 let line = |i: Intent| Some(ask(door_text(&i)?, i, None));
                 let passing = crate::window::pass(state, ground, (at, me), wall);
                 let passing = passing.and_then(|(i, from)| {
@@ -45,8 +50,12 @@ impl Seat {
                     let told = (self.tell(&i, None), self.preview(&i).err());
                     crate::window::line(self.board(), wall, i, ahead, told)
                 });
-                let uses = uses.into_iter().filter_map(line);
-                Menu::new(title, uses.chain(passing).collect())
+                let uses = uses.into_iter().chain(lock).filter_map(line);
+                let strike = (!now.broken()).then(|| {
+                    let told = self.tell(&probe(me, wall, None), None);
+                    strike_line(state.1, (me, wall), told, false)
+                });
+                Menu::new(title, uses.chain(passing).chain(strike).collect())
             }
             Under::Floor { at, stop, pass } => {
                 let (_, me) = chosen?;
@@ -175,7 +184,8 @@ mod tests {
             [
                 "Porta aberta",
                 "Fechar | 2 Ticks",
-                "Fechar depressa | 1 Tick, faz barulho"
+                "Fechar depressa | 1 Tick, faz barulho",
+                "Golpear… x A peça não está no Tick do golpe"
             ]
         );
         assert_eq!(
@@ -183,7 +193,9 @@ mod tests {
             [
                 "Janela fechada",
                 "Ir até lá e abrir | 2 Ticks ao chegar",
-                "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada"
+                "Ir até lá e forçar a fechadura | 10 Ticks ao chegar",
+                "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada",
+                "Golpear… x A peça não está no Tick do golpe"
             ]
         );
         let walk = [
@@ -246,6 +258,56 @@ mod tests {
             act(&mut t, &Intent::Reposition { piece, to });
         }
         assert_eq!(menu(&seat(&t), Some(2), Under::Wall(1)), None);
+    }
+
+    /// O que o grupo sabe da tranca muda as linhas; a chave, só com a peça à porta.
+    #[test]
+    fn the_lock_shows_what_the_group_knows() {
+        let mut t = fight(&map());
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let set = |locked, key, told| Intent::AdjustDoor {
+            wall: 1,
+            make: centelha_grid::map::DoorMake {
+                locked,
+                key,
+                ..centelha_grid::map::DoorMake::usual(centelha_grid::map::OpeningKind::Door)
+            },
+            left: None,
+            told: Some(told),
+        };
+        let see = |t: &Table| said(menu(&seat(t), Some(1), Under::Wall(1)));
+        let plain = see(&t);
+        assert_eq!(
+            plain[..3],
+            [
+                "Porta fechada",
+                "Abrir | 2 Ticks",
+                "Forçar a fechadura | 10 Ticks"
+            ]
+        );
+        act(&mut t, &set(true, false, false));
+        assert_eq!(see(&t), plain);
+        act(&mut t, &set(true, false, true));
+        assert_eq!(see(&t)[0], "Porta fechada · trancada");
+        act(&mut t, &set(true, true, true));
+        assert_eq!(see(&t)[2], "Destrancar | 2 Ticks");
+        act(&mut t, &set(true, true, false));
+        assert_eq!(see(&t)[2], "Trancar | 2 Ticks");
+        // de longe, a chave não aparece
+        act(
+            &mut t,
+            &Intent::Reposition {
+                piece: 1,
+                to: p(200, 900),
+            },
+        );
+        let far = see(&t);
+        act(&mut t, &set(false, false, false));
+        assert_eq!(see(&t), far);
+        assert_eq!(
+            far[2],
+            "Ir até lá e forçar a fechadura | 10 Ticks ao chegar"
+        );
     }
 
     /// Nenhuma linha do jogador é das que só o Mestre pede: a chamada do servidor, com o estado e o mapa de verdade e os
@@ -353,6 +415,7 @@ mod tests {
         fn the_menu_in_two_worlds(
             wall in any::<bool>(),
             shut in any::<bool>(),
+            made in (any::<bool>(), 0..6_usize, 1..25_u32),
             hidden in prop::collection::vec((30..970_i32, 30..970_i32, any::<bool>()), 0..5),
             target in (30..470_i32, 30..970_i32),
         ) {
@@ -361,6 +424,19 @@ mod tests {
             if shut {
                 for t in [&mut a, &mut b] {
                     act(t, &door_intent(None, 1, Some(true), false));
+                }
+            }
+            // a tranca que o grupo não descobriu, o material e a Vida não mudam linha nenhuma
+            if shut {
+                let (locked, material, left) = made;
+                for (t, locked, m, left) in [(&mut a, false, 0, 1), (&mut b, locked, material, left)] {
+                    let make = centelha_grid::map::DoorMake {
+                        material: crate::breach::MATERIALS[m].0,
+                        own: Some(centelha_grid::map::Toughness { absorption: left, life: 30 }),
+                        locked,
+                        key: false,
+                    };
+                    act(t, &Intent::AdjustDoor { wall: 1, make, left: Some(left), told: None });
                 }
             }
             let body = *a.piece(3).unwrap();
@@ -424,8 +500,8 @@ mod tests {
             .filter(|l| l.text.contains("echar"))
             .collect();
         assert_eq!(shuts.len(), 1 + usize::from(seat(t).fights(1)));
-        assert_eq!(m.lines.len(), shuts.len() + 1);
-        m.lines.last().unwrap().clone()
+        assert_eq!(m.lines.len(), shuts.len() + 2);
+        m.lines[shuts.len()].clone()
     }
 
     const NEAR: (i32, i32) = (450, 850);
