@@ -10,6 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
+use centelha_web::site::creature_art::CreatureArt;
 use centelha_web::site::table_bestiary::{
     ATTACK_KEYS, CARD_TABLES_FILE, COMBAT_KEYS, CREATURE_KEYS, RADIUS_KEY, WORN_KEYS,
     card_tables_json, table_bestiary_json,
@@ -44,7 +45,8 @@ fn compare(got: &Value, want: &Value, at: &str, out: &mut Vec<String>) {
             out.push(format!("{at}.{k}: {g:?} contra {w:?}"));
         }
     };
-    for k in CREATURE_KEYS {
+    // as imagens são as da galeria nova (o teste próprio, embaixo)
+    for k in CREATURE_KEYS.into_iter().filter(|k| *k != "imagens") {
         same(k, got.get(k), want.get(k), out);
     }
     let (gc, wc) = (&got["combate"], &want["combate"]);
@@ -123,6 +125,57 @@ fn every_creature_keeps_the_fields_of_the_current_site() {
             );
         }
     }
+}
+
+/// As imagens da mesa são as da página do bestiário: a galeria inteira, na ordem do índice, e, sem galeria, as da própria
+/// criatura. A miniatura de cada uma tem o nome que a tela monta (`<nome>_mini.webp`), e todos os arquivos existem.
+#[test]
+fn the_images_are_the_ones_of_the_bestiary_page() {
+    let index = centelha_data::load_bestiary_images(&content());
+    let art = CreatureArt::load(&content());
+    let (got, old) = (generated(), current_site());
+    let (mut with_gallery, mut kept) = (0, Vec::new());
+    for (g, w) in got.iter().zip(&old) {
+        let id = w["id"].as_str().unwrap();
+        let mut all = vec![g];
+        all.extend(
+            g["formas"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|f| &f["criatura"]),
+        );
+        let gallery = index.get(id).unwrap_or_default();
+        assert_eq!(art.gallery(id).all, gallery, "{id}: a página e o índice");
+        for c in all {
+            if gallery.is_empty() {
+                assert_eq!(c.get("imagens"), w.get("imagens"), "{id}");
+                continue;
+            }
+            let want: Vec<String> = gallery
+                .iter()
+                .map(|i| format!("bestiario-galeria/{}", i.file))
+                .collect();
+            assert_eq!(c["imagens"], Value::from(want), "{id}");
+        }
+        for i in gallery {
+            let stem = i.file.strip_suffix(".webp").unwrap();
+            assert_eq!(i.thumbnail, format!("{stem}_mini.webp"), "{id}");
+        }
+        if gallery.is_empty() {
+            kept.extend(w["imagens"].as_array().into_iter().flatten().cloned());
+        } else {
+            with_gallery += 1;
+        }
+    }
+    assert!(with_gallery > 300, "{with_gallery}");
+    assert_eq!(
+        kept,
+        [
+            "bestiario/cao-de-guerra-nessiano_criatura.webp",
+            "bestiario/lamia_criatura.webp"
+        ]
+    );
 }
 
 /// A prévia usa o raio daqui, e a peça nasce com o do servidor: têm de ser o mesmo. O arquivo é o das respostas do

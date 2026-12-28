@@ -392,13 +392,14 @@ M 425.40 462.00 L 309.21 313.25 L 122.29 287.00 L 238.48 435.75 Z";
     )
 }
 
-/// A escolha da imagem (`escolhaDe` do `imagem-escolhida.ts`): 1 ou mais.
-pub(super) fn image_number(id: &str, choices: &Choices) -> i64 {
+/// A escolha da imagem (`escolhaDe` do `imagem-escolhida.ts`), de 1 a `len`. O número guardado que passa da lista vale
+/// a primeira, que é a que `image_of` mostra.
+pub(super) fn image_number(id: &str, len: usize, choices: &Choices) -> i64 {
     choices
         .images
         .get(id)
         .and_then(Value::as_i64)
-        .filter(|n| *n > 0)
+        .filter(|n| *n > 0 && usize::try_from(*n).is_ok_and(|n| n <= len))
         .unwrap_or(1)
 }
 
@@ -415,7 +416,7 @@ fn art(m: &Value, id: &str, v: &CardView<'_>) -> String {
                 format!(" data-troca=\"{}\"", escape(id)),
                 format!(
                     "<span class=\"arte-selo\">{}/{}</span>",
-                    image_number(id, v.choices),
+                    image_number(id, images.len(), v.choices),
                     images.len()
                 ),
             )

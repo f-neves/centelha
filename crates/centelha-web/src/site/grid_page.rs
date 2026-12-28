@@ -4,7 +4,7 @@
 //!
 //! Tudo roda no navegador, sem servidor e sem conta: a sala de teste (o `mapa.json` do motor, lido pelo `Map`,
 //! tarefas G008 e G009, com a altura do chão) e o desenho em WebGL2 do `centelha-grid-view`. As ilustrações das peças são as do próprio
-//! bestiário (`bestiario/<id>_criatura.webp`), inteiras. A cena de carga (`?cena=carga`, a da medida) usa a imagem
+//! bestiário (a principal da galeria, na versão pequena), inteiras. A cena de carga (`?cena=carga`, a da medida) usa a imagem
 //! gerada para o teste (`tools/grid/mapa-teste.py`); a sala não tem imagem.
 
 use std::path::Path;
@@ -13,7 +13,8 @@ use centelha_grid_view::{fita, ids};
 use leptos::prelude::*;
 use leptos::serde_json::{Value, json};
 
-use super::bestiary::{CardTop, webp_size};
+use super::bestiary::{CardTop, GALLERY_DIR, webp_size};
+use super::creature_art::CreatureArt;
 use super::{SiteError, io_error};
 use crate::grid_screen::GridScreen;
 
@@ -81,12 +82,13 @@ fn actions(content_dir: &Path) -> Result<Vec<fita::Weapon>, SiteError> {
     Ok(list)
 }
 
-/// O bloco de dados da página: o endereço do mapa, as primeiras [`ARTS`] ilustrações do bestiário, em ordem
-/// de nome de arquivo, com o tamanho original, o nome da criatura e a `chave` da ordem de declaração da fita
+/// O bloco de dados da página: o endereço do mapa, a ilustração das primeiras [`ARTS`] criaturas de
+/// `bestiario/<id>_criatura.webp`, em ordem de nome de arquivo (a cena de teste é sempre a mesma), com o tamanho original, o nome da criatura e a `chave` da ordem de declaração da fita
 /// (G019: o Raciocínio, a Prontidão e a Destreza da criatura), e as ações da fita (`armas`: o nome, a linha
 /// `[P, G, R]` ou o motivo da recusa, o teto da Rajada e, com a linha, `distancia` e `recarga`).
 pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<GridData, SiteError> {
-    let dir = content_dir.join("public").join("bestiario");
+    let images = CreatureArt::load(content_dir);
+    let dir = images.public().join("bestiario");
     let mut files: Vec<String> = std::fs::read_dir(&dir)
         .map_err(io_error(&dir))?
         .filter_map(Result::ok)
@@ -97,18 +99,22 @@ pub fn data_json(content_dir: &Path, base: &str, cards: &[CardTop]) -> Result<Gr
     let creatures = centelha_data::load_bestiary(content_dir)?;
     let mut arts = Vec::with_capacity(ARTS);
     for file in files.into_iter().take(ARTS) {
-        let path = dir.join(&file);
+        let id = file.trim_end_matches("_criatura.webp");
+        // a miniatura da principal (384 px de largura) basta: a camada do desenho é um quadrado de 512
+        let src = images.gallery(id).all.first().map_or_else(
+            || format!("bestiario/{file}"),
+            |main| format!("{GALLERY_DIR}/{}", main.thumbnail),
+        );
+        let path = images.public().join(&src);
         let bytes = std::fs::read(&path).map_err(io_error(&path))?;
         let Some((w, h)) = webp_size(&bytes) else {
             continue;
         };
-        let id = file.trim_end_matches("_criatura.webp");
         let name = cards
             .iter()
             .find(|c| c.id == id)
             .map_or_else(|| id.replace('-', " "), |c| c.name.clone());
-        let mut art =
-            json!({ "nome": name, "src": format!("{base}bestiario/{file}"), "w": w, "h": h });
+        let mut art = json!({ "nome": name, "src": format!("{base}{src}"), "w": w, "h": h });
         if let Some(c) = creatures.iter().find(|c| c.id == id) {
             let alertness = c.skills.get("prontidao").copied().unwrap_or(0);
             art["chave"] = json!([c.attributes.wits, alertness, c.attributes.dexterity]);
