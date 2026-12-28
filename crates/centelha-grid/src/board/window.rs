@@ -116,13 +116,8 @@ struct Sill {
     floor: i32,
 }
 
-/// A parte de [`way`] que não lê o chão do outro lado: o vão, os muros, o peitoril e o chão até ele.
-fn sill(
-    board: &Board,
-    (map, ground): (&Map, &Ground),
-    p: &Piece,
-    wall: usize,
-) -> Result<Sill, Refusal> {
+/// Os dois lados da janela para a peça `p`, se os muros a deixam passar. Não lê altura nenhuma.
+fn ends(board: &Board, map: &Map, p: &Piece, wall: usize) -> Result<(Point, Point), Refusal> {
     let w = map
         .walls()
         .get(wall)
@@ -142,8 +137,30 @@ fn sill(
     if !free([near, far], &others) {
         return Err(Refusal::Door(DoorRefusal::TooNarrow));
     }
+    Ok((near, far))
+}
+
+/// O [`way`] que só olha os muros: nem o chão, nem o peitoril, nem as beiras.
+pub(super) fn gap(board: &Board, map: &Map, p: &Piece, wall: usize) -> Result<Way, Refusal> {
+    let (near, far) = ends(board, &map.without_floor(), p, wall)?;
+    let mut route = vec![p.pos, near, far];
+    route.dedup();
+    Ok(Way { route, drop: None })
+}
+
+/// A parte de [`way`] que não lê o chão do outro lado: o vão, os muros, o peitoril e o chão até ele.
+fn sill(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    p: &Piece,
+    wall: usize,
+) -> Result<Sill, Refusal> {
+    let (near, far) = ends(board, map, p, wall)?;
     let floor = ground.surface_ceil(near);
-    if w.base > i32::MIN && w.base.saturating_sub(floor) > window_sill_cm(p.height) {
+    if let Some(w) = map.walls().get(wall)
+        && w.base > i32::MIN
+        && w.base.saturating_sub(floor) > window_sill_cm(p.height)
+    {
         return Err(Refusal::Door(DoorRefusal::TooHigh));
     }
     ground

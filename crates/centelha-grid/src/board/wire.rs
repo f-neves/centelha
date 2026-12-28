@@ -2871,6 +2871,7 @@ pub fn refusal_code(r: &Refusal) -> String {
         Refusal::AlreadyAlly => "ja_aliado",
         Refusal::NotAlly => "nao_aliado",
         Refusal::InGap => "vao_ocupado",
+        Refusal::NoWay => "sem_passagem",
     };
     plain.to_string()
 }
@@ -3169,12 +3170,28 @@ pub fn player_intent(
     key_hex: &str,
 ) -> String {
     let call = (snapshot, map_json, role, intent_json);
-    player_intent_within(call, key_hex, MAX_JSON_BYTES)
+    player_intent_within(call, key_hex, "", MAX_JSON_BYTES)
+}
+
+/// A [`player_intent`] com a vista que o servidor guardou (`view_json`, como a `previous_json` da [`view`]: o texto dela, `""` ou
+/// `chao`). Se o chão vai nela, vale o [`super::validate_seen`]: o que o grupo não viu do chão não recusa nem muda o preço. Sem ele, a
+/// resposta é a da [`player_intent`], byte a byte. A vista que não se lê é falha do servidor (`vista_invalida`).
+pub fn player_intent_seen(
+    snapshot: &[u8],
+    map_json: &str,
+    role: &str,
+    intent_json: &str,
+    key_hex: &str,
+    view_json: &str,
+) -> String {
+    let call = (snapshot, map_json, role, intent_json);
+    player_intent_within(call, key_hex, view_json, MAX_JSON_BYTES)
 }
 
 fn player_intent_within(
     (snapshot, map_json, role, intent_json): (&[u8], &str, &str, &str),
     key_hex: &str,
+    view_json: &str,
     cap: usize,
 ) -> String {
     let fault = Fail::new(SERVER_FAULT.0, SERVER_FAULT.1);
@@ -3216,7 +3233,17 @@ fn player_intent_within(
         Err(e) => return server(e.into()),
     };
     let intent = renumber_intent(&intent, &|n| to_engine(&key, Audience::Players, n));
-    let events = match super::validate(&board, &map, role, &intent) {
+    let floor = match read_previous(view_json, &key, Audience::Players) {
+        Ok((Some(v), _)) => v.floor,
+        Ok((None, true)) => Some(super::floor::SeenFloor::new(&map)),
+        Ok((None, false)) => None,
+        Err(f) => return server(f),
+    };
+    let answer = match &floor {
+        Some(floor) => super::validate_seen(&board, &map, role, &intent, floor),
+        None => super::validate(&board, &map, role, &intent),
+    };
+    let events = match answer {
         Ok(events) => events,
         // o `Board::read` já confere o mapa; o braço fica para o caso de o `validate` passar a conferir mais
         Err(r @ Refusal::MapMismatch) => return server(r.into()),
@@ -3696,7 +3723,7 @@ mod kept_tests {
         let number = audience_number(KEY, "jogadores", 1);
         let digits: String = number.chars().filter(char::is_ascii_digit).collect();
         let turn = format!(r#"{{"v":1,"tipo":"virar","peca":{digits},"direcao":[0,1]}}"#);
-        let ask = |role, cap| player_intent_within((&now, MAP, role, &turn), KEY, cap);
+        let ask = |role, cap| player_intent_within((&now, MAP, role, &turn), KEY, "", cap);
         assert!(ask("jogador:7", MAX_JSON_BYTES).contains(r#""jogador":{"ok":true}"#));
         let big = ask("jogador:7", 10);
         assert_eq!(field(&big, "recusa"), "evento_grande");

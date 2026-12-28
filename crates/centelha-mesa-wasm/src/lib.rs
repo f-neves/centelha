@@ -46,6 +46,20 @@ pub mod server {
         wire::player_intent(snapshot, map_json, role, intent_json, key_hex)
     }
 
+    /// A `intencao_jogador` com a vista guardada (o texto dela, `""` ou `chao`), que diz o chão que o grupo já viu: o
+    /// `wire::player_intent_seen`.
+    #[wasm_bindgen(js_name = intencao_jogador_vista)]
+    pub fn player_intent_seen(
+        snapshot: &[u8],
+        map_json: &str,
+        role: &str,
+        intent_json: &str,
+        key_hex: &str,
+        view_json: &str,
+    ) -> String {
+        wire::player_intent_seen(snapshot, map_json, role, intent_json, key_hex, view_json)
+    }
+
     /// O Mestre desfaz pela intenção `desfazer`, com o base e o histórico depois dele: o `wire::undo_by_intent`.
     #[wasm_bindgen(js_name = desfazer)]
     pub fn undo(

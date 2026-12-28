@@ -263,6 +263,20 @@ impl Map {
 }
 
 impl Map {
+    /// Este mapa sem o chão, com as alturas dos muros que o grupo já viu. `origin` dá, de cada muro do mapa dos jogadores, os
+    /// deste.
+    pub(crate) fn with_wall_heights(mut self, floor: &SeenFloor, origin: &[Vec<usize>]) -> Self {
+        for h in floor.walls() {
+            for &wall in origin.get(h.wall).into_iter().flatten() {
+                if let Some(w) = self.walls.get_mut(wall) {
+                    w.base = h.base.unwrap_or(i32::MIN);
+                    w.top = h.top.unwrap_or(i32::MAX);
+                }
+            }
+        }
+        self
+    }
+
     /// Este mapa dos jogadores, que veio sem o chão, com o chão que o grupo viu: as células vistas de volta em regiões, os
     /// pedaços das beiras e as alturas dos muros. O que não se viu fica no 0, sem região: quem mostra ou prevê algo ali
     /// pergunta antes ao [`SeenFloor`].
