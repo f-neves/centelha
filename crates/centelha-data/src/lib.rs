@@ -28,6 +28,7 @@ pub mod bestiary_ids;
 pub mod bestiary_images;
 mod catalog_item;
 pub mod chapters;
+pub mod craft;
 mod damage_mode;
 pub mod difficulty;
 pub mod editor_data;
