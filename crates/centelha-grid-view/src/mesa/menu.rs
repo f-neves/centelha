@@ -223,7 +223,7 @@ mod tests {
             door(Some(1), 4),
             [
                 "Janela fechada",
-                "Abrir x A peça não alcança a janela",
+                "Ir até lá e abrir | 2 Ticks ao chegar",
                 "Ir até lá e passar pela janela | 2 Ticks ao chegar x Está fechada",
                 "*Abrir agora"
             ]

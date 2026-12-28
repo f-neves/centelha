@@ -9,11 +9,12 @@ use centelha_grid::board::view::{crosses, solid_walls};
 use centelha_grid::board::{Board, EventKind, Intent, Owner, Piece, reaches_door};
 use centelha_grid::clock::ClockEvent;
 use centelha_grid::door::DoorUse;
-use centelha_grid::map::{DoorState, Map, Opening, OpeningKind};
+use centelha_grid::map::{DoorState, Map, Opening};
 use centelha_grid::path::Wall;
 use centelha_grid::tick::Order;
 
 use crate::combat::capital;
+use crate::menu::named;
 use crate::scene::{Scene, TOKEN_R_CM};
 
 /// O que se faz com outra peça como alvo.
@@ -63,32 +64,37 @@ pub struct Shown {
 /// o alvo com "de".
 pub(crate) fn order_words(
     order: &Order,
+    map: &Map,
     who: &dyn Fn(u32) -> String,
     of: &dyn Fn(u32) -> String,
 ) -> Option<String> {
     Some(match order {
         Order::GoAlong { path, .. } if path.is_empty() => return None,
         Order::GoAlong { .. } | Order::GoTo { .. } => "vai andar".to_owned(),
-        Order::Use { what, .. } => match what {
-            DoorUse::Open => "vai abrir a porta",
-            DoorUse::Close => "vai fechar a porta",
-            DoorUse::Slam => "vai fechar a porta depressa",
-            DoorUse::Pass => "vai passar pela janela",
-        }
-        .to_owned(),
+        Order::Use { wall, what, .. } => named(
+            map,
+            *wall,
+            match what {
+                DoorUse::Open => "vai abrir a porta",
+                DoorUse::Close => "vai fechar a porta",
+                DoorUse::Slam => "vai fechar a porta depressa",
+                DoorUse::Pass => "vai passar pela janela",
+            },
+        ),
         Order::Follow { target, .. } => format!("vai seguir {}", who(*target)),
         Order::Approach { target, .. } => format!("vai ao encontro {}", of(*target)),
     })
 }
 
-/// As ordens do tabuleiro, em ordem de peça. A de caminho vazio é a de parar, e não aparece.
+/// As ordens do tabuleiro, em ordem de peça, com as aberturas pelo nome que têm em `map`. A de caminho vazio é a de parar, e não aparece.
 pub fn shown(
     board: &Board,
+    map: &Map,
     label: &dyn Fn(u32) -> String,
     stops: &dyn Fn(u32) -> bool,
 ) -> Vec<Shown> {
     let one = |(&piece, order): (&u32, &Order)| {
-        let text = order_words(order, label, &|id| format!("de {}", label(id)))?;
+        let text = order_words(order, map, label, &|id| format!("de {}", label(id)))?;
         let (way, target) = match order {
             Order::GoAlong { path, .. } | Order::Use { path, .. } => (path.clone(), None),
             Order::GoTo { dest, .. } => (vec![*dest], None),
@@ -145,8 +151,8 @@ pub fn use_door(
 ) -> Option<Intent> {
     let (mover, piece) = who;
     board.clock().piece(piece)?;
-    let is_door = |o: &Opening| o.wall() == wall && o.kind() == OpeningKind::Door;
-    let secret = map.openings().iter().find(|o| is_door(o))?.secret();
+    let here = |o: &&Opening| o.wall() == wall;
+    let secret = map.openings().iter().find(here)?.secret();
     let now = board.doors().get(wall)?;
     let player = matches!(board.pieces().get(piece)?.owner, Owner::Player(_));
     if player && secret && !now.revealed {
@@ -218,16 +224,17 @@ fn beside_door(w: &Wall, side: i64, radius: i32) -> Option<Point> {
     Point::new(x, y).ok()
 }
 
-/// O que o clique na porta faz, na luta, pelos eventos `kinds` que a ordem daria: a peça livre e ao alcance começa já, e a
+/// O que o clique na porta ou na janela do muro `wall` faz, na luta, pelos eventos `kinds` que a ordem daria: a peça livre e ao alcance começa já, e a
 /// ocupada guarda a ordem até ficar livre.
 pub fn use_text<'a>(
+    (map, wall): (&Map, usize),
     what: DoorUse,
     path: &[Point],
     kinds: impl IntoIterator<Item = &'a EventKind>,
-) -> &'static str {
+) -> String {
     let begins = |k: &EventKind| matches!(k, EventKind::Clock(ClockEvent::Declare { .. }));
     let now = kinds.into_iter().any(begins);
-    match (what, path.is_empty()) {
+    let text = match (what, path.is_empty()) {
         (DoorUse::Open, true) if now => "Clique para abrir a porta: o Preparo é neste Tick",
         (DoorUse::Open, true) => "Clique para abrir a porta quando a peça ficar livre",
         (DoorUse::Open, false) => "Clique para ir até a porta e abrir",
@@ -240,7 +247,8 @@ pub fn use_text<'a>(
         (DoorUse::Pass, true) if now => "Clique para passar pela janela em 2 Ticks",
         (DoorUse::Pass, true) => "Clique para passar pela janela quando a peça ficar livre",
         (DoorUse::Pass, false) => "Clique para ir até a janela e passar",
-    }
+    };
+    named(map, wall, text)
 }
 
 /// O que a prévia diz do Shift, quando ele fecha depressa: só sem caminho começado (com um, ele põe outro ponto).
@@ -618,8 +626,25 @@ mod tests {
             (3, board.pieces().get(3).unwrap().pos),
             1
         ));
-        // a janela, o muro, o que não existe, e a secreta, que só a do Mestre usa
-        for wall in [0, 3, 4, 99] {
+        // a janela se abre como a porta, e as frases dizem o nome dela
+        let Some(Order::Use { what, path, .. }) = order(&t, 1, 4) else {
+            panic!("sem ordem")
+        };
+        assert_eq!((what, path.len()), (DoorUse::Open, 1));
+        assert_eq!(
+            use_text((t.map(), 4), what, &path, []),
+            "Clique para ir até a janela e abrir"
+        );
+        let mut going = t.board().clone();
+        let intent = Intent::Order {
+            piece: 1,
+            order: order(&t, 1, 4).unwrap(),
+        };
+        act(&mut going, &t, Role::Master, &intent);
+        let told = shown(&going, t.map(), &|n| n.to_string(), &|_| true);
+        assert_eq!(told[0].text, "Vai abrir a janela");
+        // o muro, o que não existe, e a secreta, que só a do Mestre usa
+        for wall in [0, 3, 99] {
             assert_eq!((order(&t, 1, wall), order(&t, 3, wall)), (None, None));
         }
         assert_eq!(order(&t, 1, 2), None);
@@ -649,8 +674,8 @@ mod tests {
         });
         assert_eq!(
             [
-                use_text(what, &[], [&begins]),
-                use_text(what, &[p(1, 1)], []),
+                use_text((shut.map(), 1), what, &[], [&begins]),
+                use_text((shut.map(), 1), what, &[p(1, 1)], []),
             ],
             [
                 "Clique para abrir a porta: o Preparo é neste Tick",
@@ -753,7 +778,7 @@ mod tests {
         let table = Table::open(&map(), Mode::Pgr, &log_through(14)).unwrap();
         let mut board = table.board().clone();
         let label = |id: u32| format!("Peça {id}");
-        let see = |b: &Board| shown(b, &label, &|id| id == 1);
+        let see = |b: &Board| shown(b, table.map(), &label, &|id| id == 1);
         assert_eq!(stop_intent(&board, 1), None);
         let ids: Vec<u32> = table
             .ids()
@@ -856,7 +881,7 @@ mod tests {
             (along(&[(440, 550), (300, 550)]), true),
         ];
         let see = |b: &Board, map: &Map, mine: bool| {
-            let all = shown(b, &|n| n.to_string(), &|_| mine);
+            let all = shown(b, table.map(), &|n| n.to_string(), &|_| mine);
             (all.clone(), known(all, b, map, &|_| mine))
         };
         for (order, whole) in cases {
@@ -929,7 +954,7 @@ mod tests {
             Role::Master,
             &Intent::Order { piece: 1, order },
         );
-        let all = shown(&board, &|n| n.to_string(), &|_| false);
+        let all = shown(&board, table.map(), &|n| n.to_string(), &|_| false);
         assert_eq!(
             all.iter().map(|o| (o.piece, o.stops)).collect::<Vec<_>>(),
             [(1, false)]

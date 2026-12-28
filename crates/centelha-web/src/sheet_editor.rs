@@ -34,6 +34,7 @@ mod browser {
     mod armorium;
     mod arsenal;
     mod calc;
+    mod craft;
     mod limits;
     mod marks;
     mod photo;
@@ -127,6 +128,8 @@ mod browser {
     }
 
     struct Lists {
+        /// As peças do ofício (`oficio.json`).
+        craft: centelha_data::craft::CraftData,
         attributes: Vec<Named>,
         virtues: Vec<Named>,
         skills: Vec<Named>,
@@ -228,6 +231,7 @@ mod browser {
         let (weapon_options, shield_options) =
             centelha_engine::sheet::item_options_from_catalog(t.sheet_tables().catalog());
         let lists = Lists {
+            craft: centelha_data::craft::parse_craft(&d("ficha-oficio")).ok()?,
             attributes: named(&attributes),
             virtues: named(&virtues),
             skills: named(&primary),
@@ -1347,7 +1351,7 @@ mod browser {
             self.render_actions();
         }
 
-        /// O bloco da queda e a linha do cortejo, embaixo dos Derivados. Sem a longevidade da Raça, não há linha.
+        /// O bloco da queda, a linha do cortejo e as peças do ofício, embaixo dos Derivados. Sem a longevidade da Raça, não há linha.
         fn render_actions(&self) {
             let (t, sheet) = (self.tables.sheet_tables(), self.lit());
             if let Some(e) = self.el("queda-corpo") {
@@ -1367,6 +1371,7 @@ mod browser {
             if let Some(e) = self.el("cortejo") {
                 e.set_inner_html(&row);
             }
+            craft::render(self);
         }
 
         /// `applyDerivCol`: os Derivados contraídos (`derivCol`, guardado na
@@ -2086,6 +2091,7 @@ mod browser {
         armorium::bind(&ed);
         tabs::bind(&ed);
         calc::bind(document);
+        craft::bind(&ed);
         trait_modal::bind(document);
         if !raised.is_empty() && !read_only {
             floor_notice(document, &raised);

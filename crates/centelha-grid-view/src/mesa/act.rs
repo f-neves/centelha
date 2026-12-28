@@ -10,11 +10,13 @@
 use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::clock::{Action, ActionKind, Clock, ClockEvent, OffBeat};
 use centelha_grid::door::DoorUse;
+use centelha_grid::map::Map;
 use centelha_grid::timing::{MOVEMENT_TIMING, TimingPhase};
 
 use super::{Table, fita_columns};
 use crate::combat::{self, capital, comma};
 use crate::fita::{self, Declaration, Weapon};
+use crate::menu::named;
 
 /// Até quantos Ticks adiante a prévia procura o fim da ação.
 const HORIZON: u32 = 60;
@@ -253,6 +255,10 @@ impl Table {
                         _ => "se recuperando de uma queda",
                     },
                 };
+                let what = match clock.action(id).map(|a| a.kind) {
+                    Some(ActionKind::Door { wall, .. }) => named(self.map(), wall, what),
+                    _ => what.to_owned(),
+                };
                 format!("{who} está {what}: {}.", course(clock, id))
             }
         };
@@ -302,7 +308,7 @@ pub fn redo_one_intent(piece: u32) -> Intent {
 }
 
 /// A linha da declaração. `weapon` é o nome da arma, que só a tela que declarou sabe.
-fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
+fn declared(map: &Map, who: &str, action: &Action, weapon: Option<&str>) -> String {
     let t = action.timing;
     match action.kind {
         ActionKind::Run => format!("{who} declarou a Corrida."),
@@ -312,14 +318,14 @@ fn declared(who: &str, action: &Action, weapon: Option<&str>) -> String {
             t.windup(),
             t.recovery()
         ),
-        ActionKind::Door { what, .. } => {
+        ActionKind::Door { wall, what } => {
             let what = match what {
                 DoorUse::Open => "abrir a porta",
                 DoorUse::Close => "fechar a porta",
                 DoorUse::Slam => "fechar a porta depressa",
                 DoorUse::Pass => "passar pela janela",
             };
-            format!("{who} começou a {what}.")
+            format!("{who} começou a {}.", named(map, wall, what))
         }
         ActionKind::Strike { charge, .. } => format!(
             "{who} declarou {}{}: Preparo {}, Golpe {}, Recuperação {}.",
@@ -352,7 +358,7 @@ impl Table {
         | ClockEvent::Fall { piece, .. }) = e;
         let who = self.who(*piece);
         match e {
-            ClockEvent::Declare { action, .. } => declared(&who, action, None),
+            ClockEvent::Declare { action, .. } => declared(self.map(), &who, action, None),
             ClockEvent::GiveUp { .. } => format!("{who} desistiu da ação."),
             ClockEvent::OffBeat { what, .. } => match what {
                 OffBeat::Move { cm } => format!("{who} andou {} m fora de hora.", meters(*cm)),
@@ -398,7 +404,7 @@ pub fn declared_line(t: &Table, e: &Event, sent: &Sent) -> Option<String> {
             if *piece == sent.piece && *action == sent.action =>
         {
             let who = capital(&t.who(*piece));
-            Some(declared(&who, action, Some(&sent.weapon)))
+            Some(declared(t.map(), &who, action, Some(&sent.weapon)))
         }
         _ => None,
     }
@@ -673,8 +679,8 @@ mod tests {
                 };
                 columns.iter().map(cell).collect::<Vec<_>>()
             };
-            let windup = ("P", "Preparo, na porta", -2, "fita-preparo");
-            let act = ("T", "Tick da Ação, na porta", -4, "fita-golpe");
+            let windup = ("P", "Preparo, na porta ou janela", -2, "fita-preparo");
+            let act = ("T", "Tick da Ação, na porta ou janela", -4, "fita-golpe");
             let idle = ("", "livre", 0, "fita-livre");
             if ticks == 2 {
                 assert_eq!(cells(&t), [windup, act, idle]);
@@ -693,6 +699,32 @@ mod tests {
             let now = t.acting(1);
             assert_eq!((now.text, now.free, now.can_give_up), (text, false, false));
         }
+    }
+
+    /// Na janela, o painel e o registro dizem o nome dela.
+    #[test]
+    fn at_the_window_the_table_says_its_name() {
+        let mut t = fight();
+        let to = Point::new(435, 850).unwrap();
+        send(&mut t, &Intent::Reposition { piece: 1, to });
+        let what = DoorUse::Open;
+        let action = Action {
+            timing: what.timing(),
+            kind: ActionKind::Door { wall: 4, what },
+        };
+        let declare = ClockEvent::Declare { piece: 1, action };
+        assert_eq!(t.clock_line(&declare), "a peça 1 começou a abrir a janela.");
+        t.take(&[Event {
+            v: 1,
+            seq: t.seq() + 1,
+            kind: EventKind::Clock(declare),
+        }])
+        .unwrap();
+        assert!(
+            t.acting(1)
+                .text
+                .contains("está abrindo a janela, no Preparo")
+        );
     }
 
     #[test]
