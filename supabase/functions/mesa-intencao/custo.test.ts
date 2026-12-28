@@ -466,14 +466,15 @@ Deno.test("o chão visto soma menos de 100 ms à vista de um grupo de 12 que and
 
 /**
  * Um mapa de 100 m com 900 pisos de alturas diferentes. `forma`: aberto; cem salas, com um vão de 2 m em cada parede;
- * aberto com os pisos em rampa e em losango, que pedem uma conta mais cara do raio; ou um piso só em pente, com 400 lados
+ * aberto com os pisos em rampa e em losango, que pedem uma conta mais cara do raio;
+ * 900 pisos um dentro do outro, a 5 cm; ou um piso só em pente, com 400 lados
  * (ninguém desenha isso à mão: é o pior caso conhecido).
  */
-type Forma = "aberto" | "cem salas" | "rampas e losangos" | "pente";
+type Forma = "aberto" | "cem salas" | "rampas e losangos" | "encaixados" | "pente";
 function mapaDePisos(forma: Forma): string {
   const L = 10000, s = L / 30;
   const regioes: unknown[] = [{ tipo: "piso", pontos: [[0, 0], [L, 0], [L, L], [0, L]] }];
-  for (let y = 0; y < 30 && forma !== "pente"; y++) {
+  for (let y = 0; y < 30 && forma !== "pente" && forma !== "encaixados"; y++) {
     for (let x = 0; x < 30; x++) {
       const [a, b, c, d] = [x * s, y * s, (x + 1) * s, (y + 1) * s].map(Math.round);
       const [mx, my, z] = [(a + c) >> 1, (b + d) >> 1, 5 * ((x * 5 + y * 3) % 9)];
@@ -488,6 +489,10 @@ function mapaDePisos(forma: Forma): string {
       const [a, b] = [x * 1000, y * 1000];
       regioes.push({ tipo: "terreno-dificil", pontos: [[a + 100, b + 100], [a + 850, b + 150], [a + 800, b + 250], [a + 150, b + 200]] });
     }
+  }
+  for (let k = 1; k < 900 && forma === "encaixados"; k++) {
+    const [a, b] = [k * 5, L - k * 5];
+    regioes.push({ tipo: "piso", altura: (k * 7) % 50, pontos: [[a, a], [b, a], [b, b], [a, b]] });
   }
   if (forma === "pente") {
     const pontos = [[0, 5200], [L, 5200]];
@@ -507,7 +512,7 @@ function mapaDePisos(forma: Forma): string {
 }
 
 /** O teto de uma vista com o chão visto num mapa grande, em ms. */
-const TETO_CHAO: [Forma, number][] = [["aberto", 400], ["cem salas", 400], ["rampas e losangos", 400], ["pente", 1500]];
+const TETO_CHAO: [Forma, number][] = [["aberto", 400], ["cem salas", 400], ["rampas e losangos", 400], ["encaixados", 800], ["pente", 1500]];
 
 for (const [forma, teto] of TETO_CHAO) {
   Deno.test(`o chão visto num mapa de 100 m cabe em ${teto} ms: ${forma}`, () => {

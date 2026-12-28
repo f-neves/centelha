@@ -572,8 +572,9 @@ struct Bounds {
     ids: Vec<u32>,
 }
 
-/// Quantos níveis as células guardam somados, no máximo: 1 MB.
-const BOUNDS_IDS: usize = 262_144;
+/// Quantos níveis as células guardam somados, no máximo: 8 MB. Nenhum mapa chega aqui: são até 4.096 lados
+/// ([`crate::map::MAX_LEVEL_VERTICES`]), e cada um passa por menos de 400 células.
+const BOUNDS_IDS: usize = 2_097_152;
 
 /// A maior altura, em módulo, que a conta em 64 bits de [`Ground::sees`] aceita, em cm.
 const PLAIN_HEIGHT: i32 = 1 << 20;
