@@ -101,9 +101,9 @@ fn covers(general: f64, difficulty: f64) -> bool {
     difficulty <= general
 }
 
-/// Quanto Ofícios Gerais vale para o Requisito fora do território: metade, para baixo.
+/// Quanto Ofícios Gerais vale para o Requisito fora do território: metade, para cima.
 fn general_outside(general: f64) -> f64 {
-    (general / 2.0).floor()
+    (general / 2.0).ceil()
 }
 
 /// O nível que se confere contra o Requisito: o maior entre o ofício e o que Ofícios Gerais vale ali.

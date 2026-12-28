@@ -5,8 +5,8 @@
 //! Sem sessão não há dado (R22). O `eh_admin` que falha vale "não admin" (`Client::is_admin`).
 
 use centelha_supabase::{
-    AccountApi, AccountRead, AdminApi, AdminRead, Deleted, NoSession, SessionStorage, Transport,
-    account_error_text, accounts_error_text,
+    AccountApi, AccountRead, AdminApi, AdminRead, AdminSet, Deleted, NoSession, SessionStorage,
+    Transport, account_error_text, accounts_error_text, set_admin_error_text,
 };
 
 use crate::tables::{Access, SessionApi, access};
@@ -69,7 +69,12 @@ impl<T: Transport, S: SessionStorage> AdminApi for SessionApi<'_, T, S> {
             .list_accounts(&session)
             .await
             .map_err(|e| accounts_error_text(&e));
-        AdminRead::Ready { user_id, accounts }
+        let owner = self.client().owner_account(&session).await.ok().flatten();
+        AdminRead::Ready {
+            user_id,
+            owner,
+            accounts,
+        }
     }
 
     async fn delete_account(&self, user_id: &str) -> Deleted {
@@ -81,6 +86,19 @@ impl<T: Transport, S: SessionStorage> AdminApi for SessionApi<'_, T, S> {
         match self.client().delete_account(&session, user_id).await {
             Ok(()) => Deleted::Done(actor),
             Err(e) => Deleted::Failed(account_error_text(&e)),
+        }
+    }
+
+    async fn set_admin(&self, actor: &str, user_id: &str, admin: bool) -> AdminSet {
+        let session = match access(self.auth(), self.client(), self.now()).await {
+            Access::Ready { user_id: now, .. } if now != actor => return AdminSet::OtherAccount,
+            Access::Ready { session, .. } => session,
+            Access::NoSession => return AdminSet::NoSession,
+            Access::Unreachable => return AdminSet::Unreachable,
+        };
+        match self.client().set_admin(&session, user_id, admin).await {
+            Ok(()) => AdminSet::Done,
+            Err(e) => AdminSet::Failed(set_admin_error_text(&e)),
         }
     }
 }

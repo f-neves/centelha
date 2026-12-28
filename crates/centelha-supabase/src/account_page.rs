@@ -43,10 +43,59 @@ pub fn delete_account_text(label: &str) -> String {
 /// foi excluído; a página recarrega com a conta de agora (tarefa 125).
 pub const OTHER_ACCOUNT_TEXT: &str = "A sessão agora é de outra conta (entrou noutra aba). Nada foi excluído: a página vai abrir de novo.";
 
-/// `'Erro: ' + error.message`, o texto de toda falha das duas páginas.
+/// `admin/`: a confirmação de tornar admin e a de tirar.
+pub const MAKE_ADMIN: &str = "Tornar admin";
+pub const REMOVE_ADMIN: &str = "Tirar admin";
+
+/// A pergunta de tornar ou tirar o admin. `who` é o nome e o e-mail da conta.
+#[must_use]
+pub fn set_admin_text(who: &str, admin: bool) -> String {
+    if admin {
+        format!(
+            "Tornar {who} admin do site? Um admin vê todas as contas, pode excluí-las e escolhe quem mais é admin."
+        )
+    } else {
+        format!("Tirar o admin de {who}? A conta continua, sem acesso à Administração.")
+    }
+}
+
+/// Por que o botão da própria linha está apagado.
+pub const OWN_ADMIN_TEXT: &str = "Você não pode tirar o próprio admin: peça a outro admin.";
+pub const LAST_ADMIN_TEXT: &str = "Esta é a única conta de admin: promova outra antes.";
+/// A conta dona do site: por que os botões dela estão apagados, e a recusa `conta_dona` do banco.
+pub const OWNER_TEXT: &str = "Esta é a conta dona do site: ninguém tira o admin dela nem a exclui.";
+/// A sessão passou a ser de outra conta (noutra aba) entre a lista e a confirmação.
+pub const OTHER_ADMIN_TEXT: &str =
+    "A sessão agora é de outra conta (entrou noutra aba). Nada mudou: a lista vai abrir de novo.";
+
+/// A recusa do banco ao tornar ou tirar o admin.
+#[must_use]
+pub fn set_admin_error_text(e: &Error) -> String {
+    let m = message(e);
+    match m.as_ref() {
+        "sem_permissao" => "Só um admin pode fazer isso.".to_owned(),
+        "ultimo_admin" => LAST_ADMIN_TEXT.to_owned(),
+        "a_si_mesmo" => OWN_ADMIN_TEXT.to_owned(),
+        "conta_dona" => OWNER_TEXT.to_owned(),
+        "conta_inexistente" => "Essa conta não existe mais.".to_owned(),
+        // o banco sem a função (`PGRST202`)
+        m if m.contains("Could not find the function") => {
+            "O banco ainda não deixa mudar quem é admin.".to_owned()
+        }
+        m => format!("Erro: {m}"),
+    }
+}
+
+/// `'Erro: ' + error.message`, o texto das falhas das duas páginas. As duas recusas dos gatilhos de `admins`, que
+/// valem também ao excluir a conta, saem em palavras.
 #[must_use]
 pub fn account_error_text(e: &Error) -> String {
-    format!("Erro: {}", message(e))
+    let m = message(e);
+    match m.as_ref() {
+        "conta_dona" => OWNER_TEXT.to_owned(),
+        "ultimo_admin" => LAST_ADMIN_TEXT.to_owned(),
+        m => format!("Erro: {m}"),
+    }
 }
 
 /// A lista das contas quando o banco recusa: só a mensagem (`error.message`, sem o "Erro: "), como o atual a
@@ -81,9 +130,12 @@ pub enum AdminRead {
     Unreachable,
     /// `eh_admin` não respondeu `true` (inclusive quando falhou): "Acesso restrito.".
     NotAdmin,
-    /// Admin: o `id` de quem está (o "(você)") e a lista, ou o texto da recusa.
+    /// Admin: o `id` de quem está (o "(você)"), o da conta dona e a lista, ou o texto da recusa.
     Ready {
         user_id: String,
+        /// `None` quando o banco não diz (a função ainda não existe, ou a leitura falhou): a tela segue sem a marca,
+        /// e o banco recusa do mesmo jeito.
+        owner: Option<String>,
         accounts: Result<Vec<Account>, String>,
     },
 }
@@ -98,6 +150,19 @@ pub enum Deleted {
     NoSession,
     Unreachable,
     /// A sessão é de outra conta que não a mostrada: nada foi pedido (tarefa 125).
+    OtherAccount,
+}
+
+/// O que tornar ou tirar o admin deu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AdminSet {
+    /// A conta está como se pediu.
+    Done,
+    /// O texto da recusa ou da falha.
+    Failed(String),
+    NoSession,
+    Unreachable,
+    /// A sessão é de outra conta que não a da lista: nada foi pedido.
     OtherAccount,
 }
 
@@ -118,4 +183,6 @@ pub trait AdminApi {
     fn read_admin(&self) -> impl Future<Output = AdminRead>;
     /// `admin_excluir_conta`.
     fn delete_account(&self, user_id: &str) -> impl Future<Output = Deleted>;
+    /// `admin_definir_admin`, só se a sessão ainda for de `actor` (quem a lista mostra como "você").
+    fn set_admin(&self, actor: &str, user_id: &str, admin: bool) -> impl Future<Output = AdminSet>;
 }
