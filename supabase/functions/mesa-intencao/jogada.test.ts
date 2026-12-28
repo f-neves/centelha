@@ -328,6 +328,42 @@ Deno.test("a repetição da rede responde o mesmo sem gravar de novo, e o identi
   }
 });
 
+Deno.test("a repetição que grava entre as duas leituras da outra: as duas respondem que a jogada entrou", dentro, async () => {
+  const c = await cena();
+  try {
+    await c.mestre({ ...PECA_1, corpo: { ...PECA_1.corpo, pos: [450, 450] } }); // ao lado da porta
+    await c.mestre({ v: 1, tipo: "iniciativa", rolagens: [{ peca: 1, iniciativa: 12, d6: 3 }] });
+    const real = c.deps.nucleo.banco;
+    const abrir = { v: 1, tipo: "porta", peca: au(1), muro: 1, acao: "abrir" };
+    const id = crypto.randomUUID();
+    const contas: boolean[] = [];
+    let primeira: any;
+    // A primeira carga diz que a jogada não foi feita e traz o estado de depois dela, como o banco nessa ordem.
+    const banco: Banco = {
+      ...real,
+      carregarJogador: async (a, b, i, conta) => {
+        contas.push(conta);
+        const carga = await real.carregarJogador(a, b, i, conta);
+        if (contas.length > 1) return carga;
+        assert(carga !== null && "instantaneo" in carga, "a jogada ainda não tinha entrado");
+        primeira = await c.joga(c.jwt.j7, abrir, id);
+        const depois = await real.carregar(a, U.mestre, null);
+        assert(depois !== null && depois.seq > carga.seq, "o estado é o de depois");
+        return { ...depois, papel: carga.papel };
+      },
+    };
+    const r = await jogada({ ...c.deps.nucleo, banco }, U.jogador, { combate: c.combate, id, texto: JSON.stringify(abrir) });
+    assertEquals([primeira.status, primeira.texto], [200, '{"ok":true}']);
+    assertEquals(r, { status: 200, corpo: { ok: true } });
+    assertEquals(contas, [true, false], "a segunda leitura não conta no limite");
+    // Outra jogada, com a peça ocupada: a recusa segue.
+    const outra = await c.joga(c.jwt.j7, abrir);
+    assertEquals([outra.status, outra.corpo.recusa], [200, "passo_porta"], outra.texto);
+  } finally {
+    await c.parar();
+  }
+});
+
 Deno.test("o combate encerrado: tudo o que grava dá o mesmo 409, a leitura e a repetição seguem, e reabrir devolve tudo", async () => {
   const c = await cena();
   try {
