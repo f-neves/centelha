@@ -4,15 +4,15 @@
 use centelha_grid::Dir;
 use centelha_grid::board::view::{Audience, seen};
 use centelha_grid::board::{
-    ApplyError, Board, Event, EventKind, Going, Intent, MAX_PIECES, PIECE_LOG_BYTES_MAX, Piece,
-    PieceState, Refusal, Role, apply, history, redo_piece, replay, restore, undo, undo_piece,
-    validate, wire,
+    ApplyError, Board, DoorBlow, Event, EventKind, Going, Intent, MAX_PIECES, Owner,
+    PIECE_LOG_BYTES_MAX, Piece, PieceState, Refusal, Role, apply, history, redo_piece, replay,
+    restore, undo, undo_piece, validate, wire,
 };
-use centelha_grid::clock::Mode;
-use centelha_grid::door::{DoorAction, DoorUse};
+use centelha_grid::clock::{Action, ActionKind, Mode};
+use centelha_grid::door::{DoorAction, DoorRefusal, DoorUse, Weapon};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
-use centelha_grid::timing::TimingPhase;
+use centelha_grid::timing::{Timing, TimingPhase};
 use proptest::prelude::*;
 use serde_json::Value;
 
@@ -464,6 +464,87 @@ fn the_door_stays() {
     ));
     s.close(1);
     assert_eq!(s.board.clock().phase(1), Some(TimingPhase::Idle));
+}
+
+/// O golpe na porta não é mudança da peça: a porta fica ferida, e a contagem do Tick fica com a peça, também fora da luta. O
+/// ataque que volta no refazer já golpeou, e o declarado de novo tem os golpes dele.
+#[test]
+fn the_blow_on_a_door_stays_counted() {
+    let spent = Refusal::Door(DoorRefusal::BlowsSpent);
+    // na versão simplificada, o golpe se dá no Tick da declaração
+    for (mode, wait) in [(Mode::Pgr, 1), (Mode::Simplified, 0)] {
+        let mut s = Story::on(
+            mode,
+            &[(1, mine(420, 450)), (4, piece(580, 450, Owner::Master))],
+        );
+        let swing = Intent::Declare {
+            piece: 1,
+            action: Action {
+                timing: Timing::new(1, 1, 2).unwrap_or_else(|_| bad("régua")),
+                kind: ActionKind::Strike {
+                    charge: false,
+                    jumping: false,
+                    off_hand_guard: false,
+                    dual: false,
+                    ranged: false,
+                    reload: false,
+                },
+            },
+        };
+        let blow = Intent::StrikeDoor {
+            piece: 1,
+            wall: 1,
+            blow: DoorBlow {
+                damage: 9,
+                bonus: 0,
+                weapon: Weapon::Axe,
+            },
+            price: None,
+        };
+        let left = |s: &Story| {
+            let c = s.board.doors().condition(&s.map, 1);
+            c.and_then(|c| c.hurt).map(|h| h.left)
+        };
+        let round = |s: &Story| {
+            let bytes = s.board.encode().unwrap_or_else(|e| bad(&format!("{e}")));
+            assert_eq!(Board::read(&bytes, &s.map).as_ref(), Ok(&s.board));
+        };
+        s.enter([1, 4].into_iter());
+        s.go(&swing);
+        s.close(wait);
+        s.go(&blow);
+        let struck = s.of(1);
+        // até antes de entrar na luta
+        s.back(1);
+        round(&s);
+        assert_eq!(s.board.clock().phase(1), Some(TimingPhase::Idle));
+        s.back(1);
+        round(&s);
+        assert!(s.of(1).is_some_and(|p| p.time.is_none()));
+        assert_eq!(left(&s), Some(20));
+        // refeito, o ataque é o que já golpeou
+        s.forth(1);
+        s.forth(1);
+        round(&s);
+        assert_eq!(s.of(1), struck);
+        assert_eq!(s.ask(&blow).err(), Some(spent));
+        // só a declaração: o ataque novo golpeia, uma vez
+        s.back(1);
+        s.go(&swing);
+        s.close(wait);
+        s.go(&blow);
+        assert_eq!(left(&s), Some(15));
+        assert_eq!(s.ask(&blow).err(), Some(spent));
+        // o Tick leva a contagem de quem saiu da luta
+        s.back(1);
+        s.back(1);
+        s.go(&Intent::CloseTick);
+        s.forth(1);
+        s.forth(1);
+        round(&s);
+        // com um Tick no meio, o ataque volta com o golpe por dar, como o tempo dele
+        assert_eq!(s.ask(&blow).err(), None);
+    }
 }
 
 /// Posta, a peça sai; tirada, volta com o mesmo número, a ordem e o tempo. A posta escondida sai num pedido só, e o grupo não

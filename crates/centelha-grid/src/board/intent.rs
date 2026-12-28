@@ -3615,6 +3615,8 @@ fn turned(
             shut_turned(board, map, (wall, before), &who, &sees, &mut more);
             let ends = who.iter().filter(|u| u.1 == DoorUse::Force);
             // quem forçou até o fim ainda está à porta, e de pé
+            // (hoje ninguém que força cai neste Tick: na porta o salto não vale, o Preparo não paga movimento, e a queda do
+            // Mestre já tirou a ação. Se um dia cair, perde só a tentativa, e o Tick fecha)
             let near = |id: &u32| {
                 let there = after.pieces.get(*id);
                 !out.drops.contains_key(id)
