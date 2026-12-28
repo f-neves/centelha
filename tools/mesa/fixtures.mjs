@@ -139,6 +139,8 @@ play('cenario-janela');
 // as duas que só diferem numa porta que o grupo não vê
 play('cenario-porta-fechada');
 play('cenario-porta-aberta');
+// a da porta que o Mestre tranca, fere, quebra e conserta
+play('cenario-porta-ajustada');
 
 // As recusas.
 for (const name of list('recusas')) {

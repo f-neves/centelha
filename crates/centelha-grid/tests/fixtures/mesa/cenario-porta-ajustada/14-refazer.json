@@ -1,0 +1,1 @@
+{"chamada":"desfazer","papel":"mestre","base_passo":3,"evento":9,"intencao":{"v":1,"tipo":"restaurar","evento":9},"resposta":{"eventos":[{"v":1,"seq":11,"tipo":"restaurado","evento":9}],"hash":"2c540e3914daae5a","instantaneo":"Q0dCBJe5vTouVXXrCwQAAQEAAAIAAAAAAAEBAAMBAQACAAEEAQABAfAG6AcyAgABAArIAdQCAAEH9AOwCYgOARgGBAgGAAAAAgEBCQMZAgEIABkA"}}

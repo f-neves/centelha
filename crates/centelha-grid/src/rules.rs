@@ -1,6 +1,25 @@
 //! Os números das regras do campo de batalha que o motor usa, cada um com a regra que o decide.
 //! Número que não está aqui nem no livro não entra no motor.
 
+use crate::map::Material;
+
+/// O que cada porta aguenta: `(material, Absorção, Vida)` (regra do autor, 28/12/2026). Mudar um número não mexe no combate
+/// gravado: a porta já ferida guarda a Vida que resta e a que tinha inteira.
+pub const DOOR_TOUGHNESS: [(Material, u32, u32); 6] = [
+    (Material::Light, 2, 20),
+    (Material::Planks, 4, 25),
+    (Material::Reinforced, 6, 35),
+    (Material::Oak, 9, 45),
+    (Material::Metal, 15, 60),
+    (Material::Glass, 0, 5),
+];
+
+/// A Absorção e a Vida do material em [`DOOR_TOUGHNESS`].
+pub(crate) fn door_toughness(material: Material) -> (u32, u32) {
+    let line = DOOR_TOUGHNESS.iter().find(|l| l.0 == material);
+    line.map_or((0, 1), |l| (l.1, l.2))
+}
+
 /// CB13 (R63, pergunta 119): "colado" é estar a até 1 m, de borda a borda, igual para todos os Tamanhos.
 pub const CLOSE_CM: i32 = 100;
 

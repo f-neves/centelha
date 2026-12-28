@@ -1,6 +1,6 @@
 //! A escrita do `mapa.json`, do Mestre e dos jogadores (a versão dos jogadores está em `players`).
 
-use super::{DoorState, Map, Opener, OpeningKind, RegionKind};
+use super::{DoorMake, DoorState, Map, Opener, OpeningKind, RegionKind};
 use crate::ground::Slope;
 use crate::json::text;
 use crate::path::Wall;
@@ -110,6 +110,20 @@ impl Map {
                             ",\"tipo\":\"{kind}\",\"estado\":\"{state}\",\"secreta\":{},\"quem_abre\":\"{who}\"",
                             o.secret
                         ));
+                        let (make, usual) = (o.make, DoorMake::usual(o.kind));
+                        if make.material != usual.material {
+                            out.push_str(&format!(",\"material\":\"{}\"", make.material.word()));
+                        }
+                        if let Some(own) = make.own {
+                            let (absorption, life) = (own.absorption, own.life);
+                            out.push_str(&format!(",\"absorcao\":{absorption},\"vida\":{life}"));
+                        }
+                        if make.locked {
+                            out.push_str(",\"trancada\":true");
+                        }
+                        if make.key {
+                            out.push_str(",\"chave\":true");
+                        }
                     }
                 }
                 Err(_) => {

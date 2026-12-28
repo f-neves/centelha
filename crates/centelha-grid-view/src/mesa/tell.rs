@@ -268,7 +268,8 @@ mod tests {
     use super::*;
     use centelha_grid::board::{Going, TickMore};
     use centelha_grid::clock::MoveRefusal;
-    use centelha_grid::map::DoorState;
+    use centelha_grid::door::{Condition, Hurt};
+    use centelha_grid::map::{DoorMake, DoorState, Material};
     use centelha_grid::timing::Timing;
 
     /// O passo 14 da partida: as peças 1 e 3 entram no Tick 1, e a 2, no Tick 2.
@@ -674,10 +675,29 @@ mod tests {
             state: open,
             revealed: false,
         };
+        let adjusted = |left: Option<u32>, revealed| {
+            let whole = left != Some(0);
+            let make = DoorMake {
+                material: Material::Oak,
+                own: None,
+                locked: whole,
+                key: whole,
+            };
+            EventKind::DoorAdjusted {
+                wall: 1,
+                state: if whole { shut } else { open },
+                revealed,
+                now: Condition {
+                    make,
+                    hurt: left.map(|left| Hurt { left, max: 45 }),
+                },
+            }
+        };
         for (k, changed) in [
             (tick(TickMore::default()), false),
             (users, false),
             (door, true),
+            (adjusted(None, false), true),
             (EventKind::Reverted { seq: 3 }, true),
             (EventKind::Restored { seq: 3 }, true),
             (EventKind::Removed { piece: 1 }, false),
@@ -686,6 +706,18 @@ mod tests {
             assert_eq!(door_notices(&k), []);
         }
         assert_eq!(door_lines(&tick(TickMore::default())), [""; 0]);
+        assert_eq!(
+            event_line(&adjusted(None, false)),
+            "Porta ajustada: carvalho com barra, Absorção 9, Vida 45, trancada, com chave."
+        );
+        assert_eq!(
+            event_line(&adjusted(Some(12), false)),
+            "Porta ajustada: carvalho com barra, Absorção 9, Vida 12 de 45, trancada, com chave."
+        );
+        assert_eq!(
+            event_line(&adjusted(Some(0), true)),
+            "Porta ajustada: carvalho com barra, Absorção 9, quebrada, revelada aos jogadores."
+        );
     }
 
     #[test]
