@@ -81,6 +81,7 @@ mod tests {
         Seat {
             board: centelha_grid::board::preview::board_of(&view, &map),
             view,
+            sent: map.clone(),
             map,
             me: Some(7),
             names: Vec::new(),

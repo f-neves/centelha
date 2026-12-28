@@ -831,7 +831,8 @@ pub fn floor_intent(table: &Table, piece: u32, route: &[Point], jump: bool) -> O
 /// A cena do combate do Mestre: o mapa inteiro, com o rótulo e o nome curto de cada peça. `tags` é a conta dos nomes iguais
 /// desta tela.
 pub fn scene_of(table: &Table, arts: &[Art], tags: &mut Tags) -> (Scene, Vec<u32>) {
-    let (mut scene, ids) = combat::scene_of(table.board(), table.map(), &|_| String::new(), arts);
+    let (mut scene, ids) =
+        combat::scene_of(table.board(), (table.map(), None), &|_| String::new(), arts);
     name_pieces(table, tags, &ids, &mut scene.pieces);
     (scene, ids)
 }

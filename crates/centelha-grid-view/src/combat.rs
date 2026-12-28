@@ -3,6 +3,7 @@
 //! Mestre está no módulo `mesa`, da feature `mestre`, que o pacote do jogador não liga.
 
 use centelha_grid::Point;
+use centelha_grid::board::floor::SeenFloor;
 use centelha_grid::board::{Board, Intent, Piece, Refusal, wire};
 use centelha_grid::clock::{ActionKind, ById, Clock, ClockRefusal, MoveRefusal, step};
 use centelha_grid::door::DoorUse;
@@ -22,14 +23,15 @@ pub fn ids_of(board: &Board) -> Vec<u32> {
 /// A cena do combate: o mapa dado (`sala::from_map`) com as peças do `Board`, uma por número, em ordem
 /// (`ids[i]` é o número da peça `i` da cena), e as portas no estado do `Board`. `name` é o rótulo de cada
 /// peça, e `arts` são as ilustrações de
-/// teste da página (a camada de cada peça é o número menos 1, em rodízio).
+/// teste da página (a camada de cada peça é o número menos 1, em rodízio). `floor` é o chão que o grupo viu, no combate em
+/// que ele vai na vista.
 pub fn scene_of(
     board: &Board,
-    map: &Map,
+    (map, floor): (&Map, Option<&SeenFloor>),
     name: &dyn Fn(u32) -> String,
     arts: &[Art],
 ) -> (Scene, Vec<u32>) {
-    let mut s = crate::sala::from_map(map, &[]);
+    let mut s = crate::sala::from_seen(map, floor, &[]);
     let ids = ids_of(board);
     let blank = Art {
         name: String::new(),

@@ -215,6 +215,66 @@ impl SeenFloor {
         Some((*plane, v % 2 == 1))
     }
 
+    /// O chão visto em retângulos `[x0, y0, x1, y1]`, em cm, cada um com o plano dele e se o terreno é difícil.
+    pub fn patches(&self) -> Vec<([i32; 4], Plane, bool)> {
+        let patch = |(sides, v): ([i32; 4], u32)| {
+            let v = v.checked_sub(1)?;
+            let plane = *self.planes.get(usize::try_from(v / 2).ok()?)?;
+            Some((sides, plane, v % 2 == 1))
+        };
+        self.blocks().into_iter().filter_map(patch).collect()
+    }
+
+    /// O que falta ver, nos mesmos retângulos.
+    pub fn unseen(&self) -> Vec<[i32; 4]> {
+        let blocks = self.blocks().into_iter();
+        blocks.filter(|b| b.1 == 0).map(|b| b.0).collect()
+    }
+
+    /// O mapa inteiro em retângulos de células iguais, com o que há nelas: o trecho de uma linha que se repete nas linhas de
+    /// baixo é um só.
+    fn blocks(&self) -> Vec<([i32; 4], u32)> {
+        let (columns, rows) = (self.known.columns(), self.known.rows());
+        let (width, height) = self.known.sides();
+        let cm = |cells: usize, side: i32| {
+            let v = i32::try_from(cells).unwrap_or(i32::MAX);
+            v.saturating_mul(CELL_CM).min(side)
+        };
+        let mut done: Vec<([usize; 4], u32)> = Vec::new();
+        // os que a linha de cima ainda pode esticar, em ordem de coluna
+        let mut open: Vec<([usize; 4], u32)> = Vec::new();
+        for j in 0..rows {
+            let line = self.cells.get(j * columns..(j + 1) * columns);
+            let mut now = Vec::new();
+            let mut i = 0;
+            for run in line.unwrap_or_default().chunk_by(|a, b| a == b) {
+                let (from, to) = (i, i + run.len());
+                i = to;
+                let Some(&v) = run.first() else {
+                    continue;
+                };
+                let above = open.binary_search_by_key(&from, |(s, _)| s[0]);
+                match above.ok().and_then(|k| open.get_mut(k)) {
+                    Some((s, w)) if s[2] == to && *w == v => {
+                        s[3] = j + 1;
+                        now.push((*s, v));
+                        // já está na linha nova: não fecha
+                        s[3] = 0;
+                    }
+                    _ => now.push(([from, j, to, j + 1], v)),
+                }
+            }
+            done.extend(open.drain(..).filter(|(s, _)| s[3] > 0));
+            open = now;
+        }
+        done.extend(open);
+        done.sort_unstable_by_key(|(s, _)| (s[1], s[0]));
+        let sides = |[i0, j0, i1, j1]: [usize; 4]| {
+            [cm(i0, width), cm(j0, height), cm(i1, width), cm(j1, height)]
+        };
+        done.into_iter().map(|(s, v)| (sides(s), v)).collect()
+    }
+
     /// Os pedaços vistos das beiras (x e y de cada ponta).
     pub fn edges(&self) -> &[[i32; 4]] {
         &self.edges

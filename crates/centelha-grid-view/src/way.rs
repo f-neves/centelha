@@ -5,7 +5,7 @@ use centelha_grid::Point;
 use centelha_grid::board::{Intent, ROUTE_MAX};
 use centelha_grid::tick::Order;
 
-use crate::board::Route;
+use crate::board::{Outcome, Route};
 use crate::combat::meters;
 
 /// Como se usa, dito uma vez em cada abertura da página. Cabe numa linha: na página do jogador, uma segunda mudaria a altura
@@ -31,10 +31,13 @@ fn takes(route: &Route) -> Result<(), &'static str> {
     Ok(())
 }
 
+const UNSEEN: &str = "Ponto de passagem: não dá para ver todo o chão até aqui";
+
 /// A prévia do ponto de passagem no fim de `route`, e se ele entra.
 pub fn tell(route: &Route) -> (String, bool) {
     match takes(route) {
         Err(why) => (why.to_owned(), false),
+        Ok(()) if route.outcome == Outcome::Unseen => (UNSEEN.to_owned(), true),
         Ok(()) => {
             let cost = meters(route.cost.unwrap_or(0));
             (
@@ -127,7 +130,6 @@ impl Way {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::Outcome;
 
     fn p(x: i32, y: i32) -> Point {
         Point::new(x, y).expect("ponto")

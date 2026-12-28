@@ -32,7 +32,7 @@ use std::cmp::Ordering;
 
 use crate::GridError;
 use crate::geometry::{Dir, Point, REACH_MAX, Shape};
-use crate::ground::{Ground, Slope};
+use crate::ground::Ground;
 use crate::rules::{AREA_FULL_ABOVE_MILLIS, AREA_HALF_ABOVE_MILLIS};
 use crate::sight::Sight;
 
@@ -367,10 +367,7 @@ fn fraction(base: Shape, area: Area, sight: Option<&Sight>, reach: Option<Reach>
     let shortcut = reach.and_then(|r| {
         let (lo, hi) = r.ground.map_or((0, 0), |g| {
             levels.iter().fold((0_i64, 0_i64), |(lo, hi), &i| {
-                let (a, b) = match g.levels()[i].slope() {
-                    Slope::Flat(z) => (z, z),
-                    Slope::Ramp { z_from, z_to, .. } => (z_from.min(z_to), z_from.max(z_to)),
-                };
+                let (a, b) = g.levels()[i].z_range();
                 (lo.min(i64::from(a)), hi.max(i64::from(b)))
             })
         });

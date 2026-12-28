@@ -608,3 +608,86 @@ fn the_map_caps_the_levels() {
     let over = format!("{wide},{}", tri(899));
     assert_eq!(err(&wide_map(&over)), MapError::OutOfRange);
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(1_000))]
+
+    /// O plano no lugar da rampa dá a mesma resposta em tudo: a altura, a visão, o caminho, o preço e a descida. A
+    /// rampa vai de ponta a ponta do polígono, ao longo de x ou em diagonal, com um degrau do lado.
+    #[test]
+    fn the_plane_answers_like_the_ramp(
+        (z0, z1, step) in (-300_i32..300, -300_i32..300, -250_i32..250),
+        lean in 0_i32..=100,
+        route in prop::collection::vec((0_i32..=500, 0_i32..=200), 2..5),
+        (eye_z, tall) in (0_i32..=600, 5_i32..=300),
+    ) {
+        // com o eixo inclinado, a rampa segue além do polígono dos dois lados, para nunca ficar lisa dentro dele
+        let slope = Slope::Ramp {
+            from: p(0, 0),
+            z_from: z0,
+            to: p(700, 7 * lean),
+            z_to: z1,
+        };
+        let whole = |slope| {
+            let ramp = GroundLevel::new(rect(0, 0, 350, 200), slope);
+            Ground::new(vec![ramp, flat(rect(350, 0, 500, 200), step)])
+        };
+        let ramp = whole(slope);
+        let plane = whole(Slope::Plane(ramp.plane_at(p(100, 50))));
+        let points: Vec<Point> = route.iter().map(|&(x, y)| p(x, y)).collect();
+        for &at in &points {
+            prop_assert_eq!(ramp.floor_at(at), plane.floor_at(at));
+            prop_assert_eq!(ramp.surface_ceil(at), plane.surface_ceil(at));
+            prop_assert_eq!(ramp.plane_at(at), plane.plane_at(at));
+        }
+        for w in points.windows(2) {
+            let eye = ramp.surface_ceil(w[0]) + eye_z;
+            prop_assert_eq!(ramp.shade(w[0], eye, w[1]), plane.shade(w[0], eye, w[1]));
+            let z = ramp.surface_ceil(w[1]);
+            let zs = [z, z + 20, z + 40, z + 60, z + 80, z + 120, z + 170];
+            let sees = |g: &Ground| g.sees_any(w[0], eye, w[1], &zs, |_| true);
+            prop_assert_eq!(sees(&ramp), sees(&plane));
+        }
+        prop_assert_eq!(ramp.check_climb(tall, &points), plane.check_climb(tall, &points));
+        prop_assert_eq!(ramp.check_climb_jump(tall, &points), plane.check_climb_jump(tall, &points));
+        for who in [Support::Biped, Support::Quadruped] {
+            prop_assert_eq!(ramp.climb_cost(who, &points), plane.climb_cost(who, &points));
+        }
+        prop_assert_eq!(ramp.descent_gain(&points), plane.descent_gain(&points));
+        prop_assert_eq!(ramp.descent_checks(&points), plane.descent_checks(&points));
+    }
+}
+
+/// A grade das alturas é a altura no centro de cada célula: níveis um sobre o outro, um que sai do mapa, a rampa e a beira
+/// no centro da célula.
+#[test]
+fn the_grid_of_heights_is_the_height_at_each_center() {
+    let g = Ground::new(vec![
+        flat(rect(-40, 20, 210, 170), 60),
+        ramp_x(100, 300, 0, 150),
+        flat(rect(125, 25, 185, 95), -200),
+        flat(vec![p(200, 100), p(480, 130), p(260, 390)], 35),
+    ]);
+    for (cell, cols, rows) in [(10, 45, 38), (25, 12, 9), (7, 60, 50)] {
+        let grid = g.floor_grid(cell, cols, rows);
+        let centers = (0..rows).flat_map(|j| (0..cols).map(move |i| (i, j)));
+        let each: Vec<i32> = centers
+            .map(|(i, j)| g.floor_at(p(i * cell + cell / 2, j * cell + cell / 2)))
+            .collect();
+        assert_eq!(grid, each, "{cell}");
+    }
+    assert!(g.floor_grid(0, 3, 3).iter().all(|&z| z == 0));
+}
+
+/// A rampa íngreme cortada em pedaços do mesmo plano pede um teste de Equilíbrio só, como a inteira.
+#[test]
+fn the_cut_ramp_asks_one_balance_test() {
+    let whole = Ground::new(vec![ramp_x(0, 400, 480, 0)]);
+    let slope = Slope::Plane(whole.plane_at(p(200, 100)));
+    let pieces = [(0, 100), (100, 275), (275, 400)];
+    let cut = pieces.map(|(x0, x1)| GroundLevel::new(rect(x0, 0, x1, 200), slope));
+    let route = [p(0, 100), p(400, 100)];
+    let checks = whole.descent_checks(&route);
+    assert_eq!(checks.len(), 1);
+    assert_eq!(Ground::new(cut.to_vec()).descent_checks(&route), checks);
+}
