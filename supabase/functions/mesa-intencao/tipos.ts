@@ -149,7 +149,7 @@ export type RespostaMotor =
   | { recusa: string; frase: string }
   | { erro: string; frase: string };
 
-/** A resposta da `intencao_jogador`: a do Mestre, que fica no servidor, mais o `jogador`, a única parte que sai. */
+/** A resposta da `intencao_jogador_vista`: a do Mestre, que fica no servidor, mais o `jogador`, a única parte que sai. */
 export type RespostaMotorJogador = RespostaMotor & {
   jogador?: { ok: true } | { recusa: string; frase: string };
 };
@@ -174,13 +174,17 @@ export interface Gravacao {
 export interface Motor {
   novo_combate(mapaJson: string, sistema: string): string;
   intencao(instantaneo: Uint8Array, mapaJson: string, papel: string, intencaoJson: string): string;
-  /** A intenção de um jogador, nos números de peça da audiência dele (ADR 0018, item 11). */
-  intencao_jogador(
+  /**
+   * A intenção de um jogador, nos números de peça da audiência dele (ADR 0018, item 11). `vista` é a que o servidor
+   * guardou, `""` ou `chao`: com o chão visto nela, o que o grupo não viu do chão corta a rota, e não recusa.
+   */
+  intencao_jogador_vista(
     instantaneo: Uint8Array,
     mapaJson: string,
     papel: string,
     intencaoJson: string,
     chave: string,
+    vista: string,
   ): string;
   /** As intenções `desfazer`, `restaurar`, `desfazer_peca` e `refazer_peca`: respondem-se pela lista dos eventos depois do base. */
   desfazer(

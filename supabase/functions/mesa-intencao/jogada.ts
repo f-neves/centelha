@@ -3,7 +3,8 @@
 //  * O papel (`jogador:N`) e a chave do combate vêm do BANCO, pela conta do JWT. Nada
 //    do pedido diz quem ele é.
 //  * A intenção chega nos números de peça da audiência dele, e só o motor os leva aos
-//    de verdade (`intencao_jogador`).
+//    de verdade (`intencao_jogador_vista`).
+//  * A vista que vai com ela é a do BANCO. É por ela que o motor sabe se o combate esconde o chão, e o que o grupo viu.
 //  * O jogador recebe só o `jogador` da resposta do motor: `{"ok":true}`, ou a recusa e
 //    a frase. Os eventos, o hash, o `seq` e o instantâneo ficam aqui; o que mudou para
 //    ele chega pelo lote, no canal.
@@ -11,6 +12,7 @@
 
 import { deBase64 } from "./motor.ts";
 import { type Deps, erro, estadoDemais, EVENTOS_DEMAIS, insistir, passouDoTeto, prepararGravacao, refazer } from "./nucleo.ts";
+import { vistaRefeita } from "./projecao.ts";
 import type { Carga, Resposta, RespostaMotorJogador } from "./tipos.ts";
 
 const FEITO: Resposta = { status: 200, corpo: { ok: true } };
@@ -80,7 +82,9 @@ async function tentar(
 }
 
 function chamar(deps: Deps, carga: Carga, instantaneo: string, texto: string): RespostaMotorJogador {
-  return JSON.parse(
-    deps.motor.intencao_jogador(deBase64(instantaneo), carga.mapa, carga.papel, texto, carga.chave ?? ""),
-  );
+  const estado = deBase64(instantaneo);
+  const pedir = (vista: string): RespostaMotorJogador =>
+    JSON.parse(deps.motor.intencao_jogador_vista(estado, carga.mapa, carga.papel, texto, carga.chave ?? "", vista));
+  const resposta = pedir(carga.vista ?? "");
+  return "recusa" in resposta && resposta.recusa === "vista_invalida" ? pedir(vistaRefeita(carga.vista)) : resposta;
 }

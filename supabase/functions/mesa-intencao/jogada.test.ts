@@ -600,7 +600,7 @@ Deno.test("toda falha do servidor é a mesma para o jogador, e o log só leva o 
       },
     });
     const rejeita = (e: unknown): Partial<Banco> => ({ carregarJogador: () => Promise.reject(e) });
-    const responde = (r: unknown): Partial<Motor> => ({ intencao_jogador: () => JSON.stringify(r) });
+    const responde = (r: unknown): Partial<Motor> => ({ intencao_jogador_vista: () => JSON.stringify(r) });
     const aceita = { eventos: [{ v: 1, seq: 2, tipo: "virada" }], hash: antes.hash, instantaneo: antes.instantaneo, jogador: { ok: true } };
     const casos: [string, Partial<Banco>, Partial<Motor>, string][] = [
       ["o estado acima do teto", com(() => ({ instantaneo: "AAAA".repeat(1_500_000) })), {}, "jogada estado_grande"],
@@ -612,7 +612,7 @@ Deno.test("toda falha do servidor é a mesma para o jogador, e o log só leva o 
       ["o motor sem o `jogador`", {}, responde({ recusa: "so_mestre", frase: "segredo" }), "jogada so_mestre"],
       ["o motor que erra", {}, responde({ erro: "interno", frase: "segredo" }), "jogada interno"],
       ["o motor sem eventos", {}, responde({ ...aceita, eventos: [] }), "jogada motor_sem_eventos"],
-      ["o motor que quebra", {}, { intencao_jogador: () => { throw new Error("panico"); } }, "Error: panico"],
+      ["o motor que quebra", {}, { intencao_jogador_vista: () => { throw new Error("panico"); } }, "Error: panico"],
       ["a projeção", {}, { ...responde(aceita), filtrar: () => '{"erro":"estado_torto","frase":"segredo"}' }, "projecao estado_torto"],
       ["a rede", rejeita(new ErroBanco(503, "rede", "caiu")), {}, "banco rede"],
       ["o banco", rejeita(new ErroBanco(500, "XX000", "combate_sem_chave")), {}, "banco XX000"],
