@@ -303,9 +303,9 @@ O que uma criatura ou uma Arte estraga de propósito (a ferrugem, a corrosão, o
 
 **Consertar equipamento.** O Reparar vale para objetos em geral. Para armas, armaduras e escudos, valem os graus acima. Quem julga se uma peça ainda tem conserto é o Mestre.
 
-**Nível exigido.** Cada grau a recuperar pede um nível mínimo no ofício da peça (Ferreiro para o metal, Carpintaria para a madeira, e assim por diante). De avariada para inteira, exige **ofício 1**. De quebrada para avariada, exige **ofício 2**. Peças de qualidade superior pedem 1 nível a mais.
+**Nível exigido.** Cada grau a recuperar pede um nível mínimo de Ofícios Gerais ou, pela metade, do ofício da peça (Ferreiro para o metal, Carpintaria para a madeira, e assim por diante). De avariada para inteira, exige **Ofícios Gerais 2** ou **ofício 1**. De quebrada para avariada, exige **Ofícios Gerais 4** ou **ofício 2**. Peças de qualidade superior pedem 1 nível a mais no ofício, ou 2 a mais em Ofícios Gerais.
 
-Com **Ofícios Gerais**, o nível exigido é 1 acima do ofício específico. Numa peça muito trabalhada, o Mestre pode pedir 2 acima. O escudo de madeira que pede Carpintaria 2 pede Ofícios Gerais 3, ou até 4. Quem tem o nível exigido conserta sem teste, no tempo normal do ofício.
+O escudo de madeira que pede Carpintaria 2 pede Ofícios Gerais 4. Quem tem o nível exigido conserta sem teste, no tempo normal do ofício.
 
 **Abaixo do nível.** Dá para tentar com nível menor, mas o trabalho demora mais e pede teste. O tempo dobra a cada nível que falta. No fim, teste de **Raciocínio + o ofício usado, contra 10 + 5 por nível que falta**.
 

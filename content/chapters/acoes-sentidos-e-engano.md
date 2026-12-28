@@ -28,7 +28,7 @@ A família inteira ainda espera regra. A seguir, o texto diz o que cada ação �
 - **Enxergar longe, no escuro, na névoa.** Não é uma ação que se tenta. É a condição em que todas as outras acontecem. Entra como penalidade sobre tudo o que usa Percepção. O mundo do jogo tem muito mais penumbra que sol a pino.
 - **Sinalizar à distância.** Fogo no alto do morro, fumaça, bandeira, espelho ao sol, um assobio que só o grupo conhece. É o contrário de enxergar longe, porque aqui você quer ser visto. A dificuldade é ser visto **só por quem deve**. Direta, Percepção + Sobrevivência.
 - **Investigar.** Juntar peças, não achar objetos. É o passo seguinte ao procurar. Direta, Raciocínio + Investigação. A conclusão pode estar errada sem que ninguém perceba na hora.
-- **Saber alguma coisa.** Lembrar, reconhecer, ter estudado aquilo antes. Direta, Inteligência + Conhecimentos Gerais, ou a secundária do assunto.
+- **Saber alguma coisa.** Lembrar, reconhecer, ter estudado aquilo antes. Direta, Inteligência + Conhecimentos Gerais, ou a secundária do assunto. Pergunta comum não tem Requisito. Num assunto especializado, o Mestre pode dar um, escrito em Conhecimentos Gerais; a secundária pede a metade, arredondada para baixo, no mínimo 1. O que pede Conhecimentos Gerais 5 pede História 2.
 - **Pesquisar.** Biblioteca, arquivo do templo, registro de cartório. Longa, Inteligência + Conhecimentos Gerais, intervalo de hora ou dia.
 - **Ler motivações.** Farejar a mentira e a intenção. Vive em [Relações Sociais](/regras/relacoes-sociais), contra a Defesa Social.
 - **Avaliar um item.** Dizer o que uma peça vale, se é autêntica, de onde veio. Direta, Inteligência + o Ofício da peça.
