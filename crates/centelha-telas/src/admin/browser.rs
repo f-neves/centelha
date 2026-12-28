@@ -1,4 +1,4 @@
-//! A tela de `admin/` no navegador: acha os elementos de [`ids`], implementa [`Page`] com eles e liga o "Excluir"
+//! A tela de `admin/` no navegador: acha os elementos de [`ids`], implementa [`Page`] com eles e liga os botões
 //! de cada linha ao fluxo de [`super`]. Os diálogos são os do site (`ui_dialog`), nunca os do navegador.
 
 use std::rc::Rc;
@@ -11,7 +11,7 @@ use web_sys::{Document, Element, HtmlButtonElement, HtmlElement, Window};
 use crate::dom::listen;
 use crate::ui_dialog::{self, Dialog};
 
-use super::{Page, ids};
+use super::{AdminChange, Page, ids};
 
 struct DomPage {
     window: Window,
@@ -63,7 +63,10 @@ impl Page for DomPage {
     }
 
     fn set_busy(&self, busy: bool) {
-        let Ok(buttons) = self.table.query_selector_all("[data-act=excluir]") else {
+        let Ok(buttons) = self
+            .table
+            .query_selector_all("[data-act]:not([data-preso])")
+        else {
             return;
         };
         for b in (0..buttons.length())
@@ -119,7 +122,7 @@ impl Page for DomPage {
     }
 }
 
-/// Monta `admin/`: confere o `eh_admin`, escreve a lista e liga o "Excluir" (um ouvinte só, na tabela).
+/// Monta `admin/`: confere o `eh_admin`, escreve a lista e liga os botões das linhas (um ouvinte só, na tabela).
 pub async fn montar<A: AdminApi + AccountApi + 'static>(
     doc: &Document,
     base: &str,
@@ -145,7 +148,7 @@ pub async fn montar<A: AdminApi + AccountApi + 'static>(
         let Some(button) = e
             .target()
             .and_then(|t| t.dyn_into::<Element>().ok())
-            .and_then(|t| t.closest("[data-act=excluir]").ok().flatten())
+            .and_then(|t| t.closest("[data-act]").ok().flatten())
             .and_then(|t| t.dyn_into::<HtmlButtonElement>().ok())
         else {
             return;
@@ -159,6 +162,19 @@ pub async fn montar<A: AdminApi + AccountApi + 'static>(
         let user_id = row.get_attribute("data-uid").unwrap_or_default();
         let label = row.get_attribute("data-label").unwrap_or_default();
         let (p, a, b) = (Rc::clone(&p), Rc::clone(&a), Rc::clone(&b));
+        let of = |name: &str| button.get_attribute(name).unwrap_or_default();
+        if of("data-act") == "admin" {
+            let change = AdminChange {
+                actor: of("data-eu"),
+                user_id,
+                who: of("data-quem"),
+                admin: of("data-admin") == "true",
+            };
+            spawn_local(async move {
+                super::set_admin(&*p, &*a, &b, &change).await;
+            });
+            return;
+        }
         spawn_local(async move {
             super::delete(&*p, &*a, &b, &user_id, &label, || row.remove()).await;
         });

@@ -3638,7 +3638,8 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .admin-pg .contas-tab { border-collapse: collapse; width: 100%; min-width: 40rem; }
 .admin-pg .contas-tab th, .admin-pg .contas-tab td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid var(--rule); }
 .admin-pg .contas-tab th { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); background: none; }
-.admin-pg .contas-tab .acoes { display: flex; gap: .4rem; }
+.admin-pg .contas-tab .acoes { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.admin-pg .contas-tab .acoes small { order: 1; flex-basis: 100%; font-size: var(--fs-micro); }
 .admin-pg .btn.mini { padding: .15rem .5rem; font-size: var(--fs-micro); }
 .admin-pg .erro { color: var(--perigo); }
 

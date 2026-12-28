@@ -141,13 +141,10 @@ fn the_pieces_are_the_ones_of_the_chapter_cell_by_cell() {
     assert_eq!(d.scales.len(), sections.len());
     let mut total = 0;
     for (scale, section) in d.scales.iter().zip(sections) {
-        // o oficial da coluna: soma 6 e Habilidade 3 no ofício da linha. As duas linhas que só dizem "Gerais" não
-        // têm ofício: a soma 6 vem de Ofícios Gerais 4, o nível que cobre a Dificuldade 4 sem o +4
+        // o oficial da coluna: soma 6 e Habilidade 3 no ofício da linha
         let journeyman = |p: &CraftPiece| {
-            let sheet = p.crafts.iter().find(|c| *c != GENERAL_CRAFTS).map_or_else(
-                || maker(2, 4, &json!({})),
-                |id| maker(3, 0, &json!({ id.clone(): 3 })),
-            );
+            let id = p.crafts.iter().find(|c| *c != GENERAL_CRAFTS).unwrap();
+            let sheet = maker(3, 0, &json!({ id.clone(): 3 }));
             find(&sheet, CraftChoice::default(), &p.name)
         };
         let from_data: Vec<Vec<String>> = scale
@@ -245,7 +242,8 @@ fn the_grades_and_the_circumstances_are_the_ones_of_the_chapter() {
             "Sem o ofício específico, a Dificuldade sobe <b>+{}</b>",
             d.untrained
         ),
-        "Ofícios Gerais vale <b>metade</b> ao conferir o Requisito".to_owned(),
+        "Ofícios Gerais vale <b>metade</b>, arredondada para cima, ao conferir o Requisito"
+            .to_owned(),
     ] {
         assert!(text.contains(&phrase), "o capítulo não diz: {phrase}");
     }
@@ -353,10 +351,15 @@ fn without_the_craft_general_crafts_works_inside_and_outside_its_ground() {
     let inside = find(&maker(4, 4, &json!({})), CraftChoice::default(), house);
     assert_eq!((inside.requirement, inside.difficulty), (2.0, 4.0));
     assert!(matches!(inside.reach, CraftReach::Done { .. }));
-    // um nível abaixo, a mesma casa já é de carpinteiro: +4, e metade de 3 é 1
+    // um nível abaixo, a mesma casa já é de carpinteiro: +4, e metade de 3 conta 2
     let outside = find(&maker(4, 3, &json!({})), CraftChoice::default(), house);
     assert_eq!(outside.difficulty, 8.0);
-    assert_eq!(outside.reach, CraftReach::Requirement { level: 1.0 });
+    assert!(matches!(outside.reach, CraftReach::Done { .. }));
+    // metade de 5 conta 3, o Requisito da espada; metade de 4 é 2, e não chega
+    let five = sword(&maker(4, 5, &json!({})), CraftChoice::default());
+    assert!(!matches!(five.reach, CraftReach::Requirement { .. }));
+    let four = sword(&maker(4, 4, &json!({})), CraftChoice::default());
+    assert_eq!(four.reach, CraftReach::Requirement { level: 2.0 });
 
     // o território se mede com o grau e sem a oficina: a espada Tosca tem Dificuldade 4
     let four = maker(4, 4, &json!({}));
