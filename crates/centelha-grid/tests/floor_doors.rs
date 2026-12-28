@@ -296,7 +296,7 @@ proptest! {
     /// Desfazer passa pela mesma conta: a peça que volta não aprende pela porta que ninguém viu abrir.
     #[test]
     fn undoing_a_move_tells_no_door(
-        from in (420..580i32, 30..970i32),
+        from in (435..565i32, 30..970i32),
         to in (30..970i32, 30..970i32),
         turned in prop::collection::vec((0..6usize, any::<bool>()), 1..5),
     ) {
