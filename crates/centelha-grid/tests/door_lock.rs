@@ -794,6 +794,39 @@ fn a_door_opened_in_the_last_tick_was_not_forced() {
     assert!(more(&events).forced.is_empty());
 }
 
+/// Quem cai no último Tick de forçar não chega ao fim: a tentativa dela se perde inteira, e a de outra na mesma porta segue de
+/// onde estava.
+#[test]
+fn whoever_falls_in_the_last_tick_loses_only_its_own_try() {
+    let mut f = Fight::new(&[
+        (1, mine(420, 450)),
+        (2, mine(420, 510)),
+        (4, theirs(580, 450)),
+    ]);
+    let time = |f: &Fight, id| f.board.clock().piece(id).cloned();
+    f.go(&using(1, DOOR, DoorUse::Force));
+    f.go(&Intent::CloseTick);
+    f.go(&using(2, DOOR, DoorUse::Force));
+    for _ in 2..10 {
+        f.go(&Intent::CloseTick);
+    }
+    // sem a queda, este Tick é o do fim dela
+    let whole = f.ask(&Intent::CloseTick).unwrap_or_default();
+    assert_eq!(more(&whole).forced, vec![(1, DOOR)]);
+    let other = time(&f, 2);
+    f.go(&Intent::Fall { piece: 1, rest: 2 });
+    assert_eq!(time(&f, 2), other);
+    assert!(more(&f.go(&Intent::CloseTick)).forced.is_empty());
+    assert_eq!(more(&f.go(&Intent::CloseTick)).forced, vec![(2, DOOR)]);
+    // de pé outra vez, ela começa do primeiro Tick
+    assert!(f.free(1));
+    f.go(&using(1, DOOR, DoorUse::Force));
+    for tick in 1..=10 {
+        let ended: &[(u32, usize)] = if tick == 10 { &[(1, DOOR)] } else { &[] };
+        assert_eq!(more(&f.go(&Intent::CloseTick)).forced, ended, "{tick}");
+    }
+}
+
 /// O `tick` com uma tranca ou uma tentativa que o estado não explica não se aplica.
 #[test]
 fn the_lock_in_the_event_has_to_fit() {
