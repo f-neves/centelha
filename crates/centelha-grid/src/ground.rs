@@ -370,6 +370,32 @@ impl GroundLevel {
         Some((dz * (rx * vx + ry * vy), vv))
     }
 
+    /// Se o ponto, que está na caixa do nível, está no polígono, borda incluída: o mesmo que [`inside_at`], que serve também
+    /// para pontos fora dos inteiros.
+    fn holds(&self, p: Point) -> bool {
+        if self.form == Form::Box {
+            return true;
+        }
+        let mut inside = false;
+        let mut from = self.polygon.last().copied().unwrap_or(p);
+        for &to in &self.polygon {
+            let (a, b) = (from, to);
+            from = to;
+            if (a.y() < p.y() && b.y() < p.y()) || (a.y() > p.y() && b.y() > p.y()) {
+                continue;
+            }
+            let (ax, ay) = (i64::from(a.x() - p.x()), i64::from(a.y() - p.y()));
+            let (bx, by) = (i64::from(b.x() - p.x()), i64::from(b.y() - p.y()));
+            let cross = ax * by - ay * bx;
+            if cross == 0 && ax.min(bx) <= 0 && ax.max(bx) >= 0 {
+                return true;
+            }
+            // a paridade dos lados à direita do ponto
+            inside ^= (ay <= 0 && by > 0 && cross > 0) || (by <= 0 && ay > 0 && cross < 0);
+        }
+        inside
+    }
+
     /// Se a caixa do nível encosta na caixa do trecho `a-b` (borda incluída).
     fn meets_box(&self, a: Point, b: Point) -> bool {
         let (x0, y0, x1, y1) = self.bbox;
@@ -1494,7 +1520,7 @@ impl Ground {
             .filter_map(|&i| usize::try_from(i).ok())
             .find(|&i| {
                 let l = &self.levels[i];
-                l.meets_box(p, p) && (l.form == Form::Box || inside_at(p, p, t, &l.polygon))
+                l.meets_box(p, p) && l.holds(p)
             })
     }
 
