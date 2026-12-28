@@ -2260,7 +2260,7 @@ impl Ground {
     /// altura só, para quem confere muitos pontos.
     ///
     /// Anda pela grade do ponto ao olho, porque é perto do ponto que o raio passa baixo, e para quando ele sobe
-    /// acima do chão mais alto. A célula que os limites não decidem sai dos níveis dela ([`Ground::dips_in`]); o que
+    /// acima do chão mais alto. A célula que os limites não decidem sai dos níveis dela (`dips_in`); o que
     /// ela não resolve fica com a conta de [`Ground::sees_any`].
     pub fn sees(&self, eye: Point, eye_z: i32, to: Point, z: i32) -> bool {
         if self.levels.is_empty() || eye == to || eye_z.min(z) >= self.bounds.peak {
