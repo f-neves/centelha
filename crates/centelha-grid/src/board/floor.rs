@@ -12,20 +12,31 @@
 //! mudou, uma porta mudou ou alguém do grupo à vista se mexeu: se continuasse em qualquer intenção, um gesto
 //! escondido do Mestre mandaria um lote. O aliado escondido não ensina chão: a memória diria que ele existe.
 //!
-//! O chão visto só cresce, também no desfazer: o que o grupo viu, viu.
+//! O chão visto só cresce, também no desfazer: o que o grupo viu, viu. A passada para quando o texto
+//! do que já se viu chega a [`FLOOR_BYTES`], porque a vista que não cabe no servidor travaria o combate. O resto fica
+//! escuro, e só o chão encostado nas peças segue entrando.
 
 use std::collections::BTreeMap;
 
 use crate::geometry::{Point, dist2_point_segment, point_in_polygon};
 use crate::ground::{Ground, Plane};
 use crate::hash::Canonical;
-use crate::known::{CELL_CM, FloorEye, KnownFloor};
+use crate::known::{CELL_CM, FloorEye, KnownFloor, TOUCH_CM};
 use crate::map::Map;
 use crate::path::Wall;
 use crate::sight::Sight;
 
 /// O limite de trabalho de uma passada da vista ([`KnownFloor::look`]).
 pub const FLOOR_WORK: u64 = 2_000_000;
+
+/// Com quantos bytes de texto do chão já visto a passada para, e só entra o chão encostado nas peças. O maior mapa todo
+/// visto, sem muita variação, gasta perto de 300 KB: só um mapa enorme e todo picado chega aqui.
+pub const FLOOR_BYTES: usize = 1024 * 1024;
+
+/// O maior texto do chão na vista, em bytes: o que o faria passar daqui não entra. A diferença para [`FLOOR_BYTES`] é a
+/// folga da última passada e a reserva do chão encostado nas peças; o resto da vista fica com o que sobra do teto dela
+/// (`wire::MAX_VIEW_BYTES`).
+pub const FLOOR_BYTES_MAX: usize = 3 * 1024 * 1024;
 
 /// A base e o topo de um muro que o grupo já viu de perto.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -102,6 +113,17 @@ impl Planes {
             next
         })
     }
+}
+
+/// Quantos bytes o número gasta numa lista, com a vírgula.
+fn digits(n: i64) -> usize {
+    let mut left = n.unsigned_abs() / 10;
+    let mut count = 2 + usize::from(n < 0);
+    while left > 0 {
+        left /= 10;
+        count += 1;
+    }
+    count
 }
 
 /// Junta os valores iguais seguidos em faixas.
@@ -217,10 +239,54 @@ impl SeenFloor {
         self.cells.get(cell)?.checked_sub(1)
     }
 
-    /// O chão aprende o que há para ver agora.
-    pub(super) fn learn(&mut self, g: &Glance<'_>, limit: u64) {
-        if g.tick || g.doors || g.eyes.iter().any(|e| e.moved) {
+    /// O tamanho do texto deste chão na vista, com até umas centenas de bytes a mais.
+    pub fn weight(&self) -> usize {
+        // os nomes dos campos, os lados e o ponto em que a passada parou
+        let mut sum = 200 + self.known.bits().len().div_ceil(3) * 4;
+        for p in &self.planes {
+            sum += 2 + [p.a, p.b, p.c, p.d].map(digits).iter().sum::<usize>();
+        }
+        let wide = |n: usize| digits(i64::try_from(n).unwrap_or(i64::MAX));
+        for (n, v) in self.runs() {
+            sum += wide(n) + digits(i64::from(v));
+        }
+        for e in &self.edges {
+            sum += 2 + e.iter().map(|&v| digits(i64::from(v))).sum::<usize>();
+        }
+        for w in &self.walls {
+            let height = |z: Option<i32>| z.map_or(5, |z| digits(i64::from(z)));
+            sum += 2 + wide(w.wall) + height(w.base) + height(w.top);
+        }
+        sum
+    }
+
+    /// O chão aprende o que há para ver agora, com os tetos `stop` ([`FLOOR_BYTES`]) e `most` ([`FLOOR_BYTES_MAX`]). O que
+    /// para a passada é só o que já se viu.
+    pub(super) fn learn(&mut self, g: &Glance<'_>, limit: u64, (stop, most): (usize, usize)) {
+        let before = self.clone();
+        let looks = g.tick || g.doors || g.eyes.iter().any(|e| e.moved);
+        if looks && self.weight() < stop {
             self.known.look(g.ground, g.sight, g.eyes, g.doors, limit);
+            self.stand_and_fill(g);
+            if self.weight() <= most {
+                return;
+            }
+            self.clone_from(&before);
+        }
+        self.stand_and_fill(g);
+        if self.weight() > most {
+            *self = before;
+            if g.doors {
+                self.set_walls(g.players);
+            }
+        }
+    }
+
+    /// O chão encostado nas peças, e o que há em cada célula nova.
+    fn stand_and_fill(&mut self, g: &Glance<'_>) {
+        for e in g.eyes.iter().filter(|e| e.moved || g.doors) {
+            let reach = e.viewer.radius.saturating_add(TOUCH_CM);
+            self.known.stand(g.sight, e.viewer.pos, reach);
         }
         for &(at, radius) in g.others {
             // o chão embaixo da peça, com a célula em que ela pisa
@@ -231,12 +297,11 @@ impl SeenFloor {
             .filter(|&c| self.cells[c] == 0 && self.known.bit(c))
             .collect();
         if !fresh.is_empty() {
-            let hard = g.players.difficult();
+            let hard = self.difficult(g.players, &fresh);
             let mut values = Vec::with_capacity(fresh.len());
             for &c in &fresh {
                 if let Some(p) = self.known.center(c % columns, c / columns) {
-                    let difficult = hard.iter().any(|poly| point_in_polygon(p, poly));
-                    values.push((c, g.ground.plane_at(p), difficult));
+                    values.push((c, g.ground.plane_at(p), hard[c]));
                 }
             }
             self.fill(&values);
@@ -254,19 +319,54 @@ impl SeenFloor {
         }
         if !fresh.is_empty() || g.doors {
             // a secreta revelada muda os números dos muros
-            let walls = g.players.walls().iter().enumerate();
-            self.walls = walls
-                .filter(|(_, w)| self.is_beside(w))
-                .filter_map(|(wall, w)| {
-                    let (base, top) = w.heights()?;
-                    Some(WallHeights {
-                        wall,
-                        base: (base != i32::MIN).then_some(base),
-                        top: (top != i32::MAX).then_some(top),
-                    })
-                })
-                .collect();
+            self.set_walls(g.players);
         }
+    }
+
+    /// As células `fresh` com o centro em terreno difícil.
+    fn difficult(&self, players: &Map, fresh: &[usize]) -> Vec<bool> {
+        let columns = self.known.columns();
+        let mut open = vec![false; self.cells.len()];
+        for &c in fresh {
+            open[c] = true;
+        }
+        let mut hard = vec![false; self.cells.len()];
+        // de região em região, só as células da caixa dela: com muitas regiões, cada célula olhar todas custa demais
+        for poly in players.difficult() {
+            let range = |of: fn(&Point) -> i32| {
+                let cell = |cm: i32| usize::try_from(cm.max(0) / CELL_CM).unwrap_or(0);
+                let (low, high) = (poly.iter().map(of).min(), poly.iter().map(of).max());
+                cell(low.unwrap_or(0))..cell(high.unwrap_or(0)) + 1
+            };
+            let across = range(|p| p.x());
+            for j in range(|p| p.y()) {
+                for i in across.start..across.end.min(columns) {
+                    let c = j * columns + i;
+                    if !open.get(c).is_some_and(|&o| o) || hard[c] {
+                        continue;
+                    }
+                    let center = self.known.center(i, j);
+                    hard[c] = center.is_some_and(|p| point_in_polygon(p, &poly));
+                }
+            }
+        }
+        hard
+    }
+
+    /// As alturas dos muros com chão visto encostado.
+    fn set_walls(&mut self, players: &Map) {
+        let walls = players.walls().iter().enumerate();
+        self.walls = walls
+            .filter(|(_, w)| self.is_beside(w))
+            .filter_map(|(wall, w)| {
+                let (base, top) = w.heights()?;
+                Some(WallHeights {
+                    wall,
+                    base: (base != i32::MIN).then_some(base),
+                    top: (top != i32::MAX).then_some(top),
+                })
+            })
+            .collect();
     }
 
     /// Há chão visto encostado no muro, que não é de altura cheia.
@@ -459,4 +559,85 @@ fn spread(
         }
     }
     (left.next().is_none() && planes.iter().all(|p| p.is_reduced())).then_some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sight::Viewer;
+
+    const STRIPES: &str = r#"{"version":4,"nome":"m","fonte":"m","licenca":"m","largura":1000,"altura":1000,"regioes":[
+        {"tipo":"terreno-dificil","pontos":[[100,0],[125,0],[125,1000],[100,1000]]},
+        {"tipo":"terreno-dificil","pontos":[[300,0],[320,0],[320,1000],[300,1000]]}],"beiras":[],
+        "muros":[{"de":[900,0],"ate":[900,100],"espessura":10,"tapa":true},{"de":[900,200],"ate":[900,300],"espessura":10,"tapa":true},
+        {"de":[900,100],"ate":[900,200],"espessura":10,"tipo":"porta","estado":"fechada","secreta":true,"quem_abre":"todos"},
+        {"de":[700,300],"ate":[760,300],"espessura":10,"tapa":true,"base":-20,"topo":60}]}"#;
+
+    /// O chão que não cabe não entra, e a passada não anda; as alturas dos muros seguem os números novos mesmo assim.
+    #[test]
+    fn what_does_not_fit_stays_dark() -> Result<(), Box<dyn std::error::Error>> {
+        let map = Map::from_json(STRIPES)?;
+        let (ground, sight) = (map.ground(), Sight::new(&[]));
+        let eye = FloorEye {
+            viewer: Viewer {
+                pos: Point::new(500, 500)?,
+                radius: 25,
+                foot: 0,
+                height: 170,
+            },
+            moved: true,
+        };
+        let look = |f: &mut SeenFloor, players: &Map, doors: bool, room: (usize, usize)| {
+            let glance = Glance {
+                players,
+                ground: &ground,
+                sight: &sight,
+                eyes: &[eye],
+                others: &[],
+                doors,
+                tick: true,
+            };
+            f.learn(&glance, FLOOR_WORK, room);
+        };
+        let hidden = crate::door::Doors::new(&map).players_map(&map).0;
+        let mut all = SeenFloor::new(&hidden);
+        let free = (usize::MAX, usize::MAX);
+        look(&mut all, &hidden, false, free);
+        assert_eq!(all.known.count(), 1600);
+        // duas faixas de uma célula em cada linha
+        assert!(all.runs().len() > 40);
+        assert_eq!(all.cell(12, 7), Some((Plane::flat(0), true)));
+
+        // já no teto: só o chão encostado na peça
+        let blank = SeenFloor::new(&hidden);
+        let mut beside = blank.clone();
+        look(&mut beside, &hidden, false, (0, usize::MAX));
+        assert!((1..60).contains(&beside.known.count()) && beside.known.has(20, 20));
+        // a última passada pode passar de onde ela para, e não do teto
+        let mut last = blank.clone();
+        look(
+            &mut last,
+            &hidden,
+            false,
+            (blank.weight() + 1, all.weight()),
+        );
+        assert_eq!(last, all);
+        let mut over = blank.clone();
+        look(&mut over, &hidden, false, (usize::MAX, all.weight() - 1));
+        assert_eq!(over, beside);
+        let mut none = blank.clone();
+        look(&mut none, &hidden, false, (usize::MAX, beside.weight() - 1));
+        assert_eq!(none, blank);
+
+        // sem espaço, e com os números dos muros de outro mapa
+        let mut kept = all.clone();
+        look(&mut kept, &map, true, (0, 0));
+        assert_eq!(kept.cells, all.cells);
+        let height = |f: &SeenFloor, m: &Map| {
+            let w = f.walls.first().map(|w| w.wall);
+            w.and_then(|w| m.walls().get(w)?.heights())
+        };
+        assert_eq!(height(&kept, &map), Some((-20, 60)));
+        Ok(())
+    }
 }

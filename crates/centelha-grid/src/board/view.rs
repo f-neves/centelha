@@ -40,7 +40,7 @@
 
 use std::collections::BTreeSet;
 
-use super::floor::{FLOOR_WORK, Glance, SeenFloor};
+use super::floor::{FLOOR_BYTES, FLOOR_BYTES_MAX, FLOOR_WORK, Glance, SeenFloor};
 use super::{Board, Owner, Piece, intent::viewer, write_order};
 use crate::clock::{ActionKind, Clock, Mode, Pace, PieceClock};
 use crate::door::sees_gap_middle;
@@ -430,7 +430,7 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
             doors: previous.is_none_or(|p| p.doors != doors),
             tick: previous.is_none_or(|p| p.tick != clock.tick()),
         };
-        floor.learn(&glance, FLOOR_WORK);
+        floor.learn(&glance, FLOOR_WORK, (FLOOR_BYTES, FLOOR_BYTES_MAX));
         floor
     });
     View {

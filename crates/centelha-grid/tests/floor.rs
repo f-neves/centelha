@@ -4,6 +4,7 @@
 mod table;
 
 use centelha_grid::board::batch::{Change, ViewBatch, apply_batch, filter_with};
+use centelha_grid::board::floor::FLOOR_BYTES;
 use centelha_grid::board::view::{Audience, Memory, View, project_with};
 use centelha_grid::board::{Board, Event, Intent, Owner, Role, apply, undo, validate, wire};
 use centelha_grid::clock::Mode;
@@ -417,6 +418,46 @@ fn the_rest_of_the_pass_waits_for_what_the_group_sees() {
     }
     assert!(ticks > 0 && t.floor().known().count() >= count);
     assert_eq!(t.floor().known().count(), 360 * 180);
+}
+
+/// O maior mapa, todo em listras de uma célula: o texto do chão visto para perto de 1 MiB, a vista segue lida e gravada, o
+/// Tick fecha, e quem anda ainda conhece o chão em que pisa.
+#[test]
+fn the_striped_map_stays_under_the_ceiling() {
+    let side = 32_767;
+    let stripe = |n: i32| {
+        let (a, b) = (n * 50, n * 50 + 25);
+        format!(
+            r#"{{"tipo":"terreno-dificil","pontos":[[{a},0],[{b},0],[{b},{side}],[{a},{side}]]}}"#
+        )
+    };
+    let stripes: Vec<String> = (0..655).map(stripe).collect();
+    let text = format!(
+        r#"{{"version":3,"nome":"m","fonte":"m","licenca":"m","largura":{side},"altura":{side},"regioes":[{}],"beiras":[],"muros":[]}}"#,
+        stripes.join(",")
+    );
+    let mut t = Table::new(Map::from_json(&text).unwrap_or_else(|e| bad(&format!("{e}"))));
+    t.put(1, 4000, 4000, ME);
+    let mut moves = 0;
+    while t.floor().weight() < FLOOR_BYTES {
+        moves += 1;
+        assert!(moves < 12, "o teto não chega");
+        t.to(1, 4000 + moves % 4 * 8000, 4000 + moves / 4 * 8000);
+    }
+    let count = t.floor().known().count();
+    // onde ninguém esteve: só o chão encostado
+    t.to(1, 32_000, 32_000);
+    assert!(t.at(32_000, 32_000).is_some() && t.at(31_700, 32_000).is_none());
+    assert!((1..80).contains(&(t.floor().known().count() - count)));
+    t.act(&Intent::Initiative {
+        rolls: vec![(1, 12, 6)],
+    });
+    t.act(&Intent::CloseTick);
+    let view = wire::view_to_json(&t.kept).unwrap_or_else(|e| bad(&format!("{e}")));
+    assert!(view.len() < wire::MAX_VIEW_BYTES / 2, "{}", view.len());
+    // a conta do tamanho cobre o texto, sem sobrar muito
+    let floor = view.len() - view.find(r#""chao":"#).unwrap_or(0);
+    assert!((floor..floor + 400).contains(&t.floor().weight()));
 }
 
 /// A leitura recusa o que o motor não escreveria.
