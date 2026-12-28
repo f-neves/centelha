@@ -879,6 +879,7 @@ fn the_door_through_the_table() {
             wall: 1,
             state: DoorState::Open,
             revealed: false,
+            told: None,
         }])
     );
     assert_eq!(b.doors().get(1).map(|d| d.state), Some(DoorState::Open));
@@ -1039,6 +1040,7 @@ fn opening_in_sight_reveals() {
             wall: 2,
             state: DoorState::Open,
             revealed: true,
+            told: None,
         }])
     );
     assert_eq!(b.doors().get(2).map(|d| d.revealed), Some(true));
@@ -1061,6 +1063,7 @@ fn opening_in_sight_reveals() {
             wall: 2,
             state: DoorState::Open,
             revealed: false,
+            told: None,
         }])
     );
 }
@@ -1153,6 +1156,7 @@ fn the_door_is_reached_by_the_body() {
             wall: 1,
             state: DoorState::Open,
             revealed: false,
+            told: None,
         },
     };
     assert!(apply(&mut b, &m, &old).is_ok());
@@ -1338,6 +1342,7 @@ fn the_event_that_does_not_fit() {
                     wall: 1,
                     state: DoorState::Open,
                     revealed: true,
+                    told: None,
                 },
             ),
             ApplyError::Mismatch,
@@ -1350,6 +1355,7 @@ fn the_event_that_does_not_fit() {
                     wall: 0,
                     state: DoorState::Open,
                     revealed: false,
+                    told: None,
                 },
             ),
             ApplyError::Mismatch,

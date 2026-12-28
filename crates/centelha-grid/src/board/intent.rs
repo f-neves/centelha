@@ -26,16 +26,17 @@ use crate::clock::{
     capped, entry, step,
 };
 use crate::door::{
-    Condition, DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, Hurt, reaches_opening,
-    sees_opening, touch_reach,
+    Condition, DoorAction, DoorActor, DoorNow, DoorRefusal, DoorUse, Doors, Hurt, Weapon,
+    reaches_opening, sees_opening, touch_reach,
 };
 use crate::geometry::{
     Dir, Point, REACH_MAX, Shape, dist2_segment_segment, length_millis, lerp, prev_turn,
 };
 use crate::ground::{ClimbRefusal, Ground, JumpDown, walked_limit};
 use crate::low::{fits, over_walls};
-use crate::map::{DoorMake, DoorState, Map, Opener, Opening, OpeningKind};
+use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
+use crate::rules::door_damage;
 use crate::sight::{Viewer, lying_height};
 use crate::tick::{
     Body, Field, Order, PATH_POINTS_MAX, TICK_END, TickOutcome, passed_points, resolve_tick_full,
@@ -71,6 +72,12 @@ pub struct TickMore {
     /// `janelas`: o que houve com cada peça no Tick da Ação para passar por uma janela, em ordem de peça. O lugar novo vai nas
     /// posições, e a queda, nos saltos. É só do Mestre.
     pub windows: Vec<(u32, usize, Through)>,
+    /// `trancas`: as portas em que mudou a tranca, ou o que o grupo sabe dela, em ordem de muro: se está trancada, e se o
+    /// grupo a tem por trancada. É só do Mestre.
+    pub locks: Vec<(usize, bool, bool)>,
+    /// `forcadas`: quem acabou uma tentativa de forçar uma fechadura, em ordem de peça, e o muro. A porta não muda: o Mestre
+    /// diz se cedeu. É só dele.
+    pub forced: Vec<(u32, usize)>,
     /// `caminhos`: por onde andou cada peça, em ordem de peça ([`TickOutcome::paths`]). É só o desenho: nenhuma regra o
     /// lê, e o último trecho pode cruzar um muro, na peça que o assentamento pôs ali.
     pub paths: Vec<(u32, Vec<(Point, u16)>)>,
@@ -234,6 +241,19 @@ pub enum Intent {
         /// A Vida que resta: `None` é a porta inteira, e 0 a quebra. A que a porta tem inteira continua a de quando ela se
         /// feriu, salvo se a Absorção ou a Vida do feitio mudou.
         left: Option<u32>,
+        /// Se o grupo a tem por trancada de agora em diante; `None` deixa como estava.
+        told: Option<bool>,
+    },
+    /// A peça golpeia uma porta ou uma janela, com o dano que rolou quem age (regra do autor, 28/12/2026).
+    StrikeDoor {
+        /// A peça.
+        piece: u32,
+        /// O muro, no número de quem pede.
+        wall: usize,
+        /// O golpe.
+        blow: DoorBlow,
+        /// No ataque fora de hora, os Ticks que ele custa.
+        price: Option<u32>,
     },
     /// A iniciativa rolada pela mesa (só o Mestre): `(peça, iniciativa, 1d6 de desempate)`, o 1d6 de 0 (não houve)
     /// a 6. As peças entram no relógio a partir do Tick de agora ([`entry`]), e a iniciativa e o 1d6 vão para as
@@ -331,7 +351,8 @@ impl Intent {
             | Self::PlaceHidden { .. }
             | Self::Ally { .. }
             | Self::Unally { .. }
-            | Self::AdjustDoor { .. } => 2,
+            | Self::AdjustDoor { .. }
+            | Self::StrikeDoor { .. } => 2,
             _ => EVENT_VERSION,
         }
     }
@@ -409,6 +430,24 @@ pub enum EventKind {
         state: DoorState,
         /// A ação revelou a porta.
         revealed: bool,
+        /// `sabem`: o que muda no que o grupo sabe da tranca. `None` se nada muda.
+        told: Option<bool>,
+    },
+    /// `porta_golpeada`: a peça golpeou a abertura. Traz a Vida que restou, e não a conta: a tabela pode mudar depois. É só do
+    /// Mestre, que decide quem ouviu; o grupo recebe a mudança pela vista.
+    DoorStruck {
+        /// Quem golpeou.
+        piece: u32,
+        /// O muro.
+        wall: usize,
+        /// O estado: a que se quebra fica aberta.
+        state: DoorState,
+        /// O golpe quebrou uma secreta à vista do grupo.
+        revealed: bool,
+        /// A Vida, se ferida.
+        hurt: Option<Hurt>,
+        /// O que muda no que o grupo sabe da tranca.
+        told: Option<bool>,
     },
     /// `porta_ajustada`: como o Mestre deixou a abertura. O estado só muda na que se quebra, que se abre, e a secreta
     /// quebrada à vista do grupo se revela, como a que se abre.
@@ -537,6 +576,7 @@ impl EventKind {
             | Self::Allied { .. }
             | Self::Unallied { .. }
             | Self::DoorAdjusted { .. }
+            | Self::DoorStruck { .. }
             | Self::Bumped { .. }
             | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
@@ -842,6 +882,12 @@ fn touches(board: &Board, map: &Map, piece: u32, p: &Piece, wall: usize) -> bool
     let reach = touch_reach(p.support, p.height, p.reach);
     let who = viewer(&map.ground(), p);
     reaches_opening(map, &board.doors, actor, who, reach, wall).unwrap_or(false)
+}
+
+/// Alguma peça que o grupo acompanha alcança com a mão a porta do muro `wall`. É o alcance da recusa de quem não tem a chave.
+pub(super) fn at_hand(board: &Board, map: &Map, wall: usize) -> bool {
+    let mut pieces = board.pieces.iter();
+    pieces.any(|(&id, p)| tells(board, id) && touches(board, map, id, p, wall))
 }
 
 /// A peça que saiu do alcance da porta no Preparo perde a ação. No Tick da Ação, não: a porta muda.
@@ -1570,8 +1616,17 @@ fn use_order(
         }
     }
     if touches(board, map, piece, p, wall) {
-        if is_done(&board.doors, wall, what) {
+        if is_done(&board.doors, map, wall, what) {
             return Err(Refusal::Door(match what.state() {
+                None if what.is_at_lock() && board.doors.broken(wall) => DoorRefusal::Broken,
+                None if what.is_at_lock() => {
+                    let shut = |d: DoorNow| d.state == DoorState::Closed;
+                    if board.doors.get(wall).is_some_and(shut) {
+                        DoorRefusal::NoKey
+                    } else {
+                        DoorRefusal::LockNeedsShut
+                    }
+                }
                 Some(_) if board.doors.broken(wall) => DoorRefusal::Broken,
                 Some(DoorState::Open) => DoorRefusal::AlreadyOpen,
                 Some(DoorState::Closed) => DoorRefusal::AlreadyClosed,
@@ -1622,10 +1677,24 @@ fn use_order(
 }
 
 /// A porta do muro `wall` já está como `what` a deixaria, ou está quebrada e nada a muda; para quem quer passar, a janela
-/// está fechada.
-fn is_done(doors: &Doors, wall: usize, what: DoorUse) -> bool {
-    let stuck = what.state().is_some() && doors.broken(wall);
-    stuck || doors.get(wall).is_some_and(|d| d.state == what.moot_when())
+/// está fechada; e para quem usa a chave, não há chave na fechadura. Que ela já está trancada, ou destrancada, não conta: só
+/// se descobre tentando, e com o tempo gasto.
+fn is_done(doors: &Doors, map: &Map, wall: usize, what: DoorUse) -> bool {
+    let state = doors.get(wall).map(|d| d.state);
+    stays_as_it_is(doors, map, (wall, state), what)
+}
+
+/// O [`is_done`] com a porta no estado `state`.
+fn stays_as_it_is(
+    doors: &Doors,
+    map: &Map,
+    (wall, state): (usize, Option<DoorState>),
+    what: DoorUse,
+) -> bool {
+    let key = || doors.condition(map, wall).is_some_and(|c| c.make.key);
+    state == Some(what.moot_when())
+        || (what != DoorUse::Pass && doors.broken(wall))
+        || (what.needs_key() && !key())
 }
 
 /// Passar pela janela fora da luta: a `movida` de sempre, só com aquela janela fora dos muros. A descida que só se faz caindo
@@ -1647,7 +1716,7 @@ fn pass_now(
     if !touches(board, map, piece, p, wall) {
         return Err(Refusal::Reach);
     }
-    if is_done(&board.doors, wall, DoorUse::Pass) {
+    if is_done(&board.doors, map, wall, DoorUse::Pass) {
         return Err(Refusal::Door(DoorRefusal::Shut));
     }
     let mut window = map.walls().get(wall);
@@ -1712,6 +1781,8 @@ fn door(
                 | DoorRefusal::AlreadyClosed
                 | DoorRefusal::Broken
                 | DoorRefusal::Locked
+                | DoorRefusal::LockNeedsShut
+                | DoorRefusal::NoKey
         )
     {
         return Err(Refusal::Door(e));
@@ -1729,23 +1800,222 @@ fn door(
     {
         return Err(Refusal::Reach);
     }
+    let none = Refusal::Door(DoorRefusal::NotAnOpening);
+    let before = board.doors.condition(map, wall).ok_or(none)?;
+    let party = piece.is_some_and(|id| tells(board, id));
+    // a primeira tentativa do grupo numa trancada não a abre, e ele fica sabendo; daí em diante ela só recusa
+    if applied == Err(DoorRefusal::Locked) && party && !before.told {
+        return Ok(EventKind::Door {
+            wall,
+            state: DoorState::Closed,
+            revealed: false,
+            told: Some(true),
+        });
+    }
     let revealed = applied.map_err(Refusal::Door)?;
-    let state = doors
-        .get(wall)
-        .map(|d| d.state)
-        .ok_or(Refusal::Door(DoorRefusal::NotAnOpening))?;
+    let state = doors.get(wall).map(|d| d.state).ok_or(none)?;
+    let sees = || party || sees_change(board, (map, ground), wall);
+    if matches!(action, DoorAction::Lock | DoorAction::Unlock) {
+        let mut now = doors.condition(map, wall).ok_or(none)?;
+        let turned = now.make.locked != before.make.locked;
+        if now.make.locked {
+            now.told |= !board.doors.unknown(map, wall) && (party || (turned && sees()));
+        } else {
+            now.told &= !sees();
+        }
+        if now == before {
+            return Err(Refusal::Door(DoorRefusal::Unchanged));
+        }
+        return Ok(EventKind::DoorAdjusted {
+            wall,
+            state,
+            revealed,
+            now,
+        });
+    }
+    let moved = action != DoorAction::Reveal;
     Ok(EventKind::Door {
         wall,
         state,
         revealed,
+        told: (moved && before.told && sees()).then_some(false),
     })
+}
+
+/// A peça é do grupo no que ela tenta numa porta: a de jogador, e o aliado à vista que mostra as intenções ([`shows`]).
+fn tells(board: &Board, id: u32) -> bool {
+    shows(board, id) && !board.hidden.contains(id)
+}
+
+/// O grupo vê a porta do muro `wall`, com as portas como ele as conhece.
+fn sees_change(board: &Board, (map, ground): (&Map, &Ground), wall: usize) -> bool {
+    let states = board.doors.states_for_group(map);
+    sees_opening(map, &states, &watchers(board, ground), wall)
+}
+
+/// O golpe pedido numa porta ([`Intent::StrikeDoor`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DoorBlow {
+    /// O dano rolado, antes de qualquer desconto.
+    pub damage: u32,
+    /// O que entra por fora do dano da arma, como o de Romper.
+    pub bonus: u32,
+    /// A classe da arma.
+    pub weapon: Weapon,
+}
+
+/// A peça golpeia a porta do muro `wall`. Na luta, no Tick de Golpe do ataque dela, uma vez por Tick (na versão
+/// simplificada, no Tick da declaração, até o número de golpes); com `price`, é o ataque fora de hora, e o pagamento sai
+/// junto; fora da luta, na hora.
+///
+/// As recusas: primeiro o tempo da peça, depois a porta que não lê o estado (a secreta escondida é muro para o jogador), o
+/// alcance, e só então a quebrada.
+fn strike_door(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    role: Role,
+    (piece, wall): (u32, usize),
+    blow: DoorBlow,
+    price: Option<u32>,
+) -> Result<Vec<EventKind>, Refusal> {
+    let refuse = |e| Err(Refusal::Door(e));
+    let p = own(board, role, piece)?;
+    if blow.damage.max(blow.bonus) > DOOR_NUMBER_MAX {
+        return refuse(DoorRefusal::BadNumbers);
+    }
+    let mut out = Vec::new();
+    if let Some(ticks) = price {
+        let what = OffBeat::Other { ticks };
+        out.push(clock(board, map, ClockEvent::OffBeat { piece, what })?);
+    } else if board.clock.phase(piece).is_some() {
+        let blows = board.clock.blows_now(piece);
+        if blows == 0 {
+            return refuse(DoorRefusal::NotTheBlow);
+        }
+        if board.struck.get(piece).is_some_and(|&n| n >= blows) {
+            return refuse(DoorRefusal::BlowsSpent);
+        }
+    }
+    let wall = asked_wall(board, map, role, wall)?;
+    if !may_use(board, map, piece, (wall, DoorUse::Force)) {
+        return refuse(DoorRefusal::NotAnOpening);
+    }
+    let (Some(door), Some(before)) = (board.doors.get(wall), board.doors.condition(map, wall))
+    else {
+        return refuse(DoorRefusal::NotAnOpening);
+    };
+    if !hits_door(board, (map, ground), (piece, p), (wall, blow.weapon)) {
+        return Err(Refusal::Reach);
+    }
+    if before.broken() {
+        return refuse(DoorRefusal::Broken);
+    }
+    let whole = before.make.toughness();
+    let (left, max) = before
+        .hurt
+        .map_or((whole.life, whole.life), |h| (h.left, h.max));
+    let made = (before.make.material, whole.absorption);
+    let left = left.saturating_sub(door_damage(made, blow.weapon, (blow.damage, blow.bonus)));
+    let breaks = left == 0;
+    let state = if breaks { DoorState::Open } else { door.state };
+    let seen = || sees_change(board, (map, ground), wall);
+    out.push(EventKind::DoorStruck {
+        piece,
+        wall,
+        state,
+        revealed: breaks
+            && door.state == DoorState::Closed
+            && board.doors.unknown(map, wall)
+            && seen(),
+        hurt: (left < max).then_some(Hurt { left, max }),
+        told: (breaks && before.told && (tells(board, piece) || seen())).then_some(false),
+    });
+    Ok(out)
+}
+
+/// A peça alcança a porta com a arma: vê a porta, e, no corpo a corpo, chega a ela com o alcance do ataque. É tiro o do
+/// ataque declarado a distância, e, sem ataque em curso, o da classe projétil.
+fn hits_door(
+    board: &Board,
+    (map, ground): (&Map, &Ground),
+    (piece, p): (u32, &Piece),
+    (wall, weapon): (usize, Weapon),
+) -> bool {
+    let (actor, states) = if is_player(board, piece) {
+        (DoorActor::Player, board.doors.states_for_group(map))
+    } else {
+        (DoorActor::Npc, board.doors.states())
+    };
+    let who = viewer(ground, p);
+    let shoots = match board.clock.action(piece).map(|a| a.kind) {
+        Some(ActionKind::Strike { ranged, .. }) if board.clock.blows_now(piece) > 0 => ranged,
+        _ => weapon == Weapon::Projectile,
+    };
+    let near = || reaches_opening(map, &board.doors, actor, who, p.reach, wall).unwrap_or(false);
+    (shoots || near()) && sees_opening(map, &states, &[who], wall)
+}
+
+/// Aplica o `porta_golpeada`. `false`, e nada muda, se ele não casa com o estado: a peça que não podia golpear, a Vida que
+/// aumenta ou muda de conta, e a porta que se abre sem se quebrar.
+fn apply_struck(
+    board: &mut Board,
+    map: &Map,
+    (piece, wall): (u32, usize),
+    (state, revealed): (DoorState, bool),
+    (hurt, told): (Option<Hurt>, Option<bool>),
+) -> bool {
+    let (Some(door), Some(before)) = (board.doors.get(wall), board.doors.condition(map, wall))
+    else {
+        return false;
+    };
+    let given = board.struck.get(piece).copied().unwrap_or(0);
+    let counts = board.clock.blows_now(piece);
+    // sem Tick de golpe, só o fora de hora, que se paga antes, e quem está fora da luta
+    let paid = || board.clock.piece(piece).is_none_or(|t| t.off_beat_used);
+    let time = if counts > 0 { given < counts } else { paid() };
+    let wounds = match (before.hurt, hurt) {
+        (Some(a), Some(b)) => a.max == b.max && b.left <= a.left,
+        (Some(_), None) => false,
+        (None, _) => true,
+    };
+    let now = Condition {
+        hurt,
+        told: told.unwrap_or(before.told),
+        ..before
+    };
+    let now = Condition {
+        make: DoorMake {
+            locked: before.make.locked && !now.broken(),
+            ..before.make
+        },
+        ..now
+    };
+    let opens = door.state == DoorState::Closed && now.broken();
+    let expected = if now.broken() {
+        DoorState::Open
+    } else {
+        door.state
+    };
+    let fits = time
+        && wounds
+        && !before.broken()
+        && may_use(board, map, piece, (wall, DoorUse::Force))
+        && board.pieces.contains(piece)
+        && state == expected
+        && told.is_none_or(|t| !t && now.broken() && before.told)
+        && (!revealed || (opens && board.doors.unknown(map, wall)))
+        && board.doors.adjust(map, wall, (state, now, revealed));
+    if fits && counts > 0 {
+        board.struck.insert(piece, given.saturating_add(1));
+    }
+    fits
 }
 
 /// O ajuste do Mestre na abertura do muro `wall` ([`Intent::AdjustDoor`]).
 fn adjust_door(
     board: &Board,
     (map, ground): (&Map, &Ground),
-    (wall, make, left): (usize, DoorMake, Option<u32>),
+    (wall, make, left, told): (usize, DoorMake, Option<u32>, Option<bool>),
 ) -> Result<EventKind, Refusal> {
     let refuse = |e| Err(Refusal::Door(e));
     let (Some(door), Some(before)) = (board.doors.get(wall), board.doors.condition(map, wall))
@@ -1762,7 +2032,11 @@ fn adjust_door(
         return refuse(DoorRefusal::BadNumbers);
     }
     let hurt = left.filter(|&n| n < max).map(|left| Hurt { left, max });
-    let now = Condition { make, hurt };
+    let told = told.unwrap_or(before.told);
+    if told && board.doors.unknown(map, wall) {
+        return refuse(DoorRefusal::NotSecret);
+    }
+    let mut now = Condition { make, hurt, told };
     let state = if now.broken() {
         DoorState::Open
     } else {
@@ -1778,14 +2052,10 @@ fn adjust_door(
         return refuse(DoorRefusal::Unchanged);
     }
     let opens = state != door.state;
-    let revealed = opens
-        && board.doors.unknown(map, wall)
-        && sees_opening(
-            map,
-            &board.doors.states_for_group(map),
-            &watchers(board, ground),
-            wall,
-        );
+    // a quebrada à vista do grupo se revela, e deixa de ser trancada para ele
+    let shown = |asks: bool| opens && asks && sees_change(board, (map, ground), wall);
+    let revealed = shown(board.doors.unknown(map, wall));
+    now.told &= !shown(now.told);
     Ok(EventKind::DoorAdjusted {
         wall,
         state,
@@ -1918,6 +2188,7 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::Fall { .. }
         | Intent::Initiative { .. }
         | Intent::AdjustDoor { .. }
+        | Intent::StrikeDoor { .. }
         | Intent::CloseTick
         | Intent::Undo { .. }
         | Intent::Restore { .. }
@@ -2178,6 +2449,8 @@ pub(crate) fn validate_with(
                 DoorAction::Open => Some(DoorUse::Open),
                 DoorAction::Close => Some(DoorUse::Close),
                 DoorAction::Pass => Some(DoorUse::Pass),
+                DoorAction::Lock => Some(DoorUse::Lock),
+                DoorAction::Unlock => Some(DoorUse::Unlock),
                 DoorAction::Reveal => None,
             };
             let passes = *action == DoorAction::Pass;
@@ -2199,6 +2472,10 @@ pub(crate) fn validate_with(
                     }
                     kinds
                 }
+                // pelo controle dele, o Mestre ajusta a porta, com chave ou sem
+                (None, Some(DoorUse::Lock | DoorUse::Unlock)) if piece.is_none() => {
+                    return Err(Refusal::NeedsPiece);
+                }
                 _ if passes => {
                     let id = piece.ok_or(Refusal::NeedsPiece)?;
                     pass_now(board, (map, &ground), role, (id, *wall), group, shown)?
@@ -2206,9 +2483,24 @@ pub(crate) fn validate_with(
                 _ => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
             }
         }
-        Intent::AdjustDoor { wall, make, left } => {
+        Intent::StrikeDoor {
+            piece,
+            wall,
+            blow,
+            price,
+        } => strike_door(board, (map, &ground), role, (*piece, *wall), *blow, *price)?,
+        Intent::AdjustDoor {
+            wall,
+            make,
+            left,
+            told,
+        } => {
             master(role)?;
-            vec![adjust_door(board, (map, &ground), (*wall, *make, *left))?]
+            vec![adjust_door(
+                board,
+                (map, &ground),
+                (*wall, *make, *left, *told),
+            )?]
         }
         Intent::Initiative { rolls } => {
             master(role)?;
@@ -2318,6 +2610,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 board.clock.leave(*piece);
                 board.hidden.remove(*piece);
                 board.allies.remove(*piece);
+                board.struck.remove(*piece);
                 // a ordem da peça e as que miram nela saem junto
                 board.orders = board
                     .orders
@@ -2353,17 +2646,47 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             .get_mut(*piece)
             .map(|p| p.facing = *facing)
             .is_some(),
-        EventKind::Clock(e) => apply_clock(board, map, *e),
+        EventKind::Clock(e) => {
+            let fits = apply_clock(board, map, *e);
+            // a ação nova tem os golpes dela
+            if let ClockEvent::Declare { piece, .. } = e
+                && fits
+            {
+                board.struck.remove(*piece);
+            }
+            fits
+        }
+        EventKind::DoorStruck {
+            piece,
+            wall,
+            state,
+            revealed,
+            hurt,
+            told,
+        } => apply_struck(
+            board,
+            map,
+            (*piece, *wall),
+            (*state, *revealed),
+            (*hurt, *told),
+        ),
         EventKind::Door {
             wall,
             state,
             revealed,
+            told,
         } => {
             let secret = map
                 .openings()
                 .iter()
                 .any(|o| o.wall() == *wall && o.secret());
-            (secret || !revealed) && board.doors.set(map, *wall, *state, *revealed)
+            // o que o grupo já sabia não volta a ser dito, e o que muda cabe na porta que ele conhece
+            let known = board.doors.condition(map, *wall).is_some_and(|c| c.told);
+            let hidden = board.doors.unknown(map, *wall) && !revealed;
+            told.is_none_or(|t| t != known && !(t && hidden))
+                && (secret || !revealed)
+                && board.doors.set(map, *wall, *state, *revealed)
+                && told.is_none_or(|t| board.doors.tell(map, *wall, t))
         }
         EventKind::DoorAdjusted {
             wall,
@@ -2446,6 +2769,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 board.doors = doors;
                 board.clock = clock;
                 board.orders = orders;
+                board.struck = ById::new();
             }
             fits
         }
@@ -2532,11 +2856,14 @@ fn walls_in_order<T>(list: &[T], wall: impl Fn(&T) -> usize) -> bool {
     list.windows(2).all(|w| wall(&w[0]) < wall(&w[1]))
 }
 
-/// Quem está no Tick da Ação numa porta, o muro e o que faz.
+/// Quem está no Tick da Ação numa porta, o muro e o que faz; e quem acaba neste Tick de forçar a fechadura.
 fn acting(board: &Board) -> impl Iterator<Item = (u32, usize, DoorUse)> + '_ {
     let clock = &board.clock;
     let blow = |id| matches!(clock.phase(id), Some(TimingPhase::Blow(_)));
-    clock.at_doors().filter(move |a| blow(a.0))
+    let forced = clock
+        .forcing_ends()
+        .map(|(id, wall)| (id, wall, DoorUse::Force));
+    clock.at_doors().filter(move |a| blow(a.0)).chain(forced)
 }
 
 /// As portas depois do `tick`, ou do `completada`, que traz `more`, com quem age em cada uma em `acting`. `None` se ele não casa com o estado: a que não é porta, a que não mudou, a
@@ -2557,10 +2884,34 @@ fn doors_after(
             .iter()
             .any(|w| (w.0, w.2) == (id, Through::Passed))
     };
-    if drops
-        .iter()
-        .any(|d| acting.iter().any(|a| a.0 == d.0) && !passed(d.0))
-    {
+    if drops.iter().any(|d| {
+        let acts = |a: &(u32, usize, DoorUse)| a.0 == d.0 && a.2 != DoorUse::Force;
+        acting.iter().any(acts) && !passed(d.0)
+    }) {
+        return None;
+    }
+    let does = |wall: usize, what: DoorUse| acting.iter().any(|a| (a.1, a.2) == (wall, what));
+    // a tranca de quem abre sai antes, e a de quem tranca entra depois
+    let turn = |doors: &mut Doors, locks: bool| {
+        more.locks
+            .iter()
+            .filter(|l| l.1 == locks)
+            .all(|&(wall, locked, told)| {
+                let Some(was) = board.doors.condition(map, wall) else {
+                    return false;
+                };
+                let key = if locked {
+                    DoorUse::Lock
+                } else {
+                    DoorUse::Unlock
+                };
+                (was.make.locked, was.told) != (locked, told)
+                    && (was.make.locked == locked || (was.make.key && does(wall, key)))
+                    && acting.iter().any(|a| a.1 == wall)
+                    && doors.turn_lock(map, wall, (locked, told))
+            })
+    };
+    if !turn(&mut doors, false) {
         return None;
     }
     for &(wall, state, revealed) in &more.doors {
@@ -2575,10 +2926,25 @@ fn doors_after(
         }
         doors.set(map, wall, state, revealed);
     }
+    let shut = |wall: usize| {
+        doors
+            .get(wall)
+            .is_some_and(|d| d.state == DoorState::Closed)
+    };
+    let ended = more.forced.windows(2).all(|w| w[0].0 < w[1].0)
+        && more.forced.iter().all(|&(id, wall)| {
+            acting.contains(&(id, wall, DoorUse::Force))
+                && shut(wall)
+                && !drops.iter().any(|d| d.0 == id)
+        });
+    if !ended || !turn(&mut doors, true) {
+        return None;
+    }
     let closed = |&(wall, piece): &(usize, u32)| {
         more.doors.contains(&(wall, DoorState::Closed, false)) && board.pieces.contains(piece)
     };
     let fits = walls_in_order(&more.doors, |d| d.0)
+        && walls_in_order(&more.locks, |l| l.0)
         && walls_in_order(&more.noise, |n| n.0)
         && walls_in_order(&more.in_gap, |g| g.0)
         && more.noise.iter().chain(&more.in_gap).all(closed)
@@ -2951,7 +3317,7 @@ fn complete(
     cross(board, &mut out, &crossed);
     let to = ends(&out);
     let drops: Vec<(u32, JumpDown)> = out.drops.iter().map(|(&id, &d)| (id, d)).collect();
-    let mut more = turned(board, (map, ground), &out.positions, used.into_iter());
+    let mut more = turned(board, (map, ground), &out, used.into_iter());
     more.paths = out.paths.clone().into_iter().collect();
     more.windows = told(&crossed);
     let mut done = EventKind::Completed {
@@ -3055,7 +3421,7 @@ fn apply_completed(
     // que ainda há é de uma ação que já tinha acabado, e fica
     if let Some(&Order::Use { wall, what, .. }) = order
         && used.iter().any(|u| u.1 == wall)
-        && !is_done(&board.doors, wall, what)
+        && !is_done(&board.doors, map, wall, what)
     {
         let action = Action {
             timing: what.timing(),
@@ -3116,7 +3482,7 @@ fn arrived(
         // dali não passa: se ainda há caminho, segue por ele
         return Arrival::Not;
     }
-    if state == Some(what.moot_when()) {
+    if stays_as_it_is(&board.doors, map, (*wall, state), *what) {
         Arrival::Done
     } else if next.phase(id) == Some(TimingPhase::Idle) {
         Arrival::Starts
@@ -3195,7 +3561,7 @@ fn window_bumps(
 /// As portas que mudam no fechamento do Tick, com o barulho e a peça no vão: as de quem está no Tick da Ação, depois de
 /// todos andarem ([`turned`]).
 fn doors_turned(board: &Board, at: (&Map, &Ground), tick: &TickOutcome) -> TickMore {
-    turned(board, at, &tick.positions, acting(board))
+    turned(board, at, tick, acting(board))
 }
 
 /// As portas que quem age em `users` muda, com as peças em `positions`. A que já está como a peça queria não muda.
@@ -3205,13 +3571,16 @@ fn doors_turned(board: &Board, at: (&Map, &Ground), tick: &TickOutcome) -> TickM
 fn turned(
     board: &Board,
     (map, ground): (&Map, &Ground),
-    positions: &BTreeMap<u32, Point>,
+    out: &TickOutcome,
     users: impl Iterator<Item = (u32, usize, DoorUse)>,
 ) -> TickMore {
     let mut more = TickMore::default();
     let mut acting: BTreeMap<usize, Vec<(u32, DoorUse)>> = BTreeMap::new();
     for (id, wall, what) in users {
-        if what != DoorUse::Pass && !is_done(&board.doors, wall, what) {
+        // quem tranca age depois de quem fecha: a aberta que se fecha neste Tick ainda se tranca
+        let state = board.doors.get(wall).map(|d| d.state);
+        let state = state.filter(|_| what != DoorUse::Lock);
+        if what != DoorUse::Pass && !stays_as_it_is(&board.doors, map, (wall, state), what) {
             acting.entry(wall).or_default().push((id, what));
         }
     }
@@ -3219,7 +3588,7 @@ fn turned(
         return more;
     }
     let mut after = board.clone();
-    for (&id, &at) in positions {
+    for (&id, &at) in &out.positions {
         if let Some(p) = after.pieces.get_mut(id) {
             p.pos = at;
         }
@@ -3238,31 +3607,103 @@ fn turned(
         seen_among(&after, map, Audience::Players, &all)
     };
     let watchers = watchers(&after, ground);
+    let sees = |wall| sees_opening(map, &board.doors.states_for_group(map), &watchers, wall);
     for (wall, who) in acting {
-        let Some(gap) = gaps.get(&wall) else {
-            // a trancada não se abre: quem tentou gastou o tempo
-            if board.doors.locked(map, wall) {
-                continue;
-            }
-            let revealed = board.doors.unknown(map, wall)
-                && sees_opening(map, &board.doors.states_for_group(map), &watchers, wall);
-            more.doors.push((wall, DoorState::Open, revealed));
+        let Some(before) = board.doors.condition(map, wall) else {
             continue;
         };
+        let Some(gap) = gaps.get(&wall) else {
+            shut_turned(board, map, (wall, before), &who, &sees, &mut more);
+            let ends = who.iter().filter(|u| u.1 == DoorUse::Force);
+            // quem forçou até o fim ainda está à porta, e de pé
+            let near = |id: &u32| {
+                let there = after.pieces.get(*id);
+                !out.drops.contains_key(id)
+                    && there.is_some_and(|p| touches(board, map, *id, p, wall))
+            };
+            let open = more.doors.last().is_some_and(|d| d.0 == wall);
+            let ends = ends.map(|u| u.0).filter(|id| !open && near(id));
+            more.forced.extend(ends.map(|id| (id, wall)));
+            continue;
+        };
+        let locking: Vec<u32> = who
+            .iter()
+            .filter(|u| u.1 == DoorUse::Lock)
+            .map(|u| u.0)
+            .collect();
         let closing: Vec<(u32, DoorUse)> = who
             .into_iter()
-            .filter(|&(id, _)| !holds(board, id, gap, || !seen.is_disjoint(gap)))
+            .filter(|&(id, what)| {
+                what.state().is_some() && !holds(board, id, gap, || !seen.is_disjoint(gap))
+            })
             .collect();
         if closing.is_empty() {
             continue;
         }
         more.doors.push((wall, DoorState::Closed, false));
+        // a que se fecha à vista do grupo não está trancada para ele, salvo se alguém a tranca logo em seguida
+        let party = |ids: &[u32]| ids.iter().any(|&id| tells(board, id));
+        let closers: Vec<u32> = closing.iter().map(|u| u.0).collect();
+        let known = sees(wall) || party(&closers);
+        let locks = !locking.is_empty();
+        let told = if locks && (sees(wall) || party(&locking)) {
+            !board.doors.unknown(map, wall)
+        } else {
+            before.told && !known
+        };
+        if (locks, told) != (false, before.told) {
+            more.locks.push((wall, locks, told));
+        }
         more.in_gap.extend(gap.first().map(|&id| (wall, id)));
         // em ordem de peça: o barulho é da primeira que a fecha depressa
         let slam = closing.iter().find(|(_, what)| *what == DoorUse::Slam);
         more.noise.extend(slam.map(|&(id, _)| (wall, id)));
     }
+    more.forced.sort_unstable();
     more
+}
+
+/// O que muda na porta fechada do muro `wall`, que estava como em `before`, com quem age nela em `who`. No mesmo Tick, quem
+/// destranca vem antes de quem abre, e quem tranca, depois, seja qual for o número das peças.
+///
+/// **O que o grupo sabe da tranca:** a que uma peça dele tentou abrir e não abriu, ou que ele viu trancarem, ele tem por
+/// trancada; a que ele viu destrancarem ou abrirem, não. O que se faz longe da vista não mexe nisso.
+fn shut_turned(
+    board: &Board,
+    map: &Map,
+    (wall, before): (usize, Condition),
+    who: &[(u32, DoorUse)],
+    sees: &dyn Fn(usize) -> bool,
+    more: &mut TickMore,
+) {
+    let does = |what| who.iter().any(|u| u.1 == what);
+    let party = |what| who.iter().any(|&(id, w)| w == what && tells(board, id));
+    let (mut locked, mut told) = (before.make.locked, before.told);
+    let mut opened = false;
+    if does(DoorUse::Unlock) {
+        locked = false;
+        told = told && !party(DoorUse::Unlock) && !sees(wall);
+    }
+    if does(DoorUse::Open) {
+        if locked {
+            // a trancada não se abre: quem tentou gastou o tempo
+            told |= party(DoorUse::Open);
+        } else {
+            let revealed = board.doors.unknown(map, wall) && sees(wall);
+            more.doors.push((wall, DoorState::Open, revealed));
+            told = told && !party(DoorUse::Open) && !sees(wall);
+            opened = true;
+        }
+    }
+    if does(DoorUse::Lock) && !opened {
+        told |= party(DoorUse::Lock) || (!locked && sees(wall));
+        locked = true;
+    }
+    // da secreta que ele não conhece, o grupo não sabe nada
+    told &= !board.doors.unknown(map, wall);
+    if (locked, told) != (before.make.locked, before.told) {
+        more.locks.push((wall, locked, told));
+    }
 }
 
 /// As peças sobre a linha da porta do muro `wall`: o corpo ocupa o lugar dela fechada. O enxame conta com 1 cm, seja qual
@@ -3669,6 +4110,7 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Repositioned { .. }
         | EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
+        | EventKind::DoorStruck { .. }
         | EventKind::Hidden { .. }
         | EventKind::Unallied { .. } => true,
         EventKind::Placed { .. }
@@ -3750,7 +4192,9 @@ fn goes_with(first: &Event, next: &Event) -> bool {
         next.kind,
         EventKind::Bumped { .. } | EventKind::BumpsOmitted { .. }
     ) || (first.seq.checked_add(1) == Some(next.seq)
-        && (starts_after(&first.kind, &next.kind) || placed_hidden(&first.kind, &next.kind)))
+        && (starts_after(&first.kind, &next.kind)
+            || placed_hidden(&first.kind, &next.kind)
+            || strikes_after(&first.kind, &next.kind)))
 }
 
 /// Refaz o estado a partir do `base` (o instantâneo do começo de um Tick, ou o combate novo) com o histórico
@@ -3781,6 +4225,17 @@ pub fn starts_after(stop: &EventKind, next: &EventKind) -> bool {
             EventKind::Ordered { piece, order },
             EventKind::Clock(ClockEvent::Declare { piece: who, action }),
         ) => piece == who && halts(order) && matches!(action.kind, ActionKind::Door { .. }),
+        _ => false,
+    }
+}
+
+/// `next` é o golpe na porta que o ataque fora de hora `paid` acabou de pagar: os dois são de uma intenção só.
+pub fn strikes_after(paid: &EventKind, next: &EventKind) -> bool {
+    match (paid, next) {
+        (
+            EventKind::Clock(ClockEvent::OffBeat { piece, what }),
+            EventKind::DoorStruck { piece: who, .. },
+        ) => piece == who && matches!(what, OffBeat::Other { .. }),
         _ => false,
     }
 }

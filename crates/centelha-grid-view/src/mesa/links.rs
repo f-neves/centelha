@@ -87,6 +87,7 @@ fn may_hide(k: &EventKind) -> bool {
             | EventKind::Repositioned { .. }
             | EventKind::Door { .. }
             | EventKind::DoorAdjusted { .. }
+            | EventKind::DoorStruck { .. }
             | EventKind::Hidden { .. }
             | EventKind::Unallied { .. }
     )

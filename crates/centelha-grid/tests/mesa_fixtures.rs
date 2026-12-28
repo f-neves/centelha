@@ -14,13 +14,13 @@ use centelha_grid::board::wire::{
     self, event_from_json, event_to_json, intent_from_json, intent_to_json,
 };
 use centelha_grid::board::{
-    Board, Bump, Entering, Event, EventKind, Going, Intent, Owner, Piece, PieceState, Role,
-    TickMore, apply, validate,
+    Board, Bump, DoorBlow, Entering, Event, EventKind, Going, Intent, Owner, Piece, PieceState,
+    Role, TickMore, apply, validate,
 };
 use centelha_grid::clock::{
     Action, ActionKind, ClockEvent, DeclareKey, Entry, Mode, MoveRefusal, OffBeat, Pace,
 };
-use centelha_grid::door::{Condition, DoorAction, DoorUse, Hurt};
+use centelha_grid::door::{Condition, DoorAction, DoorUse, Hurt, Weapon};
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorMake, DoorState, Map, Material, OpeningKind, Toughness};
 use centelha_grid::tick::Order;
@@ -191,6 +191,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 wall: 1,
                 state: DoorState::Open,
                 revealed: false,
+                told: None,
             },
         ),
         (
@@ -350,6 +351,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 now: Condition {
                     make: oak(),
                     hurt: Some(Hurt { left: 12, max: 45 }),
+                    told: false,
                 },
             },
         ),
@@ -362,10 +364,71 @@ fn event_examples() -> Vec<(String, EventKind)> {
                 now: Condition {
                     make: DoorMake::usual(OpeningKind::Door),
                     hurt: Some(Hurt { left: 0, max: 25 }),
+                    told: false,
+                },
+            },
+        ),
+        (
+            "porta-tentada".into(),
+            EventKind::Door {
+                wall: 1,
+                state: DoorState::Closed,
+                revealed: false,
+                told: Some(true),
+            },
+        ),
+        (
+            "porta-golpeada".into(),
+            EventKind::DoorStruck {
+                piece: 1,
+                wall: 1,
+                state: DoorState::Closed,
+                revealed: false,
+                hurt: Some(Hurt { left: 12, max: 25 }),
+                told: None,
+            },
+        ),
+        (
+            "porta-golpeada-quebrada".into(),
+            EventKind::DoorStruck {
+                piece: 1,
+                wall: 1,
+                state: DoorState::Open,
+                revealed: false,
+                hurt: Some(Hurt { left: 0, max: 25 }),
+                told: Some(false),
+            },
+        ),
+        (
+            "tick-trancas".into(),
+            EventKind::TickClosed {
+                tick: 5,
+                positions: Vec::new(),
+                refused: Vec::new(),
+                drops: Vec::new(),
+                more: TickMore {
+                    locks: vec![(1, false, true), (4, true, true)],
+                    forced: vec![(1, 2), (3, 2)],
+                    ..TickMore::default()
                 },
             },
         ),
     ]
+}
+
+/// O golpe de exemplo na porta 1.
+fn blow(weapon: Weapon, price: Option<u32>) -> Intent {
+    let blow = DoorBlow {
+        damage: 14,
+        bonus: 3,
+        weapon,
+    };
+    Intent::StrikeDoor {
+        piece: 1,
+        wall: 1,
+        blow,
+        price,
+    }
 }
 
 /// A peça do Mestre com tudo o que o estado dela leva, pelo motor: na luta, com ordem, escondida e aliada.
@@ -565,6 +628,7 @@ fn intent_examples() -> Vec<(String, Intent)> {
                 wall: 1,
                 make: oak(),
                 left: Some(12),
+                told: None,
             },
         ),
         (
@@ -579,7 +643,42 @@ fn intent_examples() -> Vec<(String, Intent)> {
                     ..DoorMake::usual(OpeningKind::Door)
                 },
                 left: None,
+                told: None,
             },
+        ),
+        (
+            "ajustar-porta-sabem".into(),
+            Intent::AdjustDoor {
+                wall: 1,
+                make: oak(),
+                left: None,
+                told: Some(false),
+            },
+        ),
+        (
+            "porta-trancar".into(),
+            Intent::Door {
+                piece: Some(1),
+                wall: 1,
+                action: DoorAction::Lock,
+            },
+        ),
+        (
+            "ordem-forcar-porta".into(),
+            Intent::Order {
+                piece: 1,
+                order: Order::Use {
+                    wall: 1,
+                    what: DoorUse::Force,
+                    path: vec![p(460, 450)],
+                    speed: 250,
+                },
+            },
+        ),
+        ("golpear-porta".into(), blow(Weapon::Axe, None)),
+        (
+            "golpear-porta-fora-de-hora".into(),
+            blow(Weapon::Projectile, Some(5)),
         ),
     ]
 }
@@ -2675,6 +2774,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(door_already_open());
     files.extend(through_the_window(&map_json));
     files.extend(door_adjusted(&map_json));
+    files.extend(door_struck(&map_json));
     files
 }
 
@@ -2950,7 +3050,12 @@ fn door_adjusted(map_json: &str) -> BTreeMap<String, String> {
     s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
     s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
     let usual = DoorMake::usual(OpeningKind::Door);
-    let adjust = |wall, make, left| Intent::AdjustDoor { wall, make, left };
+    let adjust = |wall, make, left| Intent::AdjustDoor {
+        wall,
+        make,
+        left,
+        told: None,
+    };
     let version = |s: &Scene| s.now().get(3).copied();
     let view = |s: &mut Scene, name: &str| {
         let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
@@ -3030,9 +3135,143 @@ fn door_adjusted(map_json: &str) -> BTreeMap<String, String> {
         &adjust(2, usual, None),
         None,
     );
-    s.intent("consertar-a-porta", "mestre", &adjust(1, usual, None), None);
+    let mend = Intent::AdjustDoor {
+        wall: 1,
+        make: usual,
+        left: None,
+        told: Some(false),
+    };
+    s.intent("consertar-a-porta", "mestre", &mend, None);
     assert_eq!(version(&s), Some(3));
     set_apart(s, "cenario-porta-ajustada/")
+}
+
+/// Outra partida curta, `cenario-porta-golpeada/`: a peça 1 tranca a porta 1 com a chave, e o grupo a tem por trancada; o
+/// Mestre tira a chave, e ela força a fechadura por 10 Ticks; golpeia a porta uma vez em cada Tick de Golpe, e outra fora de
+/// hora, com o preço junto, até ela se quebrar; e o Mestre desfaz o último golpe, que devolve também o preço.
+fn door_struck(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(440, 450, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", "mestre", &put, None);
+    let rolls = vec![(1, 12, 6)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    let tick = |s: &mut Scene| s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    tick(&mut s);
+    let base = s.snapshots.len() - 1;
+    let usual = DoorMake::usual(OpeningKind::Door);
+    let make = |locked, key| Intent::AdjustDoor {
+        wall: 1,
+        make: DoorMake {
+            locked,
+            key,
+            ..usual
+        },
+        left: None,
+        told: None,
+    };
+    let door = |action| Intent::Door {
+        piece: Some(1),
+        wall: 1,
+        action,
+    };
+    let view = |s: &mut Scene, name: &str| {
+        let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+        s.record(
+            name,
+            format!(
+                r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+            ),
+            &reply,
+        );
+        text(&json(&reply)["vista"]["portas"])
+    };
+    let lock = door(DoorAction::Lock);
+    s.intent("sem-chave", "jogador:7", &lock, Some("porta_sem_chave"));
+    s.intent("por-a-chave", "mestre", &make(false, true), None);
+    s.intent("trancar", "jogador:7", &lock, None);
+    tick(&mut s);
+    let done = s.intent("trancou", "mestre", &Intent::CloseTick, None);
+    assert_eq!(text(&done["eventos"][0]["trancas"]), "[[1,true,true]]");
+    let known = view(&mut s, "vista-trancada");
+    assert!(known.contains(r#""chave":true"#) && known.contains(r#""trancada":true"#));
+    s.intent("tirar-a-chave", "mestre", &make(true, false), None);
+    let force = Intent::Order {
+        piece: 1,
+        order: Order::Use {
+            wall: 1,
+            what: DoorUse::Force,
+            path: Vec::new(),
+            speed: 250,
+        },
+    };
+    s.intent("forcar", "jogador:7", &force, None);
+    for _ in 0..9 {
+        let done = tick(&mut s);
+        assert!(done["eventos"][0].get("forcadas").is_none(), "{done}");
+    }
+    let done = s.intent("acabou-de-forcar", "mestre", &Intent::CloseTick, None);
+    assert_eq!(text(&done["eventos"][0]["forcadas"]), "[[1,1]]");
+    let hit = |damage, price| Intent::StrikeDoor {
+        piece: 1,
+        wall: 1,
+        blow: DoorBlow {
+            damage,
+            bonus: 0,
+            weapon: Weapon::Axe,
+        },
+        price,
+    };
+    let early = Some("porta_fora_do_golpe");
+    s.intent("golpe-antes-da-hora", "jogador:7", &hit(14, None), early);
+    let attack = Intent::Declare {
+        piece: 1,
+        action: Action {
+            timing: Timing::new(1, 1, 3).unwrap_or_else(|_| bad("régua")),
+            kind: ActionKind::Strike {
+                charge: false,
+                jumping: false,
+                off_hand_guard: false,
+                dual: false,
+                ranged: false,
+                reload: false,
+            },
+        },
+    };
+    s.intent("declarar-o-ataque", "mestre", &attack, None);
+    tick(&mut s);
+    s.intent("golpear", "jogador:7", &hit(14, None), None);
+    let spent = Some("porta_golpes_dados");
+    s.intent("golpear-de-novo", "jogador:7", &hit(14, None), spent);
+    assert!(view(&mut s, "vista-danificada").contains("danificada"));
+    tick(&mut s);
+    let paid = hit(30, Some(5));
+    let done = s.intent("golpear-fora-de-hora", "mestre", &paid, None);
+    assert_eq!(done["eventos"][1]["estado"], "aberta");
+    assert!(view(&mut s, "vista-quebrada").contains("quebrada"));
+    let seq = seq_of(&done, 0);
+    let log = s.log_after(base);
+    let until = Some(seq_of(&done, 1));
+    let it = Intent::Undo { seq, until };
+    let it = intent_to_json(&it).unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+    s.record(
+        "desfazer",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    assert!(view(&mut s, "vista-de-antes").contains("danificada"));
+    set_apart(s, "cenario-porta-golpeada/")
 }
 
 /// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.

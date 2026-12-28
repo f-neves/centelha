@@ -674,6 +674,8 @@ mod tests {
                     ends: (w.a(), w.b()),
                     state: centelha_grid::map::DoorState::Closed,
                     wear: centelha_grid::door::Wear::Whole,
+                    locked: false,
+                    key: false,
                 }
             })
             .collect();

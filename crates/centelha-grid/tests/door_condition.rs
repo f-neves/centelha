@@ -34,7 +34,12 @@ fn locked() -> DoorMake {
 }
 
 fn adjust(wall: usize, make: DoorMake, left: Option<u32>) -> Intent {
-    Intent::AdjustDoor { wall, make, left }
+    Intent::AdjustDoor {
+        wall,
+        make,
+        left,
+        told: None,
+    }
 }
 
 fn map_of(text: &str) -> Map {
@@ -163,7 +168,14 @@ fn only_a_changed_door_writes_the_new_version() {
         left: 200,
         max: 700,
     });
-    assert_eq!(condition(&f, DOOR), Condition { make, hurt });
+    assert_eq!(
+        condition(&f, DOOR),
+        Condition {
+            make,
+            hurt,
+            told: false,
+        }
+    );
     assert_eq!(bytes(&f.board)[3], 4);
     assert_ne!(f.board.hash(), hash);
     round(&f);
@@ -196,8 +208,8 @@ fn the_new_part_has_one_writing_only() {
         ("vazia", &[0, 0], BoardError::Invalid),
         ("sem a contagem", &[1, 1, 1, 2], BoardError::Truncated),
         (
-            "golpe que ninguém deu",
-            &[1, 1, 1, 2, 1],
+            "golpe de quem não está na mesa",
+            &[1, 1, 1, 2, 1, 99, 1],
             BoardError::Invalid,
         ),
         ("sobra", &[1, 1, 1, 2, 0, 0], BoardError::Trailing),
@@ -209,7 +221,7 @@ fn the_new_part_has_one_writing_only() {
         ),
         ("muro", &[1, 3, 1, 2, 0], BoardError::Invalid),
         ("material", &[1, 1, 6, 2, 0], BoardError::Invalid),
-        ("sinal", &[1, 1, 1, 16, 0], BoardError::Invalid),
+        ("sinal", &[1, 1, 1, 32, 0], BoardError::Invalid),
         ("Vida cheia", &[1, 1, 1, 8, 9, 9, 0], BoardError::Invalid),
         (
             "quebrada e fechada",
@@ -470,6 +482,10 @@ fn only_who_reaches_it_hears_that_it_is_locked_or_broken() {
                 wall: DOOR,
                 action: DoorAction::Open,
             };
+            if at == 420 && why == DoorRefusal::Locked {
+                // a primeira tentativa é a que conta ao grupo
+                assert!(w.act(&m, Role::Player(7), &open, false));
+            }
             let got = validate(&w.board, &m, Role::Player(7), &open);
             assert_eq!(got.err(), Some(heard));
         }
@@ -510,20 +526,27 @@ fn a_secret_door_broken_in_sight_is_revealed() {
 fn the_event_has_to_fit_the_door() {
     let f = table();
     let make = usual();
-    let whole = Condition { make, hurt: None };
+    let whole = Condition {
+        make,
+        hurt: None,
+        told: false,
+    };
     let broken = Condition {
         make,
         hurt: Some(Hurt { left: 0, max: 25 }),
+        told: false,
     };
     let open = DoorState::Open;
     let shut = DoorState::Closed;
     let lock = Condition {
         make: locked(),
         hurt: None,
+        told: false,
     };
     let full = Condition {
         make,
         hurt: Some(Hurt { left: 25, max: 25 }),
+        told: false,
     };
     let cases = [
         (DOOR, open, false, broken, true),
@@ -764,7 +787,7 @@ fn arb_make() -> impl Strategy<Value = DoorMake> {
 }
 
 proptest! {
-    /// O feitio, a Vida própria e a chave de cada porta não mudam nada do que o grupo recebe, faça-se o que se fizer.
+    /// O feitio e a Vida própria de cada porta não mudam nada do que o grupo recebe, faça-se o que se fizer.
     #[test]
     fn how_a_door_is_made_never_shows(
         makes in proptest::collection::vec(arb_make(), 3),
@@ -774,6 +797,8 @@ proptest! {
         let (mut a, _) = worlds(&m);
         let mut b = a.clone();
         for (wall, make) in [DOOR, SECRET, CORNER].into_iter().zip(makes) {
+            // a chave aparece a quem alcança a porta, e tem a prova dela em `door_lock`
+            let make = DoorMake { key: false, ..make };
             if make != usual() {
                 prop_assert!(b.act(&m, Role::Master, &adjust(wall, make, None), true));
             }

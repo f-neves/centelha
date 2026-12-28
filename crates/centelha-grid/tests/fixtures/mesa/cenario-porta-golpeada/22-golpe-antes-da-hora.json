@@ -1,0 +1,1 @@
+{"chamada":"intencao","papel":"jogador:7","intencao":{"v":2,"tipo":"golpear_porta","peca":1,"muro":1,"dano":14,"bonus":0,"arma":"machado","preco":null},"resposta":{"recusa":"porta_fora_do_golpe","frase":"a peça não está no Tick do golpe"}}

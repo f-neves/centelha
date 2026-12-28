@@ -92,6 +92,8 @@ impl Table {
                     DoorAction::Open => format!("Clique para abrir a {what}"),
                     DoorAction::Close => format!("Clique para fechar a {what}"),
                     DoorAction::Reveal => format!("Clique para revelar a {what} aos jogadores"),
+                    DoorAction::Lock => format!("Clique para trancar a {what}"),
+                    DoorAction::Unlock => format!("Clique para destrancar a {what}"),
                     DoorAction::Pass => {
                         return (format!("Clique para passar pela {what}"), true);
                     }
@@ -120,6 +122,9 @@ impl Table {
                     DoorUse::Open => "o abrir da porta",
                     DoorUse::Close | DoorUse::Slam => "o fechar da porta",
                     DoorUse::Pass => "a passagem pela janela",
+                    DoorUse::Lock => "o trancar da porta",
+                    DoorUse::Unlock => "o destrancar da porta",
+                    DoorUse::Force => "o forçar da fechadura da porta",
                 },
             ),
         });
@@ -674,6 +679,7 @@ mod tests {
             wall: 1,
             state: open,
             revealed: false,
+            told: None,
         };
         let adjusted = |left: Option<u32>, revealed| {
             let whole = left != Some(0);
@@ -690,6 +696,7 @@ mod tests {
                 now: Condition {
                     make,
                     hurt: left.map(|left| Hurt { left, max: 45 }),
+                    told: false,
                 },
             }
         };

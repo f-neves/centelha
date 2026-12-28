@@ -1240,6 +1240,7 @@ fn the_old_log_is_replayed_the_same() {
             wall,
             state,
             revealed: false,
+            told: None,
         };
         let seq = s.w.board.seq() + 1;
         let event = Event { v: 1, seq, kind };

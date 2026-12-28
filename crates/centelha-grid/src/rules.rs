@@ -1,6 +1,7 @@
 //! Os números das regras do campo de batalha que o motor usa, cada um com a regra que o decide.
 //! Número que não está aqui nem no livro não entra no motor.
 
+use crate::door::Weapon;
 use crate::map::Material;
 
 /// O que cada porta aguenta: `(material, Absorção, Vida)` (regra do autor, 28/12/2026). Mudar um número não mexe no combate
@@ -18,6 +19,38 @@ pub const DOOR_TOUGHNESS: [(Material, u32, u32); 6] = [
 pub(crate) fn door_toughness(material: Material) -> (u32, u32) {
     let line = DOOR_TOUGHNESS.iter().find(|l| l.0 == material);
     line.map_or((0, 1), |l| (l.1, l.2))
+}
+
+/// As armas boas contra cada material: `(material, armas)` (regra do autor, 28/12/2026). As outras dão metade do dano. No
+/// vidro toda arma é boa, e o projétil não tem teto.
+pub const DOOR_WEAPONS: [(Material, &[Weapon]); 6] = [
+    (Material::Light, &[Weapon::Axe, Weapon::Impact]),
+    (Material::Planks, &[Weapon::Axe, Weapon::Impact]),
+    (Material::Reinforced, &[Weapon::Axe, Weapon::Impact]),
+    (Material::Oak, &[Weapon::Axe, Weapon::Impact]),
+    (Material::Metal, &[Weapon::Impact]),
+    (Material::Glass, &Weapon::ALL),
+];
+
+/// O que passa do projétil que não é bom contra o material: no máximo 1 por golpe (regra do autor, 28/12/2026).
+pub const DOOR_PROJECTILE_MAX: u32 = 1;
+
+/// A Vida que um golpe tira da porta de `material` com a Absorção `absorption`: o dano rolado, pela metade para baixo se a
+/// arma é ruim contra ele, mais o bônus, menos a Absorção.
+pub(crate) fn door_damage(
+    (material, absorption): (Material, u32),
+    weapon: Weapon,
+    (damage, bonus): (u32, u32),
+) -> u32 {
+    let line = DOOR_WEAPONS.iter().find(|l| l.0 == material);
+    let good = line.is_some_and(|l| l.1.contains(&weapon));
+    let rolled = if good { damage } else { damage / 2 };
+    let through = rolled.saturating_add(bonus).saturating_sub(absorption);
+    if weapon == Weapon::Projectile && !good {
+        through.min(DOOR_PROJECTILE_MAX)
+    } else {
+        through
+    }
 }
 
 /// CB13 (R63, pergunta 119): "colado" é estar a até 1 m, de borda a borda, igual para todos os Tamanhos.
