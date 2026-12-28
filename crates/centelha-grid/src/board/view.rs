@@ -418,6 +418,11 @@ pub fn project_with(board: &Board, map: &Map, audience: Audience, memory: Memory
         };
         doors.push(KnownDoor { wall, ends, state });
     }
+    let place = (&players, &ground, &states[..]);
+    for wall in doors_given_away(board, place, &pieces, &doors) {
+        let given = doors.iter_mut().find(|d| d.wall == wall);
+        given.into_iter().for_each(|d| d.state = DoorState::Open);
+    }
     // o braço sem o chão fica direto aqui: o navegador só passa por ele, e o pacote dele sai sem a conta do chão
     let floor = match memory {
         Memory::Nothing => None,
@@ -464,6 +469,63 @@ fn shown_open(players: &Map, eyes: &[FloorEye], mut open: Vec<usize>) -> Vec<(us
             return states;
         }
     }
+}
+
+/// As portas que a vista ainda dá como fechadas e que uma peça à vista entrega: mesmo com todas as outras abertas, ela ficaria
+/// atrás de muros de altura cheia. Se podia ser vista por outra porta, nenhuma das duas sai daqui.
+///
+/// A resposta sai só do que a vista mostra: o lugar e o raio das peças, os olhos à vista e as portas. A altura da peça não
+/// entra, porque a vista não a diz. O estado verdadeiro só poupa trabalho: a porta de que a peça precisa está sempre aberta.
+fn doors_given_away(
+    board: &Board,
+    (players, ground, states): (&Map, &Ground, &[(usize, DoorState)]),
+    pieces: &[SeenPiece],
+    doors: &[KnownDoor],
+) -> Vec<usize> {
+    let shut = |wall: usize| {
+        let mut known = doors.iter();
+        known.any(|d| d.wall == wall && d.state == DoorState::Closed)
+    };
+    let now_open = states.iter().filter(|s| s.1 == DoorState::Open);
+    let mut news: Vec<usize> = now_open.map(|s| s.0).filter(|&w| shut(w)).collect();
+    if news.is_empty() {
+        return news;
+    }
+    let (mut eyes, mut met) = (Vec::new(), Vec::new());
+    for q in pieces {
+        let Some(p) = board.pieces().get(q.piece) else {
+            continue;
+        };
+        let ours = is_eye(Audience::Players, board, q.piece, p);
+        if ours { &mut eyes } else { &mut met }.push(viewer(ground, p));
+    }
+    // a que só um aliado escondido vê não conta: a porta diria que ele está ali
+    let sight = players.sight_with(states);
+    met.retain(|&v| {
+        let mut eyes = eyes.iter();
+        eyes.any(|&w| sight.sees_with_height(Some(ground), w, v))
+    });
+    // as que ficam tapadas de todos os olhos com as aberturas nestes estados
+    let covered = |states: &[(usize, DoorState)], met: &[Viewer]| -> Vec<Viewer> {
+        let sight = players.sight_with(states);
+        let mut from: Vec<(Viewer, Eye)> = eyes.iter().map(|&w| (w, sight.eye(w.pos))).collect();
+        let hidden = |v: &Viewer| {
+            let mut back = sight.eye(v.pos);
+            from.iter_mut()
+                .all(|(w, eye)| eye.covers(v.pos, v.radius) && back.covers(w.pos, w.radius))
+        };
+        met.iter().copied().filter(hidden).collect()
+    };
+    let known: Vec<(usize, DoorState)> = doors.iter().map(|d| (d.wall, d.state)).collect();
+    let met = covered(&known, &met);
+    news.retain(|&wall| {
+        let others = doors.iter().map(|d| match d.wall == wall {
+            true => (d.wall, DoorState::Closed),
+            false => (d.wall, DoorState::Open),
+        });
+        !met.is_empty() && !covered(&others.collect::<Vec<_>>(), &met).is_empty()
+    });
+    news
 }
 
 /// O chão visto de agora: o de antes, com o que as peças à vista ensinam. `None` se a vista anterior não o leva.
