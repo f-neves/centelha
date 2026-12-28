@@ -2705,3 +2705,5 @@ pub mod player;
     )
 )]
 mod stage;
+#[cfg(any(feature = "mestre", feature = "jogador"))]
+mod trace;

@@ -3967,6 +3967,14 @@ article > .grid-jogo[data-cheia][data-gaveta] { right: var(--gaveta); z-index: 1
 article > .grid-jogo:has(.mesa-aviso[data-antiga]) { content-visibility: visible; }
 /* O ponto de passagem do caminho, numerado, no chão. */
 .grid-passagem { translate: -50% -50%; min-width: 1.5em; padding: 0 .3em; border: 2px solid rgba(140, 240, 255, .9); border-radius: 999px; font-size: .8rem; line-height: 1.4; text-align: center; }
+.grid-tela[data-ponto] { cursor: move; }
+/* O caminho traçado: os botões ficam por cima do tabuleiro, e não o tiram do lugar. */
+.grid-caminho { position: absolute; left: .5rem; bottom: .5rem; z-index: 2; display: flex; flex-wrap: wrap; gap: .4rem; max-width: calc(100% - 1rem); }
+.grid-caminho[hidden] { display: none; }
+.grid-caminho .btn { background: var(--panel); }
+.grid-caminho .btn[aria-pressed="true"] { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.grid-caminho .btn[aria-disabled="true"] { opacity: .55; cursor: default; }
+@media (max-width: 900px), (pointer: coarse) { .grid-caminho .btn { min-height: 44px; } }
 .jogador-marca { translate: -50% -50%; border: 1px dashed rgba(200, 200, 200, .8); font-size: .8rem; opacity: .85; }
 .grid-fita { background: var(--panel); border: 1px solid var(--panel-border); border-radius: 8px; padding: .8rem 1rem; margin: 1rem 0; }
 .grid-fita h2 { margin: 0 0 .5rem; font-size: 1.15rem; }

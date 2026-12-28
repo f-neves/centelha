@@ -147,7 +147,7 @@ fn HowToUse() -> impl IntoView {
                 <li><b>"O menu: "</b>"clique com o botão da direita numa peça, numa porta ou no chão, ou segure o dedo ali, e o menu mostra o que dá para fazer e quanto custa. O que não dá agora fica apagado, com o motivo. Em verde-água fica o que o Mestre faz na hora, sem gastar Tick."</li>
                 <li><b>"Andar: "</b>"com uma peça escolhida, clique no chão. Fora da luta ela anda na hora. Na luta, o clique dá a ordem, e ela anda quando você fecha o Tick."</li>
                 <li><b>"Perseguir: "</b>"na luta, com uma peça escolhida, abra o menu da outra peça e escolha “Seguir” ou “Ir ao encontro”."</li>
-                <li><b>"Escolher por onde a peça passa: "</b>"Shift e clique no chão põe um ponto de passagem, quantos você quiser. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
+                <li><b>"Escolher por onde a peça passa: "</b>"O botão “Traçar caminho”, no canto do tabuleiro, faz cada clique no chão pôr um ponto. “Ir” manda a peça por todos eles, e “Limpar caminho” os tira. Arraste um ponto para mudá-lo de lugar, ou clique nele, com o botão ligado, para tirá-lo. Sem o botão, Shift e clique no chão põe um ponto. Com um ponto posto, Shift também o põe sobre uma porta. O clique comum fecha o caminho, e a peça anda por todos. Esc tira o último ponto."</li>
                 <li><b>"A ordem continua: "</b>"se a peça não chegou, ela segue no Tick seguinte, até chegar, parar ou receber outra ordem. A régua diz quanto o caminho custa e quanto ela gasta por Tick."</li>
                 <li><b>"Peça que ainda não entrou na luta: "</b>"o rótulo diz em que Tick ela entra. Feche o Tick até chegar lá."</li>
                 <li><b>"Declarar: "</b>"com uma peça da luta escolhida, o painel “Ação”, abaixo do tabuleiro, declara o ataque, a Corrida ou o Salto dela. Os ataques da ficha ou do bestiário vêm primeiro na lista. A linha “Livres neste Tick” lembra quem falta, mas você pode fechar o Tick mesmo assim."</li>
@@ -314,6 +314,11 @@ fn Board() -> impl IntoView {
                 <span class="grid-rotulo grid-regua" id=ids::RULER hidden></span>
             </div>
             <p class="grid-erro" id=ids::ERROR role="alert" hidden>"Este navegador não abriu o WebGL2: o tabuleiro não pode ser desenhado aqui."</p>
+            <div class="grid-caminho" id=ids::WAY[0] role="group" aria-label="Caminho da peça" hidden>
+                <button type="button" class="btn" id=ids::WAY[1] aria-pressed="false" title="Cada clique no chão põe um ponto por onde a peça passa">"Traçar caminho"</button>
+                <button type="button" class="btn" id=ids::WAY[2] aria-disabled="true" title="Manda a peça até o último ponto">"Ir"</button>
+                <button type="button" class="btn" id=ids::WAY[3] aria-disabled="true">"Limpar caminho"</button>
+            </div>
             <button type="button" class="btn grid-cheia" disabled>{centelha_grid_view::ids::FULL_ENTER}</button>
             <DrawerButton label=centelha_grid_view::ids::DRAWER_LABEL/>
         </div>

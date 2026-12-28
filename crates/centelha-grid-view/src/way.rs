@@ -11,11 +11,21 @@ use crate::combat::meters;
 /// Como se usa, dito uma vez em cada abertura da página. Cabe numa linha: na página do jogador, uma segunda mudaria a altura
 /// do tabuleiro debaixo do ponteiro.
 pub const HOW: &str =
-    "Shift e clique põe um ponto de passagem no caminho. Esc tira o último ponto.";
+    "“Traçar caminho”, ou Shift e clique, põe pontos de passagem. Esc tira o último ponto.";
 /// O ponto aonde a peça não chega, ou onde não cabe.
 pub const NO_WAY: &str = "A peça não chega a esse ponto: escolha outro.";
 /// O caminho passa dos pontos que uma jogada leva.
 pub const TOO_LONG: &str = "Pontos demais no caminho: tire um com Esc, ou vá mais perto.";
+
+/// O ponto por onde o caminho já passa.
+pub const HERE: &str = "O caminho já passa por esse ponto.";
+/// O ponto arrastado para onde a peça não chega, ou para fora do tabuleiro.
+pub const KEPT: &str = "A peça não chega a esse ponto: ele volta para onde estava.";
+pub const OUTSIDE: &str = "Fora do tabuleiro: o ponto volta para onde estava.";
+/// O ponto que não sai, porque os vizinhos dele não se ligam.
+pub const NEEDED: &str = "Sem esse ponto a peça não chega aos outros: ele fica.";
+/// O caminho que acaba onde a peça não pode parar.
+pub const NO_STOP: &str = "A peça não pode parar no último ponto: arraste-o, ou ponha outro.";
 
 /// De quem é o caminho: a peça e onde ela está.
 pub type Of = (u32, (i32, i32));
@@ -32,6 +42,31 @@ fn takes(route: &Route) -> Result<(), &'static str> {
 }
 
 const UNSEEN: &str = "Ponto de passagem: não dá para ver todo o chão até aqui";
+const UNSEEN_ALL: &str = "Caminho com o ponto aqui: não dá para ver todo o chão";
+
+/// O que se diz do ponto `k` com o ponteiro em cima dele e o "Traçar caminho" ligado.
+pub fn over(k: usize) -> String {
+    format!("Clique para tirar o ponto {}, ou arraste-o", k + 1)
+}
+
+/// O caminho já mudado, ou por que não muda; e o caminho para a régua, até o último trecho achado ou o que não serve.
+pub type Changed = (Result<Way, &'static str>, Option<Route>);
+
+/// A prévia do ponto que se arrasta, e se ele fica ali.
+pub fn tell_moved(changed: &Changed) -> (String, bool) {
+    match changed {
+        (Err(TOO_LONG), _) => (TOO_LONG.to_owned(), false),
+        (Err(_), _) => (NO_WAY.to_owned(), false),
+        (Ok(_), Some(r)) if r.outcome == Outcome::Unseen => (UNSEEN_ALL.to_owned(), true),
+        (Ok(_), r) => {
+            let cost = meters(r.as_ref().and_then(|r| r.cost).unwrap_or(0));
+            (
+                format!("Caminho com o ponto aqui: {cost} m de movimento"),
+                true,
+            )
+        }
+    }
+}
 
 /// A prévia do ponto de passagem no fim de `route`, e se ele entra.
 pub fn tell(route: &Route) -> (String, bool) {
@@ -62,7 +97,7 @@ pub fn fits(intent: &Intent) -> bool {
 }
 
 /// Os trechos até o último ponto de passagem.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Way {
     of: Option<Of>,
     path: Vec<Point>,
@@ -97,6 +132,38 @@ impl Way {
             self.ends.push(self.path.len());
         }
         Ok(())
+    }
+
+    /// O caminho com o ponto `k` em `to`, ou sem ele. Os trechos de antes dele ficam, e os outros se acham de novo com `find`,
+    /// que recebe o caminho até ali e o ponto seguinte. Não vale se um deles não fecha, ou se os pontos passam do limite.
+    pub fn changed(
+        &self,
+        k: usize,
+        to: Option<Point>,
+        mut find: impl FnMut(&[Point], Point) -> Option<Route>,
+    ) -> Changed {
+        let stops: Vec<Point> = self.stops().collect();
+        let (Some(of), true) = (self.of, k < stops.len()) else {
+            return (Err(NO_WAY), None);
+        };
+        let ends: Vec<usize> = self.ends.iter().copied().take(k).collect();
+        let kept = ends.last().copied().unwrap_or(0);
+        let mut new = Self {
+            of: self.of,
+            path: self.path.iter().copied().take(kept).collect(),
+            ends,
+        };
+        let mut last = None;
+        for at in to.into_iter().chain(stops.into_iter().skip(k + 1)) {
+            let Some(route) = find(new.path(), at) else {
+                return (Err(NO_WAY), None);
+            };
+            if let Err(why) = new.add(of, route.clone()) {
+                return (Err(why), Some(route));
+            }
+            last = Some(route);
+        }
+        (Ok(new), last)
     }
 
     /// Tira o último ponto de passagem. Diz se havia um.
@@ -244,5 +311,127 @@ mod tests {
             assert_eq!(tell(&r), (text, said.is_ok()));
             assert_eq!(Way::default().add((7, (0, 0)), r), said);
         }
+    }
+
+    /// Uma busca de mentira: em linha reta, e nada chega a x = 999.
+    fn straight(so_far: &[Point], at: Point) -> Option<Route> {
+        let mut points = so_far.to_vec();
+        if points.is_empty() {
+            points.push(p(0, 0));
+        }
+        if points.last() != Some(&at) {
+            points.push(at);
+        }
+        let bad = at.x() == 999;
+        Some(route(
+            points,
+            if bad { Outcome::NoPath } else { Outcome::Ok },
+        ))
+    }
+
+    fn three() -> Way {
+        let mut w = Way::default();
+        for at in [p(100, 0), p(100, 100), p(200, 100)] {
+            let r = straight(w.path(), at).unwrap();
+            w.add((7, (0, 0)), r).unwrap();
+        }
+        w
+    }
+
+    #[test]
+    fn one_point_moves_and_the_others_stay() {
+        let w = three();
+        let ends = [p(100, 0), p(100, 100), p(200, 100)];
+        for k in 0..3 {
+            let mut asked = Vec::new();
+            let (new, last) = w.changed(k, Some(p(50, 50)), |path, at| {
+                asked.push(at);
+                straight(path, at)
+            });
+            let new = new.unwrap();
+            let mut want = ends;
+            want[k] = p(50, 50);
+            assert_eq!(new.stops().collect::<Vec<_>>(), want);
+            // só os trechos daí em diante se acham de novo, e a régua mostra o caminho inteiro
+            assert_eq!(asked, want[k..]);
+            assert_eq!(last.unwrap().points, new.path());
+            assert_eq!(new.path().first(), Some(&p(0, 0)));
+            // o caminho mudado ainda é da mesma peça
+            let mut kept = new.clone();
+            kept.keep(Some((7, (0, 0))));
+            assert_eq!(kept, new);
+        }
+    }
+
+    #[test]
+    fn one_point_comes_out_and_the_others_join() {
+        let w = three();
+        for k in 0..3 {
+            let (new, last) = w.changed(k, None, straight);
+            let mut want = vec![p(100, 0), p(100, 100), p(200, 100)];
+            want.remove(k);
+            assert_eq!(new.unwrap().stops().collect::<Vec<_>>(), want);
+            // tirar o último não acha trecho nenhum
+            assert_eq!(last.is_none(), k == 2);
+        }
+        let mut one = Way::default();
+        one.add((7, (0, 0)), straight(&[], p(100, 0)).unwrap())
+            .unwrap();
+        let none = one.changed(0, None, straight).0.unwrap();
+        assert!(none.path().is_empty() && none.label().is_empty());
+    }
+
+    #[test]
+    fn what_does_not_close_changes_nothing() {
+        let w = three();
+        // o lugar que não serve, e o ponto que não existe
+        let bad = w.changed(1, Some(p(999, 0)), straight);
+        assert_eq!((bad.0.clone(), w.stops().count()), (Err(NO_WAY), 3));
+        assert_eq!(tell_moved(&bad), (NO_WAY.to_owned(), false));
+        assert_eq!(bad.1.unwrap().outcome, Outcome::NoPath);
+        for to in [None, Some(p(5, 5))] {
+            assert_eq!(w.changed(3, to, straight).0, Err(NO_WAY));
+            assert_eq!(Way::default().changed(0, to, straight).0, Err(NO_WAY));
+        }
+        // o vizinho seguinte que já não se alcança
+        let cut = w.changed(0, None, |path, at| {
+            straight(path, at).filter(|_| at != p(200, 100))
+        });
+        assert_eq!(cut.0, Err(NO_WAY));
+        // o limite dos pontos
+        let long = w.changed(1, Some(p(50, 50)), |path, at| {
+            let mut r = straight(path, at)?;
+            r.points = vec![at; ROUTE_MAX + 1];
+            Some(r)
+        });
+        assert_eq!(tell_moved(&long), (TOO_LONG.to_owned(), false));
+    }
+
+    /// Levado para cima do vizinho, o ponto vira um só com ele.
+    #[test]
+    fn a_point_on_its_neighbour_is_one() {
+        let (new, _) = three().changed(1, Some(p(100, 0)), straight);
+        assert_eq!(
+            new.unwrap().stops().collect::<Vec<_>>(),
+            [p(100, 0), p(200, 100)]
+        );
+    }
+
+    #[test]
+    fn the_moved_point_tells_the_whole_way() {
+        let told = |outcome, cost| {
+            let mut r = route(vec![p(0, 0), p(9, 9)], outcome);
+            r.cost = cost;
+            tell_moved(&(Ok(three()), Some(r)))
+        };
+        assert_eq!(
+            told(Outcome::Over, Some(320_000)),
+            (
+                "Caminho com o ponto aqui: 3,20 m de movimento".to_owned(),
+                true
+            )
+        );
+        assert_eq!(told(Outcome::Unseen, None), (UNSEEN_ALL.to_owned(), true));
+        assert_eq!(over(0), "Clique para tirar o ponto 1, ou arraste-o");
     }
 }
