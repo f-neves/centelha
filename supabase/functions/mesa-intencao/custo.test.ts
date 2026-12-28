@@ -512,7 +512,7 @@ function mapaDePisos(forma: Forma): string {
 }
 
 /**
- * O teto de uma vista com o chão visto num mapa grande, em ms. O dos "encaixados" subiu de 400 para 800 em 28/12/2026 (PR NNN):
+ * O teto de uma vista com o chão visto num mapa grande, em ms. O dos "encaixados" subiu de 400 para 800 em 28/12/2026 (PR 636):
  * é forma de estresse, e o mesmo motor deu 162 ms de mediana numa rodada do CI e 392 (459 no terceiro maior) numa máquina mais lenta.
  * Com 800, segue abaixo de 1 s de CPU por instância.
  */
