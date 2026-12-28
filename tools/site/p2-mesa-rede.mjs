@@ -85,8 +85,11 @@ function wsRead(buf, onText, onClose, onPing) {
   }
 }
 
-/** Guarda os sockets que a página abre, para a prova os derrubar do lado de cá. */
-export const KEEP_SOCKETS = '(() => { window.p2Sockets = []; const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.p2Sockets.push(this); } }; })();';
+/**
+ * Guarda os sockets que a página abre, para a prova os derrubar do lado de cá, e a hora em que o pulso de 30 s começou.
+ * `p2Break`: quantos pedidos seguintes falham como falha a rede, sem sair da página; `p2Broken`: o endereço de cada um.
+ */
+export const KEEP_SOCKETS = '(() => { const every = window.setInterval; window.setInterval = (f, ms, ...a) => { if (ms === 30000) window.p2Pulse ??= performance.now(); return every.call(window, f, ms, ...a); }; window.p2Break = 0; window.p2Broken = []; const get = window.fetch; window.fetch = (...a) => { if (window.p2Break <= 0) return get.apply(window, a); window.p2Break -= 1; window.p2Broken.push(String(a[0]?.url ?? a[0]).split("?")[0]); return Promise.reject(new TypeError("Failed to fetch")); }; window.p2Sockets = []; const W = window.WebSocket; window.WebSocket = class extends W { constructor(...a) { super(...a); window.p2Sockets.push(this); } }; })();';
 
 /**
  * O que o navegador anota nas quedas: o erro de cada pedido feito sem rede e o aviso do socket que ainda abria quando a rede
@@ -97,6 +100,9 @@ export const OFFLINE_ERROR = /ERR_INTERNET_DISCONNECTED|WebSocket is closed befo
 /**
  * As quedas de rede do ensaio em produção, medidas no navegador sem rede: 2 s e 10 s com o socket derrubado, e 10 s com ele
  * de pé. Em cada uma a mesa muda no meio; com a rede de volta, o canal volta logo, sem recarregar, e a tela fica em dia.
+ * A última acaba 200 ms depois de um pulso, cujo pedido falha sem rede, e os dois primeiros da volta falham também: o
+ * navegador às vezes faz isso sozinho, e aqui é de propósito. São dois porque o aviso que o socket guardou pede mais um na
+ * tela do Mestre. A tela tem de tentar de novo sem esperar o pulso seguinte.
  * `channel`: o canal do servidor de mentira. `change(n)`: muda a mesa e devolve a conferência da tela, com o aviso apagado.
  */
 export async function rehearseDrops({ page, channel, change, problem }) {
@@ -108,9 +114,20 @@ export async function rehearseDrops({ page, channel, change, problem }) {
   const told = [];
   for (const [n, seconds, down] of [[0, 2, true], [1, 10, true], [2, 10, false]]) {
     const name = `queda de ${seconds} s com o socket ${down ? 'derrubado' : 'de pé'}`;
+    let left = seconds * 1000;
+    if (!down) {
+      const next = await page.eval('window.p2Pulse === undefined ? null : 30000 - ((performance.now() - window.p2Pulse) % 30000)');
+      if (next === null) problem(`${name}: o pulso não começou`);
+      // a queda pode começar até 2 s atrasada, para não esperar outro pulso
+      left = (next ?? 0) + 200;
+      if (left < seconds * 1000 - 2000) left += 30000;
+      const lead = Math.max(0, left - seconds * 1000);
+      await sleep(lead);
+      left -= lead;
+    }
     const [joins, sockets] = [channel.joins.length, await opened()];
     await offline(true);
-    const end = Date.now() + seconds * 1000;
+    const end = Date.now() + left;
     if (down) {
       await page.eval('window.p2Sockets.forEach((s) => s.close())');
       if (!(await wait(() => channel.liveSockets === 0, 1500))) problem(`${name}: o canal não caiu`);
@@ -119,11 +136,13 @@ export async function rehearseDrops({ page, channel, change, problem }) {
     const fine = change(n);
     await sleep(Math.max(0, end - Date.now()));
     const tries = (await opened()) - sockets;
+    if (!down) await page.eval('window.p2Break = 2');
     await offline(false);
     const back = Date.now();
     if (!(await wait(() => channel.liveSockets === 1, 6000))) problem(`${name}: o canal não voltou em 6 s depois da rede`);
     const took = Date.now() - back;
     if (!(await wait(fine, 5000))) problem(`${name}: a tela não ficou em dia`);
+    if (!down && (await page.eval('window.p2Broken.length')) !== 2) problem(`${name}: os dois primeiros pedidos da volta não falharam`);
     if (down ? channel.joins.length !== joins + 1 : channel.joins.length !== joins || tries !== 0) problem(`${name}: ${channel.joins.length - joins} entradas no canal, ${tries} tentativas sem rede`);
     told.push(`${seconds} s ${down ? `sem socket: ${tries} tentativas, de volta em ${took} ms` : 'com socket: seguiu'}`);
     // o canal precisa ficar de pé um pouco para a próxima queda contar do começo

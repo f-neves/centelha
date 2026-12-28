@@ -12,7 +12,7 @@ use wasm_bindgen_futures::spawn_local;
 use web_sys::{CloseEvent, Event, MessageEvent, WebSocket, Window};
 
 use crate::channel::{
-    BEAT_WAIT_MS, Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output,
+    BEAT_WAIT_MS, Check, Frame, HEARTBEAT_MS, Input, JOIN_GRACE_MS, JOIN_TIMEOUT_MS, Link, Output,
     PROBE_WAIT_MS, State, heartbeat_frame, join_frame, read_frame, token_frame,
 };
 use crate::session::{SESSION_OVER, Session};
@@ -126,6 +126,11 @@ pub trait Host: 'static {
     fn session(&self) -> &BrowserSession;
     /// Confere a tela com o servidor.
     fn catch_up(self: Rc<Self>);
+    /// Há uma conferência correndo.
+    fn checking(&self) -> bool;
+    /// Guarda quem quer saber como acaba cada conferência, também as que a página pede. A que só se junta a outra que corre
+    /// não conta.
+    fn on_checked(&self, told: Told);
     /// Um aviso do canal, com o que ele traz. Diz se a página cuidou dele: se não, o `lote` vira uma conferência.
     fn heard(self: Rc<Self>, _event: &str, _payload: &serde_json::Value) -> bool {
         false
@@ -137,6 +142,9 @@ pub trait Host: 'static {
     /// Uma linha no registro.
     fn log(&self, line: &str);
 }
+
+/// Quem ouve como acabou uma conferência.
+pub type Told = Box<dyn Fn(Check)>;
 
 /// O socket de uma entrada no canal.
 struct Sock {
@@ -199,7 +207,12 @@ impl<H: Host> Wire<H> {
     /// Entrega o que aconteceu à regra e faz o que ela manda.
     pub fn dispatch(self: &Rc<Self>, input: Input) {
         match input {
-            Input::Start => self.watch(),
+            Input::Start => {
+                self.watch();
+                let net = Rc::clone(self);
+                self.host
+                    .on_checked(Box::new(move |how| net.dispatch(Input::Checked(how))));
+            }
             Input::Online => self.host.session().network_back(),
             _ => {}
         }
@@ -226,6 +239,10 @@ impl<H: Host> Wire<H> {
         let online = Closure::<dyn FnMut()>::new(move || net.dispatch(Input::Online));
         let _ = w.add_event_listener_with_callback("online", online.as_ref().unchecked_ref());
         online.forget();
+        let net = Rc::clone(self);
+        let offline = Closure::<dyn FnMut()>::new(move || net.dispatch(Input::Offline));
+        let _ = w.add_event_listener_with_callback("offline", offline.as_ref().unchecked_ref());
+        offline.forget();
         let Some(doc) = w.document() else { return };
         let (net, page) = (Rc::clone(self), doc.clone());
         let seen = Closure::<dyn FnMut()>::new(move || {
@@ -244,6 +261,13 @@ impl<H: Host> Wire<H> {
             Output::RetryIn { ms, n } => {
                 let net = Rc::clone(self);
                 after(ms, move || net.dispatch(Input::RetryDue(n)));
+            }
+            Output::RecheckIn { ms, n } => {
+                let net = Rc::clone(self);
+                after(ms, move || {
+                    let busy = net.host.checking();
+                    net.dispatch(Input::RecheckDue { n, busy });
+                });
             }
             Output::Probe => {
                 let sock = self.sock.borrow().clone();

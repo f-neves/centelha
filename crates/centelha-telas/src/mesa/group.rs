@@ -58,10 +58,20 @@ pub mod ids {
     pub const XP_INPUT: &str = "xp-inicial";
     pub const XP_SAVE: &str = "xp-salvar";
     pub const XP_SAVED: &str = "xp-salvo";
+    /// Os limites da criação: a caixa, os três campos (na ordem de [`super::LIMITS`]), o botão e o "Salvo".
+    pub const LIMITS_BOX: &str = "limites-caixa";
+    pub const LIMIT_INPUTS: [&str; 3] = ["limite-atributo", "limite-habilidade", "limite-centelha"];
+    pub const LIMITS_SAVE: &str = "limites-salvar";
+    pub const LIMITS_SAVED: &str = "limites-salvo";
     pub const STRIKES_SECTION: &str = "sec-gravar";
     pub const STRIKES_BOX: &str = "gravar-lances";
     pub const STRIKES_SAVED: &str = "gravar-salvo";
 }
+
+/// As chaves de `mesas.limites_criacao`, na ordem dos campos.
+pub const LIMITS: [&str; 3] = ["atributo", "habilidade", "centelha"];
+/// O maior limite que o banco aceita.
+const MAX_LIMIT: u32 = 12;
 
 /// "Ficha ainda em branco." (o resumo do motor falhou).
 pub const BLANK_SHEET_TEXT: &str = "Ficha ainda em branco.";
@@ -105,6 +115,8 @@ pub trait GroupPage {
     fn close_code(&self);
     /// Mostra ao mestre o XP inicial (o texto do campo) e a caixa de gravar os vereditos (marcada ou não).
     fn show_master_settings(&self, xp: &str, record_strikes: bool);
+    /// Mostra ao mestre os três limites da criação (vazio: sem limite).
+    fn show_limits(&self, values: &[String; 3]);
     /// Marca ou desmarca a caixa de gravar (a volta depois de um erro).
     fn set_record_strikes(&self, on: bool);
     /// Escreve `text` no elemento `id` e o apaga depois de `ms` (o "Salvo", o "Gravando").
@@ -139,6 +151,7 @@ pub fn group_context(table: &OpenedTable, base: &str) -> GroupContext {
         owner_id: table.owner_id.clone(),
         record_strikes: table.record_strikes,
         starting_xp: table.starting_xp.clone(),
+        creation_limits: table.creation_limits.clone(),
         base: base.to_owned(),
     }
 }
@@ -732,6 +745,10 @@ pub async fn load_group<P: Page + GroupPage, A: GroupApi>(page: &P, api: &A, sta
             &starting_xp_text(&state.ctx.starting_xp),
             state.ctx.record_strikes,
         );
+        // sem a coluna no banco, os campos não aparecem
+        if let Some(limits) = &state.ctx.creation_limits {
+            page.show_limits(&limit_texts(limits));
+        }
     }
     paint_characters(page, api, state).await;
     paint_members(page, api, state).await;
@@ -783,6 +800,10 @@ pub enum GroupClick {
     /// "Salvar" do XP inicial, com o que está no campo.
     SaveXp {
         raw: String,
+    },
+    /// "Salvar" dos limites da criação, com o que está nos três campos.
+    SaveLimits {
+        raw: [String; 3],
     },
     /// A caixa de gravar os vereditos mudou (`on`: como ficou).
     RecordStrikes {
@@ -880,6 +901,11 @@ pub mod texts {
         "Entre na mesa primeiro, com o código de convite que o mestre passou.";
     pub const XP_MIGRATION: &str =
         "A coluna xp_inicial ainda não existe. Rode supabase/migracao-8.sql.";
+    pub const LIMITS_NUMBER: &str =
+        "Cada limite é um número inteiro de 0 a 12. Deixe vazio o que não tem limite.";
+    pub const LIMITS_MIGRATION: &str = "O banco ainda não guarda os limites da criação.";
+    pub const LIMITS_REFUSED: &str =
+        "Os limites não foram gravados: só o Mestre desta mesa pode mudá-los.";
     pub const STRIKES_MIGRATION: &str =
         "A coluna gravar_lances ainda não existe. Rode supabase/migracao-30.sql.";
 }
@@ -1001,6 +1027,9 @@ async fn change<P: Page + GroupPage, A: GroupApi>(
         Remote::Ready(Err(ChangeError::Db(m))) => return page.alert(&format!("Erro: {m}")).await,
         Remote::Ready(Err(ChangeError::DeleteRefused)) => {
             return page.alert(texts::DELETE_REFUSED).await;
+        }
+        Remote::Ready(Err(ChangeError::LimitsRefused)) => {
+            return page.alert(texts::LIMITS_REFUSED).await;
         }
         Remote::NoSession => return page.replace(&login_url(&ctx.base, &page.here())),
         Remote::Unreachable => return page.alert(UNREACHABLE_TEXT).await,
@@ -1174,6 +1203,7 @@ pub async fn act<P: Page + GroupPage, A: GroupApi>(
         C::NewSlot => new_slot(page, api, state).await,
         C::ClaimByCode => claim_by_code(page, api, state).await,
         C::SaveXp { raw } => save_xp(page, api, state, &raw).await,
+        C::SaveLimits { raw } => save_limits(page, api, state, &raw).await,
         C::RecordStrikes { on } => record_strikes(page, api, state, on).await,
     }
 }
@@ -1278,6 +1308,69 @@ async fn save_xp<P: Page + GroupPage, A: GroupApi>(
             page.alert(&text).await;
         }
         Remote::Ready(Err(ChangeError::DeleteRefused)) => page.alert(texts::DELETE_REFUSED).await,
+        Remote::Ready(Err(ChangeError::LimitsRefused)) => page.alert(texts::LIMITS_REFUSED).await,
+        Remote::NoSession => page.replace(&login_url(&ctx.base, &page.here())),
+        Remote::Unreachable => page.alert(UNREACHABLE_TEXT).await,
+    }
+}
+
+/// O texto de cada campo dos limites, do que está no banco.
+pub fn limit_texts(limits: &Value) -> [String; 3] {
+    LIMITS.map(|k| {
+        limits
+            .get(k)
+            .and_then(Value::as_u64)
+            .map_or_else(String::new, |n| n.to_string())
+    })
+}
+
+/// O que vai ao banco: só as chaves preenchidas, em inteiros de 0 a 12; os três campos vazios dão nulo. `None` quando
+/// algum campo não é um limite.
+pub fn limits_to_save(raw: &[String; 3]) -> Option<Value> {
+    let mut m = Map::new();
+    for (key, text) in LIMITS.iter().zip(raw) {
+        let text = js_trim(text);
+        if text.is_empty() {
+            continue;
+        }
+        let n = text.parse::<u32>().ok().filter(|n| *n <= MAX_LIMIT)?;
+        m.insert((*key).to_owned(), Value::from(n));
+    }
+    Some(if m.is_empty() {
+        Value::Null
+    } else {
+        Value::Object(m)
+    })
+}
+
+/// "Salvar" dos limites da criação.
+async fn save_limits<P: Page + GroupPage, A: GroupApi>(
+    page: &P,
+    api: &A,
+    state: &GroupState,
+    raw: &[String; 3],
+) {
+    let ctx = &state.ctx;
+    let Some(limits) = limits_to_save(raw) else {
+        return page.alert(texts::LIMITS_NUMBER).await;
+    };
+    match api
+        .change(ctx, GroupChange::SetCreationLimits { limits })
+        .await
+    {
+        Remote::Ready(Ok(())) => page.flash(ids::LIMITS_SAVED, "Salvo", 1400),
+        Remote::Ready(Err(ChangeError::Db(m))) => {
+            // a recusa do valor cita `mesas_limites_criacao_check`: a coluna existe
+            let text = if has_ci(&m, "limites_criacao") && !has_ci(&m, "_check") {
+                texts::LIMITS_MIGRATION.to_owned()
+            } else {
+                format!("Erro: {m}")
+            };
+            page.alert(&text).await;
+        }
+        Remote::Ready(Err(ChangeError::LimitsRefused | ChangeError::DeleteRefused)) => {
+            page.alert(texts::LIMITS_REFUSED).await;
+        }
         Remote::NoSession => page.replace(&login_url(&ctx.base, &page.here())),
         Remote::Unreachable => page.alert(UNREACHABLE_TEXT).await,
     }
@@ -1308,6 +1401,7 @@ async fn record_strikes<P: Page + GroupPage, A: GroupApi>(
             }
         }
         Remote::Ready(Err(ChangeError::DeleteRefused)) => texts::DELETE_REFUSED.to_owned(),
+        Remote::Ready(Err(ChangeError::LimitsRefused)) => texts::LIMITS_REFUSED.to_owned(),
         Remote::NoSession => {
             page.set_record_strikes(!on);
             return page.replace(&login_url(&ctx.base, &page.here()));

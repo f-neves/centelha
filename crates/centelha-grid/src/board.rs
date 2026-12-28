@@ -36,13 +36,16 @@ pub mod number;
 mod one;
 pub mod preview;
 pub mod view;
+mod window;
 pub mod wire;
 
 pub use intent::{
     ApplyError, Bump, EVENT_VERSION, Entering, Event, EventKind, Going, History, Intent, ROUTE_MAX,
     Refusal, Role, Stretch, TICK_PATHS_MAX, TickMore, apply, history, placed_hidden, reaches_door,
-    replay, restore, starts_after, stretch, undo, validate,
+    reaches_window, replay, restore, starts_after, stretch, undo, validate,
 };
+
+pub use window::{Landing, Through, window_ahead};
 
 pub use one::{PIECE_LOG_BYTES_MAX, PieceState, redo_piece, undo_piece};
 
@@ -852,11 +855,11 @@ impl Board {
         }
         // a ordem de usar e a ação numa porta servem ao mapa e à peça, como no `apply`
         let used = b.orders.iter().filter_map(|(&id, o)| match o {
-            Order::Use { wall, .. } => Some((id, *wall)),
+            Order::Use { wall, what, .. } => Some((id, *wall, *what)),
             _ => None,
         });
-        let mut doors = used.chain(b.clock.at_doors().map(|d| (d.0, d.1)));
-        let fits = doors.all(|(id, wall)| intent::may_use(&b, map, id, wall));
+        let mut doors = used.chain(b.clock.at_doors());
+        let fits = doors.all(|(id, wall, what)| intent::may_use(&b, map, id, (wall, what)));
         drop(doors);
         if fits {
             Ok(b)

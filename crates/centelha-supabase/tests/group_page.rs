@@ -340,6 +340,7 @@ fn the_group_reads_and_decides_what_the_site_does_for_every_answer() {
             owner_id: mesa["mestre_id"].clone(),
             record_strikes: mesa["gravar_lances"] == json!(true),
             starting_xp: mesa["xp_inicial"].clone(),
+            creation_limits: None,
             base: "/centelha/".to_owned(),
         };
         // a página abre as fichas e os membros ao mesmo tempo. O mestre pede os nomes dos dois com a lista cheia

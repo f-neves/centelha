@@ -5,6 +5,7 @@
 use centelha_grid::Point;
 use centelha_grid::board::{Board, Intent, Piece, Refusal, wire};
 use centelha_grid::clock::{ActionKind, ById, Clock, ClockRefusal, MoveRefusal, step};
+use centelha_grid::door::DoorUse;
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::path::check_path;
 use centelha_grid::tick::{Field, Order};
@@ -142,7 +143,7 @@ pub fn closing(board: &Board) -> Vec<usize> {
     let clock = board.clock();
     let wall = |id| match (clock.phase(id)?, clock.action(id)?.kind) {
         (TimingPhase::Blow(_), ActionKind::Door { wall, what }) => {
-            (what.state() == DoorState::Closed).then_some(wall)
+            (what.state() == Some(DoorState::Closed)).then_some(wall)
         }
         _ => None,
     };
@@ -150,15 +151,16 @@ pub fn closing(board: &Board) -> Vec<usize> {
     pieces.filter_map(|(&id, _)| wall(id)).collect()
 }
 
-/// "A porta não fechou: Lobo está no vão." `who` diz o nome ("Lobo", "a peça 3").
-pub fn held_line(h: &Held, who: &dyn Fn(u32) -> String) -> String {
+/// "A porta não fechou: Lobo está no vão.", ou "A janela", pelo que há em `map`. `who` diz o nome ("Lobo", "a peça 3").
+pub fn held_line(h: &Held, map: &Map, who: &dyn Fn(u32) -> String) -> String {
     let names: Vec<String> = h.gap.iter().map(|&id| who(id)).collect();
+    let what = capital(&format!("a {}", crate::menu::opening_noun(map, h.wall)));
     let is = match names.len() {
-        0 => return "A porta não fechou.".to_owned(),
+        0 => return format!("{what} não fechou."),
         1 => "está",
         _ => "estão",
     };
-    format!("A porta não fechou: {} {is} no vão.", listed(&names))
+    format!("{what} não fechou: {} {is} no vão.", listed(&names))
 }
 
 /// As peças no Golpe de um ataque neste Tick.
@@ -395,6 +397,14 @@ fn column(clock: &Clock, ids: &[u32]) -> Column {
                 stride: clock.stride(id),
                 movement,
                 door: acting && matches!(kind, Some(ActionKind::Door { .. })),
+                window: acting
+                    && matches!(
+                        kind,
+                        Some(ActionKind::Door {
+                            what: DoorUse::Pass,
+                            ..
+                        })
+                    ),
                 other: acting && kind == Some(ActionKind::Other),
                 off_balance: clock.off_balance(id, now)?,
                 action_off_balance,

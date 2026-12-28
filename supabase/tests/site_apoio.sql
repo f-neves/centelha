@@ -1,5 +1,5 @@
 -- O que falta ao molde (`apoio.sql`) para as migrações que tocam no site: os admins, o `xp_inicial` e as políticas
--- de `mesas`, com as mesmas definições do projeto real (lidas em 27/12/2026). Só para o teste.
+-- de `mesas` e de `personagens`, com as mesmas definições do projeto real (lidas em 27/12/2026). Só para o teste.
 alter table public.mesas add column xp_inicial integer not null default 0;
 
 create function public.eh_membro(m uuid) returns boolean language sql security definer stable set search_path = public as $$
@@ -11,6 +11,19 @@ $$;
 create policy mesas_select on public.mesas for select using (mestre_id = (select auth.uid()) or public.eh_membro(id));
 create policy mesas_update on public.mesas for update to authenticated using (public.eh_mestre(id));
 create policy mesas_delete on public.mesas for delete using (mestre_id = (select auth.uid()));
+
+create function public.dono_do_personagem(p uuid) returns uuid language sql security definer stable set search_path = public as $$
+  select dono_id from public.personagens where id = p;
+$$;
+create function public.mesa_do_personagem(p uuid) returns uuid language sql security definer stable set search_path = public as $$
+  select mesa_id from public.personagens where id = p;
+$$;
+create policy pers_select on public.personagens for select using (dono_id = (select auth.uid())
+  or (mesa_id is not null and public.eh_mestre(mesa_id)) or (mesa_id is not null and vaga is not null and public.eh_membro(mesa_id)));
+create policy pers_update on public.personagens for update
+  using ((dono_id = (select auth.uid()) and status = 'rascunho') or (mesa_id is not null and public.eh_mestre(mesa_id)))
+  with check ((dono_id = (select auth.uid()) and status = 'rascunho') or (mesa_id is not null and public.eh_mestre(mesa_id)));
+create policy pers_delete on public.personagens for delete using (dono_id = (select auth.uid()) or (mesa_id is not null and public.eh_mestre(mesa_id)));
 
 create table public.admins (user_id uuid primary key references auth.users(id) on delete cascade);
 alter table public.admins enable row level security;

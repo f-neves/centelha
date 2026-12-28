@@ -92,8 +92,10 @@ impl Page for FakePage {
     fn crumbs(&self, html: &str) {
         self.note(format!("crumbs {html}"));
     }
-    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool) {
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool, limits: Option<&Value>) {
         let mark = if editable { " (editável)" } else { "" };
+        let limits = limits.map_or_else(String::new, |v| format!(" limites {v}"));
+        let mark = format!("{mark}{limits}");
         match budget {
             Some(b) => self.note(format!("sheet {json} orcamento {b}{mark}")),
             None => self.note(format!("sheet {json}{mark}")),
@@ -301,6 +303,29 @@ fn a_table_character_has_the_table_line_the_xp_and_the_review_note() {
     assert!(
         page.has("html revisao-box <strong>O mestre pediu ajustes:</strong> Baixe a &lt;Força&gt;")
     );
+}
+
+#[test]
+fn the_limits_reach_the_sheet_only_when_the_master_set_one() {
+    let c = json!({ "id": "p1", "dono_id": ME, "mesa_id": "m1", "nome": "Aria" });
+    for (limits, want) in [
+        (None, "sheet null orcamento 0 (editável)"),
+        (Some(Value::Null), "sheet null orcamento 0 (editável)"),
+        (Some(json!({})), "sheet null orcamento 0 (editável)"),
+        (
+            Some(json!({ "atributo": 4 })),
+            "sheet null orcamento 0 (editável) limites {\"atributo\":4}",
+        ),
+    ] {
+        let page = FakePage::at(&[("id", "p1")]);
+        let mut table = json!({ "nome": "A Torre", "mestre_id": "outro", "xp_inicial": 0 });
+        if let Some(v) = limits {
+            table["limites_criacao"] = v;
+        }
+        let api = FakeApi::new(ready(&c, Some(&table), None));
+        run(load(&page, &api, BASE));
+        assert!(page.has(want), "{want}: {table}");
+    }
 }
 
 #[test]

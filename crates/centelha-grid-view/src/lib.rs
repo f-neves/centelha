@@ -299,6 +299,8 @@ pub mod petition;
 pub mod unread;
 #[cfg(feature = "mesa")]
 pub mod way;
+#[cfg(feature = "mesa")]
+pub mod window;
 // A mesa de verdade do Mestre (tarefa 135).
 #[cfg(feature = "mestre")]
 pub mod mesa;

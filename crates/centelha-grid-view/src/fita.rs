@@ -256,6 +256,8 @@ pub struct Cell {
     pub movement: Option<Movement>,
     /// A ação em curso é abrir ou fechar uma porta.
     pub door: bool,
+    /// Essa abertura é uma janela, por onde ela passa.
+    pub window: bool,
     /// A ação em curso é a que o Mestre aceitou com um preço (`ActionKind::Other`).
     pub other: bool,
     pub off_balance: u32,
@@ -288,9 +290,15 @@ impl Cell {
             (Some(Movement::Jump), _) => "Salto",
             (None, Some(Stride::Dash)) => "Preparo correndo, no Arranque",
             (None, Some(Stride::Run)) => "Preparo correndo, na Corrida",
-            (None, None) if self.acts() && self.door => "Tick da Ação, na porta",
+            (None, None) if self.acts() && self.window => "Tick da Ação, na janela",
+            (None, None) if self.acts() && self.door => "Tick da Ação, na porta ou janela",
             (None, None) if self.acts() => "Tick da Ação",
-            (None, None) if self.door && self.phase == TimingPhase::Windup => "Preparo, na porta",
+            (None, None) if self.window && self.phase == TimingPhase::Windup => {
+                "Preparo, na janela"
+            }
+            (None, None) if self.door && self.phase == TimingPhase::Windup => {
+                "Preparo, na porta ou janela"
+            }
             (None, None) => phase_name(self.phase),
         }
     }
@@ -458,6 +466,7 @@ impl Fita {
                     movement,
                     // a página `grid/` abre a porta na hora, fora do relógio
                     door: false,
+                    window: false,
                     other: false,
                     off_balance: clock.off_balance(id, now)?,
                     action_off_balance,

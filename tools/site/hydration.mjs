@@ -36,7 +36,7 @@
 // (`BROWSER` aponta outro executável; `BROWSER_ARGS` acrescenta argumentos,
 // como `--no-sandbox` no Linux do CI).
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { HYDRATED, NAVIGATING, detectBase, lastStep, launch, listPages, serve, trackSteps, waitSelfTest as cdpWaitSelfTest } from './cdp.mjs';
 import { READ_PAGE as BESTIARY_READ_PAGE, READ_REFS as BESTIARY_READ_REFS, READ_TOP as BESTIARY_READ_TOP, diffPage as bestiaryDiffPage, diffTops as bestiaryDiffTops } from './bestiary-top.mjs';
@@ -54,7 +54,7 @@ import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
-import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, isPersonagemEntry } from './p2-personagem.mjs';
+import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, expectedPersonagemFailure, isPersonagemEntry } from './p2-personagem.mjs';
 import { expectedFailure as portraitFailure } from './p2-personagem-retrato.mjs';
 import { READ_MODAL as TRAIT_READ_MODAL, PREPARE as TRAIT_PREPARE, clickName as traitClickName, NAME_NOMEADO as TRAIT_NAME_NOMEADO, traitReference } from './sheet-trait-modal.mjs';
 
@@ -437,7 +437,7 @@ const UNDO_ISLAND_VIEW = `(() => {
   // A ficha escreve a barra de XP, o seletor e a linha da Raça, as bolinhas
   // e os Derivados a partir da ficha guardada: volta ao que o gerador
   // escreveu.
-  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', ''], ['#grid-fita-grade', ''], ['#grid-fita-peca', ''], ['#grid-fita-ordem', '']]) {
+  for (const [sel, text] of [['#xpSpent', '0'], ['#xpRem', '1500'], ['#xpBreak', ''], ['#raca-info', ''], ['#raca-sel', ''], ['#attrs', ''], ['#power', ''], ['#skills', ''], ['#secondary', ''], ['#artes', ''], ['#efeitos-esp', ''], ['#antecedentes', ''], ['#eq-arsenal', ''], ['#eq-arsenal-add', ''], ['#eq-armaduras', ''], ['#eq-armaduras-add', ''], ['#eq-absorcao', ''], ['div.panel#combate', ''], ['#eq-bolsas', ''], ['#corpo-massa-nota', ''], ['#forca-arremesso', ''], ['#fvitais', ''], ['#fx-xp', ''], ['#derived', ''], ['#cortejo', ''], ['#queda-corpo', ''], ['#oficio-corpo', ''], ['#deriv-toggle', 'Expandir'], ['#ed-titulo', 'Editar criatura'], ['#ed-der', ''], ['#ed-validacao', ''], ['#ed-problemas', ''], ['#ed-status', ''], ['#grid-qualidade', ''], ['#grid-passo', ''], ['#grid-fita-grade', ''], ['#grid-fita-peca', ''], ['#grid-fita-ordem', '']]) {
     const e = document.querySelector(sel);
     if (e) { saved.push([e, 'innerHTML', e.innerHTML]); e.innerHTML = text; }
   }
@@ -809,6 +809,7 @@ async function openWithIslands(contextId, ctx, url, tab = null) {
     if (prefsFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     // As recusas que as entradas do retrato e dos arquivos de `personagem/` provocam de propósito (tarefa 103).
     if (portraitFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
+    if (expectedPersonagemFailure(ctx.viewer, p.entry.url, p.entry.text, fakeAuth.url)) return;
     if (['error', 'warning'].includes(p.entry.level)) messages.push(`log.${p.entry.level}: ${p.entry.text} ${p.entry.url ?? ''}`);
   });
   await page.send('Page.enable');
@@ -2318,6 +2319,27 @@ async function checkSheetDots(page, read) {
   if ((await untilTrue(async () => (await val('centelha')) === 6)) === null) problems.push(late('ficha, o clique na última bolinha não levou a Centelha a 6'));
   await key(spark, 'ArrowRight', 39);
   if ((await val('centelha')) !== 6) problems.push(`ficha, Centelha no teto: ${await val('centelha')}`);
+  // A queda e o cortejo: o dado do Aterrissar, as sete alturas, e os dias que acompanham a Raça.
+  const actions = await page.eval("[document.querySelector('#queda-corpo .dv')?.textContent ?? '', document.querySelectorAll('#queda-corpo tbody tr').length, document.querySelector('#queda-corpo tbody tr:nth-child(3)')?.cells[1].textContent ?? '', document.querySelector('#queda-corpo p')?.textContent.includes('A Centelha tira 12 do dano.')]");
+  if (!/^\d+d6( [+−] \d+)?$/.test(actions[0]) || actions[1] !== 7 || actions[2] !== '10' || actions[3] !== true) problems.push(`ficha, a queda: ${JSON.stringify(actions)}`);
+  // As peças do ofício: sem ofício o bloco não aparece; com Ofícios Gerais 4 vem o que ele cobre, e a escolha refaz a conta.
+  const general = (d) => page.eval(`document.querySelector('.dots[data-kind="skill"][data-key="oficios-gerais"] .dot[data-d="${d}"]').click()`);
+  const crafts = () => page.eval("[document.getElementById('oficio').hidden, document.querySelectorAll('#oficio-corpo tbody tr').length, document.querySelectorAll('#oficio-fora li').length, document.querySelector('#oficio-corpo tbody tr')?.cells[1].textContent ?? '']");
+  const none = await crafts();
+  if (none[0] !== true || none[1] + none[2] !== 0) problems.push(`ficha, as peças sem ofício: ${JSON.stringify(none)}`);
+  await general(4);
+  const some = await crafts();
+  if (some[0] !== false || some[1] === 0 || some[1] + some[2] !== 32 || some[3] !== '1') problems.push(`ficha, as peças de Ofícios Gerais 4: ${JSON.stringify(some)}`);
+  await page.eval("(() => { const g = document.getElementById('oficio-grau'); g.value = '3'; g.dispatchEvent(new Event('input', { bubbles: true })); })()");
+  const finest = await crafts();
+  if (finest[1] >= some[1] || finest[1] + finest[2] !== 32) problems.push(`ficha, as peças em Excelente: ${JSON.stringify(finest)}`);
+  if (process.env.FOTOS) {
+    await page.eval("(() => { const g = document.getElementById('oficio-grau'); g.value = '0'; g.dispatchEvent(new Event('input', { bubbles: true })); const d = document.getElementById('oficio'); d.open = true; document.getElementById('oficio-fora').open = true; d.scrollIntoView({ block: 'start', behavior: 'instant' }); })()");
+    writeFileSync(join(process.env.FOTOS, 'oficio.png'), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+  }
+  await general(1);
+  await general(1);
+  if ((await crafts())[0] !== true) problems.push('ficha, sem Ofícios Gerais de novo, as peças ficaram');
   // Os Derivados contraem e expandem. Como no site atual, isso não vai para
   // a ficha gravada (o `fichaParaGravar` tira o `derivCol`): ao abrir de
   // novo, voltam contraídos.
@@ -2325,16 +2347,28 @@ async function checkSheetDots(page, read) {
   const c0 = await collapsed();
   await click(page, '#deriv-toggle');
   if ((await collapsed()) === c0) problems.push('ficha, o botão dos Derivados não contraiu nem expandiu');
+  // O Desgaste fica no navegador, fora da ficha guardada (a que se exporta).
+  const degree = () => page.eval("document.querySelector('#desgaste input:checked')?.value ?? null");
+  if ((await degree()) !== '0') problems.push(`ficha, o Desgaste ao abrir: ${await degree()}`);
+  await page.eval("document.querySelector('#desgaste input[value=\"2\"]').click()");
+  const keptSheet = await page.eval("localStorage.getItem('centelha:ficha') ?? ''");
+  if (/desgaste/i.test(keptSheet)) problems.push('ficha, o Desgaste entrou na ficha guardada');
   // Recarregar volta igual.
   const before = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: 6, collapsed: true, dodge: await derived('Defesa (Esquiva)') };
   await reloadAndWait(page);
   await page.waitFor("document.querySelectorAll('#derived .derv').length === 16", 10000).catch(() => {});
   const after = { spent: (await read()).spent, destreza: await val('destreza'), willpower: await val('willpower'), forca: await val('forca'), centelha: await val('centelha'), collapsed: await collapsed(), dodge: await derived('Defesa (Esquiva)') };
   if (JSON.stringify(before) !== JSON.stringify(after)) problems.push(`ficha, as bolinhas ao recarregar: antes ${JSON.stringify(before)}, depois ${JSON.stringify(after)}`);
+  if ((await degree()) !== '2') problems.push(`ficha, o Desgaste ao recarregar: ${await degree()}`);
   // A troca de Raça redesenha as réguas; de volta à Raça de antes, como
   // antes. Com a Centelha em 6, todo Atributo vai a 9.
   const race = await page.eval("document.getElementById('raca-sel').value");
   const setRace = (id) => page.eval(`(() => { const s = document.getElementById('raca-sel'); s.value = ${JSON.stringify(id)}; s.dispatchEvent(new Event('change')); return s.value; })()`);
+  await setRace('humano');
+  const court = () => page.eval("document.querySelector('#cortejo .dv')?.textContent ?? ''");
+  if ((await court()) !== '8 dias') problems.push(`ficha, o cortejo do humano: ${await court()}`);
+  await setRace('elfo');
+  if ((await court()) !== '32 dias') problems.push(`ficha, o cortejo do elfo: ${await court()}`);
   await setRace('humano');
   problems.push(...(await sheetAttrDots(page, 'trocada para humano')));
   await setRace(race);

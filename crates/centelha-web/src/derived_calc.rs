@@ -10,8 +10,12 @@
 
 use std::fmt::Write as _;
 
+use centelha_data::craft::CraftInterval;
+use centelha_engine::fall::Damage;
 use centelha_engine::js::number_to_string as num;
-use centelha_engine::sheet::{DerivedTerms, SparkTerm, one_decimal};
+use centelha_engine::sheet::{
+    Courtship, CraftReach, CraftRow, DerivedTerms, SheetFall, SparkTerm, craft_time, one_decimal,
+};
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
 /// outras levam `derv-extra`.
@@ -317,4 +321,152 @@ fn movement_rows(terms: &DerivedTerms) -> Vec<Row> {
             ),
         ),
     ]
+}
+
+/// A linha do cortejo, no molde das dos Derivados (o site atual não a tem).
+#[must_use]
+pub fn courtship_row(c: &Courtship) -> Row {
+    (
+        "Intervalo do cortejo",
+        format!("{} dias", num(c.days)),
+        format!(
+            "{} dias × {} (longevidade da Raça) = {}",
+            num(c.base_days),
+            one_decimal(c.multiplier),
+            num(c.days)
+        ),
+    )
+}
+
+/// O teste do Aterrissar: o que se rola (`4d6 + 10`) e a frase da conta.
+#[must_use]
+pub fn landing_text(f: &SheetFall) -> (String, String) {
+    let r = &f.roll;
+    let flat = r.flat();
+    let sign = if flat < 0.0 { '−' } else { '+' };
+    let dice = if truthy(flat) {
+        format!("{}d6 {sign} {}", num(r.pool.dice), num(flat.abs()))
+    } else {
+        format!("{}d6", num(r.pool.dice))
+    };
+    let odd = if truthy(r.pool.bonus) {
+        " + 2 (soma ímpar)"
+    } else {
+        ""
+    };
+    let (top, low) = if r.gymnastics > r.athletics {
+        ("Ginástica", "Atletismo")
+    } else {
+        ("Atletismo", "Ginástica")
+    };
+    let lower = if truthy(r.lower_skill) {
+        format!(" + {low} {}", num(r.lower_skill))
+    } else {
+        String::new()
+    };
+    let spark = if truthy(r.spark) {
+        format!(" + Centelha {}", num(r.spark))
+    } else {
+        String::new()
+    };
+    let shield = if truthy(r.shield_penalty) {
+        format!(" − {} (Escudo)", num(r.shield_penalty))
+    } else {
+        String::new()
+    };
+    let calc = format!(
+        "({} {} + {top} {})÷2 = {}d6{odd}{lower}{spark}{}{shield}",
+        if r.stamina_leads { "Vigor" } else { "Destreza" },
+        num(r.attribute),
+        num(r.athletics.max(r.gymnastics)),
+        num(r.pool.dice),
+        armor_note(r.armor_penalty)
+    );
+    (dice, calc)
+}
+
+fn damage_text(d: Damage) -> String {
+    if d.dice > 0 {
+        format!("{}d6", d.dice)
+    } else {
+        d.flat.to_string()
+    }
+}
+
+/// O corpo do bloco "Queda" da ficha: o teste, a escada curta e o que a Centelha tira.
+#[must_use]
+pub fn fall_html(f: &SheetFall) -> String {
+    let (dice, calc) = landing_text(f);
+    let mut out = format!(
+        "<div class=\"derv\"><span class=\"dl\">Aterrissar</span><span class=\"dv\" data-calc=\"{calc}\">{dice}</span></div><table><thead><tr><th>Altura</th><th>Dificuldade</th><th>Dano</th></tr></thead><tbody>"
+    );
+    for r in &f.rows {
+        let _ = write!(
+            out,
+            "<tr><td>{} m</td><td>{}</td><td>{}</td></tr>",
+            r.height_cm / 100,
+            r.difficulty,
+            damage_text(r.damage)
+        );
+    }
+    out.push_str("</tbody></table><p class=\"muted\">Alcançou a Dificuldade: de pé, e cada 6 acima tira 1d6. Ficou abaixo: o dano inteiro e Caído.");
+    if f.absorbed > 0 {
+        let _ = write!(out, " A Centelha tira {} do dano.", f.absorbed);
+    }
+    out.push_str("</p>");
+    out
+}
+
+/// O tempo de um lote, como o capítulo o escreve: `1,5 dia`, `9 semanas`, `menos de 1 h`.
+fn craft_time_text(intervals: f64, interval: CraftInterval) -> String {
+    let (one, many) = match interval {
+        CraftInterval::Hour => ("h", "h"),
+        CraftInterval::Day => ("dia", "dias"),
+        CraftInterval::Week => ("semana", "semanas"),
+        CraftInterval::Season => ("estação", "estações"),
+    };
+    craft_time(intervals, interval).map_or_else(
+        || format!("menos de 1 {one}"),
+        |n| format!("{} {}", one_decimal(n), if n < 2.0 { one } else { many }),
+    )
+}
+
+/// As peças do ofício: a tabela do que o personagem faz e a lista do que ainda não alcança (vazia, sem nada fora). Sem peça nenhuma, as duas vazias.
+#[must_use]
+pub fn craft_html(rows: &[CraftRow]) -> (String, String) {
+    let (mut done, mut out) = (String::new(), String::new());
+    for r in rows {
+        let (name, req, dif, avg) = (
+            &r.name,
+            num(r.requirement),
+            num(r.difficulty),
+            num(r.average),
+        );
+        let _ = match r.reach {
+            CraftReach::Done { intervals } => write!(
+                done,
+                "<tr><td>{name}</td><td>{req}</td><td>{dif}</td><td>{avg}</td><td>{}</td></tr>",
+                craft_time_text(intervals, r.interval)
+            ),
+            CraftReach::Requirement { level } => write!(
+                out,
+                "<li>{name}: Requisito {req}, e conta {}</li>",
+                num(level)
+            ),
+            CraftReach::Difficulty => write!(
+                out,
+                "<li>{name}: a média {avg} não passa da Dificuldade {dif}</li>"
+            ),
+        };
+    }
+    let done = if rows.is_empty() {
+        String::new()
+    } else if done.is_empty() {
+        "<p class=\"muted\">Nenhuma peça ao alcance com estas escolhas.</p>".to_owned()
+    } else {
+        format!(
+            "<table><thead><tr><th>Peça</th><th>Req.</th><th>Dif.</th><th>Média</th><th>Tempo</th></tr></thead><tbody>{done}</tbody></table>"
+        )
+    };
+    (done, out)
 }

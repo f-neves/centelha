@@ -773,7 +773,7 @@ pub struct JumpDown {
 }
 
 /// A recusa é uma descida maior que a da peça numa divisa: a que a peça pode saltar (o paredão não).
-fn is_drop(r: &ClimbRefusal) -> bool {
+pub(crate) fn is_drop(r: &ClimbRefusal) -> bool {
     !r.steep && r.rise < 0
 }
 

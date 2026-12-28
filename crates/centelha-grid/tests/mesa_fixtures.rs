@@ -2435,6 +2435,7 @@ fn all_files() -> BTreeMap<String, String> {
     files.extend(completing_reveals(&map_json));
     files.extend(one_piece_back(&map_json));
     files.extend(door_already_open());
+    files.extend(through_the_window(&map_json));
     files
 }
 
@@ -2581,6 +2582,113 @@ fn one_piece_back(map_json: &str) -> BTreeMap<String, String> {
     let all = Intent::Undo { seq, until: None };
     turn(&mut s, "desfazer-a-volta", &all, None);
     set_apart(s, "cenario-uma-peca/")
+}
+
+/// Outra partida curta, `cenario-janela/`: o jogador passa a peça 1 pela janela que o Mestre abriu, em 2 Ticks; o Mestre
+/// desfaz; com uma escondida no destino ela não passa, e o Mestre recebe o `esbarrou`; e ele completa a passagem com o lugar
+/// livre.
+fn through_the_window(map_json: &str) -> BTreeMap<String, String> {
+    let mut s = Scene::new(map_json);
+    let reply = wire::new_combat(map_json, "pgr");
+    s.record(
+        "novo-combate",
+        format!(r#"{{"chamada":"novo_combate","sistema":"pgr","resposta":{reply}}}"#),
+        &reply,
+    );
+    let put = Intent::Place {
+        piece: 1,
+        body: piece(450, 850, Owner::Player(7)),
+    };
+    s.intent("por-a-peca-1", "mestre", &put, None);
+    let rolls = vec![(1, 12, 6)];
+    s.intent("iniciativa", "mestre", &Intent::Initiative { rolls }, None);
+    let window = |piece, action| Intent::Door {
+        piece,
+        wall: 4,
+        action,
+    };
+    let open = window(None, DoorAction::Open);
+    s.intent("o-mestre-abre-a-janela", "mestre", &open, None);
+    let base = s.snapshots.len() - 1;
+    // o jogador diz a janela no número do mapa dele
+    let pass = Intent::Door {
+        piece: Some(1),
+        wall: 3,
+        action: DoorAction::Pass,
+    };
+    let windows = |got: &Value| text(&got["eventos"][0]["janelas"]);
+    s.intent("a-peca-1-passa", "jogador:7", &pass, None);
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let done = s.intent("passou", "mestre", &Intent::CloseTick, None);
+    assert_eq!(windows(&done), r#"[[1,4,"passou"]]"#);
+    let seq = seq_of(&done, 0);
+    let undo = Intent::Undo { seq, until: None };
+    let log = s.log_after(base);
+    let it = intent_to_json(&undo).unwrap_or_else(|e| bad(&format!("{e}")));
+    let reply = wire::undo_by_intent(&s.snapshots[base], map_json, "mestre", &log, &it);
+    s.record(
+        "desfazer",
+        format!(
+            r#"{{"chamada":"desfazer","papel":"mestre","base_passo":{base},"evento":{seq},"intencao":{it},"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    let hidden = Intent::PlaceHidden {
+        piece: 3,
+        body: piece(531, 850, Owner::Master),
+    };
+    s.intent("a-3-escondida-no-destino", "mestre", &hidden, None);
+    let done = s.intent("nao-havia-lugar", "mestre", &Intent::CloseTick, None);
+    assert_eq!(windows(&done), r#"[[1,4,"ocupada"]]"#);
+    assert_eq!(done["eventos"][1]["tipo"], "esbarrou");
+    s.intent("tirar-a-3", "mestre", &Intent::Remove { piece: 3 }, None);
+    s.intent("a-peca-1-tenta-de-novo", "jogador:7", &pass, None);
+    let complete = Intent::Complete { piece: 1 };
+    let done = s.intent("completar", "mestre", &complete, None);
+    assert_eq!(windows(&done), r#"[[1,4,"passou"]]"#);
+    // o que o grupo vê, com a peça livre ao lado da janela aberta: a prova da página do jogador abre daqui
+    s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+    let reply = wire::view(&s.now(), map_json, "jogadores", "", KEY);
+    assert_eq!(json(&reply)["vista"]["pecas"][0]["fase"], "livre");
+    s.record(
+        "vista-do-grupo",
+        format!(
+            r#"{{"chamada":"vista","audiencia":"jogadores","chave":"{KEY}","vista_anterior":null,"resposta":{reply}}}"#
+        ),
+        &reply,
+    );
+    // e na luta ela a fecha depressa, em 1 Tick e com barulho, e a abre em 2, pelo gesto simples
+    let mut windows = |name: &str, order: &Intent, ticks: usize| {
+        s.intent(name, "jogador:7", order, None);
+        let close = |_| s.intent("fechar-o-tick", "mestre", &Intent::CloseTick, None);
+        (0..ticks).map(close).last().unwrap_or_default()
+    };
+    let slam = Intent::Order {
+        piece: 1,
+        order: Order::Use {
+            wall: 3,
+            what: DoorUse::Slam,
+            path: Vec::new(),
+            speed: 250,
+        },
+    };
+    let done = windows("fecha-a-janela-depressa", &slam, 1);
+    assert_eq!(
+        text(&done["eventos"][0]["portas"]),
+        r#"[[4,"fechada",false]]"#
+    );
+    assert_eq!(text(&done["eventos"][0]["barulho"]), "[[4,1]]");
+    let open = Intent::Door {
+        piece: Some(1),
+        wall: 3,
+        action: DoorAction::Open,
+    };
+    let done = windows("abre-a-janela", &open, 2);
+    assert_eq!(
+        text(&done["eventos"][0]["portas"]),
+        r#"[[4,"aberta",false]]"#
+    );
+    set_apart(s, "cenario-janela/")
 }
 
 /// A sala com dois cantos atrás de um muro que tapa, e neles as portas 2 e 5, que o grupo não vê de fora.

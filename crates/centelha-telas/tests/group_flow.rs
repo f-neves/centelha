@@ -151,6 +151,9 @@ impl GroupPage for FakePage {
     fn close_code(&self) {
         self.note("close code".into());
     }
+    fn show_limits(&self, values: &[String; 3]) {
+        self.note(format!("limits {values:?}"));
+    }
     fn show_master_settings(&self, xp: &str, record_strikes: bool) {
         self.note(format!("settings {xp} {record_strikes}"));
     }
@@ -230,6 +233,7 @@ fn ctx(master: bool) -> GroupContext {
         owner_id: Value::String("u1".into()),
         record_strikes: false,
         starting_xp: Value::Null,
+        creation_limits: None,
         base: BASE.into(),
     }
 }
@@ -821,6 +825,100 @@ fn the_starting_xp_is_written_and_read_like_the_site() {
         ("-0", 0.0),
     ] {
         assert_eq!(xp_to_save(raw).to_bits(), want.to_bits(), "{raw:?}");
+    }
+}
+
+#[test]
+fn the_limits_keep_only_what_is_filled() {
+    use centelha_telas::mesa::group::{limit_texts, limits_to_save};
+    use serde_json::json;
+    let save = |a: &str, h: &str, c: &str| limits_to_save(&[a.into(), h.into(), c.into()]);
+    assert_eq!(save("", " ", ""), Some(Value::Null));
+    assert_eq!(save("4", "", ""), Some(json!({ "atributo": 4 })));
+    assert_eq!(
+        save("0", " 5 ", "12"),
+        Some(json!({ "atributo": 0, "habilidade": 5, "centelha": 12 }))
+    );
+    // inteiro mesmo: `4.0` o banco recusa
+    assert_eq!(save("4", "", "").unwrap().to_string(), r#"{"atributo":4}"#);
+    for bad in ["13", "-1", "4.5", "4.0", "1e1", "?"] {
+        assert_eq!(save("", bad, ""), None, "{bad}");
+    }
+    assert_eq!(limit_texts(&Value::Null), ["", "", ""]);
+    assert_eq!(
+        limit_texts(&json!({ "centelha": 0, "atributo": 5 })),
+        ["5", "", "0"]
+    );
+}
+
+#[test]
+fn the_limits_are_saved_or_say_why() {
+    use serde_json::json;
+    let a = ready_api(Vec::new());
+    a.changes.borrow_mut().extend([
+        Remote::Ready(Ok(())),
+        Remote::Ready(Err(ChangeError::LimitsRefused)),
+        Remote::Ready(Err(ChangeError::Db(
+            "Could not find the 'limites_criacao' column".into(),
+        ))),
+        Remote::Ready(Err(ChangeError::Db(
+            "violates check constraint \"mesas_limites_criacao_check\"".into(),
+        ))),
+    ]);
+    let state = GroupState::new(ctx(true));
+    let page = FakePage::default();
+    let save = |text: &str| GroupClick::SaveLimits {
+        raw: [text.into(), String::new(), String::new()],
+    };
+    for text in ["4", "", "5", "6", "treze"] {
+        run(act(&page, &a, &state, save(text)));
+    }
+    assert_eq!(
+        page.log(),
+        [
+            "flash limites-salvo Salvo 1400".to_owned(),
+            format!("alert {}", texts::LIMITS_REFUSED),
+            format!("alert {}", texts::LIMITS_MIGRATION),
+            "alert Erro: violates check constraint \"mesas_limites_criacao_check\"".to_owned(),
+            format!("alert {}", texts::LIMITS_NUMBER),
+        ]
+    );
+    let sent = |limits: Value| format!("change {:?}", GroupChange::SetCreationLimits { limits });
+    assert_eq!(
+        calls(&a),
+        [
+            sent(json!({ "atributo": 4 })),
+            sent(Value::Null),
+            sent(json!({ "atributo": 5 })),
+            sent(json!({ "atributo": 6 })),
+        ]
+    );
+}
+
+#[test]
+fn only_the_master_sees_the_limits_and_only_with_the_column() {
+    use serde_json::json;
+    for (master, limits, want) in [
+        (true, None, None),
+        (false, Some(json!({ "atributo": 4 })), None),
+        (true, Some(Value::Null), Some(r#"limits ["", "", ""]"#)),
+        (
+            true,
+            Some(json!({ "atributo": 4 })),
+            Some(r#"limits ["4", "", ""]"#),
+        ),
+    ] {
+        let page = FakePage::default();
+        let mut c = ctx(master);
+        c.creation_limits = limits;
+        run(load_group(
+            &page,
+            &ready_api(Vec::new()),
+            &GroupState::new(c),
+        ));
+        let log = page.log();
+        let shown = log.iter().find(|l| l.starts_with("limits "));
+        assert_eq!(shown.map(String::as_str), want, "{log:?}");
     }
 }
 

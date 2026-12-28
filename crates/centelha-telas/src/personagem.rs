@@ -32,6 +32,7 @@
 #[cfg(target_arch = "wasm32")]
 mod browser;
 pub mod files;
+pub mod strain;
 #[cfg(target_arch = "wasm32")]
 pub use browser::montar;
 
@@ -105,6 +106,10 @@ pub const SHEET_BUDGET: &str = "data-orcamento";
 /// O atributo do elemento da ficha que diz à ilha que quem abriu pode editar (`readOnly: !canEdit`).
 pub const SHEET_EDIT: &str = "data-editar";
 
+/// O atributo do elemento da ficha com os limites que o Mestre pôs na criação (o JSON do banco): presente, a ilha marca
+/// o que passa deles.
+pub const SHEET_LIMITS: &str = "data-limites";
+
 /// O evento da ilha com a ficha mudada: o `detail` é o texto JSON `{ ficha, resumo }`.
 pub const SHEET_CHANGED: &str = "centelha:ficha-mudou";
 
@@ -133,8 +138,9 @@ pub trait Page {
     /// Troca a trilha de navegação (`definirCrumbs`).
     fn crumbs(&self, html: &str);
     /// Entrega a ficha ao painel: o XP da mesa (se houver) vai para o atributo [`SHEET_BUDGET`], a permissão de
-    /// editar para [`SHEET_EDIT`], o JSON para o `textContent` do elemento, e o evento sai.
-    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool);
+    /// editar para [`SHEET_EDIT`], os limites do Mestre para [`SHEET_LIMITS`], o JSON para o `textContent` do elemento,
+    /// e o evento sai.
+    fn sheet(&self, json: &str, budget: Option<i64>, editable: bool, limits: Option<&Value>);
     /// Troca o texto do último degrau da trilha (`atualizarUltimoCrumb`).
     fn last_crumb(&self, label: &str);
     /// Escreve "Salvo" e o apaga depois de `SAVED_LABEL_MS`.
@@ -233,7 +239,12 @@ fn show(page: &impl Page, base: &str, view: &CharacterView) {
         page.field(campo, value, view.can_edit);
     }
     page.hidden(ids::SHEET_WRAP, false);
-    page.sheet(&sheet_json(view), view.budget_value, view.can_edit);
+    page.sheet(
+        &sheet_json(view),
+        view.budget_value,
+        view.can_edit,
+        view.creation_limits.as_ref(),
+    );
     if view.is_game_master {
         page.xp_editor(&view.budget_value.unwrap_or(0).to_string());
     }

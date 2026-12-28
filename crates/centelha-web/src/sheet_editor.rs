@@ -34,9 +34,12 @@ mod browser {
     mod armorium;
     mod arsenal;
     mod calc;
+    mod craft;
+    mod limits;
     mod marks;
     mod photo;
     mod saved;
+    mod strain;
     mod strength;
     mod tabs;
     mod trait_modal;
@@ -49,13 +52,13 @@ mod browser {
     use centelha_engine::character::appearance_mod;
     use centelha_engine::js::number_to_string as num;
     use centelha_engine::sheet::{
-        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, SheetTables,
-        SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot, close_specialties,
-        derived_terms, effective_appearance, for_saving, free_secondary_name, fresh_sheet,
-        lit_sheet, normalize_sheet, open_specialties, remove_specialty, rename_specialty,
-        set_budget, set_free_secondary_name, set_identity_field, set_specialty_level,
-        specialty_cap, specialty_count, specialty_skill_level, spent_xp, step_trait,
-        technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
+        Catalog, EditorCatalogs, EditorTables, FREE_SECONDARY, MAX_SPARK_LEVEL, MasterLimits,
+        SheetTables, SpecialtyScope, TraitKind, add_specialty, change_ancestry, click_dot,
+        close_specialties, derived_terms, effective_appearance, for_saving, free_secondary_name,
+        fresh_sheet, lit_sheet, normalize_sheet, open_specialties, remove_specialty,
+        rename_specialty, set_budget, set_free_secondary_name, set_identity_field,
+        set_specialty_level, specialty_cap, specialty_count, specialty_skill_level, spent_xp,
+        step_trait, technique_status, toggle_technique, trait_cap, trait_floor, trait_value,
     };
     use centelha_engine::sheet::{
         EffectsBody, art_level, art_popup, art_print_lines, effect_card, effect_groups,
@@ -110,6 +113,8 @@ mod browser {
         /// A ficha salva que se pode editar (`personagem/`, F4b): o salvar não vai para o `localStorage`, vai
         /// para o pacote da conta pelo evento [`saved::CHANGED`].
         saved_page: bool,
+        /// Até onde o Mestre da mesa deixou ir ([`limits`]); vazio fora de mesa e na mesa sem limite.
+        limits: MasterLimits,
     }
 
     /// O cartão aberto: o elemento, a chave (`arte:id` ou `efeito:id`), o
@@ -123,6 +128,8 @@ mod browser {
     }
 
     struct Lists {
+        /// As peças do ofício (`oficio.json`).
+        craft: centelha_data::craft::CraftData,
         attributes: Vec<Named>,
         virtues: Vec<Named>,
         skills: Vec<Named>,
@@ -224,6 +231,7 @@ mod browser {
         let (weapon_options, shield_options) =
             centelha_engine::sheet::item_options_from_catalog(t.sheet_tables().catalog());
         let lists = Lists {
+            craft: centelha_data::craft::parse_craft(&d("ficha-oficio")).ok()?,
             attributes: named(&attributes),
             virtues: named(&virtues),
             skills: named(&primary),
@@ -286,6 +294,10 @@ mod browser {
             "anten" => TraitKind::NamedBackground,
             _ => return None,
         })
+    }
+
+    fn to_element(n: &web_sys::Node) -> Option<Element> {
+        n.dyn_ref::<Element>().cloned()
     }
 
     /// `trow`: o nome à esquerda, as bolinhas à direita.
@@ -1336,6 +1348,30 @@ mod browser {
             if let Some(e) = self.el("derived") {
                 e.set_inner_html(&html);
             }
+            self.render_actions();
+        }
+
+        /// O bloco da queda, a linha do cortejo e as peças do ofício, embaixo dos Derivados. Sem a longevidade da Raça, não há linha.
+        fn render_actions(&self) {
+            let (t, sheet) = (self.tables.sheet_tables(), self.lit());
+            if let Some(e) = self.el("queda-corpo") {
+                e.set_inner_html(&crate::derived_calc::fall_html(
+                    &centelha_engine::sheet::sheet_fall(t, &sheet),
+                ));
+            }
+            let row = centelha_engine::sheet::courtship(t, &sheet).map_or_else(
+                String::new,
+                |c| {
+                    let (label, value, calc) = crate::derived_calc::courtship_row(&c);
+                    format!(
+                        "<span class=\"dl\">{label}</span><span class=\"dv\" data-calc=\"{calc}\">{value}</span>"
+                    )
+                },
+            );
+            if let Some(e) = self.el("cortejo") {
+                e.set_inner_html(&row);
+            }
+            craft::render(self);
         }
 
         /// `applyDerivCol`: os Derivados contraídos (`derivCol`, guardado na
@@ -1362,6 +1398,7 @@ mod browser {
             self.update_vitals();
             self.render_combat();
             self.render_strength();
+            self.mark_limits();
             self.save();
         }
 
@@ -1996,6 +2033,7 @@ mod browser {
             });
             return;
         }
+        strain::start(&document);
         run(&document, load(), false, None, false);
     }
 
@@ -2033,6 +2071,11 @@ mod browser {
             read_only,
             budget_locked: budget.is_some(),
             saved_page,
+            limits: if saved_page {
+                saved::limits(document)
+            } else {
+                MasterLimits::default()
+            },
         });
         let raised = ed.open(loaded);
         if let Some(v) = budget
@@ -2048,6 +2091,7 @@ mod browser {
         armorium::bind(&ed);
         tabs::bind(&ed);
         calc::bind(document);
+        craft::bind(&ed);
         trait_modal::bind(document);
         if !raised.is_empty() && !read_only {
             floor_notice(document, &raised);
@@ -2537,6 +2581,7 @@ mod browser {
                         .unwrap_or_default();
                     match serde_json::from_str::<Value>(&text) {
                         Ok(v) if v.is_object() => {
+                            strain::clear(&e2.document);
                             let raised = e2.open(Some(v));
                             e2.render_all();
                             if !raised.is_empty() {
@@ -2582,6 +2627,7 @@ mod browser {
                             }
                             let _ = w.location().set_hash("");
                         }
+                        strain::clear(&e2.document);
                         e2.open(None);
                         e2.render_all();
                     },

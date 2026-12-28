@@ -71,6 +71,7 @@ mod rows;
 mod session;
 mod shield_page;
 mod storage;
+mod strain;
 mod table_combats;
 mod table_creatures;
 mod table_files_page;
@@ -90,6 +91,9 @@ pub use shield_page::{
     SessionsVisible, ShieldApi, ShieldCharacter, ShieldContext, ShieldGroupRead, VisibleFlag,
     hooks_query, last_session_query, note_excerpt, quick_notes_query, released_queries,
     reveal_default, shield_characters_query,
+};
+pub use strain::{
+    STRAIN_REFUSED_TEXT, StrainApi, StrainRow, set_strain_mutation, strain_error_text, strain_query,
 };
 
 pub use account_page::{
@@ -147,8 +151,8 @@ pub use flow::{
 pub use group::{
     assign_sheet_mutation, claim_sheet_mutation, create_slot_mutation, delete_character_mutation,
     regenerate_slot_code_mutation, release_sheet_mutation, remove_member_mutation,
-    set_member_role_mutation, set_record_strikes_mutation, set_reveal_mutation,
-    set_starting_xp_mutation,
+    set_creation_limits_mutation, set_member_role_mutation, set_record_strikes_mutation,
+    set_reveal_mutation, set_starting_xp_mutation,
 };
 pub use group_page::{
     Badge, ChangeError, DEFAULT_PLAYER, EMPTY_MASTER_TEXT, EMPTY_PLAYER_TEXT, GROUP_DEFAULT_NAME,

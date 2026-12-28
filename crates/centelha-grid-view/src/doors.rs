@@ -110,6 +110,7 @@ impl Note {
             (DoorAction::Open, false, false) => " abriu a porta.",
             (DoorAction::Close, _, true) => " fechou a porta secreta.",
             (DoorAction::Close, _, false) => " fechou a porta.",
+            (DoorAction::Pass, ..) => " passou pela janela.",
         });
         t
     }

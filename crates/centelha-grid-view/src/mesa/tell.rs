@@ -10,7 +10,7 @@ use centelha_grid::timing::TimingPhase;
 
 use super::{Table, refusal_line};
 use crate::combat::{self, capital, order_text};
-use crate::menu::{name_opening, no_way_through, opening_noun};
+use crate::menu::{name_opening, named, opening_noun};
 use crate::orders::use_text;
 
 impl Table {
@@ -65,12 +65,15 @@ impl Table {
             (
                 Ok(events),
                 Intent::Order {
-                    order: Order::Use { what, path, .. },
+                    order:
+                        Order::Use {
+                            wall, what, path, ..
+                        },
                     ..
                 },
             ) => {
                 let kinds = events.iter().map(|e| &e.kind);
-                return (use_text(*what, path, kinds).to_owned(), true);
+                return (use_text((self.map(), *wall), *what, path, kinds), true);
             }
             (Ok(events), Intent::Order { order, .. }) if ordered(events) => {
                 if let (Order::GoAlong { speed, .. }, Some(way)) = (order, way) {
@@ -89,8 +92,12 @@ impl Table {
                     DoorAction::Open => format!("Clique para abrir a {what}"),
                     DoorAction::Close => format!("Clique para fechar a {what}"),
                     DoorAction::Reveal => format!("Clique para revelar a {what} aos jogadores"),
+                    DoorAction::Pass => {
+                        return (format!("Clique para passar pela {what}"), true);
+                    }
                 };
-                return (text + no_way_through(self.map(), *wall), true);
+                let open = *action == DoorAction::Open;
+                return (text + crate::window::hint(self.map(), *wall, open), true);
             }
             _ => {}
         }
@@ -102,24 +109,29 @@ impl Table {
     /// O que a peça completaria agora: a ação em curso e a ordem de movimento.
     fn unfinished(&self, id: u32) -> String {
         let action = self.board().clock().action(id).map(|a| match a.kind {
-            ActionKind::Run => "a Corrida",
-            ActionKind::Jump => "o Salto",
-            ActionKind::Strike { .. } => "o ataque",
-            ActionKind::Other => "a outra ação",
-            ActionKind::Door { what, .. } => match what {
-                DoorUse::Open => "o abrir da porta",
-                DoorUse::Close | DoorUse::Slam => "o fechar da porta",
-            },
+            ActionKind::Run => "a Corrida".to_owned(),
+            ActionKind::Jump => "o Salto".to_owned(),
+            ActionKind::Strike { .. } => "o ataque".to_owned(),
+            ActionKind::Other => "a outra ação".to_owned(),
+            ActionKind::Door { wall, what } => named(
+                self.map(),
+                wall,
+                match what {
+                    DoorUse::Open => "o abrir da porta",
+                    DoorUse::Close | DoorUse::Slam => "o fechar da porta",
+                    DoorUse::Pass => "a passagem pela janela",
+                },
+            ),
         });
         let order = self.board().orders().get(id).and_then(|o| match o {
             Order::GoAlong { path, .. } if path.is_empty() => None,
             Order::GoAlong { .. } | Order::GoTo { .. } => Some("a caminhada".to_owned()),
-            Order::Use { .. } => Some("a ida até a porta".to_owned()),
+            Order::Use { wall, .. } => Some(named(self.map(), *wall, "a ida até a porta")),
             Order::Follow { target, .. } | Order::Approach { target, .. } => {
                 Some(format!("a ida até {}", self.who(*target)))
             }
         });
-        let both: Vec<String> = action.map(str::to_owned).into_iter().chain(order).collect();
+        let both: Vec<String> = action.into_iter().chain(order).collect();
         combat::listed(&both)
     }
 
@@ -607,6 +619,17 @@ mod tests {
                 "Porta aberta, revelada aos jogadores."
             ]
         );
+        // o mesmo na janela, pelo nome dela
+        let window = tick(TickMore {
+            doors: vec![(4, shut, false)],
+            noise: vec![(4, 4)],
+            in_gap: vec![(4, 9)],
+            ..TickMore::default()
+        });
+        assert_eq!(door_lines(&window), ["Janela fechada."]);
+        let told: Vec<String> = door_notices(&window).into_iter().map(|n| n.0).collect();
+        assert!(told[0].contains("a peça 4 fechou a janela depressa"));
+        assert!(told[1].contains("a janela se fechou com a peça 9"));
         assert_eq!(
             door_notices(&full),
             [
@@ -687,7 +710,7 @@ mod tests {
         assert_eq!(
             [window(false), window(true)],
             [
-                "Clique para abrir a janela: deixa ver, não deixa passar",
+                "Clique para abrir a janela: deixa ver e, pelo menu, passar",
                 "Já está fechada"
             ]
         );

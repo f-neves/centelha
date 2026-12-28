@@ -10,7 +10,7 @@ use centelha_grid::{Dir, Point};
 
 use super::Seat;
 use crate::combat::{self, capital, meters};
-use crate::menu::{name_opening, no_way_through, opening_noun};
+use crate::menu::{name_opening, opening_noun};
 use crate::orders::{Aim, aim};
 
 impl Seat {
@@ -79,20 +79,21 @@ impl Seat {
                 Order::Approach { target, .. } => {
                     format!("Ir ao encontro: {}", self.label(*target))
                 }
-                Order::Use { what, path, .. } => {
-                    crate::orders::use_text(*what, path, &events).to_owned()
-                }
+                Order::Use {
+                    wall, what, path, ..
+                } => crate::orders::use_text((&self.map, *wall), *what, path, &events),
                 _ => "Clique para dar a ordem".to_owned(),
             },
             Intent::Door { wall, action, .. } => {
                 let does = match action {
+                    DoorAction::Pass => return ("Clique para passar pela janela".to_owned(), true),
                     DoorAction::Close => "fechar",
                     _ => "abrir",
                 };
                 let what = opening_noun(&self.map, *wall);
                 format!(
                     "Clique para {does} a {what}{}",
-                    no_way_through(&self.map, *wall)
+                    crate::window::hint(&self.map, *wall, *action == DoorAction::Open)
                 )
             }
             Intent::Face { .. } => "Clique para virar para cá".to_owned(),
@@ -109,7 +110,7 @@ impl Seat {
         combat::enters_at(&self.board, *piece)
             .filter(|_| combat::not_entered(why))
             .map_or_else(
-                || why.to_string(),
+                || name_opening(&self.map, intent, &why.to_string()),
                 |t| format!("sua peça só entra na luta no Tick {t}"),
             )
     }
