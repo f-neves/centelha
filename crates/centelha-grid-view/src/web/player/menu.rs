@@ -143,12 +143,12 @@ impl Player {
             Does::Sure(intent, warning) => {
                 let (menu, what) = crate::window::sure(intent, warning);
                 if let Some(m) = &mut self.menu {
-                    m.ask(&menu, what);
+                    m.ask(&menu, what, true);
                 }
             }
             Does::Menu(menu) => {
                 if let Some(m) = &mut self.menu {
-                    m.ask(&menu, "");
+                    m.ask(&menu, "", false);
                 }
             }
             Does::Form(form) => {

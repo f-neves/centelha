@@ -32,7 +32,7 @@ use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
 use super::form::FormBox;
-use super::menu::{MenuBox, asks_menu, long_press};
+use super::menu::{MenuBox, asks_menu, long_press, stay_still};
 use super::orders::{Act, Orders};
 use super::stage::{ArtSrc, At, Key, Stage, StageIds, Walk, load_arts, on_frame};
 use super::{by_id, listen, request_id, typing};
@@ -172,11 +172,13 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
     Some(el)
 }
 
+const UNDO_BLOW: &str = "mesa-desfaz-golpe";
+
 /// O botão da linha de um golpe, que o desfaz.
 fn undo_button(doc: &Document, seq: u64) -> Option<Element> {
     let b = doc.create_element("button").ok()?;
     b.set_attribute("type", "button").ok()?;
-    b.set_attribute("class", "mesa-desfaz-golpe").ok()?;
+    b.set_attribute("class", UNDO_BLOW).ok()?;
     b.set_text_content(Some("Desfazer o golpe"));
     listen(b.as_ref(), "click", true, move |_: web_sys::Event| {
         with(|a| {
@@ -875,11 +877,15 @@ impl Mesa {
         self.launch(text, moved, false)
     }
 
+    /// Por que nenhum gesto sai agora. Um por vez: o próximo espera a resposta, e as peças pararem.
+    fn held(&self) -> Option<&'static str> {
+        let busy = self.waiting.is_some() || self.stage.moving();
+        m::held(self.stuck, self.closed, busy)
+    }
+
     /// Manda o texto: a intenção, ou, com `placing`, o pedido de pôr uma peça.
     fn launch(&mut self, text: String, moved: Option<Walked>, placing: bool) -> bool {
-        // um gesto por vez: o próximo espera a resposta (e as peças pararem), e o registro diz por quê
-        let busy = self.waiting.is_some() || self.stage.moving();
-        if let Some(why) = m::held(self.stuck, self.closed, busy) {
+        if let Some(why) = self.held() {
             self.say(why.to_owned());
             self.refresh_panels();
             return false;
@@ -1393,9 +1399,25 @@ impl Mesa {
         }
         self.drawn = self.lines.len();
         // só o último evento se desfaz: o botão aparece na linha dele, e volta à de antes quando ela passa a ser a última
-        for (seq, b) in &self.blows {
-            let _ =
-                b.toggle_attribute_with_force("hidden", self.closed || !self.table.undoes(*seq));
+        if !self.blows.is_empty() {
+            let alive = self.table.may_be_last();
+            self.blows.retain(|(seq, b)| {
+                let stays = alive.contains(seq);
+                if !stays {
+                    b.remove();
+                }
+                stays
+            });
+            let next = self.table.undo_span().filter(|_| !self.closed);
+            let focused = doc.active_element();
+            for (seq, b) in &self.blows {
+                let shown = next.as_ref().is_some_and(|n| n.contains(seq));
+                let _ = b.toggle_attribute_with_force("hidden", !shown);
+            }
+            // o foco que estava no botão que some volta ao tabuleiro
+            if focused.is_some_and(|f| f.class_name() == UNDO_BLOW && f.has_attribute("hidden")) {
+                let _ = self.stage.canvas().focus_with_options(&stay_still());
+            }
         }
         if let Some((_, row)) = first {
             el.set_scroll_top(row.offset_top());

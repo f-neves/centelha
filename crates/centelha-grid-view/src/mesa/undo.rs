@@ -3,6 +3,8 @@
 //! pares: saem num gesto só, com ou sem esbarrão depois. O motor é quem aceita (`desfazer` com `ate`); se ele recusa o
 //! bloco, o Desfazer é o de um evento só. O Refazer devolve o último gesto desfeito, e quem junta o que volta é o motor.
 
+use std::ops::RangeInclusive;
+
 use centelha_grid::board::{Event, EventKind, Intent, history};
 
 use super::{Row, Table, capital, goes_with};
@@ -82,12 +84,24 @@ impl Table {
         block.or_else(|| self.last_valid().map(|seq| self.undo_ask(seq)))
     }
 
-    /// O botão Desfazer, agora, leva o evento `seq`: é o que a linha dele no registro oferece.
+    /// Os eventos que o botão Desfazer, agora, leva: é o que a linha de um deles no registro oferece.
+    pub fn undo_span(&self) -> Option<RangeInclusive<u64>> {
+        match self.undo_next()? {
+            Intent::Undo { seq, until } => Some(seq..=until.unwrap_or(seq)),
+            _ => None,
+        }
+    }
+
+    /// O botão Desfazer, agora, leva o evento `seq`.
     pub fn undoes(&self, seq: u64) -> bool {
-        matches!(
-            self.undo_next(),
-            Some(Intent::Undo { seq: first, until }) if (first..=until.unwrap_or(first)).contains(&seq)
-        )
+        self.undo_span().is_some_and(|s| s.contains(&seq))
+    }
+
+    /// Os eventos que ainda podem ser o último: os que valem, e os desfeitos que o Refazer devolve. O que não está aqui não
+    /// volta mais.
+    pub fn may_be_last(&self) -> Vec<u64> {
+        let h = history(self.base.seq(), &self.log).unwrap_or_default();
+        [h.valid, h.undone].concat()
     }
 
     /// A prévia do bloco, em frase.

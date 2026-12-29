@@ -121,12 +121,12 @@ impl Mesa {
             Does::Sure(intent, warning) => {
                 let (menu, what) = crate::window::sure(intent, warning);
                 if let Some(m) = &mut self.menu {
-                    m.ask(&menu, what);
+                    m.ask(&menu, what, true);
                 }
             }
             Does::Menu(menu) => {
                 if let Some(m) = &mut self.menu {
-                    m.ask(&menu, "");
+                    m.ask(&menu, "", false);
                 }
             }
             Does::Form(form) => {
@@ -154,8 +154,16 @@ impl Mesa {
 
     /// A caixa de números: manda o que ela pede, ou volta. O que a mesa recusaria se diz nela.
     pub(super) fn form_act(&mut self, sends: bool) {
+        let busy = self.held();
         let Some(f) = &mut self.form else { return };
         if sends {
+            // antes de fechar: a caixa fechada perderia o que se escreveu
+            if let Some(why) = busy {
+                return f.say(why);
+            }
+            if f.renewed(self.table.board(), self.table.map()) {
+                return;
+            }
             let Some(intent) = f.intent() else { return };
             let (why, fits) = self.table.tell(&intent, None);
             if !fits {

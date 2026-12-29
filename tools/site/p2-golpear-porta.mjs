@@ -30,6 +30,7 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
     await tap(page, b);
   };
   const write = (i, value) => ev(page, `(() => { const e = ${BOX}.querySelectorAll('input, select')[${i}]; if (e.tagName === 'SELECT') e.selectedIndex = ${value}; else e.value = ${q(String(value))}; })()`);
+  const enter = async () => { for (const type of ['rawKeyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); };
   const row = async (text) => {
     const m = await readMenu(page);
     const r = m?.rows.find((l) => l.text === text);
@@ -64,7 +65,7 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
   await write(0, 14);
   await press('mandar');
   b = await box();
-  if (b?.said !== 'Com o quê: escolha uma linha.') problem(`sem a arma: ${q(b)}`);
+  if (b?.said !== 'Com o quê: escolha uma opção.') problem(`sem a arma: ${q(b)}`);
   await still('a caixa incompleta');
   // voltar, e o Esc, não mandam nada e devolvem o foco ao tabuleiro
   for (const [how, back] of [['Voltar', () => press('voltar')], ['o Esc', () => escape(page)]]) {
@@ -98,6 +99,7 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
   await shot('linha');
   await tap(page, told);
   await settle(page);
+  if (!(await ev(page, `document.activeElement?.id === ${q(canvas)}`))) problem('o botão do golpe sumiu com o foco nele, e o foco não foi ao tabuleiro');
   const undo = (await sent()).at(-1);
   if (undo.tipo !== 'desfazer') problem(`o botão da linha do golpe mandou ${q(undo)}`);
   if ((await blow())?.shown) problem('o golpe desfeito ainda oferece o Desfazer');
@@ -111,6 +113,11 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
   const adjust = await readMenu(page);
   if (adjust?.title !== 'Porta: tábuas, Absorção 4, Vida 13 de 25') problem(`o menu do ajuste: ${q(adjust)}`);
   await shot('ajustar');
+  // um Enter de hábito não faz nada: o foco está na caixa, e não numa linha que age
+  const before = (await sent()).length;
+  await enter();
+  await settle(page);
+  if ((await sent()).length !== before || (await readMenu(page))?.title !== adjust?.title) problem('o Enter no segundo menu agiu');
   const lock = await row('Trancar');
   // o segundo toque rápido da linha de antes não vale: espera ele passar
   await new Promise((ok) => setTimeout(ok, 600));
@@ -122,6 +129,27 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
   await tap(page, at, 0, 'right');
   const now = await readMenu(page);
   if (now?.title !== 'Porta fechada · trancada · danificada') problem(`a porta trancada: ${q(now?.title)}`);
-  await escape(page);
+  await tap(page, await row('Ajustar…'));
+  await new Promise((ok) => setTimeout(ok, 600));
+  await tap(page, await row('Mudar a Absorção e a Vida…'));
+  await frame(page);
+  b = await box();
+  if (q(b?.fields) !== q(['4', '25', '13']) || (await ev(page, `!!${BOX}.querySelector('.grid-menu-quem')`))) problem(`a caixa dos números: ${q(b)}`);
+  // a porta muda com a caixa aberta: enquanto a mesa responde, nada sai nem se perde; depois, ela avisa antes de mandar
+  await write(0, 5);
+  const other = JSON.stringify({ ...last, feitio: { ...last.feitio, trancada: false } });
+  await ev(page, `centelhaMesa.mandar(${q(other)}); ${BOX}.querySelector('[data-faz=mandar]').click()`);
+  const held = await box();
+  if (held?.fields[0] !== '5' || !held.said) problem(`a caixa com a mesa respondendo: ${q(held)}`);
+  await settle(page);
+  const count = (await sent()).length;
+  await press('mandar');
+  await settle(page);
+  b = await box();
+  if (!b?.said.startsWith('A porta mudou com a caixa aberta. Agora: tábuas, Absorção 4, Vida 13 de 25.') || b.fields[0] !== '5' || (await sent()).length !== count) problem(`a porta mudou com a caixa aberta: ${q(b)}`);
+  await press('mandar');
+  await settle(page);
+  const set = (await sent()).at(-1);
+  if (await box() || set.tipo !== 'ajustar_porta' || set.feitio?.trancada || set.resta !== 13 || (await sent()).length !== count + 1) problem(`os números da porta: ${q(set)}`);
   return 'um golpe e o ajuste';
 }

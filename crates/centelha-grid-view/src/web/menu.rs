@@ -148,10 +148,11 @@ impl MenuBox {
         }
     }
 
-    /// Pergunta, no mesmo lugar, antes do que a linha escolhida faz. O foco vai à primeira linha, que não gasta nada, e o segundo
-    /// toque rápido na linha de antes não escolhe a que nasceu ali.
-    pub(super) fn ask(&mut self, menu: &Menu, what: &str) {
-        self.show(menu, what, self.spot, true);
+    /// Pergunta, no mesmo lugar, antes do que a linha escolhida faz. O segundo toque rápido na linha de antes não escolhe a que
+    /// nasceu ali. `calm`: a primeira linha não faz nada, e o foco vai a ela; sem isto ele fica na caixa, para um segundo Enter
+    /// não agir.
+    pub(super) fn ask(&mut self, menu: &Menu, what: &str, calm: bool) {
+        self.show(menu, what, self.spot, calm);
         if let (Some(now), Some(last)) = (self.opened.get(), self.pressed.get()) {
             self.opened.set(Some(Tap { at: last.at, ..now }));
         }

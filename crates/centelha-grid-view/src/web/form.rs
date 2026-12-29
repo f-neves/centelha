@@ -2,6 +2,8 @@
 //! menu, como a de "Outra coisa…". O que ela pergunta e o que os números viram é de [`crate::breach`].
 
 use centelha_grid::board::Intent;
+#[cfg(feature = "mestre")]
+use centelha_grid::{board::Board, map::Map};
 use wasm_bindgen::JsCast;
 use web_sys::{
     Document, Element, HtmlCanvasElement, HtmlElement, HtmlInputElement, HtmlSelectElement,
@@ -78,7 +80,7 @@ impl FormBox {
         })
     }
 
-    /// Abre `form` ao lado de `spot`, com `who` embaixo do título, e o foco no primeiro campo.
+    /// Abre `form` ao lado de `spot`, com `who` embaixo do título, se ela é de um gesto da peça, e o foco no primeiro campo.
     pub(super) fn show(&mut self, form: Form, who: &str, spot: (f64, f64)) {
         let Some(doc) = self.el.owner_document() else {
             return;
@@ -101,7 +103,9 @@ impl FormBox {
     fn fill(&mut self, doc: &Document, form: &Form, who: &str) -> Option<()> {
         let head = child(doc, &self.el, "div", "grid-menu-topo")?;
         child(doc, &head, "div", "grid-menu-nome")?.set_text_content(Some(&form.title));
-        child(doc, &head, "div", "grid-menu-quem")?.set_text_content(Some(who));
+        if form.of_the_piece() {
+            child(doc, &head, "div", "grid-menu-quem")?.set_text_content(Some(who));
+        }
         child(doc, &self.el, "p", "grid-pedir-fala")?.set_text_content(Some(form.note));
         for f in &form.fields {
             let label = child(doc, &self.el, "label", "")?;
@@ -137,6 +141,16 @@ impl FormBox {
         let _ = said.set_attribute("role", "status");
         self.said = Some(said);
         Some(())
+    }
+
+    /// A porta mudou com a caixa aberta: ela o diz, e nada se manda desta vez.
+    #[cfg(feature = "mestre")]
+    pub(super) fn renewed(&mut self, board: &Board, map: &Map) -> bool {
+        let told = self.form.as_mut().and_then(|f| f.renew(board, map));
+        if let Some(t) = &told {
+            self.say(t);
+        }
+        told.is_some()
     }
 
     /// O que os números de agora pedem. O que falta se diz na caixa.

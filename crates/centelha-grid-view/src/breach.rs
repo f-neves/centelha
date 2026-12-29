@@ -92,7 +92,7 @@ impl Form {
                 label: "Com o quê",
                 options: &WEAPONS,
             },
-            number("Bônus contra portas (Romper, Demolidor)", "0"),
+            number("Bônus contra portas (Pancada Destrutiva, Demolidor)", "0"),
         ];
         if off_beat {
             fields.push(number("Custo fora de hora, em Ticks", ""));
@@ -132,6 +132,30 @@ impl Form {
         }
     }
 
+    /// A caixa é de um gesto da peça escolhida, e não do que o Mestre muda na porta.
+    pub const fn of_the_piece(&self) -> bool {
+        matches!(self.asks, Asks::Strike { .. })
+    }
+
+    /// A porta mudou com a caixa dos números dela aberta: o que dizer. A caixa passa a contar com a porta de agora, e o
+    /// segundo "Ajustar" vale.
+    #[cfg(feature = "mestre")]
+    pub fn renew(&mut self, board: &Board, map: &Map) -> Option<String> {
+        let Asks::Toughness { wall, now } = &mut self.asks else {
+            return None;
+        };
+        let today = board.doors().condition(map, *wall)?;
+        if *now == today {
+            return None;
+        }
+        *now = today;
+        let lock = if today.make.locked { ", trancada" } else { "" };
+        Some(format!(
+            "A porta mudou com a caixa aberta. Agora: {}{lock}. Confira os números e mande de novo.",
+            adjust::numbers(today)
+        ))
+    }
+
     /// A intenção com o que se escreveu em cada campo (na escolha, o lugar dela na lista, a partir de 0), ou o que falta.
     pub fn intent(&self, said: &[String]) -> Result<Intent, String> {
         let number = |i: usize| {
@@ -141,7 +165,7 @@ impl Form {
                     Some(Field::Number { label, .. }) => {
                         format!("{label}: escreva um número inteiro, de 0 a 10.000.")
                     }
-                    Some(Field::Choice { label, .. }) => format!("{label}: escolha uma linha."),
+                    Some(Field::Choice { label, .. }) => format!("{label}: escolha uma opção."),
                     None => "Falta um número.".to_owned(),
                 })
         };
@@ -230,7 +254,9 @@ pub(crate) fn lock_uses(
     Some(it)
 }
 
-/// Um golpe de prova na porta, para a prévia dizer se a peça pode golpear agora.
+/// Um golpe de prova na porta, para a prévia dizer se a peça pode golpear agora com alguma arma. É um projétil: fora do Tick do
+/// golpe, só ele acerta de longe, e o que alcança com as outras armas alcança com ele. Com a arma escolhida, a caixa confere de
+/// novo.
 pub(crate) fn probe(piece: u32, wall: usize, price: Option<u32>) -> Intent {
     Intent::StrikeDoor {
         piece,
@@ -238,7 +264,7 @@ pub(crate) fn probe(piece: u32, wall: usize, price: Option<u32>) -> Intent {
         blow: DoorBlow {
             damage: 0,
             bonus: 0,
-            weapon: Weapon::Other,
+            weapon: Weapon::Projectile,
         },
         price,
     }
@@ -278,6 +304,18 @@ mod adjust {
     use crate::combat::capital;
     use crate::menu::Menu;
 
+    /// "tábuas, Absorção 4, Vida 13 de 25".
+    pub(super) fn numbers(now: Condition) -> String {
+        let whole = now.make.toughness();
+        let life = match now.hurt {
+            None => format!("Vida {}", whole.life),
+            Some(h) if h.left == 0 => "quebrada".to_owned(),
+            Some(h) => format!("Vida {} de {}", h.left, h.max),
+        };
+        let made = material_name(now.make.material);
+        format!("{made}, Absorção {}, {life}", whole.absorption)
+    }
+
     /// O segundo menu do Mestre: tudo o que ele muda na porta do muro `wall`, na hora.
     pub(crate) fn menu(board: &Board, map: &Map, wall: usize) -> Option<Menu> {
         let now = board.doors().condition(map, wall)?;
@@ -285,7 +323,6 @@ mod adjust {
         let shut = door.state == DoorState::Closed;
         let make = now.make;
         let left = now.hurt.map(|h| h.left);
-        let whole = make.toughness();
         let set = |make, left, told| Intent::AdjustDoor {
             wall,
             make,
@@ -343,17 +380,7 @@ mod adjust {
         );
         let form = Form::toughness(map, wall, now);
         push("Mudar a Absorção e a Vida…", Does::Form(form));
-        let life = match left {
-            None => format!("Vida {}", whole.life),
-            Some(0) => "quebrada".to_owned(),
-            Some(n) => format!("Vida {n} de {}", now.hurt.map_or(whole.life, |h| h.max)),
-        };
-        let title = format!(
-            "{}: {}, Absorção {}, {life}",
-            capital(opening_noun(map, wall)),
-            material_name(make.material),
-            whole.absorption
-        );
+        let title = format!("{}: {}", capital(opening_noun(map, wall)), numbers(now));
         Some(Menu { title, lines })
     }
 

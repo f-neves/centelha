@@ -439,14 +439,11 @@ mod tests {
         assert!(secret(&t).lines.iter().all(|l| !l.text.contains("grupo")));
     }
 
-    /// O golpe se dá no Tick dele, ou fora de hora, com o preço que o Mestre escreve.
-    #[test]
-    fn the_strike_asks_the_numbers() {
+    /// Um ataque de 1 Tick de Preparo, 1 de Golpe e 3 de Recuperação.
+    fn strike() -> centelha_grid::clock::Action {
         use centelha_grid::clock::{Action, ActionKind};
         use centelha_grid::timing::Timing;
-        let mut t = at(14);
-        act(&mut t, &door_intent(None, 1, Some(true), false));
-        let action = Action {
+        Action {
             timing: Timing::new(1, 1, 3).unwrap(),
             kind: ActionKind::Strike {
                 charge: false,
@@ -456,7 +453,15 @@ mod tests {
                 ranged: false,
                 reload: false,
             },
-        };
+        }
+    }
+
+    /// O golpe se dá no Tick dele, ou fora de hora, com o preço que o Mestre escreve.
+    #[test]
+    fn the_strike_asks_the_numbers() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let action = strike();
         act(&mut t, &Intent::Declare { piece: 1, action });
         act(&mut t, &Intent::CloseTick);
         let line = |t: &Table| {
@@ -501,6 +506,7 @@ mod tests {
         assert!(t.undoes(first) && !t.undoes(first - 1));
         act(&mut t, &Intent::CloseTick);
         assert!(!t.undoes(first));
+        assert!(t.may_be_last().contains(&first));
         assert_eq!(line(&t).price.as_deref(), Some("fora de hora"));
         let paid = write(&t, &["12", "0", "0", "3"]).unwrap();
         act(&mut t, &paid);
@@ -510,8 +516,72 @@ mod tests {
         assert!(t.undoes(second) && t.undoes(second - 1) && !t.undoes(first));
         let undo = t.undo_ask(second);
         act(&mut t, &undo);
+        // o desfeito ainda volta pelo Refazer, até algo novo acontecer
+        assert!(t.may_be_last().contains(&second));
+        let mut later = t.clone();
+        act(&mut later, &Intent::CloseTick);
+        assert!(!later.may_be_last().contains(&second) && later.may_be_last().contains(&first));
         assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
         assert_eq!(line(&t).price.as_deref(), Some("fora de hora"));
+    }
+
+    /// Quem vê a porta de longe pode atirar nela fora de hora: a linha do golpe não se apaga por alcance, e quem decide, na
+    /// caixa, é a arma escolhida.
+    #[test]
+    fn the_far_archer_may_strike_the_door() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let action = strike();
+        for i in [
+            Intent::Declare { piece: 1, action },
+            Intent::CloseTick,
+            Intent::CloseTick,
+        ] {
+            act(&mut t, &i);
+        }
+        let away = Intent::Reposition {
+            piece: 1,
+            to: centelha_grid::Point::new(100, 450).unwrap(),
+        };
+        act(&mut t, &away);
+        let m = menu(&t, Some(1), Under::Wall(1)).unwrap();
+        let line = m.lines.into_iter().find(|l| l.text == "Golpear…").unwrap();
+        assert_eq!(line.refused, None);
+        assert_eq!(line.price.as_deref(), Some("fora de hora"));
+        let Does::Form(f) = line.does else {
+            panic!("a caixa do golpe")
+        };
+        let with = |weapon: &str| {
+            let i = f.intent(&["12", weapon, "0", "3"].map(str::to_owned));
+            t.tell(&i.unwrap(), None)
+        };
+        assert!(with("3").1);
+        let (why, fits) = with("2");
+        assert!(!fits && why.contains("alcan"), "{why}");
+    }
+
+    /// A caixa dos números não desfaz calada o que mudou na porta com ela aberta: avisa uma vez, e conta com a porta de agora.
+    #[test]
+    fn the_numbers_follow_the_door_that_changed() {
+        let mut t = at(14);
+        act(&mut t, &door_intent(None, 1, Some(true), false));
+        let Does::Form(mut f) = adjusts(&t).lines.pop().unwrap().does else {
+            panic!("a caixa dos números")
+        };
+        assert!(!f.of_the_piece());
+        assert_eq!(f.renew(t.board(), t.map()), None);
+        let lock = ask(Some(adjusts(&t)), "Trancar");
+        act(&mut t, &lock);
+        let said = f.renew(t.board(), t.map()).unwrap();
+        assert!(
+            said.contains("Agora: tábuas, Absorção 4, Vida 25, trancada."),
+            "{said}"
+        );
+        assert_eq!(f.renew(t.board(), t.map()), None);
+        let i = f.intent(&["4", "25", "20"].map(str::to_owned)).unwrap();
+        act(&mut t, &i);
+        assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
+        assert!(adjusts(&t).lines.iter().any(|l| l.text == "Destrancar"));
     }
 
     /// No modo livre nada gasta Tick: ficam só as linhas que valem na hora.
