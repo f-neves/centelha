@@ -1,9 +1,12 @@
 //! O mapa montado por partes, para quem desenha (o editor): `Map::from_parts` recebe as regiões, os muros e as
 //! beiras já em inteiros e devolve o mesmo `Map` que o `mapa.json` daria. O formato fica só aqui: por dentro, as
 //! partes são escritas pelo mesmo writer do `to_json` e lidas de volta pelo `from_json`, com todas as
-//! conferências dele. O mapa sai na versão 4, ou na 5 se alguma abertura tem feitio próprio.
+//! conferências dele. O mapa sai na versão 4, na 5 se alguma abertura tem feitio próprio, ou na 6 se há
+//! objeto.
 
-use super::{DoorMake, DoorState, Map, MapError, Opener, Opening, OpeningKind, Region, RegionKind};
+use super::{
+    DoorMake, DoorState, Map, MapError, Object, Opener, Opening, OpeningKind, Region, RegionKind,
+};
 use crate::GridError;
 use crate::Point;
 use crate::ground::Slope;
@@ -51,10 +54,12 @@ pub struct Parts {
     pub walls: Vec<WallPart>,
     /// As beiras de plataforma (muros de espessura 0).
     pub edges: Vec<Wall>,
+    /// Os objetos (versão 6).
+    pub objects: Vec<Object>,
 }
 
 impl Map {
-    /// O mapa montado pelas partes, na versão 4 (na 5 com feitio próprio), com as mesmas conferências do
+    /// O mapa montado pelas partes, na versão 4 (na 5 com feitio próprio, na 6 com objeto), com as mesmas conferências do
     /// [`Map::from_json`] (e os mesmos
     /// erros). Lê de volta pelo `to_json` o mesmo mapa. A beira com espessura, base ou topo é recusada
     /// ([`MapError::EdgeField`]), porque o `mapa.json` não tem onde guardar isso nela.
@@ -92,8 +97,13 @@ impl Map {
         }
         // a 5 só quando alguma abertura precisa dela: o mapa de sempre sai com os mesmos bytes
         let made = |o: &Opening| o.make != DoorMake::usual(o.kind);
+        let version = match () {
+            () if !parts.objects.is_empty() => 6,
+            () if openings.iter().any(made) => 5,
+            () => 4,
+        };
         let draft = Map {
-            version: if openings.iter().any(made) { 5 } else { 4 },
+            version,
             name: parts.name,
             source: parts.source,
             license: parts.license,
@@ -112,6 +122,7 @@ impl Map {
             hides,
             openings,
             edges: parts.edges,
+            objects: parts.objects,
         };
         Map::from_json(&draft.to_json())
     }
@@ -156,6 +167,7 @@ impl Map {
                 })
                 .collect(),
             edges: self.edges.clone(),
+            objects: self.objects.clone(),
         }
     }
 }

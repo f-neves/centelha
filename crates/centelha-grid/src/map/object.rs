@@ -1,0 +1,208 @@
+//! Os objetos do mapa (versão 6): a mesa, o baú, a estante e o resto do que se golpeia, tomba e empurra.
+//!
+//! O objeto é um contorno convexo de 3 a 8 vértices em cm inteiros, com uma altura. O contorno em pontos, e não em
+//! centro e ângulo, deixa a conta toda em inteiros: o barril é um octógono, e empurrar é somar o mesmo passo a todo
+//! vértice. O pé fica no chão mais baixo entre o centro e os vértices, para não sobrar fresta por baixo, e o topo sai do
+//! chão do centro.
+//!
+//! O que é do Mestre (o peso, a Absorção e a Vida) está aqui e nunca vai ao jogador. O mapa dos jogadores não traz objeto
+//! nenhum: o que o grupo vê chega pela vista.
+
+use super::{DOOR_NUMBER_MAX, Fields, Json, MapError, Toughness, point};
+use crate::geometry::{Point, orient};
+use crate::ground::Ground;
+use crate::path::Wall;
+
+/// O máximo de objetos de um mapa.
+pub const MAX_OBJECTS: usize = 200;
+
+/// O máximo de vértices do contorno de um objeto.
+pub const MAX_OUTLINE: usize = 8;
+
+/// O maior lado da caixa em volta do contorno de um objeto, em cm: com ele, os objetos pesam pouco na grade da visão onde
+/// quer que os empurrem.
+pub const OBJECT_SPAN_MAX: i32 = 1_000;
+
+/// A maior altura de um objeto, em cm.
+pub const OBJECT_HEIGHT_MAX: i32 = 1_000;
+
+/// O maior peso de um objeto, em kg.
+pub const OBJECT_WEIGHT_MAX: u32 = 1_000_000;
+
+/// O que o objeto é. O peso e a Vida de cada um estão em [`crate::rules::OBJECTS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectKind {
+    /// Cadeira.
+    Chair,
+    /// Mesa comum.
+    Table,
+    /// Mesa de carvalho.
+    OakTable,
+    /// Caixote ou baú.
+    Crate,
+    /// Baú com ferragens.
+    BoundChest,
+    /// Barril cheio.
+    Barrel,
+    /// Estante cheia.
+    Shelf,
+    /// Estátua de pedra: golpe não a quebra, só o Romper.
+    Statue,
+}
+
+impl ObjectKind {
+    /// Todos, na ordem da palavra.
+    pub const ALL: [Self; 8] = [
+        Self::Chair,
+        Self::Table,
+        Self::OakTable,
+        Self::Crate,
+        Self::BoundChest,
+        Self::Barrel,
+        Self::Shelf,
+        Self::Statue,
+    ];
+
+    /// As palavras do formato, na ordem de [`ObjectKind::ALL`].
+    const WORDS: [&'static str; 8] = [
+        "cadeira",
+        "mesa",
+        "mesa-de-carvalho",
+        "caixote",
+        "bau-com-ferragens",
+        "barril",
+        "estante",
+        "estatua",
+    ];
+
+    /// A palavra do formato.
+    pub(super) fn word(self) -> &'static str {
+        let at = Self::ALL.iter().position(|k| *k == self);
+        at.and_then(|i| Self::WORDS.get(i))
+            .copied()
+            .unwrap_or_default()
+    }
+}
+
+/// Um objeto do mapa, como o arquivo o põe.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Object {
+    /// O que é.
+    pub kind: ObjectKind,
+    /// O contorno convexo, em ordem, sem repetir o primeiro no fim.
+    pub outline: Vec<Point>,
+    /// A altura, em cm, a partir do chão do centro.
+    pub height: i32,
+    /// O peso próprio, em kg, no lugar do que é do tipo.
+    pub own_weight: Option<u32>,
+    /// A Absorção e a Vida próprias, no lugar das do tipo.
+    pub own: Option<Toughness>,
+}
+
+/// Se o contorno é convexo: todo vértice fica do mesmo lado de todo lado, e nenhum em cima da reta de um lado que não é o
+/// dele. Pega também o contorno que dá mais de uma volta.
+fn is_convex(outline: &[Point]) -> bool {
+    let n = outline.len();
+    let mut turn = 0;
+    (0..n).all(|i| {
+        let next = (i + 1) % n;
+        (0..n).filter(|&k| k != i && k != next).all(|k| {
+            let side = orient(outline[i], outline[next], outline[k]).signum();
+            if turn == 0 {
+                turn = side;
+            }
+            side != 0 && side == turn
+        })
+    })
+}
+
+impl Object {
+    /// Lê um objeto da lista `objetos`.
+    pub(super) fn read(v: &Json, width: i32, height: i32) -> Result<Self, MapError> {
+        let keys = ["tipo", "pontos", "altura", "peso", "absorcao", "vida"];
+        let g = Fields::of(v, "objeto", &keys)?;
+        let has = |k: &str| g.0.iter().any(|(key, _)| key == k);
+        let kind = g.word("tipo", &ObjectKind::WORDS)?;
+        let kind = ObjectKind::ALL.get(kind).copied();
+        let outline = g
+            .list("pontos", MAX_OUTLINE)?
+            .iter()
+            .map(|p| point(p, width, height))
+            .collect::<Result<Vec<_>, _>>()?;
+        if outline.len() < 3 || !is_convex(&outline) {
+            return Err(MapError::ObjectOutline);
+        }
+        let span = |of: fn(Point) -> i32| {
+            let (lo, hi) = (
+                outline.iter().map(|p| of(*p)).min(),
+                outline.iter().map(|p| of(*p)).max(),
+            );
+            hi.unwrap_or(0) - lo.unwrap_or(0)
+        };
+        if span(Point::x).max(span(Point::y)) > OBJECT_SPAN_MAX {
+            return Err(MapError::OutOfRange);
+        }
+        let number = |key, lo, max: u32| {
+            let n = g.int(key, lo, i32::try_from(max).unwrap_or(i32::MAX))?;
+            u32::try_from(n).map_err(|_| MapError::OutOfRange)
+        };
+        let own = if has("absorcao") || has("vida") {
+            Some(Toughness {
+                absorption: number("absorcao", 0, DOOR_NUMBER_MAX)?,
+                life: number("vida", 1, DOOR_NUMBER_MAX)?,
+            })
+        } else {
+            None
+        };
+        let own_weight = if has("peso") {
+            Some(number("peso", 1, OBJECT_WEIGHT_MAX)?)
+        } else {
+            None
+        };
+        Ok(Self {
+            kind: kind.ok_or(MapError::BadValue("tipo"))?,
+            outline,
+            height: g.int("altura", 1, OBJECT_HEIGHT_MAX)?,
+            own_weight,
+            own,
+        })
+    }
+
+    /// O peso, em kg; `None` no que é pesado demais para se mover à mão (a estátua sem peso próprio).
+    pub fn weight(&self) -> Option<u32> {
+        self.own_weight
+            .or_else(|| crate::rules::object_numbers(self.kind).0)
+    }
+
+    /// A Absorção e a Vida inteira; `None` no que golpe não quebra.
+    pub fn toughness(&self) -> Option<Toughness> {
+        self.own
+            .or_else(|| crate::rules::object_numbers(self.kind).1)
+    }
+
+    /// O centro: a média dos vértices, arredondada para baixo. Fica dentro do contorno, ou a menos de 1 cm dele.
+    pub fn center(&self) -> Option<Point> {
+        let n = i64::try_from(self.outline.len()).ok()?;
+        let mean = |of: fn(Point) -> i32| {
+            let sum: i64 = self.outline.iter().map(|p| i64::from(of(*p))).sum();
+            i32::try_from(sum.checked_div_euclid(n)?).ok()
+        };
+        Point::new(mean(Point::x)?, mean(Point::y)?).ok()
+    }
+
+    /// Os lados, como muros de espessura 0 com o pé e o topo sobre o chão `ground`.
+    pub fn sides(&self, ground: &Ground) -> Vec<Wall> {
+        let Some(center) = self.center() else {
+            return Vec::new();
+        };
+        let floor = ground.floor_at(center);
+        let foot = self.outline.iter().map(|p| ground.floor_at(*p)).min();
+        let (foot, top) = (foot.unwrap_or(floor).min(floor), floor + self.height);
+        let next = self.outline.iter().cycle().skip(1);
+        self.outline
+            .iter()
+            .zip(next)
+            .filter_map(|(a, b)| Wall::new(*a, *b, 0).ok()?.with_heights(foot, top).ok())
+            .collect()
+    }
+}

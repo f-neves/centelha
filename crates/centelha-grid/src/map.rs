@@ -1,4 +1,4 @@
-//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 a 5.
+//! O mapa (ADR 0015, item 8): a leitura do `mapa.json`, versões 1 a 6.
 //!
 //! O formato, tudo em centímetros inteiros, com a origem no canto do mapa:
 //!
@@ -46,14 +46,20 @@
 //! só na fechada, e `"chave": bool`. Sem eles, a porta é de tábuas e a janela de vidro, destrancadas e sem chave. É do
 //! Mestre: a versão dos jogadores não traz nenhum e não passa da 4.
 //!
+//! A **versão 6** (29/12/2026) acrescenta a lista opcional `objetos` ([`Object`]): `"tipo"` (`cadeira`, `mesa`,
+//! `mesa-de-carvalho`, `caixote`, `bau-com-ferragens`, `barril`, `estante` ou `estatua`), `"pontos"` (o contorno convexo,
+//! de 3 a 8 vértices) e `"altura"`, e, para sair do que é do tipo, `"peso"`, e `"absorcao"` e `"vida"`, as duas juntas. A
+//! versão dos jogadores não traz objeto nenhum e não passa da 4.
+//!
 //! A leitura é estrita: campo desconhecido, campo faltando, campo repetido, tipo errado, número com fração ou
-//! expoente, número fora da faixa, versão fora de 1 a 5, texto vazio, muro ou beira de comprimento zero e
+//! expoente, número fora da faixa, versão fora de 1 a 6, texto vazio, muro ou beira de comprimento zero e
 //! polígono degenerado dão `GridError::Map`, sem arredondar nem saturar. Os tetos, para nenhum mapa aceito
 //! custar memória ou tempo demais: 4 MiB de texto, 16 níveis de aninhamento, 16 chaves por objeto, 1.024
 //! vértices por região, 100 mil muros mais beiras, e os muros que tapam cobrindo até `sight::MAX_CELL_IDS`
 //! células da grade da visão. Um BOM no começo do texto é pulado. O leitor de JSON é próprio, sem dependência:
 //! só aceita inteiros, que é tudo o que o mapa usa.
 
+mod object;
 mod opening;
 mod parts;
 mod players;
@@ -61,6 +67,10 @@ mod write;
 
 use std::fmt;
 
+pub use object::{
+    MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
+    ObjectKind,
+};
 pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };
@@ -95,7 +105,7 @@ pub const MAX_SEGMENTS: usize = 100_000;
 pub const MAX_OPENINGS: usize = 200;
 
 /// A versão mais nova do formato. A 1 continua sendo lida.
-pub const VERSION: i64 = 5;
+pub const VERSION: i64 = 6;
 
 /// O que está errado no `mapa.json`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,13 +125,13 @@ pub enum MapError {
     DuplicateField,
     /// Mais de 16 chaves num objeto (o formato tem no máximo 10).
     TooManyFields,
-    /// Uma chave que o formato não tem, no objeto dado (`mapa`, `regiao`, `muro` ou `beira`).
+    /// Uma chave que o formato não tem, no objeto dado (`mapa`, `regiao`, `muro`, `beira` ou `objeto`).
     UnknownField(&'static str),
     /// Falta a chave obrigatória dada.
     MissingField(&'static str),
     /// O valor não é do tipo que o campo pede.
     WrongType,
-    /// `version` fora de 1 a 5.
+    /// `version` fora de 1 a 6.
     Version,
     /// Número fora da faixa do campo (ou fora do `i32`), ponto fora do mapa, lista grande demais, ou muros que
     /// tapam cobrindo células demais da grade da visão.
@@ -154,6 +164,8 @@ pub enum MapError {
         /// O índice do muro da porta secreta.
         wall: u32,
     },
+    /// O contorno de um objeto tem menos de 3 vértices ou não é convexo (versão 6).
+    ObjectOutline,
     /// A beira não tem o campo dado (`espessura`, `base` ou `topo`): no `mapa.json` ela é só `de` e `ate`
     /// (`Map::from_parts`).
     EdgeField(&'static str),
@@ -187,6 +199,7 @@ impl fmt::Display for MapError {
                 f,
                 "a porta secreta do muro {wall} continua um muro com tapa: false, e se veria na versão dos jogadores"
             ),
+            Self::ObjectOutline => f.write_str("contorno de objeto que não é convexo"),
             Self::EdgeField(key) => write!(f, "a beira não tem o campo {key}"),
         }
     }
@@ -337,6 +350,7 @@ pub struct Map {
     hides: Vec<bool>,
     openings: Vec<Opening>,
     edges: Vec<Wall>,
+    objects: Vec<Object>,
 }
 
 /// Um ponto `[x, y]` dentro do mapa.
@@ -569,14 +583,13 @@ impl Map {
             Some((_, Json::Int(_))) => return Err(MapError::Version),
             Some(_) => return Err(MapError::WrongType),
         };
-        let f = Fields::of(
-            v,
-            "mapa",
-            &[
-                "version", "nome", "fonte", "licenca", "largura", "altura", "regioes", "muros",
-                "beiras",
-            ],
-        )?;
+        // os objetos só existem na versão 6
+        let keys = [
+            "version", "nome", "fonte", "licenca", "largura", "altura", "regioes", "muros",
+            "beiras", "objetos",
+        ];
+        let known = if version >= 6 { 10 } else { 9 };
+        let f = Fields::of(v, "mapa", keys.get(..known).unwrap_or(&keys))?;
         let name = f.text("nome")?;
         let source = f.text("fonte")?;
         let license = f.text("licenca")?;
@@ -628,7 +641,7 @@ impl Map {
         let (mut walls, mut hides, mut openings) = (Vec::new(), Vec::new(), Vec::new());
         // a base e o topo do muro só existem na versão 3, as aberturas na 4, e o feitio delas na 5
         let wall_keys: &[&str] = match version {
-            5 => &[
+            5.. => &[
                 "de",
                 "ate",
                 "espessura",
@@ -696,6 +709,12 @@ impl Map {
             let (_, a, b) = segment(e, "beira", &["de", "ate"], width, height)?;
             edges.push(Wall::new(a, b, 0).map_err(|_| MapError::OutOfRange)?);
         }
+        let mut objects = Vec::new();
+        if f.0.iter().any(|(k, _)| k == "objetos") {
+            for o in f.list("objetos", MAX_OBJECTS)? {
+                objects.push(Object::read(o, width, height)?);
+            }
+        }
         // a grade da visão tem teto de memória: os muros que tapam não podem pedir mais que ele, e a porta
         // conta como se estivesse fechada (o pior caso, que a mesa pode pedir)
         let mut worst = hides.clone();
@@ -704,7 +723,14 @@ impl Map {
                 *h |= o.kind() == OpeningKind::Door;
             }
         }
-        if crate::sight::cell_ids(&hiding(&walls, &worst)) > crate::sight::MAX_CELL_IDS {
+        // e os objetos também tapam; a altura não muda a conta
+        let mut hidden = hiding(&walls, &worst);
+        hidden.extend(
+            objects
+                .iter()
+                .flat_map(|o| o.sides(&Ground::new(Vec::new()))),
+        );
+        if crate::sight::cell_ids(&hidden) > crate::sight::MAX_CELL_IDS {
             return Err(MapError::OutOfRange);
         }
         players::check_secrets(&walls, &hides, &openings)?;
@@ -720,10 +746,11 @@ impl Map {
             hides,
             openings,
             edges,
+            objects,
         })
     }
 
-    /// A versão do arquivo lido (de 1 a 5).
+    /// A versão do arquivo lido (de 1 a 6).
     pub fn version(&self) -> i64 {
         self.version
     }
@@ -809,6 +836,11 @@ impl Map {
     /// As beiras de plataforma, como muros de espessura 0.
     pub fn edges(&self) -> &[Wall] {
         &self.edges
+    }
+
+    /// Os objetos como o arquivo os põe (versão 6), na ordem dele.
+    pub fn objects(&self) -> &[Object] {
+        &self.objects
     }
 
     /// O que barra e o que tapa em cada muro, nos estados dados (CB12). `states` traz pares (índice do muro em

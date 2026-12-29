@@ -130,6 +130,8 @@ impl Map {
         let mut players = self.clone();
         // o feitio é do Mestre: nem ele nem a versão que o traz chegam aos jogadores
         players.version = players.version.min(4);
+        // o objeto que o grupo vê chega pela vista: aqui, diria o que há onde ninguém foi
+        players.objects = Vec::new();
         for o in &mut players.openings {
             o.make = DoorMake::usual(o.kind);
         }
@@ -262,6 +264,7 @@ impl Map {
             version: if self.openings.is_empty() { 3 } else { 4 },
             regions: Vec::new(),
             edges: Vec::new(),
+            objects: Vec::new(),
             walls: self.walls.iter().map(full).collect(),
             ..self.clone()
         }

@@ -77,6 +77,7 @@ impl Unread {
                 | MapError::HeightAndRamp
                 | MapError::SecretOpening
                 | MapError::SecretInSeeThroughWall { .. }
+                | MapError::ObjectOutline
                 | MapError::EdgeField(_) => false,
             },
             _ => false,
@@ -215,6 +216,7 @@ mod tests {
             MapError::HeightAndRamp,
             MapError::SecretOpening,
             MapError::SecretInSeeThroughWall { wall: 1 },
+            MapError::ObjectOutline,
             MapError::EdgeField("x"),
         ] {
             let e = GridError::Map(bad);

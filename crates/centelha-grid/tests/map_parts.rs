@@ -73,6 +73,7 @@ fn small() -> Parts {
             },
         ],
         edges: vec![wall((100, 100), (300, 100), 0)],
+        objects: Vec::new(),
     }
 }
 
