@@ -301,6 +301,7 @@ fn kind_mut(kind: &mut EventKind, f: &dyn Fn(u32) -> u32) {
         EventKind::DoorStruck { piece, .. } => *piece = f(*piece),
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
+        | EventKind::ObjectSet { .. }
         | EventKind::Reverted { .. }
         | EventKind::Restored { .. }
         | EventKind::BumpsOmitted { .. } => {}
@@ -387,6 +388,9 @@ pub fn renumber_intent(intent: &Intent, f: &dyn Fn(u32) -> u32) -> Intent {
         }
         Intent::CloseTick
         | Intent::AdjustDoor { .. }
+        | Intent::AddObject { .. }
+        | Intent::ArrangeObject { .. }
+        | Intent::RemoveObject { .. }
         | Intent::Undo { .. }
         | Intent::Restore { .. } => {}
     }

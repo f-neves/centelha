@@ -5759,6 +5759,7 @@ fn no_refusal_carries_a_piece_number() {
             | Refusal::AlreadyAlly
             | Refusal::NotAlly
             | Refusal::InGap
+            | Refusal::Object(_)
             | Refusal::NoWay => "nada",
         }
     }

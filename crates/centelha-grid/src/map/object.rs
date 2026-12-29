@@ -86,7 +86,7 @@ impl ObjectKind {
     }
 
     /// A palavra do formato.
-    pub(super) fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         let at = Self::ALL.iter().position(|k| *k == self);
         at.and_then(|i| Self::WORDS.get(i))
             .copied()
@@ -128,7 +128,7 @@ pub(super) fn is_convex(outline: &[Point]) -> bool {
 
 impl Object {
     /// Lê um objeto da lista `objetos`.
-    pub(super) fn read(v: &Json, width: i32, height: i32) -> Result<Self, MapError> {
+    pub(crate) fn read(v: &Json, width: i32, height: i32) -> Result<Self, MapError> {
         let keys = ["tipo", "pontos", "altura", "peso", "absorcao", "vida"];
         let g = Fields::of(v, "objeto", &keys)?;
         let has = |k: &str| g.0.iter().any(|(key, _)| key == k);

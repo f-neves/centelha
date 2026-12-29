@@ -18,6 +18,7 @@ use std::fmt;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::floor::SeenFloor;
+use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
 use super::one::{PieceState, apply_back};
 use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
 use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
@@ -36,7 +37,7 @@ use crate::geometry::{
 use crate::ground::{ClimbRefusal, Ground, JumpDown, walked_limit};
 use crate::known::KnownFloor;
 use crate::low::{fits, over_walls};
-use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Opener, Opening, OpeningKind};
+use crate::map::{DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Object, Opener, Opening, OpeningKind};
 use crate::path::{Astride, PathRefusal, Wall, check_path, on_line, prefix_free};
 use crate::rules::door_damage;
 use crate::sight::{Viewer, lying_height};
@@ -246,6 +247,23 @@ pub enum Intent {
         /// Se o grupo a tem por trancada de agora em diante; `None` deixa como estava.
         told: Option<bool>,
     },
+    /// O Mestre põe um objeto em jogo, com o número que o motor dá. Na hora e sem gastar Ticks, como os outros dois.
+    AddObject {
+        /// O objeto, como o mapa o descreveria.
+        object: Object,
+    },
+    /// O Mestre diz como um objeto está: onde, girado, de pé ou tombado, e a Vida que resta.
+    ArrangeObject {
+        /// O número do objeto.
+        id: u32,
+        /// Como ele fica.
+        to: Arranged,
+    },
+    /// O Mestre tira um objeto de jogo.
+    RemoveObject {
+        /// O número do objeto.
+        id: u32,
+    },
     /// A peça golpeia uma porta ou uma janela, com o dano que rolou quem age (regra do autor, 28/12/2026).
     StrikeDoor {
         /// A peça.
@@ -354,6 +372,9 @@ impl Intent {
             | Self::Ally { .. }
             | Self::Unally { .. }
             | Self::AdjustDoor { .. }
+            | Self::AddObject { .. }
+            | Self::ArrangeObject { .. }
+            | Self::RemoveObject { .. }
             | Self::StrikeDoor { .. } => 2,
             _ => EVENT_VERSION,
         }
@@ -465,6 +486,14 @@ pub enum EventKind {
         revealed: bool,
         /// O feitio e a Vida.
         now: Condition,
+    },
+    /// `objeto`: como um objeto ficou, com os pontos do contorno já prontos, para refazer o combate só os ler. É só do Mestre: o
+    /// grupo recebe a mudança pela vista.
+    ObjectSet {
+        /// O número do objeto.
+        id: u32,
+        /// O que se guarda dele; `None` no do mapa que voltou a ser o do mapa e no do Mestre que saiu de jogo.
+        now: Option<Kept>,
     },
     /// `entrada`: a entrada de cada peça, com a iniciativa e o 1d6.
     Entered {
@@ -582,6 +611,7 @@ impl EventKind {
             | Self::Unallied { .. }
             | Self::DoorAdjusted { .. }
             | Self::DoorStruck { .. }
+            | Self::ObjectSet { .. }
             | Self::Bumped { .. }
             | Self::BumpsOmitted { .. } => 2,
             _ => EVENT_VERSION,
@@ -629,6 +659,8 @@ pub enum Refusal {
     Clock(ClockRefusal),
     /// A porta recusou.
     Door(DoorRefusal),
+    /// O objeto recusou.
+    Object(ObjectRefusal),
     /// A peça não alcança a porta.
     Reach,
     /// O jogador age na porta com uma peça.
@@ -693,6 +725,7 @@ impl fmt::Display for Refusal {
         match self {
             Self::Clock(r) => r.fmt(f),
             Self::Door(r) => f.write_str(r.text()),
+            Self::Object(r) => f.write_str(r.text()),
             Self::Move(r) => r.fmt(f),
             Self::TakenBy { piece } => {
                 write!(f, "a peça {piece} está no lugar para onde ela voltaria")
@@ -1537,6 +1570,7 @@ pub(super) fn fits_place(
     (id, p): (Option<u32>, &Piece),
     at: Point,
 ) -> bool {
+    let map = &*board.objects.furnish(map);
     let others: Vec<Shape> = blockers(board, id, p).iter().map(|&(_, s)| s).collect();
     check_path(
         p.pass_radius(),
@@ -2267,6 +2301,9 @@ pub fn asks_floor(intent: &Intent) -> bool {
         | Intent::Fall { .. }
         | Intent::Initiative { .. }
         | Intent::AdjustDoor { .. }
+        | Intent::AddObject { .. }
+        | Intent::ArrangeObject { .. }
+        | Intent::RemoveObject { .. }
         | Intent::StrikeDoor { .. }
         | Intent::CloseTick
         | Intent::Undo { .. }
@@ -2298,6 +2335,7 @@ pub(crate) fn validate_with(
     }
     // com os objetos no lugar: o que recusa a rota do jogador é só o que ele vê ([`Known`])
     let known = Known::new(board, map, role, group, floor.map(|f| f.map));
+    let bare = map;
     let map = &*board.objects.furnish(map);
     let floor = floor.map(|f| Shown {
         map: known.shown.as_deref().unwrap_or(f.map),
@@ -2596,6 +2634,25 @@ pub(crate) fn validate_with(
                 (*wall, *make, *left, *told),
             )?]
         }
+        Intent::AddObject { object } => {
+            master(role)?;
+            let added = Objects::added(board, bare, object).map_err(Refusal::Object)?;
+            let (id, kept) = added.ok_or(Refusal::Occupied)?;
+            let now = Some(kept);
+            vec![EventKind::ObjectSet { id, now }]
+        }
+        Intent::ArrangeObject { id, to } => {
+            master(role)?;
+            let now = Objects::arranged(board, bare, *id, Some(*to)).map_err(Refusal::Object)?;
+            let now = now.ok_or(Refusal::Occupied)?;
+            vec![EventKind::ObjectSet { id: *id, now }]
+        }
+        Intent::RemoveObject { id } => {
+            master(role)?;
+            let now = Objects::arranged(board, bare, *id, None).map_err(Refusal::Object)?;
+            let now = now.ok_or(Refusal::Occupied)?;
+            vec![EventKind::ObjectSet { id: *id, now }]
+        }
         Intent::Initiative { rolls } => {
             master(role)?;
             vec![initiative(board, rolls)?]
@@ -2650,7 +2707,8 @@ pub(crate) fn validate_with(
             return Err(Refusal::NeedsHistory);
         }
     };
-    let lost = lost_targets(board, map, &kinds, before);
+    // o objeto que muda tira da vista pelo lugar novo dele: a conta parte do mapa sem os objetos
+    let lost = lost_targets(board, bare, &kinds, before);
     kinds.extend(lost);
     let mut seq = board.seq;
     kinds
@@ -2691,6 +2749,10 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
 
 /// Aplica o que o evento traz, sem olhar o número. Devolve `false` (e nada muda) se não casa com o estado.
 pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
+    if let EventKind::ObjectSet { id, now } = kind {
+        // antes de pôr os objetos no mapa: a lista do arquivo é que diz quais números são dele
+        return board.objects.set(map, *id, now.as_ref());
+    }
     let map = &*board.objects.furnish(map);
     match kind {
         EventKind::Placed { piece, body } => {
@@ -2796,6 +2858,8 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
                 && (!revealed || (opens && board.doors.unknown(map, *wall)))
                 && board.doors.adjust(map, *wall, (*state, *now, *revealed))
         }
+        // já aplicado acima
+        EventKind::ObjectSet { .. } => false,
         EventKind::Entered { entries } => {
             let mut seen = Vec::with_capacity(entries.len());
             let fits = !entries.is_empty()
@@ -4211,6 +4275,7 @@ pub(super) fn may_hide(kind: &EventKind) -> bool {
         | EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }
+        | EventKind::ObjectSet { .. }
         | EventKind::Hidden { .. }
         | EventKind::Unallied { .. } => true,
         EventKind::Placed { .. }

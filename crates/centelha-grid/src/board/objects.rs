@@ -2,7 +2,8 @@
 //!
 //! O tabuleiro guarda só o objeto que difere do mapa ([`Kept`]): o combate sem objeto mexido tem os bytes e o hash de
 //! antes, e o objeto que volta a ser o do mapa sai da lista. O número do objeto do mapa é o lugar dele na lista do arquivo;
-//! o que o Mestre põe em jogo leva o número livre seguinte, e o número não se repete no combate.
+//! o que o Mestre põe em jogo leva o número seguinte ao maior em uso. O número é do servidor e do Mestre: o jogador nunca o recebe,
+//! porque diria quantos objetos há.
 //!
 //! O caminho e a visão não ganham conta nova: [`Objects::furnish`] devolve o mapa com os lados de cada objeto como muros,
 //! depois dos muros do arquivo, para nenhum número de muro mudar, e com os escombros como terreno difícil.
@@ -10,14 +11,14 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
-use super::{BoardError, flag, len_max};
+use super::{Board, BoardError, Piece, flag, len_max};
 use crate::clock::ById;
 use crate::codec::{Reader, Writer};
 use crate::door::Hurt;
 use crate::geometry::{Dir, Point};
 use crate::hash::Canonical;
 use crate::map::{MAX_OBJECTS, MAX_OUTLINE, Map, Object, ObjectKind, Pose, Toughness};
-use crate::path::Wall;
+use crate::path::{Wall, check_path};
 use crate::sight::{Sight, Viewer};
 
 /// O que o tabuleiro guarda de um objeto que não está como o mapa o pôs.
@@ -31,6 +32,75 @@ pub struct Kept {
     pub hurt: Option<Hurt>,
     /// O do mapa que o Mestre tirou. O número fica, para não servir a outro.
     pub gone: bool,
+}
+
+/// Por que o objeto recusou o gesto.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ObjectRefusal {
+    /// Não há objeto com esse número.
+    Unknown,
+    /// O tabuleiro chegou ao teto de objetos.
+    TooMany,
+    /// O objeto sai do mapa, ou o contorno não serve.
+    DoesNotFit,
+    /// A Vida passa da que ele tem inteiro.
+    BadNumbers,
+    /// Já está assim.
+    Unchanged,
+}
+
+impl ObjectRefusal {
+    /// O porquê, em português, para a tela.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Unknown => "não há objeto com esse número",
+            Self::TooMany => "o mapa já tem objetos demais",
+            Self::DoesNotFit => "o objeto não cabe ali",
+            Self::BadNumbers => "a Vida passa da que o objeto tem inteiro",
+            Self::Unchanged => "já está assim",
+        }
+    }
+
+    /// O código, para a resposta do servidor.
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Unknown => "desconhecido",
+            Self::TooMany => "demais",
+            Self::DoesNotFit => "nao_cabe",
+            Self::BadNumbers => "numeros",
+            Self::Unchanged => "sem_mudanca",
+        }
+    }
+}
+
+/// Como o Mestre quer o objeto: o lugar, o giro, a queda e a Vida, sempre os quatro. Um gesto só move, gira, tomba, levanta,
+/// quebra e conserta.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Arranged {
+    /// O centro do objeto de pé ([`Pose::center`]).
+    pub center: Point,
+    /// O giro ([`Pose::turn`]).
+    pub turn: Dir,
+    /// O rumo em que tombou; `None` de pé.
+    pub fallen: Option<Dir>,
+    /// A Vida que resta: `None` é o objeto inteiro, e 0 o quebrado.
+    pub left: Option<u32>,
+}
+
+/// O ponto está dentro do contorno convexo, ou na borda dele.
+fn covers(outline: &[Point], at: Point) -> bool {
+    let cross = |(a, b): (&Point, &Point)| {
+        let far = |p: Point, q: Point| (i64::from(q.x() - p.x()), i64::from(q.y() - p.y()));
+        let ((ux, uy), (vx, vy)) = (far(*a, *b), far(*a, at));
+        (ux * vy - uy * vx).signum()
+    };
+    let sides = || {
+        outline
+            .iter()
+            .zip(outline.iter().cycle().skip(1))
+            .map(cross)
+    };
+    sides().all(|s| s >= 0) || sides().all(|s| s <= 0)
 }
 
 /// Os objetos que diferem do mapa, pelo número.
@@ -292,6 +362,114 @@ impl Objects {
             self.0.insert(id, kept);
         }
         serves
+    }
+
+    /// Guarda o estado `now` do objeto `id`: `None` é o do mapa sem nada mudado, e o que o Mestre pôs e tirou. `false`, sem
+    /// mexer em nada, se não serve ao mapa ou se nada muda.
+    #[must_use]
+    pub(super) fn set(&mut self, map: &Map, id: u32, now: Option<&Kept>) -> bool {
+        if self.0.get(id) == now {
+            return false;
+        }
+        match now {
+            None => self.0.remove(id).is_some(),
+            // o igual ao do mapa se escreve `None`: cada estado tem uma escrita
+            Some(k) => !k.is_plain() && self.keep(map, id, k.clone()),
+        }
+    }
+
+    /// Se há uma peça de pé onde ficaria um objeto com esse contorno e essa altura. O enxame passa por cima, e a caída não
+    /// atrapalha.
+    fn hits_piece(board: &Board, map: &Map, outline: &[Point], height: i32) -> bool {
+        let walls = crate::map::sides(outline, height, &map.ground());
+        let touched = |p: &Piece| {
+            covers(outline, p.pos)
+                || check_path(p.pass_radius(), &[p.pos, p.pos], &walls, &[], &[]).is_err()
+        };
+        let mut pieces = board.pieces.iter().map(|(_, p)| p);
+        pieces.any(|p| p.standing && p.swarm.is_none() && touched(p))
+    }
+
+    /// O Mestre põe um objeto novo em jogo: o número e o que se guarda. `Ok(None)` diz que há uma peça ali.
+    pub(super) fn added(
+        board: &Board,
+        map: &Map,
+        object: &Object,
+    ) -> Result<Option<(u32, Kept)>, ObjectRefusal> {
+        let id = board.objects.next_id(map).ok_or(ObjectRefusal::TooMany)?;
+        let kept = Kept {
+            added: Some(object.clone()),
+            ..Kept::default()
+        };
+        if !kept.is_valid() || !Self::one_fits(map, id, &kept) {
+            return Err(ObjectRefusal::DoesNotFit);
+        }
+        let taken = Self::hits_piece(board, map, &object.outline, object.height);
+        Ok((!taken).then_some((id, kept)))
+    }
+
+    /// O que se guarda do objeto `id` depois de o Mestre o deixar como `to` diz; sem `to`, ele sai do jogo. O de fora `None` diz
+    /// que há uma peça ali, e o de dentro é o [`Objects::set`].
+    pub(super) fn arranged(
+        board: &Board,
+        map: &Map,
+        id: u32,
+        to: Option<Arranged>,
+    ) -> Result<Option<Option<Kept>>, ObjectRefusal> {
+        let now = board.objects.standing(map).find(|s| s.id == id);
+        let now = now.ok_or(ObjectRefusal::Unknown)?;
+        let before = board.objects.kept(id);
+        let added = before.and_then(|k| k.added.clone());
+        let Some(to) = to else {
+            // o do mapa fica guardado como tirado; o que o Mestre pôs some da lista
+            let gone = Kept {
+                gone: true,
+                ..Kept::default()
+            };
+            return Ok(Some(added.is_none().then_some(gone)));
+        };
+        let object = now.object;
+        let home = to.turn.components() == (1, 0) && Some(to.center) == object.center();
+        let pose = if home && to.fallen.is_none() {
+            None
+        } else {
+            let size = (map.width(), map.height());
+            let same = before.and_then(|k| k.pose.as_ref());
+            let same =
+                same.filter(|p| (p.center, p.turn, p.fallen) == (to.center, to.turn, to.fallen));
+            // o que não saiu do lugar mantém os pontos do evento que o pôs ali
+            let pose = same.cloned();
+            let pose = pose.or_else(|| object.posed((to.center, to.turn, to.fallen), size));
+            Some(pose.ok_or(ObjectRefusal::DoesNotFit)?)
+        };
+        // a ferida continua contada da Vida de quando se feriu, e a estátua não se fere
+        let whole = object.toughness().map(|t| t.life);
+        let max = now.hurt.map(|h| h.max).or(whole);
+        let hurt = match (to.left, max) {
+            (None, _) => None,
+            (Some(left), Some(max)) if left <= max => (left < max).then_some(Hurt { left, max }),
+            _ => return Err(ObjectRefusal::BadNumbers),
+        };
+        let kept = Kept {
+            added,
+            pose,
+            hurt,
+            gone: false,
+        };
+        if before.map_or(kept.is_plain(), |k| *k == kept) {
+            return Err(ObjectRefusal::Unchanged);
+        }
+        // a peça só atrapalha o que muda de lugar ou volta a barrar; o quebrado não ocupa o lugar
+        let (outline, height) = match &kept.pose {
+            Some(p) => (&p.outline, p.height),
+            None => (&object.outline, object.height),
+        };
+        let stays = now.outline == outline && now.height == height && !now.is_broken();
+        let broken = kept.hurt.is_some_and(|h| h.left == 0);
+        if !stays && !broken && Self::hits_piece(board, map, outline, height) {
+            return Ok(None);
+        }
+        Ok(Some((!kept.is_plain()).then_some(kept)))
     }
 
     /// Se o guardado do objeto `id` é de um objeto deste mapa ou de um posto pelo Mestre, com número e lugar que servem.
