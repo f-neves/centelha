@@ -11,11 +11,12 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 
+use super::intent::viewer;
 use super::{Board, BoardError, Piece, flag, len_max};
 use crate::clock::ById;
 use crate::codec::{Reader, Writer};
-use crate::door::{Hurt, Wear};
-use crate::geometry::{Dir, Point};
+use crate::door::{Hurt, Wear, reaches_face};
+use crate::geometry::{Dir, Point, dist2_point_segment};
 use crate::ground::Ground;
 use crate::hash::Canonical;
 use crate::map::{
@@ -769,6 +770,61 @@ impl Objects {
         let mut kept = self.0.get(id).cloned().unwrap_or_default();
         kept.hurt = hurt;
         self.keep(map, id, kept)
+    }
+
+    /// As peças que o objeto `id` pega ao tombar para `to`, em ordem de número, as caídas e os enxames também. `map` é o do Mestre.
+    /// Vazio se `to` não é uma queda, ou se o objeto não está inteiro e de pé.
+    ///
+    /// No plano, a base tem de entrar na faixa da queda; só encostar não conta. Na altura, o objeto caído se apoia no chão mais
+    /// alto entre as pontas e o meio da faixa: pega quem fica em parte entre esse apoio e o topo dele, e quem está mais alto mas
+    /// dentro do arco que ele faz ao cair, com a dobradiça no chão de onde ele estava. Quem cabe todo num buraco, abaixo do apoio,
+    /// escapa, e quem está à altura do topo do objeto de pé, ou mais alto, também.
+    ///
+    /// É do servidor e do Mestre: conta a peça escondida.
+    pub fn beneath(board: &Board, map: &Map, id: u32, to: &Pose) -> Vec<u32> {
+        let standing = board.objects.standing(map).find(|s| s.id == id);
+        let standing = standing.filter(|s| s.fallen.is_none() && !s.is_broken());
+        let (Some(s), Some(_), &[a, .., d]) = (standing, to.fallen, to.outline.as_slice()) else {
+            return Vec::new();
+        };
+        let ground = map.ground();
+        let sides = crate::map::sides(&to.outline, to.height, &ground);
+        let ends = to.outline.iter().copied();
+        let rest = ends.chain(crate::map::center(&to.outline));
+        let Some(rest) = rest.map(|q| ground.floor_at(q)).max() else {
+            return Vec::new();
+        };
+        let hinge = Wall::new(a, d, 0).ok();
+        let floor = crate::map::center(s.outline).map_or(rest, |c| ground.floor_at(c));
+        let caught = |p: &Piece| {
+            let who = Viewer {
+                radius: p.radius,
+                ..viewer(&ground, p)
+            };
+            let r = i128::from(p.radius);
+            let inside = crate::map::covers(&to.outline, p.pos)
+                || sides.iter().any(|w| {
+                    dist2_point_segment(p.pos, w.a(), w.b())
+                        .cmp_int(r * r)
+                        .is_lt()
+                });
+            let up = who.foot - floor;
+            let in_arc = || {
+                let line = i64::from(floor);
+                hinge.as_ref().is_some_and(|w| {
+                    reaches_face(who, i64::from(who.foot), s.height, (w, line, line))
+                })
+            };
+            inside
+                && up < s.height
+                && who.foot + who.height > rest
+                && (who.foot < rest + to.height || in_arc())
+        };
+        let pieces = board.pieces.iter();
+        pieces
+            .filter(|&(_, p)| caught(p))
+            .map(|(&id, _)| id)
+            .collect()
     }
 
     /// O mapa com os objetos no lugar: os lados de cada um viram muros sem abertura, depois dos do arquivo, e os escombros,
