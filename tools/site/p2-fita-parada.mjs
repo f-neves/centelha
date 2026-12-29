@@ -2,7 +2,9 @@
 // jogador. Com o foco numa célula e a página rolada para longe dela, a fita refeita deixa a página onde está, e o foco segue na
 // mesma célula. Pelas setas é o contrário: a célula nova tem de ficar à vista.
 //
-// O foco comum começa uma rolagem suave, que só anda nos quadros seguintes: por isso a página é seguida por 40 quadros.
+// O foco comum começa uma rolagem suave, que só anda nos quadros seguintes: por isso a página é seguida por 40 quadros. O que se
+// segue é o que está no meio da janela, e não o número da rolagem: a fita refeita pode ficar mais baixa, e o navegador desconta da
+// rolagem a diferença para que o que se lê não saia do lugar.
 
 const q = JSON.stringify;
 
@@ -15,24 +17,25 @@ const FOCUS = (box) => `(() => { const a = document.activeElement; if (!a?.match
  */
 export async function checkFitaStays({ page, box, redraw, back, arrows = false, problem }) {
   const ev = (e) => page.eval(e);
-  // o foco numa célula dois Ticks à frente, e a página na ponta mais longe dela
+  // o foco numa célula dois Ticks à frente, e a página perto da ponta mais longe dela (no fim exato, uma página que encolhe anda por força)
   const leave = () => ev(`(() => {
     const fita = document.getElementById(${q(box)}), now = Number(fita.querySelector('td.fita-agora').dataset.t);
     const cell = fita.querySelector('td[data-p="0"][data-t="' + (now + 2) + '"]');
     cell.scrollIntoView({ block: 'center', behavior: 'instant' });
     cell.focus({ preventScroll: true });
-    const end = document.documentElement.scrollHeight - innerHeight;
+    const end = document.documentElement.scrollHeight - innerHeight - 100;
     scrollTo({ top: scrollY > end / 2 ? 0 : end, behavior: 'instant' });
     fita.querySelector('table').__p2 = true;
     const r = cell.getBoundingClientRect();
-    return { at: '0,' + (now + 2), y: scrollY, away: r.bottom < 0 || r.top > innerHeight };
+    window.__p2seen = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+    return { at: '0,' + (now + 2), y: window.__p2seen.getBoundingClientRect().top, away: r.bottom < 0 || r.top > innerHeight };
   })()`);
   const from = await leave();
   if (!from.away) { problem(`fita parada: a página não rola para longe da célula (${q(from)})`); return; }
   await redraw();
-  const moved = await ev(`new Promise((ok) => { let n = 0, far = 0; const go = () => { far = Math.max(far, Math.abs(scrollY - ${from.y})); if (++n > 40) ok(Math.round(far)); else requestAnimationFrame(go); }; go(); })`);
+  const moved = await ev(`new Promise((ok) => { let n = 0, far = 0; const go = () => { far = Math.max(far, Math.abs(window.__p2seen.getBoundingClientRect().top - ${from.y})); if (++n > 40) ok(Math.round(far)); else requestAnimationFrame(go); }; go(); })`);
   if (await ev(`document.getElementById(${q(box)}).querySelector('table').__p2 === true`)) problem('fita parada: a fita não se refez');
-  if (moved > 1) problem(`fita parada: a página andou ${moved} px porque a fita se refez`);
+  if (moved > 1) problem(`fita parada: o que estava à vista andou ${moved} px porque a fita se refez`);
   const now = await ev(FOCUS(box));
   if (now?.at !== from.at) problem(`fita parada: o foco estava na célula ${from.at} e ficou em ${q(now)}`);
   if (back) await back();
