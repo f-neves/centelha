@@ -370,7 +370,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     </span>
                     <span class="grid-tick-n grid-registro" id=ids::LOG role="log"></span>
                 </div>
-                <PlacePanel base=base/>
+                <PlacePanel base=base.clone()/>
                 <p class="muted mesa-rede" id=ids::NOTICES_NOTE role="status" hidden>"Não deu para ler os avisos agora. A tela tenta de novo sozinha."</p>
                 <div class="mesa-anotacao" id=ids::NOTE_PANEL role="group" aria-labelledby=ids::NOTE_TITLE hidden>
                     <p class="mesa-anotacao-pe" id=ids::NAME_ROW hidden>
@@ -388,7 +388,7 @@ pub fn CombatPage(base: String, data: GridData) -> impl IntoView {
                     </div>
                 </div>
             </div>
-            <Board base=base.clone()/>
+            <Board base=base/>
         </div>
         <dialog class="ui-dlg perigo" id=ids::END_ASK aria-labelledby="mesa-encerrar-titulo">
             <div class="ui-dlg-head"><h2 class="ui-dlg-tit" id="mesa-encerrar-titulo">"Encerrar o combate"</h2></div>
