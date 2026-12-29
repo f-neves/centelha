@@ -266,9 +266,16 @@ Deno.test("a conta para voltar à função anterior acha o combate com objeto, t
     assert(!(await achados()).includes(c.combate), "sem objeto, fora da lista");
     await c.faz(CADEIRA);
     assert((await achados()).includes(c.combate), "com a cadeira, na lista");
+    const golpe = { v: 2, tipo: "golpear_objeto", peca: 1, pontos: CADEIRA.corpo.pontos, dano: 4, bonus: 0, arma: "projetil", preco: null };
+    assertEquals((await c.tenta(golpe)).eventos?.map((e: any) => e.tipo), ["objeto_golpeado"]);
     await c.faz({ v: 2, tipo: "tirar_objeto", objeto: 0 });
     assertEquals(versao((await estado(c.combate)).instantaneo), 3);
     assert((await achados()).includes(c.combate), "o histórico ainda a traz");
+    // e só pelo golpe, sem contar o evento dos gestos do Mestre
+    const soGolpe = conta.replace("'objeto', ", "");
+    assert(soGolpe !== conta, "a conta mudou de escrita");
+    const linhas = (await sql(soGolpe)) as { id: string }[] | null ?? [];
+    assert(linhas.some((l) => l.id === c.combate), "o golpe no histórico basta");
   } finally {
     await c.parar();
   }

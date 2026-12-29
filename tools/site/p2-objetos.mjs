@@ -14,6 +14,26 @@ const shot = async (page, name) => {
   if (process.env.FOTOS) writeFileSync(join(process.env.FOTOS, `objetos-${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
 };
 
+const BOX = "document.querySelector('.grid-pedir[data-numeros]')";
+/** "Golpear…" no objeto sob `spot`, com a peça já escolhida: a caixa chama-se `title`, não diz nada do Mestre, e manda 14 de machado. */
+async function strike({ page, kit, spot, title, problem }) {
+  const { ev, tap, frame, settle } = kit;
+  await tap(page, spot, 0, 'right');
+  const m = await readMenu(page);
+  const line = m?.rows[0];
+  if (line?.text !== 'Golpear…' || line.off) { problem(`a linha do golpe no objeto: ${q(m)}`); return; }
+  await tap(page, line);
+  await frame(page);
+  const text = await ev(page, `${BOX}?.textContent ?? ''`);
+  if (!text.includes(title) || /absor|vida|\bkg\b/i.test(text)) problem(`a caixa do golpe no objeto: ${q(text)}`);
+  const go = await ev(page, `(() => { const b = ${BOX}, f = b.querySelectorAll('input, select'); f[0].value = '14'; f[1].selectedIndex = 1; const r = b.querySelector('[data-faz=mandar]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  await tap(page, go);
+  await settle(page);
+  if (await ev(page, `!!${BOX} && !${BOX}.hidden`)) problem('a caixa ficou aberta depois do golpe no objeto');
+}
+/** O golpe que o [`strike`] manda da peça `peca` no contorno `pontos`. */
+const blowOf = (peca, pontos) => ({ tipo: 'golpear_objeto', peca, pontos, dano: 14, bonus: 0, arma: 'machado', preco: null });
+
 /** A tela do Mestre, no combate novo do [`OBJECTS_MAP`]: cada linha do menu manda uma intenção só, e o registro diz o que mudou. */
 export async function checkMasterObjects({ page, kit, problem }) {
   const { state, point, hover, tap, settle, escape, fromMenu, pickLine } = kit;
@@ -60,7 +80,31 @@ export async function checkMasterObjects({ page, kit, problem }) {
   await sent({ tipo: 'por_objeto' }, 'Cadeira: de pé, sem estrago.');
   await fromMenu(page, await at(200, 800), 'Tirar do mapa');
   await sent({ v: 2, tipo: 'tirar_objeto', objeto: 3 }, 'Objeto fora de jogo.');
-  return 'a mesa tombou, o caixote quebrou, a cadeira entrou e saiu';
+
+  // a peça ao lado do barril o golpeia: o registro diz a conta, e o botão da linha a desfaz
+  const { corpo } = JSON.parse(readFileSync(new URL('../../crates/centelha-grid/tests/fixtures/mesa/cenario-objetos/01-por-a-peca-1.json', import.meta.url), 'utf8')).intencao;
+  await kit.ev(page, `centelhaMesa.mandar(${q(q({ v: 1, tipo: 'por', peca: 1, corpo: { ...corpo, pos: [640, 450] } }))})`);
+  await settle(page);
+  count = (await state(page)).intencoes.length;
+  if (!(await kit.choose(page, 1))) return '';
+  const barrel = JSON.parse(OBJECTS_MAP).objetos[1].pontos;
+  await strike({ page, kit, spot: await at(710, 450), title: 'Golpear: barril', problem });
+  const said = (await state(page)).registro.at(-1);
+  if (!said.endsWith(' golpeou barril com machado, dano 14: Vida 15 de 25.')) problem(`o registro do golpe: ${q(said)}`);
+  await sent(blowOf(1, barrel), said);
+  await shot(page, 'golpe');
+  const undo = `[...document.querySelectorAll('#mesa-registro > .mesa-linha-aviso')].filter((e) => e.textContent.includes('golpeou barril')).at(-1)?.querySelector('.mesa-desfaz-golpe')`;
+  const button = await kit.ev(page, `(() => { const b = ${undo}; if (!b || b.hidden) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  if (!button) { problem('a linha do golpe no objeto não tem o botão de desfazer'); return ''; }
+  await tap(page, button);
+  await settle(page);
+  const last = JSON.parse((await state(page)).intencoes.at(-1));
+  if (last.tipo !== 'desfazer') problem(`o botão da linha do golpe mandou ${q(last)}`);
+  await tap(page, await at(710, 450), 0, 'right');
+  const back = await readMenu(page);
+  if (back?.title !== 'Barril: 100 kg, Absorção 4, Vida 25') problem(`o barril depois de desfazer: ${q(back?.title)}`);
+  await escape(page);
+  return 'a mesa tombou, o caixote quebrou, a cadeira entrou e saiu, e o golpe no barril se desfez';
 }
 
 /** A tela do jogador: o menu do objeto só diz o que se vê, e nada na página diz o que é do Mestre. `me`: a peça dele. `spots`: `[x, y, título]`. */
@@ -81,4 +125,17 @@ export async function checkPlayerObjects({ page, kit, me, spots, sent, problem }
   await shot(page, 'jogador');
   if ((await sent()) !== start) problem('olhar um objeto mandou um pedido');
   return `${spots.length} objetos lidos`;
+}
+
+/** O jogador golpeia o objeto `object` da vista dele, com a peça `me`: sai um pedido só, pelo contorno que a vista deu. */
+export async function checkPlayerBlow({ page, kit, me, object, title, sent, problem }) {
+  if (!(await kit.choose(page, me))) return '';
+  const start = (await sent()).length;
+  const [x, y] = [0, 1].map((k) => Math.round(object.pontos.reduce((n, p) => n + p[k], 0) / object.pontos.length));
+  await strike({ page, kit, spot: await kit.point(page, `tela(${x}, ${y})`), title, problem });
+  const all = (await sent()).slice(start), want = blowOf(me, object.pontos);
+  const got = all[0] && Object.fromEntries(Object.keys(want).map((k) => [k, all[0][k]]));
+  if (all.length !== 1 || q(got) !== q(want)) problem(`o golpe do jogador no objeto: ${q(all)}`);
+  await shot(page, 'golpe-jogador');
+  return 'um golpe na mesa';
 }

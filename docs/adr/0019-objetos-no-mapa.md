@@ -54,7 +54,7 @@ A mesa, o baú, a estante e a estátua eram parte do desenho: ninguém os contor
    - **Por que assim:** o contrário (a estante tapar sem aparecer) daria ao jogador um buraco na vista com a forma do que ele não devia saber. Procurar de mais perto encolhe a fresta e custa mais em toda vista.
    - Provas: `an_unseen_object_hides_nothing` (sorteio: tirar do mapa qualquer objeto não visto dá a mesma vista) e `what_crosses_a_slit_unseen_hides_nothing` (a fresta de 20 cm).
 
-10. **A chave `MESA_OBJETOS`**, na função `mesa-intencao`, desligada por padrão.
+10. **A chave `MESA_OBJETOS`**, na função `mesa-intencao`, desligada por padrão. Só se liga com uma função que leia tudo o que a página no ar oferece fazer com um objeto: senão a linha aparece no menu e a mesa a recusa. O gesto que vier depois segue a mesma ordem: a função primeiro, e a linha dele só quando ela já o aceita.
     - **Desligada**, o combate novo num mapa da versão 6 é recusado (`objetos_desligados`, com a frase, sem criar nada), e o gesto que gravaria o primeiro objeto num combate que não tem nenhum também. Nada grava mapa 6 em combate nem instantâneo 5.
     - **O combate que já tem objeto segue**, com ela ligada ou desligada: desligá-la não trava uma partida no meio.
     - Só o valor `1` liga. Ligar pede antes, no ar, a página que sabe ler os objetos.
