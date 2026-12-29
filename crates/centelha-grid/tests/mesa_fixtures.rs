@@ -382,6 +382,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
             EventKind::DoorStruck {
                 piece: 1,
                 wall: 1,
+                blow: said(14, 3, Weapon::Axe),
                 state: DoorState::Closed,
                 revealed: false,
                 hurt: Some(Hurt { left: 12, max: 25 }),
@@ -393,6 +394,7 @@ fn event_examples() -> Vec<(String, EventKind)> {
             EventKind::DoorStruck {
                 piece: 1,
                 wall: 1,
+                blow: said(40, 0, Weapon::Impact),
                 state: DoorState::Open,
                 revealed: false,
                 hurt: Some(Hurt { left: 0, max: 25 }),
@@ -414,6 +416,14 @@ fn event_examples() -> Vec<(String, EventKind)> {
             },
         ),
     ]
+}
+
+fn said(damage: u32, bonus: u32, weapon: Weapon) -> DoorBlow {
+    DoorBlow {
+        damage,
+        bonus,
+        weapon,
+    }
 }
 
 /// O golpe de exemplo na porta 1.

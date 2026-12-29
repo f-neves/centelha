@@ -9,7 +9,8 @@
 //  * do estrago, o jogador só lê `danificada` ou `quebrada`: com outro material, outros números e a tranca, postos pelo Mestre
 //    ou pelo mapa da versão 5, o que ele recebe é igual, byte a byte;
 //  * a chave na fechadura só muda o que ele recebe com a peça dele ao alcance da mão, e muda só isso, venha ela do
-//    ajuste do Mestre ou do mapa da versão 5.
+//    ajuste do Mestre ou do mapa da versão 5;
+//  * o golpe do jogador fica no evento como ele o disse, e nada disso volta a ele.
 
 import { cena, CHAVE } from "./teste_cena.ts";
 import { assert, assertEquals, chamar, estado, FIXTURES, jwtUsuario, lerFixture, MAPA_TEXTO, MESA_URL, motor, rpcComo, sql, U } from "./teste_apoio.ts";
@@ -204,6 +205,27 @@ Deno.test("a chave que vem do mapa da versão 5: de longe, os mesmos bytes; ao a
     const portas = [...t.matchAll(/\{"muro":(\d+),"pontas":[^{}]*"chave":true\}/g)].map((m) => m[1]);
     assertEquals([[...new Set(portas)], portas.length], [["1"], t.split('"chave"').length - 1]);
   }
+});
+
+Deno.test("o golpe do jogador na porta: o evento guarda o que ele disse, e ele recebe os mesmos bytes com qualquer golpe", dentro, async () => {
+  const golpear = async (golpe: { dano: number; bonus: number; arma: string }) => {
+    const c = await cena();
+    try {
+      await c.faz(PECA);
+      const j7 = await jwtUsuario(U.jogador);
+      const r = await c.pede({ v: 2, tipo: "golpear_porta", peca: NUMERO, muro: 1, ...golpe, preco: null }, undefined, j7, "jogada");
+      const [{ evento }] = await sql(`select evento from public.grid_evento where combate_id = '${c.combate}' order by seq desc limit 1`) as any[];
+      assertEquals([evento.tipo, evento.dano, evento.bonus, evento.arma], ["porta_golpeada", golpe.dano, golpe.bonus, golpe.arma], "o gravado");
+      return [r.status, r.texto, (await lido(c)).texto];
+    } finally {
+      await c.parar();
+    }
+  };
+  const um = await golpear({ dano: 14, bonus: 3, arma: "machado" });
+  assertEquals(um.slice(0, 2), [200, '{"ok":true}']);
+  assert(String(um[2]).includes('"dano":"danificada"'), "o golpe fere a porta à vista dele");
+  assertEquals(await golpear({ dano: 19, bonus: 7, arma: "outra" }), um, "com outros números e outra arma");
+  for (const x of ["porta_golpeada", '"bonus"', '"arma"', "machado", '"ferida"']) assert(!String(um[2]).includes(x), `o jogador leu ${x}`);
 });
 
 Deno.test("só o Mestre ajusta a porta: o jogador é recusado, e nada se grava", dentro, async () => {

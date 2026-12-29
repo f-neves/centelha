@@ -10,7 +10,9 @@ use centelha_grid::board::{
 };
 use centelha_grid::clock::{Action, ActionKind, ClockRefusal, Mode};
 use centelha_grid::door::{DoorAction, DoorRefusal, Hurt, Weapon};
-use centelha_grid::map::{DoorMake, DoorState, Map, Material, OpeningKind, Toughness};
+use centelha_grid::map::{
+    DOOR_NUMBER_MAX, DoorMake, DoorState, Map, Material, OpeningKind, Toughness,
+};
 use centelha_grid::timing::Timing;
 use proptest::prelude::*;
 use table::{Fight, MAP, World, arb_pick, bad, intent_of, mine, p, piece, sees_corner, worlds};
@@ -441,9 +443,16 @@ fn the_event_has_to_fit() {
     let shut = DoorState::Closed;
     let open = DoorState::Open;
     let at = |left| Some(Hurt { left, max: 25 });
+    // o golpe dito não refaz a conta: só tem de caber no limite
+    let said = DoorBlow {
+        damage: 1,
+        bonus: 0,
+        weapon: Weapon::Other,
+    };
     let struck = |wall, state, revealed, hurt, told| EventKind::DoorStruck {
         piece: 1,
         wall,
+        blow: said,
         state,
         revealed,
         hurt,
@@ -470,6 +479,20 @@ fn the_event_has_to_fit() {
     assert!(fits(&f, struck(DOOR, shut, false, at(9), None)));
     assert!(fits(&f, struck(DOOR, shut, false, at(20), None)));
     assert!(fits(&f, struck(DOOR, open, false, at(0), None)));
+    let over = |damage, bonus| {
+        let mut kind = struck(DOOR, shut, false, at(9), None);
+        if let EventKind::DoorStruck { blow, .. } = &mut kind {
+            *blow = DoorBlow {
+                damage,
+                bonus,
+                ..said
+            };
+        }
+        kind
+    };
+    assert!(fits(&f, over(DOOR_NUMBER_MAX, DOOR_NUMBER_MAX)));
+    assert!(!fits(&f, over(DOOR_NUMBER_MAX + 1, 0)));
+    assert!(!fits(&f, over(0, DOOR_NUMBER_MAX + 1)));
     let other = Some(Hurt { left: 9, max: 30 });
     for kind in [
         struck(DOOR, shut, false, at(21), None),
@@ -543,6 +566,76 @@ fn a_player_does_not_name_the_price() {
     assert!(said.contains(r#""recusa":"mestre_declara""#), "{said}");
     let said = say(&hit(id, DOOR, 14, Weapon::Axe));
     assert!(said.contains(r#""tipo":"porta_golpeada""#), "{said}");
+}
+
+/// O evento leva o golpe como o jogador o disse, para o Mestre conferir; a resposta e o lote do jogador são os mesmos com
+/// qualquer golpe que deixe a porta danificada, e não trazem nem o nome dos campos.
+#[test]
+fn the_master_reads_the_blow_and_the_player_does_not() {
+    const KEY: &str = "000102030405060708090a0b0c0d0e0f";
+    let json = |t: &str| serde_json::from_str::<serde_json::Value>(t).unwrap_or_default();
+    let mut f = Fight::new(&both());
+    f.go(&attack(1, (1, 1, 2), false, false));
+    f.go(&Intent::CloseTick);
+    let bytes = f.board.encode().unwrap_or_default();
+    let view = json(&wire::view(&bytes, MAP, "jogadores", "", KEY))["vista"].to_string();
+    let number = json(&wire::audience_number(KEY, "jogadores", 1))["numero"].clone();
+    let mut told = Vec::new();
+    for (damage, bonus, weapon, name) in [
+        (14, 3, Weapon::Axe, "machado"),
+        (11, 0, Weapon::Impact, "impacto"),
+        (19, 7, Weapon::Other, "outra"),
+        (20, 8, Weapon::Projectile, "projetil"),
+    ] {
+        let ask = Intent::StrikeDoor {
+            piece: 1,
+            wall: DOOR,
+            blow: DoorBlow {
+                damage,
+                bonus,
+                weapon,
+            },
+            price: None,
+        };
+        let mut ask = json(&wire::intent_to_json(&ask).unwrap_or_default());
+        ask["peca"] = number.clone();
+        let ask = ask.to_string();
+        let got = wire::player_intent_seen(&bytes, MAP, "jogador:7", &ask, KEY, &view);
+        let got = json(&got);
+        let e = &got["eventos"][0];
+        assert_eq!(e["tipo"], "porta_golpeada");
+        assert_eq!(e["dano"], damage);
+        assert_eq!(e["bonus"], bonus);
+        assert_eq!(e["arma"], name);
+        let mut after = f.board.clone();
+        let event = wire::event_from_json(&e.to_string());
+        let event = event.unwrap_or_else(|e| bad(&format!("{e}")));
+        assert_eq!(apply(&mut after, &f.map, &event), Ok(()));
+        let after = after.encode().unwrap_or_default();
+        let lot = wire::filter(
+            &view,
+            &after,
+            MAP,
+            "jogadores",
+            &got["eventos"].to_string(),
+            KEY,
+        );
+        told.push((got["jogador"].to_string(), lot));
+    }
+    for t in &told {
+        assert_eq!(t, &told[0]);
+        assert!(t.1.contains("danificada"), "{}", t.1);
+        for word in [
+            "porta_golpeada",
+            "\"dano\":1",
+            "\"dano\":2",
+            "bonus",
+            "arma",
+            "machado",
+        ] {
+            assert!(!t.0.contains(word) && !t.1.contains(word), "{word}");
+        }
+    }
 }
 
 #[test]
@@ -628,9 +721,13 @@ proptest! {
         prop_assert!(struck > 0);
     }
 
-    /// Dois danos que deixam a porta danificada são o mesmo mundo para o jogador: a vista, os lotes e a resposta.
+    /// Dois golpes que deixam a porta danificada são o mesmo mundo para o jogador, sejam quais forem o dano, o bônus e a arma
+    /// ditos: a vista e os lotes.
     #[test]
-    fn the_number_never_shows((one, two) in (5..29_u32, 5..29_u32), bonus in 0..1_u32) {
+    fn the_number_never_shows(
+        one in (10..21_u32, 0..9_u32, 0..4_usize),
+        two in (10..21_u32, 0..9_u32, 0..4_usize),
+    ) {
         let m = Map::from_json(MAP).unwrap_or_else(|e| bad(&format!("{e}")));
         let (mut a, _) = worlds(&m);
         let near = Intent::Reposition { piece: 1, to: p(420, 450) };
@@ -641,10 +738,10 @@ proptest! {
         prop_assert!(a.act(&m, Role::Master, &attack(1, (1, 1, 2), false, false), false));
         prop_assert!(a.act(&m, Role::Master, &Intent::CloseTick, false));
         let mut b = a.clone();
-        let ask = |damage| Intent::StrikeDoor {
+        let ask = |(damage, bonus, weapon): (u32, u32, usize)| Intent::StrikeDoor {
             piece: 1,
             wall: DOOR,
-            blow: DoorBlow { damage, bonus, weapon: Weapon::Axe },
+            blow: DoorBlow { damage, bonus, weapon: Weapon::ALL[weapon] },
             price: None,
         };
         prop_assert!(a.act(&m, PLAYER, &ask(one), false) && b.act(&m, PLAYER, &ask(two), false));
