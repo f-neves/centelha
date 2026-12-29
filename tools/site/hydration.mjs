@@ -5724,7 +5724,8 @@ async function checkGridFitaEvents(page, say, STATE, { fita, same, row, declare,
   await same('com a Corrida e o Salto');
   // Delete e Escape com o foco na fita: a peça escolhida e as ordens ficam
   const s0 = await page.eval(STATE);
-  await page.eval("document.querySelector('#grid-fita-grade td[tabindex=\"0\"]').focus()");
+  // sem rolagem suave, que seguiria pelas conferências de depois (ver `focusSteady`)
+  await focusSteady(page, '#grid-fita-grade td[tabindex="0"]');
   for (const [key, code] of [['Delete', 46], ['Backspace', 8], ['Escape', 27]]) {
     await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode: code });
     await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode: code });
