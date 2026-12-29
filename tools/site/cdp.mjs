@@ -178,7 +178,7 @@ function killNow(entry) {
   if (entry.watchdog && entry.watchdog.exitCode === null) {
     try { entry.watchdog.kill(); } catch { /* já saiu */ }
   }
-  for (const pid of livePids(entry)) {
+  for (const pid of livePids(entry).flatMap(withChildren)) {
     if (process.platform === 'win32') {
       spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
     } else {
@@ -197,6 +197,16 @@ function killNow(entry) {
   // atraso), um vigia novo, sem navegador para matar, apaga o perfil depois
   // que este processo sair.
   if (existsSync(entry.profile)) watchdog('-', entry.profile);
+}
+
+/** O processo e os que ele abriu, para o SIGKILL; no Windows, o `taskkill /T` já leva os filhos. */
+function withChildren(pid) {
+  if (process.platform === 'win32') return [pid];
+  const { stdout } = spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' });
+  const table = (stdout ?? '').trim().split('\n').map((l) => l.trim().split(/\s+/).map(Number));
+  const tree = [pid];
+  for (const parent of tree) tree.push(...table.filter(([, p]) => p === parent).map(([child]) => child));
+  return tree;
 }
 
 /**
@@ -319,15 +329,32 @@ async function openBrowser(executable, extraArgs) {
     entry.browserPid = info.processInfo.find((p) => p.type === 'browser')?.id ?? null;
   } catch { /* sem a informação, fica o do spawn */ }
   entry.watchdog = watchdog(entry.browserPid ?? proc.pid, profile);
+  browser.disposeContext = async (browserContextId) => {
+    if (await inTime(ask('Target.disposeBrowserContext', { browserContextId }), CLOSING)) return;
+    console.warn(`AVISO: o navegador não fechou uma aba em ${CLOSING / 1000} s; a prova segue sem esperar`);
+  };
   browser.close = async () => {
-    try { await browser.send('Browser.close'); } catch { /* já fechou */ }
     const pid = entry.browserPid ?? proc.pid;
-    const deadline = Date.now() + 5000;
+    const deadline = Date.now() + CLOSING;
+    await inTime(ask('Browser.close'), CLOSING);
     while (alive(pid) && Date.now() < deadline) await new Promise((ok) => setTimeout(ok, 100));
+    if (alive(pid)) console.warn(`AVISO: o navegador não fechou em ${CLOSING / 1000} s, e foi encerrado à força; o resultado das páginas vale`);
     killNow(entry);
   };
+  // Só para a prova do prazo (`prazo-do-navegador.mjs`): os pedidos de fechar nunca têm resposta.
+  const ask = process.env.NAVEGADOR_PRESO ? () => new Promise(() => {}) : browser.send;
   browser.executable = executable;
   return browser;
+}
+
+/** O prazo do navegador para fechar, em ms: sem ele, um que não responde prendeu o CI (tarefa 162). */
+const CLOSING = 10000;
+
+/** Espera `asked` por `ms`; devolve se houve resposta (um erro também é uma: a aba ou o navegador já fechou). */
+function inTime(asked, ms) {
+  let timer;
+  const late = new Promise((ok) => { timer = setTimeout(() => ok(false), ms); });
+  return Promise.race([asked.then(() => true, () => true), late]).finally(() => clearTimeout(timer));
 }
 
 /**
