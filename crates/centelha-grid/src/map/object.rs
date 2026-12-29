@@ -64,7 +64,7 @@ impl ObjectKind {
     ];
 
     /// As palavras do formato, na ordem de [`ObjectKind::ALL`].
-    const WORDS: [&'static str; 8] = [
+    pub(crate) const WORDS: [&'static str; 8] = [
         "cadeira",
         "mesa",
         "mesa-de-carvalho",
@@ -74,6 +74,15 @@ impl ObjectKind {
         "estante",
         "estatua",
     ];
+
+    /// O tipo que o jogador vê: a madeira e as ferragens, que dizem o peso e a resistência, são do Mestre.
+    pub fn seen_as(self) -> Self {
+        match self {
+            Self::OakTable => Self::Table,
+            Self::BoundChest => Self::Crate,
+            other => other,
+        }
+    }
 
     /// O byte no hash e no instantâneo.
     pub(crate) fn byte(self) -> u8 {

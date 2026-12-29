@@ -20,7 +20,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::floor::SeenFloor;
 use super::objects::{Arranged, Kept, ObjectRefusal, Objects};
 use super::one::{PieceState, apply_back};
-use super::view::{Audience, Seen, hides_order, seen_among, seen_now};
+use super::view::{Audience, Seen, hides_order, seen_among, seen_now, visible};
 use super::window::{Crossing, Through, Way, barred, crossings, gap, way};
 use super::{Board, MAX_PIECES, Owner, Piece};
 use crate::clock::{
@@ -1938,6 +1938,7 @@ fn tells(board: &Board, id: u32) -> bool {
 
 /// O grupo vê a porta do muro `wall`, com as portas como ele as conhece.
 fn sees_change(board: &Board, (map, ground): (&Map, &Ground), wall: usize) -> bool {
+    let map = &*visible(board, map, Audience::Players).0;
     let states = board.doors.states_for_group(map);
     sees_opening(map, &states, &watchers(board, ground), wall)
 }

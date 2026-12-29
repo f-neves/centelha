@@ -31,7 +31,7 @@ use super::batch::{
     Change, ViewBatch, apply_batch as apply_view_batch, canonical, filter_with as filter_view,
 };
 use super::number::{Key, renumber_batch, renumber_intent, renumber_view, to_audience, to_engine};
-use super::objects::{Arranged, Kept};
+use super::objects::{Arranged, Kept, KnownObject};
 use super::view::{
     Audience, KnownDoor, LastSeen, Memory, Own, SeenPiece, VIEW_VERSION, View, project_with,
 };
@@ -48,7 +48,10 @@ use crate::door::{Condition, DoorAction, DoorRefusal, DoorUse, Hurt, Weapon, Wea
 use crate::geometry::{COORD_MAX, Dir, Point};
 use crate::ground::{JumpDown, Support};
 use crate::json::{self, Json, JsonError};
-use crate::map::{DoorMake, DoorState, MAX_OPENINGS, Map, Material, Object, Pose, Toughness};
+use crate::map::{
+    DoorMake, DoorState, MAX_OBJECTS, MAX_OPENINGS, Map, Material, Object, ObjectKind, Pose,
+    Toughness,
+};
 use crate::tick::Order;
 use crate::timing::TimingPhase;
 
@@ -2869,7 +2872,74 @@ fn write_view(o: &mut Out, v: &View) {
         o.key("chao");
         floor::write(o, f);
     }
+    if !v.objects.is_empty() {
+        o.key("objetos");
+        write_known_objects(o, &v.objects);
+    }
     o.close();
+}
+
+/// Os objetos da vista: `{"tipo","pontos","altura"}`, com `tombado`, `dano` e `lembrado` só quando há.
+fn write_known_objects(o: &mut Out, list: &[KnownObject]) {
+    o.list();
+    for k in list {
+        o.open().key("tipo").word(k.kind.word());
+        o.key("pontos").points(&k.outline);
+        o.key("altura").int(i64::from(k.height));
+        if k.fallen {
+            o.key("tombado").flag(true);
+        }
+        match k.wear {
+            Wear::Whole => {}
+            Wear::Damaged => {
+                o.key("dano").word(DOOR_WEAR[0]);
+            }
+            Wear::Broken => {
+                o.key("dano").word(DOOR_WEAR[1]);
+            }
+        }
+        if k.remembered {
+            o.key("lembrado").flag(true);
+        }
+        o.close();
+    }
+    o.end();
+}
+
+/// Os objetos da vista, na ordem dela, sem repetir e sem passar do teto.
+fn read_known_objects(list: &[Json]) -> Result<Vec<KnownObject>, WireError> {
+    if list.len() > MAX_OBJECTS {
+        return Err(WireError::BadValue("objetos"));
+    }
+    let mut out: Vec<KnownObject> = Vec::new();
+    for v in list {
+        let head = ["tipo", "pontos", "altura"];
+        let g = Fields::of(v, "objeto", &head, &["tombado", "dano", "lembrado"])?;
+        // o que falta é `false`, e escrito daria outro texto para a mesma vista
+        let only_true = |key: &'static str| match g.has(key) {
+            true if !g.flag(key)? => Err(WireError::BadValue(key)),
+            has => Ok(has),
+        };
+        let kind = ObjectKind::ALL.get(g.word("tipo", &ObjectKind::WORDS)?);
+        let known = KnownObject {
+            kind: *kind.ok_or(WireError::BadValue("tipo"))?,
+            outline: g.points("pontos")?,
+            height: g.i32("altura")?,
+            fallen: only_true("tombado")?,
+            wear: match g.has("dano") {
+                false => Wear::Whole,
+                _ if g.word("dano", &DOOR_WEAR)? == 0 => Wear::Damaged,
+                _ => Wear::Broken,
+            },
+            remembered: only_true("lembrado")?,
+        };
+        let after = out.last().is_none_or(|l| l.order() < known.order());
+        if !known.is_valid() || !after {
+            return Err(WireError::BadValue("objetos"));
+        }
+        out.push(known);
+    }
+    Ok(out)
 }
 
 /// A vista em texto canônico (veja o módulo).
@@ -3035,7 +3105,7 @@ fn read_view(v: &Json) -> Result<View, WireError> {
             "portas",
             "marcas",
         ],
-        &["chao"],
+        &["chao", "objetos"],
     )?;
     match f.get("v")? {
         Json::Int(n) if *n == i64::from(VIEW_VERSION) => {}
@@ -3079,6 +3149,16 @@ fn read_view(v: &Json) -> Result<View, WireError> {
             Some(floor::read(f.get("chao")?)?)
         } else {
             None
+        },
+        objects: if f.has("objetos") {
+            let list = read_known_objects(f.list("objetos")?)?;
+            // a lista vazia não se escreve
+            if list.is_empty() {
+                return Err(WireError::BadValue("objetos"));
+            }
+            list
+        } else {
+            Vec::new()
         },
     })
 }
@@ -3124,6 +3204,10 @@ fn write_change(o: &mut Out, c: &Change) {
         Change::Floor(gain) => {
             o.word("chao").key("chao");
             floor::write_gain(o, gain);
+        }
+        Change::Objects(list) => {
+            o.word("objetos").key("objetos");
+            write_known_objects(o, list);
         }
     }
     o.close();
@@ -3189,6 +3273,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
         "marca" => &["peca", "pos", "tick"],
         "portas" => &["portas"],
         "chao" => &["chao"],
+        "objetos" => &["objetos"],
         _ => return Err(WireError::BadValue("op")),
     };
     let f = Fields::of(v, "mudanca", &["op"], keys)?;
@@ -3203,6 +3288,7 @@ fn read_change(v: &Json) -> Result<Change, WireError> {
             pos: f.point("pos")?,
             tick: f.u32("tick")?,
         }),
+        "objetos" => Change::Objects(read_known_objects(f.list("objetos")?)?),
         "chao" => Change::Floor(floor::read_gain(f.get("chao")?)?),
         _ => Change::Doors(read_doors(f.list("portas")?)?),
     })
@@ -4343,6 +4429,7 @@ mod tests {
             doors: Vec::new(),
             marks: Vec::new(),
             floor: None,
+            objects: Vec::new(),
         })
     }
 

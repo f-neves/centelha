@@ -66,6 +66,7 @@ mod players;
 mod pose;
 mod write;
 
+use std::borrow::Cow;
 use std::fmt;
 
 pub use object::{
@@ -354,8 +355,8 @@ pub struct Map {
     openings: Vec<Opening>,
     edges: Vec<Wall>,
     objects: Vec<Object>,
-    /// Os objetos em jogo já viraram muros e escombros ([`Map::with_furniture`]).
-    furnished: bool,
+    /// Com os objetos em jogo já virados em muros e escombros ([`Map::with_furniture`]), quantos muros e regiões eram do arquivo.
+    furnished: Option<(usize, usize)>,
 }
 
 /// Um ponto `[x, y]` dentro do mapa.
@@ -752,7 +753,7 @@ impl Map {
             openings,
             edges,
             objects,
-            furnished: false,
+            furnished: None,
         })
     }
 
@@ -851,14 +852,26 @@ impl Map {
 
     /// Se os objetos já estão no lugar: quem os põe não os põe de novo.
     pub(crate) fn is_furnished(&self) -> bool {
-        self.furnished
+        self.furnished.is_some()
+    }
+
+    /// Este mapa sem os objetos postos por [`Map::with_furniture`].
+    pub(crate) fn bare(&self) -> Cow<'_, Self> {
+        let Some((walls, regions)) = self.furnished else {
+            return Cow::Borrowed(self);
+        };
+        let mut m = self.clone();
+        m.furnished = None;
+        m.walls.truncate(walls);
+        m.hides.truncate(walls);
+        m.regions.truncate(regions);
+        Cow::Owned(m)
     }
 
     /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, e os escombros deles.
     pub(crate) fn with_furniture(&self, sides: Vec<(Wall, bool)>, rubble: Vec<Vec<Point>>) -> Self {
         let mut m = self.clone();
-        m.objects = Vec::new();
-        m.furnished = true;
+        m.furnished = Some((m.walls.len(), m.regions.len()));
         for (wall, hides) in sides {
             m.walls.push(wall);
             m.hides.push(hides);

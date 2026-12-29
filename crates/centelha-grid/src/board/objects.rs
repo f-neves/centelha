@@ -14,8 +14,9 @@ use std::collections::BTreeSet;
 use super::{Board, BoardError, Piece, flag, len_max};
 use crate::clock::ById;
 use crate::codec::{Reader, Writer};
-use crate::door::Hurt;
+use crate::door::{Hurt, Wear};
 use crate::geometry::{Dir, Point};
+use crate::ground::Ground;
 use crate::hash::Canonical;
 use crate::map::{MAX_OBJECTS, MAX_OUTLINE, Map, Object, ObjectKind, Pose, Toughness};
 use crate::path::{Wall, check_path};
@@ -32,6 +33,115 @@ pub struct Kept {
     pub hurt: Option<Hurt>,
     /// O do mapa que o Mestre tirou. O número fica, para não servir a outro.
     pub gone: bool,
+}
+
+/// Um objeto como o grupo o conhece. Sem o número, que diria quantos há, e sem o peso, a Absorção, a Vida e o material.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KnownObject {
+    /// O que ele parece ([`ObjectKind::seen_as`]).
+    pub kind: ObjectKind,
+    /// O contorno, do menor vértice em diante e sempre na mesma volta: a ordem dos pontos não conta o giro nem o rumo da queda.
+    pub outline: Vec<Point>,
+    /// A altura, em cm.
+    pub height: i32,
+    /// Tombado.
+    pub fallen: bool,
+    /// O estrago à vista, nunca quanto.
+    pub wear: Wear,
+    /// O grupo não o vê agora: é como estava da última vez, e pode já não estar.
+    pub remembered: bool,
+}
+
+impl KnownObject {
+    /// O que se vê do objeto `s`.
+    fn of(s: &Standing<'_>) -> Self {
+        let mut outline = s.outline.to_vec();
+        if !turns_left(&outline) {
+            outline.reverse();
+        }
+        let first = outline.iter().enumerate().min_by_key(|&(_, p)| *p);
+        let first = first.map_or(0, |(i, _)| i);
+        outline.rotate_left(first);
+        Self {
+            kind: s.object.kind.seen_as(),
+            outline,
+            height: s.height,
+            fallen: s.fallen.is_some(),
+            wear: match s.hurt {
+                None => Wear::Whole,
+                Some(h) if h.left == 0 => Wear::Broken,
+                Some(_) => Wear::Damaged,
+            },
+            remembered: false,
+        }
+    }
+
+    /// A ordem na vista: só do que o grupo sabe, para o lugar na lista não contar o número.
+    pub(crate) fn order(&self) -> impl Ord + '_ {
+        let wear = match self.wear {
+            Wear::Whole => 0_u8,
+            Wear::Damaged => 1,
+            Wear::Broken => 2,
+        };
+        let signs = (self.kind.byte(), self.height, self.fallen, wear);
+        (&self.outline, signs, self.remembered)
+    }
+
+    /// Se é um objeto possível, escrito do único jeito que a vista o escreve.
+    pub(crate) fn is_valid(&self) -> bool {
+        let object = self.object();
+        object.is_valid()
+            && self.kind == self.kind.seen_as()
+            && turns_left(&self.outline)
+            && self.outline.iter().min() == self.outline.first()
+    }
+
+    fn object(&self) -> Object {
+        Object {
+            kind: self.kind,
+            outline: self.outline.clone(),
+            height: self.height,
+            own_weight: None,
+            own: None,
+        }
+    }
+
+    /// Os bytes no hash da vista: o tipo, os sinais (1 tombado, 2 danificado, 4 quebrado, 8 lembrado), a altura e os pontos.
+    pub(super) fn write(&self, c: &mut Canonical) {
+        let wear = match self.wear {
+            Wear::Whole => 0,
+            Wear::Damaged => 2,
+            Wear::Broken => 4,
+        };
+        c.u8(self.kind.byte());
+        c.u8(u8::from(self.fallen) + wear + 8 * u8::from(self.remembered));
+        c.i32(self.height);
+        c.u32(u32::try_from(self.outline.len()).unwrap_or(u32::MAX));
+        for p in &self.outline {
+            c.i32(p.x()).i32(p.y());
+        }
+    }
+}
+
+/// A volta do contorno convexo é a do x para o y.
+fn turns_left(outline: &[Point]) -> bool {
+    let sides = outline.iter().zip(outline.iter().cycle().skip(1));
+    let twice = sides
+        .map(|(a, b)| i64::from(a.x()) * i64::from(b.y()) - i64::from(b.x()) * i64::from(a.y()));
+    twice.sum::<i64>() > 0
+}
+
+/// Se dois contornos convexos ocupam o mesmo lugar: nenhum lado de um deles separa os dois. Só encostados, não.
+fn overlaps(a: &[Point], b: &[Point]) -> bool {
+    let splits = |of: &[Point], other: &[Point]| {
+        let mut sides = of.iter().zip(of.iter().cycle().skip(1));
+        sides.any(|(p, q)| {
+            let (dx, dy) = (i64::from(q.x() - p.x()), i64::from(q.y() - p.y()));
+            let far = |r: &Point| dx * i64::from(r.y() - p.y()) - dy * i64::from(r.x() - p.x());
+            other.iter().all(|r| far(r) <= 0)
+        })
+    };
+    !splits(a, b) && !splits(b, a)
 }
 
 /// Por que o objeto recusou o gesto.
@@ -136,27 +246,88 @@ impl Standing<'_> {
     }
 }
 
-/// Os pontos em que se procura o objeto ([`Objects::seen`]): os vértices e os meios dos lados, 2 cm para fora, e o centro, que é
-/// o de dentro.
+/// Os olhos do grupo, para procurar objetos.
+struct Eyes<'a> {
+    ground: Ground,
+    sight: &'a Sight,
+    /// Onde está cada olho e a altura absoluta dele.
+    from: Vec<(Point, i32)>,
+}
+
+impl<'a> Eyes<'a> {
+    fn new(map: &Map, sight: &'a Sight, eyes: &[Viewer]) -> Self {
+        let ground = map.ground();
+        let height = |v: &Viewer| {
+            let foot = v.foot.max(ground.surface_ceil(v.pos));
+            foot.saturating_add(v.height)
+        };
+        let from = eyes.iter().map(|v| (v.pos, height(v))).collect();
+        Self {
+            ground,
+            sight,
+            from,
+        }
+    }
+
+    /// Se algum olho vê um objeto com esse contorno.
+    fn see(&self, outline: &[Point], height: i32, broken: bool) -> bool {
+        let points = around(outline);
+        let mut eyes = self.from.iter();
+        eyes.any(|&eye| self.one_sees(eye, &points, (outline, height, broken), &[]))
+    }
+
+    /// Se um raio livre, que nenhum dos objetos `front` tapa, vai do olho a um dos pontos `points` em volta do contorno
+    /// ([`around`]): no pé, a meia altura e 1 cm acima do topo; no centro, só acima do topo.
+    fn one_sees(
+        &self,
+        (eye, z): (Point, i32),
+        points: &[(Point, bool)],
+        (outline, height, broken): (&[Point], i32, bool),
+        front: &[Sight],
+    ) -> bool {
+        let ground = &self.ground;
+        let floor = crate::map::center(outline).map_or(0, |c| ground.surface_ceil(c));
+        let top = floor + if broken { 0 } else { height };
+        points.iter().any(|&(at, inner)| {
+            let foot = ground.surface_ceil(at);
+            let low = [foot, foot.midpoint(top).max(foot), top.max(foot) + 1];
+            let heights = if inner { &low[2..] } else { &low[..] };
+            heights.iter().any(|&h| {
+                self.sight.clear_with_height(Some(ground), eye, z, at, h)
+                    && front
+                        .iter()
+                        .all(|f| f.clear_with_height(None, eye, z, at, h))
+            })
+        })
+    }
+}
+
+/// De quanto em quanto se procura o objeto ao longo de um lado, em cm.
+const LOOK_STEP: i32 = 50;
+
+/// Os pontos em que se procura o objeto ([`Eyes::one_sees`]): os vértices e, ao longo de cada lado, um a cada [`LOOK_STEP`] no
+/// máximo, 2 cm para fora, para o lado dele mesmo não tapar; e o centro, que é o de dentro.
 fn around(outline: &[Point]) -> Vec<(Point, bool)> {
     let Some(c) = crate::map::center(outline) else {
         return Vec::new();
     };
     let away = |v: i32, c: i32| v + 2 * (v - c).signum();
-    let out = |x: i32, y: i32| Point::new(away(x, c.x()), away(y, c.y())).ok();
-    let next = outline.iter().cycle().skip(1);
-    let sides = outline.iter().zip(next);
-    sides
-        .flat_map(|(a, b)| {
-            [
-                out(a.x(), a.y()),
-                out(a.x().midpoint(b.x()), a.y().midpoint(b.y())),
-            ]
-        })
-        .flatten()
-        .map(|p| (p, false))
-        .chain([(c, true)])
-        .collect()
+    let mut out = Vec::new();
+    for (a, b) in outline.iter().zip(outline.iter().cycle().skip(1)) {
+        let (dx, dy) = (b.x() - a.x(), b.y() - a.y());
+        // pelo menos o meio de cada lado
+        let steps = (dx.abs().max(dy.abs()) / LOOK_STEP + 1).max(2);
+        for i in 0..steps {
+            let (x, y) = (a.x() + dx * i / steps, a.y() + dy * i / steps);
+            out.extend(
+                Point::new(away(x, c.x()), away(y, c.y()))
+                    .ok()
+                    .map(|p| (p, false)),
+            );
+        }
+    }
+    out.push((c, true));
+    out
 }
 
 /// O menor tamanho de um objeto no arquivo: o número e os sinais, um byte cada.
@@ -538,43 +709,118 @@ impl Objects {
         Cow::Owned(onto.with_furniture(walls, rubble))
     }
 
-    /// Os que algum dos olhos `eyes` vê, com a visão `sight`, que já traz os objetos.
+    /// Os que algum dos olhos `eyes` vê. A visão `sight` é a do mapa sem objeto nenhum.
     ///
-    /// O objeto está à vista se um raio livre chega a algum ponto em volta dele: cada vértice e o meio de cada lado, 2 cm para
-    /// fora do contorno, para o lado dele mesmo não tapar, no pé, a meia altura e 1 cm acima do topo; e o centro, acima do topo.
+    /// Para cada olho, do mais perto ao mais longe, um objeto só fica atrás dos que esse olho já viu. Assim **o que o grupo não vê
+    /// não muda o que ele vê**: tirar do mapa um objeto que não está na lista dá a mesma lista. E quem monta a vista só põe os da
+    /// lista no caminho dos raios ([`super::view::visible`]): o que tapa alguma coisa é sempre um objeto que o grupo vê.
     pub(super) fn seen(&self, map: &Map, sight: &Sight, eyes: &[Viewer]) -> BTreeSet<u32> {
+        let mut out = BTreeSet::new();
         if eyes.is_empty() || (map.objects().is_empty() && self.is_empty()) {
-            return BTreeSet::new();
+            return out;
         }
-        let ground = map.ground();
-        let from: Vec<(Point, i32)> = eyes
-            .iter()
-            .map(|v| {
-                (
-                    v.pos,
-                    v.foot
-                        .max(ground.surface_ceil(v.pos))
-                        .saturating_add(v.height),
-                )
+        let eyes = Eyes::new(map, sight, eyes);
+        let all: Vec<(Standing<'_>, Vec<(Point, bool)>)> = self
+            .standing(map)
+            .map(|s| {
+                let points = around(s.outline);
+                (s, points)
             })
             .collect();
-        self.standing(map)
-            .filter(|s| {
-                let floor = crate::map::center(s.outline).map_or(0, |c| ground.surface_ceil(c));
-                let top = floor + if s.is_broken() { 0 } else { s.height };
-                around(s.outline).into_iter().any(|(at, inner)| {
-                    let foot = ground.surface_ceil(at);
-                    let low = [foot, foot.midpoint(top).max(foot), top.max(foot) + 1];
-                    let heights = if inner { &low[2..] } else { &low[..] };
-                    from.iter().any(|&(eye, z)| {
-                        let clear =
-                            |&h: &i32| sight.clear_with_height(Some(&ground), eye, z, at, h);
-                        heights.iter().any(clear)
-                    })
-                })
-            })
-            .map(|s| s.id)
-            .collect()
+        for &eye in &eyes.from {
+            let far = |p: Point| {
+                let (dx, dy) = (i64::from(p.x() - eye.0.x()), i64::from(p.y() - eye.0.y()));
+                dx * dx + dy * dy
+            };
+            let near = |points: &[(Point, bool)]| points.iter().map(|p| far(p.0)).min();
+            let mut order: Vec<_> = all.iter().map(|x| (near(&x.1), x)).collect();
+            // o empate se resolve pela forma, e não pelo número
+            order.sort_by(|(m, (a, _)), (n, (b, _))| {
+                (m, a.outline, a.height).cmp(&(n, b.outline, b.height))
+            });
+            let mut front: Vec<Sight> = Vec::new();
+            for (_, (s, points)) in order {
+                if !eyes.one_sees(eye, points, (s.outline, s.height, s.is_broken()), &front) {
+                    continue;
+                }
+                out.insert(s.id);
+                if s.hides() {
+                    front.push(Sight::new(&crate::map::sides(
+                        s.outline,
+                        s.height,
+                        &eyes.ground,
+                    )));
+                }
+            }
+        }
+        out
+    }
+
+    /// Os objetos como o grupo os conhece agora: os que ele vê, e os de `before`, a vista anterior, que ele não vê e podem ainda
+    /// estar onde estavam. O lembrado sai quando o grupo vê o lugar dele, ou outro objeto no lugar.
+    ///
+    /// `ids` são os que ele vê ([`Objects::seen`]), e `sight`, a visão com eles no lugar. Nada do que não se vê entra na conta: nem o lembrado que mudou longe da vista, nem o que nunca se viu.
+    pub(super) fn known(
+        &self,
+        map: &Map,
+        (sight, eyes, ids): (&Sight, &[Viewer], &BTreeSet<u32>),
+        before: &[KnownObject],
+    ) -> Vec<KnownObject> {
+        if before.is_empty() && map.objects().is_empty() && self.is_empty() {
+            return Vec::new();
+        }
+        let seen = self.standing(map).filter(|s| ids.contains(&s.id));
+        let mut out: Vec<KnownObject> = seen.map(|s| KnownObject::of(&s)).collect();
+        out.sort_by(|a, b| a.order().cmp(&b.order()));
+        out.dedup();
+        let eyes = Eyes::new(map, sight, eyes);
+        let kept = before.iter().filter(|k| {
+            !eyes.see(&k.outline, k.height, k.wear == Wear::Broken)
+                && !out.iter().any(|o| overlaps(&o.outline, &k.outline))
+        });
+        let mut kept: Vec<KnownObject> = kept.cloned().collect();
+        for k in &mut kept {
+            k.remembered = true;
+        }
+        kept.sort_by(|a, b| a.order().cmp(&b.order()));
+        kept.dedup();
+        // os vistos cabem sempre; dos lembrados, os que couberem
+        kept.truncate(MAX_OBJECTS.saturating_sub(out.len()));
+        out.append(&mut kept);
+        out.sort_by(|a, b| a.order().cmp(&b.order()));
+        out
+    }
+
+    /// Os objetos da vista num tabuleiro sobre o mapa dos jogadores, que não tem nenhum: o número de cada um é o lugar dele na
+    /// lista `known`.
+    pub(super) fn from_known(players: &Map, known: &[KnownObject]) -> Self {
+        let mut out = Self::default();
+        for (id, k) in (0_u32..).zip(known) {
+            let object = k.object();
+            // o rumo da queda não vem, e só diz que está tombado
+            let fallen = Dir::new(1, 0).ok().filter(|_| k.fallen);
+            let pose = fallen.zip(object.center()).map(|(d, center)| Pose {
+                center,
+                turn: d,
+                fallen: Some(d),
+                outline: k.outline.clone(),
+                height: k.height,
+            });
+            let hurt = match k.wear {
+                Wear::Whole => None,
+                Wear::Damaged => Some(Hurt { left: 1, max: 2 }),
+                Wear::Broken => Some(Hurt { left: 0, max: 2 }),
+            };
+            let kept = Kept {
+                added: Some(object),
+                pose,
+                hurt,
+                gone: false,
+            };
+            // o que não serve ao mapa fica de fora: a prévia só erra por ele
+            let _ = out.keep(players, id, kept);
+        }
+        out
     }
 
     /// Os lados dos que barram agora e que `only` aceita, com o número de cada um.

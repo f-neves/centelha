@@ -13,6 +13,8 @@
 //!   fechada, a prévia corta a rota no contato com ela, mesmo que no servidor esteja aberta e a rota passe; se o mapa
 //!   a traz aberta e no servidor está fechada, a prévia passa e o servidor corta (o muro do `esbarrou` da prévia
 //!   vem no número do mapa dos jogadores);
+//! - o objeto que o grupo não vê não está na vista, e a rota que o servidor corta nele passa na prévia; o lembrado, que pode
+//!   já não estar lá, corta a rota na prévia, com o lugar dele na lista da vista no `esbarrou`, e tapa a visão dela;
 //! - a vista só diz que a porta está trancada quando o grupo já sabe, e pode ser notícia velha: a prévia a abre sempre, e
 //!   quem diz se ela cedeu é o servidor. Pela mesma razão, trancar ou destrancar a que parece já estar assim passa na
 //!   prévia, sem nenhum evento;
@@ -34,6 +36,7 @@
 use std::collections::BTreeSet;
 
 use super::intent::validate_with;
+use super::objects::Objects;
 use super::view::{Audience, Seen, View, seen_now, sees_floor};
 use super::window::{Landing, landing_point};
 use super::{Board, EventKind, Intent, Owner, Piece, Refusal, Role, Stretch};
@@ -89,6 +92,7 @@ pub fn board_of(view: &View, players: &Map) -> Board {
         // o aliado à vista é olho do grupo; `mostra_intencoes` é ter os campos do dono
         b.allies.insert(q.piece, q.own.is_some());
     }
+    b.objects = Objects::from_known(players, &view.objects);
     for d in &view.doors {
         b.doors.set(players, d.wall, d.state, false);
         b.doors.as_known(players, d.wall, (d.wear, d.locked, d.key));
@@ -107,8 +111,12 @@ pub fn preview(
     let board = board_of(view, players);
     let pieces: BTreeSet<u32> = view.pieces.iter().map(|q| q.piece).collect();
     let group = || Seen {
-        // o tabuleiro da vista ainda não tem objeto
-        objects: BTreeSet::new(),
+        // os lembrados não recusam a rota: cortam-na, porque podem já não estar lá
+        objects: (0_u32..)
+            .zip(&view.objects)
+            .filter(|(_, k)| !k.remembered)
+            .map(|(id, _)| id)
+            .collect(),
         pieces: pieces.clone(),
         doors: seen_now(&board, players, Audience::Players).doors,
     };

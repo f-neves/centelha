@@ -2730,6 +2730,7 @@ fn the_lost_target_goes_to_the_mark() {
             views.push(View {
                 marks: Vec::new(),
                 floor: None,
+                objects: Vec::new(),
                 ..after
             });
         }
