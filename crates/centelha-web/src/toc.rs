@@ -438,28 +438,21 @@ mod browser {
             }
             // janela baixa: saem primeiro os riscos dos trechos mais curtos
             let mut over = self.list.scroll_height() - self.list.client_height();
-            if over > 0 {
-                let mut shown: Vec<(i32, usize)> = (0..self.rows.len())
-                    .filter(|&i| self.rows[i].lines.offset_height() > 0)
-                    .map(|i| (total(&self.runs(i)), i))
-                    .collect();
-                shown.sort_unstable();
-                for (_, i) in shown {
-                    if over > 0 {
-                        let _ = self.rows[i].lines.class_list().add_1("fora");
-                        over -= LEAST;
-                    }
-                }
+            // mede tudo antes de escrever: medir e escrever em cada título
+            // refaria o layout da página uma vez por título
+            let mut room = self.room();
+            while over > 0 {
+                let shortest = (0..room.len())
+                    .filter(|&i| room[i] > 0)
+                    .min_by_key(|&i| total(&self.runs(i)));
+                let Some(i) = shortest else { break };
+                let _ = self.rows[i].lines.class_list().add_1("fora");
+                room[i] = 0;
+                over -= LEAST;
             }
             px(&self.rail, "top", f64::from(self.list.offset_top()));
             px(&self.rail, "height", f64::from(self.list.client_height()));
-            // mede tudo antes de escrever: medir e escrever em cada título
-            // refaria o layout da página uma vez por título
-            let room: Vec<i32> = self
-                .rows
-                .iter()
-                .map(|row| row.lines.offset_height() / PITCH)
-                .collect();
+            room = self.room();
             for (i, row) in self.rows.iter().enumerate() {
                 let rows = room[i];
                 let near = row.link.class_list().contains("perto");
@@ -468,6 +461,15 @@ mod browser {
                     row.lines.set_inner_html(&draw(&self.runs(i), rows));
                 }
             }
+        }
+
+        /// Quantas linhas cabem nos riscos de cada título.
+        fn room(&self) -> Vec<i32> {
+            let mut room = Vec::new();
+            for row in &self.rows {
+                room.push(row.lines.offset_height() / PITCH);
+            }
+            room
         }
 
         /// Os trechos que os riscos do título `i` mostram: os dele e, no
