@@ -2323,14 +2323,14 @@ async function checkSheetDots(page, read) {
   // A queda e o cortejo: o dado do Aterrissar, as sete alturas, e os dias que acompanham a Raça.
   const actions = await page.eval("[document.querySelector('#queda-corpo .dv')?.textContent ?? '', document.querySelectorAll('#queda-corpo tbody tr').length, document.querySelector('#queda-corpo tbody tr:nth-child(3)')?.cells[1].textContent ?? '', document.querySelector('#queda-corpo p')?.textContent.includes('A Centelha tira 12 do dano.')]");
   if (!/^\d+d6( [+−] \d+)?$/.test(actions[0]) || actions[1] !== 7 || actions[2] !== '10' || actions[3] !== true) problems.push(`ficha, a queda: ${JSON.stringify(actions)}`);
-  // As peças do ofício: sem ofício o bloco não aparece; com Ofícios Gerais 4 vem o que ele cobre, e a escolha refaz a conta.
+  // As peças do ofício: sem ofício o bloco não aparece; com Ofícios Gerais 4 vem o que ele alcança, e a escolha refaz a conta.
   const general = (d) => page.eval(`document.querySelector('.dots[data-kind="skill"][data-key="oficios-gerais"] .dot[data-d="${d}"]').click()`);
   const crafts = () => page.eval("[document.getElementById('oficio').hidden, document.querySelectorAll('#oficio-corpo tbody tr').length, document.querySelectorAll('#oficio-fora li').length, document.querySelector('#oficio-corpo tbody tr')?.cells[1].textContent ?? '']");
   const none = await crafts();
   if (none[0] !== true || none[1] + none[2] !== 0) problems.push(`ficha, as peças sem ofício: ${JSON.stringify(none)}`);
   await general(4);
   const some = await crafts();
-  if (some[0] !== false || some[1] === 0 || some[1] + some[2] !== 32 || some[3] !== '1') problems.push(`ficha, as peças de Ofícios Gerais 4: ${JSON.stringify(some)}`);
+  if (some[0] !== false || some[1] === 0 || some[1] + some[2] !== 32 || some[3] !== '1 (Gerais)') problems.push(`ficha, as peças de Ofícios Gerais 4: ${JSON.stringify(some)}`);
   await page.eval("(() => { const g = document.getElementById('oficio-grau'); g.value = '3'; g.dispatchEvent(new Event('input', { bubbles: true })); })()");
   const finest = await crafts();
   if (finest[1] >= some[1] || finest[1] + finest[2] !== 32) problems.push(`ficha, as peças em Excelente: ${JSON.stringify(finest)}`);

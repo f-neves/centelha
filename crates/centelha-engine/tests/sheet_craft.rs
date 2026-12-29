@@ -13,10 +13,10 @@ mod common;
 use std::collections::BTreeMap;
 
 use centelha_data::craft::{
-    CraftCircumstance, CraftData, CraftInterval, CraftPiece, GENERAL_CRAFTS, load_craft,
+    CraftCircumstance, CraftData, CraftInterval, CraftPiece, GENERAL_FACTOR, load_craft,
 };
 use centelha_engine::sheet::{
-    Catalog, CraftChoice, CraftReach, CraftRow, SheetTables, craft_rows, craft_time,
+    Catalog, CraftChoice, CraftReach, CraftRow, CraftWay, SheetTables, craft_rows, craft_time,
 };
 use common::repo;
 use serde_json::{Value, json};
@@ -71,15 +71,12 @@ fn table(text: &str, start: &str) -> Vec<Vec<String>> {
 
 fn craft_names() -> BTreeMap<String, String> {
     let list: Vec<Value> = serde_json::from_str(&read("habilidades-secundarias.json")).unwrap();
-    let mut names: BTreeMap<String, String> = list
-        .iter()
+    list.iter()
         .map(|x| {
             let text = |k: &str| x[k].as_str().unwrap().to_owned();
             (text("id"), text("nome"))
         })
-        .collect();
-    names.insert("oficios-gerais".into(), "Gerais".into());
-    names
+        .collect()
 }
 
 /// Uma ficha com a Destreza e as Habilidades dadas.
@@ -143,7 +140,7 @@ fn the_pieces_are_the_ones_of_the_chapter_cell_by_cell() {
     for (scale, section) in d.scales.iter().zip(sections) {
         // o oficial da coluna: soma 6 e Habilidade 3 no ofício da linha
         let journeyman = |p: &CraftPiece| {
-            let id = p.crafts.iter().find(|c| *c != GENERAL_CRAFTS).unwrap();
+            let id = p.crafts.first().unwrap();
             let sheet = maker(3, 0, &json!({ id.clone(): 3 }));
             find(&sheet, CraftChoice::default(), &p.name)
         };
@@ -154,10 +151,16 @@ fn the_pieces_are_the_ones_of_the_chapter_cell_by_cell() {
                 let crafts: Vec<&str> = p.crafts.iter().map(|id| names[id].as_str()).collect();
                 let mut cells = vec![p.name.clone(), crafts.join(", ")];
                 cells.extend(
-                    [p.requirement, p.difficulty, p.setup, p.unit]
-                        .iter()
-                        .chain(p.minimum.as_ref())
-                        .map(f64::to_string),
+                    [
+                        p.requirement,
+                        p.craft_requirement(),
+                        p.difficulty,
+                        p.setup,
+                        p.unit,
+                    ]
+                    .iter()
+                    .chain(p.minimum.as_ref())
+                    .map(f64::to_string),
                 );
                 if scale.interval != CraftInterval::Season {
                     cells.push(journeyman_cell(&journeyman(p)));
@@ -225,8 +228,14 @@ fn the_grades_and_the_circumstances_are_the_ones_of_the_chapter() {
     let pt = |n: f64| n.to_string().replace('.', ",");
     for phrase in [
         format!(
-            "| Requisito **+{}**, no máximo {}: cada ponto acima vira **+{}** na Dificuldade | Requisito **−{}**, nunca abaixo de 1 |",
-            up.requirement, up.requirement_cap, up.difficulty_per_excess, down.requirement
+            "| Requisito **+{}** no ofício, no máximo {}: cada ponto acima vira **+{}** na Dificuldade. Em Ofícios Gerais, **+{}**, no máximo {} | Requisito **−{}** no ofício e **−{}** em Ofícios Gerais, nunca abaixo de 1 |",
+            up.requirement,
+            up.requirement_cap,
+            up.difficulty_per_excess,
+            up.requirement * GENERAL_FACTOR,
+            up.requirement_cap * GENERAL_FACTOR,
+            down.requirement,
+            down.requirement * GENERAL_FACTOR
         ),
         format!(
             "| Dificuldade **+{}** | Dificuldade **−{}**, nunca abaixo de 1 |",
@@ -239,11 +248,10 @@ fn the_grades_and_the_circumstances_are_the_ones_of_the_chapter() {
         ),
         "Intervalo sobe um degrau **a cada dois graus**".to_owned(),
         format!(
-            "Sem o ofício específico, a Dificuldade sobe <b>+{}</b>",
-            d.untrained
+            "Quem trabalha com Ofícios Gerais soma <b>+{}</b> à Dificuldade, sempre",
+            d.general_difficulty
         ),
-        "Ofícios Gerais vale <b>metade</b>, arredondada para cima, ao conferir o Requisito"
-            .to_owned(),
+        "o ofício específico pede a <b>metade</b>, arredondada para baixo, no mínimo 1".to_owned(),
     ] {
         assert!(text.contains(&phrase), "o capítulo não diz: {phrase}");
     }
@@ -278,7 +286,7 @@ fn the_sword_goes_through_the_grades_as_in_the_chapter() {
         };
         assert_eq!(
             vec![
-                r.requirement.to_string(),
+                r.craft_requirement.to_string(),
                 r.difficulty.to_string(),
                 r.work.to_string(),
                 interval.to_owned()
@@ -308,7 +316,7 @@ fn the_sword_goes_through_the_grades_as_in_the_chapter() {
             ..CraftChoice::default()
         },
     );
-    assert_eq!(short.reach, CraftReach::Requirement { level: 5.0 });
+    assert_eq!(short.reach, CraftReach::Requirement);
 }
 
 #[test]
@@ -339,41 +347,106 @@ fn the_batch_pays_the_setup_once() {
     }
 }
 
+/// A tabela aprovada, peça a peça: o Requisito de Ofícios Gerais e o do ofício, que é a metade para baixo.
 #[test]
-fn without_the_craft_general_crafts_works_inside_and_outside_its_ground() {
-    // o faz-tudo excepcional: Ofícios Gerais 6 (metade 3, o Requisito da espada) e soma 10
-    let handyman = maker(4, 6, &json!({}));
-    let r = sword(&handyman, CraftChoice::default());
-    assert_eq!((r.difficulty, intervals(&r)), (11.0, 5.5));
+fn the_craft_asks_half_of_what_general_crafts_does() {
+    let approved = [
+        (1, 1, vec!["Prego", "Refeição"]),
+        (2, 1, vec!["Ferradura", "Flecha rústica", "Porta"]),
+        (3, 1, vec!["Escudo", "Sapato", "Gibão"]),
+        (
+            4,
+            2,
+            vec!["Faca", "Flecha de guerra", "Emplastro", "Casa de madeira"],
+        ),
+        (5, 2, vec!["Cadeado", "Sela", "Cota de malha", "Brigandina"]),
+        (
+            6,
+            3,
+            vec![
+                "Espada",
+                "Móvel",
+                "Carroça",
+                "Página",
+                "Barco",
+                "Forja",
+                "Casa de pedra",
+            ],
+        ),
+        (7, 3, vec!["Arco longo", "Lamelar", "Moinho"]),
+        (8, 4, vec!["Chave", "Anel"]),
+        (9, 4, vec!["Placa de munição", "Muralha"]),
+        (10, 5, vec!["Fechadura"]),
+        (11, 5, vec!["Placa completa", "Navio"]),
+    ];
+    let d = data();
+    let pieces: Vec<&CraftPiece> = d.scales.iter().flat_map(|s| &s.pieces).collect();
+    let mut seen = 0;
+    for (general, craft, names) in approved {
+        for name in names {
+            let p = pieces.iter().find(|p| p.name.starts_with(name)).unwrap();
+            assert_eq!(p.requirement, f64::from(general), "{name}");
+            assert_eq!(p.craft_requirement(), f64::from(craft), "{name}");
+            seen += 1;
+        }
+    }
+    assert_eq!(seen, pieces.len());
+}
 
-    // dentro do território: o nível inteiro no Requisito, e sem +4
-    let house = "Casa de madeira, celeiro";
-    let inside = find(&maker(4, 4, &json!({})), CraftChoice::default(), house);
-    assert_eq!((inside.requirement, inside.difficulty), (2.0, 4.0));
-    assert!(matches!(inside.reach, CraftReach::Done { .. }));
-    // um nível abaixo, a mesma casa já é de carpinteiro: +4, e metade de 3 conta 2
-    let outside = find(&maker(4, 3, &json!({})), CraftChoice::default(), house);
-    assert_eq!(outside.difficulty, 8.0);
-    assert!(matches!(outside.reach, CraftReach::Done { .. }));
-    // metade de 5 conta 3, o Requisito da espada; metade de 4 é 2, e não chega
-    let five = sword(&maker(4, 5, &json!({})), CraftChoice::default());
-    assert!(!matches!(five.reach, CraftReach::Requirement { .. }));
-    let four = sword(&maker(4, 4, &json!({})), CraftChoice::default());
-    assert_eq!(four.reach, CraftReach::Requirement { level: 2.0 });
+#[test]
+fn general_crafts_asks_twice_and_adds_two() {
+    // o faz-tudo do capítulo: Ofícios Gerais 6 e soma 10, três dias e meio
+    let r = sword(&maker(4, 6, &json!({})), CraftChoice::default());
+    assert_eq!((r.way, r.difficulty), (CraftWay::General, 9.0));
+    assert_eq!(craft_time(intervals(&r), r.interval), Some(3.5));
+    // um nível abaixo não abre a espada, com qualquer oficina
+    let five = sword(
+        &maker(6, 5, &json!({})),
+        CraftChoice {
+            circumstance: -8.0,
+            ..CraftChoice::default()
+        },
+    );
+    assert_eq!(five.reach, CraftReach::Requirement);
+    // o +2 vale sempre, também na peça fácil
+    let nail = find(
+        &maker(4, 6, &json!({})),
+        CraftChoice::default(),
+        "Prego, gancho, dobradiça",
+    );
+    assert_eq!(nail.difficulty, 6.0);
+    // acima de 6, só o ofício
+    let bow = "Arco longo, besta (madeira já curada)";
+    let by_general = find(&maker(6, 6, &json!({})), CraftChoice::default(), bow);
+    assert_eq!(by_general.reach, CraftReach::Requirement);
+    let carpenter = maker(3, 0, &json!({ "carpintaria": 3 }));
+    let by_craft = find(&carpenter, CraftChoice::default(), bow);
+    assert_eq!((by_craft.way, by_craft.difficulty), (CraftWay::Craft, 7.0));
+}
 
-    // o território se mede com o grau e sem a oficina: a espada Tosca tem Dificuldade 4
-    let four = maker(4, 4, &json!({}));
-    let rough = CraftChoice {
-        grade: -1,
-        ..CraftChoice::default()
+#[test]
+fn each_grade_moves_general_crafts_by_two() {
+    let plate = "Placa completa sob medida";
+    let asked = |name: &str, grade: i32| {
+        let r = find(
+            &maker(3, 3, &json!({})),
+            CraftChoice {
+                grade,
+                ..CraftChoice::default()
+            },
+            name,
+        );
+        (r.craft_requirement, r.general_requirement, r.difficulty)
     };
-    assert_eq!(sword(&four, rough).difficulty, 4.0);
-    let workshop = CraftChoice {
-        circumstance: -4.0,
-        ..CraftChoice::default()
-    };
-    // 7 − 4 daria 3, mas a Dificuldade da peça é 7: fora do território
-    assert_eq!(sword(&four, workshop).difficulty, 7.0);
+    // a Dificuldade já tem o +2 de Ofícios Gerais
+    assert_eq!(asked(SWORD, 0), (3.0, 6.0, 9.0));
+    assert_eq!(asked(SWORD, 1), (4.0, 8.0, 12.0));
+    assert_eq!(asked(SWORD, 3), (6.0, 12.0, 18.0));
+    assert_eq!(asked(SWORD, -1), (2.0, 4.0, 6.0));
+    assert_eq!(asked(SWORD, -2), (1.0, 2.0, 3.0));
+    // o teto do ofício é 6, com +3 por ponto que passa; o de Ofícios Gerais, 12, sem outro acréscimo
+    assert_eq!(asked(plate, 1), (6.0, 12.0, 16.0));
+    assert_eq!(asked(plate, 2), (6.0, 12.0, 22.0));
 }
 
 #[test]
@@ -384,13 +457,19 @@ fn the_craft_and_general_crafts_together() {
         CraftChoice::default(),
     );
     assert_eq!((r.average, r.difficulty), (15.0, 7.0));
-    // Ferreiro 1 e Ofícios Gerais 6: o Requisito vai pela metade de 6, e quem tem o ofício não leva o +4
+    // Ferreiro 1 e Ofícios Gerais 6: só Ofícios Gerais cumpre o Requisito, e a espada sai com o +2
     let r = sword(
         &maker(3, 6, &json!({ "ferreiro": 1 })),
         CraftChoice::default(),
     );
-    assert_eq!(r.difficulty, 7.0);
+    assert_eq!((r.way, r.difficulty), (CraftWay::General, 9.0));
     assert!(matches!(r.reach, CraftReach::Done { .. }));
+    // as duas cumprem: vale a do ofício
+    let r = sword(
+        &maker(3, 6, &json!({ "ferreiro": 3 })),
+        CraftChoice::default(),
+    );
+    assert_eq!((r.way, r.difficulty), (CraftWay::Craft, 7.0));
 }
 
 #[test]
