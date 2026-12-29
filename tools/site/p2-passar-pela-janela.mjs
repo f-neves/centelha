@@ -15,7 +15,7 @@ const GO = 'Passar assim mesmo';
  * "queda" (com o aviso `warning`) ou "alta". `name`: o nome das imagens.
  */
 export async function checkWindow({ page, kit, me, wall, sent, how, warning, name, problem }) {
-  const { tap, escape, seek, settle, frame } = kit;
+  const { tap, clickAt, quick, escape, seek, settle, frame } = kit;
   if (!(await kit.choose(page, me))) return '';
   const at = await seek(page, `muro(${wall})`, (s) => s.muro === wall);
   if (!at) { problem('o ponteiro não achou a janela'); return ''; }
@@ -69,8 +69,8 @@ export async function checkWindow({ page, kit, me, wall, sent, how, warning, nam
   await escape(page);
   // o segundo toque rápido, no lugar da linha de antes
   const line = await open();
-  await tap(page, line);
-  await tap(page, line);
+  if (!line) return '';
+  await quick(page, 'o segundo toque rápido', { on: 'click', late: true }, clickAt(page, line), clickAt(page, line, 2));
   if (!(await readMenu(page))) problem('o segundo toque rápido fechou a pergunta');
   await still('o segundo toque rápido');
   await shot('pergunta');

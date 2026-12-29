@@ -13,7 +13,7 @@ const near = (p, [x, y], far = 14) => !!p && Math.hypot(p[0] - x, p[1] - y) <= f
  * escolhida, e volta quando a tela a recebeu. `told()`: a última fala. `kind`: o tipo da jogada (`mover` ou `ordem`).
  */
 export async function checkTrace({ page, kit, pre, piece, stops, other, wall, card, sent, disturb, told, kind, problem }) {
-  const { ev, state, frame, hover, tap, mouse, escape, away, box, point, steady } = kit;
+  const { ev, state, frame, hover, tap, clickAt, quick, mouse, escape, away, box, point, steady } = kit;
   const id = (name) => `document.getElementById(${q(`${pre}-${name}`)})`;
   const button = (name) => ev(page, `(() => { const e = ${id(name)}, r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, hand: document.elementFromPoint(x, y) === e, on: e.getAttribute('aria-pressed'), off: e.getAttribute('aria-disabled') }; })()`);
   const push = async (name) => { const b = await button(name); if (!b.hand) problem(`o botão ${name} não está à mão`); await tap(page, b); return button(name); };
@@ -120,17 +120,7 @@ export async function checkTrace({ page, kit, pre, piece, stops, other, wall, ca
   if (!(await hover(page, third)).previa?.texto.startsWith('Clique para tirar o ponto 3')) problem(`sobre o ponto 3: ${q((await state(page)).previa)}`);
   await tap(page, await at(moved[0]));
   await same(moved.slice(1), 'tirar o primeiro');
-  // o segundo clique 120 ms depois do primeiro, com a página travada por 600 ms entre os dois: o ponto fica. As horas vão no
-  // próprio pedido, e a máquina lenta não as muda
-  const quick = async (why, type, first, second) => {
-    await ev(page, `(() => { const seen = window.__p2duplo = []; const on = (e) => { const now = performance.now(); seen.push([e.timeStamp, now]); if (seen.length === 1) while (performance.now() < now + 600); }; window.addEventListener(${q(type)}, on, { once: true }); window.addEventListener(${q(second === enter ? 'keydown' : 'pointerup')}, (e) => { if (seen.length === 1 && e.timeStamp > seen[0][0]) on(e); }); })()`);
-    const start = Date.now() / 1000;
-    await Promise.all([...first(start), ...second(start + 0.12)]);
-    await frame(page);
-    const [one, two] = await ev(page, 'window.__p2duplo');
-    if (!two || Math.abs(two[0] - one[0] - 120) > 30 || two[1] - one[1] < 600) problem(`${why}: a prova não vale, as horas foram ${q([one, two])}`);
-  };
-  const clicks = (spot, clickCount) => (timestamp) => ['mousePressed', 'mouseReleased'].map((type) => page.send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount, timestamp }));
+  // o segundo clique 120 ms depois do primeiro, com a página travada entre os dois: o ponto fica
   const enter = (timestamp) => ['keyDown', 'keyUp'].map((type) => page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, timestamp }));
   const put = [...moved.slice(1), stops[0]];
   const ground = await at(stops[0]);
@@ -141,21 +131,21 @@ export async function checkTrace({ page, kit, pre, piece, stops, other, wall, ca
     await same(put, why);
   };
   await hover(page, ground);
-  await quick('o clique duplo no chão', 'pointerup', clicks(ground, 1), clicks(ground, 2));
+  await quick(page, 'o clique duplo no chão', { on: 'pointerup' }, clickAt(page, ground), clickAt(page, ground, 2));
   await same(put, 'o clique duplo no chão');
   await again('depois do clique duplo');
   // o Enter duas vezes, um passo acima do último ponto
   await ev(page, `${id('tela')}.focus({ preventScroll: true })`);
   for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
   await frame(page);
-  await quick('o Enter duas vezes', 'keydown', enter, enter);
+  await quick(page, 'o Enter duas vezes', { on: 'keydown', then: 'keydown' }, enter, enter);
   if ((await passes()).length !== 4) problem(`o Enter duas vezes: os pontos são ${q(await passes())}, e eram 4`);
   await again('Esc depois do Enter');
   // o ponto posto pelo menu, e um clique nele logo em seguida
   await tap(page, spare, 0, 'right');
   const line = await ev(page, `(() => { const r = [...document.querySelectorAll('.grid-menu:not([hidden]) [data-linha]')].find((e) => e.textContent.startsWith('Pôr ponto de passagem'))?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   if (line) {
-    await quick('o ponto do menu', 'click', clicks(line, 1), clicks(spare, 1));
+    await quick(page, 'o ponto do menu', { on: 'click' }, clickAt(page, line), clickAt(page, spare));
     await same([...put, stops[1]], 'o ponto do menu');
   } else problem('o menu não tem a linha do ponto de passagem');
   await again('Esc depois do ponto do menu');

@@ -118,6 +118,22 @@ function board({ problem, proof, canvas, api, read }) {
     await mouse(page, 'mouseReleased', at, { modifiers, button });
     await frame(page);
   };
+  /** Os pedidos de um clique com a hora dada, em segundos, para o `quick`. */
+  const clickAt = (page, at, clickCount = 1) => (timestamp) => ['mousePressed', 'mouseReleased'].map((type) => page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount, timestamp }));
+  /**
+   * Dois gestos com 120 ms entre eles, e a página travada por 600 ms no meio. As horas vão nos próprios pedidos, e a máquina
+   * lenta não as muda: dois `tap` seguidos esperam a página entre um e outro, e o segundo podia passar do limite do clique
+   * duplo. `first` e `second` recebem a hora e devolvem os pedidos. A trava é no evento `on` do primeiro: antes de a página
+   * tratá-lo ou, com `late`, depois. `then`: o evento que mostra a hora do segundo.
+   */
+  const quick = async (page, why, { on, then = 'pointerup', late = false }, first, second) => {
+    await ev(page, `(() => { const seen = window.__p2duplo = []; const note = (e) => { const now = performance.now(); seen.push([e.timeStamp, now]); if (seen.length === 1) while (performance.now() < now + 600); }; window.addEventListener(${q(on)}, note, { once: true, capture: ${!late} }); window.addEventListener(${q(then)}, (e) => { if (seen.length === 1 && e.timeStamp > seen[0][0]) note(e); }, true); })()`);
+    const start = Date.now() / 1000;
+    await Promise.all([...first(start), ...second(start + 0.12)]);
+    await frame(page);
+    const [one, two] = await ev(page, 'window.__p2duplo');
+    if (!two || Math.abs(two[0] - one[0] - 120) > 30 || two[1] - one[1] < 600) problem(`${why}: a prova não vale, as horas foram ${q([one, two])}`);
+  };
   const away = (page) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 2, y: 2 });
   const escape = async (page) => {
     for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
@@ -224,7 +240,7 @@ function board({ problem, proof, canvas, api, read }) {
     problem(`o ponto de passagem em ${to} não entrou`);
     return false;
   };
-  return { api, ev, state, until, frame, text, press, box, point, steady, show, focusField, mouse, hover, tap, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, pickLine, fromMenu, release, wayPoint, byId };
+  return { api, ev, state, until, frame, text, press, box, point, steady, show, focusField, mouse, hover, tap, clickAt, quick, away, escape, turn, back, seek, setField, setWhere, handle, tapHandle, pickLine, fromMenu, release, wayPoint, byId };
 }
 
 /** Os gestos do Mestre, em `mesa/combate/`. */
