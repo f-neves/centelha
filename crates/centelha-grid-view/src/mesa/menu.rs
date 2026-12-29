@@ -72,7 +72,7 @@ impl Table {
             }
             if let Some((i, from)) = crate::window::pass((board, map), ground, who, wall) {
                 let ahead = window_ahead(board, map, (who.1, from), wall);
-                let told = (self.tell(&i, None), self.preview(&i).err());
+                let told = self.tell(&i, None);
                 let line = crate::window::line(board, wall, i, ahead, told);
                 lines.extend(line);
             }
