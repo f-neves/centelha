@@ -79,7 +79,7 @@ export async function checkSymbol(page, click) {
 
   // a ficha limpa
   await ev("(() => { localStorage.removeItem('centelha:ficha'); window.__old = true; location.hash = ''; location.reload(); return true; })()");
-  const opened = `!window.__old && !!document.querySelector(${q(BIG)})`;
+  const opened = `!window.__old && document.readyState === 'complete' && !!document.querySelector(${q(BIG)})`;
   await page.waitFor(opened, 30000).catch(() => say('a ficha não abriu'));
   await hold();
   await stands(0, 'ao abrir');
@@ -107,8 +107,16 @@ export async function checkSymbol(page, click) {
   await stands(3, 'o clique no meio da passagem');
 
   // ao abrir de novo, já pronto; e uma passagem no relógio de verdade
+  // a ficha volta ao lugar de antes de uma vez: deslizando, um toque nesse meio caía fora do alvo (tarefa 163)
+  const before = await ev('Math.round(scrollY)');
+  if (before < 100) say(`a página está em ${before} ao recarregar: a volta ao lugar não se vê`);
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: "window.__p2volta = []; addEventListener('scroll', () => window.__p2volta.push(Math.round(scrollY)));" });
   await ev('(() => { window.__old = true; location.reload(); return true; })()');
   await page.waitFor(opened, 30000).catch(() => say('a ficha não abriu de novo'));
+  await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  await page.waitFor(`Math.round(scrollY) === ${before}`, 5000).catch(() => {});
+  const back = await ev('window.__p2volta');
+  if (back.length !== 1 || back[0] !== before) say(`ao recarregar, a página deslizou até o lugar de antes em vez de voltar de uma vez: ${q(back.slice(0, 12))}, e era só ${before}`);
   await stands(3, 'ao abrir a ficha guardada');
   await ev(`(() => { const el = document.querySelector('${BIG} svg'), seen = window.__p2passo = { n: 0, vistos: [] }; new MutationObserver(() => { const t = performance.now(); seen.de ??= t; seen.ate = t; seen.n += 1; seen.vistos.push(el.innerHTML); }).observe(el, { childList: true }); return true; })()`);
   await by(2)();

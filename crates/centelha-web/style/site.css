@@ -224,6 +224,9 @@
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+/* Ao recarregar a ficha, ou voltar a ela, o navegador a devolve ao lugar de antes, e a rolagem suave fazia dela um
+   deslize de meio segundo: um toque nesse meio caía fora do alvo (tarefa 163). Sem foco na página, ela volta de uma vez. */
+html:has(> .page-ficha):not(:focus-within) { scroll-behavior: auto; }
 
 body {
   margin: 0;
