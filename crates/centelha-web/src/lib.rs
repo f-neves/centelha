@@ -181,8 +181,13 @@ pub mod technique_filter;
 #[cfg(any(feature = "ssr", feature = "sheet"))]
 pub mod technique_pill;
 pub mod theme;
-// O "Nesta página": a página `grid/` não tem sumário, e a ilha fica fora do pacote dela.
-#[cfg(not(any(feature = "bestiary", feature = "bestiary-editor", feature = "grid")))]
+// O "Nesta página": as páginas `grid/` e `recompensa/` não têm sumário, e a ilha fica fora dos pacotes delas.
+#[cfg(not(any(
+    feature = "bestiary",
+    feature = "bestiary-editor",
+    feature = "reward",
+    feature = "grid"
+)))]
 pub mod toc;
 // O zoom a mais do visor de imagem: o do bestiário e o do Armorium.
 #[cfg(any(feature = "sheet", feature = "bestiary", feature = "bestiary-editor"))]

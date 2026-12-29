@@ -204,7 +204,10 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
         view! { <nav class="crumbs" aria-label="Trilha de navegação" data-pagefind-ignore="">{steps}</nav> }
     });
 
-    let toc = (page.toc.len() >= 2).then(|| view! { <OnThisPage entries=page.toc/> });
+    let chapter = current.or_else(|| NAV.iter().find(|n| n.slug == path));
+    let numeral = chapter.map_or("", |n| n.numeral);
+    let toc = (page.toc.len() >= 2)
+        .then(|| view! { <OnThisPage entries=page.toc numeral title=page.title.clone()/> });
     let refs = page.refs.then(|| {
         view! {
             <script type="application/json" id="ref-data" inner_html=REF_DATA_SLOT></script>
