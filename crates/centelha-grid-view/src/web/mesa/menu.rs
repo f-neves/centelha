@@ -100,7 +100,10 @@ impl Mesa {
                 self.close_menu();
                 return;
             }
-            Act::Pick(row) => self.menu.as_mut().and_then(|m| m.pick(row)),
+            Act::Pick(row, ms) => {
+                self.stage.acts(ms);
+                self.menu.as_mut().and_then(|m| m.pick(row))
+            }
         };
         let does = match picked {
             None => return,

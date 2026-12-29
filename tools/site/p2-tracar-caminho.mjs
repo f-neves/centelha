@@ -120,9 +120,51 @@ export async function checkTrace({ page, kit, pre, piece, stops, other, wall, ca
   if (!(await hover(page, third)).previa?.texto.startsWith('Clique para tirar o ponto 3')) problem(`sobre o ponto 3: ${q((await state(page)).previa)}`);
   await tap(page, await at(moved[0]));
   await same(moved.slice(1), 'tirar o primeiro');
-  await tap(page, await at(stops[0]));
-  await tap(page, await at(stops[0]));
-  await same([...moved.slice(1), stops[0]], 'o clique duplo no chão');
+  // o segundo clique 120 ms depois do primeiro, com a página travada por 600 ms entre os dois: o ponto fica. As horas vão no
+  // próprio pedido, e a máquina lenta não as muda
+  const quick = async (why, type, first, second) => {
+    await ev(page, `(() => { const seen = window.__p2duplo = []; const on = (e) => { const now = performance.now(); seen.push([e.timeStamp, now]); if (seen.length === 1) while (performance.now() < now + 600); }; window.addEventListener(${q(type)}, on, { once: true }); window.addEventListener(${q(second === enter ? 'keydown' : 'pointerup')}, (e) => { if (seen.length === 1 && e.timeStamp > seen[0][0]) on(e); }); })()`);
+    const start = Date.now() / 1000;
+    await Promise.all([...first(start), ...second(start + 0.12)]);
+    await frame(page);
+    const [one, two] = await ev(page, 'window.__p2duplo');
+    if (!two || Math.abs(two[0] - one[0] - 120) > 30 || two[1] - one[1] < 600) problem(`${why}: a prova não vale, as horas foram ${q([one, two])}`);
+  };
+  const clicks = (spot, clickCount) => (timestamp) => ['mousePressed', 'mouseReleased'].map((type) => page.send('Input.dispatchMouseEvent', { type, ...spot, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount, timestamp }));
+  const enter = (timestamp) => ['keyDown', 'keyUp'].map((type) => page.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, timestamp }));
+  const put = [...moved.slice(1), stops[0]];
+  const ground = await at(stops[0]);
+  // cada caso começa com os mesmos três pontos, também depois de um que falhou
+  const again = async (why) => {
+    for (let n = (await passes()).length; n > put.length; n--) await escape(page);
+    if ((await passes()).length < put.length) await tap(page, ground);
+    await same(put, why);
+  };
+  await hover(page, ground);
+  await quick('o clique duplo no chão', 'pointerup', clicks(ground, 1), clicks(ground, 2));
+  await same(put, 'o clique duplo no chão');
+  await again('depois do clique duplo');
+  // o Enter duas vezes, um passo acima do último ponto
+  await ev(page, `${id('tela')}.focus({ preventScroll: true })`);
+  for (const type of ['keyDown', 'keyUp']) await page.send('Input.dispatchKeyEvent', { type, key: 'ArrowUp', code: 'ArrowUp', windowsVirtualKeyCode: 38 });
+  await frame(page);
+  await quick('o Enter duas vezes', 'keydown', enter, enter);
+  if ((await passes()).length !== 4) problem(`o Enter duas vezes: os pontos são ${q(await passes())}, e eram 4`);
+  await again('Esc depois do Enter');
+  // o ponto posto pelo menu, e um clique nele logo em seguida
+  await tap(page, spare, 0, 'right');
+  const line = await ev(page, `(() => { const r = [...document.querySelectorAll('.grid-menu:not([hidden]) [data-linha]')].find((e) => e.textContent.startsWith('Pôr ponto de passagem'))?.getBoundingClientRect(); return r && { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  if (line) {
+    await quick('o ponto do menu', 'click', clicks(line, 1), clicks(spare, 1));
+    await same([...put, stops[1]], 'o ponto do menu');
+  } else problem('o menu não tem a linha do ponto de passagem');
+  await again('Esc depois do ponto do menu');
+  // dois cliques separados, com mais de 400 ms entre eles: o segundo tira o ponto
+  await tap(page, spare);
+  await same([...put, stops[1]], 'o primeiro de dois cliques separados');
+  await pause();
+  await tap(page, spare);
+  await same(put, 'o segundo de dois cliques separados');
   // Esc: o último ponto, o modo, a peça
   await escape(page);
   await same(moved.slice(1), 'Esc com três pontos');
