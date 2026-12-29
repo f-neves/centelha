@@ -32,11 +32,11 @@ use centelha_grid::board::{Event, EventKind, Intent};
 use centelha_grid::{Point, map::DoorState};
 
 use super::form::FormBox;
-use super::menu::{MenuBox, asks_menu, long_press, stay_still};
+use super::menu::{MenuBox, asks_menu, long_press};
 use super::orders::{Act, Orders};
 use super::pictures::Came;
 use super::stage::{At, Key, Stage, StageIds, Walk, on_frame};
-use super::{by_id, listen, request_id, typing};
+use super::{by_id, listen, request_id, stay_still, typing};
 use crate::board;
 use crate::fita::Weapon;
 use crate::ids::mesa as ids;
