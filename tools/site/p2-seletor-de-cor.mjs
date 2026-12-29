@@ -1,15 +1,16 @@
 // O seletor de cor de `configuracoes/` (tarefa 153), com ponteiro e teclado de verdade.
 //
 //   checkPicker         sem conta, nos três temas: o seletor abre na cor da linha com o foco na área; arrastar na área e na faixa
-//                       muda a página, a linha e o cache enquanto o botão está apertado; as setas, com o valor falado; os três
-//                       formatos dizem a mesma cor; digitar, colar a cor inteira em qualquer campo, e o valor inválido, que avisa
+//                       muda a página, a linha e o cache enquanto o botão está apertado; as setas, com o valor falado; HEX, RGB
+//                       e HSL à vista juntos, dizendo a mesma cor; a cada tecla num campo os outros e a página seguem, sem o
+//                       campo ser reescrito; colar a cor inteira em qualquer campo; e o valor inválido, que avisa ao sair dele
 //                       e não muda nada; no cinza a faixa não pula; copiar; o conta-gotas (um de mentira) e a falta dele; o Esc e
 //                       o Cancelar devolvem a cor de antes, sem deixar rastro no cache; Pronto e o clique fora a guardam; o foco
 //                       volta para a linha; e com o texto igual ao fundo a caixa continua legível;
 //   checkPickerAccount  a leitura da conta que volta com o seletor aberto: a cor da conta vira a "de antes", e o Esc dado antes
 //                       de ela voltar não passa por cima dela.
 //
-// Com FOTOS=<pasta>, uma imagem por tema e formato.
+// Com FOTOS=<pasta>, uma imagem por tema, e a do telefone.
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -37,7 +38,7 @@ const STATE = (name) => `(() => {
     page: getComputedStyle(document.documentElement).getPropertyValue('--${name}').trim(),
     row: row.querySelector('.cor-hex').textContent, touched: row.classList.contains('mexida'),
     saved: cfg.cores?.[document.documentElement.dataset.theme]?.['${name}'] ?? null, cache: localStorage.getItem('${KEY}'),
-    fields: d && [...d.querySelectorAll('.cor-sel-campos input')].map((i) => i.value),
+    fields: d && Object.fromEntries(['HEX', 'RGB', 'HSL'].map((f) => [f, [...d.querySelectorAll('[data-cor-campo="' + f + '"]')].map((i) => i.value).join()])),
     invalid: d && [...d.querySelectorAll('[aria-invalid]')].length, note: d?.querySelector('.cor-sel-aviso').textContent,
     hue: d && Number(d.querySelector('.cor-sel-matiz').value), spoken: d?.querySelector('.cor-sel-area').getAttribute('aria-valuetext'),
     before: css(d?.querySelector('.cor-sel-antes')), now: css(d?.querySelector('.cor-sel-agora')),
@@ -62,27 +63,31 @@ async function tap(page, selector) {
 }
 const openPicker = async (page, name) => (await tap(page, `button[data-cor-abre="${name}"]`)) && isOpen(page);
 const act = (page, what) => tap(page, `${PICKER} button[data-cor-faz="${what}"]`);
-/** Escreve num campo do seletor, no lugar do que está nele, e aperta Enter. */
-async function type(page, at, text) {
-  await page.eval(`(() => { const i = document.querySelectorAll('.cor-sel-campos input')[${at}]; i.focus(); i.select(); })()`);
+/** O campo `at` da linha do formato. */
+const FIELD = (format, at) => `document.querySelectorAll('${PICKER} [data-cor-campo="${format}"]')[${at}]`;
+/** Escreve num campo do seletor, no lugar do que está nele, sem sair dele. */
+async function write(page, format, at, text) {
+  await page.eval(`(() => { const i = ${FIELD(format, at)}; i.focus(); i.select(); })()`);
   await page.send('Input.insertText', { text });
+}
+/** Escreve e aperta Enter. */
+async function type(page, format, at, text) {
+  await write(page, format, at, text);
   await key(page, 'Enter', 13);
 }
 
 /** Troca uma cor pelo seletor, do clique na linha ao Pronto. */
 export async function pickColor(page, name, hex) {
   if (!(await openPicker(page, name))) return false;
-  await tap(page, `${PICKER} input[value="HEX"]`);
-  await type(page, 0, hex);
+  await type(page, 'HEX', 0, hex);
   return (await act(page, 'pronto')) && closed(page);
 }
 
 export async function checkPicker({ page, problem }) {
   const ink = () => page.eval(STATE('ink'));
   const want = (s, hex, why) => { if (s.page !== hex || s.row !== hex || s.saved !== hex) problem(`${why}: devia ser ${hex}, e está ${q(s)}`); };
-  const format = (f) => tap(page, `${PICKER} input[value="${f}"]`);
-  const paste = (at, text) => page.eval(`(() => {
-    const i = document.querySelectorAll('.cor-sel-campos input')[${at}], d = new DataTransfer();
+  const paste = (f, at, text) => page.eval(`(() => {
+    const i = ${FIELD(f, at)}, d = new DataTransfer();
     d.setData('text/plain', ${q(text)}); i.focus();
     return i.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true }));
   })()`);
@@ -92,7 +97,7 @@ export async function checkPicker({ page, problem }) {
   const start = await ink();
   if (!(await openPicker(page, 'ink'))) { problem('o seletor não abriu'); return; }
   let s = await ink();
-  if (s.fields[0] !== start.page || s.fields.length !== 1 || s.focus !== 'cor-sel-area' || s.before !== s.now) problem(`ao abrir: ${q(s)}`);
+  if (s.fields.HEX !== start.page || !/^\d+,\d+,\d+$/.test(s.fields.RGB) || !/^\d+,\d+,\d+$/.test(s.fields.HSL) || s.focus !== 'cor-sel-area' || s.before !== s.now) problem(`ao abrir: ${q(s)}`);
   if (s.saved !== null || s.cache !== start.cache) problem(`só abrir já guardou uma cor: ${s.cache}`);
 
   // arrastar na área: a página muda antes de soltar
@@ -127,48 +132,62 @@ export async function checkPicker({ page, problem }) {
   await key(page, 'ArrowRight', 39);
   if ((await ink()).hue !== 1) problem(`a seta na faixa: ${(await ink()).hue}`);
 
-  // os três formatos dizem a mesma cor, e copiar leva o texto do formato
-  await format('HEX');
-  await type(page, 0, '#369');
-  want(await ink(), '#336699', 'digitado em HEX');
-  for (const [f, fields, text] of [['HEX', ['#336699'], '#336699'], ['RGB', ['51', '102', '153'], 'rgb(51, 102, 153)'], ['HSL', ['210', '50', '40'], 'hsl(210, 50%, 40%)']]) {
-    await format(f);
-    s = await ink();
-    if (q(s.fields) !== q(fields)) problem(`em ${f}, os campos são ${q(s.fields)}`);
-    want(s, '#336699', `trocar para ${f}`);
-    await act(page, 'copiar');
+  // as três linhas dizem a mesma cor, e cada botão de copiar leva o texto da sua
+  const rows = (s, hex, rgb, hsl, why) => { want(s, hex, why); if (q(s.fields) !== q({ HEX: hex, RGB: rgb, HSL: hsl })) problem(`${why}: os campos são ${q(s.fields)}`); };
+  await type(page, 'HEX', 0, '#369');
+  rows(await ink(), '#336699', '51,102,153', '210,50,40', 'digitado em HEX');
+  for (const [f, text] of [['HEX', '#336699'], ['RGB', 'rgb(51, 102, 153)'], ['HSL', 'hsl(210, 50%, 40%)']]) {
+    await tap(page, `${PICKER} button[data-cor-formato="${f}"]`);
     if (!(await until(page, `window.__p2copied === ${q(text)} && document.querySelector('.cor-sel-aviso').textContent === 'Copiado.'`))) problem(`copiar em ${f} levou ${q(await page.eval('window.__p2copied'))}`);
   }
+  want(await ink(), '#336699', 'copiar');
 
-  // digitar em cada formato, e a cor inteira colada em qualquer campo
-  await type(page, 2, '20');
-  want(await ink(), '#19334d', 'a luminosidade digitada');
-  await format('RGB');
-  await type(page, 0, '255');
-  want(await ink(), '#ff334d', 'o vermelho digitado');
+  // a cada tecla os outros campos e a página seguem, e o campo fica como a pessoa o deixou até ela sair dele
+  await write(page, 'HSL', 2, '20');
+  rows(await ink(), '#1a334d', '26,51,77', '210,50,20', 'a luminosidade digitada');
+  await write(page, 'RGB', 0, '255');
+  rows(await ink(), '#ff334d', '255,51,77', '352,100,60', 'o vermelho digitado');
+  await write(page, 'HEX', 0, '#abc');
+  s = await ink();
+  want(s, '#aabbcc', '#abc digitado');
+  if (q(s.fields) !== q({ HEX: '#abc', RGB: '170,187,204', HSL: '210,25,73' })) problem(`com #abc ainda no campo: ${q(s.fields)}`);
+  await page.send('Input.insertText', { text: 'd' });
+  s = await ink();
+  want(s, '#aabbcc', '#abcd, no meio da digitação');
+  if (s.fields.HEX !== '#abcd' || s.note || s.invalid) problem(`o meio da digitação avisou ou foi reescrito: ${q(s)}`);
+  await page.send('Input.insertText', { text: 'ef' });
+  rows(await ink(), '#abcdef', '171,205,239', '210,68,80', '#abcdef digitado');
+  await type(page, 'HEX', 0, '#ABC');
+  rows(await ink(), '#aabbcc', '170,187,204', '210,25,73', 'o Enter acerta o campo');
+
+  // a cor inteira colada em qualquer campo
   for (const [f, at, text, hex] of [['RGB', 1, 'hsl(120, 100%, 25%)', '#008000'], ['HSL', 2, '#abc', '#aabbcc'], ['HEX', 0, 'rgb(1, 2, 3)', '#010203'], ['HSL', 0, ' #AABBCC ', '#aabbcc']]) {
-    await format(f);
-    if (await paste(at, text)) problem(`${text} colado em ${f} entrou como texto`);
-    want(await ink(), hex, `${text} colado em ${f}`);
+    if (await paste(f, at, text)) problem(`${text} colado em ${f} entrou como texto`);
+    s = await ink();
+    want(s, hex, `${text} colado em ${f}`);
+    if (s.fields.HEX !== hex) problem(`${text} colado em ${f} deixou ${q(s.fields)}`);
   }
 
-  // o inválido avisa, não muda nada e segura o Pronto
+  // o inválido avisa ao sair do campo, não muda nada e segura o Pronto
   for (const [f, at, text] of [['HEX', 0, '#12'], ['RGB', 1, '300'], ['HSL', 1, 'muito']]) {
-    await format(f);
-    await type(page, at, text);
+    await type(page, f, at, text);
     s = await ink();
     want(s, '#aabbcc', `${text} em ${f}`);
-    if (!s.note || s.invalid !== 1 || s.fields[at] !== text) problem(`${text} em ${f} não avisou: ${q(s)}`);
+    if (!s.note || s.invalid !== 1 || s.fields[f].split(',')[at] !== text) problem(`${text} em ${f} não avisou: ${q(s)}`);
     await act(page, 'pronto');
     if (!(await isOpen(page))) { problem(`com ${text} em ${f}, o Pronto fechou a caixa`); return; }
+    // a mesma cor de volta limpa o aviso
+    await type(page, f, at, { HEX: '#aabbcc', RGB: '187', HSL: '25' }[f]);
+    s = await ink();
+    if (s.note || s.invalid) problem(`o aviso de ${f} ficou depois de acertar o campo: ${q(s)}`);
+    want(s, '#aabbcc', `acertar o campo de ${f}`);
   }
 
   // no cinza e no preto a faixa fica onde estava
-  await format('HEX');
-  await type(page, 0, '#1a8f8a');
+  await type(page, 'HEX', 0, '#1a8f8a');
   const teal = (await ink()).hue;
   for (const gray of ['#808080', '#000000', '#ffffff']) {
-    await type(page, 0, gray);
+    await type(page, 'HEX', 0, gray);
     s = await ink();
     want(s, gray, 'o cinza');
     if (s.hue !== teal) problem(`em ${gray}, a faixa pulou de ${teal} para ${s.hue}`);
@@ -185,7 +204,7 @@ export async function checkPicker({ page, problem }) {
 
   // o Esc devolve o padrão, sem rastro no cache; o Cancelar também
   for (const [how, leave] of [['o Esc', () => escape(page)], ['o Cancelar', () => act(page, 'cancelar')]]) {
-    if (!(await isOpen(page))) { await openPicker(page, 'ink'); await format('HEX'); await type(page, 0, '#123456'); }
+    if (!(await isOpen(page))) { await openPicker(page, 'ink'); await type(page, 'HEX', 0, '#123456'); }
     await leave();
     await closed(page);
     await until(page, `localStorage.getItem('${KEY}') === ${q(start.cache)}`, 1500);
@@ -200,7 +219,7 @@ export async function checkPicker({ page, problem }) {
   want(s, '#123456', 'depois do Pronto');
   if (s.focusRow !== 'ink') problem(`depois do Pronto, o foco ficou em ${s.focus}`);
   await openPicker(page, 'ink');
-  await type(page, 0, '#654321');
+  await type(page, 'HEX', 0, '#654321');
   s = await ink();
   if (s.before !== 'rgb(18, 52, 86)' || s.now !== 'rgb(101, 67, 33)') problem(`antes e agora: ${s.before} e ${s.now}`);
   await escape(page);
@@ -208,7 +227,7 @@ export async function checkPicker({ page, problem }) {
   await until(page, `localStorage.getItem('${KEY}').includes('#123456')`, 1500);
   want(await ink(), '#123456', 'o Esc com uma cor já guardada');
   await openPicker(page, 'ink');
-  await type(page, 0, '#654321');
+  await type(page, 'HEX', 0, '#654321');
   await mouse(page, 'mousePressed', 4, 4);
   await mouse(page, 'mouseReleased', 4, 4);
   if (!(await closed(page))) problem('o clique fora não fechou a caixa');
@@ -249,17 +268,20 @@ export async function checkPicker({ page, problem }) {
   if ((await ink()).cache !== start.cache) problem(`abrir e fechar as 20 cores mexeu no cache: ${(await ink()).cache}`);
 
   if (process.env.FOTOS) {
+    const photo = async (name) => {
+      await openPicker(page, 'accent');
+      await type(page, 'HEX', 0, '#2f7d6b');
+      await sleep(200);
+      writeFileSync(join(process.env.FOTOS, `${name}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
+      await escape(page);
+      await closed(page);
+    };
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 640, deviceScaleFactor: 2, mobile: true });
+    await photo('seletor-telefone');
+    await page.send('Emulation.clearDeviceMetricsOverride');
     for (const theme of ['classico', 'escuro', 'legivel']) {
       await page.eval(`document.querySelector('#cfg-tema [data-tema="${theme}"]').click()`);
-      for (const f of ['HEX', 'RGB', 'HSL']) {
-        await openPicker(page, 'accent');
-        await format(f);
-        await type(page, 0, '#2f7d6b');
-        await sleep(200);
-        writeFileSync(join(process.env.FOTOS, `seletor-${theme}-${f.toLowerCase()}.png`), Buffer.from((await page.send('Page.captureScreenshot', { format: 'png' })).data, 'base64'));
-        await escape(page);
-        await closed(page);
-      }
+      await photo(`seletor-${theme}`);
     }
   }
 }
@@ -269,7 +291,7 @@ export async function checkPickerAccount({ page, account, read, reload, patches,
   const ink = () => page.eval(STATE('ink'));
   // aberto antes da leitura e fechado depois: "antes" passa a ser a cor da conta, e é a ela que o Esc volta
   if (!(await openPicker(page, 'ink'))) { problem('o seletor não abriu'); return; }
-  await type(page, 0, '#123456');
+  await type(page, 'HEX', 0, '#123456');
   if (!(await read())) problem('a leitura não voltou');
   let s = await ink();
   const rgb = `rgb(${account.match(/[0-9a-f]{2}/g).map((x) => parseInt(x, 16)).join(', ')})`;
@@ -286,7 +308,7 @@ export async function checkPickerAccount({ page, account, read, reload, patches,
   const before = patches().length;
   await reload();
   await openPicker(page, 'ink');
-  await type(page, 0, '#123456');
+  await type(page, 'HEX', 0, '#123456');
   await escape(page);
   await closed(page);
   if (!(await read())) problem('a segunda leitura não voltou');

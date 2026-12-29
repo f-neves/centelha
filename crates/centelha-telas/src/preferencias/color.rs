@@ -4,7 +4,7 @@
 /// Os três canais, de 0 a 255.
 pub type Rgb = [u8; 3];
 
-/// O formato que o leitor escolheu para ler e digitar a cor.
+/// Um formato em que o leitor lê, digita e copia a cor: uma linha do seletor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
     Hex,
@@ -29,17 +29,13 @@ impl Format {
         Self::ALL.into_iter().find(|f| f.name() == name)
     }
 
-    /// O rótulo curto e o nome por extenso de cada campo.
+    /// O nome de cada campo, para o leitor de tela.
     #[must_use]
-    pub const fn labels(self) -> &'static [(&'static str, &'static str)] {
+    pub const fn labels(self) -> &'static [&'static str] {
         match self {
-            Self::Hex => &[("#", "Cor em HEX")],
-            Self::Rgb => &[("R", "Vermelho"), ("G", "Verde"), ("B", "Azul")],
-            Self::Hsl => &[
-                ("H", "Matiz, em graus"),
-                ("S", "Saturação, em %"),
-                ("L", "Luminosidade, em %"),
-            ],
+            Self::Hex => &["Cor em HEX"],
+            Self::Rgb => &["Vermelho", "Verde", "Azul"],
+            Self::Hsl => &["Matiz, em graus", "Saturação, em %", "Luminosidade, em %"],
         }
     }
 
@@ -118,12 +114,17 @@ impl Hsv {
 
     /// `h` em graus, `s` e `l` de 0 a 1.
     #[must_use]
-    pub fn from_hsl(h: f64, s: f64, l: f64, keep: Self) -> Self {
+    pub fn from_hsl(h: f64, s: f64, l: f64) -> Self {
         let (s, l) = (unit(s), unit(l));
         let v = l + s * l.min(1.0 - l);
         Self {
             h: h.rem_euclid(360.0),
-            s: if v > 0.0 { 2.0 * (1.0 - l / v) } else { keep.s },
+            // na metade escura a conta não depende da luminosidade: o preto guarda a saturação
+            s: if l <= 0.5 {
+                2.0 * s / (1.0 + s)
+            } else {
+                2.0 * (1.0 - l / v)
+            },
             v,
         }
     }
@@ -132,8 +133,13 @@ impl Hsv {
     #[must_use]
     pub fn hsl(self) -> [f64; 3] {
         let l = self.v * (1.0 - self.s / 2.0);
-        let room = l.min(1.0 - l);
-        let s = if room > 0.0 { (self.v - l) / room } else { 0.0 };
+        let s = if l <= 0.5 {
+            self.s / (2.0 - self.s)
+        } else if l < 1.0 {
+            (self.v - l) / (1.0 - l)
+        } else {
+            0.0
+        };
         [self.h, unit(s), l]
     }
 
@@ -216,13 +222,8 @@ fn from_channels(raw: [&str; 3], keep: Hsv) -> Option<Hsv> {
     Some(Hsv::from_rgb([r?, g?, b?], keep))
 }
 
-fn from_parts(raw: [&str; 3], keep: Hsv) -> Option<Hsv> {
-    Some(Hsv::from_hsl(
-        hue(raw[0])?,
-        part(raw[1])?,
-        part(raw[2])?,
-        keep,
-    ))
+fn from_parts(raw: [&str; 3]) -> Option<Hsv> {
+    Some(Hsv::from_hsl(hue(raw[0])?, part(raw[1])?, part(raw[2])?))
 }
 
 /// Uma cor escrita inteira: `#abc`, `#aabbcc` (com ou sem o `#`), `rgb(...)` ou `hsl(...)`. A que tem transparência não vale:
@@ -243,7 +244,7 @@ pub fn parse(raw: &str, keep: Hsv) -> Option<Hsv> {
         };
         return match name.trim() {
             "rgb" | "rgba" => from_channels(three, keep),
-            "hsl" | "hsla" => from_parts(three, keep),
+            "hsl" | "hsla" => from_parts(three),
             _ => None,
         };
     }
@@ -263,19 +264,22 @@ pub fn parse(raw: &str, keep: Hsv) -> Option<Hsv> {
     Some(Hsv::from_rgb(rgb, keep))
 }
 
-/// O que os campos dizem depois de o leitor digitar em `edited`: a cor inteira, se foi isso que ele pôs nele, ou os campos do
-/// formato.
+/// A cor depois de o leitor pôr `text` no campo `at` de `format`: a cor inteira, se foi isso que ele escreveu, ou a de `now` com
+/// só esse campo mudado.
 #[must_use]
-pub fn typed(format: Format, edited: usize, values: &[String], keep: Hsv) -> Option<Hsv> {
-    let one = values.get(edited)?;
-    if format == Format::Hex || one.contains(['#', '(']) {
-        return parse(one, keep);
+pub fn typed(format: Format, at: usize, text: &str, now: Hsv) -> Option<Hsv> {
+    if format == Format::Hex || text.contains(['#', '(']) {
+        return parse(text, now);
     }
-    let [a, b, c] = values else { return None };
+    let mut fields = now.fields(format);
+    *fields.get_mut(at)? = text.to_owned();
+    let [a, b, c] = fields.as_slice() else {
+        return None;
+    };
     let three = [a.as_str(), b.as_str(), c.as_str()];
     if format == Format::Rgb {
-        from_channels(three, keep)
+        from_channels(three, now)
     } else {
-        from_parts(three, keep)
+        from_parts(three)
     }
 }

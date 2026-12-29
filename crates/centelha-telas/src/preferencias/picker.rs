@@ -1,6 +1,7 @@
-//! O seletor de cor de `configuracoes/`: a caixa ao lado da linha, com a área de saturação e brilho, a faixa de matiz, os
-//! campos em HEX, RGB ou HSL, o conta-gotas e o botão de copiar. As contas são de [`super::color`]; o que a cor muda na página
-//! e o que se guarda são da tela, que recebe cada mudança por `changed` e o fim por `ended`.
+//! O seletor de cor de `configuracoes/`: a caixa ao lado da linha, com a área de saturação e brilho, a faixa de matiz, as
+//! linhas em HEX, RGB e HSL (todas à vista, cada uma com o seu botão de copiar) e o conta-gotas. As contas são de
+//! [`super::color`]; o que a cor muda na página e o que se guarda são da tela, que recebe cada mudança por `changed` e o fim
+//! por `ended`.
 //!
 //! A caixa é um `<dialog>` modal sem fundo escuro: a página inteira continua à vista enquanto muda. As cores dela são fixas
 //! (`.cor-seletor` na folha de estilo), para continuar usável quando o leitor deixa o texto igual ao fundo.
@@ -21,14 +22,19 @@ use crate::dom::listen;
 
 /// A largura da caixa, em px (a mesma da folha de estilo).
 const WIDTH: f64 = 288.0;
-/// A altura que se reserva para ela, em px.
-const HEIGHT: f64 = 440.0;
 /// O passo das setas na área, e o de Page Up, Page Down e Shift.
 const STEP: f64 = 0.01;
 const LEAP: f64 = 0.1;
 
 const COPIED: &str = "Copiado.";
 const NOT_COPIED: &str = "O navegador não deixou copiar.";
+
+/// Um campo de texto: o formato dele, e a posição na linha.
+struct Field {
+    format: Format,
+    at: usize,
+    input: HtmlInputElement,
+}
 
 pub(super) struct Picker {
     dialog: HtmlDialogElement,
@@ -37,10 +43,10 @@ pub(super) struct Picker {
     hue: HtmlInputElement,
     before: Element,
     now: Element,
-    fields: Element,
+    rows: Element,
+    fields: Vec<Field>,
     note: Element,
     color: Cell<Hsv>,
-    format: Cell<Format>,
     /// O último `#rrggbb` que a tela recebeu; nada com a caixa fechada.
     told: RefCell<Option<String>>,
     /// O dedo ou o botão desceu fora da caixa.
@@ -51,12 +57,22 @@ pub(super) struct Picker {
 }
 
 fn html(dropper: bool) -> String {
-    let formats: String = Format::ALL
+    let rows: String = Format::ALL
         .iter()
         .map(|f| {
+            let name = f.name();
+            let inputs: String = f
+                .labels()
+                .iter()
+                .map(|label| {
+                    format!(
+                        "<input type=\"text\" data-cor-campo=\"{name}\" aria-label=\"{label}\" autocomplete=\"off\" spellcheck=\"false\"/>"
+                    )
+                })
+                .collect();
             format!(
-                "<label><input type=\"radio\" name=\"cor-formato\" value=\"{0}\"/>{0}</label>",
-                f.name()
+                "<div class=\"cor-sel-linha\" role=\"group\" aria-label=\"{name}\"><b aria-hidden=\"true\">{name}</b>{inputs}\
+<button type=\"button\" data-cor-faz=\"copiar\" data-cor-formato=\"{name}\" aria-label=\"Copiar em {name}\">Copiar</button></div>"
             )
         })
         .collect();
@@ -71,11 +87,25 @@ fn html(dropper: bool) -> String {
 <p hidden id=\"cor-sel-dica\">Esquerda e direita mudam a saturação; para cima e para baixo, o brilho.</p>\
 <input class=\"cor-sel-matiz\" type=\"range\" min=\"0\" max=\"359\" step=\"1\" aria-label=\"Matiz\"/>\
 <div class=\"cor-sel-par\"><span><i class=\"cor-sel-antes\"></i>Antes</span><span><i class=\"cor-sel-agora\"></i>Agora</span>{dropper}</div>\
-<div class=\"cor-sel-formatos\" role=\"radiogroup\" aria-label=\"Formato\">{formats}</div>\
-<div class=\"cor-sel-linha\"><div class=\"cor-sel-campos\"></div><button type=\"button\" data-cor-faz=\"copiar\">Copiar</button></div>\
+<div class=\"cor-sel-campos\">{rows}</div>\
 <p class=\"cor-sel-aviso\" role=\"status\"></p>\
 <div class=\"cor-sel-fim\"><button type=\"button\" data-cor-faz=\"cancelar\">Cancelar</button><button type=\"button\" class=\"cor-sel-pronto\" data-cor-faz=\"pronto\">Pronto</button></div>"
     )
+}
+
+/// Os campos das linhas, na ordem da página.
+fn fields_in(rows: &Element) -> Vec<Field> {
+    Format::ALL
+        .into_iter()
+        .flat_map(|format| {
+            let selector = format!("input[data-cor-campo=\"{}\"]", format.name());
+            super::browser::all_in(rows, &selector)
+                .into_iter()
+                .filter_map(|i| i.dyn_into().ok())
+                .enumerate()
+                .map(move |(at, input)| Field { format, at, input })
+        })
+        .collect()
 }
 
 /// O construtor do conta-gotas, onde o navegador tem um.
@@ -115,17 +145,18 @@ impl Picker {
         dialog.set_inner_html(&html(dropper().is_some()));
         doc.body()?.append_child(&dialog).ok()?;
         let find = |s: &str| dialog.query_selector(s).ok().flatten();
+        let rows = find(".cor-sel-campos")?;
         let me = Rc::new(Self {
             area: find(".cor-sel-area")?.dyn_into().ok()?,
             knob: find(".cor-sel-area i")?,
             hue: find(".cor-sel-matiz")?.dyn_into().ok()?,
             before: find(".cor-sel-antes")?,
             now: find(".cor-sel-agora")?,
-            fields: find(".cor-sel-campos")?,
+            fields: fields_in(&rows),
+            rows,
             note: find(".cor-sel-aviso")?,
             dialog,
             color: Cell::new(Hsv::default()),
-            format: Cell::new(Format::Hex),
             told: RefCell::new(None),
             outside: Cell::new(false),
             changed: Box::new(changed),
@@ -143,25 +174,26 @@ impl Picker {
         // o matiz de outra linha não vale para o cinza desta
         self.color.set(Hsv::default());
         self.set(hex);
+        let _ = self.dialog.show_modal();
         // embaixo da linha, ou em cima dela quando embaixo não cabe; os limites da janela ficam com o CSS
         let r = anchor.get_bounding_client_rect();
+        let height = self.dialog.get_bounding_client_rect().height();
         let room = anchor
             .owner_document()
             .and_then(|d| d.document_element())
             .map_or(0.0, |h| f64::from(h.client_height()));
-        let top = if r.bottom() + 6.0 + HEIGHT > room && r.top() > room - r.bottom() {
-            r.top() - 6.0 - HEIGHT
+        let top = if r.bottom() + 6.0 + height > room && r.top() > room - r.bottom() {
+            r.top() - 6.0 - height
         } else {
             r.bottom() + 6.0
         };
         let _ = self.dialog.set_attribute(
             "style",
             &format!(
-                "left:max(8px,min({:.0}px,calc(100vw - {WIDTH}px - 8px)));top:max(8px,min({top:.0}px,calc(100dvh - {HEIGHT}px - 8px)))",
+                "left:max(8px,min({:.0}px,calc(100vw - {WIDTH}px - 8px)));top:max(8px,min({top:.0}px,calc(100dvh - {height:.0}px - 8px)))",
                 r.left()
             ),
         );
-        let _ = self.dialog.show_modal();
     }
 
     fn set(&self, hex: &str) {
@@ -169,8 +201,7 @@ impl Picker {
         self.color.set(c);
         *self.told.borrow_mut() = Some(c.hex());
         self.set_before(hex);
-        self.build_fields();
-        self.paint();
+        self.paint(None);
     }
 
     fn set_before(&self, hex: &str) {
@@ -197,8 +228,8 @@ impl Picker {
         (self.ended)(keep);
     }
 
-    /// A caixa em dia com a cor.
-    fn paint(&self) {
+    /// A caixa em dia com a cor, menos o campo `typing`, em que o leitor está digitando.
+    fn paint(&self, typing: Option<usize>) {
         let c = self.color.get();
         let hex = c.hex();
         let (s, v) = (percent(c.s), percent(c.v));
@@ -229,48 +260,21 @@ impl Picker {
         let _ = self
             .now
             .set_attribute("style", &format!("background:{hex}"));
-        self.paint_fields();
+        self.paint_fields(typing);
     }
 
-    fn inputs(&self) -> Vec<HtmlInputElement> {
-        super::browser::all_in(&self.fields, "input")
-            .into_iter()
-            .filter_map(|i| i.dyn_into().ok())
-            .collect()
-    }
-
-    fn paint_fields(&self) {
-        for (i, text) in self
-            .inputs()
-            .iter()
-            .zip(self.color.get().fields(self.format.get()))
-        {
-            i.set_value(&text);
-            let _ = i.remove_attribute("aria-invalid");
+    fn paint_fields(&self, typing: Option<usize>) {
+        let c = self.color.get();
+        for (n, f) in self.fields.iter().enumerate() {
+            if Some(n) != typing
+                && let Some(text) = c.fields(f.format).get(f.at)
+                && f.input.value() != *text
+            {
+                f.input.set_value(text);
+            }
+            let _ = f.input.remove_attribute("aria-invalid");
         }
         self.say("");
-    }
-
-    /// Os campos do formato escolhido.
-    fn build_fields(&self) {
-        let format = self.format.get();
-        let html: String = format
-            .labels()
-            .iter()
-            .map(|(short, long)| {
-                format!(
-                    "<label><span aria-hidden=\"true\">{short}</span><input type=\"text\" aria-label=\"{long}\" autocomplete=\"off\" spellcheck=\"false\"/></label>"
-                )
-            })
-            .collect();
-        self.fields.set_inner_html(&html);
-        if let Ok(Some(i)) = self
-            .dialog
-            .query_selector(&format!("input[value=\"{}\"]", format.name()))
-            && let Ok(i) = i.dyn_into::<HtmlInputElement>()
-        {
-            i.set_checked(true);
-        }
     }
 
     fn say(&self, text: &str) {
@@ -281,11 +285,15 @@ impl Picker {
 
     /// Uma cor nova, do gesto que for: a caixa se pinta, e a tela só ouve quando o `#rrggbb` muda.
     fn take(&self, c: Hsv) {
+        self.take_typed(c, None);
+    }
+
+    fn take_typed(&self, c: Hsv, typing: Option<usize>) {
         if self.told.borrow().is_none() {
             return;
         }
         self.color.set(c);
-        self.paint();
+        self.paint(typing);
         let hex = c.hex();
         if self.told.replace(Some(hex.clone())).as_deref() != Some(hex.as_str()) {
             (self.changed)(&hex);
@@ -329,47 +337,45 @@ impl Picker {
         });
     }
 
-    /// O que o leitor digitou em `edited`. O que não é cor avisa e não muda nada. Devolve se valeu.
-    fn typed(&self, edited: usize) -> bool {
-        let inputs = self.inputs();
-        let values: Vec<String> = inputs.iter().map(HtmlInputElement::value).collect();
-        let format = self.format.get();
-        if values == self.color.get().fields(format) {
-            self.paint_fields();
-            return true;
+    /// O que o leitor pôs no campo `n`. A cada tecla (`done` falso) os outros campos e a página seguem, e o que ainda não é cor
+    /// só espera. Ao sair do campo ou apertar Enter, ele se acerta (`#abc` vira `#aabbcc`), ou o aviso aparece.
+    fn typed(&self, n: usize, done: bool) {
+        let Some(f) = self.fields.get(n) else {
+            return;
+        };
+        let (text, now) = (f.input.value(), self.color.get());
+        let typing = (!done).then_some(n);
+        if now.fields(f.format).get(f.at) == Some(&text) {
+            self.paint_fields(typing);
+        } else if let Some(c) = typed(f.format, f.at, &text, now) {
+            self.take_typed(c, typing);
+        } else if done {
+            let _ = f.input.set_attribute("aria-invalid", "true");
+            self.say(f.format.refusal());
         }
-        if let Some(c) = typed(format, edited, &values, self.color.get()) {
-            self.take(c);
-            return true;
-        }
-        if let Some(i) = inputs.get(edited) {
-            let _ = i.set_attribute("aria-invalid", "true");
-        }
-        self.say(format.refusal());
-        false
     }
 
     /// O campo do evento, pela posição.
     fn field_of(&self, e: &Event) -> Option<usize> {
         let target = e.target()?.dyn_into::<HtmlInputElement>().ok()?;
-        self.inputs().iter().position(|i| *i == target)
+        self.fields.iter().position(|f| f.input == target)
     }
 
-    fn act(self: &Rc<Self>, what: &str) {
+    fn act(self: &Rc<Self>, what: &str, format: Option<Format>) {
         match what {
             // com um campo recusado, a caixa fica aberta com o aviso à vista
             "pronto" => {
                 let refused = self
-                    .inputs()
+                    .fields
                     .iter()
-                    .any(|i| i.has_attribute("aria-invalid"));
+                    .any(|f| f.input.has_attribute("aria-invalid"));
                 if !refused {
                     self.finish(true);
                 }
             }
             "cancelar" => self.finish(false),
             "copiar" => {
-                let text = self.color.get().text(self.format.get());
+                let text = self.color.get().text(format.unwrap_or(Format::Hex));
                 let me = Rc::clone(self);
                 spawn_local(async move {
                     let done = me.copy(&text).await.is_some();
@@ -438,14 +444,20 @@ impl Picker {
             }
         });
         let me = Rc::clone(self);
-        listen(&self.fields, "change", move |e| {
+        listen(&self.rows, "change", move |e| {
             if let Some(i) = me.field_of(&e) {
-                me.typed(i);
+                me.typed(i, true);
+            }
+        });
+        let me = Rc::clone(self);
+        listen(&self.rows, "input", move |e| {
+            if let Some(i) = me.field_of(&e) {
+                me.typed(i, false);
             }
         });
         // a cor inteira colada troca tudo na hora, em qualquer campo; o resto entra no campo como texto
         let me = Rc::clone(self);
-        listen(&self.fields, "paste", move |e| {
+        listen(&self.rows, "paste", move |e| {
             let Ok(e) = e.dyn_into::<ClipboardEvent>() else {
                 return;
             };
@@ -453,23 +465,14 @@ impl Picker {
                 .clipboard_data()
                 .and_then(|d| d.get_data("text").ok())
                 .unwrap_or_default();
-            let whole = me.format.get() == Format::Hex || text.contains(['#', '(']);
+            let whole = text.contains(['#', '('])
+                || me
+                    .field_of(&e)
+                    .and_then(|n| me.fields.get(n))
+                    .is_some_and(|f| f.format == Format::Hex);
             if let Some(c) = parse(&text, me.color.get()).filter(|_| whole) {
                 e.prevent_default();
                 me.take(c);
-            }
-        });
-        let me = Rc::clone(self);
-        listen(&self.dialog, "change", move |e| {
-            if let Some(f) = e
-                .target()
-                .and_then(|t| t.dyn_into::<HtmlInputElement>().ok())
-                .filter(|i| i.type_() == "radio")
-                .and_then(|i| Format::from_name(&i.value()))
-            {
-                me.format.set(f);
-                me.build_fields();
-                me.paint_fields();
             }
         });
         let me = Rc::clone(self);
@@ -493,10 +496,11 @@ impl Picker {
                 me.finish(true);
                 return;
             }
-            if let Some(what) = super::browser::closest(e.target(), "button[data-cor-faz]")
-                .and_then(|b| b.get_attribute("data-cor-faz"))
-            {
-                me.act(&what);
+            if let Some(b) = super::browser::closest(e.target(), "button[data-cor-faz]") {
+                let format = b
+                    .get_attribute("data-cor-formato")
+                    .and_then(|f| Format::from_name(&f));
+                me.act(&b.get_attribute("data-cor-faz").unwrap_or_default(), format);
             }
         });
         // o Esc fecha o `<dialog>` por conta do navegador: a cor de antes volta

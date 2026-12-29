@@ -26,7 +26,7 @@ fn every_color_comes_back() {
                 let c = Hsv::from_rgb([r, g, b], NONE);
                 assert_eq!(c.rgb(), [r, g, b], "pela área e a faixa");
                 let [h, s, l] = c.hsl();
-                assert_eq!(Hsv::from_hsl(h, s, l, NONE).rgb(), [r, g, b], "pelo HSL");
+                assert_eq!(Hsv::from_hsl(h, s, l).rgb(), [r, g, b], "pelo HSL");
                 assert_eq!(read(&c.hex()), Some(c.hex()));
                 assert_eq!(read(&c.text(Format::Rgb)), Some(c.hex()));
             }
@@ -54,14 +54,18 @@ fn known_colors_in_the_three_formats() {
     }
 }
 
-/// O inteiro digitado em HSL é o que o campo segue mostrando, mesmo quando o `#rrggbb` mais próximo daria outro.
+/// O inteiro digitado em HSL é o que o campo segue mostrando, mesmo quando o `#rrggbb` mais próximo daria outro. No preto
+/// também: passar pelo zero não apaga a saturação.
 #[test]
 fn typed_hsl_stays_as_typed() {
     for h in (0..360).step_by(7) {
         for s in (1..=100).step_by(9) {
-            for l in (1..100).step_by(7) {
+            for l in (0..100).step_by(7) {
                 let want = [h.to_string(), s.to_string(), l.to_string()];
-                let c = typed(Format::Hsl, 0, &want, NONE).unwrap();
+                let mut c = parse("#336699", NONE).unwrap();
+                for (at, text) in want.iter().enumerate() {
+                    c = typed(Format::Hsl, at, text, c).unwrap();
+                }
                 assert_eq!(c.fields(Format::Hsl), want);
             }
         }
@@ -127,17 +131,29 @@ fn refuses_what_is_not_a_solid_color() {
 
 #[test]
 fn a_whole_color_works_in_any_field() {
-    let v = |a: &str, b: &str, c: &str| [a.to_owned(), b.to_owned(), c.to_owned()];
-    for f in [Format::Rgb, Format::Hsl] {
-        for whole in ["#336699", "rgb(51, 102, 153)", "hsl(210, 50%, 40%)"] {
-            let got = typed(f, 1, &v("9", whole, "9"), NONE).unwrap();
-            assert_eq!(got.hex(), "#336699", "{whole} em {}", f.name());
+    let red = parse("#ff0000", NONE).unwrap();
+    for f in Format::ALL {
+        for at in 0..f.labels().len() {
+            for whole in ["#336699", "rgb(51, 102, 153)", "hsl(210, 50%, 40%)"] {
+                let got = typed(f, at, whole, red).unwrap();
+                assert_eq!(got.hex(), "#336699", "{whole} em {}", f.name());
+            }
         }
     }
-    let hex = typed(Format::Hex, 0, &["hsl(210, 50%, 40%)".to_owned()], NONE);
-    assert_eq!(hex.unwrap().hex(), "#336699");
-    assert_eq!(typed(Format::Rgb, 0, &v("300", "0", "0"), NONE), None);
-    assert_eq!(typed(Format::Rgb, 0, &v("", "0", "0"), NONE), None);
-    let rgb = typed(Format::Rgb, 2, &v("51", "102", "153"), NONE).unwrap();
-    assert_eq!(rgb.fields(Format::Rgb), ["51", "102", "153"]);
+}
+
+#[test]
+fn one_field_changes_only_itself() {
+    let c = parse("#336699", NONE).unwrap();
+    assert_eq!(typed(Format::Rgb, 0, "255", c).unwrap().hex(), "#ff6699");
+    assert_eq!(typed(Format::Hsl, 2, "20", c).unwrap().hex(), "#1a334d");
+    for (f, at, text) in [
+        (Format::Rgb, 0, "300"),
+        (Format::Rgb, 0, ""),
+        (Format::Rgb, 3, "1"),
+        (Format::Hsl, 1, "101"),
+        (Format::Hex, 0, "#12"),
+    ] {
+        assert_eq!(typed(f, at, text, c), None, "{text} em {}", f.name());
+    }
 }
