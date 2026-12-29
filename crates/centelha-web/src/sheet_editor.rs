@@ -664,20 +664,21 @@ mod browser {
                 } else {
                     String::new()
                 };
-                let spark = if kind_name == "centelha" {
-                    centelha_simbolo::svg(d as u8)
+                let (spark, now) = if kind_name == "centelha" {
+                    let level = symbol::level(d);
+                    let now = level == symbol::level(value);
+                    (
+                        centelha_simbolo::svg(level),
+                        if now { " atual" } else { "" },
+                    )
                 } else {
-                    String::new()
+                    (String::new(), "")
                 };
                 let _ = write!(
                     h,
                     "<span class=\"dot{}{}{}{}\" data-d=\"{}\"{tip}>{spark}</span>",
                     if d <= value { " on" } else { "" },
-                    if kind_name == "centelha" && d == value {
-                        " atual"
-                    } else {
-                        ""
-                    },
+                    now,
                     if d <= floor { " free" } else { "" },
                     if capped { " cap" } else { "" },
                     num(d)
@@ -750,8 +751,11 @@ mod browser {
                     "<b>{}</b> <small>(0\u{2013}{MAX_SPARK_LEVEL})</small>",
                     refs.link("Centelha")
                 ),
-                &(symbol::html(trait_value(&sheet, TraitKind::Spark, "centelha") as u8)
-                    + &self.dots_html(&sheet, "centelha", "centelha", MAX_SPARK_LEVEL)),
+                &(symbol::html(symbol::level(trait_value(
+                    &sheet,
+                    TraitKind::Spark,
+                    "centelha",
+                ))) + &self.dots_html(&sheet, "centelha", "centelha", MAX_SPARK_LEVEL)),
             );
             h.push_str("<h3>Virtudes</h3>");
             for v in &self.lists.virtues {
@@ -1312,19 +1316,16 @@ mod browser {
                 let list = dot.class_list();
                 let _ = list.toggle_with_force("on", lit);
                 let _ = list.toggle_with_force("free", d <= floor);
+                if kind_name == "centelha" {
+                    let now = symbol::level(d) == symbol::level(value);
+                    let _ = list.toggle_with_force("atual", now);
+                }
                 if list.contains("cap") {
                     let _ = dot.set_attribute("title", capped_tip(kind_name, lit));
                 }
             }
             if kind_name == "centelha" {
-                for i in 0..dots.length() {
-                    if let Some(dot) = dots.item(i).and_then(|n| n.dyn_into::<Element>().ok()) {
-                        let _ = dot
-                            .class_list()
-                            .toggle_with_force("atual", f64::from(i + 1) == value);
-                    }
-                }
-                symbol::go(&self.document, value as u8);
+                symbol::go(&self.document, symbol::level(value));
             }
         }
 

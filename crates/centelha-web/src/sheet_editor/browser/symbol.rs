@@ -16,6 +16,11 @@ thread_local! {
     static TURN: Cell<u32> = const { Cell::new(0) };
 }
 
+/// O nível que o valor da Centelha dá.
+pub(super) fn level(value: f64) -> u8 {
+    (1..=6).rev().find(|n| f64::from(*n) <= value).unwrap_or(0)
+}
+
 /// O símbolo já pronto. O leitor de tela ouve o nível na régua ao lado.
 pub(super) fn html(level: u8) -> String {
     format!(

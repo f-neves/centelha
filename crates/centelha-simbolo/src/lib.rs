@@ -4,8 +4,6 @@
 //! Tudo sai como texto de SVG, no quadro de 1024 por 1024 da faísca da marca, com seis lugares em torno de (512, 512). A cor é
 //! da folha de estilo: aqui só há formas, o brilho de cada uma e a classe da fresta de luz (`luz`) e do contorno (`contorno`).
 
-use std::f64::consts::PI;
-
 /// Quais losangos o nível tem, de 0 (o do alto) em sentido horário até 5, e quantos graus o conjunto gira.
 struct Drawing {
     petals: &'static [u8],
@@ -37,6 +35,35 @@ const SHORT: f64 = 115.47;
 
 type Xy = (f64, f64);
 
+/// O seno e o cosseno de `deg` graus. À mão, pela série: os da biblioteca trazem uns 8 KB de tabelas para o pacote.
+fn sin_cos(deg: f64) -> Xy {
+    (sin(deg), sin(deg + 90.0))
+}
+
+fn sin(deg: f64) -> f64 {
+    // de -90 a 90, onde a série de sete termos erra menos de um bilionésimo
+    let turn = deg - (deg / 360.0).round() * 360.0;
+    let turn = if turn.abs() > 90.0 {
+        180.0_f64.copysign(turn) - turn
+    } else {
+        turn
+    };
+    let x = turn.to_radians();
+    let mut term = x;
+    let mut sum = x;
+    let mut n = 1.0;
+    for _ in 0..6 {
+        term *= -x * x / ((n + 1.0) * (n + 2.0));
+        n += 2.0;
+        sum += term;
+    }
+    sum
+}
+
+fn long((x, y): Xy) -> f64 {
+    (x * x + y * y).sqrt()
+}
+
 /// Onde está um losango: a distância e a direção a partir do centro, e a inclinação dele, em graus.
 #[derive(Clone, Copy)]
 struct Pose {
@@ -47,20 +74,20 @@ struct Pose {
 
 impl Pose {
     fn middle(self) -> Xy {
-        let (s, c) = self.th.to_radians().sin_cos();
+        let (s, c) = sin_cos(self.th);
         (MIDDLE + self.r * s, MIDDLE - self.r * c)
     }
 
     fn corners(self) -> [Xy; 4] {
         let (x, y) = self.middle();
-        let (s, c) = self.a.to_radians().sin_cos();
+        let (s, c) = sin_cos(self.a);
         [(0.0, -LONG), (SHORT, 0.0), (0.0, LONG), (-SHORT, 0.0)]
             .map(|(u, v)| (x + u * c - v * s, y + u * s + v * c))
     }
 
     fn far(self, other: Self) -> f64 {
         let ((a, b), (c, d)) = (self.middle(), other.middle());
-        (a - c).hypot(b - d)
+        long((a - c, b - d))
     }
 
     /// O caminho de `self` a `to`, em `e` de 0 a 1, pelo lado mais curto. O do centro não tem direção: usa a do outro.
@@ -207,11 +234,10 @@ fn ease(t: f64) -> f64 {
 }
 
 /// A porta: `shape` vista em `k` da volta (0 e 1, de frente; 0,5, de perfil), em torno do eixo que passa por `at` na direção
-/// perpendicular a `w`. Com ela vem a fresta de luz do eixo.
-fn door(shape: Shape, at: Xy, w: f64, k: f64) -> [Shape; 2] {
-    let (s, c) = w.sin_cos();
-    let bow = (k * PI).sin();
-    let (wide, tall) = ((k * PI).cos().abs().max(0.02), 1.0 + 0.1 * bow);
+/// perpendicular à da folha, `(c, s)`. Com ela vem a fresta de luz do eixo.
+fn door(shape: Shape, at: Xy, (c, s): Xy, k: f64) -> [Shape; 2] {
+    let (bow, face) = sin_cos(k * 180.0);
+    let (wide, tall) = (face.abs().max(0.02), 1.0 + 0.1 * bow);
     let from = |u: f64, v: f64| (at.0 + u * c - v * s, at.1 + u * s + v * c);
     let turned = shape.corners.map(|(x, y)| {
         let (dx, dy) = (x - at.0, y - at.1);
@@ -248,12 +274,8 @@ fn opening(level: u8, t: f64) -> Vec<Shape> {
     let k = ease(part(t, 0.1, 0.86));
     if k > 0.0 {
         for p in poses(level) {
-            out.extend(door(
-                gem(p, 0.0),
-                p.middle(),
-                p.a.to_radians(),
-                0.5 + k / 2.0,
-            ));
+            let (s, c) = sin_cos(p.a);
+            out.extend(door(gem(p, 0.0), p.middle(), (c, s), 0.5 + k / 2.0));
         }
     }
     out
@@ -264,13 +286,16 @@ fn rising(from: u8, to: u8, t: f64) -> Vec<Shape> {
     let (a, b) = (poses(from), poses(to));
     let pick = pairs(&a, &b);
     let e = ease(part(t, 0.0, 0.3));
-    // o vizinho mais perto de cada novo, entre os que ficam; no empate, o primeiro
+    // o vizinho mais perto de cada novo, entre os que ficam; no empate, o último
     let born: Vec<(usize, Pose)> = (0..b.len())
         .filter(|j| !pick.contains(j))
         .filter_map(|j| {
             let q = *b.get(j)?;
-            let far = |i: &usize| pick.get(*i).and_then(|k| b.get(*k)).map(|p| p.far(q));
-            let near = (0..pick.len()).reduce(|m, i| if far(&i) < far(&m) { i } else { m })?;
+            let far = |i: usize| {
+                let end = pick.get(i).and_then(|k| b.get(*k));
+                end.map_or(f64::INFINITY, |p| p.far(q))
+            };
+            let near = (0..pick.len()).reduce(|m, i| if far(i) < far(m) + 1e-6 { i } else { m })?;
             Some((near, q))
         })
         .collect();
@@ -282,7 +307,7 @@ fn rising(from: u8, to: u8, t: f64) -> Vec<Shape> {
         let warm = if kids.is_empty() {
             0.0
         } else {
-            0.35 * (part(t, 0.2, 0.7) * PI).sin()
+            0.35 * sin(part(t, 0.2, 0.7) * 180.0)
         };
         out.push(gem(p, warm));
         // os irmãos saem um depois do outro, sem passar do fim
@@ -294,10 +319,11 @@ fn rising(from: u8, to: u8, t: f64) -> Vec<Shape> {
             if k > 0.0 {
                 let ((x, y), (u, v)) = (p.middle(), q.middle());
                 let side = if k < 0.5 { p } else { q };
+                let far = p.far(q);
                 out.extend(door(
                     gem(side, 0.0),
                     ((x + u) / 2.0, (y + v) / 2.0),
-                    (v - y).atan2(u - x),
+                    ((u - x) / far, (v - y) / far),
                     k,
                 ));
             }

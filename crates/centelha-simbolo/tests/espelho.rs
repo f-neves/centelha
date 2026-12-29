@@ -26,7 +26,12 @@ fn close(got: &Shape, want: &Value, why: &str) {
         .get("z")
         .map_or((Kind::Gem, &want["h"]), |z| (Kind::Light, z));
     assert_eq!(got.kind, kind, "{why}");
-    assert!((got.heat - heat.as_f64().unwrap()).abs() < 0.002, "{why}");
+    let heat = heat.as_f64().unwrap();
+    assert!(
+        (got.heat - heat).abs() < 0.002,
+        "{why}: {} e era {heat}",
+        got.heat
+    );
 }
 
 #[test]
