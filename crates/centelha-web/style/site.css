@@ -45,24 +45,26 @@
 }
 
 /* ---------- Temas ---------- */
+/* Paleta em teste (29/12/2026), sobre cinco cores: ouro #fbb913, ameixa #44334e, roxo #191b24, verde-azulado #234a46 e
+   pergaminho #f3e9d6. No Clássico o ouro escurece, e no Escuro o verde clareia, para o texto passar no AA. O Legível não muda. */
 :root, [data-theme='classico'] {
-  --bg: #f3e9d2;
-  --bg-soft: #ece0c0;
-  --panel: #fbf6e7;
-  --panel-2: #f4ebd0;
-  --panel-border: #d8c79c;
-  --ink: #2a2720;
-  --ink-soft: #574f3d;
-  --accent: #00BAB4;
-  --accent-strong: #0B3B47;
-  --accent-soft: #2E8C86;
-  --accent-texto: #26736E; /* mais escura que a do site atual, para o AA (tarefa 062) */
+  --bg: #f3e9d6;
+  --bg-soft: #eadcc1;
+  --panel: #fbf5e7;
+  --panel-2: #f1e5cd;
+  --panel-border: #cfba94;
+  --ink: #2a2130;
+  --ink-soft: #58495f;
+  --accent: #234a46;
+  --accent-strong: #44334e;
+  --accent-soft: #3f7d74;
+  --accent-texto: #234a46;
   --link: var(--accent-strong);
-  --on-accent: #0B3B47;
-  --on-accent-strong: #f6efda;
-  --rule: #cdbd92;
-  --gold: #7D6429;         /* idem */
-  --shadow: rgba(60,45,15,.12);
+  --on-accent: #f3e9d6;
+  --on-accent-strong: #f3e9d6;
+  --rule: #c8b28a;
+  --gold: #7d5806;
+  --shadow: rgba(68,51,78,.16);
   --perigo: #a02017;      /* texto/borda de acao destrutiva */
   --perigo-bg: var(--perigo);   /* mesma acao, preenchida */
   --on-perigo: #ffffff;
@@ -70,35 +72,41 @@
   --accent-hover: var(--accent-strong); /* o ✕ dos diálogos com o ponteiro, sobre --bg-soft (tarefa 066) */
   --dano: #984727;        /* a fraqueza de elemento no card do bestiário: 4,6 ou mais também sobre o fundo dela, 10% de --dano (tarefa 064) */
   --ok: #1d6f33;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%230B3B47' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2344334e' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: #44334e;       /* a ameixa no alto do fundo e da barra lateral */
+  --nevoa-alto: 12%;
+  --nevoa-barra: 0%;
 }
 
 [data-theme='escuro'] {
-  --bg: #15171c;
-  --bg-soft: #1b1e25;
-  --panel: #1e222a;
-  --panel-2: #232732;
-  --panel-border: #333a47;
-  --ink: #e9e5d7;
-  --ink-soft: #afa994;
-  --accent: #3fc9c2;
-  --accent-strong: #8fe3dd;
-  --accent-soft: #4fb3ac;
-  --accent-texto: #3fc9c2;
+  --bg: #191b24;
+  --bg-soft: #201f2b;
+  --panel: #262331;
+  --panel-2: #302a3b;
+  --panel-border: #52405e;
+  --ink: #f3e9d6;
+  --ink-soft: #bfb1a6;
+  --accent: #33766c;
+  --accent-strong: #f8d57e;
+  --accent-soft: #5c9f93;
+  --accent-texto: #fbb913;
   --link: var(--accent-strong);
-  --on-accent: #11151f;
-  --on-accent-strong: #11151f;
-  --rule: #39414f;
-  --gold: #d9b85f;
-  --shadow: rgba(0,0,0,.4);
+  --on-accent: #fbf5e7;
+  --on-accent-strong: #191b24;
+  --rule: #57455f;
+  --gold: #fbb913;
+  --shadow: rgba(0,0,0,.45);
   --perigo: #ff9b91;
   --perigo-bg: #c1352c;
   --on-perigo: #ffffff;
-  --on-gold: var(--on-accent);
+  --on-gold: #191b24;
   --accent-hover: var(--accent-texto);
   --dano: #d98a6a;
   --ok: #6fdc92;
-  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%233fc9c2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23fbb913' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --nevoa: #44334e;
+  --nevoa-alto: 70%;
+  --nevoa-barra: 38%;
 }
 
 [data-theme='legivel'] {
@@ -129,6 +137,9 @@
   --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23083f3b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --fs-corpo: 1.3125rem;
   --lh-tema: 1.7;
+  --nevoa: var(--bg-soft);
+  --nevoa-alto: 0%;
+  --nevoa-barra: 0%;
 }
 
 /* ---------- Escala, raio e espaçamento ---------- */
@@ -177,7 +188,8 @@ body {
 
 h1, h2, h3, h4, .cinzel { font-family: 'Cinzel', Georgia, serif; line-height: 1.18; color: var(--accent-texto); }
 h1 { font-size: var(--fs-h1); margin: 0 0 .5em; }
-h2 { font-size: var(--fs-h2); margin: 1.6em 0 .4em; padding-bottom: .2em; border-bottom: 1.5px solid var(--rule); }
+h2 { font-size: var(--fs-h2); margin: 1.6em 0 .4em; padding-bottom: .2em; border-bottom: 1.5px solid var(--rule);
+  border-image: linear-gradient(90deg, var(--gold), color-mix(in srgb, var(--gold) 35%, var(--rule)) 35%, transparent) 1; }
 h3 { font-size: var(--fs-h3); margin: 1.3em 0 .3em; color: var(--accent-strong); }
 h4 { font-size: var(--fs-aux); margin: 1.1em 0 .3em; color: var(--accent-strong); font-variant: small-caps; letter-spacing: .04em; }
 p { margin: 0 0 .8em; }
@@ -187,7 +199,7 @@ strong { color: var(--accent-strong); }
 em { color: var(--ink-soft); }
 hr { border: none; border-top: 1px solid var(--rule); margin: 1.5em 0; }
 
-:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+:focus-visible { outline: 3px solid var(--accent-texto); outline-offset: 2px; border-radius: var(--r-sm); }
 
 .skip { position: absolute; left: -9999px; top: 0; background: var(--accent); color: var(--on-accent); padding: .5em 1em; z-index: 100; }
 .skip:focus { left: 0; }
@@ -205,7 +217,8 @@ leptos-island, leptos-children { display: contents; }
 
 .shell { display: grid; grid-template-columns: 17rem 1fr; min-height: 100vh; }
 .sidebar {
-  border-right: 1.5px solid var(--rule); background: var(--bg-soft);
+  border-right: 1.5px solid color-mix(in srgb, var(--gold) 45%, var(--rule));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--nevoa) var(--nevoa-barra), var(--bg-soft)), var(--bg-soft) 26rem);
   padding: 1.2rem 1rem 3rem; position: sticky; top: 0; height: 100vh; overflow-y: auto;
 }
 .content { min-width: 0; padding: 1.6rem clamp(1rem, 4vw, 3rem) 6rem; overflow-wrap: break-word; }
@@ -320,7 +333,7 @@ nav.toc { margin-top: 1.2rem; }
 nav.toc .grp { font-variant: small-caps; letter-spacing: .08em; color: var(--ink-soft); font-size: var(--fs-rotulo); margin: 1.1rem 0 .3rem; font-family: 'Cinzel', Georgia, serif; }
 nav.toc a { display: flex; gap: .5rem; align-items: baseline; text-decoration: none; color: var(--ink); padding: .28rem .5rem; border-radius: var(--r-sm); font-size: var(--fs-aux); }
 nav.toc a:hover { background: var(--panel); }
-nav.toc a[aria-current='page'] { background: var(--accent); color: var(--on-accent); }
+nav.toc a[aria-current='page'] { background: var(--accent); color: var(--on-accent); box-shadow: inset 3px 0 0 var(--gold); }
 nav.toc a[aria-current='page'] .num { color: var(--on-accent); }
 nav.toc a .num { color: var(--accent-texto); font-family: 'Cinzel', Georgia, serif; font-size: var(--fs-micro); min-width: 2.1rem; }
 nav.toc a.subcap { padding-left: 2.6rem; font-size: var(--fs-rotulo); color: var(--ink-soft); }
@@ -403,7 +416,8 @@ body.drawer-open .otp { display: none; }
 .lead { font-size: 1.12em; }
 .lead::first-letter { font-family: 'Cinzel', Georgia, serif; font-weight: 900; float: left; font-size: 3.1em; line-height: .8; padding: .05em .12em 0 0; color: var(--accent-texto); }
 
-.panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: var(--pad-2) var(--pad-3); box-shadow: 0 1px 2px var(--shadow); }
+.panel { background: var(--panel); border: 1px solid var(--panel-border); border-radius: var(--r-lg); padding: var(--pad-2) var(--pad-3);
+  box-shadow: 0 2px 6px var(--shadow), inset 0 0 0 3px var(--panel), inset 0 0 0 4px color-mix(in srgb, var(--gold) 24%, var(--panel)); }
 .callout { background: var(--panel); border: 1px solid var(--panel-border); border-left: 4px solid var(--accent); border-radius: var(--r-md); padding: var(--pad-2) var(--pad-3); margin: 1em 0; }
 .callout.exemplo { border-left-color: var(--accent-soft); font-style: italic; }
 .callout.regra { border-left-color: var(--gold); }
@@ -421,12 +435,12 @@ a.btn { display: inline-block; }
 
 /* ---------- Tabelas: rolam dentro da caixa, nunca a página ---------- */
 table { width: 100%; border-collapse: collapse; margin: 1em 0; font-size: var(--fs-aux); }
-thead th { background: var(--accent-strong); color: var(--on-accent-strong); font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: var(--fs-rotulo); text-align: center; vertical-align: middle; padding: .5rem .6rem; }
-thead th a, thead th a:hover { color: var(--on-accent-strong); text-decoration: underline; }
+thead th { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 -2px 0 var(--gold); font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: var(--fs-rotulo); text-align: center; vertical-align: middle; padding: .5rem .6rem; }
+thead th a, thead th a:hover { color: var(--on-accent); text-decoration: underline; }
 /* a marca do glossário no cabeçalho: sem isto o `.ref` ganha da regra de cima e
    sai na cor de destaque sobre o fundo de destaque (ilegível); como no site atual */
-thead th .ref, thead th .anchor { color: var(--on-accent-strong); text-decoration-color: color-mix(in srgb, var(--on-accent-strong) 55%, transparent); }
-thead th .ref:hover { color: var(--on-accent-strong); opacity: .82; }
+thead th .ref, thead th .anchor { color: var(--on-accent); text-decoration-color: color-mix(in srgb, var(--on-accent) 55%, transparent); }
+thead th .ref:hover { color: var(--on-accent); opacity: .82; }
 tbody td, tbody th { padding: .42rem .6rem; border-bottom: 1px solid var(--rule); vertical-align: middle; text-align: center; }
 tbody th { font-family: 'Cinzel', Georgia, serif; font-weight: 600; color: var(--accent-strong); font-size: var(--fs-rotulo); }
 tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
@@ -472,7 +486,7 @@ tbody tr:nth-child(even) { background: color-mix(in srgb, var(--accent) 5%, tran
 .card-kicker { color: var(--accent-texto); font-size: var(--fs-micro); }
 .card-title { font-size: var(--fs-corpo); margin-top: .2rem; }
 .card-tool { font-size: var(--fs-aux); color: var(--accent-texto); }
-.btn.primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.btn.primary { background: var(--gold); color: var(--on-gold); border-color: transparent; }
 .btn-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 
 /* ---------- Glossário ---------- */
@@ -571,7 +585,7 @@ html[data-theme='legivel'] .cfundo { display: none; }
 .cfundo .bg-glow { z-index: -5;
   background:
     radial-gradient(1200px 820px at var(--fundo-cx, 50vw) 116%, color-mix(in srgb, var(--gold) calc(14% * var(--deco-strength, 1)), transparent), transparent 62%),
-    radial-gradient(1000px 700px at var(--fundo-cx, 50vw) -12%, color-mix(in srgb, var(--accent) calc(9% * var(--deco-strength, 1)), transparent), transparent 60%),
+    radial-gradient(1000px 700px at var(--fundo-cx, 50vw) -12%, color-mix(in srgb, var(--nevoa) calc(var(--nevoa-alto) * var(--deco-strength, 1)), transparent), transparent 62%),
     radial-gradient(150% 130% at var(--fundo-cx, 50vw) 42%, transparent 52%, var(--vignette, rgba(0,0,0,.55))); }
 .cfundo .bg-seal { inset: auto; top: 50%; left: var(--fundo-cx, 50vw); translate: -50% -50%;
   width: min(94vw, 780px); height: min(94vw, 780px); z-index: -4;
@@ -639,7 +653,7 @@ main table th.ord.desc .ord-btn::after { content: ' ↓'; opacity: .9; }
 main table th.ord-marca .ord-btn::after { content: '\00a0⇅'; }
 main table th.ord-marca.asc .ord-btn::after { content: '\00a0↑'; }
 main table th.ord-marca.desc .ord-btn::after { content: '\00a0↓'; }
-main table th.ord .ord-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sm); }
+main table th.ord .ord-btn:focus-visible { outline: 3px solid var(--on-accent); outline-offset: 2px; border-radius: var(--r-sm); }
 /* O hover e o foco (tarefa 120): o texto e a seta continuam legíveis, como no atual depois de 3d5d7fe7 (antes, lá,
    a cor do cabeçalho virava a do fundo do thead e os dois sumiam). Aqui o texto fica na cor do thead, com
    sublinhado, e a seta fica forte; o anel do botão no foco continua. O sublinhado vai no botão, com a seta, não no th: no
@@ -1538,7 +1552,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .fa-tbl thead th:first-child { white-space: normal; line-height: 1.2; }
   .fa-tbl th { font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); font-weight: 700; }
   /* o thead herda o fundo --accent-strong da regra global; com --ink-soft dava 1,5:1 */
-  .fa-tbl thead th { color: var(--on-accent-strong); }
+  .fa-tbl thead th { color: var(--on-accent); }
   /* ---------- Equipamento em peças (arsenal e armaduras) ----------
      O personagem POSSUI peças e usa algumas: cada peça é um card com imagem própria,
      números e o botão que a coloca em uso (vestir, ou escolher na mão). */
@@ -1764,7 +1778,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
      cima dava 1,07:1 no Legível e 1,5:1 no Clássico. O par certo desse fundo é o
      --on-accent-strong, o mesmo que a auditoria já usou em .fa-tbl. */
   .bolsa-tbl th { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em;
-    color: var(--on-accent-strong); font-weight: 600; text-align: left; padding: .18rem .35rem; }
+    color: var(--on-accent); font-weight: 600; text-align: left; padding: .18rem .35rem; }
   .bolsa-tbl th:nth-child(2), .bolsa-tbl th:nth-child(3) { width: 4.2rem; }
   .bolsa-tbl th:nth-child(4) { width: 1.7rem; }
   .bolsa-tbl td { padding: .1rem .1rem 0 0; }
@@ -4038,7 +4052,7 @@ article > .grid-jogo:has(.mesa-aviso[data-antiga]) { content-visibility: visible
 .fita-grade td.fita-bloco { display: table-cell; height: 2rem; min-width: 2.2rem; text-align: center; vertical-align: middle; margin: 0; cursor: default; }
 .fita-grade td.fita-agora { box-shadow: inset 0 0 0 2px var(--gold); }
 .fita-grade td.fita-passado { border-style: dashed; opacity: 1; }
-.fita-grade td:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.fita-grade td:focus-visible { outline: 3px solid var(--accent-texto); outline-offset: 1px; }
 .fita-grade td.fita-fora { color: var(--ink-soft); }
 /* G017: a Dívida (borda de perigo cheia, já das partes do ensaio) e a Recuperação da queda (fundo de perigo e
    borda pontilhada), cada uma com a sua cor */
