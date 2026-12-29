@@ -164,12 +164,12 @@ export function mapaDosJogadores(motor: Motor, mapa: string, instantaneoBase64: 
 }
 
 /**
- * Os eventos podem ter mudado o mapa dos jogadores? Só a secreta que se revela muda (na `porta` e na `porta_ajustada`, com `revelou`, ou
+ * Os eventos podem ter mudado o mapa dos jogadores? Só a secreta que se revela muda (na `porta`, na `porta_ajustada` e na `porta_golpeada`, com `revelou`, ou
  * nas `portas` do `tick` e do `completada`, com o terceiro campo verdadeiro), o desfazer, que pode escondê-la de novo, e o refazer, que a traz de volta. Quem decide se mudou mesmo é o banco, pelo texto.
  */
 export function mexeNoMapa(eventos: Evento[]): boolean {
   return eventos.some((e) =>
-    ((e.tipo === "porta" || e.tipo === "porta_ajustada") && e.revelou === true) || e.tipo === "desfeito" || e.tipo === "restaurado" ||
+    ((e.tipo === "porta" || e.tipo === "porta_ajustada" || e.tipo === "porta_golpeada") && e.revelou === true) || e.tipo === "desfeito" || e.tipo === "restaurado" ||
     ((e.tipo === "tick" || e.tipo === "completada") && Array.isArray(e.portas) && e.portas.some((p) => Array.isArray(p) && p[2] === true))
   );
 }

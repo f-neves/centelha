@@ -231,6 +231,9 @@ impl Table {
                         DoorUse::Open => "abrindo a porta, no Preparo",
                         DoorUse::Close | DoorUse::Slam => "fechando a porta, no Preparo",
                         DoorUse::Pass => "passando pela janela, no Preparo",
+                        DoorUse::Lock => "trancando a porta, no Preparo",
+                        DoorUse::Unlock => "destrancando a porta, no Preparo",
+                        DoorUse::Force => "forçando a fechadura, no Preparo",
                     },
                     Some(ActionKind::Door { what, .. }) if matches!(p, TimingPhase::Blow(_)) => {
                         match what {
@@ -238,6 +241,9 @@ impl Table {
                             DoorUse::Close => "fechando a porta, no Tick da Ação",
                             DoorUse::Slam => "fechando a porta depressa, no Tick da Ação",
                             DoorUse::Pass => "passando pela janela, no Tick da Ação",
+                            DoorUse::Lock => "trancando a porta, no Tick da Ação",
+                            DoorUse::Unlock => "destrancando a porta, no Tick da Ação",
+                            DoorUse::Force => "forçando a fechadura",
                         }
                     }
                     Some(ActionKind::Run) => "na Corrida",
@@ -324,6 +330,9 @@ fn declared(map: &Map, who: &str, action: &Action, weapon: Option<&str>) -> Stri
                 DoorUse::Close => "fechar a porta",
                 DoorUse::Slam => "fechar a porta depressa",
                 DoorUse::Pass => "passar pela janela",
+                DoorUse::Lock => "trancar a porta",
+                DoorUse::Unlock => "destrancar a porta",
+                DoorUse::Force => "forçar a fechadura da porta",
             };
             format!("{who} começou a {}.", named(map, wall, what))
         }

@@ -79,6 +79,9 @@ pub(crate) fn order_words(
                 DoorUse::Close => "vai fechar a porta",
                 DoorUse::Slam => "vai fechar a porta depressa",
                 DoorUse::Pass => "vai passar pela janela",
+                DoorUse::Lock => "vai trancar a porta",
+                DoorUse::Unlock => "vai destrancar a porta",
+                DoorUse::Force => "vai forçar a fechadura da porta",
             },
         ),
         Order::Follow { target, .. } => format!("vai seguir {}", who(*target)),
@@ -247,6 +250,12 @@ pub fn use_text<'a>(
         (DoorUse::Pass, true) if now => "Clique para passar pela janela em 2 Ticks",
         (DoorUse::Pass, true) => "Clique para passar pela janela quando a peça ficar livre",
         (DoorUse::Pass, false) => "Clique para ir até a janela e passar",
+        (DoorUse::Lock, true) => "Clique para trancar a porta em 2 Ticks",
+        (DoorUse::Lock, false) => "Clique para ir até a porta e trancar",
+        (DoorUse::Unlock, true) => "Clique para destrancar a porta em 2 Ticks",
+        (DoorUse::Unlock, false) => "Clique para ir até a porta e destrancar",
+        (DoorUse::Force, true) => "Clique para forçar a fechadura da porta: 10 Ticks de Preparo",
+        (DoorUse::Force, false) => "Clique para ir até a porta e forçar a fechadura",
     };
     named(map, wall, text)
 }

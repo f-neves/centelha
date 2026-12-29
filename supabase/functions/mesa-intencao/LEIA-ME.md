@@ -90,7 +90,7 @@ Os testes da vista (`vista.test.ts`) passam a partida das fixtures pela função
 
 O `declarar.test.ts` prova os gestos com que o Mestre declara por todos: declarar, desistir, virar, a ordem com alvo, as ações fora de hora e o que ele julga (espelho, limiar, sem alvo, queda), nas peças de jogador e nas dele. O evento que volta é o gravado, a recusa não grava, e o grupo não sabe que a peça do Mestre declarou.
 
-O `porta_ajustada.test.ts` joga o `cenario-porta-ajustada` contra o banco: o evento, o instantâneo da versão 4, a vista e o mapa são os das fixtures, e o jogador lê do estrago só `danificada` ou `quebrada`; com outro material, outros números, a tranca e a chave, no ajuste ou no mapa da versão 5, ele recebe os mesmos bytes.
+O `porta_ajustada.test.ts` joga o `cenario-porta-ajustada` contra o banco: o evento, o instantâneo da versão 4, a vista e o mapa são os das fixtures, e o jogador lê do estrago só `danificada` ou `quebrada`; com outro material, outros números e a tranca, no ajuste ou no mapa da versão 5, ele recebe os mesmos bytes. A tranca ele só lê depois que a peça dele tenta abrir; a chave, só com a peça ao alcance da mão, e nada mais muda.
 
 O `chao.test.ts` prova o `MESA_CHAO`: em cada caminho que grava o mapa dos jogadores, com a chave ligada e desligada, o mapa e a vista seguem a mesma escolha; e dois mapas que só diferem no chão não visto dão ao jogador os mesmos bytes, nas respostas também.
 

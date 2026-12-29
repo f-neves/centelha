@@ -32,7 +32,7 @@ use crate::ground::Support;
 use crate::hash::Canonical;
 use crate::map::{DoorMake, DoorState, Map, Material, Opener, Opening, Toughness};
 use crate::sight::{Sight, Viewer};
-use crate::timing::{DOOR_SLAM_TIMING, DOOR_TIMING, Timing};
+use crate::timing::{DOOR_FORCE_TIMING, DOOR_SLAM_TIMING, DOOR_TIMING, Timing};
 
 /// Os pontos do eixo olhados (os de dentro, de 1/8 a 7/8).
 const AXIS_PARTS: i64 = 8;
@@ -59,6 +59,10 @@ pub enum DoorAction {
     Reveal,
     /// Passar pela janela aberta. Não muda a abertura: quem anda é a peça, e o [`Doors::apply`] a recusa.
     Pass,
+    /// Trancar com a chave que está na fechadura.
+    Lock,
+    /// Destrancar com a chave que está na fechadura.
+    Unlock,
 }
 
 /// Por que a mesa recusou a ação na porta. A recusa não muda nada.
@@ -93,8 +97,14 @@ pub enum DoorRefusal {
     LockNeedsShut,
     /// A Absorção ou a Vida que o Mestre deu não serve.
     BadNumbers,
-    /// O ajuste do Mestre não muda nada.
+    /// O ajuste do Mestre, ou o gesto na tranca, não muda nada.
     Unchanged,
+    /// Não há chave na fechadura.
+    NoKey,
+    /// A peça não está no Tick de Golpe de um ataque.
+    NotTheBlow,
+    /// A peça já deu os golpes deste Tick.
+    BlowsSpent,
 }
 
 impl DoorRefusal {
@@ -113,9 +123,12 @@ impl DoorRefusal {
             Self::TooNarrow => "a peça não cabe nela",
             Self::Locked => "está trancada",
             Self::Broken => "está quebrada",
-            Self::LockNeedsShut => "só se tranca a que está fechada",
+            Self::LockNeedsShut => "está aberta: a tranca é da que está fechada",
             Self::BadNumbers => "a Absorção ou a Vida não serve",
             Self::Unchanged => "já está assim",
+            Self::NoKey => "não há chave na fechadura",
+            Self::NotTheBlow => "a peça não está no Tick do golpe",
+            Self::BlowsSpent => "a peça já deu os golpes deste Tick",
         }
     }
 }
@@ -133,21 +146,53 @@ pub enum DoorUse {
     Slam,
     /// Passar pela janela aberta ([`crate::board`]): a porta não muda, quem anda é a peça.
     Pass,
+    /// Trancar com a chave que está na fechadura (regra do autor, 28/12/2026).
+    Lock,
+    /// Destrancar com ela.
+    Unlock,
+    /// Forçar a fechadura sem a chave, para trancar ou destrancar: 10 Ticks de Preparo por tentativa, que se interrompe em
+    /// qualquer um. A porta não muda: quem age rola, e o Mestre diz se cedeu.
+    Force,
 }
 
 impl DoorUse {
-    /// O estado a que leva a porta. `None` em quem passa, que não a muda.
+    /// Todos, na ordem do byte e das palavras do formato.
+    pub(crate) const ALL: [Self; 7] = [
+        Self::Open,
+        Self::Close,
+        Self::Slam,
+        Self::Pass,
+        Self::Lock,
+        Self::Unlock,
+        Self::Force,
+    ];
+
+    /// O estado a que leva a porta. `None` em quem passa e em quem mexe na tranca, que não a abrem nem fecham.
     pub fn state(self) -> Option<DoorState> {
         match self {
             Self::Open => Some(DoorState::Open),
             Self::Close | Self::Slam => Some(DoorState::Closed),
-            Self::Pass => None,
+            Self::Pass | Self::Lock | Self::Unlock | Self::Force => None,
         }
     }
 
-    /// O estado em que não há o que fazer: a porta já como a peça a queria, e a janela fechada para quem quer passar.
+    /// O estado em que não há o que fazer: a porta já como a peça a queria, a janela fechada para quem quer passar, e a porta
+    /// aberta para quem quer mexer na tranca.
     pub(crate) fn moot_when(self) -> DoorState {
-        self.state().unwrap_or(DoorState::Closed)
+        match self {
+            Self::Open | Self::Lock | Self::Unlock | Self::Force => DoorState::Open,
+            Self::Close | Self::Slam | Self::Pass => DoorState::Closed,
+        }
+    }
+
+    /// Usa a chave que está na fechadura.
+    pub(crate) fn needs_key(self) -> bool {
+        matches!(self, Self::Lock | Self::Unlock)
+    }
+
+    /// Mexe na tranca.
+    pub(crate) fn is_at_lock(self) -> bool {
+        self.needs_key() || self == Self::Force
     }
 
     /// A queda com Recuperação no Tick da Ação ainda a interrompe: a porta muda com a peça caída, mas quem passa pela janela é
@@ -157,11 +202,12 @@ impl DoorUse {
         self == Self::Pass
     }
 
-    /// A régua: `[1, 1, 0]`, ou `[0, 1, 0]` ao fechar depressa. Não há Recuperação.
+    /// A régua: `[1, 1, 0]`, `[0, 1, 0]` ao fechar depressa, ou `[10, 0, 0]` ao forçar a fechadura. Não há Recuperação.
     pub fn timing(self) -> Timing {
         match self {
-            Self::Open | Self::Close | Self::Pass => DOOR_TIMING,
+            Self::Open | Self::Close | Self::Pass | Self::Lock | Self::Unlock => DOOR_TIMING,
             Self::Slam => DOOR_SLAM_TIMING,
+            Self::Force => DOOR_FORCE_TIMING,
         }
     }
 
@@ -172,14 +218,33 @@ impl DoorUse {
             Self::Close => 1,
             Self::Slam => 2,
             Self::Pass => 3,
+            Self::Lock => 4,
+            Self::Unlock => 5,
+            Self::Force => 6,
         }
     }
 
     pub(crate) fn from_byte(b: u8) -> Option<Self> {
-        [Self::Open, Self::Close, Self::Slam, Self::Pass]
-            .get(usize::from(b))
-            .copied()
+        Self::ALL.get(usize::from(b)).copied()
     }
+}
+
+/// A classe da arma que golpeia a porta, pelo modo do golpe ([`crate::rules::DOOR_WEAPONS`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Weapon {
+    /// O Corte de um machado.
+    Axe,
+    /// O Impacto de arma média, de haste ou pesada.
+    Impact,
+    /// As outras: lâmina, ponta, arma leve, punho, chute, e a arremessada com a mão.
+    Other,
+    /// O tiro de arco, besta, funda ou zarabatana.
+    Projectile,
+}
+
+impl Weapon {
+    /// Todas, na ordem das palavras do formato.
+    pub const ALL: [Self; 4] = [Self::Axe, Self::Impact, Self::Other, Self::Projectile];
 }
 
 /// Uma abertura na partida.
@@ -216,6 +281,9 @@ pub struct Condition {
     pub make: DoorMake,
     /// `None` na porta inteira.
     pub hurt: Option<Hurt>,
+    /// O grupo a tem por trancada: alguém dele tentou abri-la, ou viu trancarem. Fica como está enquanto ele não vê outra
+    /// coisa, mesmo que ela já não esteja: apagar a marca contaria que alguém a destrancou longe dele.
+    pub told: bool,
 }
 
 impl Condition {
@@ -267,6 +335,7 @@ fn signs(c: &Condition) -> u8 {
         | (u8::from(c.make.key) << 1)
         | (u8::from(c.make.own.is_some()) << 2)
         | (u8::from(c.hurt.is_some()) << 3)
+        | (u8::from(c.told) << 4)
 }
 
 /// Os números da condição, na ordem dos sinais.
@@ -282,6 +351,7 @@ fn made(map: &Map, wall: usize) -> Option<Condition> {
     Some(Condition {
         make: o.make(),
         hurt: None,
+        told: false,
     })
 }
 
@@ -353,24 +423,64 @@ impl Doors {
         (state, now, reveal): (DoorState, Condition, bool),
     ) -> bool {
         // a trancada que se quebra se destranca antes de abrir
-        let fits = now.fits(state) && self.set(map, wall, state, reveal);
+        let hidden = now.told && self.unknown(map, wall) && !reveal;
+        let fits = !hidden && now.fits(state) && self.set(map, wall, state, reveal);
         if fits {
             self.keep(map, wall, now);
         }
         fits
     }
 
-    /// Marca a do muro `wall` como a vista a conhece: quem prevê só sabe se ela está inteira, danificada ou quebrada.
-    pub(crate) fn wear(&mut self, map: &Map, wall: usize, wear: Wear) {
-        let left = match wear {
-            Wear::Whole => return,
-            Wear::Damaged => 1,
-            Wear::Broken => 0,
+    /// Marca a do muro `wall` como a vista a conhece: quem prevê só sabe se ela está inteira, danificada ou quebrada, se o
+    /// grupo a tem por trancada e se vê a chave.
+    pub(crate) fn as_known(
+        &mut self,
+        map: &Map,
+        wall: usize,
+        (wear, told, key): (Wear, bool, bool),
+    ) {
+        let hurt = match wear {
+            Wear::Whole => None,
+            Wear::Damaged => Some(Hurt { left: 1, max: 2 }),
+            Wear::Broken => Some(Hurt { left: 0, max: 2 }),
         };
         if let Some(c) = self.condition(map, wall) {
-            let hurt = Some(Hurt { left, max: 2 });
-            self.keep(map, wall, Condition { hurt, ..c });
+            // que ela ainda está trancada, só o servidor sabe
+            let make = DoorMake { key, ..c.make };
+            self.keep(map, wall, Condition { make, hurt, told });
         }
+    }
+
+    /// O grupo passa a ter, ou deixa de ter, a do muro `wall` por trancada. `false` se o muro não é abertura, ou se é uma
+    /// secreta que ele não conhece.
+    pub(crate) fn tell(&mut self, map: &Map, wall: usize, told: bool) -> bool {
+        let Some(c) = self.condition(map, wall) else {
+            return false;
+        };
+        let fits = !(told && self.unknown(map, wall));
+        if fits {
+            self.keep(map, wall, Condition { told, ..c });
+        }
+        fits
+    }
+
+    /// Põe a tranca da fechada e o que o grupo sabe dela, como um evento do Tick os traz. `false`, e nada muda, se não cabe.
+    pub(crate) fn turn_lock(
+        &mut self,
+        map: &Map,
+        wall: usize,
+        (locked, told): (bool, bool),
+    ) -> bool {
+        let (Some(d), Some(mut c)) = (self.get(wall), self.condition(map, wall)) else {
+            return false;
+        };
+        c.make.locked = locked;
+        c.told = told;
+        let fits = c.fits(d.state) && !(told && self.unknown(map, wall));
+        if fits {
+            self.keep(map, wall, c);
+        }
+        fits
     }
 
     /// A abertura do muro dado, se há.
@@ -433,7 +543,7 @@ impl Doors {
             }
         }
         let condition = self.condition(map, wall);
-        let turns = matches!(action, DoorAction::Open | DoorAction::Close);
+        let turns = !matches!(action, DoorAction::Reveal | DoorAction::Pass);
         if turns && condition.is_some_and(Condition::broken) {
             return Err(DoorRefusal::Broken);
         }
@@ -467,6 +577,18 @@ impl Doors {
                 seen
             }
             DoorAction::Pass => return Err(DoorRefusal::NotAnOpening),
+            DoorAction::Lock | DoorAction::Unlock => {
+                if now.state == DoorState::Open {
+                    return Err(DoorRefusal::LockNeedsShut);
+                }
+                let mut c = condition.ok_or(DoorRefusal::NotAnOpening)?;
+                if !c.make.key {
+                    return Err(DoorRefusal::NoKey);
+                }
+                c.make.locked = action == DoorAction::Lock;
+                self.keep(map, wall, c);
+                return Ok(false);
+            }
             DoorAction::Close => {
                 if now.state == DoorState::Closed {
                     return Err(DoorRefusal::AlreadyClosed);
@@ -552,8 +674,8 @@ impl Doors {
     }
 
     /// As que não estão como o mapa as fez, na parte nova do instantâneo: a contagem e, uma a uma, o muro, o material, os
-    /// sinais num byte (trancada 1, chave 2, números próprios 4, ferida 8), a Absorção e a Vida próprias, e a Vida que resta
-    /// e a inteira. Cada par só com o sinal dele.
+    /// sinais num byte (trancada 1, chave 2, números próprios 4, ferida 8, o grupo a tem por trancada 16), a Absorção e a Vida
+    /// próprias, e a Vida que resta e a inteira. Cada par só com o sinal dele.
     pub(crate) fn encode_changed(&self, w: &mut Writer) {
         w.len(self.changed.len());
         for (wall, c) in &self.changed {
@@ -564,13 +686,10 @@ impl Doors {
         }
     }
 
-    /// Lê o que o [`Doors::encode_changed`] escreveu. Recusa a lista vazia ou fora de ordem, o sinal que não existe, a que não
+    /// Lê o que o [`Doors::encode_changed`] escreveu. Recusa a lista fora de ordem, o sinal que não existe, a que não
     /// é destas portas e a que não cabe no estado dela. Que cada uma difere do mapa, quem confere é o [`Doors::fits`].
     pub(crate) fn decode_changed(&mut self, r: &mut Reader<'_>) -> Result<(), BoardError> {
         let n = len_max(r, 3, crate::map::MAX_OPENINGS)?;
-        if n == 0 {
-            return Err(BoardError::Invalid);
-        }
         for _ in 0..n {
             let wall = usize::try_from(r.u()?).map_err(|_| BoardError::Overflow)?;
             if self.changed.last().is_some_and(|c| c.0 >= wall) {
@@ -579,7 +698,7 @@ impl Doors {
             let material = Material::from_index(usize::from(r.byte()?));
             let material = material.ok_or(BoardError::Invalid)?;
             let signs = r.byte()?;
-            if signs > 15 {
+            if signs > 31 {
                 return Err(BoardError::Invalid);
             }
             let mut pair = |sign: u8| -> Result<Option<(u32, u32)>, BoardError> {
@@ -599,6 +718,7 @@ impl Doors {
                     key: signs & 2 != 0,
                 },
                 hurt,
+                told: signs & 16 != 0,
             };
             if !self.get(wall).is_some_and(|d| now.fits(d.state)) {
                 return Err(BoardError::Invalid);
@@ -631,6 +751,10 @@ impl Doors {
                 .zip(map.openings())
                 .all(|(d, o)| d.wall == o.wall() && (o.secret() || !d.revealed))
             && self.changed.iter().all(|c| made(map, c.0) != Some(c.1))
+            && !self
+                .changed
+                .iter()
+                .any(|c| c.1.told && self.unknown(map, c.0))
             && self.doors.iter().all(|d| {
                 let now = self.condition(map, d.wall);
                 now.is_some_and(|c| c.fits(d.state))
@@ -659,22 +783,26 @@ impl Doors {
             .collect()
     }
 
-    /// O estrago de agora das aberturas que o jogador conhece, nos muros do mapa dele, como no [`Doors::players_states`]. A
-    /// inteira fica de fora.
-    pub(crate) fn players_wear(&self, map: &Map) -> Vec<(usize, Wear)> {
-        let worn = |c: &(usize, Condition)| c.1.wear() != Wear::Whole;
-        if !self.changed.iter().any(worn) {
+    /// A condição de agora das aberturas que o jogador conhece, nos muros do mapa dele, como no [`Doors::players_states`],
+    /// com o muro do Mestre no meio. Só as que têm algo que ele possa saber: o estrago, a tranca que ele conhece ou a chave.
+    pub(crate) fn players_conditions(&self, map: &Map) -> Vec<(usize, usize, Condition)> {
+        let tells = |c: &Condition| c.wear() != Wear::Whole || c.told || c.make.key;
+        let made = map.openings().iter().any(|o| o.make().key);
+        if !made && !self.changed.iter().any(|c| tells(&c.1)) {
             return Vec::new();
         }
         let (players, origin) = self.players_map(map);
         let from = |wall: usize| match origin.get(wall)?.as_slice() {
-            [from] => self.condition(map, *from),
+            [from] => Some((*from, self.condition(map, *from)?)),
             _ => None,
         };
         let openings = players.openings().iter();
         openings
-            .filter_map(|o| Some((o.wall(), from(o.wall())?.wear())))
-            .filter(|w| w.1 != Wear::Whole)
+            .filter_map(|o| {
+                let (master, c) = from(o.wall())?;
+                Some((o.wall(), master, c))
+            })
+            .filter(|w| tells(&w.2))
             .collect()
     }
 
