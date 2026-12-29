@@ -793,7 +793,7 @@ impl Objects {
 
     /// Os objetos da vista num tabuleiro sobre o mapa dos jogadores, que não tem nenhum: o número de cada um é o lugar dele na
     /// lista `known`.
-    pub(super) fn from_known(players: &Map, known: &[KnownObject]) -> Self {
+    pub fn from_known(players: &Map, known: &[KnownObject]) -> Self {
         let mut out = Self::default();
         for (id, k) in (0_u32..).zip(known) {
             let object = k.object();

@@ -241,6 +241,10 @@ pub struct Board {
     /// O que cada lado vê de cada peça (`seen[lado][peça]`), da visão do motor (CB3, `vision`). Sem visão
     /// posta, tudo conta como visto.
     seen: [Vec<bool>; 2],
+    /// O tabuleiro sem os objetos que o jogador só lembra, quando há algum. O caminho os contorna; onde não há volta, vale este,
+    /// e a mesa corta o caminho se o objeto ainda está lá.
+    #[cfg(feature = "mesa")]
+    sure: Option<Box<Self>>,
     /// O interruptor de teste "não pode agir" (G014): a régua do salto mostra o Despencar no lugar do Aterrissar.
     pub plummet: bool,
 }
@@ -362,6 +366,18 @@ impl Board {
             blocked,
             hard,
             seen: [Vec::new(), Vec::new()],
+            #[cfg(feature = "mesa")]
+            sure: scene
+                .doors
+                .as_ref()
+                .and_then(crate::doors::Doors::without_remembered)
+                .map(|doors| {
+                    let scene = Scene {
+                        doors: Some(doors),
+                        ..scene.clone()
+                    };
+                    Box::new(Self::new(&scene))
+                }),
             plummet: false,
         }
     }
@@ -511,6 +527,13 @@ impl Board {
         let piece = scene.pieces.get(mover)?;
         let start = so_far.last().copied().or_else(|| point(piece.cm))?;
         let mut leg = self.leg(scene, mover, (start, goal), stop, SLACK_CM)?;
+        if !leg.confirmable()
+            && let Some(sure) = &self.sure
+            && let Some(way) = sure.route_on(scene, mover, so_far, goal, stop)
+            && way.confirmable()
+        {
+            return Some(way);
+        }
         if so_far.is_empty() {
             return Some(leg);
         }

@@ -85,6 +85,13 @@ void main() {
   else if (v_look == 2) c = vec3(0.70, 0.50, 0.28);
   else if (v_look == 3) c = vec3(0.45, 0.66, 0.78);
   else if (v_look == 4) c = mix(vec3(0.58, 0.55, 0.50), vec3(0.75, 0.20, 0.55), 0.5 + 0.5 * step(0.5, fract(v_w.y * 2.5)));
+  // os objetos: madeira, escombros (com falhas), e o que o jogador só lembra, um pixel sim, um não
+  else if (v_look == 6) c = vec3(0.60, 0.42, 0.24);
+  else if (v_look == 7) c = mix(vec3(0.30, 0.22, 0.15), vec3(0.50, 0.37, 0.24), step(0.5, fract((v_w.x * 1.3 + v_w.z) * 5.0)));
+  else if (v_look == 8) {
+    if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 1.0) discard;
+    c = vec3(0.55, 0.53, 0.50);
+  }
   // a moldura da porta que recebe o clique: a cor do contorno da peça, sem luz nem névoa
   o = vec4(v_look == 5 ? vec3(0.96, 0.96, 0.92) : c * v_light * fogv(v_w.xz), 1.0);
 }

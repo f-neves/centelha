@@ -24,6 +24,8 @@ pub enum Under<'a> {
     Piece(u32),
     /// O muro, que pode ter uma porta ou uma janela.
     Wall(usize),
+    /// O objeto do mapa, pelo número dele no tabuleiro desta tela.
+    Thing(u32),
     /// O chão, com os dois caminhos da peça escolhida até lá, pelos pontos de passagem já postos: o de quem para ali, que é
     /// o do clique, e o de quem só passa, que é o do Shift e clique.
     Floor {
@@ -51,6 +53,9 @@ pub enum Does {
     Menu(Box<Menu>),
     /// Abre uma caixa de números.
     Form(Form),
+    /// Espera o clique no chão, para mover ou tombar o objeto.
+    #[cfg(feature = "mestre")]
+    Carry(crate::things::Carry),
     /// Só fecha a caixa.
     Stay,
     /// Abre a caixa de escrever ao Mestre o que a peça quer tentar no ponto, em centímetros.

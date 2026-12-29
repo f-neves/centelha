@@ -7,7 +7,7 @@ use centelha_grid::board::objects::Kept;
 use centelha_grid::board::{Bump, Event, EventKind, Going, Intent, Owner, Refusal, Through};
 use centelha_grid::clock::{ActionKind, ClockEvent};
 use centelha_grid::door::Condition;
-use centelha_grid::map::{DoorState, Map, ObjectKind};
+use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
@@ -528,16 +528,7 @@ fn object_line(map: &Map, id: u32, now: Option<&Kept>) -> String {
     let index = usize::try_from(id).unwrap_or(usize::MAX);
     let native = map.objects().get(index);
     let object = now.and_then(|k| k.added.as_ref()).or(native);
-    let what = object.map_or("Objeto", |o| match o.kind {
-        ObjectKind::Chair => "Cadeira",
-        ObjectKind::Table => "Mesa",
-        ObjectKind::OakTable => "Mesa de carvalho",
-        ObjectKind::Crate => "Caixote",
-        ObjectKind::BoundChest => "Baú com ferragens",
-        ObjectKind::Barrel => "Barril",
-        ObjectKind::Shelf => "Estante",
-        ObjectKind::Statue => "Estátua",
-    });
+    let what = object.map_or("Objeto", |o| crate::things::kind_name(o.kind));
     let Some(k) = now else {
         return match native {
             Some(_) => format!("{what}: como no mapa, sem estrago."),
@@ -559,9 +550,11 @@ fn object_line(map: &Map, id: u32, now: Option<&Kept>) -> String {
     format!("{what}: {place}, {life}.")
 }
 
-/// O evento mudou alguma porta: o desenho delas se refaz. O desfazer e o refazer podem ter mexido numa.
+/// O evento mudou alguma porta ou algum objeto: o desenho deles se refaz. O desfazer e o refazer podem ter mexido numa.
 pub fn doors_changed(k: &EventKind) -> bool {
     match k {
+        // o objeto se desenha com os muros
+        EventKind::ObjectSet { .. } => true,
         EventKind::Door { .. }
         | EventKind::DoorAdjusted { .. }
         | EventKind::DoorStruck { .. }
