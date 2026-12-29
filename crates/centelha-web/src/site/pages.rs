@@ -137,35 +137,42 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
             // atual é a sub-página, não o capítulo.
             let in_chapter = current.is_some_and(|c| c.slug == n.slug && c.sub == n.sub);
             let marked = is_active(n.slug) && !in_chapter;
-            let subs = if in_chapter {
-                n.sub
-                    .iter()
-                    .map(|s| {
-                        view! {
-                            <a
-                                class="subcap"
-                                href=nav::url(&base, s.slug)
-                                aria-current=is_active(s.slug).then_some("page")
-                            >
-                                <span class="num">"·"</span>
-                                <span>{s.title}</span>
-                            </a>
-                        }
-                    })
-                    .collect_view()
-                    .into_any()
-            } else {
-                ().into_any()
-            };
             let numeral =
                 (!n.numeral.is_empty()).then(|| view! { <span class="num">{n.numeral}</span>" " });
-            view! {
+            let link = view! {
                 <a href=nav::url(&base, n.slug) aria-current=marked.then_some("page")>
                     {numeral}
                     <span>{n.title}</span>
                 </a>
-                {subs}
+            };
+            if n.sub.is_empty() {
+                return link.into_any();
             }
+            // Todo capítulo leva as suas páginas; só as do capítulo aberto
+            // ficam à mostra, e o CSS abre as outras com o mouse ou o foco.
+            let subs = n
+                .sub
+                .iter()
+                .map(|s| {
+                    view! {
+                        <a
+                            class="subcap"
+                            href=nav::url(&base, s.slug)
+                            aria-current=is_active(s.slug).then_some("page")
+                        >
+                            <span class="num">"·"</span>
+                            <span>{s.title}</span>
+                        </a>
+                    }
+                })
+                .collect_view();
+            view! {
+                <div class=if in_chapter { "cap atual" } else { "cap" }>
+                    {link}
+                    <div class="subcaps">{subs}</div>
+                </div>
+            }
+            .into_any()
         })
         .collect_view();
     let tools = TOOLS
