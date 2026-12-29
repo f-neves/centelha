@@ -55,6 +55,16 @@ const WEAPONS: [&str; 4] = [
     "Outra arma, o corpo ou um arremesso",
     "Arco, besta, funda ou zarabatana",
 ];
+/// A arma do golpe, na linha que o Mestre lê.
+pub(crate) const fn weapon_name(w: Weapon) -> &'static str {
+    match w {
+        Weapon::Axe => "machado",
+        Weapon::Impact => "arma de impacto",
+        Weapon::Other => "outra arma",
+        Weapon::Projectile => "projétil",
+    }
+}
+
 /// O que o Mestre escolhe para a porta ser feita.
 pub(crate) const MATERIALS: [(Material, &str); 6] = [
     (Material::Light, "madeira leve"),

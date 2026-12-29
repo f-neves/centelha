@@ -10,6 +10,7 @@ use centelha_grid::map::DoorState;
 use centelha_grid::tick::Order;
 
 use super::{Table, comma};
+use crate::breach::weapon_name;
 use crate::combat::{capital, held_line, listed, on_blow, shown_name, strike_line};
 use crate::menu::opening_noun;
 use crate::orders::order_words;
@@ -146,6 +147,7 @@ impl Table {
             EventKind::DoorStruck {
                 piece,
                 wall,
+                blow,
                 revealed,
                 hurt,
                 ..
@@ -157,7 +159,16 @@ impl Table {
                     Some(h) if h.left == 0 => "ela se quebrou e ficou aberta".to_owned(),
                     Some(h) => format!("Vida {} de {}", h.left, h.max),
                 };
-                format!("{} golpeou a {what}: {left}{shown}.", self.who(*piece))
+                let more = match blow.bonus {
+                    0 => String::new(),
+                    n => format!(" mais {n} de bônus"),
+                };
+                format!(
+                    "{} golpeou a {what} com {}, dano {}{more}: {left}{shown}.",
+                    self.who(*piece),
+                    weapon_name(blow.weapon),
+                    blow.damage
+                )
             }
             EventKind::DoorAdjusted {
                 wall,

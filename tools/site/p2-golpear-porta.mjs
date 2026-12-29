@@ -85,6 +85,26 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
   if (await box()) problem('a caixa ficou aberta depois do golpe');
   if (!master) return 'um golpe';
 
+  // a linha do golpe: o que foi dito e a Vida que restou, com o botão que o desfaz enquanto ele é o último
+  const blow = () => ev(page, `(() => {
+    const r = [...document.querySelectorAll('#mesa-registro > .mesa-linha-aviso')].filter((e) => e.textContent.includes('golpeou')).at(-1);
+    const b = r?.querySelector('.mesa-desfaz-golpe'); if (!b) return null;
+    const c = b.getBoundingClientRect();
+    return { text: r.firstChild.textContent, shown: !b.hidden && c.width > 0, x: c.x + c.width / 2, y: c.y + c.height / 2, inside: c.top >= 0 && c.bottom <= innerHeight };
+  })()`);
+  const says = /^.+ golpeou a porta com arma de impacto, dano 14 mais 2 de bônus: Vida 13 de 25\.$/;
+  const told = await blow();
+  if (!told?.shown || !told.inside || !says.test(told.text)) problem(`a linha do golpe: ${q(told)}`);
+  await shot('linha');
+  await tap(page, told);
+  await settle(page);
+  const undo = (await sent()).at(-1);
+  if (undo.tipo !== 'desfazer') problem(`o botão da linha do golpe mandou ${q(undo)}`);
+  if ((await blow())?.shown) problem('o golpe desfeito ainda oferece o Desfazer');
+  await ev(page, "document.getElementById('mesa-refazer').click()");
+  await settle(page);
+  if (!(await blow())?.shown) problem('o golpe refeito não oferece o Desfazer');
+
   // o segundo menu, e os números da porta
   await tap(page, at, 0, 'right');
   await tap(page, await row('Ajustar…'));
@@ -98,6 +118,7 @@ export async function checkStrike({ page, kit, canvas, me, wall, sent, title, ma
   await settle(page);
   const last = (await sent()).at(-1);
   if (last.tipo !== 'ajustar_porta' || last.feitio?.trancada !== true || last.resta !== 13) problem(`trancar pelo ajuste: ${q(last)}`);
+  if ((await blow())?.shown) problem('com o ajuste depois dele, o golpe ainda oferece o Desfazer');
   await tap(page, at, 0, 'right');
   const now = await readMenu(page);
   if (now?.title !== 'Porta fechada · trancada · danificada') problem(`a porta trancada: ${q(now?.title)}`);

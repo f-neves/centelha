@@ -82,6 +82,14 @@ impl Table {
         block.or_else(|| self.last_valid().map(|seq| self.undo_ask(seq)))
     }
 
+    /// O botão Desfazer, agora, leva o evento `seq`: é o que a linha dele no registro oferece.
+    pub fn undoes(&self, seq: u64) -> bool {
+        matches!(
+            self.undo_next(),
+            Some(Intent::Undo { seq: first, until }) if (first..=until.unwrap_or(first)).contains(&seq)
+        )
+    }
+
     /// A prévia do bloco, em frase.
     pub(super) fn undo_block_line(&self) -> Option<String> {
         let (b, _) = self.undo_block()?;

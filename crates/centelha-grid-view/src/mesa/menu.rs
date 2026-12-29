@@ -496,13 +496,19 @@ mod tests {
         act(&mut t, &hit);
         // 12 pela metade, mais 3, menos 4
         assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
+        // a linha do golpe oferece o Desfazer enquanto ele é o último que vale
+        let first = t.last_valid().unwrap();
+        assert!(t.undoes(first) && !t.undoes(first - 1));
         act(&mut t, &Intent::CloseTick);
+        assert!(!t.undoes(first));
         assert_eq!(line(&t).price.as_deref(), Some("fora de hora"));
         let paid = write(&t, &["12", "0", "0", "3"]).unwrap();
         act(&mut t, &paid);
         assert!(adjusts(&t).title.ends_with("Vida 12 de 25"));
         // o preço e o golpe saem num Desfazer só
-        let undo = t.undo_ask(t.last_valid().unwrap());
+        let second = t.last_valid().unwrap();
+        assert!(t.undoes(second) && t.undoes(second - 1) && !t.undoes(first));
+        let undo = t.undo_ask(second);
         act(&mut t, &undo);
         assert!(adjusts(&t).title.ends_with("Vida 20 de 25"));
         assert_eq!(line(&t).price.as_deref(), Some("fora de hora"));

@@ -118,6 +118,8 @@ struct Line {
     open: bool,
     /// Os eventos que ela conta (nenhum: não é de evento).
     seqs: Vec<u64>,
+    /// O golpe numa porta que ela conta: a linha leva o botão que o desfaz.
+    blow: Option<u64>,
 }
 
 impl Line {
@@ -128,6 +130,7 @@ impl Line {
             more: Vec::new(),
             open: false,
             seqs: Vec::new(),
+            blow: None,
         }
     }
 }
@@ -137,7 +140,7 @@ enum LineKind {
     Plain,
     /// A consequência do evento de antes.
     Because,
-    /// O aviso só do Mestre: o esbarrão em peça anotada, o barulho da porta e a peça no vão.
+    /// O aviso só do Mestre: o esbarrão em peça anotada, o golpe, o barulho da porta e a peça no vão.
     Notice,
 }
 
@@ -169,12 +172,33 @@ fn line_el(doc: &Document, l: &Line) -> Option<Element> {
     Some(el)
 }
 
+/// O botão da linha de um golpe, que o desfaz.
+fn undo_button(doc: &Document, seq: u64) -> Option<Element> {
+    let b = doc.create_element("button").ok()?;
+    b.set_attribute("type", "button").ok()?;
+    b.set_attribute("class", "mesa-desfaz-golpe").ok()?;
+    b.set_text_content(Some("Desfazer o golpe"));
+    listen(b.as_ref(), "click", true, move |_: web_sys::Event| {
+        with(|a| {
+            // a linha pode ter ficado para trás entre o desenho e o clique
+            if a.table.undoes(seq)
+                && let Some(i) = a.table.undo_next()
+            {
+                a.send(i, None);
+            }
+        });
+    });
+    Some(b)
+}
+
 struct Mesa {
     stage: Stage,
     /// O número das peças de nome igual.
     tags: Tags,
     orders: Orders,
     log_el: Option<Element>,
+    /// Os botões das linhas dos golpes, com o evento de cada um.
+    blows: Vec<(u64, Element)>,
     fita_el: Option<Element>,
     selected_el: Option<Element>,
     tick_el: Option<Element>,
@@ -408,6 +432,7 @@ fn open(
         stage,
         tags,
         log_el: by_id(doc, ids::LOG),
+        blows: Vec::new(),
         fita_el: by_id(doc, ids::FITA),
         selected_el: by_id(doc, ids::SELECTED),
         tick_el: by_id(doc, ids::TICK_N),
@@ -1089,7 +1114,15 @@ impl Mesa {
                 text = said;
                 self.acts.sent = None;
             }
-            let kind = if row.because {
+            let blow = fresh
+                .iter()
+                .find(|e| {
+                    row.seqs.contains(&e.seq) && matches!(e.kind, EventKind::DoorStruck { .. })
+                })
+                .map(|e| e.seq);
+            let kind = if blow.is_some() {
+                LineKind::Notice
+            } else if row.because {
                 LineKind::Because
             } else {
                 LineKind::Plain
@@ -1101,6 +1134,7 @@ impl Mesa {
                 more: row.more,
                 open,
                 seqs: row.seqs.clone(),
+                blow,
             });
             while let Some(i) = notices.iter().position(|n| row.seqs.contains(&n.seq)) {
                 let n = notices.remove(i);
@@ -1345,6 +1379,10 @@ impl Mesa {
                 LineKind::Notice => "mesa-linha mesa-linha-aviso",
             };
             let _ = row.set_attribute("class", class);
+            if let Some(b) = l.blow.and_then(|seq| undo_button(&doc, seq)) {
+                let _ = row.append_child(&b);
+                self.blows.extend(l.blow.map(|seq| (seq, b)));
+            }
             let _ = el.append_child(&row);
             let notice = l.kind == LineKind::Notice;
             if first.as_ref().is_none_or(|(n, _)| notice && !n)
@@ -1354,6 +1392,11 @@ impl Mesa {
             }
         }
         self.drawn = self.lines.len();
+        // só o último evento se desfaz: o botão aparece na linha dele, e volta à de antes quando ela passa a ser a última
+        for (seq, b) in &self.blows {
+            let _ =
+                b.toggle_attribute_with_force("hidden", self.closed || !self.table.undoes(*seq));
+        }
         if let Some((_, row)) = first {
             el.set_scroll_top(row.offset_top());
         }

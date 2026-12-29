@@ -3784,6 +3784,8 @@ body:has(.grid-palco) .cfundo .bg-seal.still { display: block; }
 details.mesa-linha > summary { cursor: pointer; }
 details.mesa-linha > div { padding-left: 1.2em; }
 .mesa-linha-aviso { padding-left: .5em; border-left: 3px solid var(--gold); color: var(--ink); font-weight: 600; }
+.mesa-desfaz-golpe { margin-left: .6em; padding: .1rem .5rem; font: inherit; font-weight: 400; color: var(--ink); background: var(--bg); border: 1px solid var(--rule); border-radius: var(--r-sm); cursor: pointer; }
+.mesa-desfaz-golpe[hidden] { display: none; }
 .mesa-combate .mesa-rede { margin: 0; font-size: .85rem; }
 .mesa-anotacao { flex: 1 0 100%; display: grid; gap: .3rem; max-width: 46rem; padding-inline: 4px; font-size: .85rem; }
 .mesa-anotacao[hidden] { display: none; }
