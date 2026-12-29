@@ -161,6 +161,7 @@ import { checkLitDoors } from './p2-porta-destacada.mjs';
 import { checkPhoneBoard } from './p2-tabuleiro-no-celular.mjs';
 import { checkDrawer, checkFullScreen } from './p2-tela-cheia.mjs';
 import { checkPull, checkTrace } from './p2-tracar-caminho.mjs';
+import { LIST, WOLF, XORN, photograph, pictureRequests } from './p2-imagem-na-peca.mjs';
 import { checkMenu } from './p2-menu.mjs';
 import { checkWindow } from './p2-passar-pela-janela.mjs';
 import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } from './p2-outra-coisa.mjs';
@@ -179,13 +180,15 @@ import { MASTER_PETITIONS, checkMasterAsks, holdAnswers, installFakePetitions } 
 //                   da peça vem primeiro na lista de ações e se declara pelo nome; a peça sem números não os mostra;
 //   rede pôr        a ação própria na função, com o token e o combate; a resposta que se perde repete o mesmo id; o
 //                   servidor de antes desta ação vira uma frase; as fichas da mesa com o jogador de cada uma;
+//   rede imagem     o combate que já existia: a peça vinda de uma criatura mostra a imagem dela, com o nome trocado para o
+//                   grupo; a sem criatura, a do nome que o grupo vê; uma lista e uma imagem baixadas, e nenhum pedido à mesa;
 //   rede pôr sem dados  as fichas que não vieram: a frase e outro pedido ao entrar na aba; a ficha escolhida antes de os
 //                   jogadores chegarem ganha o dono dela, até na peça já preparada, e o dono escolhido à mão fica; a
 //                   resposta perdida depois de gravada não diz que a peça não entrou.
 export const COMBAT_REL = 'mesa/combate/';
 /** O que se diz da linha escolhida depois que a mesa mudou. */
 const STALE = 'A mesa mudou com o menu aberto: abra de novo e escolha.';
-const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
+const VIEWERS = ['sem sessão', 'com sessão', 'passo 30', 'passos 01 a 04', 'passo 14', 'passos 16 a 19', 'passos 22 a 31', 'passos 77 e 78', 'passos 32 a 39', 'revelar', 'tirar e reposicionar', 'mover', 'caminho', 'traçar', 'traçar na luta', 'gestos', 'tela cheia', 'gaveta', 'menu', 'janela', 'refazer', 'porta destacada', 'modo livre', 'declarar', 'passos 51 a 59', 'pôr criatura', 'pôr ficha', 'pôr recusado', 'ataques da ficha', 'rede gestos', 'rede pôr', 'rede pôr sem dados', 'rede', 'rede desfazer de outra tela', 'rede sem canal', 'rede canal que cai', 'rede que volta', 'rede entrada demorada', 'rede das quedas do ensaio', 'rede erro de gesto', 'rede sem sinal de vida', 'rede abre errado', 'rede página antiga', 'rede entrada recusada depois do ok', 'rede pulso em silêncio', 'anotação', 'esbarrões', 'rede anotação', 'dono e nome', 'rede dono e nome', 'rede imagem', 'rede encerrado', 'rede encerrar', 'rede pedidos', 'rede declarar', 'explica', 'celular'];
 export const COMBAT_ENTRIES = VIEWERS.map((viewer) => ({ rel: COMBAT_REL, part: null, viewer }));
 
 /** A entrada é da página do combate? */
@@ -1668,6 +1671,10 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (s.pecas.length !== 4 || !wolf?.escondida) { problem(`o lobo não entrou escondido: ${JSON.stringify(s.pecas)}`); return ''; }
     if (s.registro.at(-1) !== `A peça ${wolf.id} é Lobo. Só você vê este nome.`) problem(`o registro da peça posta: ${JSON.stringify(s.registro.slice(-3))}`);
     if (JSON.parse(s.intencoes.at(-1)).origem?.id !== 'lobo') problem(`o pedido: ${s.intencoes.at(-1)}`);
+    // a peça da criatura mostra a imagem dela, com o nome escondido do grupo; as outras seguem como eram
+    const pictures = async (p = page) => Object.fromEntries((await ev(p, STATE)).pecas.map((q) => [q.id, q.imagem]));
+    if (!(await until(page, `${STATE}.pecas.find((p) => p.id === ${wolf.id}).imagem === '${base}${WOLF}'`, 10000)) || Object.values(await pictures()).filter(Boolean).length !== 1) problem(`as imagens das peças: ${JSON.stringify(await pictures())}`);
+    await photograph(page, 'mesa-tela', 'mestre-lobo');
     if (s.armado !== 'por') problem('com várias seguidas, o clique se desarmou');
     if (!(await panel(page)).linha?.startsWith('Pondo Lobo 2.')) problem(`o nome da segunda: ${JSON.stringify(await panel(page))}`);
     // a segunda só pelo teclado: o ponto parte do meio da vista, sem peça escolhida
@@ -1697,6 +1704,9 @@ async function runCombatPart(env, rel, ctx, viewer) {
     await panelIs(page, 'fechado pelo botão', { aberto: false, botao: 'false' });
     if ((await ev(page, STATE)).intencoes.length !== before) problem('desistir mandou um pedido');
     if ((await asked()) !== 1) problem(`o bestiário foi pedido ${await asked()} vezes`);
+    // dois lobos no mapa, uma lista e uma imagem baixadas
+    const seen = await pictureRequests(page);
+    if (JSON.stringify(seen) !== JSON.stringify([LIST, WOLF]) || Object.values(await pictures()).filter(Boolean).length !== 2) problem(`com dois lobos: ${JSON.stringify([seen, await pictures()])}`);
     // o quadro da peça escolhida, debaixo do tabuleiro: abrir não tira o tabuleiro do lugar
     const sheetOf = () => ev(page, "(() => { const p = document.getElementById('mesa-peca'); return p.hidden ? null : Object.fromEntries([...p.querySelectorAll('dt')].map((e) => [e.textContent, e.nextElementSibling.textContent])); })()");
     const where = () => ev(page, "(() => { const r = document.getElementById('mesa-tela').getBoundingClientRect(); return [r.x, r.y + scrollY, r.width, r.height].join(); })()");
@@ -2006,6 +2016,17 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if (!(await ev(page, "document.getElementById('mesa-fita').textContent.includes('Capitão')"))) problem('a fita não mostra o nome');
     // o rótulo no tabuleiro também muda, sem esperar outro evento
     if (!(await until(page, "document.getElementById('mesa-rotulo-0').dataset.nome === 'Capitão'", 3000))) problem(`o rótulo no tabuleiro: ${JSON.stringify(await ev(page, "document.getElementById('mesa-rotulo-0').dataset.nome"))}`);
+    // a improvisada mostra ao Mestre o que o jogador vê: a imagem do nome público, enquanto ele é o de uma criatura
+    const image = (want) => until(page, `${STATE}.pecas.find((p) => p.id === 3).imagem === ${JSON.stringify(want)}`, 10000);
+    if (!(await image(null))) problem('a improvisada mostra uma imagem com um nome que não é de criatura');
+    await typeName(page, 'Xorn');
+    await press(page, 'mesa-nome-gravar');
+    if (!(await image(`${base}${XORN}`))) problem('a improvisada com o nome público do Xorn não mostra a imagem dele');
+    await photograph(page, 'mesa-tela', 'mestre-xorn');
+    await typeName(page, 'Capitão');
+    await press(page, 'mesa-nome-gravar');
+    if (!(await image(null))) problem('a improvisada com outro nome ainda mostra a imagem do Xorn');
+    await nameIs(page, 'o nome de volta', { nome: 'Capitão', gravar: false });
     await typeName(page, 'é'.repeat(81));
     await nameIs(page, 'o nome longo demais', { gravar: false });
     // o rascunho não passa para outra peça
@@ -2305,8 +2326,8 @@ async function runCombatPart(env, rel, ctx, viewer) {
   const wait = (cond, ms = 10000) => (async () => { for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (cond()) return true; return cond(); })();
   const mark = (page, id) => ev(page, `(() => { const e = document.getElementById(${JSON.stringify(id)}); return e && !e.hidden ? e.textContent : null; })()`);
   // abre o combate de verdade no passo `upto` do roteiro; espera o canal entrar (a janela de 1,5 s depois do `ok`)
-  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, book = null, holdNames = false, looksDown = false, sockets = false } = {}) => {
-    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks });
+  const openNet = async (upto, { fast = false, beat = false, still = false, joined = true, plan = [], people = [], looks = {}, own = [], book = null, holdNames = false, looksDown = false, sockets = false } = {}) => {
+    mock = fakeMesa.combat(NET_ID, upto, { master: ctx.session.scenario.access, people, looks, own });
     mock.planJoins(...plan);
     if (holdNames) mock.holdNames();
     mock.looksDown(looksDown);
@@ -2666,6 +2687,26 @@ async function runCombatPart(env, rel, ctx, viewer) {
     if ((await ev(page, 'JSON.stringify([{ ...localStorage }, { ...sessionStorage }])')).includes(PLACED_NAME)) problem('o nome do Mestre ficou guardado no navegador');
     await away(page);
     return `${mock.placeCalls.length} pedidos`;
+  }
+
+  if (viewer === 'rede imagem') {
+    // um combate que já existia, com a peça 3 vinda do Xorn: a imagem é a dele, com o nome trocado para o grupo, sem refazer nada
+    const row = (criatura) => ({ ...JSON.parse(readFileSync(new URL('../../crates/centelha-fichas-wasm/tests/fixtures/por-peca.json', import.meta.url), 'utf8')).lista.find((r) => r.criatura === criatura), peca: 3 });
+    const looks = { 3: { nome: { modo: 'proprio', texto: 'Lobo' }, arte: { modo: 'padrao' } } };
+    const page = await openNet(4, { still: true, looks, own: [row('xorn')] });
+    if (!page) return '';
+    const images = () => ev(page, `Object.fromEntries(${STATE}.pecas.filter((p) => p.imagem).map((p) => [p.id, p.imagem]))`);
+    const shows = async (want) => wait(async () => JSON.stringify(await images()) === JSON.stringify(want), 10000);
+    if (!(await shows({ 3: `${base}${XORN}` }))) problem(`o combate que já existia: ${JSON.stringify(await images())}`);
+    const asked = await pictureRequests(page);
+    if (JSON.stringify(asked) !== JSON.stringify([LIST, XORN])) problem(`a tela pediu ${JSON.stringify(asked)}`);
+    if (mock.calls.length || mock.placeCalls.length) problem('mostrar a imagem mandou um pedido à mesa');
+    // a peça posta à mão, sem criatura, com o nome público de uma: a imagem do nome, como o grupo vê
+    await page.send('Page.navigate', { url: 'about:blank' });
+    const other = await openNet(4, { still: true, looks });
+    if (!other) return '';
+    if (!(await until(other, `${STATE}.pecas.find((p) => p.id === 3).imagem === '${base}${WOLF}'`, 10000))) problem(`a peça sem criatura: ${JSON.stringify((await ev(other, STATE)).pecas)}`);
+    return 'a do Xorn, com outro nome';
   }
 
   if (viewer === 'rede pôr sem dados') {

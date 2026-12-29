@@ -10,6 +10,7 @@ use centelha_grid::board::view::{LastSeen, SeenPiece, View};
 use centelha_grid::board::{Board, Owner, wire};
 use centelha_grid::map::Map;
 
+use crate::art::Gallery;
 use crate::combat;
 use crate::names::Tags;
 use crate::scene::{Art, Scene};
@@ -221,6 +222,13 @@ impl Seat {
     /// Quem olha tem ao menos uma peça neste combate.
     pub fn has_piece(&self) -> bool {
         self.view.pieces.iter().any(|p| self.is_mine(p.piece))
+    }
+
+    /// A imagem da peça: a da criatura do bestiário que tem o nome que o grupo vê. Sai só do nome: a tela não sabe, nem diz,
+    /// que criatura é.
+    pub fn picture<'a>(&self, id: u32, gallery: &'a Gallery) -> Option<&'a str> {
+        let (_, name) = self.names.iter().find(|(n, _)| *n == id)?;
+        gallery.of_name(name)
     }
 
     /// O nome que o Mestre deu à peça, pronto para mostrar. Nada, se não deu ou se não sobra letra que se veja.
@@ -766,6 +774,24 @@ pub(super) mod tests {
     }
 
     /// Os nomes em cima das peças: num mundo há outros dois Capangas escondidos, no outro não, e a tela do jogador é a mesma.
+    #[test]
+    fn the_picture_comes_only_from_the_name_on_show() {
+        let row = |id: &str, name: &str, src: &str| [id, name, src].map(str::to_owned);
+        let gallery = Gallery::new([row("lobo", "Lobo", "/lobo"), row("xorn", "Xorn", "/xorn")]);
+        let foe = seat("44", Some(7), &[]);
+        let foe = foe.ids().into_iter().find(|&i| !foe.is_mine(i)).unwrap();
+        let seen = |names: &[(u32, &str)]| {
+            seat("44", Some(7), names)
+                .picture(foe, &gallery)
+                .map(str::to_owned)
+        };
+        assert_eq!(seen(&[]), None);
+        assert_eq!(seen(&[(foe, "Fera")]), None);
+        assert_eq!(seen(&[(foe, "lobo 2")]).as_deref(), Some("/lobo"));
+        assert_eq!(seen(&[(foe, "Xorn")]).as_deref(), Some("/xorn"));
+        assert_eq!(seen(&[(foe + 1, "Lobo")]), None);
+    }
+
     #[test]
     fn the_short_names_do_not_tell_of_a_piece_out_of_sight() {
         let foe = {

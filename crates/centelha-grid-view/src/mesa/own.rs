@@ -4,6 +4,7 @@
 use centelha_grid::board::{Event, EventKind};
 
 use super::{Table, array_items, comma, json_string, object_fields};
+use crate::art::Gallery;
 use crate::combat::shown_name;
 use crate::fita::Weapon;
 
@@ -80,6 +81,8 @@ pub struct OwnPiece {
     pub piece: u32,
     pub name: String,
     pub source: Source,
+    /// O id da criatura do bestiário, quando ela veio de uma.
+    pub creature: Option<String>,
     pub numbers: Numbers,
 }
 
@@ -111,6 +114,7 @@ fn read_piece(text: &str) -> Option<OwnPiece> {
             "improvisada" => Source::Improvised,
             _ => return None,
         },
+        creature: of(&row, "criatura").and_then(json_string),
         numbers: read_numbers(&numbers),
     })
 }
@@ -177,6 +181,15 @@ pub fn roll_initiative(bonus: i32, random: f64) -> (i32, u8) {
 }
 
 impl Table {
+    /// A imagem da peça: a da criatura de que ela veio, qualquer que seja o nome à mostra. Sem criatura, a do nome que os
+    /// jogadores veem, como na tela deles.
+    pub fn picture<'a>(&self, piece: u32, gallery: &'a Gallery) -> Option<&'a str> {
+        match self.own(piece).and_then(|p| p.creature.as_ref()) {
+            Some(id) => gallery.of_creature(id),
+            None => gallery.of_name(self.people.name(piece)),
+        }
+    }
+
     /// Os ataques da peça, para a lista de ações, na ordem da ficha.
     pub fn own_weapons(&self, piece: u32) -> Vec<Weapon> {
         self.own(piece).map_or_else(Vec::new, |p| {
@@ -597,6 +610,7 @@ mod tests {
             piece,
             name: name.to_owned(),
             source: Source::Creature,
+            creature: None,
             numbers: Numbers::default(),
         };
         t.read_own(vec![own(1, "Corvo"), own(4, "Lobo")]);
@@ -615,6 +629,30 @@ mod tests {
         // sem nome do Mestre, vale o que o grupo vê
         t.read_own(Vec::new());
         assert_eq!(t.full_label(4), "Peça 4 · Lobo · escondida");
+    }
+
+    /// O Mestre vê a imagem da criatura de que a peça veio, seja qual for o nome à mostra; na que não veio de uma, a do nome
+    /// que o grupo vê.
+    #[test]
+    fn the_picture_is_of_the_creature_or_of_the_name_on_show() {
+        let row = |id: &str, name: &str, src: &str| [id, name, src].map(str::to_owned);
+        let gallery = Gallery::new([row("lobo", "Lobo", "/lobo"), row("xorn", "Xorn", "/xorn")]);
+        let mut t = Table::open(&map(), Mode::Pgr, &log_through(30)).unwrap();
+        let mut wolf = recorded().remove(2);
+        assert_eq!(wolf.creature.as_deref(), Some("lobo"));
+        let mut made = recorded().remove(5);
+        assert_eq!(made.creature, None);
+        (wolf.piece, made.piece) = (4, 1);
+        t.read_own(vec![wolf, made]);
+        assert_eq!(t.picture(4, &gallery), Some("/lobo"));
+        assert_eq!(t.picture(1, &gallery), None);
+        for piece in [1, 4] {
+            t.people_mut().named(piece, "Xorn 2");
+        }
+        assert_eq!(t.picture(4, &gallery), Some("/lobo"));
+        assert_eq!(t.picture(1, &gallery), Some("/xorn"));
+        t.people_mut().named(1, "Fera");
+        assert_eq!(t.picture(1, &gallery), None);
     }
 
     /// A leitura se repete quando uma peça entra e quando o pôr dela se desfaz, e só então. Tirar guarda a linha.

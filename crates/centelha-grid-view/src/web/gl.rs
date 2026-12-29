@@ -210,6 +210,19 @@ fn instanced(
     Ok(Mesh { vao, buf, count: 0 })
 }
 
+/// Reserva a memória das ilustrações na textura presa, com todos os níveis. Devolve quantos bytes ela toma.
+fn art_storage(gl: &G, layer: i32, layers: usize) -> f64 {
+    gl.tex_storage_3d(
+        G::TEXTURE_2D_ARRAY,
+        levels(layer, layer),
+        G::RGBA8,
+        layer,
+        layer,
+        layers as i32,
+    );
+    f64::from(layer) * f64::from(layer) * 4.0 * layers as f64 * 4.0 / 3.0
+}
+
 fn texture(gl: &G, target: u32, min: u32) -> Result<WebGlTexture, JsValue> {
     let t = gl.create_texture().ok_or_else(|| err("sem textura"))?;
     gl.bind_texture(target, Some(&t));
@@ -313,15 +326,7 @@ impl Renderer {
         gl.active_texture(G::TEXTURE1);
         let tex_art = texture(gl, G::TEXTURE_2D_ARRAY, G::LINEAR)?;
         let layers = layers.max(1);
-        gl.tex_storage_3d(
-            G::TEXTURE_2D_ARRAY,
-            levels(layer, layer),
-            G::RGBA8,
-            layer,
-            layer,
-            layers as i32,
-        );
-        let mut bytes_tex = f64::from(layer) * f64::from(layer) * 4.0 * layers as f64 * 4.0 / 3.0;
+        let mut bytes_tex = art_storage(gl, layer, layers);
         gl.active_texture(G::TEXTURE2);
         let tex_fog = texture(gl, G::TEXTURE_2D, G::LINEAR)?;
         let (w, h) = crate::fog::size(scene);
@@ -635,6 +640,57 @@ impl Renderer {
         if self.art_mips || !self.art_ready.iter().all(|r| *r) {
             return self.art_mips;
         }
+        self.mip_arts();
+        true
+    }
+
+    /// Quantas ilustrações cabem.
+    #[cfg(any(feature = "mestre", feature = "jogador"))]
+    pub(crate) fn art_layers(&self) -> usize {
+        self.art_ready.len()
+    }
+
+    /// Troca a textura das ilustrações por uma com lugar para `layers`. As que já tinham subido sobem de novo.
+    #[cfg(any(feature = "mestre", feature = "jogador"))]
+    pub(crate) fn grow_arts(&mut self, layers: usize) -> Result<(), JsValue> {
+        let gl = &self.gl.raw;
+        gl.active_texture(G::TEXTURE1);
+        let new = texture(gl, G::TEXTURE_2D_ARRAY, G::LINEAR)?;
+        gl.delete_texture(Some(&self.tex_art));
+        self.tex_art = new;
+        let gone = self.art_ready.len() as f64 / layers as f64;
+        let bytes = art_storage(gl, self.layer, layers);
+        self.bytes_tex += bytes * (1.0 - gone);
+        self.art_ready = vec![false; layers];
+        self.art_mips = false;
+        Ok(())
+    }
+
+    /// A camada vai receber outra ilustração: a de antes não aparece mais.
+    #[cfg(any(feature = "mestre", feature = "jogador"))]
+    pub(crate) fn drop_art(&mut self, layer: usize) {
+        if let Some(r) = self.art_ready.get_mut(layer) {
+            *r = false;
+        }
+    }
+
+    /// Uma ilustração nova vai subir: até os mipmaps se refazerem, a leitura é a do nível inteiro.
+    #[cfg(any(feature = "mestre", feature = "jogador"))]
+    pub(crate) fn unmip_arts(&mut self) {
+        if self.art_mips {
+            let gl = &self.gl.raw;
+            gl.active_texture(G::TEXTURE1);
+            gl.bind_texture(G::TEXTURE_2D_ARRAY, Some(&self.tex_art));
+            gl.tex_parameteri(G::TEXTURE_2D_ARRAY, G::TEXTURE_MIN_FILTER, G::LINEAR as i32);
+            self.art_mips = false;
+        }
+    }
+
+    /// Os mipmaps das ilustrações que estão na textura.
+    pub(crate) fn mip_arts(&mut self) {
+        if self.art_mips || !self.art_ready.contains(&true) {
+            return;
+        }
         let gl = &self.gl.raw;
         gl.active_texture(G::TEXTURE1);
         gl.bind_texture(G::TEXTURE_2D_ARRAY, Some(&self.tex_art));
@@ -645,7 +701,6 @@ impl Renderer {
             G::LINEAR_MIPMAP_LINEAR as i32,
         );
         self.art_mips = true;
-        true
     }
 
     /// Liga ou desliga o antisserrilhado próprio (a qualidade automática desliga).

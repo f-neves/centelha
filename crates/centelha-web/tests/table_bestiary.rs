@@ -10,7 +10,7 @@
 
 use std::path::{Path, PathBuf};
 
-use centelha_web::site::creature_art::CreatureArt;
+use centelha_web::site::creature_art::{CreatureArt, piece_art_json};
 use centelha_web::site::table_bestiary::{
     ATTACK_KEYS, CARD_TABLES_FILE, COMBAT_KEYS, CREATURE_KEYS, RADIUS_KEY, WORN_KEYS,
     card_tables_json, table_bestiary_json,
@@ -245,4 +245,41 @@ fn the_card_tables_have_every_art_and_the_hp_by_mass_rows() {
         rules["criatura"]["faixaMassa"]["densidadeIncorporeoKgM3"]
     );
     assert!(v["densidadeIncorporeoKgM3"].is_number());
+}
+
+/// A lista das imagens das peças: uma linha por criatura, a antiga antes da nova, com o arquivo publicado; e as sem imagem
+/// nenhuma, com o endereço vazio.
+#[test]
+fn the_piece_art_list_has_the_old_image_first() {
+    let text = piece_art_json(&content(), "/centelha/").unwrap();
+    let rows: Vec<[String; 3]> = serde_json::from_str(&text).unwrap();
+    let source = current_site();
+    assert_eq!(rows.len(), source.len());
+    let mut bare = Vec::new();
+    for ([id, name, src], m) in rows.iter().zip(&source) {
+        assert_eq!(
+            (m["id"].as_str(), m["nome"].as_str()),
+            (Some(&**id), Some(&**name))
+        );
+        if let Some(old) = m["imagens"][0].as_str() {
+            assert_eq!(src, &format!("/centelha/{old}"));
+        } else if src.is_empty() {
+            bare.push(id.as_str());
+            continue;
+        } else {
+            assert_eq!(
+                src,
+                &format!("/centelha/bestiario-galeria/{id}_01_mini.webp")
+            );
+        }
+        let file = content()
+            .join("public")
+            .join(src.trim_start_matches("/centelha/"));
+        assert!(file.is_file(), "{src}");
+    }
+    assert_eq!(bare.len(), 7, "{bare:?}");
+    assert!(
+        bare.iter().all(|id| id.starts_with("elemental-d")),
+        "{bare:?}"
+    );
 }
