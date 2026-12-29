@@ -218,7 +218,9 @@ pub fn Layout(base: String, page: PageInfo, children: Children) -> impl IntoView
             <RefCards/>
         }
     });
-    let article_class = match (page.wide, page.toc.len() >= 2) {
+    // o Início também tem sumário, mas fica no centro
+    let beside = page.toc.len() >= 2 && !page.path.is_empty();
+    let article_class = match (page.wide, beside) {
         (true, true) => "wide com-sumario",
         (true, false) => "wide",
         _ => "prose",
