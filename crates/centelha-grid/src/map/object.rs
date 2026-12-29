@@ -217,7 +217,7 @@ fn span(outline: &[Point]) -> i32 {
 }
 
 /// O centro: a média dos vértices, arredondada para baixo. Fica dentro do contorno, ou a menos de 1 cm dele.
-fn center(outline: &[Point]) -> Option<Point> {
+pub(crate) fn center(outline: &[Point]) -> Option<Point> {
     let n = i64::try_from(outline.len()).ok()?;
     let mean = |of: fn(Point) -> i32| {
         let sum: i64 = outline.iter().map(|p| i64::from(of(*p))).sum();

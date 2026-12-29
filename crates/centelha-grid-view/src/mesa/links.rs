@@ -373,10 +373,12 @@ impl Table {
         let piece = bumps.first()?.1;
         let mut pieces = Vec::new();
         let mut walls = Vec::new();
+        let mut objects = Vec::new();
         for (_, _, into, _) in bumps {
             match into {
                 Bump::Piece(p) => pieces.push(self.on(*p)),
                 Bump::Wall(_) => walls.push("na porta".to_owned()),
+                Bump::Object(_) => objects.push("num objeto".to_owned()),
             }
         }
         let long = bumps.len() > BUMPS_SHOWN;
@@ -386,7 +388,11 @@ impl Table {
         if walls.len() > 1 {
             walls = vec![format!("em {} portas", walls.len())];
         }
+        if objects.len() > 1 {
+            objects = vec![format!("em {} objetos", objects.len())];
+        }
         pieces.append(&mut walls);
+        pieces.append(&mut objects);
         let text = format!("{} esbarrou {} e parou.", self.who(piece), listed(&pieces));
         Some(self.folded(BUMPS_SHOWN, bumps, &text))
     }

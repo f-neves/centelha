@@ -7,6 +7,9 @@
 //! O caminho e a visão não ganham conta nova: [`Objects::furnish`] devolve o mapa com os lados de cada objeto como muros,
 //! depois dos muros do arquivo, para nenhum número de muro mudar, e com os escombros como terreno difícil.
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+
 use super::{BoardError, flag, len_max};
 use crate::clock::ById;
 use crate::codec::{Reader, Writer};
@@ -15,6 +18,7 @@ use crate::geometry::{Dir, Point};
 use crate::hash::Canonical;
 use crate::map::{MAX_OBJECTS, MAX_OUTLINE, Map, Object, ObjectKind, Pose, Toughness};
 use crate::path::Wall;
+use crate::sight::{Sight, Viewer};
 
 /// O que o tabuleiro guarda de um objeto que não está como o mapa o pôs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -60,6 +64,29 @@ impl Standing<'_> {
     pub fn hides(&self) -> bool {
         !self.is_broken() && (self.fallen.is_some() || !self.object.open_below())
     }
+}
+
+/// Os pontos em que se procura o objeto ([`Objects::seen`]): os vértices e os meios dos lados, 2 cm para fora, e o centro, que é
+/// o de dentro.
+fn around(outline: &[Point]) -> Vec<(Point, bool)> {
+    let Some(c) = crate::map::center(outline) else {
+        return Vec::new();
+    };
+    let away = |v: i32, c: i32| v + 2 * (v - c).signum();
+    let out = |x: i32, y: i32| Point::new(away(x, c.x()), away(y, c.y())).ok();
+    let next = outline.iter().cycle().skip(1);
+    let sides = outline.iter().zip(next);
+    sides
+        .flat_map(|(a, b)| {
+            [
+                out(a.x(), a.y()),
+                out(a.x().midpoint(b.x()), a.y().midpoint(b.y())),
+            ]
+        })
+        .flatten()
+        .map(|p| (p, false))
+        .chain([(c, true)])
+        .collect()
 }
 
 /// O menor tamanho de um objeto no arquivo: o número e os sinais, um byte cada.
@@ -299,11 +326,28 @@ impl Objects {
     }
 
     /// O mapa com os objetos no lugar: os lados de cada um viram muros sem abertura, depois dos do arquivo, e os escombros,
-    /// terreno difícil. É do servidor e do Mestre: diz onde está o que o grupo não viu.
-    pub fn furnish(&self, map: &Map) -> Map {
+    /// terreno difícil. É do servidor e do Mestre: diz onde está o que o grupo não viu. O mapa sem objeto, e o que já os tem no
+    /// lugar, voltam como vieram.
+    pub fn furnish<'a>(&self, map: &'a Map) -> Cow<'a, Map> {
+        self.furnish_onto(map, map, &|_| true)
+    }
+
+    /// O [`Objects::furnish`] só com os objetos que `only` aceita, postos no mapa `onto`, que é `map` ou `map` sem o chão.
+    pub(super) fn furnish_onto<'a>(
+        &self,
+        map: &Map,
+        onto: &'a Map,
+        only: &dyn Fn(u32) -> bool,
+    ) -> Cow<'a, Map> {
+        if map.is_furnished()
+            || onto.is_furnished()
+            || (map.objects().is_empty() && self.is_empty())
+        {
+            return Cow::Borrowed(onto);
+        }
         let ground = map.ground();
         let (mut walls, mut rubble): (Vec<(Wall, bool)>, Vec<Vec<Point>>) = Default::default();
-        for s in self.standing(map) {
+        for s in self.standing(map).filter(|s| only(s.id)) {
             if s.is_broken() {
                 if s.object.leaves_rubble() {
                     rubble.push(s.outline.to_vec());
@@ -313,7 +357,58 @@ impl Objects {
             let sides = crate::map::sides(s.outline, s.height, &ground);
             walls.extend(sides.into_iter().map(|w| (w, s.hides())));
         }
-        map.with_furniture(walls, rubble)
+        Cow::Owned(onto.with_furniture(walls, rubble))
+    }
+
+    /// Os que algum dos olhos `eyes` vê, com a visão `sight`, que já traz os objetos.
+    ///
+    /// O objeto está à vista se um raio livre chega a algum ponto em volta dele: cada vértice e o meio de cada lado, 2 cm para
+    /// fora do contorno, para o lado dele mesmo não tapar, no pé, a meia altura e 1 cm acima do topo; e o centro, acima do topo.
+    pub(super) fn seen(&self, map: &Map, sight: &Sight, eyes: &[Viewer]) -> BTreeSet<u32> {
+        if eyes.is_empty() || (map.objects().is_empty() && self.is_empty()) {
+            return BTreeSet::new();
+        }
+        let ground = map.ground();
+        let from: Vec<(Point, i32)> = eyes
+            .iter()
+            .map(|v| {
+                (
+                    v.pos,
+                    v.foot
+                        .max(ground.surface_ceil(v.pos))
+                        .saturating_add(v.height),
+                )
+            })
+            .collect();
+        self.standing(map)
+            .filter(|s| {
+                let floor = crate::map::center(s.outline).map_or(0, |c| ground.surface_ceil(c));
+                let top = floor + if s.is_broken() { 0 } else { s.height };
+                around(s.outline).into_iter().any(|(at, inner)| {
+                    let foot = ground.surface_ceil(at);
+                    let low = [foot, foot.midpoint(top).max(foot), top.max(foot) + 1];
+                    let heights = if inner { &low[2..] } else { &low[..] };
+                    from.iter().any(|&(eye, z)| {
+                        let clear =
+                            |&h: &i32| sight.clear_with_height(Some(&ground), eye, z, at, h);
+                        heights.iter().any(clear)
+                    })
+                })
+            })
+            .map(|s| s.id)
+            .collect()
+    }
+
+    /// Os lados dos que barram agora e que `only` aceita, com o número de cada um.
+    pub(super) fn bars(&self, map: &Map, only: &dyn Fn(u32) -> bool) -> Vec<(u32, Wall)> {
+        let ground = map.ground();
+        self.standing(map)
+            .filter(|s| !s.is_broken() && only(s.id))
+            .flat_map(|s| {
+                let sides = crate::map::sides(s.outline, s.height, &ground);
+                sides.into_iter().map(move |w| (s.id, w))
+            })
+            .collect()
     }
 
     pub(super) fn encode(&self, w: &mut Writer) {

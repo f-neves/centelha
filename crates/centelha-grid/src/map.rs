@@ -68,11 +68,11 @@ mod write;
 
 use std::fmt;
 
-pub(crate) use object::sides;
 pub use object::{
     MAX_OBJECTS, MAX_OUTLINE, OBJECT_HEIGHT_MAX, OBJECT_SPAN_MAX, OBJECT_WEIGHT_MAX, Object,
     ObjectKind,
 };
+pub(crate) use object::{center, sides};
 pub use opening::{
     DOOR_NUMBER_MAX, DoorMake, DoorState, Material, Opener, Opening, OpeningKind, Toughness,
 };
@@ -354,6 +354,8 @@ pub struct Map {
     openings: Vec<Opening>,
     edges: Vec<Wall>,
     objects: Vec<Object>,
+    /// Os objetos em jogo já viraram muros e escombros ([`Map::with_furniture`]).
+    furnished: bool,
 }
 
 /// Um ponto `[x, y]` dentro do mapa.
@@ -750,6 +752,7 @@ impl Map {
             openings,
             edges,
             objects,
+            furnished: false,
         })
     }
 
@@ -846,11 +849,16 @@ impl Map {
         &self.objects
     }
 
+    /// Se os objetos já estão no lugar: quem os põe não os põe de novo.
+    pub(crate) fn is_furnished(&self) -> bool {
+        self.furnished
+    }
+
     /// Este mapa com os lados dos objetos em jogo, cada um com se tapa, e os escombros deles.
     pub(crate) fn with_furniture(&self, sides: Vec<(Wall, bool)>, rubble: Vec<Vec<Point>>) -> Self {
         let mut m = self.clone();
-        // já estão nos muros: quem lê o mapa com os objetos no lugar não os conta de novo
         m.objects = Vec::new();
+        m.furnished = true;
         for (wall, hides) in sides {
             m.walls.push(wall);
             m.hides.push(hides);

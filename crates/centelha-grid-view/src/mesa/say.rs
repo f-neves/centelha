@@ -243,6 +243,7 @@ impl Table {
                 let into = match into {
                     Bump::Piece(other) => self.on(*other),
                     Bump::Wall(_) => "na porta".to_owned(),
+                    Bump::Object(_) => "num objeto".to_owned(),
                 };
                 format!("{} esbarrou {into} e parou.", self.who(*piece))
             }

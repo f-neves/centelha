@@ -107,6 +107,8 @@ pub fn preview(
     let board = board_of(view, players);
     let pieces: BTreeSet<u32> = view.pieces.iter().map(|q| q.piece).collect();
     let group = || Seen {
+        // o tabuleiro da vista ainda não tem objeto
+        objects: BTreeSet::new(),
         pieces: pieces.clone(),
         doors: seen_now(&board, players, Audience::Players).doors,
     };

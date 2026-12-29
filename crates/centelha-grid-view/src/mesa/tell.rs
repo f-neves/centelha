@@ -168,6 +168,7 @@ impl Table {
                 let into = match into {
                     Bump::Piece(other) => self.on(*other),
                     Bump::Wall(_) => "na porta".to_owned(),
+                    Bump::Object(_) => "num objeto".to_owned(),
                 };
                 text.push_str(&format!(" Esbarra {into}."));
             }

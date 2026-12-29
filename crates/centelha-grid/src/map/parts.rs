@@ -123,6 +123,7 @@ impl Map {
             openings,
             edges: parts.edges,
             objects: parts.objects,
+            furnished: false,
         };
         Map::from_json(&draft.to_json())
     }

@@ -754,6 +754,7 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
             match into {
                 Bump::Piece(q) => o.key("peca").int(i64::from(*q)),
                 Bump::Wall(w) => o.key("muro").index(*w),
+                Bump::Object(n) => o.key("objeto").int(i64::from(*n)),
             };
             o.close().key("pos").point(*pos);
         }
@@ -1897,10 +1898,13 @@ fn seq_of(v: &Json) -> Result<u64, WireError> {
     u64::try_from(n).map_err(|_| WireError::OutOfRange("seq"))
 }
 
-/// O `em` do `esbarrou`: `{"peca": n}` ou `{"muro": n}`.
+/// O `em` do `esbarrou`: `{"peca": n}`, `{"muro": n}` ou `{"objeto": n}`.
 fn read_bump(v: &Json) -> Result<Bump, WireError> {
     if let Ok(f) = Fields::of(v, "em", &["peca"], &[]) {
         return Ok(Bump::Piece(f.u32("peca")?));
+    }
+    if let Ok(f) = Fields::of(v, "em", &["objeto"], &[]) {
+        return Ok(Bump::Object(f.u32("objeto")?));
     }
     let f = Fields::of(v, "em", &["muro"], &[])?;
     Ok(Bump::Wall(wall(&f)?))

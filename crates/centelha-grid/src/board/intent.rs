@@ -11,6 +11,7 @@
 //! intenção atômica [`Intent::OffBeatMove`], que paga o relógio e anda juntos. O Mestre põe a peça noutro lugar
 //! sem caminho por [`Intent::Reposition`], que mantém o tempo dela no relógio.
 
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::fmt;
 
@@ -866,12 +867,14 @@ fn apply_clock(board: &mut Board, map: &Map, event: ClockEvent) -> bool {
 /// jogador. Com o tabuleiro da vista ([`preview::board_of`](super::preview::board_of)) e o mapa dos jogadores, vale para
 /// a tela deles.
 pub fn reaches_door(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let map = &*board.objects.furnish(map);
     let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
     may_use(board, map, piece, (wall, DoorUse::Open)) && board.pieces.get(piece).is_some_and(near)
 }
 
 /// O [`reaches_door`] da janela: a peça, posta em `at`, a alcança e pode passar por ela.
 pub fn reaches_window(board: &Board, map: &Map, (piece, at): (u32, Point), wall: usize) -> bool {
+    let map = &*board.objects.furnish(map);
     let near = |p: &Piece| touches(board, map, piece, &Piece { pos: at, ..*p }, wall);
     may_use(board, map, piece, (wall, DoorUse::Pass)) && board.pieces.get(piece).is_some_and(near)
 }
@@ -987,6 +990,40 @@ pub(super) fn minus_wall(mut walls: Vec<Wall>, w: &Wall) -> Vec<Wall> {
     walls
 }
 
+/// O mapa com os objetos que quem pede conhece: para o Mestre, todos; para o jogador, os que o grupo vê agora. Os outros não
+/// recusam a rota, porque a recusa contaria que estão ali: cortam-na no contato, como a peça que ele não vê.
+struct Known<'a> {
+    /// O mapa com os objetos conhecidos no lugar.
+    map: Cow<'a, Map>,
+    /// O mesmo, sobre o mapa sem o chão ([`Shown`]).
+    shown: Option<Cow<'a, Map>>,
+    /// Os lados dos que não se veem, com o número do objeto.
+    unseen: Vec<(u32, Wall)>,
+}
+
+impl<'a> Known<'a> {
+    fn new(
+        board: &Board,
+        map: &'a Map,
+        role: Role,
+        group: &dyn Fn() -> Seen,
+        shown: Option<&'a Map>,
+    ) -> Self {
+        // sem objeto no tabuleiro não se calcula a vista
+        let any = !map.objects().is_empty() || !board.objects.is_empty();
+        let seen = (any && role != Role::Master).then(|| group().objects);
+        let knows = |id: u32| seen.as_ref().is_none_or(|s| s.contains(&id));
+        Self {
+            map: board.objects.furnish_onto(map, map, &knows),
+            shown: shown.map(|m| board.objects.furnish_onto(map, m, &knows)),
+            unseen: match &seen {
+                Some(_) => board.objects.bars(map, &|id| !knows(id)),
+                None => Vec::new(),
+            },
+        }
+    }
+}
+
 /// Em que a rota do jogador esbarrou (o `em` do `esbarrou`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Bump {
@@ -994,6 +1031,8 @@ pub enum Bump {
     Piece(u32),
     /// A porta fechada do muro dado, no número do mapa do Mestre (`{"muro": n}`).
     Wall(usize),
+    /// O objeto de número dado (`{"objeto": n}`).
+    Object(u32),
 }
 
 /// Uma peça de pé como círculo, com o número.
@@ -1017,13 +1056,14 @@ pub(super) fn blockers(board: &Board, id: Option<u32>, p: &Piece) -> Vec<Numbere
 /// andada e o que ela esbarrou, se esbarrou. Com `window`, a rota é a de quem passa por essa janela, que então não barra.
 fn passes(
     board: &Board,
-    map: &Map,
+    known: &Known<'_>,
     (ground, group): (&Ground, &dyn Fn() -> Seen),
     role: Role,
     (id, p): (u32, &Piece),
     (route, window): (&[Point], Option<&Wall>),
     shown: Option<&Map>,
 ) -> Result<(Vec<Point>, Option<Bump>), Refusal> {
+    let map = &*known.map;
     let others = blockers(board, Some(id), p);
     let (refuse, unseen, shut): (Vec<Numbered>, Vec<Numbered>, Vec<usize>) = match role {
         Role::Master => (others, Vec::new(), Vec::new()),
@@ -1119,10 +1159,10 @@ fn passes(
         route
     };
     let low = low.map(|_| real);
-    let doors: Vec<(usize, Wall)> = shut
-        .iter()
-        .filter_map(|&w| map.walls().get(w).map(|x| (w, *x)))
-        .collect();
+    let doors = shut.iter();
+    let doors = doors.filter_map(|&w| map.walls().get(w).map(|x| (Bump::Wall(w), *x)));
+    let objects = known.unseen.iter().map(|&(id, w)| (Bump::Object(id), w));
+    let doors: Vec<(Bump, Wall)> = doors.chain(objects).collect();
     Ok(cut(
         p.pass_radius(),
         route,
@@ -1262,7 +1302,7 @@ impl Bar {
     /// Os eixos que a rota não pode invadir para ficar a `cm` da que barra: a parte com folga, engordada, e a porta
     /// inteira, sem folga.
     fn padded(&self, cm: i32) -> impl Iterator<Item = Wall> + '_ {
-        let door = matches!(self.what, Bump::Wall(_)).then_some(self.whole);
+        let door = (!matches!(self.what, Bump::Piece(_))).then_some(self.whole);
         self.loose.map(|w| thicker(w, cm)).into_iter().chain(door)
     }
 }
@@ -1297,7 +1337,7 @@ fn cut(
     radius: i32,
     route: &[Point],
     (walls, fixed, low): (&[Wall], &[Shape], Option<&Ground>),
-    (others, doors): (&[Numbered], &[(usize, Wall)]),
+    (others, doors): (&[Numbered], &[(Bump, Wall)]),
     (friends, hidden): (&[Numbered], &[Numbered]),
 ) -> (Vec<Point>, Option<Bump>) {
     let whole = || (route.to_vec(), None);
@@ -1316,8 +1356,8 @@ fn cut(
                 loose: Some(whole),
             })
         })
-        .chain(doors.iter().map(|&(w, whole)| Bar {
-            what: Bump::Wall(w),
+        .chain(doors.iter().map(|&(what, whole)| Bar {
+            what,
             whole,
             loose: trimmed(whole, walls),
         }))
@@ -1711,7 +1751,7 @@ fn pass_now(
     role: Role,
     (piece, wall): (u32, usize),
     group: &dyn Fn() -> Seen,
-    floor: Option<Shown<'_>>,
+    (floor, known): (Option<Shown<'_>>, &Known<'_>),
 ) -> Result<Vec<EventKind>, Refusal> {
     let p = own(board, role, piece)?;
     let wall = asked_wall(board, map, role, wall)?;
@@ -1730,7 +1770,7 @@ fn pass_now(
         let who = (piece, p);
         passes(
             board,
-            map,
+            known,
             (ground, group),
             role,
             who,
@@ -2256,12 +2296,19 @@ pub(crate) fn validate_with(
     if board.map != Board::map_hash(map) {
         return Err(Refusal::MapMismatch);
     }
+    // com os objetos no lugar: o que recusa a rota do jogador é só o que ele vê ([`Known`])
+    let known = Known::new(board, map, role, group, floor.map(|f| f.map));
+    let map = &*board.objects.furnish(map);
+    let floor = floor.map(|f| Shown {
+        map: known.shown.as_deref().unwrap_or(f.map),
+        ..f
+    });
     let ground = map.ground();
     let shown = floor.map(|f| f.map);
     let level = shown.map(|m| (m, m.ground()));
     let asked = match &level {
         Some((m, g)) => (board, *m, g),
-        None => (board, map, &ground),
+        None => (board, &*known.map, &ground),
     };
     let mut kinds = match intent {
         Intent::Place { piece, body } => {
@@ -2349,7 +2396,7 @@ pub(crate) fn validate_with(
             measure(asked, role, p, route)?;
             let went = passes(
                 board,
-                map,
+                &known,
                 (&ground, group),
                 role,
                 (*piece, p),
@@ -2429,7 +2476,7 @@ pub(crate) fn validate_with(
             // o relógio cobra a rota pedida: o corte no esbarrão não muda o preço, que o jogador já sabia
             let went = passes(
                 board,
-                map,
+                &known,
                 (&ground, group),
                 role,
                 (*piece, p),
@@ -2518,7 +2565,14 @@ pub(crate) fn validate_with(
                 }
                 _ if passes => {
                     let id = piece.ok_or(Refusal::NeedsPiece)?;
-                    pass_now(board, (map, &ground), role, (id, *wall), group, floor)?
+                    pass_now(
+                        board,
+                        (map, &ground),
+                        role,
+                        (id, *wall),
+                        group,
+                        (floor, &known),
+                    )?
                 }
                 _ => vec![door(board, map, &ground, role, (*piece, *wall, *action))?],
             }
@@ -2637,6 +2691,7 @@ pub fn apply(board: &mut Board, map: &Map, event: &Event) -> Result<(), ApplyErr
 
 /// Aplica o que o evento traz, sem olhar o número. Devolve `false` (e nada muda) se não casa com o estado.
 pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool {
+    let map = &*board.objects.furnish(map);
     match kind {
         EventKind::Placed { piece, body } => {
             let fits = !board.pieces.contains(*piece)
@@ -2856,6 +2911,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             (match into {
                 Bump::Piece(q) => q != piece && board.pieces.contains(*q),
                 Bump::Wall(w) => board.doors.get(*w).is_some(),
+                Bump::Object(_) => true,
             }) && board.pieces.get(*piece).is_some_and(|p| p.pos == *pos)
         }
         // não muda o estado: sem nenhum de fora, o evento não existe
@@ -3188,6 +3244,7 @@ pub struct Stretch {
 /// fase, os muros, o terreno e o chão. As outras peças não contam, porque também andam. `None` se a peça não está na
 /// luta, ou se a ordem mira outra peça, que anda no mesmo Tick.
 pub fn stretch(board: &Board, map: &Map, piece: u32, order: &Order) -> Option<Stretch> {
+    let map = &*board.objects.furnish(map);
     let p = board.pieces.get(piece)?;
     board.clock.phase(piece)?;
     let path = match order {
@@ -4450,7 +4507,7 @@ mod tests {
         radius: i32,
         route: &[Point],
         (walls, fixed): (&[Wall], &[Shape]),
-        unseen: (&[Numbered], &[(usize, Wall)]),
+        unseen: (&[Numbered], &[(Bump, Wall)]),
         allies: (&[Numbered], &[Numbered]),
     ) -> (Vec<Point>, Option<Bump>) {
         super::cut(radius, route, (walls, fixed, None), unseen, allies)
@@ -4627,7 +4684,7 @@ mod tests {
             15,
             &route,
             (&[thin], &[]),
-            (&hidden, &[(1, door)]),
+            (&hidden, &[(Bump::Wall(1), door)]),
             (&[], &[]),
         );
         let end = path.last().copied().unwrap_or(route[0]);
@@ -4648,7 +4705,7 @@ mod tests {
             15,
             &route,
             (&walls, &[]),
-            (&hidden, &[(1, door)]),
+            (&hidden, &[(Bump::Wall(1), door)]),
             (&[], &[]),
         );
         assert_eq!(into, Some(Bump::Wall(1)), "{shut:?}");
@@ -4668,7 +4725,14 @@ mod tests {
         let post = wall(p(1100, 700), p(1100, 700), 50);
         let same = [(7, circle(p(1100, 700), 25))];
         assert_eq!(
-            cut(15, &ahead, (&[], &[]), (&same, &[(2, post)]), (&[], &[])).1,
+            cut(
+                15,
+                &ahead,
+                (&[], &[]),
+                (&same, &[(Bump::Wall(2), post)]),
+                (&[], &[])
+            )
+            .1,
             Some(Bump::Piece(7))
         );
     }
@@ -4705,7 +4769,7 @@ mod tests {
                             r,
                             &[from, at],
                             (&walls, &[]),
-                            (&[], &[(1, door)]),
+                            (&[], &[(Bump::Wall(1), door)]),
                             (&[], &[]),
                         );
                         assert_eq!(into, Some(Bump::Wall(1)), "{from:?} {at:?}");
@@ -4815,7 +4879,7 @@ mod tests {
                 return Ok(());
             }
             let hidden = [(5, circle(at(i64::from(radius) + hide), 25))];
-            let shut = cut(radius, &route, (&walls, &[]), (&hidden, &[(1, door)]), (&[], &[]));
+            let shut = cut(radius, &route, (&walls, &[]), (&hidden, &[(Bump::Wall(1), door)]), (&[], &[]));
             let open = cut(radius, &route, (&walls, &[]), (&hidden, &[]), (&[], &[]));
             if let Some(&q) = shut.0.last() {
                 prop_assert!(check_path(radius, &[q, q], &[door], &[], &[]).is_ok(), "{:?} {:?}", route, shut);

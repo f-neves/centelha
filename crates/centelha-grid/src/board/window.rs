@@ -56,6 +56,7 @@ pub fn window_ahead(
     (piece, at): (u32, Point),
     wall: usize,
 ) -> Result<Landing, Refusal> {
+    let map = &*board.objects().furnish(map);
     let p = placed(board, map, (piece, at), wall)?;
     let way = way(board, (map, &map.ground()), &p, wall)?;
     Ok(way
