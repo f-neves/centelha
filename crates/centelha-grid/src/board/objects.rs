@@ -776,7 +776,7 @@ impl Objects {
     /// Vazio se `to` não é uma queda, ou se o objeto não está inteiro e de pé.
     ///
     /// No plano, a base tem de entrar na faixa da queda; só encostar não conta. Na altura, o objeto caído se apoia no chão mais
-    /// alto entre as pontas e o meio da faixa: pega quem fica em parte entre esse apoio e o topo dele, e quem está mais alto mas
+    /// alto entre os cantos e o meio da faixa: pega quem fica em parte entre esse apoio e o topo dele, e quem está mais alto mas
     /// dentro do arco que ele faz ao cair, com a dobradiça no chão de onde ele estava. Quem cabe todo num buraco, abaixo do apoio,
     /// escapa, e quem está à altura do topo do objeto de pé, ou mais alto, também.
     ///
@@ -789,13 +789,11 @@ impl Objects {
         };
         let ground = map.ground();
         let sides = crate::map::sides(&to.outline, to.height, &ground);
-        let ends = to.outline.iter().copied();
-        let rest = ends.chain(crate::map::center(&to.outline));
-        let Some(rest) = rest.map(|q| ground.floor_at(q)).max() else {
+        let Some(rest) = crate::map::rest(&to.outline, |q| ground.floor_at(q)) else {
             return Vec::new();
         };
         let hinge = Wall::new(a, d, 0).ok();
-        let floor = crate::map::center(s.outline).map_or(rest, |c| ground.floor_at(c));
+        let floor = crate::map::rest(s.outline, |q| ground.floor_at(q)).unwrap_or(rest);
         let caught = |p: &Piece| {
             let who = Viewer {
                 radius: p.radius,
