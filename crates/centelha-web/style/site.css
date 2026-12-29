@@ -272,6 +272,11 @@ leptos-island, leptos-children { display: contents; }
 }
 .content { min-width: 0; padding: 1.6rem clamp(1rem, 4vw, 3rem) 6rem; overflow-wrap: break-word; }
 .prose { max-width: var(--cfg-larg-texto, 46rem); margin-inline: 0 auto; }
+/* As caixas, as bolinhas e as réguas na cor da paleta (tarefa 162). O `--accent-texto` é o destaque que se lê sobre a página e
+   sobre os quadros em todo tema e paleta (o `contraste.mjs` confere); o `--accent` some no fundo do Escuro. */
+input:is([type='checkbox'], [type='radio'], [type='range']) { accent-color: var(--accent-texto); }
+/* no Escuro, as vazias também escuras: ao lado das brancas, a marcada mal se distinguiria (ouro sobre branco dá 1,7:1) */
+[data-theme='escuro'] input:is([type='checkbox'], [type='radio'], [type='range']) { color-scheme: dark; }
 .wide { max-width: 60rem; margin-inline: auto; }
 /* a página larga com o "Nesta página" encosta à esquerda, como os capítulos, para o sumário fixo caber ao lado (tarefa 161).
    Em toda largura de tela, e não só onde ele cabe: o texto não pula ao mudar o tamanho da janela. A ficha tem as abas dela,
@@ -1488,7 +1493,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   /* filtro e recolher, na própria linha do título */
   .ef-so { display: inline-flex; align-items: center; gap: .3rem; font-family: 'EB Garamond';
     font-size: var(--fs-micro); color: var(--ink-soft); cursor: pointer; }
-  .ef-so input { accent-color: var(--accent); cursor: pointer; }
+  .ef-so input { cursor: pointer; }
   .ef-esp-head .btn.ef-all { padding: .1rem .5rem; font-size: var(--fs-micro); }
   /* Um grupo por Arte. O cabeçalho é botão de verdade, para o teclado chegar nele, mas
      veste o mesmo cinza dos títulos de grupo do resto da ficha. */
@@ -1852,7 +1857,7 @@ html[data-theme='classico'][data-fundo="ficha"] body.page-ficha .sheet-frame {
   .eqm-enq-rot { font-family: 'Cinzel'; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .03em; color: var(--ink-soft); }
   /* o "reenquadrar" desce sozinho quando não cabe ao lado da barra */
   .eqm-enq-linha { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .4rem; min-width: 0; }
-  .eqm-enq-linha input[type=range] { flex: 1; min-width: 3rem; accent-color: var(--accent); }
+  .eqm-enq-linha input[type=range] { flex: 1; min-width: 3rem; }
   .eqm-enq-v { font-family: 'EB Garamond'; font-size: var(--fs-rotulo); color: var(--accent-texto); font-variant-numeric: tabular-nums; min-width: 3ch; }
   .eqm-enq-vazio { cursor: pointer; }
   .eqm-enq-bt { border: 1px dashed var(--panel-border); border-radius: var(--r-sm); padding: .2rem .5rem; color: var(--accent-strong); }
@@ -2951,7 +2956,7 @@ dialog.lightbox::backdrop { background: transparent; }
 .md-lista { display: flex; flex-direction: column; gap: .2rem; max-height: 44vh; overflow-y: auto; }
 .md-item { display: flex; align-items: center; gap: .5rem; padding: .4rem .55rem; cursor: pointer; border: 1px solid var(--panel-border); border-radius: var(--r-md); font-size: var(--fs-rotulo); }
 .md-item:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.md-item input { accent-color: var(--accent); flex: 0 0 auto; }
+.md-item input { flex: 0 0 auto; }
 .md-item .mi-n { flex: 1; min-width: 0; }
 .md-item .mi-e { font-size: var(--fs-micro); color: var(--ink-soft); }
 .md-item.md-todas { border-style: dashed; font-family: Cinzel; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; }
@@ -3672,7 +3677,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .mesa-dlg label.rev-op { display: flex; flex-flow: row nowrap; align-items: center; gap: .55rem; cursor: pointer; border: 1px solid var(--rule); border-radius: var(--r-md); padding: .35rem .6rem; text-transform: none; letter-spacing: normal; font-family: 'EB Garamond'; text-align: left; }
 .mesa-dlg label.rev-op:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .mesa-dlg label.rev-op:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
-.rev-op input { flex: 0 0 auto; accent-color: var(--accent); margin: 0; }
+.rev-op input { flex: 0 0 auto; margin: 0; }
 .rev-op-corpo { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: .05rem; }
 .rev-op-t { font-family: 'Cinzel'; font-size: var(--fs-rotulo); color: var(--ink); line-height: 1.2; }
 .rev-op-d { font-size: var(--fs-micro); color: var(--ink-soft); line-height: 1.3; }
@@ -3680,7 +3685,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .rev-op-am .hpbar { flex: 0 0 7rem; min-width: 0; }
 @media (max-width: 520px) { .rev-op-am { flex-basis: 4.5rem; } .rev-op-am .hpbar { flex-basis: 4.5rem; } }
 .mesa-dlg label.rev-chk { display: flex; flex-flow: row nowrap; align-items: flex-start; gap: .5rem; cursor: pointer; margin-top: .4rem; text-transform: none; letter-spacing: normal; font-family: 'EB Garamond'; text-align: left; }
-.rev-chk input { flex: 0 0 auto; margin: .25rem 0 0; accent-color: var(--accent); }
+.rev-chk input { flex: 0 0 auto; margin: .25rem 0 0; }
 .rev-chk strong { display: block; font-family: 'Cinzel'; font-weight: 400; font-size: var(--fs-rotulo); color: var(--ink); line-height: 1.2; }
 .rev-chk small { display: block; font-size: var(--fs-micro); color: var(--ink-soft); line-height: 1.3; }
 .mesa-dlg label.rev-chk.travada { opacity: .55; cursor: not-allowed; }
@@ -3703,7 +3708,7 @@ h3.sub { font-family: 'Cinzel'; font-size: var(--fs-aux); color: var(--accent-st
 .cfg-sec .btn small { display: block; font-family: 'EB Garamond'; font-size: var(--fs-micro); opacity: .75; text-transform: none; letter-spacing: 0; }
 /* flex-wrap: no celular a saída ("~72 caracteres por linha") não cabe ao lado do controle e desce de linha */
 .cfg-range { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-top: .6rem; font-family: 'Cinzel'; font-size: var(--fs-micro); color: var(--ink-soft); }
-.cfg-range input[type='range'] { flex: 1 1 12rem; max-width: 22rem; min-width: 0; accent-color: var(--accent); min-height: 44px; }
+.cfg-range input[type='range'] { flex: 1 1 12rem; max-width: 22rem; min-width: 0; min-height: 44px; }
 .cfg-range output { font-family: 'EB Garamond'; font-size: var(--fs-aux); color: var(--ink); }
 /* a caixa de prova da barra de rolagem: sempre com a barra, para haver o que comparar entre os estilos */
 .cfg-rolagem { height: 11rem; overflow-y: scroll; margin-top: .9rem; padding: .7rem 1rem;
