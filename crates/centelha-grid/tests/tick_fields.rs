@@ -9,10 +9,11 @@ use centelha_grid::board::wire::{
     hash_text, log_from_json,
 };
 use centelha_grid::board::{
-    Board, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END, TICK_PATH_POINTS_MAX,
-    TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
+    Board, DoorBlow, Event, EventKind, Going, Intent, Owner, Piece, Role, TICK_END,
+    TICK_PATH_POINTS_MAX, TICK_PATHS_MAX, Through, TickMore, apply, replay, undo, validate,
 };
 use centelha_grid::clock::{Mode, MoveRefusal, Pace};
+use centelha_grid::door::Weapon;
 use centelha_grid::ground::{JumpDown, Support};
 use centelha_grid::map::{DoorState, Map};
 use centelha_grid::tick::Order;
@@ -455,6 +456,11 @@ fn a_blow_on_a_door_is_never_narrated() {
     let struck = EventKind::DoorStruck {
         piece: 1,
         wall: 1,
+        blow: DoorBlow {
+            damage: 14,
+            bonus: 3,
+            weapon: Weapon::Axe,
+        },
         state: DoorState::Closed,
         revealed: false,
         hurt: None,

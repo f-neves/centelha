@@ -465,7 +465,7 @@ pub struct Board {
     orders: ById<Order>,
     hidden: ById<bool>,
     allies: ById<bool>,
-    /// Quantos golpes cada peça já deu em porta neste Tick.
+    /// Quantos golpes cada peça já deu em porta neste Tick. Não é do [`PieceState`]: desfazer só na peça não mexe nele.
     struck: ById<u32>,
 }
 
@@ -691,8 +691,9 @@ impl Board {
                 .is_some_and(|p| p.owner == Owner::Master)
         };
         let hidden_ok = self.hidden.iter().all(master) && self.allies.iter().all(master);
-        // o golpe contado é de uma peça da luta
-        let struck_ok = |(&id, &n): (&u32, &u32)| n > 0 && self.clock.phase(id).is_some();
+        // o golpe contado é de uma peça do tabuleiro. Ela pode já não estar na luta: desfazer só nela até antes de entrar não
+        // devolve o golpe, e o refazer tem de o achar contado
+        let struck_ok = |(&id, &n): (&u32, &u32)| n > 0 && self.pieces.contains(id);
         if orders_ok
             && self.struck.iter().all(struck_ok)
             && doors_ok

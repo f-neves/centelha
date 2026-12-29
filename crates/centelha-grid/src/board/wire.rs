@@ -526,6 +526,27 @@ fn write_make(o: &mut Out, make: DoorMake) {
     o.key("chave").flag(make.key).close();
 }
 
+/// O golpe na porta, como foi dito, no pedido e no evento.
+fn write_blow(o: &mut Out, blow: DoorBlow) {
+    let weapon = match blow.weapon {
+        Weapon::Axe => WEAPONS[0],
+        Weapon::Impact => WEAPONS[1],
+        Weapon::Other => WEAPONS[2],
+        Weapon::Projectile => WEAPONS[3],
+    };
+    o.key("dano").int(i64::from(blow.damage));
+    o.key("bonus").int(i64::from(blow.bonus));
+    o.key("arma").word(weapon);
+}
+
+fn read_blow(f: &Fields<'_>) -> Result<DoorBlow, WireError> {
+    Ok(DoorBlow {
+        damage: f.u32("dano")?,
+        bonus: f.u32("bonus")?,
+        weapon: Weapon::ALL[f.word("arma", &WEAPONS)?],
+    })
+}
+
 /// A Vida da porta ferida; `null` na inteira.
 fn write_hurt(o: &mut Out, hurt: Option<Hurt>) {
     o.key("ferida");
@@ -770,17 +791,20 @@ fn write_kind(o: &mut Out, kind: &EventKind, with_positions: bool) {
         EventKind::DoorStruck {
             piece,
             wall,
+            blow,
             state,
             revealed,
             hurt,
             told,
         } => {
             o.key("peca").int(i64::from(*piece));
+            o.key("muro").index(*wall);
+            write_blow(o, *blow);
             let state = match state {
                 DoorState::Open => DOOR_STATES[0],
                 DoorState::Closed => DOOR_STATES[1],
             };
-            o.key("muro").index(*wall).key("estado").word(state);
+            o.key("estado").word(state);
             o.key("revelou").flag(*revealed);
             write_hurt(o, *hurt);
             write_told(o, *told);
@@ -1177,17 +1201,10 @@ pub fn intent_to_json(i: &Intent) -> Result<String, WireError> {
             blow,
             price,
         } => {
-            let weapon = match blow.weapon {
-                Weapon::Axe => WEAPONS[0],
-                Weapon::Impact => WEAPONS[1],
-                Weapon::Other => WEAPONS[2],
-                Weapon::Projectile => WEAPONS[3],
-            };
             o.key("peca").int(i64::from(*piece));
             o.key("muro").index(*wall);
-            o.key("dano").int(i64::from(blow.damage));
-            o.key("bonus").int(i64::from(blow.bonus));
-            o.key("arma").word(weapon).key("preco");
+            write_blow(&mut o, *blow);
+            o.key("preco");
             opt_u32(&mut o, *price);
         }
         Intent::AdjustDoor {
@@ -1705,7 +1722,9 @@ fn kind_from(
         "virada" => &["peca", "direcao"],
         "porta" => &["muro", "estado", "revelou", "sabem"],
         "porta_ajustada" => &["muro", "estado", "revelou", "feitio", "ferida", "sabem"],
-        "porta_golpeada" => &["peca", "muro", "estado", "revelou", "ferida", "sabem"],
+        "porta_golpeada" => &[
+            "peca", "muro", "dano", "bonus", "arma", "estado", "revelou", "ferida", "sabem",
+        ],
         "entrada" => &["entradas"],
         "ordem" => &["peca", "ordem"],
         "tick" if with_positions => &[
@@ -1764,6 +1783,7 @@ fn kind_from(
             "porta_golpeada" => EventKind::DoorStruck {
                 piece: f.u32("peca")?,
                 wall: wall(&f)?,
+                blow: read_blow(&f)?,
                 state: if f.word("estado", &DOOR_STATES)? == 0 {
                     DoorState::Open
                 } else {
@@ -2335,11 +2355,7 @@ pub fn intent_from_json(text: &str) -> Result<Intent, WireError> {
         "golpear_porta" => Intent::StrikeDoor {
             piece: f.u32("peca")?,
             wall: wall(&f)?,
-            blow: DoorBlow {
-                damage: f.u32("dano")?,
-                bonus: f.u32("bonus")?,
-                weapon: Weapon::ALL[f.word("arma", &WEAPONS)?],
-            },
+            blow: read_blow(&f)?,
             price: read_opt_u32(&f, "preco")?,
         },
         "iniciativa" => {

@@ -433,13 +433,16 @@ pub enum EventKind {
         /// `sabem`: o que muda no que o grupo sabe da tranca. `None` se nada muda.
         told: Option<bool>,
     },
-    /// `porta_golpeada`: a peça golpeou a abertura. Traz a Vida que restou, e não a conta: a tabela pode mudar depois. É só do
-    /// Mestre, que decide quem ouviu; o grupo recebe a mudança pela vista.
+    /// `porta_golpeada`: a peça golpeou a abertura. Traz o golpe como foi dito, para o Mestre conferir o número de quem rolou, e
+    /// a Vida que restou, sem os descontos: a tabela pode mudar depois. É só do Mestre, que decide quem ouviu; o grupo recebe a
+    /// mudança pela vista.
     DoorStruck {
         /// Quem golpeou.
         piece: u32,
         /// O muro.
         wall: usize,
+        /// O golpe, como veio no pedido.
+        blow: DoorBlow,
         /// O estado: a que se quebra fica aberta.
         state: DoorState,
         /// O golpe quebrou uma secreta à vista do grupo.
@@ -1864,6 +1867,13 @@ pub struct DoorBlow {
     pub weapon: Weapon,
 }
 
+impl DoorBlow {
+    /// Os dois números cabem no limite.
+    fn fits(self) -> bool {
+        self.damage.max(self.bonus) <= DOOR_NUMBER_MAX
+    }
+}
+
 /// A peça golpeia a porta do muro `wall`. Na luta, no Tick de Golpe do ataque dela, uma vez por Tick (na versão
 /// simplificada, no Tick da declaração, até o número de golpes); com `price`, é o ataque fora de hora, e o pagamento sai
 /// junto; fora da luta, na hora.
@@ -1880,7 +1890,7 @@ fn strike_door(
 ) -> Result<Vec<EventKind>, Refusal> {
     let refuse = |e| Err(Refusal::Door(e));
     let p = own(board, role, piece)?;
-    if blow.damage.max(blow.bonus) > DOOR_NUMBER_MAX {
+    if !blow.fits() {
         return refuse(DoorRefusal::BadNumbers);
     }
     let mut out = Vec::new();
@@ -1922,6 +1932,7 @@ fn strike_door(
     out.push(EventKind::DoorStruck {
         piece,
         wall,
+        blow,
         state,
         revealed: breaks
             && door.state == DoorState::Closed
@@ -1956,11 +1967,13 @@ fn hits_door(
 }
 
 /// Aplica o `porta_golpeada`. `false`, e nada muda, se ele não casa com o estado: a peça que não podia golpear, a Vida que
-/// aumenta ou muda de conta, e a porta que se abre sem se quebrar.
+/// aumenta ou muda de conta, e a porta que se abre sem se quebrar. O golpe dito só tem de caber no limite: a Vida que vale é
+/// a do evento, e não se refaz a conta.
 fn apply_struck(
     board: &mut Board,
     map: &Map,
     (piece, wall): (u32, usize),
+    blow: DoorBlow,
     (state, revealed): (DoorState, bool),
     (hurt, told): (Option<Hurt>, Option<bool>),
 ) -> bool {
@@ -1997,6 +2010,7 @@ fn apply_struck(
         door.state
     };
     let fits = time
+        && blow.fits()
         && wounds
         && !before.broken()
         && may_use(board, map, piece, (wall, DoorUse::Force))
@@ -2659,6 +2673,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
         EventKind::DoorStruck {
             piece,
             wall,
+            blow,
             state,
             revealed,
             hurt,
@@ -2667,6 +2682,7 @@ pub(super) fn apply_kind(board: &mut Board, map: &Map, kind: &EventKind) -> bool
             board,
             map,
             (*piece, *wall),
+            *blow,
             (*state, *revealed),
             (*hurt, *told),
         ),
@@ -3615,6 +3631,8 @@ fn turned(
             shut_turned(board, map, (wall, before), &who, &sees, &mut more);
             let ends = who.iter().filter(|u| u.1 == DoorUse::Force);
             // quem forçou até o fim ainda está à porta, e de pé
+            // (hoje ninguém que força cai neste Tick: na porta o salto não vale, o Preparo não paga movimento, e a queda do
+            // Mestre já tirou a ação. Se um dia cair, perde só a tentativa, e o Tick fecha)
             let near = |id: &u32| {
                 let there = after.pieces.get(*id);
                 !out.drops.contains_key(id)

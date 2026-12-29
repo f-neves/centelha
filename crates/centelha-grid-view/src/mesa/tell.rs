@@ -271,9 +271,9 @@ mod tests {
     };
     use super::super::*;
     use super::*;
-    use centelha_grid::board::{Going, TickMore};
+    use centelha_grid::board::{DoorBlow, Going, TickMore};
     use centelha_grid::clock::MoveRefusal;
-    use centelha_grid::door::{Condition, Hurt};
+    use centelha_grid::door::{Condition, Hurt, Weapon};
     use centelha_grid::map::{DoorMake, DoorState, Material};
     use centelha_grid::timing::Timing;
 
@@ -756,6 +756,11 @@ mod tests {
         let struck = |state, hurt| EventKind::DoorStruck {
             piece: 4,
             wall: 1,
+            blow: DoorBlow {
+                damage: 14,
+                bonus: 3,
+                weapon: Weapon::Axe,
+            },
             state,
             revealed: false,
             hurt,
