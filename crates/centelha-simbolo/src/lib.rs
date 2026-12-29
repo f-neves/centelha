@@ -371,8 +371,12 @@ fn tenth(out: &mut String, v: f64) {
 /// O miolo do SVG no quadro `t` da passagem.
 #[must_use]
 pub fn frame(from: u8, to: u8, t: f64) -> String {
+    paths(shapes(from, to, t))
+}
+
+fn paths(shapes: Vec<Shape>) -> String {
     let mut out = String::new();
-    for s in shapes(from, to, t) {
+    for s in shapes {
         out.push_str("<path d=\"");
         for (i, (x, y)) in s.corners.into_iter().enumerate() {
             out.push(if i == 0 { 'M' } else { 'L' });
@@ -405,11 +409,11 @@ pub fn frame(from: u8, to: u8, t: f64) -> String {
     out
 }
 
-/// O símbolo parado do nível, inteiro.
+/// O símbolo parado do nível, inteiro. Não passa pelo [`frame`]: o card, que só tem este, não leva a passagem no pacote.
 #[must_use]
 pub fn svg(level: u8) -> String {
     format!(
         "<svg class=\"cent-desenho\" viewBox=\"62 62 900 900\" aria-hidden=\"true\" focusable=\"false\">{}</svg>",
-        frame(level, level, 1.0)
+        paths(still(level.min(6)))
     )
 }
