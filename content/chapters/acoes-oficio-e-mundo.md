@@ -19,7 +19,7 @@ Fabricar é **Longa** por padrão. Vira **Acumulada** só quando há pressa real
 
 | Número | O que é |
 |---|---|
-| **Requisito** | o nível mínimo de Habilidade no ofício. Abaixo dele a peça não se tenta, e nenhum modificador abre a porta. A exceção é quem ajuda sob condução: na peça, de quem cumpre o Requisito; na obra, de quem tem o ofício (ver Ajuda e Direção de obra) |
+| **Requisito** | o nível mínimo de Habilidade: o de Ofícios Gerais, ou o do ofício, que é a metade. Abaixo dele a peça não se tenta, e nenhum modificador abre a porta. A exceção é quem ajuda sob condução: na peça, de quem cumpre o Requisito; na obra, de quem tem o ofício (ver Ajuda e Direção de obra) |
 | **Dificuldade** | o atrito de cada intervalo: quem passa dela avança, e quanto mais passa, mais rápido |
 | **Montagem** | o Acúmulo que se paga **uma vez por lote**: acender a forja, montar o tear, bater a argamassa |
 | **Peça** | o Acúmulo de **cada unidade** |
@@ -32,7 +32,7 @@ Requisito e Dificuldade parecem a mesma coisa dita duas vezes, e não são.
 
 **O Requisito é conhecimento e a Dificuldade é execução.** Os extremos da bancada mostram a diferença.
 
-Uma **cota de malha** é Requisito 2 com Acúmulo enorme, porque qualquer ferreiro sabe abrir, passar e rebitar um anel, e são milhares deles. Uma **fechadura de segredo** é Requisito 5 com Acúmulo pequeno, porque são poucos dias de trabalho que quase ninguém sabe fazer.
+Uma **cota de malha** pede Ferreiro 2 e tem Acúmulo enorme, porque qualquer ferreiro sabe abrir, passar e rebitar um anel, e são milhares deles. Uma **fechadura de segredo** pede Ferreiro 5 e tem Acúmulo pequeno, porque são poucos dias de trabalho que quase ninguém sabe fazer.
 
 Só a **Habilidade** conta para o Requisito, nunca a soma com o Atributo: destreza de mão não substitui não saber.
 
@@ -47,19 +47,19 @@ O **Piso** existe porque há serviço que não é técnica, é mão. Uma cota de
 
 ## Ofícios Gerais e os ofícios
 
-**Ofícios Gerais** é o faz-tudo: pregos e dobradiças, cabo de arma, flecha rústica, entalhe, porta, cerca, polimento, remendo de armadura. O escopo dele não é fixo, **cresce com a Habilidade**.
+**Ofícios Gerais** é o faz-tudo: pregos e dobradiças, cabo de arma, flecha rústica, entalhe, porta, cerca, polimento, remendo de armadura. O alcance dele **cresce com a Habilidade**, e cada peça diz de quanto precisa.
 
-<p class="formula">Ofícios Gerais cobre sozinho toda peça de <b>Dificuldade até o nível da Habilidade</b></p>
+<p class="formula">O Requisito da peça é o de <b>Ofícios Gerais</b> · o ofício específico pede a <b>metade</b>, arredondada para baixo, no mínimo 1</p>
 
-Ofícios Gerais 4 faz porta, cerca, escudo, flecha e gambeson como se fosse do ramo. Ofícios Gerais 2 já não faz, e para ele a porta é peça de carpinteiro. Cada nível melhora o pool e amplia o território ao mesmo tempo.
+Uma porta pede Ofícios Gerais 2 ou Carpintaria 1. Uma espada pede Ofícios Gerais 6 ou Ferreiro 3. O Requisito de Ofícios Gerais pode passar de 6, e sem Centelha a Habilidade para no 6: o arco longo (7), a joia (8), a fechadura de segredo (10) e a placa completa sob medida (11) ficam para quem tem o ofício.
 
-Fora do território, a regra é uma só:
+A Dificuldade da tabela é a de quem trabalha pelo ofício:
 
-<p class="formula">Sem o ofício específico, a Dificuldade sobe <b>+4</b> · e Ofícios Gerais vale <b>metade</b>, arredondada para cima, ao conferir o Requisito</p>
+<p class="formula">Quem trabalha com Ofícios Gerais soma <b>+2</b> à Dificuldade, sempre</p>
 
-O primeiro é um degrau, e não uma parede: um faz-tudo excepcional bate uma espada simples, e leva cinco dias e meio nela.
+O +2 é um degrau, e não uma parede: um faz-tudo de Ofícios Gerais 6 e soma 10 bate uma espada simples em três dias e meio. A parede é o Requisito.
 
-O segundo é a parede de verdade, e é o que fecha a fechadura de segredo, a placa completa sob medida, a peça de joalheria e o casco de navio a quem não tem o ofício.
+**Quem tem o ofício e Ofícios Gerais** trabalha pela via que cumpre o Requisito. Se as duas cumprem, vale a melhor, que é a do ofício, sem o +2. Quem tem Ferreiro 1 e Ofícios Gerais 6 faz a espada por Ofícios Gerais, com o +2.
 
 Os ofícios são **[Habilidades Secundárias](/regras/habilidades-secundarias)**, ilimitadas e mais baratas: Ferreiro, Carpintaria, Alvenaria, Engenharia, Couraria, Costura, Joalheria, Gastronomia, Artesanato, Navegação, e o que mais a história pedir (Olaria, Vidraria). O Atributo é **Destreza** para trabalho de mão e **Inteligência** para projeto, traçado e cálculo.
 
@@ -90,7 +90,7 @@ A peça sai **Comum** por padrão. A régua vai para os dois lados, e cada grau 
 
 | Por grau **acima** de Comum | Por grau **abaixo** |
 |---|---|
-| Requisito **+1**, no máximo 6: cada ponto acima vira **+3** na Dificuldade | Requisito **−1**, nunca abaixo de 1 |
+| Requisito **+1** no ofício, no máximo 6: cada ponto acima vira **+3** na Dificuldade. Em Ofícios Gerais, **+2**, no máximo 12 | Requisito **−1** no ofício e **−2** em Ofícios Gerais, nunca abaixo de 1 |
 | Dificuldade **+3** | Dificuldade **−3**, nunca abaixo de 1 |
 | Montagem e Peça **× 1,5** | Montagem e Peça **× 0,5** |
 | Intervalo sobe um degrau **a cada dois graus** | o Mestre pode descer um degrau em −2 |
@@ -99,7 +99,7 @@ A peça sai **Comum** por padrão. A régua vai para os dois lados, e cada grau 
 
 O que o ponto compra é o que a tabela de Melhoria de [Qualidade de Itens](/regras/custo-qualidade-e-equipamento) compra, com os preços dela. No máximo **+2 ou −2 no mesmo número**, para que uma Excelente espalhe o ganho em vez de empilhar.
 
-A espada serve de gabarito da régua inteira:
+A espada serve de gabarito da régua inteira. O Requisito aqui é o do ofício:
 
 | Grau | Req | Dif | Acúmulo | Intervalo | Quem faz, e em quanto tempo |
 |---|:--:|:--:|:--:|---|---|
@@ -143,11 +143,11 @@ A ajuda da [Régua Comum](/regras/acoes-e-sistema) (o ajudante contra metade da 
 
 <p class="formula">Quem ajuda a fabricar sob a condução de alguém que cumpre o Requisito da peça <b>não precisa cumprir o Requisito</b>, mas trabalha contra a <b>Dificuldade da peça</b>: se a média não passar dela, não soma Acúmulo</p>
 
-A condução **herda os modificadores**. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela. O **+4** de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até **dez** ajudantes, como na direção de obra.
+A condução **herda os modificadores**. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela. O **+2** de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até **dez** ajudantes, como na direção de obra.
 
-Sob condução, os aprendizes dispensam o Requisito 3 da espada. Cada um soma o que a sua média passar da Dificuldade que a oficina deixou.
+Sob condução, os aprendizes dispensam o Requisito da espada (Ferreiro 3). Cada um soma o que a sua média passar da Dificuldade que a oficina deixou.
 
-**O braçal, que não tem o ofício, não soma na espada em nenhuma oficina com material corrente**: na de mestre, a Dificuldade dele é 7 − 4 + 4 = 7, e a média 6 não passa dela. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais.
+**O braçal, que não tem o ofício, só soma na espada numa oficina de mestre**: a Dificuldade dele ali é 7 − 4 + 2 = 5, e a média 6 passa dela por 1. Numa bem equipada, com material corrente, ela é 7, e ele não soma. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais.
 
 **Direção de obra.** Esta regra é de **obra**, e não de fabricação.
 
@@ -174,7 +174,7 @@ O tempo da última coluna é o do **oficial**, o artesão comum de vila (soma 6,
 
 "Fechada ao oficial" quer dizer que ele não faz a peça. Ou o Requisito passa da Habilidade dele, ou a média dele não passa da Dificuldade, como na Lamelar.
 
-Na coluna Ofício, "Gerais" só lembra as peças típicas do faz-tudo. Quem decide se Ofícios Gerais faz uma peça é a regra do território, e ela vale para toda linha, com a palavra ou sem ela. Ofícios Gerais 4 faz também o escudo e o gambeson, de Dificuldade 4.
+"Req. Gerais" é o Requisito de Ofícios Gerais, e "Req. ofício" é o do ofício da linha. A Dificuldade é a do ofício: com Ofícios Gerais, some 2.
 
 Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arredondados: à meia unidade nas escalas de horas e de dias, e à unidade inteira na de semanas.
 
@@ -182,34 +182,34 @@ Os tempos são o Acúmulo dividido pelo que a média passa da Dificuldade, arred
 
 ### Escala de horas
 
-| Peça | Ofício | Req | Dif | Mont. | Peça | Oficial |
-|---|---|:--:|:--:|:--:|:--:|:--:|
-| Prego, gancho, dobradiça | Ferreiro, Gerais | 1 | 4 | 2 | 1 | menos de 1 h |
-| Ferradura, corrente, grampo | Ferreiro, Gerais | 1 | 4 | 3 | 2 | 1 h |
-| Flecha rústica (dúzia) | Carpintaria, Gerais | 1 | 4 | 2 | 5 | 1,5 h |
-| Refeição farta para dez | Gastronomia, Gerais | 1 | 4 | 2 | 4 | 1 h |
-| Flecha de guerra (dúzia) | Carpintaria | 2 | 7 | 2 | 6 | 4 h |
-| Emplastro, tintura, tinta | Herbologia | 2 | 7 | 2 | 5 | 3,5 h |
-| Página iluminada, cópia fiel | Caligrafia, Escrivão | 3 | 7 | 1 | 6 | 3,5 h |
-| Chave copiada de molde | Ferreiro | 4 | 11 | 2 | 3 | fechada ao oficial |
+| Peça | Ofício | Req. Gerais | Req. ofício | Dif | Mont. | Peça | Oficial |
+|---|---|:--:|:--:|:--:|:--:|:--:|:--:|
+| Prego, gancho, dobradiça | Ferreiro | 1 | 1 | 4 | 2 | 1 | menos de 1 h |
+| Ferradura, corrente, grampo | Ferreiro | 2 | 1 | 4 | 3 | 2 | 1 h |
+| Flecha rústica (dúzia) | Carpintaria | 2 | 1 | 4 | 2 | 5 | 1,5 h |
+| Refeição farta para dez | Gastronomia | 1 | 1 | 4 | 2 | 4 | 1 h |
+| Flecha de guerra (dúzia) | Carpintaria | 4 | 2 | 7 | 2 | 6 | 4 h |
+| Emplastro, tintura, tinta | Herbologia | 4 | 2 | 7 | 2 | 5 | 3,5 h |
+| Página iluminada, cópia fiel | Caligrafia, Escrivão | 6 | 3 | 7 | 1 | 6 | 3,5 h |
+| Chave copiada de molde | Ferreiro | 8 | 4 | 11 | 2 | 3 | fechada ao oficial |
 
 ### Escala de dias
 
-| Peça | Ofício | Req | Dif | Mont. | Peça | Oficial |
-|---|---|:--:|:--:|:--:|:--:|:--:|
-| Porta, banco, mesa tosca, cerca de 20 m | Carpintaria, Gerais | 1 | 4 | 2 | 4 | 1 dia |
-| Escudo | Carpintaria | 1 | 4 | 2 | 6 | 1,5 dia |
-| Sapato, bota de uso | Couraria, Gerais | 1 | 4 | 2 | 4 | 1 dia |
-| Gibão acolchoado | Costura | 1 | 4 | 3 | 20 | 4,5 dias |
-| Faca, machado, ponta de lança | Ferreiro | 2 | 4 | 6 | 3 | 2 dias |
-| Cadeado, grilhão, dobradiça grande | Ferreiro | 2 | 7 | 2 | 4 | 3 dias |
-| Sela, arreio, bota, couro endurecido | Couraria | 2 | 7 | 3 | 9 | 6 dias |
-| Móvel bem-acabado, arca | Carpintaria | 3 | 7 | 3 | 8 | 5,5 dias |
-| **Espada, machado de guerra, arma marcial** | Ferreiro | 3 | 7 | 12 | 10 | 11 dias |
-| Arco longo, besta (madeira já curada) | Carpintaria | 3 | 7 | 4 | 12 | 8 dias |
-| Carroça | Carpintaria | 3 | 7 | 4 | 20 | 12 dias |
-| Anel, broche, peça de joalheria | Joalheria | 4 | 11 | 3 | 6 | fechada ao oficial |
-| Fechadura, engenho, autômato de corda | Ferreiro | 5 | 11 | 4 | 10 | fechada ao oficial |
+| Peça | Ofício | Req. Gerais | Req. ofício | Dif | Mont. | Peça | Oficial |
+|---|---|:--:|:--:|:--:|:--:|:--:|:--:|
+| Porta, banco, mesa tosca, cerca de 20 m | Carpintaria | 2 | 1 | 4 | 2 | 4 | 1 dia |
+| Escudo | Carpintaria | 3 | 1 | 4 | 2 | 6 | 1,5 dia |
+| Sapato, bota de uso | Couraria | 3 | 1 | 4 | 2 | 4 | 1 dia |
+| Gibão acolchoado | Costura | 3 | 1 | 4 | 3 | 20 | 4,5 dias |
+| Faca, machado, ponta de lança | Ferreiro | 4 | 2 | 4 | 6 | 3 | 2 dias |
+| Cadeado, grilhão, dobradiça grande | Ferreiro | 5 | 2 | 7 | 2 | 4 | 3 dias |
+| Sela, arreio, bota, couro endurecido | Couraria | 5 | 2 | 7 | 3 | 9 | 6 dias |
+| Móvel bem-acabado, arca | Carpintaria | 6 | 3 | 7 | 3 | 8 | 5,5 dias |
+| **Espada, machado de guerra, arma marcial** | Ferreiro | 6 | 3 | 7 | 12 | 10 | 11 dias |
+| Arco longo, besta (madeira já curada) | Carpintaria | 7 | 3 | 7 | 4 | 12 | 8 dias |
+| Carroça | Carpintaria | 6 | 3 | 7 | 4 | 20 | 12 dias |
+| Anel, broche, peça de joalheria | Joalheria | 8 | 4 | 11 | 3 | 6 | fechada ao oficial |
+| Fechadura, engenho, autômato de corda | Ferreiro | 10 | 5 | 11 | 4 | 10 | fechada ao oficial |
 
 Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão (Machadinha, Machado de Arremesso). O Machado e o Machado Pesado são armas de guerra e entram na linha da espada. O machado de guerra leva de metade a três quartos do tempo da espada.
 
@@ -217,17 +217,17 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 
 ### Escala de semanas
 
-| Peça | Ofício | Req | Dif | Mont. | Peça | Piso | Oficial |
-|---|---|:--:|:--:|:--:|:--:|:--:|:--:|
-| Casa de madeira, celeiro | Carpintaria | 2 | 4 | 4 | 40 | 2 | 9 semanas |
-| Cota de malha | Ferreiro | 2 | 8 | 2 | 12 | 3 | 14 semanas |
-| Brigandina | Ferreiro | 2 | 6 | 3 | 10 | 2 | 4 semanas |
-| Lamelar | Ferreiro | 3 | 9 | 3 | 10 | 3 | fechada ao oficial |
-| Barco de pesca | Carpintaria | 3 | 7 | 4 | 20 | 2 | 12 semanas |
-| Forja, oficina montada | Alvenaria | 3 | 7 | 6 | 40 | 4 | 23 semanas |
-| Moinho | Engenharia | 3 | 7 | 6 | 40 | 4 | 23 semanas |
-| Placa de munição | Ferreiro | 4 | 8 | 4 | 14 | 3 | fechada ao oficial |
-| Placa completa sob medida | Ferreiro | 5 | 11 | 6 | 24 | 6 | fechada ao oficial |
+| Peça | Ofício | Req. Gerais | Req. ofício | Dif | Mont. | Peça | Piso | Oficial |
+|---|---|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
+| Casa de madeira, celeiro | Carpintaria | 4 | 2 | 4 | 4 | 40 | 2 | 9 semanas |
+| Cota de malha | Ferreiro | 5 | 2 | 8 | 2 | 12 | 3 | 14 semanas |
+| Brigandina | Ferreiro | 5 | 2 | 6 | 3 | 10 | 2 | 4 semanas |
+| Lamelar | Ferreiro | 7 | 3 | 9 | 3 | 10 | 3 | fechada ao oficial |
+| Barco de pesca | Carpintaria | 6 | 3 | 7 | 4 | 20 | 2 | 12 semanas |
+| Forja, oficina montada | Alvenaria | 6 | 3 | 7 | 6 | 40 | 4 | 23 semanas |
+| Moinho | Engenharia | 7 | 3 | 7 | 6 | 40 | 4 | 23 semanas |
+| Placa de munição | Ferreiro | 9 | 4 | 8 | 4 | 14 | 3 | fechada ao oficial |
+| Placa completa sob medida | Ferreiro | 11 | 5 | 11 | 6 | 24 | 6 | fechada ao oficial |
 
 <p class="muted">A linha da Brigandina cobre as placas rebitadas em tecido, sem a malha. A Brigandina sobre malha inclui também uma Camisa de malha, que entra no preço e no peso do conjunto.</p>
 
@@ -235,11 +235,11 @@ Na linha "Faca, machado, ponta de lança", o machado é a ferramenta de uma mão
 
 ### Escala de estações
 
-| Obra | Ofício | Req | Dif | Mont. | Peça | Piso |
-|---|---|:--:|:--:|:--:|:--:|:--:|
-| Casa de pedra, torre pequena | Alvenaria | 3 | 7 | 2 | 8 | 1 |
-| Muralha, ponte de pedra | Engenharia | 4 | 11 | 3 | 20 | 2 |
-| Navio de guerra, catedral | Carpintaria, Alvenaria | 5 | 11 | 4 | 40 | 4 |
+| Obra | Ofício | Req. Gerais | Req. ofício | Dif | Mont. | Peça | Piso |
+|---|---|:--:|:--:|:--:|:--:|:--:|:--:|
+| Casa de pedra, torre pequena | Alvenaria | 6 | 3 | 7 | 2 | 8 | 1 |
+| Muralha, ponte de pedra | Engenharia | 9 | 4 | 11 | 3 | 20 | 2 |
+| Navio de guerra, catedral | Carpintaria, Alvenaria | 11 | 5 | 11 | 4 | 40 | 4 |
 
 <p class="muted"><strong>Peça de dois ofícios.</strong> Vale a linha da tabela com o Acúmulo dela inteiro. Cada ofício trabalha na sua parte, e o Requisito é o de quem faz a parte. O Mestre divide o Acúmulo entre as partes pelo que cada uma pesa. No navio de guerra e na catedral, a Carpintaria e a Alvenaria fazem cada uma a sua parte do Acúmulo 44 (Montagem 4 e Peça 40). A lança, com a cabeça de ferro do Ferreiro e a haste de madeira da Carpintaria, é do mesmo tipo.</p>
 

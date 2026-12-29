@@ -14,7 +14,8 @@ use centelha_data::craft::CraftInterval;
 use centelha_engine::fall::Damage;
 use centelha_engine::js::number_to_string as num;
 use centelha_engine::sheet::{
-    Courtship, CraftReach, CraftRow, DerivedTerms, SheetFall, SparkTerm, craft_time, one_decimal,
+    Courtship, CraftReach, CraftRow, CraftWay, DerivedTerms, SheetFall, SparkTerm, craft_time,
+    one_decimal,
 };
 
 /// Quantas linhas, do começo, ficam à vista com os Derivados contraídos: as
@@ -436,22 +437,22 @@ fn craft_time_text(intervals: f64, interval: CraftInterval) -> String {
 pub fn craft_html(rows: &[CraftRow]) -> (String, String) {
     let (mut done, mut out) = (String::new(), String::new());
     for r in rows {
-        let (name, req, dif, avg) = (
-            &r.name,
-            num(r.requirement),
-            num(r.difficulty),
-            num(r.average),
-        );
+        let (name, dif, avg) = (&r.name, num(r.difficulty), num(r.average));
         let _ = match r.reach {
             CraftReach::Done { intervals } => write!(
                 done,
-                "<tr><td>{name}</td><td>{req}</td><td>{dif}</td><td>{avg}</td><td>{}</td></tr>",
+                "<tr><td>{name}</td><td>{}</td><td>{dif}</td><td>{avg}</td><td>{}</td></tr>",
+                match r.way {
+                    CraftWay::Craft => num(r.craft_requirement),
+                    CraftWay::General => format!("{} (Gerais)", num(r.general_requirement)),
+                },
                 craft_time_text(intervals, r.interval)
             ),
-            CraftReach::Requirement { level } => write!(
+            CraftReach::Requirement => write!(
                 out,
-                "<li>{name}: Requisito {req}, e conta {}</li>",
-                num(level)
+                "<li>{name}: pede {} no ofício ou Ofícios Gerais {}</li>",
+                num(r.craft_requirement),
+                num(r.general_requirement)
             ),
             CraftReach::Difficulty => write!(
                 out,

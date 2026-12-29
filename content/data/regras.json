@@ -2164,7 +2164,7 @@
       "exemplo": "Um elemental de madeira que tenta aparar uma lâmina feita inteira de fogo leva o dano cheio, sem absorver nada, e a queimadura não fecha sozinha.",
       "resistencia": "O dano daquele tipo cai pela METADE, arredondando para cima, e nunca é agravado. A ordem importa: primeiro a ARMADURA absorve, depois a resistência corta o que sobrou pela metade, e só então entra a Absorção NATURAL da criatura. A flecha atravessa o couro do mesmo jeito em qualquer um; o que muda é o que o corpo do vampiro faz com o que passou. Resistência é o avesso da fraqueza, e as duas se anulam quando a mesma criatura tem as duas.",
       "resistenciaExemplos": [
-        "Objeto e estrutura resistem a PERFURAÇÃO: furar uma porta não a derruba.",
+        "Objeto e estrutura resistem a PERFURAÇÃO: furar uma parede não a derruba.",
         "Morto-vivo e esqueleto resistem a Perfuração: não há órgão para a lâmina achar.",
         "Planta e criatura de madeira resistem a Perfuração pelo mesmo motivo, e temem fogo.",
         "Criatura de água ou de terra resiste a fogo.",

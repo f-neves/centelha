@@ -118,7 +118,11 @@ fn the_crafting_rows_say_the_time_and_why_a_piece_is_out_of_reach() {
     ] {
         assert!(done.contains(row), "{row}");
     }
-    assert!(out.contains("<li>Placa de munição: Requisito 4, e conta 3</li>"));
+    assert!(out.contains("<li>Placa de munição: pede 4 no ofício ou Ofícios Gerais 9</li>"));
     assert!(out.contains("<li>Lamelar: a média 9 não passa da Dificuldade 9</li>"));
     assert_eq!(html(&json!({})), (String::new(), String::new()));
+    // pela via de Ofícios Gerais, o Requisito é o dele, e a Dificuldade sobe 2
+    let handyman = json!({ "attrs": { "destreza": 4 }, "skills": { "oficios-gerais": 6 } });
+    let row = "<tr><td>Espada, machado de guerra, arma marcial</td><td>6 (Gerais)</td><td>9</td><td>15</td><td>3,5 dias</td></tr>";
+    assert!(html(&handyman).0.contains(row), "{}", html(&handyman).0);
 }

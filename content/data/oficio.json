@@ -1,6 +1,6 @@
 {
-  "nota": "As peças do ofício (capítulo VIII, acoes-oficio-e-mundo.md). O capítulo guarda as tabelas para leitura; um teste compara cada célula nos dois sentidos, e quem mudar um lado muda o outro.",
-  "semOficio": 4,
+  "nota": "As peças do ofício (capítulo VIII, acoes-oficio-e-mundo.md). O capítulo guarda as tabelas para leitura; um teste compara cada célula nos dois sentidos, e quem mudar um lado muda o outro. O requisito da peça é o de Ofícios Gerais, e o do ofício é a metade, para baixo, no mínimo 1; em porGrauAcima e porGrauAbaixo, o requisito e o teto são os do ofício, e os de Ofícios Gerais, o dobro.",
+  "comOficiosGerais": 2,
   "graus": [
     {"grau": -2, "nome": "Sucata"},
     {"grau": -1, "nome": "Tosca"},
@@ -29,54 +29,54 @@
     {
       "intervalo": "hora",
       "pecas": [
-        {"nome": "Prego, gancho, dobradiça", "oficios": ["ferreiro", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 1},
-        {"nome": "Ferradura, corrente, grampo", "oficios": ["ferreiro", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 3, "peca": 2},
-        {"nome": "Flecha rústica (dúzia)", "oficios": ["carpintaria", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 5},
-        {"nome": "Refeição farta para dez", "oficios": ["gastronomia", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 4},
-        {"nome": "Flecha de guerra (dúzia)", "oficios": ["carpintaria"], "requisito": 2, "dificuldade": 7, "montagem": 2, "peca": 6},
-        {"nome": "Emplastro, tintura, tinta", "oficios": ["herbologia"], "requisito": 2, "dificuldade": 7, "montagem": 2, "peca": 5},
-        {"nome": "Página iluminada, cópia fiel", "oficios": ["caligrafia", "escrivao"], "requisito": 3, "dificuldade": 7, "montagem": 1, "peca": 6},
-        {"nome": "Chave copiada de molde", "oficios": ["ferreiro"], "requisito": 4, "dificuldade": 11, "montagem": 2, "peca": 3}
+        {"nome": "Prego, gancho, dobradiça", "oficios": ["ferreiro"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 1},
+        {"nome": "Ferradura, corrente, grampo", "oficios": ["ferreiro"], "requisito": 2, "dificuldade": 4, "montagem": 3, "peca": 2},
+        {"nome": "Flecha rústica (dúzia)", "oficios": ["carpintaria"], "requisito": 2, "dificuldade": 4, "montagem": 2, "peca": 5},
+        {"nome": "Refeição farta para dez", "oficios": ["gastronomia"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 4},
+        {"nome": "Flecha de guerra (dúzia)", "oficios": ["carpintaria"], "requisito": 4, "dificuldade": 7, "montagem": 2, "peca": 6},
+        {"nome": "Emplastro, tintura, tinta", "oficios": ["herbologia"], "requisito": 4, "dificuldade": 7, "montagem": 2, "peca": 5},
+        {"nome": "Página iluminada, cópia fiel", "oficios": ["caligrafia", "escrivao"], "requisito": 6, "dificuldade": 7, "montagem": 1, "peca": 6},
+        {"nome": "Chave copiada de molde", "oficios": ["ferreiro"], "requisito": 8, "dificuldade": 11, "montagem": 2, "peca": 3}
       ]
     },
     {
       "intervalo": "dia",
       "pecas": [
-        {"nome": "Porta, banco, mesa tosca, cerca de 20 m", "oficios": ["carpintaria", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 4},
-        {"nome": "Escudo", "oficios": ["carpintaria"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 6},
-        {"nome": "Sapato, bota de uso", "oficios": ["couraria", "oficios-gerais"], "requisito": 1, "dificuldade": 4, "montagem": 2, "peca": 4},
-        {"nome": "Gibão acolchoado", "oficios": ["costura"], "requisito": 1, "dificuldade": 4, "montagem": 3, "peca": 20},
-        {"nome": "Faca, machado, ponta de lança", "oficios": ["ferreiro"], "requisito": 2, "dificuldade": 4, "montagem": 6, "peca": 3},
-        {"nome": "Cadeado, grilhão, dobradiça grande", "oficios": ["ferreiro"], "requisito": 2, "dificuldade": 7, "montagem": 2, "peca": 4},
-        {"nome": "Sela, arreio, bota, couro endurecido", "oficios": ["couraria"], "requisito": 2, "dificuldade": 7, "montagem": 3, "peca": 9},
-        {"nome": "Móvel bem-acabado, arca", "oficios": ["carpintaria"], "requisito": 3, "dificuldade": 7, "montagem": 3, "peca": 8},
-        {"nome": "Espada, machado de guerra, arma marcial", "oficios": ["ferreiro"], "requisito": 3, "dificuldade": 7, "montagem": 12, "peca": 10},
-        {"nome": "Arco longo, besta (madeira já curada)", "oficios": ["carpintaria"], "requisito": 3, "dificuldade": 7, "montagem": 4, "peca": 12},
-        {"nome": "Carroça", "oficios": ["carpintaria"], "requisito": 3, "dificuldade": 7, "montagem": 4, "peca": 20},
-        {"nome": "Anel, broche, peça de joalheria", "oficios": ["joalheria"], "requisito": 4, "dificuldade": 11, "montagem": 3, "peca": 6},
-        {"nome": "Fechadura, engenho, autômato de corda", "oficios": ["ferreiro"], "requisito": 5, "dificuldade": 11, "montagem": 4, "peca": 10}
+        {"nome": "Porta, banco, mesa tosca, cerca de 20 m", "oficios": ["carpintaria"], "requisito": 2, "dificuldade": 4, "montagem": 2, "peca": 4},
+        {"nome": "Escudo", "oficios": ["carpintaria"], "requisito": 3, "dificuldade": 4, "montagem": 2, "peca": 6},
+        {"nome": "Sapato, bota de uso", "oficios": ["couraria"], "requisito": 3, "dificuldade": 4, "montagem": 2, "peca": 4},
+        {"nome": "Gibão acolchoado", "oficios": ["costura"], "requisito": 3, "dificuldade": 4, "montagem": 3, "peca": 20},
+        {"nome": "Faca, machado, ponta de lança", "oficios": ["ferreiro"], "requisito": 4, "dificuldade": 4, "montagem": 6, "peca": 3},
+        {"nome": "Cadeado, grilhão, dobradiça grande", "oficios": ["ferreiro"], "requisito": 5, "dificuldade": 7, "montagem": 2, "peca": 4},
+        {"nome": "Sela, arreio, bota, couro endurecido", "oficios": ["couraria"], "requisito": 5, "dificuldade": 7, "montagem": 3, "peca": 9},
+        {"nome": "Móvel bem-acabado, arca", "oficios": ["carpintaria"], "requisito": 6, "dificuldade": 7, "montagem": 3, "peca": 8},
+        {"nome": "Espada, machado de guerra, arma marcial", "oficios": ["ferreiro"], "requisito": 6, "dificuldade": 7, "montagem": 12, "peca": 10},
+        {"nome": "Arco longo, besta (madeira já curada)", "oficios": ["carpintaria"], "requisito": 7, "dificuldade": 7, "montagem": 4, "peca": 12},
+        {"nome": "Carroça", "oficios": ["carpintaria"], "requisito": 6, "dificuldade": 7, "montagem": 4, "peca": 20},
+        {"nome": "Anel, broche, peça de joalheria", "oficios": ["joalheria"], "requisito": 8, "dificuldade": 11, "montagem": 3, "peca": 6},
+        {"nome": "Fechadura, engenho, autômato de corda", "oficios": ["ferreiro"], "requisito": 10, "dificuldade": 11, "montagem": 4, "peca": 10}
       ]
     },
     {
       "intervalo": "semana",
       "pecas": [
-        {"nome": "Casa de madeira, celeiro", "oficios": ["carpintaria"], "requisito": 2, "dificuldade": 4, "montagem": 4, "peca": 40, "piso": 2},
-        {"nome": "Cota de malha", "oficios": ["ferreiro"], "requisito": 2, "dificuldade": 8, "montagem": 2, "peca": 12, "piso": 3},
-        {"nome": "Brigandina", "oficios": ["ferreiro"], "requisito": 2, "dificuldade": 6, "montagem": 3, "peca": 10, "piso": 2},
-        {"nome": "Lamelar", "oficios": ["ferreiro"], "requisito": 3, "dificuldade": 9, "montagem": 3, "peca": 10, "piso": 3},
-        {"nome": "Barco de pesca", "oficios": ["carpintaria"], "requisito": 3, "dificuldade": 7, "montagem": 4, "peca": 20, "piso": 2},
-        {"nome": "Forja, oficina montada", "oficios": ["alvenaria"], "requisito": 3, "dificuldade": 7, "montagem": 6, "peca": 40, "piso": 4},
-        {"nome": "Moinho", "oficios": ["engenharia"], "requisito": 3, "dificuldade": 7, "montagem": 6, "peca": 40, "piso": 4},
-        {"nome": "Placa de munição", "oficios": ["ferreiro"], "requisito": 4, "dificuldade": 8, "montagem": 4, "peca": 14, "piso": 3},
-        {"nome": "Placa completa sob medida", "oficios": ["ferreiro"], "requisito": 5, "dificuldade": 11, "montagem": 6, "peca": 24, "piso": 6}
+        {"nome": "Casa de madeira, celeiro", "oficios": ["carpintaria"], "requisito": 4, "dificuldade": 4, "montagem": 4, "peca": 40, "piso": 2},
+        {"nome": "Cota de malha", "oficios": ["ferreiro"], "requisito": 5, "dificuldade": 8, "montagem": 2, "peca": 12, "piso": 3},
+        {"nome": "Brigandina", "oficios": ["ferreiro"], "requisito": 5, "dificuldade": 6, "montagem": 3, "peca": 10, "piso": 2},
+        {"nome": "Lamelar", "oficios": ["ferreiro"], "requisito": 7, "dificuldade": 9, "montagem": 3, "peca": 10, "piso": 3},
+        {"nome": "Barco de pesca", "oficios": ["carpintaria"], "requisito": 6, "dificuldade": 7, "montagem": 4, "peca": 20, "piso": 2},
+        {"nome": "Forja, oficina montada", "oficios": ["alvenaria"], "requisito": 6, "dificuldade": 7, "montagem": 6, "peca": 40, "piso": 4},
+        {"nome": "Moinho", "oficios": ["engenharia"], "requisito": 7, "dificuldade": 7, "montagem": 6, "peca": 40, "piso": 4},
+        {"nome": "Placa de munição", "oficios": ["ferreiro"], "requisito": 9, "dificuldade": 8, "montagem": 4, "peca": 14, "piso": 3},
+        {"nome": "Placa completa sob medida", "oficios": ["ferreiro"], "requisito": 11, "dificuldade": 11, "montagem": 6, "peca": 24, "piso": 6}
       ]
     },
     {
       "intervalo": "estacao",
       "pecas": [
-        {"nome": "Casa de pedra, torre pequena", "oficios": ["alvenaria"], "requisito": 3, "dificuldade": 7, "montagem": 2, "peca": 8, "piso": 1},
-        {"nome": "Muralha, ponte de pedra", "oficios": ["engenharia"], "requisito": 4, "dificuldade": 11, "montagem": 3, "peca": 20, "piso": 2},
-        {"nome": "Navio de guerra, catedral", "oficios": ["carpintaria", "alvenaria"], "requisito": 5, "dificuldade": 11, "montagem": 4, "peca": 40, "piso": 4, "doisOficios": true}
+        {"nome": "Casa de pedra, torre pequena", "oficios": ["alvenaria"], "requisito": 6, "dificuldade": 7, "montagem": 2, "peca": 8, "piso": 1},
+        {"nome": "Muralha, ponte de pedra", "oficios": ["engenharia"], "requisito": 9, "dificuldade": 11, "montagem": 3, "peca": 20, "piso": 2},
+        {"nome": "Navio de guerra, catedral", "oficios": ["carpintaria", "alvenaria"], "requisito": 11, "dificuldade": 11, "montagem": 4, "peca": 40, "piso": 4, "doisOficios": true}
       ]
     }
   ]

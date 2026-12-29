@@ -5,15 +5,18 @@ use serde::Deserialize;
 
 use crate::DataError;
 
-/// O id de Ofícios Gerais, a primária que cobre as peças fáceis.
+/// O id de Ofícios Gerais, a primária do faz-tudo.
 pub const GENERAL_CRAFTS: &str = "oficios-gerais";
+
+/// Quantas vezes o Requisito, o passo do grau e o teto de Ofícios Gerais são os do ofício.
+pub const GENERAL_FACTOR: f64 = 2.0;
 
 /// `oficio.json`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct CraftData {
-    /// O que a Dificuldade sobe para quem não tem o ofício.
-    #[serde(rename = "semOficio")]
-    pub untrained: f64,
+    /// O que a Dificuldade sobe para quem trabalha com Ofícios Gerais.
+    #[serde(rename = "comOficiosGerais")]
+    pub general_difficulty: f64,
     #[serde(rename = "graus")]
     pub grades: Vec<Grade>,
     #[serde(rename = "porGrauAcima")]
@@ -37,7 +40,7 @@ pub struct Grade {
     pub name: String,
 }
 
-/// O que cada grau acima de Comum muda.
+/// O que cada grau acima de Comum muda. O Requisito e o teto são os do ofício ([`GENERAL_FACTOR`]).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct GradeAbove {
     #[serde(rename = "requisito")]
@@ -57,7 +60,7 @@ pub struct GradeAbove {
     pub grades_per_interval: i32,
 }
 
-/// O que cada grau abaixo de Comum tira.
+/// O que cada grau abaixo de Comum tira. O Requisito é o do ofício ([`GENERAL_FACTOR`]).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 pub struct GradeBelow {
     #[serde(rename = "requisito")]
@@ -104,11 +107,13 @@ pub struct CraftScale {
 pub struct CraftPiece {
     #[serde(rename = "nome")]
     pub name: String,
-    /// Os ids das Habilidades. [`GENERAL_CRAFTS`] aqui só lembra a peça típica do faz-tudo.
+    /// Os ids das secundárias que fazem a peça.
     #[serde(rename = "oficios")]
     pub crafts: Vec<String>,
+    /// O Requisito de Ofícios Gerais; o do ofício é [`CraftPiece::craft_requirement`].
     #[serde(rename = "requisito")]
     pub requirement: f64,
+    /// A Dificuldade de quem trabalha pelo ofício.
     #[serde(rename = "dificuldade")]
     pub difficulty: f64,
     #[serde(rename = "montagem")]
@@ -121,6 +126,14 @@ pub struct CraftPiece {
     /// Cada ofício faz a sua parte, e o Mestre divide o Acúmulo entre eles.
     #[serde(rename = "doisOficios", default)]
     pub shared: bool,
+}
+
+impl CraftPiece {
+    /// O Requisito do ofício: a metade do de Ofícios Gerais, para baixo, no mínimo 1.
+    #[must_use]
+    pub fn craft_requirement(&self) -> f64 {
+        (self.requirement / GENERAL_FACTOR).floor().max(1.0)
+    }
 }
 
 /// Lê `oficio.json` a partir do texto.

@@ -1087,7 +1087,7 @@
       "inteligencia",
       "destreza"
     ],
-    "descricao": "A mão prática que resolve: consertar, escorar, remendar, improvisar uma peça, entender como uma coisa foi feita e refazê-la mal e porcamente quando não há alternativa. É o faz-tudo, e dá conta sozinho de qualquer trabalho manual que não exija escola. O serviço fino ainda sai, só que muito mais difícil, porque falta o ofício. Cada ofício de verdade (Ferreiro, Carpintaria, Costura, Alvenaria) é uma Habilidade secundária: Ofícios Gerais é o que você usa quando não tem nenhuma delas, e o que devolve um objeto quebrado ao uso, ainda que sem devolver a qualidade.",
+    "descricao": "A mão prática que resolve: consertar, escorar, remendar, improvisar uma peça, entender como uma coisa foi feita e refazê-la mal e porcamente quando não há alternativa. É o faz-tudo, e dá conta sozinho de qualquer trabalho manual que não exija escola. O serviço fino pede dele o dobro do nível que pediria do ofício, e sai um pouco mais difícil. Cada ofício de verdade (Ferreiro, Carpintaria, Costura, Alvenaria) é uma Habilidade secundária: Ofícios Gerais é o que você usa quando não tem nenhuma delas, e o que devolve um objeto quebrado ao uso, ainda que sem devolver a qualidade.",
     "niveis": [
       {
         "nivel": 0,

@@ -23,6 +23,8 @@ const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const LOOSE = "[...document.querySelectorAll('a[href], button, input, select, textarea, summary, [tabindex]')].filter((e) => !e.closest('.grid-jogo, .grid-jogo[data-gaveta] ~ .grid-gaveta, [inert], dialog') && e.checkVisibility()).length";
 const INERT = "document.querySelectorAll('[inert]').length";
 const BUTTON = "document.querySelector('.grid-cheia')";
+/** O meio do que `selector` acha, o tamanho dele, e se é ele mesmo que está ali, e não algo por cima. */
+const middleOf = (selector) => `(() => { const e = document.querySelector(${JSON.stringify(selector)}); const r = e.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, w: r.width, h: r.height, hit: e.contains(document.elementFromPoint(x, y)) }; })()`;
 
 /** `kit`: os gestos da página. `piece`: a peça a escolher. `need`: os controles que têm de estar à mão. `name`: o nome das imagens. */
 export async function checkFullScreen({ page, kit, canvas, piece, need, name, problem }) {
@@ -31,7 +33,7 @@ export async function checkFullScreen({ page, kit, canvas, piece, need, name, pr
   const size = (s) => page.send('Emulation.setDeviceMetricsOverride', s);
   const isFull = () => ev(page, "document.querySelector('.grid-jogo').hasAttribute('data-cheia')");
   const native = () => ev(page, '!!document.fullscreenElement');
-  const middle = (selector) => ev(page, `(() => { const e = document.querySelector(${JSON.stringify(selector)}); const r = e.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; return { x, y, w: r.width, h: r.height, hit: e.contains(document.elementFromPoint(x, y)) }; })()`);
+  const middle = (selector) => ev(page, middleOf(selector));
   const box = () => ev(page, `(() => { const r = document.getElementById(${JSON.stringify(canvas)}).getBoundingClientRect(); return JSON.stringify([r.x, r.y, r.width, r.height].map(Math.round)); })()`);
   const scroll = () => ev(page, 'Math.round(scrollY)');
   // o centro da sala na tela, medido do meio do tabuleiro e pela altura dele: só a câmera o muda, e não o tamanho
@@ -425,9 +427,28 @@ export async function checkGridFullScreen(page, say, STATE) {
   const ev = (e) => page.eval(e);
   const frame = () => ev('new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(() => ok(true))))');
   const isFull = () => ev("document.querySelector('.grid-jogo').hasAttribute('data-cheia')");
+  // Refeita com o foco nela, a fita leva a página de volta à célula, numa rolagem suave que o `scrollIntoView` não cancela: o
+  // clique medido no meio dela cai onde o botão já não está. Mede com a página parada por seis quadros, e o botão à vista
+  const still = () => ev(`new Promise((ok) => {
+    const b = ${BUTTON}, end = performance.now() + 5000;
+    const top = () => b.getBoundingClientRect().y;
+    let was = NaN, same = 0;
+    const go = () => {
+      const y = top();
+      same = Math.abs(y - was) < 0.5 ? same + 1 : 0;
+      was = y;
+      if (same >= 6 && y >= 0 && y < innerHeight - 40) return ok(true);
+      if (performance.now() > end) return ok(false);
+      if (same >= 6) { b.scrollIntoView({ block: 'center', behavior: 'instant' }); same = 0; }
+      requestAnimationFrame(go);
+    };
+    requestAnimationFrame(go);
+  })`);
   const click = async () => {
-    const at = await ev(`(() => { const b = ${BUTTON}; b.scrollIntoView({ block: 'center', behavior: 'instant' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
-    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, ...at, button: 'left', clickCount: 1 });
+    if (!(await still())) say('tela cheia: a página não parou com o botão à vista');
+    const at = await ev(middleOf('.grid-cheia'));
+    if (!at.hit) say('tela cheia: o botão está tapado');
+    for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', { type, x: at.x, y: at.y, button: 'left', clickCount: 1 });
     await frame();
   };
   const esc = async () => {

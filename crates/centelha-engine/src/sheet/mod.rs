@@ -63,7 +63,7 @@ pub use arts::{
     arts_reached, effect_card, effect_groups, effect_popup, effects_body, short_parameters,
     short_parameters_text,
 };
-pub use craft::{CraftChoice, CraftReach, CraftRow, craft_rows, craft_time};
+pub use craft::{CraftChoice, CraftReach, CraftRow, CraftWay, craft_rows, craft_time};
 pub use derived_terms::{
     BattleTerms, BlockTerms, DashTerms, DerivedTerms, DodgeTerms, EnergyTerms, HandDefense,
     HitPointTerms, InitiativeTerms, ManaTerms, MentalDefenseTerms, MovementTerms, NAMELESS_HAND,

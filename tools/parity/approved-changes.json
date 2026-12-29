@@ -210,6 +210,26 @@
             "t": "\u0001A conta\u0001 Some os níveis investidos: \u00011 ponto por nível\u0001, igual em todos os parâmetros, menos nos que têm preço próprio: a Cura, e a Perfuração e a Rapidez dos projéteis. Do total, subtraia a sua \u0001Centelha\u0001. O que sobrar é o custo em \u0001Mana\u0001, um por um. Se o total couber dentro da Centelha, o efeito é \u0001grátis e ilimitado\u0001."
           }
         ]
+      },
+      {
+        "at": 334,
+        "questions": [
+          "Porta por dano (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "Objeto e estrutura resistem a PERFURAÇÃO: furar uma porta não a derruba."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "Objeto e estrutura resistem a PERFURAÇÃO: furar uma parede não a derruba."
+          }
+        ]
       }
     ],
     "glossario": [
@@ -1929,9 +1949,129 @@
     ],
     "regras/acoes-oficio-e-mundo": [
       {
+        "at": 9,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Requisito\u0001\u0001 | \u0001o nível mínimo de Habilidade no ofício. Abaixo dele a peça não se tenta, e nenhum modificador abre a porta. A exceção é quem ajuda sob condução: na peça, de quem cumpre o Requisito; na obra, de quem tem o ofício (ver Ajuda e Direção de obra)\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Requisito\u0001\u0001 | \u0001o nível mínimo de Habilidade: o de Ofícios Gerais, ou o do ofício, que é a metade. Abaixo dele a peça não se tenta, e nenhum modificador abre a porta. A exceção é quem ajuda sob condução: na peça, de quem cumpre o Requisito; na obra, de quem tem o ofício (ver Ajuda e Direção de obra)\u0001"
+          }
+        ]
+      },
+      {
+        "at": 18,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma \u0001cota de malha\u0001 é Requisito 2 com Acúmulo enorme, porque qualquer ferreiro sabe abrir, passar e rebitar um anel, e são milhares deles. Uma \u0001fechadura de segredo\u0001 é Requisito 5 com Acúmulo pequeno, porque são poucos dias de trabalho que quase ninguém sabe fazer."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma \u0001cota de malha\u0001 pede Ferreiro 2 e tem Acúmulo enorme, porque qualquer ferreiro sabe abrir, passar e rebitar um anel, e são milhares deles. Uma \u0001fechadura de segredo\u0001 pede Ferreiro 5 e tem Acúmulo pequeno, porque são poucos dias de trabalho que quase ninguém sabe fazer."
+          }
+        ]
+      },
+      {
+        "at": 26,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Ofícios Gerais\u0001 é o faz-tudo: pregos e dobradiças, cabo de arma, flecha rústica, entalhe, porta, cerca, polimento, remendo de armadura. O escopo dele não é fixo, \u0001cresce com a Habilidade\u0001."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Ofícios Gerais\u0001 é o faz-tudo: pregos e dobradiças, cabo de arma, flecha rústica, entalhe, porta, cerca, polimento, remendo de armadura. O alcance dele \u0001cresce com a Habilidade\u0001, e cada peça diz de quanto precisa."
+          }
+        ]
+      },
+      {
+        "at": 27,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "Ofícios Gerais cobre sozinho toda peça de \u0001Dificuldade até o nível da Habilidade\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "formula",
+            "t": "O Requisito da peça é o de \u0001Ofícios Gerais\u0001 · o ofício específico pede a \u0001metade\u0001, arredondada para baixo, no mínimo 1"
+          }
+        ]
+      },
+      {
+        "at": 28,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Ofícios Gerais 4 faz porta, cerca, escudo, flecha e gambeson como se fosse do ramo. Ofícios Gerais 2 já não faz, e para ele a porta é peça de carpinteiro. Cada nível melhora o pool e amplia o território ao mesmo tempo."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Uma porta pede Ofícios Gerais 2 ou Carpintaria 1. Uma espada pede Ofícios Gerais 6 ou Ferreiro 3. O Requisito de Ofícios Gerais pode passar de 6, e sem Centelha a Habilidade para no 6: o arco longo (7), a joia (8), a fechadura de segredo (10) e a placa completa sob medida (11) ficam para quem tem o ofício."
+          }
+        ]
+      },
+      {
+        "at": 29,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Fora do território, a regra é uma só:"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A Dificuldade da tabela é a de quem trabalha pelo ofício:"
+          }
+        ]
+      },
+      {
         "at": 30,
         "questions": [
-          "Ofícios Gerais (28/12/2026)"
+          "Requisito dos ofícios (28/12/2026)"
         ],
         "before": [
           {
@@ -1944,7 +2084,87 @@
           {
             "k": "p",
             "c": "formula",
-            "t": "Sem o ofício específico, a Dificuldade sobe \u0001+4\u0001 · e Ofícios Gerais vale \u0001metade\u0001, arredondada para cima, ao conferir o Requisito"
+            "t": "Quem trabalha com Ofícios Gerais soma \u0001+2\u0001 à Dificuldade, sempre"
+          }
+        ]
+      },
+      {
+        "at": 31,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O primeiro é um degrau, e não uma parede: um faz-tudo excepcional bate uma espada simples, e leva cinco dias e meio nela."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O +2 é um degrau, e não uma parede: um faz-tudo de Ofícios Gerais 6 e soma 10 bate uma espada simples em três dias e meio. A parede é o Requisito."
+          }
+        ]
+      },
+      {
+        "at": 32,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O segundo é a parede de verdade, e é o que fecha a fechadura de segredo, a placa completa sob medida, a peça de joalheria e o casco de navio a quem não tem o ofício."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Quem tem o ofício e Ofícios Gerais\u0001 trabalha pela via que cumpre o Requisito. Se as duas cumprem, vale a melhor, que é a do ofício, sem o +2. Quem tem Ferreiro 1 e Ofícios Gerais 6 faz a espada por Ofícios Gerais, com o +2."
+          }
+        ]
+      },
+      {
+        "at": 49,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Requisito \u0001+1\u0001, no máximo 6: cada ponto acima vira \u0001+3\u0001 na Dificuldade\u0001 | \u0001Requisito \u0001−1\u0001, nunca abaixo de 1\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Requisito \u0001+1\u0001 no ofício, no máximo 6: cada ponto acima vira \u0001+3\u0001 na Dificuldade. Em Ofícios Gerais, \u0001+2\u0001, no máximo 12\u0001 | \u0001Requisito \u0001−1\u0001 no ofício e \u0001−2\u0001 em Ofícios Gerais, nunca abaixo de 1\u0001"
+          }
+        ]
+      },
+      {
+        "at": 56,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A espada serve de gabarito da régua inteira:"
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A espada serve de gabarito da régua inteira. O Requisito aqui é o do ofício:"
           }
         ]
       },
@@ -2009,9 +2229,109 @@
         ]
       },
       {
+        "at": 81,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A condução \u0001herda os modificadores\u0001. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela. O \u0001+4\u0001 de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até \u0001dez\u0001 ajudantes, como na direção de obra."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "A condução \u0001herda os modificadores\u0001. Oficina e material são circunstâncias da tarefa e valem para todos que trabalham nela. O \u0001+2\u0001 de quem não tem o ofício específico é pessoal, e pesa só sobre quem não o tem. Cada artesão conduz até \u0001dez\u0001 ajudantes, como na direção de obra."
+          }
+        ]
+      },
+      {
+        "at": 82,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sob condução, os aprendizes dispensam o Requisito 3 da espada. Cada um soma o que a sua média passar da Dificuldade que a oficina deixou."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Sob condução, os aprendizes dispensam o Requisito da espada (Ferreiro 3). Cada um soma o que a sua média passar da Dificuldade que a oficina deixou."
+          }
+        ]
+      },
+      {
+        "at": 83,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O braçal, que não tem o ofício, não soma na espada em nenhuma oficina com material corrente\u0001: na de mestre, a Dificuldade dele é 7 − 4 + 4 = 7, e a média 6 não passa dela. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001O braçal, que não tem o ofício, só soma na espada numa oficina de mestre\u0001: a Dificuldade dele ali é 7 − 4 + 2 = 5, e a média 6 passa dela por 1. Numa bem equipada, com material corrente, ela é 7, e ele não soma. Os aprendizes, de Habilidade 1 ou 2, somam numa oficina de mestre; numa bem equipada, só os de soma 4 ou mais."
+          }
+        ]
+      },
+      {
+        "at": 97,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Na coluna Ofício, “Gerais” só lembra as peças típicas do faz-tudo. Quem decide se Ofícios Gerais faz uma peça é a regra do território, e ela vale para toda linha, com a palavra ou sem ela. Ofícios Gerais 4 faz também o escudo e o gambeson, de Dificuldade 4."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "“Req. Gerais” é o Requisito de Ofícios Gerais, e “Req. ofício” é o do ofício da linha. A Dificuldade é a do ofício: com Ofícios Gerais, some 2."
+          }
+        ]
+      },
+      {
+        "at": 101,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Peça\u0001 | \u0001Ofício\u0001 | \u0001Req\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Peça\u0001 | \u0001Ofício\u0001 | \u0001Req. Gerais\u0001 | \u0001Req. ofício\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Oficial\u0001"
+          }
+        ]
+      },
+      {
         "at": 102,
         "questions": [
-          "Ofícios Gerais (28/12/2026)"
+          "Requisito dos ofícios (28/12/2026)"
         ],
         "before": [
           {
@@ -2024,14 +2344,34 @@
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Prego, gancho, dobradiça\u0001 | \u0001Ferreiro, Gerais\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00011\u0001 | \u0001menos de 1 h\u0001"
+            "t": "\u0001Prego, gancho, dobradiça\u0001 | \u0001Ferreiro\u0001 | \u00011\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00011\u0001 | \u0001menos de 1 h\u0001"
+          }
+        ]
+      },
+      {
+        "at": 103,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Ferradura, corrente, grampo\u0001 | \u0001Ferreiro, Gerais\u0001 | \u00011\u0001 | \u00014\u0001 | \u00013\u0001 | \u00012\u0001 | \u00011 h\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Ferradura, corrente, grampo\u0001 | \u0001Ferreiro\u0001 | \u00012\u0001 | \u00011\u0001 | \u00014\u0001 | \u00013\u0001 | \u00012\u0001 | \u00011 h\u0001"
           }
         ]
       },
       {
         "at": 104,
         "questions": [
-          "Ofícios Gerais (28/12/2026)"
+          "Requisito dos ofícios (28/12/2026)"
         ],
         "before": [
           {
@@ -2044,12 +2384,692 @@
           {
             "k": "tr",
             "c": "",
-            "t": "\u0001Flecha rústica (dúzia)\u0001 | \u0001Carpintaria, Gerais\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00015\u0001 | \u00011,5 h\u0001"
+            "t": "\u0001Flecha rústica (dúzia)\u0001 | \u0001Carpintaria\u0001 | \u00012\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00015\u0001 | \u00011,5 h\u0001"
+          }
+        ]
+      },
+      {
+        "at": 105,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Refeição farta para dez\u0001 | \u0001Gastronomia, Gerais\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00011 h\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Refeição farta para dez\u0001 | \u0001Gastronomia\u0001 | \u00011\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00011 h\u0001"
+          }
+        ]
+      },
+      {
+        "at": 106,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Flecha de guerra (dúzia)\u0001 | \u0001Carpintaria\u0001 | \u00012\u0001 | \u00017\u0001 | \u00012\u0001 | \u00016\u0001 | \u00014 h\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Flecha de guerra (dúzia)\u0001 | \u0001Carpintaria\u0001 | \u00014\u0001 | \u00012\u0001 | \u00017\u0001 | \u00012\u0001 | \u00016\u0001 | \u00014 h\u0001"
+          }
+        ]
+      },
+      {
+        "at": 107,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Emplastro, tintura, tinta\u0001 | \u0001Herbologia\u0001 | \u00012\u0001 | \u00017\u0001 | \u00012\u0001 | \u00015\u0001 | \u00013,5 h\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Emplastro, tintura, tinta\u0001 | \u0001Herbologia\u0001 | \u00014\u0001 | \u00012\u0001 | \u00017\u0001 | \u00012\u0001 | \u00015\u0001 | \u00013,5 h\u0001"
+          }
+        ]
+      },
+      {
+        "at": 108,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Página iluminada, cópia fiel\u0001 | \u0001Caligrafia, Escrivão\u0001 | \u00013\u0001 | \u00017\u0001 | \u00011\u0001 | \u00016\u0001 | \u00013,5 h\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Página iluminada, cópia fiel\u0001 | \u0001Caligrafia, Escrivão\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u00011\u0001 | \u00016\u0001 | \u00013,5 h\u0001"
+          }
+        ]
+      },
+      {
+        "at": 109,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Chave copiada de molde\u0001 | \u0001Ferreiro\u0001 | \u00014\u0001 | \u000111\u0001 | \u00012\u0001 | \u00013\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Chave copiada de molde\u0001 | \u0001Ferreiro\u0001 | \u00018\u0001 | \u00014\u0001 | \u000111\u0001 | \u00012\u0001 | \u00013\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 111,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Peça\u0001 | \u0001Ofício\u0001 | \u0001Req\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Peça\u0001 | \u0001Ofício\u0001 | \u0001Req. Gerais\u0001 | \u0001Req. ofício\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 112,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta, banco, mesa tosca, cerca de 20 m\u0001 | \u0001Carpintaria, Gerais\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00011 dia\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Porta, banco, mesa tosca, cerca de 20 m\u0001 | \u0001Carpintaria\u0001 | \u00012\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00011 dia\u0001"
+          }
+        ]
+      },
+      {
+        "at": 113,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Escudo\u0001 | \u0001Carpintaria\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00016\u0001 | \u00011,5 dia\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Escudo\u0001 | \u0001Carpintaria\u0001 | \u00013\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00016\u0001 | \u00011,5 dia\u0001"
+          }
+        ]
+      },
+      {
+        "at": 114,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sapato, bota de uso\u0001 | \u0001Couraria, Gerais\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00011 dia\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sapato, bota de uso\u0001 | \u0001Couraria\u0001 | \u00013\u0001 | \u00011\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00011 dia\u0001"
+          }
+        ]
+      },
+      {
+        "at": 115,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Gibão acolchoado\u0001 | \u0001Costura\u0001 | \u00011\u0001 | \u00014\u0001 | \u00013\u0001 | \u000120\u0001 | \u00014,5 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Gibão acolchoado\u0001 | \u0001Costura\u0001 | \u00013\u0001 | \u00011\u0001 | \u00014\u0001 | \u00013\u0001 | \u000120\u0001 | \u00014,5 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 116,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Faca, machado, ponta de lança\u0001 | \u0001Ferreiro\u0001 | \u00012\u0001 | \u00014\u0001 | \u00016\u0001 | \u00013\u0001 | \u00012 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Faca, machado, ponta de lança\u0001 | \u0001Ferreiro\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00016\u0001 | \u00013\u0001 | \u00012 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 117,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Cadeado, grilhão, dobradiça grande\u0001 | \u0001Ferreiro\u0001 | \u00012\u0001 | \u00017\u0001 | \u00012\u0001 | \u00014\u0001 | \u00013 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Cadeado, grilhão, dobradiça grande\u0001 | \u0001Ferreiro\u0001 | \u00015\u0001 | \u00012\u0001 | \u00017\u0001 | \u00012\u0001 | \u00014\u0001 | \u00013 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 118,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sela, arreio, bota, couro endurecido\u0001 | \u0001Couraria\u0001 | \u00012\u0001 | \u00017\u0001 | \u00013\u0001 | \u00019\u0001 | \u00016 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Sela, arreio, bota, couro endurecido\u0001 | \u0001Couraria\u0001 | \u00015\u0001 | \u00012\u0001 | \u00017\u0001 | \u00013\u0001 | \u00019\u0001 | \u00016 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 119,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Móvel bem-acabado, arca\u0001 | \u0001Carpintaria\u0001 | \u00013\u0001 | \u00017\u0001 | \u00013\u0001 | \u00018\u0001 | \u00015,5 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Móvel bem-acabado, arca\u0001 | \u0001Carpintaria\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u00013\u0001 | \u00018\u0001 | \u00015,5 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 120,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Espada, machado de guerra, arma marcial\u0001\u0001 | \u0001Ferreiro\u0001 | \u00013\u0001 | \u00017\u0001 | \u000112\u0001 | \u000110\u0001 | \u000111 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001\u0001Espada, machado de guerra, arma marcial\u0001\u0001 | \u0001Ferreiro\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u000112\u0001 | \u000110\u0001 | \u000111 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 121,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco longo, besta (madeira já curada)\u0001 | \u0001Carpintaria\u0001 | \u00013\u0001 | \u00017\u0001 | \u00014\u0001 | \u000112\u0001 | \u00018 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Arco longo, besta (madeira já curada)\u0001 | \u0001Carpintaria\u0001 | \u00017\u0001 | \u00013\u0001 | \u00017\u0001 | \u00014\u0001 | \u000112\u0001 | \u00018 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 122,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Carroça\u0001 | \u0001Carpintaria\u0001 | \u00013\u0001 | \u00017\u0001 | \u00014\u0001 | \u000120\u0001 | \u000112 dias\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Carroça\u0001 | \u0001Carpintaria\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u00014\u0001 | \u000120\u0001 | \u000112 dias\u0001"
+          }
+        ]
+      },
+      {
+        "at": 123,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Anel, broche, peça de joalheria\u0001 | \u0001Joalheria\u0001 | \u00014\u0001 | \u000111\u0001 | \u00013\u0001 | \u00016\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Anel, broche, peça de joalheria\u0001 | \u0001Joalheria\u0001 | \u00018\u0001 | \u00014\u0001 | \u000111\u0001 | \u00013\u0001 | \u00016\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 124,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Fechadura, engenho, autômato de corda\u0001 | \u0001Ferreiro\u0001 | \u00015\u0001 | \u000111\u0001 | \u00014\u0001 | \u000110\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Fechadura, engenho, autômato de corda\u0001 | \u0001Ferreiro\u0001 | \u000110\u0001 | \u00015\u0001 | \u000111\u0001 | \u00014\u0001 | \u000110\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 128,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Peça\u0001 | \u0001Ofício\u0001 | \u0001Req\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Piso\u0001 | \u0001Oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Peça\u0001 | \u0001Ofício\u0001 | \u0001Req. Gerais\u0001 | \u0001Req. ofício\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Piso\u0001 | \u0001Oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 129,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Casa de madeira, celeiro\u0001 | \u0001Carpintaria\u0001 | \u00012\u0001 | \u00014\u0001 | \u00014\u0001 | \u000140\u0001 | \u00012\u0001 | \u00019 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Casa de madeira, celeiro\u0001 | \u0001Carpintaria\u0001 | \u00014\u0001 | \u00012\u0001 | \u00014\u0001 | \u00014\u0001 | \u000140\u0001 | \u00012\u0001 | \u00019 semanas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 130,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Cota de malha\u0001 | \u0001Ferreiro\u0001 | \u00012\u0001 | \u00018\u0001 | \u00012\u0001 | \u000112\u0001 | \u00013\u0001 | \u000114 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Cota de malha\u0001 | \u0001Ferreiro\u0001 | \u00015\u0001 | \u00012\u0001 | \u00018\u0001 | \u00012\u0001 | \u000112\u0001 | \u00013\u0001 | \u000114 semanas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 131,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Brigandina\u0001 | \u0001Ferreiro\u0001 | \u00012\u0001 | \u00016\u0001 | \u00013\u0001 | \u000110\u0001 | \u00012\u0001 | \u00014 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Brigandina\u0001 | \u0001Ferreiro\u0001 | \u00015\u0001 | \u00012\u0001 | \u00016\u0001 | \u00013\u0001 | \u000110\u0001 | \u00012\u0001 | \u00014 semanas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 132,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Lamelar\u0001 | \u0001Ferreiro\u0001 | \u00013\u0001 | \u00019\u0001 | \u00013\u0001 | \u000110\u0001 | \u00013\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Lamelar\u0001 | \u0001Ferreiro\u0001 | \u00017\u0001 | \u00013\u0001 | \u00019\u0001 | \u00013\u0001 | \u000110\u0001 | \u00013\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 133,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Barco de pesca\u0001 | \u0001Carpintaria\u0001 | \u00013\u0001 | \u00017\u0001 | \u00014\u0001 | \u000120\u0001 | \u00012\u0001 | \u000112 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Barco de pesca\u0001 | \u0001Carpintaria\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u00014\u0001 | \u000120\u0001 | \u00012\u0001 | \u000112 semanas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 134,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Forja, oficina montada\u0001 | \u0001Alvenaria\u0001 | \u00013\u0001 | \u00017\u0001 | \u00016\u0001 | \u000140\u0001 | \u00014\u0001 | \u000123 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Forja, oficina montada\u0001 | \u0001Alvenaria\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u00016\u0001 | \u000140\u0001 | \u00014\u0001 | \u000123 semanas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 135,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Moinho\u0001 | \u0001Engenharia\u0001 | \u00013\u0001 | \u00017\u0001 | \u00016\u0001 | \u000140\u0001 | \u00014\u0001 | \u000123 semanas\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Moinho\u0001 | \u0001Engenharia\u0001 | \u00017\u0001 | \u00013\u0001 | \u00017\u0001 | \u00016\u0001 | \u000140\u0001 | \u00014\u0001 | \u000123 semanas\u0001"
+          }
+        ]
+      },
+      {
+        "at": 136,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Placa de munição\u0001 | \u0001Ferreiro\u0001 | \u00014\u0001 | \u00018\u0001 | \u00014\u0001 | \u000114\u0001 | \u00013\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Placa de munição\u0001 | \u0001Ferreiro\u0001 | \u00019\u0001 | \u00014\u0001 | \u00018\u0001 | \u00014\u0001 | \u000114\u0001 | \u00013\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 137,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Placa completa sob medida\u0001 | \u0001Ferreiro\u0001 | \u00015\u0001 | \u000111\u0001 | \u00016\u0001 | \u000124\u0001 | \u00016\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Placa completa sob medida\u0001 | \u0001Ferreiro\u0001 | \u000111\u0001 | \u00015\u0001 | \u000111\u0001 | \u00016\u0001 | \u000124\u0001 | \u00016\u0001 | \u0001fechada ao oficial\u0001"
+          }
+        ]
+      },
+      {
+        "at": 141,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Obra\u0001 | \u0001Ofício\u0001 | \u0001Req\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Piso\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Obra\u0001 | \u0001Ofício\u0001 | \u0001Req. Gerais\u0001 | \u0001Req. ofício\u0001 | \u0001Dif\u0001 | \u0001Mont.\u0001 | \u0001Peça\u0001 | \u0001Piso\u0001"
+          }
+        ]
+      },
+      {
+        "at": 142,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Casa de pedra, torre pequena\u0001 | \u0001Alvenaria\u0001 | \u00013\u0001 | \u00017\u0001 | \u00012\u0001 | \u00018\u0001 | \u00011\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Casa de pedra, torre pequena\u0001 | \u0001Alvenaria\u0001 | \u00016\u0001 | \u00013\u0001 | \u00017\u0001 | \u00012\u0001 | \u00018\u0001 | \u00011\u0001"
+          }
+        ]
+      },
+      {
+        "at": 143,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Muralha, ponte de pedra\u0001 | \u0001Engenharia\u0001 | \u00014\u0001 | \u000111\u0001 | \u00013\u0001 | \u000120\u0001 | \u00012\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Muralha, ponte de pedra\u0001 | \u0001Engenharia\u0001 | \u00019\u0001 | \u00014\u0001 | \u000111\u0001 | \u00013\u0001 | \u000120\u0001 | \u00012\u0001"
+          }
+        ]
+      },
+      {
+        "at": 144,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Navio de guerra, catedral\u0001 | \u0001Carpintaria, Alvenaria\u0001 | \u00015\u0001 | \u000111\u0001 | \u00014\u0001 | \u000140\u0001 | \u00014\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "tr",
+            "c": "",
+            "t": "\u0001Navio de guerra, catedral\u0001 | \u0001Carpintaria, Alvenaria\u0001 | \u000111\u0001 | \u00015\u0001 | \u000111\u0001 | \u00014\u0001 | \u000140\u0001 | \u00014\u0001"
           }
         ]
       }
     ],
     "regras/acoes-sentidos-e-engano": [
+      {
+        "at": 17,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Saber alguma coisa.\u0001 Lembrar, reconhecer, ter estudado aquilo antes. Direta, Inteligência + Conhecimentos Gerais, ou a secundária do assunto."
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Saber alguma coisa.\u0001 Lembrar, reconhecer, ter estudado aquilo antes. Direta, Inteligência + Conhecimentos Gerais, ou a secundária do assunto. Pergunta comum não tem Requisito. Num assunto especializado, o Mestre pode dar um, escrito em Conhecimentos Gerais; a secundária pede a metade, arredondada para baixo, no mínimo 1. O que pede Conhecimentos Gerais 5 pede História 2."
+          }
+        ]
+      },
       {
         "at": 38,
         "questions": [
@@ -2739,6 +3759,46 @@
             "k": "h2",
             "c": "",
             "t": "Integridade do equipamento"
+          }
+        ]
+      },
+      {
+        "at": 169,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Nível exigido.\u0001 Cada grau a recuperar pede um nível mínimo no ofício da peça (Ferreiro para o metal, Carpintaria para a madeira, e assim por diante). De avariada para inteira, exige \u0001ofício 1\u0001. De quebrada para avariada, exige \u0001ofício 2\u0001. Peças de qualidade superior pedem 1 nível a mais."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "\u0001Nível exigido.\u0001 Cada grau a recuperar pede um nível mínimo de Ofícios Gerais ou, pela metade, do ofício da peça (Ferreiro para o metal, Carpintaria para a madeira, e assim por diante). De avariada para inteira, exige \u0001Ofícios Gerais 2\u0001 ou \u0001ofício 1\u0001. De quebrada para avariada, exige \u0001Ofícios Gerais 4\u0001 ou \u0001ofício 2\u0001. Peças de qualidade superior pedem 1 nível a mais no ofício, ou 2 a mais em Ofícios Gerais."
+          }
+        ]
+      },
+      {
+        "at": 170,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "Com \u0001Ofícios Gerais\u0001, o nível exigido é 1 acima do ofício específico. Numa peça muito trabalhada, o Mestre pode pedir 2 acima. O escudo de madeira que pede Carpintaria 2 pede Ofícios Gerais 3, ou até 4. Quem tem o nível exigido conserta sem teste, no tempo normal do ofício."
+          }
+        ],
+        "after": [
+          {
+            "k": "p",
+            "c": "",
+            "t": "O escudo de madeira que pede Carpintaria 2 pede Ofícios Gerais 4. Quem tem o nível exigido conserta sem teste, no tempo normal do ofício."
           }
         ]
       },
@@ -4410,6 +5470,26 @@
                 "regras/atributos"
               ]
             ]
+          }
+        ]
+      },
+      {
+        "at": 44,
+        "questions": [
+          "Requisito dos ofícios (28/12/2026)"
+        ],
+        "before": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Ofícios Gerais\u0001 · A mão prática que resolve: consertar, escorar, remendar, improvisar uma peça, entender como uma coisa foi feita e refazê-la mal e porcamente quando não há alternativa. É o faz-tudo, e dá conta sozinho de qualquer trabalho manual que não exija escola. O serviço fino ainda sai, só que muito mais difícil, porque falta o ofício. Cada ofício de verdade (Ferreiro, Carpintaria, Costura, Alvenaria) é uma Habilidade secundária: Ofícios Gerais é o que você usa quando não tem nenhuma delas, e o que devolve um objeto quebrado ao uso, ainda que sem devolver a qualidade. \u0001(Inteligência · Destreza)\u0001"
+          }
+        ],
+        "after": [
+          {
+            "k": "li",
+            "c": "",
+            "t": "\u0001Ofícios Gerais\u0001 · A mão prática que resolve: consertar, escorar, remendar, improvisar uma peça, entender como uma coisa foi feita e refazê-la mal e porcamente quando não há alternativa. É o faz-tudo, e dá conta sozinho de qualquer trabalho manual que não exija escola. O serviço fino pede dele o dobro do nível que pediria do ofício, e sai um pouco mais difícil. Cada ofício de verdade (Ferreiro, Carpintaria, Costura, Alvenaria) é uma Habilidade secundária: Ofícios Gerais é o que você usa quando não tem nenhuma delas, e o que devolve um objeto quebrado ao uso, ainda que sem devolver a qualidade. \u0001(Inteligência · Destreza)\u0001"
           }
         ]
       }
