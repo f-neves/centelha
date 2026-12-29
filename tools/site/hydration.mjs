@@ -54,6 +54,7 @@ import { checkGridFullScreen } from './p2-tela-cheia.mjs';
 import { checkSymbol } from './p2-simbolo.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
+import { MENU_REL, checkSideMenu } from './p2-menu-lateral.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, expectedPersonagemFailure, isPersonagemEntry } from './p2-personagem.mjs';
@@ -1013,6 +1014,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // 4c2. O pulo ao abrir, num capítulo (antes do "Nesta página", que deixa
   // âncora no endereço e faria o recarregar rolar até ela).
   if (rel === 'regras/combate/') problems.push(...(await checkChapterLayoutShift(page)));
+  if (rel === MENU_REL) problems.push(...(await checkSideMenu(page)));
   // 4c2a. As tabelas largas do Mestre no celular (tarefa 060).
   if (rel === 'mestre/') problems.push(...(await checkMasterTables(page)));
   // 4c2b. O editor do bestiário (tarefa 059).

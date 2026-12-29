@@ -403,7 +403,7 @@ nav.toc a.subcap[aria-current='page'] { color: var(--on-accent); }
   .sidebar:hover .cap { --cap-alt: .01px; --cap-ver: collapse; --cap-giro: .01deg; --cap-espera: 999999s; }
   .sidebar .cap:hover { --cap-alt: 40rem; --cap-ver: visible; --cap-giro: 90deg; --cap-espera: .2s; }
   .sidebar .cap:has(:focus-visible), .sidebar .cap.atual { --cap-alt: 40rem; --cap-ver: visible; --cap-giro: 90deg; --cap-espera: 0s; }
-  .cap > .subcaps, .cap:not(.atual) > .subcaps { display: block; overflow: hidden; max-height: var(--cap-alt); visibility: var(--cap-ver);
+  .cap > .subcaps, .cap:not(.atual) > .subcaps { display: block; overflow: clip; overflow-clip-margin: 6px; max-height: var(--cap-alt); visibility: var(--cap-ver);
     transition: max-height 0s var(--cap-espera), visibility 0s var(--cap-espera); }
   .cap > a::after { content: "›"; content: "›" / ""; margin-left: auto; padding-inline: .2rem; line-height: 1; opacity: .7; transform: rotate(var(--cap-giro));
     transition: transform 0s var(--cap-espera); }
