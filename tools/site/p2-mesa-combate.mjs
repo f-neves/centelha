@@ -2728,10 +2728,23 @@ async function runCombatPart(env, rel, ctx, viewer) {
     const page = await openNet(3, { still: true, people: [['Ana', true], ['Beto', true]], holdNames: true });
     if (!page) return '';
     // as fichas falham com a aba Criatura à vista: a frase espera a aba Ficha, que pede de novo
+    // A tela só sabe da falha depois de duas respostas, a das fichas e a dos jogadores, pedida em seguida; até lá, a aba Ficha
+    // espera o pedido que já saiu e não faz outro. Na aba Criatura nada aparece: quem diz que ela já sabe é o fim da leitura da
+    // segunda resposta, mais uma volta do navegador, em que o código da página corre
+    await ev(page, `(() => {
+      const real = window.fetch, on = (a, path) => String(a[0]?.url ?? a[0]).includes(path);
+      window.__p2fichas = '';
+      window.fetch = async (...a) => {
+        const next = on(a, '/personagens?') ? 'fichas' : window.__p2fichas === 'fichas' && on(a, '/grid_jogadores_da_mesa') ? 'jogadores' : null;
+        const r = await real(...a);
+        if (next) { const text = r.text.bind(r); r.text = () => { const got = text(); got.then(() => { if (next === 'fichas') window.__p2fichas = next; else setTimeout(() => { window.__p2fichas = next; }); }); return got; }; }
+        return r;
+      };
+    })()`);
     mock.sheetsDown(true);
     await press(page, 'mesa-por');
     if (!(await wait(() => mock.sheetReads >= 1, 8000))) problem('o painel não pediu as fichas');
-    await sleep(300);
+    if (!(await until(page, "window.__p2fichas === 'jogadores'", 8000))) problem(`a falha das fichas não chegou à tela: ${await ev(page, 'JSON.stringify(window.__p2fichas)')}`);
     const failed = 'As fichas da mesa não vieram. A tela pede de novo quando você abre esta aba ou o painel.';
     if ((await panel(page)).recado === failed) problem('a falha das fichas apareceu na aba Criatura');
     const reads = mock.sheetReads;
