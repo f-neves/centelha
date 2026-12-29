@@ -273,6 +273,10 @@ leptos-island, leptos-children { display: contents; }
 .content { min-width: 0; padding: 1.6rem clamp(1rem, 4vw, 3rem) 6rem; overflow-wrap: break-word; }
 .prose { max-width: var(--cfg-larg-texto, 46rem); margin-inline: 0 auto; }
 .wide { max-width: 60rem; margin-inline: auto; }
+/* a página larga com o "Nesta página" encosta à esquerda, como os capítulos, para o sumário fixo caber ao lado (tarefa 161).
+   Em toda largura de tela, e não só onde ele cabe: o texto não pula ao mudar o tamanho da janela. A ficha tem as abas dela,
+   e quem escolheu o centro em Configurações continua com ele. */
+html:not([data-alinha='centro']) .com-sumario:not(:has(.ftab-bar)) { margin-inline: 0 auto; }
 /* a largura da Ficha (configuracoes/, tarefa 121): a Ficha e o personagem/ são os únicos artigos com a barra de
    abas, daí o :has(), como no global.css do site atual */
 article.wide:has(.ftab-bar) { max-width: var(--cfg-larg-ficha, 60rem); }

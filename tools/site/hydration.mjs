@@ -55,7 +55,7 @@ import { checkSymbol } from './p2-simbolo.mjs';
 import { PLAYER_ENTRIES, PLAYER_REL, checkPlayerPart, isPlayerEntry } from './p2-mesa-jogador.mjs';
 import { BESTIARY_TABLE_ENTRIES, checkBestiaryTablePart, expectedFailure as tableFailure, isBestiaryTableEntry } from './p2-bestiario-mesa.mjs';
 import { MENU_REL, checkSideMenu } from './p2-menu-lateral.mjs';
-import { checkFixedToc, checkReading, checkMiniature } from './p2-sumario-fixo.mjs';
+import { checkFixedToc, checkReading, checkMiniature, checkWide } from './p2-sumario-fixo.mjs';
 import { PREFS_ENTRIES, PREFS_REL, checkPrefsPart, expectedFailure as prefsFailure, isPrefsEntry } from './p2-preferencias.mjs';
 import { MESAS_ENTRIES, MESAS_REL, checkMesasPart, expectedFailure as mesasFailure, isMesasEntry } from './p2-mesas.mjs';
 import { PERSONAGEM_ENTRIES, PERSONAGEM_REL, checkPersonagemPart, expectedPersonagemFailure, isPersonagemEntry } from './p2-personagem.mjs';
@@ -1038,6 +1038,7 @@ async function checkPage(contextId, rel, ctx, sheetPart) {
   // antes do `checkToc`, que escolhe um título e deixa a âncora no endereço
   if (await page.eval("!!document.getElementById('otp') && !document.querySelector('#conteudo .ftab-bar')")) {
     problems.push(...(await checkFixedToc(page, rel.startsWith('regras/'))));
+    if (await page.eval("!!document.querySelector('.com-sumario') && !document.querySelector('#conteudo .ftab-bar')")) problems.push(...(await checkWide(page)));
     if (rel === 'regras/combate/' || rel === MENU_REL) problems.push(...(await checkReading(page, rel.split('/').at(-2))), ...(await checkMiniature(page, rel.split('/').at(-2))));
   }
   problems.push(...(await checkToc(page)));
