@@ -32,6 +32,8 @@ const MIDDLE: f64 = 512.0;
 const OUT: f64 = 250.0;
 const LONG: f64 = 200.0;
 const SHORT: f64 = 115.47;
+/// Quanto da cor da luz (`--luz`, da folha de estilo) o losango mais aceso leva, em centésimos.
+const GLOW: f64 = 75.0;
 
 type Xy = (f64, f64);
 
@@ -385,24 +387,24 @@ fn paths(shapes: Vec<Shape>) -> String {
             tenth(&mut out, y);
         }
         out.push_str("Z\"");
-        let (class, style) = match s.kind {
-            Kind::Gem => ("", "filter:brightness("),
-            Kind::Light => (" class=\"luz\"", "opacity:"),
-            Kind::Outline => (" class=\"contorno\"", "opacity:"),
-        };
-        out.push_str(class);
+        out.push_str(match s.kind {
+            Kind::Gem => "",
+            Kind::Light => " class=\"luz\"",
+            Kind::Outline => " class=\"contorno\"",
+        });
         // em centésimos; o losango parado e o contorno inteiro ficam sem estilo
-        let (n, plain) = if s.kind == Kind::Gem {
-            (100.0 + 60.0 * s.heat, 100)
+        let n = (s.heat * if s.kind == Kind::Gem { GLOW } else { 100.0 }).round() as i32;
+        let (before, after, plain) = if s.kind == Kind::Gem {
+            ("fill:color-mix(in srgb,var(--luz) ", "%,currentColor)", 0)
         } else {
-            (100.0 * s.heat, 100)
+            ("opacity:", "%", 100)
         };
-        let n = n.round() as i32;
         if n != plain {
             out.push_str(" style=\"");
-            out.push_str(style);
+            out.push_str(before);
             out.push_str(&n.to_string());
-            out.push_str(if s.kind == Kind::Gem { "%)\"" } else { "%\"" });
+            out.push_str(after);
+            out.push('"');
         }
         out.push_str("/>");
     }

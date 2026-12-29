@@ -175,14 +175,16 @@ if (!(shard[1] >= 1 && shard[0] >= 1 && shard[0] <= shard[1])) {
 // chegou a 73,8 s em 10 repetições por build (depuração, quatro abas na
 // ficha); a marca do cabeçalho e as marcas da ficha cheia (até 5 s) passaram
 // para a parte 3, que não passou de 32,5 s.
+// O símbolo da Centelha, que confere a passagem quadro a quadro, é a sexta.
 // O `checkSheet` chama o `sheetHideOnThisPage` antes de todas elas (ver a
 // função); o "Nesta página" é conferido antes dele, na parte 2.
 const SHEET_PARTS = [
   [checkSheetDots, checkSheetSkills, checkSheetTechniques],
   [checkSheetBackgrounds, checkSheetArsenal, checkSheetLayoutShift, checkSheetLayoutShiftMid, checkSheetLayoutShiftPhone],
   [checkSheetIslands, checkSheetArmor, checkSheetStrength, checkSheetEvil, checkSheetLinkReset, checkSheetDerived, checkSheetTheadRef, checkSheetFullRefs],
-  [checkSheetPhoto, checkSheetRefs, checkSheetFrame, checkSheetSymbol],
+  [checkSheetPhoto, checkSheetRefs, checkSheetFrame],
   [checkSheetArts, checkSheetTraitModal, checkSheetModalNoScroll, checkSheetArsenalFocus],
+  [checkSheetSymbol],
 ];
 // As marcas do glossário na ficha vazia (fatia 11, parte 1): a lista do site
 // atual, tirada do `dist-real` com a ficha sem `localStorage`, na ordem do

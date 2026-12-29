@@ -110,7 +110,7 @@ export async function checkSymbol(page, click) {
   await ev('(() => { window.__old = true; location.reload(); return true; })()');
   await page.waitFor(opened, 30000).catch(() => say('a ficha não abriu de novo'));
   await stands(3, 'ao abrir a ficha guardada');
-  await ev(`(() => { const el = document.querySelector('${BIG} svg'), seen = window.__p2passo = { n: 0 }; new MutationObserver(() => { const t = performance.now(); seen.de ??= t; seen.ate = t; seen.n += 1; }).observe(el, { childList: true }); return true; })()`);
+  await ev(`(() => { const el = document.querySelector('${BIG} svg'), seen = window.__p2passo = { n: 0, vistos: [] }; new MutationObserver(() => { const t = performance.now(); seen.de ??= t; seen.ate = t; seen.n += 1; seen.vistos.push(el.innerHTML); }).observe(el, { childList: true }); return true; })()`);
   await by(2)();
   await page.waitFor(`document.querySelector('${BIG} svg').innerHTML === document.querySelector('${dot(2).replaceAll("'", '"')} svg').innerHTML`, 15000).catch(() => {});
   await stands(2, 'no relógio de verdade');
@@ -120,12 +120,15 @@ export async function checkSymbol(page, click) {
   // quem pede menos movimento: troca direta
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   try {
-    await ev('(() => { window.__p2passo.n = 0; return true; })()');
+    await ev('(() => { window.__p2passo.vistos = []; return true; })()');
     await by(5)();
     await stands(5, 'com menos movimento');
     await frames();
-    const n = await ev('window.__p2passo.n');
-    if (n !== 1) say(`com menos movimento, o desenho mudou ${n} vezes, e era uma`);
+    // o último quadro da passagem de antes ainda pode chegar, e é igual ao nível 2 parado
+    const seen = await ev('window.__p2passo.vistos');
+    const ends = [await inside(`${dot(2)} svg`), await inside(`${dot(5)} svg`)];
+    const mids = seen.filter((d) => !ends.includes(d));
+    if (mids.length || !seen.includes(ends[1])) say(`com menos movimento, passaram ${mids.length} quadros do meio`);
   } finally {
     await page.send('Emulation.setEmulatedMedia', { features: [] });
   }
