@@ -8,7 +8,8 @@
 //    abrir, e só daquela porta;
 //  * do estrago, o jogador só lê `danificada` ou `quebrada`: com outro material, outros números e a tranca, postos pelo Mestre
 //    ou pelo mapa da versão 5, o que ele recebe é igual, byte a byte;
-//  * a chave na fechadura só muda o que ele recebe com a peça dele ao alcance da mão, e muda só isso.
+//  * a chave na fechadura só muda o que ele recebe com a peça dele ao alcance da mão, e muda só isso, venha ela do
+//    ajuste do Mestre ou do mapa da versão 5.
 
 import { cena, CHAVE } from "./teste_cena.ts";
 import { assert, assertEquals, chamar, estado, FIXTURES, jwtUsuario, lerFixture, MAPA_TEXTO, MESA_URL, motor, rpcComo, sql, U } from "./teste_apoio.ts";
@@ -163,6 +164,45 @@ Deno.test("a chave na fechadura: de longe, os mesmos bytes; ao alcance da mão, 
     assert(!semChave.leituras[n].includes('"chave"'), "sem chave, nem a palavra");
     if (n >= 2) assert(/\{"muro":1,"pontas":[^{}]*"dano":"danificada","chave":true\}/.test(t), "ao alcance da mão, ela aparece na porta 1");
     assertEquals(semHash(t.replaceAll(',"chave":true', "")), semHash(semChave.leituras[n]), "a única diferença é a chave");
+  }
+});
+
+Deno.test("a chave que vem do mapa da versão 5: de longe, os mesmos bytes; ao alcance da mão, ela aparece", dentro, async () => {
+  const comMapa = (chave: boolean) => {
+    const m = JSON.parse(MAPA_TEXTO);
+    m.version = 5;
+    for (const muro of [1, 2]) Object.assign(m.muros[muro], { chave });
+    return JSON.stringify(m);
+  };
+  const jogar = async (mapa: string, pos: [number, number]) => {
+    const c = await cena({}, mapa);
+    try {
+      const leituras = [(await lido(c)).texto];
+      // o Mestre só mexe na porta 2: a chave da 1 é a do mapa, do começo ao fim
+      const passos = [{ ...PECA, corpo: { ...PECA.corpo, pos } }, { v: 1, tipo: "iniciativa", rolagens: [{ peca: 1, iniciativa: 12, d6: 6 }] },
+        { v: 2, tipo: "ajustar_porta", muro: 2, feitio: { material: "tabuas", propria: null, trancada: false, chave: false }, resta: 0 },
+        { v: 1, tipo: "fechar_tick" }];
+      for (const i of passos) {
+        await c.faz(i);
+        leituras.push((await lido(c)).texto);
+      }
+      return leituras;
+    } finally {
+      await c.parar();
+    }
+  };
+  const longe: [number, number] = [240, 450], perto: [number, number] = PECA.corpo.pos;
+  const sem = await jogar(comMapa(false), longe);
+  assert(sem.at(-1)!.includes('"dano":"quebrada"'), "a prova mexe no que ele vê");
+  assertEquals(await jogar(comMapa(true), longe), sem, "de longe, a chave do mapa não muda nada");
+  assert(!sem.join().includes('"chave"'), "nem a palavra");
+
+  // e a chave do mapa vale mesmo: ao alcance da mão, ela aparece na porta 1, e só nela
+  const comChave = await jogar(comMapa(true), perto);
+  assert(!comChave[0].includes('"chave"'), "sem peça na mesa, nada");
+  for (const t of comChave.slice(1)) {
+    const portas = [...t.matchAll(/\{"muro":(\d+),"pontas":[^{}]*"chave":true\}/g)].map((m) => m[1]);
+    assertEquals([[...new Set(portas)], portas.length], [["1"], t.split('"chave"').length - 1]);
   }
 });
 
